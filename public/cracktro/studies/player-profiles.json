@@ -1,0 +1,17 @@
+{
+  "Explorer": {
+    "initial": {"community-management":0.52,"code-review":0.61,"delegation":0.48,"ci-cd":0.58,"automation":0.44,"agent-governance":0.38},
+    "rates": {"community-management":0.25,"code-review":0.24,"delegation":0.21,"ci-cd":0.22,"automation":0.32,"agent-governance":0.28},
+    "attention":105,"risk":0.36,"trust":0.48,"automation":0.34,"exploration":0.85,"persistence":0.82
+  },
+  "Specialist": {
+    "initial": {"community-management":0.81,"code-review":0.94,"delegation":0.43,"ci-cd":0.89,"automation":0.32,"agent-governance":0.42},
+    "rates": {"community-management":0.12,"code-review":0.08,"delegation":0.19,"ci-cd":0.15,"automation":0.13,"agent-governance":0.16},
+    "attention":78,"risk":0.15,"trust":0.24,"automation":0.12,"exploration":0.22,"persistence":0.96
+  },
+  "Manager": {
+    "initial": {"community-management":0.72,"code-review":0.76,"delegation":0.92,"ci-cd":0.68,"automation":0.86,"agent-governance":0.74},
+    "rates": {"community-management":0.14,"code-review":0.15,"delegation":0.18,"ci-cd":0.16,"automation":0.19,"agent-governance":0.22},
+    "attention":142,"risk":0.62,"trust":0.86,"automation":0.87,"exploration":0.48,"persistence":0.64
+  }
+}

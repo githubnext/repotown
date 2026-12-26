@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import RepoTown from "../public/engine/city.js";
 import manifest from "../src/engine/growing-organization.json" with { type: "json" };
 import { challengeRegistry, challenges, difficulty } from "../public/difficulty.js";
-import { decide, directorConfig, initialPace, preference } from "../public/gameplay-director.js";
+import { decide, directorConfig, estimate, initialPace, preference } from "../public/gameplay-director.js";
 import { startGrowing } from "../public/growing.js";
 import { startRound } from "../public/orchestrator.js";
 import { createLevels, levels, playLevel } from "../public/levels.js";
@@ -204,6 +204,59 @@ test("feedback crush: bounded adjustments, pressure hysteresis, transparent gate
   for (const extra of [{ contracts: [{ day: 1, id: "review", status: "won" }] },
     { contracts: Array(4).fill({ day: 0, id: "review", status: "won" }) }, { capabilities: [] }])
     assert.equal(decide({ ...ready, ...extra }).selected, null);
+});
+
+test("recovery uses current stalls and candidate readiness uses its own observed skill", () => {
+  const { round } = town();
+  const { input } = round.snapshot().director.decisions[0];
+  const base = { ...input, day: 5, horizon: 30, completed: 3, delegated: 1, qualified: 1, automated: 2,
+    obligations: 0, lastOutcome: null, stalledDays: 1,
+    bottlenecks: { ...input.bottlenecks, red: 0, reviews: 0, runners: 0, stalled: 0 },
+    pace: { phase: "recovery", since: 2, target: 0.1 } };
+  assert.ok(estimate(base).recovery < directorConfig().low);
+  assert.equal(decide(base).pace.phase, "reflection");
+  const stalled = { ...base, bottlenecks: { ...base.bottlenecks, stalled: 1 } };
+  assert.equal(estimate(stalled).recovery, 1);
+  assert.equal(decide(stalled).pace.phase, "recovery");
+  const open = { ...base, pace: { phase: "preparation", since: 1, target: 0.5 } };
+  const before = decide(open);
+  const candidate = before.candidates.find(c => !c.rejection);
+  assert.ok(candidate);
+  const skill = challenges.find(c => c.id === candidate.id).skill;
+  const after = decide({ ...open, skills: { ...open.skills, [skill]: { ...open.skills[skill], strength: 1, confidence: 1 } } });
+  const changed = after.candidates.find(c => c.id === candidate.id);
+  assert.notEqual(changed.terms.readiness, candidate.terms.readiness);
+  for (const other of before.candidates.filter(c => c.terms && challenges.find(item => item.id === c.id).skill !== skill))
+    assert.equal(after.candidates.find(c => c.id === other.id).terms.readiness, other.terms.readiness);
+});
+
+test("organization distinguishes a current factory stall from past stall days", () => {
+  const { world, round } = town();
+  const economy = world.economy;
+  let current = true;
+  world.economy = () => ({ ...economy(), stalledDays: 1, factories: { example: { stalled: current } } });
+  assert.equal(round.organization.snapshot().bottlenecks.stalled, 1);
+  current = false;
+  const snapshot = round.organization.snapshot();
+  assert.equal(snapshot.stalledDays, 1);
+  assert.equal(snapshot.bottlenecks.stalled, 0);
+});
+
+test("frozen decisions retain historical stall and readiness semantics", () => {
+  const { round } = town();
+  const { input } = round.snapshot().director.decisions[0];
+  const queues = { ...input.bottlenecks };
+  delete queues.stalled;
+  const old = { ...input, day: 5, horizon: 30, completed: 3, delegated: 1, qualified: 1, automated: 2,
+    pace: { phase: "preparation", since: 1, target: 0.5 }, bottlenecks: { ...queues, stalledDays: 0 } };
+  const decision = decide(old);
+  const row = decision.candidates.find(c => c.terms);
+  assert.ok(row);
+  const candidate = challenges.find(c => c.id === row.id);
+  assert.equal(row.terms.alignment, 1 - Math.abs(candidate.mastery - old.skills[candidate.skill].strength));
+  assert.equal(row.terms.readiness, Math.max(0, Math.min(1, 1 - Math.abs(candidate.load - decision.estimates.capacity) -
+    (candidate.vector.coordination + candidate.vector.concurrency) * decision.estimates.signals.unavailable / 6)));
+  assert.equal(estimate({ ...old, bottlenecks: { ...old.bottlenecks, stalledDays: 1 } }).recovery, 1);
 });
 
 test("paired workers retain complete policy inputs, separate learners and reject unmatched panels", async () => {

@@ -30,7 +30,8 @@ export function startOrganizationPolicy(world, options, treatment = undefined) {
   const stop = world.on("workflow:delivered", e => { if (e.output === "add-comment") replied.add(e.target); });
   let next = 1, factory, review = false, repair = false, testing = false;
   function decide() {
-    if (policy === "idle" || !baseline && 100 * choice() >= (treatment?.competence() ?? competence)) return;
+    if (policy === "idle" || !baseline && !treatment?.act && 100 * choice() >= (treatment?.competence() ?? competence)) return;
+    const plan = treatment?.plan?.();
     const { byId, entities } = world.model;
     const pulls = entities.filter(e => e.kind === "pull" && e.closes);
     const opening = byId.get("guide-fix")?.state === "open";
@@ -40,35 +41,38 @@ export function startOrganizationPolicy(world, options, treatment = undefined) {
     const actions = [];
     if (!opening || random) {
       const delegate = horizon > 1 || open.length >= 2;
-      if (!testing && (random || risk < 50 && cost < 90 || policy === "enthusiast"))
-        actions.push(() => { world.addActions(null, { by: "You" }); testing = true; });
-      if (!review && (random || delegate && policy !== "novice"))
-        actions.push(() => { assign("review", policy === "manager" ? team : team.slice(0, split)); review = true; });
+      if (!testing && (plan?.test ?? (random || risk < 50 && cost < 90 || policy === "enthusiast")))
+        actions.push(["test", () => { world.addActions(null, { by: "You" }); testing = true; }]);
+      if (!review && (plan?.delegate ?? (random || delegate && policy !== "novice")))
+        actions.push(["delegate", () => { assign("review", policy === "manager" ? team : team.slice(0, split)); review = true; }]);
       if (!repair && (random || red || review && risk < 60))
-        actions.push(() => { assign("repair", policy === "reliability" ? team : team.slice(split)); repair = true; });
-      if (!factory && (random || automation > cost && horizon >= 3) && world.economy().wallet >= world.game.economy.build)
-        actions.push(() => {
+        actions.push(["repair", () => { assign("repair", policy === "reliability" ? team : team.slice(split)); repair = true; }]);
+      if (!factory && (plan?.automate ?? (random || automation > cost && horizon >= 3)) && world.economy().wallet >= world.game.economy.build)
+        actions.push(["automate", () => {
           factory = world.addWorkflow({ on: "issues", outputs: horizon >= 6 ? ["add-labels", "add-comment"] : ["add-labels"] });
-        });
+        }]);
       if (factory && !byId.get(factory).workflow.outputs.includes("add-comment") &&
         entities.some(e => e.kind === "issue" && e.body?.includes("reply")))
-        actions.push(() => world.setWorkflow(factory, { on: "issues", outputs: ["add-labels", "add-comment"] }));
+        actions.push(["adapt", () => world.setWorkflow(factory, { on: "issues", outputs: ["add-labels", "add-comment"] })]);
     }
     for (const p of pulls) {
       const issue = byId.get(p.closes);
       if (!issue) continue;
       if (!seen.has(issue.id)) seen.set(issue.id, world.frame);
       // Allow couriers time to arrive before intervening. Never inspect pending run quotes or latent defects.
-      const fallback = !factory || random || supervise && risk < 70 && world.frame - seen.get(issue.id) >= 180;
+      const fallback = !factory || random || (plan?.supervise ?? (supervise && risk < 70)) &&
+        world.frame - seen.get(issue.id) >= (plan?.wait ?? 180);
       if (fallback && !issue.labels.length)
-        actions.push(() => world.editIssue(issue.id, { labels: [issue.id === "welcome" ? "documentation" : "enhancement"] }, "You"));
+        actions.push(["label", () => world.editIssue(issue.id, { labels: [issue.id === "welcome" ? "documentation" : "enhancement"] }, "You"), issue.id]);
       if (fallback && issue.body?.includes("reply") && !replied.has(issue.id))
-        actions.push(() => { if (world.comment(issue.id, "Thanks for contributing!", "You")) replied.add(issue.id); });
-      if (p.state !== "open" || review && !random && policy !== "reactive") continue;
-      if (p.stack.ready) actions.push(() => world.merge(p.id, "You"));
-      else if (p.review !== "approved" && p.checks !== "failure") actions.push(() => world.approve(p.id, "You"));
+        actions.push(["reply", () => { if (world.comment(issue.id, "Thanks for contributing!", "You")) replied.add(issue.id); }, issue.id]);
+      if (p.state !== "open" || review && !random && !(plan?.intervene ?? (policy === "reactive"))) continue;
+      if (p.stack.ready) actions.push(["merge", () => world.merge(p.id, "You"), p.id]);
+      else if (p.review !== "approved" && p.checks !== "failure") actions.push(["approve", () => world.approve(p.id, "You"), p.id]);
     }
-    if (actions.length) actions[random ? Math.floor(choice() * actions.length) : 0]();
+    if (!actions.length) return;
+    const [action, execute, target] = actions[random ? Math.floor(choice() * actions.length) : 0];
+    if (!treatment?.act || treatment.act(action, target)) execute();
   }
   const off = world.onStep(() => {
     if (world.frame === arrivals.length * 600) {

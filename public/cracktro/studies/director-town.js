@@ -18,12 +18,16 @@ export function directorTown(seed) {
   return { data, game: { ...game, seed }, playbooks: [] };
 }
 
-export function startDirectorPolicy(world, { policy }) {
+export function startDirectorRound(world, policy, mastery = undefined) {
   if (!Object.hasOwn(treatments, policy)) throw new Error("Unknown director treatment");
+  return startGrowing(world, { ...level.challenge.config,
+    mode: policy === "fixed" ? "fixed" : "adaptive", pacing: treatments[policy] }, mastery);
+}
+
+export function startDirectorPolicy(world, { policy }) {
   const seed = world.game.seed, player = players[(seed + 3) % players.length];
   const profile = population.arms[player];
-  const round = startGrowing(world, { ...level.challenge.config,
-    mode: policy === "fixed" ? "fixed" : "adaptive", pacing: treatments[policy] });
+  const round = startDirectorRound(world, policy);
   let competence = profile.competence, support = false;
   const pressures = [];
   function respond() {

@@ -122,6 +122,8 @@ for (const [template, columns, arms] of [
     ["Manual", "Automated", "Expert"]],
   ["adaptive-director", ["arrived", "qualified", "remaining", "offers", "applied", "won", "spent"],
     ["Fixed", "Adaptive", "Assigned"]],
+  ["adaptive-players", ["qualified", "automated", "remaining", "learning", "trust", "spent"],
+    ["Explorer static", "Explorer learning"]],
 ]) {
   cityTest(`${template} slide replays the CLI policies and resets the automated town`, async browser => {
     await replaySlide(browser, template, columns, arms);
@@ -145,17 +147,27 @@ async function replaySlide({ evaluate, send, waitForNavigation }, template, colu
     for (let n = 0; n < 500; n++) {
       if (status.textContent.endsWith(`Day ${day} of 14`)) {
         const world = slide.querySelector("iframe").contentWindow.town.viewer.world;
+        const side = slide.querySelector(".rt-side");
+        if (template === "adaptive-players" && side.scrollHeight > side.clientHeight + 1)
+          throw new Error("Player trajectories overflow the slide");
         return { frame: world.frame, errors: world.errors, spent: world.economy().spent,
-          rows: Array.from(slide.querySelectorAll("tbody tr"), row => Array.from(row.cells).slice(1).map(cell => Number(cell.textContent))) };
+          series: Array.from(slide.querySelectorAll(".history .series"), line =>
+            Array.from(line.querySelectorAll("span"), bar => Number(bar.textContent))),
+          rows: Array.from(slide.querySelectorAll("tbody tr"), row => Array.from(row.cells).slice(1).map(cell => cell.textContent)) };
       }
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     throw new Error(status.textContent);
   }, action, day, template);
   const start = await step("", 0);
-  assert.equal((await step("Step 1 day", 1)).frame, 600);
+  const first = await step("Step 1 day", 1);
+  assert.equal(first.frame, 600);
+  const series = template === "adaptive-players" ? ["qualified", "automated"].flatMap(key =>
+    rows.map(({ state }) => JSON.parse(state.trajectory).map(point => point[key]))) : [];
+  assert.deepEqual(first.series, series.map(line => line.slice(0, 1)));
   assert.deepEqual(await step("Finish", 14), { frame: 8400, errors: [], spent: rows.at(-1).state.spent,
-    rows: rows.map(({ state }) => columns.map(key => state[key])) });
+    series, rows: rows.map(({ state }) => columns.map(key =>
+      key === "learning" || key === "trust" ? `${Math.round(state[key] * 100)}%` : String(state[key]))) });
   assert.deepEqual(await step("Reset study", 0), start);
   assert.equal(await evaluate(w => w.localStorage.getItem("repotown:mastery")), "untouched");
 }

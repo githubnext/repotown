@@ -5,6 +5,7 @@ import { challenges } from "./difficulty.js";
 import { shadowAdvice } from "./organization.js";
 
 const clamp = n => Math.max(0, Math.min(1, n));
+const stalled = q => "stalled" in q ? q.stalled : q.stalledDays;
 const preferences = { relaxed: 0.15, balanced: 0.4, challenging: 0.65, expert: 0.9 };
 const weights = { alignment: 3, learning: 2, readiness: 2, preference: 2, novelty: 2, pacing: 3, impact: 3, recovery: 1 };
 const defaults = { low: 0.32, high: 0.55, peak: 0.72, dwell: 1, recoveryDays: 2, cooldown: 2,
@@ -67,7 +68,7 @@ export function estimate(input) {
   const competence = clamp(evidence.reduce((n, s) => n + s.strength, 0) / 2);
   const services = Object.values(roles).filter(r => r.independent >= 2).length;
   const capacity = clamp((available / Math.max(1, roster) + qualified / Math.max(1, arrived) + services / 4) / 3);
-  const recovery = Math.max(pressure, q.stalledDays || q.red >= 2 ? 1 : 0, input.lastOutcome === "missed" ? 0.6 : 0);
+  const recovery = Math.max(pressure, stalled(q) || q.red >= 2 ? 1 : 0, input.lastOutcome === "missed" ? 0.6 : 0);
   const readiness = clamp((0.55 * competence + 0.45 * capacity) * (1 - pressure));
   return { signals, pressure, competence, capacity, recovery, readiness };
 }
@@ -126,7 +127,7 @@ export function unsafe(input, c, config, estimates = estimate(input)) {
     return "Needs review, tests and both intake outputs";
   if (wallet < 5 * v.scarcity) return "Protect credit reserve";
   if (v.concurrency && input.open + c.workload > roster + v.concurrency) return "Clear parallel work first";
-  if (bottlenecks.stalledDays || bottlenecks.red >= 2 ||
+  if (stalled(bottlenecks) || bottlenecks.red >= 2 ||
       obligations + c.workload * (input.replyRequired || c.reply ? 3 : 2) > 10 ||
       estimates.pressure >= config.high) return "Recover existing work first";
   return null;
@@ -157,10 +158,14 @@ export function decide(input, config = directorConfig(), catalog = challenges, s
     const identity = { id: c.id, version: c.version };
     if (rejection) return { ...identity, rejection };
     const s = input.skills[c.skill];
+    const legacy = !("stalled" in input.bottlenecks);
+    const skill = legacy ? s.strength : clamp(s.strength + (1 - s.confidence) * c.mastery);
+    const readiness = legacy ? estimates.capacity :
+      clamp((0.55 * skill + 0.45 * estimates.capacity) * (1 - estimates.pressure));
     const terms = {
-      alignment: 1 - Math.abs(c.mastery - s.strength),
+      alignment: 1 - Math.abs(c.mastery - skill),
       learning: (1 - s.confidence) * (s.assisted > s.independent ? 1 : 0.8),
-      readiness: clamp(1 - Math.abs(c.load - estimates.capacity) -
+      readiness: clamp(1 - Math.abs(c.load - readiness) -
         (c.vector.coordination + c.vector.concurrency) * estimates.signals.unavailable / 6),
       preference: preference.focus ? Number(preference.focus === c.skill) : 1 - Math.abs(preference.target - c.load),
       novelty: 1 / (1 + prior.length * (1 + c.vector.novelty)),

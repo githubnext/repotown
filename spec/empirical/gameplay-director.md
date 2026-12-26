@@ -54,14 +54,22 @@ independent services / 4. Skill strength uses the strongest confidence-weighted
 personal dimension with independent success per skill, not system outcomes or
 duplicate transfer observations. Competence saturates at two summed strengths.
 Readiness discounts 55% competence and 45% capacity by current pressure.
-These are inspectable design assumptions, not fitted probabilities.
+For each candidate, readiness instead uses that candidate's observed skill
+strength, blended toward its mastery target in proportion to missing
+confidence, together with the same capacity and pressure. Unknown evidence
+is not treated as failure. These are inspectable design assumptions, not
+fitted probabilities. Frozen v1 decisions with the historical `stalledDays`
+input retain their original calculation when replayed; new observations
+carry the current `stalled` signal.
 
 `challenge.config.pacing` may override `low` (0.32), `high` (0.55), `peak`
 (0.72), `dwell` (one day), `recoveryDays` (two), `cooldown` (two), `rate`
 (0.12 target units per day), `budget` (four publications) or `weights`.
 Discovery → preparation → construction leads to increasing pressure or a
 quiet reflection. Peak is optional. A credit stall, two reds, high pressure
-or a missed contract calls for recovery. Exit only below the low threshold
+or a missed contract calls for recovery. A current stall means an exhausted
+budget or a factory stalled today, not the cumulative count of historical
+stall days. Exit only below the low threshold
 after the minimum stay. Reflection leads to preparation or expansion and
 back to construction. Quiet phases suppress **offers**, not ordinary arrivals.
 No obligation is removed to force the pressure signal down.

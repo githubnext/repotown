@@ -102,6 +102,27 @@ In a source checkout:
    frozen inputs checks decisions, not what a different world would do.
    Use `spec/empirical/adaptive-director.md` for matched study comparisons.
 
+### Author synthetic players
+
+In a source checkout, read `spec/empirical/adaptive-players.md`. Add an
+archetype in `public/cracktro/studies/player-profiles.json`. Set initial
+skills and rates for all six modeled mastery IDs, attention in ticks
+(1–600), and risk tolerance, trust, automation preference, exploration and
+persistence in [0,1]. Use `population(seed)` from `population.js` with
+CracktroSim loaded to draw one member per archetype. Keep player draws
+independent of the environment, not indexed by town seed.
+
+Add four named arms to `adaptive-players.json` with identical `profile`
+and `playerSeed`, crossing `learning` false/true with `director` fixed/adaptive.
+Retain the original static policies. Reuse real commands and the attempt's
+evidence; never give a player the future demand tape or a director the
+profile, private skill vector or grader. Teach only from a distinct personal
+consequence or an explicit audit, not an installed workflow or team output.
+Compare verified deliveries with unfinished work, credits and interventions.
+Run `node --test test/adaptive-players.test.mjs` after building. Keep the
+ODD, worker fields, registry metrics and replay slide aligned. Do not infer
+enjoyment from synthetic persistence or use this panel to tune a policy.
+
 ### Author mastery evidence
 
 Read `spec/empirical/player-mastery.md` and `src/engine/mastery.contributes.json`

@@ -1,0 +1,19 @@
+{
+  "model":"./adaptive-players.js",
+  "steps":14,
+  "seeds":[101,102,103,104],
+  "arms":{
+    "Explorer static":{"profile":"Explorer","playerSeed":53,"learning":false,"director":"fixed"},
+    "Explorer learning":{"profile":"Explorer","playerSeed":53,"learning":true,"director":"fixed"},
+    "Explorer static adaptive":{"profile":"Explorer","playerSeed":53,"learning":false,"director":"adaptive"},
+    "Explorer learning adaptive":{"profile":"Explorer","playerSeed":53,"learning":true,"director":"adaptive"},
+    "Specialist static":{"profile":"Specialist","playerSeed":53,"learning":false,"director":"fixed"},
+    "Specialist learning":{"profile":"Specialist","playerSeed":53,"learning":true,"director":"fixed"},
+    "Specialist static adaptive":{"profile":"Specialist","playerSeed":53,"learning":false,"director":"adaptive"},
+    "Specialist learning adaptive":{"profile":"Specialist","playerSeed":53,"learning":true,"director":"adaptive"},
+    "Manager static":{"profile":"Manager","playerSeed":53,"learning":false,"director":"fixed"},
+    "Manager learning":{"profile":"Manager","playerSeed":53,"learning":true,"director":"fixed"},
+    "Manager static adaptive":{"profile":"Manager","playerSeed":53,"learning":false,"director":"adaptive"},
+    "Manager learning adaptive":{"profile":"Manager","playerSeed":53,"learning":true,"director":"adaptive"}
+  }
+}

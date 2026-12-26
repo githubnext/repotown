@@ -353,8 +353,10 @@ export function observeOrganization(world, tape, options = {}) {
     const blocked = active().find(r => !r.merge);
     const gap = active().find(r => (!r.label || r.reply && !r.comment) && world.model.byId.has(r.issue));
     const wait = blocked && world.playbooks.inspect(blocked.pull)?.reason;
+    const economy = world.economy();
+    const stalled = Number(economy.broken || Object.values(economy.factories).some(factory => factory.stalled));
     const bottlenecks = { red, reviews: c.open - red, labels: c.missingLabels, replies: c.missingReplies,
-      runners: board?.runners.pr.queued ?? 0, stalledDays: c.stalledDays };
+      runners: board?.runners.pr.queued ?? 0, stalled };
     const bottleneck = Object.entries(bottlenecks).filter(([, n]) => n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "none";
     const obligations = c.missingLabels + c.missingReplies + c.open;
     return { ...c, roles: responsibilities(board), autonomousDays, streak, obligations, red, bottleneck, bottlenecks,
@@ -390,9 +392,9 @@ export function shadowAdvice(org, estimates) {
   const maturity = Object.fromEntries(Object.entries(org.roles).map(([id, r]) => [id, r.stage]));
   const signals = { health, independent, maturity, leverage: org.operationsPerCompletion, bottlenecks: org.bottlenecks };
   const missed = org.runFailures && (org.missingLabels || org.missingReplies);
-  if (org.red || org.stalledDays || missed || org.remaining > 3)
+  if (org.red || org.bottlenecks.stalled || missed || org.remaining > 3)
     return { signals, kind: "recovery", suggestion: org.red ? "Assign Repair findings; confirm a fresh green test." :
-      org.stalledDays || missed ? "Audit failed runs and the credit cap. Cover missed outputs." : "Compare reviewer coverage with the queue." };
+      org.bottlenecks.stalled || missed ? "Audit failed runs and the credit cap. Cover missed outputs." : "Compare reviewer coverage with the queue." };
   if (org.roles.label.manual || org.missingLabels || org.missingReplies || !org.roles.reply.installed)
     return { signals, kind: "automation", suggestion: "Compare manual intake with an Issues workflow that labels and replies." };
   return { signals, kind: "responsibility", suggestion: independent.length && org.qualified ?

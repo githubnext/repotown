@@ -48,7 +48,7 @@ export function dashboard({ entry, design }, rows) {
     const means = entry.metrics.map(metric => {
       const values = samples.map(row => row.state[metric]);
       if (!values.every(Number.isFinite)) throw new Error(`Missing numeric observation: ${metric}`);
-      const observed = entry.id === "adaptive-director" ? values.filter(n => n !== -1) : values;
+      const observed = ["adaptive-director", "adaptive-players"].includes(entry.id) ? values.filter(n => n !== -1) : values;
       return observed.length ? observed.reduce((sum, value) => sum + value, 0) / observed.length : -1;
     });
     return { arm, means };
