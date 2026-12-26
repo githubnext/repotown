@@ -98,6 +98,39 @@ cityTest("trend counter pickers read as one label in diagnostics", async ({ navi
   assert.equal(label, `${count} open issues`);
 });
 
+cityTest("keyboard focus stays in the city when a focused island scrolls out of view", async ({ navigate, evaluate, send }) => {
+  await navigate("?cityTime&config=%7B%7D");
+  await evaluate(window => {
+    window.frames2 = () => new Promise(r => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+  });
+  const press = async () => {
+    const key = { key: "]", code: "BracketRight", windowsVirtualKeyCode: 221 };
+    await send("Input.dispatchKeyEvent", { type: "keyDown", text: "]", ...key });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  };
+  const settle = () => evaluate(async ({ frames2 }) => frames2());
+  assert.ok(await evaluate(async ({ document, frames2 }) => {
+    for (let i = 0; i < 60; i++) {
+      const island = document.querySelector(".ccity-empty-island:not([hidden])");
+      if (island) {
+        island.focus();
+        return true;
+      }
+      await frames2();
+    }
+    return false;
+  }), "an empty island is visible to focus");
+  await press();
+  await settle();
+  assert.ok(await evaluate(({ document, town }) => town.viewer.el.contains(document.activeElement)),
+    "focus stays in the city after the building step hides the island");
+  const first = await evaluate(({ RepoTown }) => RepoTown.query("town", "navigation").selected);
+  await press();
+  await settle();
+  const second = await evaluate(({ RepoTown }) => RepoTown.query("town", "navigation").selected);
+  assert.notEqual(second, first, "a second bracket press still steps through buildings");
+});
+
 cityTest("the repository map toggle keeps its visible label in its accessible name", async ({ navigate, evaluate }) => {
   await navigate("?islands&cityTime&config=%7B%7D");
   const states = await evaluate(async ({ document }) => {
