@@ -30,6 +30,11 @@ window.citySim = citySim;
   const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const results = /** @type {HTMLDialogElement} */ (document.querySelector("#challenge-results"));
+  for (const section of results.querySelectorAll("details")) {
+    section.addEventListener("toggle", () => {
+      if (section.open && results.dataset.outcome === "win") section.scrollIntoView({ block: "nearest" });
+    });
+  }
   results.querySelector("button[data-replay]").addEventListener("click", () => location.reload());
   const mona = monaGuide(document.getElementById("mona"), {
     guide,
@@ -484,17 +489,23 @@ window.citySim = citySim;
     }
     function showResults() {
       const { result } = mission;
+      const { stats = [], explanations = [] } = result;
       const [score, ...goals] = result.goals;
       results.dataset.outcome = result.met ? "win" : "loss";
       results.querySelector(".result-emblem").replaceChildren(octiconSvg(document, result.met ? OCTICONS.trophy : OCTICONS["x-circle"], "currentColor"));
       results.querySelector("#challenge-results-game").textContent = `${active.goal} results`;
       results.querySelector("#challenge-results-title").textContent = result.met ? "Victory" : "Defeat";
-      results.querySelector("#challenge-results-summary").textContent = result.met ? "Goal reached." : "Challenge ended without reaching every goal.";
+      results.querySelector("#challenge-results-summary").textContent = !result.met ? "Challenge ended without reaching every goal."
+        : goals.length ? `All ${result.goals.length} goals met.` : "Goal reached.";
       results.querySelector("[data-score-label]").textContent = score.label ?? score.name;
       results.querySelector(".result-score").textContent = String(score.value);
       results.querySelector("[data-target]").textContent = `Target: ${score.target}`;
       results.querySelector("[data-best]").textContent = String(result.best ?? "None yet");
-      results.querySelector(".result-record").toggleAttribute("hidden", !result.record);
+      results.querySelector(".result-hero").classList.toggle("new-best", result.met && result.record);
+      const record = results.querySelector(".result-record");
+      record.toggleAttribute("hidden", !result.record);
+      record.textContent = result.met ? "New personal best" : "New record";
+      if (result.met && result.record) record.prepend(octiconSvg(document, OCTICONS["star-fill"], "currentColor"));
       const row = (label, value, note = "") => {
         const group = document.createElement("div"), term = document.createElement("dt"), detail = document.createElement("dd");
         term.textContent = label;
@@ -510,14 +521,17 @@ window.citySim = citySim;
       };
       results.querySelector("[data-goals]").replaceChildren(...goals.map(goal => row(goal.label ?? goal.name,
         `${goal.value} / ${goal.target}`, goal.value < goal.target ? "Constraint not met" : "")));
-      results.querySelector("[data-stats]").replaceChildren(...(result.stats ?? []).map(({ label, value }) => row(label, value)));
-      results.querySelector("ul").replaceChildren(...(result.explanations ?? []).map(text => {
+      results.querySelector("[data-stats]").replaceChildren(...stats.map(({ label, value }) => row(label, value)));
+      results.querySelector("ul").replaceChildren(...explanations.map(text => {
         const item = document.createElement("li");
         item.textContent = text;
         return item;
       }));
+      results.querySelector("[data-scorecard]").toggleAttribute("hidden", !goals.length && !stats.length);
+      results.querySelector("[data-notes]").toggleAttribute("hidden", !explanations.length);
       if (menu.open) menu.close();
       if (!results.open) {
+        for (const section of results.querySelectorAll("details")) section.open = !result.met;
         results.showModal();
         results.querySelector(".result-content").scrollTop = 0;
       }

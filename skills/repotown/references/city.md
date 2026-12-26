@@ -1335,8 +1335,10 @@ defaults, so enabling `economy` there keeps the city budget and ledger.
 `challenge.days` sets the deadline in 20-second simulation days,
 `challenge.rate` optionally sets simulation seconds per real second,
 and `challenge.constraints` adds minimum goals to the primary `metric`.
-The results show the final score, which constraints were missed, and any
-challenge-specific statistics. A run that misses a constraint cannot set a
+On victory, expand **Scorecard** to inspect required goals and statistics,
+or **Run notes** for a more detailed account when available. On defeat,
+the details open automatically so you can see which goals you missed.
+A run that misses a constraint cannot set a
 personal best. Best scores and goal completion are saved by level ID and seed.
 
 **Factory Tycoon** starts with an empty factory district and 2,000 AI

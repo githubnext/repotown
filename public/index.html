@@ -279,6 +279,20 @@
     color:var(--result-tone); background:var(--ui-bg);
   }
   #challenge-results .result-emblem svg { width:24px; height:24px }
+  #challenge-results[data-outcome=win] .result-emblem {
+    position:relative; width:62px; height:62px; border-radius:50%;
+    box-shadow:0 0 0 6px color-mix(in srgb,var(--result-tone) 10%,transparent);
+  }
+  #challenge-results[data-outcome=win] .result-emblem svg { width:34px; height:34px }
+  /* Two small sprays of contribution squares frame the trophy. */
+  #challenge-results[data-outcome=win] .result-emblem::before,
+  #challenge-results[data-outcome=win] .result-emblem::after {
+    content:""; position:absolute; width:8px; height:8px; border-radius:2px;
+    --tile:color-mix(in srgb,currentColor 35%,transparent);
+    box-shadow:48px -12px var(--tile), 48px 12px currentColor, 60px -24px currentColor, 60px 0 var(--tile),
+      72px 0 currentColor, 72px 12px var(--tile), 84px -12px var(--tile), 96px 0 var(--tile);
+  }
+  #challenge-results .result-emblem::before { scale:-1 1 }
   #challenge-results .result-title { margin:2px 0 0; color:var(--ui-hi); font:700 clamp(30px,7vw,44px)/1 var(--display,system-ui,sans-serif) }
   #challenge-results .result-kicker { color:var(--ui-fg); font:600 11px/1.5 var(--mono,monospace); text-transform:uppercase; letter-spacing:.08em }
   #challenge-results header p { margin:0 }
@@ -294,15 +308,40 @@
   #challenge-results .result-hero dd { font-family:var(--mono,monospace) }
   #challenge-results .result-score { display:block; font:700 clamp(30px,8vw,52px)/1.15 var(--mono,monospace) }
   #challenge-results [data-best] { display:block; margin:4px 0 2px; font:700 clamp(16px,4.5vw,26px)/1.25 var(--mono,monospace) }
-  #challenge-results .result-record { display:inline-block; padding:2px 8px; border:1px solid var(--result-tone); border-radius:20px }
-  #challenge-results .result-record[hidden], #challenge-results .result-card:has(dl:empty), #challenge-results ul:empty { display:none }
+  #challenge-results .result-record { display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border:1px solid var(--result-tone); border-radius:20px }
+  #challenge-results .result-record svg { flex:none; width:16px; height:16px; color:var(--result-tone) }
+  #challenge-results .result-hero.new-best { grid-template-columns:minmax(0,1fr) }
+  #challenge-results .new-best > div:first-child { padding-bottom:0 }
+  #challenge-results .new-best .result-best { padding-top:8px; border:0 }
+  #challenge-results .new-best .result-best :is(dt,[data-best]) { display:none }
+  #challenge-results .result-record[hidden], #challenge-results .result-card:has(dl:empty) { display:none }
+  #challenge-results .new-best .result-record {
+    background:color-mix(in srgb,var(--result-tone) 10%,var(--ui-bg)); color:var(--ui-hi);
+    font:600 13px/1.5 var(--sans,system-ui,sans-serif); text-transform:none; letter-spacing:normal;
+  }
+  #challenge-results .result-breakdown { border:1px solid var(--ui-line); border-radius:10px; overflow-wrap:anywhere }
+  #challenge-results .result-breakdown:not(:has(details:not([hidden]))) { display:none }
+  #challenge-results details:not([hidden]) + details { border-top:1px solid var(--ui-line) }
+  #challenge-results summary {
+    display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px;
+    font-weight:600; cursor:pointer; list-style:none; border-radius:9px;
+  }
+  #challenge-results summary::-webkit-details-marker { display:none }
+  #challenge-results summary::after {
+    content:""; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0;
+    margin:0 3px 4px; transform:rotate(45deg);
+  }
+  #challenge-results details[open] summary::after { transform:rotate(225deg); margin:4px 3px 0 }
+  #challenge-results summary:hover { background:var(--result-panel) }
+  #challenge-results .result-card, #challenge-results ul { margin:0 12px 14px }
   #challenge-results h3 { margin:0 0 6px }
   #challenge-results .result-card dl { border:1px solid var(--ui-line); border-radius:10px; background:var(--result-panel) }
   #challenge-results .result-card dl > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); gap:8px; padding:6px 10px }
   #challenge-results .result-card dl > div + div { border-top:1px solid var(--ui-line) }
   #challenge-results .result-card dd { max-width:19ch; text-align:end; font-family:var(--mono,monospace) }
   #challenge-results .result-note { display:block; font-size:12px; color:var(--ui-fg) }
-  #challenge-results ul { margin:0; padding-inline-start:20px }
+  #challenge-results ul { padding-inline-start:20px }
+  #challenge-results li + li { margin-top:6px }
   #challenge-results footer {
     display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; padding:10px clamp(12px,4vw,24px);
     border-top:1px solid var(--ui-line); background:var(--ui-bg);
@@ -310,11 +349,15 @@
   #challenge-results footer button { min-height:40px }
   #challenge-results button[data-replay] { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 13%,var(--ui-bg)) }
   #challenge-results footer button:hover { background:color-mix(in srgb,var(--ui-accent) 20%,var(--ui-bg)) }
-  #challenge-results :is(button,.result-content):focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px }
-  #challenge-results .result-content:focus-visible { outline-offset:-2px }
+  #challenge-results :is(button,summary,.result-content):focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px }
+  #challenge-results :is(summary,.result-content):focus-visible { outline-offset:-2px }
   @media (prefers-reduced-motion:no-preference) {
     #challenge-results[data-outcome=win][open] .result-emblem { animation:result-reveal .32s ease-out }
+    #challenge-results[data-outcome=win][open] .result-emblem::before,
+    #challenge-results[data-outcome=win][open] .result-emblem::after { animation:result-burst .55s .12s ease-out backwards }
+    #challenge-results[data-outcome=win][open] .result-record { animation:result-reveal .3s .35s ease-out backwards }
     @keyframes result-reveal { from { transform:scale(.74) } 70% { transform:scale(1.08) } }
+    @keyframes result-burst { from { opacity:0; transform:scale(.35) } 65% { transform:scale(1.1) } }
   }
   h1 { margin:0; font-size:22px; letter-spacing:-1px }
   #menu p { line-height:1.6 }
@@ -645,18 +688,32 @@
     </header>
     <div class="result-body">
       <dl class="result-hero">
-        <div><dt class="result-kicker" data-score-label></dt><dd><strong class="result-score"></strong><span data-target></span></dd></div>
-        <div><dt class="result-kicker">Personal best</dt><dd><strong data-best></strong><span class="result-record result-kicker" hidden>New record</span></dd></div>
+        <div>
+          <dt class="result-kicker" data-score-label></dt>
+          <dd><strong class="result-score"></strong><span data-target></span></dd>
+        </div>
+        <div class="result-best">
+          <dt class="result-kicker">Personal best</dt>
+          <dd><strong data-best></strong><span class="result-record result-kicker" hidden></span></dd>
+        </div>
       </dl>
-      <div class="result-card">
-        <h3 class="result-kicker">Required goals</h3>
-        <dl data-goals></dl>
+      <div class="result-breakdown">
+        <details data-scorecard>
+          <summary>Scorecard</summary>
+          <div class="result-card">
+            <h3 class="result-kicker">Required goals</h3>
+            <dl data-goals></dl>
+          </div>
+          <div class="result-card">
+            <h3 class="result-kicker">Statistics</h3>
+            <dl data-stats></dl>
+          </div>
+        </details>
+        <details data-notes>
+          <summary>Run notes</summary>
+          <ul></ul>
+        </details>
       </div>
-      <div class="result-card">
-        <h3 class="result-kicker">Scorecard</h3>
-        <dl data-stats></dl>
-      </div>
-      <ul></ul>
     </div>
   </div>
   <footer>
