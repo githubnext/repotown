@@ -15,6 +15,7 @@ const GAP = 10;
  *   at?: "top-left" | "top-right" | "bottom-left" | "bottom-right",
  *   more?: string, details?: {title: string, text: string, directions: string, criteria?: string[]},
  *   link?: {href: string, label: string},
+ *   chooseTile?: () => void,
  * }} MonaStep
  */
 
@@ -153,9 +154,13 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
   // Update the controls in place so keyboard focus survives refreshes and toggles.
   const more = h("button", { type: "button", class: "mona-more" });
   more.addEventListener("click", () => setState(state === "expanded" ? "open" : "expanded"));
+  const tile = h("button", { type: "button", class: "mona-tile" });
+  tile.textContent = "Choose nearest tile";
+  tile.addEventListener("click", () => step?.chooseTile?.());
   const next = h("a", { class: "mona-next" });
-  actions.replaceChildren(more, next);
+  actions.replaceChildren(more, tile, next);
   function renderActions() {
+    tile.hidden = !step?.chooseTile;
     more.hidden = !step?.details;
     more.setAttribute("aria-expanded", String(state === "expanded"));
     more.textContent = state === "expanded" ? "Show less" : step?.more ?? "Show instructions";
@@ -164,7 +169,7 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
       next.href = step.link.href;
       next.textContent = step.link.label;
     }
-    actions.hidden = more.hidden && next.hidden;
+    actions.hidden = more.hidden && tile.hidden && next.hidden;
   }
 
   function corner() {

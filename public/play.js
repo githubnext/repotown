@@ -481,6 +481,7 @@ window.citySim = citySim;
       const { say, at } = action.mona ?? {};
       mona.show({
         key: `${index}:${action.label}`, progress, heading: active.goal, at, say: say ?? action.hint ?? action.label,
+        chooseTile: action.canDraft ? () => levelViewer.buildMenu() : undefined,
         ...(!mission.busy && {
           more: action.criteria?.length ? "Show review criteria" : "Show instructions",
           details: { title: action.title, text: action.text, directions: action.directions, criteria: action.criteria },

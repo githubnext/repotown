@@ -3238,7 +3238,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       return [...before, mona.querySelector(".mona-heading").textContent, mona.querySelector(".mona-progress").innerText,
         action.checkVisibility(), action.innerText, buttons, mona.dataset.state];
     }), [true, "Hi, I'm Professor Tusk! I'm on my way to Town Hall…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
-      `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less"], "open"]);
+      `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less", "Choose nearest tile"], "open"]);
     if (n === 1) {
       const point = await evaluate(({ town }) => {
         const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
@@ -3281,7 +3281,9 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         click('[data-control="inspector.close"]', inspector);
         await closed;
       }
-      if (n !== 1) key("b");
+      if (n === 2) click(".mona-tile", mona);
+      if (n === 3) key("b");
+      if (mona.querySelector(".mona-tile")?.checkVisibility()) throw Error("Offered a second draft inside the first");
       if (!permit.checkVisibility() || expanded()) throw Error("Missing issue draft");
       const progress = mona.querySelector(".mona-progress");
       if (!progress.innerText.includes(`Step 2 of ${n < 3 ? 4 : 3} · Assign work to Copilot`)) throw new Error("Tile selection did not advance the challenge");
@@ -3290,7 +3292,8 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       more().click();
       if (!expanded() || !said().includes("File issue") || v.world.model.entities.some(e => e.kind === "issue")) throw Error("Instructions filed an issue");
       more().click();
-      key("b");
+      click(".mona-tile", mona);
+      if (!permit.checkVisibility()) throw Error("Could not reopen the draft from the guide");
       if (n === 1) {
         click('[data-control="issue.submit"]', permit);
         RepoTown.advanceTime("town", { game: 1 });
@@ -3320,7 +3323,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         said();
         const criteria = mona.querySelector(".mona-criteria");
         if (!criteria || criteria.querySelectorAll("li").length !== 2) throw new Error("Review criteria are missing");
-        if (mona.querySelectorAll(".mona-actions button").length !== 1 || !said().includes("Review changes") || !said().includes("Submit review")) throw Error("Missing PR directions");
+        if (mona.querySelectorAll(".mona-actions button:not([hidden])").length !== 1 || !said().includes("Review changes") || !said().includes("Submit review")) throw Error("Missing PR directions");
         await openPR();
         await new Promise(requestAnimationFrame);
         const inspector = document.querySelector("dialog:modal");

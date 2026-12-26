@@ -274,6 +274,7 @@ function playTutorial(level, world, refresh, options, mastery) {
       };
       return {
         label: step() === "tile" ? "Choose a tile" : "Assign work to Copilot",
+        canDraft: !item,
         title: item?.label ?? level.goal, text: level.brief, hint: item ? edit : draft,
         directions: `Under Assignee, choose Copilot. Check the description, then choose ${item ? "Save issue" : "File issue"}.`,
         ...(step() === "task" && !item && { mona: { say: "Great spot! Under Assignee, choose Copilot, then choose File issue." } }),

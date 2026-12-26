@@ -471,6 +471,7 @@
   #mona .mona-cursor::after { content:""; display:inline-block; width:2px; height:1em; margin-left:1px; vertical-align:-2px; background:var(--ui-accent,#3fb950); animation:mona-dots .6s steps(2) infinite }
   #mona .mona-actions { display:flex; gap:8px; padding:8px 12px 12px }
   #mona .mona-actions[hidden], #mona .mona-actions [hidden] { display:none }
+  body:has(.ccity-is:not([hidden])) #mona .mona-tile, dialog #mona .mona-actions .mona-tile { display:none }
   #mona .mona-actions :is(button,a) { flex:1; display:flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:32px; margin:0; padding:5px 12px;
     border:1px solid var(--ui-accent,#3fb950); border-radius:6px; background:color-mix(in srgb,var(--ui-accent,#3fb950) 12%,var(--ui-bg,#0d1117)); color:var(--ui-hi,#f0f6fc);
     font:600 14px/1.25 var(--sans,system-ui,sans-serif); text-align:center; text-decoration:none; cursor:pointer }
