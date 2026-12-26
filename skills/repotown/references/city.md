@@ -1182,22 +1182,22 @@ Draft and published previews get the same isolation (`src/pages-preview.js`):
 - The frame's `allow` attribute and the server's `Permissions-Policy` deny
   camera, microphone, geolocation, clipboard, fullscreen, payment, device
   and sensor features.
-- The CSP blocks every fetch, worker, frame, font and media request.
+- The CSP blocks `fetch()`, workers, nested frames, fonts and media.
   Images are limited to `data:` URLs. Inline handler attributes, `eval` and
   `<base>` are blocked. The preview removes `<script>`, `<meta>`, `<link>`,
   `<base>` and embedded frames from `index.html` before rendering.
-- The project arrives once, from the parent only, over a `MessageChannel`.
-  The workshop accepts bounded status strings and three event names. It
-  ignores messages posted to its window.
+- The frame accepts the project once, from the parent only. It returns
+  feedback over a dedicated `MessageChannel`. The workshop accepts bounded
+  status strings and three event names, not messages posted to its window.
 - Link clicks are cancelled with a runtime message. If `main.js` navigates
   or reloads the frame, the workshop closes the preview and reports it.
 
 Limits: `main.js` can use the CPU and memory of its process, and an infinite
-loop can stall the tab. Script navigation may make one request before the
-workshop closes the frame, and its URL isn't recorded. Static hosts such as
+loop can stall the tab. Script navigation can send network requests before
+the workshop closes the frame. Navigation diagnostics omit the URL. Static hosts such as
 GitHub Pages send only the meta CSP, not the header sandbox or
 `Permissions-Policy`; the iframe attributes still apply. Browsers without
-Permissions Policy support rely on the sandbox alone.
+Permissions Policy support still enforce the sandbox and CSP.
 
 The `navigation` query includes the workshop's active file and editor or
 preview focus. Its bounded history records check results, diagnostic
