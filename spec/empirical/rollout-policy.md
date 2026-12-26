@@ -171,3 +171,39 @@ on either. Without linked telemetry, coverage and independent labels, abstain.
 Synthetic replay and a held-out gameplay case do not establish predictive or
 educational validity. Structure follows [ODD](https://doi.org/10.18564/jasss.4259)
 and [ODD+D](https://doi.org/10.1016/j.envsoft.2013.06.003).
+
+## Recorded exploratory results
+
+[Archived measurements](../experiments/2026-12-26-rollout-policy.json),
+Node 26.15.1, engine `6662695086434381c87293420320d552d51f260d`.
+All 1,760 service/seed/arm runs replayed exactly. Numbers below are paired
+mean differences [95% bootstrap interval], 32 complete seed pairs each,
+over 48 simulated hours. Probabilities are means of within-seed rates.
+
+| Question | Contrast and result |
+| --- | --- |
+| Exposure vs speed | Checkout, fixed minus immediate: **−681 [−840, −549]** regression-affected requests, **+0.775 [0.766, 0.785] h** to full activation, −4.44 [−5.44, −3.62] operational hours, −1.75 [−3.50, −0.56] delivered value. Faster detection is not the mechanism: delay increased 0.29 [0.26, 0.32] h. |
+| Low volume | With 12 rather than 600 requests/interval the short canary intercepted 16.3% rather than 94.5% of exposed regressions. On Quiet, ten vs two observed batches raised interception by 53.0 [42.4, 63.7] percentage points but added 0.84 [0.63, 1.06] false aborts. |
+| Biased cohorts | Checkout, standard-only minus both: −92.1 [−97.0, −86.4] points intercepted and +621 [511, 739] affected requests. Merely shrinking both cohorts to 2% cost 38.5 [28.0, 49.6] points of interception. |
+| Common cause | Dependency has only healthy artifacts. Automatic minus immediate: +2.72 [2.19, 3.22] unnecessary reversals, **0 [0, 0]** change in failures. Even the reference responder sometimes reverted a healthy release. |
+| Congestion | Rush, staged minus fixed: +163.9 [154.7, 172.9] queued build-hours, −5.66 [−6.44, −4.94] delivered objectives, −234 [−260, −212] affected requests. Human minus fixed added 4.57 [4.30, 4.82] approval hours and 302.9 [286.8, 318.1] queued build-hours. |
+| Adaptive superiority | **Not supported.** Adaptive vs fixed saved 0.47 [0.43, 0.51] h on Checkout but added 419 [311, 578] affected requests. All four regression-bearing profiles showed more affected requests. Size carries no predictive information about the regression ticket here. |
+
+**Frontier.** On Quiet only immediate and automatic were nondominated:
+respectively 67.84 and 48.63 failed requests, 14.04 and 11.02 operational
+hours, 0.086 and 0.094 queue hours and equal value. On Dependency only
+immediate was nondominated. On Rush, fixed, narrow, staged, sequential,
+adaptive and immediate survived. These are point-estimate frontiers, not
+statistically established rankings. A gate can improve counts by shipping
+less: the Rush human arm delivered 21.56 of 39 objectives and left 17.44
+undelivered on average. Read conditional recovery together with censoring:
+Quiet human had 0.38 failed full activations per run and none completed
+recovery; its mean recovery time is **missing**, not zero.
+
+**Sequential check.** The independent [clustered-shock fixture](../../test/rollout-policy.test.mjs)
+gave 17/1,000 alarms on healthy releases and 1,000/1,000 on large,
+all-cohort regressions. This is a power check at one strong alternative,
+not assurance for rare faults. On Checkout, sequential minus fixed had
+−0.16 [−0.28, −0.03] false aborts, +2.09 [2.07, 2.11] activation hours
+and +27 [−15, 61] affected requests. Neither that contrast nor the
+transfer drill is evidence of real-world performance.

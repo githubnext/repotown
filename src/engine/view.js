@@ -2322,8 +2322,9 @@ function view(container, input, options = {}, surface = {}) {
       const top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
       if (id === airport) {
         const state = production.freeze ? message("airport.freeze") : production.incident?.stage ?? production.weather;
-        const label = `${short(e.label, 18)} · ${production.health} · ${state}`;
-        const tone = production.health === "unavailable" ? T.fail : production.health === "degraded" || production.freeze ? T.warn : T.info;
+        const health = airportHealth(production);
+        const label = `${short(e.label, 18)} · ${health} · ${state}`;
+        const tone = health === "unavailable" ? T.fail : health === "degraded" || production.freeze ? T.warn : T.info;
         tag(label, top.x, top.y - Math.max(9, camera.k * 0.2) - 16 - (values.has(id) ? 10 : 0), hex(tone), true);
         continue;
       }
@@ -2935,6 +2936,11 @@ function view(container, input, options = {}, surface = {}) {
     }
     return [];
   }
+  function airportHealth(p) {
+    if (!p.config?.rollout) return p.health;
+    const seen = p.observation?.seen;
+    return !seen?.requests ? "—" : !seen.failed ? "healthy" : seen.failed === seen.requests ? "unavailable" : "degraded";
+  }
   function productionDetails(item) {
     const p = world.production;
     if (!p || item.kind !== "person" && item.id !== airportId()) return [];
@@ -2944,14 +2950,21 @@ function view(container, input, options = {}, surface = {}) {
     const percent = n => `${numbers.format(Math.round(n * 100))}%`;
     const hours = n => `${numbers.format(n)} h`;
     if (airport) {
-      add("health", `${p.health} · ${p.version.id}`);
+      const seen = p.observation?.seen;
+      add("health", `${airportHealth(p)} · ${p.config?.rollout ? seen?.version ?? "—" : p.version.id}`);
       if (p.stage) {
         add("candidate", `${p.stage.job.candidate.id} · ${percent(p.stage.fraction)} · ${p.stage.reason}`);
         add("observed", `${p.stage.failed} / ${p.stage.requests}`);
       }
       add("weather", message("airport.stress").replace("{weather}", message(`weather.${p.weather}`)).replace("{stress}", percent(p.stress)));
-      add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
-      add("backlog", numbers.format(p.telemetry.backlog));
+      if (p.config?.rollout) {
+        add("traffic", seen ? `${numbers.format((seen.requests - seen.failed) / 900)}/s · ${hours(seen.at)}` : "—");
+        for (const row of seen?.rows ?? [])
+          rows.push([`${row.version} · ${row.cohort}`, `${row.failed} / ${row.requests} · ${numbers.format(row.latency)} ms`]);
+      } else {
+        add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
+        add("backlog", numbers.format(p.telemetry.backlog));
+      }
       add("budget", p.budget == null ? "—" : percent(p.budget));
       add("incident", p.incident ? `#${p.incident.id} · ${p.incident.severity} · ${p.incident.stage}` : "—");
       add("freeze", p.freeze ? p.freeze.reasons.join(", ") : "—");
