@@ -4107,7 +4107,7 @@ test("the full-screen story advances from filing to merge and resets on a narrow
 }, async t => {
   const { server, url } = await startPreview({ port: 0 });
   t.after(() => server.close());
-  const browser = launch(chrome, []);
+  const browser = launch(chrome, ["--disable-webgl"]);
   t.after(() => browser.close());
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
@@ -4118,27 +4118,50 @@ test("the full-screen story advances from filing to merge and resets on a narrow
   await send("Page.navigate", { url: `${url}?story` });
   await loaded;
   const evaluate = pageEvaluator(send);
+  const click = async point => {
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+    }
+  };
   const result = await evaluate(({ document, town }) => {
     const buttons = [...document.querySelectorAll(".ccity-bar button")];
     const next = buttons.find(b => b.textContent === "Next step");
     const { width, height } = document.querySelector(".ccity-gl").getBoundingClientRect();
     const compact = document.querySelector(".ccity-hud").getBoundingClientRect().bottom < height / 4;
-    const version = document.elementFromPoint(width - 20, height - 16);
     const states = Array.from({ length: 5 }, () => {
       next.click();
       const entities = town.viewer.model.byId;
       return [entities.get("issue-34")?.state, entities.get("pull-35")?.state];
     });
-    version.click();
+    return { width, height, compact, states };
+  });
+  const version = await evaluate(({ document }) => {
+    const button = document.querySelector('footer button.version[aria-haspopup="dialog"]');
+    const footer = button.parentElement;
+    const list = footer.closest(".ccity-nogl").querySelector(":scope > .ccity-map > .ccity-sr");
+    const ci = list.querySelector('button[data-id="run-32"]');
+    ci.scrollIntoView({ block: "nearest" });
+    const { x, y, width, height } = button.getBoundingClientRect();
+    const point = { x: x + width / 2, y: y + height / 2 };
+    return { text: button.textContent, point, hit: button.contains(document.elementFromPoint(point.x, point.y)),
+      ci: ci.textContent, listAboveFooter: list.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top };
+  });
+  assert.equal(version.ci, "Actions run CI: success");
+  assert.ok(version.hit, "the center of the version button is reachable with the fallback list open");
+  assert.ok(version.listAboveFooter, "the fallback list does not cover the footer");
+  await click(version.point);
+  const { open, source, close } = await evaluate(({ document }) => {
     const menu = document.querySelector("#menu");
     const source = menu.querySelector("#source");
-    const open = menu.open;
-    menu.querySelector("button").click();
-    return { width, height, compact, version: version.textContent, source: [source.href, source.target], states, open, closed: !menu.open };
+    const { x, y, width, height } = menu.querySelector('form[method="dialog"] button').getBoundingClientRect();
+    return { open: menu.open, source: [source.href, source.target], close: { x: x + width / 2, y: y + height / 2 } };
   });
+  assert.equal(open, true);
+  await click(close);
+  const closed = await evaluate(({ document }) => !document.querySelector("#menu").open);
   const root = new URL("../", import.meta.url);
   const sha = existsSync(new URL(".git", root)) ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : null;
-  assert.deepEqual(result, { width: 390, height: 844, compact: true, open: true, closed: true,
+  assert.deepEqual({ ...result, closed, version: version.text, source }, { width: 390, height: 844, compact: true, closed: true,
     version: sha ? `RepoTown ${sha.slice(0, 7)}` : "RepoTown",
     source: [`https://github.com/githubnext/repotown${sha ? `/commit/${sha}` : ""}`, "_blank"],
     states: [["open", null], ["open", "draft"], ["open", "open"], ["closed", "merged"], [null, null]] });
