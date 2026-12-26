@@ -102,6 +102,19 @@ function bright(c) {
 const severity = n => !n ? null : n < 10 ? "Low" : n < 30 ? "Medium" : "High";
 const reading = row => [row.status, row.value].filter(v => v != null && v !== "").join(" · ");
 
+export function drawNetwork(ctx, links, position, color, radius = 0) {
+  for (const [from, to] of links) {
+    const a = position(from), b = position(to), tone = color(from);
+    if (!a || !b || !tone) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, distance = Math.hypot(dx, dy);
+    if (distance <= 2 * radius) continue;
+    const gap = radius / distance;
+    ctx.beginPath(); ctx.moveTo(a.x + dx * gap, a.y + dy * gap); ctx.lineTo(b.x - dx * gap, b.y - dy * gap);
+    ctx.strokeStyle = hex(INK); ctx.lineWidth = 3.5; ctx.stroke();
+    ctx.strokeStyle = tone; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+}
+
 export function buildingTone(e) {
   const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
   if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "advisory" || e.kind === "playbook" || e.kind === "meeting") return SIGNS[signOf(e)]?.[1] ?? "idle";
@@ -427,7 +440,8 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
         if (!item) { elsewhere++; continue; }
         if (!hits.has(item.id)) hits.set(item.id, row);
       }
-      result = { layer, model, pipeline, at: now, rows: found, items: [...items], reasons: labels, hits, elsewhere, error: null };
+      result = { layer, model, pipeline, at: now, rows: found, items: [...items], reasons: labels, hits, elsewhere, error: null,
+        links: host.network?.(layer) };
     }
     catch (error) { result = { layer, model, at: now, rows: [], items: [], hits: new Map(), elsewhere: 0, error: error.message }; }
     return result;
@@ -566,7 +580,12 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
       if (row) { ctx.strokeStyle = hex(INK); ctx.lineWidth = 1; ctx.strokeRect(p.x - s / 2 - 0.5, p.y - s / 2 - 0.5, s + 1, s + 1); buildings++; }
       dots.push({ id: e.id, row, x: p.x, y: p.y, weight: strong ? 2 : row ? 1 : 0 });
     }
-    for (const n of host.people()) {
+    const people = host.people();
+    if (result.links?.length) {
+      const positions = new Map(people.map(n => [n.id, toMap(f, n.x, n.z)]));
+      drawNetwork(ctx, result.links, id => hits.has(id) && positions.get(id), id => hits.has(id) && paint(hits.get(id)));
+    }
+    for (const n of people) {
       const row = hits.get(n.id);
       if (!row) continue;
       const p = toMap(f, n.x, n.z), r = clamp(f.k * 0.35, 1.8, 3);
