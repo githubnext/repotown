@@ -26,14 +26,14 @@ plausible ranges. They are not parameters fitted to any repository.
 | Madey, Freeh & Tynan, [The open source software development phenomenon: an analysis based on social network theory](https://aisel.aisnet.org/amcis2002/247/) (AMCIS 2002) | SourceForge developer–project networks show power-law degree distributions consistent with preferential attachment. | Draw returning contributors in proportion to their previous contributions. |
 | Riehle et al., [Paid vs. volunteer work in open source](https://dirkriehle.com/wp-content/uploads/2014/01/hicss-47-paid-vs-volunteer.pdf) (HICSS 2014) | About half of open source work happened Monday–Friday 09:00–17:00, the rest outside office hours. | Outside work cannot follow the residents' shift. |
 | Gousios, Pinzger & van Deursen, [An exploratory study of the pull-based development model](https://pinzger.github.io/papers/Gousios2014-pullbasedmodel.pdf) (ICSE 2014) | 84.73% of studied PRs were eventually merged, 60% were processed within a day; merge time correlated with the contributor's track record. | Use merge share and first-response time as observed comparison points, not targets. |
-| Tsay, Dabbish & Herbsleb, [Influence of social and technical factors for evaluating contribution in GitHub](https://doi.org/10.1145/2568225.2568315) (ICSE 2014) | Social connection to the project and prior interaction were strongly associated with acceptance, as were included tests; long discussions were associated with rejection. | Not modeled: acceptance comes only from checks and findings (see gaps). |
+| Tsay, Dabbish & Herbsleb, [Influence of social and technical factors for evaluating contribution in GitHub](https://doi.org/10.1145/2568225.2568315) (ICSE 2014) | Social connection to the project and prior interaction were strongly associated with acceptance, as were included tests; long discussions were associated with rejection. | Use social signals in optional task preferences, never as an approval. |
 | Steinmacher et al., [Why do newcomers abandon open source software projects?](https://users.ime.usp.br/~gerosa/papers/CHASE2013.pdf) (CHASE 2013) | Newcomer retention in Hadoop was 18% on the mailing list and 13% in the issue tracker. Inadequate answers mattered; lack of an answer had little measured influence. | Do not make retention depend on response speed alone. |
 | Zhou & Mockus, [What make long term contributors: willingness and opportunity in OSS community](https://mockus.org/papers/willingness.pdf) (ICSE 2012) | Over 70% of Mozilla and Gnome joiners contributed once; joiners whose first report was fixed more than doubled their odds of becoming long-term contributors. | Make the chance of returning depend on the outcome of the previous contribution. |
 | Khatoonabadi et al., [On wasted contributions: contributor-abandoned pull requests](https://arxiv.org/abs/2110.15447) (TOSEM 2023) | Abandoned PRs were more complex, came from less experienced contributors and had longer reviews. Reasons included difficulty addressing comments, lack of review, CI failures and merge conflicts. | Let outside authors give up on PRs that stop moving, whatever the cause. |
 | Wessel et al., [Should I stale or should I close?](https://www.researchgate.net/publication/331718820) (2019) | Projects configure stale bots to label and close inactive issues and PRs, with shorter windows for PRs. | A stale workflow is a configurable repository policy, not engine behavior (gap). |
-| Lin, Robles & Serebrenik, [Developer turnover in global, industrial open source projects](https://ieeexplore.ieee.org/abstract/document/7976690) (ICGSE 2017) | In five projects, developers stayed longer when they started early, mainly modified rather than created files and mainly coded rather than documented. | Resident turnover remains a stress test only (gap). |
+| Lin, Robles & Serebrenik, [Developer turnover in global, industrial open source projects](https://ieeexplore.ieee.org/abstract/document/7976690) (ICGSE 2017) | In five projects, developers stayed longer when they started early, mainly modified rather than created files and mainly coded rather than documented. | Compare cohorts; do not treat documentation as causing departure. |
 | Miller et al., [Why do people give up FLOSSing?](https://www.cs.cmu.edu/~ckaestne/pdf/oss19.pdf) (ICSE 2019) | Established contributors most often disengage after a life or job transition; office-hours contributors have higher disengagement risk. | Disengagement is mostly exogenous; a retention probability is an abstraction, not a cause. |
-| Avelino et al., [A novel approach for estimating truck factors](https://arxiv.org/abs/1604.06766) (ICPC 2016) | 65% of 133 popular GitHub systems had a truck factor of at most two. | Knowledge concentration is a natural metric for future work (gap). |
+| Avelino et al., [A novel approach for estimating truck factors](https://arxiv.org/abs/1604.06766) (ICPC 2016) | 65% of 133 popular GitHub systems had a truck factor of at most two. | Measure sole-owner dependencies separately from aggregate concentration. |
 
 ## Comparison with RepoTown before this change
 
@@ -46,14 +46,14 @@ plausible ranges. They are not parameters fitted to any repository.
 | Contributors abandon stalled PRs | Only a resident's `rewrite` repair policy closes PRs | **Added:** each outside author has a patience window |
 | Core concentration (80/20) | Not reported | **Added:** `heroShare` in the perf probe, `topFifthShare` for outside contributors |
 | Review latency, CI and findings decide merges | Modeled | Unchanged; outside PRs go through the same checks and reviews |
-| Social signals in acceptance | Not modeled | Gap, intentionally deferred |
-| Authors fix their own PRs | Any resident may repair any PR | Gap: residents repair outside PRs as maintainers editing a fork |
+| Social signals in acceptance | Not modeled | Optional relationships influence who bids, not acceptance rules |
+| Authors fix their own PRs | Any resident may repair any PR | Optional lifecycle enables outside authors to respond and revise |
 | First-time contributor workflow approval | Not modeled | Gap |
 | Stale bots | Not modeled | Gap: should be an Actions workflow, not engine behavior |
-| Resident turnover and knowledge loss | Policy-simulator stress test only | Gap |
+| Resident turnover and knowledge loss | Policy-simulator stress test only | Optional daily survival and persistent component knowledge |
 | Identity attributes (e.g. gender) that studies link to acceptance | Not modeled | Excluded by design: RepoTown never infers or assigns personal attributes |
 
-## The added mechanism
+## Baseline without `organization`
 
 Set `game.simulation.community` to model people outside the roster. Absent
 or `null` means no outside community. All values are integers.
@@ -154,19 +154,18 @@ Fit arrival rates and staffing to a repository with the
 These are exploratory, unadjusted comparisons on one synthetic workload; PRs
 within a seed are not independent samples.
 
-## Remaining gaps, in priority order
+## Optional persistent population and remaining gaps
 
-1. **Authors repair their own outside PRs.** Today residents repair them as
-   maintainers pushing to the fork. Model the author's response delay and the
-   option to let maintainers edit.
-2. **Resident schedules and turnover.** Residents share one shift and one
-   permanent roster. Add per-resident hours and departures with knowledge loss,
-   then report a truck factor.
-3. **Contributor track record.** Gousios et al. and Tsay et al. associate
-   prior interaction with faster, likelier acceptance. A playbook query for
-   the author's prior merges would let NPC policies, not the engine, use it.
-4. **Repository policy as workflows.** First-time contributor workflow
+[Community resilience](empirical/community-resilience.md) extends this baseline
+with delayed outside replies and author revisions, career transitions,
+knowledge loss, directed social ties and evidence-sensitive assignments.
+See [metric definitions](empirical/organization-metrics.md) for denominators
+and limits. These mechanisms do not change the baseline results above.
+
+1. **Schedules and forks.** Residents still share one shift. Separate fork
+   permission settings and per-person working hours are not modeled.
+2. **Repository policy as workflows.** First-time contributor workflow
    approval, stale bots and `good first issue` labeling belong in configured
    Actions workflows and PM playbooks, consistent with the core policy.
-5. **Bursty, growing inflow.** Real arrivals cluster around releases and grow
+3. **Bursty, growing inflow.** Real arrivals cluster around releases and grow
    with popularity. The homogeneous process is a baseline only.

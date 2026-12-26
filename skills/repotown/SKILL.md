@@ -53,6 +53,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   and compare early delivery, cumulative interest and outstanding remediation minutes.
   To add outside contributors who arrive at any hour, wait, abandon and return,
   [model an outside community](references/playbooks.md#model-an-outside-community).
+  To develop a second expert, teach newcomers and plan for departures,
+  [invest in community health](references/playbooks.md#invest-in-community-health)
+  or compare policies with `/studies run community-resilience`.
   In a source checkout, [evolve neural NPC behavior](references/neural-npc-evolution.md)
   using validators, grouped traces and paired simulations. When running a
   study for someone, launch [study mode](references/neural-npc-evolution.md#run-a-study-in-study-mode)

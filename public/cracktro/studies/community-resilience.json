@@ -1,0 +1,22 @@
+{
+  "model": "./community-resilience.js",
+  "steps": 28,
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "arms": {
+    "Delivery": { "policy": "delivery" },
+    "Mentoring": { "policy": "mentor" },
+    "Expert": { "policy": "expert" },
+    "Distribute": { "policy": "distribute" },
+    "Document": { "policy": "document" },
+    "Departure": { "policy": "expert", "departure": true },
+    "Succession": { "policy": "distribute", "departure": true },
+    "Fast response": { "policy": "fast" },
+    "Reputation": { "policy": "reputation" },
+    "Lottery": { "policy": "random" },
+    "Human guide": { "policy": "human" },
+    "AI guide": { "policy": "ai" },
+    "Growth": { "policy": "delivery", "growth": true },
+    "Incident": { "policy": "incident" },
+    "Remediation": { "policy": "remediation" }
+  }
+}
