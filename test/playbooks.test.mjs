@@ -1734,6 +1734,20 @@ test("a custom evening shift starts work and suspends it for an individual absen
   assert.equal(w.playbooks.status("ducky").paused, null);
 });
 
+test("offset transitions suspend and resume work at the new local time", () => {
+  const calendar = { shifts: [{ day: 0, start: 540, end: 660 }], transitions: [
+    { at: 10 * HOUR, offsetMinutes: 60 }, { at: 10 * HOUR + 30 * 60, offsetMinutes: -60 },
+  ] };
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), game({ developers: { ducky: { calendar } } }));
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  ticks(w, 60);
+  const remaining = w.playbooks.save().jobs[0][1].units;
+  ticks(w, 30);
+  assert.equal(w.playbooks.save().jobs[0][1].units, remaining);
+  ticks(w, 30);
+  assert.ok(w.playbooks.save().jobs[0][1].units < remaining);
+});
+
 test("a factory adoption waits for the remaining human, including across a save, and does not pay for the merge", () => {
   const work = { domain: "ui", regions: ["form"] };
   const input = data({ issues: [{ id: "i", work }], agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"] } }] });

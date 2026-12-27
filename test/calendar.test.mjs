@@ -39,4 +39,22 @@ test("invalid or overlapping shifts and absences are rejected", () => {
   assert.throws(() => validateCalendar({ shifts: [{ day: 0, start: 540, end: 600 }, { day: 0, start: 599, end: 700 }] }, "calendar"), /overlap/);
   assert.throws(() => validateCalendar({ absences: [{ start: 5, end: 10 }, { start: 9, end: 11 }] }, "calendar"), /absence/);
   assert.throws(() => validateCalendar({ shifts: [{ day: 7, start: 0, end: 10 }] }, "calendar"), /shift/);
+  assert.throws(() => validateCalendar({ transitions: [{ at: 1, offsetMinutes: 900 }] }, "calendar"), /transition/);
+  assert.throws(() => validateCalendar({ transitions: [{ at: 10, offsetMinutes: 0 }, { at: 10, offsetMinutes: 60 }] }, "calendar"), /transition/);
+});
+
+test("explicit clock changes account for skipped and repeated local hours", () => {
+  const sunday = 6 * DAY;
+  const shifts = [{ day: 6, start: 60, end: 240 }];
+  const spring = { shifts, transitions: [{ at: sunday + 2 * HOUR, offsetMinutes: 60 }] };
+  const autumn = { shifts, offsetMinutes: 60, transitions: [{ at: sunday + 2 * HOUR, offsetMinutes: 0 }] };
+  for (const calendar of [spring, autumn]) {
+    validateCalendar(calendar, "calendar");
+    assert.equal(nextBoundary(sunday + HOUR, calendar), sunday + 2 * HOUR);
+    for (let now = sunday; now < WEEK; now += 60)
+      assert.equal(availableSeconds(now + 60, calendar) - availableSeconds(now, calendar), onDuty(now, calendar) ? 60 : 0);
+  }
+  assert.equal(availableSeconds(WEEK, spring), 2 * HOUR);
+  assert.equal(availableSeconds(WEEK, autumn), 4 * HOUR);
+  assert.equal(onDuty(0, { offsetMinutes: -60, shifts: [{ day: 6, start: 1380, end: 1440 }] }), true);
 });

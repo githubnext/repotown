@@ -9,7 +9,20 @@ const defaultShifts = Array.from({ length: 5 }, (_, day) => ({ day, start: 540, 
 
 export function validateCalendar(calendar, at) {
   if (!calendar || typeof calendar !== "object" || Array.isArray(calendar) ||
-      Object.keys(calendar).some(key => !["shifts", "absences"].includes(key))) fail(`${at} must contain shifts or absences`);
+      Object.keys(calendar).some(key => !["shifts", "absences", "offsetMinutes", "transitions"].includes(key)))
+    fail(`${at} contains unsupported calendar settings`);
+  const offset = n => Number.isInteger(n) && n >= -840 && n <= 840;
+  if ("offsetMinutes" in calendar && !offset(calendar.offsetMinutes)) fail(`Invalid ${at} offsetMinutes`);
+  const transitions = calendar.transitions ?? [];
+  if (!Array.isArray(transitions) || transitions.length > 512) fail(`${at}.transitions must contain at most 512 entries`);
+  for (let i = 0; i < transitions.length; i++) {
+    const transition = transitions[i];
+    if (!transition || typeof transition !== "object" || Array.isArray(transition) ||
+        Object.keys(transition).some(key => !["at", "offsetMinutes"].includes(key)) ||
+        !Number.isSafeInteger(transition.at) || transition.at <= 0 ||
+        i && transition.at <= transitions[i - 1].at || !offset(transition.offsetMinutes))
+      fail(`Invalid ${at} time-zone transition`);
+  }
   const shifts = calendar.shifts ?? defaultShifts;
   if (!Array.isArray(shifts) || shifts.length > 28) fail(`${at}.shifts must contain at most 28 intervals`);
   for (const shift of shifts) {
@@ -34,15 +47,25 @@ export function validateCalendar(calendar, at) {
   }
 }
 
+function offsetAt(now, calendar) {
+  let offset = calendar?.offsetMinutes ?? 0;
+  for (const transition of calendar?.transitions ?? []) {
+    if (transition.at > now) break;
+    offset = transition.offsetMinutes;
+  }
+  return offset * 60;
+}
+
 export function onDuty(now, calendar) {
   if (!calendar) return now % WEEK < 5 * DAY && now % DAY >= WORK_START && now % DAY < WORK_END;
   if (calendar.absences?.some(a => now >= a.start && now < a.end)) return false;
-  const day = Math.floor(now % WEEK / DAY), minute = now % DAY / 60;
+  const local = now + offsetAt(now, calendar), week = ((local % WEEK) + WEEK) % WEEK;
+  const day = Math.floor(week / DAY), minute = week % DAY / 60;
   return (calendar.shifts ?? defaultShifts).some(s => s.day === day && minute >= s.start && minute < s.end);
 }
 
 function weeklySeconds(now, shifts) {
-  const weeks = Math.floor(now / WEEK), rest = now % WEEK;
+  const weeks = Math.floor(now / WEEK), rest = now - weeks * WEEK;
   return shifts.reduce((total, shift) => {
     const start = shift.day * DAY + shift.start * 60, length = (shift.end - shift.start) * 60;
     return total + weeks * length + Math.min(length, Math.max(0, rest - start));
@@ -51,7 +74,17 @@ function weeklySeconds(now, shifts) {
 
 // Scheduled seconds between simulation time zero and now, before absences.
 export function scheduledSeconds(now, calendar) {
-  if (calendar) return weeklySeconds(now, calendar.shifts ?? defaultShifts);
+  if (calendar) {
+    const shifts = calendar.shifts ?? defaultShifts;
+    let seconds = 0, start = 0, offset = (calendar.offsetMinutes ?? 0) * 60;
+    for (const transition of calendar.transitions ?? []) {
+      if (transition.at >= now) break;
+      seconds += weeklySeconds(transition.at + offset, shifts) - weeklySeconds(start + offset, shifts);
+      start = transition.at;
+      offset = transition.offsetMinutes * 60;
+    }
+    return seconds + weeklySeconds(now + offset, shifts) - weeklySeconds(start + offset, shifts);
+  }
   const day = Math.floor(now % WEEK / DAY);
   return (Math.floor(now / WEEK) * 5 + Math.min(day, 5)) * (WORK_END - WORK_START) +
     (day < 5 ? Math.min(WORK_END - WORK_START, Math.max(0, now % DAY - WORK_START)) : 0);
@@ -67,12 +100,16 @@ export function availableSeconds(now, calendar) {
 }
 
 export function nextBoundary(now, calendar) {
-  const week = Math.floor(now / WEEK) * WEEK;
+  const offset = offsetAt(now, calendar), week = Math.floor((now + offset) / WEEK) * WEEK;
   let next = Infinity;
   for (const s of calendar?.shifts ?? defaultShifts) for (const minute of [s.start, s.end]) {
-    let boundary = week + s.day * DAY + minute * 60;
+    let boundary = week + s.day * DAY + minute * 60 - offset;
     if (boundary <= now) boundary += WEEK;
     next = Math.min(next, boundary);
+  }
+  for (const transition of calendar?.transitions ?? []) if (transition.at > now) {
+    next = Math.min(next, transition.at);
+    break;
   }
   for (const a of calendar?.absences ?? []) {
     if (a.start > now) next = Math.min(next, a.start);
