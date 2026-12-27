@@ -335,7 +335,11 @@ window.CracktroDeck.slide({
           queuedReplay = false;
           return true;
         },
-        describe: n => n === 1 ? "Introduce string IDs and trace the required edits." : "Encapsulate the format and replay the same issue against Direct.",
+        describe(n) {
+          if (n === 0) return "Predict which parts of the app need edits to accept string user IDs.";
+          if (n === 1) return "Introduce string IDs and trace the required edits.";
+          return "Encapsulate the format and replay the same issue against Direct.";
+        },
         remaining: () => pending && !exporting ? 1 : 0,
         tick(time) { if (running && !pending && time >= due) advance(out.sims.clock); },
         still() {

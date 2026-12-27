@@ -261,6 +261,30 @@ cityTest("Cost of Change replays the same ID request in the slide, worker and Ex
     throw new Error(status.textContent);
   }, action, month, seed);
   const initial = await change("", 0);
+  async function press(key, windowsVirtualKeyCode) {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
+  }
+  const prediction = "Predict which parts of the app need edits to accept string user IDs.";
+  const firstChange = "Introduce string IDs and trace the required edits.";
+  assert.deepEqual(await evaluate(async ({ CracktroDeck }) => {
+    const deck = CracktroDeck.deck();
+    const { index, steps } = await deck.whenSettled();
+    return [steps, deck.slides[index].describe(...steps, 1)];
+  }), [[0, 2], prediction]);
+  for (const [key, code, step, announcement] of [
+    ["ArrowRight", 39, 1, `Step 1 of 2. ${firstChange}`],
+    ["ArrowRight", 39, 2, "Step 2 of 2. Encapsulate the format and replay the same issue against Direct."],
+    ["ArrowLeft", 37, 1, `Back to step 1 of 2. ${firstChange}`],
+    ["ArrowLeft", 37, 0, `Back to step 0 of 2. ${prediction}`],
+  ]) {
+    await press(key, code);
+    assert.deepEqual(await evaluate(async ({ CracktroDeck }) => {
+      const deck = CracktroDeck.deck();
+      const { id, steps } = await deck.whenSettled();
+      await new Promise(requestAnimationFrame);
+      return [id, steps, deck.announcements().at(-1)?.announcement];
+    }), ["com-cost-of-change", [step, 2], announcement]);
+  }
   const direct = await change("Introduce change", 1);
   assert.equal(direct.paid[0], states.Direct.firstAdapted);
   const replay = await change("Encapsulate and replay", 1);
@@ -270,7 +294,7 @@ cityTest("Cost of Change replays the same ID request in the slide, worker and Ex
   await change("Step 1 month", 2);
   await evaluate(({ document }) => document.querySelector('[data-slide-scope="com-cost-of-change"] .history input').focus());
   for (const [key, windowsVirtualKeyCode, month] of [["Home", 36, 1], ["End", 35, 2], ["ArrowLeft", 37, 1]]) {
-    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
+    await press(key, windowsVirtualKeyCode);
     assert.deepEqual(await evaluate(({ document, location }) => {
       const slide = document.querySelector('[data-slide-scope="com-cost-of-change"]');
       const scrub = slide.querySelector(".history input");
