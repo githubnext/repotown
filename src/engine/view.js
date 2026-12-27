@@ -557,7 +557,11 @@ function view(container, input, options = {}, surface = {}) {
       select(source, true);
     } else if (model.byId.has(id)) select(id, true);
   }, resolveFacts) : null;
-  function sessionStarted(id) { sync(); select(id, true); sound?.ui("build", { id }); }
+  function sessionStarted(id) {
+    sync(); select(id, true); sound?.ui("build", { id });
+    // The dialog's opener may be gone (an inspector closed behind it): keep keyboard players in the town.
+    if (!doc.activeElement || doc.activeElement === doc.body || doc.activeElement.closest("dialog:not([open])")) canvas.focus({ preventScroll: true });
+  }
   const simChat = simulateTasks ? simulatedTaskDialog({ h, octicon, world, sync, selected: sessionStarted, resolveFacts, economyMetrics }) : null;
   const host = h("div", { class: zen ? "ccity ccity-zen" : "ccity", role: "region", "aria-label": label }, map, info, details, ...[chat, simChat].filter(Boolean).map(dialog => dialog.el));
   // Keep inherited theme tokens available after moving to full screen.
