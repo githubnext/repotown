@@ -3348,7 +3348,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       return [...before, mona.querySelector(".mona-heading").textContent, mona.querySelector(".mona-progress").innerText,
         action.checkVisibility(), action.innerText, buttons, mona.dataset.state];
     }), [true, "Hi, I'm Professor Tusk! I'm on my way to Town Hall…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
-      `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less", "Choose nearest tile"], "open"]);
+      `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less", "Choose nearest tile", "View town"], "open"]);
     await evaluate(installLessonControls);
     const result = await evaluate(async (window, n) => {
       const { town, document, RepoTown, lessonControls } = window;
@@ -3420,7 +3420,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       RepoTown.advanceTime("town", { game: 30 });
       if (n === 1) {
         if (!more()?.innerText.includes("Show review criteria")) throw new Error("Player review was not offered");
-        if (mona.dataset.corner !== "bottom-left") throw new Error("Mona did not step aside for the review");
+        if (!mona.hasAttribute("data-anchored")) throw new Error("Guide is not attached to Professor Tusk");
         goal.click();
         said();
         const criteria = mona.querySelector(".mona-criteria");
@@ -3549,15 +3549,18 @@ cityTest("agent lessons present their briefs and require player review", async (
   }
 });
 
-cityTest("Professor Tusk speaks in a draggable bubble that collapses to his face and starts at the bottom on phones", async ({ evaluate, navigate, send }) => {
+cityTest("Professor Tusk speaks in the town and his portrait follows modal dialogs", async ({ evaluate, navigate, send }) => {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await navigate("?practice&level=poem-generator&cityTime");
-  const face = await evaluate(({ document, RepoTown }) => {
+  const face = await evaluate(async ({ document, RepoTown, town }) => {
     const mona = document.getElementById("mona");
     const image = mona.querySelector(".mona-face img");
     if (image.alt !== "Professor Tusk" || !image.src.endsWith("/tusk.jpg") ||
       mona.querySelector(".mona-log").getAttribute("aria-label") !== "Professor Tusk's messages" ||
       mona.querySelector(".mona-hide").getAttribute("aria-label") !== "Collapse to Professor Tusk") throw Error("Incorrect guide identity");
+    await new Promise(requestAnimationFrame);
+    if (!mona.hasAttribute("data-anchored") || image.checkVisibility() || town.viewer.camera().zoom < 60)
+      throw Error("The opening conversation is not anchored to the zoomed-in guide");
     RepoTown.advanceTime("town", { wall: 4 });
     const more = mona.querySelector(".mona-more");
     more.focus();
@@ -3570,6 +3573,12 @@ cityTest("Professor Tusk speaks in a draggable bubble that collapses to his face
     RepoTown.advanceTime("town", { wall: 90 });
     if (mona.dataset.state !== "collapsed") throw Error("Mona did not collapse");
     if (mona.querySelector(".mona-face").title !== "Show Professor Tusk's message") throw Error("Incorrect collapsed guide label");
+    const dialog = document.createElement("dialog");
+    document.body.append(dialog);
+    dialog.showModal();
+    await new Promise(requestAnimationFrame);
+    if (mona.parentElement !== dialog || mona.hasAttribute("data-anchored") || !image.checkVisibility())
+      throw Error("Guide portrait is missing from the dialog");
     const box = mona.querySelector(".mona-face").getBoundingClientRect();
     return { corner: mona.dataset.corner, x: box.x + box.width / 2, y: box.y + box.height / 2 };
   });
@@ -3589,8 +3598,26 @@ cityTest("Professor Tusk speaks in a draggable bubble that collapses to his face
   assert.deepEqual(await evaluate(({ document }) => {
     const mona = document.getElementById("mona"), box = mona.getBoundingClientRect();
     const nav = document.querySelector(".ccity-head").getBoundingClientRect();
-    return [mona.dataset.corner, box.top > nav.bottom, box.left < innerWidth / 2, box.right <= innerWidth, box.bottom <= innerHeight];
-  }), ["bottom-left", true, true, true, true]);
+    return [mona.hasAttribute("data-anchored"), box.top >= nav.bottom, box.left >= 0, box.right <= innerWidth, box.bottom <= innerHeight];
+  }), [true, true, true, true, true]);
+});
+
+cityTest("the tutorial close-up returns to the town without disconnecting the guide", async ({ evaluate, navigate }) => {
+  await navigate("?practice&level=poem-generator&cityTime");
+  assert.deepEqual(await evaluate(async ({ document, RepoTown, town }) => {
+    const viewer = town.viewer, guide = document.getElementById("mona");
+    RepoTown.advanceTime("town", { game: 5 });
+    await new Promise(requestAnimationFrame);
+    const point = viewer.screenPosition("tusk"), bubble = guide.querySelector(".mona-bubble").getBoundingClientRect();
+    const closeup = viewer.camera().zoom;
+    const attached = guide.hasAttribute("data-anchored") && Math.abs(bubble.left - point.x) < 40 &&
+      Math.abs(bubble.top - point.y) < 40;
+    const noDuplicate = !viewer.world.npc("tusk").speech;
+    guide.querySelector(".mona-town").click();
+    await new Promise(requestAnimationFrame);
+    return [attached, noDuplicate, viewer.camera().zoom < closeup, guide.hasAttribute("data-anchored"),
+      guide.querySelector(".mona-town").hidden];
+  }), [true, true, true, true, true]);
 });
 
 cityTest("menu theme icons switch palettes and carry the choice to levels and Creative", async ({ evaluate, send }) => {
