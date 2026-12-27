@@ -22,11 +22,17 @@ export function productionHost(host, game, browser) {
   // Merged pull requests waiting for a build, and the pull requests each build first contains.
   let unbuilt = [], builds = [];
   const credit = new Map();
+  const artifacts = new Map();
   function receive(data) {
     const before = state;
     state = freeze(data.state);
     host.sample?.(state, data.usage);
     truth = data.truth;
+    if (before && before.version.id !== state.version.id) {
+      const edges = state.version.id === "initial" ? host.initial?.() : artifacts.get(state.version.id);
+      if (edges) host.activated(edges);
+    }
+    if (state.incident && state.incident.id !== before?.incident?.id) host.observed?.();
     waiting = false;
     if (before?.health !== state.health || before?.incident?.stage !== state.incident?.stage ||
         before?.owner !== state.owner || !!before?.freeze !== !!state.freeze || before?.version.id !== state.version.id)
@@ -57,6 +63,7 @@ export function productionHost(host, game, browser) {
     unbuilt = []; builds = [];
     commands = [];
     credit.clear();
+    artifacts.clear();
   }
   function sync(before, model) {
     if (!game.production || !game.features.deployments) return;
@@ -102,6 +109,12 @@ export function productionHost(host, game, browser) {
     if (unbuilt.length) builds.push({ serial: serial + 1, pulls: unbuilt });
     unbuilt = [];
     const build = capture(model, `build-${++serial}`, size, host.reliability);
+    const dependencies = host.dependencies?.(model);
+    if (dependencies) {
+      artifacts.set(build.id, dependencies.edges);
+      if (artifacts.size > 128) artifacts.delete(artifacts.keys().next().value);
+      if (dependencies.regression) build.quality = 0;
+    }
     return host.product ? { ...build, product: structuredClone(host.product) } : build;
   }
   function submit(model, success, candidate = build(model)) {

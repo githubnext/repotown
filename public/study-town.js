@@ -34,6 +34,18 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "fragile-ecosystem") {
+    const { scenario, bindTrial, advanceDay } = await import("./cracktro/studies/fragile-town.js");
+    const graph = scenario(trial.seed, trial.config);
+    const world = RepoTown.createWorld({ name: graph.repositories[0].name, host: false },
+      { game: "town", seed: trial.seed, simulation: { ecosystem: graph } });
+    const replay = bindTrial(world.ecosystem, graph);
+    for (let day = 1; day <= trial.steps; day++) advanceDay(replay, day);
+    window.RepoTown = RepoTown;
+    window.town = RepoTown.mount(container, { id: "town", world, minimap: { open: true, layer: "ecosystem" } });
+    await window.town.viewer.ui.ready;
+    return;
+  }
   if (id === "npc-cognition") {
     const state = await startCognition(RepoTown, trial.seed, trial.config);
     for (let day = 0; day < trial.steps; day++) await advanceCognition(state, day);

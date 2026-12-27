@@ -1,0 +1,653 @@
+import { fail, oneOf } from "../util.js";
+import { calendar } from "./calendar.js";
+import { ecosystemSettings, validateRelease } from "./settings.js";
+import { compareVersions, packageName, resolveDependencies, satisfies, validateRange } from "./resolver.js";
+import { topologyMetrics } from "./network.js";
+import { adoption, compatibility, lagOf } from "./policy.js";
+
+const DAY = 1440, HISTORY = 2048;
+const byName = rows => new Map(rows.map(row => [row.name, row]));
+const unique = rows => [...new Set(rows.map(row => row.name))];
+const keyOf = e => `${e.name}@${e.version}`;
+const installed = edges => edges.map(({ name, version }) => ({ name, version }));
+const running = edges => edges.filter(e => e.runtime);
+const latest = pkg => pkg.versions.filter(v => !v.withdrawn && !v.version.split("+")[0].includes("-") &&
+    (!v.channel || ["stable", "latest"].includes(v.channel)))
+  .sort((a, b) => compareVersions(b.version, a.version))[0];
+const nextPatch = version => {
+  const [major, minor, patch] = version.split(".");
+  return `${major}.${minor}.${Number.parseInt(patch, 10) + 1}`;
+};
+
+function initial(config) {
+  const { packages, repositories, registries = [], seed = 1 } = structuredClone(ecosystemSettings(config));
+  const catalog = byName(packages);
+  for (const repo of repositories) {
+    repo.dependencies ??= [];
+    repo.policy ??= {};
+    const { edges, conflicts } = resolveDependencies(catalog, repo.dependencies, { lock: repo.lock ?? [] });
+    Object.assign(repo, { installed: conflicts.length ? [] : edges, deployed: [], conflicts,
+      pending: [], prs: [], alerts: [], exposedAt: null, incidentAt: null, available: 0, runner: 0,
+      generation: 0, effort: 0, automation: 0, failures: 0, reviews: 0, support: 0, adopted: 0 });
+    if (repo.deployedInitially !== false) repo.deployed = running(repo.installed);
+  }
+  return { format: 1, packages, repositories, registries, seed, now: 0, serial: 0, queue: [], history: [],
+    disclosures: [], counts: { opened: 0, merged: 0, failed: 0, incidents: 0, recovered: 0, developerMinutes: 0,
+      ciMinutes: 0, exposureMinutes: 0, contributions: 0, releases: 0, deployments: 0, issues: 0, recoveryMinutes: 0,
+      peakOpen: 0, open: 0, migrations: 0, upgradeMinutes: 0, maxCascade: 0, replaced: 0, automation: 0 } };
+}
+
+/** One clock per ecosystem. Adapters are process-local; the graph, calendar and work in flight are JSON data. */
+export function createEcosystem(config, saved = null) {
+  const s = saved ? structuredClone(saved) : initial(config);
+  if (saved) {
+    if (s.format !== 1 || !Array.isArray(s.queue) || s.queue.length > 100000 || !Array.isArray(s.history) ||
+        s.history.length > HISTORY || !Number.isSafeInteger(s.serial) || s.serial < 0 ||
+        !Number.isSafeInteger(s.now) || s.now < 0 || s.queue.some((e, i) => {
+          const parent = s.queue[(i - 1) >> 1];
+          return !Number.isSafeInteger(e.at) || e.at < s.now || !Number.isSafeInteger(e.id) || e.id > s.serial ||
+            i && (parent.at > e.at || parent.at === e.at && parent.id >= e.id);
+        }))
+      fail("Invalid ecosystem snapshot");
+    ecosystemSettings({ ...s, packages: s.packages.map(p => ({ ...p, versions: p.versions.map(v => ({ ...v, at: 0 })) })) });
+  }
+  const repos = byName(s.repositories), packages = byName(s.packages), registries = byName(s.registries);
+  const hosts = new Map(), consumers = new Map(), publishers = new Map(), adoptions = new Map();
+  let topology;
+  const counts = s.counts, { schedule, advance } = calendar(s);
+  const get = (map, name) => map.get(name) ?? fail(`Unknown ecosystem node: ${name}`);
+  const registry = pkg => registries.get(pkg.registry ?? "npm");
+  function index(r, add) {
+    for (const name of unique([...r.dependencies, ...r.installed, ...r.deployed])) {
+      if (!consumers.has(name)) consumers.set(name, new Set());
+      if (add) consumers.get(name).add(r.name);
+      else consumers.get(name).delete(r.name);
+    }
+    for (const key of new Set(r.installed.map(keyOf))) adoptions.set(key, (adoptions.get(key) ?? 0) + (add ? 1 : -1));
+  }
+  for (const r of repos.values()) index(r, true);
+  for (const pkg of packages.values()) {
+    if (!publishers.has(pkg.repo)) publishers.set(pkg.repo, []);
+    publishers.get(pkg.repo).push(pkg);
+  }
+  function record(type, repo, actor, data = {}, parent = null) {
+    const event = { id: ++s.serial, type, at: s.now, repo, actor, parent, ...data };
+    if (s.history.length === HISTORY) s.history.shift();
+    s.history.push(event);
+    hosts.get(repo)?.event(structuredClone(event));
+    return event.id;
+  }
+  function publish(name, release, actor, parent = null) {
+    const pkg = get(packages, name), v = structuredClone(release), previous = latest(pkg);
+    validateRelease(v);
+    if (typeof actor !== "string" || !actor.trim() || actor.length > 120) fail("Package publication needs an actor");
+    const p = repos.get(pkg.repo)?.policy;
+    const blocked = p?.preflight && previous && (v.regression || previous.capabilities?.some(c =>
+      !v.capabilities?.includes(c) || v.changed?.includes(c)));
+    const reason = blocked ? "contract" : registry(pkg)?.available === false ? "registry unavailable" :
+      pkg.status === "abandoned" ? "abandoned" : pkg.versions.length + (pkg.pending?.length ?? 0) >= 256 ? "version limit" :
+      pkg.versions.some(x => x.version === v.version) || pkg.pending?.includes(v.version) ? "duplicate" : null;
+    const data = { name, version: v.version };
+    if (reason) {
+      record("publication-failed", pkg.repo, actor, { ...data, reason }, parent);
+      return false;
+    }
+    (pkg.pending ??= []).push(v.version);
+    const id = record("published", pkg.repo, actor, data, parent);
+    schedule("propagate", registry(pkg)?.delay ?? 0, { name, release: v, actor }, id);
+    counts.releases++;
+    return true;
+  }
+  function scheduleScan(r, after, parent) {
+    const interval = r.policy.schedule || 1;
+    const at = Math.ceil((s.now + after) / interval) * interval;
+    if (r.scanAt != null && r.scanAt <= at) return;
+    r.scanAt = at;
+    schedule("scan", at - s.now, { repo: r.name }, parent);
+  }
+  function notify(name, parent) {
+    // Index insertion order changes when a lock is replaced or a save is restored.
+    for (const repo of [...consumers.get(name) ?? []].sort()) {
+      const r = repos.get(repo);
+      if (!r.pending.includes(name)) r.pending.push(name);
+      scheduleScan(r, 0, parent);
+      docks(r);
+    }
+  }
+  function exposure(r) {
+    const affected = e => s.disclosures.some(a => a.name === e.name && satisfies(e.version, a.range));
+    r.alerts = unique(r.installed.filter(affected));
+    r.liveAlerts = unique(r.deployed.filter(affected));
+    if (r.liveAlerts.length && r.exposedAt == null) r.exposedAt = s.now;
+    if (!r.liveAlerts.length && r.exposedAt != null) {
+      counts.exposureMinutes += s.now - r.exposedAt;
+      r.exposedAt = null;
+    }
+  }
+  function docks(r) {
+    const host = hosts.get(r.name);
+    if (!host) return;
+    host.docks(unique([...r.dependencies, ...r.installed.filter(e => r.alerts.includes(e.name))]).map(name => {
+      const pkg = packages.get(name);
+      return { name, version: r.installed.find(e => e.name === name)?.version ?? "", upstream: pkg?.repo,
+        latest: pkg && latest(pkg)?.version, alert: r.alerts.includes(name) };
+    }));
+  }
+  function work(r, minutes, type, data, parent) {
+    const capacity = (r.policy.capacity ?? 240) * (hosts.get(r.name)?.availability() ?? 1);
+    if (!capacity) {
+      record("unavailable", r.name, "maintainer", { task: type }, parent);
+      return false;
+    }
+    r.available = Math.max(s.now, r.available) + Math.ceil(minutes * DAY / capacity);
+    counts.developerMinutes += minutes;
+    r.effort += minutes;
+    schedule(type, r.available - s.now, { ...data, repo: r.name }, parent);
+    return true;
+  }
+  function close(r, pr, reason, parent) {
+    const i = r.prs.indexOf(pr);
+    if (i < 0) return;
+    r.prs.splice(i, 1);
+    counts.open--;
+    if (reason !== "merged") {
+      if (pr.pull) hosts.get(r.name)?.close(pr.pull);
+      record(reason, r.name, pr.actor, { pr: pr.id }, parent);
+    }
+    if (r.pending.length) scheduleScan(r, 1, parent);
+  }
+  function propose(r, choices, actor, parent, declarations = r.dependencies) {
+    const p = r.policy, host = hosts.get(r.name), names = choices.map(c => c.name);
+    const { edges, conflicts } = resolveDependencies(packages, declarations, { lock: r.installed, update: names, rules: p.rules });
+    if (conflicts.length || edges.some(e => registry(packages.get(e.name))?.available === false)) {
+      r.conflicts = conflicts.length ? conflicts : ["Registry unavailable"];
+      record("conflict", r.name, actor, { reason: r.conflicts[0] }, parent);
+      return;
+    }
+    const changes = edges.filter(e => !r.installed.some(x => x.from === e.from && x.name === e.name && x.version === e.version));
+    if (choices.some(c => c.security && edges.some(e => e.name === c.name &&
+        s.disclosures.some(a => a.name === e.name && satisfies(e.version, a.range))))) {
+      r.conflicts = ["No mutually compatible remediation"];
+      record("conflict", r.name, actor, { reason: r.conflicts[0] }, parent);
+      return;
+    }
+    if (!changes.length && declarations === r.dependencies) return;
+    for (const pr of r.prs.slice()) if (pr.packages.some(name => names.includes(name))) {
+      if (JSON.stringify(pr.edges) === JSON.stringify(edges)) return;
+      close(r, pr, "superseded", parent);
+    }
+    if (r.prs.length >= (p.openLimit ?? 5) || actor === "Dependabot" && r.automation >= (p.budget ?? 10000)) {
+      r.pending = [...new Set([...r.pending, ...names])];
+      return;
+    }
+    const failures = compatibility(edges, packages, r, s.seed);
+    const security = choices.some(c => c.security);
+    const effort = choices.reduce((total, c) => total + c.effort, 0);
+    const pr = { id: ++s.serial, state: "checking", generation: r.generation, actor, packages: names, choices, changes: installed(changes),
+      edges, declarations, failures, security, effort, opened: s.now, parent, pull: "" };
+    r.prs.push(pr);
+    if (host) pr.pull = host.open(pr);
+    if (host && !pr.pull) {
+      r.prs.pop();
+      record("refused", r.name, actor, { reason: "town capacity" }, parent);
+      return;
+    }
+    if (actor === "Dependabot") { r.automation++; counts.automation++; }
+    counts.opened++;
+    counts.peakOpen = Math.max(counts.peakOpen, ++counts.open);
+    const id = record("opened", r.name, actor, { pr: pr.id, changes: pr.changes, security, pull: pr.pull, effort }, parent);
+    pr.parent = id;
+    if (host?.managed(pr.pull)) return true;
+    const minutes = p.ciMinutes ?? 10;
+    r.runner = Math.max(s.now, r.runner) + minutes;
+    counts.ciMinutes += minutes;
+    schedule("check", r.runner - s.now, { repo: r.name, pr: pr.id }, id);
+    return true;
+  }
+  function scan(r, parent) {
+    const choices = [], p = r.policy;
+    for (const name of r.pending.splice(0)) {
+      const pkg = packages.get(name);
+      const direct = r.dependencies.filter(d => d.name === name);
+      const channel = direct[0]?.channel;
+      const candidates = pkg.versions.filter(v => !p.rules?.some(rule => rule.name === name && satisfies(v.version, rule.ignore ?? "*")) &&
+        (!direct.length || direct.some(d => satisfies(v.version, d.range, !!channel && !["stable", "latest"].includes(channel)))));
+      const v = channel && channel !== "stable" && channel !== "latest" ?
+        candidates.filter(v => !v.withdrawn && v.channel === channel).sort((a, b) => compareVersions(b.version, a.version))[0] :
+        latest({ versions: candidates }) ?? latest(pkg);
+      if (!v) continue;
+      const evidence = adoption(r, pkg, v, s.now, adoptions.get(keyOf({ name, version: v.version })) ?? 0,
+        hosts.get(r.name)?.debt() ?? p.debt ?? 0);
+      if (evidence.action !== "upgrade") {
+        record(evidence.action, r.name, "maintainer", { name, version: v.version, evidence }, parent);
+        continue;
+      }
+      if (evidence.delay) {
+        r.pending.push(name);
+        scheduleScan(r, evidence.delay, parent);
+      } else choices.push({ name, ...evidence });
+    }
+    for (const group of p.group && choices.length ? [choices] : choices.map(c => [c])) {
+      if (p.mode === "manual") work(r, 20, "manual", { choices: group }, parent);
+      else propose(r, group, "Dependabot", parent);
+    }
+  }
+  function report(r, failure, parent, contribution = !!r.policy.contribute, actor = null) {
+    const pkg = packages.get(failure.name);
+    if (!pkg?.repo || pkg.repo === r.name || !actor && !r.policy.report && !contribution) return false;
+    const key = keyOf(failure);
+    if (r.reports?.includes(key)) return false;
+    if (!work(r, contribution ? 90 : 15, "report", { failure, contribution, actor }, parent)) return false;
+    r.reports = [...(r.reports ?? []).slice(-255), key];
+    return true;
+  }
+  function feedback(r, { failure, parent, actor, contribution }) {
+    const { name, version, reason } = failure, pkg = packages.get(name), upstream = repos.get(pkg.repo);
+    const by = actor ?? r.maintainers?.[0] ?? r.name;
+    const issue = hosts.get(pkg.repo)?.issue(name, version, reason, r.name, by);
+    const id = record("reported", pkg.repo, by, { name, version, reason, consumer: r.name, contribution, ...(issue && { issue }) }, parent);
+    counts.issues++;
+    upstream.support++;
+    if (contribution) counts.contributions++;
+    if (upstream.policy.repair) repair(upstream, pkg, version, id, contribution);
+  }
+  function repair(upstream, pkg, version, parent, contribution, actor = null) {
+    if (pkg.repairing || pkg.status === "abandoned" || latest(pkg)?.version !== version) return false;
+    pkg.repairing = work(upstream, contribution ? 30 : upstream.policy.repairMinutes ?? 180,
+      "repair", { name: pkg.name, version, actor }, parent);
+    return pkg.repairing;
+  }
+  function checked(r, pr, failure, parent) {
+    if (pr.state !== "checking") return;
+    if (failure) {
+      pr.state = "failed";
+      r.failures++;
+      counts.failed++;
+      const id = record("failed", r.name, "CI", { pr: pr.id, ...failure }, parent);
+      if (failure.name) report(r, failure, id);
+      return;
+    }
+    pr.state = "review";
+    const id = record("passed", r.name, "CI", { pr: pr.id }, parent);
+    pr.parent = id;
+    if (hosts.get(r.name)?.managed(pr.pull)) return;
+    if (!r.policy.autoMerge && !r.policy.manualReview) return;
+    const minutes = Math.ceil(((r.policy.reviewMinutes ?? 30) + pr.effort + Math.min(60, r.reviews * 2)) * (r.policy.ai ? .6 : 1));
+    work(r, minutes, "review", { pr: pr.id }, id);
+  }
+  function merge(r, pr, by, parent) {
+    if (pr.generation !== r.generation) return rebase(r, pr, parent);
+    const host = hosts.get(r.name);
+    if (host && !host.merge(pr.pull, by)) return;
+    if (r.prs.includes(pr)) land(r, pr, by, parent);
+  }
+  function rebase(r, pr, parent) {
+    close(r, pr, "rebased", parent);
+    const changes = new Map(pr.choices.filter(c => c.replaces).map(c => [c.replaces, c.name]));
+    const declarations = changes.size ? r.dependencies.map(d => changes.has(d.name) ?
+      { ...d, name: changes.get(d.name), range: "*" } : d) : r.dependencies;
+    propose(r, pr.choices, pr.actor, parent, declarations);
+  }
+  function land(r, pr, by, parent) {
+    close(r, pr, "merged", parent);
+    index(r, false);
+    if (r.dependencies.some(d => !pr.declarations.some(c => c.name === d.name))) {
+      counts.replaced++;
+      topology = null;
+    }
+    r.dependencies = pr.declarations;
+    r.installed = pr.edges;
+    r.generation++;
+    r.conflicts = [];
+    index(r, true);
+    exposure(r);
+    docks(r);
+    counts.merged++;
+    counts.migrations += pr.effort;
+    counts.upgradeMinutes += s.now - pr.opened;
+    const id = record("installed", r.name, by, { changes: pr.changes, pull: pr.pull, pr: pr.id }, parent);
+    // A mounted board may merge before our next scheduled review. Invalidate
+    // the old check immediately rather than letting a stale lock undo this one.
+    if (hosts.has(r.name)) for (const other of r.prs.slice()) {
+      if (other.generation !== r.generation && r.prs.includes(other)) rebase(r, other, id);
+    }
+    if (r.policy.autoDeploy && !hosts.get(r.name)?.production())
+      schedule("deploy", r.policy.deployMinutes ?? 30, { repo: r.name, generation: r.generation }, id);
+    if (r.policy.republish) for (const pkg of publishers.get(r.name) ?? []) {
+      const base = latest(pkg);
+      if (!base || pkg.pending?.length || !pr.changes.some(c => base.dependencies?.some(d => d.name === c.name)) ||
+          pr.edges.some(e => e.name === pkg.name)) continue;
+      const dependencies = base.dependencies.map(d => {
+        const change = pr.changes.find(c => c.name === d.name);
+        return change ? { ...d, range: change.version } : d;
+      });
+      const release = { ...base, version: nextPatch(base.version), dependencies };
+      if (publish(pkg.name, release, by, id)) hosts.get(r.name)?.release(pkg.name, release, by);
+    }
+  }
+  function deploy(r, actor, parent, edges = r.installed) {
+    index(r, false);
+    r.deployed = running(edges);
+    index(r, true);
+    exposure(r);
+    counts.deployments++;
+    const id = record("deployed", r.name, actor, { changes: installed(r.deployed) }, parent);
+    const failure = compatibility(r.deployed, packages, r, s.seed)[0];
+    r.runtimeFailure = failure ? { failure, id } : null;
+    if (!failure || !hosts.get(r.name)?.production()) observeRuntime(r, id);
+  }
+  function observeRuntime(r, id) {
+    const failure = r.runtimeFailure?.failure;
+    if (failure && r.incidentAt == null) {
+      r.incidentAt = s.now;
+      counts.incidents++;
+      counts.maxCascade = Math.max(counts.maxCascade, failure.depth);
+      const incident = record("incident", r.name, "production", failure, id);
+      report(r, failure, incident);
+    } else if (!failure && r.incidentAt != null) {
+      counts.recovered++;
+      counts.recoveryMinutes += s.now - r.incidentAt;
+      r.incidentAt = null;
+      record("recovered", r.name, "production", {}, id);
+    }
+  }
+  function handle(e) {
+    const { name, parent, actor } = e, pkg = packages.get(name), r = repos.get(e.repo);
+    const pr = e.pr && r.prs.find(p => p.id === e.pr);
+    if (e.pr && !pr) return;
+    if (r && ["repair", "review", "manual", "report", "document", "test"].includes(e.type) &&
+        (r.policy.capacity === 0 || hosts.get(r.name)?.availability() === 0)) {
+      if (e.type === "repair") pkg.repairing = false;
+      record("unavailable", r.name, "maintainer", { task: e.type }, parent);
+      return;
+    }
+    switch (e.type) {
+      case "propagate": {
+        const v = e.release;
+        pkg.pending = pkg.pending.filter(x => x !== v.version);
+        if (registry(pkg)?.available === false) {
+          record("publication-failed", pkg.repo, actor, { name, version: v.version, reason: "registry unavailable" }, parent);
+          break;
+        }
+        pkg.versions.push({ ...v, at: s.now });
+        const id = record("available", pkg.repo, actor, { name, version: v.version }, parent);
+        notify(name, id);
+        break;
+      }
+      case "scan":
+        if (r.scanAt === e.at) { r.scanAt = null; scan(r, parent); }
+        break;
+      case "manual": propose(r, e.choices, "maintainer", parent); break;
+      case "check": {
+        const failure = pr.failures.find(f => f.detected);
+        hosts.get(r.name)?.check(pr.pull, !!failure);
+        checked(r, pr, failure, parent);
+        break;
+      }
+      case "review": {
+        const reviewer = r.maintainers?.[0] ?? "maintainer";
+        r.reviews++;
+        if (pr.state === "review" && (r.policy.autoMerge || r.policy.manualReview)) merge(r, pr, reviewer, parent);
+        break;
+      }
+      case "report": feedback(r, e); break;
+      case "test":
+        r.policy.coverage = 1;
+        record("tests-added", r.name, actor, { name }, parent);
+        break;
+      case "document": {
+        const release = pkg.versions.find(v => v.version === e.version);
+        release.migration = e.guidance;
+        notify(name, record("documented", r.name, actor, { name, version: e.version }, parent));
+        break;
+      }
+      case "repair": {
+        pkg.repairing = false;
+        const bad = latest(pkg);
+        if (bad?.version !== e.version || r.policy.capacity === 0) break;
+        const base = pkg.versions.filter(v => !v.withdrawn && compareVersions(v.version, bad.version) < 0)
+          .sort((a, b) => compareVersions(b.version, a.version))[0];
+        if (!base) break;
+        const version = nextPatch(bad.version), by = actor ?? r.maintainers?.[0] ?? "maintainer";
+        const fix = { ...base, version, fix: true, notes: `Restore compatibility after ${bad.version}` };
+        if (publish(name, fix, by, parent)) hosts.get(pkg.repo)?.release(name, fix, by);
+        break;
+      }
+      case "deploy": if (e.generation === r.generation) deploy(r, "deployment workflow", parent); break;
+      case "discover": {
+        const id = record("discovered", pkg.repo, "maintainer", { name }, parent);
+        schedule("disclose", e.disclosure, { name, range: e.range }, id);
+        break;
+      }
+      case "disclose": {
+        if (s.disclosures.some(a => a.name === name && a.range === e.range)) break;
+        if (s.disclosures.length >= 1024) fail("Ecosystem disclosure limit");
+        s.disclosures.push({ name, range: e.range, at: s.now });
+        const id = record("disclosed", pkg.repo, "maintainer", { name, range: e.range }, parent);
+        for (const repo of consumers.get(name) ?? []) exposure(repos.get(repo));
+        notify(name, id);
+        break;
+      }
+      default: fail("Unknown ecosystem event");
+    }
+  }
+  function evidence(r, name) {
+    const pkg = get(packages, name);
+    const pr = r.prs.find(p => p.packages.includes(name));
+    const release = latest(pkg);
+    const versions = r.installed.filter(e => e.name === name).map(e => e.version);
+    return { name, installed: [...new Set(versions)].slice(0, 8), latest: release?.version,
+      age: release && s.now - (release.at ?? 0), adopters: release ? adoptions.get(`${name}@${release.version}`) ?? 0 : 0,
+      guidance: release?.migration?.slice(0, 300), alert: r.alerts.includes(name), status: pkg.status,
+      check: pr?.state, effort: pr?.effort, issueCount: pkg.repo === r.name ? r.support : undefined };
+  }
+  function view() {
+    return structuredClone({ now: s.now, history: s.history,
+      packages: s.packages.map(({ name, repo, versions, status }) => ({ name, repo, status,
+        versions: versions.map(({ version, at = 0, notes, migration, withdrawn, deprecated }) => ({ version, at, notes, migration, withdrawn, deprecated })) })),
+      repositories: s.repositories.map(r => ({
+        name: r.name, dependencies: r.dependencies, installed: r.installed, deployed: r.deployed,
+        fidelity: hosts.has(r.name) ? "full" : r.fidelity === "aggregate" ? "aggregate" : "reduced",
+        blocked: !!r.conflicts.length || r.prs.some(p => p.state === "failed"), incident: r.incidentAt != null,
+        open: r.prs.length, prs: r.prs.map(({ id, packages, state, pull }) => ({ id, packages, state, pull })),
+        maintainers: r.maintainers ?? [], capacity: r.policy.capacity ?? 240, users: hosts.get(r.name)?.users() ?? r.users ?? 0,
+        ...lagOf(r, packages, s.now), alerts: r.alerts, liveAlerts: r.liveAlerts ?? [], conflicts: r.conflicts,
+      })) });
+  }
+  function metrics() {
+    const m = { ...counts, consumers: 0, lag: 0, lagMinutes: 0, missedFixes: 0, backlog: 0, affected: 0,
+      direct: 0, transitive: 0, depth: 0, deployedExposure: 0, unsupportedShare: 0, maintainerConcentration: 0,
+      potential: 0, exposed: 0, blocked: 0, unsupported: 0, usersAtRisk: 0, downstreamUsers: 0, fragmentation: 0,
+      maintenancePerConsumer: 0, cost: 0, successRate: 0, timeToUpgrade: 0, replacementCost: 0 };
+    const versions = new Map(), owners = new Map();
+    let installedCount = 0, assignments = 0;
+    for (const r of repos.values()) {
+      for (const id of new Set(r.maintainers)) {
+        owners.set(id, (owners.get(id) ?? 0) + 1);
+        assignments++;
+      }
+      const users = hosts.get(r.name)?.users() ?? r.users ?? 0;
+      if (r.installed.length) { m.consumers++; m.downstreamUsers += users; }
+      const lag = lagOf(r, packages, s.now);
+      m.lag += lag.lag;
+      m.lagMinutes += lag.lagMinutes;
+      m.missedFixes += lag.missedFixes;
+      m.backlog += r.pending.length + r.prs.length;
+      if (r.incidentAt != null) { m.affected++; m.usersAtRisk += users; }
+      if (r.alerts.length) m.exposed++;
+      if (r.exposedAt != null) { m.exposureMinutes += s.now - r.exposedAt; m.deployedExposure++; }
+      if (r.conflicts.length || r.prs.some(pr => pr.state === "failed")) m.blocked++;
+      if (r.alerts.length || r.dependencies.some(d => s.disclosures.some(a => d.name === a.name && packages.get(d.name)?.versions
+        .some(v => satisfies(v.version, a.range) && satisfies(v.version, d.range))))) m.potential++;
+      for (const edge of r.installed) {
+        installedCount++;
+        m.depth = Math.max(m.depth, edge.depth);
+        if (edge.depth === 1) m.direct++;
+        else m.transitive++;
+        if (!versions.has(edge.name)) versions.set(edge.name, new Set());
+        versions.get(edge.name).add(edge.version);
+        const pkg = packages.get(edge.name);
+        if (["unsupported", "abandoned"].includes(pkg.status) ||
+            pkg.versions.some(v => v.version === edge.version && (v.unsupported || v.abandoned))) {
+          m.unsupported++;
+          m.replacementCost += 60 * edge.depth;
+        }
+      }
+    }
+    for (const set of versions.values()) m.fragmentation += set.size - 1;
+    for (const n of owners.values()) m.maintainerConcentration += (n / assignments) ** 2;
+    m.unsupportedShare = m.unsupported / Math.max(1, installedCount);
+    m.cost = counts.developerMinutes + .1 * counts.ciMinutes;
+    m.maintenancePerConsumer = counts.developerMinutes / Math.max(1, m.consumers);
+    m.successRate = counts.merged / Math.max(1, counts.opened);
+    m.timeToUpgrade = counts.upgradeMinutes / Math.max(1, counts.merged);
+    return m;
+  }
+  return {
+    publish, view, metrics, save: () => structuredClone(s), get now() { return s.now; },
+    evidence: (repo, name) => evidence(get(repos, repo), name),
+    cohorts() {
+      const rows = new Map();
+      for (const r of repos.values()) {
+        if (hosts.has(r.name) || r.fidelity !== "aggregate") continue;
+        const mode = r.policy.mode ?? "manual";
+        if (!rows.has(mode)) rows.set(mode, { mode, repositories: 0, users: 0, open: 0, exposed: 0, affected: 0, effort: 0 });
+        const row = rows.get(mode);
+        row.repositories++;
+        row.users += r.users ?? 0;
+        row.open += r.prs.length;
+        row.exposed += Number(r.exposedAt != null);
+        row.affected += Number(r.incidentAt != null);
+        row.effort += r.effort;
+      }
+      return [...rows.values()];
+    },
+    topology: () => structuredClone(topology ??= topologyMetrics(s.repositories, s.packages)),
+    impact(repo) {
+      const r = get(repos, repo), downstream = new Set();
+      for (const pkg of publishers.get(repo) ?? []) {
+        for (const name of consumers.get(pkg.name) ?? []) {
+          if (name !== repo && repos.get(name).installed.some(e => e.name === pkg.name)) downstream.add(name);
+        }
+      }
+      let users = 0, obligations = 0;
+      for (const name of downstream) {
+        const d = repos.get(name);
+        users += hosts.get(name)?.users() ?? d.users ?? 0;
+        obligations += d.installed.filter(e => packages.get(e.name).repo === repo).length;
+      }
+      return { consumers: downstream.size, users, obligations, supportRequests: r.support, effort: r.effort,
+        minutesPerConsumer: r.effort / Math.max(1, downstream.size), capacity: r.policy.capacity ?? 240 };
+    },
+    includes: name => repos.has(name),
+    advanceTo: to => advance(to, handle),
+    attach(name, host) {
+      const r = get(repos, name);
+      if (hosts.has(name)) fail(`Duplicate ecosystem world: ${name}`);
+      hosts.set(name, host);
+      docks(r);
+      return {
+        tracks: name => r.installed.some(e => e.name === name) || r.dependencies.some(d => d.name === name),
+        ship(tag, actor) {
+          for (const pkg of publishers.get(name) ?? []) {
+            const v = pkg.releases?.find(v => (v.tag ?? `v${v.version}`) === tag);
+            if (v) publish(pkg.name, v, actor);
+          }
+        },
+        update(pull) {
+          const pr = r.prs.find(pr => pr.pull === pull.id);
+          if (!pr) return;
+          if (pull.state === "merged") land(r, pr, "merge", pr.parent);
+          else if (pull.state === "closed") close(r, pr, "closed", pr.parent);
+          else if (pull.checks === "failure" || pull.checks === "success")
+            checked(r, pr, pull.checks === "failure" ? pr.failures.find(f => f.detected) ?? { reason: "CI" } : null, pr.parent);
+        },
+        artifact(model) {
+          const merged = r.prs.find(pr => model.byId.get(pr.pull)?.state === "merged");
+          const edges = merged?.edges ?? r.installed;
+          return { edges, regression: compatibility(running(edges), packages, r, s.seed).length > 0 };
+        },
+        deployed: edges => deploy(r, "production", null, edges),
+        initial: r.deployed,
+        observed() {
+          if (r.runtimeFailure) observeRuntime(r, r.runtimeFailure.id);
+        },
+      };
+    },
+    advisory({ name, range, discovery = 0, disclosure = 0 }) {
+      get(packages, name);
+      validateRange(range);
+      if (!Number.isSafeInteger(disclosure) || disclosure < 0 || s.disclosures.length >= 1024)
+        fail("Invalid advisory delay or limit");
+      schedule("discover", discovery, { name, range, disclosure });
+    },
+    status(name, status, version = null) {
+      const pkg = get(packages, name);
+      oneOf(status, ["abandoned", "deprecated", "unsupported", "withdrawn"], "package status");
+      if (status === "withdrawn" || version) {
+        const v = pkg.versions.find(v => v.version === version) ?? fail("Unknown package version");
+        v[status] = true;
+      } else pkg.status = status;
+      notify(name, record(status, pkg.repo, "maintainer", { name, version }));
+    },
+    capacity(repo, minutes) {
+      if (!Number.isSafeInteger(minutes) || minutes < 0 || minutes > 1e7) fail("Invalid maintenance capacity");
+      const r = get(repos, repo);
+      r.policy.capacity = minutes;
+      record("capacity", repo, "maintainer", { minutes });
+    },
+    registry(name, available) {
+      if (typeof available !== "boolean") fail("Invalid registry availability");
+      get(registries, name).available = available;
+      record("registry", null, "registry", { name, available });
+    },
+    decide(repo, action, name, actor, replacement = null) {
+      const r = get(repos, repo);
+      const pkg = get(packages, name);
+      oneOf(action, ["upgrade", "defer", "pin", "ignore", "replace", "fork", "test", "report", "contribute",
+        "document", "repair", "deploy", "merge"], "dependency decision");
+      if (typeof actor !== "string" || !actor.trim() || actor.length > 120) fail("Dependency decision needs an actor");
+      if (action === "document" || action === "repair") {
+        const version = latest(pkg)?.version;
+        if (pkg.repo !== repo || !version) fail("Expected a published package owned by this repository");
+        if (action === "document") {
+          if (typeof replacement !== "string" || !replacement.trim() || replacement.length > 2000) fail("Expected migration guidance");
+          return work(r, 60, "document", { name, version, actor, guidance: replacement }, record(action, repo, actor, { name }));
+        }
+        return repair(r, pkg, version, record(action, repo, actor, { name }), false, actor);
+      }
+      if (action === "deploy" && hosts.get(repo)?.production()) fail("Use the production deployment workflow");
+      if (action === "fork" || action === "replace") {
+        packageName(replacement);
+        if (!r.dependencies.some(d => d.name === name)) fail("Only direct declarations can be replaced");
+        if (action === "replace") get(packages, replacement);
+        else {
+          if (packages.has(replacement) || packages.size >= 30000) fail("Cannot create fork package");
+          const base = get(packages, name).versions.find(v => v.version === r.installed.find(e => !e.from && e.name === name)?.version);
+          if (!base) fail("No installed release to fork");
+          const fork = { name: replacement, repo, versions: [structuredClone(base)], forkOf: name };
+          s.packages.push(fork);
+          packages.set(replacement, fork);
+          if (!publishers.has(repo)) publishers.set(repo, []);
+          publishers.get(repo).push(fork);
+        }
+      } else if (replacement != null) fail("Unexpected replacement");
+      const id = record(action, repo, actor, { name });
+      if (action === "deploy") return deploy(r, actor, id);
+      const pr = r.prs.find(pr => pr.packages.includes(name));
+      if (action === "merge" && pr?.state === "review") return merge(r, pr, actor, id);
+      if (action === "report" || action === "contribute") {
+        const f = pr?.state === "failed" ? pr.failures.find(f => f.detected) : r.incidentAt != null && r.runtimeFailure?.failure;
+        return !!f && report(r, f, id, action === "contribute", actor);
+      }
+      if (action === "ignore") r.policy.ignore = [...new Set([...r.policy.ignore ?? [], name])];
+      if (action === "test") return work(r, 60, "test", { name, actor }, id);
+      if (action === "pin") r.dependencies = r.dependencies.map(d => d.name === name ? { ...d, range: r.installed.find(e => e.name === name)?.version ?? d.range } : d);
+      if (action === "replace" || action === "fork" || action === "upgrade") {
+        const target = replacement ? get(packages, replacement).name : name;
+        const deps = replacement ? r.dependencies.map(d => d.name === name ? { ...d, name: target, range: "*" } : d) : r.dependencies;
+        return !!propose(r, [{ name: target, effort: replacement ? 60 : 5, replaces: replacement ? name : null }], actor, id, deps);
+      }
+    },
+  };
+}

@@ -1,0 +1,208 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import example from "../public/ecosystem-example.json" with { type: "json" };
+import C from "../src/engine/index.js";
+import { createEcosystem } from "../src/engine/ecosystem/simulation.js";
+import { generateEcosystem } from "../src/engine/ecosystem/network.js";
+
+const graph = example.game.simulation.ecosystem;
+const ferry = e => e.view().repositories[1];
+const tick = (worlds, minute) => {
+  while (worlds[0].ecosystem.now < minute) for (const world of worlds) world.step();
+};
+
+test("Shipyard to downstream recovery crosses real PRs, reports, locks and distinct deployments", () => {
+  const home = C.createWorld(example.data, example.game), e = home.ecosystem;
+  const worlds = [home, ...example.neighbors.map(n => C.createWorld(n.data, n.game, { ecosystem: e }))];
+  const consumer = worlds[1], pulls = () => C.toState(consumer.model).pulls;
+  home.release({ tag: "v1.0.1" }, "mona");
+  tick(worlds, 20);
+  assert.equal(pulls().length, 0);
+  assert.equal(e.view().packages[0].versions.length, 1);
+  tick(worlds, 100);
+  assert.equal(pulls()[0].checks, "failure");
+  assert.equal(consumer.merge(pulls()[0].id), false);
+  assert.equal(ferry(e).installed[0].version, "1.0.0");
+  assert.equal(C.toState(home.model).issues.length, 0);
+  tick(worlds, 180);
+  assert.match(C.toState(home.model).issues[0].body, /port\/ferry.*requires tie/);
+  tick(worlds, 710);
+  assert.deepEqual(pulls().map(p => [p.state, p.checks]), [["closed", "failure"], ["merged", "success"]]);
+  assert.equal(ferry(e).installed[0].version, "1.0.2");
+  assert.equal(ferry(e).deployed[0].version, "1.0.0");
+  tick(worlds, 1000);
+  const { history, repositories } = e.view();
+  assert.equal(repositories[2].deployed.find(edge => edge.depth === 2).version, "1.0.2");
+  assert.equal(C.toState(worlds[2].model).dependencies[0].version, "1.0.1");
+  for (const h of history.slice(1)) assert(history.some(prev => prev.id === h.parent && prev.at <= h.at));
+  for (const w of worlds) assert.deepEqual(w.errors, []);
+});
+
+test("review playbooks use actual Actions runner slots and cannot approve away a contract failure", () => {
+  const data = { ...example.neighbors[0].data, runs: [{ id: "ci", status: "success",
+    workflow: { on: ["pull_request"], jobs: [{ id: "test", steps: ["test"] }] } }] };
+  const world = C.createWorld(data, { ...example.game, simulation: { ecosystem: graph, runnerSlots: 1, flakePercent: 0 } });
+  world.playbooks.enable(C.playbooks[1], ["ducky"]);
+  world.ecosystem.publish("anchor", { version: "1.0.1", capabilities: [] }, "producer");
+  tick([world], 7000);
+  const pool = world.playbooks.save().pool.counts.pr;
+  assert.equal(pool.failed, 1);
+  assert.equal(pool.completed, 2);
+  assert(pool.service > 0);
+  assert.deepEqual(C.toState(world.model).pulls.map(p => p.state), ["closed", "merged"]);
+  assert.equal(ferry(world.ecosystem).deployed[0].version, "1.0.2");
+  assert.deepEqual(world.errors, []);
+});
+
+test("a hidden regression can escape testing, stall without upstream capacity, then recover on an explicit fix", () => {
+  const config = structuredClone(graph);
+  config.repositories[1].policy.coverage = 0;
+  config.repositories[2].policy.coverage = 0;
+  config.repositories[0].policy.capacity = 0;
+  const e = createEcosystem(config);
+  e.publish("anchor", { version: "1.0.1", capabilities: ["tie"], regression: true }, "producer");
+  e.advanceTo(95);
+  assert(!JSON.stringify(e.view()).includes("regression"));
+  assert.equal(e.metrics().incidents, 0);
+  const restored = createEcosystem(null, JSON.parse(JSON.stringify(e.save())));
+  for (const sim of [e, restored]) {
+    sim.advanceTo(1800);
+    assert.equal(sim.metrics().incidents, 2);
+    assert.equal(sim.metrics().issues, 1);
+    assert.equal(sim.metrics().recovered, 0);
+    sim.publish("anchor", { version: "1.0.2", capabilities: ["tie"], fix: true }, "contributor");
+    sim.advanceTo(3000);
+    assert.equal(sim.metrics().recovered, 2);
+  }
+  assert.deepEqual(restored.view(), e.view());
+  assert.deepEqual(restored.metrics(), e.metrics());
+});
+
+test("delayed disclosure separates transitive and live risk; remediation respects exact constraints", () => {
+  const config = structuredClone(graph);
+  Object.assign(config.repositories[1].policy, { mode: "security", autoDeploy: false, republish: false });
+  const e = createEcosystem(config);
+  const advisory = { name: "anchor", range: "<1.0.1", discovery: 30, disclosure: 20 };
+  e.advisory(advisory);
+  e.advisory(advisory);
+  e.advanceTo(49);
+  assert.equal(e.metrics().exposed, 0);
+  e.advanceTo(50);
+  assert.equal(e.metrics().exposed, 2);
+  assert.equal(e.view().history.filter(h => h.type === "disclosed").length, 1);
+  e.publish("anchor", { version: "1.0.1", capabilities: ["tie"], fix: true }, "owner");
+  e.advanceTo(500);
+  assert.equal(e.metrics().exposed, 1);
+  assert.equal(e.metrics().exposureMinutes, 900);
+  assert.deepEqual(ferry(e).liveAlerts, ["anchor"]);
+  assert(e.view().repositories[2].blocked);
+  e.decide("port/ferry", "deploy", "anchor", "ducky");
+  e.advanceTo(600);
+  assert.deepEqual(ferry(e).liveAlerts, []);
+  assert.equal(e.metrics().exposureMinutes, 1000);
+});
+
+test("unavailable registries, ignored updates and disabled automation leave installs untouched", () => {
+  const config = structuredClone(graph);
+  Object.assign(config.repositories[1].policy, { rules: [{ name: "anchor", ignore: "1.0.1" }] });
+  const e = createEcosystem(config);
+  e.registry("npm", false);
+  const v = { version: "1.0.1" };
+  assert.equal(e.publish("anchor", v, "owner"), false);
+  e.registry("npm", true);
+  assert.equal(e.publish("anchor", v, "owner"), true);
+  assert.equal(e.publish("anchor", v, "owner"), false);
+  e.advanceTo(1440);
+  assert.equal(e.metrics().opened, 0);
+  assert.equal(ferry(e).lag, 1);
+  assert.throws(() => e.advanceTo(0), /backwards/);
+  assert.equal(C.createWorld(example.data).ecosystem, null);
+  assert.equal(C.createWorld(example.data, example.game, { live: true }).ecosystem, null);
+});
+
+test("a cyclic shared dependency receives one update per consumer, with bounded retained history", () => {
+  const config = generateEcosystem({ size: 10, topology: "cycle", distributions: { mode: "automated", kind: "runtime", range: "^1.0.0" } });
+  for (const r of config.repositories) Object.assign(r.policy, { autoMerge: true, autoDeploy: true, republish: true });
+  const e = createEcosystem(config);
+  e.publish("pkg-0", { ...config.packages[0].versions[0], version: "1.0.1" }, "owner");
+  e.advanceTo(10000);
+  assert.equal(e.metrics().opened, 10);
+  assert.equal(e.metrics().releases, 1);
+  assert.deepEqual(e.save().queue, []);
+  for (let i = 0; i < 2050; i++) e.capacity("org/repo-1", i);
+  assert.equal(e.view().history.length, 2048);
+});
+
+test("a production freeze holds the deployed graph while a reviewed update reaches main", () => {
+  const data = { ...example.neighbors[0].data, deployments: [{ id: "site", environment: "production" }] };
+  const w = C.createWorld(data, { ...example.game, production: { baseline: 0, delay: 0 } });
+  const e = w.ecosystem;
+  w.freezeDeploys(true);
+  e.publish("anchor", { version: "1.0.1", capabilities: ["tie"] }, "producer");
+  tick([w], 600);
+  assert.equal(ferry(e).installed[0].version, "1.0.1");
+  assert.equal(ferry(e).deployed[0].version, "1.0.0");
+  assert.throws(() => e.decide(data.name, "deploy", "anchor", "ducky"), /production deployment/);
+  w.freezeDeploys(false);
+  tick([w], 900);
+  assert.equal(ferry(e).deployed[0].version, "1.0.1");
+  assert.deepEqual(w.errors, []);
+});
+
+test("concurrent updates revalidate stale locks, preserve ignores and count downstream consumers once", () => {
+  const config = structuredClone(graph);
+  config.packages.push({ name: "ropes", repo: "port/anchor", versions: [{ version: "1.0.0", capabilities: [], dependencies: [] }] });
+  config.repositories[1].dependencies.push({ name: "ropes", range: "^1.0.0", requires: [] });
+  Object.assign(config.repositories[1].policy, { republish: false, rules: [{ name: "anchor", ignore: "1.0.2" }] });
+  const e = createEcosystem(config);
+  assert.equal(e.impact("port/anchor").consumers, 2);
+  assert.equal(e.impact("port/anchor").obligations, 3);
+  for (const version of ["1.0.1", "1.0.2"]) e.publish("anchor", { version, capabilities: ["tie"] }, "owner");
+  e.publish("ropes", { version: "1.0.1" }, "owner");
+  e.advanceTo(1200);
+  assert(e.view().history.some(h => h.type === "rebased"));
+  assert.deepEqual(ferry(e).installed.map(edge => edge.version), ["1.0.1", "1.0.1"]);
+  assert.equal(e.metrics().merged, 2);
+  assert.equal(e.metrics().open, 0);
+});
+
+test("temporary fork replaces a direct dock only after review and leaves the existing release intact", () => {
+  const w = C.createWorld(example.neighbors[0].data, example.game);
+  const e = w.ecosystem;
+  e.status("anchor", "abandoned");
+  assert.equal(e.decide("port/ferry", "fork", "anchor", "ducky", "fork-anchor"), true);
+  assert.equal(ferry(e).dependencies[0].name, "anchor");
+  tick([w], 800);
+  assert.deepEqual(C.toState(w.model).dependencies.map(d => d.name), ["fork-anchor"]);
+  assert.equal(e.metrics().replaced, 1);
+  assert.equal(e.impact("port/anchor").consumers, 1);
+  assert.equal(e.topology().cyclicComponents, 1);
+  assert.equal(e.view().packages[0].status, "abandoned");
+});
+
+test("bounded evidence, explicit contributions and migration notes respect human capacity and survive a save", () => {
+  const config = structuredClone(graph);
+  config.repositories[1].policy.report = false;
+  config.repositories[0].policy.repair = false;
+  const e = createEcosystem(config);
+  e.publish("anchor", { version: "1.0.1", capabilities: ["tie"], regression: true }, "producer");
+  e.advanceTo(45);
+  const visible = e.evidence("port/ferry", "anchor");
+  assert.equal(visible.check, "checking");
+  assert(!JSON.stringify(visible).includes("regression"));
+  assert.equal(e.decide("port/ferry", "contribute", "anchor", "ducky"), false);
+  e.advanceTo(100);
+  assert.equal(e.decide("port/ferry", "contribute", "anchor", "ducky"), true);
+  assert.equal(e.decide("port/ferry", "contribute", "anchor", "ducky"), false);
+  e.advanceTo(400);
+  assert.equal(e.metrics().contributions, 1);
+  assert.equal(e.impact("port/anchor").supportRequests, 1);
+  assert(e.decide("port/anchor", "document", "anchor", "mona", "Wait for the compatibility patch."));
+  assert.equal(e.evidence("port/ferry", "anchor").guidance, undefined);
+  const restored = createEcosystem(null, JSON.parse(JSON.stringify(e.save())));
+  restored.advanceTo(600);
+  assert.match(restored.evidence("port/ferry", "anchor").guidance, /compatibility patch/);
+  assert(restored.decide("port/anchor", "repair", "anchor", "mona"));
+  restored.advanceTo(1500);
+  assert.equal(ferry(restored).deployed[0].version, "1.0.2");
+});

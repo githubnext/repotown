@@ -68,6 +68,11 @@ function createServer(data, gameInput, options = {}) {
     throw new CityError(Code.INVALID_ARGUMENT, `RepoTown: ${error.message}`);
   }
   const world = createWorld(dataOf(entries()), game, { replicated: true, replay, playbooks: options.playbooks === true, intelligence });
+  if (world.ecosystem) for (const dock of toState(world.model).dependencies) {
+    const key = `dependencies/${dock.id}`, row = rows.get(key);
+    if (row) row.value = dock;
+    else rows.set(key, { ord: ++ord, rev: revision, value: dock, lot: null });
+  }
   const cardGames = replay ? null : cityCardService(world, options, (data.planetariums ?? [])
     .filter(tile => tile.contributes?.some(item => item.point === "city.cardGames")));
   if (world.model.branch.townbyte) rows.get("branch").value.townbyte = world.model.branch.townbyte;

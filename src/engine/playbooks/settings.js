@@ -5,6 +5,7 @@ import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 import { communitySettings } from "./community.js";
 import { adoptionSettings } from "./adoption-settings.js";
+import { ecosystemSettings } from "../ecosystem/settings.js";
 import { objectiveSettings } from "./objective.js";
 import { recoverySettings } from "./recovery.js";
 import { specificationSettings } from "./specification.js";
@@ -144,7 +145,7 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption"], at);
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -156,6 +157,7 @@ export function settings(input = {}) {
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
     ...(adoption && { adoption }),
     ...("organization" in input || adoption ? { organization: organizationSettings("organization" in input ?
       input.organization : { exitPerTenThousand: 0 }) } : {}),

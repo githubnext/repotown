@@ -83,11 +83,18 @@ function drawSlots(ctx, project, T, tiles, active) {
 
 function drawShipping(fx, lanes, zoom) {
   lanes.forEach((lane, i) => {
-    const progress = fx.still ? 0.5 : (fx.time / 10 + i * 0.37) % 1;
+    let progress = fx.still ? 0.5 : (fx.time / 10 + i * 0.37) % 1;
+    let wake = fx.still ? 0 : 1;
+    if (lane.delivery) {
+      const delivery = lane.delivery;
+      delivery.start ??= fx.time;
+      progress = fx.still || !delivery.event ? delivery.position : Math.min(delivery.position, Math.max(0, fx.time - delivery.start) / 4);
+      if (progress === delivery.position) wake = 0;
+    }
     const { x, z, angle } = lane.boat = sailingPosition(lane.path, progress);
     const boat = g => placed(g, x, z, angle, Math.min(1.8, Math.max(1, 24 / zoom)));
     drawBoat({ ...fx, solid: boat(fx.solid), alpha: boat(fx.alpha) }, lane.release || lane.dependency,
-      { x: 0, z: 0, wake: fx.still ? 0 : 1, opacity: 1 });
+      { x: 0, z: 0, wake, opacity: 1 });
   });
 }
 

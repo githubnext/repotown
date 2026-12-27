@@ -1,5 +1,14 @@
 # Design NPC behavior with playbooks
 
+For cross-repository work, [trace a package](ecosystem-map.md) in a
+synthetic town with `game.simulation.ecosystem`. Dependency updates enter
+the board as `release` pulls, with `security` or `maintenance` priority.
+Assign a review playbook and a `pull_request` test workflow to use normal
+review and runner scheduling. Policy switches do not assign a playbook.
+Scripts can inspect `packageEvidence(name)` and use
+`maintainPackage(action, name, detail)` on a participating island. Do not
+pass a simulation save, future releases or unobserved failures to an actor.
+
 Start with a question a player can ask about a specific item: **Why is this
 PR still waiting?** Write down a cause, what the player should be able to
 observe, and a result that would contradict your explanation.

@@ -1,0 +1,41 @@
+{
+  "data": {
+    "name": "port/anchor", "host": false,
+    "branch": { "name": "main", "files": [{ "path": "README.md", "content": "Anchor API" }] },
+    "people": [{ "id": "mona", "avatar": "mona", "label": "Maintainer" }],
+    "releases": [{ "id": "initial", "tag": "v1.0.0" }]
+  },
+  "game": {
+    "game": "town", "seed": 7, "maxRepos": 3, "defaultScript": "idle",
+    "simulation": {
+      "ecosystem": {
+        "seed": 7,
+        "registries": [{ "name": "npm", "delay": 30 }],
+        "repositories": [
+          { "name": "port/anchor", "maintainers": ["mona"], "policy": { "repair": true, "capacity": 480, "repairMinutes": 120 } },
+          { "name": "port/ferry", "maintainers": ["ducky"], "dependencies": [{ "name": "anchor", "range": "^1.0.0", "requires": ["tie"] }],
+            "policy": { "mode": "automated", "coverage": 1, "report": true, "autoMerge": true, "autoDeploy": true, "republish": true, "ciMinutes": 60, "capacity": 480 } },
+          { "name": "port/tickets", "maintainers": ["mona"], "users": 250,
+            "dependencies": [{ "name": "ferry", "range": "~1.0.0", "requires": ["sail"] }],
+            "policy": { "mode": "automated", "coverage": 1, "autoMerge": true, "autoDeploy": true, "capacity": 480 } }
+        ],
+        "packages": [
+          { "name": "anchor", "repo": "port/anchor",
+            "versions": [{ "version": "1.0.0", "capabilities": ["tie"] }],
+            "releases": [{ "version": "1.0.1", "capabilities": ["moor"], "notes": "Rename tie to moor" }] },
+          { "name": "ferry", "repo": "port/ferry",
+            "versions": [{ "version": "1.0.0", "capabilities": ["sail"], "dependencies": [{ "name": "anchor", "range": "1.0.0", "requires": ["tie"] }] }] }
+        ]
+      }
+    }
+  },
+  "neighbors": [
+    { "data": { "name": "port/ferry", "host": false, "branch": { "files": [{ "path": "README.md", "content": "Ferry" }] },
+      "people": [{ "id": "ducky", "avatar": "ducky", "label": "Developer" }],
+      "releases": [{ "id": "initial", "tag": "v1.0.0" }] }, "game": { "defaultScript": "idle" } },
+    { "data": { "name": "port/tickets", "host": false, "people": [{ "id": "mona", "avatar": "mona", "label": "Reviewer" }] },
+      "game": { "defaultScript": "idle" } }
+  ],
+  "islands": "map",
+  "minimap": { "open": true, "layer": "ecosystem" }
+}

@@ -6,6 +6,12 @@ Keep one immutable JSON file per paired experiment. Start with
 [study guide](../../skills/repotown/references/playbooks.md#read-a-paired-study)
 for metric definitions.
 
+[The Fragile Ecosystem](../empirical/fragile-ecosystem.md) uses one
+matched **network** per seed. Record the expanded panel with
+`node scripts/fragile-ecosystem.mjs --record YYYY-MM-DD-fragile-ecosystem`
+from a clean, built revision. `show` and `replay` use its own endpoints
+and workload fingerprints rather than the single-town playbook grader.
+
 ```sh
 node scripts/experiments.mjs show 2026-12-14-flow
 node scripts/experiments.mjs replay 2026-12-14-flow

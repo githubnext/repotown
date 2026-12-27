@@ -1,0 +1,64 @@
+# Trace a package through the islands
+
+In the synthetic [example](../../../public/ecosystem-example.json), **G**
+toggles the island overview. **N** opens Map; choose **Ecosystem**. Use a
+viewer at least 560 × 420 px. To open both directly in a local preview,
+pass the example to `RepoTown.mount` on a fresh page with an empty, sized
+container:
+
+```js
+const example = await (await fetch("/ecosystem-example.json")).json();
+const city = RepoTown.mount(container, {
+  ...example, islands: "map", minimap: { open: true, layer: "ecosystem" }
+});
+await city.viewer.ui.ready;
+```
+
+The map requires `game.simulation.ecosystem`. Set `host: false` on each
+synthetic repository, including `neighbors[].data`. Only mounted islands
+have physical docks; the layer includes simulated repositories without
+towns. **Visit** takes you to a mounted repository. **Apply layer to town**
+highlights current dependency docks, not past buildings.
+
+## Read the graph
+
+- Numbers correspond to entries in **Repository**. Click a node or press
+  Enter on the map to reach that selector. The white ring marks the selected
+  repository. Squares flag alerts, blocks or incidents. Arrows go from
+  publisher to consumer; the selected **Package route** is highlighted on
+  the graph and underlined on matching cargo. Cargo names a package, version
+  and observed stage. Movement is illustrative; it does not install anything.
+  With reduced motion, ships hold position.
+- Search by repository, maintainer, package or `package@version`. Compare
+  **Declared** ranges, **Installed** lockfiles and **Deployed** runtime
+  versions. Filter resolved edges by direct, transitive, runtime or non-runtime.
+  **Upstream** and **Downstream** trace reachability from the selected repository
+  in the chosen graph, including the starting point. Return to **All routes**
+  to clear the starting point. Reachability does not prove an incident.
+- **Reverse dependencies** ranks publishers by distinct direct consumers;
+  **Criticality** shows the highest declared criticality touching each node
+  and the selected route's weight (default 100%). **Shared maintainers**
+  connects repositories with a common maintainer, without implying a dependency.
+  **Maintainers** shows capacity. Other layers show users, update lag, open
+  update PRs, blocks, unsupported packages, disclosed alerts on installed or
+  deployed versions, and observed incidents.
+- Scroll over the graph to zoom around the selection, from 18 repositories
+  down to four with labels. Use **‹** and **›** to page through the results. Up to 60
+  routes are drawn per page; filter to narrow a crowded list. The overview
+  limits shipping to 48 dock routes and drops labels at distant zoom.
+
+## Replay evidence
+
+Drag **Ecosystem event**, or focus it and use the arrow keys, to freeze
+the retained public event log and show activity through that event. Read
+the simulated minute, repository, action, package changes and actor.
+**Cause** steps to the recorded parent if it is still retained. **Live**
+resumes the current observation. This replays recorded events, not hidden
+defects or a reconstruction of old lockfiles. The town continues running.
+
+In the example, publish the configured `v1.0.1` release in `port/anchor`.
+Watch the registry delay, inspect `anchor` in `port/ferry` and compare
+the installed version with the candidate. Open the dock's details and choose
+**Trace anchor in the ecosystem** to follow its routes. Check the timeline
+for a failed check or downstream report before attributing an incident
+to the release.

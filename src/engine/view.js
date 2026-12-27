@@ -28,6 +28,7 @@ import aiTrustManifest from "./ui/ai-trust.json" with { type: "json" };
 import communityManifest from "./ui/community.json" with { type: "json" };
 import cognitionManifest from "./ui/cognition.json" with { type: "json" };
 import adoptionManifest from "./ui/adoption.json" with { type: "json" };
+import ecosystemManifest from "./ui/ecosystem.json" with { type: "json" };
 import { careerDetails, communityView } from "./ui/community.js";
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
@@ -155,6 +156,7 @@ function view(container, input, options = {}, surface = {}) {
     live: !!live, history: !!options.playlist, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
     get heldWalker() { return greeting?.npc; },
     playbooks, playbookState: options.playbookState, cognition: options.cognition,
+    ecosystem: options.ecosystem, ecosystemState: options.ecosystemState,
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");
   const observed = !!(live || world.live || world.replay);
@@ -573,6 +575,7 @@ function view(container, input, options = {}, surface = {}) {
   const community = board && world.game.simulation?.organization && !observed && !world.model.host ?
     communityView(world, () => npcEditor && localActions()) : null;
   const cityData = {
+    ecosystem: world.ecosystem,
     economy: () => ledger,
     production: () => world.production,
     pipeline: () => world.pipeline,
@@ -593,6 +596,9 @@ function view(container, input, options = {}, surface = {}) {
   const database = createCityDatabase(cityData);
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
     ...cityData, database, message: key => message(key),
+    redraw: () => schedule(),
+    visit: name => islands?.choose(islands.towns.find(t => t.viewer.model.name === name)),
+    mounted: name => islands?.towns.some(t => t.viewer.model.name === name),
     lotStyle: district => localTiles.lotStyles.get(district),
     theme: () => theme || readTheme(), plan: () => plan,
     picker: key => VITALS[key].items(),
@@ -1742,11 +1748,19 @@ function view(container, input, options = {}, surface = {}) {
   }
   let previewFrame = -1, boardAt = 0;
   function advanceTowns(dt) {
-    world.advance(dt);
+    const shared = islands?.tiles[0]?.viewer?.world.ecosystem;
+    if (!shared || world.ecosystem !== shared) world.advance(dt);
     if (!islands) return;
     let changed = false;
+    // Participating towns advance in stable slot order, even outside the rendering budget.
+    if (shared) for (const tile of islands.tiles) {
+      if (tile.viewer?.world.ecosystem !== shared) continue;
+      if (tile.slot === islands.current) world.advance(dt);
+      else if (tile.viewer.advanceNeighbor(dt)) changed = true;
+    }
     for (const [rank, tile] of inView.entries()) {
       if (rank >= islands.budget.limit) break;
+      if (shared && tile.viewer.world.ecosystem === shared) continue;
       if (tile.slot === islands.current || tile.viewer.world.live) continue;
       if (tile.viewer.advanceNeighbor(dt)) changed = true;
     }
@@ -2082,8 +2096,9 @@ function view(container, input, options = {}, surface = {}) {
       }
     }
     drawLabels(b, still, px, py);
-    islands?.draw((x, z) => project(b, x, 0, z), width, height, camera.k);
     minimap?.draw();
+    islands?.draw((x, z) => project(b, x, 0, z), width, height, camera.k,
+      minimap?.open && !minimap.el.hidden ? minimap.ecosystem?.route : null);
   }
   function schedule() { if (!frame && !destroyed) frame = win.requestAnimationFrame(render); }
   // Keep remote images out of the fixed atlas and preserve origin-clean snapshot exports.
@@ -3371,6 +3386,12 @@ function view(container, input, options = {}, surface = {}) {
       open.addEventListener("click", () => editPlaybooks(e.id));
       details.append(open);
     }
+    if (minimap?.ecosystem && !minimap.el.hidden && e.kind === "dependency") {
+      content.append(h("button", { type: "button", class: "ccity-session", onclick() {
+        details.close();
+        minimap.tracePackage(e.label);
+      } }, `Trace ${e.label} in the ecosystem`));
+    }
     if (islands) content.append(...islands.links(e, () => details.close()));
     if (review?.merge && e.kind === "pull") content.append(review.merge);
     content.append(inspectorActions, actions);
@@ -4612,6 +4633,7 @@ function view(container, input, options = {}, surface = {}) {
       frame: world.frame, worldVersion: version, pipeline: pipelineRows(pipeline),
       ...(trust && { aiTrust: aiTrustRows(trust) }),
       ...(adoption && { adoption: adoptionRows(adoption, world.model) }),
+      ...(world.ecosystem && { ecosystem: [{ id: HALL, ...world.ecosystem.metrics() }] }),
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
       repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force,
@@ -5239,6 +5261,7 @@ function view(container, input, options = {}, surface = {}) {
     if (community) hud.ui.install(communityManifest);
     if (world.cognition) hud.ui.install(cognitionManifest);
     if (cityData.adoption) hud.ui.install(adoptionManifest);
+    if (world.ecosystem && minimap) hud.ui.install(ecosystemManifest);
     planetariums.sync();
     if (cue) playCutScene(cue.cutScene, cue.args);
     if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);

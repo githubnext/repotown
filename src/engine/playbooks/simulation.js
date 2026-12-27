@@ -1960,6 +1960,11 @@ export function createPlaybooks(host, saved) {
       if (ctx.mainCI) return "pending";
     },
     hasContributor: id => ctx?.org?.actors.has(id),
+    availability() {
+      if (!ctx?.org) return 1;
+      const ids = ctx.roster();
+      return ids.filter(id => availableActor(ctx, id)).length / Math.max(1, ids.length);
+    },
     removeResident(id) {
       const a = ctx?.org?.actors.get(id);
       if (a) { a.employed = false; changeRole(ctx, id, "depart"); }
@@ -1967,6 +1972,7 @@ export function createPlaybooks(host, saved) {
     },
     busy,
     manages: id => !!ctx?.items.get(id)?.managed,
+    enrolled: id => !!ctx?.items.has(id) && policy(ctx, ctx.items.get(id)),
     permits(id, action) {
       const p = ctx?.items.get(id);
       if (action === "merge" && ctx?.objective && p && !childGate(ctx, p)) return false;

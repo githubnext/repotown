@@ -824,6 +824,11 @@ This reconstructs **observable activity**, not an audit log:
 
 ### Repository islands
 
+For synthetic islands connected by published packages, see the
+[ecosystem map and three-island example](ecosystem-map.md). With
+`game.simulation.ecosystem`, participating towns share simulation time
+even outside the render budget. A boat is news, not an installed update.
+
 Open `?islands` or press **G** in Creative mode, a custom scenario or a
 town opened from the repo picker. The
 starting repository sits in the middle of four empty tiles. Each town you

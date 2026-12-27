@@ -12,7 +12,8 @@ import { replay } from "./scripts.js";
 import { resolveRef } from "./refs.js";
 import { gitRepository } from "./git.js";
 import { createRunner } from "./workflow.js";
-import { becameReady } from "./actions.js";
+import { becameReady, workflowCI } from "./actions.js";
+import { createEcosystem } from "./ecosystem/simulation.js";
 import { DAY, defineEconomy, createEconomy } from "./economy.js";
 import { defineQuality } from "./quality.js";
 import { defineDebt, withDebt } from "./debt.js";
@@ -118,6 +119,10 @@ function createWorld(state, gameInput, options = {}) {
   const queued = simulateChanges && !!simulation.mergeQueue;
   const pooled = simulateChanges && !!simulation.runnerSlots;
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
+  const ecosystem = !simulateChanges || model.host ? null : options.ecosystem ??
+    (simulation.ecosystem || options.ecosystemState ? createEcosystem(simulation.ecosystem, options.ecosystemState) : null);
+  const startMinute = ecosystem?.now ?? 0;
+  let island;
   let sources = randomSources(model, game.seed);
   if (queued) validateTree(model);
   if (simulateChanges && !pooled) model = withPullCI(model);
@@ -308,7 +313,11 @@ function createWorld(state, gameInput, options = {}) {
       revise: ref => focused(ref, "repair") && workflows.revise(idOf(ref), n.person.avatar, n.person.label),
       merge: ref => workflows.merge(idOf(ref), n.person.label),
       star: () => workflows.star(n.id, n.person.label),
-      upgrade: ref => workflows.upgrade(idOf(ref), n.person.label),
+      upgrade: ref => world.upgrade(idOf(ref), n.person.label),
+      ...(island && {
+        packageEvidence: name => ecosystem.evidence(model.name, name),
+        maintainPackage: (action, name, detail) => ecosystem.decide(model.name, action, name, n.person.label, detail),
+      }),
       markReady: (ref, body) => workflows.markReady(idOf(ref), n.person.label, body),
       build: ref => workflows.build(idOf(ref), n.person.avatar, n.person.label),
       // Coding agents (see the coder script): open a draft pull request that closes an issue, and leave the city.
@@ -535,6 +544,10 @@ function createWorld(state, gameInput, options = {}) {
       workflows.forgetIssues(expired);
     }
     production?.tick();
+    if (ecosystem && !options.ecosystem) {
+      const minute = startMinute + Math.floor(time * 1440 / DAY + 1e-8);
+      if (minute >= ecosystem.now) ecosystem.advanceTo(minute);
+    }
     for (const tick of stepListeners) {
       try { tick(); } catch (err) { record({ event: "step", message: messageOf(err) }); }
     }
@@ -769,6 +782,7 @@ function createWorld(state, gameInput, options = {}) {
     get live() { return !!options?.live; },
     get replay() { return !!options.replay; },
     get playbooks() { return playbooks?.api ?? null; },
+    get ecosystem() { return ecosystem; },
     get cognition() { return playbooks?.advisor ?? null; },
     gitRepository: (kind = undefined) => gitRepository(model, playbooks, kind),
     get pipeline() { return playbooks?.pipeline ?? null; },
@@ -861,7 +875,11 @@ function createWorld(state, gameInput, options = {}) {
     removeFromMergeQueue: (id, head, by = "You") => queued && playbooks.remove(id, head, by),
     proposeTownByte: (original, source) => workflows.proposeTownByte(original, source),
     resolveTownByte: (id, expected, choices) => workflows.resolveTownByte(id, expected, choices),
-    upgrade: (id, by) => workflows.upgrade(id, by),
+    upgrade(id, by = "You") {
+      const dep = model.byId.get(id);
+      if (!island || dep?.kind !== "dependency" || !island.tracks(dep.label)) return workflows.upgrade(id, by);
+      return ecosystem.decide(model.name, "upgrade", dep.label, by);
+    },
     advisory: (id, action, by) => workflows.advisory(id, action, by),
     markReady: (id, by) => workflows.markReady(id, by),
     comment: (id, body, by) => workflows.comment(id, body, by),
@@ -905,6 +923,10 @@ function createWorld(state, gameInput, options = {}) {
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
+    dependencies: model => island?.artifact(model),
+    initial: () => island?.initial,
+    observed: () => island?.observed(),
+    activated: edges => island?.deployed(edges),
     sample: (state, usage) => playbooks?.production(state, usage),
     get product() { return playbooks?.product; },
     get workload() { return playbooks?.workload; },
@@ -1018,6 +1040,43 @@ function createWorld(state, gameInput, options = {}) {
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);
     on("comment:added", playbooks.comment);
+  }
+  if (ecosystem?.includes(model.name)) {
+    const boardCI = () => !!playbooks?.active && !!workflowCI(model, "pull_request");
+    island = ecosystem.attach(model.name, {
+      event: event => emit("ecosystem:event", { event }),
+      availability: () => playbooks?.availability() ?? 1,
+      users: () => playbooks?.api.adoption()?.metrics.active,
+      debt: () => model.debt?.principal,
+      docks: rows => { if (game.features.dependencies !== false) workflows.dependencyDocks(rows); },
+      open: pr => workflows.dependencyPull(pr, boardCI()),
+      managed: id => boardCI() && playbooks.enrolled(id),
+      production: () => !!production?.state,
+      check: (id, failed) => workflows.publish(new Map([[id, { checks: failed ? "failure" : "success" }]]), null),
+      close: id => model.byId.get(id)?.state === "open" && workflows.closePull(id, "Dependabot", true),
+      merge(id, by) {
+        if (model.byId.get(id)?.review !== "approved" && !workflows.review(id, "approved", by)) return false;
+        const queue = world.queueStatus(id);
+        if (queue) { if (queue.ready) world.addToMergeQueue(id, queue.H, by); return false; }
+        return workflows.merge(id, by);
+      },
+      issue: (name, version, reason, consumer, by) => workflows.file({
+        title: `${name}@${version} breaks ${consumer}`.slice(0, 160),
+        body: `${consumer} observed a compatibility failure: ${reason}. Please investigate and provide migration guidance.`,
+        labels: ["dependencies", "bug"],
+      }, by, { work: { domain: "release", priority: "maintenance" } }),
+      release(name, fix, by) {
+        if (game.features.releases && (model.branch.files?.length || model.branch.sourceRevision))
+          workflows.release({ tag: `${name}@${fix.version}`, notes: fix.notes }, by);
+      },
+    });
+    on("release:published", ({ tag, by }) => island.ship(tag, by || "maintainer"));
+    const observePull = ({ kind, id }) => {
+      const pull = kind === "pull" && model.byId.get(id);
+      if (pull) island.update(pull);
+    };
+    on("entity:added", observePull);
+    on("entity:changed", observePull);
   }
   return world;
 }

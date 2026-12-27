@@ -8,6 +8,7 @@ import { enterpriseComparisons, enterprisePairs } from "./enterprise-aw-study.mj
 import { deliveryScreen, extensions, extensionSeeds, horizon, sameInputs } from "./extension-design.mjs";
 import { bootstrap, counts, describe, mean } from "./policy/statistics.mjs";
 import { pareto, rolloutRecipe, runRollout, selector as rollout } from "./rollout-policy.mjs";
+import { checkEcosystem, ecosystem, ecosystemReport, replayEcosystem } from "./fragile-ecosystem.mjs";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -54,7 +55,10 @@ export function unpack(record) {
   assert.match(node, /^v\d+\.\d+\.\d+/);
   assert.deepEqual(Object.keys(measurements).sort(), Object.keys(policies).sort(), "Missing or unexpected policy");
   const metrics = Object.keys(measurements[record.reference]).sort();
-  const counts = policies[record.reference].experiment === rollout ? ["exposed", "affected"] : ["merges", "escaped"];
+  const selector = policies[record.reference].experiment;
+  if (selector === ecosystem) checkEcosystem(record);
+  const counts = selector === ecosystem ? ["opened", "merged", "incidents"] :
+    selector === rollout ? ["exposed", "affected"] : ["merges", "escaped"];
   assert(counts.every(key => metrics.includes(key)), "Missing exposure or defect counts");
   if (experiment) {
     assert(metrics.includes("managedMerges"), "Missing managedMerges exposure");
@@ -155,6 +159,7 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === ecosystem) return replayEcosystem(record, unpack(record));
   if (record.policies[record.reference].experiment === "npc-cognition") {
     return import("./study.mjs").then(async ({ study }) => {
       const trials = await study("npc-cognition", 2);
@@ -240,6 +245,7 @@ export function decompositionReport(rows) {
 
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  if (record.policies[record.reference].experiment === ecosystem) return { ...metadata, ...ecosystemReport(rows) };
   if (record.policies[record.reference].experiment === rollout) {
     const means = map(rows, scorecard);
     const comparisons = map(record.references, (base, arm) => contrast(rows[base], rows[arm]));
