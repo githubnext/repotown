@@ -5082,6 +5082,13 @@ function view(container, input, options = {}, surface = {}) {
       metrics: (seconds = Infinity) => measure(footage.filter(s => s.t >= (footage.at(-1)?.t ?? 0) - seconds)),
     },
     update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, follow, stopFollowing, fullscreen, pick: (x, y) => pick(x, y),
+    /** Viewport coordinates of a positioned entity, for UI anchored to the town. */
+    screenPosition(id) {
+      const e = model.byId.get(id), at = e && focusPosition(e);
+      if (!at || width <= 1 || height <= 1) return null;
+      const p = project(basis(), at.x, at.y ?? 0.3, at.z), rect = canvas.getBoundingClientRect();
+      return { x: rect.left + p.x * rect.width / width, y: rect.top + p.y * rect.height / height };
+    },
     isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
     setSpotlight(enabled, animate = options.motion !== false) {

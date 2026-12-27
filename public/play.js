@@ -328,7 +328,10 @@ window.citySim = citySim;
               const head = levelViewer?.el.querySelector(".ccity-head")?.getBoundingClientRect();
               return { top: head?.width > innerWidth / 2 ? head.bottom : 48, bottom: 42 };
             },
-            lotAction: lot => mission?.canBuild(lot) ? mission.choose : null,
+            lotAction: lot => mission?.canBuild(lot) ? tile => {
+              if (introShot) levelViewer.fit();
+              return mission.choose(tile);
+            } : null,
             onIssueDiscard: () => mission?.discardDraft?.(),
             onSimulatorReady: item => mission?.played(item),
           };
@@ -393,7 +396,7 @@ window.citySim = citySim;
       label.append(input, octiconSvg(document, themeIcons[name], "currentColor"));
       themes.append(label);
     }
-    let levelViewer;
+    let levelViewer, introShot = false;
     let celebrated = false;
     function levelUrl(level) {
       const hash = `#${new URLSearchParams({ level: level.id, theme })}`;
@@ -470,7 +473,9 @@ window.citySim = citySim;
     }
     function chooseNearestTutorialTile() {
       const candidate = nearestTutorialTile();
-      if (!candidate || !levelViewer.buildMenu(candidate)) throw new Error("No outlined tutorial work site is available.");
+      if (!candidate) throw new Error("No outlined tutorial work site is available.");
+      if (introShot) levelViewer.fit();
+      if (!levelViewer.buildMenu(candidate)) throw new Error("No outlined tutorial work site is available.");
     }
     function showTutorial(action) {
       const { index } = mission;
@@ -696,7 +701,7 @@ window.citySim = citySim;
         classes.add("campaign");
         classes.toggle("campaign-economy", active.config.game.features.economy === true);
         menu.querySelector("p").textContent = active.brief;
-        mona.start(viewer.world);
+        mona.start(viewer.world, active.kind === "challenge" ? null : () => viewer.screenPosition(guide.id));
         let profile, write;
         const panel = document.getElementById("mastery");
         const warn = error => {
@@ -750,7 +755,17 @@ window.citySim = citySim;
         };
         levelViewer = viewer;
         tutorial = connectTutorial();
-        viewer.world.on("level:briefed", () => viewer.fit());
+        if (active.kind !== "challenge") {
+          introShot = true;
+          mona.viewTown(() => {
+            viewer.fit();
+            viewer.el.querySelector(".ccity-gl")?.focus({ preventScroll: true });
+          });
+          viewer.follow([guide.id], () => {
+            introShot = false;
+            mona.viewTown(null);
+          });
+        }
       }
       // Only the starting town receives the scenario's assignments.
       for (const { manifest, developers, ...rest } of seeded ? [] : initialPlaybooks) {
