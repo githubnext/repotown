@@ -216,7 +216,9 @@ The scheduler rechecks write access and placement at settlement. A
 cross-repository consumer needs its own authorized work item, e.g.
 `operations:[{type:"adapt",component:"web",other:"identity"}]`, dependent
 on the provider task. A failed required rule or missing named check leaves
-the task failed. For an existing logical component the placement command
+the task failed. With detailed Actions jobs, the named job must itself
+run a test step; the aggregate `ci` check accepts a test in any job.
+For an existing logical component the placement command
 below adds a `relocate` operation: access at **both** ends is required;
 its identity and old location persist until the paid change lands. Revoking
 access before settlement prevents the move. Retrying unlanded work keeps

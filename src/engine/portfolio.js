@@ -377,8 +377,12 @@ export function createPortfolio(input, saved = null) {
     const seed = [config.seed, w.id, w.revision ?? 1];
     plan.violations = checkChange(graph, plan, config.architecture, now, seed);
     const rules = config.architecture.rules ?? [];
-    const unchecked = rules.some(r => r.mode === "required" &&
-      (!w.passedChecks?.includes(r.workflow ?? "ci") || w.jobs && !w.jobs.some(j => j.steps.some(step => TEST_STEPS.includes(step)))));
+    const unchecked = rules.some(r => {
+      if (r.mode !== "required") return false;
+      const check = r.workflow ?? "ci";
+      return !w.passedChecks?.includes(check) || w.jobs && !w.jobs.some(j =>
+        (check === "ci" || j.id === check) && j.steps.some(step => TEST_STEPS.includes(step)));
+    });
     const blocker = capacityBlocker(graph, plan);
     if (blocker || unchecked || plan.violations.some(v => v.mode === "required" && !v.waivedUntil)) {
       w.phase = "failed";

@@ -1,5 +1,5 @@
 import { clamp, fail } from "../util.js";
-import { EDGE_LIMIT, edgeKey, indexOfGraph, interventions, node, reindex } from "./graph.js";
+import { EDGE_LIMIT, dependencyEdge, edgeKey, indexOfGraph, interventions, node, reindex } from "./graph.js";
 import { changedContract, changeImpact, fitness, paidAdaptations, redirectBinding } from "./impact.js";
 import { balance, checkOperations, costOfAdaptation, debtCharge, sum, total } from "./planning.js";
 
@@ -158,7 +158,8 @@ function modify(g, c, op, other, generated) {
   }
   if (op.edge) {
     const graph = op.graph ?? "structural";
-    put(g, graph, op.edge, op.type !== "dependency");
+    if (op.type === "dependency") put(g, graph, dependencyEdge(op, indexOfGraph(g).outgoing.get(c.id)));
+    else put(g, graph, op.edge, true);
     if (op.type === "invert") put(g, graph, { ...op.edge, from: op.edge.to, to: c.id });
   }
   if (op.type === "duplicate") {
@@ -204,12 +205,12 @@ function modify(g, c, op, other, generated) {
 }
 
 function adaptations(g, plan, touched) {
-  const index = indexOfGraph(g), { paid, obligations, fixes } = paidAdaptations(g, plan);
+  const index = indexOfGraph(g), { paid, bindings, missed, fixes } = paidAdaptations(g, plan);
   for (const f of fixes) f.fixed = g.revision;
   // Publish re-exports before binding ranges. Otherwise a diamond or cycle
   // can leave an already paid consumer on the provider's previous version.
   const changed = new Set(), links = [];
-  for (const cause of obligations.values()) {
+  for (const cause of bindings) {
     const { to: id, from, kind } = cause;
     const consumer = index.components.get(id), provider = index.components.get(from);
     const edge = index.outgoing.get(id)?.find(e => e.to === from && e.kind === kind);
@@ -221,7 +222,9 @@ function adaptations(g, plan, touched) {
     }
     links.push({ edge, next, provider, capability: cause.capability });
   }
+  const removed = new Set();
   for (const { edge, next, provider, capability } of links) {
+    if (removed.has(edge)) continue;
     const id = edge.from;
     if (next === provider && !provider.retired) {
       bindContract(edge, next);
@@ -229,7 +232,10 @@ function adaptations(g, plan, touched) {
     }
     const { retained, replacement } = redirectBinding(edge, next !== provider ? next.id : null, capability);
     if (retained) edge.requires = retained.requires;
-    else put(g, "structural", edge, true);
+    else {
+      put(g, "structural", edge, true);
+      removed.add(edge);
+    }
     if (replacement) put(g, "structural", bindContract(replacement, next));
     for (const e of [...index.calls.get(id) ?? []]) {
       if (e.to !== provider.id) continue;
@@ -241,7 +247,7 @@ function adaptations(g, plan, touched) {
     const component = index.components.get(id);
     if (component && !component.retired) touched.add(id);
   }
-  return paid;
+  return { paid, missed };
 }
 
 function cochange(g, touched, repair, migration) {
@@ -414,7 +420,7 @@ export function landChange(g, plan, { head, pull, at, repair = false, config = n
     if (op.type === "merge") writes.add(op.other);
     if (op.type === "invert") writes.add(op.edge.to);
   }
-  const paid = adaptations(g, plan, writes), touched = [...writes];
+  const { paid, missed } = adaptations(g, plan, writes), touched = [...writes];
   const t = g.totals;
   for (const id of touched) {
     const c = indexOfGraph(g).components.get(id);
@@ -422,18 +428,12 @@ export function landChange(g, plan, { head, pull, at, repair = false, config = n
     c.touches++;
     c.effort += total(plan.cost) / touched.length;
   }
-  const required = new Set(plan.required), unresolved = new Set();
+  const required = new Set(plan.required);
   plan.escaped = plan.required.filter(id => !paid.has(id));
-  for (const cause of plan.causes) {
-    const { from: provider, to: component, kind } = cause;
-    const key = edgeKey(cause);
-    if (!cause.required || plan.outcomes[cause.root] !== "completed" || !required.has(component) ||
-        paid.has(component) || unresolved.has(key)) continue;
-    unresolved.add(key);
-    const op = plan.operations[cause.root];
-    const moved = ["split", "extract"].includes(op.type) && op.component === provider && op.capability;
+  for (const { from: provider, to: component, kind, capability, destination } of missed.values()) {
+    if (!required.has(component)) continue;
     g.faults.push({ component, provider, revision, head, pull, kind, introduced: at, exposed: 0,
-      ...(moved && { capability: moved, destination: op.node.id }) });
+      ...(destination && { capability, destination }) });
   }
   for (const { id, localComponent, severity } of defects) {
     g.faults.push({ component: localComponent, provider: localComponent, defect: id, revision, head, pull,

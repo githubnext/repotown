@@ -78,13 +78,13 @@ export function node(c, revision = 0) {
   };
 }
 const endpoints = ["from", "to", "source", "confidence"];
-export function validateEdge(e, graph = "structural") {
+export function validateEdge(e, graph = "structural", evolved = false) {
   if (graph === "structural") {
     fields(e, [...endpoints, "kind", "requires", "range", ...schemas, "private", "shared", "propagate", "implicit"], graph);
     oneOf(e.kind ?? "import", dependencies, "dependency kind");
     flags(e, ["private", "shared", "propagate", "implicit"]);
     labels(e, schemas);
-    if ("requires" in e) strings(e.requires, "required capabilities", 64, 128);
+    if ("requires" in e) strings(e.requires, "required capabilities", evolved ? Number.MAX_SAFE_INTEGER : 64, 128);
     if ("range" in e) validateRange(e.range);
   } else if (graph === "behavioral") {
     fields(e, [...endpoints, "kind", "probability"], graph);
@@ -101,6 +101,16 @@ export function validateEdge(e, graph = "structural") {
   proportions(e, ["confidence"]);
 }
 export const edgeKey = e => JSON.stringify([e.from, e.to, e.kind ?? "import"]);
+
+// Reusing another capability extends the current binding, even if the base
+// changed after the author prepared the patch.
+export function dependencyEdge(op, outgoing) {
+  const { edge, capability } = op;
+  if (!capability || op.graph === "behavioral") return edge;
+  const previous = outgoing?.find(e => edgeKey(e) === edgeKey(edge));
+  const requires = new Set([...(previous?.requires ?? []), ...(edge.requires ?? []), capability]);
+  return { ...previous, ...edge, requires: [...requires] };
+}
 
 export function validateOperations(ops) {
   if (!list(ops, 64, "operations").length) fail("Empty architecture change");
@@ -173,7 +183,7 @@ export function architectureSettings(input, evolved = false) {
   for (const name of ["structural", "behavioral", "evolution"]) {
     const seen = new Set();
     for (const e of list(input[name] ?? [], EDGE_LIMIT, name)) {
-      validateEdge(e, name);
+      validateEdge(e, name, evolved);
       known(e.from);
       known(e.to);
       const key = edgeKey(e);

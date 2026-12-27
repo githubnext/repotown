@@ -514,6 +514,22 @@ test("cross-repository changes need separate authorized capacity; checkpoint and
   assert.equal(invert.snapshot().architecture.revision, 0);
 });
 
+test("a named portfolio architecture check cannot borrow test steps from another job", () => {
+  for (const workflow of ["build", "test", "ci"]) {
+    const sim = C.createPortfolio({ seed: 71, actors: [{ id: "ada" }],
+      repositories: [{ id: "core", grants: { ada: "write" }, runners: 2, fidelity: "detailed" }],
+      architecture: { version: 1, components: [{ id: "lib", repo: "core" }],
+        rules: [{ id: "dag", kind: "cycles", mode: "required", workflow }] },
+      work: [{ id: "change", repo: "core", component: "lib", effort: 1, actor: "ada", actions: {
+        on: ["pull_request"], jobs: [{ id: "build", steps: ["build"] }, { id: "test", steps: ["test"] }],
+      } }] });
+    sim.run(12);
+    const { work, architecture } = sim.snapshot();
+    assert.equal(work[0].phase, workflow === "build" ? "failed" : "done");
+    assert.equal(architecture.revision, workflow === "build" ? 0 : 1);
+  }
+});
+
 test("a relocation must retain its source grant and migration cost when a manager retries it", () => {
   const sim = portfolio({}, [{ id: "move", repo: "core", component: "lib", actor: "bea", effort: 1,
     ci: 2, placements: ["ui"], moveCost: 2, needs: ["ready"] }, { id: "ready", repo: "ui", actor: "ada", effort: 1 }]);

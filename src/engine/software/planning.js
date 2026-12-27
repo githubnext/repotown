@@ -79,7 +79,7 @@ function design(g, request, profile, key) {
     if (op.type === "addCapability" && op.other && !c.capabilities.includes(op.capability) &&
         components.get(op.other)?.capabilities.includes(op.capability)) {
       const reuse = approach === "reuse" || approach !== "local" && chance(profile.reuse, key, id, "reuse");
-      if (reuse) result.push({ type: "dependency", component: id,
+      if (reuse) result.push({ type: "dependency", component: id, capability: op.capability,
         edge: { from: id, to: op.other, kind: "interface", requires: [op.capability] } });
       else result.push({ type: "duplicate", component: id, other: op.other, capability: op.capability });
     }

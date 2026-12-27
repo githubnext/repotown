@@ -19,7 +19,9 @@ export function exposure(g, config) {
     reach(f.component, f.probability ?? 1, i, 0);
   }
   walk: for (const row of queue) {
-    if (best.get(row.id) !== row) continue;
+    // A stronger but longer route may run out of depth before reaching a caller.
+    const strongest = best.get(row.id);
+    if (strongest !== row && strongest.distance <= row.distance) continue;
     for (const edge of runtime.get(row.id) ?? []) {
       if (++visits > limit) { truncated = true; break walk; }
       if (row.distance === depth) { truncated = true; break; }

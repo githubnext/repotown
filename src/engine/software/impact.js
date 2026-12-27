@@ -1,6 +1,6 @@
 import { hash } from "../util.js";
 import { satisfies } from "../ecosystem/resolver.js";
-import { edgeKey, indexOfGraph } from "./graph.js";
+import { dependencyEdge, edgeKey, indexOfGraph, node } from "./graph.js";
 
 export const chance = (p, ...key) => hash(JSON.stringify(["architecture", 1, ...key])) < p;
 const surfaces = ["input", "output", "behavior"];
@@ -119,12 +119,15 @@ export function changeImpact(graph, ops, options = {}) {
 // CI and settlement must agree on which consumer bindings the patch writes.
 // Include targeted follow-ups, but never infer a repair from touching a file.
 export function paidAdaptations(graph, plan) {
-  const paid = new Set(plan.adapted), obligations = new Map(), fixes = [];
-  const key = cause => edgeKey({ from: cause.to, to: cause.from, kind: cause.kind });
-  for (const cause of plan.causes) if (cause.required && plan.outcomes[cause.root] === "completed" && paid.has(cause.to)) {
+  const paid = new Set(plan.adapted), obligations = new Map(), missed = new Map(), fixes = [];
+  // One binding can split into several independent capability migrations.
+  const key = c => JSON.stringify([c.from, c.to, c.kind, c.destination, c.capability]);
+  for (const cause of plan.causes) if (cause.required && plan.outcomes[cause.root] === "completed") {
     const op = plan.operations[cause.root];
     const moved = ["split", "extract"].includes(op.type) && op.component === cause.from && op.capability;
-    obligations.set(key(cause), moved ? { ...cause, destination: op.node.id, capability: moved } : cause);
+    const binding = moved ? { ...cause, destination: op.node.id, capability: moved } : cause;
+    const targets = paid.has(cause.to) ? obligations : missed;
+    targets.set(key(binding), binding);
   }
   for (const f of graph.faults) if (!f.fixed && paid.has(f.component)) {
     const explicit = plan.operations.some((op, i) => plan.outcomes[i] === "completed" && op.type === "adapt" &&
@@ -137,7 +140,10 @@ export function paidAdaptations(graph, plan) {
       fixes.push(f);
     }
   }
-  return { paid, obligations, fixes };
+  // Move capabilities before a general rebind filters the old provider's
+  // requirements or redirects the rest of the binding to a successor.
+  const bindings = [...obligations.values()].sort((a, b) => Number(!!b.destination) - Number(!!a.destination));
+  return { paid, bindings, missed, fixes };
 }
 
 // Moving one capability need not move the whole dependency.
@@ -160,7 +166,7 @@ export function fitness(graph, plan, config, now) {
   const index = indexOfGraph(graph), changed = new Map(), results = [];
   const outgoing = id => changed.get(id) ?? index.outgoing.get(id) ?? [];
   const touched = new Set([...ops.map(op => op.component), ...adapted]);
-  const newNodes = new Map(ops.filter(o => o.node).map(o => [o.node.id, o.node]));
+  const newNodes = new Map(ops.filter(o => o.node).map(o => [o.node.id, node(o.node)]));
   const lookup = id => index.components.get(id) ?? newNodes.get(id);
   const incompatible = new Set(), encapsulated = new Set(), successors = new Map(), retired = new Set();
   const successor = id => successors.get(id) ?? lookup(id)?.successor;
@@ -203,17 +209,17 @@ export function fitness(graph, plan, config, now) {
     if (op.type === "migrate")
       changed.set(id, outgoing(id).map(e => successor(e.to) === op.other ?
         { ...e, to: op.other, private: false, shared: false } : e));
+    if (op.type === "invert") touched.add(op.edge.to);
     if (!op.edge || op.graph === "behavioral") continue;
     const { from, to } = op.edge;
     const remaining = outgoing(from).filter(e => edgeKey(e) !== edgeKey(op.edge));
-    if (op.type === "dependency") remaining.push(op.edge);
+    if (op.type === "dependency") remaining.push(dependencyEdge(op, outgoing(from)));
     changed.set(from, remaining);
     if (op.type === "invert") {
-      touched.add(to);
       put({ ...op.edge, from: to, to: from });
     }
   }
-  if (adapted.length) for (const { from, to, kind, destination, capability } of paidAdaptations(graph, plan).obligations.values()) {
+  if (adapted.length) for (const { from, to, kind, destination, capability } of paidAdaptations(graph, plan).bindings) {
     const edge = outgoing(to).find(e => e.to === from && (e.kind ?? "import") === kind);
     if (!edge || retired.has(to) || lookup(to)?.retired) continue;
     if (edge.propagate) incompatible.add(to);

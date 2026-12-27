@@ -195,6 +195,13 @@ arm in declared seed order. `pairs` refers to development `end` arm IDs.
 
 ## Observed two-year panel
 
+The panel, optimization and mechanism probes below are historical results
+from the revisions cited in each section. Those builds replaced an existing
+interface binding on reuse, which could erase version pins and re-exports.
+The [identity experiment](cost-of-change.md#observed-identity-experiment)
+was rerun with those assumptions preserved. Do not treat the older estimates
+as measurements of the corrected model.
+
 The full run used frozen revision `49c37fb4633a7f53f34db39d4fddd02efb781bab`,
 Node v26.13.1 and two workers. The 1,376 development and 128 confirmation
 towns at month 24 each received 47 external requests and served 1,105,920

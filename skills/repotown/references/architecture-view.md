@@ -138,7 +138,9 @@ For a two-year replay with a CLI and more consumers, run
 - Structural `kind`: `import`, `call`, `interface`, `data`, `schema`,
   `inherit`, `compose`, `build`, `config`, `deploy`, `test`, `documentation`.
   Add `range`, `requires`, `input`, `output` or `behavior` to pin an
-  assumption. Removing a capability can break a version pin even for a
+  assumption. Reusing another capability on an existing interface extends
+  its requirements without dropping earlier pins or re-exports.
+  Removing a capability can break a version pin even for a
   client that only uses a surviving capability. Only `propagate:true`
   re-exports a consequential interface change. `private` or `shared` can
   make even an internal edit consequential.

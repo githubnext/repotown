@@ -195,27 +195,27 @@ are simulated minutes. Partial minutes reflect productive work rates.
 | First required / paid consumer edits | 6 / 6 | 1 / 1 | 1 / 1 |
 | First verification, including review | 68.1 | 36.1 | 36.1 |
 | Of which review | 46.1 | 33.1 | 33.1 |
-| Subsequent work | 15,994.9 | 14,121.9 | 7,847.1 |
-| **Two-year cost** | **16,467.8** | **14,362.7** | **8,102.9** |
-| Implementation | 8,240.4 | 7,021.5 | 3,801.4 |
-| Comprehension | 3,600.1 | 3,063.6 | 1,557.8 |
-| Coordination | 645.3 | 535.5 | 113.9 |
-| Verification | 3,219.5 | 2,909.1 | 2,013.4 |
-| Remediation | 762.6 | 833.0 | 616.6 |
-| Maintenance | 2,381.3 | 2,673.3 | 2,070.4 |
+| Subsequent work | 16,135.6 | 14,167.3 | 7,847.1 |
+| **Two-year cost** | **16,608.6** | **14,408.1** | **8,102.9** |
+| Implementation | 8,328.3 | 7,049.8 | 3,801.4 |
+| Comprehension | 3,647.3 | 3,072.0 | 1,557.8 |
+| Coordination | 651.5 | 537.8 | 113.9 |
+| Verification | 3,235.2 | 2,915.6 | 2,013.4 |
+| Remediation | 746.4 | 833.0 | 616.6 |
+| Maintenance | 2,361.9 | 2,678.3 | 2,070.4 |
 | Outstanding principal / realized interest | 26 / 284.8 | 33.5 / 340.9 | 26 / 150.5 |
-| Reviews / review minutes | 59.75 / 2,516.8 | 59.88 / 2,397.3 | 60.25 / 1,952.6 |
-| Unpredicted required edits | 1.25 | 1.125 | 0 |
-| Escapes, including local defects | 1.5 | 1.25 | 0.125 |
-| Failed requests | 35,278.0 | 31,538.6 | 7,879.0 |
+| Reviews / review minutes | 59.75 / 2,523.1 | 59.88 / 2,406.4 | 60.25 / 1,952.6 |
+| Unpredicted required edits | 0.875 | 0.875 | 0 |
+| Escapes, including local defects | 1.125 | 1 | 0.125 |
+| Failed requests | 23,675.6 | 23,882.8 | 7,879.0 |
 | Cross-team changes | 56.25 | 57 | 25 |
 | Added / removed lines | 1,082 / 540.1 | 1,102 / 548.8 | 1,082 / 540.9 |
-| Observed amplification | 3.71 | 3.07 | 1.27 |
+| Observed amplification | 3.75 | 3.08 | 1.27 |
 | Final structural propagation cost | 0.484375 | 0.484375 | 0.484375 |
 
 **Paired total costs**, minutes (95% percentile intervals): B minus A
-−2,105.1 [−3,617.4, −816.9]; C minus A −8,364.9 [−9,176.0, −7,497.1];
-C minus B −6,259.8 [−7,251.8, −5,282.9]. The final visibility ratios
+−2,200.5 [−3,847.2, −863.9]; C minus A −8,505.7 [−9,254.9, −7,738.2];
+C minus B −6,305.2 [−7,378.3, −5,208.2]. The final visibility ratios
 are identical despite different expenditures. The direct schema change
 reached `users`, `auth`, `db` and `cli`, then `api` and `web` through
 re-exports. Both alternatives protected public callers. The CLI's private
@@ -263,8 +263,8 @@ model, but this workload did not turn the modular graph into one.
 
 | Arm | Year 1 → 2 interest (minutes) | Year 1 → 2 maintenance / feature effort | Seeds with a rising ratio |
 | --- | ---: | ---: | ---: |
-| Direct | 194.8 → 90.0 | 3.09 → 1.98 | 2 of 8 |
-| Adapter | 234.4 → 106.5 | 3.47 → 1.86 | 3 of 8 |
+| Direct | 194.8 → 90.0 | 3.08 → 1.93 | 2 of 8 |
+| Adapter | 234.4 → 106.5 | 3.47 → 1.87 | 3 of 8 |
 | Encapsulate | 143.0 → 7.5 | 2.65 → 1.38 | 2 of 8 |
 
 To reproduce this exploratory breakdown, read `run.report` after

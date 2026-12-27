@@ -70,6 +70,20 @@ test("removing a capability respects independent version pins without charging f
   assert(!change.touched.includes("web"));
 });
 
+test("reusing capabilities preserves earlier pins, requirements and re-exports on the merge base", () => {
+  const { graph, config, plan, land } = fixture();
+  const use = capability => op("addCapability", "api", { capability, other: "id" });
+  land(plan(["read", "print", "write"].map(capability => op("addCapability", "id", { capability }))));
+  const pending = plan([use("print"), use("write")], { approach: "reuse" });
+  land(plan([use("read")], { approach: "reuse" }));
+  land(pending);
+  assert.deepEqual(graph.structural.find(e => e.from === "api"), edge("api", "id", {
+    requires: ["parse", "read", "print", "write"], range: "^1.0.0", output: "number", propagate: true,
+  }));
+  assert.deepEqual(plan([op("removeCapability", "id", { capability: "parse" })]).required, ["api", "web"]);
+  assert.deepEqual(restoreArchitecture(structuredClone(graph), config, graph.history.map(h => ({ id: h.head }))), graph);
+});
+
 test("an adapter preserves an old assumption until migration; retiring it is not a free consumer edit", () => {
   const { graph, plan, land, get } = fixture();
   land(plan([schema], { approach: "adapter" }));
@@ -139,6 +153,30 @@ test("a scoped late repair follows only the extracted capability and leaves othe
   assert.equal(consumers.get("cli").range, "^1.0.0");
   assert.equal(graph.faults[0].fixed, fix.revision);
   assert(!graph.faults[1].fixed);
+});
+
+test("two extractions from one binding retain both destinations in CI, settlement and late repairs", () => {
+  const rules = [{ id: "boundary", kind: "forbid", from: "api", to: "parser", mode: "required" }];
+  for (const adapt of ["known", "none"]) {
+    const { graph, plan, land } = fixture({ rules, structural: [edge("api", "id", { requires: ["parse", "print"] })],
+      behavioral: [edge("api", "id", { kind: "request", probability: 1 })] });
+    land(plan([op("addCapability", "id", { capability: "print" })]));
+    const moves = ["parse", "print"].map(capability => op("extract", "id", { capability, node: { id: `${capability}r` } }));
+    const split = plan([schema, ...moves], { adapt });
+    assert.deepEqual(split.required, ["api"]);
+    assert.equal(split.violations.length, Number(adapt === "known"));
+    land(split);
+    if (adapt === "none") {
+      assert.deepEqual(graph.faults.map(f => f.destination), [undefined, "parser", "printr"]);
+      const repair = plan([op("adapt", "api", { other: "id" })]);
+      assert.equal(repair.violations[0].rule, "boundary");
+      land(repair);
+      assert(graph.faults.every(f => f.fixed));
+    }
+    assert.deepEqual(graph.structural.filter(e => e.from === "api").map(e => [e.to, e.requires]),
+      [["parser", ["parse"]], ["printr", ["print"]]]);
+    assert.deepEqual(graph.behavioral.map(e => e.to), ["parser", "printr"]);
+  }
 });
 
 test("implicit assumptions are seeded, with forecast error rather than privileged certainty", () => {
@@ -313,6 +351,20 @@ test("protected path roots are checked without charging or claiming unchanged an
   assert(fitness(graph, patch, { rules, limit: 1 }, 0).some(v => v.reason === "truncated"));
 });
 
+test("fitness uses default districts on new nodes and checks both owners on a runtime inversion", () => {
+  const call = edge("api", "id", { kind: "request" });
+  const { plan } = fixture({ components: [{ id: "api", owners: ["ada"] }, { id: "id", owners: ["bea"] }],
+    structural: [], behavioral: [call], rules: [
+      { id: "storage", kind: "forbid", mode: "required", from: "api", to: "db" },
+      { id: "owners", kind: "owners", mode: "required" },
+    ] });
+  const create = op("add", "storage", { node: { id: "storage", domain: "db" } });
+  const link = op("dependency", "api", { edge: edge("api", "storage") });
+  assert.deepEqual(plan([create, link]).violations.map(v => v.rule), ["storage"]);
+  const invert = op("invert", "api", { edge: call, graph: "behavioral" });
+  assert.deepEqual(plan([invert]).violations.map(v => [v.rule, v.component]), [["owners", "id"]]);
+});
+
 test("compatibility rules cover paid re-exports, including late repairs, but not forecasts", () => {
   const rules = [{ id: "stable", kind: "compatible", mode: "required", from: "api" }];
   const { graph, plan, land, get } = fixture({ rules });
@@ -402,6 +454,20 @@ test("only behavioral paths expose routed requests, with shared faults counted o
   land(plan([op("adapt", "api")]));
   assert.deepEqual(exposure(graph, config).standard, []);
   assert.deepEqual(build.standard, [{ fault: 0, share: .4 }]);
+});
+
+test("a stronger detour cannot hide a shorter runtime path within the depth budget", () => {
+  const links = [edge("cli", "api", { kind: "failure" }), edge("tests", "api", { kind: "flow", probability: .4 }),
+    edge("tests", "cli", { kind: "failure" }), edge("web", "tests", { kind: "failure" })];
+  for (const behavioral of [links, links.toReversed()]) {
+    const { graph, config, plan, land } = fixture({ structural: [edge("api", "id")], behavioral,
+      routes: [{ component: "web", cohort: "standard" }], depth: 2 });
+    land(plan([schema], { adapt: "none" }));
+    const build = exposure(graph, config);
+    assert(build.truncated);
+    assert.deepEqual(build.standard, [{ fault: 0, share: .4 }]);
+    assert.deepEqual(exposure(graph, { ...config, depth: 3 }).standard, [{ fault: 0, share: 1 }]);
+  }
 });
 
 test("saved histories reject stale heads, invalid fault links, contract lineage and debt balances", () => {
