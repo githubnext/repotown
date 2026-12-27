@@ -25,6 +25,73 @@ cityTest("starting a simulated session from the inspector keeps keyboard focus i
   assert.deepEqual(result, { opened: true, closed: true, canvas: true });
 });
 
+cityTest("a disabled personal Apply button says why and clears once the player changes a playbook", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, RepoTown, document, requestAnimationFrame, MouseEvent }) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const v = town.viewer;
+    document.querySelector('button[data-pick="people"]').click();
+    [...document.querySelectorAll(".ccity-pick button")].find(button => button.textContent.startsWith("Ducky")).click();
+    const apply = () => v.el.querySelector('[data-table="person"] .ccity-wf-result');
+    const read = () => ({ disabled: apply().disabled, title: apply().title, name: apply().getAttribute("aria-label") });
+    const control = () => RepoTown.query("town", "navigation").controls.find(c => c.label?.startsWith("Apply playbooks to"));
+    const idle = read(), reported = control();
+    v.el.querySelector('[data-table="person"] [data-inv="playbook:town.triage"]').dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    const changed = read();
+    apply().click();
+    return { idle, reported: reported && { enabled: reported.enabled, reason: reported.reason }, changed, applied: read() };
+  });
+  const name = result.idle.name;
+  assert.match(name, /^Apply playbooks to /);
+  assert.deepEqual(result.idle, { disabled: true, name, title: `${name}: no changes to apply` });
+  assert.deepEqual(result.reported, { enabled: false, reason: `${name}: no changes to apply` });
+  assert.deepEqual(result.changed, { disabled: false, name, title: name });
+  assert.deepEqual(result.applied, { disabled: true, name, title: `${name}: no changes to apply` });
+});
+
+cityTest("a disabled Merge pull request control reports the visible reason in diagnostics", async ({ evaluate, navigate }) => {
+  const data = { name: "sample/gate", host: false, people: [{ id: "ducky", avatar: "ducky" }], issues: [],
+    pulls: [{ id: "p0", number: 1, checks: "failure" }] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, game: { seed: "gate" } }))}`);
+  const result = await evaluate(async ({ RepoTown, document, requestAnimationFrame, MouseEvent }) => {
+    const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frame();
+    document.querySelector('button[data-pick="pulls"]').click();
+    [...document.querySelectorAll(".ccity-pick button")].find(button => button.textContent.startsWith("#1"))
+      .dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+    await frame();
+    const merge = RepoTown.query("town", "navigation").controls.find(control => control.id === "pull.merge");
+    const shown = document.querySelector(".ccity-merge-status").textContent;
+    return { merge: merge && { enabled: merge.enabled, reason: merge.reason }, shown };
+  });
+  assert.equal(result.shown, "Review required");
+  assert.deepEqual(result.merge, { enabled: false, reason: "Review required" });
+});
+
+cityTest("the open Lab control center lists its controls in navigation diagnostics", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ RepoTown, document, requestAnimationFrame }) => {
+    const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frame();
+    const read = () => {
+      const nav = RepoTown.query("town", "navigation");
+      return { count: nav.controlCount, labels: nav.controls.map(control => control.label), disabled: nav.controls.filter(control => !control.enabled).map(control => control.label) };
+    };
+    const before = read();
+    [...document.querySelectorAll("button")].find(button => button.textContent.trim() === "Lab").click();
+    for (let i = 0; i < 120 && !document.querySelector("dialog.lab[open]"); i++) await frame();
+    await frame();
+    const open = read();
+    document.querySelector("dialog.lab").close();
+    await frame();
+    return { before, open, after: read() };
+  });
+  assert.equal(result.before.count, 0);
+  assert.ok(result.open.count > 0 && result.open.labels.includes("Close") && result.open.labels.includes("Run study"), JSON.stringify(result.open));
+  assert.deepEqual(result.open.disabled, ["View study results"]);
+  assert.equal(result.after.count, 0);
+});
+
 cityTest("local assessments run in the browser without external inference", async ({ evaluate }) => {
   const result = await evaluate(async window => {
     const root = "/engine/modules/net/";
