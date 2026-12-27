@@ -6,6 +6,7 @@ import { rapport } from "./relationships.js";
 import { standingScore } from "./reputation.js";
 import { availableActor } from "./organization.js";
 import { architectureEvidence } from "./architecture.js";
+import { discussionObservation } from "./deliberation-policy.js";
 
 export const preferences = {
   "issue.impact": ["code", "delegate", "assign"],
@@ -20,7 +21,7 @@ export const preferences = {
   "npc.interrupt": ["repair", "investigate", "review"],
   "npc.abandon": ["repair"],
 };
-export const questions = decisionCatalog.filter(d => Object.hasOwn(preferences, d.id));
+export const questions = decisionCatalog.filter(d => Object.hasOwn(preferences, d.id) || d.entity === "discussion");
 
 function goalsFor(ctx, actor, target, inputs) {
   const goals = new Set();
@@ -70,11 +71,20 @@ export function* collect(ctx, targets, selected) {
   for (const book of ctx.books.values()) if (book.enabled) for (const d of book.developers) actors.add(d.id);
   for (const target of targets) {
     const entity = ctx.model.byId.get(target);
-    if (!entity || !["issue", "pull"].includes(entity.kind)) continue;
+    const discussion = ctx.discussion?.target === target && selected.some(d => d.entity === "discussion");
+    if (!discussion && (!entity || !["issue", "pull"].includes(entity.kind))) continue;
     const shared = observation(ctx, target, null);
     for (const actor of actors) {
       const inputs = new Set();
       const own = observation(ctx, target, actor, inputs);
+      if (discussion) {
+        const requested = new Set();
+        const evidence = discussionObservation(ctx, target, actor, requested);
+        if (evidence) for (const definition of selected) {
+          if (definition.entity === "discussion" && (requested.has(definition.id) || inputs.has(definition.townbyte)))
+            yield { definition, target, actor, evidence };
+        }
+      }
       if (!own || !("goals" in own)) continue;
       for (const definition of selected) {
         const evidence = definition.visibility === "public" ? shared : own;

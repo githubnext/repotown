@@ -3,6 +3,7 @@ import { replayEvidenceFingerprint } from "../net/evidence-digest.js";
 import { cognitionBudget } from "../net/cognition-budget.js";
 import { cognitionAnswers, cognitionRules, prepareBatch, ruleChoice, validateProvider } from "../net/cognition-providers.js";
 import { collect, observation, preferences, questions } from "./cognition-evidence.js";
+import { discussionObservation } from "./deliberation-policy.js";
 import { fields } from "./manifest.js";
 
 const slot = (target, actor, id) => JSON.stringify([target, actor, id]);
@@ -48,8 +49,9 @@ export function createCognition(options, current) {
     waiters = [];
   }
   function valid(job) {
+    const observe = job.definition.entity === "discussion" ? discussionObservation : observation;
     return !closed && pending.get(job.key) === job &&
-      JSON.stringify(observation(current(), job.target, job.actor)) === job.text;
+      JSON.stringify(observe(current(), job.target, job.actor)) === job.text;
   }
   function finish(job, answer, source = provider.kind, model = provider.model, reason = null) {
     if (!valid(job)) {
@@ -168,6 +170,7 @@ export function createCognition(options, current) {
     if (instantAt !== ctx.now) { instant.clear(); instantAt = ctx.now; }
     events.clear();
     const changed = all ? new Set(ctx.items.keys()) : new Set(targets);
+    if (all && ctx.discussion) changed.add(ctx.discussion.target);
     targets.clear();
     const touched = row => all || changed.has(row.entityId);
     const seen = new Set();
@@ -217,12 +220,13 @@ export function createCognition(options, current) {
   }
   function read(actor, target) {
     const ctx = current(), assessments = {};
-    let own, shared;
+    let own, shared, discussion;
     for (const d of selected) {
       const id = d.visibility === "private" ? actor : null;
       const row = cache.get(slot(target, id, d.id));
       if (!row || !row.fresh) continue;
-      const text = id === null ? shared ??= JSON.stringify(observation(ctx, target, null)) :
+      const text = d.entity === "discussion" ? discussion ??= JSON.stringify(discussionObservation(ctx, target, actor)) :
+        id === null ? shared ??= JSON.stringify(observation(ctx, target, null)) :
         own ??= JSON.stringify(observation(ctx, target, actor));
       if (text === row.text) assessments[d.id] = row;
     }
@@ -263,7 +267,7 @@ export function createCognition(options, current) {
     notify, read, consume,
     preference(action, assessments, offer) {
       const decisions = Object.values(assessments).filter(row => row.status === "answered" &&
-        preferences[row.decisionId].includes(action));
+        preferences[row.decisionId]?.includes(action));
       const score = decisions.reduce((n, row) => n + (row.answer !== "YES" ? 0 : row.decisionId === "npc.postpone" ? -4 :
         row.decisionId === "npc.abandon" ? offer.abandon ? 4 : -4 : 4), 0);
       return { decisions, score: Math.max(-8, Math.min(8, score)) };

@@ -5,7 +5,7 @@ const requests = ["feature", "repair", "schema", "shock"];
 const regimes = { feature: [60, 80, 95], churn: [20, 35, 90], shocks: [25, 45, 65], repair: [15, 80, 95] };
 const frames = 30 * 80;
 const choices = {
-  approach: ["direct", "adapter", "encapsulate"], topology: ["modular", "coupled", "core", "plugin"],
+  approach: ["direct", "adapter", "encapsulate", "unresolved"], topology: ["modular", "coupled", "core", "plugin"],
   boundary: ["stable", "leaky"], deployment: ["monolith", "distributed"], refactor: ["frequent", "deferred"],
   repayment: ["planned", "opportunistic"], reuse: ["shared", "duplicate"], governance: ["strong", "weak"],
   expertise: ["expert", "generalist"], alignment: ["aligned", "misaligned"], author: ["human", "agent"],
@@ -53,6 +53,7 @@ function graph(config) {
   const ai = config.ai === "verification" ? { speed: 1.5, context: .9, reuse: .9, consistency: .9,
     testGeneration: .7, verification: 1.5, reviewers: 2 } :
     { speed: 3, context: .45, reuse: .4, consistency: .6, dependencies: .25, testGeneration: .15, verification: .7 };
+  if (config.generationSpeed != null) ai.speed = config.generationSpeed;
   const awareness = config.awareness ?? .4;
   const common = { awareness, ...(config.review === "architectural" && { reviewers: 2 }) };
   return { version: 1, components, structural, behavioral, communication: [["clients", "services"], ["services", "platform"]],
@@ -137,12 +138,17 @@ function assignments(config) {
 }
 
 export function changeTown(seed, config = {}) {
-  for (const [key, value] of Object.entries(config)) if (key !== "awareness" && value !== "" && !choices[key]?.includes(value))
+  for (const [key, value] of Object.entries(config)) if (!["awareness", "generationSpeed"].includes(key) &&
+      value !== "" && !choices[key]?.includes(value))
     throw new Error(`Invalid change study factor: ${key}=${value}`);
   const architecture = graph(config);
   // Only the first job has a treatment-specific strategy. Later choices
   // are bound to the same issue identifiers on each matched board.
   const roadmap = Array.from({ length: 24 }, (_, i) => jobs(seed, config, i + 1));
+  if (config.approach === "unresolved") {
+    roadmap[0].changes = [];
+    roadmap[0].issues[0].work.unplaced = true;
+  }
   const developers = Object.fromEntries(staff.map((id, i) => [id, {
     team: ["platform", "clients", "services"][i], skills: Object.fromEntries(DOMAINS.map(domain =>
       [domain, config.expertise === "expert" && domain === "api" ? 96 : 72 + i * 3])),
@@ -163,11 +169,15 @@ export function changeTown(seed, config = {}) {
   };
 }
 
-export function startChange(town, seed, config) {
+export function startChange(town, seed, config, delaySeconds = 0) {
   const { data, game, playbooks } = changeTown(seed, config);
   const world = town.createWorld(data, game);
-  for (const { manifest, developers } of playbooks) world.playbooks.enable(manifest, developers);
-  return { town, world, seed, config, months: 0, tape: [], series: [] };
+  const enable = () => {
+    for (const { manifest, developers } of playbooks) world.playbooks.enable(manifest, developers);
+  };
+  if (!delaySeconds) enable();
+  return { town, world, seed, config, months: 0, tape: [], series: [],
+    delayFrames: Math.ceil(delaySeconds * frames / (30 * 86400)), enable };
 }
 
 function open(town, world, seed, config, month) {
@@ -189,7 +199,11 @@ function check(world, month) {
 export function advanceChange(run, month) {
   if (month !== run.months + 1 || month > 24) throw new Error("Expected the next cost-of-change month, up to 24");
   run.tape.push(...open(run.town, run.world, run.seed, run.config, month));
-  for (let i = 0; i < frames; i++) run.world.step();
+  const waiting = Math.min(frames, run.delayFrames);
+  for (let i = 0; i < waiting; i++) run.world.step();
+  run.delayFrames -= waiting;
+  if (waiting && !run.delayFrames) run.enable();
+  for (let i = waiting; i < frames; i++) run.world.step();
   check(run.world, month);
   run.months = month;
   const a = run.report = run.world.playbooks.architectureReport();

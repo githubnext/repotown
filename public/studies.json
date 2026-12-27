@@ -101,6 +101,15 @@
     "assets": ["change-town.js"]
   },
   {
+    "id": "endless-pull-request",
+    "title": "The Endless Pull Request",
+    "question": "When does gathering more evidence before changing user IDs repay the cost of discussion?",
+    "odd": "endless-pull-request.md",
+    "interpretation": "Matched synthetic towns. Effort is discussion person-seconds. Total cost adds this effort in minutes to merged work. Decision and first delivery times are capped at the observation window when unresolved. Check open demand and failures before interpreting savings.",
+    "metrics": ["delivered", "open", "merges", "unresolved", "decisionMinutes", "leadMinutes", "effort", "messages", "independent", "redundant", "experiments", "dissent", "similarity", "beliefError", "interpretationAccuracy", "direct", "adapter", "encapsulate", "firstCost", "subsequentCost", "cost", "totalCost", "maintenance", "remediation", "principal", "escaped", "failed", "requests", "reviewMinutes", "verification", "tokenCost"],
+    "assets": ["endless-town.js", "change-town.js"]
+  },
+  {
     "id": "price-of-success",
     "title": "The Price of Success",
     "question": "What happens to users and unfinished work when adoption grows faster than the team?",
