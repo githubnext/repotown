@@ -54,6 +54,8 @@ tools:
     - "node --test test/card-games.browser.test.mjs"
     - "npm run lint"
     - "npm run typecheck"
+    - "git add:*"
+    - "git commit:*"
     - "git diff:*"
     - "git status:*"
 safe-outputs:
@@ -136,10 +138,11 @@ PID, including on failure.
    and `npm run typecheck` on the combined result.
 4. Only after all checks and replay pass, stage just the verified paths with
    `git add -- <paths>` and record the evidence below. The index is the last
-   good checkpoint; leave new attempts unstaged. Don't commit. Repeat on the
-   improved build until five verified findings or the budget stop. Move on
-   from healthy or duplicate paths; never pad the count. Stop if no viable
-   paths remain or a blocker prevents further verification.
+   good checkpoint; leave new attempts unstaged. Do not commit or push during
+   the investigation loop. Repeat on the improved build until five verified
+   findings or the budget stop. Move on from healthy or duplicate paths; never
+   pad the count. Stop if no viable paths remain or a blocker prevents further
+   verification.
 
 ## Publish once
 
@@ -163,13 +166,15 @@ before publishing. If the exact verified checkpoint cannot be confirmed, use
 
 Recheck for an open matching PR immediately before publication. If this
 check fails, use `report_incomplete` instead of publishing. Use only
-`create_pull_request` once for a nonempty verified batch of one to five
-improvements. Give the count, actual stopping reason, elapsed time, observed
-budget signals, limitations and next suggestions. For each finding include
-its key, run key and seed, player goal, exact steps, expected vs actual
+create one local commit from the verified staged changes with a descriptive
+message; `create_pull_request` requires a commit to create the PR. Do not push.
+Use only `create_pull_request` once for a nonempty verified batch of one to
+five improvements. Give the count, actual stopping reason, elapsed time,
+observed budget signals, limitations and next suggestions. For each finding
+include its key, run key and seed, player goal, exact steps, expected vs actual
 behavior, player and observer evidence, fix, before/after replay and
 counterexample results. List checks and outcomes. No Agent assessment block.
-Never push, merge, dispatch a workflow or directly publish an issue.
+Never merge, dispatch a workflow or directly publish an issue.
 
 Use `noop` if an open matching PR exists or only healthy or duplicate paths
 were found. With no verified batch because of a budget stop, missing tools,
