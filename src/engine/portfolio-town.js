@@ -69,13 +69,14 @@ export function portfolioTown(repo, seed, saved) {
     current = null;
   }
   function candidates(w) {
-    if (!onDuty(world.playbooks.snapshot().now)) return [];
+    const now = world.playbooks.snapshot().now;
+    const available = id => onDuty(now, world.game.simulation.developers[id]?.calendar);
     const pull = pullFor();
-    if (!pull || pull.checks === "failure" || pull.review === "changes" || pull.conflict) return [w.actor];
+    if (!pull || pull.checks === "failure" || pull.review === "changes" || pull.conflict) return available(w.actor) ? [w.actor] : [];
     if (pull.checks !== "success") return [];
     const { owners, findings, votes } = world.playbooks.inspect(pull.id);
-    if (owners.includes(w.actor) || findings.some(finding => finding.blocking)) return [w.actor];
-    return (w.reviewers ?? []).filter(id => id !== w.actor && !votes.includes(id) && (!owners.length || owners.includes(id)));
+    if (owners.includes(w.actor) || findings.some(finding => finding.blocking)) return available(w.actor) ? [w.actor] : [];
+    return (w.reviewers ?? []).filter(id => available(id) && id !== w.actor && !votes.includes(id) && (!owners.length || owners.includes(id)));
   }
   function advance(w, governance, emit) {
     task = w;

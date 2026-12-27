@@ -1697,6 +1697,43 @@ test("weekly payroll holds survive weekends, prevent overcommit and expire rathe
   assert.equal(onDuty(WEEK + 9 * HOUR), true);
 });
 
+test("individual shifts suspend and resume unfinished work across a saved absence", () => {
+  const calendar = { shifts: [{ day: 0, start: 540, end: 600 }, { day: 0, start: 720, end: 1020 }] };
+  const options = game({ developers: { ducky: { calendar } } });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), options);
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  ticks(w, 60);
+  assert.equal(w.playbooks.snapshot().now, 10 * HOUR);
+  const remaining = w.playbooks.save().jobs[0][1].units;
+  assert.ok(remaining > 0);
+  ticks(w, 60);
+  assert.equal(w.playbooks.status("ducky").paused, "Off shift");
+  assert.equal(w.playbooks.save().jobs[0][1].units, remaining);
+  const copy = restore(json(saveOf(w)), options);
+  ticks(w, 90);
+  ticks(copy, 90);
+  assert.ok(w.playbooks.save().jobs[0][1].units < remaining);
+  assert.deepEqual(json(copy.playbooks.save()), json(w.playbooks.save()));
+});
+
+test("a custom evening shift starts work and suspends it for an individual absence", () => {
+  const calendar = { shifts: [{ day: 0, start: 1020, end: 1080 }],
+    absences: [{ start: 1050 * 60, end: 1060 * 60 }] };
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), game({ developers: { ducky: { calendar } } }));
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  ticks(w, 480);
+  assert.equal(claims(w.playbooks).length, 0);
+  ticks(w, 30);
+  assert.equal(claims(w.playbooks).length, 1);
+  const remaining = w.playbooks.save().jobs[0][1].left;
+  ticks(w, 10);
+  assert.equal(w.playbooks.save().jobs[0][1].left, remaining);
+  ticks(w, 10);
+  assert.ok(w.playbooks.save().jobs[0][1].left < remaining);
+  ticks(w, 9);
+  assert.equal(w.playbooks.status("ducky").paused, null);
+});
+
 test("a factory adoption waits for the remaining human, including across a save, and does not pay for the merge", () => {
   const work = { domain: "ui", regions: ["form"] };
   const input = data({ issues: [{ id: "i", work }], agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"] } }] });

@@ -23,9 +23,10 @@ import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
 import { commitAndPush } from "./git.js";
-import { onDuty, WORK_END, WORK_START } from "./calendar.js";
+import { nextBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
 
 export { onDuty } from "./calendar.js";
+export const onDutyFor = (ctx, id) => onDuty(ctx.now, ctx.config.developers[id]?.calendar);
 
 const TTL = 5 * 60;
 export const DINNER_WALK = 5 * 60;
@@ -52,6 +53,10 @@ export function calendarDeadline(ctx) {
   const { reviewStart, reviewMinutes } = ctx.config;
   for (const offset of [WORK_START, WORK_END, reviewStart * 60, (reviewStart + reviewMinutes) * 60, ...scheduledMeetings(ctx).map(m => 60 * m.start)]) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
+  }
+  for (const id of ctx.held) {
+    const profile = ctx.config.developers[id]?.calendar;
+    if (profile) next = Math.min(next, nextBoundary(ctx.now, profile));
   }
   const leave = ctx.meeting?.room?.leave;
   return Math.min(next, ctx.meeting?.end ?? Infinity, leave > ctx.now ? leave : Infinity);
@@ -82,6 +87,12 @@ function share(ctx, reports) {
 
 export function calendar(ctx) {
   const { now, config, payroll } = ctx;
+  for (const id of ctx.held) {
+    const profile = config.developers[id]?.calendar;
+    if (!profile || !now || onDuty(now - 1, profile) === onDuty(now, profile)) continue;
+    if (!onDuty(now, profile)) interrupt(ctx, id, "shift", "off duty", "shift");
+    ctx.dirty = true;
+  }
   const period = Math.floor(now / WEEK);
   if (period > payroll.period) {
     payroll.expired += payroll.available;
@@ -96,9 +107,11 @@ export function calendar(ctx) {
     ctx.dirty = true;
   }
   if (!onDuty(now)) {
-    if (now % DAY === WORK_END) for (const id of ctx.held) interrupt(ctx, id, "shift", "off duty", "shift");
+    if (now % DAY === WORK_END) for (const id of ctx.held) {
+      if (!config.developers[id]?.calendar) interrupt(ctx, id, "shift", "off duty", "shift");
+    }
     if (!ctx.history && !ctx.meeting && now % DAY === DINNER - DINNER_WALK) {
-      const invited = ctx.roster().filter(id => availableActor(ctx, id));
+      const invited = ctx.roster().filter(id => availableActor(ctx, id) && !onDutyFor(ctx, id));
       const people = invited.filter(id => ctx.capacity(id) && (ctx.held.has(id) || ctx.ready(id)));
       ctx.meeting = { id: "calendar:dinner", action: "dinner", mandatory: false, invited, people,
         diners: people, reports: [], end: now + HOUR + 2 * DINNER_WALK };
@@ -113,12 +126,14 @@ export function calendar(ctx) {
   const attends = id => (!scheduled.teams || scheduled.teams.includes(developer(config, id).team)) &&
     (!scheduled.people || scheduled.people.includes(id));
   const roster = ctx.roster();
-  const people = roster.filter(id => availableActor(ctx, id) && attends(id) && ctx.capacity(id) &&
-    (scheduled.mandatory !== false || !attention(ctx, id)));
+  const end = now - now % DAY + 60 * (scheduled.start + scheduled.minutes);
+  const people = roster.filter(id => availableActor(ctx, id) && onDutyFor(ctx, id) &&
+    (!config.developers[id]?.calendar || nextBoundary(now, config.developers[id].calendar) >= end) &&
+    attends(id) && ctx.capacity(id) && (scheduled.mandatory !== false || !attention(ctx, id)));
   for (const id of people) interrupt(ctx, id, "meeting", scheduled.action, scheduled.id, scheduled.minutes * 60);
   const reports = briefing(ctx, scheduled, people, roster);
   ctx.meeting = { id: scheduled.id, action: scheduled.action, mandatory: scheduled.mandatory !== false,
-    people, reports, end: now - now % DAY + 60 * (scheduled.start + scheduled.minutes) };
+    people, reports, end };
   ctx.dirty = true;
 }
 
@@ -373,7 +388,7 @@ export function transition(ctx, job, host) {
   if (!suspended(job) && (!host.capacity(job.owner) || ctx.minds.get(job.owner)?.until > ctx.now)) return;
   const task = job.response ?? job;
   if (task.phase === "preparing") {
-    if (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
+    if (!onDutyFor(ctx, job.owner) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
     const travel = host.travel(job.owner, destination(job));
     if (travel === false) return "route unavailable";
     personal.step(task, "depart");
@@ -411,10 +426,9 @@ export function transition(ctx, job, host) {
 const workRate = (ctx, job) => Math.max(1, Math.round((job.speed ?? 100) * (job.assisted ? 1 : ctx.capacity(job.owner))));
 
 function accountDuty(ctx, dt) {
-  if (!onDuty(ctx.now)) return;
   for (const id of ctx.held) {
     const m = ctx.minds.get(id);
-    if (!m || !availableActor(ctx, id)) continue;
+    if (!m || !availableActor(ctx, id) || !onDutyFor(ctx, id)) continue;
     m.totals.duty += dt;
     if (m.until > ctx.now || !ctx.capacity(id) || meeting(ctx, id) || ctx.waiting.has(id)) m.totals.blocked += dt;
   }
@@ -433,10 +447,9 @@ export function interval(ctx, end, host) {
     return deadline;
   }
   const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
-  const duty = onDuty(ctx.now);
-  const projects = duty && ctx.org?.projects.length ? ctx.org.projects.filter(j =>
+  const projects = ctx.org?.projects.length ? ctx.org.projects.filter(j =>
     [j.owner, j.recipient].every(id => !id || !ctx.org.actors.get(id).employed ||
-      host.capacity(id) && !meeting(ctx, id) && !(ctx.minds.get(id)?.until > ctx.now))) : [];
+      onDutyFor(ctx, id) && host.capacity(id) && !meeting(ctx, id) && !(ctx.minds.get(id)?.until > ctx.now))) : [];
   for (const j of projects) dt = Math.min(dt, j.left);
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
@@ -444,7 +457,7 @@ export function interval(ctx, end, host) {
       if (job.ci.due != null) dt = Math.min(dt, job.ci.due - ctx.now);
       continue;
     }
-    if (job.parked || !suspended(job) && (!host.capacity(job.owner) || !duty || meeting(ctx, job.owner) || investing(ctx, job.owner) ||
+    if (job.parked || !suspended(job) && (!host.capacity(job.owner) || !onDutyFor(ctx, job.owner) || meeting(ctx, job.owner) || investing(ctx, job.owner) ||
         ctx.minds.get(job.owner)?.until > ctx.now || attention(ctx, job.owner) !== job)) continue;
     if (!job.returning && cognitive(job)) {
       const m = prepare(ctx, job);

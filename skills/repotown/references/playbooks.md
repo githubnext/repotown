@@ -28,10 +28,29 @@ offers. The engine controls time, movement, money, randomness and mutations.
 Residents persist between jobs. Each has a ranked to-do list derived from
 one shared board, not a private copy of the backlog.
 
-The current simulation calendar starts at Monday 00:00 and uses a shared
-Monday-Friday 09:00-17:00 schedule. Scheduled-time totals use this same
-calendar; they do not represent individual availability, holidays or local
-time zones. Production incidents and automation can continue off shift.
+The simulation clock starts at Monday 00:00; a new town begins at 09:00.
+Residents normally work Monday-Friday 09:00-17:00. An individual profile
+can override that schedule in `game.simulation.developers[id].calendar`:
+
+```json
+{
+  "shifts": [
+    { "day": 0, "start": 540, "end": 720 },
+    { "day": 0, "start": 780, "end": 1020 }
+  ],
+  "absences": [{ "start": 36000, "end": 39600 }]
+}
+```
+
+Days run from Monday `0` to Sunday `6`; shift endpoints are minutes after
+midnight. Absence endpoints are simulation seconds from Monday 00:00,
+sorted and non-overlapping. Intervals exclude their end. Omit `shifts` for
+the default workweek, or use an empty array for no shifts. Unfinished work
+stays assigned and resumes after the next shift; absence does not transfer it.
+Available-time totals subtract these absences; scheduled time does not. These profiles use one shared
+simulation timeline: regional dates, time zones and daylight saving are not
+yet represented, and production staffing still uses the default schedule.
+Production incidents and automation can continue off shift.
 
 Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see

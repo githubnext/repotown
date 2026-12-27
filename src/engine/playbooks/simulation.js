@@ -14,11 +14,11 @@ import { cancelRun, grant, H, requestRun, runnerPool, runnerTotals, runs, same, 
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
-import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
-import { scheduledSeconds } from "./calendar.js";
+import { availableSeconds, scheduledSeconds } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
@@ -298,7 +298,7 @@ function unavailable(ctx, person, ready) {
   if (!availableActor(ctx, id)) return "Not participating";
   if (investing(ctx, id)) return "Investing in community";
   if (!ready(id)) return "Waiting for a safe stop";
-  if (!onDuty(ctx.now)) return "Off shift";
+  if (!onDutyFor(ctx, id)) return "Off shift";
   if (ctx.minds.get(id)?.until > ctx.now) return "Handling an interruption";
   if (meeting(ctx, id)) return "In a meeting";
   const doing = attention(ctx, id);
@@ -1443,9 +1443,9 @@ export function createPlaybooks(host, saved) {
     }
     if (!ctx.dirty) return;
     if (ctx.discussion) stepDiscussion(ctx, advisor, record);
-    if (onDuty(ctx.now)) for (const id of ctx.held) {
+    for (const id of ctx.held) {
       const m = ctx.minds.get(id);
-      if (m?.pending.length && availableActor(ctx, id) && !meeting(ctx, id) && host.capacity(id)) service(ctx, id, assigned(ctx, id));
+      if (m?.pending.length && onDutyFor(ctx, id) && availableActor(ctx, id) && !meeting(ctx, id) && host.capacity(id)) service(ctx, id, assigned(ctx, id));
     }
     clockWake(ctx);
     ctx.dirty = false;
@@ -1459,7 +1459,7 @@ export function createPlaybooks(host, saved) {
       ctx.wake = ctx.nextChoice = ctx.now + 1;
       return;
     }
-    if (!onDuty(ctx.now)) return;
+    if (!onDuty(ctx.now) && ![...ctx.held].some(id => ctx.config.developers[id]?.calendar && onDutyFor(ctx, id))) return;
     const ids = [...staff].filter(id => ctx.held.has(id));
     ctx.waiting.clear();
     const canAct = person => unavailable(ctx, person, ready);
@@ -1587,11 +1587,21 @@ export function createPlaybooks(host, saved) {
       m.incident = incident;
     }
     const ticks = ctx.fraction + step, end = ctx.now + Math.floor(ticks / SCALE);
-    const scheduled = scheduledSeconds(end) - scheduledSeconds(ctx.now);
-    if (scheduled) {
-      const available = ctx.org || host.portfolioLease ? [...staff].filter(id => availableActor(ctx, id) &&
-        (!host.portfolioLease || host.capacity(id)) && ctx.config.developers[id]?.role !== "pm").length : developerCount;
-      ctx.capacitySeconds += scheduled * available;
+    const customCalendars = [...staff].some(id => ctx.config.developers[id]?.calendar);
+    if (customCalendars) {
+      for (const id of staff) {
+        if (ctx.config.developers[id]?.role === "pm" || !availableActor(ctx, id) ||
+            host.portfolioLease && !host.capacity(id)) continue;
+        const profile = ctx.config.developers[id]?.calendar;
+        ctx.capacitySeconds += availableSeconds(end, profile) - availableSeconds(ctx.now, profile);
+      }
+    } else {
+      const scheduled = scheduledSeconds(end) - scheduledSeconds(ctx.now);
+      if (scheduled) {
+        const available = ctx.org || host.portfolioLease ? [...staff].filter(id => availableActor(ctx, id) &&
+          (!host.portfolioLease || host.capacity(id)) && ctx.config.developers[id]?.role !== "pm").length : developerCount;
+        ctx.capacitySeconds += scheduled * available;
+      }
     }
     ctx.fraction = ticks % SCALE;
     if (!ctx.dirty && ctx.now < idleUntil) idle(ctx, Math.min(end, idleUntil));
@@ -1743,7 +1753,7 @@ export function createPlaybooks(host, saved) {
   };
   const paused = id => ctx.meeting?.action === "dinner" && ctx.meeting.diners.includes(id) ?
     (host.arrived(id, CAFETERIA) && ctx.now < ctx.meeting.room.leave ? "Eating dinner" : "Walking to or from dinner") :
-    !onDuty(ctx.now) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" :
+    !onDutyFor(ctx, id) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" :
     ctx.minds.get(id)?.until > ctx.now ? "Handling an interruption" : null;
   // The map needs current work without ranking offers or copying the inspector history each frame.
   function currentWork(id) {
@@ -1769,7 +1779,7 @@ export function createPlaybooks(host, saved) {
     const claims = rememberedClaims(ctx, id);
     if (!claims.length && !ctx.last.has(id) && !ctx.held.has(id) && !ctx.morale.has(id) && !activeIds(ctx).includes(id)) return null;
     const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready), { cognition: advisor });
-    const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDuty(ctx.now) && !host.capacity(id);
+    const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDutyFor(ctx, id) && !host.capacity(id);
     const details = job => ({ rule: job.rule, ...activity(job),
       ...(job.phase === "debug" && { failure: { check: job.fault.check, path: job.files[job.fault.index].path } }),
       score: job.score, flow: cognitive(job) && sufficient(ctx, job),

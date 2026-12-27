@@ -12,8 +12,9 @@ import { specificationSettings } from "./specification.js";
 import { trustSettings, validateDisposition } from "./ai-trust.js";
 import { architectureSettings, validateOperations } from "../software/graph.js";
 import { discussionSettings } from "./deliberation.js";
+import { validateCalendar } from "./calendar.js";
 
-export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
+export { HOUR, DAY, WEEK } from "./calendar.js";
 export const STEERING = freeze({
   learning: { brief: 12, answering: 9, verify: 12, clarify: 45 },
   practiced: { brief: 7, answering: 6, verify: 10, clarify: 25 },
@@ -205,7 +206,8 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust"], where);
+    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust", "calendar"], where);
+    if ("calendar" in person) validateCalendar(person.calendar, `${where}.calendar`);
     if ("aiTrust" in person) validateDisposition(person.aiTrust, `${where}.aiTrust`);
     if ("familiarity" in person) whole(person.familiarity, 0, 100, `${where}.familiarity`);
     if ("role" in person) oneOf(person.role, ["developer", "pm"], `${where}.role`);
