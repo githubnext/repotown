@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.5.0
+
 **Git history.** `world.gitRepository()` and the asynchronous `gitLog`
 query expose [Git snapshots](skills/repotown/references/city.md#git-snapshots)
 of published simulation changes and TownByte revisions. Active playbook
