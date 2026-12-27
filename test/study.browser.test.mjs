@@ -237,7 +237,16 @@ cityTest("Cost of Change replays the same ID request in the slide, worker and Ex
     } else if (action) click(action);
     for (let i = 0; i < 1000; i++) {
       if (status.textContent.includes("failed")) throw new Error(status.textContent);
-      if (status.textContent === `Seed ${seed} · Month ${month} of 24`) {
+      const issue = !action && slide.querySelector(".rt-frame:not([inert]) iframe")?.contentDocument?.querySelector(".ccity-info");
+      if (status.textContent === `Seed ${seed} · Month ${month} of 24` && (action || issue?.textContent.includes("Accept string user IDs"))) {
+        if (issue) {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const info = issue.getBoundingClientRect();
+          const trace = issue.ownerDocument.querySelector("#trace button").getBoundingClientRect();
+          const overlap = trace.top < info.bottom && trace.bottom > info.top && trace.left < info.right && trace.right > info.left;
+          if (overlap || !info.width || !trace.width || issue.scrollWidth > issue.clientWidth)
+            throw new Error("The issue status and trace button must both be readable");
+        }
         const side = slide.querySelector(".rt-side");
         if (side.scrollHeight > side.clientHeight + 1) throw new Error("Architecture controls overflow the slide");
         return {

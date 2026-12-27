@@ -259,8 +259,14 @@ window.CracktroDeck.slide({
       const selected = sims.replay ?? sims.direct;
       t.setVariant({ config: changeTown(selected.seed, selected.config), flags: arm ? [] : ["cityTime"] });
       t.el.querySelector(".rt-name").textContent = `Live town · demo/identity · ${selected.arm} · Seed ${selected.seed}`;
-      t.run(v => {
-        if (current === visit && v.world.model.byId.has("identity")) v.select("identity", true);
+      t.run((v, w) => {
+        if (current !== visit) return;
+        // Reserve the fixed trace panel's height below the town, even when expanded.
+        const main = w.document.querySelector("main");
+        new w.ResizeObserver(([entry]) => {
+          main.style.bottom = `${entry.borderBoxSize[0].blockSize}px`;
+        }).observe(w.document.getElementById("trace"));
+        if (v.world.model.byId.has("identity")) v.select("identity", true);
       });
       if (prepared) {
         if (ready) advance(prepared);
