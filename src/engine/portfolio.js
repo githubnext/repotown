@@ -8,6 +8,8 @@ import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
+import { calendarTown, portfolioCalendars } from "./portfolio-calendars.js";
+import { availableSeconds, HOUR } from "./playbooks/calendar.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
 import { planChange, total } from "./software/planning.js";
 import { capacityBlocker, checkChange, landChange } from "./software/evolution.js";
@@ -134,7 +136,8 @@ function compile(config) {
     for (const id of item.needs ?? []) requireId(items, id);
   }
   for (const o of config.objectives) if (!o.needs?.length || !Number.isFinite(o.value)) fail("Invalid portfolio objective");
-  return { orgs, repos, actors, items, workflows, channels, reservations, playbooks, access: governance(config) };
+  return { orgs, repos, actors, items, workflows, channels, reservations, playbooks, access: governance(config),
+    calendar: portfolioCalendars(config) };
 }
 
 export function definePortfolio(input) {
@@ -180,7 +183,7 @@ export function createPortfolio(input, saved = null) {
   const community = portfolioCommunity(config, structuredClone(saved?.community));
   const towns = new Map(), savedTowns = byId(structuredClone(saved?.towns ?? []));
   for (const repo of config.repositories) if (repo.town)
-    towns.set(repo.id, portfolioTown(repo, config.seed, savedTowns.get(repo.id)));
+    towns.set(repo.id, portfolioTown(calendarTown(repo, index.calendar), config.seed, savedTowns.get(repo.id)));
   const pools = byId(structuredClone(saved?.pools ?? [...config.organizations, ...config.repositories.filter(r => !r.org)].map(p => poolState(p.id))));
   const local = new Map([...people.values()].map(a => [a.id, byId(a.local)]));
   const disruptions = new Map(saved?.disruptions ?? []);
@@ -493,7 +496,12 @@ export function createPortfolio(input, saved = null) {
       const a = index.actors.get(id), state = people.get(id);
       if (a.employed === false || disruptions.get(id) > time || a.calendar && !a.calendar[time % a.calendar.length]) continue;
       const available = offers.get(id).filter(w => !assigned.has(w.id) &&
-        (w.incident || !["dedicated", "fixed"].includes(a.strategy) || a.allocation?.[w.repo] > 0));
+        (w.incident || !["dedicated", "fixed"].includes(a.strategy) || a.allocation?.[w.repo] > 0) &&
+        (!index.calendar?.calendars.has(id) ||
+          w.incident && w.phase === "ready" && w.onCall &&
+            index.access.members(w.onCall).sort()[Math.floor(time / (config.day ?? 8)) % index.access.members(w.onCall).length] === id ||
+          availableSeconds(index.calendar.start + (time + 1) * HOUR, index.calendar.calendars.get(id)) -
+          availableSeconds(index.calendar.start + time * HOUR, index.calendar.calendars.get(id)) === HOUR));
       const run = index.playbooks.get(id), priorities = new Map();
       const choices = !run ? available : available.filter(w => {
         const priority = decideTarget(run, { priority: w.priority ?? 0 },

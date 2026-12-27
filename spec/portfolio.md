@@ -81,6 +81,25 @@ interventions. `run(n, signal)` checks cancellation between slots and accepts
   `deploy`, `switchCost` and `handoffCost` are integer slots. Define a
   `transferFrom` task for knowledge work: it requires prior practice and
   read access there, plus time and write access at the destination.
+- **Shared work calendars.** Set an actor's `workCalendar` to a
+  [resident calendar](../skills/repotown/references/playbooks.md), and
+  optionally set a portfolio `startSecond` or UTC `startDate`. These
+  activate calendar-aware hourly slots across native and non-native work.
+  A routine slot requires the entire hour to be available; shorter shift
+  fragments cannot supply an operational slot. The actor-level calendar
+  replaces native town calendars for that actor, while the existing boolean
+  `calendar` is an additional constraint. Configured incident `onCall`
+  rotations may serve their selected responder outside routine hours, but
+  still honor the boolean `calendar`. Agents and apps cannot use a human
+  `workCalendar`.
+- If a native town configures a calendar or clock, the shared calendar
+  policy also applies to the portfolio. Unconfigured human actors use the
+  default workweek. Native towns must share the same starting instant;
+  conflicting effective calendars for the same resident are rejected unless
+  an actor-level `workCalendar` resolves them. Absent portfolio start
+  settings, the first explicit native start is used, or Monday 09:00 if none
+  is configured. This does not yet synchronize meetings or native context
+  across repositories.
 - **Staffing.** `actor` and `candidates` are eligible writers, `reviewers`
   are explicit requests. Strategies: `priority`, `deadline`, `expertise`,
   `demand`, `round-robin`, `rotation`, `fixed`, `dedicated`. The last two

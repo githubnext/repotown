@@ -258,6 +258,75 @@ test("native towns share one developer and release operational consumers only af
   assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
 });
 
+test("one resident calendar gates native and operational work across the weekend and replays", () => {
+  const members = ["ada", "bob"], startSecond = 4 * 86400 + 16 * 3600;
+  const config = {
+    seed: 42, startSecond, day: 24,
+    organizations: [{ id: "studio", members, owners: ["ada"], runners: 2, baseRole: "write" }],
+    actors: members.map(id => ({ id, workCalendar: {} })),
+    repositories: [...["lib", "api"].map(id => ({ id, org: "studio", fidelity: "detailed", reserved: 1, approvals: 1,
+      town: { residents: members, simulation: { flakePercent: 0, conflictPercent: 0, meetings: [] } } })),
+    { id: "app", org: "studio" }],
+    work: [...["lib", "api"].map(repo => ({ id: `build-${repo}`, repo, actor: "ada", reviewers: ["bob"], effort: 1 })),
+      { id: "use", repo: "app", actor: "ada", effort: 8 }],
+  };
+  const sim = town.createPortfolio(config);
+  sim.run(10);
+  const resumed = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
+  sim.run(60);
+  resumed.run(60);
+  const state = sim.snapshot();
+  conserved(state);
+  assert.deepEqual(resumed.snapshot(), state);
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  const service = state.events.filter(e => ["work", "approve", "town-service", "reconstruct"].includes(e.type));
+  assert.ok(service.some(e => e.time === 0));
+  assert.ok(service.some(e => e.time >= 65));
+  assert.ok(service.every(e => e.time === 0 || e.time >= 65), "human slots do not work through the weekend");
+  assert.ok(state.towns.every(t => t.playbooks.now === startSecond + 70 * 3600));
+});
+
+test("native residents reject conflicting clocks and calendars unless an actor profile resolves the calendar", () => {
+  const base = {
+    organizations: [{ id: "studio", members: ["ada"], owners: ["ada"], runners: 2, baseRole: "write" }],
+    actors: [{ id: "ada" }],
+    repositories: ["lib", "api"].map(id => ({ id, org: "studio", fidelity: "detailed", reserved: 1,
+      town: { residents: ["ada"], simulation: { meetings: [] } } })),
+    work: [],
+  };
+  const differentClock = structuredClone(base);
+  differentClock.repositories[0].town.simulation.startSecond = 4 * 86400;
+  differentClock.repositories[1].town.simulation.startSecond = 5 * 86400;
+  assert.throws(() => town.createPortfolio(differentClock), /different portfolio clock/);
+  const differentCalendar = structuredClone(base);
+  differentCalendar.repositories[0].town.simulation.calendar = { offsetMinutes: 60 };
+  assert.throws(() => town.createPortfolio(differentCalendar), /Conflicting calendars/);
+  differentCalendar.actors[0].workCalendar = { offsetMinutes: 120 };
+  const sim = town.createPortfolio(differentCalendar);
+  sim.run(2);
+  assert.ok(sim.snapshot().towns.every(t => t.playbooks.config.developers.ada.calendar.offsetMinutes === 120));
+  assert.deepEqual(town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot()))).snapshot(), sim.snapshot());
+});
+
+test("only the configured on-call responder handles an off-shift incident", () => {
+  const sim = town.createPortfolio({
+    startSecond: 4 * 86400 + 17 * 3600, day: 24,
+    organizations: [{ id: "org", members: ["a", "b"], owners: ["a"], baseRole: "write" }],
+    actors: [{ id: "a", workCalendar: {} }, { id: "b", workCalendar: {} }],
+    teams: [{ id: "ops", org: "org", members: ["a"] }],
+    repositories: [{ id: "service", org: "org" }],
+    work: [
+      { id: "outage", repo: "service", actor: "a", effort: 2, incident: true, onCall: "ops" },
+      { id: "planned", repo: "service", actor: "b", effort: 1 },
+    ],
+  });
+  sim.run(4);
+  const state = sim.snapshot();
+  assert.ok(state.events.some(event => event.type === "work" && event.work === "outage" && event.actor === "a"));
+  assert.ok(!state.events.some(event => event.type === "work" && event.work === "planned"));
+  conserved(state);
+});
+
 test("a native repair returns to the author and resumes its review through the merge queue", () => {
   const members = ["a", "b"];
   const sim = town.createPortfolio({ seed: 42,
