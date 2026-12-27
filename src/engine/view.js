@@ -5139,6 +5139,8 @@ function view(container, input, options = {}, surface = {}) {
     closeInspector: () => details.close(),
     /** Closes the vital sign picker. */
     closeVital: () => closePick(false),
+    /** Replaces the polite status announcement. */
+    announce: announceText,
     /** The vital sign whose picker is open, or null. */
     pickingVital: () => pickKey,
     /** Shows or hides the minimap (omit open to read it); returns whether it is open, or false with options.minimap false. */

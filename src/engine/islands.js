@@ -332,6 +332,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     visit(slot);
   }
   function show(value, origin = null) {
+    const changed = value !== overview;
     overview = value;
     const viewer = viewers[current];
     if (!viewer.el.contains(layer)) {
@@ -344,6 +345,11 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
       pressed: overview, run: () => show(!overview),
     });
     refresh(true, origin);
+    if (changed || origin) {
+      const count = viewers.filter(Boolean).length;
+      viewer.announce(overview ? `Repository map: ${count} ${count === 1 ? "repository" : "repositories"}. Choose an island to visit, or press G to return to town.` :
+        `${viewer.model.name}: town view.`);
+    }
     if (origin || viewer.el.contains(viewer.el.ownerDocument.activeElement)) viewer.el.querySelector(".ccity-gl").focus({ preventScroll: true });
   }
   function refresh(frame = false, origin = null) {

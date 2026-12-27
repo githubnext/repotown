@@ -245,6 +245,27 @@ cityTest("the repository map toggle keeps its visible label in its accessible na
   assert.ok(states.some(({ label, pressed }) => label === "Return to town" && pressed === "true"));
 });
 
+cityTest("the repository map toggle announces entering and leaving the map", async ({ navigate, evaluate }) => {
+  await navigate("?islands&cityTime&config=%7B%7D");
+  const said = await evaluate(async ({ document }) => {
+    const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const info = () => document.querySelector(".ccity-info").textContent;
+    const toggle = () => document.querySelector(".ccity-island-nav");
+    const states = [];
+    for (let i = 0; i < 2; i++) {
+      toggle().click();
+      await settle();
+      states.push({ pressed: toggle().getAttribute("aria-pressed"), said: info() });
+    }
+    return states;
+  });
+  assert.notEqual(said[0].pressed, said[1].pressed, "the toggle alternates between map and town");
+  for (const { pressed, said: text } of said) {
+    if (pressed === "true") assert.match(text, /repository map/i, `entering the map is announced, not left at "${text}"`);
+    else assert.match(text, /sample\/playtest: town view/, `returning names the town, not "${text}"`);
+  }
+});
+
 cityTest("inspector cameras wait for idle and selecting a pane returns to play without detaching", async ({ navigate, evaluate, send }) => {
   await navigate("?cityTime&config=%7B%7D");
   const result = await evaluate(({ town, RepoTown, document }) => {
