@@ -2543,6 +2543,53 @@ async function openInteractiveTownDeck({ evaluate, send, waitForNavigation }, sl
   });
 }
 
+cityTest("interactive towns replay the same Monday checkpoint for each bot schedule", async browser => {
+  const { evaluate, send } = browser;
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await openInteractiveTownDeck(browser, "com-monday-morning");
+  const read = () => evaluate(async ({ document, deck }) => {
+    const slide = document.querySelector(".slide.active");
+    const frame = slide.querySelector("iframe");
+    if (slide.querySelector(".schedule:disabled")) {
+      await new Promise(resolve => frame.addEventListener("load", resolve, { once: true }));
+    }
+    await deck.whenSettled({ timeout: 10000 });
+    const page = frame.contentDocument;
+    return {
+      time: page.querySelector("#time").textContent,
+      mode: page.querySelector("#schedule").value,
+      backlog: page.querySelector("#backlog").textContent,
+      results: [...slide.querySelectorAll(".schedule output")].map(o => o.textContent),
+    };
+  });
+  const key = async key => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key });
+  };
+  const start = await read();
+  assert.match(start.time, /^Fri .* 16:00 UTC$/);
+  await key("ArrowRight");
+  const saturday = await read();
+  assert.match(saturday.time, /^Sat .* 02:00 UTC$/);
+  assert.notEqual(saturday.backlog, start.backlog);
+  await key("ArrowRight");
+  const modes = ["continuous", "window", "outside", "review-capacity"];
+  const results = [];
+  for (const [i, mode] of modes.entries()) {
+    await evaluate(({ document }, n) => document.querySelectorAll(".slide.active .schedule")[n].click(), i);
+    const monday = await read();
+    assert.equal(monday.mode, mode);
+    assert.match(monday.time, /^Mon .* 09:00 UTC$/);
+    results.push(monday.backlog.split(" · ")[0]);
+    assert.deepEqual(monday.results.slice(0, i + 1), results);
+  }
+  assert.ok(parseInt(results[0]) > parseInt(results[1]));
+  await key("ArrowLeft");
+  assert.equal((await read()).time, saturday.time);
+  await evaluate(({ deck }) => deck.go("com-coordination-tax"));
+  await evaluate(({ deck }) => deck.go("com-monday-morning"));
+  assert.deepEqual(await read(), start);
+}, null, 120000);
+
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async browser => {
   const { evaluate, send } = browser;
   await openInteractiveTownDeck(browser, "play-big");
