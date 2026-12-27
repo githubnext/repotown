@@ -1,6 +1,7 @@
 import { governance } from "./portfolio-governance.js";
 import { levelAt } from "./playbooks/flow.js";
 import { runnerPool } from "./playbooks/runners.js";
+import { HOUR, nextAvailabilityChange, onDuty } from "./playbooks/calendar.js";
 import { random, fail } from "./util.js";
 import { sampleRun } from "./economy.js";
 import { defineActions, failedStep, TEST_STEPS, workflowCI } from "./actions.js";
@@ -649,12 +650,15 @@ export function createPortfolio(input, saved = null) {
     }
   }
 
-  function step() {
+  function resetPools(slots) {
     for (const p of pools.values()) {
       p.busy = p.agents = p.deploying = 0;
       const limits = resource(p.id);
-      p.capacity += (limits.runners ?? 1) + (limits.burst ?? 0);
+      p.capacity += slots * ((limits.runners ?? 1) + (limits.burst ?? 0));
     }
+  }
+  function step() {
+    resetPools(1);
     for (const id of arrivals.get(time) ?? []) {
       const w = work.get(id), f = index.workflows.get(w.workflow);
       if (f && !f.suspended && time >= (f.at ?? 0) && (!f.repositories || f.repositories.includes(w.repo))) {
@@ -792,9 +796,50 @@ export function createPortfolio(input, saved = null) {
     time++;
   }
   const objectives = byId(config.objectives);
+  // Only skip when every effect is linear. Native towns and enterprise
+  // management have independent clocks, even with no operational offers.
+  function skipIdle(end) {
+    if (enterprise || towns.size || arrivals.has(time)) return false;
+    const counters = [];
+    for (const id of active) {
+      const w = work.get(id);
+      if (index.repos.get(w.repo).archived || w.phase === "failed") continue;
+      if (w.phase === "blocked" && !w.speculative && !complete(w)) counters.push([w, "blocked"]);
+      else if (w.phase === "ready" && !w.incident && index.calendar?.calendars.size === people.size)
+        counters.push([w, "waiting"]);
+      else if (w.phase === "review" && !index.access.canMerge(w.actor, w, w.approvals))
+        counters.push([w, "reviewWait"]);
+      else return false;
+    }
+    for (const actor of people.values()) if (actor.compensatoryDue) return false;
+    if (counters.some(([, field]) => field !== "blocked")) {
+      if (!index.calendar) return false;
+      const now = index.calendar.start + time * HOUR;
+      for (const calendar of index.calendar.calendars.values()) {
+        if (onDuty(now, calendar)) return false;
+        const change = nextAvailabilityChange(now, calendar);
+        end = Math.min(end, time + Math.ceil((change - now) / HOUR));
+      }
+    }
+    for (const at of arrivals.keys()) end = Math.min(end, at);
+    const slots = end - time;
+    if (slots < 2) return false;
+    for (const p of pools.values()) {
+      const limits = resource(p.id);
+      if (!Number.isSafeInteger(p.capacity + slots * ((limits.runners ?? 1) + (limits.burst ?? 0)))) return false;
+    }
+    for (const [w, field] of counters) w[field] += slots;
+    resetPools(slots);
+    time = end;
+    return true;
+  }
   function run(slots, signal = undefined) {
     if (!count(slots) || slots > 100000) fail("Invalid portfolio run length");
-    for (let i = 0; i < slots; i++) { signal?.throwIfAborted(); step(); }
+    const end = time + slots;
+    while (time < end) {
+      signal?.throwIfAborted();
+      if (time + 1 === end || !skipIdle(end)) step();
+    }
     return time;
   }
   function snapshot() {

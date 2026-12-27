@@ -5,6 +5,31 @@ import town from "../src/engine/index.js";
 const migration = () => town.createPortfolio(town.migrationPortfolio());
 const change = (id, patch) => ({ org: "harbor", by: "devon", kind: "work", id, patch });
 const item = (snapshot, id) => snapshot.work.find(w => w.id === id);
+
+test("idle jumps preserve every counter and wake for CI, reviewer shifts and intervening arrivals", () => {
+  const config = {
+    startDate: "2026-12-18T16:00:00Z",
+    organizations: [{ id: "org", members: ["a", "b"], owners: ["a"], baseRole: "write", runners: 2, burst: 1 }],
+    actors: [{ id: "a" }, { id: "b", workCalendar: { offsetMinutes: 120,
+      transitions: [{ at: "2026-12-20T01:00:00Z", offsetMinutes: 60 }],
+      absences: [{ start: "2026-12-21T08:00:00Z", end: "2026-12-21T09:30:00Z" }] } }],
+    repositories: [{ id: "app", org: "org", approvals: 1 }],
+    work: [
+      { id: "pr", repo: "app", actor: "a", reviewers: ["b"], effort: 1, ci: 2 },
+      { id: "dependent", repo: "app", actor: "b", reviewers: ["a"], effort: 1, needs: ["pr"] },
+      { id: "weekend", repo: "app", actor: "a", reviewers: ["b"], effort: 3, at: 30 },
+      { id: "later", repo: "app", actor: "b", reviewers: ["a"], effort: 1, at: 17520 },
+    ],
+  };
+  const fast = town.createPortfolio(config), slow = town.createPortfolio(config);
+  for (const end of [3, 30, 64, 65, 66, 99, 17520, 17600]) {
+    fast.run(end - fast.time);
+    while (slow.time < end) slow.step();
+    assert.deepEqual(fast.snapshot(), slow.snapshot());
+  }
+  assert.equal(fast.snapshot().events.find(e => e.type === "approve").time, 66);
+  assert.deepEqual(town.replayPortfolio(fast.snapshot()).snapshot(), slow.snapshot());
+});
 function conserved({ actors, events, pools, time }) {
   const services = events.filter(e => ["reconstruct", "work", "approve", "brief", "town-service"].includes(e.type));
   assert.equal(new Set(services.map(e => `${e.actor}:${e.time}`)).size, services.length);

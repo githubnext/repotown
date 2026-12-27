@@ -26,6 +26,13 @@ advances a single headless coordinator explicitly, projecting its state into
 the existing island viewers. Their ambient movement, camera, selected
 repository and rendering budget are not inputs to the scheduler.
 
+`run(slots)` skips idle operational intervals up to intake, a possible
+return to duty or the requested cutoff. It advances runner capacity and
+waiting counters without dispatching empty hours. Active CI, eligible
+merges, emergency service, recovery obligations, native towns and enterprise
+management retain hourly stepping. This is not a shortcut through background
+processes in the enterprise weekend demo.
+
 An authenticated transport can grant a named action to one endpoint:
 `server.serve(port, {clientId: "manager", portfolioActions: {expedite:
 {by:"devon", org:"harbor", kind:"work", id:"cache", patch:{priority:9}}}})`.
