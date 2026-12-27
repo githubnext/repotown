@@ -3301,6 +3301,16 @@ const outside = (simulation = {}) => game({ ...simulation, community: { issuesPe
 const reviewer = { id: "a-rev", avatar: "mona", script: "idle", label: "Reviewer" };
 const days = (w, n) => ticks(w, Math.round(n * C.economy.dayLength / w.game.step));
 
+test("resident schedule overlap is exposed without requiring an active playbook", () => {
+  const people = [reviewer, { id: "east", avatar: "ducky", script: "idle", label: "East" }];
+  const w = C.createWorld(data({ people, issues: [], pulls: [], runs }), game({
+    developers: { east: { calendar: { offsetMinutes: 120 } } },
+  }));
+  assert.equal(w.playbooks.scheduleOverlap(["a-rev", "east"], 0, 86400), 6 * 3600);
+  assert.throws(() => w.playbooks.scheduleOverlap(["a-rev", "missing"], 0, 86400), /distinct residents/);
+  assert.throws(() => w.playbooks.scheduleOverlap(["a-rev", "a-rev"], 0, 86400), /distinct residents/);
+});
+
 test("an outside community files work at all hours and abandons pull requests nobody reviews", () => {
   const w = C.createWorld(data({ people: [reviewer], issues: [], pulls: [], runs }), outside());
   w.playbooks.enable(short(code), [reviewer.id]);

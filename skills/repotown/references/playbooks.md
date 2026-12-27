@@ -75,6 +75,13 @@ Reviewer flow details also report `meanReviewWorkingLatency` in seconds from
 PR opening to completed review, measured on that reviewer's calendar and
 excluding configured absences. `meanReviewLatency` remains elapsed seconds.
 The working-time measure does not subtract meetings or other competing work.
+For management or research, `world.playbooks.scheduleOverlap(ids, start, end)`
+returns seconds when all distinct resident IDs are on their configured
+calendars within the half-open simulation-second interval. It includes
+configured absences and explicit offset transitions, but not meetings or
+competing commitments. Each query is limited to 100 × 366 days. This
+management query does not add other residents' private calendars to NPC
+observations.
 
 Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see

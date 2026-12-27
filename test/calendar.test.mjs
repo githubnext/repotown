@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableSeconds, calendarFor, calendarObservation, nextAvailabilityChange, nextBoundary, onDuty, scheduledSeconds, secondsToUtc, utcToSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
+import { availableSeconds, calendarFor, calendarObservation, nextAvailabilityChange, nextBoundary, onDuty, overlapSeconds, scheduledSeconds, secondsToUtc, utcToSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
 import { DAY, HOUR, settings, WEEK } from "../src/engine/playbooks/settings.js";
 
 test("the shared work calendar uses weekday half-open shifts", () => {
@@ -82,6 +82,20 @@ test("explicit clock changes account for skipped and repeated local hours", () =
   assert.equal(availableSeconds(WEEK, spring), 2 * HOUR);
   assert.equal(availableSeconds(WEEK, autumn), 4 * HOUR);
   assert.equal(onDuty(0, { offsetMinutes: -60, shifts: [{ day: 6, start: 1380, end: 1440 }] }), true);
+});
+
+test("overlap uses each resident's shifts, absence and offset transitions", () => {
+  const utc = {}, east = { offsetMinutes: 120, transitions: [{ at: DAY + 2 * HOUR, offsetMinutes: 180 }],
+    absences: [{ start: 10 * HOUR, end: 11 * HOUR }] };
+  assert.equal(overlapSeconds(0, 3 * DAY, [utc, east]), 15 * HOUR);
+  assert.equal(overlapSeconds(9 * HOUR, 10 * HOUR, [utc, east]), HOUR);
+  assert.equal(overlapSeconds(0, WEEK, [{ shifts: [] }, utc]), 0);
+  let observed = 0;
+  for (let now = 0; now < WEEK; now += 60) if (onDuty(now, utc) && onDuty(now, east)) observed += 60;
+  assert.equal(overlapSeconds(0, WEEK, [utc, east]), observed);
+  assert.equal(overlapSeconds(0, WEEK, [east]), availableSeconds(WEEK, east));
+  assert.throws(() => overlapSeconds(0, -1, [utc]), /overlap/);
+  assert.throws(() => overlapSeconds(0, 1, []), /overlap/);
 });
 
 test("individual calendars replace team calendars, which replace the organization calendar", () => {

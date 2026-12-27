@@ -18,7 +18,7 @@ import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt,
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
-import { availableSeconds, calendarFor, scheduledSeconds, secondsToUtc, simulationStart } from "./calendar.js";
+import { availableSeconds, calendarFor, overlapSeconds, scheduledSeconds, secondsToUtc, simulationStart } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
@@ -2010,6 +2010,12 @@ export function createPlaybooks(host, saved) {
     if (action === "send") return communicate(ctx.discussion, options);
     return interveneDiscussion(ctx, action, options, record);
   }
+  function scheduleOverlap(ids, start, end) {
+    if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length ||
+        ids.some(id => !host.roster().includes(id))) fail("Calendar overlap requires distinct residents");
+    const config = ctx?.config ?? host.game.simulation;
+    return overlapSeconds(start, end, ids.map(id => calendarFor(config, id)));
+  }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
     architecture: (target = undefined, actor = undefined) => architectureView(ctx, target, actor),
@@ -2028,7 +2034,7 @@ export function createPlaybooks(host, saved) {
     organization: () => organizationSnapshot(ctx), intervene,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
     request, repairs, specifications, git, changeRequirement: changeSpecificationRequirement,
-    flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null,
+    flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null, scheduleOverlap,
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :
       [...unassigned.values()].map(manifest => ({ manifest, developers: [], enabled: false })),
     coverage: () => structuredClone(ctx?.suites ?? suites(host.game.simulation)),

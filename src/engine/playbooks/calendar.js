@@ -185,6 +185,25 @@ export function nextAvailabilityChange(now, calendar) {
   }
 }
 
+export function overlapSeconds(start, end, calendars) {
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end - start > 100 * 366 * DAY ||
+      !Array.isArray(calendars) || !calendars.length) fail("Invalid calendar overlap interval");
+  if (calendars.length === 1) return availableSeconds(end, calendars[0]) - availableSeconds(start, calendars[0]);
+  let at = start, overlap = 0;
+  while (at < end) {
+    let next = end, available = true;
+    for (const calendar of calendars) {
+      const active = onDuty(at, calendar), change = nextAvailabilityChange(at, calendar);
+      if (!active && !Number.isFinite(change)) return overlap;
+      available &&= active;
+      next = Math.min(next, change);
+    }
+    if (available) overlap += next - at;
+    at = next;
+  }
+  return overlap;
+}
+
 export function calendarObservation(config, id, now) {
   const calendar = calendarFor(config, id), active = onDuty(now, calendar);
   const next = nextAvailabilityChange(now, calendar);
