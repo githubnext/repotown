@@ -1,0 +1,19 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.cognition",
+  "contributes": [
+    { "id": "overview", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2", "title": "NPC cognition", "dock": "left",
+      "description": "Estimated decision costs and the choices residents made.",
+      "panels": [
+        { "id": "residents", "title": "Town residents", "type": "table",
+          "options": { "columns": [
+            { "name": "id", "label": "Resident" }, { "name": "title", "label": "Name" }
+          ] },
+          "targets": [{ "refId": "Residents", "rawSql": "SELECT id, title FROM people ORDER BY id" }]
+        }
+      ]
+    } }
+  ]
+}

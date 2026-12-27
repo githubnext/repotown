@@ -28,6 +28,7 @@ import { accepted, expertReviewer, invest, investing, manageProduct, register, s
 import { evidence } from "./reputation.js";
 import { landKnowledge, practice, remember } from "./knowledge.js";
 import { reviewPaths } from "./decision.js";
+import { createCognition } from "./cognition.js";
 import { connect } from "./relationships.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
@@ -655,6 +656,8 @@ export function createPlaybooks(host, saved) {
     }
   }
   let ctx = saved == null || unassigned.size ? null : restore(host, step, saved), version = 0, catalogVersion = 0;
+  const advisor = host.cognition ? createCognition(host.cognition, () => ctx) : null;
+  if (ctx) advisor?.notify("restored");
   const pinHead = id => {
     const p = ctx?.items.get(id);
     return p?.kind === "pull" ? { id, H: H(p), humanGoal: p.humanGoal ?? p.required } : null;
@@ -712,6 +715,8 @@ export function createPlaybooks(host, saved) {
   }
   const ready = id => host.capacity(id) > 0 && (ctx?.held.has(id) || host.ready(id));
   function record(type, detail, attribution = {}) {
+    if (advisor && ["claimed", "completed", "cancelled", "enabled", "disabled", "organization", "suspended"].includes(type))
+      advisor.notify(type === "claimed" ? "workload" : detail.action === "depart" ? "departure" : type);
     const event = { time: ctx.now, ...detail };
     ctx.trace.push({ type, ...event });
     if (ctx.trace.length > TRACE) ctx.trace.shift();
@@ -801,6 +806,10 @@ export function createPlaybooks(host, saved) {
     ctx.ci = ci;
     const ids = new Set([...(landing ?? []), ...[...before.entities, ...model.entities].filter(e => isWork(e) || e.kind === "hall").map(e => e.id)]);
     const people = new Set(host.roster());
+    if (advisor && before.people !== model.people) {
+      if (before.people.some(person => !model.byId.has(person.id))) advisor.notify("departure");
+      else if (model.people.some(person => !before.byId.has(person.id))) advisor.notify("team");
+    }
     if (before.name !== model.name && ctx.org) {
       ctx.community = communityState();
       initializeOrganization(ctx, undefined, []);
@@ -826,7 +835,8 @@ export function createPlaybooks(host, saved) {
           JSON.stringify(old.related) === JSON.stringify(e.related) &&
           JSON.stringify(old.work) === JSON.stringify(e.work) &&
           JSON.stringify(old.debtMetrics) === JSON.stringify(e.debtMetrics) &&
-          (!host.intelligence || old.label === e.label && old.body === e.body && JSON.stringify(old.labels) === JSON.stringify(e.labels))) continue;
+          (!host.intelligence && !advisor || old.label === e.label && old.body === e.body && JSON.stringify(old.labels) === JSON.stringify(e.labels))) continue;
+      advisor?.notify(e?.checks === "failure" ? "CI failure" : `${e?.kind ?? old?.kind} ${old ? "updated" : "created"}`, id);
       ctx.dirty = true;
       for (const book of ctx.books.values()) book.update(id, e);
       let p = ctx.items.get(id);
@@ -1301,7 +1311,9 @@ export function createPlaybooks(host, saved) {
   }
   function stepBoard() {
     if (ctx.org && ctx.now >= (ctx.org.day + 1) * DAY) {
+      const active = advisor && ctx.roster().filter(id => availableActor(ctx, id));
       advanceOrganization(ctx);
+      if (active?.some(id => !availableActor(ctx, id))) advisor.notify("departure");
       for (const job of ctx.jobs.values()) if (!availableActor(ctx, job.owner)) release(job, "Not participating", false);
     }
     if (ctx.org?.projects.length) settleProjects(ctx, record);
@@ -1398,7 +1410,9 @@ export function createPlaybooks(host, saved) {
     if (!onDuty(ctx.now)) return;
     const ids = [...staff].filter(id => ctx.held.has(id));
     ctx.waiting.clear();
-    for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, person => unavailable(ctx, person, ready), { claimsOnly: true, study: host.study })) {
+    const canAct = person => unavailable(ctx, person, ready);
+    const baseline = advisor && new Map(decide(ctx, ids, canAct, { claimsOnly: true }).map(row => [row.id, row.pick]));
+    for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, canAct, { claimsOnly: true, study: host.study, cognition: advisor })) {
       if (ctx.org && pick && (investing(ctx, id) || !assigned(ctx, id) && steward(ctx, pick, record))) continue;
       if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
       const m = ctx.minds.get(id);
@@ -1422,6 +1436,7 @@ export function createPlaybooks(host, saved) {
       if (ctx.explanation) delete ctx.explanation.blockers[id];
       const item = ctx.items.get(pick.target);
       if (!item) continue;
+      advisor?.consume(pick, baseline.get(id));
       if (pick.abandon) {
         record("abandoned", describe(pick));
         publish(item, { state: "closed" }, { type: "pull:closed", by: pick.owner });
@@ -1508,6 +1523,7 @@ export function createPlaybooks(host, saved) {
       if (!ctx.held.has(id) || ctx.config.developers[id]?.role === "pm") continue;
       if (ctx.meeting?.action === "dinner" && !staff.has(id) && !ctx.minds.has(id)) continue;
       const m = resident(ctx, id), incident = host.incident(id);
+      if ((incident || m.incident) && incident !== m.incident) advisor?.notify("incident");
       if (incident && incident !== m.incident) {
         accept(ctx, assigned(ctx, id), requestFor(ctx, id, "incident", "respond", `incident:${incident}`, "emergency"));
         ctx.dirty = true;
@@ -1528,6 +1544,7 @@ export function createPlaybooks(host, saved) {
       idleUntil = interval(ctx, end, host) ?? 0;
     }
     ctx.internal = false;
+    if (advisor && ctx.now >= advisor.wake) advisor.resume();
     pruneReceipts(ctx);
     samplePipeline(ctx);
     version++;
@@ -1580,7 +1597,8 @@ export function createPlaybooks(host, saved) {
     const error = overflow(draft);
     if (error) fail(error);
     const pending = pendingChecks(draft);
-    const choices = decide(draft, activeIds(draft), d => pending ? "Waiting for checks" : unavailable(draft, d, ready));
+    const choices = decide(draft, activeIds(draft), d => pending ? "Waiting for checks" : unavailable(draft, d, ready),
+      { cognition: advisor });
     return choices.map(({ id, pick, reason, reasons }) => ({ id, pick: pick ? describe(pick) : null, reason, reasons }));
   }
   function preview(input, people) {
@@ -1692,7 +1710,7 @@ export function createPlaybooks(host, saved) {
     if (!ctx || !host.roster().includes(id)) return null;
     const claims = rememberedClaims(ctx, id);
     if (!claims.length && !ctx.last.has(id) && !ctx.held.has(id) && !ctx.morale.has(id) && !activeIds(ctx).includes(id)) return null;
-    const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready));
+    const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready), { cognition: advisor });
     const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDuty(ctx.now) && !host.capacity(id);
     const details = job => ({ rule: job.rule, ...activity(job),
       ...(job.phase === "debug" && { failure: { check: job.fault.check, path: job.files[job.fault.index].path } }),
@@ -1701,6 +1719,7 @@ export function createPlaybooks(host, saved) {
     const parked = [...ctx.jobs.values()].find(j => j.owner === id && j.parked);
     return structuredClone({
       cognition: cognition(ctx, id), morale: morale(ctx, id),
+      ...(advisor && { decision: advisor.inspect(id) }),
       doing: !preempted && doing ? details(doing) : null,
       interrupted: preempted && doing ? details(doing) : personal && personal !== doing ? details(personal) : parked ? details(parked) : null,
       awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(job => ({ ...details(job), phase: job.phase })),
@@ -1902,7 +1921,7 @@ export function createPlaybooks(host, saved) {
     get catalogVersion() { return catalogVersion; },
     get version() { return version; }, get settings() { return ctx?.config ?? host.game.simulation; },
   });
-  return { api, tick, observe, comment, holds: id => ctx?.held.has(id), pinHead, queueStatus, enqueue: command,
+  return { api, advisor: advisor?.api, tick, observe, comment, holds: id => ctx?.held.has(id), pinHead, queueStatus, enqueue: command,
     gitGraph: () => gitGraph(ctx),
     remove: (id, head, by) => command(id, head, by, true, true),
     get active() { return !!ctx; },

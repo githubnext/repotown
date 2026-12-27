@@ -155,6 +155,14 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === "npc-cognition") {
+    return import("./study.mjs").then(async ({ study }) => {
+      const trials = await study("npc-cognition", 2);
+      const actual = map(record.policies, (_, arm) => trials.filter(row => row.arm === arm)
+        .map(({ seed, state }) => ({ seed: String(seed), metrics: state })));
+      assert.deepEqual(actual, unpack(record), `${record.id}: cognition outcomes changed`);
+    });
+  }
   if (record.policies[record.reference].experiment === "aiTrust")
     return import("./ai-trust-study.mjs").then(({ replayAI }) => replayAI(record, unpack(record)));
   if (record.policies[record.reference].experiment === "enterprise-aw") {

@@ -2,6 +2,7 @@ import { projectBoard } from "./project.js";
 import { DELIVERY, deliveryPanel } from "./delivery.js";
 import { AI_TRUST, aiTrustPanel } from "./ai-trust.js";
 import { COMMUNITY, communityPanel } from "./community.js";
+import { COGNITION, cognitionPanel } from "./cognition.js";
 import { ADOPTION, adoptionPanel } from "./adoption.js";
 import { activityGrid, activityLegend } from "./activity.js";
 import { svgElements } from "../dom.js";
@@ -11,7 +12,7 @@ const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 
 
 // Dashboards and projects share one non-modal dock. Dashboard snapshots come
 // from the worker; project cards track the viewer's editable model.
-export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot, projectHost = null, deliveryHost = null, aiTrustSample = null, community = null, adoption = null }) {
+export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot, projectHost = null, deliveryHost = null, aiTrustSample = null, community = null, adoption = null, cognition = null }) {
   const win = doc.defaultView;
   const element = svgElements(doc);
   const buttons = new Map();
@@ -350,6 +351,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     if (delivery) filters.before(delivery.el);
     panel?.el.remove();
     panel = id === AI_TRUST && aiTrustSample ? aiTrustPanel({ h, sample: aiTrustSample }) :
+      id === COGNITION && cognition ? cognitionPanel(h, cognition) :
       id === ADOPTION && adoption ? adoptionPanel(h, adoption) :
       id === COMMUNITY && community ? communityPanel(h, community) : null;
     dialog.classList.toggle("ccity-adoption", !!panel && id === ADOPTION);

@@ -7,7 +7,8 @@ test("the built-in decision catalog is valid and immutable", () => {
   assert.deepEqual(decisionCatalog.slice(0, 2).map(({ id, version }) => [id, version]), [
     ["issue.impact", 1], ["issue.readiness", 1],
   ]);
-  assert.equal(decisionCatalog.length, 18);
+  assert.equal(decisionCatalog.filter(d => d.visibility === "public").length, 18);
+  assert.ok(decisionCatalog.some(d => d.id === "npc.verify" && d.visibility === "private"));
   assert.throws(() => decisionCatalog[0].options.push("MAYBE"), TypeError);
   assert.match(decisionCatalogDocumentation(), /issue\.agent-suitability \(v1\)/);
 });

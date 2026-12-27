@@ -18,9 +18,11 @@ function link(body, next = null) {
 /** Compile once. A trigger has no console, continuation or state between events. */
 export function compileTrigger(source, inputs, outputs, revision = null) {
   const program = parseTownByte(source, revision, true);
+  const referenced = new Set();
   function check(node, defined) {
     if (node.kind === "read" && !defined.has(node.name))
       throw new SyntaxError(`${revision}: ${node.name} is not an event input or assigned on every path.`);
+    if (node.kind === "read" && inputs.includes(node.name)) referenced.add(node.name);
     if (node.left) { check(node.left, defined); check(node.right, defined); }
     if (node.operand) check(node.operand, defined);
   }
@@ -45,6 +47,7 @@ export function compileTrigger(source, inputs, outputs, revision = null) {
     throw new SyntaxError(`${revision}: set ${name} on every path.`);
   const { trigger } = runner(program, revision, null);
   const execute = event => trigger(event, outputs);
+  execute.inputs = referenced;
   execute.trace = event => {
     const reads = new Set(), values = trigger(event, outputs, reads);
     return { values, reads: [...reads] };

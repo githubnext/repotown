@@ -366,7 +366,7 @@ function arbitrate(pending, grade, blocker, reserve) {
 }
 
 // No reservation or sampling side effects. Preview and commit arbitrate over the same cut of the board.
-export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null } = {}) {
+export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null, cognition = null } = {}) {
   const occupied = new Map(ctx.jobs);
   const targets = new Map(), pending = [], announced = new Map();
   const policy = ctx.config.reviewerPolicy ?? "board";
@@ -450,11 +450,13 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           reject(rule, `Scheduled ${rule.action.meeting.mandatory !== false ? "mandatory" : "optional"} ${rule.action.id}`);
           continue;
         }
-        if (onlyAction && rule.action.id !== onlyAction || onlyTarget && !rule.targets.has(onlyTarget)) continue;
+        const personal = cognition && [...rule.inputs].some(input => input.startsWith("event_npc_") || input === "event_issue_impact");
+        const pool = personal ? rule.candidates : rule.targets;
+        if (onlyAction && rule.action.id !== onlyAction || onlyTarget && !pool.has(onlyTarget)) continue;
         const gate = threshold(rule);
-        if (gate || !rule.targets.size) { reject(rule, gate ?? "No matching work"); continue; }
+        if (gate || !pool.size) { reject(rule, gate ?? "No matching work"); continue; }
         // Incremental insertions need not have the same order as a rebuild from a save.
-        if (!targets.has(rule)) targets.set(rule, onlyTarget == null ? [...rule.targets.keys()].sort() : [onlyTarget]);
+        if (!targets.has(rule)) targets.set(rule, onlyTarget == null ? [...pool.keys()].sort() : [onlyTarget]);
         for (const target of targets.get(rule)) {
           const p = ctx.items.get(target);
           if (!p) continue;
@@ -490,7 +492,21 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
             }
           }
           if (reason) { reject(rule, reason, target, DISABLED.has(reason) ? -0.5 : 0); continue; }
-          let offer = price(ctx, person, binding, rule, p, preference, plan);
+          const assessments = cognition?.read(id, target);
+          let inputs = [], terms = binding;
+          if (personal) {
+            let priority;
+            try {
+              priority = rule.actorPriority(target, assessments, reads => { inputs = reads; });
+            } catch (error) {
+              if (!(error instanceof RangeError)) throw error;
+              reject(rule, `TownByte: ${error.message}`, target, 3);
+              continue;
+            }
+            if (priority == null) { reject(rule, "TownByte declined", target); continue; }
+            terms = { ...binding, priority: binding.priority ?? priority };
+          }
+          let offer = price(ctx, person, terms, rule, p, preference, plan);
           if (ai && action === "delegate") {
             const alternatives = delegationOffers(ctx, person, p, offer).sort(order);
             choice.comparison?.push(...alternatives);
@@ -516,6 +532,17 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
                 continue;
               }
               offer.request = request;
+            }
+            if (personal) {
+              offer.decisions = [...new Set(inputs.map(input => assessments[input.decisionId]).filter(Boolean))];
+            } else if (cognition) {
+              const { score, decisions } = cognition.preference(action, assessments, offer);
+              offer.decisions = decisions;
+              if (score) {
+                offer.adjustment = score * QUANTUM;
+                offer.score += score;
+                offer.parts.cognition = score;
+              }
             }
             candidates.push({ ...offer, cooldown: rule.cooldownMinutes });
           }

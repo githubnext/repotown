@@ -74,6 +74,9 @@ const CSS = `
 .ccity-dashboard :is(button,select,input):focus-visible{outline:2px solid var(--_cc-accent);outline-offset:2px}
 .ccity-dashboard>[role=status]{order:9;margin:0;padding:4px 2px 0;color:var(--_cc-muted);font:10px var(--mono,monospace)}
 .ccity-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ccity-dashboard:has(.ccity-cognition):not([data-collapsed],[data-full-size]){width:min(410px,calc(100% - 20px));background:var(--_cc-bg)}
+.ccity-cognition [role=group]{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+.ccity-cognition p{margin:4px 0;overflow-wrap:anywhere}
 .ccity-project{--_cc-inset:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg));background:var(--_cc-bg);padding:6px 8px 8px;overflow:hidden}
 .ccity-project:not([data-collapsed]){width:min(760px,calc(100% - 20px));max-height:min(404px,calc(100% - var(--_cc-dock-top,10px) - var(--_cc-dock-bottom,10px)))}
 .ccity-project:has(.ccity-project-columns>section:only-child){max-width:260px}

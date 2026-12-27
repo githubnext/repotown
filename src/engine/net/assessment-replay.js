@@ -14,7 +14,7 @@ import { createAssessmentReplay } from "./assessment-trace.js";
 export function createRecordedIntelligence({ decisionIds, trace, simulationNow, report, catalog = decisionCatalog }, model, present) {
   validateDecisionCatalog(catalog);
   if (!Array.isArray(decisionIds) || !decisionIds.length || new Set(decisionIds).size !== decisionIds.length ||
-      decisionIds.some(id => !catalog.some(definition => definition.id === id && definition.maxAgeMs === null)) ||
+      decisionIds.some(id => !catalog.some(definition => definition.id === id && definition.visibility === "public" && definition.maxAgeMs === null)) ||
       typeof simulationNow !== "function" || typeof report !== "function")
     throw new TypeError("Invalid recorded assessment configuration");
   const definitions = new Map(structuredClone(catalog).map(definition => [definition.id, definition]));

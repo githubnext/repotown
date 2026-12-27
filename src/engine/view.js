@@ -26,6 +26,7 @@ import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { deliveryManifest, observeDelivery } from "./ui/delivery.js";
 import aiTrustManifest from "./ui/ai-trust.json" with { type: "json" };
 import communityManifest from "./ui/community.json" with { type: "json" };
+import cognitionManifest from "./ui/cognition.json" with { type: "json" };
 import adoptionManifest from "./ui/adoption.json" with { type: "json" };
 import { careerDetails, communityView } from "./ui/community.js";
 import { traceControls } from "./trace-view.js";
@@ -153,7 +154,7 @@ function view(container, input, options = {}, surface = {}) {
   const world = options.world ?? createWorld(live ? live.data : input, options.game ?? (options.map != null ? { map: options.map } : undefined), {
     live: !!live, history: !!options.playlist, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
     get heldWalker() { return greeting?.npc; },
-    playbooks, playbookState: options.playbookState,
+    playbooks, playbookState: options.playbookState, cognition: options.cognition,
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");
   const observed = !!(live || world.live || world.replay);
@@ -4674,6 +4675,7 @@ function view(container, input, options = {}, surface = {}) {
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
     community,
+    cognition: world.cognition && { cognition: world.cognition, inspect: id => showDetails(select(id, true)) },
     adoption: cityData.adoption && {
       sample: cityData.adoption, model: () => world.model, community, production: !!world.game.production,
       inspect: id => showDetails(select(id, true)),
@@ -5235,6 +5237,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     if (cityData.aiTrust) hud.ui.install(aiTrustManifest);
     if (community) hud.ui.install(communityManifest);
+    if (world.cognition) hud.ui.install(cognitionManifest);
     if (cityData.adoption) hud.ui.install(adoptionManifest);
     planetariums.sync();
     if (cue) playCutScene(cue.cutScene, cue.args);

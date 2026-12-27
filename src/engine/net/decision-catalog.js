@@ -2,6 +2,16 @@
 const binary = ["YES", "NO", "UNKNOWN"];
 const issue = ["title", "body", "labels"];
 const pull = ["title", "body", "labels", "issueTitle", "issueBody", "changedFiles", "testResults", "findings"];
+const actor = ["title", "body", "labels", "domain", "priority", "checks", "head", "review", "debt",
+  "role", "goals", "skill", "riskAversion", "switchCost", "rapport", "reputation", "knowledge", "workload", "incident", "teamSize"];
+
+function preference(key, entity, question, priority) {
+  return {
+    ...definition(`npc.${key}`, question, question, entity),
+    visibility: "private", evidence: [...actor], required: ["title", "goals"], priority,
+    refresh: ["created", "edited", "synchronized", "checks", "workload", "completed", "departure", "incident"],
+  };
+}
 
 function definition(id, description, question, entity = "issue", options = binary) {
   const key = id.replaceAll(".", "_").replaceAll("-", "_");
@@ -77,6 +87,16 @@ const definitions = [
     ["LOW", "MEDIUM", "HIGH", "UNKNOWN"]),
   definition("review.specialist", "Whether a specialist review is needed.",
     "Does the available change evidence indicate a need for specialist review?", "pull"),
+  preference("prioritize", "issue", "Should I prioritize this user request over routine work?", 6),
+  preference("delegate", "issue", "Should I delegate this task to a coding agent?", 4),
+  preference("collaborate", "issue", "Should I assign this to another contributor to share knowledge?", 3),
+  preference("architecture", "issue", "Should I prioritize debt reduction or architectural work here?", 2),
+  preference("postpone", "issue", "Should I postpone this work given my commitments?", 3),
+  preference("verify", "pull", "Should I prioritize independent review and verification of this revision?", 7),
+  preference("mentor", "pull", "Should I prioritize a mentoring review to transfer knowledge?", 3),
+  preference("risk", "pull", "Given my trust in the author and their reputation with me, is this change risky?", 5),
+  preference("interrupt", "pull", "Should I interrupt routine work to respond to this failure or incident?", 10),
+  preference("abandon", "pull", "Should I prefer an available replacement over repairing this change?", 2),
 ];
 
 /**
@@ -94,10 +114,11 @@ export function validateDecisionCatalog(catalog) {
     if (!/^[a-z][a-z0-9_]*$/.test(key) || keys.has(key) ||
       !/^event_[a-z][a-z0-9_]*$/.test(townbyte) || inputs.has(townbyte))
       throw new TypeError(`Invalid or duplicate decision binding: ${id}`);
-    if (!["issue", "pull"].includes(entity) || !description || !question || visibility !== "public")
+    if (!["issue", "pull"].includes(entity) || !description || !question ||
+        visibility !== (id.startsWith("npc.") ? "private" : "public"))
       throw new TypeError(`Invalid decision description or scope: ${id}`);
     if (!Array.isArray(evidence) || !evidence.length || new Set(evidence).size !== evidence.length ||
-      evidence.some(field => !(entity === "issue" ? issue : pull).includes(field)))
+      evidence.some(field => !(visibility === "private" ? actor : entity === "issue" ? issue : pull).includes(field)))
       throw new TypeError(`Invalid decision evidence: ${id}`);
     if (!Array.isArray(required) || !required.length || new Set(required).size !== required.length ||
       required.some(field => !evidence.includes(field)))
@@ -106,7 +127,8 @@ export function validateDecisionCatalog(catalog) {
       options.some(option => !/^[A-Z][A-Z0-9_]*$/.test(option)) || fallback !== "UNKNOWN" || !options.includes(fallback))
       throw new TypeError(`Invalid decision options: ${id}`);
     if (!Array.isArray(refresh) || !refresh.length || new Set(refresh).size !== refresh.length ||
-      refresh.some(trigger => !["created", "edited", "synchronized", "checks"].includes(trigger)))
+      refresh.some(trigger => !["created", "edited", "synchronized", "checks",
+        ...(visibility === "private" ? ["workload", "completed", "departure", "incident"] : [])].includes(trigger)))
       throw new TypeError(`Invalid refresh triggers: ${id}`);
     if (abstention !== "refused" || (maxAgeMs !== null && (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1)) || !Number.isSafeInteger(priority) ||
       priority < -100 || priority > 100 || cost !== 1 || !Array.isArray(providers) || !providers.length ||
@@ -135,9 +157,9 @@ export function decisionCatalogDocumentation() {
     "Definitions describe intended observations; assessments require opt-in and may be unavailable when evidence is missing.",
     "",
     ...decisionCatalog.flatMap(({ id, version, description, entity, evidence, required, question, options, fallback,
-      townbyte, refresh, maxAgeMs, providers, priority, cost, abstention }) => [
+      townbyte, refresh, maxAgeMs, providers, priority, cost, abstention, visibility }) => [
       `## ${id} (v${version})`, "", description, "", `- Entity: ${entity}`,
-      `- Public evidence: ${evidence.join(", ")}`, `- Required: ${required.join(", ")}`, `- Question: ${question}`,
+      `- ${visibility === "private" ? "Actor" : "Public"} evidence: ${evidence.join(", ")}`, `- Required: ${required.join(", ")}`, `- Question: ${question}`,
       `- Options: ${options.join(", ")}`, `- Fallback: ${fallback}`, `- Abstention: ${abstention}`,
       `- Refresh: ${refresh.join(", ")}`, `- Expiration: ${maxAgeMs === null ? "on invalidation" : `${maxAgeMs} ms`}`,
       `- Providers: ${providers.join(", ")}`, `- Priority: ${priority}`, `- Budget cost: ${cost}`,

@@ -39,7 +39,7 @@ export async function resolveStudy(input) {
 }
 
 function studyValue(entry, value) {
-  return value === -1 && ["adaptive-director", "adaptive-players", "community-resilience"].includes(entry.id) ? null : value;
+  return value === -1 && ["adaptive-director", "adaptive-players", "community-resilience", "npc-cognition"].includes(entry.id) ? null : value;
 }
 
 export function dashboard({ entry, design }, rows) {

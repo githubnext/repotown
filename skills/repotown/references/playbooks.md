@@ -615,6 +615,83 @@ fairness scheduler. Inspect `status(id).todo`, `rejected` and the winning
 claim's `parts`, `alternatives` and `when` to distinguish a poor offer from
 an impossible one.
 
+### Event-driven NPC cognition
+
+Disabled by default. In a source preview open
+`/examples/npc-cognition.html?dashboard=repotown.cognition:overview`.
+Watch the **NPC cognition** dock, then select **Inspect dev** to compare
+the claimed action with the unassisted choice and read the last input's
+provider, version, evidence fingerprint prefix and simulation availability.
+Only enabled playbooks propose work. Opening an inspector or preview never
+requests a decision. Use `/studies run npc-cognition` for the matched study.
+
+In a trusted local synthetic host, supply a `cognition` option to `createWorld`,
+`view` or `mount`. It is not a game setting, saved credential or multiplayer
+capability. Pass `{}` for deterministic rules, or select a provider:
+
+```js
+import { copilotCognition, localDecisions } from "./src/engine/net/cognition-providers.js";
+
+// Illustrative prices only. Supply the model's actual upper bounds and rates.
+const pricing = { request: 0, question: 0.00002, inputPerMillion: 0, outputPerMillion: 0 };
+const provider = await copilotCognition(client.decisions, modelId, pricing, 128);
+const smallModel = localDecisions("local-v1", (key, evidence) => classifier.predict(key, evidence));
+const world = RepoTown.createWorld(data, game, { cognition: {
+  provider, smallModel, hybrid: true, decisionIds: ["npc.prioritize", "npc.delegate", "issue.impact"],
+  budget: { wallHour: 0.10, simulationHour: 0.10, session: 1,
+    requests: 4000, questions: 10000, tokens: 10000000, concurrency: 2 },
+  cooldown: 300, timeoutMs: 5000,
+} });
+```
+
+Use the native SDK Decisions client, **not** the older chat-fallback
+adapter. Discover the pinned model before starting the world. Only send
+synthetic data cleared for the provider. Context includes bounded titles,
+bodies and labels, published work and check fields and, privately, the
+actor's own role, goals, traits, commitments, expertise, relationships,
+public reputation, team size and incident status. Other actors' records
+never enter the same request. Local classifiers (including distilled ones)
+return `YES`, `NO` or `UNKNOWN` synchronously by catalog key. The scheduler
+invokes them outside simulation ticks.
+
+The example shows the defaults for both rolling hour caps (wall and
+simulation), session caps and concurrency. USD limits apply to **estimated**
+costs, not guaranteed provider charges. Reserve request bytes as input tokens,
+plus the configured maximum output tokens per question, before dispatch.
+Reconcile reported usage, retain the reservation on failure or missing
+usage, and stop inference on a reported overrun. Set bounds conservatively
+including provider overhead. If a single question won't fit, only an
+explicit `smallModel` with non-increasing rates and output bound may be
+tried, under the same ledger. Hybrid uses local rules for unresolved
+questions; otherwise ordinary playbooks continue. No chat upgrade.
+
+Questions are scheduled on assignment, work changes, CI, departures,
+incidents and completions. `cooldown` is in simulation seconds. The latest
+matching observations rank eligible offers. For an explicit policy use
+`event_npc_prioritize`, `event_npc_delegate`, `event_npc_collaborate`,
+`event_npc_architecture`, `event_npc_postpone` on issues, or
+`event_npc_verify`, `event_npc_mentor`, `event_npc_risk`,
+`event_npc_interrupt`, `event_npc_abandon` on PRs. As with public
+`event_issue_impact`, `1` means yes, `0` no, `-1` unknown. Test
+`_available` and `_fresh` as needed. An explicit rule replaces the built-in
+preference bonus for that offer. For example:
+
+```text
+offer = 1
+priority = event_priority
+if event_npc_prioritize == 1 and priority <= 96:
+    priority = priority + 4
+```
+
+`world.cognition.metrics()` reports requests, consumption, budget and
+same-board differences. `world.cognition.trace()` exports the assessment
+trace, not prompts. Replay on a fresh matching world with `{ cognition:
+{ trace, decisionIds } }` and the original inputs, cooldown and step cadence.
+Missing or mismatched observations never call a provider. Hosts may
+`await world.cognition.idle()` between deterministic local study steps,
+never inside a simulation tick. Call `world.cognition.close()` when done.
+Treat traces as sensitive; digests can reveal predictable evidence.
+
 ### City-wide issue intelligence
 
 For a synthetic city (`host: false`) the authoritative server can ask Copilot
@@ -758,8 +835,7 @@ budget exhaustion; arbitrary provider messages are not exported.
 To replay in a matching synthetic city, supply `mode: "recorded"`, the trace,
 and the same `decisionIds` instead of a provider. Replay uses simulation time
 and never calls inference. Missing requests emit an error and stay unavailable;
-definitions with timed expiry are not supported in recorded mode. A matched
-study is not yet implemented. Custom
+definitions with timed expiry are not supported in recorded mode. Custom
 catalogs must be supplied consistently to the recorder, live runtime and
 recorded replay so that decision versions and answer options can be validated.
 Fingerprints are not anonymization:

@@ -23,12 +23,11 @@ const optionalText = value => value === null || text(value);
 const time = value => Number.isSafeInteger(value) && value >= 0;
 const identity = row => JSON.stringify([row.decisionId, row.definitionVersion, row.entityId,
   row.scope, row.actorId, row.evidenceFingerprint, row.requestedAt]);
-const consumptionIdentity = row => JSON.stringify([row.decisionId, row.definitionVersion, row.entityId,
-  "public", null, row.evidenceFingerprint, row.requestedAt]);
 
 /** @param {AssessmentConsumption} row */
 function validateConsumption(row, entries) {
-  const assessment = entries.get(consumptionIdentity(row));
+  const assessment = entries.get(identity({ ...row, scope: "private" })) ??
+    entries.get(identity({ ...row, scope: "public", actorId: null }));
   if (!assessment || !text(row.actorId) || !text(row.policy) || !text(row.action) ||
       !time(row.at) || row.at < assessment.availableAt)
     throw new TypeError("Invalid assessment trace consumption");
@@ -37,7 +36,8 @@ function validateConsumption(row, entries) {
 /** @param {AssessmentRecord} row */
 function validateRecord(row, catalog) {
   const definition = catalog.find(item => item.id === row?.decisionId && item.version === row?.definitionVersion);
-  if (!definition || !text(row.entityId) || !["public", "private"].includes(row.scope) ||
+  if (!definition || definition.visibility === "private" && row.scope !== "private" ||
+      !text(row.entityId) || !["public", "private"].includes(row.scope) ||
       (row.scope === "public" ? row.actorId !== null : !text(row.actorId)) ||
       !/^[0-9a-f]{64}$/.test(row.evidenceFingerprint) ||
       !text(row.provider) || !optionalText(row.model) || !statuses.has(row.status) ||
@@ -135,7 +135,7 @@ export function createAssessmentReplay(trace, { catalog = decisionCatalog } = {}
         throw new RangeError("Invalid assessment replay time");
       const row = entries.get(identity(request));
       if (!row) return { status: "unavailable" };
-      if (now < row.availableAt) return { status: "pending" };
+      if (now < row.availableAt) return { status: "pending", availableAt: row.availableAt };
       return copy(row);
     },
     /**
