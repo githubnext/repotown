@@ -6,6 +6,9 @@ const workflow = readFileSync(new URL("../.github/workflows/playtest-all-you-can
 const configuredPaths = workflow.match(/\x20{4}allowed-files:\n((?:\x20{6}- "[^"]+"\n)+)/)?.[1];
 assert.ok(configuredPaths, "workflow must declare create-pull-request allowed-files");
 const allowedPaths = [...configuredPaths.matchAll(/^\x20{6}- "([^"]+)"$/gm)].map(([, path]) => path);
+const bashTools = workflow.match(/^  bash:\n((?:    - .*\n)+)/m)?.[1];
+assert.ok(bashTools, "workflow must declare its bash allowlist");
+const allowedCommands = [...bashTools.matchAll(/^    - "([^"]+)"$/gm)].map(([, command]) => command);
 const publishInstructions = workflow.slice(workflow.indexOf("## Publish once"));
 const publishPaths = [...publishInstructions.matchAll(/^- `([^`]+)`$/gm)].map(([, path]) => path);
 
@@ -15,4 +18,12 @@ test("playtest publication requires an exact safe-output allowlist check", () =>
   assert.match(publishInstructions, /If any path outside this list remains, do not call `create_pull_request`/);
   assert.match(publishInstructions, /use `report_incomplete`/);
   assert.match(publishInstructions, /Never widen `allowed-files`\s+or weaken file protection/);
+});
+
+test("playtest publication can commit the verified batch for safe-output PR creation", () => {
+  assert.ok(allowedCommands.includes("git add:*"));
+  assert.ok(allowedCommands.includes("git commit:*"));
+  assert.match(publishInstructions, /create one\s+local commit[\s\S]*`create_pull_request` requires a\s+commit/i);
+  assert.match(publishInstructions, /Do not push/);
+  assert.doesNotMatch(workflow, /Don't commit/);
 });
