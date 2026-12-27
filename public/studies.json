@@ -44,6 +44,15 @@
     "assets": ["balance-town.js"]
   },
   {
+    "id": "coordination-tax",
+    "title": "The Coordination Tax",
+    "question": "When does sharing staff help a migration, and what gets left behind?",
+    "interpretation": "Each seed represents one organization. Compare finished work with realized value. Lost slots are part of human time spent; waiting and blocking are item-slots, not labor.",
+    "odd": "coordination-tax.md",
+    "metrics": ["completed", "unfinished", "value", "delivered", "switches", "lost", "spent", "credits", "wait", "runnerSlots", "blocked", "reviewWait", "outage", "restored"],
+    "assets": ["coordination-tax-model.js"]
+  },
+  {
     "id": "organizational-leverage",
     "measurementVersion": 2,
     "title": "The Automation Dividend",

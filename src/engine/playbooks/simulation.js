@@ -95,6 +95,7 @@ function fresh(host, step, restoring = false) {
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, actor: host.actor, editing: host.editing, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
+    portfolioLease: host.portfolioLease,
     minds: new Map(), waiting: new Set(), morale: new Map(), ready: host.ready,
     canDelegate: game.features.agents && game.features.sessions, canChat: game.features.clover, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
@@ -664,6 +665,7 @@ export function createPlaybooks(host, saved) {
   };
   const exempt = p => p?.managed && p.humanGoal === 0 && same(p.H, H(p));
   function queueReady(p) {
+    if (host.portfolioLease && !host.portfolioLease.canLand(p)) return false;
     if (ctx.objective && !childGate(ctx, p)) return false;
     const e = ctx.model.byId.get(p.id);
     return protectedPull(ctx.model, e) && pullStatus(e, !!e.stack.blockingPR, exempt(p)).ready && host.canLand([p.id]) &&
@@ -994,6 +996,7 @@ export function createPlaybooks(host, saved) {
     host.publish(new Map([[p.id, changes]]), event && { id: p.id, ...event });
   }
   function directMerge(p) {
+    if (host.portfolioLease && !host.portfolioLease.canLand(p)) return;
     if (ctx.objective && !childGate(ctx, p)) return;
     if (host.merge(p.id)) ctx.note?.("world", "landed", { target: p.id, head: p.head, episode: p.episode });
   }
@@ -1489,7 +1492,7 @@ export function createPlaybooks(host, saved) {
   }
 
   let staffVersion = -1, staff, developerCount, idleUntil = 0, intelligenceRevision;
-  const blocked = new Set();
+  const blocked = new Set(host.portfolioLease ? saved?.blockedResidents : []);
   function tick() {
     if (!ctx) return;
     ctx.internal = true;
@@ -1533,7 +1536,8 @@ export function createPlaybooks(host, saved) {
     const ticks = ctx.fraction + step, end = ctx.now + Math.floor(ticks / SCALE);
     const scheduled = scheduledSeconds(end) - scheduledSeconds(ctx.now);
     if (scheduled) {
-      const available = ctx.org ? [...staff].filter(id => availableActor(ctx, id) && ctx.config.developers[id]?.role !== "pm").length : developerCount;
+      const available = ctx.org || host.portfolioLease ? [...staff].filter(id => availableActor(ctx, id) &&
+        (!host.portfolioLease || host.capacity(id)) && ctx.config.developers[id]?.role !== "pm").length : developerCount;
       ctx.capacitySeconds += scheduled * available;
     }
     ctx.fraction = ticks % SCALE;
@@ -1846,6 +1850,7 @@ export function createPlaybooks(host, saved) {
       ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),
       ...(ctx.objective && { objective: ctx.objective }),
       morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
+      ...(host.portfolioLease && { blockedResidents: [...blocked] }),
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
       specificationOutcomes: [...ctx.specificationOutcomes],
       specificationMain: [...ctx.specificationMain],

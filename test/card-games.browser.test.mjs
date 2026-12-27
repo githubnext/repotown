@@ -61,6 +61,41 @@ cityTest("pair choices identify the matching cards in the current hand after a r
     actions: ["Pair with Sun #4", "Discard"] });
 });
 
+cityTest("the match table keeps the hand visible and shows played cards on both sides", async ({ navigate, evaluate, send }) => {
+  await navigate("?demo&cardGames&cityTime");
+  await evaluate(async ({ town }) => {
+    await town.viewer.planetariums.ready;
+    await town.viewer.cardGames.start("workshop:duel", { seed: 1 });
+    for (let i = 0; i < 250 && !town.viewer.cardGames.inspect().match?.legal.some(move => !move.auto); i++)
+      await new Promise(r => setTimeout(r, 20));
+  });
+  const inspect = () => evaluate(({ document }) => {
+    const root = document.querySelector(".card-match"), hand = root.querySelector(".card-bottom .card-row");
+    const cards = [...hand.querySelectorAll(".card-face")];
+    const rect = hand.getBoundingClientRect(), bounds = root.getBoundingClientRect();
+    const first = cards[0].getBoundingClientRect();
+    return { open: hand.checkVisibility(), count: cards.length, inBounds: rect.top >= bounds.top && rect.bottom <= bounds.bottom,
+      clickable: document.elementFromPoint(first.x + first.width / 2, first.y + first.height / 2)?.closest(".card-face") === cards[0],
+      own: root.querySelectorAll(".card-right .card-face").length, opponent: root.querySelectorAll(".card-left .card-face").length,
+      hidden: [...root.querySelectorAll(".card-left .card-face")].some(card => /Hand card/.test(card.ariaLabel ?? "")) };
+  });
+  assert.deepEqual(await inspect(), { open: true, count: 3, inBounds: true, clickable: true, own: 0, opponent: 0, hidden: false });
+  await evaluate(async ({ document, town }) => {
+    document.querySelector(".card-bottom .card-face").click();
+    document.querySelector(".card-action").click();
+    for (let i = 0; i < 250 && town.viewer.cardGames.inspect().match?.turn !== 3; i++)
+      await new Promise(r => setTimeout(r, 20));
+  });
+  const played = await inspect();
+  assert.equal(played.own, 1);
+  assert.equal(played.opponent, 1);
+  assert.equal(played.hidden, false);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await evaluate(async window => new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))));
+  const mobile = await inspect();
+  assert.ok(mobile.open && mobile.inBounds && mobile.clickable && mobile.count > 0);
+});
+
 cityTest("duplicate game cards have distinct accessible names across hands and played zones", async ({ navigate, evaluate }) => {
   await navigate("?demo&cardGames&cityTime");
   const result = await evaluate(async ({ town, document }) => {

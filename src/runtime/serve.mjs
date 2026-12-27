@@ -73,6 +73,7 @@ For real mode (single player, not with --room): poll GitHub with gh.
 export { PUBLIC_FILES };
 const PUBLIC = new Set(PUBLIC_FILES.map(file => `/${file}`));
 const TYPES = {
+  ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".ico": "image/vnd.microsoft.icon",
 };

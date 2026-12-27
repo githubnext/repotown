@@ -16,6 +16,7 @@ import { becameReady, workflowCI } from "./actions.js";
 import { createEcosystem } from "./ecosystem/simulation.js";
 import { DAY, defineEconomy, createEconomy } from "./economy.js";
 import { defineQuality } from "./quality.js";
+import { createPortfolio, definePortfolio, restorePortfolio } from "./portfolio.js";
 import { defineDebt, withDebt } from "./debt.js";
 import { createPlaybooks } from "./playbooks/simulation.js";
 import { validateTree } from "./playbooks/integration.js";
@@ -32,7 +33,7 @@ export const GAME_SECONDS_PER_SECOND = 0.5;
 const COURIER_SECONDS = 1.6, WALK_SECONDS = COURIER_SECONDS / 0.8;
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "playerActions", "economy", "quality", "debt", "features", "simulation", "production", "weather"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "playerActions", "economy", "quality", "debt", "features", "simulation", "production", "weather", "portfolio"];
 function defineScript(name, value) {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -83,6 +84,7 @@ function defineGame(def = {}) {
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
     production: def.production === undefined ? false : defineProduction(def.production),
+    ...(def.portfolio != null && { portfolio: definePortfolio(def.portfolio) }),
     weather: defineWeather(def.weather),
     id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, playerActions, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
@@ -113,6 +115,7 @@ function randomSources({ repo, name }, configured) {
  */
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
+  const portfolio = game.portfolio && (options.portfolioState ? restorePortfolio(options.portfolioState) : createPortfolio(game.portfolio));
   const observed = options.live || options.replay;
   const simulateChanges = !observed && !options.history;
   const simulation = options.playbookState?.config ? settings(options.playbookState.config) : game.simulation;
@@ -533,6 +536,7 @@ function createWorld(state, gameInput, options = {}) {
       }
     }
     time += dt; frame++;
+    if (portfolio && frame % (game.portfolio.framesPerSlot ?? 75) === 0) portfolio.step();
     // A fixed retention interval keeps deadlines in insertion order.
     if (expires.size && expires.values().next().value <= time + 1e-9) {
       const expired = new Set();
@@ -707,6 +711,7 @@ function createWorld(state, gameInput, options = {}) {
   }
 
   const world = {
+    portfolio,
     get portal() { return portal; },
     enablePortal(home) {
       if (portal || observed || options.replicated || !game.features.people) return;
@@ -892,7 +897,7 @@ function createWorld(state, gameInput, options = {}) {
     replySession: (id, prompt) => workflows.replySession(id, prompt),
     code: (issue, producer = "copilot", by) => workflows.code(issue, producer, by),
     editIssue: (id, patch, by) => workflows.editIssue(id, patch, by),
-    snapshot: () => ({ time, frame, npcs: [...npcs.values()].map(n => ({ id: n.id, script: n.script, x: n.x, z: n.z, lot: n.lot, seated: n.seated, target: n.target, walking: n.walking, speech: n.speech?.text || null, error: n.error, ...(n.carrying && { carrying: n.carrying }) })) }),
+    snapshot: () => ({ time, frame, ...(portfolio && { portfolio: portfolio.snapshot() }), npcs: [...npcs.values()].map(n => ({ id: n.id, script: n.script, x: n.x, z: n.z, lot: n.lot, seated: n.seated, target: n.target, walking: n.walking, speech: n.speech?.text || null, error: n.error, ...(n.carrying && { carrying: n.carrying }) })) }),
   };
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
   const economy = createEconomy({ get time() { return time; }, emit }, game.economy, () => sources.economy());
@@ -959,7 +964,8 @@ function createWorld(state, gameInput, options = {}) {
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
-      roster, capacity: id => production?.capacity(id) ?? 1,
+      roster, capacity: id => options.portfolioLease && !options.portfolioLease.available(id) ? 0 : production?.capacity(id) ?? 1,
+      portfolioLease: options.portfolioLease,
       incident: id => production?.state?.owner === id && production.state.engineers.find(e => e.id === id)?.activity === "responding" ?
         production.state.incident?.id : null,
       ensureMeetingRoom() {
@@ -1040,7 +1046,9 @@ function createWorld(state, gameInput, options = {}) {
       editing: id => [...npcs.values()].some(n => n.memory.editing === id),
       markReady: workflows.markReady,
       submit: (id, producer, by, work, checks, debtPlan, size, body, state, branch) => workflows.code(id, producer, by, {
-        debtPlan, base: model.branch.label, work, checks, size, state, ...(branch && { branch }),
+        debtPlan, base: model.branch.label,
+        work: options.portfolioLease ? { ...work, requiredReviewers: options.portfolioLease.required() } : work,
+        checks, size, state, ...(branch && { branch }),
       }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);

@@ -21,6 +21,19 @@ function consumer(names, policy = {}) {
 const state = e => e.view().repositories[0];
 const restore = (save, game) => C.createWorld(save.data, game, { ecosystemState: save.ecosystem, playbookState: save.playbooks });
 
+test("one portfolio clock advances alongside a release and repair across three islands", () => {
+  const portfolio = { ...C.migrationPortfolio(), framesPerSlot: 15 };
+  const home = C.createWorld(example.data, { ...example.game, portfolio });
+  const neighbors = example.neighbors.map(n => C.createWorld(n.data, n.game, { ecosystem: home.ecosystem }));
+  home.release({ tag: "v1.0.1" }, "mona");
+  tick([home, ...neighbors], 1080);
+  const control = C.createPortfolio(portfolio);
+  control.run(30);
+  assert.deepEqual(home.portfolio.snapshot(), control.snapshot());
+  const tickets = home.ecosystem.view().repositories.find(r => r.name === "port/tickets");
+  assert.equal(tickets.deployed.find(edge => edge.name === "anchor").version, "1.0.2");
+});
+
 test("a build-only workflow on a triage board cannot complete fallback compatibility CI", () => {
   const w = C.createWorld({ ...example.neighbors[0].data,
     runs: [{ id: "ci", workflow: { on: ["pull_request"], jobs: ["build"] } }] }, example.game);

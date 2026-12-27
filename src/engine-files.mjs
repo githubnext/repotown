@@ -10,6 +10,7 @@ export const PUBLIC_FILES = Object.freeze([
   "index.html", "favicon.ico", "landing.js", "preview.json", "play.js", "lab.js", "title-tour.js", "levels.js", "mona.js", "random-world.js", "engine/city.js", "engine/debug.js", "engine/room.js",
   "challenge-registry.js", "challenge-definition.js", "crew-chief.js", "storm-season.js", "greenfield.js", "orchestrator.js", "mastery.js", "mastery-profile.js",
   "organization.js", "dividend.js", "difficulty.js", "gameplay-director.js", "growing.js",
+  "portfolio.html", "portfolio.js", "portfolio.css",
   "engine/recipes.json", "ecosystem-example.json",
   "pages.html", "pages-preview.html", "engine/pages/workshop.js", "engine/pages/checks.js", "engine/pages/git.js", "engine/pages/libs.json", "engine/pages/notices.json",
   "stickers.html", "repotown-characters.png", "repotown-logos.png",

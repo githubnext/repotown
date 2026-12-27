@@ -44,7 +44,8 @@ function mount(container, options = {}) {
         }, surface);
         options.onReady?.(neighbor);
         return neighbor;
-      }, picker || {}, { maxRepos, budget, startOnMap: options.islands === "map", onIsland: options.onIsland, neighbors: options.neighbors });
+      }, picker || {}, { maxRepos, budget, startOnMap: options.islands === "map", onIsland: options.onIsland,
+        onAssignment: options.onAssignment, neighbors: options.neighbors });
     }
     options.onReady?.(viewer);
   };
