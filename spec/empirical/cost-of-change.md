@@ -253,3 +253,27 @@ amplification rose from 2.4 to 3.1 while C's fell from 2.6 to 1.3.
 This supports looking at trajectories rather than assuming universal
 growth, erosion or rejuvenation. These artificial rates and short histories
 do not establish laws of real repositories.
+
+**Was there a debt spiral?** The serializer was a hotspot, not by itself
+evidence of a queue or a spiral. Across the eight seeds in *each* arm it
+was touched by 135 of 247 first-year merges and 148 of 228 second-year
+merges. No cyclic group appeared at a monthly cutoff. Even as code grew,
+mean interest fell in all three arms. A tangled core is possible in the
+model, but this workload did not turn the modular graph into one.
+
+| Arm | Year 1 → 2 interest (minutes) | Year 1 → 2 maintenance / feature effort | Seeds with a rising ratio |
+| --- | ---: | ---: | ---: |
+| Direct | 194.8 → 90.0 | 3.09 → 1.98 | 2 of 8 |
+| Adapter | 234.4 → 106.5 | 3.47 → 1.86 | 3 of 8 |
+| Encapsulate | 143.0 → 7.5 | 2.65 → 1.38 | 2 of 8 |
+
+To reproduce this exploratory breakdown, read `run.report` after
+`advanceChange(run, 12)` and again after month 24. Difference cumulative
+`maintenance` and `interest` over each year. Slice `history` at the
+month-12 revision, count `touched` sets containing `serializer`, and sum
+`effort` only on rows whose `target` has kind `feature` in `run.tape`.
+Divide pooled maintenance by that pooled feature effort, not by the count
+of features. Maintenance can include remediation on a feature; these are
+not disjoint shares. The first year included a replacement and migration;
+the second had 33 rather than 29 feature requests across the eight seeds.
+The falling aggregate ratios do not isolate an effect of age or repayment.

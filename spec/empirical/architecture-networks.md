@@ -165,3 +165,21 @@ these reproducible structural results; timings depend on the host.
 | 1,000 | 1,978 | 32,221 | .021258 | .001999 |
 | 10,000 | 19,980 | 940,610 | .00588401 | .00019999 |
 | 100,000 | 200,168 | 1,000,000 | capped | .0000199999 |
+
+One run of the benchmark above on shared Linux x64, Node v26.13.1,
+gave the following **modular / plugin** pairs. Times are wall milliseconds;
+peak RSS is for the whole process, not the graph alone. The cache column
+is the total for 1,000 reads with identity assertions. The edit removes
+the first edge, increments the revision and remeasures. These are single
+observations, not latency limits or a comparison of implementations.
+
+| Components | Generate | Analyze | 1,000 cached | Edit | Peak KiB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 2.66 / 2.29 | 2.64 / 3.40 | 5.74 / 0.38 | 0.48 / 0.37 | 61,920 / 55,372 |
+| 1,000 | 18.45 / 24.52 | 17.72 / 3.92 | 2.02 / 0.37 | 8.56 / 15.32 | 72,532 / 68,868 |
+| 10,000 | 104.98 / 110.07 | 71.06 / 43.34 | 0.44 / 0.34 | 53.34 / 40.42 | 120,708 / 116,760 |
+| 100,000 | 806.36 / 553.74 | 516.41 / 219.51 | 0.32 / 1.53 | 406.65 / 222.34 | 418,136 / 377,160 |
+
+At 100,000 components, 516.41 ms measures the **bounded** modular
+analysis, not a completed transitive closure. The plugin result is
+exact with 99,999 visits. Neither benchmark advances a whole town.
