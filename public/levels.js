@@ -472,7 +472,7 @@ export function createLevels(definitions, host = window) {
         return { best, record };
       },
       record(name) {
-        if (challenge || this.blockedBy || this.complete || name !== metric.name) return false;
+        if (challenge || this.complete || name !== metric.name) return false;
         count++;
         try {
           host.localStorage.setItem(key, String(count));

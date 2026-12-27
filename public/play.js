@@ -487,7 +487,8 @@ window.citySim = citySim;
         !step ? `Level ${active.number} · Complete` :
           `Level ${active.number} · Step ${index + 1} of ${active.events.length} · ${stepLabels[step]}`;
       if (!action) {
-        const next = campaign.slice(active.number).find(level => level.kind !== "challenge" && !level.blockedBy);
+        const activeIndex = campaign.indexOf(active);
+        const next = campaign.slice(activeIndex + 1).find(level => level.kind !== "challenge" && !level.blockedBy);
         mona.show({
           key: "complete", progress, complete: true, heading: `Level ${active.number} complete!`,
           say: next ? `Pull request merged! Next up: ${next.brief}` : "Pull request merged! Try your own ideas in Creative mode.",
@@ -896,6 +897,17 @@ window.citySim = citySim;
       });
       window.addEventListener("hashchange", () => {
         try {
+          const targetId = fragment().get("level");
+          if (targetId && active) {
+            const target = campaign.find(level => level.id === targetId);
+            if (target?.blockedBy) {
+              const hash = fragment();
+              hash.set("level", active.id);
+              history.replaceState(history.state, "", location.pathname + location.search + `#${hash}`);
+              showLevels();
+              return;
+            }
+          }
           const requested = fragment().get("theme") ?? params.get("theme");
           theme = Object.hasOwn(citySim.skins, requested) ? requested : "night";
           citySim.skin(theme);
