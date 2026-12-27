@@ -11,6 +11,7 @@ import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { architectureInspector } from "./ui/architecture.js";
+import { discussionInspector } from "./ui/discussion.js";
 import { openCanary } from "./ui/canary.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
@@ -401,12 +402,15 @@ function view(container, input, options = {}, surface = {}) {
   // Clicking an issue's plot reopens the permit to edit it.
   const filing = playerActions && !world.replay && !readOnly && options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = (filing || !!lotAction) && (writing || typeof world.editIssue === "function");
+  const discussion = board && world.game.simulation?.deliberation && !observed && !world.model.host && !world.replicated ?
+    discussionInspector(h, octicon, world, localActions) : null;
+  const inspectors = item => [architectureInspector(h, octicon, board, item), discussion?.entry(item)].filter(Boolean);
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   let issueTemplates, navigationGroups, lotActions;
   const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
-    architecture: issue => architectureInspector(h, octicon, board, issue),
+    inspectors,
     fields: options.issueFields,
     ...(options.issueAssignees && { assignees: options.issueAssignees }),
     avatar: id => AVATAR_FILES[id] ? face(id) : id === "copilot" ? octicon("copilot", "currentColor") : null,
@@ -1820,12 +1824,13 @@ function view(container, input, options = {}, surface = {}) {
       showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
     if (analyticsEnabled || dashboardView?.contextActive) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
     // A draft's projected shift changes with world time even before the board is activated.
-    if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
+    if ((playbookTable?.id || residentTable?.id || details.open && refreshWork || discussion?.open) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
       boardAt = now + 0.25;
       playbookTable?.refreshPreview();
       residentTable?.refreshPreview();
       if (details.open) refreshWork?.();
+      if (discussion?.open) discussion.refresh();
     }
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
     if (fading || active && pads.size || !manual && (motion || cursorMotion || growing || active || flash.size || (beacon && !still))) schedule();
@@ -3316,9 +3321,10 @@ function view(container, input, options = {}, surface = {}) {
     const content = simulator || files || (e.kind === "hall" && features.people !== false) ? h("section") : details;
     if (summary) {
       details.replaceChildren(h("div", { class: "ccity-work-head" }, title.heading, bar));
-      const architecture = architectureInspector(h, octicon, board, e);
-      content.append(summary.meta, title.metrics, ...(architecture ? [architecture] : []), summary.card);
+      content.append(summary.meta, title.metrics, ...inspectors(e), summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
+    const conversation = e.kind === "person" && discussion?.entry(e);
+    if (conversation) content.append(conversation);
     content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), ...(latestRun ? [latestRun.panel] : []), sections);
     if (playerActions && !observed && !readOnly && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
       const draftFor = original => {

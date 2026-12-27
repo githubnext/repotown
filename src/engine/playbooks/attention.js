@@ -6,6 +6,7 @@ import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./s
 import { expertise, knowledge, practice } from "./knowledge.js";
 import { availableActor, investing } from "./organization.js";
 import { connect } from "./relationships.js";
+import { interpret } from "./deliberation-town.js";
 import { quoteDebt } from "../debt.js";
 import { planArchitecture, reviewEffort } from "./architecture.js";
 import { indexOfGraph } from "../software/graph.js";
@@ -259,7 +260,7 @@ function advanceLocal(ctx, job) {
     if (phase === "edit" && !job.specificationEdited) {
       const skill = competency(developer(ctx.config, job.owner), job.domain);
       if (job.action === "repair") repairSpecification(job.specification, job.artifact ?? "code", job.owner, job.productiveSeconds);
-      else implementSpecification(job.specification, skill, job.key, job.productiveSeconds);
+      else implementSpecification(job.specification, skill, job.key, job.productiveSeconds, interpret(ctx, job));
       job.specificationEdited = true;
     }
     if (phase === "test") checkSpecification(job.specification, "local", job.specification.head, ctx.now, null, job.key);

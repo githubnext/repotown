@@ -9,6 +9,7 @@ import { deliveryScreen, extensions, extensionSeeds, horizon, sameInputs } from 
 import { bootstrap, counts, describe, mean } from "./policy/statistics.mjs";
 import { pareto, rolloutRecipe, runRollout, selector as rollout } from "./rollout-policy.mjs";
 import { checkEcosystem, ecosystem, ecosystemReport, replayEcosystem } from "./fragile-ecosystem.mjs";
+import { endless, endlessReport, replayEndless } from "./endless-pull-request.mjs";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -159,6 +160,7 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === endless) return replayEndless(record, unpack(record));
   if (record.policies[record.reference].experiment === ecosystem) return replayEcosystem(record, unpack(record));
   if (record.policies[record.reference].experiment === "npc-cognition") {
     return import("./study.mjs").then(async ({ study }) => {
@@ -245,6 +247,7 @@ export function decompositionReport(rows) {
 
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  if (record.policies[record.reference].experiment === endless) return { ...metadata, ...endlessReport(rows, record) };
   if (record.policies[record.reference].experiment === ecosystem) return { ...metadata, ...ecosystemReport(rows) };
   if (record.policies[record.reference].experiment === rollout) {
     const means = map(rows, scorecard);

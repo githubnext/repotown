@@ -1,6 +1,6 @@
 import { fail } from "../util.js";
 import { workflowTestSteps } from "../actions.js";
-import { architectureSettings, createArchitecture, indexOfGraph, validateApproach, validateContract, validateOperations } from "../software/graph.js";
+import { approaches, architectureSettings, createArchitecture, indexOfGraph, validateApproach, validateContract, validateOperations } from "../software/graph.js";
 import { architectureMetrics } from "../software/metrics.js";
 import { changeImpact } from "../software/impact.js";
 import { balance, costOfAdaptation, estimateImpact, missingContacts, planChange, profileFor, sum, total, visibility } from "../software/planning.js";
@@ -25,6 +25,13 @@ function actorFor(ctx, person, agent = false) {
 
 function requestFor(ctx, p, choice = {}, regions = p.regions) {
   const config = ctx.config.architecture, e = ctx.model.byId.get(p.id), target = e?.closes || p.id;
+  const discussion = ctx.discussion;
+  if (discussion?.target === target && discussion.choice && ["accepted", "implementing"].includes(discussion.state)) {
+    const alternative = config.changes?.find(c => c.target === `${target}:${discussion.choice}`);
+    if (alternative) return { ...choice, ...alternative, target };
+    const action = discussion.proposals.find(row => row.id === discussion.choice)?.action;
+    if (approaches.includes(action)) choice = { ...choice, approach: action };
+  }
   const declared = config.changes?.find(row => row.target === p.id || row.target === target);
   if (declared) return { ...declared, ...choice };
   const intent = e?.work?.operations ?? ctx.model.byId.get(target)?.work?.operations;

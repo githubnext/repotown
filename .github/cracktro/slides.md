@@ -70,6 +70,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-npc-cognition](slides/com-npc-cognition.md)
 - [com-price-of-success](slides/com-price-of-success.md)
 - [com-cost-of-change](slides/com-cost-of-change.md)
+- [com-endless-pull-request](slides/com-endless-pull-request.md)
 - [com-green-storm](slides/com-green-storm.md)
 - [com-fragile-ecosystem](slides/com-fragile-ecosystem.md)
 - [com-gameplay-balance](slides/com-gameplay-balance.md)

@@ -5,6 +5,7 @@ on [software adoption and demand](adoption.md),
 [The Fragile Ecosystem](fragile-ecosystem.md) on [versioned dependencies](ecosystem.md),
 [The Cost of Change](cost-of-change.md) on [software architecture](architecture-networks.md)
 and [matched policy comparisons](cost-analysis.md),
+[The Endless Pull Request](endless-pull-request.md) on deliberation and governance,
 the [community resilience study](community-resilience.md),
 the [PR approval study](review-gates.md),
 [AI trust and delegation study](ai-trust-odd.md), [player mastery study](player-mastery-study.md) and

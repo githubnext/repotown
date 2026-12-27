@@ -68,6 +68,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   For event-driven choices, actor evidence, budgets, small-model downgrade
   and deterministic replay, see [NPC cognition](references/playbooks.md#event-driven-npc-cognition)
   or run `/studies run npc-cognition`.
+  To model disputed requirements, private beliefs and organizational votes,
+  [configure deliberation](references/deliberation.md) and replay
+  [The Endless Pull Request](../../spec/empirical/endless-pull-request.md).
   To compare code-first, spec-first and test-first work, [model specifications,
   tests and code](references/playbooks.md#model-specifications-tests-and-code), with
   explicit local edits, commit & push, and event-triggered Actions evidence.

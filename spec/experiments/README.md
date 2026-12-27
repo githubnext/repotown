@@ -6,6 +6,13 @@ Keep one immutable JSON file per paired experiment. Start with
 [study guide](../../skills/repotown/references/playbooks.md#read-a-paired-study)
 for metric definitions.
 
+[The Endless Pull Request](../empirical/endless-pull-request.md) pairs
+governance policies on the same request tape. `show` reports paired
+intervals and the frontier at full delivery. `replay` checks that the
+worker still reproduces every matched demand tape and outcome column.
+Use `node scripts/endless-pull-request.mjs --record YYYY-MM-DD-slug`
+for another panel; the record marks runs made with uncommitted source.
+
 [The Fragile Ecosystem](../empirical/fragile-ecosystem.md) uses one
 matched **network** per seed. Record the expanded panel with
 `node scripts/fragile-ecosystem.mjs --record YYYY-MM-DD-fragile-ecosystem`

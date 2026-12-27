@@ -11,6 +11,7 @@ import { recoverySettings } from "./recovery.js";
 import { specificationSettings } from "./specification.js";
 import { trustSettings, validateDisposition } from "./ai-trust.js";
 import { architectureSettings, validateOperations } from "../software/graph.js";
+import { discussionSettings } from "./deliberation.js";
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
 export const STEERING = freeze({
@@ -147,7 +148,7 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture"], at);
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -159,6 +160,7 @@ export function settings(input = {}) {
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...("deliberation" in input && input.deliberation !== false && { deliberation: discussionSettings(input.deliberation) }),
     ...("architecture" in input && input.architecture !== false && { architecture: architectureSettings(input.architecture) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
     ...(adoption && { adoption }),

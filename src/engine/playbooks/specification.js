@@ -295,12 +295,12 @@ export function workSpecification(s, action, actor, skill, key, head, now, secon
   }
 }
 
-export function implementSpecification(s, skill, key, seconds) {
+export function implementSpecification(s, skill, key, seconds, interpretations = undefined) {
   s.seconds.code += seconds;
   s.dirty = true;
   s.codeRevision++;
   for (const b of s.behaviors) {
-    const intended = b.specified ?? s.reference.find(r => r.id === b.id).assumed;
+    const intended = interpretations?.get(b.id) ?? b.specified ?? s.reference.find(r => r.id === b.id).assumed;
     b.implementation = chance(skill, key, b.id, "implementation") ? intended : intended === "incorrect" ? "different" : "incorrect";
   }
   reconcile(s, "code");

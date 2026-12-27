@@ -113,6 +113,7 @@ export function portfolioTown(repo, seed, saved) {
   return {
     admit, candidates, advance, invalidate, enqueue, lease(id) { leased = id; },
     architecture: () => simulation?.architecture ? world.playbooks.snapshot().architecture : null,
+    deliberation: () => world.playbooks.deliberationMetrics(),
     get active() { return current?.id; },
     // Native saves contain optional undefined fields. Keep the wire shape
     // identical whether a checkpoint takes a JSON round trip or not.

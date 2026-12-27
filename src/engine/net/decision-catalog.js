@@ -4,12 +4,21 @@ const issue = ["title", "body", "labels"];
 const pull = ["title", "body", "labels", "issueTitle", "issueBody", "changedFiles", "testResults", "findings"];
 const actor = ["title", "body", "labels", "domain", "priority", "checks", "head", "review", "debt",
   "role", "goals", "skill", "riskAversion", "switchCost", "rapport", "reputation", "knowledge", "workload", "incident", "teamSize", "architecture"];
+const discussion = ["objective", "state", "role", "expertise", "claims", "beliefs", "events", "open", "proposals", "preferred", "choice"];
 
 function preference(key, entity, question, priority) {
   return {
     ...definition(`npc.${key}`, question, question, entity),
     visibility: "private", evidence: [...actor], required: ["title", "goals"], priority,
     refresh: ["created", "edited", "synchronized", "checks", "workload", "completed", "departure", "incident"],
+  };
+}
+
+function deliberation(key, question, priority) {
+  return {
+    ...definition(`npc.${key}`, question, question, "discussion"),
+    visibility: "private", evidence: [...discussion], required: ["objective", "role"], priority,
+    refresh: ["created", "discussion", "departure"],
   };
 }
 
@@ -97,6 +106,12 @@ const definitions = [
   preference("risk", "pull", "Given my trust in the author and their reputation with me, is this change risky?", 5),
   preference("interrupt", "pull", "Should I interrupt routine work to respond to this failure or incident?", 10),
   preference("abandon", "pull", "Should I prefer an available replacement over repairing this change?", 2),
+  deliberation("clarify", "Should I ask for clarification before relying on these claims?", 6),
+  deliberation("object", "Does an expressed position conflict with my understanding strongly enough to object?", 7),
+  deliberation("recommend", "Should I recommend my preferred proposal given the available evidence?", 4),
+  deliberation("escalate", "Should I escalate an unresolved objection to a decision maker?", 8),
+  deliberation("commit", "Can I commit to the chosen proposal despite any reservations?", 5),
+  deliberation("abstain", "Should I abstain because I lack enough evidence to take a position?", 3),
 ];
 
 /**
@@ -114,11 +129,12 @@ export function validateDecisionCatalog(catalog) {
     if (!/^[a-z][a-z0-9_]*$/.test(key) || keys.has(key) ||
       !/^event_[a-z][a-z0-9_]*$/.test(townbyte) || inputs.has(townbyte))
       throw new TypeError(`Invalid or duplicate decision binding: ${id}`);
-    if (!["issue", "pull"].includes(entity) || !description || !question ||
+    if (!["issue", "pull", "discussion"].includes(entity) || entity === "discussion" && visibility !== "private" || !description || !question ||
         visibility !== (id.startsWith("npc.") ? "private" : "public"))
       throw new TypeError(`Invalid decision description or scope: ${id}`);
+    const allowed = entity === "discussion" ? discussion : visibility === "private" ? actor : entity === "issue" ? issue : pull;
     if (!Array.isArray(evidence) || !evidence.length || new Set(evidence).size !== evidence.length ||
-      evidence.some(field => !(visibility === "private" ? actor : entity === "issue" ? issue : pull).includes(field)))
+      evidence.some(field => !allowed.includes(field)))
       throw new TypeError(`Invalid decision evidence: ${id}`);
     if (!Array.isArray(required) || !required.length || new Set(required).size !== required.length ||
       required.some(field => !evidence.includes(field)))
@@ -126,9 +142,10 @@ export function validateDecisionCatalog(catalog) {
     if (!Array.isArray(options) || options.length < 2 || options.length > 9 || new Set(options).size !== options.length ||
       options.some(option => !/^[A-Z][A-Z0-9_]*$/.test(option)) || fallback !== "UNKNOWN" || !options.includes(fallback))
       throw new TypeError(`Invalid decision options: ${id}`);
+    const triggers = entity === "discussion" ? ["created", "discussion", "departure"] :
+      ["created", "edited", "synchronized", "checks", ...(visibility === "private" ? ["workload", "completed", "departure", "incident"] : [])];
     if (!Array.isArray(refresh) || !refresh.length || new Set(refresh).size !== refresh.length ||
-      refresh.some(trigger => !["created", "edited", "synchronized", "checks",
-        ...(visibility === "private" ? ["workload", "completed", "departure", "incident"] : [])].includes(trigger)))
+      refresh.some(trigger => !triggers.includes(trigger)))
       throw new TypeError(`Invalid refresh triggers: ${id}`);
     if (abstention !== "refused" || (maxAgeMs !== null && (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1)) || !Number.isSafeInteger(priority) ||
       priority < -100 || priority > 100 || cost !== 1 || !Array.isArray(providers) || !providers.length ||

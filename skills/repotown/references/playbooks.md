@@ -639,6 +639,8 @@ the claimed action with the unassisted choice and read the last input's
 provider, version, evidence fingerprint prefix and simulation availability.
 Only enabled playbooks propose work. Opening an inspector or preview never
 requests a decision. Use `/studies run npc-cognition` for the matched study.
+For actor-private clarification, objections, recommendations and commitments,
+see [Delegate a discussion turn](deliberation-policies.md).
 
 In a trusted local synthetic host, supply a `cognition` option to `createWorld`,
 `view` or `mount`. It is not a game setting, saved credential or multiplayer
