@@ -31,6 +31,10 @@ one shared board, not a private copy of the backlog.
 The simulation clock starts at Monday 00:00; a new town begins at 09:00.
 Set `game.simulation.startSecond` to start at a different nonnegative number
 of seconds on that timeline. For example, `403200` starts Friday at 16:00.
+Alternatively set `game.simulation.startDate` to a UTC timestamp such as
+`"2026-12-25T16:00:00Z"`; this uses Monday 1970-01-05 00:00 UTC as time
+zero and exposes the current UTC timestamp in the playbook snapshot. Supply
+only one of `startSecond` and `startDate`.
 Residents normally work Monday-Friday 09:00-17:00. An individual profile
 can override that schedule in `game.simulation.developers[id].calendar`:
 
@@ -48,7 +52,8 @@ can override that schedule in `game.simulation.developers[id].calendar`:
 
 Days run from Monday `0` to Sunday `6`; shift endpoints are minutes after
 midnight. Absence endpoints are simulation seconds from Monday 00:00,
-sorted and non-overlapping. Intervals exclude their end. Omit `shifts` for
+or UTC timestamps such as `"2026-12-25T00:00:00Z"`; they must be sorted
+and non-overlapping. Intervals exclude their end. Omit `shifts` for
 the default workweek, or use an empty array for no shifts. Unfinished work
 stays assigned and resumes after the next shift; absence does not transfer it.
 Set `game.simulation.calendar` for the organization and
@@ -57,9 +62,10 @@ replaces the team calendar; a team calendar replaces the organization
 calendar. A replacement is a complete calendar, not a field-by-field merge.
 Available-time totals subtract these absences; scheduled time does not.
 `offsetMinutes` is the initial offset from the shared simulation timeline;
-`transitions` lists subsequent offset changes in increasing simulation seconds.
+`transitions` lists subsequent offset changes in increasing simulation seconds
+or UTC timestamps.
 Supply the transitions explicitly, including seasonal clock changes. The model
-does not look up regional time-zone rules or dates. Production staffing uses
+does not look up regional time-zone rules or holiday dates. Production staffing uses
 the same individual profiles, sampled at its existing 15-minute cadence;
 on-call intervention and automation can continue off shift.
 

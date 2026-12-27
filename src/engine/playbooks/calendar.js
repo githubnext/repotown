@@ -1,6 +1,25 @@
 import { fail } from "../util.js";
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
+const UTC_ORIGIN = 4 * DAY;
+
+export function utcToSeconds(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value))
+    fail("Calendar date must be a UTC timestamp such as 2026-12-25T16:00:00Z");
+  const milliseconds = Date.parse(value);
+  if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString() !== value.replace("Z", ".000Z") ||
+      milliseconds < UTC_ORIGIN * 1000) fail("Invalid or unsupported UTC calendar date");
+  return milliseconds / 1000 - UTC_ORIGIN;
+}
+
+export function secondsToUtc(seconds) {
+  if (!Number.isSafeInteger(seconds) || seconds < 0 || !Number.isFinite(new Date((seconds + UTC_ORIGIN) * 1000).getTime()))
+    fail("Simulation time cannot be represented as a UTC date");
+  return new Date((seconds + UTC_ORIGIN) * 1000).toISOString().replace(".000Z", "Z");
+}
+
+export const simulationStart = config => config.startDate ? utcToSeconds(config.startDate) : config.startSecond ?? 9 * HOUR;
+const instant = value => typeof value === "string" ? utcToSeconds(value) : value;
 
 // Simulation time starts at midnight on Monday; intervals are half-open.
 export const WORK_START = 9 * HOUR, WORK_END = 17 * HOUR;
@@ -20,17 +39,18 @@ export function validateCalendar(calendar, at) {
     fail(`${at} contains unsupported calendar settings`);
   const offset = n => Number.isInteger(n) && n >= -840 && n <= 840;
   if ("offsetMinutes" in calendar && !offset(calendar.offsetMinutes)) fail(`Invalid ${at} offsetMinutes`);
-  const transitions = calendar.transitions ?? [];
+  const transitions = "transitions" in calendar ? calendar.transitions : [];
   if (!Array.isArray(transitions) || transitions.length > 512) fail(`${at}.transitions must contain at most 512 entries`);
   for (let i = 0; i < transitions.length; i++) {
     const transition = transitions[i];
+    const time = instant(transition?.at), previous = i ? instant(transitions[i - 1].at) : 0;
     if (!transition || typeof transition !== "object" || Array.isArray(transition) ||
         Object.keys(transition).some(key => !["at", "offsetMinutes"].includes(key)) ||
-        !Number.isSafeInteger(transition.at) || transition.at <= 0 ||
-        i && transition.at <= transitions[i - 1].at || !offset(transition.offsetMinutes))
+        !Number.isSafeInteger(time) || time <= 0 ||
+        i && time <= previous || !offset(transition.offsetMinutes))
       fail(`Invalid ${at} time-zone transition`);
   }
-  const shifts = calendar.shifts ?? defaultShifts;
+  const shifts = "shifts" in calendar ? calendar.shifts : defaultShifts;
   if (!Array.isArray(shifts) || shifts.length > 28) fail(`${at}.shifts must contain at most 28 intervals`);
   for (const shift of shifts) {
     if (!shift || typeof shift !== "object" || Array.isArray(shift) ||
@@ -42,16 +62,24 @@ export function validateCalendar(calendar, at) {
   const sorted = [...shifts].sort((a, b) => a.day - b.day || a.start - b.start);
   if (sorted.some((s, i) => i && s.day === sorted[i - 1].day && s.start < sorted[i - 1].end))
     fail(`${at} shifts overlap`);
-  const absences = calendar.absences ?? [];
+  const absences = "absences" in calendar ? calendar.absences : [];
   if (!Array.isArray(absences) || absences.length > 128) fail(`${at}.absences must contain at most 128 intervals`);
   for (let i = 0; i < absences.length; i++) {
     const a = absences[i];
+    const start = instant(a?.start), end = instant(a?.end), previous = i ? instant(absences[i - 1].end) : 0;
     if (!a || typeof a !== "object" || Array.isArray(a) ||
         Object.keys(a).some(key => !["start", "end"].includes(key)) ||
-        !Number.isSafeInteger(a.start) || !Number.isSafeInteger(a.end) ||
-        a.start < 0 || a.start >= a.end || i && a.start < absences[i - 1].end)
+        !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+        start < 0 || start >= end || i && start < previous)
       fail(`Invalid or overlapping ${at} absence`);
   }
+}
+
+export function normalizeCalendar(calendar, at) {
+  validateCalendar(calendar, at);
+  return { ...calendar,
+    ...("absences" in calendar && { absences: calendar.absences.map(a => ({ start: instant(a.start), end: instant(a.end) })) }),
+    ...("transitions" in calendar && { transitions: calendar.transitions.map(t => ({ at: instant(t.at), offsetMinutes: t.offsetMinutes })) }) };
 }
 
 function offsetAt(now, calendar) {

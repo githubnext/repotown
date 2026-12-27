@@ -1763,6 +1763,31 @@ test("a Friday start carries unfinished work through the weekend", () => {
   assert.ok(w.playbooks.save().jobs[0][1].units < remaining);
 });
 
+test("UTC scenario start retains its date across weekend and save/restore", () => {
+  const options = game({ startDate: "2026-12-25T16:00:00Z" });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), options);
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  assert.equal(w.playbooks.snapshot().utc, "2026-12-25T16:00:00Z");
+  ticks(w, 60);
+  const copy = restore(json(saveOf(w)), options);
+  ticks(w, 64 * 60);
+  ticks(copy, 64 * 60);
+  assert.equal(w.playbooks.snapshot().utc, "2026-12-28T09:00:00Z");
+  assert.deepEqual(json(copy.playbooks.save()), json(w.playbooks.save()));
+});
+
+test("a configured UTC holiday postpones routine work until the next workday", () => {
+  const options = game({ startDate: "2026-12-25T16:00:00Z",
+    calendar: { absences: [{ start: "2026-12-25T00:00:00Z", end: "2026-12-26T00:00:00Z" }] } });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), options);
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  ticks(w, 65 * 60);
+  assert.equal(w.playbooks.snapshot().utc, "2026-12-28T09:00:00Z");
+  assert.equal(claims(w.playbooks).length, 0);
+  ticks(w, 1);
+  assert.equal(claims(w.playbooks).length, 1);
+});
+
 test("a factory adoption waits for the remaining human, including across a save, and does not pay for the merge", () => {
   const work = { domain: "ui", regions: ["form"] };
   const input = data({ issues: [{ id: "i", work }], agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"] } }] });

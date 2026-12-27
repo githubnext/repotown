@@ -12,7 +12,7 @@ import { specificationSettings } from "./specification.js";
 import { trustSettings, validateDisposition } from "./ai-trust.js";
 import { architectureSettings, validateOperations } from "../software/graph.js";
 import { discussionSettings } from "./deliberation.js";
-import { validateCalendar } from "./calendar.js";
+import { normalizeCalendar, utcToSeconds, validateCalendar } from "./calendar.js";
 
 export { HOUR, DAY, WEEK } from "./calendar.js";
 export const STEERING = freeze({
@@ -150,7 +150,7 @@ export function settings(input = {}) {
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
     "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation",
-    "startSecond", "calendar", "teamCalendars"], at);
+    "startSecond", "startDate", "calendar", "teamCalendars"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -161,6 +161,10 @@ export function settings(input = {}) {
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);
+  if ("startDate" in input) {
+    if ("startSecond" in input) fail(`${at}.startDate cannot be combined with startSecond`);
+    utcToSeconds(input.startDate);
+  }
   if ("calendar" in input) validateCalendar(input.calendar, `${at}.calendar`);
   if ("teamCalendars" in input) {
     if (!isObject(input.teamCalendars) || Object.keys(input.teamCalendars).length > MAX_PEOPLE)
@@ -172,8 +176,10 @@ export function settings(input = {}) {
   }
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
     ...("startSecond" in input && { startSecond: whole(input.startSecond, 0, Number.MAX_SAFE_INTEGER - 604800, `${at}.startSecond`) }),
-    ...("calendar" in input && { calendar: input.calendar }),
-    ...("teamCalendars" in input && { teamCalendars: input.teamCalendars }),
+    ...("startDate" in input && { startDate: input.startDate }),
+    ...("calendar" in input && { calendar: normalizeCalendar(input.calendar, `${at}.calendar`) }),
+    ...("teamCalendars" in input && { teamCalendars: Object.fromEntries(Object.entries(input.teamCalendars)
+      .map(([team, calendar]) => [team, normalizeCalendar(calendar, `${at}.teamCalendars.${team}`)])) }),
     ...("deliberation" in input && input.deliberation !== false && { deliberation: discussionSettings(input.deliberation) }),
     ...("architecture" in input && input.architecture !== false && { architecture: architectureSettings(input.architecture) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
@@ -250,7 +256,10 @@ export function settings(input = {}) {
     end = meeting.start + whole(meeting.minutes, 1, 1020 - meeting.start, "meeting minutes");
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
-  return freeze(structuredClone({ ...values, cafeteria, coverage, developers, meetings, repair: repairSettings(input.repair),
+  const profiles = Object.fromEntries(Object.entries(developers).map(([id, person]) => [id, {
+    ...person, ...("calendar" in person && { calendar: normalizeCalendar(person.calendar, `${at}.developers.${id}.calendar`) }),
+  }]));
+  return freeze(structuredClone({ ...values, cafeteria, coverage, developers: profiles, meetings, repair: repairSettings(input.repair),
     community: communitySettings(adoption ? input.community ?? {} : input.community),
     specifications: specificationSettings(input.specifications), ...extensions }));
 }

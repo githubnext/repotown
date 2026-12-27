@@ -59,6 +59,25 @@ test("production staffing follows a Friday simulation start", () => {
   assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "resting");
 });
 
+test("production staffing follows the UTC scenario start", () => {
+  const input = { ...C.emptyCity("sample/airport"), deployments: [{ id: "site" }] };
+  const world = C.createWorld(input, { production: { baseline: 0, order: ["mona"] }, step: .25,
+    simulation: { startDate: "2026-12-25T16:00:00Z" } });
+  world.step();
+  assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "monitoring");
+  for (let i = 0; i < 3; i++) world.step();
+  assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "resting");
+});
+
+test("production staffing observes a configured UTC holiday", () => {
+  const input = { ...C.emptyCity("sample/airport"), deployments: [{ id: "site" }] };
+  const world = C.createWorld(input, { production: { baseline: 0, order: ["mona"] }, step: .25,
+    simulation: { startDate: "2026-12-25T16:00:00Z",
+      calendar: { absences: [{ start: "2026-12-25T00:00:00Z", end: "2026-12-26T00:00:00Z" }] } } });
+  world.step();
+  assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "resting");
+});
+
 test("aircraft interpolate measured traffic without running ahead of production", () => {
   const sample = traffic => advance(createProduction({ seed: 3, initial, roster: ["a"], startHours: 10, config: { baseline: 0, traffic } }));
   const quiet = sample(450), busy = sample(900), capped = sample(9000);

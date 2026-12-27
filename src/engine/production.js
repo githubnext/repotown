@@ -2,7 +2,7 @@ import { clamp, fail, random, oneOf } from "./util.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
 import { observeTraffic, rolloutTraffic, standardTraffic } from "./telemetry.js";
 import { defineRollout, evaluateStage, startStage } from "./playbooks/rollout.js";
-import { HOUR, validateCalendar } from "./playbooks/calendar.js";
+import { HOUR, normalizeCalendar } from "./playbooks/calendar.js";
 
 const dt = .25, week = 168;
 const flightStep = throughput => Math.min(.45, throughput / 4);
@@ -73,11 +73,11 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   if (!Number.isSafeInteger(clockOffsetSeconds) || clockOffsetSeconds < -9 * HOUR)
     fail("Invalid production clock offset");
   if (!calendars || typeof calendars !== "object" || Array.isArray(calendars)) fail("Invalid production calendars");
-  for (const [id, calendar] of Object.entries(calendars)) {
+  for (const id of Object.keys(calendars)) {
     if (!roster.includes(id)) fail("Production calendar needs an eligible developer");
-    validateCalendar(calendar, `production calendar ${id}`);
   }
-  calendars = structuredClone(calendars);
+  calendars = structuredClone(Object.fromEntries(Object.entries(calendars).map(([id, calendar]) =>
+    [id, normalizeCalendar(calendar, `production calendar ${id}`)])));
   const stream = name => random(`${seed}:production:${name}`);
   const weatherDraw = stream("weather"), failure = stream("failure"), recover = stream("recovery");
   const responderDraw = stream("responder");

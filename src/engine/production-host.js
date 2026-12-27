@@ -3,7 +3,7 @@ import { advanceProduction, createProduction } from "./production.js";
 import { freeze } from "./playbooks/manifest.js";
 import { fail, oneOf } from "./util.js";
 import { weatherTypes } from "./playbooks/on-call.js";
-import { calendarFor, HOUR } from "./playbooks/calendar.js";
+import { calendarFor, HOUR, simulationStart } from "./playbooks/calendar.js";
 
 const merged = model => model.entities.filter(e => e.kind === "pull" && e.state === "merged");
 
@@ -84,7 +84,7 @@ export function productionHost(host, game, browser) {
       airport = site.id;
       const init = { seed: host.seed, config: game.production, roster, startHours: host.time * 24 / DAY,
         initial: capture(model, "initial", 0, host.reliability),
-        clockOffsetSeconds: (game.simulation.startSecond ?? 9 * HOUR) - 9 * HOUR,
+        clockOffsetSeconds: simulationStart(game.simulation) - 9 * HOUR,
         calendars: Object.fromEntries(roster.filter(id => calendarFor(game.simulation, id))
           .map(id => [id, calendarFor(game.simulation, id)])) };
       if (browser) {

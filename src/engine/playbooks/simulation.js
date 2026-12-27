@@ -18,7 +18,7 @@ import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt,
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
-import { availableSeconds, calendarFor, scheduledSeconds } from "./calendar.js";
+import { availableSeconds, calendarFor, scheduledSeconds, secondsToUtc, simulationStart } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
@@ -101,7 +101,7 @@ function fresh(host, step, restoring = false) {
     const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, architecture: _architecture, deliberation: _discussion, ...base } = config;
     config = settings({ ...base, explain: false, reviewerPolicy: "board", conflictModel: "region", agentReviewRoute: "human", specifications: [] });
   }
-  const elapsed = host.frame * step, now = (config.startSecond ?? 9 * HOUR) + Math.floor(elapsed / SCALE);
+  const elapsed = host.frame * step, now = simulationStart(config) + Math.floor(elapsed / SCALE);
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, actor: host.actor, editing: host.editing, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
@@ -1905,7 +1905,7 @@ export function createPlaybooks(host, saved) {
       ...r, specification: publicSpecification(r.specification) })) } : run;
     const integration = ctx.integration && { ...ctx.integration,
       groups: ctx.integration.groups.map(g => g.run ? { ...g, run: publicRun(g.run) } : g) };
-    return structuredClone({ now, payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
+    return structuredClone({ now, ...(ctx.config.startDate && { utc: secondsToUtc(now) }), payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
       ...(ctx.architecture && { architecture: architectureSummary(ctx) }),
       ...(ctx.discussion && { deliberation: discussionMetrics(ctx.discussion) }),
       ...(ctx.org && { organization: organizationSnapshot(ctx) }),

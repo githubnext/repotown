@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableSeconds, calendarFor, nextBoundary, onDuty, scheduledSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
+import { availableSeconds, calendarFor, nextBoundary, onDuty, scheduledSeconds, secondsToUtc, utcToSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
 import { DAY, HOUR, settings, WEEK } from "../src/engine/playbooks/settings.js";
 
 test("the shared work calendar uses weekday half-open shifts", () => {
@@ -41,6 +41,18 @@ test("invalid or overlapping shifts and absences are rejected", () => {
   assert.throws(() => validateCalendar({ shifts: [{ day: 7, start: 0, end: 10 }] }, "calendar"), /shift/);
   assert.throws(() => validateCalendar({ transitions: [{ at: 1, offsetMinutes: 900 }] }, "calendar"), /transition/);
   assert.throws(() => validateCalendar({ transitions: [{ at: 10, offsetMinutes: 0 }, { at: 10, offsetMinutes: 60 }] }, "calendar"), /transition/);
+  assert.throws(() => validateCalendar({ absences: null }, "calendar"), /absences/);
+});
+
+test("UTC holiday and clock-transition timestamps normalize to the shared timeline", () => {
+  const config = settings({ startDate: "2026-12-25T09:00:00Z",
+    calendar: { absences: [{ start: "2026-12-25T00:00:00Z", end: "2026-12-26T00:00:00Z" }],
+      transitions: [{ at: "2026-12-27T02:00:00Z", offsetMinutes: 60 }] } });
+  const calendar = calendarFor(config, "mona");
+  assert.equal(calendar.absences[0].start, utcToSeconds("2026-12-25T00:00:00Z"));
+  assert.equal(calendar.transitions[0].at, utcToSeconds("2026-12-27T02:00:00Z"));
+  assert.equal(onDuty(utcToSeconds("2026-12-25T09:00:00Z"), calendar), false);
+  assert.equal(onDuty(utcToSeconds("2026-12-28T08:00:00Z"), calendar), true);
 });
 
 test("explicit clock changes account for skipped and repeated local hours", () => {
@@ -67,4 +79,15 @@ test("individual calendars replace team calendars, which replace the organizatio
   assert.equal(onDuty(9 * HOUR, calendarFor(config, "c")), false);
   assert.equal(onDuty(9 * HOUR, calendarFor(config, "toString")), false);
   assert.throws(() => settings({ teamCalendars: { blue: { shifts: [{ day: 8, start: 0, end: 1 }] } } }), /shift/);
+});
+
+test("UTC dates use a fixed Monday origin and reject ambiguous or invalid inputs", () => {
+  const friday = utcToSeconds("2026-12-25T16:00:00Z");
+  assert.equal(secondsToUtc(friday), "2026-12-25T16:00:00Z");
+  assert.equal(friday % WEEK, 4 * DAY + 16 * HOUR);
+  assert.equal(onDuty(friday), true);
+  assert.equal(onDuty(friday + DAY), false);
+  for (const date of ["2026-02-29T16:00:00Z", "2026-12-25T16:00:00", "2026-12-25T16:00:00+01:00", "1969-12-25T16:00:00Z"])
+    assert.throws(() => utcToSeconds(date), /UTC/);
+  assert.throws(() => settings({ startDate: "2026-12-25T16:00:00Z", startSecond: 0 }), /cannot be combined/);
 });
