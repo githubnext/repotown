@@ -5,6 +5,26 @@ import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest, pageEvaluator } from "./city-browser.mjs";
 import { MOTION_TRAIL, MOTION_TRAIL_SPEED, MOTION_TRAIL_STILL } from "../src/engine/render/materials.js";
 
+cityTest("starting a simulated session from the inspector keeps keyboard focus in the town", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const v = town.viewer;
+    document.querySelector('button[data-pick="issues"]').click();
+    const row = [...document.querySelectorAll("button")].find(button => button.textContent.startsWith("#1 Fix the station clock"));
+    row.dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+    const start = document.querySelector("dialog[open] .ccity-session");
+    start.focus();
+    start.click();
+    const chat = v.el.querySelector(".ccity-chat");
+    const opened = chat.open && document.activeElement === chat.querySelector("textarea");
+    chat.querySelector("form").requestSubmit();
+    const active = document.activeElement;
+    return { opened, closed: !chat.open, canvas: active === v.el.querySelector("canvas.ccity-gl") };
+  });
+  assert.deepEqual(result, { opened: true, closed: true, canvas: true });
+});
+
 cityTest("local assessments run in the browser without external inference", async ({ evaluate }) => {
   const result = await evaluate(async window => {
     const root = "/engine/modules/net/";
