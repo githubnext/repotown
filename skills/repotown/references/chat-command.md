@@ -50,8 +50,9 @@ operator level 2 or higher. Only the local player has operator privileges
 skills.
 
 In the Pages workshop, choose **Chat with Clover**. Use `/pages` for a hint
-about the selected file, `/pages checks` for the first JavaScript problem or
-`/pages publish` for the next local Git or simulated Pages step. Workshop
+about the current challenge. Ask again for a more specific hint, up to
+three levels per challenge. `/pages checks` identifies the first JavaScript
+problem and `/pages publish` explains the local Git or simulated Pages status. Workshop
 chat uses local hints, not Copilot. It never sends files, edits code, runs
 the draft, commits or deploys.
 

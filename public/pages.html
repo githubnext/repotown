@@ -57,6 +57,9 @@
   #dock > * + * { border-top:1px solid var(--ui-line) }
   #lesson, #publish { background:var(--panel) }
   #lesson p, #publish p { margin-top:5px }
+  #lesson h2 { margin-top:6px }
+  #restart { padding:4px 9px }
+  #step { font:13px var(--mono) }
   #files { gap:6px }
   #files button { font:13px var(--mono) }
   #editor { display:flex; flex:1 0 215px; min-height:0; overflow:hidden }
@@ -90,9 +93,9 @@
     <div id="city"></div>
     <div id="preview-tools" class="row">
       <h2>Preview</h2>
-      <button id="run">Run draft</button>
+      <button id="run" class="primary">Run draft</button>
       <button id="site" disabled>View Pages</button>
-      <span id="showing" class="muted end" role="status">Choose a preview</span>
+      <span id="showing" class="muted end" role="status">Blank preview</span>
       <span id="preview-status" role="status" aria-live="off"></span>
     </div>
     <div id="preview"></div>
@@ -100,8 +103,12 @@
   </section>
   <section id="dock" aria-label="Code editor">
     <div id="lesson">
-      <h2>Build a town visitor counter</h2>
-      <p id="hint" role="status"></p>
+      <div class="row"><strong id="project"></strong><button id="restart" class="end">Start over</button></div>
+      <div role="status">
+        <h2><span id="step"></span> <span id="challenge"></span></h2>
+        <p id="criteria"></p>
+        <p class="muted" id="result"></p>
+      </div>
     </div>
     <div class="row" id="files" role="group" aria-label="Project files"></div>
     <div id="editor"><pre id="lines" aria-hidden="true"></pre></div>
@@ -118,6 +125,7 @@
       <div class="row"><button id="deploy" class="primary" disabled>Run Pages workflow</button><span id="status" role="status"></span></div>
       <p class="muted" id="next"></p>
       <p id="failure" role="alert"></p>
+      <p id="storage" role="alert"></p>
     </div>
   </section>
 </main>
