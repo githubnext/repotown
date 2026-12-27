@@ -97,6 +97,13 @@ advice changed delivery by −0.25 (−1.5 to +0.75) with fewer defective
 merges on average. The full policy changed only 0.75 claims per town.
 This is weak evidence for spending more; keep cognition off by default.
 
+Compared with Playbooks, Decisions averaged 33.125 vs 33.25 completed
+tasks, 14.875 vs 14.625 delegated handoffs and 2.625 vs 3.125 collisions.
+Expertise coverage was 47.1% vs 47.7%; redundant expertise was 31.7% vs
+31.6%. Decisions averaged 260 answer reversals on changed evidence vs
+127.375 for Hybrid. These are not counts of abandoned or interrupted jobs.
+
 Recorded matched every non-billing measure on all eight seeds. To inspect
-the complete paired observations, use `node scripts/experiments.mjs show
+the [paired observations](../experiments/2026-12-27-npc-cognition.json),
+use `node scripts/experiments.mjs show
 2026-12-27-npc-cognition` or replace `show` with `replay` to rerun them.
