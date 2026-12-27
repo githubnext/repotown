@@ -19,7 +19,7 @@ const interest = (config, principal) => Math.min(30, Math.ceil(principal * confi
 
 // Minutes of additional work, not a health score. Freeze the quote at planning
 // time: concurrent merges cannot retroactively change the cost of a job.
-export function quoteDebt(debt, item, regions, minutes, strategy = item.work?.strategy, skill = 75) {
+export function quoteDebt(debt, item, regions, minutes, { strategy = item.work?.strategy, skill = 75, implementation = minutes } = {}) {
   if (!debt) return null;
   const { config } = debt;
   strategy ??= config.strategy;
@@ -27,7 +27,8 @@ export function quoteDebt(debt, item, regions, minutes, strategy = item.work?.st
   const balances = regions.map(id => debt.regions.get(`${domain}:${id}`)?.principal ?? 0);
   const cap = Math.floor(minutes / regions.length);
   const charges = balances.map(n => Math.min(cap, interest(config, n)));
-  const saving = strategy === "rapid" ? Math.floor(Math.min(minutes, regions.length * 60) * config.savingPercent / 100) : 0;
+  // A shortcut can save coding time, not the analysis and tests around it.
+  const saving = strategy === "rapid" ? Math.floor(Math.min(minutes, implementation, regions.length * 60) * config.savingPercent / 100) : 0;
   const standard = sizeOf(item) * 2 + Number(item.health != null && item.health < 60) + Number(skill < 70);
   const changes = balances.map(n => {
     if (strategy === "refactor") return 0 - Math.min(n, cap, 30);

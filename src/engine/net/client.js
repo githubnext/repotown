@@ -72,7 +72,7 @@ function connect(endpoint, options = {}) {
   const rows = new Map(), npcs = new Map(), listeners = new Map(), errors = [];
   let ch = channel(endpoint);
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
-  let portfolio = null;
+  let portfolio = null, architecture = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
   let features = defineFeatures(), production = null, weather = null, episodes = null, renderedAt = null, replay = false;
   let pipeline = null, gap = 0, decisions = null;
@@ -156,6 +156,7 @@ function connect(endpoint, options = {}) {
     for (const key of d.removed || []) if (rows.delete(key)) dirty = true;
     if (Object.hasOwn(d, "economy")) economy = isObject(d.economy) ? Object.freeze(d.economy) : null;
     if (d.full || Object.hasOwn(d, "production")) production = isObject(d.production) ? freeze(d.production) : null;
+    if (d.full || Object.hasOwn(d, "architecture")) architecture = isObject(d.architecture) ? freeze(d.architecture) : null;
     if (d.full || Object.hasOwn(d, "weather")) weather = weatherTypes.includes(d.weather) ? d.weather : null;
     if (hasDecisions) decisions = nextDecisions;
     const hasEpisodes = d.full || Object.hasOwn(d, "episodes");
@@ -257,6 +258,7 @@ function connect(endpoint, options = {}) {
     get time() { return time; },
     get frame() { return frame; },
     get portfolio() { return portfolio; },
+    get architecture() { return architecture; },
     portfolioAction(name) {
       if (closed || !portfolio) return Promise.reject(notReady());
       if (replay) return Promise.reject(replayDenied());

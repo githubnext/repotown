@@ -5,6 +5,7 @@ import { knowledge } from "./knowledge.js";
 import { rapport } from "./relationships.js";
 import { standingScore } from "./reputation.js";
 import { availableActor } from "./organization.js";
+import { architectureEvidence } from "./architecture.js";
 
 export const preferences = {
   "issue.impact": ["code", "delegate", "assign"],
@@ -41,14 +42,15 @@ export function observation(ctx, target, actor, inputs = null) {
   const labels = e.labels?.slice(0, 8).map(label => label.slice(0, 48)) ?? [];
   if (actor === null) {
     const issue = issueDecisionEvidence(e);
-    return issue?.text.body.trim() ? { ...issue.text, labels } : null;
+    if (!issue?.text.body.trim()) return null;
+    return { ...issue.text, labels };
   }
   if (!ctx.roster().includes(actor) || !availableActor(ctx, actor)) return null;
   const goals = goalsFor(ctx, actor, target, inputs);
   if (!goals.length) return null;
   const d = developer(ctx.config, actor), domain = domainOf(e);
   const author = e.work?.authorId ?? e.author;
-  return {
+  const evidence = {
     title: e.label.slice(0, 160), body: (e.body ?? "").slice(0, 400), labels,
     domain, priority: e.work?.priority ?? "maintenance", checks: e.checks ?? "", head: headOf(e).slice(0, 120),
     review: e.review ?? "", debt: e.debtMetrics?.principal ?? 0,
@@ -59,6 +61,8 @@ export function observation(ctx, target, actor, inputs = null) {
     workload: [...ctx.jobs.values()].filter(job => job.owner === actor).length,
     incident: !!ctx.minds.get(actor)?.incident, teamSize: ctx.roster().filter(id => availableActor(ctx, id)).length,
   };
+  if (ctx.architecture) evidence.architecture = architectureEvidence(ctx, item, d);
+  return evidence;
 }
 
 export function* collect(ctx, targets, selected) {
@@ -71,7 +75,7 @@ export function* collect(ctx, targets, selected) {
     for (const actor of actors) {
       const inputs = new Set();
       const own = observation(ctx, target, actor, inputs);
-      if (!own) continue;
+      if (!own || !("goals" in own)) continue;
       for (const definition of selected) {
         const evidence = definition.visibility === "public" ? shared : own;
         if (definition.entity !== entity.kind || !evidence ||

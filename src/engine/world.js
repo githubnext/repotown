@@ -793,7 +793,7 @@ function createWorld(state, gameInput, options = {}) {
     get cognition() { return playbooks?.advisor ?? null; },
     gitRepository: (kind = undefined) => gitRepository(model, playbooks, kind),
     get pipeline() { return playbooks?.pipeline ?? null; },
-    get production() { return production?.state ?? null; },
+    get production() { return production?.snapshot() ?? null; },
     productionTruth: () => production?.truth() ?? null,
     // Production simulates its own weather as external stress, so the town shows the airport's sky while it runs.
     get weather() {
@@ -906,6 +906,8 @@ function createWorld(state, gameInput, options = {}) {
     protected: e => queued && protectedPull(model, e),
     pin: id => playbooks?.pinHead(id),
     enqueue: (id, head, by) => playbooks?.enqueue(id, head, by, false),
+    factoryQuote: (target, owner, regions) => playbooks?.factoryQuote(target, owner, regions),
+    factorySubmission: (id, plan) => playbooks.factorySubmission(id, plan),
     land(state, ids) {
       landing = ids;
       try { update(state); } finally { landing = null; }
@@ -937,6 +939,7 @@ function createWorld(state, gameInput, options = {}) {
     observed: () => island?.observed(),
     activated: edges => island?.deployed(edges),
     sample: (state, usage) => playbooks?.production(state, usage),
+    get exposure() { return playbooks?.exposure; },
     get product() { return playbooks?.product; },
     get workload() { return playbooks?.workload; },
     get capacity() { return playbooks?.capacity; },
@@ -1062,7 +1065,8 @@ function createWorld(state, gameInput, options = {}) {
       users: () => playbooks?.api.adoption()?.metrics.active,
       debt: () => model.debt?.principal,
       docks: rows => { if (game.features.dependencies !== false) workflows.dependencyDocks(rows); },
-      open: pr => workflows.dependencyPull(pr, boardCI()),
+      open: pr => workflows.dependencyPull(pr, boardCI(),
+        game.simulation.architecture ? playbooks?.packageChanges(island.contracts(pr)) : undefined),
       hasPull: id => model.byId.get(id)?.branch === `dependencies/${id}`,
       managed: id => boardCI() && playbooks.enrolled(id),
       startCI: id => workflows.publish(new Map([[id, { checks: null }]]), null),
@@ -1086,6 +1090,7 @@ function createWorld(state, gameInput, options = {}) {
           workflows.release({ tag: `${name}@${fix.version}`, notes: fix.notes }, by);
       },
     });
+    if (game.simulation.architecture && !options.playbookState) playbooks?.packageChanges(island.contracts(), true);
     island.resume();
   }
   return world;

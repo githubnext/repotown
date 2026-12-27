@@ -40,7 +40,10 @@ export function portfolioTown(repo, seed, saved) {
     if (current) return current.id === w.id;
     const issue = `task-${w.id}-${w.revision ?? 1}`;
     const rows = toState(world.model);
-    rows.issues.push({ id: issue, title: w.title ?? w.id, work: { assigneeId: w.actor } });
+    const operations = w.operations ?? (simulation?.architecture && w.component &&
+      [{ type: "implementation", component: w.component }]);
+    rows.issues.push({ id: issue, title: w.title ?? w.id, work: { assigneeId: w.actor,
+      ...(operations && { operations }), ...(simulation?.architecture && w.component && { regions: [w.component] }) } });
     world.update(rows);
     current = { id: w.id, author: w.actor, issue, required: Math.max(required, simulation?.requiredReviewers ?? 0), votes: [] };
     return true;
@@ -109,6 +112,7 @@ export function portfolioTown(repo, seed, saved) {
   }
   return {
     admit, candidates, advance, invalidate, enqueue, lease(id) { leased = id; },
+    architecture: () => simulation?.architecture ? world.playbooks.snapshot().architecture : null,
     get active() { return current?.id; },
     // Native saves contain optional undefined fields. Keep the wire shape
     // identical whether a checkpoint takes a JSON round trip or not.

@@ -224,9 +224,10 @@ function createServer(data, gameInput, options = {}) {
     const decisions = decisionSnapshot();
     return { npcs, economy, economyKey: JSON.stringify(economy), decisions, decisionsKey: JSON.stringify(decisions),
       production: world.production, weather: world.weather ?? null, episodes: world.episodes?.() ?? null,
+      architecture: world.playbooks?.architectureStatus,
       pipeline: world.pipeline ?? null, changes: new Map(), movements: new Map() };
   }
-  function delta(w, { npcs, economy, economyKey, decisions, decisionsKey, production, weather, episodes, pipeline, changes, movements }) {
+  function delta(w, { npcs, economy, economyKey, decisions, decisionsKey, production, weather, episodes, architecture, pipeline, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
     if (world.portfolio && (full || w.portfolioTime !== world.portfolio.time || w.portfolioEvents !== world.portfolio.eventCount)) {
@@ -256,6 +257,11 @@ function createServer(data, gameInput, options = {}) {
     if (full || production !== w.production) { out.production = production; w.production = production; changed = true; }
     if (full || weather !== w.weather) { out.weather = weather; w.weather = weather; changed = true; }
     if (full || episodes !== w.episodes) { out.episodes = episodes; w.episodes = episodes; changed = true; }
+    if (architecture && (full || architecture.revision !== w.architecture)) {
+      out.architecture = architecture;
+      w.architecture = architecture.revision;
+      changed = true;
+    }
     if (full || pipeline?.serial !== w.pipeline) { out.pipeline = pipeline; w.pipeline = pipeline?.serial; changed = true; }
     // Watchers caught up on the same flush share their previous NPC sample, even when nobody moved.
     if (!movements.has(w.npcs)) {

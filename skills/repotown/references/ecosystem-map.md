@@ -20,6 +20,14 @@ have physical docks; the layer includes simulated repositories without
 towns. **Visit** takes you to a mounted repository. **Apply layer to town**
 highlights current dependency docks, not past buildings.
 
+To trace a direct import inside a town, add a [software component](architecture-view.md)
+with `kind:"package"` and `package` set to the exact package name. Its version
+and capabilities come from the root lockfile's resolved direct release.
+A dependency PR proposes a change; opening it does not update the component.
+Internal structural arrows point **consumer to provider**, opposite the
+harbor's direction of shipment. A transitive release is not a substitute
+for a missing direct import.
+
 ## Read the graph
 
 - Numbers correspond to entries in **Repository**. Click a node or press

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "grader": "cost-of-change",
+  "inputs": {
+    "scenarios": {"routine":{"regime":"feature"},"repairs":{"regime":"repair"},"migration":{"regime":"churn"},"shocks":{"regime":"shocks"}},
+    "populations": {"product":{"topology":"modular"},"legacy":{"topology":"coupled"},"platform":{"topology":"core"},"extensions":{"topology":"plugin"}}
+  },
+  "parameters": {
+    "approach":{"distribution":"choice","initial":"direct","values":["direct","adapter","encapsulate"]},
+    "repayment":{"distribution":"choice","initial":"opportunistic","values":["opportunistic","planned"]}
+  },
+  "constraints": [],
+  "objectives": [
+    {"metric":"delivered","direction":"max","weight":100},
+    {"metric":"escaped","direction":"min","weight":5},
+    {"metric":"failed","direction":"min","weight":0.001},
+    {"metric":"maintenance","direction":"min","weight":0.001},
+    {"metric":"principal","direction":"min","weight":0.005},
+    {"metric":"cost","direction":"min","weight":0.001}
+  ],
+  "panels": {
+    "development":{"populations":["product","legacy"],"scenarios":["routine","repairs"],"replications":2},
+    "validation":{"populations":["platform"],"scenarios":["migration"],"replications":3},
+    "heldOut":{"populations":["extensions"],"scenarios":["shocks"],"replications":4}
+  },
+  "seeds":{"search":811,"population":812,"environment":813,"analysis":814},
+  "draws":2000,
+  "maxTrials":64,
+  "search":{"algorithm":"grid","evaluations":5,"restarts":1}
+}

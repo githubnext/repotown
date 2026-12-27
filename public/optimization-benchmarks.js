@@ -3,6 +3,7 @@ import { fail } from "./engine/modules/util.js";
 import { directorConfig } from "./gameplay-director.js";
 import director from "./cracktro/studies/optimize-director.json" with { type: "json" };
 import rollout from "./cracktro/studies/optimize-rollout.json" with { type: "json" };
+import change from "./cracktro/studies/optimize-change.json" with { type: "json" };
 import robust from "./cracktro/studies/robust.json" with { type: "json" };
 import online from "./cracktro/studies/online.json" with { type: "json" };
 
@@ -16,7 +17,7 @@ function extend(base, recipe) {
     })), constraints: [], search: { algorithm: "grid", evaluations: 3, restarts: 1 } };
 }
 
-export const benchmarks = new Map(Object.entries({ director, rollout,
+export const benchmarks = new Map(Object.entries({ director, rollout, change,
   "robust-director": extend(director, robust.director), "robust-rollout": extend(rollout, robust.rollout) }));
 for (const [name, { scenarios, ...settings }] of Object.entries(online)) {
   const { robust: { reference }, inputs, ...base } = benchmarks.get(`robust-${name}`);
@@ -64,6 +65,15 @@ export function benchmarkGrader(run) {
     const policy = parameters.online && { ...parameters.online, seed: `${parameters.online.seed}:${seed}` };
     if (policy) parameters = parameters.settings;
     const model = name => new URL(`./cracktro/studies/${name}.js`, import.meta.url).href;
+    if (grader === change.grader) {
+      fields(parameters, ["approach", "repayment"], "architecture policy");
+      if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown architecture: ${population}`);
+      const config = { ...inputs.populations[population], ...settings, ...parameters };
+      const { state, position } = await run({ model: model("cost-of-change"), config, arm, seed, steps: 24, batchSteps: 1 });
+      if (position.step !== 24 || state.months !== 24 || state.delivered + state.open !== state.demand)
+        fail("Incomplete architecture trial");
+      return Object.fromEntries(Object.entries(state).filter(([, v]) => Number.isFinite(v)));
+    }
     if (grader === director.grader) {
       fields(parameters, tunable, "pacing");
       fields(settings, ["arrivals", "replyDay", "runnerSlots"], "scenario");

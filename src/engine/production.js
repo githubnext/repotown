@@ -1,6 +1,6 @@
 import { clamp, fail, random, oneOf } from "./util.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
-import { observeTraffic, rolloutTraffic } from "./telemetry.js";
+import { observeTraffic, rolloutTraffic, standardTraffic } from "./telemetry.js";
 import { defineRollout, evaluateStage, startStage } from "./playbooks/rollout.js";
 
 const dt = .25, week = 168;
@@ -18,10 +18,24 @@ function append(rows, row) {
   rows.push(row);
   return row;
 }
-function artifact({ id, debt, quality, size, product = null }) {
+function artifact({ id, debt, quality, size, product = null, architecture = null }) {
   if (typeof id !== "string" || !id || ![debt, quality].every(n => Number.isFinite(n) && n >= 0 && n <= 1) ||
       !Number.isSafeInteger(size) || size < 0) fail("Invalid production artifact");
-  return Object.freeze({ id, debt, quality, size, ...(product && { product: structuredClone(product) }) });
+  if (architecture) for (const rows of [architecture.standard, architecture.batch]) {
+    if (!Array.isArray(rows) || rows.length > 256 || rows.some(r => !Number.isSafeInteger(r.fault) || r.fault < 0 ||
+        !Number.isFinite(r.share) || r.share < 0) || rows.reduce((n, r) => n + r.share, 0) > 1 + 1e-9)
+      fail("Invalid production routes");
+  }
+  return Object.freeze({ id, debt, quality, size, ...(product && { product: structuredClone(product) }),
+    ...(architecture && { architecture: structuredClone(architecture) }) });
+}
+
+// Sampling and replay need fault attribution. Deployment history and the
+// on-call policy can see only the version actually served and its observations.
+function publicArtifact(build) {
+  if (!build.architecture) return build;
+  const { architecture: _paths, ...visible } = build;
+  return visible;
 }
 
 const ambientOf = (u, c) => u < c.stormChance ? "storm" : u < c.stormChance + c.rainChance ? "rain" : "clear";
@@ -221,7 +235,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     version = kind === "rollback" ? candidate :
       Object.freeze({ ...candidate, at, size, risk, previous: old.id, ...(r && { release: kind === "normal" }) });
     previous = kind === "rollback" ? null : old;
-    entry.snapshot = version;
+    entry.snapshot = publicArtifact(version);
     if (urgent) {
       if (kind === "rollback") metrics.rollbacks++;
       else metrics.fixes++;
@@ -339,7 +353,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       if (kind === "rollback") planRollback(incident.id, owner);
       if (kind === "fix") {
         const candidate = artifact({ id: `fix-${incident.id}`,
-          debt: version.debt, quality: Math.min(1, version.quality + .1), size: 10, product: version.product });
+          debt: version.debt, quality: Math.min(1, version.quality + .1), size: 10, product: version.product,
+          architecture: version.architecture });
         emergency = { kind, candidate, size: candidate.size, requested: at, success: true, incident: incident.id };
       }
     }
@@ -387,9 +402,13 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     deploy();
     runtime();
     actual = traffic?.route(at, version, stage, health, workload);
-    ({ telemetry, observation } = measure(at, version.id, health, actual, workload ?? c.traffic));
+    const n = workload ?? c.traffic;
+    const unsplit = !actual && version.architecture && standardTraffic(seed, at, version, health, n);
+    const exposure = unsplit ? [unsplit] : actual?.exposure;
+    ({ telemetry, observation } = measure(at, version.id, health, actual, n, unsplit ? unsplit.hits.reduce((a, b) => a + b, 0) : 0));
     // Review can abort the canary in this same interval. Preserve what was served.
-    const usage = workload == null ? null : { at, version, candidate: stage?.job.candidate, telemetry };
+    const usage = workload == null && !exposure ? null : { at, version, candidate: stage?.job.candidate, telemetry,
+      ...(exposure && { exposure }) };
     if (actual) {
       affectedRequests += actual.rows.reduce((s, row) => s + row.affected, 0);
       if (actual.shared) sharedSteps++;
@@ -414,11 +433,13 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   }
 
   function snapshot(copy = true) {
-    const status = !r || !telemetry.failed ? health : telemetry.success ? "degraded" : "unavailable";
+    const status = !r && !version.architecture || !telemetry?.failed ? health : telemetry.success ? "degraded" : "unavailable";
+    const visibleStage = stage?.job.candidate.architecture ?
+      { ...stage, job: { ...stage.job, candidate: publicArtifact(stage.job.candidate) } } : stage;
     const state = { seed, config: r === c.rollout ? c : { ...c, rollout: r }, at, startHours, owner, held, remainingHours: week - at % week, rotations, engineers,
-      health: status, healthHistory, version, history, weather, stress, telemetry, observation, flight, incident,
+      health: status, healthHistory, version: publicArtifact(version), history, weather, stress, telemetry, observation, flight, incident,
       incidents, alerts, budget: observation?.budget ?? null, freeze, freezes, decisions, metrics,
-      ...(r && { stage, rollout, rollbackAt: emergency?.kind === "rollback" ? rollbackAt : null }),
+      ...(r && { stage: visibleStage, rollout, rollbackAt: emergency?.kind === "rollback" ? rollbackAt : null }),
       delivery: { ...delivery, frequencyPerDay: at ? delivery.ordinary * 24 / at : null,
         changeFailureRate: delivery.ordinary ? delivery.affected / delivery.ordinary : null,
         meanLeadHours: delivery.ordinary ? delivery.leadHours / delivery.ordinary : null,

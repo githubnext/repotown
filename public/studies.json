@@ -92,6 +92,15 @@
     "assets": ["resilience-town.js"]
   },
   {
+    "id": "cost-of-change",
+    "title": "The Cost of Change",
+    "question": "When does hiding the representation of user identity repay the cost of changing it?",
+    "odd": "cost-of-change.md",
+    "interpretation": "Synthetic matched requests. Compare first and subsequent merged work in minutes at equal delivery; lower costs with open work or escaped faults are not savings. Propagation cost is structural reach, not effort.",
+    "metrics": ["delivered", "open", "merges", "firstCost", "firstRequired", "firstAdapted", "firstVerification", "subsequentCost", "cost", "maintenance", "comprehension", "coordination", "verification", "reviews", "reviewMinutes", "principal", "interest", "remediation", "missed", "escaped", "failed", "requests", "amplification", "propagationCost", "added", "removed", "generated", "tokenCost"],
+    "assets": ["change-town.js"]
+  },
+  {
     "id": "price-of-success",
     "title": "The Price of Success",
     "question": "What happens to users and unfinished work when adoption grows faster than the team?",

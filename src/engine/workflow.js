@@ -531,7 +531,7 @@ function createRunner(host) {
   function issueScope(issue) {
     return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy", "requireCI"]) } : {};
   }
-  function prepare(state, agent, target, guidance, debtPlan) {
+  function prepare(state, agent, { target, guidance, debtPlan, software }) {
     const a = state.agents.find(o => o.id === agent.id);
     const issue = state.issues.find(o => o.id === (target || a.for));
     const pull = state.pulls.find(o => o.id === (target || a.for));
@@ -550,6 +550,7 @@ function createRunner(host) {
         to = uid(state, `${agent.id}-pr`);
         const scope = issueScope(issue);
         if (debtPlan) scope.work = { ...scope.work, domain: debtPlan.domain, regions: debtPlan.regions };
+        if (software?.requiredReviewers) scope.work = { ...scope.work, requiredReviewers: software.requiredReviewers };
         item = { id: to, branch: `work/${safeSlug(state.name, serial)}`, title: `${agent.label}: ${guidance || "changes"}`, state: "open",
           size: linesForRegions(scope.work?.regions?.length ?? 1), author: agent.engine, agentWorkflow: agent.id, health: sampleHealth(quality, agent.engine, rng), debtPlan,
           ...(issue?.state === "open" ? { closes: issue.id } : {}), ...scope, ...(feature ? { feature } : {}) };
@@ -602,6 +603,8 @@ function createRunner(host) {
         if (output === "remove-labels") issue.labels = issue.labels.filter(l => l !== "agentic-workflow");
       }
     });
+    // The private quote stays on the run, never on a public safe-output parcel.
+    if (output === "create-pull-request" && run.software) host.factorySubmission(target, run.software.plan);
     if (output === "enqueue") {
       const origin = recent.get(run.id);
       if (origin) origin.work = { queue: target, item: host.model.byId.get(target).items.find(i => i.id === item.id) };
@@ -814,7 +817,7 @@ function createRunner(host) {
           const o = state.agents.find(x => x.id === a.id);
           if (o) o.status = failed ? "failure" : "success";
           if (failed) say(state, `${a.label}: failed${run.cost.capped ? ` at its max-ai-credits (${aic} AIC)` : economy.on ? ` (${aic} AIC)` : ""}`);
-          else results = prepare(state, a, run.target, run.guidance, run.debtPlan);
+          else results = prepare(state, a, run);
           if (o && !failed && a.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) o.memory = Math.min(MAX_MEMORY, (o.memory || 0) + 1);
         });
         results.forEach((r, i) => host.ship(a, { ...r, execution }, i, building => deliver(a, r, run, building)));
@@ -831,15 +834,17 @@ function createRunner(host) {
         const job = s.queue.splice(next, 1)[0], target = host.model.byId.get(job.target);
         const { agent: a, id } = job;
         const { debt } = host.model, source = target ?? host.model.byId.get(a.for) ?? a;
-        const debtPlan = debt && a.workflow.outputs.includes("create-pull-request") ?
-          quoteDebt(debt, source, regionsOf(debt.seed, source, model.name), 60) : null;
-        const factor = 1 + (debtPlan?.extra ?? 0) / 60;
+        const createsPull = a.workflow.outputs.includes("create-pull-request");
+        const regions = debt && createsPull ? regionsOf(debt.seed, source, model.name) : undefined;
+        const software = createsPull && source.kind === "issue" ? host.factoryQuote?.(source.id, a.id, regions) : null;
+        const debtPlan = regions ? quoteDebt(debt, source, regions, 60, { implementation: software?.plan.cost.implementation }) : null;
+        const factor = (software?.minutes ?? 60) / 60 + (debtPlan?.extra ?? 0) / 60;
         // Only started executions enter the episode graph, even though queued jobs already have IDs.
         recent.set(id, { agent: a.id, source: job.source, trait: job.trait, episode: recent.get(job.source)?.episode ?? id });
         dirty = true;
         if (recent.size > EPISODE_RUN_LIMIT) recent.delete(recent.keys().next().value);
         const duration = (2 + 1.2 * a.workflow.tools.length) * factor;
-        s.run = { ...job, debtPlan, duration, until: now + duration,
+        s.run = { ...job, debtPlan, software, duration, until: now + duration,
           cost: economy.quote(a, job.execution.trigger, factor) };
         host.emit("workflow:started", { id: a.id, ...job.execution, target: job.target });
         edit(state => {
@@ -1067,7 +1072,7 @@ function createRunner(host) {
       }
     });
   }
-  function dependencyPull(pr, boardCI) {
+  function dependencyPull(pr, boardCI, operations = undefined) {
     if (!enabled("pulls") || full() || host.model.entities.length >= MAX_ENTITIES) return "";
     let id;
     const title = `Bump ${pr.changes.map(e => `${e.name} to ${e.version}`).join(", ")}`.slice(0, 160);
@@ -1080,7 +1085,7 @@ function createRunner(host) {
         checks: pr.state === "review" ? "success" : pr.state === "failed" ? "failure" : "pending",
         ...(pr.review && { review: pr.review }),
         work: { domain: "release", regions: ["lockfile"], authorId: pr.actor, requireCI: true,
-          priority: pr.security ? "security" : "maintenance", ...(boardCI && { files }) } });
+          priority: pr.security ? "security" : "maintenance", ...(boardCI && { files }), ...(operations && { operations }) } });
       track(id);
       own(id, "pull", state);
       say(state, `${pr.actor} opened ${title}`);

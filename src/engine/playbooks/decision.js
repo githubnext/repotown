@@ -2,6 +2,8 @@ import { ACTIONS, compare, draw, freeze, isMeeting } from "./manifest.js";
 import { standingScore } from "./reputation.js";
 import { competency, HOUR, WEEK } from "./settings.js";
 import { knowledge } from "./knowledge.js";
+import { indexOfGraph } from "../software/graph.js";
+import { pathFor } from "./architecture.js";
 
 // This hook cannot be installed by a JSON game, save, extension or playbook.
 export const STUDY = Symbol("synthetic playbook study");
@@ -36,7 +38,15 @@ export function compareUtility(a, b, left = 0, right = 0) {
 
 export function reviewPaths(ctx, item) {
   const repo = item.repo || ctx.model.byId.get(item.id)?.repo || ctx.model.name;
-  return [...new Set(item.regions)].map(region => JSON.stringify([repo, item.domain, region]));
+  const paths = new Set(item.regions.map(region => JSON.stringify([repo, item.domain, region])));
+  if (item.architecture && ctx.architecture) {
+    const { components } = indexOfGraph(ctx.architecture);
+    for (const id of [...item.architecture.intended, ...item.architecture.adapted]) {
+      const c = components.get(id);
+      if (c) paths.add(pathFor(ctx, c));
+    }
+  }
+  return item.architecture ? [...paths].slice(0, 8) : [...paths];
 }
 
 // Rebuild from completed work only; tentative claims in later rounds must not change these scores.
@@ -89,15 +99,18 @@ export function observeDecision(ctx, person, offers, available, sessions, occupi
     time: now, owner: person.id, role: person.role, personality, proficiency: person.proficiency,
     population, occupied, available, sessions,
     failureRate: ctx.stats.prTests ? (ctx.stats.prFlakes + ctx.stats.prTestBreaks + ctx.stats.prFindingRuns) / ctx.stats.prTests : null,
-    offers: offers.map(({ action, parts, numerator, expectedMinutes100, opened, pay, target, seat, rule }) => {
+    offers: offers.map(({ action, parts, numerator, expectedMinutes100, opened, pay, target, seat, rule, architecture }) => {
       const p = items.get(target), e = model.byId.get(target);
       // Only public, current observations. In particular never copy p.bugs, p.quality, future draws or job state.
       return { action, target, seat, rule, opened, observedAt: now, repository: e.repo || model.name, numerator, expectedMinutes100,
+        ...(architecture && { architecture: structuredClone(architecture) }),
         features: [
-          ...actions.map(a => Number(a === action)), population, items.size, occupied, p.regions.length, p.conflicts,
+          ...actions.map(a => Number(a === action)), population, items.size, occupied, architecture ? Math.min(8, architecture.breadth) : p.regions.length, p.conflicts,
           Number(e.checks === "failure"), competency(person, p.domain) ?? null, person.riskAversion, person.switchCost,
           proficiency, Number(person.role === "pm"), parts.base, parts.urgency, parts.affinity, parts.preference, expectedMinutes100 / 100,
-          e.debtMetrics?.principal ?? null, e.debtMetrics?.forecast ?? null, available, pay, parts.relationship, p.votes.length,
+          architecture ? (e.debtMetrics?.principal ?? 0) + architecture.principal : e.debtMetrics?.principal ?? null,
+          architecture ? (e.debtMetrics?.forecast ?? 0) + architecture.minutes : e.debtMetrics?.forecast ?? null,
+          available, pay, parts.relationship, p.votes.length,
           (now - opened) / HOUR, recent, sessions, person.sessionLimit,
         ] };
     }),

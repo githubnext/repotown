@@ -33,7 +33,7 @@ function createIssueForm(env) {
   let draft = suggestIssue(null);
   let initial = draft;
   let lot = null, returnFocus = null, error = "", editing = null, busy = false, opening = 0;
-  let loading = false, loadError = "", originalBody = "";
+  let loading = false, loadError = "", originalBody = "", architecture;
   let posting = false;
   const choices = env.assignees || ASSIGNEES;
   const labelsField = env.fields?.labels !== false;
@@ -269,6 +269,8 @@ function createIssueForm(env) {
     close(restore = true, filed = false) {
       if (el.hidden) return;
       el.hidden = true; opening++;
+      architecture?.remove();
+      architecture = null;
       if (restore && returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
       returnFocus = null; env.onClose?.(editing);
       if (!editing && !filed) env.onDiscard?.();
@@ -298,6 +300,9 @@ function createIssueForm(env) {
     closeReason = CLOSE_REASONS[0]; hideReasons();
     posting = false; comment.value = ""; feedback.textContent = "";
     composer.hidden = timeline.el.hidden = !id;
+    architecture?.remove();
+    architecture = id && env.architecture?.(target);
+    if (architecture) shell.form.before(architecture);
     if (id) timeline.render(loading ? [] : target.timeline, { loading });
     el.hidden = false;
     el.scrollTop = 0;

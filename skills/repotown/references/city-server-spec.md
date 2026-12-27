@@ -407,6 +407,7 @@ Absent lists represent no entries. The following rules define one capture:
 | `weather` | `"clear"`, `"rain"`, `"storm"` or `null` | Replacement only on change, even at the same document revision; `null` means the town has no simulated weather |
 | `episodes` | `{ runs, traits, episodes, limited? }` weighted town graph and grouped evidence | Whole replacement only on change, even at the same document revision |
 | `pipeline` (field 21) | Public decision sample or `null` | Whole replacement on a changed sample serial, even at the same document revision; `null` clears |
+| `architecture` | Optional aggregate counters for authoritative playbooks | Whole replacement when the software revision changes; no private graph, plans or fault attribution |
 | `events`, `dropped` | No historical replay | Retained events after this Watch's cursor, plus the count missed through eviction, if any |
 
 The production snapshot MUST NOT include the simulator's private fault

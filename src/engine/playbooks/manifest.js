@@ -3,6 +3,7 @@ import { fail, isObject, oneOf, random } from "../util.js";
 import { AVATARS, CHECKS, ENGINES, MAX_PEOPLE } from "../catalog.js";
 import { decideTarget, OFFER, offerTrigger, queryTrigger, repairTrigger } from "./townbyte.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS } from "./specification.js";
+import { validateApproach } from "../software/graph.js";
 
 export const MAX_BOOKS = 32, MAX_BYTES = 32768;
 export const FOCUS_TESTS = Object.freeze(["always", "sufficient", "concentrating", "inFlow", "recovering",
@@ -218,7 +219,7 @@ function graph(rows, replay = false) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte", "fit", "stewardship"], id);
-      fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "draft", "meeting", "template", "policy", "focus", "assignment", "development", "artifact"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "draft", "meeting", "template", "policy", "focus", "assignment", "development", "artifact", "architecture"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
       if ("draft" in rule.action && (!["code", "delegate"].includes(action) || typeof rule.action.draft !== "boolean"))
         fail(`${id}.action.draft requires a boolean on code or delegate`);
@@ -241,6 +242,15 @@ function graph(rows, replay = false) {
       }
       if ("policy" in rule.action) oneOf(rule.action.policy, action === "repair" ? REPAIR_POLICIES : [], `${id}.action.policy`);
       if ("development" in rule.action) oneOf(rule.action.development, ["code", "delegate"].includes(action) ? DEVELOPMENT : [], `${id}.action.development`);
+      if ("architecture" in rule.action) {
+        if (action === "review") {
+          fields(rule.action.architecture, ["rejectViolations"], `${id}.architecture`);
+          if (typeof rule.action.architecture.rejectViolations !== "boolean") fail(`${id}.rejectViolations requires a boolean`);
+        } else {
+          if (!["code", "delegate"].includes(action)) fail(`${id}.architecture requires code, delegate or review`);
+          validateApproach(rule.action.architecture);
+        }
+      }
       if ("artifact" in rule.action) oneOf(rule.action.artifact, action === "repair" ? ARTIFACTS : [], `${id}.action.artifact`);
       if ("repair" in rule) {
         if (action !== "repair" && action !== "review") fail(`${id}.repair requires a repair or review action`);
@@ -450,8 +460,8 @@ export function materialize(manifest, model, intelligence = null) {
     return {
       ...rule, id: key, candidates: targets, counts: rule.when && metrics.get(rule.when.metric),
       inputs: new Set([...run.inputs].map(name => name.replace(/_(available|fresh)$/, ""))),
-      actorPriority(target, assessments, observe) {
-        return decideTarget(run, rule, entities.get(target), open.size, failed.size, { assessments }, observe);
+      actorPriority(target, assessments, observe, forecast = null) {
+        return decideTarget(run, rule, entities.get(target), open.size, failed.size, { assessments }, observe, forecast);
       },
       checkRepair: rule.repair && repairTrigger(rule.repair, REPAIR_CONDITIONS, key),
       invalidate() { dirty = true; },

@@ -2,6 +2,7 @@ import RepoTown from "./engine/city.js";
 import { reviewTown } from "./cracktro/studies/review-town.js";
 import { advanceResilience, communityResilienceTown } from "./cracktro/studies/resilience-town.js";
 import { advanceSuccessTown, successTown } from "./cracktro/studies/success-town.js";
+import { advanceChangeTown, changeTown } from "./cracktro/studies/change-town.js";
 import { greenStormTown } from "./cracktro/studies/green-storm-town.js";
 import { aiTrustTown, advanceTrust } from "./cracktro/studies/ai-trust-town.js";
 import { runTrial } from "./studies.js";
@@ -19,6 +20,7 @@ async function scenario(id, trial) {
     case "review-gates": return reviewTown(seed, config.requiredReviewers);
     case "community-resilience": return communityResilienceTown(seed, config);
     case "price-of-success": return successTown(seed, config);
+    case "cost-of-change": return changeTown(seed, config);
     case "green-storm": return greenStormTown(seed, config);
     case "ai-trust": return aiTrustTown(seed, config);
     case "dummy": {
@@ -78,6 +80,8 @@ export async function explore(container, id, trial) {
     else startPolicy(world, config);
     RepoTown.advanceTime("town", { game: steps * 20 });
     if (world.frame !== steps * 600 || world.errors.length) throw new Error(world.errors[0]?.message ?? "Missed gameplay cutoff.");
+  } else if (id === "cost-of-change") {
+    for (let month = 1; month <= steps; month++) await advanceChangeTown(RepoTown, world, seed, config, month);
   } else if (id === "price-of-success") {
     for (let day = 0; day < steps; day++) await advanceSuccessTown(RepoTown, world, seed, config, day);
   } else if (id === "community-resilience") {

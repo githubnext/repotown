@@ -5,6 +5,8 @@ import { sampleHealth } from "../quality.js";
 import { draw, sample } from "./manifest.js";
 import { DAY, HOUR, WEEK, developer } from "./settings.js";
 import { expertise } from "./knowledge.js";
+import { indexOfGraph } from "../software/graph.js";
+import { costOfAdaptation } from "../software/planning.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const known = p => p.bugs.filter(b => b.found);
@@ -94,8 +96,54 @@ function introduce(ctx, p, pull, size, quality, child) {
     const type = sample(Object.entries(defects.mix[p.domain]), ...categoryKey, "category");
     ctx.ledger[type][p.revision ? "regressions" : "initial"]++;
     ctx.ledger[type].pending++;
-    p.bugs.push(defect(ctx, p, pull, size, id, type));
+    const bug = defect(ctx, p, pull, size, id, type);
+    if (p.architecture && bug.category === "functional") {
+      const { components } = indexOfGraph(ctx.architecture);
+      const candidates = p.architecture.intended.filter(key => components.has(key) && !components.get(key).retired);
+      const local = candidates.find(key => bug.components.includes(components.get(key).region)) ?? candidates[0];
+      if (local) Object.assign(bug, { localComponent: local, routed: !!ctx.config.architecture.routes?.length });
+    }
+    p.bugs.push(bug);
   }
+}
+
+function interfaces(ctx, p, pull) {
+  const plan = p.architecture;
+  if (!plan) return;
+  const { components } = indexOfGraph(ctx.architecture);
+  for (const id of plan.missed) {
+    if (p.bugs.length >= MAX_DEFECTS) {
+      plan.truncated = true;
+      plan.diagnostics.push("finding limit");
+      break;
+    }
+    const minutes = costOfAdaptation(components.get(id));
+    const b = defect(ctx, p, pull, pull.size, `integration:${p.episode}:${id}`, "correctness");
+    Object.assign(b, { blocking: true, kind: "integration", category: "functional", architectureComponent: id,
+      initialMinutes: minutes, remainingMinutes: minutes, units: minutes * MINUTE });
+    ctx.ledger.correctness.initial++;
+    ctx.ledger.correctness.pending++;
+    p.bugs.push(b);
+  }
+}
+
+function relevantCoverage(ctx, p, component) {
+  const { components, incoming } = indexOfGraph(ctx.architecture);
+  let coverage = Math.max(p.architecture.coverage, components.get(component).coverage);
+  for (const edge of (incoming.get(component) ?? []).slice(0, ctx.config.architecture.limit ?? 512))
+    if (!components.get(edge.from).retired && (edge.kind === "test" || components.get(edge.from).kind === "test"))
+      coverage = Math.max(coverage, components.get(edge.from).coverage);
+  return coverage;
+}
+
+function reachesInterface(ctx, p, component) {
+  const a = p.architecture;
+  for (const cause of a.causes) if (cause.to === component && cause.required) {
+    const assertion = a.operations[cause.root].assertion;
+    if (assertion && p.specification?.behaviors.some(b => b.id === assertion &&
+        b.tests.some(t => t.reaches && t.expected === b.specified))) return true;
+  }
+  return draw(10000, ctx.seed, p.key, component, "integration-reach") < relevantCoverage(ctx, p, component) * 10000;
 }
 
 const weight = b => b.severity * (b.category === "functional" ? 2 : 1);
@@ -137,6 +185,7 @@ export function produce(ctx, p, pull) {
     clamp(base + sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft"), 0, 100);
   initialize(p, pull, quality);
   introduce(ctx, p, pull, pull.size, quality, child);
+  interfaces(ctx, p, pull);
 }
 
 // Tests keep their tickets across reruns. Each completed review is a new pass.
@@ -153,10 +202,14 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
       (b.category === "functional" ? .9 : 1) * effort * c.thoroughness / 100 * (1 + c.toolingPercent / 100));
     const detected = reviewer ?
       draw(10000, ...key, reviewer.id, p.revision, "notice") < probability * 10000 :
-      draw(100, ...key, "reach") < profile.reach && draw(100, ...key, "assertion") < profile.assertion;
+      b.architectureComponent ? reachesInterface(ctx, p, b.architectureComponent) :
+        draw(100, ...key, "reach") < (b.localComponent ? Math.max(profile.reach, 100 * relevantCoverage(ctx, p, b.localComponent)) :
+          profile.reach) && draw(100, ...key, "assertion") < profile.assertion;
     if (detected) {
       b.found = reviewer ? "review" : "test";
       b.detectedBy = reviewer?.id ?? "CI";
+      if (b.architectureComponent) p.architecture.detections.push({ component: b.architectureComponent,
+        source: b.found, by: b.detectedBy, at: ctx.now });
       ctx.ledger[b.type][b.found]++;
       ctx.ledger[b.type].knownPending++;
       found ||= b.blocking;
@@ -184,6 +237,8 @@ export function revise(ctx, p, fixer, job) {
       return true;
     }
     b.resolved = true;
+    if (b.architectureComponent && !p.architecture.adapted.includes(b.architectureComponent))
+      p.architecture.adapted.push(b.architectureComponent);
     b.resolvingRevision = p.revision;
     if (ctx.org && (ctx.config.organization.memory || ctx.config.organization.reputation)) b.resolvedBy = fixer.id;
     p.resolved.push(b);
@@ -192,6 +247,13 @@ export function revise(ctx, p, fixer, job) {
     totals.knownPending--;
     return false;
   });
+  if (p.architecture?.stale && job.rebaseArchitecture && p.architecture.stale === job.rebaseArchitecture) {
+    for (const id of job.rebaseTargets) if (!p.architecture.adapted.includes(id)) p.architecture.adapted.push(id);
+    p.architecture.rebased = [...new Set([...(p.architecture.rebased ?? []), ...job.rebaseTargets])];
+    delete p.architecture.invalidated;
+    delete p.architecture.stale;
+    p.architecture.refreshed = ctx.architecture.revision;
+  }
   introduce(ctx, p, ctx.model.byId.get(p.id), job.artifact && job.artifact !== "code" ? 0 : job.changedLines, ability);
   updateQuality(p);
   p.repair.lastSubmission = ctx.now;
@@ -222,6 +284,9 @@ export function validateDefects(p) {
         initial > 10080 * MINUTE || b.initialMinutes !== initial / MINUTE || !Object.hasOwn(defects.profiles, b.type) ||
         !Number.isSafeInteger(b.units) || b.units < 0 || b.units > initial || b.remainingMinutes !== b.units / MINUTE ||
         !Number.isSafeInteger(b.attempts) || b.attempts < 0 || !Number.isInteger(b.origin) || b.origin < 0 || b.origin > p.revision ||
+        b.architectureComponent != null && !p.architecture?.missed.includes(b.architectureComponent) ||
+        b.localComponent != null && !p.architecture?.intended.includes(b.localComponent) ||
+        b.routed && !b.localComponent ||
         ![1, 2, 3].includes(b.severity) || !["maintainability", "functional"].includes(b.category) ||
         !Array.isArray(b.components) || !b.components.length || b.components.some(id => !p.regions.includes(id)) ||
         ![null, "test", "review"].includes(b.found) || typeof b.blocking !== "boolean" ||
@@ -238,7 +303,7 @@ export function validateDefects(p) {
 
 // A withdrawn or externally replaced head is unresolved, not evidence that anyone fixed its defects.
 export function retire(ctx, p, merged) {
-  if (merged && p.quality != null) {
+  if (merged && p.managed && p.quality != null) {
     ctx.stats.managedMerges++;
     if (p.bugs.length) ctx.stats.defectiveMerges++;
   }

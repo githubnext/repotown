@@ -680,6 +680,18 @@ export function createEcosystem(config, saved = null) {
           }
         },
         tracks: name => r.installed.some(e => e.name === name) || r.dependencies.some(d => d.name === name),
+        // Only the root declaration denotes a unique application contract.
+        // Transitive installations can legitimately resolve several versions.
+        contracts(pr = null) {
+          const edges = pr?.edges ?? r.installed;
+          const result = new Map();
+          for (const { name, version, from } of edges) {
+            if (from !== null || pr && !pr.changes.some(c => c.name === name && c.version === version)) continue;
+            const v = packages.get(name).versions.find(v => v.version === version);
+            result.set(name, { version, capabilities: [...new Set(v.capabilities)], changed: [...new Set(v.changed)] });
+          }
+          return result;
+        },
         ship(tag, actor) {
           for (const pkg of publishers.get(name) ?? []) {
             const v = pkg.releases?.find(v => (v.tag ?? `v${v.version}`) === tag);

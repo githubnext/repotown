@@ -201,6 +201,30 @@ production traffic process in each board.
 
 ## Changing component placement
 
+An optional top-level `architecture` is a version-1 [software graph](../skills/repotown/references/architecture-view.md)
+for operational, aggregate or non-native detailed work. Set `repo` on
+every component; `unit` is the deployment boundary, not its repository.
+Use `work[].operations`, a matching `architecture.changes[].target` or
+`component` for an implementation edit. On the first service slot the
+writer quotes the change against the current graph, memory and channels.
+The quote includes the original effort; round the combined minutes up to
+hour slots **once**. A detailed `repositories[].town` instead owns
+`town.simulation.architecture` and uses native playbooks, CI and Git.
+Never declare its components in both graphs.
+
+The scheduler rechecks write access and placement at settlement. A
+cross-repository consumer needs its own authorized work item, e.g.
+`operations:[{type:"adapt",component:"web",other:"identity"}]`, dependent
+on the provider task. A failed required rule or missing named check leaves
+the task failed. With detailed Actions jobs, the named job must itself
+run a test step; the aggregate `ci` check accepts a test in any job.
+For an existing logical component the placement command
+below adds a `relocate` operation: access at **both** ends is required;
+its identity and old location persist until the paid change lands. Revoking
+access before settlement prevents the move. Retrying unlanded work keeps
+the move charge. `snapshot().architecture` includes the graph; `report()`
+and `portfolioMetrics` expose counters without starting another simulation.
+
 An unstarted component can move once between declared repositories in
 one organization. Set `component`, `placements` (candidate repository IDs)
 and a positive `moveCost` on a work item. `command({by,org,kind:"place",

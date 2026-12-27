@@ -214,6 +214,118 @@ cityTest("Price of Success steps the live town and both workers to the CLI cutof
   assert.deepEqual(await read("Reset", 0), initial);
 });
 
+cityTest("Cost of Change replays the same ID request in the slide, worker and Explorer", async ({ evaluate, send, waitForNavigation }) => {
+  const spec = { id: "format", template: "cost-of-change", seeds: [101], steps: 2 };
+  const { design, url } = await resolveStudy(spec);
+  const trials = await runTrials(design, url, 2);
+  const states = Object.fromEntries(trials.map(t => [t.arm, t.state]));
+  const origin = await evaluate(w => w.location.origin);
+  async function open(path) {
+    const loaded = waitForNavigation();
+    await send("Page.navigate", { url: origin + path });
+    await loaded;
+  }
+  await open("/cracktro/index.html#com-cost-of-change");
+  const change = (action, month, seed = 101) => evaluate(async ({ document }, action, month, seed) => {
+    const slide = document.querySelector('[data-slide-scope="com-cost-of-change"]');
+    const status = slide.querySelector('[role="status"]');
+    const click = label => [...slide.querySelectorAll("button")].find(b => b.textContent === label).click();
+    if (action === "Seed") {
+      const select = slide.querySelector(".rt-tags select");
+      select.value = String(seed);
+      select.dispatchEvent(new Event("change"));
+    } else if (action) click(action);
+    for (let i = 0; i < 1000; i++) {
+      if (status.textContent.includes("failed")) throw new Error(status.textContent);
+      const issue = !action && slide.querySelector(".rt-frame:not([inert]) iframe")?.contentDocument?.querySelector(".ccity-info");
+      if (status.textContent === `Seed ${seed} · Month ${month} of 24` && (action || issue?.textContent.includes("Accept string user IDs"))) {
+        if (issue) {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const info = issue.getBoundingClientRect();
+          const trace = issue.ownerDocument.querySelector("#trace button").getBoundingClientRect();
+          const overlap = trace.top < info.bottom && trace.bottom > info.top && trace.left < info.right && trace.right > info.left;
+          if (overlap || !info.width || !trace.width || issue.scrollWidth > issue.clientWidth)
+            throw new Error("The issue status and trace button must both be readable");
+        }
+        const side = slide.querySelector(".rt-side");
+        if (side.scrollHeight > side.clientHeight + 1) throw new Error("Architecture controls overflow the slide");
+        return {
+          costs: Array.from(slide.querySelector("tbody tr").cells).slice(1).map(c => c.textContent),
+          paid: Array.from(slide.querySelectorAll(".bridges svg"), map => map.querySelectorAll(".paid").length),
+          roads: slide.querySelectorAll(".needed").length,
+          selected: slide.querySelector('[data-arm][aria-pressed="true"]')?.dataset.arm ?? null,
+        };
+      }
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw new Error(status.textContent);
+  }, action, month, seed);
+  const initial = await change("", 0);
+  async function press(key, windowsVirtualKeyCode) {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
+  }
+  const prediction = "Predict which parts of the app need edits to accept string user IDs.";
+  const firstChange = "Introduce string IDs and trace the required edits.";
+  assert.deepEqual(await evaluate(async ({ CracktroDeck }) => {
+    const deck = CracktroDeck.deck();
+    const { index, steps } = await deck.whenSettled();
+    return [steps, deck.slides[index].describe(...steps, 1)];
+  }), [[0, 2], prediction]);
+  for (const [key, code, step, announcement] of [
+    ["ArrowRight", 39, 1, `Step 1 of 2. ${firstChange}`],
+    ["ArrowRight", 39, 2, "Step 2 of 2. Encapsulate the format and replay the same issue against Direct."],
+    ["ArrowLeft", 37, 1, `Back to step 1 of 2. ${firstChange}`],
+    ["ArrowLeft", 37, 0, `Back to step 0 of 2. ${prediction}`],
+  ]) {
+    await press(key, code);
+    assert.deepEqual(await evaluate(async ({ CracktroDeck }) => {
+      const deck = CracktroDeck.deck();
+      const { id, steps } = await deck.whenSettled();
+      await new Promise(requestAnimationFrame);
+      return [id, steps, deck.announcements().at(-1)?.announcement];
+    }), ["com-cost-of-change", [step, 2], announcement]);
+  }
+  const direct = await change("Introduce change", 1);
+  assert.equal(direct.paid[0], states.Direct.firstAdapted);
+  const replay = await change("Encapsulate and replay", 1);
+  assert.deepEqual(replay.costs, [states.Direct, states.Encapsulate].map(s => String(s.firstCost)));
+  assert.deepEqual(replay.paid, [states.Direct.firstAdapted, states.Encapsulate.firstAdapted]);
+  assert(replay.roads > direct.roads);
+  await change("Step 1 month", 2);
+  await evaluate(({ document }) => document.querySelector('[data-slide-scope="com-cost-of-change"] .history input').focus());
+  for (const [key, windowsVirtualKeyCode, month] of [["Home", 36, 1], ["End", 35, 2], ["ArrowLeft", 37, 1]]) {
+    await press(key, windowsVirtualKeyCode);
+    assert.deepEqual(await evaluate(({ document, location }) => {
+      const slide = document.querySelector('[data-slide-scope="com-cost-of-change"]');
+      const scrub = slide.querySelector(".history input");
+      return [location.hash, document.activeElement === scrub, scrub.getAttribute("aria-valuetext"), slide.querySelector(".rt-table th").textContent];
+    }), ["#com-cost-of-change", true, `Month ${month}`, `Worker rerun · M${month}`]);
+  }
+  assert.deepEqual((await change("Try adapter", 1)).costs, [states.Direct, states.Adapter].map(s => String(s.firstCost)));
+  assert.deepEqual(await change("Reset", 0), initial);
+  const shot = await evaluate(w => w.CracktroDeck.deck().capture("com-cost-of-change", { image: false }));
+  assert.equal(shot.final, "still");
+  assert.ok(shot.text.replace(/\s+/g, " ").includes(`First change (min) ${replay.costs.join(" ")}`));
+  assert.deepEqual(await change("Seed", 0, 102), initial);
+  await open(`/studies.html?cityTime&arm=Encapsulate&seed=101#${encodeURIComponent(JSON.stringify(spec))}`);
+  const replayed = await evaluate(async w => {
+    for (let i = 0; i < 1500; i++) {
+      const status = w.document.querySelector("body > [role=status]");
+      if (!status && w.town?.viewer?.world) {
+        const { world, timeTravel } = w.town.viewer;
+        const { cost, revision } = world.playbooks.architectureReport();
+        return { timeTravel, cost, revision, at: world.production.at, requests: world.production.metrics.requests };
+      }
+      if (status?.textContent && status.textContent !== "Loading attempt…") throw new Error(status.textContent);
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw new Error("Explorer did not finish replaying the selected attempt");
+  });
+  const expected = states.Encapsulate;
+  assert.deepEqual(replayed, { timeTravel: true, cost: expected.cost, revision: expected.merges,
+    at: expected.months * 720, requests: expected.requests });
+}, null, 120000);
+
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");
   const loaded = waitForNavigation();

@@ -1,5 +1,32 @@
 import { random } from "./util.js";
 
+function routedExposure(seed, at, artifact, cohort, requests, observed) {
+  const paths = artifact?.architecture?.[cohort];
+  if (!paths || !requests) return null;
+  const roll = random(`${seed}:architecture:${at}:${cohort}`), hits = paths.map(() => 0);
+  const sample = weight => {
+    let n = roll();
+    for (let i = 0; i < paths.length; i++) {
+      n -= paths[i].share;
+      if (n < 0) {
+        hits[i] += weight;
+        return true;
+      }
+    }
+    return false;
+  };
+  return { sample, row: { version: artifact.id, cohort, requests, hits, observed } };
+}
+
+export function standardTraffic(seed, at, version, health, requests) {
+  const risk = routedExposure(seed, at, version, "standard", requests, true);
+  if (!risk) return null;
+  const failed = health === "healthy" ? 0 : health === "degraded" ? Math.ceil(.3 * requests) : requests;
+  const stride = Math.max(1, Math.ceil(requests / 512));
+  if (risk.row.hits.length) for (let i = failed; i < requests; i += stride) risk.sample(Math.min(stride, requests - i));
+  return risk.row;
+}
+
 // Prefix routing keeps the same requests and dependency shocks across arms.
 // Compare equal-sized prefixes on either side of the split within each cohort.
 export function rolloutTraffic(seed, c) {
@@ -13,7 +40,7 @@ export function rolloutTraffic(seed, c) {
     const observed = draw(`loss:${tick}`)() >= r.loss;
     const volume = workload ?? c.traffic;
     const batch = Math.floor(volume * r.batchShare + draw(`mix:${tick}`)());
-    const rows = [], candidate = stage?.job.candidate.id ?? null;
+    const rows = [], exposure = [], candidate = stage?.job.candidate.id ?? null;
     const base = health === "healthy" ? 0 : health === "degraded" ? .3 : 1;
     for (const cohort of ["standard", "batch"]) {
       const n = cohort === "batch" ? batch : volume - batch;
@@ -29,13 +56,15 @@ export function rolloutTraffic(seed, c) {
         const latency = health === "degraded" ? 800 : cohort === "batch" ? 250 : 100;
         let failed = 0, reported = 0, matchedFailed = 0, affected = 0;
         const common = shared ? Math.max(base, r.sharedSeverity) : base;
+        const risk = routedExposure(seed, at, id === candidate ? stage.job.candidate : version, cohort, requests, observed);
+        if (risk) exposure.push(risk.row);
         // With aggregate users, sample bounded matched and unmatched prefixes.
         const stride = workload == null ? 1 : Math.max(1, Math.ceil(requests / 512));
-        if (common || regression || r.noise) for (let i = 0; i < requests; i += stride) {
+        if (common || regression || r.noise || risk?.row.hits.length) for (let i = 0; i < requests; i += stride) {
           const weight = Math.min(stride, requests - i);
           const external = shock() < common, broken = fault() < r.severity && regression;
           if (broken && !external) affected += weight;
-          const error = external || broken;
+          const error = external || broken || risk?.sample(weight) === true;
           if (error) failed += weight;
           if (error !== (noise() < r.noise)) {
             reported += weight;
@@ -45,7 +74,7 @@ export function rolloutTraffic(seed, c) {
         rows.push({ version: id, cohort, requests, failed, latency, affected, reported, matched, matchedFailed });
       }
     }
-    return { rows, candidate, shared, observed };
+    return { rows, candidate, shared, observed, ...(exposure.length && { exposure }) };
   }
   return { route, regresses };
 }
@@ -55,9 +84,9 @@ export function rolloutTraffic(seed, c) {
 export function observeTraffic(c, sample) {
   const delay = [], window = [], aggregate = [];
   let requests = 0, failed = 0, backlog = 0;
-  function measure(at, version, health, split = null, n = c.traffic) {
+  function measure(at, version, health, split = null, n = c.traffic, additional = 0) {
     const errors = split ? split.rows.reduce((s, row) => s + row.failed, 0) :
-      health === "healthy" ? 0 : health === "degraded" ? Math.ceil(.3 * n) : n;
+      additional + (health === "healthy" ? 0 : health === "degraded" ? Math.ceil(.3 * n) : n);
     const success = n - errors, latency = health === "healthy" ? 100 : success ? 800 : 3000;
     backlog = Math.min(n * 4, Math.max(0, backlog + errors - success / 4));
     const attributes = { "service.name": "airport", "service.version": version, "http.request.method": "GET" };

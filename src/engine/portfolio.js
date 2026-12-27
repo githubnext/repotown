@@ -8,6 +8,10 @@ import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
+import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
+import { planChange, total } from "./software/planning.js";
+import { capacityBlocker, checkChange, landChange } from "./software/evolution.js";
+import { restoreArchitecture, validatePlan } from "./playbooks/architecture.js";
 
 const collections = { organization: "organizations", team: "teams", repository: "repositories",
   actor: "actors", work: "work", objective: "objectives", workflow: "workflows", channel: "channels" };
@@ -33,6 +37,11 @@ function compile(config) {
   }
   const orgs = byId(config.organizations), repos = byId(config.repositories), actors = byId(config.actors);
   const items = byId(config.work), workflows = byId(config.workflows), reservations = new Map();
+  if (config.architecture) {
+    config.architecture = architectureSettings(config.architecture);
+    for (const c of config.architecture.components)
+      if (requireId(repos, c.repo).town) fail("A native town owns its own architecture");
+  }
   if (!count(config.switchCost ?? 1) || !count(config.handoffCost ?? 0) || !count(config.day ?? 8, 1) || !count(config.framesPerSlot ?? 75, 1))
     fail("Invalid portfolio clock or switch cost");
   for (const r of repos.values()) {
@@ -91,6 +100,10 @@ function compile(config) {
   }
   for (const w of items.values()) {
     const repo = requireId(repos, w.repo);
+    if (w.operations) {
+      validateOperations(w.operations);
+      if (!(repo.town ? repo.town.simulation?.architecture : config.architecture)) fail("Missing portfolio architecture");
+    }
     if (w.placements) {
       if (!Array.isArray(w.placements) || !w.component || !repo.org || repo.town || w.workflow || w.read || w.publish ||
           !count(w.moveCost, 1)) fail("Invalid component placements");
@@ -108,7 +121,7 @@ function compile(config) {
     if (w.read && (!requireId(channels, w.read.channel).repositories.includes(w.repo) ||
       !channels.get(w.read.channel).repositories.includes(w.read.repo))) fail("Invalid reading scope");
     if (w.transferFrom) requireId(repos, w.transferFrom);
-    if (["passedChecks", "failed", "failure", "suite", "jobs", "writer", "revision", "handoff", "doneAt", "movedFrom"].some(k => Object.hasOwn(w, k)))
+    if (["passedChecks", "failed", "failure", "suite", "jobs", "writer", "revision", "handoff", "doneAt", "movedFrom", "software"].some(k => Object.hasOwn(w, k)))
       fail("Runtime evidence must come from simulation");
     if (w.actions) defineActions(w.actions);
     for (const id of [w.actor, ...w.candidates ?? [], ...w.reviewers ?? []]) requireId(actors, id);
@@ -160,6 +173,9 @@ export function createPortfolio(input, saved = null) {
   const events = structuredClone(saved?.events ?? []), commands = structuredClone(saved?.commands ?? []);
   const delivered = new Set(saved?.delivered), active = new Set(), arrivals = new Map(), dependents = new Map();
   const work = byId(saved ? structuredClone(saved.work) : config.work.map(w => ticket(w, index.repos.get(w.repo))));
+  const graph = saved ? restoreArchitecture(structuredClone(saved.architecture), config.architecture,
+    events.filter(e => e.head).map(e => ({ id: e.head }))) : config.architecture && createArchitecture(config.architecture);
+  if (saved && graph) for (const w of work.values()) validatePlan(w.software, graph);
   const people = byId(structuredClone(saved?.actors ?? config.actors.map(person)));
   const community = portfolioCommunity(config, structuredClone(saved?.community));
   const towns = new Map(), savedTowns = byId(structuredClone(saved?.towns ?? []));
@@ -193,6 +209,10 @@ export function createPortfolio(input, saved = null) {
         w.jobs?.filter(j => ["queued", "running"].includes(j.phase)).length ?? 1;
       const revision = (w.revision ?? 1) + 1;
       const next = ticket(index.items.get(id), index.repos.get(w.repo));
+      if (graph && w.movedFrom && indexOfGraph(graph).components.get(w.component)?.repo === w.movedFrom) {
+        next.movedFrom = w.movedFrom;
+        next.remaining += next.moveCost;
+      }
       work.set(id, { ...next, phase: "scheduled", revision, waiting: w.waiting, queue: w.queue,
         reviewWait: w.reviewWait, blocked: w.blocked });
       active.delete(id);
@@ -204,6 +224,7 @@ export function createPortfolio(input, saved = null) {
 
   function placements(w) {
     if (!w.placements || w.movedFrom || w.writer || w.revision || !["blocked", "ready"].includes(w.phase)) return [];
+    if (graph && !index.access.canWrite(w.actor, w.repo)) return [];
     return w.placements.filter(id => id !== w.repo && !index.repos.get(id).archived && index.access.canWrite(w.actor, id));
   }
 
@@ -312,6 +333,68 @@ export function createPortfolio(input, saved = null) {
     }
   }
 
+  // A slot grants one hour. A cross-repository impact is a coordination
+  // requirement, not permission to write to another repository from this PR.
+  function authorized(w, actor, plan) {
+    const { components } = indexOfGraph(graph);
+    const local = id => {
+      const current = components.get(id)?.repo;
+      return !current || current === w.repo ||
+        w.component === id && w.movedFrom === current && index.access.canWrite(actor, current);
+    };
+    return index.access.canWrite(actor, w.repo) && plan.adapted.every(local) && plan.operations.every(op =>
+      local(op.component) && (!op.node || op.node.repo === w.repo) &&
+      (op.type !== "relocate" || op.repo === w.repo) && (op.type !== "merge" || local(op.other)) &&
+      (op.type !== "invert" || local(op.edge.to)));
+  }
+
+  function quote(w, a, memory) {
+    const declared = config.architecture.changes?.find(row => row.target === w.id);
+    const operations = declared?.operations ?? w.operations ?? (w.component && [{ type: "implementation", component: w.component }]);
+    if (!operations) return;
+    const ops = w.movedFrom ? [{ type: "relocate", component: w.component, repo: w.repo }, ...operations] : operations;
+    const team = w.team ?? config.teams.find(t => index.access.members(t.id).includes(a.id))?.id;
+    const actor = { id: a.id, team, agent: ["app", "agent"].includes(a.kind),
+      knowledge: c => memory.get(c.repo)?.knowledge ?? 0, canWrite: c => c?.repo === w.repo,
+      connected: other => config.channels.some(channel => channel.teams?.includes(other) &&
+        (channel.teams.includes(team) || channel.members?.includes(a.id))) };
+    const seed = [config.seed, w.id, w.revision ?? 1];
+    const plan = planChange(graph, config.architecture, { ...declared, target: w.id, operations: ops },
+      actor, seed, w.remaining * 60, time * 3600);
+    if (!authorized(w, a.id, plan)) fail(`Work ${w.id} cannot write outside its authorized placement`);
+    w.software = plan;
+    w.remaining = Math.max(1, Math.ceil(total(w.software.cost) / 60));
+    emit("architecture-plan", w, { actor: a.id, predicted: w.software.predicted.slice(0, 8), slots: w.remaining });
+  }
+
+  function settleSoftware(w) {
+    const plan = w.software, now = (time + 1) * 3600;
+    if (!authorized(w, w.actor, plan)) {
+      w.phase = "failed";
+      emit("failed", w, { failure: "architecture placement changed" });
+      return;
+    }
+    const seed = [config.seed, w.id, w.revision ?? 1];
+    plan.violations = checkChange(graph, plan, config.architecture, now, seed);
+    const rules = config.architecture.rules ?? [];
+    const unchecked = rules.some(r => {
+      if (r.mode !== "required") return false;
+      const check = r.workflow ?? "ci";
+      return !w.passedChecks?.includes(check) || w.jobs && !w.jobs.some(j =>
+        (check === "ci" || j.id === check) && j.steps.some(step => TEST_STEPS.includes(step)));
+    });
+    const blocker = capacityBlocker(graph, plan);
+    if (blocker || unchecked || plan.violations.some(v => v.mode === "required" && !v.waivedUntil)) {
+      w.phase = "failed";
+      emit("failed", w, { failure: blocker ?? (unchecked ? "missing architecture checks" : "architecture") });
+      return;
+    }
+    const head = `portfolio:${w.id}:${w.revision ?? 1}`;
+    landChange(graph, plan, { head, pull: w.id, at: now, repair: !!w.incident, config: config.architecture, seed });
+    emit("architecture-merge", w, { head, revision: graph.revision, minutes: total(plan.cost), escaped: plan.escaped.length });
+    delete w.software;
+  }
+
   function serve(a, state, w, review) {
     const id = poolId(w), p = pools.get(id), limits = resource(id);
     const automated = ["app", "agent"].includes(a.kind);
@@ -378,6 +461,7 @@ export function createPortfolio(input, saved = null) {
       emit("approve", w, { actor: a.id });
     } else {
       w.actor = a.id;
+      if (graph && !w.paid) quote(w, a, memory);
       w.paid = true;
       p.spent = Math.round((p.spent + credits) * 100) / 100;
       emit("work", w, { actor: a.id, credits });
@@ -582,6 +666,10 @@ export function createPortfolio(input, saved = null) {
     }
     for (const w of finish) {
       const pool = pools.get(poolId(w));
+      if (w.software) {
+        settleSoftware(w);
+        if (w.phase === "failed") continue;
+      }
       if (w.deploy) {
         if (pool.deploying >= (resource(pool.id).deployments ?? 1)) continue;
         pool.deploying++;
@@ -611,18 +699,24 @@ export function createPortfolio(input, saved = null) {
   }
   function snapshot() {
     return structuredClone({ version: 1, time, initial, config, commands, events, active: [...active],
+      ...(graph && { architecture: graph }),
       community: community.snapshot(), towns: [...towns.values()].map(town => town.save()),
       disruptions: [...disruptions], pending: [...arrivals], delivered: [...delivered],
       work: [...work.values()], pools: [...pools.values()], actors: [...people.values()] });
   }
   function report() {
     const rows = new Map(config.repositories.map(r => [r.id, { id: r.id, done: 0, blocked: 0, waiting: 0, queue: 0, reviewWait: 0 }]));
+    for (const [id, town] of towns) {
+      const architecture = town.architecture();
+      if (architecture) rows.get(id).architecture = architecture;
+    }
     for (const w of work.values()) {
       const row = rows.get(w.repo);
       if (w.phase === "done") row.done++;
       for (const k of ["blocked", "waiting", "queue", "reviewWait"]) row[k] += w[k];
     }
     return { time, events: events.length, delivered: delivered.size,
+      ...(graph && { architecture: { revision: graph.revision, ...graph.totals } }),
       value: [...delivered].reduce((n, id) => n + objectives.get(id).value, 0),
       repositories: [...rows.values()], pools: structuredClone([...pools.values()]) };
   }
