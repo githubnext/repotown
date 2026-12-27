@@ -138,6 +138,18 @@ telemetry or a calibrated multi-week experiment.
   `portfolioMetrics().workforce` reports `afterHours`, `compensatoryDue`
   and `compensatoryTaken` for responders who worked outside their shifts.
   Agents and apps cannot use a human `workCalendar`.
+- **Staffing calendar.** In the weekend scenario or a Monday study replay,
+  select this layer and optionally a team. `RepoTown.portfolioStaffing(snapshot, members)`
+  counts each employed human once. The next 168 hourly slots start now;
+  columns split at UTC midnight and each row shows the resident's local
+  weekday and time. Coverage requires a complete rostered, non-absent
+  hour after known disruptions and outstanding recovery. It does not
+  forecast new incidents, onboarding, permissions, meetings or assignments.
+  **Run to coverage** advances the whole portfolio to the next projected
+  staffed slot, so new demands can change actual staffing. Historical
+  `scheduled` and `available` hours integrate the resident calendar since
+  scenario start, before and after absences respectively, including partial
+  hours and without deducting competing work, roster gates or recovery.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`

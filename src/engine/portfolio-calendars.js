@@ -1,4 +1,4 @@
-import { absentDuring, availableSeconds, calendarFor, hasCalendarConfig, HOUR, normalizeCalendar, simulationStart, WORK_END, WORK_START } from "./playbooks/calendar.js";
+import { absentDuring, availableSeconds, calendarFor, hasCalendarConfig, HOUR, localSecond, localWeekday, normalizeCalendar, scheduledSeconds, simulationStart, WORK_END, WORK_START } from "./playbooks/calendar.js";
 import { settings } from "./playbooks/settings.js";
 import { fail } from "./util.js";
 
@@ -64,6 +64,11 @@ export function portfolioCalendars(config) {
   return { start, clock, calendars, automation };
 }
 
+export function rosterAvailable(actor, disruptions, time) {
+  return actor.employed !== false && !(disruptions.get(actor.id) > time) &&
+    (!actor.calendar || actor.calendar[time % actor.calendar.length]);
+}
+
 export function slotAvailable(clock, id, time) {
   if (!clock) return true;
   const policy = clock.automation.get(id);
@@ -77,6 +82,36 @@ export function emergencyAvailable(clock, id, time) {
   if (!clock) return true;
   const start = clock.start + time * HOUR;
   return clock.calendars.has(id) && !absentDuring(clock.calendars.get(id), start, start + HOUR);
+}
+
+// A forecast, not a reservation. Only project already-earned rest and
+// existing disruptions; future dispatches can still change this picture.
+export function portfolioStaffing({ config, time, actors, disruptions }, members) {
+  const clock = portfolioCalendars(config);
+  if (!clock) fail("Staffing forecasts require an hourly portfolio calendar");
+  const now = clock.start + time * HOUR, blocked = new Map(disruptions);
+  const population = new Map(actors.map(actor => [actor.id, actor]));
+  const selected = new Set(members);
+  const people = [];
+  for (const actor of config.actors) {
+    const { id } = actor;
+    if (!selected.has(id) || !human(actor) || actor.employed === false) continue;
+    const calendar = clock.calendars.get(id);
+    let due = population.get(id).compensatoryDue ?? 0;
+    const hours = Array.from({ length: 168 }, (_, i) => {
+      const slot = time + i, at = now + i * HOUR;
+      if (!rosterAvailable(actor, blocked, slot)) return "unavailable";
+      if (absentDuring(calendar, at, at + HOUR)) return "absent";
+      if (!slotAvailable(clock, id, slot)) return "off";
+      if (due) { due--; return "rest"; }
+      return "available";
+    });
+    const elapsed = measure => (measure(now, calendar) - measure(clock.start, calendar)) / HOUR;
+    people.push({ id, hours, weekday: localWeekday(now, calendar), minute: Math.floor(localSecond(now, calendar) / 60),
+      scheduled: elapsed(scheduledSeconds), available: elapsed(availableSeconds) });
+  }
+  const coverage = Array.from({ length: 168 }, (_, i) => people.filter(p => p.hours[i] === "available").length);
+  return { now, people, coverage };
 }
 
 export function calendarTown(repo, calendar) {

@@ -9,7 +9,7 @@ import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
-import { calendarTown, emergencyAvailable, portfolioCalendars, slotAvailable } from "./portfolio-calendars.js";
+import { calendarTown, emergencyAvailable, portfolioCalendars, rosterAvailable, slotAvailable } from "./portfolio-calendars.js";
 import { enterpriseSimulation, validateEnterprise } from "./enterprise.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
 import { planChange, total } from "./software/planning.js";
@@ -195,10 +195,7 @@ export function createPortfolio(input, saved = null) {
   const poolId = w => index.repos.get(w.repo).org ?? w.repo;
   const resource = id => index.orgs.get(id) ?? index.repos.get(id);
   const emit = (type, w, extra = {}) => events.push({ time, type, ...(w && { work: w.id, repo: w.repo }), ...extra });
-  const availableActor = id => {
-    const a = index.actors.get(id);
-    return a.employed !== false && !(disruptions.get(id) > time) && (!a.calendar || a.calendar[time % a.calendar.length]);
-  };
+  const availableActor = id => rosterAvailable(index.actors.get(id), disruptions, time);
   const scheduled = id => availableActor(id) && !people.get(id).compensatoryDue && slotAvailable(index.calendar, id, time);
   const enterprise = enterpriseSimulation(config, saved?.enterprise, {
     get index() { return index; }, get time() { return time; },

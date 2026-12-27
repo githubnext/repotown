@@ -33,14 +33,27 @@ cityTest("Friday to Monday replay advances the UTC clock and shows unattended qu
   const result = await evaluate(({ document }) => {
     const read = id => document.getElementById(id);
     const start = read("time").textContent;
-    read("monday").click();
+    read("layer").value = "staffing";
+    read("layer").dispatchEvent(new Event("change"));
+    const days = [...document.querySelectorAll(".staffing tbody tr:first-child td")].map(td => td.textContent);
+    read("step").click();
+    read("results").querySelector("button").click();
     const monday = read("time").textContent, backlog = read("backlog").textContent;
+    const coverage = read("results").querySelector("h3").textContent;
+    const rest = document.querySelectorAll('.staffing td[title*="3 recovery"]').length;
     read("reset").click();
-    return { start, monday, backlog, reset: read("time").textContent };
+    read("monday").click();
+    const direct = read("backlog").textContent;
+    read("reset").click();
+    return { start, monday, backlog, days, coverage, rest, direct, reset: read("time").textContent };
   });
   assert.match(result.start, /Fri 2026-12-18 16:00 UTC/);
   assert.match(result.monday, /Mon 2026-12-21 09:00 UTC/);
   assert.match(result.backlog, /^[1-9]\d* in review .* [1-9]\d* h recovery due/);
+  assert.deepEqual(result.days, ["1", "0", "0", "8", "8", "8", "8", "7"]);
+  assert.equal(result.coverage, "6 of 7 available now");
+  assert.equal(result.rest, 1);
+  assert.equal(result.direct, result.backlog);
   assert.equal(result.reset, result.start);
 });
 

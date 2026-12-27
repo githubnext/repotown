@@ -62,6 +62,7 @@ function bar(...parts) {
 let simulation, state, config, repos, work, actors, access, map;
 const viewers = new Map();
 if (calendarView) {
+  layer.add(new Option("Staffing calendar", "staffing"));
   $("weekend").hidden = true;
   $("weekend-controls").hidden = $("monday").hidden = false;
   if (studyRun) {
@@ -211,6 +212,64 @@ function activity() {
   if (!rows.length) $("activity").append(el("li", "No activity yet. Step to advance the simulation."));
 }
 
+function staffing(members, card) {
+  const { now, people, coverage } = town.portfolioStaffing(state, members);
+  if (!people.length) return;
+  const table = el("table");
+  table.className = "staffing";
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const pad = n => String(n).padStart(2, "0");
+  const localTime = p => `${days[p.weekday]} ${pad(Math.floor(p.minute / 60))}:${pad(p.minute % 60)}`;
+  const heading = el("tr", el("th", "Local now"));
+  const periods = [];
+  for (let i = 0; i < coverage.length;) {
+    const utc = secondsToUtc(now + i * HOUR);
+    const end = Math.min(i + 24 - Number(utc.slice(11, 13)), coverage.length);
+    periods.push({ start: i, end, date: utc.slice(0, 10) });
+    const day = days[(new Date(utc).getUTCDay() + 6) % 7];
+    heading.append(el("th", day, el("br"), utc.slice(8, 10)));
+    i = end;
+  }
+  table.append(el("caption", "Available hours by UTC date · next 168 hours"), el("thead", heading));
+  const body = el("tbody");
+  for (const p of people) {
+    const row = el("tr", el("th", p.id, el("br"), el("small", localTime(p))));
+    for (const { start, end, date } of periods) {
+      const hours = p.hours.slice(start, end);
+      const count = kind => hours.filter(h => h === kind).length;
+      const n = count("available");
+      const cell = el("td", String(n));
+      cell.className = n ? "staffed" : "unstaffed";
+      cell.title = `${p.id} · ${date} UTC · ${n} available, ${count("absent")} absent, ${count("rest")} recovery`;
+      cell.setAttribute("aria-label", cell.title);
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  table.append(body);
+  const scroll = el("div", table);
+  scroll.className = "staffing-scroll";
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", "Weekly staffing calendar");
+  const overlap = coverage.filter(n => n === people.length).length;
+  const gap = coverage.filter(n => !n).length;
+  const next = coverage.findIndex(n => n > 0);
+  card(el("h3", `${coverage[0]} of ${people.length} available now`), [
+    el("p", `${overlap} h all together · ${gap} h without cover`), scroll,
+    el("p", "Includes current leave and recovery, before assignments or meetings. First and last dates may be partial."),
+    ...(next > 0 ? [button(`Run to coverage (+${next} h)`, () => { simulation.run(next); refresh(); })] : []),
+  ]);
+  for (const p of people) {
+    const next = p.hours.indexOf("available");
+    const start = next < 0 ? null : secondsToUtc(now + next * HOUR);
+    card(bar(el("h3", p.id), localTime(p), p.hours[0]), [
+      el("p", start ? `Available ${start.slice(0, 10)} ${start.slice(11, 16)} UTC` : "No coverage in the next week"),
+      el("p", `Since start: ${p.scheduled} h scheduled · ${p.available} h excluding absences`),
+    ]);
+  }
+}
+
 function render() {
   const org = config.organizations.find(o => o.id === organization.value);
   const group = config.teams.find(t => t.id === team.value);
@@ -257,6 +316,7 @@ function render() {
       funding: `${open.length} pending`,
       work: `${open.length} unfinished`, dependencies: `${waiting.length} unmet`, reviews: `${pending.length} in review`,
       people: `${here.length} here`, teams: `${teams.length} grants`,
+      staffing: `${pending.length} in review`,
       resources: `${rows.filter(w => w.phase === "queued").length} queued`,
       knowledge: `${measures.experts} contributors`,
       communication: `${measures.handoffs} handoffs`,
@@ -310,7 +370,9 @@ function render() {
     }
     if (entries.childElementCount) card(title, [...details, entries], repo.id);
   }
-  if (layer.value === "houses") {
+  if (layer.value === "staffing") {
+    staffing(members, card);
+  } else if (layer.value === "houses") {
     const { profiles, houses } = state.enterprise;
     for (const h of houses.filter(h => h.open && h.org === org.id && (!group || h.residents.some(id => members.includes(id))))) {
       const location = h.type === "Town Hall" ? "branch" : `house:${h.id}`;

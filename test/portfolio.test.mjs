@@ -421,6 +421,10 @@ test("a Sunday backup earns recovery on the next available shift, shared across 
   };
   const sim = town.createPortfolio(config);
   sim.run(11);
+  const forecast = town.portfolioStaffing(sim.snapshot(), ["a", "b", "b"]);
+  assert.deepEqual(forecast.coverage.slice(0, 3), [1, 2, 2]);
+  assert.deepEqual(forecast.people[1].hours.slice(0, 2), ["rest", "available"]);
+  assert.equal(forecast.people[1].scheduled, 1);
   const copy = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
   sim.run(4);
   copy.run(4);
