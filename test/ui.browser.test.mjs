@@ -3815,3 +3815,19 @@ cityTest("live HUD commands respect selection, dispatch eligibility and write co
   assert.deepEqual(result, [false, true, true, true, 0, true, "Merge #4", false,
     [{ type: "workflow.dispatch", id: "manual" }, { type: "pull.merge", id: "pr" }]]);
 });
+
+cityTest("picker rows open details with Alt+Enter like Buildings", async ({ evaluate }) => {
+  const out = await evaluate(({ town }) => {
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    v.update({ name: "sample/picker", issues: [{ id: "bug", title: "Fix the station clock", number: 1 }] });
+    v.pickVital("issues");
+    const row = v.el.querySelector('.ccity-pick button[data-id="bug"]');
+    const hint = row.getAttribute("aria-keyshortcuts");
+    row.focus();
+    const enter = row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    const plain = dialog.open;
+    const alt = row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true }));
+    return { hint, enter, plain, prevented: !alt, details: dialog.open, title: dialog.querySelector("h2")?.textContent };
+  });
+  assert.deepEqual(out, { hint: "Alt+Enter", enter: true, plain: false, prevented: true, details: true, title: "Fix the station clock #1" });
+});
