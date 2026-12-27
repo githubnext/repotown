@@ -28,6 +28,11 @@ offers. The engine controls time, movement, money, randomness and mutations.
 Residents persist between jobs. Each has a ranked to-do list derived from
 one shared board, not a private copy of the backlog.
 
+The current simulation calendar starts at Monday 00:00 and uses a shared
+Monday-Friday 09:00-17:00 schedule. Scheduled-time totals use this same
+calendar; they do not represent individual availability, holidays or local
+time zones. Production incidents and automation can continue off shift.
+
 Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see
 [scenario settings](#build-the-surrounding-town), [revision quality](#follow-quality-through-a-revision),

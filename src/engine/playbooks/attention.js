@@ -23,6 +23,9 @@ import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
 import { commitAndPush } from "./git.js";
+import { onDuty, WORK_END, WORK_START } from "./calendar.js";
+
+export { onDuty } from "./calendar.js";
 
 const TTL = 5 * 60;
 export const DINNER_WALK = 5 * 60;
@@ -30,7 +33,6 @@ const DINNER = 18 * HOUR;
 export const morale = (ctx, id) => ctx.morale.get(id) ?? 50;
 const personal = machine(developerTask), session = machine(agentSession);
 const taskOf = job => agentJob(job) ? session : personal;
-export const onDuty = t => t % WEEK < 5 * DAY && t % DAY >= 9 * HOUR && t % DAY < 17 * HOUR;
 export const meeting = (ctx, id) => ctx.meeting?.people.includes(id);
 export const buildBand = minutes => minutes < 5 ? "fast" : minutes > 10 ? "slow" : "standard";
 
@@ -48,7 +50,7 @@ export function calendarDeadline(ctx) {
   let next = midnight + DAY;
   if (!ctx.history && ctx.now < midnight + DINNER - DINNER_WALK) next = midnight + DINNER - DINNER_WALK;
   const { reviewStart, reviewMinutes } = ctx.config;
-  for (const offset of [9 * HOUR, 17 * HOUR, reviewStart * 60, (reviewStart + reviewMinutes) * 60, ...scheduledMeetings(ctx).map(m => 60 * m.start)]) {
+  for (const offset of [WORK_START, WORK_END, reviewStart * 60, (reviewStart + reviewMinutes) * 60, ...scheduledMeetings(ctx).map(m => 60 * m.start)]) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
   }
   const leave = ctx.meeting?.room?.leave;
@@ -94,7 +96,7 @@ export function calendar(ctx) {
     ctx.dirty = true;
   }
   if (!onDuty(now)) {
-    if (now % DAY === 17 * HOUR) for (const id of ctx.held) interrupt(ctx, id, "shift", "off duty", "shift");
+    if (now % DAY === WORK_END) for (const id of ctx.held) interrupt(ctx, id, "shift", "off duty", "shift");
     if (!ctx.history && !ctx.meeting && now % DAY === DINNER - DINNER_WALK) {
       const invited = ctx.roster().filter(id => availableActor(ctx, id));
       const people = invited.filter(id => ctx.capacity(id) && (ctx.held.has(id) || ctx.ready(id)));
@@ -104,7 +106,7 @@ export function calendar(ctx) {
     }
     return;
   }
-  if (now % DAY === 9 * HOUR || now % DAY === config.reviewStart * 60 ||
+  if (now % DAY === WORK_START || now % DAY === config.reviewStart * 60 ||
       now % DAY === (config.reviewStart + config.reviewMinutes) * 60) ctx.dirty = true;
   const scheduled = scheduledMeetings(ctx).find(m => now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
   if (!scheduled || ctx.meeting) return;

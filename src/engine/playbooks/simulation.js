@@ -17,7 +17,8 @@ import { attachPipeline, observeProduction, samplePipeline, validatePipeline } f
 import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
-import { consequences, publicRepair, repairRow, scheduledSeconds, waitFor } from "./repairs.js";
+import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
+import { scheduledSeconds } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";

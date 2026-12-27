@@ -1,6 +1,6 @@
 import { fail, oneOf } from "../util.js";
 import { fields, freeze, whole } from "./manifest.js";
-import { onDuty } from "./attention.js";
+import { onDuty } from "./calendar.js";
 import { HOUR } from "./settings.js";
 import { defineRollout } from "./rollout.js";
 

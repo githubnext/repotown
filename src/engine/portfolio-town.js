@@ -2,7 +2,7 @@ import { createWorld, lotsOf } from "./world.js";
 import { toState } from "./workflow.js";
 import { AVATARS } from "./catalog.js";
 import { STARTERS } from "./playbooks/manifest.js";
-import { onDuty } from "./playbooks/attention.js";
+import { onDuty } from "./playbooks/calendar.js";
 import { fail } from "./util.js";
 
 // Each board keeps its own Git history and playbook clock. Only the coordinator
