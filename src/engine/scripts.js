@@ -76,6 +76,21 @@ const reviewer = {
   },
 };
 
+// Recheck public evidence on arrival: another developer may have superseded the update.
+function* dependencyMaintainer(_npc, api) {
+  if (!api.packageEvidence) return;
+  for (;;) {
+    const { event } = yield api.waitFor("ecosystem:event", ({ event }) => event.type === "failed" && event.name);
+    const { pull } = api.packageEvidence(event.name);
+    if (!pull || !api.get(pull)) continue;
+    yield api.walkTo(pull);
+    const current = api.packageEvidence(event.name);
+    if (current.pull === pull && current.check === "failed" && api.maintainPackage("report", event.name))
+      api.say("Reporting this failed update upstream");
+    yield api.rest(1);
+  }
+}
+
 // Stay at the hall until the lesson starts, then review only the pull the lesson hands us.
 function* guide(_npc, api) {
   api.place(api.lot(HALL));
@@ -313,4 +328,4 @@ export const replay = {
   },
 };
 
-export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent, guide, stargazer });
+export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent, guide, stargazer, dependencyMaintainer });

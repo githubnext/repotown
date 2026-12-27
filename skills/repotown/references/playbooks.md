@@ -8,6 +8,9 @@ review and runner scheduling. Policy switches do not assign a playbook.
 Scripts can inspect `packageEvidence(name)` and use
 `maintainPackage(action, name, detail)` on a participating island. Do not
 pass a simulation save, future releases or unobserved failures to an actor.
+For an embodied report instead of an automatic one, set `policy.report`
+to `false` and assign `cast: { ducky: "dependencyMaintainer" }` on Ferry.
+The resident walks to a failed PR and checks it again before sending word.
 
 Start with a question a player can ask about a specific item: **Why is this
 PR still waiting?** Write down a cause, what the player should be able to

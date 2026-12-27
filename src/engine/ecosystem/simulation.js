@@ -105,6 +105,14 @@ export function createEcosystem(config, saved = null) {
     r.scanAt = at;
     schedule("scan", at - s.now, { repo: r.name }, parent);
   }
+  if (!saved) for (const r of repos.values()) {
+    const stale = r.installed.filter(edge => {
+      const pkg = packages.get(edge.name);
+      return pkg.versions.length > 1 && pkg.versions.some(v => !v.withdrawn && compareVersions(v.version, edge.version) > 0);
+    });
+    r.pending = unique(stale);
+    if (r.pending.length) scheduleScan(r, 0, null);
+  }
   function notify(name, parent) {
     // Index insertion order changes when a lock is replaced or a save is restored.
     for (const repo of [...consumers.get(name) ?? []].sort()) {
@@ -431,15 +439,19 @@ export function createEcosystem(config, saved = null) {
       default: fail("Unknown ecosystem event");
     }
   }
+  function proposalFor(r, name) {
+    return r.prs.find(p => p.packages.includes(name) ||
+      p.state === "failed" && p.failures.find(f => f.detected)?.name === name);
+  }
   function evidence(r, name) {
     const pkg = get(packages, name);
-    const pr = r.prs.find(p => p.packages.includes(name));
+    const pr = proposalFor(r, name);
     const release = latest(pkg);
     const versions = r.installed.filter(e => e.name === name).map(e => e.version);
     return { name, installed: [...new Set(versions)].slice(0, 8), latest: release?.version,
       age: release && s.now - (release.at ?? 0), adopters: release ? adoptions.get(`${name}@${release.version}`) ?? 0 : 0,
       guidance: release?.migration?.slice(0, 300), alert: r.alerts.includes(name), status: pkg.status,
-      check: pr?.state, effort: pr?.effort, issueCount: pkg.repo === r.name ? r.support : undefined };
+      check: pr?.state, pull: pr?.pull, effort: pr?.effort, issueCount: pkg.repo === r.name ? r.support : undefined };
   }
   function view() {
     return structuredClone({ now: s.now, history: s.history,
@@ -634,7 +646,7 @@ export function createEcosystem(config, saved = null) {
       } else if (replacement != null) fail("Unexpected replacement");
       const id = record(action, repo, actor, { name });
       if (action === "deploy") return deploy(r, actor, id);
-      const pr = r.prs.find(pr => pr.packages.includes(name));
+      const pr = proposalFor(r, name);
       if (action === "merge" && pr?.state === "review") return merge(r, pr, actor, id);
       if (action === "report" || action === "contribute") {
         const f = pr?.state === "failed" ? pr.failures.find(f => f.detected) : r.incidentAt != null && r.runtimeFailure?.failure;

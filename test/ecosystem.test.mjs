@@ -54,6 +54,20 @@ test("review playbooks use actual Actions runner slots and cannot approve away a
   assert.deepEqual(world.errors, []);
 });
 
+test("an assigned resident can report a red dependency pull without automatic feedback", () => {
+  const config = structuredClone(graph);
+  config.repositories[1].policy.report = false;
+  const game = { ...example.game, cast: { ducky: "dependencyMaintainer" }, simulation: { ecosystem: config } };
+  const w = C.createWorld(example.neighbors[0].data, game);
+  w.ecosystem.publish("anchor", { version: "1.0.1", capabilities: [] }, "producer");
+  tick([w], 120);
+  assert.equal(w.ecosystem.metrics().issues, 0);
+  tick([w], 500);
+  const reports = w.ecosystem.view().history.filter(h => h.type === "reported");
+  assert.deepEqual(reports.map(h => h.actor), ["Developer"]);
+  assert.deepEqual(w.errors, []);
+});
+
 test("a hidden regression can escape testing, stall without upstream capacity, then recover on an explicit fix", () => {
   const config = structuredClone(graph);
   config.repositories[1].policy.coverage = 0;
@@ -118,6 +132,23 @@ test("unavailable registries, ignored updates and disabled automation leave inst
   assert.throws(() => e.advanceTo(0), /backwards/);
   assert.equal(C.createWorld(example.data).ecosystem, null);
   assert.equal(C.createWorld(example.data, example.game, { live: true }).ecosystem, null);
+});
+
+test("an imported stale lock is discovered on startup but still needs review and a separate deployment", () => {
+  const data = { repositories: [{ name: "org/site", dependencies: [{ name: "lib", range: "^1.0.0" }],
+    lock: [{ from: null, name: "lib", version: "1.0.0" }], policy: { mode: "automated" } }],
+    packages: [{ name: "lib", versions: [{ version: "1.0.0" }, { version: "1.0.1", at: -50 }] }] };
+  const e = createEcosystem(data);
+  e.advanceTo(60);
+  assert.equal(e.metrics().opened, 1);
+  assert.equal(e.metrics().merged, 0);
+  const restored = createEcosystem(null, JSON.parse(JSON.stringify(e.save())));
+  restored.decide("org/site", "merge", "lib", "reviewer");
+  restored.advanceTo(600);
+  const [site] = restored.view().repositories;
+  assert.equal(site.installed[0].version, "1.0.1");
+  assert.equal(site.deployed[0].version, "1.0.0");
+  assert.equal(restored.metrics().opened, 1);
 });
 
 test("a cyclic shared dependency receives one update per consumer, with bounded retained history", () => {

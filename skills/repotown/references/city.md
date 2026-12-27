@@ -4841,6 +4841,9 @@ The built-in scripts, available in every game, are:
 - `patrol`: loop through `visits`, starting from the central plaza.
 - `wander`: stroll between random buildings.
 - `idle`: stand at the first visited lot.
+- `dependencyMaintainer`: on a synthetic ecosystem island, visit a failed
+  dependency PR and report the problem upstream if the failure is still
+  current. Assign through `cast`; this does not approve or repair the PR.
 - `reviewer`: walk to open pull requests and give a verdict from their checks,
   approving green ones; say "Shipped!" when one merges.
 - `developer`: approve blocked floors, first requesting changes and reworking

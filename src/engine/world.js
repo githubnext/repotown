@@ -314,7 +314,7 @@ function createWorld(state, gameInput, options = {}) {
       merge: ref => workflows.merge(idOf(ref), n.person.label),
       star: () => workflows.star(n.id, n.person.label),
       upgrade: ref => world.upgrade(idOf(ref), n.person.label),
-      ...(island && {
+      ...(ecosystem?.includes(model.name) && {
         packageEvidence: name => ecosystem.evidence(model.name, name),
         maintainPackage: (action, name, detail) => ecosystem.decide(model.name, action, name, n.person.label, detail),
       }),
@@ -919,7 +919,7 @@ function createWorld(state, gameInput, options = {}) {
   const resident = id => {
     const n = npcs.get(id), r = runtime.get(id);
     return n && !r.player && !r.stopped && AVATARS.includes(n.person.avatar) &&
-      ["idle", "patrol", "wander", "greeter", "reviewer", "developer"].includes(n.script);
+      ["idle", "patrol", "wander", "greeter", "reviewer", "developer", "dependencyMaintainer"].includes(n.script);
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
