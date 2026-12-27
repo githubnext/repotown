@@ -938,7 +938,8 @@ function createWorld(state, gameInput, options = {}) {
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
-      roster, capacity: id => production?.capacity(id) ?? 1,
+      roster, capacity: id => options.portfolioLease && !options.portfolioLease.available(id) ? 0 : production?.capacity(id) ?? 1,
+      portfolioLease: options.portfolioLease,
       incident: id => production?.state?.owner === id && production.state.engineers.find(e => e.id === id)?.activity === "responding" ?
         production.state.incident?.id : null,
       ensureMeetingRoom() {
@@ -1018,7 +1019,9 @@ function createWorld(state, gameInput, options = {}) {
       editing: id => [...npcs.values()].some(n => n.memory.editing === id),
       markReady: workflows.markReady,
       submit: (id, producer, by, work, checks, debtPlan, size, body, state, branch) => workflows.code(id, producer, by, {
-        debtPlan, base: model.branch.label, work, checks, size, state, ...(branch && { branch }),
+        debtPlan, base: model.branch.label,
+        work: options.portfolioLease ? { ...work, requiredReviewers: options.portfolioLease.required() } : work,
+        checks, size, state, ...(branch && { branch }),
       }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);

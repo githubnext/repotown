@@ -6,7 +6,7 @@ const migration = () => town.createPortfolio(town.migrationPortfolio());
 const change = (id, patch) => ({ org: "harbor", by: "devon", kind: "work", id, patch });
 const item = (snapshot, id) => snapshot.work.find(w => w.id === id);
 function conserved({ actors, events, pools, time }) {
-  const services = events.filter(e => ["reconstruct", "work", "approve", "brief"].includes(e.type));
+  const services = events.filter(e => ["reconstruct", "work", "approve", "brief", "town-service"].includes(e.type));
   assert.equal(new Set(services.map(e => `${e.actor}:${e.time}`)).size, services.length);
   assert.equal(actors.reduce((sum, a) => sum + a.spent, 0), services.length);
   for (const p of pools) {
@@ -226,6 +226,125 @@ test("credits, dedicated capacity and emergency reservations are not fungible", 
   assert.equal(state.pools[0].service, 4);
   assert.deepEqual(state.work.map(w => w.phase), ["done", "ready", "done", "queued"]);
   conserved(state);
+});
+
+test("native towns share one developer and release operational consumers only after native merges", () => {
+  const members = ["ada", "bob"];
+  const sim = town.createPortfolio({
+    seed: 42, organizations: [{ id: "studio", members, owners: ["ada"], runners: 2, baseRole: "write" }],
+    repositories: [...["lib", "api"].map(id => ({ id, org: "studio", fidelity: "detailed", reserved: 1, approvals: 1,
+      town: { residents: members, simulation: { flakePercent: 0, conflictPercent: 0, meetings: [] } } })),
+    { id: "app", org: "studio" }],
+    actors: members.map(id => ({ id, focus: 4 })),
+    work: [...["lib", "api"].map(repo => ({ id: `build-${repo}`, repo, actor: "ada", reviewers: ["bob"], effort: 1 })),
+      { id: "use", repo: "app", actor: "ada", effort: 1, needs: ["build-lib", "build-api"] }],
+    objectives: [{ id: "release", needs: ["use"], value: 7 }],
+  });
+  sim.run(4);
+  const checkpoint = JSON.parse(JSON.stringify(sim.snapshot()));
+  const resumed = town.restorePortfolio(checkpoint);
+  sim.run(236);
+  resumed.run(236);
+  const state = sim.snapshot();
+  conserved(state);
+  assert.equal(sim.report().value, 7);
+  for (const repo of state.towns) {
+    assert.equal(repo.data.pulls[0].state, "merged");
+    assert.equal(repo.data.issues[0].state, "closed");
+    assert.ok(repo.playbooks.pool.counts.pr.completed > 0);
+    assert.ok(item(state, `build-${repo.id}`).doneAt < item(state, "use").doneAt);
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(resumed.snapshot())), JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+});
+
+test("a native repair returns to the author and resumes its review through the merge queue", () => {
+  const members = ["a", "b"];
+  const sim = town.createPortfolio({ seed: 42,
+    organizations: [{ id: "o", members, owners: ["a"], baseRole: "write", runners: 1 }],
+    actors: members.map(id => ({ id })),
+    repositories: [{ id: "lib", org: "o", approvals: 1, reserved: 1, fidelity: "detailed",
+      town: { residents: members, simulation: { mergeQueue: { autoEnter: true }, flakePercent: 0, conflictPercent: 0, meetings: [] } } }],
+    work: [{ repo: "lib", id: "one", actor: "a", reviewers: ["b"], effort: 1 }],
+  });
+  const json = sim => JSON.parse(JSON.stringify(sim.snapshot()));
+  sim.run(77);
+  const resumed = town.restorePortfolio(json(sim));
+  sim.run(163);
+  resumed.run(163);
+  const state = json(sim);
+  assert.deepEqual(json(resumed), state);
+  assert.equal(state.towns[0].playbooks.integration.stats.landed, 1);
+  const repairs = state.towns[0].playbooks.trace.filter(e => e.type === "completed" && e.action === "repair");
+  assert.ok(repairs.length > 0 && repairs.every(e => e.owner === "a"));
+  assert.ok(state.events.some(e => e.type === "town-check" && e.kind === "group"));
+});
+
+test("native merge group eviction requires explicit owner re-entry and replays without free retries", () => {
+  const members = ["ada", "bob"];
+  const sim = town.createPortfolio({ seed: 42,
+    organizations: [{ id: "studio", members, owners: ["ada"], baseRole: "write", runners: 1 }],
+    actors: members.map(id => ({ id })),
+    repositories: [{ id: "lib", org: "studio", approvals: 1, reserved: 1, fidelity: "detailed",
+      town: { residents: members, simulation: { mergeQueue: { autoEnter: true }, flakePercent: 25, conflictPercent: 0, meetings: [] } } }],
+    work: [{ repo: "lib", id: "interface", actor: "ada", reviewers: ["bob"], effort: 1 }],
+  });
+  sim.run(120);
+  assert.equal(sim.snapshot().towns[0].playbooks.integration.stats.evictions.failure, 1);
+  const change = { by: "ada", org: "studio", kind: "enqueue", id: "interface" };
+  assert.throws(() => sim.command({ ...change, by: "bob" }), /Unauthorized/);
+  sim.command(change);
+  sim.run(12);
+  const state = sim.snapshot();
+  assert.equal(state.towns[0].playbooks.integration.stats.requested, 2);
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+});
+
+test("a native merge waits for current organization rules and resumes after a checkpoint", () => {
+  const members = ["ada", "bob"];
+  const sim = town.createPortfolio({
+    seed: 42, organizations: [{ id: "studio", members, owners: ["ada"], runners: 1, baseRole: "write",
+      rulesets: [{ checks: ["external"] }] }],
+    repositories: [{ id: "lib", org: "studio", fidelity: "detailed", reserved: 1, approvals: 1,
+      town: { residents: members, simulation: { flakePercent: 0, conflictPercent: 0, meetings: [] } } }],
+    actors: members.map(id => ({ id })),
+    work: [{ id: "build-lib", repo: "lib", actor: "ada", reviewers: ["bob"], effort: 1 }],
+  });
+  sim.run(120);
+  const checkpoint = JSON.parse(JSON.stringify(sim.snapshot()));
+  assert.equal(checkpoint.towns[0].data.pulls[0].state, "open");
+  assert.equal(checkpoint.towns[0].data.pulls[0].review, "approved");
+  const restored = town.restorePortfolio(checkpoint);
+  restored.command({ by: "ada", org: "studio", kind: "organization", id: "studio", patch: { rulesets: [] } });
+  restored.run(12);
+  assert.equal(restored.snapshot().towns[0].data.pulls[0].state, "merged");
+  assert.equal(restored.report().repositories[0].done, 1);
+});
+
+test("team membership and observed technical edges can favor different component placements", async () => {
+  const members = ["owner", "dev"];
+  const config = {
+    organizations: [{ id: "org", owners: ["owner"], members, baseRole: "write" }],
+    actors: members.map(id => ({ id })),
+    teams: [{ id: "product", org: "org", members: ["dev"] }],
+    repositories: [{ id: "app", org: "org", primaryTeam: "product" }, { id: "lib", org: "org" },
+      { id: "old", org: "org" }],
+    work: [{ id: "contract", repo: "lib", actor: "owner", effort: 3 },
+      { id: "adapter", component: "client", repo: "old", placements: ["app", "lib"], moveCost: 2,
+        actor: "dev", needs: ["contract"], effort: 1 }],
+  };
+  for (const [placement, expected] of [["fixed", "old"], ["team", "app"], ["dependencies", "lib"]]) {
+    const sim = town.createPortfolio(config);
+    sim.step();
+    await town.portfolioManager({ by: "owner", org: "org", placement }).decide(sim);
+    sim.run(12);
+    const state = sim.snapshot();
+    assert.equal(item(state, "adapter").repo, expected);
+    assert.equal(state.actors.find(a => a.id === "dev").spent, placement === "fixed" ? 1 : 3);
+    assert.equal(item(state, "adapter").phase, "done");
+    assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+    assert.throws(() => sim.command({ by: "owner", org: "org", kind: "place", id: "adapter", repo: "lib" }), /placement/);
+  }
 });
 
 test("a detailed Actions DAG uses one global runner per active job and skips only dependents", () => {

@@ -1,12 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pairedContrasts, simulate, summarize } from "../scripts/coordination-tax.mjs";
+import { architecture, pairedContrasts, simulate, summarize } from "../scripts/coordination-tax.mjs";
 import { runTrials } from "../scripts/study.mjs";
 import { random } from "../src/engine/util.js";
 import { assign, population } from "../public/cracktro/studies/coordination-tax-model.js";
 import recipe from "../public/cracktro/studies/coordination-tax.json" with { type: "json" };
 
 const url = new URL("../public/cracktro/studies/coordination-tax.json", import.meta.url);
+
+test("architecture probes keep the same workload while observing physical dependency edges", async () => {
+  const { pairs } = await architecture("development");
+  for (const { seed, states } of pairs) {
+    const size = population(seed, random).work.length;
+    for (const state of Object.values(states))
+      assert.equal(state.repositories.reduce((n, repo) => n + repo.demand, 0), size);
+    assert.equal(states.fixed.moved, 0);
+    assert.ok(states.team.home > states.fixed.home);
+    assert.ok(states.dependencies.crossings < states.fixed.crossings);
+  }
+});
 
 test("repository consolidation preserves logical demand and shared resources induce one paired observation per seed", () => {
   const { pairs, effects } = pairedContrasts("development");

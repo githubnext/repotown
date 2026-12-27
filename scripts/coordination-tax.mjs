@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createPortfolio } from "../src/engine/portfolio.js";
+import { portfolioManager } from "../src/engine/portfolio-decisions.js";
+import { portfolioMetrics } from "../src/engine/portfolio-metrics.js";
 import { random } from "../src/engine/util.js";
 import { isMain } from "../src/is-main.mjs";
 import { bootstrap, mean, quantile } from "./policy/statistics.mjs";
@@ -160,13 +162,64 @@ export function pairedContrasts(panel) {
   return { contrasts, pairs, effects };
 }
 
+// The logical graph and staffing stay fixed while the manager chooses
+// physical locations for unstarted work. Measure the resulting boundaries.
+export async function architecture(panel) {
+  const pairs = [];
+  for (const seed of seedsFor(panel)) {
+    const initial = population(seed, random, panels[panel].structure);
+    const config = assign(initial, { staff: "local" });
+    const [org] = config.organizations;
+    org.baseRole = "write";
+    const repos = config.repositories.map(r => r.id);
+    config.repositories = config.repositories.map(repo => ({ ...repo, primaryTeam: repo.owners[0], owners: [] }));
+    for (const w of config.work) if (w.needs?.length) {
+      w.component = w.id;
+      w.moveCost = 1;
+      w.placements = repos;
+      w.repo = repos[(repos.indexOf(w.repo) + 1) % repos.length];
+    }
+    const states = {};
+    for (const placement of ["fixed", "team", "dependencies"]) {
+      const sim = createPortfolio(config);
+      const manager = portfolioManager({ by: org.owners[0], org: org.id, threshold: recipe.steps + 1, placement });
+      for (let slot = 0; slot < recipe.steps; slot++) {
+        sim.step();
+        if (slot + 1 < recipe.steps) await manager.decide(sim);
+      }
+      const state = sim.snapshot(), tasks = new Map(state.work.map(w => [w.id, w]));
+      const edges = state.work.flatMap(w => (w.needs ?? []).map(id => [w, tasks.get(id)]));
+      states[placement] = {
+        moved: state.events.filter(e => e.type === "place").length,
+        crossings: edges.filter(([w, parent]) => w.repo !== parent.repo).length,
+        home: state.work.filter(w => w.component && w.repo === w.skill).length,
+        value: sim.report().value, spent: state.actors.reduce((n, a) => n + a.spent, 0),
+        repositories: portfolioMetrics(state).repositories,
+      };
+    }
+    pairs.push({ seed, states });
+  }
+  const effects = {};
+  for (const mode of ["team", "dependencies"]) {
+    effects[mode] = {};
+    for (const key of ["moved", "crossings", "home", "value", "spent"]) {
+      const delta = pairs.map(({ states }) => states[mode][key] - states.fixed[key]);
+      effects[mode][key] = { delta: mean(delta), ci95: bootstrap(delta, recipe.bootstrap.seed, recipe.bootstrap.draws) };
+    }
+  }
+  return { pairs, effects };
+}
+
 if (isMain(import.meta.url)) {
   const panel = process.argv[2];
   const results = {};
   for (const name of panel ? [panel] : Object.keys(panels)) {
     const rows = simulate(name);
     results[name] = { summary: summarize(name, rows), rows };
-    if (name === "development" || panels[name].structure) results[name].paired = pairedContrasts(name);
+    if (name === "development" || panels[name].structure) {
+      results[name].paired = pairedContrasts(name);
+      results[name].architecture = await architecture(name);
+    }
   }
   console.log(JSON.stringify({ recipe, reference, results }));
 }

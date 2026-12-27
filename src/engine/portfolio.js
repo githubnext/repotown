@@ -7,6 +7,7 @@ import { defineActions, failedStep, TEST_STEPS, workflowCI } from "./actions.js"
 import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
+import { portfolioTown } from "./portfolio-town.js";
 
 const collections = { organization: "organizations", team: "teams", repository: "repositories",
   actor: "actors", work: "work", objective: "objectives", workflow: "workflows", channel: "channels" };
@@ -38,6 +39,14 @@ function compile(config) {
     if (r.org != null) requireId(orgs, r.org);
     if (!["detailed", "operational", "aggregate"].includes(r.fidelity ?? "operational")) fail("Unknown portfolio fidelity");
     if (!count(r.reserved ?? 0)) fail("Invalid runner reservation");
+    if (r.town) {
+      const residents = r.town.residents;
+      if (r.fidelity !== "detailed" || r.reserved !== 1 || (orgs.get(r.org) ?? r).quota != null ||
+          !Array.isArray(residents) || !residents.length || new Set(residents).size !== residents.length)
+        fail("A native town requires detailed fidelity, residents and one reserved runner without a lifetime quota");
+      for (const id of residents) if (["app", "agent"].includes(requireId(actors, id).kind))
+        fail("Native residents must be human contributors");
+    }
     const pool = r.org ?? r.id;
     reservations.set(pool, (reservations.get(pool) ?? 0) + (r.reserved ?? 0));
   }
@@ -65,6 +74,8 @@ function compile(config) {
   }
   for (const team of config.teams) for (const id of team.members ?? []) requireId(actors, id);
   const channels = byId(config.channels), teams = byId(config.teams);
+  for (const r of repos.values()) if (r.primaryTeam && requireId(teams, r.primaryTeam).org !== r.org)
+    fail("Primary team outside organization");
   for (const c of channels.values()) {
     requireId(orgs, c.org);
     if (!Array.isArray(c.repositories)) fail("Invalid channel");
@@ -80,13 +91,24 @@ function compile(config) {
   }
   for (const w of items.values()) {
     const repo = requireId(repos, w.repo);
+    if (w.placements) {
+      if (!Array.isArray(w.placements) || !w.component || !repo.org || repo.town || w.workflow || w.read || w.publish ||
+          !count(w.moveCost, 1)) fail("Invalid component placements");
+      for (const id of w.placements) {
+        const target = requireId(repos, id);
+        if (target.org !== repo.org || target.town) fail("Invalid placement scope");
+      }
+    }
+    if (repo.town && (w.workflow || w.actions || w.ci || w.credits || w.candidates?.length || w.team || w.reviewTeam ||
+        w.onCall || w.speculative || w.transferFrom || [w.actor, ...w.reviewers ?? []].some(id => !repo.town.residents.includes(id))))
+      fail("Native work uses resident authors, reviewers and the town CI workflow");
     for (const team of [w.team, w.reviewTeam, w.onCall].filter(Boolean))
       if (requireId(teams, team).org !== repo.org) fail("Invalid work responsibility");
     if (w.publish && !requireId(channels, w.publish).repositories.includes(w.repo)) fail("Invalid publishing scope");
     if (w.read && (!requireId(channels, w.read.channel).repositories.includes(w.repo) ||
       !channels.get(w.read.channel).repositories.includes(w.read.repo))) fail("Invalid reading scope");
     if (w.transferFrom) requireId(repos, w.transferFrom);
-    if (["passedChecks", "failed", "failure", "suite", "jobs", "writer", "revision", "handoff", "doneAt"].some(k => Object.hasOwn(w, k)))
+    if (["passedChecks", "failed", "failure", "suite", "jobs", "writer", "revision", "handoff", "doneAt", "movedFrom"].some(k => Object.hasOwn(w, k)))
       fail("Runtime evidence must come from simulation");
     if (w.actions) defineActions(w.actions);
     for (const id of [w.actor, ...w.candidates ?? [], ...w.reviewers ?? []]) requireId(actors, id);
@@ -140,6 +162,9 @@ export function createPortfolio(input, saved = null) {
   const work = byId(saved ? structuredClone(saved.work) : config.work.map(w => ticket(w, index.repos.get(w.repo))));
   const people = byId(structuredClone(saved?.actors ?? config.actors.map(person)));
   const community = portfolioCommunity(config, structuredClone(saved?.community));
+  const towns = new Map(), savedTowns = byId(structuredClone(saved?.towns ?? []));
+  for (const repo of config.repositories) if (repo.town)
+    towns.set(repo.id, portfolioTown(repo, config.seed, savedTowns.get(repo.id)));
   const pools = byId(structuredClone(saved?.pools ?? [...config.organizations, ...config.repositories.filter(r => !r.org)].map(p => poolState(p.id))));
   const local = new Map([...people.values()].map(a => [a.id, byId(a.local)]));
   const disruptions = new Map(saved?.disruptions ?? []);
@@ -163,6 +188,7 @@ export function createPortfolio(input, saved = null) {
         continue;
       }
       if (w.phase === "scheduled" || w.phase === "blocked") continue;
+      towns.get(w.repo)?.invalidate(id);
       if (["queued", "running"].includes(w.phase)) pools.get(poolId(w)).runs.counts.pr.cancelled +=
         w.jobs?.filter(j => ["queued", "running"].includes(j.phase)).length ?? 1;
       const revision = (w.revision ?? 1) + 1;
@@ -176,10 +202,37 @@ export function createPortfolio(input, saved = null) {
     }
   }
 
+  function placements(w) {
+    if (!w.placements || w.movedFrom || w.writer || w.revision || !["blocked", "ready"].includes(w.phase)) return [];
+    return w.placements.filter(id => id !== w.repo && !index.repos.get(id).archived && index.access.canWrite(w.actor, id));
+  }
+
   function command(change) {
     const { by, org, kind, id, patch } = change;
     if (!index.access.canManage(by, org) || index.actors.get(by)?.employed === false)
       fail("Unauthorized portfolio change");
+    if (kind === "place") {
+      const w = requireId(work, id);
+      if (poolId(w) !== org || !placements(w).includes(change.repo)) fail("Invalid component placement");
+      const from = w.repo, destination = index.repos.get(change.repo);
+      const row = index.items.get(id);
+      const moved = ticket({ ...row, repo: destination.id }, destination);
+      if (!count(moved.remaining + row.moveCost, 1)) fail("Invalid relocation cost");
+      row.repo = destination.id;
+      moved.remaining += row.moveCost;
+      work.set(id, { ...moved, movedFrom: from, phase: w.phase, blocked: w.blocked, waiting: w.waiting });
+      commands.push({ time, change: structuredClone(change) });
+      emit("place", moved, { actor: by, component: row.component, from, cost: row.moveCost });
+      return;
+    }
+    if (kind === "enqueue") {
+      const w = requireId(work, id);
+      if (poolId(w) !== org || index.repos.get(w.repo).archived || !index.access.canWrite(by, w.repo) ||
+          !towns.get(w.repo)?.enqueue(w, index.access, by)) fail("Cannot enqueue native work");
+      commands.push({ time, change: structuredClone(change) });
+      emit(kind, w, { actor: by });
+      return;
+    }
     if (kind === "rollback" || kind === "retry") {
       const w = requireId(work, id);
       if (poolId(w) !== org || w.phase !== (kind === "rollback" ? "done" : "failed") ||
@@ -189,10 +242,14 @@ export function createPortfolio(input, saved = null) {
       invalidate(id);
       return;
     }
+
     if (!Object.hasOwn(collections, kind) || kind === "objective" || !patch || !count(change.transition ?? 0) ||
       Object.keys(patch).some(k => ["id", "org", "__proto__"].includes(k))) fail("Invalid portfolio change");
     const next = structuredClone(config), rows = next[collections[kind]];
     const row = rows.find(r => r.id === id);
+    if (kind === "repository" && Object.hasOwn(patch, "town") ||
+        kind === "work" && row && towns.get(row.repo)?.active === id && Object.hasOwn(patch, "actor"))
+      fail("Cannot replace a native board or an admitted author");
     if (kind === "actor" && !row && (patch.installations || patch.kind === "app")) fail("Hiring cannot grant app installations");
     if (kind === "actor" && row) {
       if (!index.orgs.get(org).members?.includes(id) ||
@@ -294,11 +351,12 @@ export function createPortfolio(input, saved = null) {
       emit("reconstruct", w, { actor: a.id });
       return true;
     }
-    if (!review && w.writer && w.writer !== a.id) {
+    const native = !review && towns.get(w.repo);
+    if (!native && !review && w.writer && w.writer !== a.id) {
       emit("handoff", w, { actor: a.id, previous: w.writer });
       w.handoff = config.handoffCost ?? 0;
     }
-    if (!review) w.writer = a.id;
+    if (!native && !review) w.writer = a.id;
     if (!review && w.handoff) {
       w.handoff--;
       state.lost++;
@@ -309,6 +367,11 @@ export function createPortfolio(input, saved = null) {
       community.practice(index, time, w, a, row, emit);
     else row.knowledge = levelAt(row.knowledge, .2);
     state.experience++;
+    if (native) {
+      native.lease(a.id);
+      emit("town-service", w, { actor: a.id });
+      return true;
+    }
     if (review) {
       row.reviews++;
       w.approvals.push(a.id);
@@ -471,6 +534,16 @@ export function createPortfolio(input, saved = null) {
         emit("ready", w);
       }
       if (w.phase === "ready") {
+        const town = towns.get(w.repo);
+        if (town) {
+          if (town.admit(w, index.access.required(w))) {
+            const candidates = town.candidates(w);
+            if (candidates.length) ready.push(w);
+            for (const actor of candidates)
+              if (index.access.canWrite(actor, w.repo)) append(offers, actor, w);
+          } else w.waiting++;
+          continue;
+        }
         ready.push(w);
         const duty = w.incident && roster(w.onCall);
         const writers = duty?.length ? [duty[Math.floor(time / (config.day ?? 8)) % duty.length]] :
@@ -492,6 +565,21 @@ export function createPortfolio(input, saved = null) {
     const assigned = dispatch(offers);
     for (const w of ready) if (!assigned.has(w.id)) w.waiting++;
     for (const [id, queue] of queues) runChecks(id, queue);
+    for (const [repo, town] of towns) {
+      if (index.repos.get(repo).archived) continue;
+      const w = work.get(town.active);
+      const seconds = town.advance(w, index.access, emit);
+      if (w && w.phase === "review") {
+        local.get(w.actor).get(repo).contributions++;
+        for (const id of w.approvals) local.get(id).get(repo).reviews++;
+      }
+      if (seconds) {
+        const id = index.repos.get(repo).org ?? repo, pool = pools.get(id);
+        pool.busy++;
+        pool.service++;
+        emit("ci", w, { repo, pool: id, seconds });
+      }
+    }
     for (const w of finish) {
       const pool = pools.get(poolId(w));
       if (w.deploy) {
@@ -523,7 +611,8 @@ export function createPortfolio(input, saved = null) {
   }
   function snapshot() {
     return structuredClone({ version: 1, time, initial, config, commands, events, active: [...active],
-      community: community.snapshot(), disruptions: [...disruptions], pending: [...arrivals], delivered: [...delivered],
+      community: community.snapshot(), towns: [...towns.values()].map(town => town.save()),
+      disruptions: [...disruptions], pending: [...arrivals], delivered: [...delivered],
       work: [...work.values()], pools: [...pools.values()], actors: [...people.values()] });
   }
   function report() {
@@ -543,7 +632,15 @@ export function createPortfolio(input, saved = null) {
     for (const id of active) {
       const w = work.get(id);
       if (poolId(w) !== org) continue;
+      const dependencies = (w.needs ?? []).map(key => work.get(key))
+        .filter(parent => parent.phase !== "scheduled" && poolId(parent) === org).map(parent => parent.repo);
+      const locations = [w.repo, ...placements(w)].map(repo => {
+        const team = index.repos.get(repo).primaryTeam;
+        return { repo, local: dependencies.filter(id => id === repo).length,
+          staffed: !!team && index.access.members(team).includes(w.actor) };
+      });
       tasks.push({ id, repo: w.repo, actor: w.actor, phase: w.phase, priority: w.priority ?? 0,
+        locations, dependencies, blocked: w.blocked,
         waiting: w.waiting, reviewWait: w.reviewWait, reviewers: [...w.reviewers ?? []],
         eligible: (index.orgs.get(org).members ?? []).filter(actor => index.access.canApprove(actor, w) &&
           index.actors.get(actor).employed !== false && !w.approvals.includes(actor)) });

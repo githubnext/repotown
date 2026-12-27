@@ -2,8 +2,9 @@ import { cognitionBudget } from "./net/cognition-budget.js";
 
 // Only visible requests become choices. A model may select an index, never
 // construct a privileged mutation or obtain the simulator checkpoint.
-export function portfolioManager({ by, org, threshold = 2, limits = {}, provider = null, responses = [] }) {
+export function portfolioManager({ by, org, threshold = 2, limits = {}, provider = null, responses = [], placement = "fixed" }) {
   if (!Number.isSafeInteger(threshold) || threshold < 1) throw new Error("Invalid escalation threshold");
+  if (!["fixed", "team", "dependencies"].includes(placement)) throw new Error("Invalid placement policy");
   const budget = cognitionBudget(limits);
   const remaining = new Set(structuredClone(responses));
   for (const rule of remaining) {
@@ -15,9 +16,15 @@ export function portfolioManager({ by, org, threshold = 2, limits = {}, provider
     async decide(sim) {
       const evidence = sim.management(by, org), cursor = sim.eventCount;
       const triggered = [...remaining].filter(rule => evidence.tasks.filter(task =>
-        (!rule.repo || task.repo === rule.repo) && task.phase === rule.phase).length >= rule.minimum);
+        (!rule.repo || task.repo === rule.repo) && (!rule.upstream || task.dependencies.includes(rule.upstream)) &&
+        task.phase === rule.phase).length >= rule.minimum);
       const choices = triggered.map(rule => ({ ...rule.change, by, org }));
       for (const task of evidence.tasks) {
+        if (placement !== "fixed" && task.locations.length > 1) {
+          const score = location => placement === "team" ? Number(location.staffed) : location.local;
+          const best = task.locations.reduce((best, row) => score(row) > score(best) ? row : best);
+          if (best.repo !== task.repo) choices.push({ by, org, kind: "place", id: task.id, repo: best.repo });
+        }
         if (task.phase === "review" && task.reviewWait >= threshold) {
           const extra = task.eligible.find(id => !task.reviewers.includes(id));
           if (extra) choices.push({ by, org, kind: "work", id: task.id, patch: { reviewers: [...task.reviewers, extra] } });

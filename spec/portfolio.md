@@ -135,6 +135,9 @@ interventions. `run(n, signal)` checks cancellation between slots and accepts
   "repository",id:"platform",patch:{reserved:1}}}` proposes reserving one
   runner after three arrived platform requests queue. Only an accepted
   command consumes the response. Manager state is external to the clock.
+  An optional `upstream` limits a response to arrived tasks with an
+  observed dependency on that repository in the same organization. Use
+  it to change a roster in response to a new technical dependency.
   A host-supplied `provider` with `input`, `output`, `pricing` and async
   `choose({evidence,choices})` can return `{index,usage}` under the existing
   cognition `limits`. Only the owner-scoped arrived work is shown. Replay
@@ -145,6 +148,73 @@ interventions. `run(n, signal)` checks cancellation between slots and accepts
   not just an upstream PR, as the objective gate. Independent completions
   are never one distributed merge. Model maintenance and incidents as
   actual work, not an exogenous adjustment to delivery scores.
+
+## Native detailed towns
+
+Use `town` on a detailed repository to run a persistent, headless RepoTown
+world instead of counting down an effort estimate. This example runs an
+author and reviewer through the native coding, repair and review playbooks.
+
+```json
+{
+  "seed": 42,
+  "organizations": [{"id":"studio","members":["ada","bob"],"owners":["ada"],"baseRole":"write","runners":1}],
+  "actors": [{"id":"ada"},{"id":"bob"}],
+  "repositories": [
+    {"id":"lib","org":"studio","fidelity":"detailed","reserved":1,"approvals":1,
+     "town":{"residents":["ada","bob"],"simulation":{"mergeQueue":{"autoEnter":true},"flakePercent":0,"conflictPercent":0,"meetings":[]}}},
+    {"id":"app","org":"studio"}
+  ],
+  "work": [
+    {"id":"interface","repo":"lib","actor":"ada","reviewers":["bob"],"effort":1},
+    {"id":"consumer","repo":"app","actor":"bob","needs":["interface"],"effort":2}
+  ],
+  "objectives": [{"id":"release","needs":["consumer"],"value":10}]
+}
+```
+
+Each non-archived board advances one calendar hour per slot (25 frames).
+Use `day:24` for calendar-day reporting. The native workweek and the
+actor's repeating availability must both permit work. Only a resident
+who wins the global slot can work on that board. Native `effort` is an
+offer estimate, not an automatic completion timer. A board admits one
+ready issue at a time, with a fixed author and explicit human reviewers.
+Use the other fidelity modes for candidate pools or delegated workflows.
+The native board runs its own build/test workflow and optionally the
+merge queue. Both require current portfolio permission at landing. Missing
+checks, a failed build without repair or insufficient approvals can stall
+delivery. The operational consumer waits for the actual upstream merge.
+With the example above the interface finishes at slot 75 and the consumer
+at 79. Set `flakePercent:25` to observe a failed merge group on this seed.
+After eviction an owner can explicitly try the current head again with
+`sim.command({by:"ada",org:"studio",kind:"enqueue",id:"interface"})`.
+No failure is cleared by the coordinator.
+
+One reserved organization runner belongs to each native board. It cannot
+also serve other towns. A slot with any native CI service counts once in
+the pool; the `ci` event also records native `seconds`. The board's own
+run counters in `snapshot().towns` use seconds, not additional pool slots.
+Pools with lifetime compute quotas cannot host these boards. Native
+checkpoints include the repository data, lot positions, playbook jobs,
+blocked residents and Git history. The portfolio does not start a separate
+production traffic process in each board.
+
+## Changing component placement
+
+An unstarted component can move once between declared repositories in
+one organization. Set `component`, `placements` (candidate repository IDs)
+and a positive `moveCost` on a work item. `command({by,org,kind:"place",
+id,repo})` retains its dependencies, identity and waiting time and charges
+the extra work at the destination. The author must have write permission
+there. Native boards, workflow-bound items and channel-bound work cannot
+move. This changes where a new capability is implemented, not history
+already merged in another repository.
+
+The manager's default `placement:"fixed"` leaves placement alone. `"team"`
+prefers a repository whose `primaryTeam` includes the assigned developer.
+`"dependencies"` prefers more already visible upstream work in the same
+repository. Ties keep the current location. Neither policy sees future
+arrivals or optimizes the eventual value score.
 
 ## Observations and limits
 
@@ -165,8 +235,7 @@ activation from 33 to 36. Reassigning the outage to Bea instead raises
 schema CI wait from 5 to 7. These are counterfactuals of this intake and
 policy, not calibrated estimates. See [The Coordination Tax](empirical/coordination-tax.md).
 
-The coordinator models operational work rather than running every local
-playbook, production and adoption system in lockstep. `detailed` uses
+Without a native `town`, `detailed` uses
 `work.actions` pull-request triggers and build/test file evidence. Each
 eligible job competes for one runner per step. Independent jobs can run
 concurrently; a failed step skips downstream jobs, not siblings. A green

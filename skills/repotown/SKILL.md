@@ -21,7 +21,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   switch between Workload, People and Runners, then replay a staffing decision
   with **Restart**. Run `/studies run coordination-tax` for matched trials.
   In a source checkout see `spec/portfolio.md`. Use one `createPortfolio`
-  coordinator per experiment, never one per rendered island.
+  coordinator per experiment, never one per rendered island. For native
+  playbook execution configure `repositories[].town` with global resident
+  IDs and a reserved runner. For placement experiments compare the manager's
+  `fixed`, `team` and `dependencies` policies on the same input.
 - **Optimize gameplay parameters:** [compare proposals](https://githubnext.github.io/repotown/studies.html#optimize)
   or [author a matched search](references/design.md#optimize-gameplay-policies).
   Keep held-out evidence separate from selection. Never install the result automatically.

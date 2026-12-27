@@ -18,7 +18,7 @@ export function portfolioMetrics({ time, config, actors, pools, work, events, de
     if (e.type === "work") r.credits += e.credits;
     if (e.type === "handoff") r.handoffs++;
     if (e.type === "transfer" || e.type === "read") shared.add(pair(e.from, e.repo));
-    if (e.type === "work" || e.type === "approve") {
+    if (e.type === "work" || e.type === "approve" || e.type === "town-service") {
       history.get(e.actor).add(e.repo);
       if (!contacts.has(e.repo)) contacts.set(e.repo, new Set());
       contacts.get(e.repo).add(e.actor);

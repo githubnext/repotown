@@ -201,3 +201,32 @@ by −6.25 [−10, −2.5], versus 0 on the chain and −1.25 [−3.75, 0] on
 the diamond. The outage overlaps onboarding by design. This is a
 sensitivity to a specified interruption, not evidence that adding people
 universally makes a project later.
+
+### Component placement and Conway's law
+
+`results[panel].architecture` holds a separate matched probe. The initial
+physical location of each dependent migration task is shifted one
+repository around the ring. All people have write permission; reporting
+teams, author candidates, review rosters, one required approval, logical
+edges and arrivals stay fixed. Team membership is not a CODEOWNERS gate
+in this probe. After each slot except the last, the manager may relocate
+one unstarted component at a cost of one extra writer slot. The policies
+prefer either the assigned writer's team or the largest count of visible
+upstream tasks. The fixed arm never relocates. No arm optimizes value.
+
+Differences from fixed placement, with paired organization bootstrap
+intervals for delivered value:
+
+| Graph | Policy | Physical cross-repository edges | Value at slot 24 |
+|---|---|---:|---:|
+| Fan | Team | +3 | +5 [1.25, 8.75] |
+| Fan | Dependencies | −6 | −1.25 [−3.75, 0] |
+| Chain | Team | 0 | 0 [0, 0] |
+| Chain | Dependencies | −9 | 0 [0, 0] |
+| Diamond | Team | 0 | +3.75 [1.25, 7.5] |
+| Diamond | Dependencies | −12 | 0 [0, 0] |
+
+Fewer physical crossings did not reliably improve delivery. The team arm
+explicitly prefers organizational alignment, so the resulting alignment
+is not independent evidence for Conway's law. The delivery differences,
+including null results, come from the simulated work and resource queues.

@@ -1,0 +1,118 @@
+import { createWorld, lotsOf } from "./world.js";
+import { toState } from "./workflow.js";
+import { AVATARS } from "./catalog.js";
+import { STARTERS } from "./playbooks/manifest.js";
+import { onDuty } from "./playbooks/attention.js";
+import { fail } from "./util.js";
+
+// Each board keeps its own Git history and playbook clock. Only the coordinator
+// can grant a resident time; the local board cannot mint additional labor.
+export function portfolioTown(repo, seed, saved) {
+  const { residents, simulation } = repo.town;
+  let current = saved?.current ?? null, leased = null, access, task;
+  const lease = {
+    available: id => id === leased,
+    permits: (id, action) => action === "review" ? id !== current?.author : id === current?.author,
+    required: () => current?.required,
+    canLand(p) {
+      if (!task || p.author !== task.actor) return false;
+      const pull = world.model.byId.get(p.id);
+      if (pull.closes !== current.issue || pull.checks !== "success") return false;
+      const evidence = { ...task, passedChecks: ["ci", "build", "test"] };
+      if (!access.canMerge(p.author, evidence, p.votes)) return false;
+      current.votes = [...p.votes];
+      return true;
+    },
+  };
+  const data = saved?.data ?? {
+    name: `${repo.org ?? "independent"}/${repo.id}`, host: false,
+    people: residents.map((id, i) => ({ id, avatar: AVATARS[i % AVATARS.length] })),
+    runs: [{ id: "portfolio-ci", workflow: { on: ["pull_request", "merge_group"], jobs: ["build", "test"] } }],
+  };
+  const world = createWorld(data, {
+    seed: JSON.stringify([seed, repo.id]), defaultScript: "idle", closedIssueRetentionDays: 0,
+    simulation: { ...simulation, runnerSlots: 1 },
+  }, { portfolioLease: lease, lots: saved?.lots, playbookState: saved?.playbooks });
+  if (!saved) for (const action of ["code", "repair", "review"])
+    world.playbooks.enable(STARTERS.find(book => book.id === `town.${action}`), residents);
+
+  function admit(w, required) {
+    if (current) return current.id === w.id;
+    const issue = `task-${w.id}-${w.revision ?? 1}`;
+    const rows = toState(world.model);
+    rows.issues.push({ id: issue, title: w.title ?? w.id, work: { assigneeId: w.actor } });
+    world.update(rows);
+    current = { id: w.id, author: w.actor, issue, required: Math.max(required, simulation?.requiredReviewers ?? 0), votes: [] };
+    return true;
+  }
+  const pullFor = () => world.model.entities.find(e => e.kind === "pull" && e.closes === current.issue);
+  function enqueue(w, governance, by) {
+    if (current?.id !== w.id || !current.pull || !simulation?.mergeQueue) return false;
+    task = w;
+    access = governance;
+    try {
+      const status = world.queueStatus(current.pull);
+      return status?.ready && !status.queued && world.addToMergeQueue(current.pull, status.H, by);
+    } finally {
+      task = null;
+    }
+  }
+  function invalidate(id) {
+    if (current?.id !== id) return;
+    const rows = toState(world.model);
+    rows.pulls = rows.pulls.filter(p => p.closes !== current.issue);
+    rows.issues = rows.issues.filter(issue => issue.id !== current.issue);
+    world.update(rows);
+    current = null;
+  }
+  function candidates(w) {
+    if (!onDuty(world.playbooks.snapshot().now)) return [];
+    const pull = pullFor();
+    if (!pull || pull.checks === "failure" || pull.review === "changes" || pull.conflict) return [w.actor];
+    if (pull.checks !== "success") return [];
+    const { owners, findings, votes } = world.playbooks.inspect(pull.id);
+    if (owners.includes(w.actor) || findings.some(finding => finding.blocking)) return [w.actor];
+    return (w.reviewers ?? []).filter(id => id !== w.actor && !votes.includes(id) && (!owners.length || owners.includes(id)));
+  }
+  function advance(w, governance, emit) {
+    task = w;
+    access = governance;
+    const prior = world.playbooks.snapshot().runners;
+    // 25 native frames at 30 Hz correspond to one simulated playbook hour.
+    for (let frame = 0; frame < 25; frame++) world.step();
+    leased = null;
+    if (world.errors.length) fail(world.errors[0].message);
+    const after = world.playbooks.snapshot().runners;
+    let seconds = 0;
+    for (const [kind, row] of Object.entries(after)) {
+      seconds += row.seconds - prior[kind].seconds;
+      if (row.completed !== prior[kind].completed)
+        emit("town-check", w, { kind, completed: row.completed - prior[kind].completed, failed: row.failed - prior[kind].failed });
+    }
+    if (current) {
+      const pull = pullFor();
+      if (pull && current.pull !== pull.id) {
+        current.pull = pull.id;
+        emit("town-pull", w, { pull: pull.id, actor: w.actor });
+      }
+      if (pull?.state === "merged") {
+        w.approvals = current.votes;
+        w.passedChecks = ["ci", "build", "test"];
+        w.remaining = 0;
+        w.phase = "review";
+        emit("town-merge", w, { pull: pull.id, reviewers: [...current.votes] });
+        current = null;
+      }
+    }
+    task = null;
+    return seconds;
+  }
+  return {
+    admit, candidates, advance, invalidate, enqueue, lease(id) { leased = id; },
+    get active() { return current?.id; },
+    // Native saves contain optional undefined fields. Keep the wire shape
+    // identical whether a checkpoint takes a JSON round trip or not.
+    save: () => JSON.parse(JSON.stringify({ id: repo.id, current, data: toState(world.model),
+      lots: lotsOf(world.plan), playbooks: world.playbooks.save() })),
+  };
+}
