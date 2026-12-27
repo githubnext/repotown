@@ -214,6 +214,76 @@ cityTest("Price of Success steps the live town and both workers to the CLI cutof
   assert.deepEqual(await read("Reset", 0), initial);
 });
 
+cityTest("Cost of Change replays the same ID request in the slide, worker and Explorer", async ({ evaluate, send, waitForNavigation }) => {
+  const spec = { id: "format", template: "cost-of-change", seeds: [101], steps: 2 };
+  const { design, url } = await resolveStudy(spec);
+  const trials = await runTrials(design, url, 2);
+  const states = Object.fromEntries(trials.map(t => [t.arm, t.state]));
+  const origin = await evaluate(w => w.location.origin);
+  async function open(path) {
+    const loaded = waitForNavigation();
+    await send("Page.navigate", { url: origin + path });
+    await loaded;
+  }
+  await open("/cracktro/index.html#com-cost-of-change");
+  const change = (action, month, seed = 101) => evaluate(async ({ document }, action, month, seed) => {
+    const slide = document.querySelector('[data-slide-scope="com-cost-of-change"]');
+    const status = slide.querySelector('[role="status"]');
+    const click = label => [...slide.querySelectorAll("button")].find(b => b.textContent === label).click();
+    if (action === "Seed") {
+      const select = slide.querySelector(".rt-tags select");
+      select.value = String(seed);
+      select.dispatchEvent(new Event("change"));
+    } else if (action) click(action);
+    for (let i = 0; i < 1000; i++) {
+      if (status.textContent.includes("failed")) throw new Error(status.textContent);
+      if (status.textContent === `Seed ${seed} · Month ${month} of 24`) {
+        const side = slide.querySelector(".rt-side");
+        if (side.scrollHeight > side.clientHeight + 1) throw new Error("Architecture controls overflow the slide");
+        return {
+          costs: Array.from(slide.querySelector("tbody tr").cells).slice(1).map(c => c.textContent),
+          paid: Array.from(slide.querySelectorAll(".bridges svg"), map => map.querySelectorAll(".paid").length),
+          roads: slide.querySelectorAll(".needed").length,
+          selected: slide.querySelector('[data-arm][aria-pressed="true"]')?.dataset.arm ?? null,
+        };
+      }
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw new Error(status.textContent);
+  }, action, month, seed);
+  const initial = await change("", 0);
+  const direct = await change("Introduce change", 1);
+  assert.equal(direct.paid[0], states.Direct.firstAdapted);
+  const replay = await change("Encapsulate and replay", 1);
+  assert.deepEqual(replay.costs, [states.Direct, states.Encapsulate].map(s => String(s.firstCost)));
+  assert.deepEqual(replay.paid, [states.Direct.firstAdapted, states.Encapsulate.firstAdapted]);
+  assert(replay.roads > direct.roads);
+  await change("Step 1 month", 2);
+  assert.deepEqual(await evaluate(({ document }) => {
+    const slide = document.querySelector('[data-slide-scope="com-cost-of-change"]');
+    const scrub = slide.querySelector(".history input");
+    scrub.value = "1";
+    scrub.dispatchEvent(new Event("input"));
+    return [scrub.getAttribute("aria-valuetext"), slide.querySelector(".rt-table th").textContent];
+  }), ["Month 1", "Worker rerun · M1"]);
+  assert.deepEqual((await change("Try adapter", 1)).costs, [states.Direct, states.Adapter].map(s => String(s.firstCost)));
+  assert.deepEqual(await change("Reset", 0), initial);
+  assert.deepEqual(await change("Seed", 0, 102), initial);
+  await open(`/studies.html?cityTime&arm=Encapsulate&seed=101#${encodeURIComponent(JSON.stringify(spec))}`);
+  const replayed = await evaluate(async w => {
+    const status = () => w.document.querySelector("body > [role=status]");
+    for (let i = 0; i < 1500 && status()?.textContent.includes("Loading"); i++)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    if (status()) throw new Error(status().textContent);
+    const { world, timeTravel } = w.town.viewer;
+    const { cost, revision } = world.playbooks.architectureReport();
+    return { timeTravel, cost, revision, at: world.production.at, requests: world.production.metrics.requests };
+  });
+  const expected = states.Encapsulate;
+  assert.deepEqual(replayed, { timeTravel: true, cost: expected.cost, revision: expected.merges,
+    at: expected.months * 720, requests: expected.requests });
+}, null, 90000);
+
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");
   const loaded = waitForNavigation();

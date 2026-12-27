@@ -56,7 +56,8 @@ Check the split with
 `node .agents/skills/cracktro/build/cli.mjs --check --lint`. After reordering
 slides by hand, run `node .agents/skills/cracktro/scaffold.mjs --sync-scripts`.
 Then restore `type="module"` instead of `defer` on `com-review-gates`,
-`com-ai-trust`, `com-community-resilience`, `com-npc-cognition`, `com-price-of-success`, `com-green-storm`, `com-gameplay-balance`, `com-player-mastery`,
+`com-ai-trust`, `com-community-resilience`, `com-npc-cognition`, `com-price-of-success`,
+`com-cost-of-change`, `com-green-storm`, `com-fragile-ecosystem`, `com-gameplay-balance`, `com-player-mastery`,
 `com-organizational-leverage`, `com-adaptive-director` and `com-adaptive-players`;
 those slides use static imports.
 To reorder visually, preview with `serve.mjs --edit`, press **G**, and use
@@ -86,8 +87,10 @@ Open the printed `/cracktro/` URL. The game build must exist so `public/engine/`
 
 - Playable towns: see [Embed RepoTown in Cracktro](../skills/repotown/references/cracktro.md).
 - Captions, reading view, slide index and JSON-LD: generated from `.github/cracktro/slides.md`.
-- Voice: recorded synthetic Host/Builder narration for every slide, available
-  from the kiosk voice control. After upgrading, run
+- Study evidence: [refresh plans](cracktro/data-refresh.md) and
+  [recorded-data exceptions](cracktro/content-rules.md).
+- Voice: the kiosk plays synthetic Host/Builder recordings when current and
+  uses browser speech for missing or stale clips. After upgrading, run
   `node .agents/skills/cracktro/tts/voice.mjs check` and use `build` if the
   synthesis configuration changed.
 - Tests: `node --test --test-name-pattern="slide URLs|interactive towns" test/play.browser.test.mjs` with Chrome.
