@@ -364,7 +364,7 @@ export function residentProfile({ world, h, face, catalog, readOnly }) {
     if (prediction.textContent !== line) prediction.textContent = line;
     if (error.textContent !== problem) error.textContent = problem;
     action.disabled = !dirty || !!problem;
-    return { dirty, disabled: action.disabled };
+    return { dirty, disabled: action.disabled, problem };
   }
   return {
     kind: "person", home: "craft",
@@ -406,7 +406,7 @@ export function residentProfile({ world, h, face, catalog, readOnly }) {
     statusText: (person, s) => s.dirty ? `Only ${nameOf(person)} will change.` : "Select a playbook tile to edit its shared rules.",
     result(person, s) {
       const title = `Apply playbooks to ${nameOf(person)}`;
-      return { content: face(person.avatar), title, aria: title, disabled: s.disabled };
+      return { content: face(person.avatar), title: s.disabled ? `${title}: ${s.problem || "no changes to apply"}` : title, aria: title, disabled: s.disabled };
     },
     dispatch(_world, person) {
       try { board.setAssignments(person.id, assignments()); }
