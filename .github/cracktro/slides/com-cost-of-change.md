@@ -60,3 +60,13 @@ code: src/engine/software/evolution.js
 code: src/engine/software/impact.js
 code: src/engine/software/planning.js
 docs: spec/empirical/cost-of-change.md
+
+#### Rank
+
+total: 92.4
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: f45484a92209
+rubric: 3
+ranked: 2026-12-27
+why: Six checked callers versus one road beneath the shield makes the trade-off clear, though the ledger and live town compete for attention.
+fix: Use progressive reveal to introduce the ledger after the roads settle; retitle “A private import lets the ID change slip past the shield.”
