@@ -7,19 +7,25 @@ import { fail } from "./util.js";
 
 // Each board keeps its own Git history and playbook clock. Only the coordinator
 // can grant a resident time; the local board cannot mint additional labor.
-export function portfolioTown(repo, seed, saved) {
+export function portfolioTown(repo, seed, saved, enterprise = false) {
   const { residents, simulation } = repo.town;
   let current = saved?.current ?? null, leased = null, access, task;
   const lease = {
     available: id => id === leased,
-    permits: (id, action) => action === "review" ? id !== current?.author : id === current?.author,
+    permits(id, action) {
+      if (action === "review") return id !== current?.author;
+      if (action === "delegate" || action === "code") return id === current?.author &&
+        (action === "delegate") === (task?.execution?.method === "delegate");
+      return id === current?.author;
+    },
+    agentAvailable: () => !!current?.agentLease,
     required: () => current?.required,
     canLand(p) {
-      if (!task || p.author !== task.actor) return false;
+      if (!task || (task.execution?.method === "delegate" ? p.sponsor : p.author) !== task.actor) return false;
       const pull = world.model.byId.get(p.id);
       if (pull.closes !== current.issue || pull.checks !== "success") return false;
       const evidence = { ...task, passedChecks: ["ci", "build", "test"] };
-      if (!access.canMerge(p.author, evidence, p.votes)) return false;
+      if (!access.canMerge(task.actor, evidence, p.votes)) return false;
       current.votes = [...p.votes];
       return true;
     },
@@ -33,7 +39,7 @@ export function portfolioTown(repo, seed, saved) {
     seed: JSON.stringify([seed, repo.id]), defaultScript: "idle", closedIssueRetentionDays: 0,
     simulation: { ...simulation, runnerSlots: 1 },
   }, { portfolioLease: lease, lots: saved?.lots, playbookState: saved?.playbooks });
-  if (!saved) for (const action of ["code", "repair", "review"])
+  if (!saved) for (const action of ["code", "repair", "review", ...enterprise ? ["delegate"] : []])
     world.playbooks.enable(STARTERS.find(book => book.id === `town.${action}`), residents);
 
   function admit(w, required) {
@@ -84,6 +90,7 @@ export function portfolioTown(repo, seed, saved) {
     // 25 native frames at 30 Hz correspond to one simulated playbook hour.
     for (let frame = 0; frame < 25; frame++) world.step();
     leased = null;
+    if (current) delete current.agentLease;
     if (world.errors.length) fail(world.errors[0].message);
     const after = world.playbooks.snapshot().runners;
     let seconds = 0;
@@ -96,6 +103,7 @@ export function portfolioTown(repo, seed, saved) {
       const pull = pullFor();
       if (pull && current.pull !== pull.id) {
         current.pull = pull.id;
+        if (w.execution) w.execution.stage = "submitted";
         emit("town-pull", w, { pull: pull.id, actor: w.actor });
       }
       if (pull?.state === "merged") {
@@ -112,6 +120,7 @@ export function portfolioTown(repo, seed, saved) {
   }
   return {
     admit, candidates, advance, invalidate, enqueue, lease(id) { leased = id; },
+    leaseAgent() { current.agentLease = true; },
     architecture: () => simulation?.architecture ? world.playbooks.snapshot().architecture : null,
     deliberation: () => world.playbooks.deliberationMetrics(),
     get active() { return current?.id; },

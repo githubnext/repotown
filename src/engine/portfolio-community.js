@@ -82,6 +82,12 @@ export function portfolioCommunity(config, saved) {
   }
   return {
     practice, settle,
+    contact(index, time, w, from, to, event) {
+      const ctx = board(w.repo, time);
+      for (const id of [from, to]) resident(ctx, index.actors.get(id));
+      connect(ctx, from, to, domain(w), event);
+      connect(ctx, to, from, domain(w), event);
+    },
     reputation: (time, id, w) => standingScore(board(w.repo, time), id, domain(w), "delivery", .25),
     snapshot: () => [...boards].map(([id, b]) => ({ id, actors: [...b.actors], components: [...b.components] })),
   };

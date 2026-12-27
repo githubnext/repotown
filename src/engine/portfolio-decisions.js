@@ -19,6 +19,8 @@ export function portfolioManager({ by, org, threshold = 2, limits = {}, provider
         (!rule.repo || task.repo === rule.repo) && (!rule.upstream || task.dependencies.includes(rule.upstream)) &&
         task.phase === rule.phase).length >= rule.minimum);
       const choices = triggered.map(rule => ({ ...rule.change, by, org }));
+      for (const proposal of evidence.proposals ?? []) if (proposal.score > 0)
+        choices.push({ by, org, kind: "enterprise", id: proposal.id });
       for (const task of evidence.tasks) {
         if (placement !== "fixed" && task.locations.length > 1) {
           const score = location => placement === "team" ? Number(location.staffed) : location.local;

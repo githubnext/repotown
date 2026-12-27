@@ -3,7 +3,7 @@ import { checksAllowMerge } from "../actions.js";
 import { needsRepair } from "./board.js";
 import { ENGINES, MAX_PEOPLE } from "../catalog.js";
 import { DOMAINS, draw, whole } from "./manifest.js";
-import { DAY, HOUR, competency, developer } from "./settings.js";
+import { DAY, HOUR, competency, developer, responsible } from "./settings.js";
 import { belief, createTrust, learn } from "./ai-trust.js";
 import { connect, rapport } from "./relationships.js";
 
@@ -95,7 +95,7 @@ export function syncAI(ctx) {
   for (const id of ctx.ai.people.keys()) if (!roster.has(id)) ctx.ai.people.delete(id);
   for (const id of roster) {
     const d = developer(ctx.config, id);
-    if (d.role !== "pm" && !ctx.ai.people.has(id)) ctx.ai.people.set(id, createTrust(ctx.config.aiTrust, id, ctx.seed, d.aiTrust));
+    if (responsible(d, "engineering") && !ctx.ai.people.has(id)) ctx.ai.people.set(id, createTrust(ctx.config.aiTrust, id, ctx.seed, d.aiTrust));
   }
 }
 

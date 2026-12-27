@@ -4,6 +4,7 @@ import { CAFETERIA, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES, SEVERITIES 
 import { DEFAULT_WORKFLOW } from "../workflow.js";
 import { LOBBY } from "../model.js";
 import { architecture, dome, sphere } from "./architecture.js";
+import { drawHouse } from "./houses.js";
 import { box, flat, quad, tri, gable, pyramid, edges, ring, bar, beam, placed } from "./mesh.js";
 import { mix } from "./style.js";
 import {
@@ -623,7 +624,9 @@ const STRUCTURES = {
     flat(g, x + 0.08, z + 0.1, x + 0.15, z + 0.36, 0.555, cover, t0);
   },
   // An open-plan meeting room: low glass rails keep attendees visible around the table, a screen lights in session.
-  meeting({ T, solid: g, c }, e, lot, t0) {
+  meeting(ctx, e, lot, t0) {
+    if (e.houseType && drawHouse(ctx, e, lot, t0)) return;
+    const { T, solid: g, c } = ctx;
     const { x, z } = lot, active = e.state === "active", r = 0.44, rail = 0.13, door = lot.slot % 2 ? 1 : -1;
     const frame = c(mix(T.roof, T.fg, 0.2)), glass = c(mix(T.info, T.bg, 0.55), 1, 0.15);
     box(g, x - r, 0, z - r, x + r, 0.04, z + r, c(mix(T.road, T.fg, 0.08)), t0);

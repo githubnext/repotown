@@ -4,6 +4,7 @@ import { random } from "./engine/modules/util.js";
 
 async function scenario() {
   const params = new URLSearchParams(location.search);
+  if (params.has("enterprise")) return { input: town.enterprisePortfolio(42, !params.has("manual")), steps: 0 };
   if (!params.has("arm")) return { input: town.migrationPortfolio(), steps: 0 };
   const { resolveStudy } = await import("./studies.js");
   const { assign, population } = await import("./cracktro/studies/coordination-tax-model.js");
@@ -49,6 +50,14 @@ function bar(...parts) {
 
 let simulation, state, config, repos, work, actors, access, map;
 const viewers = new Map();
+if (original.enterprise) {
+  const manual = new URLSearchParams(location.search).has("manual");
+  Object.assign($("scenario"), { textContent: "Migration", href: "portfolio.html" });
+  Object.assign($("treatment"), { hidden: false, textContent: manual ? "Restart with AI" : "Restart without AI",
+    href: manual ? "?enterprise" : "?enterprise&manual" });
+  layer.prepend(new Option("Neighborhoods", "houses"), new Option("Funding & decisions", "funding"));
+  layer.value = "houses";
+}
 function read() {
   state = simulation.snapshot();
   config = state.config;
@@ -68,17 +77,32 @@ function projection(repo) {
   const items = jobs(repo.id), arrivals = items.filter(entered);
   const upstream = new Set(items.flatMap(needs).map(w => w.repo));
   upstream.delete(repo.id);
+  const houses = state.enterprise?.houses.filter(h => h.open && h.repositories.includes(repo.id)) ?? [];
+  const staff = state.enterprise?.profiles.filter(p => {
+    const h = houses.find(h => h.id === p.home);
+    return h?.residents.includes(p.id) && h.repositories[0] === repo.id;
+  });
   return {
     name: name(repo), host: false,
+    houses: houses.filter(h => h.type !== "Town Hall").map(h => ({
+      id: `house:${h.id}`, type: h.type, neighborhood: h.neighborhood, active: !!h.incoming.length,
+    })),
     issues: arrivals.map(w => ({
       id: w.id, title: `${w.id} · ${w.phase}`, state: done(w) ? "closed" : "open",
       assignee: avatar(w.actor), body: `Assigned to ${w.actor}. Effort remaining: ${w.remaining}. Prerequisites: ${list(w.needs)}.`,
+    })),
+    pulls: arrivals.filter(w => w.execution?.stage === "submitted" && town.enterprise.activities[w.activity].pull).map(w => ({
+      id: `pr:${w.id}`, title: `${w.id} · ${w.execution.method}`, closes: w.id, author: w.execution.method === "delegate" ? "copilot" : avatar(w.actor),
+      state: done(w) ? "merged" : "open", checks: w.phase === "failed" ? "failure" : w.passedChecks ? "success" : "pending",
     })),
     runs: arrivals.filter(w => w.queued != null).map(w => ({
       id: `ci:${w.id}`, name: `CI · ${w.id}`, status: w.phase === "failed" ? "failure" :
         ["running", "queued"].includes(w.phase) ? w.phase : "success",
     })),
-    people: state.actors.filter(a => a.repo === repo.id).map(a => ({
+    people: staff ? staff.map(p => ({
+      id: p.id, label: `${p.id} · ${p.title}`, avatar: avatar(p.id), script: "idle",
+      ...(houses.find(h => h.id === p.home).type !== "Town Hall" && { home: `house:${p.home}` }),
+    })) : state.actors.filter(a => a.repo === repo.id).map(a => ({
       id: a.id, label: a.id, avatar: avatar(a.id),
     })),
     dependencies: [...upstream].map(id => ({
@@ -157,6 +181,9 @@ function activity() {
     if (e.id) parts.push(e.kind, e.id, JSON.stringify(e.patch));
     if (e.objective) parts.push(e.objective, `+${e.value} value`);
     if (e.recovery) parts.push(`${e.recovery} recovery`);
+    if (e.proposal) parts.push(e.proposal);
+    if (e.contract) parts.push(e.contract);
+    if (e.method) parts.push(e.method);
     return el("li", bar(...parts));
   }));
   if (!rows.length) $("activity").append(el("li", "No activity yet. Step to advance the simulation."));
@@ -165,7 +192,8 @@ function activity() {
 function render() {
   const org = config.organizations.find(o => o.id === organization.value);
   const group = config.teams.find(t => t.id === team.value);
-  const members = group ? access.members(group.id) : org.members;
+  const residents = state.enterprise?.houses.filter(h => h.org === org.id).flatMap(h => h.residents) ?? [];
+  const members = group ? access.members(group.id) : [...new Set([...org.members, ...residents])];
   const relevant = repo => repo.org === org.id && (!group || repo.owners?.includes(group.id) ||
     group.grants?.[repo.id] || jobs(repo.id).some(w => members.includes(w.actor)));
   const query = filter.value.trim().toLowerCase(), cards = [], labels = new Map();
@@ -192,6 +220,8 @@ function render() {
     const workflows = config.workflows.filter(f => f.org === org.id && (!f.repositories || f.repositories.includes(repo.id)));
     const affected = rows.filter(w => incident.has(w.id));
     labels.set(repo.id, {
+      houses: `${state.enterprise?.houses.filter(h => h.open && h.repositories.includes(repo.id)).length} houses`,
+      funding: `${open.length} pending`,
       work: `${open.length} unfinished`, dependencies: `${waiting.length} unmet`, reviews: `${pending.length} in review`,
       people: `${here.length} here`, teams: `${teams.length} grants`,
       resources: `${rows.filter(w => w.phase === "queued").length} queued`,
@@ -230,7 +260,8 @@ function render() {
       const item = el("li", line);
       if (layer.value === "work") {
         line.append(el("span", w.actor), el("span", `${w.remaining}/${w.effort} effort left`));
-        if (["scheduled", "blocked", "ready"].includes(w.phase)) line.append(edit("work", w, "Assign"));
+        if (["scheduled", "blocked", "ready"].includes(w.phase) && !w.execution) line.append(edit("work", w, "Assign"));
+        if (w.activity) item.append(bar(w.house, w.activity, w.execution?.method ?? "Awaiting choice", w.execution?.stage ?? ""));
         if (w.blocked || w.waiting || w.queue || w.reviewWait) {
           item.append(el("p", `Wait in slots: dependencies ${w.blocked} · staffing ${w.waiting} · CI ${w.queue} · review ${w.reviewWait}`));
         }
@@ -245,7 +276,45 @@ function render() {
     }
     if (entries.childElementCount) card(title, [...details, entries], repo.id);
   }
-  if (layer.value === "teams") {
+  if (layer.value === "houses") {
+    const { profiles, houses } = state.enterprise;
+    for (const h of houses.filter(h => h.open && h.org === org.id && (!group || h.residents.some(id => members.includes(id))))) {
+      const location = h.type === "Town Hall" ? "branch" : `house:${h.id}`;
+      card(bar(el("h3", h.type), button("Locate", () => visit(h.repositories[0], location))), [
+        el("p", `${h.neighborhood} · ${h.id} · Lead: ${h.lead ?? "Vacant"}`),
+        bar(`${h.residents.length}/${h.capacity} staff`, `${h.completed} complete`, `${h.incoming.length} pending`),
+        ...profiles.filter(p => h.residents.includes(p.id)).map(p =>
+          bar(el("strong", p.id), p.title, p.onboarding ? `Onboarding: ${p.onboarding}` : "", p.spent ? `${p.spent} AIC` : "")),
+        bar("Serves", ...h.repositories.map(link)),
+        ...(h.incoming.length ? [bar("Work", ...h.incoming.map(id => workLink(work.get(id))))] : []),
+        ...(h.commitments.length ? [bar("Contracts", list(h.commitments))] : []),
+      ]);
+    }
+  } else if (layer.value === "funding") {
+    const { centers, decisions, contracts } = state.enterprise;
+    for (const c of centers.filter(c => c.org === org.id)) {
+      card(el("h3", `${c.unit} / ${c.id}`), [
+        el("p", `Period ${c.periods.length + 1} · ${c.funding} authorized · ${c.committed} committed · ${c.actual} spent · ${c.remaining} left`),
+        bar(`${c.available} trained`, `${c.staff}/${c.headcount} staffed`, `${c.revenue} recurring revenue received`),
+        ...Object.entries(c.costs).map(([name, cost]) => bar(name, String(cost))),
+        ...contracts.filter(r => r.center === c.id).map(r => bar(r.customer, r.active ? "Active" : "Lost", `Delivery due T+${r.due}`)),
+      ]);
+    }
+    for (const r of config.enterprise.proposals.filter(r => state.enterprise.houses.some(h => h.id === r.house && h.org === org.id))) {
+      const d = decisions.find(d => d.id === r.id);
+      const choose = () => {
+        try {
+          simulation.command({ by: r.by, org: org.id, kind: "enterprise", id: r.id });
+          refresh(`Requested ${r.id}. Step to review.`);
+        } catch (error) { $("status").textContent = error.message; }
+      };
+      card(bar(el("h3", r.id), d?.status ?? "Awaiting report"), [
+        bar(r.kind, r.house, r.to ? `→ ${r.to}` : "", r.by, d?.reason ?? ""),
+        ...(d?.discussion ? [bar("Votes", ...d.discussion.ballots.map(b => `${b.author}: ${b.choice}`))] : []),
+        ...(!d ? [button(`Request as ${r.by}`, choose)] : []),
+      ]);
+    }
+  } else if (layer.value === "teams") {
     for (const t of config.teams.filter(t => t.org === org.id && (!group || t === group))) {
       const grants = Object.entries(t.grants ?? {}).map(([id, role]) => bar(link(id), role));
       card(bar(el("h3", t.id), edit("team", t, "Edit team")), [
@@ -256,7 +325,10 @@ function render() {
     for (const a of state.actors.filter(a => members.includes(a.id))) {
       const person = actors.get(a.id);
       const location = a.repo ? button(a.repo, () => visit(a.repo, a.id), "link") : "No repository yet";
-      card(bar(el("h3", a.id), edit("actor", person, "Staffing")), [
+      const profile = state.enterprise?.profiles.find(p => p.id === a.id);
+      card(bar(el("h3", a.id), org.members.includes(a.id) ? edit("actor", person, "Staffing") : "Outside collaborator"), [
+        ...(profile ? [bar(profile.title, profile.home), el("p", `Reports to: ${list(profile.reportsTo)} · Also serves: ${list(profile.affiliations)}`),
+          bar(`${profile.coordination} coordination slots`, `${profile.verification} verification slots`, `${profile.spent}/${profile.budget} AIC`)] : []),
         bar(location, person.strategy ?? "priority", list(person.skills)),
         el("p", `${a.spent} slots · ${a.switches} switches · ${a.lost} lost to recovery · ${Math.round(100 * a.motivation)}% motivation`),
         ...a.local.map(row => bar(link(row.id), `${row.spent} slots · ${row.reviews} reviews`)),
@@ -347,7 +419,10 @@ function manage(org, kind, row) {
   } else {
     const actor = pick("Assignee", org.members, row.actor);
     const role = el("p");
-    const describe = () => { role.textContent = `Effective role on ${row.repo}: ${access.role(actor.value, row.repo)}. Work requires write access.`; };
+    const describe = () => {
+      const gate = row.activity && !town.enterprise.activities[row.activity].pull ? "read" : "write";
+      role.textContent = `Effective role on ${row.repo}: ${access.role(actor.value, row.repo)}. Work requires ${gate} access.`;
+    };
     actor.onchange = describe;
     describe();
     fields.append(role);

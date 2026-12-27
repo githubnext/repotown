@@ -4,7 +4,7 @@ import { economicMetrics } from "./software/evolution.js";
 import { architectureMetrics } from "./software/metrics.js";
 
 // Observer only. Team rows are overlapping cohorts; never sum them to get payroll.
-export function portfolioMetrics({ time, config, actors, pools, work, events, delivered, architecture = undefined }) {
+export function portfolioMetrics({ time, config, actors, pools, work, events, delivered, architecture = undefined, enterprise = undefined }) {
   const access = governance(config);
   const jobs = new Map(work.map(w => [w.id, w]));
   const repos = new Map(config.repositories.map(r => [r.id, { id: r.id, org: r.org ?? r.id,
@@ -24,7 +24,7 @@ export function portfolioMetrics({ time, config, actors, pools, work, events, de
     if (!e.repo) continue;
     const r = repos.get(e.repo);
     if (e.type === "ci") r.service++;
-    if (e.type === "work") r.credits += e.credits;
+    if (e.type === "work" || e.type === "native-start") r.credits += e.credits;
     if (e.type === "handoff") r.handoffs++;
     if (e.type === "transfer" || e.type === "read") shared.add(pair(e.from, e.repo));
     if (e.type === "work" || e.type === "approve" || e.type === "town-service") {
@@ -84,9 +84,33 @@ export function portfolioMetrics({ time, config, actors, pools, work, events, de
     meanCappedLead: ratio(r.lead, r.demand), delivery: ratio(r.completed, r.demand) }));
   const rates = repositories.map(r => r.delivery).filter(n => n != null);
   return { time, throughEvent: events.length, seed: config.seed ?? config.provenance?.seed ?? null,
+    ...(enterprise && { enterprise: enterpriseMetrics(enterprise, work) }),
     ...(architecture && { architecture: { ...economicMetrics(architecture), structural: architectureMetrics(architecture) } }),
     workforce, teams, organizations, repositories, delivered: realized.size, value,
     completion: ratio(realized.size, config.objectives.length), creditsPerObjective: ratio(sum(pools.map(p => p.spent)), realized.size),
     congruence: ratio([...dependencies.keys()].filter(k => shared.has(k)).length, dependencies.size),
     fairness: ratio(sum(rates) ** 2, rates.length * sum(rates.map(n => n ** 2))) };
+}
+
+// Role concentration is defined only over observed activity, not title or
+// affiliation counts. A broadly trained resident can still specialize.
+function enterpriseMetrics({ profiles, centers, houses, decisions, remediation }, work) {
+  const workforce = profiles.map(p => {
+    const slots = Object.values(p.attention), total = sum(slots);
+    return { id: p.id, home: p.home, activities: slots.length, coordination: p.coordination,
+      verification: p.verification, credits: p.spent, concentration: ratio(sum(slots.map(n => n * n)), total * total) };
+  });
+  const methods = new Map();
+  for (const w of work) if (w.execution) {
+    const { method } = w.execution;
+    if (!methods.has(method)) methods.set(method, { method, started: 0, completed: 0 });
+    const row = methods.get(method);
+    row.started++;
+    if (w.phase === "done") row.completed++;
+  }
+  return { workforce, methods: [...methods.values()], remediation, houses: houses.filter(h => h.open).length,
+    coordination: sum(workforce.map(p => p.coordination)), verification: sum(workforce.map(p => p.verification)),
+    dissent: sum(decisions.map(d => d.discussion?.metrics.dissent ?? 0)),
+    revenue: sum(centers.map(c => c.revenue)), committed: sum(centers.map(c => c.committed)),
+    actual: sum(centers.map(c => c.actual + sum(c.periods.map(period => period.actual)))) };
 }
