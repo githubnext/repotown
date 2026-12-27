@@ -182,6 +182,39 @@ ${TONES.map(tone => `.ccity-cards .card-slot[data-tone=${tone}] {--_k-accent:var
 .card-action[data-swipe=up]::before {content:"↑ " / ""}
 .card-action[data-swipe=down]::before {content:"↓ " / ""}
 .card-actions button:disabled {color:var(--_cc-muted);cursor:default}
+.ccity-cards.card-match {
+  --card-width:var(--city-card-width,144px);--card-height:var(--city-card-height,210px);
+  display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto;
+  gap:4px;padding:8px 8px 82px;background:var(--_cc-bg);pointer-events:auto;
+}
+.card-match :is(.card-left,.card-right) {
+  display:flex;gap:8px;min-height:0;overflow:auto;align-items:stretch;
+  border:1px solid var(--edge);border-radius:8px;padding:4px 8px;
+}
+.card-match :is(.card-left,.card-right) .card-zone {display:flex;flex-direction:column;min-width:0;gap:2px}
+.card-match .card-zone-label {color:var(--_cc-muted);font:500 12px/1.4 var(--mono,monospace)}
+.card-match :is(.card-left,.card-right) .card-row {display:flex;gap:8px;min-height:0;overflow:auto}
+.card-match :is(.card-left,.card-right) .card-slot {
+  display:flex;position:relative;flex:none;flex-direction:column;overflow:clip;
+  width:var(--card-width);height:var(--card-height);color:var(--_k-ink);
+  background:var(--paper) linear-gradient(var(--_k-tint),var(--paper) 45%);
+  border:2px solid var(--_k-frame);border-radius:var(--_k-radius);
+}
+.ccity-cards.card-match :is(.card-left,.card-right) .card-slot .card-face {
+  position:static;transform:none;width:100%;height:auto;opacity:1;
+}
+.card-match :is(.card-left,.card-right) .card-slot .card-face > * {opacity:1}
+.ccity-cards.card-match :is(.card-left,.card-right) .card-slot.card-selected {
+  position:relative;inset:auto;max-height:none;height:var(--card-height);
+}
+.card-match .card-hud {position:static;max-height:none;min-height:0}
+.card-match .card-bottom {width:100%}
+.card-match .card-bottom .card-zone {padding:0}
+.card-match .card-bottom .card-row {padding-top:calc(var(--lift) + 4px)}
+.card-match .card-messages {border:1px solid var(--edge)}
+@container ccity (max-width:760px) {
+  .ccity-cards.card-match {--card-width:var(--city-card-width,120px);--card-height:var(--city-card-height,170px)}
+}
 @container ccity (max-width:760px) {
   .card-messages span {display:block}
 }

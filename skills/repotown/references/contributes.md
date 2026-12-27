@@ -345,7 +345,9 @@ payload. Combine entries only when the player needs both behaviors.
 Choose **Card games** on the local preview's title screen (or open
 `/?demo&cardGames`) and select **Play Resource duel**, **Play Card
 combinations**, **Play Town intervention**, **Play Merge Queue**, **Play
-Conflict Garden** or **Play Incident Runbook**. Select a card and then an
+Conflict Garden** or **Play Incident Runbook**. The match table shows each
+seat's visible played cards and opens your hand at the bottom; scroll a row
+to reach more cards. Select a card and then an
 action (including the second card for a pair). A number on a card in your
 hand marks its current position as a legal target. For example, **Pair with
 Sun #4** uses the fourth card. Press Escape to cancel a selection without

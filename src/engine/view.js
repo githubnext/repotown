@@ -536,7 +536,10 @@ function view(container, input, options = {}, surface = {}) {
     cards.refresh();
   }
   const cards = createCardHost(map, world.seed, () => { refitTown(); schedule(); }, tileArt);
+  let cardGameOpen = false;
   const cardGames = gameBoard(map, world, active => {
+    if (active && !cardGameOpen && details.open) details.close();
+    cardGameOpen = active;
     cards.suspend(active);
     refitTown();
     schedule();

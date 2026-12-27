@@ -105,7 +105,7 @@ function reconcile(parent, items, create, update) {
   for (const node of old.values()) node.remove();
 }
 
-export function createCardTable(map, onIntent) {
+export function createCardTable(map, onIntent, { match = false } = {}) {
   const doc = map.ownerDocument, h = elements(doc);
   const icon = name => octiconSvg(doc, OCTICONS[name], "currentColor");
   const button = (className, onclick, ...children) => h("button", { type: "button", class: className, onclick }, children);
@@ -115,7 +115,7 @@ export function createCardTable(map, onIntent) {
   const left = area("left"), right = area("right"), bottom = area("bottom");
   const controls = h("div", { class: "card-controls" });
   const hud = h("div", { class: "card-hud" }, bottom, h("div", { class: "card-messages" }, status, hint), controls);
-  const root = h("div", { class: "ccity-cards" }, h("style", { textContent: CSS }), left, right, hud);
+  const root = h("div", { class: `ccity-cards${match ? " card-match" : ""}` }, h("style", { textContent: CSS }), left, right, hud);
   map.append(root);
   let selected, schedule, updateNumberLabel, pending;
   const ground = { left: [], right: [] };
@@ -245,7 +245,7 @@ export function createCardTable(map, onIntent) {
       row.inert = row.hidden;
       label.setAttribute("aria-expanded", String(!row.hidden));
       label.focus({ preventScroll: true });
-    }) : null;
+    }) : match ? h("span", { class: "card-zone-label" }, zone.label) : null;
     if (hand) {
       label.setAttribute("aria-expanded", String(!row.hidden));
       label.append(icon("stack"), h("span", { class: "card-show" }, "Show "), h("span", { class: "card-hide" }, "Hide "),
@@ -275,7 +275,7 @@ export function createCardTable(map, onIntent) {
     reconcile(row, zone.cards, () => h("div", { class: "card-slot" }, button("card-face", null)), (slot, card) => {
       const control = slot.firstElementChild;
       control.dataset.key = card.id;
-      if (zone.placement !== "bottom") {
+      if (zone.placement !== "bottom" && !match) {
         control.title = card.face === "down" ? "Face down" : card.title;
         cards.push({ card, button: control });
       } else {
@@ -298,7 +298,7 @@ export function createCardTable(map, onIntent) {
       control.onclick = () => select(control, card);
       if (control === selected) showActions(card);
     });
-    if (zone.placement !== "bottom") ground[zone.placement].push(cards);
+    if (zone.placement !== "bottom" && !match) ground[zone.placement].push(cards);
   }
   root.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
