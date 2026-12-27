@@ -1,0 +1,35 @@
+{
+  "question": "When does sharing staff help a migration, and what gets left behind?",
+  "model": "./coordination-tax.js",
+  "steps": 24,
+  "seeds": [7,19,31,43,59,71,83,97],
+  "arms": {
+    "Dedicated teams": {"staff":"local"},
+    "Shared pool": {"staff":"pool"},
+    "Shared reviewers": {"staff":"local","review":"pool"},
+    "Central review board": {"staff":"local","review":"board"},
+    "Expert pool": {"staff":"pool","strategy":"expertise"},
+    "Rotating pool": {"staff":"pool","strategy":"round-robin"},
+    "Fixed shares": {"staff":"pool","strategy":"fixed"},
+    "Focus blocks": {"staff":"pool","focus":4},
+    "Paired teams": {"staff":"pair"},
+    "Matrix leads": {"staff":"matrix"},
+    "Platform surge": {"staff":"surge"},
+    "Shared incident response": {"staff":"incident"},
+    "Reserved platform runner": {"staff":"local","reserve":1},
+    "Two owner reviews": {"staff":"local","approvals":2},
+    "Automated routine work": {"staff":"local","automate":true}
+  },
+  "sensitivity": {
+    "freeSwitching": {"switchCost":0},
+    "expensiveSwitching": {"switchCost":3},
+    "oneRunner": {"runners":1},
+    "leanBudget": {"credits":10}
+  },
+  "holdout": {
+    "seeds": [107,127,137,149,157,167,179,191],
+    "structures": ["chain","diamond"]
+  },
+  "bootstrap": {"unit":"organization","seed":314159,"draws":2000},
+  "evidence": "Synthetic; see spec/empirical/coordination-tax.md. One step per slot, no drain."
+}

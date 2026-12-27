@@ -97,6 +97,10 @@ async function render() {
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
+    if (entry.id === "coordination-tax") {
+      location.replace(`./portfolio.html${location.search}${location.hash}`);
+      return;
+    }
     document.body.className = "town";
     document.querySelector("nav").replaceChildren(h("a", { href: studyLink(spec) }, "← Study results"),
       entry.title, h("strong", {}, trial.arm), `Seed ${trial.seed} · Step ${trial.steps}`,

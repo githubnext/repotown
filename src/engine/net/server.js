@@ -224,6 +224,11 @@ function createServer(data, gameInput, options = {}) {
   function delta(w, { npcs, economy, economyKey, decisions, decisionsKey, production, weather, episodes, pipeline, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
+    if (world.portfolio && (full || w.portfolioTime !== world.portfolio.time)) {
+      out.portfolio = world.portfolio.report();
+      w.portfolioTime = world.portfolio.time;
+      changed = true;
+    }
     if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval,
       ...(replay && { replay: true }) });
     if (full || revision > w.sent) {

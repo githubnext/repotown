@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organization map · RepoTown</title>
+<link rel="icon" href="engine/assets/avatars/clover.jpg">
+<link rel="stylesheet" href="portfolio.css">
+<header class="bar">
+  <a href="./"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> RepoTown</a>
+  <h1>Organization map</h1>
+  <div class="bar" role="group" aria-label="Simulation clock">
+    <output id="time"></output>
+    <button id="step" class="primary">Step</button>
+    <button id="advance">Run 10 steps</button>
+    <button id="reset">Restart</button>
+  </div>
+</header>
+<main>
+  <section class="map" aria-label="Repository islands">
+    <div class="bar">
+      <button id="overview">All islands</button>
+      <label>Portal <select id="portal"></select></label>
+      <span id="totals"></span>
+    </div>
+    <div id="city"></div>
+    <p>Visit an island or use Q / E to travel and G for the map. Boats trace dependencies. Only the clock controls advance work.</p>
+    <section aria-labelledby="activity-title">
+      <div class="bar">
+        <h2 id="activity-title">Activity</h2>
+        <label><input type="checkbox" id="local"> Current island only</label>
+      </div>
+      <ol id="activity"></ol>
+    </section>
+  </section>
+  <section class="panel" aria-label="Organization explorer">
+    <div class="filters">
+      <label>Organization <select id="organization"></select></label>
+      <label>Layer
+        <select id="layer">
+          <option value="work">Workload</option>
+          <option value="dependencies">Dependencies</option>
+          <option value="reviews">Reviews &amp; ownership</option>
+          <option value="teams">Teams &amp; access</option>
+          <option value="people">People &amp; attention</option>
+          <option value="resources">Runners &amp; credits</option>
+          <option value="knowledge">Knowledge concentration</option>
+          <option value="communication">Communication &amp; handoffs</option>
+          <option value="automation">Automation coverage</option>
+          <option value="incidents">Incident propagation</option>
+          <option value="objectives">Objectives</option>
+        </select>
+      </label>
+      <label>Team <select id="team"></select></label>
+      <label>Filter <input type="search" id="filter" placeholder="Name, status, skill…"></label>
+    </div>
+    <div class="bar">
+      <h2 id="heading"></h2>
+      <button id="create">New team</button>
+    </div>
+    <p role="status" id="status"></p>
+    <div id="results"></div>
+  </section>
+</main>
+<dialog id="editor" aria-labelledby="edit-title">
+  <form id="changes">
+    <h2 id="edit-title"></h2>
+    <div id="fields"></div>
+    <p role="alert" id="error"></p>
+    <div class="bar">
+      <button type="button" id="cancel">Cancel</button>
+      <button class="primary">Save changes</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="portfolio.js"></script>
+</html>

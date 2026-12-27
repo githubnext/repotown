@@ -71,6 +71,11 @@ run checks on the fix.
 
 ## Where to next?
 
+Try the [organization map](https://githubnext.github.io/repotown/portfolio.html).
+Three towns share four developers and two runners. Can you handle an outage
+without delaying a platform migration? [Configure a portfolio](spec/portfolio.md)
+or compare matched organizations in [The Coordination Tax](https://githubnext.github.io/repotown/studies.html#coordination-tax).
+
 <table>
   <tr>
     <td width="62%"><img src="screenshots/islands.png" alt="A repository island with cargo boats along the river, an airport and empty water lots for more towns"></td>

@@ -1,0 +1,84 @@
+:root {
+  color-scheme: light dark;
+  --ui-bg: light-dark(#fff, #0d1117);
+  --ui-fg: light-dark(#1f2328, #f0f6fc);
+  --ui-line: light-dark(#d1d9e0, #3d444d);
+  --ui-inset: light-dark(#f6f8fa, #151b23);
+  --ui-accent: light-dark(#1a7f37, #7ee787);
+  --ui-muted: light-dark(#424a53, #c9d1d9);
+  --ui-warning: light-dark(#bc4c00, #ffa657);
+  --sans: "Mona Sans", system-ui, sans-serif;
+  --display: var(--sans);
+  --mono: "Monaspace Neon", ui-monospace, monospace;
+}
+body {
+  max-width: 1560px; margin: auto; padding: 0 clamp(.75rem, 2vw, 2rem) 2rem;
+  background: var(--ui-bg); color: var(--ui-fg); font: 14px/1.5 var(--sans);
+  font-variant-ligatures: none; overflow-wrap: anywhere;
+}
+@scope (body) to (#city) {
+  * { box-sizing: border-box }
+  header { padding: 1rem 0; border-bottom: 1px solid var(--ui-line) }
+  a { display: flex; align-items: center; gap: .5rem; color: inherit; font-weight: 700; text-decoration: none }
+  img { border-radius: 50% }
+  .bar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem }
+  header > .bar, #totals, #create { margin-left: auto }
+  h1, h2, h3 { font: 700 1rem/1.3 var(--display); margin: 0 }
+  h1 { font-size: 1.25rem; margin-left: .5rem }
+  h3 { font-size: .95rem }
+  main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(22rem, 1fr); gap: 1.25rem; margin-top: 1rem }
+  main > section { min-width: 0 }
+  p { color: var(--ui-muted); margin: .4rem 0 }
+  p:empty { display: none }
+  output, #totals, time, small { font: 13px/1.5 var(--mono) }
+  output { margin-right: .5rem }
+  button, input, select {
+    font: inherit; max-width: 100%; background: var(--ui-bg); color: inherit;
+    border: 1px solid var(--ui-line); padding: .4rem .6rem; border-radius: 6px;
+  }
+  button, select { cursor: pointer }
+  button { font-weight: 600 }
+  .primary { background: #1a7f37; border-color: #1a7f37; color: white }
+  button:hover, select:hover, input:hover { border-color: var(--ui-accent) }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px }
+  .link { padding: 0; border: 0; color: var(--ui-accent); background: transparent; text-align: left }
+  .link:hover { text-decoration: underline }
+  .filters, article, dialog { border: 1px solid var(--ui-line); border-radius: 10px; padding: .85rem }
+  .filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; background: var(--ui-inset); margin-bottom: .8rem }
+  .filters label, form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; font-weight: 600; min-width: 0 }
+  label input, label select { font-weight: 400 }
+  .map > p { margin-bottom: 1.2rem }
+  article { margin: .7rem 0 }
+  article[aria-current] { border-color: var(--ui-accent) }
+  article > .bar:first-child { justify-content: space-between }
+  article button:not(.link) { font-size: 13px; padding: .25rem .5rem }
+  ol, ul { list-style: none; padding: 0; margin: .4rem 0 0 }
+  li { border-top: 1px solid var(--ui-line); padding: .5rem 0 }
+  li:last-child { padding-bottom: 0 }
+  #activity { max-height: 14rem; overflow: auto }
+  #activity time { color: var(--ui-muted); min-width: 4rem }
+  #results { max-height: calc(100dvh - 19rem); min-height: 22rem; overflow: auto; padding: 0 .25rem }
+  form, #fields { display: grid; gap: .9rem }
+  dialog { width: min(92%, 26rem); padding: 1.25rem; color: inherit; background: var(--ui-bg) }
+  dialog::backdrop { background: #0d111799 }
+  form .bar { justify-content: end }
+  fieldset { min-width: 0; max-height: 12rem; overflow: auto; border: 1px solid var(--ui-line); border-radius: 6px }
+  fieldset label { display: flex; align-items: center; font-weight: 400 }
+  #error { color: var(--ui-warning) }
+  @media (max-width: 850px) {
+    main { grid-template-columns: minmax(0,1fr) }
+    .map { display: contents }
+    .map > section { order: 1; min-width: 0 }
+    .map > p, main { margin: 0; gap: .6rem }
+    header > .bar, #totals { margin-left: 0 }
+    header { margin-bottom: .6rem }
+    #results { max-height: none }
+  }
+}
+#city { height: clamp(23rem, 54dvh, 46rem); overflow: hidden; border: 1px solid var(--ui-line); border-radius: 12px; margin: .6rem 0 }
+#city .ccity-overview .ccity-cargo:not(:hover, :focus-visible) span { visibility: hidden }
+#city .ccity-overview .ccity-info { position: absolute; clip-path: inset(50%) }
+#city .ccity-overview [data-layer]::after { content: attr(data-layer); display: block; font: 12px/1.4 var(--mono); color: inherit }
+@media (max-width: 850px) {
+  #city { height: clamp(16rem, 38dvh, 24rem); margin: 0 }
+}

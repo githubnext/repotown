@@ -137,7 +137,7 @@ function renderBudget(options = {}) {
   };
 }
 
-function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland, neighbors = [], budget }) {
+function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, onIsland, onAssignment = null, neighbors = [], budget }) {
   if (neighbors.length + 1 > maxRepos) throw new Error("Starting islands exceed game.maxRepos");
   const viewers = [home], slots = [[0, 0]];
   let team = !home.world.live && home.model.people.some(p => AVATARS.includes(p.avatar)) ? home : null;
@@ -151,6 +151,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     viewers.push(viewer);
     if (!full()) expandSlots(slots, slot);
   }
+  if (onAssignment) for (const viewer of viewers) viewer.world.enablePortal(viewer === home);
   let current = 0, overview = false, destination = 0, request = 0;
   const button = (text, title, action) => {
     const b = h("button", { type: "button", title, "aria-label": title }, text);
@@ -242,8 +243,13 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
       targets.replaceChildren();
       for (const to of towns) {
         if (to === from || from !== here && to !== here) continue;
-        const label = `Teleport to ${to.model.name}`;
+        const label = `${onAssignment ? "Assign work in" : "Teleport to"} ${to.model.name}`;
         const send = button(label, label, () => {
+          if (onAssignment) {
+            close();
+            onAssignment(id, to.model.name);
+            return;
+          }
           const error = from.world.teleport(id, to.world);
           if (error) { notice.textContent = error; return; }
           close();
@@ -259,7 +265,8 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     developer.selectedIndex = Math.max(0, people.findIndex(p => p.from === here));
     developer.addEventListener("change", destinations);
     destinations();
-    return [h("p", {}, "Choose a developer. Work and playbooks stay in their repository."), developer, targets, notice];
+    return [h("p", {}, onAssignment ? "Choose a developer and a destination. Travel follows the next work assignment." :
+      "Choose a developer. Work and playbooks stay in their repository."), developer, targets, notice];
   }
   function visit(slot, entity = null, map = false) {
     const old = viewers[current], viewer = viewers[slot];
