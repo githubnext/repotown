@@ -4452,7 +4452,8 @@ the printed `session:` URL; the observer should use only `query`. Run
 
 For a UI-only player, POST `{"mode":"snapshot"}` to `/controls` for
 accessible controls in the focused dialog or page, including named groups,
-button and tab states, alerts and status text. The plain `{}` request still
+button and tab states, alerts, status text and message logs (including
+Professor Tusk's tutorial instructions). The plain `{}` request still
 lists focusable controls without advancing the snapshot. Add
 `"controls":"changes"` to `/focus`, `/press` or `/type` to receive changes
 inline under `controls`. A changed row appears in both `removed` (old) and

@@ -259,7 +259,7 @@ function accessibleSnapshot(nodes) {
     while (parent && parent !== root) {
       const kind = parent.role?.value;
       if (!parent.ignored && kind === "group" && parent.name?.value) groups.unshift(parent.name.value);
-      if (!parent.ignored && (kind === "alert" || kind === "status")) live = kind;
+      if (!parent.ignored && ["alert", "status", "log"].includes(kind)) live = kind;
       parent = byId.get(parent.parentId);
     }
     if (!parent || (role === "StaticText" && (!live || !name))) continue;
