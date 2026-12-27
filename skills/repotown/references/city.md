@@ -3230,7 +3230,9 @@ page's **Settings** gear opens a dialog to adjust them. `RepoTown.defineSound`, 
 `cueEvents(spec, type, detail)` are pure and run in Node, and
 `RepoTown.sound` lists the scales, voices and validated defaults.
 `createSound(spec, options)` plays a spec for a world or client of your own:
-call `attach(world)` and then `active(true)`.
+call `attach(world)` and then `active(true)`. When sound was left on, a reload
+starts the browser's audio suspended; the player resumes it on the page's next
+click, tap or key press (its `gestures` option sets where to listen).
 
 ## API
 

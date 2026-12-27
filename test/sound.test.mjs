@@ -129,6 +129,21 @@ test("createSound stays silent until unmuted, then plays music and rate-limited 
   assert.equal(ctx.closed, true);
 });
 
+test("createSound resumes an AudioContext that the browser started suspended on the next user gesture", () => {
+  const { ctx } = mockAudio(), clock = timer(), gestures = new EventTarget(), resumed = [];
+  ctx.state = "suspended";
+  ctx.resume = () => { resumed.push(ctx.state); };
+  const storage = { getItem: () => "on", setItem() {} };
+  const player = C.createSound(true, { audio: () => ctx, timer: clock, storage, gestures }).active(true);
+  assert.ok(player.playing, "a stored preference starts the music without a gesture");
+  const before = resumed.length;
+  gestures.dispatchEvent(new Event("pointerdown"));
+  assert.equal(resumed.length, before + 1, "a gesture resumes the context");
+  player.destroy();
+  gestures.dispatchEvent(new Event("keydown"));
+  assert.equal(resumed.length, before + 1, "a destroyed player stops listening");
+});
+
 test("createSound sets separate music and effects levels, remembers them and silences a level at 0", () => {
   const { ctx, made } = mockAudio(), clock = timer(), store = new Map();
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
