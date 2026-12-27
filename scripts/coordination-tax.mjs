@@ -81,6 +81,8 @@ const contrasts = {
   incident: ["local", "incident"],
   ai: ["local", "central"],
   topology: ["pool", "monorepo"],
+  lateHire: ["growth", "hire"],
+  onboarding: ["hire", "train"],
 };
 
 function treatment(initial, mode) {
@@ -119,16 +121,19 @@ function treatment(initial, mode) {
       }
     }
   }
-  if (["growth", "restructure"].includes(mode)) {
+  if (["growth", "restructure", "hire", "train"].includes(mode)) {
     for (const w of config.work) if (w.id.includes("-task-")) w.at = 8 + w.at % 3;
   }
   const sim = createPortfolio(config);
   sim.run(8);
-  if (mode === "restructure") {
+  if (["restructure", "hire", "train"].includes(mode)) {
     const by = org.owners[0], team = config.teams[0];
-    sim.command({ org: org.id, by, kind: "team", id: team.id, patch: { members: org.members } });
+    const hiring = mode !== "restructure";
+    if (hiring) sim.command({ org: org.id, by, kind: "actor", id: "newcomer", patch: { skills: ["platform"] } });
+    const members = hiring ? [...team.members, "newcomer"] : org.members;
+    sim.command({ org: org.id, by, kind: "team", id: team.id, patch: { members }, transition: mode === "train" ? 2 : 0 });
     for (const w of config.work.filter(w => w.repo === "platform" && w.at >= 8))
-      sim.command({ org: org.id, by, kind: "work", id: w.id, patch: { candidates: org.members } });
+      sim.command({ org: org.id, by, kind: "work", id: w.id, patch: { candidates: members } });
   }
   sim.run(recipe.steps - 8);
   const snapshot = sim.snapshot();

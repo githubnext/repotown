@@ -23,7 +23,7 @@ const calibrated = importPortfolio(
 | `foundation` | 80 | 60 | Small, overlapping maintenance teams |
 | `platform` | 48 | 96 | Heavy dependence on shared infrastructure |
 | `federated` | 120 | 240 | Up to four organizations with separate runner pools and cross-organization dependencies |
-| `ai` | 30 | 24 | High automation, two additional tasks per automated repository |
+| `ai` | 30 | 24 | One shared maintenance App, two additional tasks per automated repository |
 
 The seed is an unsigned 32-bit integer (default 1). Specify either size to
 scale the other proportionally, or both to control staffing independently.
@@ -31,6 +31,12 @@ Supported ranges are 1–50,000 repositories and 1–10,000 developers. Each
 organization gets at least one of each. `automation` and `coupling` override
 profile percentages (integers 0–100). They are sampling probabilities, not
 guarantees of exact population frequencies.
+
+Developer counts exclude Apps. The AI profile installs its App with write
+access only on automated repositories. Extra tasks use the shared workflow,
+sampled AI charges, and the organization's runner pool. The generated
+`maturity` index (0–99) scales `components` with load. Both are synthetic
+descriptors, not measurements of an imported project.
 
 The organization size share controls both staffing and repository count.
 Each team specializes in a domain; adjacent teams can share a maintainer.

@@ -20,6 +20,14 @@ advances a single headless coordinator explicitly, projecting its state into
 the existing island viewers. Their ambient movement, camera, selected
 repository and rendering budget are not inputs to the scheduler.
 
+An authenticated transport can grant a named action to one endpoint:
+`server.serve(port, {clientId: "manager", portfolioActions: {expedite:
+{by:"devon", org:"harbor", kind:"work", id:"cache", patch:{priority:9}}}})`.
+After `client.ready`, `await client.portfolioAction("expedite")` requests
+that exact command. The server checks the observed event count and current
+owner authority; clients cannot supply patches or impersonate an owner.
+Wait for the next Watch update before issuing another action.
+
 ```json
 {
   "seed": 7,
@@ -81,6 +89,22 @@ interventions. `run(n, signal)` checks cancellation between slots and accepts
   Rotation uses allocation key order. A contributor's local practice
   affects reconstruction through the flow model. `fatigue` records
   consecutive busy slots, not a calibrated productivity multiplier.
+  `team` replaces the writer list with live nested membership. `reviewTeam`
+  augments reviewers. On incidents, `onCall` rotates one team member per
+  day in ID order. All offers still need repository access. An actor's
+  optional TownByte `playbook` can decline or rank offers. `reputation`
+  ranks work by local delivery evidence; it never grants permissions.
+- **Communication.** Set `community` to the town organization settings
+  (or `{}` for defaults). A `channels` entry names `id`, `org`,
+  `repositories`, human `members` or `teams` and explicitly allowed
+  `agents`. Successful work with `publish:"contracts"` records a document.
+  On productive work or review, `read:{channel:"contracts",repo:"platform"}`
+  retrieves matching domain and component evidence only with current
+  channel and repository access at both ends. Retrieval uses decaying
+  playbook memory, not raw prompts. `mentoring:true` marks a review as
+  mentoring in the relationship model. Each participant spends real work
+  or review time. Motivation responds to delay and outcomes but does not
+  automatically change a contributor's calendar.
 - **Pools.** `runners` plus `burst` limit service; per-repo `reserved`
   and pool `emergency` slots are isolated. Running jobs precede new ones,
   then incidents, priority, queue age, rotation away from the last served
@@ -89,8 +113,11 @@ interventions. `run(n, signal)` checks cancellation between slots and accepts
   per slot, including recovery. AI credits are separate and billed once
   on first productive service. Quota exhaustion leaves work pending.
 - **Policies and rollout.** An owner issues `command({by,org,kind,id,patch})`
-  for `organization`, `team`, `repository`, `actor`, `work` or `workflow`.
-  A new ID creates a team, repository, hire, intake item or workflow.
+  for `organization`, `team`, `repository`, `actor`, `work`, `channel` or `workflow`.
+  A new ID creates a team, repository, hire, intake item, channel or workflow.
+  An optional `transition` on team or actor commands blocks service for
+  that many elapsed slots for affected staff (old and new team roster).
+  Overlapping transitions extend the existing disruption.
   Change team grants, `archived`, `employed`, staffing or future work at
   a slot boundary. A `work.workflow` references `{id,org,actor,at,effort,
   repositories,suspended}` in `workflows`. The cohort defaults to the org.
@@ -103,6 +130,11 @@ interventions. `run(n, signal)` checks cancellation between slots and accepts
 - **Decisions.** Call `await town.portfolioManager({by,org}).decide(sim)`
   between batches to opt into escalation. Retain the manager for the run.
   It can request another eligible reviewer or raise a waiting priority.
+  An ordered `responses` list adds one-shot owner choices before escalation.
+  For example, `{repo:"platform",phase:"queued",minimum:3,change:{kind:
+  "repository",id:"platform",patch:{reserved:1}}}` proposes reserving one
+  runner after three arrived platform requests queue. Only an accepted
+  command consumes the response. Manager state is external to the clock.
   A host-supplied `provider` with `input`, `output`, `pricing` and async
   `choose({evidence,choices})` can return `{index,usage}` under the existing
   cognition `limits`. Only the owner-scoped arrived work is shown. Replay
@@ -135,14 +167,16 @@ policy, not calibrated estimates. See [The Coordination Tax](empirical/coordinat
 
 The coordinator models operational work rather than running every local
 playbook, production and adoption system in lockstep. `detailed` uses
-`work.actions` pull-request triggers and step counts with actual build/test
-file evidence, serializing jobs on one runner. `operational` uses supplied
+`work.actions` pull-request triggers and build/test file evidence. Each
+eligible job competes for one runner per step. Independent jobs can run
+concurrently; a failed step skips downstream jobs, not siblings. A green
+suite supplies check names from the jobs that ran. `operational` uses supplied
 estimates. `aggregate` substitutes repository `meanEffort` and `meanCI`
 for positive service durations while retaining individual identities,
 queues and lineage. The map projects work, not editable live GitHub rows.
-There is no fitted model of motivation, reporting-line evolution, long-term
-trust, shared agent memory or organizational architecture. Restructuring
-is explicit; switching and handoff costs reflect actual reassignment.
+The social and staffing parameters are hypotheses, not fitted estimates.
+Restructuring follows explicit choices or configured demand responses;
+the simulator does not infer a reporting structure from source code.
 
 Run `node test/portfolio.bench.mjs` for a cold 16-slot enterprise sweep
 (seed 42, Node 26.13.1, Linux, separate processes; time includes coordinator
@@ -152,8 +186,8 @@ error is in objective value units. One run, not an equivalence test.
 
 | Repos / people | ms | Peak KiB | Events/s | Absolute error |
 |---|---:|---:|---:|---:|
-| 5 / 10 | 7 / 7 | 55440 / 55652 | 7026 / 6106 | 0 |
-| 50 / 100 | 15 / 16 | 58280 / 57312 | 34918 / 28169 | 10 |
-| 500 / 1000 | 88 / 78 | 88820 / 81732 | 56057 / 55505 | 140 |
-| 5000 / 5000 | 711 / 598 | 183988 / 185004 | 68284 / 75853 | 110 |
-| 50000 / 10000 | 9044 / 6116 | 547972 / 534788 | 47951 / 64057 | 9190 |
+| 5 / 10 | 15 / 11 | 56000 / 55968 | 3413 / 3927 | 0 |
+| 50 / 100 | 15 / 14 | 58776 / 58856 | 35663 / 32732 | 10 |
+| 500 / 1000 | 115 / 106 | 83440 / 85864 | 43884 / 41226 | 140 |
+| 5000 / 5000 | 1058 / 736 | 193256 / 190784 | 46989 / 62891 | 110 |
+| 50000 / 10000 | 10030 / 6655 | 575608 / 562660 | 44341 / 60465 | 9190 |

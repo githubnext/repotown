@@ -2,7 +2,8 @@
 export function migrationPortfolio() {
   const members = ["alex", "bea", "devon", "sam"];
   return {
-    seed: 42, switchCost: 1, day: 8,
+    seed: 42, switchCost: 1, day: 8, community: {},
+    channels: [{ id: "contracts", org: "harbor", teams: ["engineering"], repositories: ["platform", "application"] }],
     organizations: [{ id: "harbor", owners: ["devon"], members, runners: 2, credits: 100, deployments: 1 }],
     actors: members.map((id, i) => ({ id, skills: [["frontend"], ["api"], ["platform"], ["security", "ops"]][i],
       strategy: "priority", calendar: [true, true, true, true, true, true, true, true, false, false] })),
@@ -17,12 +18,13 @@ export function migrationPortfolio() {
       { id: "infrastructure", org: "harbor", owners: ["core"], approvals: 1 },
     ],
     work: [
-      { id: "contract", repo: "platform", actor: "sam", effort: 4, ci: 2, reviewers: ["devon"], priority: 8 },
+      { id: "contract", repo: "platform", actor: "sam", effort: 4, ci: 2, reviewers: ["devon"], priority: 8, publish: "contracts" },
       { id: "library", repo: "platform", actor: "devon", effort: 1, ci: 5, reviewers: ["sam"], priority: 6 },
       { id: "client", repo: "application", actor: "alex", effort: 1, ci: 5, reviewers: ["bea"], priority: 6 },
       { id: "schema", repo: "infrastructure", actor: "bea", effort: 1, ci: 3, reviewers: ["devon"], priority: 5 },
       { id: "outage", repo: "infrastructure", actor: "sam", at: 2, incident: true, effort: 2, ci: 2, reviewers: ["devon"], priority: 10, deploy: 1 },
-      { id: "adapter", repo: "application", actor: "bea", effort: 2, ci: 1, reviewers: ["alex"], priority: 8, needs: ["contract", "library"] },
+      { id: "adapter", repo: "application", actor: "bea", effort: 2, ci: 1, reviewers: ["alex"], priority: 8, needs: ["contract", "library"],
+        read: { channel: "contracts", repo: "platform" } },
       { id: "rollout", repo: "infrastructure", actor: "devon", effort: 2, ci: 1, reviewers: ["sam"], priority: 8, needs: ["schema", "contract", "outage"] },
       { id: "activate", repo: "application", actor: "alex", effort: 1, ci: 2, reviewers: ["bea"], priority: 8, deploy: 2, needs: ["adapter", "rollout", "client"] },
       { id: "cache", repo: "application", actor: "sam", effort: 4, ci: 1, reviewers: ["alex"], priority: 1 },

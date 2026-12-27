@@ -2,13 +2,21 @@ import { cognitionBudget } from "./net/cognition-budget.js";
 
 // Only visible requests become choices. A model may select an index, never
 // construct a privileged mutation or obtain the simulator checkpoint.
-export function portfolioManager({ by, org, threshold = 2, limits = {}, provider = null }) {
+export function portfolioManager({ by, org, threshold = 2, limits = {}, provider = null, responses = [] }) {
   if (!Number.isSafeInteger(threshold) || threshold < 1) throw new Error("Invalid escalation threshold");
   const budget = cognitionBudget(limits);
+  const remaining = new Set(structuredClone(responses));
+  for (const rule of remaining) {
+    if (!["ready", "review", "queued", "blocked", "failed"].includes(rule.phase) ||
+        !Number.isSafeInteger(rule.minimum) || rule.minimum < 1 || !rule.change?.kind)
+      throw new Error("Invalid portfolio response");
+  }
   return {
     async decide(sim) {
-      const evidence = sim.management(by, org);
-      const choices = [];
+      const evidence = sim.management(by, org), cursor = sim.eventCount;
+      const triggered = [...remaining].filter(rule => evidence.tasks.filter(task =>
+        (!rule.repo || task.repo === rule.repo) && task.phase === rule.phase).length >= rule.minimum);
+      const choices = triggered.map(rule => ({ ...rule.change, by, org }));
       for (const task of evidence.tasks) {
         if (task.phase === "review" && task.reviewWait >= threshold) {
           const extra = task.eligible.find(id => !task.reviewers.includes(id));
@@ -32,8 +40,9 @@ export function portfolioManager({ by, org, threshold = 2, limits = {}, provider
         selected = response.index;
         if (!Number.isSafeInteger(selected) || !choices[selected]) throw new Error("Invalid portfolio decision");
       }
-      if (sim.time !== evidence.time) throw new Error("Stale portfolio decision");
+      if (sim.time !== evidence.time || sim.eventCount !== cursor) throw new Error("Stale portfolio decision");
       sim.command(choices[selected]);
+      if (selected < triggered.length) remaining.delete(triggered[selected]);
       return true;
     },
   };

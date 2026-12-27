@@ -80,6 +80,37 @@ test("one server clock advances all islands with or without subscribers", t => {
   assert.equal(town.createWorld(data).snapshot().portfolio, undefined);
 });
 
+test("only host-granted portfolio actions can run on a bound client and stale decisions abort", async t => {
+  const server = town.createServer({ name: "harbor/platform", host: false }, { portfolio: town.migrationPortfolio() });
+  t.after(() => server.close());
+  const { port1, port2 } = new MessageChannel();
+  const portfolioActions = { expedite: change("cache", { priority: 9 }) };
+  server.serve(port2, { clientId: "manager", portfolioActions });
+  const client = town.connect(port1, { id: "manager" });
+  t.after(() => { client.close(); port1.close(); port2.close(); });
+  await client.ready;
+  await assert.rejects(client.portfolioAction("unknown"), { status: "PERMISSION_DENIED" });
+  const result = await client.portfolioAction("expedite");
+  await assert.rejects(client.portfolioAction("expedite"), { status: "ABORTED" });
+  assert.equal(item(server.world.portfolio.snapshot(), "cache").priority, 9);
+  server.flush();
+  await assert.rejects(client.portfolioAction("unknown"), { status: "PERMISSION_DENIED" });
+  assert.deepEqual(result, { events: client.portfolio.events });
+  assert.equal(client.portfolio.time, 0);
+});
+
+test("AI-native maintenance uses installed apps, consumes credits and competes for runners", () => {
+  const config = town.generatePortfolio({ seed: 1, archetype: "ai", repositories: 5, developers: 4, automation: 100 });
+  const sim = town.createPortfolio(config);
+  sim.run(80);
+  const state = sim.snapshot();
+  const delegated = state.work.filter(w => w.workflow);
+  assert.equal(delegated.length, 10);
+  assert.ok(delegated.every(w => w.actor === config.workflows[0].actor && w.paid));
+  assert.ok(state.pools[0].spent > 0 && state.pools[0].wait > 0);
+  conserved(state);
+});
+
 test("overlapping generated teams conserve actor, runner and payroll slots across seeds", () => {
   for (let seed = 0; seed < 15; seed++) {
     const config = town.generatePortfolio({ seed, archetype: "federated", repositories: 20, developers: 16 });
@@ -162,6 +193,21 @@ test("a budgeted manager sees arrived tasks only and replay needs no model", asy
   assert.deepEqual(town.replayPortfolio(sim.snapshot()).snapshot(), sim.snapshot());
 });
 
+test("a manager can form and staff a response team only after observed demand", async () => {
+  const sim = migration();
+  const manager = town.portfolioManager({ by: "devon", org: "harbor", threshold: 1, responses: [
+    { repo: "application", phase: "ready", minimum: 1,
+      change: { kind: "team", id: "support", patch: { members: ["alex", "bea"] }, transition: 2 } },
+  ] });
+  assert.equal(await manager.decide(sim), false);
+  sim.run(3);
+  assert.equal(await manager.decide(sim), true);
+  const state = sim.snapshot();
+  assert.equal(state.config.teams.at(-1).id, "support");
+  assert.deepEqual(state.events.filter(e => e.type === "transition").map(e => e.actor), ["alex", "bea"]);
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+});
+
 test("credits, dedicated capacity and emergency reservations are not fungible", () => {
   const config = {
     organizations: [{ id: "org", runners: 2, credits: 3, emergency: 1 }],
@@ -180,4 +226,80 @@ test("credits, dedicated capacity and emergency reservations are not fungible", 
   assert.equal(state.pools[0].service, 4);
   assert.deepEqual(state.work.map(w => w.phase), ["done", "ready", "done", "queued"]);
   conserved(state);
+});
+
+test("a detailed Actions DAG uses one global runner per active job and skips only dependents", () => {
+  const sim = town.createPortfolio({
+    actors: [{ id: "writer" }],
+    repositories: [{ id: "lib", fidelity: "detailed", runners: 2, grants: { writer: "write" } }],
+    work: [{ id: "compile", actor: "writer", repo: "lib", effort: 1, files: [{ build: false, test: true }],
+      actions: { on: ["pull_request"], jobs: [
+        { id: "build", steps: ["build"] }, { id: "lint", steps: ["checkout", "lint"] },
+        { id: "test", needs: ["build"], steps: ["test"] },
+      ] } }],
+  });
+  sim.run(2);
+  assert.equal(sim.report().pools[0].busy, 2);
+  const restored = town.restorePortfolio(sim.snapshot());
+  sim.run(4);
+  restored.run(4);
+  const state = sim.snapshot();
+  assert.deepEqual(restored.snapshot(), state);
+  assert.deepEqual(state.work[0].jobs.map(j => j.phase), ["failure", "success", "skipped"]);
+  assert.equal(state.pools[0].service, 3);
+  assert.equal(state.work[0].phase, "failed");
+});
+
+test("channel membership, repository access and agent opt-in are independent memory gates", () => {
+  for (const allowed of [false, true]) {
+    const base = town.migrationPortfolio();
+    const robot = { id: "robot", kind: "app", installations: { application: "write", platform: "read" } };
+    const config = { ...base, actors: [...base.actors, robot],
+      channels: [{ ...base.channels[0], agents: allowed ? ["robot"] : [] }] };
+    const task = config.work.find(w => w.id === "adapter");
+    task.actor = "robot";
+    const sim = town.createPortfolio(config);
+    sim.run(40);
+    const state = sim.snapshot();
+    assert.equal(state.events.some(e => e.type === "read" && e.actor === "robot"), allowed);
+    const platform = state.community.find(b => b.id === "platform");
+    const sam = new Map(platform.actors).get("sam");
+    assert.ok(state.actors.find(a => a.id === "sam").motivation > .7);
+    assert.ok(sam.evidence.some(e => e.kind === "delivery" && e.good > 0));
+    assert.ok(sam.edges.some(edge => edge.to === "devon"));
+    assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  }
+});
+
+test("revoking a channel or source grant stops retrieval without removing local experience", () => {
+  for (const [kind, id, patch] of [["channel", "contracts", { teams: ["core"] }],
+    ["team", "engineering", { grants: { application: "read" } }]]) {
+    const sim = migration();
+    sim.run(16);
+    sim.command({ by: "devon", org: "harbor", kind, id, patch });
+    const restored = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
+    sim.run(24);
+    restored.run(24);
+    const state = sim.snapshot();
+    assert.deepEqual(state.events.filter(e => e.type === "read").map(e => e.time), [15]);
+    assert.deepEqual(restored.snapshot(), state);
+    assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  }
+});
+
+test("live team changes replace offers, charge transition slots and still require permission and a willing playbook", () => {
+  const sim = town.createPortfolio({
+    organizations: [{ id: "org", members: ["a", "b"], owners: ["a"] }],
+    actors: [{ id: "a", playbook: "offer = 0\npriority = event_priority" }, { id: "b" }],
+    teams: [{ id: "ops", org: "org", members: ["a"], grants: { tools: "write" } }],
+    repositories: [{ id: "tools", org: "org" }],
+    work: [{ id: "rotate", actor: "a", repo: "tools", team: "ops", effort: 1 }],
+  });
+  sim.run(2);
+  sim.command({ org: "org", by: "a", kind: "team", id: "ops", patch: { members: ["b"] }, transition: 2 });
+  sim.run(4);
+  const state = sim.snapshot();
+  assert.equal(state.work[0].actor, "b");
+  assert.equal(state.work[0].waiting, 4);
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
 });

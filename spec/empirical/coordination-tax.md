@@ -184,5 +184,20 @@ arrivals into slots 8–10; the treatment extends team membership and writer
 eligibility at slot 8. The monorepo preserves separate tasks, reviews and
 activation edges, but not cross-repository reconstruction costs. It is not
 a model of atomic monorepo commits. Treat bottlenecks as hypotheses: these
-probes cannot establish Conway's law, economies of reuse, or the effect of
-adding new hires to a late project.
+probes cannot establish Conway's law or economies of reuse.
+
+### Late staffing sensitivity
+
+Two additional CLI pairs keep the growth workload and original review
+roster. At slot 8, `hire` adds one writer to the platform team for new
+arrivals. Against `growth`, mean delivered value did not change in any
+panel. Development completions changed by +0.125 [−0.25, 0.5], but total
+runner waiting increased by 16 slots [11.25, 20]. The extra writer did
+not add runners or reviewers.
+
+`train` makes the same hire but withdraws the whole platform team for
+two elapsed onboarding slots. Against `hire`, development value changed
+by −6.25 [−10, −2.5], versus 0 on the chain and −1.25 [−3.75, 0] on
+the diamond. The outage overlaps onboarding by design. This is a
+sensitivity to a specified interruption, not evidence that adding people
+universally makes a project later.

@@ -44,7 +44,7 @@ function generate(options, source) {
   const provenance = { version: 1, source, seed, archetype, repositories: count, developers, automation, coupling };
   const rng = random(seed);
   const roll = n => Math.floor(rng() * n);
-  const organizations = [], teams = [], actors = [], repositories = [], work = [], objectives = [];
+  const organizations = [], teams = [], actors = [], repositories = [], work = [], objectives = [], workflows = [];
   const orgCount = Math.min(profile.orgs, count, developers);
   const cores = [];
   for (let i = 0; i < orgCount; i++) {
@@ -83,6 +83,11 @@ function generate(options, source) {
       teams.push(team);
     }
     group.owners.push(members[0]);
+    const bot = { id: `maintenance-${org}`, kind: "app", installations: {} };
+    if (archetype === "ai") {
+      actors.push(bot);
+      workflows.push({ id: `routine-${org}`, org, actor: bot.id, effort: 1 });
+    }
 
     for (let j = 0; j < repos; j++) {
       const { team, skill } = squads[j % squads.length];
@@ -90,11 +95,15 @@ function generate(options, source) {
       // Policy comparisons must not resample other teams or their workloads.
       const workload = random(`${seed}:${repo}`);
       const draw = n => Math.floor(workload() * n);
-      repositories.push({ id: repo, org, approvals: 0 });
       team.grants[repo] = "write";
       // Shared services and busy repositories attract more work and longer checks.
       const load = j === 0 ? 3 : 1 + Math.floor(3 * workload() ** 4);
       const automated = draw(100) < automation;
+      const maturity = Math.floor(random(`${seed}:${repo}:age`)() * 100);
+      const delegated = archetype === "ai" && automated;
+      if (delegated) bot.installations[repo] = "write";
+      repositories.push({ id: repo, org, approvals: 0, maturity, components: load * (1 + Math.floor(maturity / 10)),
+        primaryTeam: team.id, service: j === 0, automated });
       const tasks = load + (archetype === "ai" && automated ? 2 : 0);
       const needs = [];
       for (let k = 0; k < tasks; k++) {
@@ -104,6 +113,7 @@ function generate(options, source) {
         const ci = automated ? duration : 0;
         const item = {
           id, repo, actor, skill, candidates: team.members.slice(),
+          ...(delegated && k >= load && { workflow: `routine-${org}`, reviewers: team.members.slice() }),
           effort: 1 + draw(automated ? 3 : 6), ci, at: draw(16), priority: load + draw(3),
         };
         if (profile.strategy === "deadline") item.deadline = item.at + 16 - item.priority;
@@ -113,12 +123,12 @@ function generate(options, source) {
           if (draw(100) < coupling) item.needs = [dependency];
         }
         if (!j && !k) cores.push(id);
-        group.credits += ci;
+        group.credits += delegated ? 10 : ci;
         work.push(item);
         needs.push(id);
       }
       objectives.push({ id: `objective-${objectives.length + 1}`, needs, value: load * 10 });
     }
   }
-  return { organizations, teams, actors, repositories, work, objectives, provenance };
+  return { seed, organizations, teams, actors, repositories, work, objectives, workflows, provenance };
 }

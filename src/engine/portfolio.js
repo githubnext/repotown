@@ -3,12 +3,14 @@ import { levelAt } from "./playbooks/flow.js";
 import { runnerPool } from "./playbooks/runners.js";
 import { random, fail } from "./util.js";
 import { sampleRun } from "./economy.js";
-import { defineActions, failedStep, workflowCI } from "./actions.js";
+import { defineActions, failedStep, TEST_STEPS, workflowCI } from "./actions.js";
 import { freeze } from "./playbooks/manifest.js";
+import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
+import { portfolioCommunity } from "./portfolio-community.js";
 
 const collections = { organization: "organizations", team: "teams", repository: "repositories",
-  actor: "actors", work: "work", objective: "objectives", workflow: "workflows" };
-const strategies = ["priority", "dedicated", "fixed", "round-robin", "deadline", "expertise", "demand", "rotation"];
+  actor: "actors", work: "work", objective: "objectives", workflow: "workflows", channel: "channels" };
+const strategies = ["priority", "dedicated", "fixed", "round-robin", "deadline", "expertise", "demand", "rotation", "reputation"];
 const byId = rows => new Map(rows.map(row => [row.id, row]));
 const compare = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 const count = (n, min = 0) => Number.isSafeInteger(n) && n >= min;
@@ -45,7 +47,11 @@ function compile(config) {
     for (const field of ["credits", "payroll", "agents", "deployments", "burst", "quota"])
       if (p[field] != null && !count(p[field])) fail(`Invalid ${field} budget`);
   }
+  const playbooks = new Map();
   for (const a of actors.values()) {
+    if (a.playbook != null) playbooks.set(a.id, offerTrigger(a.playbook, a.id));
+    if (a.motivation != null && !(Number.isFinite(a.motivation) && a.motivation >= 0 && a.motivation <= 1))
+      fail("Invalid motivation");
     if (!strategies.includes(a.strategy ?? "priority") || !count(a.focus ?? 0) || !count(a.wage ?? 1) ||
       a.calendar && (!Array.isArray(a.calendar) || !a.calendar.length || a.calendar.some(v => typeof v !== "boolean")))
       fail(`Invalid scheduling policy for ${a.id}`);
@@ -58,6 +64,14 @@ function compile(config) {
     for (const id of [...org.members ?? [], ...org.owners ?? []]) requireId(actors, id);
   }
   for (const team of config.teams) for (const id of team.members ?? []) requireId(actors, id);
+  const channels = byId(config.channels), teams = byId(config.teams);
+  for (const c of channels.values()) {
+    requireId(orgs, c.org);
+    if (!Array.isArray(c.repositories)) fail("Invalid channel");
+    for (const repo of c.repositories) if (requireId(repos, repo).org !== c.org) fail("Channel outside organization");
+    for (const actor of [...c.members ?? [], ...c.agents ?? []]) requireId(actors, actor);
+    for (const team of c.teams ?? []) if (requireId(teams, team).org !== c.org) fail("Channel outside organization");
+  }
   for (const f of workflows.values()) {
     requireId(orgs, f.org);
     requireId(actors, f.actor);
@@ -66,8 +80,13 @@ function compile(config) {
   }
   for (const w of items.values()) {
     const repo = requireId(repos, w.repo);
+    for (const team of [w.team, w.reviewTeam, w.onCall].filter(Boolean))
+      if (requireId(teams, team).org !== repo.org) fail("Invalid work responsibility");
+    if (w.publish && !requireId(channels, w.publish).repositories.includes(w.repo)) fail("Invalid publishing scope");
+    if (w.read && (!requireId(channels, w.read.channel).repositories.includes(w.repo) ||
+      !channels.get(w.read.channel).repositories.includes(w.read.repo))) fail("Invalid reading scope");
     if (w.transferFrom) requireId(repos, w.transferFrom);
-    if (["passedChecks", "failed", "failure", "suite", "writer", "revision", "handoff", "doneAt"].some(k => Object.hasOwn(w, k)))
+    if (["passedChecks", "failed", "failure", "suite", "jobs", "writer", "revision", "handoff", "doneAt"].some(k => Object.hasOwn(w, k)))
       fail("Runtime evidence must come from simulation");
     if (w.actions) defineActions(w.actions);
     for (const id of [w.actor, ...w.candidates ?? [], ...w.reviewers ?? []]) requireId(actors, id);
@@ -80,7 +99,7 @@ function compile(config) {
     for (const id of item.needs ?? []) requireId(items, id);
   }
   for (const o of config.objectives) if (!o.needs?.length || !Number.isFinite(o.value)) fail("Invalid portfolio objective");
-  return { orgs, repos, actors, items, workflows, reservations, access: governance(config) };
+  return { orgs, repos, actors, items, workflows, channels, reservations, playbooks, access: governance(config) };
 }
 
 export function definePortfolio(input) {
@@ -89,7 +108,7 @@ export function definePortfolio(input) {
   return freeze(config);
 }
 
-const person = id => ({ id, repo: null, task: null, spent: 0, switches: 0, lost: 0, recovery: 0,
+const person = ({ id, motivation = .7 }) => ({ id, motivation, repo: null, task: null, spent: 0, switches: 0, lost: 0, recovery: 0,
   focusUntil: 0, fatigue: 0, experience: 0, local: [], interruptions: 0 });
 const poolState = id => ({ id, busy: 0, spent: 0, payroll: 0, wait: 0, service: 0, capacity: 0,
   runs: runnerPool(), last: null });
@@ -105,7 +124,8 @@ function ticket(w, repository) {
     ci = suite ? workflow.jobs.reduce((n, job) => n + job.steps.length, 0) : 0;
   }
   if (!count(effort, 1) || !count(ci)) fail("Invalid aggregate estimates");
-  return { ...w, ...(suite && { suite }), fidelity, ci, phase: "scheduled", remaining: effort, approvals: [], blocked: 0,
+  const jobs = suite?.workflows[0].jobs.map(job => ({ ...job, phase: "queued", cursor: 0 }));
+  return { ...w, ...(suite && { suite, jobs }), fidelity, ci, phase: "scheduled", remaining: effort, approvals: [], blocked: 0,
     waiting: 0, reviewWait: 0, queue: 0, paid: false };
 }
 
@@ -118,9 +138,11 @@ export function createPortfolio(input, saved = null) {
   const events = structuredClone(saved?.events ?? []), commands = structuredClone(saved?.commands ?? []);
   const delivered = new Set(saved?.delivered), active = new Set(), arrivals = new Map(), dependents = new Map();
   const work = byId(saved ? structuredClone(saved.work) : config.work.map(w => ticket(w, index.repos.get(w.repo))));
-  const people = byId(structuredClone(saved?.actors ?? config.actors.map(a => person(a.id))));
+  const people = byId(structuredClone(saved?.actors ?? config.actors.map(person)));
+  const community = portfolioCommunity(config, structuredClone(saved?.community));
   const pools = byId(structuredClone(saved?.pools ?? [...config.organizations, ...config.repositories.filter(r => !r.org)].map(p => poolState(p.id))));
   const local = new Map([...people.values()].map(a => [a.id, byId(a.local)]));
+  const disruptions = new Map(saved?.disruptions ?? []);
   const complete = item => (item.needs ?? []).every(id => work.get(id).phase === "done");
   const poolId = w => index.repos.get(w.repo).org ?? w.repo;
   const resource = id => index.orgs.get(id) ?? index.repos.get(id);
@@ -141,7 +163,8 @@ export function createPortfolio(input, saved = null) {
         continue;
       }
       if (w.phase === "scheduled" || w.phase === "blocked") continue;
-      if (["queued", "running"].includes(w.phase)) pools.get(poolId(w)).runs.counts.pr.cancelled++;
+      if (["queued", "running"].includes(w.phase)) pools.get(poolId(w)).runs.counts.pr.cancelled +=
+        w.jobs?.filter(j => ["queued", "running"].includes(j.phase)).length ?? 1;
       const revision = (w.revision ?? 1) + 1;
       const next = ticket(index.items.get(id), index.repos.get(w.repo));
       work.set(id, { ...next, phase: "scheduled", revision, waiting: w.waiting, queue: w.queue,
@@ -166,7 +189,7 @@ export function createPortfolio(input, saved = null) {
       invalidate(id);
       return;
     }
-    if (!Object.hasOwn(collections, kind) || kind === "objective" || !patch ||
+    if (!Object.hasOwn(collections, kind) || kind === "objective" || !patch || !count(change.transition ?? 0) ||
       Object.keys(patch).some(k => ["id", "org", "__proto__"].includes(k))) fail("Invalid portfolio change");
     const next = structuredClone(config), rows = next[collections[kind]];
     const row = rows.find(r => r.id === id);
@@ -174,16 +197,16 @@ export function createPortfolio(input, saved = null) {
     if (kind === "actor" && row) {
       if (!index.orgs.get(org).members?.includes(id) ||
         config.organizations.some(o => o.id !== org && o.members?.includes(id)) ||
-        Object.keys(patch).some(k => !["strategy", "allocation", "focus", "employed", "calendar", "skills"].includes(k)))
+        Object.keys(patch).some(k => !["strategy", "allocation", "focus", "employed", "calendar", "skills", "playbook"].includes(k)))
         fail("Outside staffing authority");
     } else if (kind === "work" && !row) {
       if (index.repos.get(patch.repo)?.org !== org || (patch.at ?? time) < time) fail("Invalid intake");
     } else if (kind === "work") {
       if (poolId(row) !== org || !["scheduled", "blocked", "ready", "review"].includes(work.get(id).phase) ||
-        work.get(id).phase === "review" && Object.keys(patch).some(k => !["priority", "reviewers"].includes(k)) ||
-        Object.keys(patch).some(k => !["priority", "actor", "candidates", "reviewers"].includes(k)))
+        work.get(id).phase === "review" && Object.keys(patch).some(k => !["priority", "reviewers", "reviewTeam"].includes(k)) ||
+        Object.keys(patch).some(k => !["priority", "actor", "candidates", "reviewers", "team", "reviewTeam", "onCall"].includes(k)))
         fail("Cannot reassign this work");
-    } else if (kind === "organization" ? id !== org : row ? row.org !== org : !["team", "repository", "actor", "workflow"].includes(kind))
+    } else if (kind === "organization" ? id !== org : row ? row.org !== org : !["team", "repository", "actor", "workflow", "channel"].includes(kind))
       fail("Outside organization scope");
     if (row) Object.assign(row, structuredClone(patch));
     else {
@@ -194,9 +217,19 @@ export function createPortfolio(input, saved = null) {
     if (kind === "organization" && ((patch.credits ?? Infinity) < pools.get(org).spent ||
       (patch.payroll ?? Infinity) < pools.get(org).payroll)) fail("Budget already committed");
     const incoming = kind === "work" && !row ? ticket(candidate.items.get(id), candidate.repos.get(patch.repo)) : null;
+    if (change.transition) {
+      const affected = kind === "team" ? new Set([...index.access.members(id), ...candidate.access.members(id)]) :
+        kind === "actor" ? [id] : fail("Transition costs apply to staffing changes");
+      for (const actor of affected) {
+        if (!index.orgs.get(org).members?.includes(actor) && actor !== id) continue;
+        const until = Math.max(time, disruptions.get(actor) ?? 0) + change.transition;
+        disruptions.set(actor, until);
+        emit("transition", null, { actor, until, org });
+      }
+    }
     config = next;
     index = candidate;
-    if (kind === "actor" && !row) { people.set(id, person(id)); local.set(id, new Map()); }
+    if (kind === "actor" && !row) { people.set(id, person(index.actors.get(id))); local.set(id, new Map()); }
     if (incoming) {
       work.set(id, incoming);
       append(arrivals, incoming.at, id);
@@ -214,6 +247,7 @@ export function createPortfolio(input, saved = null) {
       case "fixed": return share / (spent + 1);
       case "round-robin": return here ? 0 : 1 / (1 + spent);
       case "expertise": return Number(a.skills?.includes(w.skill) ?? false) + levelAt(0, spent / 8);
+      case "reputation": return community.reputation(time, a.id, w);
       case "demand": return w.waiting + w.reviewWait;
       case "rotation": return Number(Object.keys(a.allocation ?? {})[Math.floor(time / (config.day ?? 8)) %
         Object.keys(a.allocation ?? {}).length] === w.repo);
@@ -271,7 +305,9 @@ export function createPortfolio(input, saved = null) {
       emit("brief", w, { actor: a.id });
       return true;
     }
-    row.knowledge = levelAt(row.knowledge, .2);
+    if (w.fidelity === "detailed" || config.community || w.read || w.publish || w.mentoring || a.strategy === "reputation")
+      community.practice(index, time, w, a, row, emit);
+    else row.knowledge = levelAt(row.knowledge, .2);
     state.experience++;
     if (review) {
       row.reviews++;
@@ -288,12 +324,16 @@ export function createPortfolio(input, saved = null) {
           row.knowledge = levelAt(row.knowledge, source.knowledge);
           emit("transfer", w, { actor: a.id, from: w.transferFrom });
         }
-        if (w.failed) w.phase = "failed";
+        if (w.failed) {
+          w.phase = "failed";
+          emit("failed", w, { failure: "workflow" });
+          community.settle(index, time, w, state, false, emit);
+        }
         else if (w.ci) {
           w.phase = "queued";
           w.queued = time + 1;
           w.build = w.ci;
-          p.runs.counts.pr.requested++;
+          p.runs.counts.pr.requested += w.jobs?.length ?? 1;
         } else w.phase = "review";
       }
     }
@@ -304,12 +344,22 @@ export function createPortfolio(input, saved = null) {
     const assigned = new Set();
     for (const id of [...offers.keys()].sort()) {
       const a = index.actors.get(id), state = people.get(id);
-      if (a.employed === false || a.calendar && !a.calendar[time % a.calendar.length]) continue;
-      const choices = offers.get(id).filter(w => !assigned.has(w.id) &&
+      if (a.employed === false || disruptions.get(id) > time || a.calendar && !a.calendar[time % a.calendar.length]) continue;
+      const available = offers.get(id).filter(w => !assigned.has(w.id) &&
         (w.incident || !["dedicated", "fixed"].includes(a.strategy) || a.allocation?.[w.repo] > 0));
+      const run = index.playbooks.get(id), priorities = new Map();
+      const choices = !run ? available : available.filter(w => {
+        const priority = decideTarget(run, { priority: w.priority ?? 0 },
+          { state: "open", size: w.effort, work: { priority: w.incident ? "security" : "routine" } },
+          available.length, 0, null, null);
+        if (priority == null) return false;
+        priorities.set(w, priority);
+        return true;
+      });
+      const utility = w => priorities.get(w) ?? score(a, state, w);
       const focus = w => Number(state.repo === w.repo && (state.recovery || time < state.focusUntil));
       choices.sort((x, y) => Number(!!y.incident) - Number(!!x.incident) || focus(y) - focus(x) ||
-        score(a, state, y) - score(a, state, x) || (y.priority ?? 0) - (x.priority ?? 0) || compare(x, y));
+        utility(y) - utility(x) || (y.priority ?? 0) - (x.priority ?? 0) || compare(x, y));
       for (const w of choices) {
         const review = w.phase === "review";
         if (serve(a, state, w, review)) { assigned.add(w.id); break; }
@@ -323,10 +373,18 @@ export function createPortfolio(input, saved = null) {
     const used = new Map();
     let shared = (limits.runners ?? 1) + (limits.burst ?? 0) - (index.reservations.get(id) ?? 0) - (limits.emergency ?? 0);
     let emergency = limits.emergency ?? 0;
-    queue.sort((a, b) => Number(b.phase === "running") - Number(a.phase === "running") ||
+    const entries = [];
+    for (const w of queue) {
+      if (!w.jobs) { entries.push({ w, job: null }); continue; }
+      const passed = new Set(w.jobs.filter(j => j.phase === "success").map(j => j.id));
+      for (const job of w.jobs) if (["queued", "running"].includes(job.phase) && job.needs.every(id => passed.has(id)))
+        entries.push({ w, job });
+    }
+    entries.sort(({ w: a, job: x }, { w: b, job: y }) =>
+      Number((y ?? b).phase === "running") - Number((x ?? a).phase === "running") ||
       Number(!!b.incident) - Number(!!a.incident) || (b.priority ?? 0) - (a.priority ?? 0) ||
       a.queued - b.queued || Number(a.repo === pool.last) - Number(b.repo === pool.last) || compare(a, b));
-    for (const w of queue) {
+    for (const { w, job } of entries) {
       const reserved = index.repos.get(w.repo).reserved ?? 0, n = used.get(w.repo) ?? 0;
       if (pool.service >= (limits.quota ?? Infinity) || n >= reserved && !(w.incident && emergency) && !shared) {
         w.queue++; pool.wait++; counts.wait++;
@@ -340,16 +398,37 @@ export function createPortfolio(input, saved = null) {
       pool.last = w.repo;
       pool.busy++; pool.service++; counts.service++;
       w.phase = "running";
-      emit("ci", w, { pool: id });
-      if (!--w.build) {
-        counts.completed++;
-        const failure = failedStep(w.suite, w.files ?? []);
-        if (failure) {
-          counts.failed++;
-          w.phase = "failed";
-          emit("failed", w, { failure });
-        } else {
+      w.build--;
+      if (!job) {
+        emit("ci", w, { pool: id });
+        if (!w.build) {
+          counts.completed++;
           w.passedChecks = [...new Set(["ci", ...w.checks ?? []])];
+          w.phase = "review";
+        }
+        continue;
+      }
+      const step = job.steps[job.cursor++];
+      emit("ci", w, { pool: id, job: job.id, step });
+      const failure = failedStep({ build: step === "build", test: TEST_STEPS.includes(step) }, w.files ?? []);
+      job.phase = failure ? "failure" : job.cursor === job.steps.length ? "success" : "running";
+      if (job.phase !== "running") counts.completed++;
+      if (failure) {
+        counts.failed++;
+        emit("failed", w, { failure, job: job.id });
+        const skipped = new Set([job.id]);
+        for (const id of skipped) for (const next of w.jobs) if (next.phase === "queued" && next.needs.includes(id)) {
+          next.phase = "skipped";
+          counts.cancelled++;
+          skipped.add(next.id);
+        }
+      }
+      if (w.jobs.every(j => !["queued", "running"].includes(j.phase))) {
+        if (w.jobs.some(j => j.phase === "failure")) {
+          w.phase = "failed";
+          community.settle(index, time, w, people.get(w.actor), false, emit);
+        } else {
+          w.passedChecks = ["ci", ...w.jobs.map(j => j.id)];
           w.phase = "review";
         }
       }
@@ -367,7 +446,7 @@ export function createPortfolio(input, saved = null) {
       if (f && !f.suspended && time >= (f.at ?? 0) && (!f.repositories || f.repositories.includes(w.repo))) {
         const quote = sampleRun({ id: f.id, engine: f.engine },
           random(JSON.stringify(w.revision ? [config.seed, w.id, w.revision] : [config.seed, w.id])), "issues");
-        Object.assign(w, { actor: f.actor, candidates: [], effort: f.effort ?? w.effort,
+        Object.assign(w, { actor: f.actor, candidates: [], team: null, onCall: null, effort: f.effort ?? w.effort,
           remaining: f.effort ?? w.effort, credits: quote.aic, failed: f.failure || quote.failed });
         emit("automate", w, { workflow: f.id });
       }
@@ -377,6 +456,12 @@ export function createPortfolio(input, saved = null) {
     }
     arrivals.delete(time);
     const offers = new Map(), queues = new Map(), ready = [], finish = [];
+    const rosters = new Map();
+    function roster(team) {
+      if (!team) return [];
+      if (!rosters.has(team)) rosters.set(team, index.access.members(team).sort());
+      return rosters.get(team);
+    }
     for (const id of active) {
       const w = work.get(id), repo = index.repos.get(w.repo);
       if (repo.archived || w.phase === "failed") continue;
@@ -387,7 +472,10 @@ export function createPortfolio(input, saved = null) {
       }
       if (w.phase === "ready") {
         ready.push(w);
-        for (const actor of new Set([w.actor, ...w.candidates ?? []]))
+        const duty = w.incident && roster(w.onCall);
+        const writers = duty?.length ? [duty[Math.floor(time / (config.day ?? 8)) % duty.length]] :
+          w.team ? roster(w.team) : [w.actor, ...w.candidates ?? []];
+        for (const actor of new Set(writers))
           if (index.access.canWrite(actor, w.repo)) append(offers, actor, w);
       } else if (["queued", "running"].includes(w.phase)) append(queues, poolId(w), w);
       else if (w.phase === "review") {
@@ -396,7 +484,7 @@ export function createPortfolio(input, saved = null) {
           finish.push(w);
         } else {
           w.reviewWait++;
-          for (const actor of w.reviewers ?? []) if (!w.approvals.includes(actor) &&
+          for (const actor of new Set([...w.reviewers ?? [], ...roster(w.reviewTeam)])) if (!w.approvals.includes(actor) &&
             index.access.canApprove(actor, w)) append(offers, actor, w);
         }
       }
@@ -416,6 +504,8 @@ export function createPortfolio(input, saved = null) {
       w.doneAt = time + 1;
       active.delete(w.id);
       emit("complete", w, { actor: w.actor });
+      if (w.fidelity === "detailed" || config.community || w.read || w.publish || w.mentoring || index.actors.get(w.actor).strategy === "reputation")
+        community.settle(index, time, w, people.get(w.actor), true, emit);
       for (const id of dependents.get(w.id) ?? []) {
         emit("notify", w, { target: id });
         if (work.has(id) || delivered.has(id)) continue;
@@ -433,7 +523,7 @@ export function createPortfolio(input, saved = null) {
   }
   function snapshot() {
     return structuredClone({ version: 1, time, initial, config, commands, events, active: [...active],
-      pending: [...arrivals].filter(([at]) => at >= time), delivered: [...delivered],
+      community: community.snapshot(), disruptions: [...disruptions], pending: [...arrivals], delivered: [...delivered],
       work: [...work.values()], pools: [...pools.values()], actors: [...people.values()] });
   }
   function report() {
@@ -460,7 +550,8 @@ export function createPortfolio(input, saved = null) {
     }
     return { time, by, org, tasks, busy: pools.get(org).busy, runners: resource(org).runners ?? 1 };
   }
-  return { step, run, snapshot, report, command, management, get time() { return time; } };
+  return { step, run, snapshot, report, command, management, get time() { return time; },
+    get eventCount() { return events.length; } };
 }
 
 export function restorePortfolio(snapshot) {

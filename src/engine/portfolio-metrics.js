@@ -17,7 +17,7 @@ export function portfolioMetrics({ time, config, actors, pools, work, events, de
     if (e.type === "ci") r.service++;
     if (e.type === "work") r.credits += e.credits;
     if (e.type === "handoff") r.handoffs++;
-    if (e.type === "transfer") shared.add(pair(e.from, e.repo));
+    if (e.type === "transfer" || e.type === "read") shared.add(pair(e.from, e.repo));
     if (e.type === "work" || e.type === "approve") {
       history.get(e.actor).add(e.repo);
       if (!contacts.has(e.repo)) contacts.set(e.repo, new Set());
@@ -51,7 +51,7 @@ export function portfolioMetrics({ time, config, actors, pools, work, events, de
       r.maxKnowledge = Math.max(r.maxKnowledge, row.knowledge);
       if (row.knowledge > 0 && staff.get(a.id).employed !== false) r.experts++;
     }
-    return { id: a.id, projects: history.get(a.id).size, switches: a.switches, interruptions: a.interruptions,
+    return { id: a.id, motivation: a.motivation, fatigue: a.fatigue, projects: history.get(a.id).size, switches: a.switches, interruptions: a.interruptions,
       switchesPerDay: ratio(a.switches * (config.day ?? 8), time), spent: a.spent, lost: a.lost,
       allocation: a.local.map(row => ({ repo: row.id, actual: ratio(row.spent, a.spent),
         planned: ratio(assignment[row.id] ?? 0, weights) })) };

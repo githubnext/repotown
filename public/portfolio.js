@@ -75,7 +75,8 @@ function projection(repo) {
       assignee: avatar(w.actor), body: `Assigned to ${w.actor}. Effort remaining: ${w.remaining}. Prerequisites: ${list(w.needs)}.`,
     })),
     runs: arrivals.filter(w => w.queued != null).map(w => ({
-      id: `ci:${w.id}`, name: `CI · ${w.id}`, status: ["running", "queued"].includes(w.phase) ? w.phase : "success",
+      id: `ci:${w.id}`, name: `CI · ${w.id}`, status: w.phase === "failed" ? "failure" :
+        ["running", "queued"].includes(w.phase) ? w.phase : "success",
     })),
     people: state.actors.filter(a => a.repo === repo.id).map(a => ({
       id: a.id, label: a.id, avatar: avatar(a.id),
@@ -207,8 +208,8 @@ function render() {
     ], repo.id);
     if (layer.value === "communication") card(el("h3", link(repo.id)), [
       el("p", `${measures.handoffs} handoffs · ${measures.review} review wait slots`),
-      ...state.events.filter(e => e.repo === repo.id && ["notify", "handoff", "transfer"].includes(e.type))
-        .map(e => bar(e.type, e.previous ?? e.work, "→", e.target ?? e.actor)),
+      ...state.events.filter(e => e.repo === repo.id && ["notify", "handoff", "transfer", "publish", "read"].includes(e.type))
+        .map(e => bar(e.type, e.previous ?? e.work, "→", e.target ?? e.actor, e.channel ?? "")),
     ], repo.id);
     if (layer.value === "automation") card(el("h3", link(repo.id)), [
       el("p", `${measures.credits.toFixed(2)} AI credits`),
@@ -257,7 +258,7 @@ function render() {
       const location = a.repo ? button(a.repo, () => visit(a.repo, a.id), "link") : "No repository yet";
       card(bar(el("h3", a.id), edit("actor", person, "Staffing")), [
         bar(location, person.strategy ?? "priority", list(person.skills)),
-        el("p", `${a.spent} slots · ${a.switches} switches · ${a.lost} lost to recovery`),
+        el("p", `${a.spent} slots · ${a.switches} switches · ${a.lost} lost to recovery · ${Math.round(100 * a.motivation)}% motivation`),
         ...a.local.map(row => bar(link(row.id), `${row.spent} slots · ${row.reviews} reviews`)),
       ], a.repo);
     }
@@ -313,6 +314,7 @@ function manage(org, kind, row) {
     return () => boxes.filter(box => box.checked).map(box => box.value);
   }
   const owner = pick("Act as organization owner", org.owners, org.owners[0]);
+  const transition = kind === "team" || kind === "actor" ? number("Transition time (slots)", 0) : null;
   let patch;
   const teamName = document.createElement("input");
   if (kind === "team") {
@@ -335,7 +337,8 @@ function manage(org, kind, row) {
     fields.append(el("p", "Organization rules and code owners may require more approvals."));
     patch = () => ({ approvals: approvals.valueAsNumber, owners: owners() });
   } else if (kind === "actor") {
-    const strategy = pick("Scheduling strategy", ["priority", "round-robin", "fixed", "deadline", "expertise"], row.strategy);
+    const strategy = pick("Scheduling strategy", ["priority", "round-robin", "fixed", "deadline", "expertise",
+      "dedicated", "rotation", "demand", "reputation"], row.strategy);
     const focus = number("Minimum focus (slots)", row.focus ?? 0);
     fields.append(el("p", "Fixed scheduling requires a positive allocation for each repository this person should work on."));
     const shares = repositories.map(r => [r.id, number(`${r.id} allocation`, row.allocation?.[r.id] ?? 0)]);
@@ -350,14 +353,15 @@ function manage(org, kind, row) {
     fields.append(role);
     const priority = number("Priority", row.priority ?? 0);
     const reviewers = checks("Requested reviewers", org.members, row.reviewers);
-    patch = () => ({ actor: actor.value, candidates: [], priority: priority.valueAsNumber, reviewers: reviewers() });
+    patch = () => ({ actor: actor.value, candidates: [], team: null, onCall: null,
+      priority: priority.valueAsNumber, reviewers: reviewers() });
   }
   form.onsubmit = event => {
     event.preventDefault();
     const id = row?.id ?? teamName.value;
     try {
       if (!row && config.teams.some(t => t.id === id)) throw new Error("A team with that name already exists.");
-      simulation.command({ by: owner.value, org: org.id, kind, id, patch: patch() });
+      simulation.command({ by: owner.value, org: org.id, kind, id, patch: patch(), transition: transition?.valueAsNumber ?? 0 });
     } catch (error) {
       $("error").textContent = error.message;
       return;
