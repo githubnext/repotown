@@ -1788,6 +1788,19 @@ test("a configured UTC holiday postpones routine work until the next workday", (
   assert.equal(claims(w.playbooks).length, 1);
 });
 
+test("review latency separates elapsed time from the reviewer's available time", () => {
+  const options = game({ startDate: "2026-12-25T16:59:00Z" });
+  const w = C.createWorld(data({ pulls: [green("p")] }), options);
+  w.playbooks.enable(short(review, 5), ["ducky"]);
+  ticks(w, 60 * 66);
+  const flow = w.playbooks.status("ducky").cognition;
+  assert.equal(flow.reviews, 1);
+  assert.ok(flow.meanReviewLatency > 64 * HOUR);
+  assert.ok(flow.meanReviewWorkingLatency > 0 && flow.meanReviewWorkingLatency < 2 * HOUR);
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal(copy.playbooks.status("ducky").cognition.meanReviewWorkingLatency, flow.meanReviewWorkingLatency);
+});
+
 test("a factory adoption waits for the remaining human, including across a save, and does not pay for the merge", () => {
   const work = { domain: "ui", regions: ["form"] };
   const input = data({ issues: [{ id: "i", work }], agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"] } }] });

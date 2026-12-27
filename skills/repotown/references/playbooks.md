@@ -71,6 +71,10 @@ on-call intervention and automation can continue off shift.
 For configured calendars, event-driven NPC cognition can observe its own
 local weekday, minute and next available interval. It does not receive other
 residents' private calendars.
+Reviewer flow details also report `meanReviewWorkingLatency` in seconds from
+PR opening to completed review, measured on that reviewer's calendar and
+excluding configured absences. `meanReviewLatency` remains elapsed seconds.
+The working-time measure does not subtract meetings or other competing work.
 
 Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see

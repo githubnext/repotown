@@ -4,6 +4,7 @@ import { competency, DAY, developer, HOUR } from "./settings.js";
 import { agentJob, inCoding } from "./coding.js";
 import { focusDecision } from "./townbyte.js";
 import { recordWork } from "./recovery.js";
+import { availableSeconds, calendarFor, hasCalendarConfig } from "./calendar.js";
 
 const sources = ["review", "assignment", "question", "ci", "agent", "meeting", "incident", "voluntary", "shift"];
 const urgencies = ["routine", "urgent", "emergency"];
@@ -201,7 +202,13 @@ export function releaseFocus(ctx, job, valid) {
   if (!m || !job.task) return;
   if (valid && job.action === "review") {
     m.totals.reviews++;
-    m.totals.reviewLatency += ctx.now - ctx.items.get(job.target).opened;
+    const opened = ctx.items.get(job.target).opened;
+    m.totals.reviewLatency += ctx.now - opened;
+    if (hasCalendarConfig(ctx.config)) {
+      const calendar = calendarFor(ctx.config, job.owner);
+      m.totals.reviewWorkingLatency = (m.totals.reviewWorkingLatency ?? 0) +
+        availableSeconds(ctx.now, calendar) - availableSeconds(opened, calendar);
+    }
   }
   if (valid && job.action === "code") m.totals.coded++;
   if (m.task === job.task) {
@@ -280,7 +287,8 @@ export function flowRow(ctx, id) {
     meetingInterruptions: m.sources.meeting, incidentInterruptions: m.sources.incident,
     routineInterruptions: m.urgencies.routine, urgentInterruptions: m.urgencies.urgent, emergencies: m.urgencies.emergency,
     oldestDeferred: pending.reduce((max, r) => Math.max(max, ctx.now - r.created), 0),
-    coded: t.coded, reviews: t.reviews, meanReviewLatency: t.reviewLatency / Math.max(1, t.reviews) };
+    coded: t.coded, reviews: t.reviews, meanReviewLatency: t.reviewLatency / Math.max(1, t.reviews),
+    ...(hasCalendarConfig(ctx.config) && { meanReviewWorkingLatency: t.reviews ? t.reviewWorkingLatency / t.reviews : null }) };
 }
 
 export function details(ctx, id) {
@@ -306,7 +314,9 @@ export function restoreFlow(ctx, people, saved) {
           !valid(r.level, 1) || !valid(r.at, ctx.now) || typeof r.checkpoint !== "boolean") ||
         !Array.isArray(m.pending) || m.pending.length > limit || !Array.isArray(m.reviews) || m.reviews.length > limit ||
         !Array.isArray(m.history) || m.history.length > limit ||
-        !Object.keys(counters()).every(k => valid(m.totals?.[k])) || !sources.every(k => valid(m.sources?.[k])) ||
+        !Object.keys(counters()).every(k => valid(m.totals?.[k])) ||
+        (hasCalendarConfig(ctx.config) && m.totals?.reviews > 0 && !valid(m.totals?.reviewWorkingLatency)) ||
+        !sources.every(k => valid(m.sources?.[k])) ||
         !urgencies.every(k => valid(m.urgencies?.[k]))) fail("Invalid saved cognition");
     for (const r of m.pending.concat(m.reviews)) {
       validateRequest(r);

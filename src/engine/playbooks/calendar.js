@@ -33,6 +33,9 @@ export function calendarFor(config, id) {
     config.teamCalendars[team] : undefined) ?? config.calendar;
 }
 
+export const hasCalendarConfig = config => config.startDate != null || config.startSecond != null ||
+  config.calendar != null || config.teamCalendars != null || Object.values(config.developers).some(person => person.calendar != null);
+
 export function validateCalendar(calendar, at) {
   if (!calendar || typeof calendar !== "object" || Array.isArray(calendar) ||
       Object.keys(calendar).some(key => !["shifts", "absences", "offsetMinutes", "transitions"].includes(key)))
