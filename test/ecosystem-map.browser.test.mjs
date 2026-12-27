@@ -1,6 +1,55 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Episodes replays investigator and participant evidence without changing the deployed town", async ({ evaluate, navigate }) => {
+  await navigate("?demo&cityTime&incident=ordinary");
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer, get = s => v.el.querySelector(s);
+    const frame = () => new Promise(r => requestAnimationFrame(r));
+    const change = (label, value, type = "change") => {
+      const element = get(`[aria-label="${label}"]`);
+      element.value = value;
+      element.dispatchEvent(new Event(type));
+    };
+    await v.ui.ready;
+    get('[title="Layers"]').click();
+    await frame();
+    get('[data-layer="repotown.hud:layers.episodes"]').click();
+    await frame();
+    const trace = () => get(".ccity-provenance ol").innerText;
+    const causes = trace();
+    const event = get('[aria-label="Trace event"]');
+    const origin = [...event.options].find(o => o.text.includes("available · anchor@1.0.1"));
+    change("Trace event", origin.value);
+    change("Trace direction", "forward");
+    change("Trace links", "materials");
+    const impact = trace();
+    change("Evidence minute", "600", "input");
+    const early = trace();
+    change("Evidence source", "npc");
+    change("Participant ID", "pip", "input");
+    const participant = event.textContent;
+    change("Evidence source", "public");
+    const publicLog = event.textContent;
+    get(".ccity-layers").close();
+    const dashboard = '[data-dashboard="repotown.provenance:overview"]';
+    for (let i = 0; i < 120 && !get(dashboard); i++) await frame();
+    get(dashboard).click();
+    for (let i = 0; i < 120 && !get('[data-panel="evidence"] td'); i++) await frame();
+    return { causes, impact, early, participant, publicLog, now: v.world.ecosystem.now,
+      dashboard: get('[data-panel="evidence"]').innerText };
+  });
+  assert.match(result.causes, /delegated.*release agent/);
+  assert.match(result.impact, /market\/tickets:customers/);
+  assert.doesNotMatch(result.early, /market\/tickets:customers/);
+  assert.match(result.participant, /reviewed.*pip/);
+  assert.doesNotMatch(result.participant, /reviewed.*ducky/);
+  assert.doesNotMatch(result.publicLog, /reviewed|discovered|disclosed/);
+  assert.match(result.dashboard, /verified/);
+  assert.doesNotMatch(result.dashboard, /susceptibility|compromised|faults/);
+  assert.equal(result.now, 2880);
+});
+
 cityTest("Ecosystem reports and repairs follow tick order, not the selected island's frame size", async ({ evaluate }) => {
   const [fine, coarse] = await evaluate(async ({ document, RepoTown }) => {
     const example = await (await fetch("/ecosystem-example.json")).json();

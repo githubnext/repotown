@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { authorityAt, createProvenance, observeProvenance, traceProvenance } from "../src/engine/provenance.js";
+import { createPortfolio, portfolioProvenance } from "../src/engine/portfolio.js";
+import { migrationPortfolio } from "../src/engine/portfolio-migration.js";
+import { createEcosystem } from "../src/engine/ecosystem/simulation.js";
+import { integrityReport } from "../src/engine/ecosystem/integrity.js";
+import { silentDependency } from "../src/engine/ecosystem/silent-dependency.js";
+import { securityReview } from "../src/engine/ecosystem/policy.js";
+import recipe from "../spec/empirical/silent-dependency.json" with { type: "json" };
+
+test("temporal grants and delegation cannot survive revocation and regrant", () => {
+  const log = createProvenance();
+  const grant = { type: "granted", repo: "org/tool", subject: "sponsor", right: "publish" };
+  log.append({ type: "identity", at: 0, subject: "agent", actor: "Builder" });
+  const root = log.append({ ...grant, at: 0 });
+  const delegated = log.append({ ...grant, at: 1, type: "delegated", actor: "sponsor", subject: "agent", parents: [root] });
+  log.append({ ...grant, at: 2, type: "revoked" });
+  log.append({ type: "identity", at: 3, subject: "agent", actor: "New name" });
+  log.append({ ...grant, at: 4 });
+  const lookup = at => authorityAt(log.events(), "agent", "org/tool", "publish", at);
+  assert.deepEqual(lookup(1), { identity: "Builder", allowed: true, chain: [delegated, root] });
+  assert.equal(lookup(2).allowed, false);
+  assert.deepEqual(lookup(4), { identity: "New name", allowed: false, chain: [] });
+  assert.throws(() => log.append({ ...grant, at: 3 }), /ordering/);
+  assert.throws(() => log.append({ ...grant, at: 4, parents: [7] }), /parents/);
+  assert.throws(() => log.events()[2].parents.pop(), TypeError);
+});
+
+test("projection latency, retention, redaction and private recipients constrain both trace directions", () => {
+  const log = createProvenance();
+  const a = log.append({ at: 0, type: "message", actor: "Ada", witnesses: ["Pip"] });
+  const b = log.append({ at: 3, type: "change", actor: "Pip", parents: [a] });
+  const c = log.append({ at: 3, type: "review", actor: "Sam", inferred: [b], correlated: [a] });
+  const d = log.append({ at: 4, type: "release", public: true, parents: [b, c] });
+  const policies = { telemetry: { coverage: 0 }, investigator: { latency: 2, retention: 6, uncertainty: 1 } };
+  const read = (scope, at, actor = null) => observeProvenance(log.events(), policies, 7, scope, at, actor);
+  assert.deepEqual(read("telemetry", 6), []);
+  assert.deepEqual(read("npc", 3, "Pip").map(e => e.id), [a, b]);
+  assert.deepEqual(read("npc", 3, "Sam").map(e => e.inferred), [[]]);
+  assert.deepEqual(read("public", 6).map(e => e.parents), [[]]);
+  assert.deepEqual(read("investigator", 5).map(e => e.id), [a, b, c]);
+  const rows = read("investigator", 6);
+  assert.ok(rows.every(e => e.uncertain && !e.actor && !e.witnesses));
+  assert.deepEqual(traceProvenance(rows, d).map(e => e.id), [b, c, d]);
+  assert.deepEqual(traceProvenance(rows, b, "forward").map(e => e.id), [b, d]);
+  assert.deepEqual(traceProvenance(rows, a, "forward"), []);
+  assert.throws(() => read("truth", 6));
+});
+
+test("portfolio replay follows actual work gates, not inferred channel reads or today's roles", () => {
+  const sim = createPortfolio(migrationPortfolio());
+  sim.run(40);
+  sim.command({ org: "harbor", by: "devon", kind: "actor", id: "sam", patch: { employed: false } });
+  const rows = portfolioProvenance(sim.snapshot());
+  assert.equal(authorityAt(rows, "sam", "platform", "write", 39).allowed, true);
+  assert.equal(authorityAt(rows, "sam", "platform", "write", 40).allowed, false);
+  const delivery = rows.find(e => e.type === "deliver" && e.subject === "migration");
+  const path = traceProvenance(rows, delivery.id);
+  assert.ok(path.some(e => e.type === "approve" && e.subject === "contract"));
+  assert.ok(path.some(e => e.type === "read" && e.inferred.length));
+  assert.ok(!path.some(e => e.type === "publish" || e.subject === "cache"));
+});
+
+const fault = { name: "parcel", version: "1.1.0", stage: "build" };
+const fixture = () => ({
+  provenance: { enforceAuthority: true },
+  repositories: [{ name: "org/parcel", maintainers: ["Ada"] },
+    ...["app", "dev", "immune"].map(id => ({ name: `other/${id}`, users: 3, maintainers: ["Sam"],
+      susceptibility: id === "immune" ? 0 : 1, policy: { mode: "automated", autoMerge: true, autoDeploy: true },
+      dependencies: [{ name: "parcel", range: "^1.0.0", kind: id === "dev" ? "development" : "runtime" }] }))],
+  packages: [{ name: "parcel", repo: "org/parcel", versions: [{ version: "1.0.0" }] }],
+});
+
+test("the exploratory review propensity distinguishes underreporting from mandatory evidence checks", () => {
+  const securityReviewProfile = { literacy: 1, vigilance: 1, verification: 1, fatigue: 0, authoritySensitivity: 0,
+    automationBias: 0, psychologicalSafety: 0, reporting: 1 };
+  const r = { name: "other/app", available: 0, generation: 1, policy: { securityReview: securityReviewProfile, verifyArtifacts: false } };
+  const assess = () => securityReview(r, { version: "1.0.1" }, "Dependabot", 0, 1);
+  assert.deepEqual(assess(), { verify: true, report: false });
+  r.available = 1440;
+  assert.equal(assess().verify, false);
+  r.policy.verifyArtifacts = true;
+  assert.equal(assess().verify, true);
+});
+
+test("a captured production image cannot pick up a newer lock at activation", () => {
+  const config = fixture(), app = "other/app";
+  config.provenance.enforceAuthority = false;
+  const g = createEcosystem(config, null, [fault]);
+  const host = { docks() {}, event() {}, availability: () => 1, users: () => 3, debt: () => 0,
+    production: () => true, open: () => "pull", managed: () => false, check() {}, merge: () => true };
+  const adapter = g.attach(app, host);
+  const before = adapter.artifact(undefined, "build-1");
+  g.publish("parcel", { version: fault.version }, "Ada");
+  g.advanceTo(1000);
+  const model = { byId: new Map([["pull", { state: "merged" }]]) };
+  adapter.sync(model, adapter.prepare(model));
+  const after = adapter.artifact(undefined, "build-2");
+  adapter.deployed(before.edges, before.image);
+  const compromised = () => integrityReport(g.save()).states.find(s => s.repo === app).compromised;
+  assert.equal(compromised(), false);
+  adapter.deployed(after.edges, after.image);
+  assert.equal(compromised(), true);
+  adapter.deployed(before.edges, before.image);
+  assert.equal(compromised(), false);
+});
+
+test("only authorized, resolved runtime material propagates; hidden faults are observationally inert until inspection", () => {
+  const run = inputs => {
+    const g = createEcosystem(fixture(), null, inputs);
+    assert.equal(g.publish("parcel", { version: "1.1.0" }, "unknown"), false);
+    assert.equal(g.publish("parcel", { version: "1.1.0" }, "Ada"), true);
+    g.advanceTo(1000);
+    return g;
+  };
+  const bad = run([fault]), clean = run([]);
+  assert.deepEqual(bad.view(), clean.view());
+  assert.deepEqual(bad.evidence("other/app", "parcel"), clean.evidence("other/app", "parcel"));
+  assert.deepEqual(bad.investigation.observe(), clean.investigation.observe());
+  const save = bad.save(), { states, affected } = integrityReport(save);
+  assert.deepEqual(states.filter(s => s.exposed).map(s => s.repo), ["other/app", "other/immune"]);
+  assert.deepEqual(states.filter(s => s.compromised).map(s => s.repo), ["other/app"]);
+  const stages = save.audit.events.filter(e => affected.includes(e.id)).map(e => e.type);
+  assert.ok(!stages.includes("source") && stages.includes("artifact"));
+  assert.equal(bad.investigation.verify("other/app", "unknown"), false);
+  bad.investigation.verify("other/app", "Sam");
+  const restored = createEcosystem(null, JSON.parse(JSON.stringify(bad.save())));
+  for (const g of [bad, restored]) {
+    g.advanceTo(1200);
+    assert.equal(g.investigation.observe().at(-1).type, "detected");
+    g.status("parcel", "withdrawn", "1.1.0");
+    assert.equal(integrityReport(g.save()).metrics.residual, 1);
+  }
+  assert.deepEqual(restored.investigation.observe(), bad.investigation.observe());
+});
+
+test("The Silent Dependency distinguishes remediation, verification, missed evidence and prevention on matched seeds", () => {
+  const run = arm => silentDependency(recipe.seeds[0], recipe.policies[arm]);
+  const ordinary = run("ordinary"), save = ordinary.save(), rows = ordinary.investigation.observe();
+  const service = e => e.repo === "market/tickets";
+  const notice = rows.find(e => e.type === "disclosed");
+  const early = integrityReport(save, notice.at - 1);
+  assert.equal(early.metrics.breadth, 2);
+  assert.equal(early.metrics.observedBreadth, 0);
+  assert.equal(early.metrics.preDisclosureMinutes, early.metrics.exposureMinutes);
+  assert.ok(!ordinary.investigation.observe("public", notice.at - 1).some(e => e.type === "discovered"));
+  const customer = rows.find(e => e.type === "consumed" && e.at > 0);
+  const path = traceProvenance(rows, customer.id);
+  assert.ok(path.some(e => e.type === "delegated" && e.subject === "release agent"));
+  assert.ok(path.some(e => e.type === "reviewed" && service(e)));
+  const origin = path.find(e => e.type === "artifact" && e.subject === "anchor@1.0.1");
+  assert.ok(traceProvenance(rows, origin.id, "forward", "materials").some(e => e.id === customer.id));
+  const { metrics } = integrityReport(save);
+  assert.equal(metrics.recall, 1);
+  assert.equal(metrics.precision, 1);
+  assert.equal(metrics.depth, 2);
+  assert.equal(metrics.verified, 2);
+  assert.equal(metrics.residual, 0);
+  const held = integrityReport(run("held").save());
+  const current = held.states.find(service);
+  assert.ok(current.remediated && current.compromised && current.detected && !current.verified);
+  assert.ok(held.metrics.customerMinutes > metrics.customerMinutes);
+  const gated = run("attestation"), stopped = integrityReport(gated.save());
+  assert.equal(stopped.metrics.contained, 1);
+  assert.equal(stopped.metrics.breadth, 0);
+  assert.ok(gated.metrics().developerMinutes > 0);
+  const partial = run("partial");
+  assert.deepEqual(partial.view(), ordinary.view());
+  assert.ok(integrityReport(partial.save()).metrics.recall < metrics.recall);
+  assert.equal(integrityReport(run("delayed").save()).metrics.reconstructionMinutes, metrics.reconstructionMinutes + 165);
+});

@@ -20,7 +20,7 @@ export const PIPELINE_TABLES = ["pipeline", "pipelineItems", "decisions"];
 export const AI_TABLES = ["aiResidents", "aiTimeline", "aiEconomy"];
 export const ADOPTION_TABLES = ["adoption", "adoptionHistory", "adoptionCohorts", "adoptionCapabilities", "adoptionReports"];
 export const ARCHITECTURE_TABLES = ["architecture", "architectureHistory"];
-export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", "ecosystem",
+export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", "ecosystem", "provenance",
   ...PIPELINE_TABLES, ...AI_TABLES, ...ADOPTION_TABLES, ...ARCHITECTURE_TABLES, ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
@@ -225,6 +225,14 @@ export function architectureRows(sample) {
   return { architecture: sample ? [{ id: HALL, ...sample.summary }] : [], architectureHistory: sample?.history ?? [] };
 }
 
+export function provenanceRows(graph) {
+  const rows = graph?.investigation?.observe() ?? [];
+  return rows.slice(-512).map(({ id, at, observedAt, type, repo, actor, subject, parents }) => ({
+    id: HALL, eventId: id, minute: at, observedAt, type, repo: repo ?? "", actor: actor ?? "", subject: subject ?? "",
+    causes: parents.join(", "),
+  }));
+}
+
 // Bars use the same city tables even when the minimap is disabled.
 export function createCityDatabase(host) {
   return function database(attentionRules, reasons = null) {
@@ -248,6 +256,7 @@ export function createCityDatabase(host) {
       entities: args => table(entities, args), people: args => table(people, args),
       repairs: args => table(repairRows(host.repairs?.() ?? []), args),
       ecosystem: args => table(host.ecosystem ? [{ id: HALL, ...host.ecosystem.metrics() }] : [], args),
+      provenance: args => table(provenanceRows(host.ecosystem), args),
       engineers: args => table(people.filter(p => engineers.has(p.id)), args),
       production: args => table(site ? [{ ...site, health: production.health, weather: production.weather,
         version: production.version.id, quality: production.version.quality, debt: production.version.debt,

@@ -56,3 +56,17 @@ export function compatibility(edges, packages, repo, seed) {
   }
   return failures;
 }
+
+// A voluntary check uses the reviewer's observable workload and the release's
+// public reputation. A mandatory policy never consults these propensities.
+export function securityReview(r, release, actor, now, seed) {
+  const p = r.policy.securityReview;
+  if (!p || r.policy.verifyArtifacts) return { verify: !!r.policy.verifyArtifacts, report: !!r.policy.report };
+  const load = Math.min(1, Math.max(0, r.available - now) / 1440);
+  const trust = (release.reputation ?? .5) * p.authoritySensitivity;
+  const bias = actor === "Dependabot" ? p.automationBias : 0;
+  const attention = (1 - p.fatigue) * (1 - load) * (1 - trust) * (1 - bias);
+  const draw = random(JSON.stringify([seed, r.name, actor, release.version, r.generation, "security review"]));
+  return { verify: draw() < p.verification * p.literacy * p.vigilance * attention,
+    report: draw() < p.reporting * p.psychologicalSafety * (1 - load) };
+}

@@ -122,3 +122,8 @@ status. No submodel has an independent validation score.
 The [NPC cognition ODD+D](npc-cognition.md) describes the opt-in event
 schedule, actor information boundary, inference budgets and matched replay.
 Without an explicit host configuration the playbook board is unchanged.
+
+[The Silent Dependency](silent-dependency.md) adds a synthetic enterprise
+observation model and an offline integrity grader. A maintainer may act on
+their own information or a public notice, never on a private fault label.
+The matched incident study is exploratory, outside the fitted cohort.

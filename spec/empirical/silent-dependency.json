@@ -1,0 +1,13 @@
+{
+  "id": "2026-12-27-silent-dependency",
+  "question": "How do admission evidence, deployment holds and observation gaps change exposure and reconstruction?",
+  "reference": "ordinary",
+  "seeds": ["port-1", "port-2", "port-3", "port-4", "port-5", "port-6", "port-7", "port-8"],
+  "policies": {
+    "ordinary": { "experiment": "silent-dependency" },
+    "attestation": { "experiment": "silent-dependency", "verifyArtifacts": true },
+    "held": { "experiment": "silent-dependency", "redeploy": false },
+    "partial": { "experiment": "silent-dependency", "coverage": 0.8 },
+    "delayed": { "experiment": "silent-dependency", "latency": 180 }
+  }
+}

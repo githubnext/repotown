@@ -9,6 +9,7 @@ import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
 import { enterpriseSimulation, validateEnterprise } from "./enterprise.js";
+import { portfolioObserver } from "./portfolio-provenance.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
 import { planChange, total } from "./software/planning.js";
 import { capacityBlocker, checkChange, landChange } from "./software/evolution.js";
@@ -169,7 +170,7 @@ function ticket(w, repository) {
 
 // Time is integer service slots. Only arrived, unfinished items compete. Dependency
 // notifications are delivered at the boundary, never during another town's turn.
-export function createPortfolio(input, saved = null) {
+export function createPortfolio(input, saved = null, observer = null) {
   let config = structuredClone(saved?.config ?? input), index = compile(config);
   const initial = structuredClone(saved?.initial ?? config);
   let time = saved?.time ?? 0;
@@ -190,7 +191,12 @@ export function createPortfolio(input, saved = null) {
   const complete = item => (item.needs ?? []).every(id => work.get(id).phase === "done");
   const poolId = w => index.repos.get(w.repo).org ?? w.repo;
   const resource = id => index.orgs.get(id) ?? index.repos.get(id);
-  const emit = (type, w, extra = {}) => events.push({ time, type, ...(w && { work: w.id, repo: w.repo }), ...extra });
+  observer?.access(time, index);
+  const emit = (type, w, extra = {}) => {
+    const event = { time, type, ...(w && { work: w.id, repo: w.repo }), ...extra };
+    events.push(event);
+    observer?.event(event, index);
+  };
   const availableActor = id => {
     const a = index.actors.get(id);
     return a.employed !== false && !(disruptions.get(id) > time) && (!a.calendar || a.calendar[time % a.calendar.length]);
@@ -812,9 +818,15 @@ export function restorePortfolio(snapshot) {
   return createPortfolio(snapshot.config, snapshot);
 }
 
-export function replayPortfolio({ initial, commands, time }) {
-  const sim = createPortfolio(initial);
+export function replayPortfolio({ initial, commands, time }, observer = null) {
+  const sim = createPortfolio(initial, null, observer);
   for (const entry of commands) { sim.run(entry.time - sim.time); sim.command(entry.change); }
   sim.run(time - sim.time);
   return sim;
+}
+
+export function portfolioProvenance(snapshot) {
+  const observer = portfolioObserver();
+  replayPortfolio(snapshot, observer);
+  return observer.events();
 }

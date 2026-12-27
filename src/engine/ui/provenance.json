@@ -1,0 +1,22 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.provenance",
+  "contributes": [
+    { "id": "overview", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2", "title": "Incident evidence",
+      "description": "Latest 512 investigator observations. Trace an event in Layers → Episodes.",
+      "panels": [
+        { "id": "evidence", "title": "Observed activity (minutes)", "type": "table",
+          "options": { "columns": [
+            { "name": "eventId", "label": "Event" }, { "name": "minute", "label": "Occurred" },
+            { "name": "observedAt", "label": "Observed" }, { "name": "type", "label": "Action" },
+            { "name": "subject", "label": "Subject" }, { "name": "repo", "label": "Repository" },
+            { "name": "actor", "label": "Actor" }, { "name": "causes", "label": "Parents" }
+          ] },
+          "targets": [{ "refId": "Evidence", "rawSql": "SELECT eventId, minute, observedAt, type, subject, repo, actor, causes FROM provenance ORDER BY eventId DESC" }]
+        }
+      ]
+    } }
+  ]
+}

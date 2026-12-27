@@ -94,6 +94,11 @@ training-only grain selection and the held-out comparison with dynamic splitting
 `recovery-policy` compares six investigator policies within matched runner
 and incident profiles. See the [ODD+D and report](../empirical/recovery-policy.md)
 for the seed-level analysis, transfer task and limits on prediction.
+
+For [The Silent Dependency](../empirical/silent-dependency.md), compare
+disclosure, actual and reconstructed impact, verification costs and remaining
+compromise with `node scripts/experiments.mjs show 2026-12-27-silent-dependency`.
+Use `replay` with the same ID to check every paired observation.
 `node scripts/experiments.mjs show 2026-12-21-recovery-policy` also returns
 quantiles, four-arm interactions and exploratory crossing intervals.
 

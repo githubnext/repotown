@@ -4,6 +4,7 @@ import { ecosystemSettings, validateRelease } from "./settings.js";
 import { compareVersions, packageName, resolveDependencies, satisfies, validateRange } from "./resolver.js";
 import { topologyMetrics } from "./network.js";
 import { adoption, compatibility, lagOf } from "./policy.js";
+import { instrumentEcosystem } from "./integrity.js";
 
 const DAY = 1440, HISTORY = 2048;
 const byName = rows => new Map(rows.map(row => [row.name, row]));
@@ -22,7 +23,7 @@ const nextPatch = version => {
 };
 
 function initial(config) {
-  const { packages, repositories, registries = [], seed = 1 } = structuredClone(ecosystemSettings(config));
+  const { packages, repositories, registries = [], seed = 1, provenance } = structuredClone(ecosystemSettings(config));
   const catalog = byName(packages);
   for (const repo of repositories) {
     repo.dependencies ??= [];
@@ -33,14 +34,14 @@ function initial(config) {
       generation: 0, effort: 0, automation: 0, failures: 0, reviews: 0, support: 0, adopted: 0 });
     if (repo.deployedInitially !== false) repo.deployed = running(repo.installed);
   }
-  return { format: 1, packages, repositories, registries, seed, now: 0, serial: 0, queue: [], history: [],
+  return { format: 1, packages, repositories, registries, seed, ...(provenance && { provenance }), now: 0, serial: 0, queue: [], history: [],
     disclosures: [], counts: { opened: 0, merged: 0, failed: 0, incidents: 0, recovered: 0, developerMinutes: 0,
       ciMinutes: 0, exposureMinutes: 0, contributions: 0, releases: 0, deployments: 0, issues: 0, recoveryMinutes: 0,
       peakOpen: 0, open: 0, migrations: 0, upgradeMinutes: 0, maxCascade: 0, replaced: 0, automation: 0 } };
 }
 
 /** One clock per ecosystem. Adapters are process-local; the graph, calendar and work in flight are JSON data. */
-export function createEcosystem(config, saved = null) {
+export function createEcosystem(config, saved = null, faults = []) {
   const s = saved ? structuredClone(saved) : initial(config);
   if (saved) {
     if (s.format !== 1 || !Array.isArray(s.queue) || s.queue.length > 100000 || !Array.isArray(s.history) ||
@@ -55,6 +56,9 @@ export function createEcosystem(config, saved = null) {
   }
   const repos = byName(s.repositories), packages = byName(s.packages), registries = byName(s.registries);
   const hosts = new Map(), consumers = new Map(), publishers = new Map(), adoptions = new Map();
+  if (faults.length && (!s.provenance || saved) || saved && !!s.provenance !== !!s.audit) fail("Invalid provenance initialization");
+  const audit = s.provenance && instrumentEcosystem(s, s.audit, faults, r => hosts.get(r.name)?.users() ?? r.users ?? 0);
+  delete s.audit;
   const pending = new Map();
   function watch(r, pr, add) {
     for (const name of unique(pr.changes)) {
@@ -83,8 +87,10 @@ export function createEcosystem(config, saved = null) {
     if (!publishers.has(pkg.repo)) publishers.set(pkg.repo, []);
     publishers.get(pkg.repo).push(pkg);
   }
-  function record(type, repo, actor, data = {}, parent = null) {
+  function record(type, repo, actor, data = {}, parent = null, context = {}) {
     const event = { id: ++s.serial, type, at: s.now, repo, actor, parent, ...data };
+    audit?.record(event, { repository: repos.get(repo), ...context });
+    if (audit && type === "discovered") return event.id;
     if (s.history.length === HISTORY) s.history.shift();
     s.history.push(event);
     hosts.get(repo)?.event(structuredClone(event));
@@ -97,7 +103,8 @@ export function createEcosystem(config, saved = null) {
     const p = repos.get(pkg.repo)?.policy;
     const blocked = p?.preflight && previous && (v.regression || previous.capabilities?.some(c =>
       !v.capabilities?.includes(c) || v.changed?.includes(c)));
-    const reason = blocked ? "contract" : registry(pkg)?.available === false ? "registry unavailable" :
+    const reason = audit && !audit.authorized(pkg.repo, actor, "publish") ? "permission" :
+      blocked ? "contract" : registry(pkg)?.available === false ? "registry unavailable" :
       pkg.status === "abandoned" ? "abandoned" : pkg.versions.length + (pkg.pending?.length ?? 0) >= 256 ? "version limit" :
       pkg.versions.some(x => x.version === v.version) || pkg.pending?.includes(v.version) ? "duplicate" : null;
     const data = { name, version: v.version };
@@ -228,7 +235,7 @@ export function createEcosystem(config, saved = null) {
     if (!r.pending.includes(name)) r.pending.push(name);
     scheduleScan(r, delay, parent);
   }
-  function propose(r, choices, actor, parent, declarations = r.dependencies) {
+  function propose(r, choices, actor, parent, declarations = r.dependencies, verified = null) {
     const p = r.policy, host = hosts.get(r.name), names = choices.map(c => c.name);
     const edges = resolve(r, names, declarations, actor, parent);
     if (!edges) return;
@@ -249,6 +256,9 @@ export function createEcosystem(config, saved = null) {
     if (r.prs.length >= (p.openLimit ?? 5) || actor === "Dependabot" && r.automation >= (p.budget ?? 10000)) {
       r.pending = [...new Set([...r.pending, ...names])];
       return;
+    }
+    if (p.verifyArtifacts && (!verified || additions(changes, verified).length)) {
+      return work(r, 15, "attestation", { choices, actor, declarations, changes, generation: r.generation }, parent);
     }
     const failures = compatibility(edges, packages, r, s.seed);
     const security = choices.some(c => c.security);
@@ -403,7 +413,8 @@ export function createEcosystem(config, saved = null) {
       counts.merged++;
       counts.migrations += pr.effort;
       counts.upgradeMinutes += s.now - pr.opened;
-      id = record("installed", r.name, by, { changes: pr.changes, pull: pr.pull, pr: pr.id }, parent ?? pr.parent);
+      id = record("installed", r.name, by, { changes: pr.changes, pull: pr.pull, pr: pr.id }, parent ?? pr.parent,
+        { parents: prs.map(p => p.parent) });
     }
     discover(r, changes.filter(e => !updated.has(e.name)), id);
     for (const [other, lock] of others) if (lock) {
@@ -435,13 +446,14 @@ export function createEcosystem(config, saved = null) {
     const release = { ...base, version: nextPatch(base.version), dependencies };
     if (publish(pkg.name, release, by, parent)) hosts.get(r.name)?.release(pkg.name, release, by);
   }
-  function deploy(r, actor, parent, edges = r.installed) {
+  function deploy(r, actor, parent, edges = r.installed, image = null) {
+    if (audit && !audit.authorized(r.name, actor, "deploy")) return false;
     index(r, false);
     r.deployed = running(edges);
     index(r, true);
     exposure(r);
     counts.deployments++;
-    const id = record("deployed", r.name, actor, { changes: installed(r.deployed) }, parent);
+    const id = record("deployed", r.name, actor, { changes: installed(r.deployed) }, parent, { image });
     const failure = compatibility(r.deployed, packages, r, s.seed)[0];
     r.runtimeFailure = failure ? { failure, id } : null;
     if (!failure || !hosts.get(r.name)?.production()) observeRuntime(r, id);
@@ -465,7 +477,7 @@ export function createEcosystem(config, saved = null) {
     const { name, parent, actor } = e, pkg = packages.get(name), r = repos.get(e.repo);
     const pr = e.pr && r.prs.find(p => p.id === e.pr);
     if (e.pr && !pr) return;
-    if (r && ["repair", "review", "manual", "report", "document", "test"].includes(e.type) &&
+    if (r && ["repair", "review", "manual", "report", "document", "test", "attestation", "verify"].includes(e.type) &&
         (r.policy.capacity === 0 || hosts.get(r.name)?.availability() === 0)) {
       if (e.type === "repair") pkg.repairing = false;
       record("unavailable", r.name, "maintainer", { task: e.type }, parent);
@@ -491,6 +503,19 @@ export function createEcosystem(config, saved = null) {
         if (r.scanAt === e.at) { r.scanAt = null; scan(r, parent); }
         break;
       case "manual": if (e.choices.length) propose(r, e.choices, "maintainer", parent); break;
+      case "attestation": {
+        if (!e.choices.length) break;
+        if (e.generation !== r.generation) {
+          r.pending = [...new Set([...r.pending, ...unique(e.choices)])];
+          scheduleScan(r, 0, parent);
+          break;
+        }
+        const missing = e.changes.find(edge => !packages.get(edge.name).versions.find(v => v.version === edge.version)?.attested);
+        if (missing) record("held", r.name, "reviewer", { name: missing.name, version: missing.version, reason: "Missing attestation" }, parent);
+        else propose(r, e.choices, actor, record("attested", r.name, "reviewer", {}, parent), e.declarations, e.changes);
+        break;
+      }
+      case "verify": audit.verify(r.name, actor); break;
       case "check": {
         const failure = pr.failures.find(f => f.detected);
         hosts.get(r.name)?.check(pr.pull, !!failure);
@@ -500,7 +525,10 @@ export function createEcosystem(config, saved = null) {
       case "review": {
         const reviewer = r.maintainers?.[0] ?? "maintainer";
         r.reviews++;
-        if (pr.state === "review" && (r.policy.autoMerge || r.policy.manualReview)) merge(r, pr, reviewer, parent);
+        if (pr.state === "review" && (r.policy.autoMerge || r.policy.manualReview)) {
+          if (audit) pr.parent = record("reviewed", r.name, reviewer, { pr: pr.id }, parent);
+          merge(r, pr, reviewer, pr.parent);
+        }
         break;
       }
       case "report": feedback(r, e); break;
@@ -622,7 +650,15 @@ export function createEcosystem(config, saved = null) {
     return m;
   }
   return {
-    publish, view, metrics, save: () => structuredClone(s), get now() { return s.now; },
+    publish, view, metrics, save: () => structuredClone({ ...s, ...(audit && { audit: audit.save() }) }), get now() { return s.now; },
+    ...(audit && { investigation: {
+      observe: audit.observe, permission: audit.permission,
+      verify(repo, actor) {
+        const r = get(repos, repo);
+        if (!audit.authorized(repo, actor, "verify")) return false;
+        return work(r, 30, "verify", { actor }, null);
+      },
+    } }),
     get version() { return `${s.now}:${s.serial}:${s.queue.length}:${boardVersion}`; },
     evidence: (repo, name) => evidence(get(repos, repo), name),
     cohorts() {
@@ -711,11 +747,13 @@ export function createEcosystem(config, saved = null) {
           }
           if (landing) land(r, landing.prs, landing.edges, "merge", null);
         },
-        artifact(edges = r.installed) {
-          return { edges, regression: compatibility(running(edges), packages, r, s.seed).length > 0 };
+        artifact(edges = r.installed, build = undefined) {
+          return { edges, image: audit?.capture(r, edges, build), regression: compatibility(running(edges), packages, r, s.seed).length > 0 };
         },
-        deployed: edges => deploy(r, "production", null, edges),
+        deployed: (edges, image) => deploy(r, "production", null, edges, image),
+        canDeploy: () => !audit || audit.authorized(r.name, "production", "deploy"),
         initial: r.deployed,
+        initialImage: audit?.initial(name),
         observed() {
           if (r.runtimeFailure) observeRuntime(r, r.runtimeFailure.id);
         },
@@ -775,6 +813,7 @@ export function createEcosystem(config, saved = null) {
           const base = get(packages, name).versions.find(v => v.version === r.installed.find(e => !e.from && e.name === name)?.version);
           if (!base) fail("No installed release to fork");
           const fork = { name: replacement, repo, versions: [structuredClone(base)], forkOf: name };
+          audit?.fork(repo, actor, { name, version: base.version }, { name: replacement, version: base.version });
           s.packages.push(fork);
           packages.set(replacement, fork);
           if (!publishers.has(repo)) publishers.set(repo, []);
@@ -792,7 +831,7 @@ export function createEcosystem(config, saved = null) {
       if (action === "ignore" || action === "defer") {
         if (action === "ignore") r.policy.ignore = [...new Set([...r.policy.ignore ?? [], name])];
         r.pending = r.pending.filter(n => n !== name);
-        for (const task of s.queue) if (task.repo === repo && task.type === "manual")
+        for (const task of s.queue) if (task.repo === repo && ["manual", "attestation"].includes(task.type))
           task.choices = task.choices.filter(c => c.name !== name);
         for (const other of r.prs.slice()) if (other.packages.includes(name)) supersede(r, other, [name], id);
         return;

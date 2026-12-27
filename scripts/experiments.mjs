@@ -10,6 +10,8 @@ import { bootstrap, counts, describe, mean } from "./policy/statistics.mjs";
 import { pareto, rolloutRecipe, runRollout, selector as rollout } from "./rollout-policy.mjs";
 import { checkEcosystem, ecosystem, ecosystemReport, replayEcosystem } from "./fragile-ecosystem.mjs";
 import { endless, endlessReport, replayEndless } from "./endless-pull-request.mjs";
+import { silentDependency } from "../src/engine/ecosystem/silent-dependency.js";
+import { integrityReport } from "../src/engine/ecosystem/integrity.js";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -28,6 +30,11 @@ function validateRecipe({ id, question, seeds, policies, reference, references }
     new Set(seeds).size === seeds.length, "Expected distinct seed names");
   assert(object(policies) && Object.keys(policies).length >= 2 && Object.values(policies).every(object) &&
     typeof reference === "string" && Object.hasOwn(policies, reference), "Expected policies and a reference policy");
+  if (Object.values(policies).some(p => p.experiment === "silent-dependency")) {
+    assert(Object.values(policies).every(p => p.experiment === "silent-dependency") && !references,
+      "Expected matched Silent Dependency policies and one reference");
+    return;
+  }
   if (Object.values(policies).some(p => p.experiment === rollout)) {
     for (const [arm, p] of Object.entries(policies)) {
       const base = policies[references?.[arm] ?? arm];
@@ -58,7 +65,8 @@ export function unpack(record) {
   const metrics = Object.keys(measurements[record.reference]).sort();
   const selector = policies[record.reference].experiment;
   if (selector === ecosystem) checkEcosystem(record);
-  const counts = selector === ecosystem ? ["opened", "merged", "incidents"] :
+  const counts = selector === "silent-dependency" ? ["breadth", "observedBreadth", "residual", "merged"] :
+    selector === ecosystem ? ["opened", "merged", "incidents"] :
     selector === rollout ? ["exposed", "affected"] : ["merges", "escaped"];
   assert(counts.every(key => metrics.includes(key)), "Missing exposure or defect counts");
   if (experiment) {
@@ -74,7 +82,7 @@ export function unpack(record) {
     return seeds.map((seed, i) => {
       const metrics = map(columns, column => column[i]);
       for (const key of counts) assert(Number.isSafeInteger(metrics[key]) && metrics[key] >= 0, `Invalid ${arm}.${key}`);
-      if (policies[arm].experiment === rollout) return { seed, metrics, experiment: rollout };
+      if ([rollout, "silent-dependency"].includes(selector)) return { seed, metrics, experiment: selector };
       if (experiment) {
         assert(Number.isSafeInteger(metrics.managedMerges) && metrics.managedMerges >= 0 &&
           metrics.managedMerges <= metrics.merges, `Invalid ${arm}.managedMerges`);
@@ -113,6 +121,13 @@ export function simulate({ policies, seeds }) {
   const controls = new Map();
   return map(policies, options => seeds.map(seed => {
     const { experiment } = options;
+    if (experiment === "silent-dependency") {
+      const graph = silentDependency(seed, options);
+      const { metrics } = integrityReport(graph.save());
+      const { developerMinutes, ciMinutes, merged, deployments, backlog, cost } = graph.metrics();
+      return { seed, experiment, metrics: { ...metrics, developerMinutes, ciMinutes, merged, deployments, backlog,
+        loss: cost + metrics.customerMinutes / 1000 } };
+    }
     if (experiment === rollout) return { seed, metrics: runRollout(seed, options), experiment };
     const trace = experiment === "explanation" ? [] : null;
     const { metrics } = experiment === "flow" ? runFlow(seed, options) : run(seed, options, trace);
@@ -264,7 +279,7 @@ export function show(record) {
     return { ...metadata, means: map(rows, scorecard), comparisons: enterpriseComparisons(rows, record.design) };
   const comparisons = map(rows, (runs, arm) => {
     const base = record.references?.[arm] ?? record.reference;
-    if (arm === base || (runs[0].experiment && !sameInputs(record.policies[arm], record.policies[base]))) return null;
+    if (arm === base || (extensions.includes(runs[0].experiment) && !sameInputs(record.policies[arm], record.policies[base]))) return null;
     return contrast(rows[base], runs);
   });
   const selector = record.policies[record.reference].experiment;
