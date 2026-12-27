@@ -5,7 +5,7 @@ export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
 // Simulation time starts at midnight on Monday; intervals are half-open.
 export const WORK_START = 9 * HOUR, WORK_END = 17 * HOUR;
 
-const defaultShifts = Array.from({ length: 5 }, (_, day) => ({ day, start: 540, end: 1020 }));
+const defaultShifts = Array.from({ length: 5 }, (_, day) => ({ day, start: WORK_START / 60, end: WORK_END / 60 }));
 
 export function calendarFor(config, id) {
   const person = Object.hasOwn(config.developers, id) ? config.developers[id] : undefined;
