@@ -2,6 +2,7 @@ import { fail, isObject, random } from "./util.js";
 import { activities, competencies, initializeProfile, methods, neighborhoods } from "./enterprise-catalog.js";
 import { enterpriseManagement, validateProposals } from "./enterprise-management.js";
 import { levelAt } from "./playbooks/flow.js";
+import { fiscalPeriod, HOUR, monthAnniversary } from "./playbooks/calendar.js";
 import { compareUtility } from "./playbooks/decision.js";
 import { sampleRun } from "./economy.js";
 
@@ -21,7 +22,12 @@ export function validateEnterprise(config, index) {
     if (config.work.some(w => w.activity || w.house) || config.actors.some(a => a.profile)) fail("Missing enterprise");
     return;
   }
-  if (!whole(e.period, 1) || !whole(e.delay ?? 1, 1) || !whole(e.span ?? 6, 1) ||
+  if (isObject(e.period)) {
+    if (!index.calendar || ![1, 3, 12].includes(e.period.months) ||
+        Object.keys(e.period).some(k => !["months", "startMonth"].includes(k))) fail("Invalid fiscal period or missing calendar");
+    fiscalPeriod(index.calendar.start, e.period.startMonth);
+  } else if (!whole(e.period, 1)) fail("Invalid enterprise period");
+  if (!whole(e.delay ?? 1, 1) || !whole(e.span ?? 6, 1) ||
       e.delegations != null && !Array.isArray(e.delegations)) fail("Invalid enterprise policy");
   for (const rows of [e.centers, e.houses, e.proposals ?? [], e.contracts ?? []])
     if (!Array.isArray(rows) || !names(rows.map(r => r.id))) fail("Invalid enterprise IDs");
@@ -145,8 +151,15 @@ export function enterpriseSimulation(config, saved, host) {
   const management = enterpriseManagement(e, state, { work, emit, people, pools, available: host.available,
     current: () => host.index, profiles, houses, centers, residents, employed, informed, authorized, charge, capacity, seed: config.seed });
 
+  const fiscal = isObject(e.period) ? e.period : null;
+  const origin = host.index.calendar?.start;
   function begin(time) {
-    if (time % e.period === 0) {
+    const now = fiscal && origin + time * HOUR;
+    if (fiscal ? !time || now >= state.nextPeriod : time % e.period === 0) {
+      if (fiscal) {
+        const period = fiscalPeriod(now, fiscal.startMonth);
+        state.nextPeriod = fiscal.months === 1 ? period.nextMonth : fiscal.months === 3 ? period.nextQuarter : period.nextYear;
+      }
       for (const c of state.centers) {
         if (time) c.periods.push({ until: time, funding: c.funding, actual: c.actual, committed: c.committed, costs: c.costs });
         c.actual = 0;
@@ -160,7 +173,9 @@ export function enterpriseSimulation(config, saved, host) {
       }
     }
     for (const contract of state.contracts) {
-      if (!contract.active || time < contract.due || (time - contract.due) % e.period) continue;
+      if (!contract.active || time < contract.due) continue;
+      if (fiscal ? now < monthAnniversary(origin + contract.due * HOUR, contract.renewals * fiscal.months)
+        : (time - contract.due) % e.period) continue;
       const missed = contract.needs.filter(id => work.get(id).phase !== "done");
       const risk = contract.risk + (1 - contract.risk) * missed.length / contract.needs.length;
       contract.active = random(JSON.stringify([config.seed, "renew", contract.id, time]))() >= risk;

@@ -170,6 +170,28 @@ test("a technical PM sponsors a native Copilot pull; a different resident review
   assert.throws(() => town.definePortfolio(input), /Invalid enterprise work: native/);
 });
 
+test("fiscal budgets and month-end renewals follow separate UTC anchors through leap day and replay", () => {
+  const input = json(town.enterprisePortfolio());
+  input.startDate = "2028-01-24T20:30:00Z";
+  input.enterprise.period = { months: 1, startMonth: 2 };
+  const due = 7 * 24 + 1;
+  input.enterprise.contracts[0] = { ...input.enterprise.contracts[0], due, needs: ["need"], risk: 0 };
+  const sim = town.createPortfolio(input);
+  sim.run(due + 4);
+  const checkpoint = json(sim.snapshot());
+  const fiscal = town.fiscalPeriod(checkpoint.enterprise.nextPeriod, 2);
+  assert.deepEqual([fiscal.year, fiscal.quarter, fiscal.month], [2028, 1, 2]);
+  const copy = town.restorePortfolio(checkpoint);
+  sim.run(60 * 24);
+  copy.run(60 * 24);
+  const state = sim.snapshot();
+  assert.deepEqual(copy.snapshot(), state);
+  assert.deepEqual(state.enterprise.centers[0].periods.map(p => p.until), [due + 3, due + 3 + 29 * 24, due + 3 + 60 * 24]);
+  assert.deepEqual(state.events.filter(e => e.type === "renew").map(e => e.time), [due, due + 29 * 24, due + 60 * 24]);
+  input.enterprise.period.months = 5;
+  assert.throws(() => town.definePortfolio(input), /fiscal period/);
+});
+
 test("a funded investment is committed until service; paid onboarding competes with other tasks", () => {
   const sim = town.createPortfolio(town.enterprisePortfolio());
   sim.run(6);

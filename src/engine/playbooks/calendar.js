@@ -21,6 +21,30 @@ export function secondsToUtc(seconds) {
 export const simulationStart = config => config.startDate ? utcToSeconds(config.startDate) : config.startSecond ?? 9 * HOUR;
 const instant = value => typeof value === "string" ? utcToSeconds(value) : value;
 
+// Fiscal years are named by their starting year. Boundaries are UTC midnight.
+export function fiscalPeriod(now, startMonth = 1) {
+  if (!Number.isInteger(startMonth) || startMonth < 1 || startMonth > 12) fail("Invalid fiscal startMonth");
+  const date = new Date(secondsToUtc(now));
+  const offset = date.getUTCMonth() + 1 - startMonth;
+  const year = date.getUTCFullYear() - Number(offset < 0);
+  const month = (offset + 12) % 12;
+  const next = months => Date.UTC(year, startMonth - 1 + months, 1) / 1000 - UTC_ORIGIN;
+  const quarter = Math.floor(month / 3) + 1;
+  return { year, quarter, month: month + 1, nextMonth: next(month + 1), nextQuarter: next(quarter * 3), nextYear: next(12) };
+}
+
+// Always derive anniversaries from the original due date, so February
+// can shorten a January 31 renewal without moving the March one.
+export function monthAnniversary(origin, months) {
+  if (!Number.isSafeInteger(months) || months < 0) fail("Invalid month interval");
+  const date = new Date(secondsToUtc(origin));
+  const month = date.getUTCMonth() + months;
+  const last = new Date(Date.UTC(date.getUTCFullYear(), month + 1, 0)).getUTCDate();
+  date.setUTCMonth(month, Math.min(last, date.getUTCDate()));
+  if (!Number.isFinite(date.getTime())) fail("Invalid calendar anniversary");
+  return date.getTime() / 1000 - UTC_ORIGIN;
+}
+
 // Simulation time starts at midnight on Monday; intervals are half-open.
 export const WORK_START = 9 * HOUR, WORK_END = 17 * HOUR;
 
