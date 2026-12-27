@@ -40,9 +40,10 @@ The title screen tours a simulated town while you choose a mode. Use **Pause
 tour** to hold a shot; the town continues running.
 
 Choose **[Pages workshop](https://githubnext.github.io/repotown/pages.html)**
-to build a visitor counter with HTML, CSS and JavaScript. Run a draft,
-fix TypeScript and ESLint diagnostics, commit in your browser, then deploy to
-the town's simulated GitHub Pages airport. Nothing is pushed to GitHub.
+to build a visitor counter from three empty files. Each challenge checks
+your work, from the first HTML document to real visits in a styled preview.
+Ask Clover for a hint when needed, debug and retest, then commit locally
+and deploy to the town's simulated Pages airport. Nothing is pushed to GitHub.
 
 Select the sticker icon beside **Studies** for [printable characters and logos](https://githubnext.github.io/repotown/stickers.html).
 Drop one transparent PNG at a time into [BrenCut](https://brencut.brennan.computer/) for a 4 × 7 inch sheet.

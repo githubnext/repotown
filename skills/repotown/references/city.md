@@ -1152,23 +1152,36 @@ open `pages.html` on GitHub Pages or a standalone preview. From source, run `npm
 `npm start`. The prebuilt runtime includes the workshop. It uses a
 synthetic town, not a live GitHub repository or a shared room.
 
-1. In the right-hand editor, change the `<h1>` in `index.html`. Choose
-   **Run draft**. In `style.css`, add `border-radius: 12px;` to `button`
-   and run again. Which change affected the text, and which changed its shape?
-2. In `main.js`, change `+ 1` to `+ 2` inside `next`. Choose **Run draft**
-   and sign twice: the count should be four. To try a type error, replace
-   `Number(count.value)` in the click handler with `"two"`. Choose **Go to**
-   to select the argument, then type `Number(count.value)` to restore it.
-   Try an unused variable to see a separate ESLint diagnostic.
-3. Enter a message and **Commit to main**. **Run Pages workflow** queues
-   the factory with that commit. Make another edit during the run. After
-   success, compare **View site** at the airport (or **View Pages**)
-   with **Run draft**. A failed run leaves the last successful site in
-   place. Inspect the factory and rerun it yourself.
+`index.html`, `style.css` and `main.js` start empty. The blank preview is
+intentional. **Run draft** checks the current files against the challenges
+in order. The editor shows the first unmet requirement; you can experiment
+in any file at any time. Nothing inserts code or activates the counter for you.
 
-Choose **Chat with Clover** for local hints. Try `/pages` for the selected
-file, `/pages checks` to understand a problem, or `/pages publish` for the
-next step. Clover doesn't read your draft or perform these steps for you.
+1. Create an HTML5 document with explicit html, head and body sections.
+2. Give the page a title and a visible main heading.
+3. Provide a labeled button and a separate visible count starting at zero.
+4. Make the linked stylesheet visibly change the page or counter.
+5. Make the linked JavaScript module count visits. Activate the preview
+   button twice by mouse or keyboard. Check that zero becomes one, then two.
+6. Debug and retest. Compare actual and expected counts, inspect runtime
+   errors and use **Go to** to select a JavaScript problem. Verify the same
+   sequence on a fresh run with clean diagnostics. Edits require new evidence.
+7. Enter a message and **Commit to main**. Only a verified draft can be committed.
+8. **Run Pages workflow** queues the factory with that revision. Compare
+   **View site** at the airport (or **View Pages**) with **Run draft**.
+   A failed run leaves the last successful site in place. Inspect the
+   factory and rerun it yourself. Only publication of the verified revision
+   completes the workshop.
+
+Choose **Chat with Clover** and ask `/pages` for a local hint. Repeating
+the request gives progressively more specific hints for the current challenge,
+up to three levels. `/pages checks` and `/pages publish` report status without
+using a hint. Clover doesn't read your draft or perform these steps for you.
+
+In a source checkout, `scripts/pages/visitor-counter.js` defines the initial
+files, ordered challenges, acceptance criteria, validators and hints. The
+workshop combines observations from the sandbox with the current diagnostic,
+Git and workflow results. No learner code executes in the parent.
 
 Each file has its own native text area. `main.js` is an ES module, not TypeScript:
 JSDoc annotations are optional. A browser worker runs TypeScript `checkJs`
@@ -1196,7 +1209,8 @@ Draft and published previews get the same isolation (`src/pages-preview.js`):
   a local preview on localhost or loopback.
 - The frame accepts one project over a dedicated `MessageChannel` from
   the parent and returns feedback on that channel. The workshop accepts bounded
-  status strings and three event names, not messages posted to its window.
+  status strings, known interaction events, boolean observations and numeric
+  counts before and after trusted clicks, not messages posted to its window.
 - Link clicks are cancelled with a runtime message. If `main.js` navigates
   or reloads the frame, the workshop closes the preview and reports it.
 
@@ -1213,8 +1227,11 @@ locations and preview interactions, not source text or field values.
 
 The workshop stores local Git commits, the last completed workflow result
 and the last published revision in IndexedDB for this browser and origin.
-Reloading discards uncommitted edits and
-in-progress runs. Saved projects run only on request. There is no remote
+The current draft, commit message and challenge evidence are saved in
+workshop-specific local storage. Reloading restores them without running
+learner code. In-progress workflows don't resume. **Start over** asks for
+confirmation before replacing this draft and switching to a new empty local
+repository. It doesn't clear other projects or browser storage. There is no remote
 push or public URL. An embed can supply `onViewPages` to `RepoTown.mount`
 to handle **View site** on successful Pages deployments; the engine never
 executes repository files.

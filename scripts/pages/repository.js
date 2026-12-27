@@ -1,11 +1,10 @@
 import FS from "@isomorphic-git/lightning-fs";
 import { add, commit, Errors, init, readBlob, resolveRef } from "isomorphic-git";
 
-export const paths = ["index.html", "style.css", "main.js"];
 const pages = "/pages.json";
 
-export async function openRepository() {
-  const fs = new FS("repotown-pages");
+export async function openRepository(paths, project) {
+  const fs = new FS(project);
   const repo = { fs, dir: "/site" };
   await init({ ...repo, defaultBranch: "main" });
   async function resolveHead() {

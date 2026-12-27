@@ -4,59 +4,11 @@ import { cloverConsole } from "../../public/engine/modules/clover.js";
 import { trackWorkshop } from "../../public/engine/modules/debug.js";
 import { skins } from "../../public/engine/modules/render/palette.js";
 import { PAGES_PREVIEW_FEATURES } from "../../src/pages-preview.js";
-import { openRepository, paths } from "./repository.js";
+import { openRepository } from "./repository.js";
+import { visitorCounter as definition } from "./visitor-counter.js";
 
-const starter = {
-  "index.html": `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Visitor book</title>
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./main.js"></script>
-</head>
-<body>
-  <h1>Welcome to RepoTown!</h1>
-  <button>Sign the visitor book</button>
-  <p>Visitors: <output>0</output></p>
-</body>
-</html>
-`,
-  "style.css": `body {
-  background: #f6f8fa;
-  color: #1f2328;
-  font: 16px system-ui;
-  text-align: center;
-}
-
-button {
-  background: #1a7f37;
-  color: white;
-  border: none;
-  padding: 10px 18px;
-  cursor: pointer;
-}
-`,
-  "main.js": `const button = document.querySelector("button");
-const count = document.querySelector("output");
-
-/** @param {number} visitors */
-export function next(visitors) {
-  return visitors + 1;
-}
-
-if (button && count) {
-  button.addEventListener("click", () => {
-    count.value = String(next(Number(count.value)));
-  });
-}
-`,
-};
-const lessons = {
-  "index.html": "1 · Rename the town inside <h1> and choose Run draft. Open style.css to change the look or main.js to change how the button counts.",
-  "style.css": "2 · Add border-radius: 12px; to the button rule. Run the draft and compare the corners. Open main.js to count visitors in pairs.",
-  "main.js": '3 · In next(), change + 1 to + 2. Run the draft and sign twice. Expect 4 visitors. Optional: in the click handler, replace Number(count.value) with "two". Select the error and type Number(count.value) to fix it.',
-};
+const paths = Object.keys(definition.initialFiles);
+const storageKey = `repotown:pages:${definition.id}`;
 const $ = id => document.getElementById(id);
 const button = id => /** @type {HTMLButtonElement} */ ($(id));
 const message = /** @type {HTMLInputElement} */ ($("message"));
@@ -68,7 +20,7 @@ for (const [key, value] of Object.entries(skin.tokens)) document.documentElement
 let previewPort;
 const sandboxed = PAGES_PREVIEW_FEATURES.map(feature => `${feature} 'none'`).join("; ");
 const text = (value, max) => typeof value === "string" ? value.slice(0, max) : "";
-function preview(files, label, navigate) {
+function preview(files, label, navigate, observe = null) {
   previewPort?.close();
   const frame = document.createElement("iframe");
   frame.title = `${label} preview`;
@@ -81,14 +33,19 @@ function preview(files, label, navigate) {
   $("showing").textContent = label;
   const channel = new MessageChannel();
   const port = previewPort = channel.port1;
-  // The frame runs learner code: accept only bounded strings and known event names.
+  function fail(message) {
+    $("runtime").textContent = message;
+    observe?.({ error: true });
+  }
   port.onmessage = ({ data }) => {
+    if (port !== previewPort) return;
     if (typeof data === "string") {
-      $("runtime").textContent = text(data, 500);
+      fail(text(data, 500));
       navigate("pagesPreview", "error");
     } else if (data && typeof data === "object") {
       if (typeof data.status === "string") $("preview-status").textContent = text(data.status, 128);
       if (["button", "activate", "output"].includes(data.event)) navigate("pagesPreview", data.event);
+      if (data.evidence || data.visit) observe?.(data);
     }
   };
   let loaded = false;
@@ -97,7 +54,7 @@ function preview(files, label, navigate) {
     if (!loaded) {
       loaded = true;
       if (!crypto.subtle) {
-        $("runtime").textContent = "Previews require HTTPS or localhost.";
+        fail("Previews require HTTPS or localhost.");
         return;
       }
       // Authorize exactly the module selected for this run before handing over the project.
@@ -114,7 +71,7 @@ function preview(files, label, navigate) {
     previewPort = null;
     frame.remove();
     $("preview-status").textContent = "";
-    $("runtime").textContent = "The preview tried to open another page and was closed. Previews stay on this page; run it again.";
+    fail("The preview tried to open another page and was closed. Previews stay on this page; run it again.");
     navigate("pagesPreview", "navigated");
   });
   $("preview").replaceChildren(frame);
@@ -124,11 +81,17 @@ const branch = (head, files) => head ? { head, files: paths.map(path => ({ path,
 const short = oid => oid.slice(0, 7);
 
 async function start() {
-  const repo = await openRepository();
+  let saved = localStorage.getItem(storageKey);
+  const draft = JSON.parse(saved ?? "{}");
+  const project = draft.project ?? definition.repository;
+  const repo = await openRepository(paths, project);
   let { head, published } = repo;
   let main = head ? await repo.read(head) : null;
   let site = published === head ? main : published ? await repo.read(published) : null;
-  const files = { ...(main ?? starter) };
+  const files = { ...(draft.files ?? main ?? definition.initialFiles) };
+  let proof = draft.proof ?? {}, stale = draft.stale ?? false;
+  message.value = draft.message ?? "";
+  $("project").textContent = definition.title;
   $("loading").hidden = true;
   document.querySelector("main").hidden = false;
   window.town = RepoTown.mount($("city"), {
@@ -150,28 +113,35 @@ async function start() {
   const failed = "Workflow failed · Run again to retry";
   if (repo.conclusion === "failure") $("status").textContent = failed;
   let active, timer, version = 0, checked = false, saving = false, deploying = null, unavailable = false;
-  let firstProblem;
+  let firstProblem, current, pending = false;
+  const hints = new Map();
+  function save() {
+    try {
+      if (localStorage.getItem(storageKey) !== saved) throw new Error("Workshop changed in another tab. Copy your edits before reloading.");
+      const value = JSON.stringify({ project, files, proof, stale, message: message.value });
+      localStorage.setItem(storageKey, value);
+      saved = value;
+      $("storage").textContent = "";
+    } catch (error) {
+      $("storage").textContent = `Draft not saved: ${error.message}`;
+    }
+  }
   function workshop(question) {
     const publish = /\b(commit|publish|deploy|deployment|workflow|pages|save|site)\b/i.test(question);
     if (/\b(checks?|errors?|problems?|typescript|eslint|lint|types?|ts\d+)\b/i.test(question) || (publish && firstProblem && !deploying)) {
       if (!checked && !firstProblem) return "See JavaScript checks for the current status. Both checks need to pass before you can commit.";
-      if (checked) return "TypeScript and ESLint passed for main.js. That doesn't test the behavior. Run draft and try the button twice.";
+      if (checked) return "TypeScript and ESLint passed for main.js. Check the current challenge in Run draft too.";
       const { tool, line } = firstProblem;
-      const tip = tool === "TS2345" ? "Compare the argument with the parameter type. The output value is text; Number converts it to a number." :
-        tool.startsWith("TS2304") ? "JavaScript treats an unquoted word as a name. To add two visitors, use the number 2." :
-        tool === "ESLint no-unused-vars" ? "Find the unused name. Use it in the calculation or remove its declaration." :
-        "Read the diagnostic and check that line and the one above it.";
-      return `${publish ? "Fix JavaScript problems before committing. " : ""}${tool} on main.js line ${line}. Select the first problem to jump there. ${tip}`;
+      return `${publish ? "Fix JavaScript problems before committing. " : ""}${tool} on main.js line ${line}. Select the first problem and compare that line with the one above it.`;
     }
     if (publish) return [$("status").textContent, $("next").textContent,
       "Only committed files go to the simulated site. Nothing is pushed to GitHub."].filter(Boolean).join("\n");
     if (/\b(preview|run|draft)\b/i.test(question))
       return "Run draft previews your current edits. Run it again after each change. View Pages shows the last successful deployment instead.";
-    const path = /\bhtml\b/i.test(question) ? "index.html" : /\bcss\b/i.test(question) ? "style.css" :
-      /\b(javascript|js)\b/i.test(question) ? "main.js" : active;
-    if (path === "index.html") return "In index.html, find <h1> and </h1>. Change just the text between those tags. Run draft. Did the heading change without changing the button?";
-    if (path === "style.css") return "In style.css, find the button rule. Put border-radius inside its braces, not the body rule. Compare 0 and 12px with Run draft.";
-    return "In main.js, follow the click listener to next(). What does it add to visitors? Change that amount, run the draft and predict the count after two clicks.";
+    if (!current) return "Workshop complete. Compare the published site with your draft.";
+    const hint = Math.min((hints.get(current) ?? 0) + 1, current.hints.length);
+    hints.set(current, hint);
+    return `Hint ${hint}/${current.hints.length} · ${current.hints[hint - 1]}`;
   }
   await cloverConsole(viewer, null, $("clover"), { workshop });
   const editors = new Map(), tabs = new Map();
@@ -183,19 +153,32 @@ async function start() {
   function refresh() {
     const dirty = paths.filter(path => main?.[path] !== files[path]);
     const large = paths.find(path => files[path].length > MAX_MEMORY_FILE);
-    $("changes").textContent = !main ? "3 new files" : dirty.length ? `${dirty.length} changed` : "No changes";
+    const { challenges } = definition;
+    const evidence = { files, preview: proof, stale, checked, head, dirty: !!dirty.length, published };
+    const index = challenges.findIndex(challenge => !challenge.validate(evidence));
+    current = challenges[index];
+    $("step").textContent = `${current ? index + 1 : challenges.length}/${challenges.length} ·`;
+    $("challenge").textContent = current?.title ?? "Workshop complete";
+    $("criteria").textContent = current?.criteria ?? `Your counter is live on simulated Pages at ${short(published)}.`;
+    $("result").textContent = pending ? "Checking the preview…" :
+      stale ? "Draft changed. Run draft to check your work." :
+      current?.action || !current ? "" :
+      proof.module && !proof.counted && $("showing").textContent !== "Draft" ? "Run draft to test this revision." : definition.feedback(proof);
+    $("changes").textContent = !main ? `${paths.length} new files` : dirty.length ? `${dirty.length} changed` : "No changes";
     $("revision").textContent = head ? `main · ${short(head)}` : "main · No commits";
     for (const [path, tab] of tabs) {
       tab.setAttribute("aria-pressed", String(path === active));
       tab.textContent = path + (main && dirty.includes(path) ? " •" : "");
     }
-    button("commit").disabled = saving || !dirty.length || !message.value.trim() || !!large || !checked;
-    button("deploy").disabled = !head || !!deploying || saving || !!dirty.length;
+    button("restart").disabled = saving || !!deploying;
+    button("commit").disabled = pending || stale || current?.action !== "commit" || saving || !dirty.length || !message.value.trim() || !!large || !checked;
+    button("deploy").disabled = pending || stale || (current && current.action !== "deploy") || !head || !!deploying || saving || !!dirty.length;
     button("site").disabled = !published;
     button("site").textContent = published ? `View Pages · ${short(published)}` : "View Pages";
     $("next").textContent = large ? `Shorten ${large} to ${MAX_MEMORY_FILE} characters before committing.` :
       deploying ? `Deploying ${short(deploying.oid)}. New edits stay in your draft.` :
-      dirty.length ? "Run your draft, fix any JavaScript errors and enter a commit message. Changes are saved locally when you commit." :
+      stale || (current && !current.action) ? "Drafts stay in this browser. Verify the counter before committing or deploying." :
+      dirty.length ? "Enter a message to commit your verified draft locally." :
       head === published ? "Choose View site at the airport or View Pages here. Edits won’t change the site until you deploy again." :
       "Run the workflow to deploy main. Follow the Actions factory and look for the Pages airport.";
   }
@@ -209,7 +192,6 @@ async function start() {
     const editor = editors.get(path);
     editor.hidden = false;
     numberLines(editor);
-    $("hint").textContent = lessons[path];
     refresh();
     return editor;
   }
@@ -261,7 +243,7 @@ async function start() {
     tabs.set(path, tab);
     const editor = document.createElement("textarea");
     editor.setAttribute("aria-label", `Edit ${path}`);
-    editor.setAttribute("aria-describedby", "hint");
+    editor.setAttribute("aria-describedby", "criteria result");
     editor.onfocus = () => navigate("pagesEditor", path);
     editor.spellcheck = false;
     editor.autocapitalize = "off";
@@ -272,6 +254,9 @@ async function start() {
     editor.onscroll = () => { if (path === active) lines.scrollTop = editor.scrollTop; };
     editor.oninput = () => {
       files[path] = editor.value;
+      pending = false;
+      stale = true;
+      save();
       numberLines(editor);
       if (path === "main.js") check();
       if ($("showing").textContent === "Draft") $("showing").textContent = "Draft · Run again to update";
@@ -282,13 +267,36 @@ async function start() {
   }
   select(paths[0]);
   check();
-  message.oninput = refresh;
+  message.oninput = () => { save(); refresh(); };
+  button("restart").onclick = () => {
+    if (!confirm("Start over with empty files and a new local repository? This replaces the current draft and leaves other projects alone.")) return;
+    try {
+      if (localStorage.getItem(storageKey) !== saved) throw new Error("Workshop changed in another tab. Reload first.");
+      localStorage.setItem(storageKey, JSON.stringify({ project: `${storageKey}:${crypto.randomUUID()}` }));
+      location.reload();
+    } catch (error) {
+      $("storage").textContent = `Could not restart: ${error.message}`;
+    }
+  };
   button("run").onclick = () => {
     navigate("pagesPreview", "draft");
-    preview({ ...files }, "Draft", navigate);
+    const run = definition.begin(files, stale ? {} : proof);
+    pending = true;
+    refresh();
+    preview({ ...files }, "Draft", navigate, data => {
+      if (!pending && stale) return;
+      pending = false;
+      stale = false;
+      proof = run;
+      definition.observe(proof, data);
+      save();
+      refresh();
+    });
   };
   button("site").onclick = () => {
     navigate("pagesPreview", "published");
+    pending = false;
+    refresh();
     preview(site, `Pages · ${short(published)}`, navigate);
     $("preview").querySelector("iframe").focus();
   };
@@ -305,6 +313,7 @@ async function start() {
       state.events.push({ time: "", text: `You committed ${short(head)}: ${title}` });
       viewer.update(state);
       message.value = "";
+      save();
     } catch (error) {
       $("failure").textContent = `Could not commit: ${error.message}`;
     } finally {
@@ -345,8 +354,6 @@ async function start() {
       refresh();
     }
   });
-  // Never run a saved project just because the page was opened.
-  if (!head) preview(starter, "Draft", navigate);
 }
 
 window.RepoTown = RepoTown;

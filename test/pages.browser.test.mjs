@@ -2,7 +2,88 @@ import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 import { PAGES_PREVIEW_FEATURES } from "../src/pages-preview.js";
 
-cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the committed revision", async ({
+const page = (contents = "", title = "") => `<!doctype html>
+<html lang="en">
+<head>
+  ${title ? `<title>${title}</title>` : ""}
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>${contents}</body>
+</html>`;
+const counter = page("<h1>Springtown</h1><button>Sign the visitor book</button><output>0</output>", "Visitors");
+const script = `const button = document.querySelector("button");
+const count = document.querySelector("output");
+/** @param {number} visitors */
+function next(visitors) {
+  return visitors + 1;
+}
+if (button && count) {
+  button.addEventListener("click", () => {
+    count.value = String(next(Number(count.value)));
+  });
+  parent.postMessage([document.querySelector("h1")?.textContent,
+    getComputedStyle(button).borderRadius, count.value], "*");
+}`;
+
+cityTest("Pages starts blank, checks each construction stage and restores unfinished drafts without executing them", async ({
+  evaluate, navigate, waitForNavigation, send,
+}) => {
+  await navigate();
+  const loaded = waitForNavigation();
+  await evaluate(({ location }) => { location.href = "pages.html"; });
+  await loaded;
+  const ready = () => evaluate(async ({ town, document }) => {
+    await town.loading;
+    for (let i = 0; i < 200 && !document.querySelector("#checks").textContent.includes("passed"); i++)
+      await new Promise(resolve => setTimeout(resolve, 50));
+    const input = document.querySelector("#message");
+    input.value = "Try to publish";
+    input.dispatchEvent(new Event("input"));
+    document.querySelector("#commit").click();
+    return {
+      files: [...document.querySelectorAll("textarea[aria-label^=Edit]")].map(editor => editor.value),
+      blank: !document.querySelector("#preview").childElementCount,
+      step: document.querySelector("#step").textContent,
+      checked: document.querySelector("#checks").textContent,
+      blocked: ["commit", "deploy", "site"].every(id => document.getElementById(id).disabled),
+    };
+  });
+  const empty = { files: ["", "", ""], blank: true, step: "1/8 ·", checked: "TypeScript and ESLint passed", blocked: true };
+  assert.deepEqual(await ready(), empty);
+  const run = files => evaluate(async ({ document }, files) => {
+    for (const [i, value] of Object.entries(files)) {
+      document.querySelectorAll("#files button")[i].click();
+      const editor = document.querySelector("#editor textarea:not([hidden])");
+      editor.value = value;
+      editor.dispatchEvent(new Event("input"));
+    }
+    document.querySelector("#run").click();
+    for (let i = 0; i < 200 && !document.querySelector("#preview-status").textContent; i++)
+      await new Promise(resolve => setTimeout(resolve, 50));
+    if (!document.querySelector("#commit").disabled || !document.querySelector("#deploy").disabled) throw new Error("Premature unlock");
+    return [document.querySelector("#step").textContent, document.querySelector("#runtime").textContent,
+      document.querySelector("#preview-status").textContent];
+  }, files);
+  const stage = n => [`${n}/8 ·`, "", "Preview ready"];
+  assert.deepEqual(await run({}), stage(1));
+  assert.deepEqual(await run({ 0: `<!doctype html><!-- ${counter} --><h1>Not a document</h1>` }), stage(1));
+  assert.deepEqual(await run({ 0: page() }), stage(2));
+  assert.deepEqual(await run({ 0: page("<h1 hidden>Title</h1>", "Visitors") }), stage(2));
+  assert.deepEqual(await run({ 0: page("<h1>Springtown</h1>", "Visitors") }), stage(3));
+  assert.deepEqual(await run({ 0: counter.replace(">0<", ">5<") }), stage(3));
+  assert.deepEqual(await run({ 0: counter, 1: ".missing { color: red }" }), stage(4));
+  const css = "h1 { color: purple }";
+  assert.deepEqual(await run({ 1: css }), stage(5));
+  assert.deepEqual(await run({ 0: counter.replace("style.css", "other.css") }), stage(4));
+  assert.deepEqual(await run({ 0: counter, 2: script }), stage(5));
+  const reloaded = waitForNavigation();
+  await send("Page.reload");
+  await reloaded;
+  assert.deepEqual(await ready(), { ...empty, files: [counter, css, script], step: "5/8 ·" });
+});
+
+cityTest("Pages verifies real visits and a clean retest before committing and deploying the checked revision", async ({
   evaluate, send, navigate, waitForNavigation,
 }) => {
   await navigate("?theme=daylight");
@@ -27,9 +108,9 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
   }, selector, value);
   await waitFor("#checks", "TypeScript and ESLint passed");
   assert.deepEqual(await evaluate(({ document }) => [
-    document.documentElement.style.colorScheme, document.querySelector("iframe").getAttribute("sandbox"),
+    document.documentElement.style.colorScheme, !document.querySelector("iframe"),
     document.querySelector("#dock").getBoundingClientRect().left >= document.querySelector("#city").getBoundingClientRect().right,
-  ]), ["light", "allow-scripts", true]);
+  ]), ["light", true, true]);
 
   async function replaceLine(contains, text) {
     await evaluate(({ document }, contains) => {
@@ -44,11 +125,11 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
     assert.ok(await evaluate(({ document }, text) => document.activeElement.value.includes(text), text));
   }
   await click("#files button:nth-child(1)");
-  await replaceLine("Welcome to", "  <h1>Springtown</h1>");
+  await replaceLine("", counter);
   await click("#files button:nth-child(2)");
-  await replaceLine("padding:", "  border-radius: 12px;");
+  await replaceLine("", "button { border-radius: 12px; }");
   await click("#files button:nth-child(3)");
-  await replaceLine("return visitors", "  return visitors + two;");
+  await replaceLine("", script.replace("+ 1", "+ two"));
   await waitFor("#problems", "ESLint no-undef");
   assert.deepEqual(await evaluate(({ document }) => [
     document.querySelector("#problems").childElementCount,
@@ -57,25 +138,34 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
   await click("#problems button");
   await send("Input.insertText", { text: "2" });
   await waitFor("#checks", "TypeScript and ESLint passed");
-  await evaluate(({ document }) => document.querySelector("#run").focus());
   const press = async (key, windowsVirtualKeyCode) => {
     const event = { key, code: key, windowsVirtualKeyCode };
     await send("Input.dispatchKeyEvent", { ...event, type: "keyDown", text: key === "Enter" ? "\r" : "" });
     await send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
   };
-  await press("Enter", 13);
-  await waitFor("#preview-status", "Preview ready");
-  await press("Tab", 9);
-  await waitFor("#preview-status", "Sign the visitor book");
-  for (const count of [2, 4]) {
+  const visits = async (counts = [1, 2]) => {
+    const published = await evaluate(({ document }) => {
+      document.querySelector("#run").focus();
+      return !document.querySelector("#site").disabled;
+    });
     await press("Enter", 13);
-    await waitFor("#preview-status", `Visitors: ${count}`);
-  }
+    await waitFor("#preview-status", "Preview ready");
+    if (published) await press("Tab", 9);
+    await press("Tab", 9);
+    await waitFor("#preview-status", "Sign the visitor book");
+    for (const count of counts) {
+      await press("Enter", 13);
+      await waitFor("#preview-status", `Visitors: ${count}`);
+    }
+  };
+  await visits([2, 4]);
+  await waitFor("#result", "Expected 1 after the visit. Saw 2");
+  await waitFor("#step", "5/8");
   await click("#files button:nth-child(3)");
   const navigation = await evaluate(({ RepoTown }) => RepoTown.query("town", { what: "navigation", after: 0 }));
   assert.equal(navigation.workshop.focused, "main.js");
   assert.deepEqual(navigation.items.filter(row => row.type === "pagesChecks").map(row => row.id), ["passed", "problems", "passed"]);
-  assert.ok(navigation.items.some(row => row.type === "pagesProblem" && row.id === "main.js:6:21"));
+  assert.ok(navigation.items.some(row => row.type === "pagesProblem" && row.id === "main.js:5:21"));
   assert.deepEqual(navigation.items.filter(row => row.type === "pagesPreview").reverse().map(row => row.id),
     ["draft", "button", "activate", "output", "activate", "output"]);
   assert.doesNotMatch(JSON.stringify(navigation), /Springtown|return visitors|Cannot find name/);
@@ -94,14 +184,20 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
     const editor = document.activeElement;
     return [editor.getAttribute("aria-label"), editor.value.slice(editor.selectionStart, editor.selectionEnd)];
   }), ["Edit main.js", '"two"']);
-  await replaceLine("const unused", "  // Two visitors at a time");
-  await replaceLine("return next", "  return visitors + 2;");
-  await replaceLine("if (button", `if (button && count) {
-  queueMicrotask(() => {
-    button.click();
-    parent.postMessage([document.querySelector("h1")?.textContent,
-      getComputedStyle(button).borderRadius, count.value], "*");
-  });`);
+  await replaceLine("return next", "  return visitors + 1;");
+  await waitFor("#problems", "ESLint no-unused-vars");
+  await visits();
+  await waitFor("#step", "6/8");
+  await visits();
+  await waitFor("#result", "Both visits passed");
+  assert.ok(await evaluate(({ document }) => document.querySelector("#commit").disabled));
+  await replaceLine("const unused", '  queueMicrotask(() => { throw new Error("Oops"); });');
+  await waitFor("#checks", "TypeScript and ESLint passed");
+  await visits();
+  await waitFor("#result", "Runtime error");
+  assert.ok(await evaluate(({ document }) => document.querySelector("#commit").disabled));
+  await click("#files button:nth-child(3)");
+  await replaceLine("queueMicrotask", "");
   await waitFor("#checks", "TypeScript and ESLint passed");
   const run = selector => evaluate(({ document }, selector) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Preview did not report: ${document.querySelector("#runtime").textContent}`)), 5000);
@@ -113,10 +209,16 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
     });
     document.querySelector(selector).click();
   }), selector);
-  const original = ["null", "Springtown", "12px", "2"];
+  const original = ["null", "Springtown", "12px", "0"];
   assert.deepEqual(await run("#run"), original);
+  await visits();
+  await waitFor("#step", "6/8");
+  assert.ok(await evaluate(({ document }) => document.querySelector("#commit").disabled));
+  await visits();
+  await waitFor("#step", "7/8");
   await click("#commit");
   await waitFor("#changes", "No changes");
+  await waitFor("#step", "8/8");
   const head = () => evaluate(({ town }) => town.viewer.model.branch.head);
   const first = await head();
   assert.match(first, /^[a-f0-9]{40}$/);
@@ -131,17 +233,23 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
     await click("#deploy");
     assert.equal(await finish(), "success");
     await waitFor("#status", `Published ${first.slice(0, 7)}`);
+    await waitFor("#challenge", "Workshop complete");
   }
   await click("#deploy");
   assert.ok(await evaluate(({ document }) => document.querySelector("#deploy").disabled));
-  await replaceLine("return visitors", "  return visitors + 3;");
-  await waitFor("#checks", "TypeScript and ESLint passed");
+  await click("#files button:nth-child(2)");
+  await replaceLine("border-radius", "button { border-radius: 18px; }");
   await evaluate(({ document }) => {
     const input = document.querySelector("#message");
-    input.value = "Count groups of three";
+    input.value = "Round the corners";
     input.dispatchEvent(new Event("input"));
-    document.querySelector("#commit").click();
   });
+  assert.ok(await evaluate(({ document }) => document.querySelector("#commit").disabled));
+  await visits();
+  await waitFor("#step", "6/8");
+  await visits();
+  await waitFor("#step", "7/8");
+  await click("#commit");
   await waitFor("#changes", "No changes");
   const second = await head();
   assert.notEqual(first, second);
@@ -152,17 +260,21 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
     town.viewer.inspect(town.viewer.model.entities.find(item => item.kind === "deployment").id);
   });
   assert.deepEqual(await run('[data-control="pages.view"]'), original);
-  assert.deepEqual(await run("#run"), ["null", "Springtown", "12px", "3"]);
+  const changed = ["null", "Springtown", "18px", "0"];
+  assert.deepEqual(await run("#run"), changed);
   await evaluate(({ document }) => {
     document.querySelector("#site").click();
     document.querySelector("#run").click();
   });
   await waitFor("#showing", "Draft");
+  await waitFor("#preview-status", "Preview ready");
+  await waitFor("#challenge", "Publish with GitHub Pages");
 
   // A failed run must retain the prior deployment, even across a page reload.
   await click("#deploy");
   assert.equal(await finish(), "failure");
   await waitFor("#status", "Workflow failed");
+  await waitFor("#challenge", "Publish with GitHub Pages");
   assert.equal(await evaluate(({ document }) => document.querySelector("#showing").textContent), "Draft");
   assert.deepEqual(await run("#site"), original);
   const reloaded = waitForNavigation();
@@ -172,8 +284,28 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
   assert.equal(await head(), second);
   assert.equal(await evaluate(({ town }) => town.viewer.world.runStatus("pages").state), "failure");
   assert.equal(await evaluate(({ document }) => !!document.querySelector("iframe")), false);
+  await waitFor("#challenge", "Publish with GitHub Pages");
   assert.deepEqual(await run("#site"), original);
-  assert.deepEqual(await run("#run"), ["null", "Springtown", "12px", "3"]);
+  assert.deepEqual(await run("#run"), changed);
+  assert.equal(await evaluate(({ document, localStorage }) => {
+    localStorage.setItem("repotown:pages:other", "unrelated work");
+    window.confirm = () => false;
+    document.querySelector("#restart").click();
+    return document.querySelector("#editor textarea").value;
+  }), counter);
+  const restarted = waitForNavigation();
+  await evaluate(({ document }) => {
+    window.confirm = () => true;
+    document.querySelector("#restart").click();
+  });
+  await restarted;
+  await waitFor("#checks", "passed");
+  assert.deepEqual(await evaluate(({ document, localStorage }) => [
+    ...[...document.querySelectorAll("#editor textarea")].map(editor => editor.value),
+    document.querySelector("#revision").textContent, document.querySelector("#step").textContent,
+    document.querySelector("#site").disabled, document.querySelector("#deploy").disabled,
+    localStorage.getItem("repotown:pages:other"),
+  ]), ["", "", "", "main · No commits", "1/8 ·", true, true, "unrelated work"]);
 });
 
 cityTest("Clover links to Pages and gives local hints without running or saving the learner's draft", async ({
@@ -211,16 +343,14 @@ cityTest("Clover links to Pages and gives local hints without running or saving 
       return find(".clover-log").lastElementChild.textContent;
     };
     const frame = find("iframe");
-    const html = ask("/pages");
+    const automatic = find(".clover-log").textContent;
+    const hints = [ask("/pages"), ask("Give me a hint"), ask("/pages"), ask("/pages")];
     await wait("#checks", "passed");
     find("#message").value = "My project";
     find("#message").dispatchEvent(new Event("input"));
     const ready = !find("#commit").disabled;
     const publish = ask("/pages publish");
-    find("#files button:nth-child(2)").click();
-    const css = ask("Give me a hint");
     find("#files button:nth-child(3)").click();
-    const js = ask("/pages");
     const editor = find("#editor textarea:not([hidden])");
     const draft = 'const privateDraft = "local only";';
     editor.value = draft;
@@ -229,18 +359,21 @@ cityTest("Clover links to Pages and gives local hints without running or saving 
     const checks = ask("/pages checks");
     const commit = ask("Why can't I commit?");
     ask("Run draft");
-    return { html, css, js, checks, commit, ready, publish,
+    return { automatic, hints, checks, commit, ready, publish,
       unchanged: frame === find("iframe") && editor.value === draft && find("#message").value === "My project" && !find("#status").textContent,
       leaked: find(".clover-log").textContent.includes("privateDraft"),
       connected: performance.getEntriesByType("resource").some(entry => entry.name.includes("/.repotown/clover")) };
   });
-  assert.match(result.html, /index\.html.*<h1>/);
+  assert.doesNotMatch(result.automatic, /Hint 1|doctype|<html/i);
+  assert.match(result.hints[0], /Hint 1\/3/);
+  assert.match(result.hints[1], /Hint 2\/3/);
+  assert.match(result.hints[2], /Hint 3\/3.*doctype/);
+  assert.equal(result.hints[2], result.hints[3]);
+  assert.doesNotMatch(result.hints.join(" "), /<html|<button|addEventListener/);
   assert.match(result.publish, /Nothing is pushed to GitHub/);
-  assert.match(result.css, /style\.css.*border-radius/);
-  assert.match(result.js, /main\.js.*next\(\)/);
   assert.match(result.checks, /ESLint no-unused-vars.*line 1/);
   assert.match(result.commit, /before committing.*ESLint no-unused-vars/);
-  assert.partialDeepStrictEqual(result, { ready: true, unchanged: true, leaked: false, connected: false });
+  assert.partialDeepStrictEqual(result, { ready: false, unchanged: true, leaked: false, connected: false });
 });
 
 cityTest("Pages previews run in an opaque, permissionless sandbox and close when learner code navigates", async ({

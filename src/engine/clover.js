@@ -118,7 +118,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
   const pagesGuide = "/pages for the local Pages workshop: learn HTML, CSS and JavaScript.";
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.${pagesUrl ? `\n${pagesGuide}` : ""}`;
   const commandHelp = "/cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
-  const workshopHelp = "I can help with this file, JavaScript checks or the Pages workflow. Try /pages, /pages checks or /pages publish. Chat stays in this browser.";
+  const workshopHelp = "Ask /pages for a hint about this challenge. Ask again for a stronger hint. Try /pages checks or /pages publish for status. Chat stays in this browser.";
   const builtins = new Map(workshop ? [["/help", workshopHelp], ["/skills", workshopHelp]] : [
     ["/help", key
       ? `${catalog.chatOnly ? "Ask me about this town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
@@ -204,7 +204,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     "/contracts": "Inspect, accept, decline, postpone or request an offer.",
     "/studies": "List, create, run and share studies or open a dashboard.",
     "/lab": "Open the Lab or review a synthetic swarm or scenario draft.",
-    "/pages": workshop ? "Get a hint for this file, checks or publishing." : "Learn HTML, CSS and JavaScript in the local Pages workshop.",
+    "/pages": workshop ? "Get the next challenge hint, checks or publishing status." : "Learn HTML, CSS and JavaScript in the local Pages workshop.",
   };
   const entries = commands.map(word => ({ word, kind: sdk.includes(word) || !skills.includes(word) ? "Command" : "Skill",
     description: commandDescriptions[word] ?? catalog.descriptions?.[word.slice(1)] ?? "" }))
