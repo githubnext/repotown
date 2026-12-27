@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,9 +80,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        file: [ui, play]
-        # A match on Node's root test selects every child.
-        pattern: ['^[a-mA-M]', '^(?!<root>$)[^a-mA-M]']
+        include:
+          - file: ui
+            pattern: '^[a-mA-M]'
+          - file: ui
+            pattern: '^(?!<root>$)[^a-mA-M]'
+          - file: play
+            pattern: '^(?:[A-Ba-b]|[Cc](?:[A-Ma-m]|[^A-Za-z]|$)|[Dd])'
+          - file: play
+            pattern: '^[Cc][N-Rn-r]'
+          - file: play
+            pattern: '^(?:[Cc][S-Zs-z]|[E-He-h])'
+          - file: play
+            pattern: '^[I-Mi-m]'
+          - file: play
+            pattern: '^[N-Sn-s]'
+          - file: play
+            pattern: '^(?!<root>$)(?:[T-Zt-z]|[^A-Za-z])'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,6 +137,10 @@ jobs:
   city-tlc:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [watch, other]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -145,6 +163,7 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - name: Check StateByte exports against the JSON checker
+        if: matrix.group == 'other'
         run: |
           set -euo pipefail
           cp spec/StateByte.cfg "$RUNNER_TEMP/"
@@ -156,11 +175,20 @@ jobs:
             actual=$(sed -nE 's/^.*generated, ([0-9,]+) distinct states found,.*$/\1/p' "$RUNNER_TEMP/statebyte.log" | tr -d ',')
             test "$actual" = "$count" || { echo "TLC: $actual, StateByte: $count"; exit 1; }
           done
-      - name: Check replication, Watch delivery, room, Clover, playbooks, advisories and production
+      - name: Check TLA+ model group
         working-directory: spec
         run: |
           set -e
-          for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityObjective CityCoding CityCheckTime CityRecovery CityReview CityFlow CityRepair CityAdoption CityAdvisory Production ProductionStaff ProductionProjection; do
+          if [ "${{ matrix.group }}" = watch ]; then
+            models=(CityWatch)
+          else
+            models=(
+              CityReplication CityRoom CityClover CityPlaybooks CityObjective
+              CityCoding CityCheckTime CityRecovery CityReview CityFlow CityRepair
+              CityAdoption CityAdvisory Production ProductionStaff ProductionProjection
+            )
+          fi
+          for model in "${models[@]}"; do
             echo "Checking $model"
             java -Xmx2g -cp "$RUNNER_TEMP/tla2tools.jar" tlc2.TLC -workers 1 -cleanup "$model"
           done
