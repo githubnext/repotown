@@ -4113,6 +4113,13 @@ function view(container, input, options = {}, surface = {}) {
         return b;
       }
       if (secondary?.template || e.kind !== "person") b.append(h("small", {}, text));
+      b.setAttribute("aria-keyshortcuts", "Alt+Enter");
+      b.addEventListener("keydown", event => {
+        if (event.key === "Enter" && event.altKey && !event.ctrlKey && !event.metaKey) {
+          event.preventDefault();
+          showDetails(e);
+        }
+      });
       b.addEventListener("click", event => {
         if (modifiedClick(event, e)) return;
         if (canEditPlaybooks(e) && hud.interactions.itemClick === "centerThenOpen") {
