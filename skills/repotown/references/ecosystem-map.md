@@ -1,6 +1,6 @@
 # Trace a package through the islands
 
-In the synthetic [example](../../../public/ecosystem-example.json), **G**
+In the synthetic [example](https://githubnext.github.io/repotown/ecosystem-example.json), **G**
 toggles the island overview. **N** opens Map; choose **Ecosystem**. Use a
 viewer at least 560 × 420 px. To open both directly in a local preview,
 pass the example to `RepoTown.mount` on a fresh page with an empty, sized

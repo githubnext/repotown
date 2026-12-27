@@ -46,3 +46,13 @@ code: public/cracktro/studies/fragile-ecosystem.json
 code: public/cracktro/studies/fragile-town.js
 code: scripts/fragile-ecosystem.mjs
 docs: spec/empirical/fragile-ecosystem.md
+
+#### Rank
+
+total: 86.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+fingerprint: 54be6e7a0509
+rubric: 3
+ranked: 2026-12-27
+why: Shipping the patch sets up a clear prediction. Day 14 delivers the surprise: 21 incidents in each town, but 0 versus 21 recoveries. The dock makes delivery tangible, though the tiny boats compete with the town and only the automated route shows a deployed version. The synthetic study distinguishes this run from eight paired simulations.
+fix: Use a paired flow-diagram titled “Trace the fix from registry to dock.” Label each route with its deployed version and show the boat stopping short or arriving as the town updates.
