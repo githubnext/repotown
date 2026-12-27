@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import RepoTown from "../src/engine/index.js";
 import { DAY as GAME_DAY } from "../src/engine/economy.js";
 import { draw } from "../src/engine/playbooks/manifest.js";
-import { scheduledSeconds } from "../src/engine/playbooks/repairs.js";
+import { scheduledSeconds } from "../src/engine/playbooks/calendar.js";
 import { runs } from "../src/engine/playbooks/runners.js";
 import { DAY, sizeOf } from "../src/engine/playbooks/settings.js";
 import { horizon, timedCI } from "./extension-design.mjs";

@@ -235,6 +235,19 @@ test("activity panels validate their options and follow the simulation time rang
   assert.deepEqual(month.cells.filter(cell => cell.value).map(cell => [cell.time, cell.value]), [[3600, 2], [7200, 1], [169200, 1]]);
 });
 
+test("calendar activity validates an explicit UTC clock and fixed daily cells", () => {
+  const runtime = createAnalytics(), options = { layout: "calendar", calendar: { startDate: "2026-12-25T16:00:00Z", dayLength: 20 } };
+  const view = opts => ({ ...dashboard(), panels: [{ id: "events", title: "Events", type: "activity", options: opts,
+    targets: [{ refId: "A", rawSql: "SELECT time FROM workflow_runs" }] }] });
+  runtime.dispatch({ op: "validateDashboard", definition: view(options) });
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: view({ layout: "calendar" }) }), /valid UTC/);
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: view({
+    ...options, calendar: { ...options.calendar, startDate: "2026-02-30T00:00:00Z" },
+  }) }), /valid UTC/);
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: view({ ...options, bucket: "1h" }) }), /daily cells/);
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: view({ calendar: options.calendar }) }), /requires calendar layout/);
+});
+
 test("fixed plots only need a time range when SQL uses it, and bin settings are histogram-only", () => {
   const { dispatch } = createAnalytics(), definition = dashboard();
   const install = (type, options, rawSql = "SELECT health AS value FROM pulls") => {

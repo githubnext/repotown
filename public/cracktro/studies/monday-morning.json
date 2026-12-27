@@ -1,0 +1,23 @@
+{
+  "question": "Does continuous automation increase Monday review demand or move unfinished work upstream?",
+  "model": "./monday-morning.js",
+  "steps": 2016,
+  "seeds": [7, 19, 31, 42, 59, 71, 83, 97],
+  "arms": {
+    "Continuous": {"policy":"continuous"},
+    "Human only": {"policy":"human"},
+    "Business hours": {"policy":"window"},
+    "Outside business hours": {"policy":"outside"},
+    "Weekend only": {"policy":"weekend"},
+    "Friday cutoff": {"policy":"cutoff"},
+    "Reviewer available": {"policy":"review-capacity"},
+    "Preliminary screen": {"policy":"screen"},
+    "Follow the sun": {"policy":"relay"},
+    "Four days": {"policy":"short"},
+    "Distributed": {"policy":"distributed"},
+    "Holiday": {"policy":"holiday"},
+    "Sunday incident": {"policy":"incident"},
+    "Compensatory rest": {"policy":"rest"}
+  },
+  "evidence": "Synthetic hourly portfolio. Two warm-up weeks, ten measured weeks, no drain."
+}

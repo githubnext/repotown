@@ -1,5 +1,5 @@
 import { craftItem, craftSlot, craftTooltip } from "../ui/craft.js";
-import { CHAT_TEMPLATES, STARTERS } from "./manifest.js";
+import { CHAT_TEMPLATES, meetingDays, STARTERS } from "./manifest.js";
 import { EXAMPLES } from "./examples.js";
 import { OFFER } from "./townbyte.js";
 import { distributionId, modelOf, projectPlaybook, specs, TILES } from "./language.js";
@@ -86,7 +86,7 @@ export function renderPlaybook(h, input, expanded = false) {
         action.assignment ? lane(h, "Assign by", action.assignment) : null,
         action.draft ? lane(h, "Publish as", tile("draft", "Draft PR")) : null,
         action.meeting ? null : lane(h, tile("score", priority), tile("cooldownMinutes", `${cooldownMinutes} min`), action.strategy ? tile(action.strategy) : null),
-        action.meeting ? h("p", {}, `Weekdays at minute ${action.meeting.start}, ${action.meeting.minutes} min. `,
+        action.meeting ? h("p", {}, `${meetingDays(action.meeting)} at minute ${action.meeting.start}, ${action.meeting.minutes} min. `,
           `${action.meeting.mandatory !== false ? "Mandatory" : "Optional"}; knowledge sharing ${action.meeting.sharingPercent ?? 80}%`,
           action.id === "standup" ? " divided by team size." : ".") : weights(h, rule, expanded)].filter(Boolean));
       if (rule.townbyte && rule.townbyte !== OFFER)

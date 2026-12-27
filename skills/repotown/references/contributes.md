@@ -984,6 +984,21 @@ each cell's title, the graph label and a summary report the exact counts.
 Count rows directly for events that carry their own time, such as
 `SELECT time FROM workflow_runs WHERE time >= :range_start AND time <= :range_end`.
 
+For a month-by-month, Monday-first calendar grid, set `layout` to `"calendar"`
+and provide `calendar.startDate`, a UTC instant corresponding to query time
+zero, and `calendar.dayLength`, the number of query-time units per simulated
+day. For example, use `20` for a standard game clock or `86400` for seconds.
+The origin is explicit: dashboard query time is not automatically calendar
+time. Calendar cells represent UTC days; an asterisk marks a day only partly
+covered by the selected range. Calendar ranges are limited to 371 days.
+`bucket` and `rows` apply only to the contribution-graph layout.
+
+```json
+{ "id": "calendar", "title": "Daily activity", "type": "activity",
+  "options": { "layout": "calendar", "calendar": { "startDate": "2025-01-01T00:00:00Z", "dayLength": 20 } },
+  "targets": [{ "refId": "events", "rawSql": "SELECT time FROM workflow_runs WHERE time >= :range_start AND time <= :range_end" }] }
+```
+
 Add `options.progress` to a stat to show `value / max` with a progress bar.
 Set a fixed `max` or a `maxField` returned by the same query. The bar uses
 `tone` (default `accent`). Optional `thresholds` such as

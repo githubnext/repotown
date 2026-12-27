@@ -81,6 +81,21 @@ test("Copilot batches one actor's observable record, shares public evidence and 
   await assert.rejects(copilotCognition({ fallbackTimeoutMs: 1 }, "chat", price, 1), /without chat/);
 });
 
+test("actor cognition sees its own configured calendar without another actor's schedule", async () => {
+  const records = [];
+  const provider = localDecisions("calendar", (_, evidence) => { records.push(evidence); return "YES"; });
+  const world = town.createWorld(data, { ...game, simulation: { ...game.simulation,
+    startDate: "2026-12-25T16:00:00Z", developers: {
+      ada: { calendar: { shifts: [{ day: 4, start: 960, end: 1020 }] } },
+      bea: { calendar: { shifts: [] } },
+    } } }, { cognition: { provider, decisionIds: ["npc.prioritize"] } });
+  world.playbooks.enable(book, ["ada"]);
+  await world.cognition.idle();
+  assert.deepEqual(records[0].calendar, { weekday: 4, minute: 960, available: true, nextAvailableMinutes: 0, availableMinutes: 60 });
+  assert.doesNotMatch(JSON.stringify(records), /bea|shifts|absences/);
+  world.cognition.close();
+});
+
 test("the first scarce question goes to the highest-priority eligible decision", async () => {
   const world = start({ budget: { questions: 1 }, decisionIds: ["issue.impact", "npc.prioritize"] });
   await world.cognition.idle();

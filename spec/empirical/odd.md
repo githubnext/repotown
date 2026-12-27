@@ -30,6 +30,13 @@ rules are separate from fitting daily demand. The base study does not enable it.
 The [enterprise ODD+D](enterprise.md) extends the portfolio, not the
 observed-demand calibration. Shared identities, functional units, contracts
 and management choices compete for resources across repository towns.
+The [Friday-to-Monday scenario](../portfolio.md#friday-to-monday) adds
+hourly calendars, app service windows, a shared runner, backup on-call
+coverage and compensatory rest. Intake and checks continue independently
+of human schedules; the review-capacity policy observes eligibility, not
+private intent or future service. The scenario is not part of the fit.
+The [Monday Morning Problem](monday-morning.md) repeats this intake over
+12 weeks in 14 matched scheduling and staffing treatments.
 
 The optional [decomposition ODD+D](decomposition.md) adds an immutable
 objective, child issue contracts and typed dependency edges. Claims fork

@@ -86,11 +86,25 @@ export function replayTransition(kind, from, to) {
 }
 export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place", "closeEpic"];
 export const isMeeting = action => action === "meeting" || action === "standup";
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+export const meetingDays = m => m.days ? m.days.map(day => weekdays[day]).join(", ") : "Weekdays";
+export function validateRoom(meetings) {
+  const last = new Map();
+  for (const m of meetings) for (const day of m.days ?? [0, 1, 2, 3, 4]) {
+    const previous = last.get(day);
+    if (previous && m.start < previous.start + previous.minutes)
+      fail(`Meetings overlap: ${previous.id ?? previous.start} and ${m.id ?? m.start}`);
+    last.set(day, m);
+  }
+}
 export const meetingDefaults = action => ({
   start: action === "standup" ? 540 : 660, minutes: action === "standup" ? 30 : 20,
   mandatory: true, sharingPercent: action === "standup" ? 100 : 0,
 });
 export function validateMeeting(input, at) {
+  if ("days" in input && (!Array.isArray(input.days) || !input.days.length || input.days.length > 5 ||
+      new Set(input.days).size !== input.days.length || input.days.some(day => !Number.isInteger(day) || day < 0 || day > 4)))
+    fail(`${at}.days must contain distinct weekdays (Monday 0 through Friday 4)`);
   whole(input.start, 540, 1019, `${at} start minute`);
   whole(input.minutes, 1, 1020 - input.start, `${at} minutes`);
   if ("mandatory" in input && typeof input.mandatory !== "boolean") fail(`${at}.mandatory must be a boolean`);
@@ -259,7 +273,7 @@ function graph(rows, replay = false) {
       if (action === "chat") validateChat(rule.action.template);
       else if ("template" in rule.action) fail(`${id}.action.template requires a chat action`);
       if (isMeeting(action)) {
-        fields(rule.action.meeting, ["start", "minutes", "mandatory", "sharingPercent"], `${id}.action.meeting`);
+        fields(rule.action.meeting, ["start", "minutes", "mandatory", "sharingPercent", "days"], `${id}.action.meeting`);
         validateMeeting(rule.action.meeting, `${id}.action.meeting`);
         if (action === "standup") {
           whole(rule.action.meeting.minutes, 30, 1020 - rule.action.meeting.start, `${id}.action.meeting minutes`);

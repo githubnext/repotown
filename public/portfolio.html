@@ -9,16 +9,30 @@
   <a href="./"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> RepoTown</a>
   <h1>Organization map</h1>
   <a id="scenario" class="link" href="?enterprise">Explore enterprise</a>
+  <a id="weekend" class="link" href="?weekend">Friday to Monday</a>
   <a id="treatment" class="link" hidden></a>
   <div class="bar" role="group" aria-label="Simulation clock">
     <output id="time"></output>
     <button id="step" class="primary">Step</button>
     <button id="advance">Run 10 steps</button>
+    <button id="monday" hidden>Run to Monday</button>
     <button id="reset">Restart</button>
   </div>
 </header>
 <main>
   <section class="map" aria-label="Repository islands">
+    <div id="weekend-controls" hidden>
+      <label>Automation
+        <select id="schedule">
+          <option value="continuous">Continuous</option>
+          <option value="window">Business hours</option>
+          <option value="outside">Outside business hours</option>
+          <option value="review-capacity">Reviewer available</option>
+        </select>
+      </label>
+      <button id="compare">Restart with schedule</button>
+      <p id="backlog" role="status"></p>
+    </div>
     <div class="bar">
       <button id="overview">All islands</button>
       <label>Portal <select id="portal"></select></label>

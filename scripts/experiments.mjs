@@ -10,6 +10,7 @@ import { bootstrap, counts, describe, mean } from "./policy/statistics.mjs";
 import { pareto, rolloutRecipe, runRollout, selector as rollout } from "./rollout-policy.mjs";
 import { checkEcosystem, ecosystem, ecosystemReport, replayEcosystem } from "./fragile-ecosystem.mjs";
 import { endless, endlessReport, replayEndless } from "./endless-pull-request.mjs";
+import { frontier } from "../src/engine/experiment-statistics.js";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -160,6 +161,9 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === "monday-morning")
+    return import("./monday-morning.mjs").then(async ({ mondayRuns }) =>
+      assert.deepEqual(await mondayRuns(record), unpack(record), `${record.id}: calendar outcomes changed`));
   if (record.policies[record.reference].experiment === endless) return replayEndless(record, unpack(record));
   if (record.policies[record.reference].experiment === ecosystem) return replayEcosystem(record, unpack(record));
   if (record.policies[record.reference].experiment === "npc-cognition") {
@@ -268,6 +272,15 @@ export function show(record) {
     return contrast(rows[base], runs);
   });
   const selector = record.policies[record.reference].experiment;
+  if (selector === "monday-morning") {
+    const means = map(rows, scorecard);
+    const candidates = Object.keys(means).filter(arm => !["incident", "rest", "holiday"].includes(record.policies[arm].policy));
+    const efficient = frontier(candidates, arm => {
+      const m = means[arm];
+      return [-m.merges, m.escaped, m.pending, m.monday, m.credits, m.humanHours];
+    });
+    return { ...metadata, means, comparisons, efficient };
+  }
   return { ...metadata, means: map(rows, scorecard), comparisons,
     ...(selector === "recovery-policy" && recoveryReport(rows, record.policies, comparisons)),
     ...(selector === "decomposition" && { decomposition: decompositionReport(rows) }),

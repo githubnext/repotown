@@ -2,7 +2,7 @@ import { createWorld, lotsOf } from "./world.js";
 import { toState } from "./workflow.js";
 import { AVATARS } from "./catalog.js";
 import { STARTERS } from "./playbooks/manifest.js";
-import { onDuty } from "./playbooks/attention.js";
+import { calendarFor, onDuty } from "./playbooks/calendar.js";
 import { fail } from "./util.js";
 
 // Each board keeps its own Git history and playbook clock. Only the coordinator
@@ -75,13 +75,14 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
     current = null;
   }
   function candidates(w) {
-    if (!onDuty(world.playbooks.snapshot().now)) return [];
+    const now = world.playbooks.snapshot().now;
+    const available = id => onDuty(now, calendarFor(world.game.simulation, id));
     const pull = pullFor();
-    if (!pull || pull.checks === "failure" || pull.review === "changes" || pull.conflict) return [w.actor];
+    if (!pull || pull.checks === "failure" || pull.review === "changes" || pull.conflict) return available(w.actor) ? [w.actor] : [];
     if (pull.checks !== "success") return [];
     const { owners, findings, votes } = world.playbooks.inspect(pull.id);
-    if (owners.includes(w.actor) || findings.some(finding => finding.blocking)) return [w.actor];
-    return (w.reviewers ?? []).filter(id => id !== w.actor && !votes.includes(id) && (!owners.length || owners.includes(id)));
+    if (owners.includes(w.actor) || findings.some(finding => finding.blocking)) return available(w.actor) ? [w.actor] : [];
+    return (w.reviewers ?? []).filter(id => available(id) && id !== w.actor && !votes.includes(id) && (!owners.length || owners.includes(id)));
   }
   function advance(w, governance, emit) {
     task = w;

@@ -2,7 +2,7 @@ import { CAFETERIA, residentName as nameOf, PLAYBOOK_ICONS } from "../catalog.js
 import { createEditor } from "../editor.js";
 import { stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
-import { ACTIONS, definePlaybook, MAX_BYTES, STARTERS } from "./manifest.js";
+import { ACTIONS, definePlaybook, MAX_BYTES, meetingDays, STARTERS } from "./manifest.js";
 import { DAY, HOUR } from "./settings.js";
 import { firstRule, label } from "./tiles.js";
 import { renderGallery } from "./render.js";
@@ -523,7 +523,7 @@ export function workDetails(world, item) {
     ];
     const session = dinner ? null : current;
     return [
-      ["Schedule", meetings.map(m => `${m.action === "standup" ? "Standup: " : ""}Weekdays ${at(m)}, ${m.minutes} min, ` +
+      ["Schedule", meetings.map(m => `${m.action === "standup" ? "Standup: " : ""}${meetingDays(m)} ${at(m)}, ${m.minutes} min, ` +
         `${m.mandatory !== false ? "mandatory" : "optional"}, knowledge ${m.sharingPercent ?? board.settings.sharingPercent}%` +
         `${m.action === "standup" ? " / team size" : ""}${m.teams ? ` (${m.teams.join(", ")})` : ""}`).join("; ") || "No meetings"],
       ["Now", session ? `${session.action === "standup" ? "Standup" : "Meeting"} until ${clock(session.end)}` : "Free"],

@@ -6,7 +6,7 @@ import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY, VALUE } from "../economy.js";
 import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
-import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, whole } from "./manifest.js";
+import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
 import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
@@ -14,10 +14,11 @@ import { cancelRun, grant, H, requestRun, runnerPool, runnerTotals, runs, same, 
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
-import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
-import { consequences, publicRepair, repairRow, scheduledSeconds, waitFor } from "./repairs.js";
+import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
+import { availableSeconds, calendarFor, overlapSeconds, scheduledSeconds, secondsToUtc, simulationStart } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
@@ -100,7 +101,7 @@ function fresh(host, step, restoring = false) {
     const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, architecture: _architecture, deliberation: _discussion, ...base } = config;
     config = settings({ ...base, explain: false, reviewerPolicy: "board", conflictModel: "region", agentReviewRoute: "human", specifications: [] });
   }
-  const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
+  const elapsed = host.frame * step, now = simulationStart(config) + Math.floor(elapsed / SCALE);
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, actor: host.actor, editing: host.editing, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
@@ -297,7 +298,7 @@ function unavailable(ctx, person, ready) {
   if (!availableActor(ctx, id)) return "Not participating";
   if (investing(ctx, id)) return "Investing in community";
   if (!ready(id)) return "Waiting for a safe stop";
-  if (!onDuty(ctx.now)) return "Off shift";
+  if (!onDutyFor(ctx, id)) return "Off shift";
   if (ctx.minds.get(id)?.until > ctx.now) return "Handling an interruption";
   if (meeting(ctx, id)) return "In a meeting";
   const doing = attention(ctx, id);
@@ -804,7 +805,8 @@ export function createPlaybooks(host, saved) {
     }
     const previous = ctx.last.get(owner);
     const last = { owner, action, rule, target, result, ...(job.head && { head: job.head }), time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0),
-      ...(action === "review" && { reviewSeconds: job.reviewSeconds ?? 0 }) };
+      ...(action === "review" && { reviewSeconds: job.reviewSeconds ?? 0 }),
+      ...(valid && job.reviewTiming && { reviewTiming: { ...job.reviewTiming, responded: now } }) };
     ctx.last.set(owner, last);
     ctx.note?.("rule", valid ? "completed" : "cancelled", { actor: owner, target, rule, cause: job.cause });
     record(valid ? "completed" : "cancelled", last);
@@ -1442,9 +1444,9 @@ export function createPlaybooks(host, saved) {
     }
     if (!ctx.dirty) return;
     if (ctx.discussion) stepDiscussion(ctx, advisor, record);
-    if (onDuty(ctx.now)) for (const id of ctx.held) {
+    for (const id of ctx.held) {
       const m = ctx.minds.get(id);
-      if (m?.pending.length && availableActor(ctx, id) && !meeting(ctx, id) && host.capacity(id)) service(ctx, id, assigned(ctx, id));
+      if (m?.pending.length && onDutyFor(ctx, id) && availableActor(ctx, id) && !meeting(ctx, id) && host.capacity(id)) service(ctx, id, assigned(ctx, id));
     }
     clockWake(ctx);
     ctx.dirty = false;
@@ -1458,7 +1460,7 @@ export function createPlaybooks(host, saved) {
       ctx.wake = ctx.nextChoice = ctx.now + 1;
       return;
     }
-    if (!onDuty(ctx.now)) return;
+    if (!onDuty(ctx.now) && ![...ctx.held].some(id => calendarFor(ctx.config, id) && onDutyFor(ctx, id))) return;
     const ids = [...staff].filter(id => ctx.held.has(id));
     ctx.waiting.clear();
     const canAct = person => unavailable(ctx, person, ready);
@@ -1468,7 +1470,7 @@ export function createPlaybooks(host, saved) {
       if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
       const m = ctx.minds.get(id);
       if (m) {
-        reviewQueue(ctx, m, deferred);
+        reviewQueue(ctx, m, deferred, pick?.request);
         if (!pick && !assigned(ctx, id) && (awaitingCI(ctx, id) || deferred?.length || reason === "Not enough payroll")) ctx.waiting.add(id);
       }
       if (!pick) {
@@ -1506,6 +1508,10 @@ export function createPlaybooks(host, saved) {
       if (pick.action === "repair") waitFor(item, ctx.now, "repair");
       if (pick.action === "review" || pick.action === "repair") waitFor(item, ctx.now, null);
       const job = assignment(ctx, pick);
+      if (pick.request?.source === "review" && pick.request.acknowledged != null) {
+        const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = pick.request;
+        job.reviewTiming = { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait };
+      }
       ctx.payroll.available -= job.pay;
       ctx.payroll.reserved += job.pay;
       ctx.jobs.set(job.seat, job);
@@ -1586,11 +1592,21 @@ export function createPlaybooks(host, saved) {
       m.incident = incident;
     }
     const ticks = ctx.fraction + step, end = ctx.now + Math.floor(ticks / SCALE);
-    const scheduled = scheduledSeconds(end) - scheduledSeconds(ctx.now);
-    if (scheduled) {
-      const available = ctx.org || host.portfolioLease ? [...staff].filter(id => availableActor(ctx, id) &&
-        (!host.portfolioLease || host.capacity(id)) && responsible(ctx.config.developers[id], "engineering")).length : developerCount;
-      ctx.capacitySeconds += scheduled * available;
+    const customCalendars = [...staff].some(id => calendarFor(ctx.config, id));
+    if (customCalendars) {
+      for (const id of staff) {
+        if (!responsible(ctx.config.developers[id], "engineering") || !availableActor(ctx, id) ||
+            host.portfolioLease && !host.capacity(id)) continue;
+        const profile = calendarFor(ctx.config, id);
+        ctx.capacitySeconds += availableSeconds(end, profile) - availableSeconds(ctx.now, profile);
+      }
+    } else {
+      const scheduled = scheduledSeconds(end) - scheduledSeconds(ctx.now);
+      if (scheduled) {
+        const available = ctx.org || host.portfolioLease ? [...staff].filter(id => availableActor(ctx, id) &&
+          (!host.portfolioLease || host.capacity(id)) && responsible(ctx.config.developers[id], "engineering")).length : developerCount;
+        ctx.capacitySeconds += scheduled * available;
+      }
     }
     ctx.fraction = ticks % SCALE;
     if (!ctx.dirty && ctx.now < idleUntil) idle(ctx, Math.min(end, idleUntil));
@@ -1676,10 +1692,7 @@ export function createPlaybooks(host, saved) {
     const error = overflow({ books });
     if (error) fail(error);
     const meetings = scheduledMeetings({ ...view, books }, false);
-    for (let i = 1; i < meetings.length; i++) {
-      if (meetings[i].start < meetings[i - 1].start + meetings[i - 1].minutes)
-        fail(`Meetings overlap: ${meetings[i - 1].id} and ${meetings[i].id}`);
-    }
+    validateRoom(meetings);
     const changed = [...books.values()].filter(book => view.books.get(book.manifest.id) !== book);
     if (!changed.length) return;
     ctx = view;
@@ -1742,7 +1755,7 @@ export function createPlaybooks(host, saved) {
   };
   const paused = id => ctx.meeting?.action === "dinner" && ctx.meeting.diners.includes(id) ?
     (host.arrived(id, CAFETERIA) && ctx.now < ctx.meeting.room.leave ? "Eating dinner" : "Walking to or from dinner") :
-    !onDuty(ctx.now) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" :
+    !onDutyFor(ctx, id) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" :
     ctx.minds.get(id)?.until > ctx.now ? "Handling an interruption" : null;
   // The map needs current work without ranking offers or copying the inspector history each frame.
   function currentWork(id) {
@@ -1768,7 +1781,7 @@ export function createPlaybooks(host, saved) {
     const claims = rememberedClaims(ctx, id);
     if (!claims.length && !ctx.last.has(id) && !ctx.held.has(id) && !ctx.morale.has(id) && !activeIds(ctx).includes(id)) return null;
     const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready), { cognition: advisor });
-    const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDuty(ctx.now) && !host.capacity(id);
+    const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDutyFor(ctx, id) && !host.capacity(id);
     const details = job => ({ rule: job.rule, ...activity(job),
       ...(job.phase === "debug" && { failure: { check: job.fault.check, path: job.files[job.fault.index].path } }),
       score: job.score, flow: cognitive(job) && sufficient(ctx, job),
@@ -1894,7 +1907,7 @@ export function createPlaybooks(host, saved) {
       ...r, specification: publicSpecification(r.specification) })) } : run;
     const integration = ctx.integration && { ...ctx.integration,
       groups: ctx.integration.groups.map(g => g.run ? { ...g, run: publicRun(g.run) } : g) };
-    return structuredClone({ now, payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
+    return structuredClone({ now, ...(ctx.config.startDate && { utc: secondsToUtc(now) }), payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
       ...(ctx.architecture && { architecture: architectureSummary(ctx) }),
       ...(ctx.discussion && { deliberation: discussionMetrics(ctx.discussion) }),
       ...(ctx.org && { organization: organizationSnapshot(ctx) }),
@@ -1999,6 +2012,12 @@ export function createPlaybooks(host, saved) {
     if (action === "send") return communicate(ctx.discussion, options);
     return interveneDiscussion(ctx, action, options, record);
   }
+  function scheduleOverlap(ids, start, end) {
+    if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length ||
+        ids.some(id => !host.roster().includes(id))) fail("Calendar overlap requires distinct residents");
+    const config = ctx?.config ?? host.game.simulation;
+    return overlapSeconds(start, end, ids.map(id => calendarFor(config, id)));
+  }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
     architecture: (target = undefined, actor = undefined) => architectureView(ctx, target, actor),
@@ -2017,7 +2036,7 @@ export function createPlaybooks(host, saved) {
     organization: () => organizationSnapshot(ctx), intervene,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
     request, repairs, specifications, git, changeRequirement: changeSpecificationRequirement,
-    flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null,
+    flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null, scheduleOverlap,
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :
       [...unassigned.values()].map(manifest => ({ manifest, developers: [], enabled: false })),
     coverage: () => structuredClone(ctx?.suites ?? suites(host.game.simulation)),

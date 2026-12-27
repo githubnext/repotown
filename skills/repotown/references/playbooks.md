@@ -28,6 +28,103 @@ offers. The engine controls time, movement, money, randomness and mutations.
 Residents persist between jobs. Each has a ranked to-do list derived from
 one shared board, not a private copy of the backlog.
 
+The simulation clock starts at Monday 00:00; a new town begins at 09:00.
+Set `game.simulation.startSecond` to start at a different nonnegative number
+of seconds on that timeline. For example, `403200` starts Friday at 16:00.
+Alternatively set `game.simulation.startDate` to a UTC timestamp such as
+`"2026-12-25T16:00:00Z"`; this uses Monday 1970-01-05 00:00 UTC as time
+zero and exposes the current UTC timestamp in the playbook snapshot. Supply
+only one of `startSecond` and `startDate`.
+Residents normally work Monday-Friday 09:00-17:00. An individual profile
+can override that schedule in `game.simulation.developers[id].calendar`:
+
+```json
+{
+  "shifts": [
+    { "day": 0, "start": 540, "end": 720 },
+    { "day": 0, "start": 780, "end": 1020 }
+  ],
+  "absences": [{ "start": 36000, "end": 39600 }],
+  "offsetMinutes": 0,
+  "transitions": [{ "at": 604800, "offsetMinutes": 60 }]
+}
+```
+
+Days run from Monday `0` to Sunday `6`; shift endpoints are minutes after
+midnight. Absence endpoints are simulation seconds from Monday 00:00,
+or UTC timestamps such as `"2026-12-25T00:00:00Z"`; they must be sorted
+and non-overlapping. Intervals exclude their end. Omit `shifts` for
+the default workweek, or use an empty array for no shifts. Unfinished work
+stays assigned and resumes after the next shift; absence does not transfer it.
+Set `game.simulation.calendar` for the organization and
+`game.simulation.teamCalendars[team]` for a team. An individual calendar
+replaces the team calendar; a team calendar replaces the organization
+calendar. A replacement is a complete calendar, not a field-by-field merge.
+Available-time totals subtract these absences; scheduled time does not.
+`offsetMinutes` is the initial offset from the shared simulation timeline;
+`transitions` lists subsequent offset changes in increasing simulation seconds
+or UTC timestamps.
+`holidays` lists local dates such as `["2026-12-25"]`. They close the
+entire local day, even when it lasts 23 or 25 hours. `game.simulation.closures`
+and top-level portfolio `closures` use the same UTC intervals as `absences`
+and apply to all humans **after** calendar overrides. Overlapping holiday,
+closure and absence time counts only once. These exclusions also block
+emergency response; use shifts for routine days off with emergency coverage.
+
+To generate a JSON calendar with seasonal offsets for a planning horizon:
+
+```js
+const calendar = RepoTown.regionalCalendar({
+  timeZone: "America/New_York", fromYear: 2026, throughYear: 2028,
+  holidays: ["2026-12-25", "2027-01-01"]
+});
+```
+
+The helper expands modern US rules (`America/New_York`, `America/Chicago`,
+`America/Denver`, `America/Los_Angeles`), European rules (`Europe/London`,
+`Europe/Paris`, `Europe/Berlin`) or fixed offsets (`UTC`, `Asia/Kolkata`,
+`Asia/Tokyo`, `Asia/Singapore`). Years are inclusive, 2007–2199;
+`throughYear` defaults to `fromYear`. The standard offset applies outside
+that horizon. These are frozen scenario assumptions, not historical tzdb
+data or a forecast of legislation. Supply holiday dates explicitly and
+use explicit offsets/transitions for other rules. Production staffing uses
+the same individual profiles, sampled at its existing 15-minute cadence;
+on-call intervention and automation can continue off shift. An explicit
+absence also blocks that resident's emergency response and mitigation;
+a page alone does not assign another engineer.
+For configured calendars, event-driven NPC cognition can observe its own
+local weekday, minute and next available interval. It does not receive other
+residents' private calendars.
+The `reviewWindow` focus condition uses the actor's local `reviewStart`
+and `reviewMinutes`. Set `calendar.reviewWindows` to weekly intervals
+in the same format as `shifts` to replace that preference, for example
+`[{ "day": 4, "start": 900, "end": 960 }]` for Friday 15:00–16:00.
+An empty list disables routine windows. This does not extend working hours
+or force an approval; only policies that test the condition use it.
+Reviewer flow details also report `meanReviewWorkingLatency` in seconds from
+PR opening to completed review, measured on that reviewer's calendar and
+excluding configured absences. `meanReviewLatency` remains elapsed seconds.
+The working-time measure does not subtract meetings or other competing work.
+With calendars enabled, `status(id).cognition.history` distinguishes a
+notification's creation and immediate delivery (`created`, `delivered`),
+the recipient's first scheduled availability (`firstAvailable`), first
+evaluation (`observed`) and acceptance (`acknowledged`). Acceptance is
+not a reply. Through acceptance, `calendarWait` counts off-calendar
+seconds, `discovery` counts available seconds before observation (including
+meeting delays), and `deferred` counts available seconds thereafter.
+For board reviews, creation is PR opening, not a direct message. The
+bounded deferred-offer queue retains observation while the offer remains
+listed. Completed review trace rows carry `reviewTiming` with the verdict
+time (`responded`); `reviewSeconds` measures service, not elapsed time
+since acceptance. A verdict does not imply merge or issue resolution.
+For management or research, `world.playbooks.scheduleOverlap(ids, start, end)`
+returns seconds when all distinct resident IDs are on their configured
+calendars within the half-open simulation-second interval. It includes
+configured absences and explicit offset transitions, but not meetings or
+competing commitments. Each query is limited to 100 × 366 days. This
+management query does not add other residents' private calendars to NPC
+observations.
+
 Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see
 [scenario settings](#build-the-surrounding-town), [revision quality](#follow-quality-through-a-revision),
@@ -1034,6 +1131,12 @@ and exchange reports about PR footprints. Default `sharingPercent` is 80,
 `retentionHours` 48 and `briefPercent` for passing knowledge to an agent 75.
 At planning time choose a different footprint only if the available reports
 predict fewer overlaps. Stale knowledge can mislead.
+
+Town meetings and playbook meeting/standup rules accept `days`, a list of
+distinct UTC weekdays (Monday `0` through Friday `4`, default all five).
+For example, `{ "days": [0, 4], "start": 900, "minutes": 30 }` reserves
+the room at 15:00 UTC on Monday and Friday. Different days can reuse the
+same time. Each resident must still be available for the session.
 
 #### Cafeteria dinner
 
@@ -2241,6 +2344,16 @@ arrives within the author's patience (0.5–1.5 × `patienceHours`, default
 336), the author closes the PR. After each outcome a contributor stays
 active with `mergedReturnPercent` (default 50) or `unmergedReturnPercent`
 (default 25).
+
+Optionally set `issueHourlyPercent` and/or `pullHourlyPercent` to arrays of
+168 integer percentages (0–1000), starting Monday 00:00 UTC. Each entry
+scales the corresponding baseline hourly arrival intensity; 100 is unchanged
+and 0 sets the intensity to zero. Arrival times round up to a second and are
+processed on board steps, so an event can appear just after an interval ends.
+The resulting expected weekly total
+is the baseline rate times the mean percentage divided by 100. These profiles
+are scenario hypotheses, not calibrated populations or inferred working hours.
+Omitting them preserves the original stationary arrival process.
 
 Read `world.playbooks.community()` for arrivals, one-time and returning
 contributors, abandoned and unanswered PRs and first-response hours. In the

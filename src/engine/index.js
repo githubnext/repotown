@@ -20,6 +20,8 @@ import { parseRef, resolveRef, linkOf } from "./refs.js";
 import { createWorld, defineGame, lotsOf } from "./world.js";
 import { definePlaybook, STARTERS } from "./playbooks/manifest.js";
 import { defineProduction } from "./playbooks/on-call.js";
+import { regionalCalendar } from "./playbooks/regions.js";
+import { fiscalPeriod } from "./playbooks/calendar.js";
 import { GAMES, SCRIPTS } from "./games.js";
 import { view } from "./view.js";
 import { defineSound, composeBar, cueEvents, createSound, SCALES, VOICES } from "./sound.js";
@@ -45,8 +47,9 @@ import { createPortfolio, restorePortfolio, replayPortfolio, definePortfolio } f
 import { generatePortfolio, importPortfolio } from "./portfolio-generator.js";
 import { migrationPortfolio } from "./portfolio-migration.js";
 import { activities, archetypes, competencies, neighborhoods } from "./enterprise-catalog.js";
-import { enterprisePortfolio } from "./enterprise-example.js";
+import { enterprisePortfolio, weekendPortfolio } from "./enterprise-example.js";
 import { portfolioMetrics } from "./portfolio-metrics.js";
+import { portfolioStaffing } from "./portfolio-calendars.js";
 import { portfolioManager } from "./portfolio-decisions.js";
 import { generateArchitecture } from "./software/generate.js";
 import { architectureMetrics } from "./software/metrics.js";
@@ -55,7 +58,7 @@ const api = {
   commit: /** @type {string | null} */ (null),
   release: /** @type {Readonly<{repo: string, tag: string}> | null} */ (null),
   normalize, layout, route, summarize, view, mount, hostPlayers, editTownByte,
-  definePlaybook, playbooks: STARTERS, defineProduction,
+  definePlaybook, playbooks: STARTERS, defineProduction, regionalCalendar, fiscalPeriod,
   defineMap, mapInput, defineGame, createWorld, parseRef, resolveRef, linkOf, defineWorkflow, toMarkdown, toState,
   triggers: Object.keys(TRIGGERS), tools: Object.keys(TOOLS), outputs: Object.keys(OUTPUTS),
   defineActions, toYaml, actions: Object.freeze({ triggers: Object.keys(ACTION_TRIGGERS), jobs: Object.keys(ACTION_JOBS), steps: Object.keys(ACTION_STEPS),
@@ -72,7 +75,7 @@ const api = {
   createTrace, createTraceReplay, replayTrace,
   definePortfolio, createPortfolio, restorePortfolio, replayPortfolio, generatePortfolio, importPortfolio, migrationPortfolio,
   portfolioMetrics, portfolioManager,
-  enterprisePortfolio, enterprise: { activities, archetypes, competencies, neighborhoods },
+  enterprisePortfolio, weekendPortfolio, portfolioStaffing, enterprise: { activities, archetypes, competencies, neighborhoods },
   HALL, MEETING_ROOM, CAFETERIA, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),
 };

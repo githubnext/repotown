@@ -6,6 +6,11 @@ Keep one immutable JSON file per paired experiment. Start with
 [study guide](../../skills/repotown/references/playbooks.md#read-a-paired-study)
 for metric definitions.
 
+For [The Monday Morning Problem](../empirical/monday-morning.md), use
+`node scripts/experiments.mjs show 2026-12-27-monday-morning` for paired
+effects and the staffing and automation frontier. `replay` checks all
+112 portfolio runs, including each measured Monday.
+
 [The Endless Pull Request](../empirical/endless-pull-request.md) pairs
 governance policies on the same request tape. `show` reports paired
 intervals and the frontier at full delivery. `replay` checks that the

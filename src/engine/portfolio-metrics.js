@@ -61,6 +61,7 @@ export function portfolioMetrics({ time, config, actors, pools, work, events, de
       if (row.knowledge > 0 && staff.get(a.id).employed !== false) r.experts++;
     }
     return { id: a.id, motivation: a.motivation, fatigue: a.fatigue, projects: history.get(a.id).size, switches: a.switches, interruptions: a.interruptions,
+      ...(a.afterHours && { afterHours: a.afterHours, compensatoryDue: a.compensatoryDue ?? 0, compensatoryTaken: a.compensatoryTaken ?? 0 }),
       switchesPerDay: ratio(a.switches * (config.day ?? 8), time), spent: a.spent, lost: a.lost,
       allocation: a.local.map(row => ({ repo: row.id, actual: ratio(row.spent, a.spent),
         planned: ratio(assignment[row.id] ?? 0, weights) })) };

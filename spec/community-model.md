@@ -62,6 +62,7 @@ or `null` means no outside community. All values are integers.
 | --- | ---: | --- | --- |
 | `issuesPerWeek` | 0 | 0–1000 | Mean outside issue arrivals per simulated week |
 | `pullsPerWeek` | 0 | 0–1000 | Mean outside PR arrivals per simulated week |
+| `issueHourlyPercent` / `pullHourlyPercent` | omitted | 168 integers, 0–1000 | Optional UTC weekly intensity percentages, Monday 00:00 first |
 | `newcomerPercent` | 50 | 0–100 | Chance an arrival is a first-time contributor |
 | `patienceHours` | 336 | 1–2160 | Median wait for maintainer progress before an author abandons a PR |
 | `mergedReturnPercent` | 50 | 0–100 | Chance a contributor stays active after a merge or resolved issue |
@@ -72,8 +73,14 @@ runs on the board clock once a playbook is assigned, never in history or
 replicated views. Every draw is keyed by seed, `owner/repo`, kind and index,
 so the arrival stream is identical across policy arms and saves.
 
-1. **Arrivals.** Issues and PRs arrive as two homogeneous Poisson processes
-   over the whole week. Up to 64 arrivals per kind are processed per board
+1. **Arrivals.** Issues and PRs arrive as two independent seeded Poisson
+   processes. Omitted profiles give the original homogeneous process. An
+   hourly profile scales the baseline intensity in each UTC hour and repeats
+   weekly; its mean percentage also scales the expected weekly count. An
+   all-zero profile stops that stream. Arrival times round up to a second and
+   processing follows the board clock, so recorded times may fall just after
+   an intensity interval ends. These are configurable hypotheses, not fitted
+   demand or evidence about individual contributors. Up to 64 arrivals per kind are processed per board
    step; arrivals beyond town capacity or 1,024 tracked items are counted as
    `dropped`, never queued.
 2. **Authors.** With probability `newcomerPercent`, or when no contributor is
