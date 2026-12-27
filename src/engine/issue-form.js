@@ -247,6 +247,8 @@ function createIssueForm(env) {
     get isOpen() { return !el.hidden; },
     /** The id of the issue being edited, or null. */
     get editing() { return el.hidden ? null : editing; },
+    /** Names the control that regains keyboard focus when the open permit closes (its opener may be gone). */
+    returnTo(node) { if (!el.hidden && node?.isConnected) returnFocus = node; },
     /** Opens the permit prefilled for target (an entity, a person or null), to stake the plot on lot (see lotAt) or null. */
     open(target, at = null, prefill = null) {
       editing = null;
