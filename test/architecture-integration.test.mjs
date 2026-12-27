@@ -59,6 +59,40 @@ test("a scripted decision can decline the actor forecast without reading hidden 
   assert.equal(world.playbooks.snapshot().stats.submissions, 1);
 });
 
+test("a cross-team review can change a later choice between local duplication and shared reuse", () => {
+  const feature = component => ({ id: `use-${component}`, title: "Accept IDs",
+    work: { assigneeId: "ada", domain: "api", regions: [component],
+      operations: [{ type: "addCapability", component, capability: "identity", other: "serializer" }] } });
+  for (const social of [false, true]) {
+    const { data, game, playbooks: [code, review] } = changeTown(101);
+    delete game.production;
+    Object.assign(game.simulation, {
+      organization: { ...game.simulation.organization, social }, repair: { defectDensity: 0 },
+      architecture: { version: 1, components: [{ id: "serializer", team: "clients", capabilities: ["identity"] },
+        { id: "web", team: "platform" }, { id: "cli", team: "platform" }] },
+    });
+    const w = C.createWorld({ ...data, issues: [feature("web")] }, game);
+    const rule = code.manifest.contributes.find(c => c.rule).rule;
+    rule.action.architecture = { approach: "local" };
+    rule.townbyte = "offer = event_impact_contact_gaps > 0\npriority = event_priority";
+    const reuse = structuredClone(rule);
+    reuse.action.architecture.approach = "reuse";
+    reuse.townbyte = "offer = event_impact_contact_gaps == 0\npriority = event_priority";
+    code.manifest.contributes.push({ id: "reuse", point: "simulation.rules", rule: reuse });
+    w.playbooks.enable(code.manifest, ["ada"]);
+    w.playbooks.enable(review.manifest, ["bea"]);
+    step(w, 320);
+    const next = C.toState(w.model);
+    next.issues.push(feature("cli"));
+    w.update(next);
+    step(w, 320);
+    const report = w.playbooks.architectureReport();
+    assert.deepEqual(report.history.map(h => h.approach), ["local", social ? "reuse" : "local"]);
+    assert.equal(report.duplicated, social ? 1 : 2);
+    assert.equal(report.crossTeamDependencies, Number(social));
+  }
+});
+
 test("an in-flight paid plan resumes identically and the merged Git record must match its writes", () => {
   const { data, game, playbooks } = changeTown(101);
   delete game.production;
@@ -199,6 +233,85 @@ test("ordinary local bugs follow component coverage and routing without a second
 
 const components = [{ id: "lib" }, { id: "cli" }];
 const bypass = { type: "dependency", component: "cli", edge: { from: "cli", to: "lib", private: true } };
+
+function factory(adapt, { seed = 1, maxAic = 100, forbidden = false, coverage = 0, reviewers = 0, speed = 1, strategy = "standard" } = {}) {
+  const data = { name: "test", host: false, people: [{ id: "ada", avatar: "ducky", script: "idle" },
+    { id: "bea", avatar: "mona", script: "idle" }],
+    issues: [{ id: "i", work: { domain: "api", regions: ["lib"] } }],
+    agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"], maxAic } }],
+    runs: [{ id: "ci", workflow: { on: ["pull_request"], jobs: ["test"] } }] };
+  const operations = forbidden ? [bypass] : [{ component: "lib", type: "schema", added: 7 }];
+  const architecture = { version: 1, components: [{ id: "lib" }, { id: "cli", coverage }], profiles: { agent: { reviewers, speed } },
+    structural: [{ from: "cli", to: "lib", kind: "interface", range: "^1.0.0" }],
+    changes: [{ target: "i", operations, adapt, activities: ["analysis"] }],
+    rules: [{ id: "boundary", kind: "public", mode: "required", workflow: "ci" }] };
+  const w = C.createWorld(data, { seed, debt: { strategy, savingPercent: 50 },
+    simulation: { architecture, repair: { defectDensity: 0 }, flakePercent: 0, meetings: [] } });
+  w.dispatch("f", "i");
+  w.step();
+  const { until } = w.workflowStatus("f");
+  const pull = () => w.model.entities.find(e => e.kind === "pull");
+  for (let i = 0; i < 700 && !["success", "failure"].includes(pull()?.checks); i++) w.step();
+  assert.deepEqual(w.errors, []);
+  assert.equal(w.playbooks.snapshot().error, null);
+  assert.equal(w.playbooks.architectureReport().revision, 0);
+  return { w, until, spent: w.economy().spent, pull: pull() };
+}
+
+test("agentic workflow outputs pay for adaptations before applying the credit cap", () => {
+  function land(adapt) {
+    const { w, until, spent, pull } = factory(adapt);
+    assert.equal(pull.checks, "success");
+    assert.doesNotMatch(JSON.stringify(pull.work), /missed|causes|adapted/);
+    assert(w.approve(pull.id));
+    assert(w.merge(pull.id));
+    return { until, spent, report: w.playbooks.architectureReport() };
+  }
+  const skipped = land("none"), paid = land("known");
+  assert(paid.until > skipped.until && paid.spent > skipped.spent);
+  assert.equal(skipped.report.missed, 1);
+  assert.equal(paid.report.adapted, 1);
+  assert(paid.report.generation > skipped.report.generation);
+  const capped = factory("known", { maxAic: 5 });
+  assert.equal(capped.pull, undefined);
+  assert.equal(capped.spent, 5);
+});
+
+test("a regional shortcut discounts fast generation without erasing the paid impact analysis", () => {
+  const fast = factory("none", { speed: 20 });
+  const rapid = factory("none", { speed: 20, strategy: "rapid" });
+  assert(rapid.until > 2 * 15 / 60 && rapid.until < fast.until);
+  assert(rapid.spent > 0 && rapid.spent < fast.spent);
+});
+
+test("factory CI finds architecture problems without a review playbook and the checked head resumes", () => {
+  for (const options of [{ coverage: 1 }, { forbidden: true }]) {
+    const { w, pull } = factory("none", options);
+    assert.equal(pull.checks, "failure");
+    const save = wire(saveOf(w));
+    const copy = C.createWorld(save.data, w.game, { lots: save.lots, playbookState: save.playbooks });
+    assert.equal(copy.playbooks.inspect(pull.id).managed, false);
+    if (options.coverage) assert.equal(copy.playbooks.architecture(pull.id).impact.detections[0].source, "test");
+    else assert.equal(copy.playbooks.inspect(pull.id).architectureChecks[0].reason, "public");
+    assert(copy.approve(pull.id));
+    assert(!copy.merge(pull.id));
+    assert.equal(copy.playbooks.architectureReport().revision, 0);
+  }
+});
+
+test("a factory change requiring two reviewers waits for both instead of accepting one manual approval", () => {
+  const { w, pull } = factory("known", { seed: 2, reviewers: 2 });
+  assert.equal(pull.checks, "success");
+  assert.equal(w.playbooks.inspect(pull.id).required, 2);
+  assert(!w.approve(pull.id));
+  assert(!w.merge(pull.id));
+  w.playbooks.enable(book("review"), ["ada", "bea"]);
+  step(w, 3500);
+  assert.equal(w.playbooks.snapshot().stats.reviews, 2);
+  assert.equal(w.resolve(pull.id).state, "merged");
+  assert.equal(w.playbooks.architectureReport().adapted, 1);
+});
+
 function board(architecture, operations = undefined) {
   const { data, game } = changeTown(101);
   delete game.production;
@@ -306,6 +419,35 @@ test("canary attribution follows cohort routing and the original release even wh
   production.step();
   assert.equal(production.snapshot().telemetry.failed, 0);
   assert.equal(production.snapshot().version.id, "one");
+});
+
+test("the same escaped incompatibility reduces adoption value only on a route that serves it", () => {
+  const [exposed, isolated] = ["web", "batch"].map(component => {
+    const { data, game, playbooks } = changeTown(101);
+    game.production.delay = 0;
+    Object.assign(game.simulation, {
+      architecture: { version: 1, components: [{ id: "serializer", contract: { output: "number" } }, { id: "web" }, { id: "batch" }],
+        structural: [{ from: "web", to: "serializer", kind: "schema", output: "number" }],
+        routes: [{ component, cohort: "all" }],
+        changes: [{ target: "identity", adapt: "none", operations: [{ type: "schema", component: "serializer", output: "string" }] }] },
+      adoption: { population: 1000, initialActive: 1000, quality: 100, reporting: 0,
+        cohorts: [{ id: "team", need: "export", intensity: 100, churn: 0 }],
+        changes: [{ target: "identity", capability: "export", effect: "feature" }] },
+      repair: { defectDensity: 0, thoroughness: 0 },
+    });
+    const w = C.createWorld(data, game);
+    for (const b of playbooks.slice(0, 2)) w.playbooks.enable(b.manifest, b.developers);
+    step(w, 400);
+    const report = w.playbooks.architectureReport(), { metrics } = w.playbooks.adoption();
+    assert.deepEqual(report.history[0].escaped, ["web"]);
+    assert.equal(report.affectedRequests, w.production.metrics.failed);
+    assert.equal(report.userValue, metrics.realizedValue);
+    return { ...metrics, failures: report.affectedRequests };
+  });
+  assert(exposed.failures > 0);
+  assert.equal(isolated.failures, 0);
+  assert.equal(exposed.deliveredValue, isolated.deliveredValue);
+  assert(exposed.realizedValue < isolated.realizedValue);
 });
 
 test("only a landed lockfile changes a declared package component, never a source file in the package", () => {

@@ -10,8 +10,7 @@ import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
 import { planChange, total } from "./software/planning.js";
-import { fitness } from "./software/impact.js";
-import { capacityBlocker, landChange } from "./software/evolution.js";
+import { capacityBlocker, checkChange, landChange } from "./software/evolution.js";
 import { restoreArchitecture, validatePlan } from "./playbooks/architecture.js";
 
 const collections = { organization: "organizations", team: "teams", repository: "repositories",
@@ -375,8 +374,8 @@ export function createPortfolio(input, saved = null) {
       emit("failed", w, { failure: "architecture placement changed" });
       return;
     }
-    const ops = plan.operations.filter((_, i) => plan.outcomes[i] === "completed");
-    plan.violations = fitness(graph, ops, config.architecture, w.actor, now, plan.adapted);
+    const seed = [config.seed, w.id, w.revision ?? 1];
+    plan.violations = checkChange(graph, plan, config.architecture, now, seed);
     const rules = config.architecture.rules ?? [];
     const unchecked = rules.some(r => r.mode === "required" &&
       (!w.passedChecks?.includes(r.workflow ?? "ci") || w.jobs && !w.jobs.some(j => j.steps.some(step => TEST_STEPS.includes(step)))));
@@ -387,8 +386,7 @@ export function createPortfolio(input, saved = null) {
       return;
     }
     const head = `portfolio:${w.id}:${w.revision ?? 1}`;
-    landChange(graph, plan, { head, pull: w.id, at: now, repair: !!w.incident, config: config.architecture,
-      seed: [config.seed, w.id, w.revision ?? 1] });
+    landChange(graph, plan, { head, pull: w.id, at: now, repair: !!w.incident, config: config.architecture, seed });
     emit("architecture-merge", w, { head, revision: graph.revision, minutes: total(plan.cost), escaped: plan.escaped.length });
     delete w.software;
   }

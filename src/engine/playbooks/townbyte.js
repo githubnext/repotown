@@ -42,6 +42,7 @@ priority = event_priority`;
 export const OFFER_INPUTS = ["event_priority", "event_open_count", "event_failed_count", "event_checks_failed",
   "event_open", "event_draft", "event_security", "event_size", "event_debt", "event_forecast",
   "event_impact_breadth", "event_impact_minutes", "event_impact_tests", "event_impact_principal", "event_impact_truncated",
+  "event_impact_contact_gaps",
   ...decisionCatalog.flatMap(({ townbyte }) => [townbyte, `${townbyte}_available`, `${townbyte}_fresh`])];
 const assessmentInputs = new Map(decisionCatalog.flatMap(({ id, townbyte }) =>
   [townbyte, `${townbyte}_available`, `${townbyte}_fresh`].map(input => [input, id])));
@@ -73,7 +74,7 @@ export function decideTarget(run, rule, e, open, failed, intelligence, observe, 
     event_debt: e.debtMetrics?.principal ?? 0, event_forecast: e.debtMetrics?.forecast ?? 0,
     event_impact_breadth: forecast?.breadth ?? 0, event_impact_minutes: forecast?.minutes ?? 0,
     event_impact_tests: forecast?.tests ?? 0, event_impact_principal: forecast?.principal ?? 0,
-    event_impact_truncated: Number(!!forecast?.truncated),
+    event_impact_truncated: Number(!!forecast?.truncated), event_impact_contact_gaps: forecast?.contactGaps ?? 0,
     ...assessments,
   };
   const trace = observe ? run.trace(event) : null;

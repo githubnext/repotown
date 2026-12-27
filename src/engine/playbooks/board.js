@@ -210,7 +210,7 @@ function price(ctx, d, binding, rule, p, preference, plan, forecast) {
     (checks === "test" ? 0 : config.manualMinutes);
   const strategy = (action === "delegate" || action === "code") && ctx.model.debt ?
     rule.action.strategy ?? e.work?.strategy ?? ctx.model.debt.config.strategy : null;
-  const estimate = strategy && quoteDebt(ctx.model.debt, e, p.regions, Math.round(work / 100), strategy, competency(d, p.domain));
+  const estimate = strategy && quoteDebt(ctx.model.debt, e, p.regions, Math.round(work / 100), { strategy, skill: competency(d, p.domain) });
   const design = rule.action.architecture;
   const architecture = forecast ?? (ctx.architecture && ["code", "delegate", "review"].includes(action) &&
     architectureEvidence(ctx, p, d, action, design));

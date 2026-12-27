@@ -5,7 +5,7 @@ import { changeImpact, fitness } from "../src/engine/software/impact.js";
 import { planChange, total } from "../src/engine/software/planning.js";
 import { economicMetrics, landChange } from "../src/engine/software/evolution.js";
 import { exposure } from "../src/engine/software/exposure.js";
-import { restoreArchitecture, submitArchitecture } from "../src/engine/playbooks/architecture.js";
+import { architectureGate, restoreArchitecture, submitArchitecture } from "../src/engine/playbooks/architecture.js";
 
 const edge = (from, to, fields = {}) => ({ from, to, kind: "interface", ...fields });
 const op = (type, component = "id", fields = {}) => ({ component, type, ...fields });
@@ -271,19 +271,78 @@ test("extraction preserves identity and code volume; consolidation, replacement 
 });
 
 test("fitness checks proposed dependency directions and scoped, expiring waivers without mutating the graph", () => {
-  const { graph } = fixture();
-  const rules = [{ id: "dag", kind: "cycles", mode: "required" }, { id: "limit", kind: "depth", mode: "advisory", max: 1 },
+  const { graph, plan } = fixture();
+  const rules = [{ id: "dag", kind: "cycles", mode: "required" }, { id: "limit", kind: "depth", mode: "advisory", from: "id", max: 1 },
     { id: "back", kind: "forbid", mode: "required", from: "id", to: "web" }];
   const config = { rules, waivers: [{ rule: "dag", component: "id", until: 9, reason: "migration" }] };
-  const propose = [op("dependency", "id", { edge: edge("id", "web") })];
+  const propose = plan([op("dependency", "id", { edge: edge("id", "web") })], { adapt: "none" });
   const before = structuredClone(graph.structural);
-  const warnings = fitness(graph, propose, config, actor.id, 8);
+  const warnings = fitness(graph, propose, config, 8);
   assert.deepEqual(warnings.map(w => w.reason), ["cycle", "depth", "forbid"]);
   assert.equal(warnings[0].waivedUntil, 9);
-  assert(!fitness(graph, propose, config, actor.id, 9).some(w => w.waivedUntil));
+  assert(!fitness(graph, propose, config, 9).some(w => w.waivedUntil));
   assert.deepEqual(graph.structural, before);
-  assert.deepEqual(fitness(graph, [op("encapsulate"), schema], {
-    rules: [{ id: "stable", kind: "compatible", mode: "required" }] }, actor.id, 0), []);
+  assert.deepEqual(fitness(graph, plan([op("encapsulate"), schema]), {
+    rules: [{ id: "stable", kind: "compatible", mode: "required" }] }, 0), []);
+});
+
+test("protected path roots are checked without charging or claiming unchanged ancestors", () => {
+  const rules = [{ id: "depth", kind: "depth", mode: "required", max: 1 },
+    { id: "acyclic", kind: "cycles", mode: "required", from: "web" }];
+  const { graph, plan } = fixture({ rules, structural: [edge("web", "api")] });
+  const link = to => op("dependency", "api", { edge: edge("api", to) });
+  const patch = plan([link("id")]);
+  assert.deepEqual(patch.violations, [{ rule: "depth", component: "web", reason: "depth", mode: "required" }]);
+  assert.deepEqual(patch.adapted, []);
+  assert.deepEqual(plan([link("web")]).violations.map(v => v.rule), ["acyclic"]);
+  assert(fitness(graph, patch, { rules, limit: 1 }, 0).some(v => v.reason === "truncated"));
+});
+
+test("compatibility rules cover paid re-exports, including late repairs, but not forecasts", () => {
+  const rules = [{ id: "stable", kind: "compatible", mode: "required", from: "api" }];
+  const { graph, plan, land, get } = fixture({ rules });
+  const patch = plan([schema]);
+  assert.deepEqual(patch.violations.map(v => v.component), ["api"]);
+  const unpaid = plan([schema], { adapt: "none" });
+  assert(unpaid.predicted.includes("api"));
+  assert.deepEqual(unpaid.violations, []);
+  land(unpaid);
+  const repair = plan([op("adapt", "api", { other: "id" })]);
+  assert.deepEqual(repair.violations, patch.violations);
+  assert(!graph.faults.some(f => f.fixed));
+  assert.equal(get("api").contract.version, "1.0.0");
+});
+
+test("a new re-export on the base can block a previously compatible patch without rewriting it", () => {
+  const rules = [{ id: "stable", kind: "compatible", mode: "required", from: "api" }];
+  const { graph, config, plan, land } = fixture({ rules, structural: [edge("api", "id", { kind: "import", private: true })] });
+  const ctx = { architecture: graph, config: { architecture: config }, seed: 1, model: { name: "test" }, now: 100 };
+  const head = "branch", patch = { head, architecture: { ...plan([schema]), check: { head, ran: ["stable"], revision: 0 } } };
+  assert.equal(architectureGate(ctx, patch), null);
+  const before = structuredClone(patch);
+  land(plan([op("dependency", "api", { edge: edge("api", "id", { range: "^1.0.0", propagate: true }) })]));
+  assert.match(architectureGate(ctx, patch), /incompatible after base change/);
+  assert.deepEqual(patch, before);
+});
+
+test("architecture checks see new consumer links from extraction, replacement and duplicate repayment", () => {
+  const forbid = to => ({ id: "boundary", kind: "forbid", mode: "required", from: "api", to });
+  const { graph, plan, land } = fixture({ rules: [forbid("parser")] });
+  const move = op("extract", "id", { capability: "parse", node: { id: "parser" } });
+  const split = plan([move]);
+  assert.deepEqual(split.violations.map(v => v.component), ["api"]);
+  assert.deepEqual(fitness(graph, split, { rules: [forbid("id")] }, 0), []);
+  const replace = plan([op("replace", "id", { node: { id: "parser" } })]);
+  assert.deepEqual(replace.violations, split.violations);
+  const skipped = plan([move], { adapt: "none" });
+  assert.deepEqual(skipped.violations, []);
+  land(skipped);
+  assert.deepEqual(plan([op("adapt", "api", { other: "id" })]).violations, split.violations);
+  assert(!graph.structural.some(e => e.from === "api" && e.to === "parser"));
+
+  const copy = fixture({ rules: [forbid("id")], structural: [] });
+  copy.land(copy.plan([op("duplicate", "api", { other: "id", capability: "parse" })]));
+  assert.deepEqual(copy.plan([op("repay", "api")]).violations, split.violations);
 });
 
 test("generation speed changes initial labor, not the persistence of generated maintenance obligations", () => {

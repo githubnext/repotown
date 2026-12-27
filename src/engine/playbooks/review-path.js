@@ -26,7 +26,7 @@ export function enroll(ctx, p, e) {
 
 export function validateRoute(ctx, p, e) {
   if (!p.H) {
-    if (p.tested || p.votes.length || p.reviewers.length || p.route != null || p.botState != null ||
+    if (p.tested && (p.managed || !p.architecture) || p.votes.length || p.reviewers.length || p.route != null || p.botState != null ||
         p.humanGoal != null || p.enrolledAt != null || p.botDue != null || p.firstHumanAt != null ||
         p.firstBotAt != null || p.offerAt != null) fail("Missing saved review route");
     return;

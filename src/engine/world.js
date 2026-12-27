@@ -906,6 +906,8 @@ function createWorld(state, gameInput, options = {}) {
     protected: e => queued && protectedPull(model, e),
     pin: id => playbooks?.pinHead(id),
     enqueue: (id, head, by) => playbooks?.enqueue(id, head, by, false),
+    factoryQuote: (target, owner, regions) => playbooks?.factoryQuote(target, owner, regions),
+    factorySubmission: (id, plan) => playbooks.factorySubmission(id, plan),
     land(state, ids) {
       landing = ids;
       try { update(state); } finally { landing = null; }

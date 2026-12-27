@@ -292,6 +292,7 @@ ratio to one in three and the unchanged failing PR now qualifies.
 | `event_size`, `event_debt`, `event_forecast` | Changed lines, debt principal and forecast minutes; zero if absent |
 | `event_impact_breadth`, `event_impact_minutes`, `event_impact_tests` | Distinct intended and predicted components (up to 32), estimated consumer adaptation minutes and visible test count |
 | `event_impact_principal`, `event_impact_truncated` | Structural principal in the forecast and a 0/1 partial-result flag |
+| `event_impact_contact_gaps` | Number of distinct other teams named through counterpart components in the request with no communication link to this actor |
 
 Assign `offer` (0 or 1) and `priority` (a finite number from -100 through 100) on every path.
 Zero priority is a valid offer. The default source offers every matching
@@ -1233,6 +1234,14 @@ only in actor-specific observations. The neural policy uses the existing
 breadth, principal and effort slots. No policy gets an oracle for missed
 dependencies, latent bugs or future outcomes.
 
+For a request to `addCapability` with a named `other` provider, try a
+`local` rule with `offer = event_impact_contact_gaps > 0` and a `reuse`
+rule with `offer = event_impact_contact_gaps == 0`. Set
+`priority = event_priority` in both. Only explicitly named `other` or
+`edge.to` teams count. A team link in `communication` or collaboration
+with one of its members (for example, an accepted review) closes a gap.
+The choice to duplicate or share belongs to these rules, not the engine.
+
 ## Manage technical debt
 
 Debt is **simulated remediation work in minutes**, not a measurement of a
@@ -1281,6 +1290,10 @@ and `interestPercent: 20` (0–100). All rates are integers.
 | `standard` | Base work plus interest | Managed PRs: escaped maintenance work only. Otherwise twice the size multiplier, plus one each for reported health below 60 and competency below 70 |
 | `rapid` | Save the configured percentage of up to 60 base minutes per region, rounded down | Borrow 30 minutes even at perfect health |
 | `refactor` | Add one minute per minute of planned repayment | Repay up to 30 minutes of existing principal |
+
+With [software architecture](architecture-view.md), `rapid` discounts at
+most the remaining implementation minutes after generation speed and
+structural shortcuts. It cannot cancel paid discovery, handoffs or tests.
 
 For every strategy, a managed merge also books each unresolved maintainability
 finding's initial minutes, rounded up, once against its first component.

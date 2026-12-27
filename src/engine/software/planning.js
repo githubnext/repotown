@@ -16,6 +16,8 @@ export const costOfAdaptation = c => Math.min(10080, Math.ceil(6 + 2 * c.complex
 export const balance = (d, outstanding = d.outstanding.length) =>
   Math.ceil(d.principal * outstanding / (d.revision ? 1 : d.components.length));
 export const debtCharge = (d, principal = balance(d)) => Math.min(30, Math.ceil(principal / 5));
+export const missingContacts = (teams, config, actor) => [...teams].filter(t =>
+  !config.communication?.some(pair => pair.includes(t) && pair.includes(actor.team)) && !actor.connected?.(t)).length;
 
 export function visibility(actor, profile, key, steps = []) {
   const searches = new Set(steps);
@@ -207,17 +209,16 @@ export function planChange(g, config, request, actor, seed, minutes, now) {
       o.component === id && o.type === "repay" && (!o.debt || o.debt === d.kind)));
     return balance(d) - balance(d, unpaid.length);
   }));
-  const handoffs = [...teams].filter(t => !config.communication?.some(pair => pair.includes(t) && pair.includes(actor.team)) &&
-    !actor.connected?.(t)).length;
+  const handoffs = missingContacts(teams, config, actor);
   cost.coordination = Math.max(0, touched.length - 1) * 2 + teams.size * 3 + handoffs * 6 +
     Math.max(0, units.size - 1) * 5 + Math.max(0, repositories.size - 1) * 5;
   cost.verification = Math.ceil((informed.tests.length * 4 + informed.documentation.length * 2 + adapted.length * 3 +
     (profile.verification > 1 ? minutes / 5 : 0)) * profile.verification);
-  const violations = fitness(g, operations.filter((_, i) => outcomes[i] === "completed"), config, actor.id, now, adapted);
-  return { ...impact, operations, outcomes, target: request.target, actor: actor.id, generated: actor.agent,
+  const plan = { ...impact, operations, outcomes, target: request.target, actor: actor.id, generated: actor.agent,
     basedOn: g.revision, at: now, activities: steps, approach: request.approach ?? "direct", initial: initial.predicted,
-    predicted, adapted, discovered, detections: [], missed, escaped: [], assumptions: [...assumptions], violations,
+    predicted, adapted, discovered, detections: [], missed, escaped: [], assumptions: [...assumptions],
     teams: [...teams], handoffs, cost, implementation, interest, saving, intervention, generatedMaintenance,
     charges: [...charges].map(d => index.debts.get(d)), amounts, payments: [...payments].map(d => index.debts.get(d)),
     reviewersRequired: profile.reviewers, coverage: steps.includes("tests") ? .5 : 0 };
+  return { ...plan, violations: fitness(g, plan, config, now) };
 }

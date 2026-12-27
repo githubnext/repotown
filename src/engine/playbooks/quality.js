@@ -303,7 +303,7 @@ export function validateDefects(p) {
 
 // A withdrawn or externally replaced head is unresolved, not evidence that anyone fixed its defects.
 export function retire(ctx, p, merged) {
-  if (merged && p.quality != null) {
+  if (merged && p.managed && p.quality != null) {
     ctx.stats.managedMerges++;
     if (p.bugs.length) ctx.stats.defectiveMerges++;
   }

@@ -149,10 +149,11 @@ function footprint(ctx, job) {
 function plan(ctx, job) {
   job.regions = footprint(ctx, job);
   const e = ctx.model.byId.get(job.target), person = developer(ctx.config, job.owner);
-  job.debtPlan = quoteDebt(ctx.model.debt, e, job.regions, job.effort / 60, job.strategy, competency(person, job.domain));
-  if (ctx.architecture) job.effort = planArchitecture(ctx, job, job.effort / 60) * 60;
+  const minutes = job.effort / 60;
+  if (ctx.architecture) job.effort = planArchitecture(ctx, job, minutes) * 60;
+  job.debtPlan = quoteDebt(ctx.model.debt, e, job.regions, minutes, { strategy: job.strategy,
+    skill: competency(person, job.domain), implementation: job.architecture?.cost.implementation });
   job.effort += (job.debtPlan?.extra ?? 0) * 60;
-  if (ctx.architecture) job.effort = Math.max(1, job.effort);
   job.units = job.action === "delegate" ? 0 : job.effort * 100;
   startCoding(ctx, job, ctx.items.get(job.target));
 }

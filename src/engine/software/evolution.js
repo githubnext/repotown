@@ -1,6 +1,6 @@
 import { clamp, fail } from "../util.js";
 import { EDGE_LIMIT, edgeKey, indexOfGraph, interventions, node, reindex } from "./graph.js";
-import { changedContract, changeImpact } from "./impact.js";
+import { changedContract, changeImpact, fitness, paidAdaptations, redirectBinding } from "./impact.js";
 import { balance, checkOperations, costOfAdaptation, debtCharge, sum, total } from "./planning.js";
 
 const add = (list, value) => { if (value && !list.includes(value)) list.push(value); };
@@ -204,24 +204,8 @@ function modify(g, c, op, other, generated) {
 }
 
 function adaptations(g, plan, touched) {
-  const index = indexOfGraph(g), paid = new Set(plan.adapted), obligations = new Map();
-  const key = cause => edgeKey({ from: cause.to, to: cause.from, kind: cause.kind });
-  for (const cause of plan.causes) if (cause.required && plan.outcomes[cause.root] === "completed" && paid.has(cause.to)) {
-    const op = plan.operations[cause.root];
-    const moved = ["split", "extract"].includes(op?.type) && op.component === cause.from && op.capability;
-    obligations.set(key(cause), moved ? { ...cause, destination: op.node.id, capability: moved } : cause);
-  }
-  for (const f of g.faults) if (!f.fixed && paid.has(f.component)) {
-    const explicit = plan.operations.some((op, i) => plan.outcomes[i] === "completed" && op.type === "adapt" &&
-      op.component === f.component && (!op.other || op.other === f.provider));
-    const cause = { from: f.provider, to: f.component, kind: f.kind, destination: f.destination, capability: f.capability };
-    const rebase = plan.rebased?.includes(f.component) && f.revision > plan.basedOn && f.revision <= plan.refreshed &&
-      plan.assumptions.some(([provider]) => provider === f.provider);
-    if (explicit || f.kind !== "local" && (rebase || obligations.has(key(cause)))) {
-      if (f.kind !== "local" && !obligations.has(key(cause))) obligations.set(key(cause), cause);
-      f.fixed = g.revision;
-    }
-  }
+  const index = indexOfGraph(g), { paid, obligations, fixes } = paidAdaptations(g, plan);
+  for (const f of fixes) f.fixed = g.revision;
   // Publish re-exports before binding ranges. Otherwise a diamond or cycle
   // can leave an already paid consumer on the provider's previous version.
   const changed = new Set(), links = [];
@@ -243,16 +227,14 @@ function adaptations(g, plan, touched) {
       bindContract(edge, next);
       continue;
     }
-    const retained = capability && edge.requires?.filter(cap => cap !== capability);
-    if (retained?.length) edge.requires = retained;
+    const { retained, replacement } = redirectBinding(edge, next !== provider ? next.id : null, capability);
+    if (retained) edge.requires = retained.requires;
     else put(g, "structural", edge, true);
-    if (next !== provider && id !== next.id) put(g, "structural", bindContract({
-      ...edge, to: next.id, ...(capability && { requires: [capability] }),
-    }, next));
+    if (replacement) put(g, "structural", bindContract(replacement, next));
     for (const e of [...index.calls.get(id) ?? []]) {
       if (e.to !== provider.id) continue;
-      if (!retained?.length) put(g, "behavioral", e, true);
-      if (next !== provider && id !== next.id) put(g, "behavioral", { ...e, to: next.id });
+      if (!retained) put(g, "behavioral", e, true);
+      if (replacement) put(g, "behavioral", { ...e, to: next.id });
     }
   }
   for (const id of paid) {
@@ -397,6 +379,15 @@ function refresh(g, plan, config, seed) {
   }
   const diagnostics = [...new Set([...plan.diagnostics, ...actual.diagnostics])];
   Object.assign(plan, actual, { outcomes, diagnostics, truncated: !!diagnostics.length });
+}
+
+export function checkChange(g, plan, config, now, seed) {
+  if (config.rules?.length && g.revision !== plan.basedOn) {
+    // Use the same base as settlement without changing the authored patch.
+    plan = { ...plan };
+    refresh(g, plan, config, seed);
+  }
+  return fitness(g, plan, config, now);
 }
 
 // Settlement is the only writer. A preview, push, check, closed PR or stale

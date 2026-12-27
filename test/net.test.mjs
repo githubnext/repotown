@@ -81,12 +81,15 @@ test("authoritative playbooks require both server opt-in and explicit assignment
   const ordinary = C.createServer(state()), opted = C.createServer(state(), {}, { playbooks: true });
   try {
     assert.equal(ordinary.world.playbooks, null);
+    const cuts = [];
+    opted.watch({ clientId: "observer" }, d => cuts.push(d));
     opted.step();
     const board = opted.world.playbooks;
     assert.equal(board.snapshot(), null);
     board.enable(C.playbooks[0], ["m"]);
-    opted.step();
+    opted.step().flush();
     assert.ok(board.snapshot());
+    assert(cuts[0].full && cuts.every(d => !("architecture" in d)));
   } finally {
     ordinary.close();
     opted.close();
@@ -1718,6 +1721,7 @@ test("maps round-trip through the wire format and city.proto matches the service
   assert.deepEqual(C.layout(state({ issues: [{ id: "13" }, { id: "i2" }], people: [] }), null, again).lots.get("13"), C.layout(state({ issues: [{ id: "13" }, { id: "i2" }], people: [] }), null, map).lots.get("13"));
   const proto = readFileSync(new URL("../spec/city.proto", import.meta.url), "utf8");
   assert.match(proto, /bool replay = 20;[^\n]*\n\s+google\.protobuf\.Value pipeline = 21;/);
+  assert.match(proto, /google\.protobuf\.Struct architecture = 24;/);
   const [, pkg] = /^package ([\w.]+);/m.exec(proto), [, service] = /^service (\w+) \{/m.exec(proto);
   assert.equal(`${pkg}.${service}`, C.protocol.service);
   const methods = name => [...proto.match(new RegExp(`service ${name} \\{([^}]+)\\}`))[1].matchAll(/\brpc (\w+)\(/g)].map(m => m[1]);

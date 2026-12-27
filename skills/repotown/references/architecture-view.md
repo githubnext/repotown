@@ -152,7 +152,9 @@ For a two-year replay with a CLI and more consumers, run
 - `evolution` rows use `from`, `to`, `count` and optional `repairs` and
   `migrations`. Edges can record `source` and `confidence`. Merges update
   directed co-edit counts in both directions. `communication` lists pairs
-  of teams in contact; observed collaboration also counts. Neither shared
+  of teams in contact; observed collaboration also counts. Use
+  [contact gaps](playbooks.md#plan-for-downstream-changes) to let a
+  playbook choose between team-local and shared code. Neither shared
   ownership nor historical proximity requires a downstream edit.
 
 Use `RepoTown.generateArchitecture({seed:7, count:1000, archetype:"layered"})`
@@ -169,6 +171,16 @@ At most 64 typed operations describe one request. A push records the
 attempted writes; **only a merge** settles the graph. An external head is
 already authored and receives no free downstream edits. A checked consumer
 that relied on a changed input needs a paid revision, fresh tests and review.
+
+An agentic workflow that targets an issue with `create-pull-request` also
+prices its plan when the factory starts. A 60-minute implementation is the
+reference run. The agent profile, discovery and adaptations scale duration
+and AI Credits; regional debt adds its own minutes once. A capped run
+delivers no patch. Successful delivery creates a PR, not a merge. Configured
+tests can catch misses even without a review playbook. If more than one
+approval is required, assign distinct reviewers; one manual approval
+cannot meet that requirement. The public parcel does not contain the
+factory's private impact analysis.
 
 | Intent | Operations and arguments in addition to `component` |
 | --- | --- |
@@ -219,7 +231,14 @@ execute a test step. Inspect `board.inspect(pr).architectureChecks`.
 (component or district). `layers` rejects calls to a higher layer;
 `owners`, `public`, `depth` (with `max`), `cycles`, `compatible` and
 `isolate` check authors, private/shared access, paths, compatibility and
-critical boundaries. `except` lists permanent component exceptions.
+critical boundaries. Checks include consumer links created by paid
+extraction, replacement and debt repayment. `compatible` also checks
+paid adaptations that re-export a breaking change, not merely predicted
+ones. Depth and scoped cycle checks follow unchanged callers of edited
+links without claiming an edit on those callers. An incomplete walk
+reports `truncated`; a component waiver cannot certify unexamined paths.
+Required rules are checked again against a changed base. `except` lists
+permanent component exceptions.
 A temporary `waivers` entry such as
 `{rule:"dag",component:"web",until:172800,reason:"move in two PRs"}`
 expires at an absolute playbook second. A policy cannot manufacture a

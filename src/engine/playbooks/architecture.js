@@ -2,9 +2,9 @@ import { fail } from "../util.js";
 import { workflowTestSteps } from "../actions.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateApproach, validateContract, validateOperations } from "../software/graph.js";
 import { architectureMetrics } from "../software/metrics.js";
-import { changeImpact, fitness } from "../software/impact.js";
-import { balance, costOfAdaptation, estimateImpact, planChange, profileFor, sum, total, visibility } from "../software/planning.js";
-import { capacityBlocker, economicMetrics, landChange } from "../software/evolution.js";
+import { changeImpact } from "../software/impact.js";
+import { balance, costOfAdaptation, estimateImpact, missingContacts, planChange, profileFor, sum, total, visibility } from "../software/planning.js";
+import { capacityBlocker, checkChange, economicMetrics, landChange } from "../software/evolution.js";
 import { developer } from "./settings.js";
 import { accessible, remember, retained, studyPath } from "./knowledge.js";
 
@@ -48,7 +48,7 @@ function requestFor(ctx, p, choice = {}, regions = p.regions) {
   return { target, operations, ...choice };
 }
 
-const seedFor = (ctx, target) => [ctx.seed, ctx.model.name, target, ctx.architecture.revision];
+const seedFor = (ctx, target, revision = ctx.architecture.revision) => [ctx.seed, ctx.model.name, target, revision];
 
 export function packageChanges(ctx, contracts, initialize) {
   if (!ctx?.architecture) return;
@@ -74,21 +74,42 @@ export function architectureEvidence(ctx, p, person, action = "code", choice = {
   const index = indexOfGraph(ctx.architecture);
   const ids = [...new Set([...prediction.intended, ...prediction.predicted])].slice(0, 32);
   const debt = new Set(ids.flatMap(id => index.liabilities.get(id) ?? []));
+  // Only use counterparts named in the request, not undiscovered dependencies.
+  const partners = new Set();
+  for (const op of request.operations) {
+    const team = index.components.get(op.other ?? op.edge?.to)?.team;
+    if (team && team !== actor.team) partners.add(team);
+  }
   return { intended: prediction.intended.slice(0, 8), predicted: prediction.predicted.slice(0, 8),
     breadth: ids.length, tests: prediction.tests.length, reviewers: prediction.reviewers.slice(0, 4),
+    contactGaps: missingContacts(partners, ctx.config.architecture, actor),
     principal: sum([...debt].map(d => balance(d))), approach: request.approach ?? "direct",
     minutes: sum(prediction.predicted.map(id => costOfAdaptation(index.components.get(id)))),
     truncated: prediction.truncated || ids.length < prediction.intended.length + prediction.predicted.length };
 }
 
+function authorPlan(ctx, request, owner, agent, minutes) {
+  const actor = actorFor(ctx, developer(ctx.config, owner), agent);
+  return planChange(ctx.architecture, ctx.config.architecture, request, actor, seedFor(ctx, request.target), minutes, ctx.now);
+}
+
 export function planArchitecture(ctx, job, minutes) {
-  const p = ctx.items.get(job.target), actor = actorFor(ctx, developer(ctx.config, job.owner), job.action === "delegate");
-  const request = requestFor(ctx, p, job.design, job.regions);
-  const plan = planChange(ctx.architecture, ctx.config.architecture, request, actor, seedFor(ctx, request.target), minutes, ctx.now);
+  const request = requestFor(ctx, ctx.items.get(job.target), job.design, job.regions);
+  const plan = authorPlan(ctx, request, job.owner, job.action === "delegate", minutes);
   job.architecture = plan;
   if (plan.reviewersRequired) job.requiredReviewers = Math.max(job.requiredReviewers ?? 0, plan.reviewersRequired);
   if (plan.activities.includes("expert") || plan.activities.includes("review")) job.requestExpert = true;
   return total(plan.cost);
+}
+
+export function factoryQuote(ctx, target, owner, regions) {
+  if (!ctx?.architecture) return;
+  const issue = ctx.items.get(target);
+  if (issue?.kind !== "issue") return;
+  const request = requestFor(ctx, issue, {}, regions);
+  const plan = authorPlan(ctx, request, owner, true, 60);
+  return { minutes: total(plan.cost), plan,
+    requiredReviewers: plan.reviewersRequired > ctx.config.requiredReviewers ? plan.reviewersRequired : 0 };
 }
 
 export function externalPlan(ctx, p) {
@@ -117,8 +138,8 @@ export function checkArchitecture(ctx, p, suite) {
   const workflows = new Set();
   workflowTestSteps(suite, p.files, ({ workflow }) => { workflows.add(workflow); return false; });
   const executed = rules.filter(rule => !rule.workflow || workflows.has(rule.workflow));
-  const checks = fitness(ctx.architecture, plan.operations.filter((_, i) => plan.outcomes[i] === "completed"),
-    { ...ctx.config.architecture, rules: executed }, plan.actor, ctx.now, plan.adapted);
+  const checks = checkChange(ctx.architecture, plan, { ...ctx.config.architecture, rules: executed },
+    ctx.now, seedFor(ctx, plan.target, plan.basedOn));
   plan.violations = checks;
   plan.check = { head: p.head, revision: ctx.architecture.revision, at: ctx.now, ran: executed.map(r => r.id), serial: suite.serial ?? null };
   return checks.some(v => !v.waivedUntil && v.mode === "required");
@@ -135,8 +156,7 @@ export function architectureGate(ctx, p) {
   }
   if (plan.check && plan.check.revision !== ctx.architecture.revision &&
       ctx.config.architecture.rules?.some(r => r.mode === "required")) {
-    const operations = plan.operations.filter((_, i) => plan.outcomes[i] === "completed");
-    const conflict = fitness(ctx.architecture, operations, ctx.config.architecture, plan.actor, ctx.now, plan.adapted)
+    const conflict = checkChange(ctx.architecture, plan, ctx.config.architecture, ctx.now, seedFor(ctx, plan.target, plan.basedOn))
       .find(v => v.mode === "required" && !v.waivedUntil);
     if (conflict) return `Architecture ${conflict.rule}: ${conflict.reason} after base change`;
   }
@@ -145,6 +165,8 @@ export function architectureGate(ctx, p) {
 
 export function submitArchitecture(ctx, p, plan) {
   p.architecture = plan;
+  // A manual approval is a single vote, not a multi-review quorum.
+  if (p.required > 1) p.managed = true;
   for (const id of plan.discovered) plan.detections.push({ component: id, source: "implementation", at: ctx.now });
   if (ctx.org && plan.activities.length) {
     const actor = ctx.org.actors.get(plan.generated ? "copilot" : plan.actor);
@@ -182,7 +204,7 @@ export function mergeArchitecture(ctx, p, head) {
   const repair = !!line.labels?.includes("bug") || !!ctx.model.byId.get(line.closes)?.labels?.includes("bug");
   const defects = p.bugs.filter(b => b.localComponent);
   const touched = landChange(g, plan, { head, pull: p.id, at: ctx.now, repair, defects, config: ctx.config.architecture,
-    seed: [ctx.seed, ctx.model.name, plan.target, plan.basedOn] });
+    seed: seedFor(ctx, plan.target, plan.basedOn) });
   if (ctx.org) for (const [i, op] of plan.operations.entries()) {
     if (plan.outcomes[i] !== "completed" || !["document", "tests"].includes(op.type)) continue;
     const path = pathFor(ctx, indexOfGraph(g).components.get(op.component));

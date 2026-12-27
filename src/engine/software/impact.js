@@ -113,33 +113,81 @@ export function changeImpact(graph, ops, options = {}) {
     documentation: [...documentation], deployments: [...deployments], reviewers: [...reviewers], diagnostics, truncated: !!diagnostics.length };
 }
 
+// CI and settlement must agree on which consumer bindings the patch writes.
+// Include targeted follow-ups, but never infer a repair from touching a file.
+export function paidAdaptations(graph, plan) {
+  const paid = new Set(plan.adapted), obligations = new Map(), fixes = [];
+  const key = cause => edgeKey({ from: cause.to, to: cause.from, kind: cause.kind });
+  for (const cause of plan.causes) if (cause.required && plan.outcomes[cause.root] === "completed" && paid.has(cause.to)) {
+    const op = plan.operations[cause.root];
+    const moved = ["split", "extract"].includes(op.type) && op.component === cause.from && op.capability;
+    obligations.set(key(cause), moved ? { ...cause, destination: op.node.id, capability: moved } : cause);
+  }
+  for (const f of graph.faults) if (!f.fixed && paid.has(f.component)) {
+    const explicit = plan.operations.some((op, i) => plan.outcomes[i] === "completed" && op.type === "adapt" &&
+      op.component === f.component && (!op.other || op.other === f.provider));
+    const cause = { from: f.provider, to: f.component, kind: f.kind, destination: f.destination, capability: f.capability };
+    const rebase = plan.rebased?.includes(f.component) && f.revision > plan.basedOn && f.revision <= plan.refreshed &&
+      plan.assumptions.some(([provider]) => provider === f.provider);
+    if (explicit || f.kind !== "local" && (rebase || obligations.has(key(cause)))) {
+      if (f.kind !== "local" && !obligations.has(key(cause))) obligations.set(key(cause), cause);
+      fixes.push(f);
+    }
+  }
+  return { paid, obligations, fixes };
+}
+
+// Moving one capability need not move the whole dependency.
+export function redirectBinding(edge, destination, capability) {
+  const rest = capability && edge.requires?.filter(cap => cap !== capability);
+  return {
+    retained: rest?.length ? { ...edge, requires: rest } : null,
+    replacement: destination && destination !== edge.from ?
+      { ...edge, to: destination, ...(capability && { requires: [capability] }) } : null,
+  };
+}
+
 // Overlay the proposed edge writes, not a copy of the repository. The depth
 // bound is checked along simple paths; reaching the work cap is inconclusive.
-export function fitness(graph, ops, config, actor, now, adapted = []) {
+export function fitness(graph, plan, config, now) {
   const rules = config.rules ?? [];
   if (!rules.length) return [];
+  const { actor, adapted } = plan;
+  const ops = plan.operations.filter((_, i) => plan.outcomes[i] === "completed");
   const index = indexOfGraph(graph), changed = new Map(), results = [];
   const outgoing = id => changed.get(id) ?? index.outgoing.get(id) ?? [];
   const touched = new Set([...ops.map(op => op.component), ...adapted]);
   const newNodes = new Map(ops.filter(o => o.node).map(o => [o.node.id, o.node]));
   const lookup = id => index.components.get(id) ?? newNodes.get(id);
-  const incompatible = new Set(), encapsulated = new Set();
+  const incompatible = new Set(), encapsulated = new Set(), successors = new Map(), retired = new Set();
+  const successor = id => successors.get(id) ?? lookup(id)?.successor;
+  function put(edge) {
+    const key = edgeKey(edge);
+    changed.set(edge.from, [...outgoing(edge.from).filter(e => edgeKey(e) !== key), edge]);
+  }
   for (const op of ops) {
     const id = op.component;
     if (op.node) touched.add(op.node.id);
+    if (op.type === "replace") successors.set(id, op.node.id);
     if (op.type === "encapsulate" || op.type === "stabilize") encapsulated.add(id);
     if (!op.compatible && (["interface", "behavior", "removeCapability", "retire", "replace", "merge"].includes(op.type) ||
         op.type === "schema" && !encapsulated.has(id) && !lookup(id)?.contract?.encapsulated)) incompatible.add(id);
     if (op.type === "merge") {
       touched.add(op.other);
+      successors.set(id, op.other);
       changed.set(op.other, [...outgoing(op.other).filter(e => e.to !== id),
         ...outgoing(id).filter(e => e.to !== op.other && e.to !== id).map(e => ({ ...e, from: op.other }))]);
     }
-    if (op.type === "merge" || op.type === "retire") changed.set(id, []);
+    if (op.type === "merge" || op.type === "retire") {
+      retired.add(id);
+      changed.set(id, []);
+    }
     if (op.type === "repay") {
-      const obligations = (index.liabilities.get(id) ?? []).filter(d => d.outstanding.includes(id) && (!op.debt || op.debt === d.kind));
+      const obligations = plan.payments.map(i => graph.debt[i]).filter(d => d.outstanding.includes(id) && (!op.debt || op.debt === d.kind));
       const edges = new Map(obligations.filter(d => d.edge).map(d => [d.edge, d.kind]));
       if (obligations.some(d => d.kind === "obsolete") && lookup(id)?.compatibility?.length) incompatible.add(id);
+      for (const d of obligations) if (d.kind === "duplicate") for (const to of d.components)
+        if (lookup(id)?.duplicates?.includes(to)) put({ from: id, to, kind: "interface" });
       if (edges.size) changed.set(id, outgoing(id).flatMap(e => {
         const kind = edges.get(edgeKey(e));
         if (kind === "bypass") return [{ ...e, private: false }];
@@ -148,9 +196,9 @@ export function fitness(graph, ops, config, actor, now, adapted = []) {
       }));
     }
     if (["split", "extract", "deduplicate"].includes(op.type))
-      changed.set(id, [...outgoing(id), { from: id, to: op.node?.id ?? op.other, kind: "interface" }]);
+      put({ from: id, to: op.node?.id ?? op.other, kind: "interface" });
     if (op.type === "migrate")
-      changed.set(id, outgoing(id).map(e => lookup(e.to)?.successor === op.other ?
+      changed.set(id, outgoing(id).map(e => successor(e.to) === op.other ?
         { ...e, to: op.other, private: false, shared: false } : e));
     if (!op.edge || op.graph === "behavioral") continue;
     const { from, to } = op.edge;
@@ -159,19 +207,58 @@ export function fitness(graph, ops, config, actor, now, adapted = []) {
     changed.set(from, remaining);
     if (op.type === "invert") {
       touched.add(to);
-      changed.set(to, [...outgoing(to), { ...op.edge, from: to, to: from }]);
+      put({ ...op.edge, from: to, to: from });
     }
   }
-  for (const id of adapted) if (encapsulated.size) {
-    changed.set(id, outgoing(id).map(e => encapsulated.has(e.to) ? { ...e, private: false, shared: false } : e));
+  if (adapted.length) for (const { from, to, kind, destination, capability } of paidAdaptations(graph, plan).obligations.values()) {
+    const edge = outgoing(to).find(e => e.to === from && (e.kind ?? "import") === kind);
+    if (!edge || retired.has(to) || lookup(to)?.retired) continue;
+    if (edge.propagate) incompatible.add(to);
+    const target = destination ?? successor(from) ?? (retired.has(from) || lookup(from)?.retired ? null : from);
+    let binding = edge;
+    if (target !== from) {
+      const { retained, replacement } = redirectBinding(edge, target, capability);
+      changed.set(to, outgoing(to).flatMap(e => e !== edge ? [e] : retained ? [retained] : []));
+      binding = replacement;
+    }
+    if (binding && (encapsulated.has(target) || lookup(target)?.contract?.encapsulated))
+      binding = { ...binding, private: false, shared: false };
+    if (binding && binding !== edge) put(binding);
   }
   const max = config.limit ?? 512;
+  // An edit to B can lengthen A -> B or close a cycle through A without
+  // writing A. Existing reverse edges suffice: every new source is a root.
+  const pathRules = rules.filter(r => r.kind === "depth" || r.kind === "cycles" && r.from);
+  const roots = new Set(touched), visits = new Map(), exhausted = new Set();
+  function report(rule, id, reason) {
+    if (reason === "truncated") exhausted.add(rule);
+    // An unknown path may involve more than the component named in a waiver.
+    const waiver = reason !== "truncated" && config.waivers?.find(w => w.rule === rule.id && w.component === id && w.until > now);
+    results.push({ rule: rule.id, component: id, reason, mode: rule.mode, ...(rule.workflow && { workflow: rule.workflow }),
+      ...(waiver && { waivedUntil: waiver.until, exception: waiver.reason }) });
+  }
+  if (pathRules.length && changed.size) {
+    const ancestors = new Set(changed.keys());
+    let scanned = 0;
+    search: for (const id of ancestors) for (const edge of index.incoming.get(id) ?? []) {
+      if (++scanned > max) {
+        for (const rule of pathRules) report(rule, id, "truncated");
+        break search;
+      }
+      if (ancestors.has(edge.from) || lookup(edge.from)?.retired) continue;
+      ancestors.add(edge.from);
+      roots.add(edge.from);
+    }
+  }
   function traverse(start, rule) {
     const stack = [{ id: start, at: 0 }], path = new Set([start]);
-    for (let i = 0; stack.length; i++) {
-      if (i >= max) return "truncated";
+    while (stack.length) {
+      const count = visits.get(rule) ?? 0;
+      if (count >= max) return "truncated";
+      visits.set(rule, count + 1);
       const last = stack.at(-1), e = outgoing(last.id)[last.at++];
       if (!e) path.delete(stack.pop().id);
+      else if (retired.has(e.to) || lookup(e.to)?.retired) continue;
       else if (path.has(e.to)) {
         if (rule.kind === "cycles") return "cycle";
       } else {
@@ -182,11 +269,11 @@ export function fitness(graph, ops, config, actor, now, adapted = []) {
     }
     return "";
   }
-  for (const id of touched) {
+  for (const id of roots) {
     const c = lookup(id);
     if (!c) continue;
-    for (const rule of rules) {
-      if (rule.except?.includes(id) || rule.from && ![id, c.district].includes(rule.from)) continue;
+    for (const rule of touched.has(id) ? rules : pathRules) {
+      if (exhausted.has(rule) || rule.except?.includes(id) || rule.from && ![id, c.district].includes(rule.from)) continue;
       const edges = outgoing(id);
       let reason = "";
       if (["cycles", "depth"].includes(rule.kind)) reason = traverse(id, rule);
@@ -206,10 +293,7 @@ export function fitness(graph, ops, config, actor, now, adapted = []) {
         }
         if (!reason && edges.length > max) reason = "truncated";
       }
-      if (!reason) continue;
-      const waiver = config.waivers?.find(w => w.rule === rule.id && w.component === id && w.until > now);
-      results.push({ rule: rule.id, component: id, reason, mode: rule.mode, ...(rule.workflow && { workflow: rule.workflow }),
-        ...(waiver && { waivedUntil: waiver.until, exception: waiver.reason }) });
+      if (reason) report(rule, id, reason);
     }
   }
   return results;

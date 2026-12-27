@@ -6,8 +6,12 @@ CONSTANTS Clients, Keys, Window, MaxChanges
 \* absent. History is an oracle for checking the receiver, not server storage.
 \* Full images also carry immutable game/map/features configuration, which
 \* does not participate in row revisions or delta coalescing.
-\* Project onto an independent whole-sample cursor. The pipeline also
-\* carries a bounded suffix. Its log is an oracle, not server storage.
+\* Project onto an independent whole-sample cursor. For opt-in software
+\* architecture, observation is the graph revision plus one (initial
+\* revision zero is a real sample), stock abstracts its counters, and
+\* only enabled samples are sent. SampleCut applies without a suffix.
+\* The pipeline also carries a bounded suffix. Its log is an oracle,
+\* not server storage.
 VARIABLES history, tomb, watch, samples, since
 vars == <<history, tomb, watch, samples, since>>
 observation == Len(samples)

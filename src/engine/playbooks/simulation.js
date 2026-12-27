@@ -36,7 +36,7 @@ import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecific
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
 import { createArchitecture } from "../software/graph.js";
 import { exposure, observeExposure } from "../software/exposure.js";
-import { architectureGate, architectureReport, architectureSummary, architectureTelemetry, architectureView, checkArchitecture, externalPlan,
+import { architectureGate, architectureReport, architectureSummary, architectureTelemetry, architectureView, checkArchitecture, externalPlan, factoryQuote,
   mergeArchitecture, packageChanges, restoreArchitecture, submitArchitecture, validatePlan } from "./architecture.js";
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
@@ -181,6 +181,9 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       }
       if (changes.has(id) && !p.ci && !p.readyRun) { p.tested = true; continue; }
     }
+    // A configured test runs against the patch even without a review playbook.
+    const assess = managed || !!p.architecture;
+    if (assess && p.quality == null) produce(ctx, p, e);
     if (p.readyCI) {
       p.openingResult ??= e.checks === "failure" ? "failure" : p.ci ? null : "success";
       p.readyRun = startBuild(ctx, null, { ...p.readyCI, trigger: "ready_for_review" }, "pr", H(p));
@@ -191,9 +194,9 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       const run = p.readyRun;
       let failure = finishAttempt(ctx, run, [p.key, p.head, "ready_for_review"], p.files, p.specification ?
         () => runSpecificationActions(p.specification, run, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
-      if (!failure && run.test && managed) {
+      if (!failure && run.test && assess) {
         findDefects(ctx, p);
-        if (!preview) observeHead(ctx, p);
+        if (managed && !preview) observeHead(ctx, p);
       }
       if (!failure && run.test && (checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
         failure = "test";
@@ -211,7 +214,6 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       if (!p.ci) { p.tested = !p.failedRun && !p.failedReadyRun; continue; }
     }
     p.managed = managed;
-    if (managed && p.quality == null) produce(ctx, p, e);
     if (managed) {
       const enrolling = !p.H;
       enroll(ctx, p, e);
@@ -248,9 +250,9 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     } else p.failedCheck = failedStep(suite, p.files);
     // A supplied green run has already elapsed, but may reveal a modeled finding.
     const tests = !p.failedCheck && suite?.test;
-    if (tests && managed) {
+    if (tests && assess) {
       findDefects(ctx, p);
-      if (!preview) observeHead(ctx, p);
+      if (managed && !preview) observeHead(ctx, p);
     }
     const behaviorFailure = !timed && suite?.test && p.specification && runSpecificationActions(p.specification, suite, p.head, ctx.now,
       p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files, ctx.seed);
@@ -1976,6 +1978,8 @@ export function createPlaybooks(host, saved) {
     reliability: id => ctx?.outcomes.get(id)?.reliability,
     get product() { return ctx?.adoption?.next; },
     get exposure() { return exposure(ctx?.architecture, ctx?.config.architecture); },
+    factoryQuote: (target, owner, regions) => factoryQuote(ctx, target, owner, regions),
+    factorySubmission: (id, plan) => submitArchitecture(ctx, ctx.items.get(id), plan),
     packageChanges: (contracts, initialize = false) => packageChanges(ctx, contracts, initialize),
     get workload() { return ctx?.adoption?.metrics.workload; },
     get capacity() { return ctx?.adoption?.capacity; },
