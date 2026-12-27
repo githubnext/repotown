@@ -53,9 +53,9 @@ Available-time totals subtract these absences; scheduled time does not.
 `offsetMinutes` is the initial offset from the shared simulation timeline;
 `transitions` lists subsequent offset changes in increasing simulation seconds.
 Supply the transitions explicitly, including seasonal clock changes. The model
-does not look up regional time-zone rules or dates, and production staffing
-still uses the default schedule.
-Production incidents and automation can continue off shift.
+does not look up regional time-zone rules or dates. Production staffing uses
+the same individual profiles, sampled at its existing 15-minute cadence;
+on-call intervention and automation can continue off shift.
 
 Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see

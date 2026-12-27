@@ -56,6 +56,8 @@ function offsetAt(now, calendar) {
   return offset * 60;
 }
 
+export const localSecond = (now, calendar) => ((now + offsetAt(now, calendar)) % DAY + DAY) % DAY;
+
 export function onDuty(now, calendar) {
   if (!calendar) return now % WEEK < 5 * DAY && now % DAY >= WORK_START && now % DAY < WORK_END;
   if (calendar.absences?.some(a => now >= a.start && now < a.end)) return false;

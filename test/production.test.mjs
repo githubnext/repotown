@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import C from "../public/engine/city.js";
-import { createProduction, flightAt, forecastProduction, intensities } from "../src/engine/production.js";
+import { createProduction, flightAt, forecastProduction, intensities, restoreProduction } from "../src/engine/production.js";
 import { defineProduction, decideResponse } from "../src/engine/playbooks/on-call.js";
 import { observeTraffic } from "../src/engine/telemetry.js";
 
@@ -12,6 +12,32 @@ function advance(sim, n = 1) {
   for (let i = 0; i < n; i++) sim.step();
   return sim.snapshot();
 }
+
+test("production staffing uses resident calendars but on-call response remains available", () => {
+  const calendars = { a: { shifts: [{ day: 0, start: 600, end: 1020 }] } };
+  const p = createProduction({ seed: 3, initial, roster: ["a", "b"], calendars,
+    config: { baseline: 0, rollout: { stages: [.5], window: 2 } } });
+  assert.equal(advance(p).engineers[0].activity, "resting");
+  assert.equal(advance(p, 3).engineers[0].activity, "monitoring");
+  const copy = restoreProduction(JSON.parse(JSON.stringify(p.save())));
+  assert.deepEqual(advance(copy, 4), advance(p, 4));
+
+  const incident = createProduction({ seed: 3, initial, roster: ["a", "b"], calendars,
+    config: { baseline: 1, weather: "storm", delay: 0 } });
+  incident.request(bad);
+  const s = advance(incident);
+  assert.equal(s.engineers[0].activity, "responding");
+  assert.equal(s.engineers[0].efficiency, 0);
+  assert.equal(s.engineers[1].activity, "developing");
+});
+
+test("town production receives the resident calendar", () => {
+  const input = { ...C.emptyCity("sample/airport"), deployments: [{ id: "site" }] };
+  const world = C.createWorld(input, { production: { baseline: 0, order: ["mona"] }, step: .25,
+    simulation: { developers: { mona: { calendar: { shifts: [] } } } } });
+  world.step();
+  assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "resting");
+});
 
 test("aircraft interpolate measured traffic without running ahead of production", () => {
   const sample = traffic => advance(createProduction({ seed: 3, initial, roster: ["a"], startHours: 10, config: { baseline: 0, traffic } }));

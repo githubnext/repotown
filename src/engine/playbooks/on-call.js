@@ -1,6 +1,6 @@
 import { fail, oneOf } from "../util.js";
 import { fields, freeze, whole } from "./manifest.js";
-import { onDuty } from "./calendar.js";
+import { localSecond, onDuty } from "./calendar.js";
 import { HOUR } from "./settings.js";
 import { defineRollout } from "./rollout.js";
 
@@ -71,10 +71,11 @@ export function decideResponse({ stage, symptoms, weather, version, at, affected
   return { stage: symptoms.length ? "mitigating" : "resolved" };
 }
 
-export function staff(engineers, owner, incident, at, c) {
-  const hour = (9 + at) % 24, night = hour >= 22 || hour < 7;
-  const shift = onDuty((9 + at) * HOUR);
+export function staff(engineers, owner, incident, at, c, calendars = {}) {
+  const now = (9 + at) * HOUR;
   for (const e of engineers) {
+    const profile = calendars[e.id], hour = localSecond(now, profile) / HOUR, night = hour >= 22 || hour < 7;
+    const shift = onDuty(now, profile);
     const assigned = e.id === owner;
     const respond = assigned && incident && c.intervention &&
       (!night || c.nightPaging || incident.stage !== "detected");
