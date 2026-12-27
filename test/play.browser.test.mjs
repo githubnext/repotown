@@ -3500,7 +3500,7 @@ cityTest("agent lessons present their briefs and require player review", async (
   for (const [index, id] of ["agent-scope", "agent-context", "agent-review", "agent-manual-triage", "agent-scheduled-audit"].entries()) {
     await navigate(`?practice&level=${id}&cityTime&theme=${index % 2 ? "daylight" : "night"}`);
     await evaluate(installLessonControls);
-    const result = await evaluate(async ({ town, document, RepoTown, lessonControls }) => {
+    const result = await evaluate(async ({ town, document, RepoTown, lessonControls }, id) => {
       const { click, fileTask, openPR, approve, mona, said } = lessonControls;
       RepoTown.advanceTime("town", { wall: 4.2 });
       click("#mona .mona-more");
@@ -3526,12 +3526,26 @@ cityTest("agent lessons present their briefs and require player review", async (
       if (source.textContent !== RepoTown.query("town", { what: "level" }).sources.head) throw Error("Missing PR source");
       approve();
       RepoTown.advanceTime("town", { game: 20 });
-      return [brief, told, criteria.length, before, mona.classList.contains("complete"), town.viewer.world.errors];
-    });
+      const errors = town.viewer.world.errors;
+      const complete = mona.classList.contains("complete");
+      let next = null;
+      if (id === "agent-manual-triage") {
+        for (let i = 0; i < 100 && !document.querySelector("#mona .mona-next:not([hidden])"); i++) {
+          RepoTown.advanceTime("town", { game: 0.1 });
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+        const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
+        document.querySelector("#mona .mona-next").click();
+        await changed;
+        next = new URLSearchParams(location.hash.slice(1)).get("level");
+      }
+      return [brief, told, criteria.length, before, complete, errors, next];
+    }, id);
     assert.ok(result[0].length > 0);
     assert.equal(result[1], true);
     assert.equal(result[2], 2);
-    assert.deepEqual(result.slice(3), ["open", true, []]);
+    assert.deepEqual(result.slice(3), ["open", true, [],
+      id === "agent-manual-triage" ? "agent-scheduled-audit" : null]);
   }
 });
 
