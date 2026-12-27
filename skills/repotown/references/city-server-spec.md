@@ -174,12 +174,20 @@ not a participant ID, sequence number or revision.
 
 | `k` | Direction | Fields in addition to `cs`, `k` |
 | --- | --- | --- |
-| `call` | client to server | `id`, `m` = `/cracktro.city.v1.City/Transact` or `/cracktro.city.v1.City/Watch`, `p` request, `t` timeout in ms (0 disables it) |
+| `call` | client to server | `id`, `m` = `/cracktro.city.v1.City/` followed by `Transact`, `Watch` or `PortfolioAction`, `p` request, `t` timeout in ms (0 disables it) |
 | `msg` | server to client | `id`, `p` = one Watch delta |
 | `end` | server to client | `id`, `s` = `{code, message}`, optional unary result `p` |
 | `ack` | client to server | `id` of Watch, `n` credits returned |
 | `cancel` | client to server | `id` of call to abandon |
 | `fatal` | adapter/server to client | `s` failing all calls on the channel |
+
+With `game.portfolio`, Watch includes `portfolio` on the first delivery and
+when the slot or event count changes. `PortfolioAction` accepts only a
+host-configured action name for that bound endpoint and the last observed
+portfolio event count. Missing grants and historical replay give
+`PERMISSION_DENIED`; a stale count gives `ABORTED`. A success returns the
+new event count, not a document revision. Clients do not predict these
+actions. Ordinary room participants have no grants by default.
 
 The receiver ignores non-protocol frames. The server ignores a second
 call with an outstanding call ID. Unknown methods end with `UNIMPLEMENTED`

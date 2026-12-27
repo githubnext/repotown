@@ -72,6 +72,7 @@ function connect(endpoint, options = {}) {
   const rows = new Map(), npcs = new Map(), listeners = new Map(), errors = [];
   let ch = channel(endpoint);
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
+  let portfolio = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
   let features = defineFeatures(), production = null, weather = null, episodes = null, renderedAt = null, replay = false;
   let pipeline = null, gap = 0, decisions = null;
@@ -185,6 +186,7 @@ function connect(endpoint, options = {}) {
     }
     for (const gone of d.gone || []) npcs.delete(gone);
     time = lastTime = d.time; frame = d.frame; recvAt = clock();
+    if (d.portfolio) portfolio = freeze(d.portfolio);
     renderedAt = null;
     if (!readyDone) { readyDone = true; resolveReady(client); }
     if (hasDecisions) notify("decisions:changed", { type: "decisions:changed", revision });
@@ -254,6 +256,12 @@ function connect(endpoint, options = {}) {
     get replay() { return replay; },
     get time() { return time; },
     get frame() { return frame; },
+    get portfolio() { return portfolio; },
+    portfolioAction(name) {
+      if (closed || !portfolio) return Promise.reject(notReady());
+      if (replay) return Promise.reject(replayDenied());
+      return ch.call(`/${SERVICE}/PortfolioAction`, { clientId: id, name, events: portfolio.events });
+    },
     get alpha() { return 0; },
     get revision() { return revision; },
     get pending() { return pending.length; },

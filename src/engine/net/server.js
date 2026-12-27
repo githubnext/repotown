@@ -20,7 +20,7 @@ import { createRecordedIntelligence } from "./assessment-replay.js";
 // Keep the v1 wire name for existing replicas on a shared room.
 const SERVICE = "cracktro.city.v1.City";
 export const replayDenied = () => new CityError(Code.PERMISSION_DENIED, "RepoTown: historical replay is read-only");
-const METHODS = Object.freeze(["Transact", "Watch"]);
+const METHODS = Object.freeze(["Transact", "Watch", "PortfolioAction"]);
 const WINDOW = 4, MAX_EVENTS = 256, MAX_EVENT_CHARS = 4096, MAX_CLIENT = 64;
 const LOT_KINDS = ["feature", "issue", "pull", "run", "deployment", "agent", "memory", "queue", "scan", "advisory"];
 const round = v => Math.round(v * 1000) / 1000;
@@ -224,6 +224,12 @@ function createServer(data, gameInput, options = {}) {
   function delta(w, { npcs, economy, economyKey, decisions, decisionsKey, production, weather, episodes, pipeline, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
+    if (world.portfolio && (full || w.portfolioTime !== world.portfolio.time || w.portfolioEvents !== world.portfolio.eventCount)) {
+      out.portfolio = world.portfolio.report();
+      w.portfolioTime = world.portfolio.time;
+      w.portfolioEvents = world.portfolio.eventCount;
+      changed = true;
+    }
     if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval,
       ...(replay && { replay: true }) });
     if (full || revision > w.sent) {
@@ -372,6 +378,7 @@ function createServer(data, gameInput, options = {}) {
      */
     serve(endpoint, options = {}) {
       const bound = options.clientId == null ? null : clientIdOf(options.clientId);
+      const actions = new Map(Object.entries(structuredClone(options.portfolioActions ?? {})));
       const as = request => {
         if (!bound) return request;
         if (request?.clientId !== undefined && request.clientId !== bound) throw new CityError(Code.PERMISSION_DENIED, `RepoTown: this connection is client ${bound}`);
@@ -383,6 +390,17 @@ function createServer(data, gameInput, options = {}) {
         [`/${SERVICE}/Transact`]: { handler(request) {
           if (replay) throw replayDenied();
           return transact(as(request));
+        } },
+        [`/${SERVICE}/PortfolioAction`]: { handler(request) {
+          if (replay) throw replayDenied();
+          const { name, events } = as(request);
+          const simulation = world.portfolio;
+          if (!bound || !simulation || !actions.has(name))
+            throw new CityError(Code.PERMISSION_DENIED, "RepoTown: portfolio action not granted");
+          if (events !== simulation.eventCount)
+            throw new CityError(Code.ABORTED, "RepoTown: portfolio changed");
+          simulation.command(actions.get(name));
+          return { events: simulation.eventCount };
         } },
         [`/${SERVICE}/Watch`]: {
           stream: true,

@@ -127,6 +127,7 @@ function repairPlan(ctx, p, facts, policy = "adaptive", interruptible) {
 }
 
 export function eligible(ctx, d, p, action, options = {}) {
+  if (ctx.portfolioLease && !ctx.portfolioLease.permits(d.id, action)) return "Outside portfolio assignment";
   const e = ctx.model.byId.get(p.id);
   if (!e || e.kind !== "hall" && e.state !== "open" && e.state !== "draft") return "No longer open";
   if (action === "chat") return ctx.canChat ? null : "Clover chat disabled";
