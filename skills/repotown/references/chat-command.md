@@ -10,6 +10,10 @@ Typing `/` at the start of a message lists every available command and skill
 with its description and kind. Skill descriptions come from the `description`
 field in each `SKILL.md` frontmatter.
 
+`/pages` is a local command, not a Copilot SDK skill. Clover lists it only
+when the Pages workshop is available. In a source checkout, run `npm ci`
+before `npm run build` to include the workshop.
+
 ## Local commands
 
 | Command | Permission | Purpose |
