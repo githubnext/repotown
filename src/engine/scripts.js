@@ -24,9 +24,12 @@ export function playsCleanly(source, revision = null) {
   }
 }
 
-const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
+const stopsOf = ({ person }) => {
+  const home = person.home ?? HALL;
+  return [home, ...person.visits.filter(v => v !== home)];
+};
 
-// The default: walk a loop from the town hall through every lot the person visits, pausing at each stop.
+// The default: walk a loop from home through every lot the person visits, pausing at each stop.
 function* patrol(npc, api) {
   let i = Math.floor(api.random() * stopsOf(npc).length);
   api.place(stopsOf(npc)[i]);
@@ -48,8 +51,8 @@ function* wander(npc, api) {
   }
 }
 
-// Stand at the first visited lot (or the town hall).
-const idle = { init(npc, api) { api.place(npc.person.visits[0] || HALL); } };
+// Stand at the first visited lot (or home).
+const idle = { init(npc, api) { api.place(npc.person.visits[0] || npc.person.home || HALL); } };
 
 // Review open pull requests: walk to one, approve it unless its checks are red, head back to the branch, repeat.
 const reviewer = {

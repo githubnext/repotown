@@ -27,6 +27,10 @@ failure episode, shared incident windows, investigator decisions and a ledger
 of attempts and human work. Its paired intervention and predictive abstention
 rules are separate from fitting daily demand. The base study does not enable it.
 
+The [enterprise ODD+D](enterprise.md) extends the portfolio, not the
+observed-demand calibration. Shared identities, functional units, contracts
+and management choices compete for resources across repository towns.
+
 The optional [decomposition ODD+D](decomposition.md) adds an immutable
 objective, child issue contracts and typed dependency edges. Claims fork
 only on eligible children. A validated upstream head can make an input

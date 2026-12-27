@@ -225,8 +225,12 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust", "calendar"], where);
+    fields(person, ["role", "responsibilities", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust", "calendar"], where);
     if ("calendar" in person) validateCalendar(person.calendar, `${where}.calendar`);
+    if ("responsibilities" in person) {
+      list(person.responsibilities, 2, `${where}.responsibilities`);
+      for (const task of person.responsibilities) oneOf(task, ["planning", "engineering"], `${where}.responsibilities`);
+    }
     if ("aiTrust" in person) validateDisposition(person.aiTrust, `${where}.aiTrust`);
     if ("familiarity" in person) whole(person.familiarity, 0, 100, `${where}.familiarity`);
     if ("role" in person) oneOf(person.role, ["developer", "pm"], `${where}.role`);
@@ -269,6 +273,8 @@ export function developer(config, id) {
   return { id, role: "developer", team: "", buddies: [], riskAversion: 1, minimumScore: 0, affinity: {}, switchCost: 0,
     sessionLimit: 2, proficiency: "practiced", communicationPercent: 80, familiarity: 50, ...profile };
 }
+export const responsible = (person, task) => person?.responsibilities?.includes(task) ??
+  (task === "planning" ? person?.role === "pm" : person?.role !== "pm");
 export const localChecks = (config, person) => person.localChecks ??
   (config.manualMinutes ? checkProfiles[draw(checkProfiles.length, "localChecks", person.id)] : "test");
 export const competency = (person, domain) => person.skills ? person.skills[domain] : 60 + draw(36, "competency", person.id, domain);

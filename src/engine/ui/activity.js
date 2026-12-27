@@ -3,6 +3,13 @@
 
 export const ACTIVITY_LEVELS = 4;
 
+/** Parse a strict UTC instant without relying on the host locale or time zone. */
+export function calendarOrigin(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString() === value.replace("Z", ".000Z") ? time / 1000 : null;
+}
+
 /** Map a value to level 0 (none) through 4 (at or near the peak). */
 export function activityLevel(value, peak) {
   if (!(value > 0) || !(peak > 0)) return 0;

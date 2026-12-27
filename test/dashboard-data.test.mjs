@@ -217,6 +217,7 @@ test("activity panels bucket rows into a contribution graph with quartile levels
   const day = { start: 0, end: 86399 };
   const counted = preparePanel(panel("runs", "activity", { unit: "runs" }),
     [result("A", [{ time: 10 }, { time: 3700 }, { time: 3800 }, { time: 7300 }, { time: 7400 }, { time: 7500 }, { time: 7600 }, { time: 90000 }], ["time"])], day);
+  assert.ok("grids" in counted);
   const [grid] = counted.grids;
   assert.equal(grid.bucket, 900, "a day fits 96 fifteen-minute cells");
   assert.equal(grid.cells.length, 96);
@@ -229,19 +230,55 @@ test("activity panels bucket rows into a contribution graph with quartile levels
 
   const options = { bucket: "1h", rows: 4, tone: "info" };
   const summed = preparePanel(panel("sum", "activity", options), [result("A", [{ time: 10, value: 3 }, { time: 20, value: 2 }], ["time", "value"])], day);
+  assert.ok("grids" in summed);
   assert.deepEqual([summed.grids[0].cells.length, summed.grids[0].cells[0].value, summed.grids[0].rows, summed.grids[0].tone], [24, 5, 4, "info"]);
   const peak = preparePanel(panel("max", "activity", { bucket: "1h", aggregate: "max" }),
     [result("A", [{ time: 10, value: 3 }, { time: 20, value: 2 }], ["time", "value"])], day);
+  assert.ok("grids" in peak);
   assert.equal(peak.grids[0].cells[0].value, 3);
   assert.equal(peak.grids[0].summary, "Peak 3 at Day 1 00:00");
   // Counter readings before the range are a baseline; a reset adds nothing.
   const increase = preparePanel(panel("merged", "activity", { bucket: "1h", aggregate: "increase" }), [result("A", [
     { time: 3600, value: 7 }, { time: 7200, value: 4 }, { time: 7300, value: 6 }, { time: 0, value: 5 },
   ], ["time", "value"])], { start: 1800, end: 10799 });
+  assert.ok("grids" in increase);
   assert.deepEqual(increase.grids[0].cells.map(cell => cell.value), [0, 2, 2]);
   assert.match(preparePanel(panel("bad", "activity", { aggregate: "max" }), [result("A", [{ time: 1 }], ["time"])], day).error,
     /does not select column value/);
-  const widened = preparePanel(panel("wide", "activity", { bucket: "1m" }), [result("A", [], ["time"])], { start: 0, end: 2592000 }).grids[0];
+  const wide = preparePanel(panel("wide", "activity", { bucket: "1m" }), [result("A", [], ["time"])], { start: 0, end: 2592000 });
+  assert.ok("grids" in wide);
+  const widened = wide.grids[0];
   assert.deepEqual([widened.bucket, widened.cells.length, widened.bucketText], [10800, 241, "3 hours"],
     "a longer selected range widens the minimum bucket instead of failing");
+});
+
+test("calendar activity aligns daily cells to UTC dates and preserves partial days", () => {
+  const options = { layout: "calendar", calendar: { startDate: "2026-12-25T16:00:00Z", dayLength: 20 }, unit: "runs" };
+  const data = preparePanel(panel("calendar", "activity", options),
+    [result("A", [1, 8, 28, 48, 49].map(time => ({ time })), ["time"])], { start: 0, end: 60 });
+  assert.equal(data.error, null);
+  assert.ok("grids" in data && "layout" in data);
+  const [grid] = data.grids;
+  assert.equal(data.layout, "calendar");
+  assert.deepEqual(grid.cells.map(cell => [cell.date, cell.value, cell.partial]), [
+    ["2026-12-25", 1, true], ["2026-12-26", 1, false],
+    ["2026-12-27", 1, false], ["2026-12-28", 2, true],
+  ]);
+  assert.equal(grid.months[0].title, "December 2026 UTC");
+  assert.equal(grid.months[0].cells[4].date, "2026-12-25", "Friday appears in the fifth weekday column");
+  assert.equal(grid.summary, "5 runs · busiest 2026-12-28 UTC (2 runs) · * partial day");
+  assert.match(grid.cells[0].text, /2026-12-25 UTC: 1 runs \(partial day\)/);
+  const tooWide = preparePanel(panel("wide", "activity", options), [result("A", [], ["time"])], { start: 0, end: 8000 });
+  assert.match(tooWide.error, /shorter time range/);
+});
+
+test("calendar activity handles leap days and counter baselines", () => {
+  const options = { layout: "calendar", calendar: { startDate: "2024-02-28T00:00:00Z", dayLength: 86400 }, aggregate: "increase" };
+  const data = preparePanel(panel("calendar", "activity", options), [result("A", [
+    { time: 0, value: 4 }, { time: 86400, value: 7 }, { time: 172800, value: 9 },
+  ], ["time", "value"])], { start: 1, end: 172800 });
+  assert.ok("grids" in data);
+  assert.deepEqual(data.grids[0].cells.map(cell => [cell.date, cell.value]),
+    [["2024-02-28", 0], ["2024-02-29", 3], ["2024-03-01", 2]]);
+  assert.deepEqual(data.grids[0].months.map(month => month.title), ["February 2024 UTC", "March 2024 UTC"]);
 });

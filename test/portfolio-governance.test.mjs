@@ -99,6 +99,18 @@ test("app installations never inherit human authority or satisfy reviews", () =>
   assert.equal(g.canManage("bot", "town"), false);
 });
 
+test("agent write grants and sponsor authority cannot supply independent approval", () => {
+  const g = governance({
+    organizations: [{ ...organizations[0], owners: ["mayor", "guest"], approvals: 1 }],
+    teams, repositories, actors: [{ id: "guest", kind: "agent" }],
+  });
+  const work = { repo: "city", actor: "dev", execution: { owner: "lead" } };
+  assert.equal(g.canWrite("guest", "city"), true);
+  assert.equal(g.canManage("guest", "town"), false);
+  assert.equal(g.canMerge("dev", work, ["lead", "guest"]), false);
+  assert.equal(g.canMerge("dev", work, ["designer"]), true);
+});
+
 test("invalid hierarchy, cross-organization access and invalid approval counts fail closed", () => {
   const invalid = team => governance({ organizations, repositories, teams: [...teams, team] });
   assert.throws(() => invalid({ id: "loop", org: "town", parent: "loop" }), /cycle/);

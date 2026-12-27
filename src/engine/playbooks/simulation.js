@@ -7,7 +7,7 @@ import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY, VALUE } from "../economy.js";
 import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, whole } from "./manifest.js";
-import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, settings } from "./settings.js";
+import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
 import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
 import { cancelRun, grant, H, requestRun, runnerPool, runnerTotals, runs, same, validatePool } from "./runners.js";
@@ -1555,7 +1555,7 @@ export function createPlaybooks(host, saved) {
     }
     if (staffVersion !== catalogVersion) {
       staff = new Set(activeIds(ctx));
-      developerCount = [...staff].filter(id => ctx.config.developers[id]?.role !== "pm").length;
+      developerCount = [...staff].filter(id => responsible(ctx.config.developers[id], "engineering")).length;
       staffVersion = catalogVersion;
     }
     // Disabling a rule stops new claims, but its owners still finish existing jobs.
@@ -1576,7 +1576,7 @@ export function createPlaybooks(host, saved) {
     for (const id of ids) {
       if (!host.capacity(id)) blocked.add(id);
       if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }
-      if (!ctx.held.has(id) || ctx.config.developers[id]?.role === "pm") continue;
+      if (!ctx.held.has(id) || !responsible(ctx.config.developers[id], "engineering")) continue;
       if (ctx.meeting?.action === "dinner" && !staff.has(id) && !ctx.minds.has(id)) continue;
       const m = resident(ctx, id), incident = host.incident(id);
       if ((incident || m.incident) && incident !== m.incident) advisor?.notify("incident");
@@ -1590,7 +1590,7 @@ export function createPlaybooks(host, saved) {
     const customCalendars = [...staff].some(id => calendarFor(ctx.config, id));
     if (customCalendars) {
       for (const id of staff) {
-        if (ctx.config.developers[id]?.role === "pm" || !availableActor(ctx, id) ||
+        if (!responsible(ctx.config.developers[id], "engineering") || !availableActor(ctx, id) ||
             host.portfolioLease && !host.capacity(id)) continue;
         const profile = calendarFor(ctx.config, id);
         ctx.capacitySeconds += availableSeconds(end, profile) - availableSeconds(ctx.now, profile);
@@ -1599,7 +1599,7 @@ export function createPlaybooks(host, saved) {
       const scheduled = scheduledSeconds(end) - scheduledSeconds(ctx.now);
       if (scheduled) {
         const available = ctx.org || host.portfolioLease ? [...staff].filter(id => availableActor(ctx, id) &&
-          (!host.portfolioLease || host.capacity(id)) && ctx.config.developers[id]?.role !== "pm").length : developerCount;
+          (!host.portfolioLease || host.capacity(id)) && responsible(ctx.config.developers[id], "engineering")).length : developerCount;
         ctx.capacitySeconds += scheduled * available;
       }
     }
@@ -1951,7 +1951,7 @@ export function createPlaybooks(host, saved) {
   }
   function request(id, input) {
     requireEditor();
-    if (!ctx || !activeIds(ctx).includes(id) || developer(ctx.config, id).role !== "developer") fail("Select an active developer");
+    if (!ctx || !activeIds(ctx).includes(id) || !responsible(developer(ctx.config, id), "engineering")) fail("Select an active developer");
     return notify(ctx, id, input);
   }
   function comment({ target, agent, by, text, bot = false, delivered = false }) {
@@ -1966,7 +1966,7 @@ export function createPlaybooks(host, saved) {
     if (!agent && !bot) outsideQuestion(ctx, target, by);
     const recipient = item.kind === "issue" ? ctx.model.byId.get(target).work?.assigneeId ?? ctx.jobs.get(seat("code", target))?.owner :
       bot ? item.sponsor ?? item.author : item.author ?? item.sponsor;
-    if (!recipient || !ctx.held.has(recipient) || by === recipient || developer(ctx.config, recipient).role !== "developer") {
+    if (!recipient || !ctx.held.has(recipient) || by === recipient || !responsible(developer(ctx.config, recipient), "engineering")) {
       if (bot) ctx.stats.botUndeliverable++;
       return;
     }

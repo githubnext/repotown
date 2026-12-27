@@ -506,8 +506,15 @@ Disabling Clover makes chat work unavailable.
 
 Set a resident's `game.simulation.developers[id].role` to `"pm"` (the
 default role is `"developer"`), then explicitly enable PM
-starters for that resident. PMs plan and release work rather than implement
-or review it. Generated towns add one **Program manager** per developer team
+starters for that resident. The role supplies a default responsibility:
+`planning` for PMs, `engineering` for developers. To let either do both,
+set `responsibilities: ["planning", "engineering"]` on that profile.
+This enables consideration, not an assignment. Enable `town.delegate`,
+`town.code`, `town.review` or the relevant planning starter separately.
+Domain skills, WIP, session limits, attention and repository gates still
+apply. In a native portfolio board, use the same global ID in
+`town.residents`, `town.simulation.developers` and the portfolio actor.
+Generated towns add one **Program manager** per developer team
 in addition to the requested developer count, with creation, placement
 and epic closing enabled. Enable `town.assign` separately when PMs should hand work to a
 specific developer instead of letting developers choose.

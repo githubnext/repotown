@@ -1,5 +1,5 @@
 // TownSignal prepares panel data in the analytics worker. The standalone study catalog shares the statistics.
-import { activityClock, activityLevel, activitySpan } from "./activity.js";
+import { activityClock, activityLevel, activitySpan, calendarOrigin } from "./activity.js";
 import { bootstrap, percentile } from "../experiment-statistics.js";
 
 const MAX_CELLS = 50000, MAX_SERIES = 64, MAX_DISPLAY_ROWS = 1000;
@@ -237,6 +237,49 @@ function activity(result, options, range) {
     total: aggregate === "max" ? null : total, peak: active ? peak : null, active, cells, summary };
 }
 
+function calendarActivity(result, options, range) {
+  const origin = calendarOrigin(options.calendar.startDate), dayLength = options.calendar.dayLength;
+  if (origin === null || !(dayLength >= 1 && dayLength <= 1e9))
+    throw new TypeError("calendar requires a valid UTC startDate and dayLength");
+  const absolute = time => origin + time * 86400 / dayLength;
+  const bounds = { start: absolute(range.start), end: absolute(range.end) };
+  const first = Math.floor(bounds.start / 86400), last = Math.floor(bounds.end / 86400);
+  const firstDate = new Date(first * 86400000), lastDate = new Date(last * 86400000);
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last - first + 1 > MAX_ACTIVITY_CELLS ||
+      !Number.isFinite(firstDate.getTime()) || !Number.isFinite(lastDate.getTime()) ||
+      firstDate.getUTCFullYear() < 0 || lastDate.getUTCFullYear() > 9999)
+    throw new RangeError("calendar range exceeds 371 days or supported dates; select a shorter time range");
+  const timeField = options.timeField ?? "time";
+  const rows = result.rows.map(row => {
+    const time = row[timeField];
+    if (typeof time !== "number" || !Number.isFinite(time)) throw new TypeError(`query ${result.id}: ${timeField} must be numeric`);
+    return { ...row, [timeField]: absolute(time) };
+  });
+  const grid = activity({ ...result, rows }, { ...options, bucket: "1d", rows: 7 }, bounds);
+  const months = [], names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  for (const cell of grid.cells) {
+    const date = new Date(cell.time * 1000), iso = date.toISOString().slice(0, 10), key = `${date.getUTCFullYear()}-${date.getUTCMonth()}`;
+    let month = months.at(-1);
+    if (!month || month.key !== key) {
+      month = { key, title: `${names[date.getUTCMonth()]} ${date.getUTCFullYear()} UTC`, cells: [] };
+      months.push(month);
+      month.cells.push(...Array((date.getUTCDay() + 6) % 7).fill(null));
+    }
+    const partial = cell.time < bounds.start || cell.time + 86400 > bounds.end;
+    const value = cell.value === null ? "No data" : formatted(cell.value, options);
+    month.cells.push({ ...cell, time: (cell.time - origin) * dayLength / 86400, date: iso,
+      day: date.getUTCDate(), partial, display: value, text: `${iso} UTC: ${value}${partial ? " (partial day)" : ""}` });
+  }
+  for (const month of months) while (month.cells.length % 7) month.cells.push(null);
+  const busiest = months.flatMap(month => month.cells).find(cell => cell && cell.value === grid.peak);
+  const summary = !grid.active ? "No activity in this time range" : options.aggregate === "max" ?
+    `Peak ${formatted(grid.peak, options)} on ${busiest.date} UTC` :
+    `${formatted(grid.total, options)} · busiest ${busiest.date} UTC (${formatted(grid.peak, options)})`;
+  const cells = months.flatMap(month => month.cells).filter(Boolean);
+  return { ...grid, months, cells, start: cells[0].date, end: cells.at(-1).date,
+    summary: `${summary}${cells.some(cell => cell.partial) ? " · * partial day" : ""}` };
+}
+
 /** Prepare bounded, presentation-ready panel data from evaluated worker results. */
 export function preparePanel(panel, results, range) {
   const { id, type: kind, options = {} } = panel;
@@ -279,7 +322,8 @@ export function preparePanel(panel, results, range) {
       });
       return { id, kind, tables, error: null };
     }
-    if (kind === "activity") return { id, kind, grids: results.map(result => activity(result, options, range)), error: null };
+    if (kind === "activity") return { id, kind, ...(options.layout === "calendar" && { layout: "calendar" }),
+      grids: results.map(result => options.layout === "calendar" ? calendarActivity(result, options, range) : activity(result, options, range)), error: null };
     if (kind === "bar") {
       const data = options.meanInterval ? meanBarData(sampleGroups(results, options, options.xField ?? "label"), options) :
         barChart(results, options);

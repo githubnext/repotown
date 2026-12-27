@@ -191,6 +191,8 @@ function toState(model, includeDebt = true) {
     if (e.reviewers?.length) base.reviewers = [...e.reviewers];
     if (e.timeline?.length) base.timeline = e.timeline.map(entry => ({ ...entry }));
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["body", "url"]) });
+    else if (e.kind === "meeting" && e.neighborhood) (out.houses ??= []).push({
+      id: e.id, type: e.houseType, name: e.label, neighborhood: e.neighborhood, active: e.state === "active" });
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
     else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason", "agentWorkflow"]), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body", "agentWorkflow"]),
@@ -209,7 +211,8 @@ function toState(model, includeDebt = true) {
     else if (e.kind === "advisory") out.advisories.push({ id: e.id, title: e.label, state: e.state, ...pick(e, ["ghsa", "cve", "cveState", "cveRequestedAt", "severity", "ecosystem", "package", "reporter", "description"]), ...base });
     else if (e.kind === "scan") out.codeScanning.push({ id: e.id, title: e.label, state: e.state, ...pick(e, ["severity", "tool", "rule", "path", "line", "message"]), ...base });
   }
-  for (const p of model.people) out.people.push({ id: p.id, avatar: p.avatar, label: p.label, visits: [...p.visits], ...(p.script ? { script: p.script } : {}) });
+  for (const p of model.people) out.people.push({ id: p.id, avatar: p.avatar, label: p.label, visits: [...p.visits],
+    ...(p.home && { home: p.home }), ...(p.script ? { script: p.script } : {}) });
   return out;
 }
 

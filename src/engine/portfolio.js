@@ -10,6 +10,7 @@ import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
 import { calendarTown, portfolioCalendars } from "./portfolio-calendars.js";
 import { availableSeconds, HOUR } from "./playbooks/calendar.js";
+import { enterpriseSimulation, validateEnterprise } from "./enterprise.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
 import { planChange, total } from "./software/planning.js";
 import { capacityBlocker, checkChange, landChange } from "./software/evolution.js";
@@ -123,7 +124,7 @@ function compile(config) {
     if (w.read && (!requireId(channels, w.read.channel).repositories.includes(w.repo) ||
       !channels.get(w.read.channel).repositories.includes(w.read.repo))) fail("Invalid reading scope");
     if (w.transferFrom) requireId(repos, w.transferFrom);
-    if (["passedChecks", "failed", "failure", "suite", "jobs", "writer", "revision", "handoff", "doneAt", "movedFrom", "software"].some(k => Object.hasOwn(w, k)))
+    if (["passedChecks", "failed", "failure", "suite", "jobs", "writer", "revision", "handoff", "doneAt", "movedFrom", "software", "execution"].some(k => Object.hasOwn(w, k)))
       fail("Runtime evidence must come from simulation");
     if (w.actions) defineActions(w.actions);
     for (const id of [w.actor, ...w.candidates ?? [], ...w.reviewers ?? []]) requireId(actors, id);
@@ -136,8 +137,10 @@ function compile(config) {
     for (const id of item.needs ?? []) requireId(items, id);
   }
   for (const o of config.objectives) if (!o.needs?.length || !Number.isFinite(o.value)) fail("Invalid portfolio objective");
-  return { orgs, repos, actors, items, workflows, channels, reservations, playbooks, access: governance(config),
+  const index = { orgs, repos, actors, items, workflows, channels, reservations, playbooks, access: governance(config),
     calendar: portfolioCalendars(config) };
+  validateEnterprise(config, index);
+  return index;
 }
 
 export function definePortfolio(input) {
@@ -183,7 +186,7 @@ export function createPortfolio(input, saved = null) {
   const community = portfolioCommunity(config, structuredClone(saved?.community));
   const towns = new Map(), savedTowns = byId(structuredClone(saved?.towns ?? []));
   for (const repo of config.repositories) if (repo.town)
-    towns.set(repo.id, portfolioTown(calendarTown(repo, index.calendar), config.seed, savedTowns.get(repo.id)));
+    towns.set(repo.id, portfolioTown(calendarTown(repo, index.calendar), config.seed, savedTowns.get(repo.id), !!config.enterprise));
   const pools = byId(structuredClone(saved?.pools ?? [...config.organizations, ...config.repositories.filter(r => !r.org)].map(p => poolState(p.id))));
   const local = new Map([...people.values()].map(a => [a.id, byId(a.local)]));
   const disruptions = new Map(saved?.disruptions ?? []);
@@ -191,6 +194,17 @@ export function createPortfolio(input, saved = null) {
   const poolId = w => index.repos.get(w.repo).org ?? w.repo;
   const resource = id => index.orgs.get(id) ?? index.repos.get(id);
   const emit = (type, w, extra = {}) => events.push({ time, type, ...(w && { work: w.id, repo: w.repo }), ...extra });
+  const availableActor = (id, emergency = false) => {
+    const a = index.actors.get(id);
+    if (a.employed === false || disruptions.get(id) > time || a.calendar && !a.calendar[time % a.calendar.length]) return false;
+    if (emergency || !index.calendar?.calendars.has(id)) return true;
+    const profile = index.calendar.calendars.get(id), start = index.calendar.start + time * HOUR;
+    return availableSeconds(start + HOUR, profile) - availableSeconds(start, profile) === HOUR;
+  };
+  const enterprise = enterpriseSimulation(config, saved?.enterprise, {
+    get index() { return index; }, get time() { return time; },
+    available: availableActor, work, people, pools, community, emit,
+  });
   if (saved) {
     for (const id of saved.active) active.add(id);
     for (const [at, ids] of saved.pending) arrivals.set(at, [...ids]);
@@ -212,6 +226,7 @@ export function createPortfolio(input, saved = null) {
         w.jobs?.filter(j => ["queued", "running"].includes(j.phase)).length ?? 1;
       const revision = (w.revision ?? 1) + 1;
       const next = ticket(index.items.get(id), index.repos.get(w.repo));
+      if (w.house) next.house = w.house;
       if (graph && w.movedFrom && indexOfGraph(graph).components.get(w.component)?.repo === w.movedFrom) {
         next.movedFrom = w.movedFrom;
         next.remaining += next.moveCost;
@@ -233,6 +248,11 @@ export function createPortfolio(input, saved = null) {
 
   function command(change) {
     const { by, org, kind, id, patch } = change;
+    if (enterprise && kind === "enterprise") {
+      enterprise.management.request(by, org, id);
+      commands.push({ time, change: structuredClone(change) });
+      return;
+    }
     if (!index.access.canManage(by, org) || index.actors.get(by)?.employed === false)
       fail("Unauthorized portfolio change");
     if (kind === "place") {
@@ -271,9 +291,14 @@ export function createPortfolio(input, saved = null) {
       Object.keys(patch).some(k => ["id", "org", "__proto__"].includes(k))) fail("Invalid portfolio change");
     const next = structuredClone(config), rows = next[collections[kind]];
     const row = rows.find(r => r.id === id);
+    if (enterprise && kind === "actor" && (!row || Object.hasOwn(patch, "employed") && patch.employed !== false))
+      fail("Use an authorized hiring proposal");
     if (kind === "repository" && Object.hasOwn(patch, "town") ||
         kind === "work" && row && towns.get(row.repo)?.active === id && Object.hasOwn(patch, "actor"))
       fail("Cannot replace a native board or an admitted author");
+    if (kind === "work" && row && work.get(id).execution &&
+        Object.keys(patch).some(k => !["priority", "reviewers", "reviewTeam"].includes(k)))
+      fail("Cannot replace a work sponsor after execution starts");
     if (kind === "actor" && !row && (patch.installations || patch.kind === "app")) fail("Hiring cannot grant app installations");
     if (kind === "actor" && row) {
       if (!index.orgs.get(org).members?.includes(id) ||
@@ -316,6 +341,7 @@ export function createPortfolio(input, saved = null) {
       append(arrivals, incoming.at, id);
       for (const predecessor of incoming.needs ?? []) append(dependents, predecessor, id);
     } else if (kind === "work") Object.assign(work.get(id), structuredClone(patch));
+    enterprise?.capacity();
     commands.push({ time, change: structuredClone(change) });
     emit("change", null, { actor: by, id, kind, org, patch: structuredClone(patch) });
   }
@@ -398,6 +424,18 @@ export function createPortfolio(input, saved = null) {
     delete w.software;
   }
 
+  function leaseAgent(w, town) {
+    const agent = people.get(w.agent), pool = pools.get(poolId(w));
+    if (!enterprise.agentAccess(w) || !availableActor(w.agent) || agent.lastSlot === time ||
+        pool.agents >= (resource(pool.id).agents ?? Infinity)) return false;
+    pool.agents++;
+    agent.lastSlot = time;
+    agent.spent++;
+    town.leaseAgent();
+    emit("agent-lease", w, { actor: w.agent });
+    return true;
+  }
+
   function serve(a, state, w, review) {
     const id = poolId(w), p = pools.get(id), limits = resource(id);
     const automated = ["app", "agent"].includes(a.kind);
@@ -408,8 +446,13 @@ export function createPortfolio(input, saved = null) {
     const source = !review && w.transferFrom && memory.get(w.transferFrom);
     if (!review && w.transferFrom && (!source?.knowledge || index.access.role(a.id, w.transferFrom) === "none")) return false;
     const recovery = switching ? Math.ceil((config.switchCost ?? 1) * (1 - (memory.get(w.repo)?.knowledge ?? 0))) : state.recovery;
-    const credits = !review && !w.paid && !recovery ? w.credits ?? 0 : 0;
+    const native = !review && towns.get(w.repo);
+    const activity = w.activity && !review && (!native || w.actor === a.id);
+    const plan = activity && !recovery && enterprise.plan(w, a.id);
+    if (activity && !recovery && !plan) return false;
+    const credits = !review && !w.paid && !recovery ? plan?.credits ?? w.credits ?? 0 : 0;
     if (credits && Math.round(p.spent * 100) + Math.round(credits * 100) > (limits.credits ?? 0) * 100) return false;
+    if (native && !w.paid && plan?.method === "delegate" && !leaseAgent(w, native)) return false;
     if (!memory.has(w.repo)) {
       const row = { id: w.repo, spent: 0, contributions: 0, reviews: 0, knowledge: 0 };
       memory.set(w.repo, row);
@@ -437,23 +480,28 @@ export function createPortfolio(input, saved = null) {
       emit("reconstruct", w, { actor: a.id });
       return true;
     }
-    const native = !review && towns.get(w.repo);
-    if (!native && !review && w.writer && w.writer !== a.id) {
+    if (!native && !review && !w.execution && w.writer && w.writer !== a.id) {
       emit("handoff", w, { actor: a.id, previous: w.writer });
       w.handoff = config.handoffCost ?? 0;
     }
-    if (!native && !review) w.writer = a.id;
+    if (!native && !review && !w.execution) w.writer = a.id;
     if (!review && w.handoff) {
       w.handoff--;
       state.lost++;
       emit("brief", w, { actor: a.id });
       return true;
     }
-    if (w.fidelity === "detailed" || config.community || w.read || w.publish || w.mentoring || a.strategy === "reputation")
+    if (activity || w.fidelity === "detailed" || config.community || w.read || w.publish || w.mentoring || a.strategy === "reputation")
       community.practice(index, time, w, a, row, emit);
     else row.knowledge = levelAt(row.knowledge, .2);
     state.experience++;
     if (native) {
+      if (activity && !w.paid) {
+        enterprise.start(w, plan, "native");
+        w.paid = true;
+        p.spent = Math.round((p.spent + credits) * 100) / 100;
+        emit("native-start", w, { actor: a.id, credits, method: plan.method });
+      }
       native.lease(a.id);
       emit("town-service", w, { actor: a.id });
       return true;
@@ -463,12 +511,12 @@ export function createPortfolio(input, saved = null) {
       w.approvals.push(a.id);
       emit("approve", w, { actor: a.id });
     } else {
-      w.actor = a.id;
-      if (graph && !w.paid) quote(w, a, memory);
+      if (!w.execution) w.actor = a.id;
+      if (graph && !w.paid && !enterprise?.artifact(w)) quote(w, a, memory);
       w.paid = true;
       p.spent = Math.round((p.spent + credits) * 100) / 100;
       emit("work", w, { actor: a.id, credits });
-      if (!--w.remaining) {
+      if (activity ? enterprise.execute(w, a.id, plan, time) : !--w.remaining) {
         row.contributions++;
         if (source) {
           row.knowledge = levelAt(row.knowledge, source.knowledge);
@@ -484,7 +532,7 @@ export function createPortfolio(input, saved = null) {
           w.queued = time + 1;
           w.build = w.ci;
           p.runs.counts.pr.requested += w.jobs?.length ?? 1;
-        } else w.phase = "review";
+        } else w.phase = enterprise?.artifact(w) ? "accepted" : "review";
       }
     }
     return true;
@@ -494,14 +542,12 @@ export function createPortfolio(input, saved = null) {
     const assigned = new Set();
     for (const id of [...offers.keys()].sort()) {
       const a = index.actors.get(id), state = people.get(id);
-      if (a.employed === false || disruptions.get(id) > time || a.calendar && !a.calendar[time % a.calendar.length]) continue;
+      if (!availableActor(id, true) || enterprise?.occupied(id)) continue;
       const available = offers.get(id).filter(w => !assigned.has(w.id) &&
         (w.incident || !["dedicated", "fixed"].includes(a.strategy) || a.allocation?.[w.repo] > 0) &&
-        (!index.calendar?.calendars.has(id) ||
+        (availableActor(id) ||
           w.incident && w.phase === "ready" && w.onCall &&
-            index.access.members(w.onCall).sort()[Math.floor(time / (config.day ?? 8)) % index.access.members(w.onCall).length] === id ||
-          availableSeconds(index.calendar.start + (time + 1) * HOUR, index.calendar.calendars.get(id)) -
-          availableSeconds(index.calendar.start + time * HOUR, index.calendar.calendars.get(id)) === HOUR));
+            index.access.members(w.onCall).sort()[Math.floor(time / (config.day ?? 8)) % index.access.members(w.onCall).length] === id));
       const run = index.playbooks.get(id), priorities = new Map();
       const choices = !run ? available : available.filter(w => {
         const priority = decideTarget(run, { priority: w.priority ?? 0 },
@@ -511,7 +557,7 @@ export function createPortfolio(input, saved = null) {
         priorities.set(w, priority);
         return true;
       });
-      const utility = w => priorities.get(w) ?? score(a, state, w);
+      const utility = w => priorities.get(w) ?? score(a, state, w) + (enterprise?.score(w, id) ?? 0);
       const focus = w => Number(state.repo === w.repo && (state.recovery || time < state.focusUntil));
       choices.sort((x, y) => Number(!!y.incident) - Number(!!x.incident) || focus(y) - focus(x) ||
         utility(y) - utility(x) || (y.priority ?? 0) - (x.priority ?? 0) || compare(x, y));
@@ -610,6 +656,7 @@ export function createPortfolio(input, saved = null) {
       emit("arrive", w);
     }
     arrivals.delete(time);
+    enterprise?.begin(time);
     const offers = new Map(), queues = new Map(), ready = [], finish = [];
     const rosters = new Map();
     function roster(team) {
@@ -628,11 +675,17 @@ export function createPortfolio(input, saved = null) {
       if (w.phase === "ready") {
         const town = towns.get(w.repo);
         if (town) {
+          if (w.activity && (!enterprise.writers(w, [w.actor]).length || !enterprise.plan(w, w.actor))) { w.waiting++; continue; }
           if (town.admit(w, index.access.required(w))) {
+            if (w.execution?.stage === "native" && w.execution.method === "delegate" && !leaseAgent(w, town)) {
+              w.waiting++;
+              continue;
+            }
             const candidates = town.candidates(w);
             if (candidates.length) ready.push(w);
             for (const actor of candidates)
-              if (index.access.canWrite(actor, w.repo)) append(offers, actor, w);
+              if (index.access.canWrite(actor, w.repo) && (actor === w.actor || !enterprise || enterprise.reviewer(w, actor)))
+                append(offers, actor, w);
           } else w.waiting++;
           continue;
         }
@@ -640,8 +693,10 @@ export function createPortfolio(input, saved = null) {
         const duty = w.incident && roster(w.onCall);
         const writers = duty?.length ? [duty[Math.floor(time / (config.day ?? 8)) % duty.length]] :
           w.team ? roster(w.team) : [w.actor, ...w.candidates ?? []];
-        for (const actor of new Set(writers))
-          if (index.access.canWrite(actor, w.repo)) append(offers, actor, w);
+        for (const actor of new Set(w.activity ? enterprise.writers(w, writers) : writers))
+          if (w.activity || index.access.canWrite(actor, w.repo)) append(offers, actor, w);
+      } else if (w.phase === "accepted") {
+        if (enterprise.writers(w, [w.actor]).length) finish.push(w);
       } else if (["queued", "running"].includes(w.phase)) append(queues, poolId(w), w);
       else if (w.phase === "review") {
         if (index.actors.get(w.actor).employed !== false && index.access.canMerge(w.actor, w, w.approvals)) {
@@ -650,7 +705,7 @@ export function createPortfolio(input, saved = null) {
         } else {
           w.reviewWait++;
           for (const actor of new Set([...w.reviewers ?? [], ...roster(w.reviewTeam)])) if (!w.approvals.includes(actor) &&
-            index.access.canApprove(actor, w)) append(offers, actor, w);
+            index.access.canApprove(actor, w) && (!enterprise || enterprise.reviewer(w, actor))) append(offers, actor, w);
         }
       }
     }
@@ -688,7 +743,7 @@ export function createPortfolio(input, saved = null) {
       w.doneAt = time + 1;
       active.delete(w.id);
       emit("complete", w, { actor: w.actor });
-      if (w.fidelity === "detailed" || config.community || w.read || w.publish || w.mentoring || index.actors.get(w.actor).strategy === "reputation")
+      if (w.activity || w.fidelity === "detailed" || config.community || w.read || w.publish || w.mentoring || index.actors.get(w.actor).strategy === "reputation")
         community.settle(index, time, w, people.get(w.actor), true, emit);
       for (const id of dependents.get(w.id) ?? []) {
         emit("notify", w, { target: id });
@@ -697,6 +752,7 @@ export function createPortfolio(input, saved = null) {
         if (complete(o)) { delivered.add(id); emit("deliver", null, { objective: id, value: o.value }); }
       }
     }
+    enterprise?.capacity();
     time++;
   }
   const objectives = byId(config.objectives);
@@ -707,6 +763,7 @@ export function createPortfolio(input, saved = null) {
   }
   function snapshot() {
     return structuredClone({ version: 1, time, initial, config, commands, events, active: [...active],
+      ...(enterprise && { enterprise: JSON.parse(JSON.stringify(enterprise.state)) }),
       ...(graph && { architecture: graph }),
       community: community.snapshot(), towns: [...towns.values()].map(town => town.save()),
       disruptions: [...disruptions], pending: [...arrivals], delivered: [...delivered],
@@ -726,11 +783,14 @@ export function createPortfolio(input, saved = null) {
       for (const k of ["blocked", "waiting", "queue", "reviewWait"]) row[k] += w[k];
     }
     return { time, events: events.length, delivered: delivered.size,
+      ...(enterprise && { enterprise: enterprise.report() }),
       ...(graph && { architecture: { revision: graph.revision, ...graph.totals } }),
       value: [...delivered].reduce((n, id) => n + objectives.get(id).value, 0),
       repositories: [...rows.values()], pools: structuredClone([...pools.values()]) };
   }
   function management(by, org) {
+    const proposals = enterprise?.management.choices(by, org);
+    if (enterprise?.management.participant(by, org) && !index.access.canManage(by, org)) return { time, by, org, tasks: [], proposals };
     if (!index.access.canManage(by, org) || index.actors.get(by)?.employed === false) fail("Unauthorized portfolio observation");
     const tasks = [];
     for (const id of active) {
@@ -747,9 +807,10 @@ export function createPortfolio(input, saved = null) {
         locations, dependencies, blocked: w.blocked,
         waiting: w.waiting, reviewWait: w.reviewWait, reviewers: [...w.reviewers ?? []],
         eligible: (index.orgs.get(org).members ?? []).filter(actor => index.access.canApprove(actor, w) &&
+          (!enterprise || enterprise.reviewer(w, actor)) &&
           index.actors.get(actor).employed !== false && !w.approvals.includes(actor)) });
     }
-    return { time, by, org, tasks, busy: pools.get(org).busy, runners: resource(org).runners ?? 1 };
+    return { time, by, org, tasks, ...(proposals && { proposals }), busy: pools.get(org).busy, runners: resource(org).runners ?? 1 };
   }
   return { step, run, snapshot, report, command, management, get time() { return time; },
     get eventCount() { return events.length; } };

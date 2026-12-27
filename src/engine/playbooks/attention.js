@@ -384,6 +384,7 @@ export const travelLeft = job => job?.returning || (job && humanPhase(job) === "
 
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
+  if (job.action === "delegate" && ctx.portfolioLease && !ctx.portfolioLease.agentAvailable()) return;
   if (job.parked || job.returning || job.left || (job.phase === "ci" && (job.ci.due == null || job.ci.due > ctx.now))) return;
   if (!suspended(job) && (!host.capacity(job.owner) || ctx.minds.get(job.owner)?.until > ctx.now)) return;
   const task = job.response ?? job;
@@ -453,6 +454,7 @@ export function interval(ctx, end, host) {
   for (const j of projects) dt = Math.min(dt, j.left);
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
+    if (job.action === "delegate" && ctx.portfolioLease && !ctx.portfolioLease.agentAvailable()) continue;
     if (job.phase === "ci") {
       if (job.ci.due != null) dt = Math.min(dt, job.ci.due - ctx.now);
       continue;

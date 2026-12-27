@@ -375,9 +375,9 @@ function createWorld(state, gameInput, options = {}) {
   }
   function spawn(person, player = false, arriving = false) {
     const script = player ? game.scripts.get("idle") : scriptOf(person), name = script.name;
-    const hall = standAt(HALL);
+    const home = person.home ?? HALL, hall = standAt(home);
     const n = { id: person.id, person, script: name, x: hall.x, z: hall.z, px: hall.x, pz: hall.z, dx: 1, dz: 0,
-      lot: HALL, seated: null, target: null, walking: false, speech: null, error: null, memory: {} };
+      lot: home, seated: null, target: null, walking: false, speech: null, error: null, memory: {} };
     const speed = game.speed ?? (player ? 0.8 : undefined);
     const r = { player, script, iter: null, wait: null, walk: null, speed, stopped: false, waiters: [] };
     r.api = makeApi(n, r);
@@ -385,7 +385,7 @@ function createWorld(state, gameInput, options = {}) {
     if (arriving) {
       r.api.place(portal.id);
       r.arriving = true;
-      r.api.walkTo(HALL);
+      r.api.walkTo(home);
     } else if (!player) start(n, r);
     emit("npc:spawned", { id: n.id, script: name });
     return n;
@@ -660,10 +660,11 @@ function createWorld(state, gameInput, options = {}) {
       // A first-turn draft edit must finish before the next resident starts their script.
       if (!n && starting) continue;
       if (!n) { spawn(p, false, p.id === arriving); continue; }
-      const restart = scriptOf(p).name !== n.script;
+      const restart = scriptOf(p).name !== n.script, oldHome = n.person.home;
       n.person = p;
       if (restart) { despawn(p.id); spawn(p); continue; }
       const r = runtime.get(p.id);
+      if ((oldHome || p.home) && n.lot === (oldHome ?? HALL) && !n.walking && !n.seated) r.api.place(p.home ?? HALL);
       if (r.walk?.target && !plan.lots.has(r.walk.target)) endWalk(n, r, false);
       if (n.lot && !plan.lots.has(n.lot)) n.lot = null;
       // A seated NPC moves with its tile when the layout changes, and stands up when the tile is gone.
@@ -761,6 +762,7 @@ function createWorld(state, gameInput, options = {}) {
         return "This repository is full or already uses that developer ID.";
       const npc = npcs.get(id);
       const visitor = { ...npc.person, visits: [], script: npc.script };
+      if (visitor.home && !dest.byId.get(visitor.home)?.neighborhood) delete visitor.home;
       to.update(returning ? dest : { ...dest, byId: new Map(dest.byId).set(id, visitor), people: dest.people.concat(visitor) }, undefined, id);
       if (teamHome) {
         // Keep the home identity for saved cities and repository references, but not an active NPC.

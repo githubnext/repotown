@@ -9,7 +9,19 @@ releases launch cargo boats from the Shipyard, dependencies dock beside it, and
 agentic workflows are farms or agent factories.
 Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
-branch and stars.
+branch and stars. In the synthetic enterprise portfolio Town Hall is also
+the founding engineering house. **Neighborhoods** groups other houses by
+function, not repository. **Locate** visits a house on its first island;
+its other repository links show where it also serves. The same global
+resident never supplies a second worker on another island. Synthetic
+`houses` entries have a `house:`-prefixed ID, `neighborhood`, `type` and
+optional display `name` and `active` flag. Use the exact type from
+`RepoTown.enterprise.neighborhoods` for its 3D design. For example,
+`Quality Lab` has three test cylinders and `Legal Chambers` has columns.
+Changing the display name keeps the design. Reference the ID in
+`people[].home` to start at that facility instead of the plaza. Houses
+reuse meeting-room lots, not GitHub issues or new default branches.
+
 Finished work reads from the buildings themselves: merged pull requests and
 completed issues hide their floating sign until you zoom to street level
 (zoom 60 or closer), hover or select them, so the skyline's signs point at
@@ -4452,7 +4464,8 @@ the printed `session:` URL; the observer should use only `query`. Run
 
 For a UI-only player, POST `{"mode":"snapshot"}` to `/controls` for
 accessible controls in the focused dialog or page, including named groups,
-button and tab states, alerts and status text. The plain `{}` request still
+button and tab states, alerts, status text and message logs (including
+Professor Tusk's tutorial instructions). The plain `{}` request still
 lists focusable controls without advancing the snapshot. Add
 `"controls":"changes"` to `/focus`, `/press` or `/type` to receive changes
 inline under `controls`. A changed row appears in both `removed` (old) and

@@ -1231,6 +1231,32 @@ cityTest("activity dashboard panels draw a labeled contribution graph with a leg
   assert.equal(panel.swatches, 5);
 });
 
+cityTest("calendar activity displays labeled UTC days in a keyboard-accessible month grid", async ({ evaluate, navigate }) => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8"));
+  const panel = config.extensions[0].contributes.find(row => row.id === "overview").view.panels.find(row => row.id === "merges");
+  panel.options = { unit: "merges", aggregate: "increase", layout: "calendar",
+    calendar: { startDate: "2026-12-25T16:00:00Z", dayLength: 86400 } };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}&dashboard=community%3Aoverview`);
+  const result = await evaluate(async ({ town, RepoTown }) => {
+    const card = () => town.viewer.el.querySelector('[data-panel="merges"]');
+    for (let i = 0; i < 240 && !card()?.querySelector(".ccity-calendar"); i++) await new Promise(requestAnimationFrame);
+    RepoTown.advanceTime(town.viewer.debugId, { game: 600 });
+    for (let i = 0; i < 60; i++) await new Promise(requestAnimationFrame);
+    const region = card().querySelector(".ccity-calendar-months"), table = region.querySelector("table");
+    const friday = [...table.querySelectorAll("td")].find(el => el.getAttribute("aria-label")?.startsWith("2026-12-25"));
+    region.focus();
+    return { caption: table.caption.textContent, headings: [...table.querySelectorAll("th")].map(el => el.textContent),
+      friday: friday?.getAttribute("aria-label"), weekday: friday && [...friday.parentElement.children].indexOf(friday),
+      summary: card().textContent, focused: region === region.ownerDocument.activeElement };
+  });
+  assert.equal(result.caption, "December 2026 UTC");
+  assert.deepEqual(result.headings, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  assert.equal(result.weekday, 4);
+  assert.match(result.friday, /^2026-12-25 UTC: \d+ merges \(partial day\)$/);
+  assert.match(result.summary, /\* partial day/);
+  assert.ok(result.focused);
+});
+
 cityTest("islands sharing a canvas resolve tile overrides per viewer, even with identical entity IDs", async ({ evaluate }) => {
   const counts = await evaluate(({ town, RepoTown, document }) => {
     town.destroy();

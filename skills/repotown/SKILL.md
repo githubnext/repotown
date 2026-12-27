@@ -34,6 +34,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   playbook execution configure `repositories[].town` with global resident
   IDs and a reserved runner. For placement experiments compare the manager's
   `fixed`, `team` and `dependencies` policies on the same input.
+- **Model an enterprise:** open `/portfolio.html?enterprise`. Locate a
+  functional house, inspect **Funding & decisions**, then **Restart without AI**
+  to compare division of labor on the same intake. See [resident responsibilities](references/playbooks.md#program-managers)
+  and, in a source checkout, `spec/empirical/enterprise.md`.
 - **Optimize gameplay parameters:** [compare proposals](https://githubnext.github.io/repotown/studies.html#optimize)
   or [author a matched search](references/design.md#optimize-gameplay-policies).
   Keep held-out evidence separate from selection. Never install the result automatically.

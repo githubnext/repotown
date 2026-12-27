@@ -115,6 +115,22 @@ async function sessionClient(t, size = { width: 640, height: 400 }) {
   return { session, request, call };
 }
 
+test("diagnose snapshots include the tutorial guide's message log", browserOptions, async t => {
+  const { call } = await sessionClient(t, { width: 1200, height: 800 });
+  for (const id of ["poem-generator", "pages-action", "poem-workflow", "agent-scope",
+    "agent-context", "agent-review", "agent-manual-triage", "agent-scheduled-audit"]) {
+    await call("nav", { url: `?practice&level=${id}&cityTime` });
+    await call("wait-game", { city: "town", game: 10 });
+    await call("focus", { name: "Show instructions", role: "button" });
+    const expanded = await call("press", { key: "Enter", controls: "snapshot" });
+    const lesson = await call("query", { args: ["town", "level"] });
+    assert.ok(expanded.controls.rows.some(row =>
+      row.role === "log" && row.name.includes(lesson.level.brief)),
+    `${id}: expanded tutorial instructions are missing from the accessible snapshot`);
+    assert.ok(expanded.controls.rows.some(row => row.name === "Show less"));
+  }
+});
+
 test("diagnose session replays player input and time on the same loopback tab", browserOptions, async t => {
   const { session, request, call } = await sessionClient(t);
   assert.equal((await request("query", {}, { origin: "http://example.test" })).status, 403);

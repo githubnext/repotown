@@ -96,7 +96,7 @@ export function governance(config = {}) {
   }
 
   function canManage(actor, org) {
-    return !isApp(actor) && actors.get(actor)?.employed !== false && owners.get(org)?.has(actor) === true;
+    return !isApp(actor) && actors.get(actor)?.kind !== "agent" && actors.get(actor)?.employed !== false && owners.get(org)?.has(actor) === true;
   }
 
   function role(actor, repoId) {
@@ -119,7 +119,8 @@ export function governance(config = {}) {
   }
 
   function canApprove(actor, work) {
-    return actor !== work.actor && !isApp(actor) && canWrite(actor, work.repo);
+    return actor !== work.actor && !isApp(actor) && actors.get(actor)?.kind !== "agent" &&
+      actor !== work.execution?.owner && canWrite(actor, work.repo);
   }
 
   function policy(work, actor = undefined) {

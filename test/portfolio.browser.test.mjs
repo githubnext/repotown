@@ -1,6 +1,29 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("enterprise houses link to the archipelago and show the effects of management", async ({ evaluate, send, waitForNavigation }) => {
+  const url = await evaluate(({ location }) => new URL("portfolio.html?enterprise", location.href).href);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const read = id => document.getElementById(id);
+    for (let i = 0; i < 100 && !read("time").textContent; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const houses = read("results").textContent;
+    read("results").querySelectorAll("article")[2].querySelector("button").click();
+    const repo = read("portal").value;
+    read("advance").click();
+    read("layer").value = "funding";
+    read("layer").dispatchEvent(new Event("change"));
+    return { houses, repo, budget: read("results").textContent };
+  });
+  assert.match(result.houses, /Product Studio/);
+  assert.match(result.houses, /Legal Chambers/);
+  assert.equal(result.repo, "platform");
+  assert.match(result.budget, /18 committed/);
+  assert.match(result.budget, /alex: approve/);
+});
+
 cityTest("changing the selected island and relationship layer leaves every migration slot unchanged", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => new URL("portfolio.html", location.href).href);
   const loaded = waitForNavigation();

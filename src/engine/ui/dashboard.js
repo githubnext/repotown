@@ -3,6 +3,7 @@ import { compile } from "../query.js";
 import { TABLES } from "../minimap.js";
 import { jsonPropertyPath } from "../util.js";
 import { expectedKeys } from "./expected-keys.js";
+import { calendarOrigin } from "./activity.js";
 
 export const DASHBOARD_LANGUAGE = schema.title;
 export const DASHBOARD_API_VERSION = schema.properties.apiVersion.const;
@@ -88,9 +89,14 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
     if ("timeField" in options && type !== "timeseries" && type !== "activity") {
       throw new TypeError(`${panelPath}.options.timeField: requires timeseries or activity`);
     }
-    for (const key of ["bucket", "rows", "aggregate", "tone"]) if (key in options && type !== "activity") {
+    for (const key of ["bucket", "rows", "aggregate", "tone", "layout", "calendar"]) if (key in options && type !== "activity") {
       throw new TypeError(`${panelPath}.options.${key}: requires activity`);
     }
+    if (options.layout === "calendar") {
+      if (!options.calendar || calendarOrigin(options.calendar.startDate) === null)
+        throw new TypeError(`${panelPath}.options.calendar: requires a valid UTC startDate and dayLength`);
+      if ("bucket" in options || "rows" in options) throw new TypeError(`${panelPath}.options: calendar uses daily cells and seven weekday columns`);
+    } else if ("calendar" in options) throw new TypeError(`${panelPath}.options.calendar: requires calendar layout`);
     if (options.bucket && Number(options.bucket.slice(0, -1)) * { s: 1, m: 60, h: 3600, d: 86400 }[options.bucket.at(-1)] > 1e9) {
       throw new RangeError(`${panelPath}.options.bucket: exceeds 1e9 simulation seconds`);
     }

@@ -44,6 +44,8 @@ import { replayTrace } from "./trace-view.js";
 import { createPortfolio, restorePortfolio, replayPortfolio, definePortfolio } from "./portfolio.js";
 import { generatePortfolio, importPortfolio } from "./portfolio-generator.js";
 import { migrationPortfolio } from "./portfolio-migration.js";
+import { activities, archetypes, competencies, neighborhoods } from "./enterprise-catalog.js";
+import { enterprisePortfolio } from "./enterprise-example.js";
 import { portfolioMetrics } from "./portfolio-metrics.js";
 import { portfolioManager } from "./portfolio-decisions.js";
 import { generateArchitecture } from "./software/generate.js";
@@ -70,6 +72,7 @@ const api = {
   createTrace, createTraceReplay, replayTrace,
   definePortfolio, createPortfolio, restorePortfolio, replayPortfolio, generatePortfolio, importPortfolio, migrationPortfolio,
   portfolioMetrics, portfolioManager,
+  enterprisePortfolio, enterprise: { activities, archetypes, competencies, neighborhoods },
   HALL, MEETING_ROOM, CAFETERIA, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),
 };

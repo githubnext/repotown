@@ -52,6 +52,7 @@ cityTest("local discussion inspector respects actor views, evidence delivery and
     await wait(() => dialog.innerText.includes("probe-"));
     control("record").click();
     const blocked = dialog.innerText;
+    await wait(() => [...dialog.querySelector('[aria-label="Proposal"]').options].some(option => option.value === "bridge"));
     select("Proposal", "bridge");
     control("vote").click();
     await wait(() => dialog.innerText.includes("Commitment") && !dialog.innerText.includes("Due "));

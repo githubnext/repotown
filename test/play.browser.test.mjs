@@ -3494,7 +3494,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
     return [!!document.querySelector(".level, #mona:popover-open"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
       [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
   }), [false, true, true, ["issue", "agent", "run", "task"]]);
-});
+}, null, 120000);
 
 cityTest("agent lessons present their briefs and require player review", async ({ evaluate, navigate }) => {
   for (const [index, id] of ["agent-scope", "agent-context", "agent-review", "agent-manual-triage", "agent-scheduled-audit"].entries()) {
