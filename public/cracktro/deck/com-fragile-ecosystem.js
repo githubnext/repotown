@@ -17,14 +17,27 @@ window.CracktroDeck.slide({
   scope: true,
   css: `
     .rt-body { grid-template-columns: 666px 1fr; gap: 30px; }
-    .rt-side { gap: 14px; padding: 12px 18px; border-radius: 18px; font-size: 23px; background: var(--rt-panel-2); }
+    .rt-side { gap: 12px; padding: 12px 18px; border-radius: 18px; font-size: 23px; background: var(--rt-panel-2); }
     .rt-side .rt-note { font-size: 21px; }
     .rt-tags { gap: 12px; }
     .rt-btn:disabled { color: var(--rt-muted); border-color: var(--rt-line); cursor: default; }
     .cargo { display: flex; align-items: center; gap: 22px; }
     .cargo svg { width: 190px; flex: none; color: var(--rt-accent, var(--rt-green)); }
     .cargo strong { display: block; font: 700 28px/1.4 var(--mono); }
-    .rt-table :is(th,td) { padding: 6px 10px; }
+    .ports { display: grid; gap: 12px; }
+    .ports[hidden], .rt-table[hidden] { display: none; }
+    .route { display: grid; grid-template-columns: 165px 130px 1fr 145px; gap: 8px; align-items: center;
+      padding: 15px 12px; background: var(--rt-panel); border-radius: 12px; }
+    .route small { display: block; color: var(--rt-muted); font-size: 20px; }
+    .dock { text-align: center; }
+    .dock b { display: block; font: 700 53px/1.1 var(--mono); }
+    .dock:last-child b { color: var(--rt-blue); }
+    .lane { position: relative; border-bottom: 4px dashed var(--rt-muted); }
+    .lane::before { content: ""; position: absolute; width: var(--filled); border-top: 4px solid var(--rt-blue); }
+    .lane::after { content: ""; position: absolute; right: 0; top: -6px; width: 12px; height: 12px;
+      border: solid var(--rt-fg); border-width: 4px 4px 0 0; transform: rotate(45deg); }
+    .compare { display: flex; justify-content: space-between; align-items: center; }
+    .rt-table :is(th,td) { padding: 2px 10px; }
     .rt-table th { text-transform: none; letter-spacing: 0; font: 600 22px/1.4 var(--sans); }
     .rt-table :is(th,td):not(:first-child) { text-align: right; }
     .rt-table td { font: 600 23px/1.35 var(--mono); }
@@ -45,9 +58,9 @@ window.CracktroDeck.slide({
       config: {
         data: { name: consumer, host: false },
         game: { game: "town", seed, simulation: { ecosystem: graph } },
-        view: { minimap: { open: true, layer: "ecosystem" } },
+        view: { minimap: { open: false, layer: "ecosystem" } },
       },
-      hint: "Play to inspect a dependency boat or trace a package on the map. Shift+Esc returns to the study.",
+      hint: "Play to inspect a boat. Open Map to trace packages. Shift+Esc returns to the study.",
     });
     t.resetButton.remove();
     const { s } = window.CracktroDeck;
@@ -59,7 +72,24 @@ window.CracktroDeck.slide({
     const cargo = h("div");
     const status = h("p", { role: "status" });
     const results = table(["Worker rerun", ...pair.map(run => run.arm)], fields.map(([, label]) => [label, "–", "–"]));
-    const message = h("p", {}, "A failed check can stop bad cargo. A published fix still has to reach the affected repositories.");
+    const routes = pair.map(({ arm }, i) => {
+      const incidents = h("b"), recovered = h("b");
+      const lane = h("div", { class: "lane", "aria-hidden": "true" });
+      const el = h("div", { class: "route" },
+        h("div", {}, h("b", {}, arm), h("small", {}, i ? "Daily checks" : "Weekly checks")),
+        h("div", { class: "dock" }, incidents, "incidents"), lane,
+        h("div", { class: "dock" }, recovered, "recoveries"));
+      return { el, incidents, recovered, lane };
+    });
+    const ports = h("div", { class: "ports" }, routes.map(route => route.el));
+    const details = button("Show details", null, { onclick: () => showDetails(!ports.hidden) });
+    function showDetails(open) {
+      ports.hidden = open;
+      results.hidden = !open;
+      details.textContent = open ? "Show routes" : "Show details";
+      details.setAttribute("aria-expanded", String(open));
+    }
+    const message = h("p", {}, "Watch the version on the boat. Recovery means the fix reached users, not just the package registry.");
     const recorded = h("p", { class: "rt-note" },
       h("a", { href: "https://github.com/githubnext/repotown/blob/main/spec/empirical/fragile-ecosystem.md",
         target: "_blank", rel: "noopener" }, "Recorded study"),
@@ -80,6 +110,11 @@ window.CracktroDeck.slide({
       loading = next.disabled = run.disabled = true;
       recorded.hidden = true;
       message.hidden = false;
+      showDetails(false);
+      for (const route of routes) {
+        route.incidents.textContent = route.recovered.textContent = "–";
+        route.lane.style.setProperty("--filled", "0%");
+      }
       next.textContent = "Ship 1.0.1";
       run.textContent = auto ? "Stop" : "Run";
       status.textContent = "Starting both policies…";
@@ -143,12 +178,20 @@ window.CracktroDeck.slide({
         day = index;
         loading = false;
         showCargo(view);
-        pair.forEach(({ arm }, i) => fields.forEach(([key], row) => {
-          const cell = results.tBodies[0].rows[row].cells[i + 1];
-          const value = window.CracktroMeasurements.format({ value: frames[arm].state[key] });
-          cell.classList.toggle("changed", day > 0 && value !== cell.textContent && !window.CracktroDeck.reducedMotion());
-          cell.textContent = value;
-        }));
+        pair.forEach(({ arm }, i) => {
+          const { state } = frames[arm];
+          const route = routes[i];
+          const share = state.incidents ? state.recovered / state.incidents : 0;
+          route.lane.style.setProperty("--filled", `${100 * share}%`);
+          fields.forEach(([key], row) => {
+            const value = window.CracktroMeasurements.format({ value: state[key] });
+            const cell = results.tBodies[0].rows[row].cells[i + 1];
+            for (const node of [cell, route[key]].filter(Boolean)) {
+              node.classList.toggle("changed", day > 0 && value !== node.textContent && !window.CracktroDeck.reducedMotion());
+              node.textContent = value;
+            }
+          });
+        });
         status.textContent = `Seed ${seed} · Day ${day}/${steps}`;
         if (day) next.textContent = "Step 1 day";
         message.hidden = day === steps;
@@ -160,17 +203,18 @@ window.CracktroDeck.slide({
       } catch (error) { if (clock === out.sims.clock) failed(error); }
     }
     const out = slide({
-      group: "communities", kicker: "Synthetic study · Dependency updates",
-      title: "The Fragile Ecosystem",
-      lede: "A patch breaks an API. Will daily updates catch it sooner or spread it to more users?",
+      group: "communities", kicker: "Synthetic study · The Fragile Ecosystem",
+      title: "Publishing a fix doesn’t end an incident",
+      lede: "Ship a broken patch. Which town will recover by day 14: weekly checks or daily checks?",
       towns: [t],
       side: [
         h("div", { class: "rt-tags" }, next, run, reset, status),
         h("div", { class: "cargo" }, ship, cargo),
-        results, message, recorded,
-        h("p", { class: "rt-note" }, h("b", {}, "Assumptions. "), "100 synthetic repositories. Manual checks weekly, automation daily. Later releases and an advisory also affect these totals."),
+        h("div", { class: "compare" }, h("b", {}, "Worker rerun · Two update policies"), details),
+        ports, results, message, recorded,
+        h("p", { class: "rt-note" }, h("b", {}, "Assumptions. "), "100 synthetic repositories per town. Later releases and an advisory also affect these totals."),
       ],
-      notes: "What: Ship an incompatible patch into a synthetic network and compare two update schedules.\nWhy: Check failures can block delivery before an incident. Watch the cargo manifest for actual adoption.\nWhen: Ask for predictions, step through the first day, then run to the cutoff. Later releases and an advisory also affect the totals.",
+      notes: "What: Ship an incompatible patch into a synthetic network and compare weekly with daily checks.\nWhy: Follow each route from incidents to recoveries. Publishing a fix does not deploy it.\nWhen: Ask for predictions, run to day 14, then open details to compare failed checks and merged updates.",
       enter: () => start(),
       leave() { live = null; },
       extra: { remaining: () => loading ? 1 : 0 },
