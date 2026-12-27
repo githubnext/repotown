@@ -10,6 +10,7 @@ import { districtColor } from "./render/lots.js";
 import { compile, table, rows } from "./query.js";
 import { keyLabel } from "./dom.js";
 import { shortcuts } from "./ui/shortcuts.js";
+import { createEcosystemMap } from "./ui/ecosystem-map.js";
 import { HALL, SIGNS } from "./catalog.js";
 import { signOf } from "./render/atlas.js";
 
@@ -18,7 +19,7 @@ const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls
 export const PIPELINE_TABLES = ["pipeline", "pipelineItems", "decisions"];
 export const AI_TABLES = ["aiResidents", "aiTimeline", "aiEconomy"];
 export const ADOPTION_TABLES = ["adoption", "adoptionHistory", "adoptionCohorts", "adoptionCapabilities", "adoptionReports"];
-export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", ...PIPELINE_TABLES, ...AI_TABLES, ...ADOPTION_TABLES, ...Object.keys(KIND_TABLES)];
+export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", "ecosystem", ...PIPELINE_TABLES, ...AI_TABLES, ...ADOPTION_TABLES, ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
   success: "ok", passing: "ok", healthy: "ok", shipped: "done", merged: "done", completed: "done", closed: "done",
@@ -103,7 +104,7 @@ function bright(c) {
 const severity = n => !n ? null : n < 10 ? "Low" : n < 30 ? "Medium" : "High";
 const reading = row => [row.status, row.value].filter(v => v != null && v !== "").join(" · ");
 
-export function drawNetwork(ctx, links, position, color, radius = 0) {
+export function drawNetwork(ctx, links, position, color, radius = 0, directed = false) {
   for (const [from, to] of links) {
     const a = position(from), b = position(to), tone = color(from);
     if (!a || !b || !tone) continue;
@@ -111,6 +112,12 @@ export function drawNetwork(ctx, links, position, color, radius = 0) {
     if (distance <= 2 * radius) continue;
     const gap = radius / distance;
     ctx.beginPath(); ctx.moveTo(a.x + dx * gap, a.y + dy * gap); ctx.lineTo(b.x - dx * gap, b.y - dy * gap);
+    if (directed && distance > 2 * radius + 12) {
+      const x = b.x - dx * (radius + 6) / distance, y = b.y - dy * (radius + 6) / distance;
+      ctx.moveTo(x - (dx * 5 + dy * 3) / distance, y - (dy * 5 - dx * 3) / distance);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x - (dx * 5 - dy * 3) / distance, y - (dy * 5 + dx * 3) / distance);
+    }
     ctx.strokeStyle = hex(INK); ctx.lineWidth = 3.5; ctx.stroke();
     ctx.strokeStyle = tone; ctx.lineWidth = 1.5; ctx.stroke();
   }
@@ -234,6 +241,7 @@ export function createCityDatabase(host) {
     const root = {
       entities: args => table(entities, args), people: args => table(people, args),
       repairs: args => table(repairRows(host.repairs?.() ?? []), args),
+      ecosystem: args => table(host.ecosystem ? [{ id: HALL, ...host.ecosystem.metrics() }] : [], args),
       engineers: args => table(people.filter(p => engineers.has(p.id)), args),
       production: args => table(site ? [{ ...site, health: production.health, weather: production.weather,
         version: production.version.id, quality: production.version.quality, debt: production.version.debt,
@@ -353,10 +361,20 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   const el = h("details", { class: "ccity-minimap", open }, group,
     h("label", { class: "ccity-town-layer" }, apply, "Apply layer to town"), canvas, legend, scale,
     h("div", { class: "ccity-minimap-footer" }, caption, listButton), dataPanel);
+  const ecosystem = host.ecosystem && createEcosystemMap(h, host);
+  const graph = () => ecosystem && layer === "ecosystem";
+  if (ecosystem) {
+    canvas.before(ecosystem.filters);
+    canvas.after(ecosystem.panel);
+  }
   let fit = null, dots = [], drag = null, hoverText = "", summary = "", result = null;
 
   const database = (reasons = null) => host.database(attentionRules, reasons);
   function showScale() {
+    if (ecosystem) {
+      ecosystem.show(graph());
+      el.classList.toggle("ccity-ecosystem-map", graph());
+    }
     const palette = layers.get(layer)?.palette;
     scale.hidden = !palette;
     if (!palette) return;
@@ -367,6 +385,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     if (event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     event.stopPropagation();
+    if (graph()) return ecosystem.read();
     const def = layers.get(layer), { hits, reasons, error } = current();
     heading.textContent = host.message("map.dataLabel").replace("{heading}", () => def.name);
     close.textContent = host.message("settings.done");
@@ -538,7 +557,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const ctx = canvas.getContext("2d");
     if (!ctx || !el.open || !canvas.clientWidth) return;
     // Size the canvas to the city's proportions, so a long or a wide city fills it.
-    const e = frame(1, 1), tall = Math.round(clamp((canvas.clientWidth - 2 * PAD) * (e.z1 - e.z0) / (e.x1 - e.x0 || 1) + 2 * PAD, 110, 220));
+    const e = frame(1, 1), tall = graph() ? 124 : Math.round(clamp((canvas.clientWidth - 2 * PAD) * (e.z1 - e.z0) / (e.x1 - e.x0 || 1) + 2 * PAD, 110, 220));
     if (canvas.clientHeight !== tall) canvas.style.height = `${tall}px`;
     const w = canvas.clientWidth, hgt = canvas.clientHeight;
     if (!hgt) return;
@@ -546,6 +565,17 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(hgt * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(hgt * ratio); }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, w, hgt);
     const T = host.theme(), plan = host.plan(), model = host.model(), f = fit = frame(w, hgt);
+    if (graph()) {
+      dots = [];
+      ctx.save();
+      ctx.fillStyle = hex(INK); ctx.fillRect(0, 0, w, hgt);
+      const colors = { ink: hex(INK), white: hex(WHITE) };
+      const color = tone => colors[tone] ??= hex(bright(T[tone]));
+      const text = ecosystem.draw(ctx, w, hgt, color, drawNetwork);
+      ctx.restore();
+      canvas.setAttribute("aria-label", `Ecosystem. ${text} Enter to inspect repositories.`);
+      return;
+    }
     const quad = (x0, z0, x1, z1) => {
       const a = toMap(f, x0, z0), b = toMap(f, x1, z0), c = toMap(f, x1, z1), d = toMap(f, x0, z1);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
@@ -652,7 +682,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   }
   const local = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * (canvas.clientWidth / (r.width || 1)), y: (e.clientY - r.top) * (canvas.clientHeight / (r.height || 1)) }; };
   function hover(e) {
-    if (!fit) return;
+    if (!fit || graph()) return;
     const p = local(e), d = dotAt(p.x, p.y);
     let text = "";
     if (d) {
@@ -679,6 +709,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     if (!drag || drag.id !== e.pointerId) { if (e.pointerType !== "touch") hover(e); return; }
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
     drag.moved = true; leave();
+    if (graph()) return;
     const p = local(e), g = toWorld(fit, p.x, p.y);
     host.center(g.x, g.z, false);
   });
@@ -695,14 +726,24 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     if (!clicked || !fit) return;
     clicked = false;
     const p = local(e), d = dotAt(p.x, p.y);
+    if (graph()) return ecosystem.pick(p.x, p.y);
     if (d) host.choose(d.id, e);
     else { const g = toWorld(fit, p.x, p.y); host.center(g.x, g.z, true); }
   });
   on(canvas, "pointerleave", e => { if (e.pointerType !== "touch") leave(); });
-  on(canvas, "wheel", e => { e.preventDefault(); host.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+  on(canvas, "wheel", e => {
+    e.preventDefault();
+    if (graph()) ecosystem.zoom(e.deltaY < 0);
+    else host.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2);
+  }, { passive: false });
 
   return {
-    el, canvas, draw, contribute, listButton, townLayer,
+    el, canvas, draw, contribute, listButton, townLayer, ecosystem,
+    tracePackage(name) {
+      this.open = true;
+      setLayer("ecosystem");
+      ecosystem.trace(name);
+    },
     setAttention(rules) {
       if (attentionRules === rules) return;
       const initial = !attentionRules;

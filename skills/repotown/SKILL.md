@@ -15,6 +15,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 
 - **Embed in Cracktro:** follow the [slide recipe](references/cracktro.md).
   Use the deck's runtime, not the downloader below.
+- **Connect repository islands:** [trace a package through the harbor](references/ecosystem-map.md)
+  or run `/studies run fragile-ecosystem`. In a source checkout see
+  `spec/empirical/ecosystem.md` and `spec/empirical/fragile-ecosystem.md`.
 - **Run or share a simulation study:** open the [catalog](https://githubnext.github.io/repotown/studies.html)
   or use [Clover studies](references/chat-command.md#studies) to create a matched comparison and inspect its dashboard.
 - **Coordinate several repositories:** open `/portfolio.html` for the migration,

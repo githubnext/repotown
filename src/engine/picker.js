@@ -19,6 +19,7 @@ const emptyCity = (name = EMPTY) => ({
 
 /** The board includes the pinned definitions and claims, never a second copy of each person's to-do list. */
 const saveOf = world => ({ format: FORMAT, version: world.version, saved: new Date().toISOString(),
+  ...(world.ecosystem && { ecosystem: world.ecosystem.save() }),
   data: toState(world.model), lots: lotsOf(world.plan), playbooks: world.playbooks?.save() ?? null });
 /** A saved state, or null when it is missing or from another format. */
 const loadOf = value => (value && value.format === FORMAT && value.data && typeof value.data === "object" ? value : null);
@@ -32,10 +33,12 @@ const loadOf = value => (value && value.format === FORMAT && value.data && typeo
 function autosave(world, store, options = {}) {
   const { timer = root, interval = 1500, lotsOnly = false } = options;
   let last = world.version, board = world.playbooks?.version, writing = Promise.resolve(), handle = null;
+  let graph = world.ecosystem?.version;
   const write = () => {
-    if (world.version === last && (lotsOnly || board === world.playbooks?.version)) return writing;
+    if (world.version === last && (lotsOnly || board === world.playbooks?.version && graph === world.ecosystem?.version)) return writing;
     last = world.version;
     board = world.playbooks?.version;
+    graph = world.ecosystem?.version;
     const value = lotsOnly ? { format: FORMAT, version: last, saved: new Date().toISOString(), lots: lotsOf(world.plan) } : saveOf(world);
     writing = writing.then(() => store.put("state", value)).catch(e => root.console?.warn?.(`RepoTown: could not save ${store.repo || store.name}: ${e?.message || e}`));
     return writing;

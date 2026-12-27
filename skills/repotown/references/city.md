@@ -824,6 +824,11 @@ This reconstructs **observable activity**, not an audit log:
 
 ### Repository islands
 
+For synthetic islands connected by published packages, see the
+[ecosystem map and three-island example](ecosystem-map.md). With
+`game.simulation.ecosystem`, participating towns share simulation time
+even outside the render budget. A boat is news, not an installed update.
+
 Open `?islands` or press **G** in Creative mode, a custom scenario or a
 town opened from the repo picker. The
 starting repository sits in the middle of four empty tiles. Each town you
@@ -4836,6 +4841,9 @@ The built-in scripts, available in every game, are:
 - `patrol`: loop through `visits`, starting from the central plaza.
 - `wander`: stroll between random buildings.
 - `idle`: stand at the first visited lot.
+- `dependencyMaintainer`: on a synthetic ecosystem island, visit a failed
+  dependency PR and report the problem upstream if the failure is still
+  current. Assign through `cast`; this does not approve or repair the PR.
 - `reviewer`: walk to open pull requests and give a verdict from their checks,
   approving green ones; say "Shipped!" when one merges.
 - `developer`: approve blocked floors, first requesting changes and reworking

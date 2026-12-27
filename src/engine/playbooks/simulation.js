@@ -668,7 +668,7 @@ export function createPlaybooks(host, saved) {
     if (host.portfolioLease && !host.portfolioLease.canLand(p)) return false;
     if (ctx.objective && !childGate(ctx, p)) return false;
     const e = ctx.model.byId.get(p.id);
-    return protectedPull(ctx.model, e) && pullStatus(e, !!e.stack.blockingPR, exempt(p)).ready &&
+    return protectedPull(ctx.model, e) && pullStatus(e, !!e.stack.blockingPR, exempt(p)).ready && host.canLand([p.id]) &&
       (!policy(ctx, p) || approved(p, e)) && !host.awaitsAdoption(p.id, H(p));
   }
   function queueStatus(id) {
@@ -1379,7 +1379,7 @@ export function createPlaybooks(host, saved) {
       if (ctx.integration) integrate(ctx, queueReady, batch => {
         host.land(batch.map(p => pinHead(p.id)));
         ctx.note?.("queue", "landed", { target: batch.at(-1).id, children: batch.map(p => p.id) });
-      }, p => policy(ctx, p));
+      }, p => policy(ctx, p), host.canLand);
       grant(ctx, granted);
     }
     const was = ctx.meeting;
@@ -1965,6 +1965,11 @@ export function createPlaybooks(host, saved) {
       if (ctx.mainCI) return "pending";
     },
     hasContributor: id => ctx?.org?.actors.has(id),
+    availability() {
+      if (!ctx?.org) return 1;
+      const ids = ctx.roster();
+      return ids.filter(id => availableActor(ctx, id)).length / Math.max(1, ids.length);
+    },
     removeResident(id) {
       const a = ctx?.org?.actors.get(id);
       if (a) { a.employed = false; changeRole(ctx, id, "depart"); }
@@ -1972,6 +1977,7 @@ export function createPlaybooks(host, saved) {
     },
     busy,
     manages: id => !!ctx?.items.get(id)?.managed,
+    enrolled: id => !!ctx?.items.has(id) && policy(ctx, ctx.items.get(id)),
     permits(id, action) {
       const p = ctx?.items.get(id);
       if (action === "merge" && ctx?.objective && p && !childGate(ctx, p)) return false;

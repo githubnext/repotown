@@ -597,6 +597,28 @@ test("pipeline Watch coalesces by sent sample, without spending credit on unchan
   } finally { server.close(); }
 });
 
+test("only the authoritative ecosystem resolves updates and replicates the resulting docks and PRs", async () => {
+  const ecosystem = {
+    repositories: [{ name: "octo-org/net", dependencies: [{ name: "parcel", range: "^1.0.0" }], policy: { mode: "automated" } }],
+    packages: [{ name: "parcel", versions: [{ version: "1.0.0" }] }],
+  };
+  const server = C.createServer(state({ host: false }), { simulation: { ecosystem } });
+  const { port1, port2 } = new MessageChannel();
+  server.serve(port2);
+  const client = C.connect(port1, { id: "island" });
+  try {
+    await client.ready;
+    assert.equal(client.data().dependencies[0].version, "1.0.0");
+    server.world.ecosystem.publish("parcel", { version: "1.1.0" }, "producer");
+    server.step();
+    server.flush();
+    await until(() => client.data().pulls.length === 2, "dependency pull");
+    assert.equal(client.data().dependencies[0].latest, "1.1.0");
+    assert.equal(client.data().dependencies[0].version, "1.0.0");
+    assert.equal(client.data().pulls[1].checks, "pending");
+  } finally { client.close(); port2.close(); server.close(); }
+});
+
 test("only the authoritative town generates user demand and replicates its real lots", async () => {
   const adoption = { population: 20000, initialActive: 10000, reporting: 100, contribution: 100, quality: 20,
     cohorts: [{ id: "developer", need: "api", ability: 100, contribute: 100, report: 100 }] };

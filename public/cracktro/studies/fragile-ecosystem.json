@@ -1,0 +1,37 @@
+{
+  "model": "./fragile-ecosystem.js",
+  "steps": 14,
+  "seeds": [7, 19, 42, 73, 101, 113, 127, 149],
+  "arms": {
+    "Manual": { "policy": "manual" },
+    "Automated": { "policy": "automated" },
+    "Pinned": { "policy": "pinned" },
+    "Security only": { "policy": "security" },
+    "Conservative": { "policy": "conservative" },
+    "Grouped": { "policy": "grouped" },
+    "Cooldown": { "policy": "cooldown" },
+    "Auto-merge": { "policy": "autoMerge" },
+    "Strong CI": { "policy": "coverage" },
+    "Producer tests": { "policy": "preflight" },
+    "No feedback": { "policy": "silent" },
+    "Contribute": { "policy": "contribute" },
+    "AI assisted": { "policy": "ai" },
+    "Extra capacity": { "policy": "capacity" }
+  },
+  "sensitivityArms": {
+    "No bad release": { "policy": "automated", "shock": "none" },
+    "Behavioral defect": { "policy": "automated", "shock": "behavioral" },
+    "Maintainer departure": { "policy": "automated", "departure": true },
+    "Lean upstream": { "policy": "automated", "upstreamMinutes": 30 },
+    "Upstream investment": { "policy": "automated", "upstreamMinutes": 120 },
+    "Critical abandonment": { "policy": "automated", "abandon": true },
+    "Exact declarations": { "policy": "automated", "constraint": "1.0.0" },
+    "Compatible declarations": { "policy": "automated", "constraint": "^1.0.0" },
+    "Immediate scans": { "policy": "immediate" },
+    "Downstream investment": { "policy": "automated", "downstreamMinutes": 120 }
+  },
+  "reference": "Automated",
+  "question": "Can automated dependency updates reduce exposure without increasing downstream incidents or maintenance work?",
+  "assumptions": "Synthetic preferential network, 100 repositories. One step per day. Default shock removes an API. Additional matched sensitivity arms run in the analysis CLI. No warm-up or drain. All inputs pedagogical.",
+  "analysis": { "seed": "fragile-ecosystem-v1", "draws": 2000 }
+}

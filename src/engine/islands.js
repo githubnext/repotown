@@ -66,8 +66,9 @@ function passage(a, b) {
   return [coast(a, sx, 0), { x, z: a.z }, { x, z }, { x: b.x, z }, coast(b, 0, sz)];
 }
 
-function shippingLanes(tiles) {
+function shippingLanes(tiles, ecosystem = false) {
   const occupied = tiles.filter(t => t.viewer), lanes = [];
+  const byName = new Map(occupied.map(t => [key(t.viewer.model.name), t]));
   const releases = t => t.viewer.model.entities.filter(e => e.kind === "release");
   const add = (from, to, release, dependency = null) => {
     const path = passage(from, to);
@@ -76,12 +77,19 @@ function shippingLanes(tiles) {
   for (const to of occupied) {
     for (const dep of to.viewer.model.entities) {
       if (dep.kind !== "dependency" || !dep.upstream) continue;
-      const from = occupied.find(t => t !== to && key(t.viewer.model.name) === key(dep.upstream));
-      if (!from) continue;
+      const from = byName.get(key(dep.upstream));
+      if (!from || from === to) continue;
+      if (ecosystem) {
+        // A repository release tag is not evidence of a package publication.
+        add(from, to, null, dep);
+        if (lanes.length === 48) return lanes;
+        continue;
+      }
       const match = version => version && releases(from).find(e => e.tag === version || e.tag.replace(/^v/, "") === version.replace(/^v/, ""));
       add(from, to, match(dep.latest) || match(dep.version), dep);
     }
   }
+  if (ecosystem) return lanes;
   // Share release news even when anonymous GitHub snapshots have no dependency graph.
   const published = t => releases(t).find(e => e.state === "published") || releases(t)[0];
   for (const t of occupied.slice(1)) {
@@ -90,6 +98,31 @@ function shippingLanes(tiles) {
     else if (published(tiles[0])) add(tiles[0], t, published(tiles[0]));
   }
   return lanes;
+}
+
+function deliveries(snapshot, lanes, previous) {
+  const events = new Map(), repos = new Map(snapshot.repositories.map(r => [r.name, r]));
+  const key = (repo, name) => `${repo}:${name}`;
+  for (const event of snapshot.history) {
+    if (["published", "available", "disclosed"].includes(event.type)) events.set(event.name, event);
+    else if (event.changes || event.name) {
+      for (const change of event.changes ?? [event]) events.set(key(event.repo, change.name), { ...event, version: change.version });
+    }
+  }
+  for (const lane of lanes) {
+    const { to, dependency } = lane, repo = repos.get(to.viewer.model.name), name = dependency.label;
+    const route = key(to.viewer.model.name, name);
+    const local = events.get(route), release = events.get(name);
+    const event = (release?.id ?? -1) > (local?.id ?? -1) ? release : local;
+    const step = repo?.prs.find(pr => pr.packages.includes(name))?.state;
+    const stage = repo?.alerts.includes(name) ? "alert" : step || event?.type || dependency.state;
+    const version = event?.version || dependency.version;
+    const cargo = `${name}@${version} · ${stage}`;
+    const old = previous.get(route);
+    lane.delivery = { cargo, event: event?.id, start: old?.event === event?.id ? old?.start : null,
+      position: stage === "published" ? 0.1 : stage === "available" || step ? 0.5 : 0.9 };
+    previous.set(route, lane.delivery);
+  }
 }
 
 function sailingPosition(path, progress) {
@@ -159,6 +192,11 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     return b;
   };
   const layer = h("div", { class: "ccity-islands" });
+  const ecosystem = home.world.ecosystem, previous = new Map();
+  // A registry update or deployment can change cargo without moving a single
+  // dock. Batch notifications from all mounted towns into one observation.
+  let cargoChanged = false;
+  const unsubscribe = ecosystem ? viewers.map(v => v.world.on("ecosystem:event", () => { cargoChanged = true; })) : [];
   let labels = [], ships = [];
   const input = h("input", { placeholder: "owner/name or repository URL", required: true, autocomplete: "off", "aria-label": "Public GitHub repository" });
   const status = h("p", { role: "status" });
@@ -311,6 +349,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
   function refresh(frame = false, origin = null) {
     const layout = islandLayout(viewers, current, slots);
     const tiles = full() ? layout.filter(t => t.viewer) : layout;
+    const participants = ecosystem && tiles.filter(t => t.viewer?.world.ecosystem === ecosystem);
     const here = layout[current];
     // Growing a town changes its footprint, not which neighbors should keep running.
     const distance = t => Math.hypot(t.dx - here.dx, t.dz - here.dz);
@@ -319,7 +358,9 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
       const { model, layout } = t.viewer;
       t.roof = model.entities.reduce((top, e) => Math.max(top, heightOf(e, layout.lots.get(e.id)) + 0.9), 2.5);
     }
-    const lanes = shippingLanes(tiles);
+    const lanes = shippingLanes(tiles, !!ecosystem);
+    if (ecosystem && lanes.length) deliveries(ecosystem.view(), lanes, previous);
+    cargoChanged = false;
     // Simulation updates can refresh the layout after drawing. Keep positioned labels
     // attached so they never flash at the origin or lose keyboard focus between frames.
     const nextLabels = tiles.map(({ slot, viewer }, i) => {
@@ -349,19 +390,21 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
         if (!overview) b.hidden = true;
       }
     });
-    for (const ship of ships) ship.remove();
-    ships = lanes.map(({ from, to, release, dependency }) => {
-      const cargo = [release?.tag, dependency && `${dependency.label} ${dependency.version}`].filter(Boolean).join(" / ");
+    const nextShips = lanes.map(({ from, to, release, dependency, delivery }, i) => {
+      const cargo = delivery?.cargo ?? [release?.tag, dependency && `${dependency.label} ${dependency.version}`].filter(Boolean).join(" / ");
       const title = `${from.viewer.model.name} \u2192 ${to.viewer.model.name}: ${cargo}`;
-      const b = button(h("span", {}, release?.tag || dependency.label), title, () => {
+      if (delivery && ships[i]?.title === title) return ships[i];
+      const b = button(h("span", {}, delivery?.cargo ?? (release?.tag || dependency.label)), title, () => {
         if (dependency && (from.slot === current || (!release && to.slot !== current))) visit(to.slot, dependency);
         else visit(from.slot, release);
       });
-      b.className = "ccity-cargo";
+      b.className = delivery ? "ccity-cargo ccity-delivery" : "ccity-cargo";
       b.hidden = true;
       return b;
     });
-    layer.append(...ships);
+    for (const [i, ship] of ships.entries()) if (nextShips[i] !== ship) ship.remove();
+    ships = nextShips;
+    for (const ship of ships) if (!ship.parentNode) layer.append(ship);
     function drop(tile, e) {
       e.preventDefault();
       const uri = e.dataTransfer.getData("text/uri-list").split(/\r?\n/).find(s => s && !s.startsWith("#"));
@@ -378,10 +421,22 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     }
     viewers[current].setIslands({
       overview, tiles, lanes, current, refresh, choose, drop,
-      towns, budget,
+      towns, budget, ecosystem, participants,
       focused: () => tiles.find((t, i) => !t.viewer && labels[i] === layer.ownerDocument.activeElement),
       at: p => tiles.find(t => Math.abs(p.x - t.x) <= t.w && Math.abs(p.z - t.z) <= t.h && (overview || t.slot !== current)),
-      draw(project, width, height, zoom) {
+      draw(project, width, height, zoom, route) {
+        if (cargoChanged && lanes.length) {
+          deliveries(ecosystem.view(), lanes, previous);
+          lanes.forEach(({ from, to, delivery }, i) => {
+            const label = `${from.viewer.model.name} → ${to.viewer.model.name}: ${delivery.cargo}`;
+            const ship = ships[i];
+            if (ship.title === label) return;
+            ship.title = label;
+            ship.setAttribute("aria-label", label);
+            ship.firstChild.textContent = delivery.cargo;
+          });
+          cargoChanged = false;
+        }
         const compact = zoom < 7, distant = zoom < 4.5;
         layer.classList.toggle("ccity-compact-map", compact);
         layer.classList.toggle("ccity-distant-map", distant);
@@ -396,6 +451,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
         }
         lanes.forEach((lane, i) => {
           const p = project(lane.boat.x, lane.boat.z);
+          if (lane.delivery) ships[i].classList.toggle("ccity-route", route?.dep.name === lane.dependency.label && route.to.repo.name === lane.to.viewer.model.name);
           position(ships[i], { x: p.x, y: p.y - (compact ? 0 : 14) }, width, height);
         });
       },
@@ -425,6 +481,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     get viewer() { return viewers[current]; },
     destroy() {
       request++;
+      for (const off of unsubscribe) off();
       viewers[current].setIslands(null);
       for (const viewer of viewers.slice(1)) viewer?.destroy();
     },

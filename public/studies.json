@@ -110,6 +110,15 @@
     "assets": ["cognition-town.js", "resilience-town.js"]
   },
   {
+    "id": "fragile-ecosystem",
+    "title": "The Fragile Ecosystem",
+    "question": "Can automated dependency updates reduce exposure without increasing downstream incidents or maintenance work?",
+    "interpretation": "Synthetic package network. A published update is not a deployment. Compare exposure and recovery minutes, CI failures, incidents, remaining work and costs. One seed is one whole ecosystem.",
+    "odd": "fragile-ecosystem.md",
+    "metrics": ["exposureMinutes", "incidents", "affected", "recovered", "recoveryMinutes", "usersAtRisk", "lag", "unsupported", "fragmentation", "opened", "merged", "failed", "backlog", "peakOpen", "blocked", "releases", "consumers", "deployments", "issues", "contributions", "developerMinutes", "ciMinutes", "cost", "lagMinutes", "missedFixes", "migrations", "maxCascade", "automation", "exposed", "potential", "maintenancePerConsumer", "successRate", "timeToUpgrade", "replacementCost", "downstreamUsers"],
+    "assets": ["fragile-town.js"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

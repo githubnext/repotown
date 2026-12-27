@@ -947,6 +947,7 @@ function createRunner(host) {
       own(id, "release", state);
       say(state, `${by || "Someone"} published release ${tag}`);
     });
+    host.shipRelease?.(tag, by);
     for (const run of host.model.entities) if (run.kind === "run") actions.dispatch(run.id, "release");
     host.emit("release:published", { id, tag, by });
     return id;
@@ -1044,6 +1045,48 @@ function createRunner(host) {
     });
     host.emit("pull:repaired", { id: pull.id, health, by });
     return true;
+  }
+  const managedDocks = new Set();
+  function dependencyDocks(rows) {
+    if (!rows.length && !managedDocks.size) return;
+    edit(state => {
+      const names = new Set(rows.map(row => row.name));
+      state.dependencies = state.dependencies.filter(d => !managedDocks.has(d.id) || names.has(d.name));
+      managedDocks.clear();
+      for (const { name, version, latest, upstream, alert } of rows) {
+        let row = state.dependencies.find(d => d.name === name);
+        if (!row) {
+          if (buildingCount(state) >= MAX_ENTITIES) fail("No room for dependency dock");
+          row = { id: uid(state, "dependency"), name, ecosystem: "npm" };
+          state.dependencies.push(row);
+        }
+        managedDocks.add(row.id);
+        Object.assign(row, { version, latest, upstream, state: alert ? "alert" : latest && latest !== version ? "outdated" : "healthy" });
+        if (alert) row.severity = "high";
+        else { delete row.severity; delete row.number; }
+      }
+    });
+  }
+  function dependencyPull(pr, boardCI) {
+    if (!enabled("pulls") || full() || host.model.entities.length >= MAX_ENTITIES) return "";
+    let id;
+    const title = `Bump ${pr.changes.map(e => `${e.name} to ${e.version}`).join(", ")}`.slice(0, 160);
+    edit(state => {
+      id = uid(state, "dependencies");
+      const files = [{ path: "release:lockfile", build: !pr.failures.some(f => f.build),
+        test: !pr.failures.some(f => f.detected), use: true }];
+      state.pulls.push({ id, title, branch: `dependencies/${id}`, state: "open", size: 2 * pr.changes.length,
+        body: `${pr.actor} proposed a ${pr.security ? "security" : "version"} update. Review the lockfile and downstream compatibility. Estimated migration: ${pr.effort} minutes.`,
+        checks: pr.state === "review" ? "success" : pr.state === "failed" ? "failure" : "pending",
+        ...(pr.review && { review: pr.review }),
+        work: { domain: "release", regions: ["lockfile"], authorId: pr.actor, requireCI: true,
+          priority: pr.security ? "security" : "maintenance", ...(boardCI && { files }) } });
+      track(id);
+      own(id, "pull", state);
+      say(state, `${pr.actor} opened ${title}`);
+    });
+    host.emit("pull:built", { id, feature: "", issue: "", by: pr.actor });
+    return id;
   }
   /** A developer updates an outdated or alerting dependency to its latest release. */
   function upgrade(id, by = "") {
@@ -1184,9 +1227,9 @@ function createRunner(host) {
     return true;
   }
   /** Closes an open or draft pull request without merging it. */
-  function closePull(id, by = "") {
+  function closePull(id, by = "", superseded = false) {
     const pull = pullOf(id, "closePull");
-    if (pull.state !== "open" && pull.state !== "draft" || host.permits?.(pull.id, "close") === false) return false;
+    if (pull.state !== "open" && pull.state !== "draft" || !superseded && host.permits?.(pull.id, "close") === false) return false;
     edit(state => {
       const row = state.pulls.find(x => x.id === pull.id);
       row.state = "closed";
@@ -1498,7 +1541,7 @@ function createRunner(host) {
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, proposeTownByte: real("proposeTownByte"), resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch: (id, target) => !!enqueueDispatch(id, target), status, episodes: () => graph,
-    syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
+    syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan, dependencyPull, dependencyDocks,
     land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),
     readyForReview,
     forgetIssues(ids) {

@@ -1,0 +1,13 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.ecosystem",
+  "contributes": [
+    { "id": "ecosystem", "point": "minimap.layers", "layer": {
+      "name": "Ecosystem", "hint": "Trace package deliveries across repositories",
+      "query": "SELECT title, state AS status, version AS value FROM dependencies",
+      "tones": { "healthy": "info", "outdated": "warn", "alert": "fail" },
+      "empty": "No dependencies at this harbor"
+    } }
+  ]
+}

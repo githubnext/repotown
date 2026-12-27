@@ -194,7 +194,7 @@ function fill(ctx) {
     ctx.note?.("queue", "filling", { target: s.queue[0].id });
   }
 }
-export function integrate(ctx, ready, land, covered) {
+export function integrate(ctx, ready, land, covered, canLand) {
   const s = ctx.integration;
   recheck(ctx, ready);
   fill(ctx);
@@ -204,6 +204,7 @@ export function integrate(ctx, ready, land, covered) {
     for (const entry of s.queue.slice(0, k)) {
       const p = ctx.items.get(entry.id);
       if (covered(p) && batch.some(prior => overlap(ctx, prior, p)?.seconds)) break;
+      if (batch.length && !canLand([...batch.map(p => p.id), p.id])) break;
       batch.push(p);
     }
     const n = batch.length;
