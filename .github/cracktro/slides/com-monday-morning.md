@@ -46,3 +46,13 @@ code: public/portfolio.js
 code: src/engine/enterprise-example.js
 code: src/engine/portfolio-calendars.js
 code: src/engine/portfolio.js
+
+#### Rank
+
+total: 86.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+fingerprint: 2f3b0bf96967
+rubric: 3
+ranked: 2026-12-27
+why: The synthetic weekend makes the backlog tangible, but small island labels compete with dashboard controls.
+fix: Use timeline progressive reveal with larger direct labels for each checkpoint’s queue and credits. Title: “Running bots through the weekend leaves 14 PRs waiting.”
