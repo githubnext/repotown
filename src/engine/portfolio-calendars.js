@@ -20,7 +20,7 @@ export function portfolioCalendars(config) {
   const native = config.repositories.filter(repo => repo.town);
   const actors = new Map(config.actors.map(actor => [actor.id, actor]));
   const nativeSettings = native.map(repo => ({ repo, config: settings(repo.town.simulation) }));
-  const enabled = hasClock(config) || config.actors.some(actor => "workCalendar" in actor || "automationSchedule" in actor || "compensatoryHours" in actor) ||
+  const enabled = hasClock(config) || "closures" in config || config.actors.some(actor => "workCalendar" in actor || "automationSchedule" in actor || "compensatoryHours" in actor) ||
     nativeSettings.some(row => hasCalendarConfig(row.config));
   if (!enabled) return null;
 
@@ -55,6 +55,11 @@ export function portfolioCalendars(config) {
     }
   }
   for (const actor of config.actors) if (human(actor) && !calendars.has(actor.id)) calendars.set(actor.id, undefined);
+  if ("closures" in config) {
+    const closures = normalizeCalendar({ absences: config.closures }, "portfolio.closures").absences;
+    for (const [id, calendar] of calendars)
+      calendars.set(id, normalizeCalendar(calendar ?? {}, `portfolio.actors.${id}.workCalendar`, closures));
+  }
   return { start, clock, calendars, automation };
 }
 

@@ -2,6 +2,48 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { availableSeconds, calendarFor, calendarObservation, nextAvailabilityChange, nextBoundary, onDuty, overlapSeconds, scheduledSeconds, secondsToUtc, utcToSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
 import { DAY, HOUR, settings, WEEK } from "../src/engine/playbooks/settings.js";
+import { regionalCalendar } from "../src/engine/playbooks/regions.js";
+
+test("regional rules materialize deterministic US and European spring and fall boundaries", () => {
+  for (const [timeZone, spring, fall] of [
+    ["America/New_York", "2026-03-08T07:00:00Z", "2026-11-01T06:00:00Z"],
+    ["America/Los_Angeles", "2026-03-08T10:00:00Z", "2026-11-01T09:00:00Z"],
+    ["Europe/Berlin", "2026-03-29T01:00:00Z", "2026-10-25T01:00:00Z"],
+  ]) {
+    const profile = regionalCalendar({ timeZone, fromYear: 2026, throughYear: 2027 });
+    assert.deepEqual(profile.transitions.slice(0, 2).map(t => t.at), [spring, fall].map(utcToSeconds));
+    assert.equal(profile.transitions.length, 4);
+    assert.deepEqual(settings({ calendar: JSON.parse(JSON.stringify(profile)) }).calendar, profile);
+  }
+  assert.throws(() => regionalCalendar({ timeZone: "Local", fromYear: 2026 }), /timeZone/);
+  assert.throws(() => regionalCalendar({ timeZone: "UTC", fromYear: 2026, transitions: [] }), /timeZone/);
+});
+
+test("local holidays cover 23 and 25 hour days and merge without double-charging personal leave", () => {
+  const calendar = regionalCalendar({ timeZone: "America/New_York", fromYear: 2026,
+    shifts: [{ day: 6, start: 0, end: 1440 }], holidays: ["2026-11-01", "2026-03-08", "2026-03-08"],
+    absences: [{ start: "2026-03-08T10:00:00Z", end: "2026-03-08T11:00:00Z" }] });
+  assert.deepEqual(calendar.absences.map(a => (a.end - a.start) / HOUR), [23, 25]);
+  for (const { start, end } of calendar.absences) {
+    assert.equal(availableSeconds(end, calendar), availableSeconds(start, calendar));
+    assert.equal(scheduledSeconds(end, calendar) - scheduledSeconds(start, calendar), end - start);
+  }
+  assert.throws(() => settings({ calendar: { holidays: ["2026-02-29"] } }), /calendar date/);
+});
+
+test("absolute closures survive organization, team and individual overrides in distinct local zones", () => {
+  const start = utcToSeconds("2026-12-21T10:00:00Z");
+  const config = settings({ closures: [{ start, end: start + HOUR }],
+    teamCalendars: { blue: { offsetMinutes: 60 } },
+    developers: { b: { team: "blue" }, c: { calendar: { offsetMinutes: 330, holidays: ["2026-12-22"] } } } });
+  for (const id of ["a", "b", "c"]) {
+    const calendar = calendarFor(config, id);
+    assert.ok(onDuty(start - 1, calendar));
+    assert.ok(!onDuty(start, calendar));
+    assert.ok(onDuty(start + HOUR, calendar));
+  }
+  assert.equal(calendarFor(config, "c").absences[1].start, utcToSeconds("2026-12-21T18:30:00Z"));
+});
 
 test("the shared work calendar uses weekday half-open shifts", () => {
   for (let day = 0; day < 7; day++) {

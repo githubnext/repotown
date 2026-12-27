@@ -150,7 +150,7 @@ export function settings(input = {}) {
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
     "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation",
-    "startSecond", "startDate", "calendar", "teamCalendars"], at);
+    "startSecond", "startDate", "calendar", "teamCalendars", "closures"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -165,21 +165,19 @@ export function settings(input = {}) {
     if ("startSecond" in input) fail(`${at}.startDate cannot be combined with startSecond`);
     utcToSeconds(input.startDate);
   }
-  if ("calendar" in input) validateCalendar(input.calendar, `${at}.calendar`);
+  const closures = "closures" in input ? normalizeCalendar({ absences: input.closures }, `${at}.closures`).absences : [];
   if ("teamCalendars" in input) {
     if (!isObject(input.teamCalendars) || Object.keys(input.teamCalendars).length > MAX_PEOPLE)
       fail(`${at}.teamCalendars must map team IDs to calendars`);
-    for (const [team, calendar] of Object.entries(input.teamCalendars)) {
-      id(team, `${at}.teamCalendars`);
-      validateCalendar(calendar, `${at}.teamCalendars.${team}`);
-    }
+    for (const team of Object.keys(input.teamCalendars)) id(team, `${at}.teamCalendars`);
   }
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
     ...("startSecond" in input && { startSecond: whole(input.startSecond, 0, Number.MAX_SAFE_INTEGER - 604800, `${at}.startSecond`) }),
     ...("startDate" in input && { startDate: input.startDate }),
-    ...("calendar" in input && { calendar: normalizeCalendar(input.calendar, `${at}.calendar`) }),
+    ...(("calendar" in input || closures.length) && {
+      calendar: normalizeCalendar("calendar" in input ? input.calendar : {}, `${at}.calendar`, closures) }),
     ...("teamCalendars" in input && { teamCalendars: Object.fromEntries(Object.entries(input.teamCalendars)
-      .map(([team, calendar]) => [team, normalizeCalendar(calendar, `${at}.teamCalendars.${team}`)])) }),
+      .map(([team, calendar]) => [team, normalizeCalendar(calendar, `${at}.teamCalendars.${team}`, closures)])) }),
     ...("deliberation" in input && input.deliberation !== false && { deliberation: discussionSettings(input.deliberation) }),
     ...("architecture" in input && input.architecture !== false && { architecture: architectureSettings(input.architecture) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
@@ -261,7 +259,7 @@ export function settings(input = {}) {
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
   const profiles = Object.fromEntries(Object.entries(developers).map(([id, person]) => [id, {
-    ...person, ...("calendar" in person && { calendar: normalizeCalendar(person.calendar, `${at}.developers.${id}.calendar`) }),
+    ...person, ...("calendar" in person && { calendar: normalizeCalendar(person.calendar, `${at}.developers.${id}.calendar`, closures) }),
   }]));
   return freeze(structuredClone({ ...values, cafeteria, coverage, developers: profiles, meetings, repair: repairSettings(input.repair),
     community: communitySettings(adoption ? input.community ?? {} : input.community),

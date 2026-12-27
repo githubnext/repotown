@@ -6,6 +6,26 @@ const migration = () => town.createPortfolio(town.migrationPortfolio());
 const change = (id, patch) => ({ org: "harbor", by: "devon", kind: "work", id, patch });
 const item = (snapshot, id) => snapshot.work.find(w => w.id === id);
 
+test("a portfolio closure applies after regional overrides without closing app installations", () => {
+  const config = {
+    startDate: "2026-12-21T14:00:00Z",
+    closures: [{ start: "2026-12-21T14:00:00Z", end: "2026-12-21T16:00:00Z" }],
+    organizations: [{ id: "org", members: ["a"], owners: ["a"], baseRole: "write", agents: 1 }],
+    actors: [{ id: "a", workCalendar: town.regionalCalendar({ timeZone: "America/New_York", fromYear: 2026 }) },
+      { id: "bot", kind: "app", installations: { app: "write" } }],
+    repositories: [{ id: "app", org: "org", approvals: 1 }],
+    work: [{ id: "change", repo: "app", actor: "bot", reviewers: ["a"], effort: 1 }],
+  };
+  const sim = town.createPortfolio(config);
+  sim.run(2);
+  assert.equal(sim.report().awaitingReview, 1);
+  const copy = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
+  copy.run(2);
+  sim.run(2);
+  assert.deepEqual(copy.snapshot(), sim.snapshot());
+  assert.equal(sim.snapshot().events.find(e => e.type === "approve").time, 2);
+});
+
 test("idle jumps preserve every counter and wake for CI, reviewer shifts and intervening arrivals", () => {
   const config = {
     startDate: "2026-12-18T16:00:00Z",

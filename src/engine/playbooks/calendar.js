@@ -38,8 +38,15 @@ export const hasCalendarConfig = config => config.startDate != null || config.st
 
 export function validateCalendar(calendar, at) {
   if (!calendar || typeof calendar !== "object" || Array.isArray(calendar) ||
-      Object.keys(calendar).some(key => !["shifts", "absences", "offsetMinutes", "transitions"].includes(key)))
+      Object.keys(calendar).some(key => !["shifts", "absences", "offsetMinutes", "transitions", "holidays"].includes(key)))
     fail(`${at} contains unsupported calendar settings`);
+  if ("holidays" in calendar) {
+    if (!Array.isArray(calendar.holidays) || calendar.holidays.length > 128) fail(`Invalid ${at}.holidays`);
+    for (const date of calendar.holidays) {
+      if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`Invalid ${at} holiday`);
+      utcToSeconds(`${date}T00:00:00Z`);
+    }
+  }
   const offset = n => Number.isInteger(n) && n >= -840 && n <= 840;
   if ("offsetMinutes" in calendar && !offset(calendar.offsetMinutes)) fail(`Invalid ${at} offsetMinutes`);
   const transitions = "transitions" in calendar ? calendar.transitions : [];
@@ -78,11 +85,38 @@ export function validateCalendar(calendar, at) {
   }
 }
 
-export function normalizeCalendar(calendar, at) {
+// Intersect a local civil day with each constant-offset segment. This also
+// handles a skipped or repeated midnight without assuming a 24-hour holiday.
+function holidayIntervals(date, calendar) {
+  const midnight = utcToSeconds(`${date}T00:00:00Z`);
+  const intervals = [];
+  let from = 0, offset = (calendar.offsetMinutes ?? 0) * 60;
+  for (const transition of [...calendar.transitions ?? [], { at: Infinity }]) {
+    const start = Math.max(from, midnight - offset), end = Math.min(transition.at, midnight + DAY - offset);
+    if (start < end) intervals.push({ start, end });
+    if (transition.at > midnight + 2 * DAY) break;
+    from = transition.at;
+    offset = transition.offsetMinutes * 60;
+  }
+  return intervals;
+}
+
+export function normalizeCalendar(calendar, at, closures = []) {
   validateCalendar(calendar, at);
-  return { ...calendar,
+  const { holidays, ...profile } = calendar;
+  const normalized = { ...profile,
     ...("absences" in calendar && { absences: calendar.absences.map(a => ({ start: instant(a.start), end: instant(a.end) })) }),
     ...("transitions" in calendar && { transitions: calendar.transitions.map(t => ({ at: instant(t.at), offsetMinutes: t.offsetMinutes })) }) };
+  if (!holidays?.length && !closures.length) return normalized;
+  const all = [...normalized.absences ?? [], ...closures, ...(holidays ?? []).flatMap(date => holidayIntervals(date, normalized))];
+  const absences = [];
+  for (const { start, end } of all.sort((a, b) => a.start - b.start)) {
+    const previous = absences.at(-1);
+    if (previous && previous.end >= start) previous.end = Math.max(previous.end, end);
+    else absences.push({ start, end });
+  }
+  if (absences.length > 128) fail(`${at} exceeds 128 combined absence intervals`);
+  return { ...normalized, absences };
 }
 
 function offsetAt(now, calendar) {

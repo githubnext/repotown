@@ -64,8 +64,30 @@ Available-time totals subtract these absences; scheduled time does not.
 `offsetMinutes` is the initial offset from the shared simulation timeline;
 `transitions` lists subsequent offset changes in increasing simulation seconds
 or UTC timestamps.
-Supply the transitions explicitly, including seasonal clock changes. The model
-does not look up regional time-zone rules or holiday dates. Production staffing uses
+`holidays` lists local dates such as `["2026-12-25"]`. They close the
+entire local day, even when it lasts 23 or 25 hours. `game.simulation.closures`
+and top-level portfolio `closures` use the same UTC intervals as `absences`
+and apply to all humans **after** calendar overrides. Overlapping holiday,
+closure and absence time counts only once. These exclusions also block
+emergency response; use shifts for routine days off with emergency coverage.
+
+To generate a JSON calendar with seasonal offsets for a planning horizon:
+
+```js
+const calendar = RepoTown.regionalCalendar({
+  timeZone: "America/New_York", fromYear: 2026, throughYear: 2028,
+  holidays: ["2026-12-25", "2027-01-01"]
+});
+```
+
+The helper expands modern US rules (`America/New_York`, `America/Chicago`,
+`America/Denver`, `America/Los_Angeles`), European rules (`Europe/London`,
+`Europe/Paris`, `Europe/Berlin`) or fixed offsets (`UTC`, `Asia/Kolkata`,
+`Asia/Tokyo`, `Asia/Singapore`). Years are inclusive, 2007–2199;
+`throughYear` defaults to `fromYear`. The standard offset applies outside
+that horizon. These are frozen scenario assumptions, not historical tzdb
+data or a forecast of legislation. Supply holiday dates explicitly and
+use explicit offsets/transitions for other rules. Production staffing uses
 the same individual profiles, sampled at its existing 15-minute cadence;
 on-call intervention and automation can continue off shift. An explicit
 absence also blocks that resident's emergency response and mitigation;
