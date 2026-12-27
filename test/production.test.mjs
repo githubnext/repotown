@@ -39,6 +39,16 @@ test("town production receives the resident calendar", () => {
   assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "resting");
 });
 
+test("production staffing follows a Friday simulation start", () => {
+  const input = { ...C.emptyCity("sample/airport"), deployments: [{ id: "site" }] };
+  const world = C.createWorld(input, { production: { baseline: 0, order: ["mona"] }, step: .25,
+    simulation: { startSecond: 4 * 24 * 3600 + 16 * 3600 } });
+  world.step();
+  assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "monitoring");
+  for (let i = 0; i < 3; i++) world.step();
+  assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "resting");
+});
+
 test("aircraft interpolate measured traffic without running ahead of production", () => {
   const sample = traffic => advance(createProduction({ seed: 3, initial, roster: ["a"], startHours: 10, config: { baseline: 0, traffic } }));
   const quiet = sample(450), busy = sample(900), capped = sample(9000);

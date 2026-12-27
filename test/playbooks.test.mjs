@@ -1748,6 +1748,21 @@ test("offset transitions suspend and resume work at the new local time", () => {
   assert.ok(w.playbooks.save().jobs[0][1].units < remaining);
 });
 
+test("a Friday start carries unfinished work through the weekend", () => {
+  const options = game({ startSecond: 4 * DAY + 16 * HOUR });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), options);
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  assert.equal(w.playbooks.snapshot().now, 4 * DAY + 16 * HOUR);
+  ticks(w, 60);
+  const remaining = w.playbooks.save().jobs[0][1].units;
+  assert.ok(remaining > 0);
+  ticks(w, 64 * 60);
+  assert.equal(w.playbooks.snapshot().now, WEEK + 9 * HOUR);
+  assert.equal(w.playbooks.save().jobs[0][1].units, remaining);
+  ticks(w, 20);
+  assert.ok(w.playbooks.save().jobs[0][1].units < remaining);
+});
+
 test("a factory adoption waits for the remaining human, including across a save, and does not pay for the merge", () => {
   const work = { domain: "ui", regions: ["form"] };
   const input = data({ issues: [{ id: "i", work }], agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"] } }] });

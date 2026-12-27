@@ -29,6 +29,8 @@ Residents persist between jobs. Each has a ranked to-do list derived from
 one shared board, not a private copy of the backlog.
 
 The simulation clock starts at Monday 00:00; a new town begins at 09:00.
+Set `game.simulation.startSecond` to start at a different nonnegative number
+of seconds on that timeline. For example, `403200` starts Friday at 16:00.
 Residents normally work Monday-Friday 09:00-17:00. An individual profile
 can override that schedule in `game.simulation.developers[id].calendar`:
 

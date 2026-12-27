@@ -71,8 +71,8 @@ export function decideResponse({ stage, symptoms, weather, version, at, affected
   return { stage: symptoms.length ? "mitigating" : "resolved" };
 }
 
-export function staff(engineers, owner, incident, at, c, calendars = {}) {
-  const now = (9 + at) * HOUR;
+export function staff(engineers, owner, incident, at, c, calendars = {}, clockOffsetSeconds = 0) {
+  const now = (9 + at) * HOUR + clockOffsetSeconds;
   for (const e of engineers) {
     const profile = calendars[e.id], hour = localSecond(now, profile) / HOUR, night = hour >= 22 || hour < 7;
     const shift = onDuty(now, profile);

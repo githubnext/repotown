@@ -2,7 +2,7 @@ import { clamp, fail, random, oneOf } from "./util.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
 import { observeTraffic, rolloutTraffic, standardTraffic } from "./telemetry.js";
 import { defineRollout, evaluateStage, startStage } from "./playbooks/rollout.js";
-import { validateCalendar } from "./playbooks/calendar.js";
+import { HOUR, validateCalendar } from "./playbooks/calendar.js";
 
 const dt = .25, week = 168;
 const flightStep = throughput => Math.min(.45, throughput / 4);
@@ -61,7 +61,7 @@ export function intensities(v, stress, at, c) {
     c.betaStress * stress + c.betaInteraction * stress * (v.debt + 1 - v.quality) / 2 + c.betaChange * recent);
 }
 
-export function createProduction({ seed, roster, config = {}, initial, startHours = 0, calendars = {} }) {
+export function createProduction({ seed, roster, config = {}, initial, startHours = 0, clockOffsetSeconds = 0, calendars = {} }) {
   const c = defineProduction(config);
   if (!c) fail("Production disabled");
   roster = [...roster];
@@ -70,6 +70,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   if (!order.length || order.some(id => !roster.includes(id)) || new Set(roster).size !== roster.length ||
       roster.some(id => typeof id !== "string" || !id))
     fail("Production needs eligible developers");
+  if (!Number.isSafeInteger(clockOffsetSeconds) || clockOffsetSeconds < -9 * HOUR)
+    fail("Invalid production clock offset");
   if (!calendars || typeof calendars !== "object" || Array.isArray(calendars)) fail("Invalid production calendars");
   for (const [id, calendar] of Object.entries(calendars)) {
     if (!roster.includes(id)) fail("Production calendar needs an eligible developer");
@@ -428,7 +430,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       policy(observation);
     }
     if (incident && workload != null) incident.affected = (incident.affected ?? 0) + telemetry.failed;
-    staff(engineers, owner, incident, startHours + at, c, calendars);
+    staff(engineers, owner, incident, startHours + at, c, calendars, clockOffsetSeconds);
     if (r) review(observation);
     if (observation) respond(observation);
     if (incident?.acknowledged) for (const alert of alerts)
@@ -467,6 +469,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   function save() {
     if (!r) fail("Enable rollout to journal production commands");
     return structuredClone({ seed, roster, config: c, initial, startHours, commands, at,
+      ...(clockOffsetSeconds && { clockOffsetSeconds }),
       ...(Object.keys(calendars).length && { calendars }) });
   }
   return { step, snapshot, save, request: record("request", request), load: record("load", load), setWeather: record("setWeather", setWeather),

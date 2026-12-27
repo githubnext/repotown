@@ -101,7 +101,7 @@ function fresh(host, step, restoring = false) {
     const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, architecture: _architecture, deliberation: _discussion, ...base } = config;
     config = settings({ ...base, explain: false, reviewerPolicy: "board", conflictModel: "region", agentReviewRoute: "human", specifications: [] });
   }
-  const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
+  const elapsed = host.frame * step, now = (config.startSecond ?? 9 * HOUR) + Math.floor(elapsed / SCALE);
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, actor: host.actor, editing: host.editing, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
