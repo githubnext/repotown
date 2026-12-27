@@ -329,6 +329,13 @@ again after Professor Tusk merges. Verify prerequisites and saved progress separ
 mode. Update campaign expectations in `test/levels.test.mjs` and
 `test/play.browser.test.mjs` when changing the sequence.
 
+For an automated player pass over every guided tutorial, run
+`npm run build && npm run playtest:tutorials`. The script uses isolated local
+practice towns, drives accessible controls, and requires each visible
+completion state. It emits one JSON result per tutorial and exits nonzero
+on a failure. Pass tutorial IDs after `--` to run a subset. Timed challenges
+are separate from guided tutorials and are not included.
+
 **Hot reload an open tutorial.** In a source checkout, run
 `node src/runtime/serve.mjs --city --port 4329` and open
 `http://127.0.0.1:4329/#level=poem-generator&theme=night`. After changing
