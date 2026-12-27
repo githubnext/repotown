@@ -68,6 +68,36 @@ cityTest("a disabled Merge pull request control reports the visible reason in di
   assert.deepEqual(result.merge, { enabled: false, reason: "Review required" });
 });
 
+cityTest("Alt+Enter on the city canvas opens details for the selected building", async ({ evaluate, navigate }) => {
+  const data = { name: "sample/clock", host: false, issues: [{ id: "bug", number: 1, title: "Fix the station clock" }], pulls: [] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, game: { seed: "clock" } }))}`);
+  const result = await evaluate(async ({ document, requestAnimationFrame, KeyboardEvent }) => {
+    const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frame();
+    const canvas = document.querySelector("canvas.ccity-gl");
+    const press = (key, init = {}) => { canvas.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })); return frame(); };
+    const open = () => [...document.querySelectorAll("dialog")].filter(d => d.matches(":modal")).map(d => d.getAttribute("aria-label") || d.querySelector("h2")?.textContent || "");
+    const selectedId = () => document.querySelector('.ccity-sr button[aria-pressed="true"]')?.dataset.id;
+    const out = {};
+    await press("Enter", { altKey: true });
+    out.nothingSelected = open();
+    for (let i = 0; i < 6 && selectedId() !== "bug"; i++) await press("]");
+    out.selected = selectedId();
+    await press("Enter", { altKey: true });
+    out.details = open();
+    document.querySelector("dialog:modal")?.close();
+    await frame();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true }));
+    await frame();
+    out.elsewhere = open();
+    return out;
+  });
+  assert.deepEqual(result.nothingSelected, [], "nothing is selected yet");
+  assert.equal(result.selected, "bug");
+  assert.deepEqual(result.details, ["Fix the station clock #1"]);
+  assert.deepEqual(result.elsewhere, [], "Alt+Enter away from the city does not open details");
+});
+
 cityTest("the open Lab control center lists its controls in navigation diagnostics", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ RepoTown, document, requestAnimationFrame }) => {

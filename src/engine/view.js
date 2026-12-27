@@ -4464,6 +4464,10 @@ function view(container, input, options = {}, surface = {}) {
       else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
       return;
     }
+    if (e.key === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && e.target === canvas && selected && model.byId.get(selected)) {
+      // The same Alt+Enter the building list and pickers use for details works on the city itself.
+      e.preventDefault(); showDetails(model.byId.get(selected)); return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target !== canvas && (e.key === " " || e.key === "Enter")) return;
     let handled = true;
