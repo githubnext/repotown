@@ -23,10 +23,10 @@ import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
 import { commitAndPush } from "./git.js";
-import { nextBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
+import { calendarFor, nextBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
 
 export { onDuty } from "./calendar.js";
-export const onDutyFor = (ctx, id) => onDuty(ctx.now, ctx.config.developers[id]?.calendar);
+export const onDutyFor = (ctx, id) => onDuty(ctx.now, calendarFor(ctx.config, id));
 
 const TTL = 5 * 60;
 export const DINNER_WALK = 5 * 60;
@@ -55,7 +55,7 @@ export function calendarDeadline(ctx) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
   }
   for (const id of ctx.held) {
-    const profile = ctx.config.developers[id]?.calendar;
+    const profile = calendarFor(ctx.config, id);
     if (profile) next = Math.min(next, nextBoundary(ctx.now, profile));
   }
   const leave = ctx.meeting?.room?.leave;
@@ -88,7 +88,7 @@ function share(ctx, reports) {
 export function calendar(ctx) {
   const { now, config, payroll } = ctx;
   for (const id of ctx.held) {
-    const profile = config.developers[id]?.calendar;
+    const profile = calendarFor(config, id);
     if (!profile || !now || onDuty(now - 1, profile) === onDuty(now, profile)) continue;
     if (!onDuty(now, profile)) interrupt(ctx, id, "shift", "off duty", "shift");
     ctx.dirty = true;
@@ -108,7 +108,7 @@ export function calendar(ctx) {
   }
   if (!onDuty(now)) {
     if (now % DAY === WORK_END) for (const id of ctx.held) {
-      if (!config.developers[id]?.calendar) interrupt(ctx, id, "shift", "off duty", "shift");
+      if (!calendarFor(config, id)) interrupt(ctx, id, "shift", "off duty", "shift");
     }
     if (!ctx.history && !ctx.meeting && now % DAY === DINNER - DINNER_WALK) {
       const invited = ctx.roster().filter(id => availableActor(ctx, id) && !onDutyFor(ctx, id));
@@ -128,7 +128,7 @@ export function calendar(ctx) {
   const roster = ctx.roster();
   const end = now - now % DAY + 60 * (scheduled.start + scheduled.minutes);
   const people = roster.filter(id => availableActor(ctx, id) && onDutyFor(ctx, id) &&
-    (!config.developers[id]?.calendar || nextBoundary(now, config.developers[id].calendar) >= end) &&
+    (!calendarFor(config, id) || nextBoundary(now, calendarFor(config, id)) >= end) &&
     attends(id) && ctx.capacity(id) && (scheduled.mandatory !== false || !attention(ctx, id)));
   for (const id of people) interrupt(ctx, id, "meeting", scheduled.action, scheduled.id, scheduled.minutes * 60);
   const reports = briefing(ctx, scheduled, people, roster);

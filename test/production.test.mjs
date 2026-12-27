@@ -39,6 +39,16 @@ test("town production receives the resident calendar", () => {
   assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "resting");
 });
 
+test("town production applies team and individual calendar precedence", () => {
+  const input = { ...C.emptyCity("sample/airport"), deployments: [{ id: "site" }] };
+  const world = C.createWorld(input, { production: { baseline: 0, order: ["mona"] }, step: .25,
+    simulation: { calendar: { shifts: [] }, teamCalendars: { blue: {} },
+      developers: { mona: { team: "blue", calendar: { shifts: [] } }, ducky: { team: "blue" } } } });
+  world.step();
+  assert.equal(world.production.engineers.find(e => e.id === "mona").activity, "resting");
+  assert.equal(world.production.engineers.find(e => e.id === "ducky").activity, "developing");
+});
+
 test("production staffing follows a Friday simulation start", () => {
   const input = { ...C.emptyCity("sample/airport"), deployments: [{ id: "site" }] };
   const world = C.createWorld(input, { production: { baseline: 0, order: ["mona"] }, step: .25,

@@ -149,7 +149,8 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation", "startSecond"], at);
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation",
+    "startSecond", "calendar", "teamCalendars"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -160,8 +161,19 @@ export function settings(input = {}) {
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);
+  if ("calendar" in input) validateCalendar(input.calendar, `${at}.calendar`);
+  if ("teamCalendars" in input) {
+    if (!isObject(input.teamCalendars) || Object.keys(input.teamCalendars).length > MAX_PEOPLE)
+      fail(`${at}.teamCalendars must map team IDs to calendars`);
+    for (const [team, calendar] of Object.entries(input.teamCalendars)) {
+      id(team, `${at}.teamCalendars`);
+      validateCalendar(calendar, `${at}.teamCalendars.${team}`);
+    }
+  }
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
     ...("startSecond" in input && { startSecond: whole(input.startSecond, 0, Number.MAX_SAFE_INTEGER - 604800, `${at}.startSecond`) }),
+    ...("calendar" in input && { calendar: input.calendar }),
+    ...("teamCalendars" in input && { teamCalendars: input.teamCalendars }),
     ...("deliberation" in input && input.deliberation !== false && { deliberation: discussionSettings(input.deliberation) }),
     ...("architecture" in input && input.architecture !== false && { architecture: architectureSettings(input.architecture) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableSeconds, nextBoundary, onDuty, scheduledSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
-import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
+import { availableSeconds, calendarFor, nextBoundary, onDuty, scheduledSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
+import { DAY, HOUR, settings, WEEK } from "../src/engine/playbooks/settings.js";
 
 test("the shared work calendar uses weekday half-open shifts", () => {
   for (let day = 0; day < 7; day++) {
@@ -57,4 +57,14 @@ test("explicit clock changes account for skipped and repeated local hours", () =
   assert.equal(availableSeconds(WEEK, spring), 2 * HOUR);
   assert.equal(availableSeconds(WEEK, autumn), 4 * HOUR);
   assert.equal(onDuty(0, { offsetMinutes: -60, shifts: [{ day: 6, start: 1380, end: 1440 }] }), true);
+});
+
+test("individual calendars replace team calendars, which replace the organization calendar", () => {
+  const config = settings({ calendar: { shifts: [] }, teamCalendars: { blue: { shifts: [{ day: 0, start: 540, end: 600 }] } },
+    developers: { a: { team: "blue" }, b: { team: "blue", calendar: { shifts: [] } }, c: { team: "red" } } });
+  assert.equal(onDuty(9 * HOUR, calendarFor(config, "a")), true);
+  assert.equal(onDuty(9 * HOUR, calendarFor(config, "b")), false);
+  assert.equal(onDuty(9 * HOUR, calendarFor(config, "c")), false);
+  assert.equal(onDuty(9 * HOUR, calendarFor(config, "toString")), false);
+  assert.throws(() => settings({ teamCalendars: { blue: { shifts: [{ day: 8, start: 0, end: 1 }] } } }), /shift/);
 });

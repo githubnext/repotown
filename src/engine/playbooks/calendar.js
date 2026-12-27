@@ -7,6 +7,13 @@ export const WORK_START = 9 * HOUR, WORK_END = 17 * HOUR;
 
 const defaultShifts = Array.from({ length: 5 }, (_, day) => ({ day, start: 540, end: 1020 }));
 
+export function calendarFor(config, id) {
+  const person = Object.hasOwn(config.developers, id) ? config.developers[id] : undefined;
+  const team = person?.team;
+  return person?.calendar ?? (team && config.teamCalendars && Object.hasOwn(config.teamCalendars, team) ?
+    config.teamCalendars[team] : undefined) ?? config.calendar;
+}
+
 export function validateCalendar(calendar, at) {
   if (!calendar || typeof calendar !== "object" || Array.isArray(calendar) ||
       Object.keys(calendar).some(key => !["shifts", "absences", "offsetMinutes", "transitions"].includes(key)))

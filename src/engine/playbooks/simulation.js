@@ -18,7 +18,7 @@ import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt,
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
-import { availableSeconds, scheduledSeconds } from "./calendar.js";
+import { availableSeconds, calendarFor, scheduledSeconds } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
@@ -1459,7 +1459,7 @@ export function createPlaybooks(host, saved) {
       ctx.wake = ctx.nextChoice = ctx.now + 1;
       return;
     }
-    if (!onDuty(ctx.now) && ![...ctx.held].some(id => ctx.config.developers[id]?.calendar && onDutyFor(ctx, id))) return;
+    if (!onDuty(ctx.now) && ![...ctx.held].some(id => calendarFor(ctx.config, id) && onDutyFor(ctx, id))) return;
     const ids = [...staff].filter(id => ctx.held.has(id));
     ctx.waiting.clear();
     const canAct = person => unavailable(ctx, person, ready);
@@ -1587,12 +1587,12 @@ export function createPlaybooks(host, saved) {
       m.incident = incident;
     }
     const ticks = ctx.fraction + step, end = ctx.now + Math.floor(ticks / SCALE);
-    const customCalendars = [...staff].some(id => ctx.config.developers[id]?.calendar);
+    const customCalendars = [...staff].some(id => calendarFor(ctx.config, id));
     if (customCalendars) {
       for (const id of staff) {
         if (ctx.config.developers[id]?.role === "pm" || !availableActor(ctx, id) ||
             host.portfolioLease && !host.capacity(id)) continue;
-        const profile = ctx.config.developers[id]?.calendar;
+        const profile = calendarFor(ctx.config, id);
         ctx.capacitySeconds += availableSeconds(end, profile) - availableSeconds(ctx.now, profile);
       }
     } else {

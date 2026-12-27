@@ -2,7 +2,7 @@ import { createWorld, lotsOf } from "./world.js";
 import { toState } from "./workflow.js";
 import { AVATARS } from "./catalog.js";
 import { STARTERS } from "./playbooks/manifest.js";
-import { onDuty } from "./playbooks/calendar.js";
+import { calendarFor, onDuty } from "./playbooks/calendar.js";
 import { fail } from "./util.js";
 
 // Each board keeps its own Git history and playbook clock. Only the coordinator
@@ -70,7 +70,7 @@ export function portfolioTown(repo, seed, saved) {
   }
   function candidates(w) {
     const now = world.playbooks.snapshot().now;
-    const available = id => onDuty(now, world.game.simulation.developers[id]?.calendar);
+    const available = id => onDuty(now, calendarFor(world.game.simulation, id));
     const pull = pullFor();
     if (!pull || pull.checks === "failure" || pull.review === "changes" || pull.conflict) return available(w.actor) ? [w.actor] : [];
     if (pull.checks !== "success") return [];

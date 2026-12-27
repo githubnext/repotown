@@ -51,6 +51,10 @@ midnight. Absence endpoints are simulation seconds from Monday 00:00,
 sorted and non-overlapping. Intervals exclude their end. Omit `shifts` for
 the default workweek, or use an empty array for no shifts. Unfinished work
 stays assigned and resumes after the next shift; absence does not transfer it.
+Set `game.simulation.calendar` for the organization and
+`game.simulation.teamCalendars[team]` for a team. An individual calendar
+replaces the team calendar; a team calendar replaces the organization
+calendar. A replacement is a complete calendar, not a field-by-field merge.
 Available-time totals subtract these absences; scheduled time does not.
 `offsetMinutes` is the initial offset from the shared simulation timeline;
 `transitions` lists subsequent offset changes in increasing simulation seconds.
