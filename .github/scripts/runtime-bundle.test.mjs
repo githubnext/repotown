@@ -30,6 +30,8 @@ const designReferences = [
   "references/city.md",
   "references/copilot-sdk-commands.md",
   "references/cracktro.md",
+  "references/deliberation.md",
+  "references/deliberation-policies.md",
   "references/design.md",
   "references/statebyte.md",
   "references/hosted-auth-spec.md",

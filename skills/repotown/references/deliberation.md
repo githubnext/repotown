@@ -66,7 +66,7 @@ No language-model call is required.
   age-discounted observations. `"odds"` is a signed log-odds heuristic, not
   fitted Bayesian inference. Set `halfLife` in seconds, `confidenceRadius`
   in [0,1], and independent `social` coefficients in [0,1]. See the
-  [weights](../../../src/engine/playbooks/deliberation-beliefs.js).
+  [weights](https://github.com/githubnext/repotown/blob/main/src/engine/playbooks/deliberation-beliefs.js).
   Preserve `evidence.lineage` across relays. AI assessments default to a
   common model/claim root. Digests can transmit missed evidence, not extra
   independent confirmations. A claim without a position adds no belief mass.
@@ -104,7 +104,7 @@ resident serviced every notification. Synchronous channels charge duration
 once per participant. `costScale` scales effort and `aiSpeed` scales AI writing.
 Do not add demand again to attention logs. Matching local comments and review
 submissions are mirrored without interpreting free text as evidence or a vote;
-the other [channel names](../../../src/engine/playbooks/deliberation.js)
+the other [channel names](https://github.com/githubnext/repotown/blob/main/src/engine/playbooks/deliberation.js)
 model synthetic interactions, not GitHub integrations that publish content.
 
 `board.discussion(id)` is a participant projection. `board.discussion()`,
@@ -119,6 +119,6 @@ items, 16 records, 32 observations and 16 history points per actor/claim.
 Compaction keeps bounded author, lineage and dissent summaries, not a full
 audit log. A saturated belief ledger stops admitting new roots; inspect
 `saturated`. Agreement, attention and correctness are separate measurements.
-See the [ODD+D and matched experiment](../../../spec/empirical/endless-pull-request.md),
-[literature](../../../spec/empirical/deliberation-literature.md) and
-[aggregate holdout](../../../spec/empirical/deliberation-validation.md).
+See the [ODD+D and matched experiment](https://github.com/githubnext/repotown/blob/main/spec/empirical/endless-pull-request.md),
+[literature](https://github.com/githubnext/repotown/blob/main/spec/empirical/deliberation-literature.md) and
+[aggregate holdout](https://github.com/githubnext/repotown/blob/main/spec/empirical/deliberation-validation.md).
