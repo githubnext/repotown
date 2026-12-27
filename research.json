@@ -1,0 +1,13 @@
+{
+  "inventory": [],
+  "history": [
+    {
+      "date": "2026-12-27",
+      "candidates": [],
+      "attempt": "First run; stopped before mechanism selection because an open draft's changed-file entries were not visible.",
+      "evidence": "Base 9f51daccdbcbbd4607be8df410449b52605ec443. The grower setup PR #449 merged on 2026-12-26; GitHub returned no formal reviews or review threads. The open PR listing returned draft #483, whose metadata reports two changed files. The GitHub tool withheld both changed-file entries. No research.json was present at start.",
+      "outcome": "Incomplete: could not verify the required open-PR overlap check. No experiment, source edits, or proposal.",
+      "rejected": "None; screening stopped before ranking. No negative mechanism finding."
+    }
+  ]
+}
