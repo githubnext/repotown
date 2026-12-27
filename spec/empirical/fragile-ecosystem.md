@@ -178,13 +178,14 @@ not the isolated effect of either factor. There is no deployment step.
 
 ## Corrected run: 2026-12-27
 
-The [corrected observations](../experiments/2026-12-27-fragile-ecosystem-corrected.json)
+The [current observations](../experiments/2026-12-27-fragile-ecosystem-grouped.json)
 identify the engine revision, Node version, seed order, policies and common
-workloads. `node scripts/experiments.mjs replay 2026-12-27-fragile-ecosystem-corrected`
-reproduced all 192 outcomes. This supersedes the [original run](../experiments/2026-12-27-fragile-ecosystem.json)
-at `f5c0119` without changing the workload fingerprints. Scans now evaluate
-the resolved candidates, disclosures invalidate affected updates, and an
-unrelated merge no longer erases a remediation conflict.
+workloads. `node scripts/experiments.mjs replay 2026-12-27-fragile-ecosystem-grouped`
+reproduced all 192 outcomes at `4c1a255`. Only the Grouped arm changed
+from the [first correction](../experiments/2026-12-27-fragile-ecosystem-corrected.json)
+at `46dbcdd`: replacing one update now returns the other members of its
+group for reassessment. The workload fingerprints match both earlier runs,
+including the [original](../experiments/2026-12-27-fragile-ecosystem.json) at `f5c0119`.
 
 Each entry below is a mean difference at day
 14 across **eight pairs of networks**, with a paired 95% bootstrap interval.
@@ -213,8 +214,9 @@ manual work 1.5 by cutoff. Recovery counts are not recovery durations.
 Summing only completed spells would hide unresolved cases. Automation
 used more CI, but did **not** increase peak open work here (145 vs 175.125).
 The day-three batch was an input; its resulting queue was not. Grouping
-reduced the peak to 108.875, but left 118.5 newer versions outstanding vs
-116. The automated arm had 7.375 extra installed versions on average vs
+reduced the peak to 108.875 and left 109.75 newer versions outstanding vs
+116 for individual updates (paired difference −6.25 [−12.875, −1]).
+The automated arm had 7.375 extra installed versions on average vs
 7.625 for manual maintenance. Even with all incidents resolved, automation
 left a mean 18.25 repositories blocked by conflicts or failed checks.
 
