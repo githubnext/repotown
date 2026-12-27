@@ -93,7 +93,7 @@ window.CracktroDeck.slide({
     const recorded = h("p", { class: "rt-note" },
       h("a", { href: "https://github.com/githubnext/repotown/blob/main/spec/empirical/fragile-ecosystem.md",
         target: "_blank", rel: "noopener" }, "Recorded study"),
-      " · Across 8 paired simulations, automation averaged 13.5 more recoveries by day 14 (95% bootstrap interval: 8.6 to 18.3).");
+      " · Across 8 paired simulations, automation averaged 13.9 more recoveries by day 14 (95% bootstrap interval: 8.8 to 18.8).");
     const next = button("Ship 1.0.1", null, { class: "rt-btn rt-primary", onclick: step });
     const run = button("Run", null, { onclick() {
       const clock = out.sims.clock;

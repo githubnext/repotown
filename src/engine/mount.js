@@ -31,7 +31,7 @@ function mount(container, options = {}) {
     if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
       islands = createIslands(h, viewer, (slot, state, live, neighborOptions = null) => {
         const neighbor = view(el, state, {
-          ecosystem: viewer.world.ecosystem?.includes(state.name) ? viewer.world.ecosystem : null,
+          ecosystem: !live && state && viewer.world.ecosystem?.includes(state.name) ? viewer.world.ecosystem : null,
           id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
           game: neighborOptions?.game ?? { game: "town", features: viewer.world.plan.features }, links: !!live,
           lots: neighborOptions?.lots, playbookState: neighborOptions?.playbookState, room: options.room,

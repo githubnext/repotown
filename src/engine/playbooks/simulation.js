@@ -666,7 +666,7 @@ export function createPlaybooks(host, saved) {
   function queueReady(p) {
     if (ctx.objective && !childGate(ctx, p)) return false;
     const e = ctx.model.byId.get(p.id);
-    return protectedPull(ctx.model, e) && pullStatus(e, !!e.stack.blockingPR, exempt(p)).ready &&
+    return protectedPull(ctx.model, e) && pullStatus(e, !!e.stack.blockingPR, exempt(p)).ready && host.canLand([p.id]) &&
       (!policy(ctx, p) || approved(p, e)) && !host.awaitsAdoption(p.id, H(p));
   }
   function queueStatus(id) {
@@ -1376,7 +1376,7 @@ export function createPlaybooks(host, saved) {
       if (ctx.integration) integrate(ctx, queueReady, batch => {
         host.land(batch.map(p => pinHead(p.id)));
         ctx.note?.("queue", "landed", { target: batch.at(-1).id, children: batch.map(p => p.id) });
-      }, p => policy(ctx, p));
+      }, p => policy(ctx, p), host.canLand);
       grant(ctx, granted);
     }
     const was = ctx.meeting;

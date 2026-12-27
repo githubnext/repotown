@@ -9,6 +9,8 @@ const DAY = 1440, HISTORY = 2048;
 const byName = rows => new Map(rows.map(row => [row.name, row]));
 const unique = rows => [...new Set(rows.map(row => row.name))];
 const keyOf = e => `${e.name}@${e.version}`;
+const sameEdge = (a, b) => a.from === b.from && a.name === b.name && a.kind === b.kind && a.version === b.version;
+const additions = (edges, base) => edges.filter(e => !base.some(x => sameEdge(x, e)));
 const installed = edges => edges.map(({ name, version }) => ({ name, version }));
 const running = edges => edges.filter(e => e.runtime);
 const latest = pkg => pkg.versions.filter(v => !v.withdrawn && !v.version.split("+")[0].includes("-") &&
@@ -26,7 +28,7 @@ function initial(config) {
     repo.dependencies ??= [];
     repo.policy ??= {};
     const { edges, conflicts } = resolveDependencies(catalog, repo.dependencies, { lock: repo.lock ?? [] });
-    Object.assign(repo, { installed: conflicts.length ? [] : edges, deployed: [], conflicts,
+    Object.assign(repo, { installed: conflicts.length ? [] : edges, deployed: [], conflicts: conflicts.map(reason => ({ reason })),
       pending: [], prs: [], alerts: [], exposedAt: null, incidentAt: null, available: 0, runner: 0,
       generation: 0, effort: 0, automation: 0, failures: 0, reviews: 0, support: 0, adopted: 0 });
     if (repo.deployedInitially !== false) repo.deployed = running(repo.installed);
@@ -53,19 +55,30 @@ export function createEcosystem(config, saved = null) {
   }
   const repos = byName(s.repositories), packages = byName(s.packages), registries = byName(s.registries);
   const hosts = new Map(), consumers = new Map(), publishers = new Map(), adoptions = new Map();
+  const pending = new Map();
+  function watch(r, pr, add) {
+    for (const name of unique(pr.changes)) {
+      if (!pending.has(name)) pending.set(name, new Map());
+      if (add) pending.get(name).set(pr, r);
+      else pending.get(name).delete(pr);
+    }
+  }
   let topology;
   const counts = s.counts, { schedule, advance } = calendar(s);
   const get = (map, name) => map.get(name) ?? fail(`Unknown ecosystem node: ${name}`);
   const registry = pkg => registries.get(pkg.registry ?? "npm");
   function index(r, add) {
-    for (const name of unique([...r.dependencies, ...r.installed, ...r.deployed])) {
+    for (const name of new Set([...unique([...r.dependencies, ...r.installed, ...r.deployed]), ...r.conflicts.flatMap(c => c.blocked ?? [])])) {
       if (!consumers.has(name)) consumers.set(name, new Set());
       if (add) consumers.get(name).add(r.name);
       else consumers.get(name).delete(r.name);
     }
     for (const key of new Set(r.installed.map(keyOf))) adoptions.set(key, (adoptions.get(key) ?? 0) + (add ? 1 : -1));
   }
-  for (const r of repos.values()) index(r, true);
+  for (const r of repos.values()) {
+    index(r, true);
+    for (const pr of r.prs) watch(r, pr, true);
+  }
   for (const pkg of packages.values()) {
     if (!publishers.has(pkg.repo)) publishers.set(pkg.repo, []);
     publishers.get(pkg.repo).push(pkg);
@@ -105,19 +118,23 @@ export function createEcosystem(config, saved = null) {
     r.scanAt = at;
     schedule("scan", at - s.now, { repo: r.name }, parent);
   }
-  if (!saved) for (const r of repos.values()) {
-    const stale = r.installed.filter(edge => {
+  function discover(r, edges, parent) {
+    const stale = edges.filter(edge => {
       const pkg = packages.get(edge.name);
-      return pkg.versions.length > 1 && pkg.versions.some(v => !v.withdrawn && compareVersions(v.version, edge.version) > 0);
+      return r.alerts.includes(edge.name) || pkg.versions.length > 1 &&
+        pkg.versions.some(v => !v.withdrawn && compareVersions(v.version, edge.version) > 0);
     });
-    r.pending = unique(stale);
-    if (r.pending.length) scheduleScan(r, 0, null);
+    if (!stale.length) return;
+    r.pending = [...new Set([...r.pending, ...unique(stale)])];
+    scheduleScan(r, 0, parent);
   }
+  if (!saved) for (const r of repos.values()) discover(r, r.installed, null);
   function notify(name, parent) {
     // Index insertion order changes when a lock is replaced or a save is restored.
     for (const repo of [...consumers.get(name) ?? []].sort()) {
       const r = repos.get(repo);
-      if (!r.pending.includes(name)) r.pending.push(name);
+      const retry = r.conflicts.filter(c => c.blocked?.includes(name)).map(c => c.name);
+      r.pending = [...new Set([...r.pending, name, ...retry])];
       scheduleScan(r, 0, parent);
       docks(r);
     }
@@ -157,6 +174,7 @@ export function createEcosystem(config, saved = null) {
     const i = r.prs.indexOf(pr);
     if (i < 0) return;
     r.prs.splice(i, 1);
+    watch(r, pr, false);
     counts.open--;
     if (reason !== "merged") {
       if (pr.pull) hosts.get(r.name)?.close(pr.pull);
@@ -164,22 +182,61 @@ export function createEcosystem(config, saved = null) {
     }
     if (r.pending.length) scheduleScan(r, 1, parent);
   }
+  function invalidate(name, affected, parent) {
+    for (const [pr, r] of [...pending.get(name) ?? []].sort(([a], [b]) => a.id - b.id)) {
+      if (!pr.changes.some(e => e.name === name && affected(e.version))) continue;
+      close(r, pr, "superseded", parent);
+      r.pending = [...new Set([...r.pending, ...pr.packages])];
+      scheduleScan(r, 0, parent);
+    }
+  }
+  function resolve(r, names, declarations, actor, parent) {
+    const { edges, conflicts, blocked = [] } = resolveDependencies(packages, declarations, {
+      lock: r.installed, update: names, rules: r.policy.rules, advisories: s.disclosures,
+    });
+    const reason = conflicts.length ? blocked.length ? "No mutually compatible remediation" : conflicts[0] :
+      edges.some(e => registry(packages.get(e.name))?.available === false) ? "Registry unavailable" : null;
+    if (!reason) return edges;
+    index(r, false);
+    r.conflicts = r.conflicts.filter(c => !names.includes(c.name));
+    for (const name of names) r.conflicts.push({ name, reason, blocked });
+    index(r, true);
+    record("conflict", r.name, actor, { names, reason }, parent);
+  }
+  function assess(r, name, changes, parent) {
+    const pkg = packages.get(name);
+    const versions = [...new Set(changes.filter(e => e.name === name).map(e => e.version))];
+    if (!versions.length) return;
+    let effort = 0, delay = 0;
+    for (const version of versions) {
+      const v = pkg.versions.find(v => v.version === version);
+      const evidence = adoption(r, pkg, v, s.now, adoptions.get(keyOf({ name, version })) ?? 0,
+        hosts.get(r.name)?.debt() ?? r.policy.debt ?? 0);
+      if (evidence.action !== "upgrade") {
+        record(evidence.action, r.name, "maintainer", { name, version, evidence }, parent);
+        return;
+      }
+      effort += evidence.effort;
+      delay = Math.max(delay, evidence.delay);
+    }
+    if (!delay) return { name, versions, effort, security: r.alerts.includes(name) };
+    if (!r.pending.includes(name)) r.pending.push(name);
+    scheduleScan(r, delay, parent);
+  }
   function propose(r, choices, actor, parent, declarations = r.dependencies) {
     const p = r.policy, host = hosts.get(r.name), names = choices.map(c => c.name);
-    const { edges, conflicts } = resolveDependencies(packages, declarations, { lock: r.installed, update: names, rules: p.rules });
-    if (conflicts.length || edges.some(e => registry(packages.get(e.name))?.available === false)) {
-      r.conflicts = conflicts.length ? conflicts : ["Registry unavailable"];
-      record("conflict", r.name, actor, { reason: r.conflicts[0] }, parent);
-      return;
-    }
-    const changes = edges.filter(e => !r.installed.some(x => x.from === e.from && x.name === e.name && x.version === e.version));
-    if (choices.some(c => c.security && edges.some(e => e.name === c.name &&
-        s.disclosures.some(a => a.name === e.name && satisfies(e.version, a.range))))) {
-      r.conflicts = ["No mutually compatible remediation"];
-      record("conflict", r.name, actor, { reason: r.conflicts[0] }, parent);
-      return;
-    }
+    const edges = resolve(r, names, declarations, actor, parent);
+    if (!edges) return;
+    const changes = additions(edges, r.installed);
     if (!changes.length && declarations === r.dependencies) return;
+    // A queued manual task, group or rebase may now resolve different versions.
+    if (choices.some(c => c.versions)) {
+      choices = names.map(name => assess(r, name, changes, parent)).filter(Boolean);
+      if (choices.length !== names.length) {
+        if (choices.length) return propose(r, choices, actor, parent);
+        return;
+      }
+    }
     for (const pr of r.prs.slice()) if (pr.packages.some(name => names.includes(name))) {
       if (JSON.stringify(pr.edges) === JSON.stringify(edges)) return;
       close(r, pr, "superseded", parent);
@@ -200,12 +257,17 @@ export function createEcosystem(config, saved = null) {
       record("refused", r.name, actor, { reason: "town capacity" }, parent);
       return;
     }
+    watch(r, pr, true);
     if (actor === "Dependabot") { r.automation++; counts.automation++; }
     counts.opened++;
     counts.peakOpen = Math.max(counts.peakOpen, ++counts.open);
     const id = record("opened", r.name, actor, { pr: pr.id, changes: pr.changes, security, pull: pr.pull, effort }, parent);
     pr.parent = id;
-    if (host?.managed(pr.pull)) return true;
+    pr.managed = !!host?.managed(pr.pull);
+    if (pr.managed) {
+      host.startCI(pr.pull);
+      return true;
+    }
     const minutes = p.ciMinutes ?? 10;
     r.runner = Math.max(s.now, r.runner) + minutes;
     counts.ciMinutes += minutes;
@@ -215,25 +277,10 @@ export function createEcosystem(config, saved = null) {
   function scan(r, parent) {
     const choices = [], p = r.policy;
     for (const name of r.pending.splice(0)) {
-      const pkg = packages.get(name);
-      const direct = r.dependencies.filter(d => d.name === name);
-      const channel = direct[0]?.channel;
-      const candidates = pkg.versions.filter(v => !p.rules?.some(rule => rule.name === name && satisfies(v.version, rule.ignore ?? "*")) &&
-        (!direct.length || direct.some(d => satisfies(v.version, d.range, !!channel && !["stable", "latest"].includes(channel)))));
-      const v = channel && channel !== "stable" && channel !== "latest" ?
-        candidates.filter(v => !v.withdrawn && v.channel === channel).sort((a, b) => compareVersions(b.version, a.version))[0] :
-        latest({ versions: candidates }) ?? latest(pkg);
-      if (!v) continue;
-      const evidence = adoption(r, pkg, v, s.now, adoptions.get(keyOf({ name, version: v.version })) ?? 0,
-        hosts.get(r.name)?.debt() ?? p.debt ?? 0);
-      if (evidence.action !== "upgrade") {
-        record(evidence.action, r.name, "maintainer", { name, version: v.version, evidence }, parent);
-        continue;
-      }
-      if (evidence.delay) {
-        r.pending.push(name);
-        scheduleScan(r, evidence.delay, parent);
-      } else choices.push({ name, ...evidence });
+      const edges = resolve(r, [name], r.dependencies, "maintainer", parent);
+      if (!edges) continue;
+      const choice = assess(r, name, additions(edges, r.installed), parent);
+      if (choice) choices.push(choice);
     }
     for (const group of p.group && choices.length ? [choices] : choices.map(c => [c])) {
       if (p.mode === "manual") work(r, 20, "manual", { choices: group }, parent);
@@ -278,7 +325,7 @@ export function createEcosystem(config, saved = null) {
     pr.state = "review";
     const id = record("passed", r.name, "CI", { pr: pr.id }, parent);
     pr.parent = id;
-    if (hosts.get(r.name)?.managed(pr.pull)) return;
+    if (pr.managed) return;
     if (!r.policy.autoMerge && !r.policy.manualReview) return;
     const minutes = Math.ceil(((r.policy.reviewMinutes ?? 30) + pr.effort + Math.min(60, r.reviews * 2)) * (r.policy.ai ? .6 : 1));
     work(r, minutes, "review", { pr: pr.id }, id);
@@ -286,8 +333,8 @@ export function createEcosystem(config, saved = null) {
   function merge(r, pr, by, parent) {
     if (pr.generation !== r.generation) return rebase(r, pr, parent);
     const host = hosts.get(r.name);
-    if (host && !host.merge(pr.pull, by)) return;
-    if (r.prs.includes(pr)) land(r, pr, by, parent);
+    if (host) return host.merge(pr.pull, by);
+    land(r, [pr], pr.edges, by, parent);
   }
   function rebase(r, pr, parent) {
     close(r, pr, "rebased", parent);
@@ -296,37 +343,74 @@ export function createEcosystem(config, saved = null) {
       { ...d, name: changes.get(d.name), range: "*" } : d) : r.dependencies;
     propose(r, pr.choices, pr.actor, parent, declarations);
   }
-  function land(r, pr, by, parent) {
-    close(r, pr, "merged", parent);
+  // Keep a checked head only if its exact lock delta still applies. A shared
+  // subtree, changed declaration or different resolution needs another check.
+  function combine(r, base, pr) {
+    if (pr.generation !== r.generation) return null;
+    if (base === r.installed) return pr.edges;
+    if (pr.choices.some(c => c.replaces)) return null;
+    const removed = additions(r.installed, pr.edges);
+    if (additions(removed, base).length) return null;
+    const lock = [...additions(base, removed), ...additions(pr.edges, r.installed)];
+    const { edges, conflicts } = resolveDependencies(packages, r.dependencies, { lock });
+    return !conflicts.length && edges.length === lock.length && !additions(edges, lock).length ? edges : null;
+  }
+  function batch(r, ids) {
+    const prs = r.prs.filter(pr => pr.pull && ids.includes(pr.pull));
+    if (prs.length > 1 && prs.some(pr => pr.choices.some(c => c.replaces))) return null;
+    let edges = r.installed;
+    for (const pr of prs) {
+      if (pr.state !== "review") return null;
+      edges = combine(r, edges, pr);
+      if (!edges) return null;
+    }
+    return { prs, edges };
+  }
+  function observe(r, pr, pull) {
+    if (pull.state === "closed") close(r, pr, "closed", pr.parent);
+    else if (pr.managed && (pull.checks === "failure" || pull.checks === "success"))
+      checked(r, pr, pull.checks === "failure" ? pr.failures.find(f => f.detected) ?? { reason: "CI" } : null, pr.parent);
+  }
+  function land(r, prs, edges, by, parent) {
+    const declarations = prs[0].declarations, changes = additions(edges, r.installed);
+    const replaced = r.dependencies.some(d => !declarations.some(c => c.name === d.name));
+    for (const pr of prs) close(r, pr, "merged", parent ?? pr.parent);
+    const others = hosts.has(r.name) ? r.prs.map(pr => [pr, replaced ? null : combine(r, edges, pr)]) : [];
     index(r, false);
-    if (r.dependencies.some(d => !pr.declarations.some(c => c.name === d.name))) {
+    if (replaced) {
       counts.replaced++;
       topology = null;
     }
-    r.dependencies = pr.declarations;
-    r.installed = pr.edges;
+    r.dependencies = declarations;
+    r.installed = edges;
     r.generation++;
-    r.conflicts = [];
-    index(r, true);
     exposure(r);
-    docks(r);
-    counts.merged++;
-    counts.migrations += pr.effort;
-    counts.upgradeMinutes += s.now - pr.opened;
-    const id = record("installed", r.name, by, { changes: pr.changes, pull: pr.pull, pr: pr.id }, parent);
-    // A mounted board may merge before our next scheduled review. Invalidate
-    // the old check immediately rather than letting a stale lock undo this one.
-    if (hosts.has(r.name)) for (const other of r.prs.slice()) {
-      if (other.generation !== r.generation && r.prs.includes(other)) rebase(r, other, id);
+    const updated = new Set(prs.flatMap(p => p.packages));
+    r.conflicts = r.conflicts.filter(c => c.name && !updated.has(c.name) && edges.some(e => e.name === c.name) &&
+      (!c.blocked?.length || c.blocked.some(name => r.alerts.includes(name) || !edges.some(e => e.name === name))));
+    index(r, true);
+    let id = parent;
+    for (const pr of prs) {
+      counts.merged++;
+      counts.migrations += pr.effort;
+      counts.upgradeMinutes += s.now - pr.opened;
+      id = record("installed", r.name, by, { changes: pr.changes, pull: pr.pull, pr: pr.id }, parent ?? pr.parent);
     }
+    discover(r, changes.filter(e => !updated.has(e.name)), id);
+    for (const [other, lock] of others) if (lock) {
+      other.edges = lock;
+      other.generation = r.generation;
+    }
+    docks(r);
+    for (const [other, lock] of others) if (!lock && r.prs.includes(other)) rebase(r, other, id);
     if (r.policy.autoDeploy && !hosts.get(r.name)?.production())
       schedule("deploy", r.policy.deployMinutes ?? 30, { repo: r.name, generation: r.generation }, id);
     if (r.policy.republish) for (const pkg of publishers.get(r.name) ?? []) {
       const base = latest(pkg);
-      if (!base || pkg.pending?.length || !pr.changes.some(c => base.dependencies?.some(d => d.name === c.name)) ||
-          pr.edges.some(e => e.name === pkg.name)) continue;
+      if (!base || pkg.pending?.length || !changes.some(c => base.dependencies?.some(d => d.name === c.name)) ||
+          edges.some(e => e.name === pkg.name)) continue;
       const dependencies = base.dependencies.map(d => {
-        const change = pr.changes.find(c => c.name === d.name);
+        const change = changes.find(c => c.name === d.name);
         return change ? { ...d, range: change.version } : d;
       });
       const release = { ...base, version: nextPatch(base.version), dependencies };
@@ -432,6 +516,7 @@ export function createEcosystem(config, saved = null) {
         if (s.disclosures.length >= 1024) fail("Ecosystem disclosure limit");
         s.disclosures.push({ name, range: e.range, at: s.now });
         const id = record("disclosed", pkg.repo, "maintainer", { name, range: e.range }, parent);
+        invalidate(name, version => satisfies(version, e.range), id);
         for (const repo of consumers.get(name) ?? []) exposure(repos.get(repo));
         notify(name, id);
         break;
@@ -463,7 +548,7 @@ export function createEcosystem(config, saved = null) {
         blocked: !!r.conflicts.length || r.prs.some(p => p.state === "failed"), incident: r.incidentAt != null,
         open: r.prs.length, prs: r.prs.map(({ id, packages, state, pull }) => ({ id, packages, state, pull })),
         maintainers: r.maintainers ?? [], capacity: r.policy.capacity ?? 240, users: hosts.get(r.name)?.users() ?? r.users ?? 0,
-        ...lagOf(r, packages, s.now), alerts: r.alerts, liveAlerts: r.liveAlerts ?? [], conflicts: r.conflicts,
+        ...lagOf(r, packages, s.now), alerts: r.alerts, liveAlerts: r.liveAlerts ?? [], conflicts: r.conflicts.map(c => c.reason),
       })) });
   }
   function metrics() {
@@ -517,6 +602,7 @@ export function createEcosystem(config, saved = null) {
   }
   return {
     publish, view, metrics, save: () => structuredClone(s), get now() { return s.now; },
+    get version() { return `${s.now}:${s.serial}:${s.queue.length}`; },
     evidence: (repo, name) => evidence(get(repos, repo), name),
     cohorts() {
       const rows = new Map();
@@ -566,17 +652,20 @@ export function createEcosystem(config, saved = null) {
             if (v) publish(pkg.name, v, actor);
           }
         },
-        update(pull) {
-          const pr = r.prs.find(pr => pr.pull === pull.id);
-          if (!pr) return;
-          if (pull.state === "merged") land(r, pr, "merge", pr.parent);
-          else if (pull.state === "closed") close(r, pr, "closed", pr.parent);
-          else if (pull.checks === "failure" || pull.checks === "success")
-            checked(r, pr, pull.checks === "failure" ? pr.failures.find(f => f.detected) ?? { reason: "CI" } : null, pr.parent);
+        canLand: ids => !!batch(r, ids),
+        prepare(model) {
+          const merged = r.prs.filter(pr => model.byId.get(pr.pull)?.state === "merged");
+          if (!merged.length) return;
+          return batch(r, merged.map(pr => pr.pull)) ?? fail("Dependency merge requires a current checked lock");
         },
-        artifact(model) {
-          const merged = r.prs.find(pr => model.byId.get(pr.pull)?.state === "merged");
-          const edges = merged?.edges ?? r.installed;
+        sync(model, landing) {
+          for (const pr of r.prs.slice()) {
+            const pull = model.byId.get(pr.pull);
+            if (pull) observe(r, pr, pull);
+          }
+          if (landing) land(r, landing.prs, landing.edges, "merge", null);
+        },
+        artifact(edges = r.installed) {
           return { edges, regression: compatibility(running(edges), packages, r, s.seed).length > 0 };
         },
         deployed: edges => deploy(r, "production", null, edges),
@@ -600,7 +689,9 @@ export function createEcosystem(config, saved = null) {
         const v = pkg.versions.find(v => v.version === version) ?? fail("Unknown package version");
         v[status] = true;
       } else pkg.status = status;
-      notify(name, record(status, pkg.repo, "maintainer", { name, version }));
+      const id = record(status, pkg.repo, "maintainer", { name, version });
+      if (status === "withdrawn") invalidate(name, candidate => candidate === version, id);
+      notify(name, id);
     },
     capacity(repo, minutes) {
       if (!Number.isSafeInteger(minutes) || minutes < 0 || minutes > 1e7) fail("Invalid maintenance capacity");
@@ -654,7 +745,14 @@ export function createEcosystem(config, saved = null) {
       }
       if (action === "ignore") r.policy.ignore = [...new Set([...r.policy.ignore ?? [], name])];
       if (action === "test") return work(r, 60, "test", { name, actor }, id);
-      if (action === "pin") r.dependencies = r.dependencies.map(d => d.name === name ? { ...d, range: r.installed.find(e => e.name === name)?.version ?? d.range } : d);
+      if (action === "pin") {
+        r.dependencies = r.dependencies.map(d => d.name === name ? { ...d, range: r.installed.find(e => !e.from && e.name === name)?.version ?? d.range } : d);
+        r.generation++;
+        for (const other of r.prs.slice()) {
+          if (other.packages.includes(name) || other.choices.some(c => c.replaces === name)) close(r, other, "superseded", id);
+          else rebase(r, other, id);
+        }
+      }
       if (action === "replace" || action === "fork" || action === "upgrade") {
         const target = replacement ? get(packages, replacement).name : name;
         const deps = replacement ? r.dependencies.map(d => d.name === name ? { ...d, name: target, range: "*" } : d) : r.dependencies;

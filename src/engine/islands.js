@@ -342,6 +342,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
   function refresh(frame = false, origin = null) {
     const layout = islandLayout(viewers, current, slots);
     const tiles = full() ? layout.filter(t => t.viewer) : layout;
+    const participants = ecosystem && tiles.filter(t => t.viewer?.world.ecosystem === ecosystem);
     const here = layout[current];
     // Growing a town changes its footprint, not which neighbors should keep running.
     const distance = t => Math.hypot(t.dx - here.dx, t.dz - here.dz);
@@ -413,7 +414,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     }
     viewers[current].setIslands({
       overview, tiles, lanes, current, refresh, choose, drop,
-      towns, budget,
+      towns, budget, ecosystem, participants,
       focused: () => tiles.find((t, i) => !t.viewer && labels[i] === layer.ownerDocument.activeElement),
       at: p => tiles.find(t => Math.abs(p.x - t.x) <= t.w && Math.abs(p.z - t.z) <= t.h && (overview || t.slot !== current)),
       draw(project, width, height, zoom, route) {

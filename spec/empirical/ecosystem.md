@@ -34,8 +34,10 @@ production deployment. A red check alone does none of the repair work.
 The [engine](../../src/engine/ecosystem/simulation.js) can also run in
 Node or a worker. Create it with `createEcosystem(config)`; `advanceTo(n)`
 uses absolute whole simulated minutes, 1,440 per town day. Only the home
-world drives a shared calendar. Events with equal times follow insertion
-order. Public events carry an ID, simulated minute, actor, repository and
+world drives a shared calendar. Participating islands interleave fixed ticks
+in time order, breaking ties by island slot, regardless of the camera or
+rendering budget. Calendar events with equal times follow insertion order.
+Public events carry an ID, simulated minute, actor, repository and
 parent when known. A batch scan has one triggering parent, not a complete
 multi-parent provenance graph. Private calendar IDs leave gaps in public IDs.
 
@@ -63,6 +65,11 @@ specific ranges. `group` batches a scan; `openLimit` caps concurrent proposals
 and `budget` caps automated proposals per run. `autoMerge` and `autoDeploy`
 are separate switches. A new proposal can supersede old work; a stale lock
 must be checked again. A failed, unaddressed proposal can occupy a slot.
+Scans assess the versions allowed by the actual parent constraints. Grouping,
+delayed work and rebases reassess the selected releases before opening a PR.
+Pins, withdrawals and disclosures revoke affected proposals. Newly installed
+transitive edges are checked for missed notifications; a blocked remediation
+stays visible across unrelated merges.
 
 The [decision rule](../../src/engine/ecosystem/policy.js) uses published
 reputation and confidence, age, observed adopters, coverage, criticality,
@@ -77,7 +84,12 @@ abandonment of the job does not refund it.
 On mounted islands, proposals and reports are ordinary pulls and issues.
 An enabled matching playbook with `pull_request` CI uses the board, test
 files, runner pool and merge gates. Other proposals use the dependency
-policy's check and review timers. Use runner telemetry for real board work;
+policy's check and review timers. An unrelated workflow cannot stand in for
+that check, and a scheduled approval cannot override requested changes.
+Independent checked lock changes can land together; overlapping changes
+that no longer apply must rebase. A queue batch builds the combined lock.
+Shipyard publication and board merges reach the graph before a save can
+capture the corresponding board changes. Use runner telemetry for real board work;
 the graph's minute counters cover the behavioral queue, not a second bill
 for those runners. Organizational availability constrains labor, software
 adoption supplies active user counts, and ordinary review history contributes
@@ -194,10 +206,10 @@ Timing excludes final projections; RSS is the process after observation.
 
 | Repositories | Initialize ms | Week ms | Merged / opened | RSS MiB |
 | ---: | ---: | ---: | ---: | ---: |
-| 10 | 6 | 8 | 9 / 9 | 55 |
-| 100 | 15 | 16 | 75 / 75 | 61 |
-| 1,000 | 142 | 142 | 627 / 627 | 109 |
-| 10,000 | 1,238 | 755 | 5,430 / 5,430 | 277 |
+| 10 | 6 | 20 | 9 / 9 | 55 |
+| 100 | 32 | 50 | 75 / 75 | 62 |
+| 1,000 | 150 | 169 | 627 / 627 | 110 |
+| 10,000 | 850 | 701 | 5,430 / 5,430 | 248 |
 
 This measures the behavioral graph, not 10,000 WebGL views or production
 workers. The benchmark checks successful adoption, no blocked repositories

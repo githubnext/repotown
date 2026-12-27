@@ -1,13 +1,17 @@
 # Ecosystem dependency resolution
 
 `src/engine/ecosystem/resolver.js` is an offline, deterministic model, not an
-npm client. `resolveDependencies(packages, declarations, { lock, update, limit, rules })`
+npm client. `resolveDependencies(packages, declarations, { lock, update, limit, rules, advisories })`
 reads a `Map` of package names to `{ name, versions }`. Callers supply only
 published releases. Each `{ version, dependencies?, channel?, withdrawn? }`
 has its own declarations. No network lookup, publication, repair or update
 is triggered by resolution. `rules` entries `{name, ignore}` exclude matching
 ranges only for packages explicitly selected for update; they do not evict
-an unrelated installed lock.
+an unrelated installed lock. Public `advisories` (`{name, range}`) exclude
+affected candidates **before** selecting the greatest version. For a package
+not targeted by the update, versions already in the lock remain eligible.
+If a required package with an advisory has no candidate, `blocked` lists
+its name so the request can be retried when a patch arrives.
 
 - `validateVersion` and `validateRange` return the input string or throw.
   `compareVersions` returns −1, 0 or 1 in SemVer precedence order. Versions

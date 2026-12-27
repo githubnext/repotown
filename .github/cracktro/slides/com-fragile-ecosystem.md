@@ -26,7 +26,7 @@ The Fragile Ecosystem, dependencies, packages, cargo, upstream release, version 
 [
   {"type":"text","text":"The Fragile Ecosystem. Predict which town recovers by day 14. Ship the broken patch, then step one day at a time or run both policies. Each arrow connects incidents with recoveries. Show details compares the full worker counts. Reset restores the same pair."},
   {"type":"text","text":"The worker reruns the manual and automated policies on the same synthetic network. A published version is available for adoption, not necessarily installed. Failed update checks and incidents are different outcomes. A fix is not a recovery until it reaches the affected consumer."},
-  {"type":"text","text":"One worker rerun uses seed 7. In the recorded study of 8 paired synthetic networks, automation averaged 13.5 more recoveries than weekly manual checks by day 14 (paired 95% bootstrap interval: 8.6 to 18.3). There was no difference in incident counts at that cutoff."},
+  {"type":"text","text":"One worker rerun uses seed 7. In the recorded study of 8 paired synthetic networks, automation averaged 13.9 more recoveries than weekly manual checks by day 14 (paired 95% bootstrap interval: 8.8 to 18.8). There was no difference in incident counts at that cutoff."},
   {"type":"text","text":"These are not estimates of how real repositories behave. The incompatible release and update policies are model inputs. Later releases and an advisory also affect the results."}
 ]
 

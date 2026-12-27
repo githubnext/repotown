@@ -947,6 +947,7 @@ function createRunner(host) {
       own(id, "release", state);
       say(state, `${by || "Someone"} published release ${tag}`);
     });
+    host.shipRelease?.(tag, by);
     for (const run of host.model.entities) if (run.kind === "run") actions.dispatch(run.id, "release");
     host.emit("release:published", { id, tag, by });
     return id;
@@ -1076,7 +1077,7 @@ function createRunner(host) {
         test: !pr.failures.some(f => f.detected), use: true }];
       state.pulls.push({ id, title, branch: `dependencies/${id}`, state: "open", size: 2 * pr.changes.length,
         body: `${pr.actor} proposed a ${pr.security ? "security" : "version"} update. Review the lockfile and downstream compatibility. Estimated migration: ${pr.effort} minutes.`,
-        ...(!boardCI && { checks: "pending" }),
+        checks: "pending",
         work: { domain: "release", regions: ["lockfile"], authorId: pr.actor, requireCI: true,
           priority: pr.security ? "security" : "maintenance", ...(boardCI && { files }) } });
       track(id);

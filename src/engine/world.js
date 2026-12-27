@@ -602,6 +602,7 @@ function createWorld(state, gameInput, options = {}) {
     next = withPlanetariums(next, planetariums);
     if (simulateDebt) next = withDebt(next, game, model, playbooks?.consequences);
     for (const p of next.people) scriptOf(p);
+    const dependencyMerge = island?.prepare(next);
     const before = model;
     if (options.live && lots) for (const [id, lot] of Object.entries(lots)) wanted.set(id, lot);
     for (const [id, r] of runtime) {
@@ -666,7 +667,8 @@ function createWorld(state, gameInput, options = {}) {
       if (seat) { n.x = n.px = seat.x; n.z = n.pz = seat.z; } else n.seated = null;
     }
     playbooks?.observe(before, model, landing);
-    production?.sync(before, model);
+    production?.sync(before, model, dependencyMerge?.edges);
+    island?.sync(model, dependencyMerge);
     return world;
   }
 
@@ -908,7 +910,9 @@ function createWorld(state, gameInput, options = {}) {
     },
     capture: () => production?.build(model),
     deploy: (success, artifact) => production?.submit(model, success, artifact),
-    permits: (id, action) => playbooks?.permits(id, action), manages: id => playbooks?.manages(id),
+    shipRelease: (tag, by) => island?.ship(tag, by || "maintainer"),
+    permits: (id, action) => action === "merge" && island && !island.canLand([id]) ? false : playbooks?.permits(id, action),
+    manages: id => playbooks?.manages(id),
     pushStatus: id => !queued || protectedPull(model, model.byId.get(id)) ? playbooks?.pushStatus() : undefined,
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
@@ -923,7 +927,7 @@ function createWorld(state, gameInput, options = {}) {
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
-    dependencies: model => island?.artifact(model),
+    dependencies: edges => island?.artifact(edges),
     initial: () => island?.initial,
     observed: () => island?.observed(),
     activated: edges => island?.deployed(edges),
@@ -1029,6 +1033,7 @@ function createWorld(state, gameInput, options = {}) {
       closeIssue: (id, by) => workflows.editIssue(id, { state: "closed", closeReason: "completed" }, by),
       fileIssue: (issue, by, options) => workflows.file(issue, by, options),
       awaitsAdoption: economy.awaitsAdoption,
+      canLand: ids => !island || island.canLand(ids),
       revoke: economy.revoke, land: workflows.land, postReview: workflows.postReview,
       gateChanged() { version++; },
       get production() { return production?.state ?? null; },
@@ -1051,10 +1056,12 @@ function createWorld(state, gameInput, options = {}) {
       docks: rows => { if (game.features.dependencies !== false) workflows.dependencyDocks(rows); },
       open: pr => workflows.dependencyPull(pr, boardCI()),
       managed: id => boardCI() && playbooks.enrolled(id),
+      startCI: id => workflows.publish(new Map([[id, { checks: null }]]), null),
       production: () => !!production?.state,
       check: (id, failed) => workflows.publish(new Map([[id, { checks: failed ? "failure" : "success" }]]), null),
       close: id => model.byId.get(id)?.state === "open" && workflows.closePull(id, "Dependabot", true),
       merge(id, by) {
+        if (model.byId.get(id)?.review === "changes") return false;
         if (model.byId.get(id)?.review !== "approved" && !workflows.review(id, "approved", by)) return false;
         const queue = world.queueStatus(id);
         if (queue) { if (queue.ready) world.addToMergeQueue(id, queue.H, by); return false; }
@@ -1070,13 +1077,6 @@ function createWorld(state, gameInput, options = {}) {
           workflows.release({ tag: `${name}@${fix.version}`, notes: fix.notes }, by);
       },
     });
-    on("release:published", ({ tag, by }) => island.ship(tag, by || "maintainer"));
-    const observePull = ({ kind, id }) => {
-      const pull = kind === "pull" && model.byId.get(id);
-      if (pull) island.update(pull);
-    };
-    on("entity:added", observePull);
-    on("entity:changed", observePull);
   }
   return world;
 }

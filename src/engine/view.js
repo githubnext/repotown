@@ -1748,15 +1748,28 @@ function view(container, input, options = {}, surface = {}) {
   }
   let previewFrame = -1, boardAt = 0;
   function advanceTowns(dt) {
-    const shared = islands?.tiles[0]?.viewer?.world.ecosystem;
+    const shared = islands?.ecosystem;
     if (!shared || world.ecosystem !== shared) world.advance(dt);
     if (!islands) return;
     let changed = false;
-    // Participating towns advance in stable slot order, even outside the rendering budget.
-    if (shared) for (const tile of islands.tiles) {
-      if (tile.viewer?.world.ecosystem !== shared) continue;
-      if (tile.slot === islands.current) world.advance(dt);
-      else if (tile.viewer.advanceNeighbor(dt)) changed = true;
+    if (shared) {
+      const { participants, current } = islands;
+      // Keep advance()'s frame cap, but stop at each town's next tick so a
+      // report cannot observe the end of a later tick in the same frame.
+      let remaining = Math.min(dt, 0.25);
+      do {
+        let slice = remaining;
+        if (participants.length > 1) for (const { viewer } of participants) {
+          const town = viewer.world;
+          slice = Math.min(slice, (1 - town.alpha) * town.game.step);
+        }
+        // Slot order breaks ties independently of the camera and render budget.
+        for (const { slot, viewer } of participants) {
+          if (slot === current) world.advance(slice);
+          else if (viewer.advanceNeighbor(slice)) changed = true;
+        }
+        remaining -= slice;
+      } while (remaining > 0);
     }
     for (const [rank, tile] of inView.entries()) {
       if (rank >= islands.budget.limit) break;

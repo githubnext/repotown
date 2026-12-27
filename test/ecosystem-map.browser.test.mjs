@@ -1,6 +1,65 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Ecosystem reports and repairs follow tick order, not the selected island's frame size", async ({ evaluate }) => {
+  const [fine, coarse] = await evaluate(async ({ document, RepoTown }) => {
+    const example = await (await fetch("/ecosystem-example.json")).json();
+    const { repositories } = example.game.simulation.ecosystem;
+    repositories[0].policy.repairMinutes = 60;
+    repositories[1].policy.report = false;
+    Object.assign(example.neighbors[0].game, { step: 1 / 50, cast: { ducky: "dependencyMaintainer" } });
+    example.neighbors[1].game.step = 0.2;
+    async function run(slot) {
+      const worlds = [], ticks = [];
+      const city = RepoTown.mount(document.body, { ...example, motion: false, renderBudget: { maxRepos: 1 },
+        onReady({ world }) {
+          const index = repositories.findIndex(r => r.name === world.model.name);
+          worlds[index] = world;
+          world.onStep(() => ticks.push([Math.round(world.time * 1000), index]));
+        } });
+      await city.viewer.ui.ready;
+      if (slot) city.el.querySelector(`[data-island="${slot}"]`).click();
+      worlds[0].release({ tag: "v1.0.1" }, "mona");
+      // Manual time feeds one frame per selected town tick: 1/30 s at home, 0.2 s on tickets.
+      RepoTown.advanceTime(city.viewer.debugId, { game: 8 });
+      const events = worlds[0].ecosystem.view().history.map(({ type, at }) => [type, at]);
+      const ordered = ticks.every(([time, index], i) => !i || time > ticks[i - 1][0] ||
+        time === ticks[i - 1][0] && index > ticks[i - 1][1]);
+      const frames = worlds.map(w => w.frame);
+      city.destroy();
+      return { events, ordered, frames };
+    }
+    return [await run(0), await run(2)];
+  });
+  assert.ok(fine.events.some(([type]) => type === "reported"));
+  assert.equal(fine.events.filter(([type]) => type === "published").length, 2);
+  assert.deepEqual(coarse.events, fine.events);
+  assert.deepEqual(coarse.frames, [240, 400, 40]);
+  assert.ok(fine.ordered && coarse.ordered);
+});
+
+cityTest("A public island can join an ecosystem map without synthetic state", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(async window => {
+    const { RepoTown, document, fetch } = window;
+    const example = await (await fetch("/ecosystem-example.json")).json();
+    const city = RepoTown.mount(document.body, { ...example, neighbors: [], motion: false });
+    try {
+      await city.viewer.ui.ready;
+      window.fetch = async url => ({ ok: true, json: async () => url.endsWith("/org/lib") ? { full_name: "org/lib" } : [] });
+      city.el.querySelector(".ccity-empty-island").click();
+      const dialog = city.el.querySelector(".ccity-island-form");
+      dialog.querySelector("input").value = "org/lib";
+      dialog.querySelector("form").requestSubmit();
+      await window.frames2();
+      if (dialog.open) throw new Error(dialog.querySelector("[role=status]").textContent);
+      return [city.viewer.model.name, city.viewer.world.live, city.viewer.world.ecosystem];
+    } finally {
+      window.fetch = fetch;
+      city.destroy();
+    }
+  }), ["org/lib", true, null]);
+});
+
 cityTest("Ecosystem islands carry a published package without installing it for the player", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div");

@@ -33,10 +33,12 @@ const loadOf = value => (value && value.format === FORMAT && value.data && typeo
 function autosave(world, store, options = {}) {
   const { timer = root, interval = 1500, lotsOnly = false } = options;
   let last = world.version, board = world.playbooks?.version, writing = Promise.resolve(), handle = null;
+  let graph = world.ecosystem?.version;
   const write = () => {
-    if (world.version === last && (lotsOnly || board === world.playbooks?.version)) return writing;
+    if (world.version === last && (lotsOnly || board === world.playbooks?.version && graph === world.ecosystem?.version)) return writing;
     last = world.version;
     board = world.playbooks?.version;
+    graph = world.ecosystem?.version;
     const value = lotsOnly ? { format: FORMAT, version: last, saved: new Date().toISOString(), lots: lotsOf(world.plan) } : saveOf(world);
     writing = writing.then(() => store.put("state", value)).catch(e => root.console?.warn?.(`RepoTown: could not save ${store.repo || store.name}: ${e?.message || e}`));
     return writing;

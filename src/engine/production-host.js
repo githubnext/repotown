@@ -65,7 +65,7 @@ export function productionHost(host, game, browser) {
     credit.clear();
     artifacts.clear();
   }
-  function sync(before, model) {
+  function sync(before, model, edges = undefined) {
     if (!game.production || !game.features.deployments) return;
     const site = model.entities.find(e => e.kind === "deployment");
     if (airport && (site?.id !== airport || before?.name !== model.name || before?.host !== model.host)) dispose();
@@ -102,14 +102,14 @@ export function productionHost(host, game, browser) {
       for (const p of changes) size += Math.round(p.size);
       unbuilt.push(...changes.map(p => p.id));
       const pages = model.entities.some(e => e.kind === "run" && e.workflow?.jobs.some(j => j.steps.includes("deploy-pages")));
-      if (!pages) submit(model, true);
+      if (!pages) submit(model, true, build(model, edges));
     }
   }
-  function build(model) {
+  function build(model, edges = undefined) {
     if (unbuilt.length) builds.push({ serial: serial + 1, pulls: unbuilt });
     unbuilt = [];
     const build = capture(model, `build-${++serial}`, size, host.reliability);
-    const dependencies = host.dependencies?.(model);
+    const dependencies = host.dependencies?.(edges);
     if (dependencies) {
       artifacts.set(build.id, dependencies.edges);
       if (artifacts.size > 128) artifacts.delete(artifacts.keys().next().value);

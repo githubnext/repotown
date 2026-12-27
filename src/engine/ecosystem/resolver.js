@@ -187,11 +187,11 @@ function markRuntime(outgoing) {
   }
 }
 
-export function resolveDependencies(packages, declarations, { lock = [], update = [], limit = 512, rules = [] } = {}) {
+export function resolveDependencies(packages, declarations, { lock = [], update = [], limit = 512, rules = [], advisories = [] } = {}) {
   if (!(packages instanceof Map) || !Array.isArray(declarations)) fail("Invalid package map or dependencies");
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_LIMIT) fail("Invalid dependency resolution limit");
   if (!Array.isArray(update) || update.length > MAX_LIMIT) fail("Invalid dependency update list");
-  const updates = new Set(), pins = lockIndex(lock);
+  const updates = new Set(), pins = lockIndex(lock), blocked = new Set();
   for (const name of update) updates.add(packageName(name));
   const edges = [], conflicts = [], outgoing = new Map(), expanded = new Set();
   const queue = [{ from: null, declarations, depth: 1 }];
@@ -214,8 +214,12 @@ export function resolveDependencies(packages, declarations, { lock = [], update 
       const pkg = packages.get(name);
       if (packages.has(name) && (pkg?.name !== name || !Array.isArray(pkg.versions))) fail(`Invalid package ${name}`);
       const ignored = updates.has(name) ? rules.filter(rule => rule.name === name) : [];
-      const releases = ignored.length ? (pkg?.versions ?? []).filter(v =>
+      let releases = ignored.length ? (pkg?.versions ?? []).filter(v =>
         !ignored.some(rule => satisfies(v.version, rule.ignore ?? "*"))) : pkg?.versions ?? [];
+      const affected = advisories.filter(a => a.name === name);
+      if (affected.length) releases = releases.filter(v =>
+        !updates.has(name) && lock.some(e => e.name === name && e.version === v.version) ||
+        !affected.some(a => satisfies(v.version, a.range)));
       candidates += releases.length;
       if (candidates > MAX_CANDIDATES) {
         conflicts.push(`Dependency resolution candidate limit exceeded at ${name}`);
@@ -223,7 +227,10 @@ export function resolveDependencies(packages, declarations, { lock = [], update 
       }
       const release = select(releases, matches, tag, updates.has(name) ? undefined : pins.get(`${from}:${name}:${kind}`));
       if (!release) {
-        if (kind !== "optional") conflicts.push(`${from ?? "root"}: no ${tag} release satisfies ${name}@${range}`);
+        if (kind !== "optional") {
+          if (affected.length) blocked.add(name);
+          conflicts.push(`${from ?? "root"}: no ${tag} release satisfies ${name}@${range}`);
+        }
         continue;
       }
       const { version } = release, id = `${name}@${version}`, key = `${id}:${kind}`;
@@ -240,5 +247,6 @@ export function resolveDependencies(packages, declarations, { lock = [], update 
     }
   }
   markRuntime(outgoing);
-  return { edges: edges.map(edge => ({ ...edge, requires: [...edge.requires].sort() })), conflicts };
+  return { edges: edges.map(edge => ({ ...edge, requires: [...edge.requires].sort() })), conflicts,
+    ...(blocked.size && { blocked: [...blocked] }) };
 }
