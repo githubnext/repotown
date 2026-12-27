@@ -22,9 +22,15 @@ const SIZES = [[8, 40], [60, 35], [200, 20], [600, 5]];
 export function communitySettings(input) {
   if (input == null) return null;
   const at = "game.simulation.community";
-  fields(input, Object.keys(bounds), at);
-  return Object.fromEntries(Object.entries(bounds).map(([key, [initial, lo, hi]]) =>
+  const profiles = ["issueHourlyPercent", "pullHourlyPercent"];
+  fields(input, [...Object.keys(bounds), ...profiles], at);
+  const result = Object.fromEntries(Object.entries(bounds).map(([key, [initial, lo, hi]]) =>
     [key, whole(key in input ? input[key] : initial, lo, hi, `${at}.${key}`)]));
+  for (const key of profiles) if (key in input) {
+    if (!Array.isArray(input[key]) || input[key].length !== 168) fail(`${at}.${key} must contain 168 hourly percentages`);
+    result[key] = Array.from(input[key], (value, i) => whole(value, 0, 1000, `${at}.${key}[${i}]`));
+  }
+  return result;
 }
 
 export function communityState() {
@@ -62,12 +68,31 @@ export function communityWake(ctx) {
 
 const rngOf = (ctx, ...key) => random(JSON.stringify([ctx.seed, ctx.model.name, "community", ...key]));
 const rate = (config, kind) => config[kind === "issue" ? "issuesPerWeek" : "pullsPerWeek"];
-// A homogeneous Poisson process over the whole week: a distributed community has no shared office hours.
+
+// Invert the cumulative intensity of a repeating, piecewise-constant Poisson process.
+export function weeklyArrival(from, perWeek, u, percentages) {
+  const weekly = percentages.reduce((sum, value) => sum + value * HOUR, 0);
+  if (!perWeek || !weekly) return Number.MAX_SAFE_INTEGER;
+  let remaining = -Math.log(1 - u) * WEEK / perWeek * 100;
+  const cycles = Math.max(0, Math.ceil(remaining / weekly) - 1);
+  let at = from + cycles * WEEK;
+  remaining -= cycles * weekly;
+  while (true) {
+    const hour = Math.floor(at / HOUR) % 168, weight = percentages[hour];
+    const duration = HOUR - at % HOUR, exposure = duration * weight;
+    if (weight && remaining <= exposure) return Math.max(from + 1, Math.ceil(at + remaining / weight));
+    remaining -= exposure;
+    at += duration;
+  }
+}
+
 function schedule(ctx, kind, from) {
   if (ctx.config.adoption?.mode === "endogenous") return Number.MAX_SAFE_INTEGER;
   const perWeek = rate(ctx.config.community, kind);
   if (!perWeek) return Number.MAX_SAFE_INTEGER;
   const u = rngOf(ctx, "arrival", kind, ctx.community.arrivals[kind])();
+  const percentages = ctx.config.community[kind === "issue" ? "issueHourlyPercent" : "pullHourlyPercent"];
+  if (percentages) return weeklyArrival(from, perWeek, u, percentages);
   return from + Math.max(1, Math.ceil(-Math.log(1 - u) * WEEK / perWeek));
 }
 

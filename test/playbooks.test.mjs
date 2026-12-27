@@ -3335,6 +3335,23 @@ test("reviewed outside pull requests merge, and the community replays identicall
   assert.deepEqual(w.errors, []);
 });
 
+test("configured outside issue intensity follows the UTC week and replays across saves", () => {
+  const hours = Array.from({ length: 168 }, (_, hour) => hour % 24 >= 9 && hour % 24 < 17 && hour < 120 ? 1000 : 0);
+  const options = outside({ startSecond: 4 * 86400 + 16 * 3600,
+    community: { issuesPerWeek: 100, pullsPerWeek: 0, issueHourlyPercent: hours } });
+  const w = C.createWorld(data({ people: [reviewer], issues: [], pulls: [], runs }), options);
+  w.playbooks.enable(short(code), [reviewer.id]);
+  days(w, 2);
+  const copy = restore(json(saveOf(w)), options);
+  days(w, 3);
+  days(copy, 3);
+  assert.deepEqual(copy.playbooks.community(), w.playbooks.community());
+  const arrivals = w.playbooks.snapshot().trace.filter(e => e.type === "community");
+  assert.ok(arrivals.length > 0);
+  assert.ok(arrivals.every(e => onDuty(e.time)));
+  assert.deepEqual(w.errors, []);
+});
+
 test("a town without a community configuration has no outside arrivals", () => {
   const w = C.createWorld(data({ people: [reviewer], issues: [], pulls: [], runs }), game());
   w.playbooks.enable(short(review), [reviewer.id]);

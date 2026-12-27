@@ -2283,6 +2283,16 @@ arrives within the author's patience (0.5–1.5 × `patienceHours`, default
 active with `mergedReturnPercent` (default 50) or `unmergedReturnPercent`
 (default 25).
 
+Optionally set `issueHourlyPercent` and/or `pullHourlyPercent` to arrays of
+168 integer percentages (0–1000), starting Monday 00:00 UTC. Each entry
+scales the corresponding baseline hourly arrival intensity; 100 is unchanged
+and 0 sets the intensity to zero. Arrival times round up to a second and are
+processed on board steps, so an event can appear just after an interval ends.
+The resulting expected weekly total
+is the baseline rate times the mean percentage divided by 100. These profiles
+are scenario hypotheses, not calibrated populations or inferred working hours.
+Omitting them preserves the original stationary arrival process.
+
 Read `world.playbooks.community()` for arrivals, one-time and returning
 contributors, abandoned and unanswered PRs and first-response hours. In the
 perf probe, pass the setting with `--policy`; rows then add outside merges,
