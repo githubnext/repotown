@@ -75,6 +75,32 @@ state; `replayPortfolio` reconstructs it from initial conditions and ordered
 interventions. `run(n, signal)` checks cancellation between slots and accepts
 0–100,000 slots per call. Use small batches in workers to yield to messages.
 
+## Friday to Monday
+
+Open `/portfolio.html?weekend` and choose **Run to Monday**. This executes
+all 65 hourly slots without rendering intermediate frames. Inspect reviews,
+runners, customer requests and recovery owed, then choose a different
+automation policy and **Restart with schedule**. Headless equivalent:
+
+```js
+import town from "./src/engine/index.js";
+const sim = town.createPortfolio(town.weekendPortfolio(42));
+sim.run(65);
+console.log(sim.report(), sim.snapshot().work);
+```
+
+Pass `{mode: "window"}`, `{mode: "outside"}` or `{mode: "review-capacity"}`
+as the second argument to `weekendPortfolio` for the same intake and CI
+inputs. The synthetic enterprise starts Friday at 16:00 UTC. Three apps
+share a runner and request reviews from Sam and Bea. Every eight hours
+each app receives one task; the seeded file fixtures have a 15% chance
+of failing tests. Customer discovery requests arrive two hours after each
+batch. An operational incident arrives Sunday at 23:00 UTC. Sam is primary
+and Bea is backup. Each off-shift response hour earns one hour of rest.
+These are illustrative inputs, not estimates. The scenario uses portfolio
+work items and an incident ticket, not native Git merge groups, production
+telemetry or a calibrated multi-week experiment.
+
 ## Mechanisms and units
 
 - **Scheduling.** Admit `at` arrivals, offer dependency-ready work, allocate
@@ -96,8 +122,29 @@ interventions. `run(n, signal)` checks cancellation between slots and accepts
   replaces native town calendars for that actor, while the existing boolean
   `calendar` is an additional constraint. Configured incident `onCall`
   rotations may serve their selected responder outside routine hours, but
-  still honor the boolean `calendar`. Agents and apps cannot use a human
-  `workCalendar`.
+  still honor the boolean `calendar` and explicit absences. If the primary
+  is unavailable or lacks write access, `secondaryOnCall` can name a backup
+  team using the same rotation interval. Without coverage the work waits.
+  Each off-shift service slot earns the responding actor `compensatoryHours`
+  (default zero) of future rest, taken only during otherwise available full
+  working slots. A new emergency can interrupt rest without consuming it.
+  `portfolioMetrics().workforce` reports `afterHours`, `compensatoryDue`
+  and `compensatoryTaken` for responders who worked outside their shifts.
+  Agents and apps cannot use a human `workCalendar`.
+- **Automation windows.** Apps and agents run continuously by default.
+  `automationSchedule: {mode: "window"}` limits service to complete hours
+  inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`
+  requires zero overlap instead. Supply `calendar` inside either policy for
+  local offsets, absences or custom maintenance windows, for example
+  `{mode: "window", calendar: {shifts: [{day: 5, start: 0, end: 1440},
+  {day: 6, start: 0, end: 1440}]}}` for weekends. `"review-capacity"`
+  instead requires at least one requested human reviewer with approval
+  access and a full available hour, excluding enterprise onboarding and
+  management reservations at dispatch. This is a staffing signal, not
+  a reservation, an approval or a prediction of the reviewer's choice.
+  An automation schedule activates the shared hourly clock. It gates
+  portfolio service and native agent leases, not intake, CI or deployment.
+  Existing boolean calendars, permissions, credits and concurrency still apply.
 - If a native town configures a calendar or clock, the shared calendar
   policy also applies to the portfolio. Unconfigured human actors use the
   default workweek. Native towns must share the same starting instant;

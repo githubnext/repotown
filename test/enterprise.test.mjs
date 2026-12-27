@@ -57,6 +57,27 @@ test("the same global actors can switch occupations, not duplicate their service
   assert.ok(manual.events.find(e => e.contract === "cloud").missed.includes("feature"));
 });
 
+test("matched weekend intake accumulates CI and review demand without replacing human approvals", () => {
+  const continuous = town.weekendPortfolio(), limited = town.weekendPortfolio(42, { mode: "window" });
+  assert.deepEqual(continuous.work, limited.work);
+  assert.deepEqual(continuous.organizations, limited.organizations);
+  const sim = town.createPortfolio(continuous);
+  sim.run(65);
+  const monday = sim.snapshot(), business = run(limited, 65);
+  const reviews = s => s.work.filter(w => w.phase === "review" && !w.incident);
+  assert.ok(reviews(monday).length > reviews(business).length);
+  assert.ok(monday.pools[0].wait > 0 && monday.pools[0].spent > business.pools[0].spent);
+  assert.ok(monday.work.some(w => w.phase === "failed"));
+  assert.ok(monday.work.some(w => w.activity === "discover" && w.phase === "ready"));
+  assert.ok(!monday.events.some(e => e.type === "approve"));
+  assert.ok(find(monday.actors, "sam").compensatoryDue > 0);
+  const copy = town.restorePortfolio(json(monday));
+  for (let i = 0; i < 35; i++) copy.step();
+  sim.run(35);
+  assert.deepEqual(sim.snapshot(), copy.snapshot());
+  assert.ok(sim.snapshot().events.some(e => e.type === "approve" && e.time >= 65));
+});
+
 test("a hybrid engineer allocates finite attention to discovery and code, not unassigned analysis", () => {
   const input = town.enterprisePortfolio();
   find(input.actors, "sam").profile.responsibilities = { discover: .25, implement: .75 };
@@ -75,6 +96,8 @@ test("enterprise management and onboarding share residents' calendars and resume
   const sim = town.createPortfolio(input);
   sim.run(10);
   const checkpoint = json(sim.snapshot());
+  assert.ok(checkpoint.events.some(e => e.type === "report" && e.time > 0));
+  assert.ok(!checkpoint.events.some(e => e.type === "request" && e.time > 0));
   const resumed = town.restorePortfolio(checkpoint);
   sim.run(80);
   resumed.run(80);

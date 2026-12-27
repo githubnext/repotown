@@ -1,9 +1,15 @@
 import town from "./engine/modules/index.js";
 import { governance } from "./engine/modules/portfolio-governance.js";
 import { random } from "./engine/modules/util.js";
+import { HOUR, secondsToUtc, simulationStart } from "./engine/modules/playbooks/calendar.js";
 
+const params = new URLSearchParams(location.search);
+const weekend = params.has("weekend");
 async function scenario() {
-  const params = new URLSearchParams(location.search);
+  if (weekend) {
+    const mode = params.get("weekend") || "continuous";
+    return { input: town.weekendPortfolio(42, mode === "continuous" ? undefined : { mode }), steps: 0 };
+  }
   if (params.has("enterprise")) return { input: town.enterprisePortfolio(42, !params.has("manual")), steps: 0 };
   if (!params.has("arm")) return { input: town.migrationPortfolio(), steps: 0 };
   const { resolveStudy } = await import("./studies.js");
@@ -50,8 +56,15 @@ function bar(...parts) {
 
 let simulation, state, config, repos, work, actors, access, map;
 const viewers = new Map();
-if (original.enterprise) {
-  const manual = new URLSearchParams(location.search).has("manual");
+if (weekend) {
+  $("weekend").hidden = true;
+  $("weekend-controls").hidden = $("monday").hidden = false;
+  select("schedule").value = params.get("weekend") || "continuous";
+  $("compare").onclick = () => { location.search = new URLSearchParams({ weekend: select("schedule").value }).toString(); };
+  $("monday").onclick = () => { simulation.run(65 - state.time); refresh(); };
+  layer.value = "reviews";
+} else if ("enterprise" in original && original.enterprise) {
+  const manual = params.has("manual");
   Object.assign($("scenario"), { textContent: "Migration", href: "portfolio.html" });
   Object.assign($("treatment"), { hidden: false, textContent: manual ? "Restart with AI" : "Restart without AI",
     href: manual ? "?enterprise" : "?enterprise&manual" });
@@ -91,8 +104,8 @@ function projection(repo) {
       id: w.id, title: `${w.id} · ${w.phase}`, state: done(w) ? "closed" : "open",
       assignee: avatar(w.actor), body: `Assigned to ${w.actor}. Effort remaining: ${w.remaining}. Prerequisites: ${list(w.needs)}.`,
     })),
-    pulls: arrivals.filter(w => w.execution?.stage === "submitted" && town.enterprise.activities[w.activity].pull).map(w => ({
-      id: `pr:${w.id}`, title: `${w.id} · ${w.execution.method}`, closes: w.id, author: w.execution.method === "delegate" ? "copilot" : avatar(w.actor),
+    pulls: arrivals.filter(w => weekend && w.queued != null || w.execution?.stage === "submitted" && town.enterprise.activities[w.activity].pull).map(w => ({
+      id: `pr:${w.id}`, title: `${w.id} · ${w.execution?.method ?? w.actor}`, closes: w.id, author: w.execution?.method === "delegate" ? "copilot" : avatar(w.actor),
       state: done(w) ? "merged" : "open", checks: w.phase === "failed" ? "failure" : w.passedChecks ? "success" : "pending",
     })),
     runs: arrivals.filter(w => w.queued != null).map(w => ({
@@ -205,6 +218,17 @@ function render() {
     if (node.textContent.toLowerCase().includes(query)) cards.push(node);
   }
   $("time").textContent = `Slot ${state.time}`;
+  if (weekend) {
+    const utc = secondsToUtc(simulationStart(config) + state.time * HOUR);
+    const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(utc).getUTCDay()];
+    $("time").textContent = `${day} ${utc.slice(0, 10)} ${utc.slice(11, 16)} UTC`;
+    $("monday").hidden = state.time >= 65;
+    const count = phase => state.work.filter(w => w.phase === phase).length;
+    const rest = state.actors.reduce((sum, a) => sum + (a.compensatoryDue ?? 0), 0);
+    const requests = state.work.filter(w => w.activity === "discover" && entered(w) && !w.execution).length;
+    $("backlog").textContent = `${count("review")} in review · ${count("queued")} queued for CI · ${count("failed")} failed · ` +
+      `${requests} unanswered customer requests · ${rest} h recovery due · ${state.pools[0].spent} credits spent`;
+  }
   $("totals").textContent = `${state.delivered.length}/${config.objectives.length} objectives · ${simulation.report().value} value`;
   $("heading").textContent = `${org.id} / ${layer.selectedOptions[0].text}`;
   const edit = (kind, row, label) => button(label, () => manage(org, kind, row));
@@ -212,7 +236,7 @@ function render() {
   const incident = new Set(state.work.filter(w => w.incident && entered(w) && !done(w)).map(w => w.id));
   for (const id of incident) for (const w of state.work) if (w.needs?.includes(id)) incident.add(w.id);
   for (const repo of config.repositories.filter(relevant)) {
-    const rows = jobs(repo.id), open = rows.filter(w => !done(w)), pending = rows.filter(w => w.phase === "review");
+    const rows = jobs(repo.id).filter(w => !weekend || entered(w)), open = rows.filter(w => !done(w)), pending = rows.filter(w => w.phase === "review");
     const waiting = rows.flatMap(needs).filter(w => !done(w));
     const here = state.actors.filter(a => a.repo === repo.id);
     const teams = config.teams.filter(t => t.grants?.[repo.id]);
@@ -256,6 +280,7 @@ function render() {
     }
     const entries = el("ul");
     for (const w of rows) {
+      if (weekend && layer.value === "reviews" && w.queued == null) continue;
       const line = bar(workLink(w), el("small", w.phase));
       const item = el("li", line);
       if (layer.value === "work") {
@@ -330,6 +355,7 @@ function render() {
         ...(profile ? [bar(profile.title, profile.home), el("p", `Reports to: ${list(profile.reportsTo)} · Also serves: ${list(profile.affiliations)}`),
           bar(`${profile.coordination} coordination slots`, `${profile.verification} verification slots`, `${profile.spent}/${profile.budget} AIC`)] : []),
         bar(location, person.strategy ?? "priority", list(person.skills)),
+        ...(a.afterHours ? [el("p", `${a.afterHours} h after hours · ${a.compensatoryDue ?? 0} h recovery due · ${a.compensatoryTaken ?? 0} h taken`)] : []),
         el("p", `${a.spent} slots · ${a.switches} switches · ${a.lost} lost to recovery · ${Math.round(100 * a.motivation)}% motivation`),
         ...a.local.map(row => bar(link(row.id), `${row.spent} slots · ${row.reviews} reviews`)),
       ], a.repo);

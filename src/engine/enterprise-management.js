@@ -60,6 +60,7 @@ export function enterpriseManagement(e, state, host) {
   }
   function choices(by, org) {
     const result = [];
+    if (!profiles.has(by) || !host.available(by)) return result;
     for (const row of state.reports) {
       const r = proposals.get(row.id), h = houses.get(r.house);
       if (!row.staffed || decision(r.id) || org !== h.org || !authority(r, by) ||

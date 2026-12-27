@@ -1,4 +1,4 @@
-import { calendarFor, hasCalendarConfig, normalizeCalendar, simulationStart, WORK_END, WORK_START } from "./playbooks/calendar.js";
+import { absentDuring, availableSeconds, calendarFor, hasCalendarConfig, HOUR, normalizeCalendar, simulationStart, WORK_END, WORK_START } from "./playbooks/calendar.js";
 import { settings } from "./playbooks/settings.js";
 import { fail } from "./util.js";
 
@@ -20,14 +20,24 @@ export function portfolioCalendars(config) {
   const native = config.repositories.filter(repo => repo.town);
   const actors = new Map(config.actors.map(actor => [actor.id, actor]));
   const nativeSettings = native.map(repo => ({ repo, config: settings(repo.town.simulation) }));
-  const enabled = hasClock(config) || config.actors.some(actor => Object.hasOwn(actor, "workCalendar")) ||
+  const enabled = hasClock(config) || config.actors.some(actor => "workCalendar" in actor || "automationSchedule" in actor || "compensatoryHours" in actor) ||
     nativeSettings.some(row => hasCalendarConfig(row.config));
   if (!enabled) return null;
 
   const source = hasClock(config) ? config : native.find(repo => hasClock(repo.town.simulation ?? {}))?.town.simulation ?? {};
   const clock = clockFields(source), start = simulationStart(settings(clock));
-  const calendars = new Map();
+  const calendars = new Map(), automation = new Map();
   for (const actor of config.actors) {
+    if ("compensatoryHours" in actor && (!human(actor) || !Number.isSafeInteger(actor.compensatoryHours) ||
+        actor.compensatoryHours < 0)) fail(`Invalid compensatoryHours for ${actor.id}`);
+    if ("automationSchedule" in actor) {
+      const policy = actor.automationSchedule, at = `portfolio.actors.${actor.id}.automationSchedule`;
+      if (human(actor) || !policy || !["window", "outside", "review-capacity"].includes(policy.mode) ||
+          Object.keys(policy).some(key => !["mode", "calendar"].includes(key)) ||
+          policy.mode === "review-capacity" && "calendar" in policy) fail(`Invalid ${at}`);
+      automation.set(actor.id, { mode: policy.mode,
+        calendar: "calendar" in policy ? normalizeCalendar(policy.calendar, `${at}.calendar`) : undefined });
+    }
     if (!Object.hasOwn(actor, "workCalendar")) continue;
     if (!human(actor)) fail(`Automation cannot have a human workCalendar: ${actor.id}`);
     calendars.set(actor.id, normalizeCalendar(actor.workCalendar, `portfolio.actors.${actor.id}.workCalendar`));
@@ -45,7 +55,22 @@ export function portfolioCalendars(config) {
     }
   }
   for (const actor of config.actors) if (human(actor) && !calendars.has(actor.id)) calendars.set(actor.id, undefined);
-  return { start, clock, calendars };
+  return { start, clock, calendars, automation };
+}
+
+export function slotAvailable(clock, id, time) {
+  if (!clock) return true;
+  const policy = clock.automation.get(id);
+  if (!clock.calendars.has(id) && (!policy || policy.mode === "review-capacity")) return true;
+  const calendar = policy ? policy.calendar : clock.calendars.get(id), start = clock.start + time * HOUR;
+  const seconds = availableSeconds(start + HOUR, calendar) - availableSeconds(start, calendar);
+  return seconds === (policy?.mode === "outside" ? 0 : HOUR);
+}
+
+export function emergencyAvailable(clock, id, time) {
+  if (!clock) return true;
+  const start = clock.start + time * HOUR;
+  return clock.calendars.has(id) && !absentDuring(clock.calendars.get(id), start, start + HOUR);
 }
 
 export function calendarTown(repo, calendar) {

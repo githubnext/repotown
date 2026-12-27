@@ -268,7 +268,8 @@ function calendarActivity(result, options, range) {
     const partial = cell.time < bounds.start || cell.time + 86400 > bounds.end;
     const value = cell.value === null ? "No data" : formatted(cell.value, options);
     month.cells.push({ ...cell, time: (cell.time - origin) * dayLength / 86400, date: iso,
-      day: date.getUTCDate(), partial, display: value, text: `${iso} UTC: ${value}${partial ? " (partial day)" : ""}` });
+      day: date.getUTCDate(), partial, display: cell.value === null ? "—" : formatted(cell.value, { decimals: options.decimals }),
+      text: `${iso} UTC: ${value}${partial ? " (partial day)" : ""}` });
   }
   for (const month of months) while (month.cells.length % 7) month.cells.push(null);
   const busiest = months.flatMap(month => month.cells).find(cell => cell && cell.value === grid.peak);

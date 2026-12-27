@@ -100,9 +100,13 @@ export const localWeekday = (now, calendar) => {
   return (day % 7 + 7) % 7;
 };
 
+export function absentDuring(calendar, start, end = undefined) {
+  return calendar?.absences?.some(a => start < a.end && (end === undefined ? start >= a.start : end > a.start)) ?? false;
+}
+
 export function onDuty(now, calendar) {
   if (!calendar) return now % WEEK < 5 * DAY && now % DAY >= WORK_START && now % DAY < WORK_END;
-  if (calendar.absences?.some(a => now >= a.start && now < a.end)) return false;
+  if (absentDuring(calendar, now)) return false;
   const local = now + offsetAt(now, calendar), week = ((local % WEEK) + WEEK) % WEEK;
   const day = Math.floor(week / DAY), minute = week % DAY / 60;
   return (calendar.shifts ?? defaultShifts).some(s => s.day === day && minute >= s.start && minute < s.end);

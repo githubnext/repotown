@@ -254,7 +254,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
   }
   function calendarGrid(grid) {
     const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    return h("div", { class: "ccity-calendar-months", tabindex: "0", "aria-label": `Calendar activity from ${grid.start} to ${grid.end} UTC` },
+    return h("div", { class: "ccity-calendar-months", role: "region", tabindex: "0", "aria-label": `Calendar activity from ${grid.start} to ${grid.end} UTC` },
       grid.months.map(month => h("table", { class: "ccity-calendar", "data-tone": grid.tone },
         h("caption", {}, month.title),
         h("thead", {}, h("tr", {}, weekdays.map(day => h("th", { scope: "col" }, day)))),
@@ -300,7 +300,16 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
           current.querySelector(detail)?.replaceWith(next.querySelector(detail));
           const readings = current.querySelector("pre");
           if (readings) readings.textContent = next.querySelector("pre").textContent;
-        } else if (!current.querySelector(".ccity-calendar-months") && current.querySelector("table") && next.querySelector("table")) {
+        } else if (current.querySelector(".ccity-calendar-months") && next.querySelector(".ccity-calendar-months")) {
+          const regions = current.querySelectorAll(".ccity-calendar-months");
+          next.querySelectorAll(".ccity-calendar-months").forEach((updated, i) => {
+            const region = regions[i];
+            if (!region) return;
+            region.setAttribute("aria-label", updated.getAttribute("aria-label"));
+            region.replaceChildren(...updated.children);
+            region.nextElementSibling.replaceWith(updated.nextElementSibling);
+          });
+        } else if (current.querySelector("table") && next.querySelector("table")) {
           const existing = current.querySelectorAll("table"), tables = next.querySelectorAll("table");
           if (existing.length === tables.length) existing.forEach((table, index) => table.replaceWith(tables[index]));
           else current.replaceWith(next);

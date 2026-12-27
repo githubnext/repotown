@@ -67,7 +67,9 @@ or UTC timestamps.
 Supply the transitions explicitly, including seasonal clock changes. The model
 does not look up regional time-zone rules or holiday dates. Production staffing uses
 the same individual profiles, sampled at its existing 15-minute cadence;
-on-call intervention and automation can continue off shift.
+on-call intervention and automation can continue off shift. An explicit
+absence also blocks that resident's emergency response and mitigation;
+a page alone does not assign another engineer.
 For configured calendars, event-driven NPC cognition can observe its own
 local weekday, minute and next available interval. It does not receive other
 residents' private calendars.

@@ -111,6 +111,42 @@ test("AI-native maintenance uses installed apps, consumes credits and competes f
   conserved(state);
 });
 
+test("automation windows pause service without losing work, charging twice or bypassing human review", () => {
+  const scenario = automationSchedule => ({
+    startDate: "2026-12-25T16:00:00Z",
+    actors: [{ id: "app", kind: "app", installations: { repo: "write" }, automationSchedule }, { id: "person" }],
+    repositories: [{ id: "repo", grants: { person: "write" }, approvals: 1, credits: 1 }],
+    work: [{ id: "task", actor: "app", repo: "repo", effort: 2, credits: 1, ci: 1, reviewers: ["person"] }],
+  });
+  const weekend = { shifts: [5, 6].map(day => ({ day, start: 0, end: 1440 })) };
+  for (const [policy, expected] of [
+    [{ mode: "window" }, [0, 65]], [{ mode: "outside" }, [1, 2]],
+    [{ mode: "window", calendar: weekend }, [8, 9]], [{ mode: "review-capacity" }, [0, 65]],
+  ]) {
+    const sim = town.createPortfolio(scenario(policy));
+    sim.run(2);
+    const copy = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
+    sim.run(70);
+    copy.run(70);
+    const state = sim.snapshot();
+    assert.deepEqual(copy.snapshot(), state);
+    assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+    assert.deepEqual(state.events.filter(e => e.type === "work").map(e => e.time), expected);
+    assert.equal(state.pools[0].spent, 1);
+    assert.equal(state.events.find(e => e.type === "ci").time, expected[1] + 1);
+    assert.ok(state.events.find(e => e.type === "approve").time >= 65);
+    assert.equal(item(state, "task").phase, "done");
+    conserved(state);
+  }
+  const blocked = scenario({ mode: "review-capacity" });
+  blocked.repositories[0].grants.person = "read";
+  const sim = town.createPortfolio(blocked);
+  sim.run(72);
+  assert.equal(sim.snapshot().pools[0].spent, 0);
+  assert.throws(() => town.definePortfolio(scenario({ mode: "invalid" })), /automationSchedule/);
+  assert.throws(() => town.definePortfolio(scenario({ mode: "window", calendar: null })), /calendar/);
+});
+
 test("overlapping generated teams conserve actor, runner and payroll slots across seeds", () => {
   for (let seed = 0; seed < 15; seed++) {
     const config = town.generatePortfolio({ seed, archetype: "federated", repositories: 20, developers: 16 });
@@ -325,6 +361,36 @@ test("only the configured on-call responder handles an off-shift incident", () =
   assert.ok(state.events.some(event => event.type === "work" && event.work === "outage" && event.actor === "a"));
   assert.ok(!state.events.some(event => event.type === "work" && event.work === "planned"));
   conserved(state);
+});
+
+test("a Sunday backup earns recovery on the next available shift, shared across repositories", () => {
+  const config = {
+    startDate: "2026-12-27T23:00:00Z", day: 24, switchCost: 0,
+    organizations: [{ id: "org", members: ["a", "b"], owners: ["a"], baseRole: "write" }],
+    actors: [{ id: "a", workCalendar: { absences: [{ start: "2026-12-27T23:30:00Z", end: "2026-12-28T02:00:00Z" }] } },
+      { id: "b", compensatoryHours: 2 }],
+    teams: [{ id: "ops", org: "org", members: ["a"] }, { id: "backup", org: "org", members: ["b"] }],
+    repositories: [{ id: "service", org: "org" }, { id: "app", org: "org" }],
+    work: [{ id: "outage", repo: "service", actor: "a", effort: 1, incident: true, onCall: "ops", secondaryOnCall: "backup" },
+      { id: "planned", repo: "app", actor: "b", effort: 1 }],
+  };
+  const sim = town.createPortfolio(config);
+  sim.run(11);
+  const copy = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
+  sim.run(4);
+  copy.run(4);
+  const state = sim.snapshot();
+  assert.deepEqual(copy.snapshot(), state);
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  assert.deepEqual(state.events.filter(e => e.type === "work").map(e => [e.work, e.actor, e.time]),
+    [["outage", "b", 0], ["planned", "b", 12]]);
+  assert.deepEqual(state.events.filter(e => e.type === "compensatory-rest").map(e => e.time), [10, 11]);
+  const backup = town.portfolioMetrics(state).workforce.find(a => a.id === "b");
+  assert.deepEqual([backup.afterHours, backup.compensatoryDue, backup.compensatoryTaken], [1, 0, 2]);
+  conserved(state);
+  const uncovered = town.createPortfolio({ ...config, work: [{ ...config.work[0], secondaryOnCall: undefined }] });
+  uncovered.run(3);
+  assert.equal(item(uncovered.snapshot(), "outage").remaining, 1);
 });
 
 test("a native repair returns to the author and resumes its review through the merge queue", () => {

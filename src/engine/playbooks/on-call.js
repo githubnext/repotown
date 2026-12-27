@@ -1,7 +1,6 @@
 import { fail, oneOf } from "../util.js";
 import { fields, freeze, whole } from "./manifest.js";
-import { localSecond, onDuty } from "./calendar.js";
-import { HOUR } from "./settings.js";
+import { absentDuring, HOUR, localSecond, onDuty } from "./calendar.js";
 import { defineRollout } from "./rollout.js";
 
 export const weatherTypes = ["clear", "rain", "storm"];
@@ -71,13 +70,12 @@ export function decideResponse({ stage, symptoms, weather, version, at, affected
   return { stage: symptoms.length ? "mitigating" : "resolved" };
 }
 
-export function staff(engineers, owner, incident, at, c, calendars = {}, clockOffsetSeconds = 0) {
-  const now = (9 + at) * HOUR + clockOffsetSeconds;
+export function staff(engineers, owner, incident, now, c, calendars = {}) {
   for (const e of engineers) {
     const profile = calendars[e.id], hour = localSecond(now, profile) / HOUR, night = hour >= 22 || hour < 7;
     const shift = onDuty(now, profile);
     const assigned = e.id === owner;
-    const respond = assigned && incident && c.intervention &&
+    const respond = assigned && incident && c.intervention && !absentDuring(profile, now) &&
       (!night || c.nightPaging || incident.stage !== "detected");
     e.efficiency = 0;
     if (respond) {

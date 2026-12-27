@@ -8,8 +8,7 @@ import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
-import { calendarTown, portfolioCalendars } from "./portfolio-calendars.js";
-import { availableSeconds, HOUR } from "./playbooks/calendar.js";
+import { calendarTown, emergencyAvailable, portfolioCalendars, slotAvailable } from "./portfolio-calendars.js";
 import { enterpriseSimulation, validateEnterprise } from "./enterprise.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
 import { planChange, total } from "./software/planning.js";
@@ -118,7 +117,8 @@ function compile(config) {
     if (repo.town && (w.workflow || w.actions || w.ci || w.credits || w.candidates?.length || w.team || w.reviewTeam ||
         w.onCall || w.speculative || w.transferFrom || [w.actor, ...w.reviewers ?? []].some(id => !repo.town.residents.includes(id))))
       fail("Native work uses resident authors, reviewers and the town CI workflow");
-    for (const team of [w.team, w.reviewTeam, w.onCall].filter(Boolean))
+    if (w.secondaryOnCall != null && (!w.incident || !w.onCall || !w.secondaryOnCall)) fail("A secondary rotation requires a primary incident rotation");
+    for (const team of [w.team, w.reviewTeam, w.onCall, w.secondaryOnCall].filter(Boolean))
       if (requireId(teams, team).org !== repo.org) fail("Invalid work responsibility");
     if (w.publish && !requireId(channels, w.publish).repositories.includes(w.repo)) fail("Invalid publishing scope");
     if (w.read && (!requireId(channels, w.read.channel).repositories.includes(w.repo) ||
@@ -194,16 +194,14 @@ export function createPortfolio(input, saved = null) {
   const poolId = w => index.repos.get(w.repo).org ?? w.repo;
   const resource = id => index.orgs.get(id) ?? index.repos.get(id);
   const emit = (type, w, extra = {}) => events.push({ time, type, ...(w && { work: w.id, repo: w.repo }), ...extra });
-  const availableActor = (id, emergency = false) => {
+  const availableActor = id => {
     const a = index.actors.get(id);
-    if (a.employed === false || disruptions.get(id) > time || a.calendar && !a.calendar[time % a.calendar.length]) return false;
-    if (emergency || !index.calendar?.calendars.has(id)) return true;
-    const profile = index.calendar.calendars.get(id), start = index.calendar.start + time * HOUR;
-    return availableSeconds(start + HOUR, profile) - availableSeconds(start, profile) === HOUR;
+    return a.employed !== false && !(disruptions.get(id) > time) && (!a.calendar || a.calendar[time % a.calendar.length]);
   };
+  const scheduled = id => availableActor(id) && !people.get(id).compensatoryDue && slotAvailable(index.calendar, id, time);
   const enterprise = enterpriseSimulation(config, saved?.enterprise, {
     get index() { return index; }, get time() { return time; },
-    available: availableActor, work, people, pools, community, emit,
+    available: scheduled, work, people, pools, community, emit,
   });
   if (saved) {
     for (const id of saved.active) active.add(id);
@@ -424,9 +422,18 @@ export function createPortfolio(input, saved = null) {
     delete w.software;
   }
 
+  // Sample before dispatch so actor ID order cannot change the staffing signal.
+  const unavailableReviewers = new Set();
+  function reviewCapacity(id, w) {
+    if (index.calendar?.automation.get(id)?.mode !== "review-capacity") return true;
+    const reviewers = [...w.reviewers ?? [], ...w.reviewTeam ? index.access.members(w.reviewTeam) : []];
+    return reviewers.some(actor => index.access.canApprove(actor, w) && scheduled(actor) &&
+      !unavailableReviewers.has(actor) && (!enterprise || enterprise.reviewer(w, actor)));
+  }
+
   function leaseAgent(w, town) {
     const agent = people.get(w.agent), pool = pools.get(poolId(w));
-    if (!enterprise.agentAccess(w) || !availableActor(w.agent) || agent.lastSlot === time ||
+    if (!enterprise.agentAccess(w) || !scheduled(w.agent) || !reviewCapacity(w.agent, w) || agent.lastSlot === time ||
         pool.agents >= (resource(pool.id).agents ?? Infinity)) return false;
     pool.agents++;
     agent.lastSlot = time;
@@ -538,16 +545,15 @@ export function createPortfolio(input, saved = null) {
     return true;
   }
 
-  function dispatch(offers) {
+  function dispatch(offers, responders) {
     const assigned = new Set();
     for (const id of [...offers.keys()].sort()) {
       const a = index.actors.get(id), state = people.get(id);
-      if (!availableActor(id, true) || enterprise?.occupied(id)) continue;
+      if (!availableActor(id) || enterprise?.occupied(id)) continue;
+      const onShift = slotAvailable(index.calendar, id, time);
       const available = offers.get(id).filter(w => !assigned.has(w.id) &&
         (w.incident || !["dedicated", "fixed"].includes(a.strategy) || a.allocation?.[w.repo] > 0) &&
-        (availableActor(id) ||
-          w.incident && w.phase === "ready" && w.onCall &&
-            index.access.members(w.onCall).sort()[Math.floor(time / (config.day ?? 8)) % index.access.members(w.onCall).length] === id));
+        reviewCapacity(id, w) && (onShift && !state.compensatoryDue || responders.get(w) === id));
       const run = index.playbooks.get(id), priorities = new Map();
       const choices = !run ? available : available.filter(w => {
         const priority = decideTarget(run, { priority: w.priority ?? 0 },
@@ -563,7 +569,14 @@ export function createPortfolio(input, saved = null) {
         utility(y) - utility(x) || (y.priority ?? 0) - (x.priority ?? 0) || compare(x, y));
       for (const w of choices) {
         const review = w.phase === "review";
-        if (serve(a, state, w, review)) { assigned.add(w.id); break; }
+        if (!serve(a, state, w, review)) continue;
+        if (!onShift) {
+          state.afterHours = (state.afterHours ?? 0) + 1;
+          if (a.compensatoryHours) state.compensatoryDue = (state.compensatoryDue ?? 0) + a.compensatoryHours;
+          emit("after-hours", w, { actor: id, recovery: a.compensatoryHours ?? 0 });
+        }
+        assigned.add(w.id);
+        break;
       }
     }
     return assigned;
@@ -657,12 +670,25 @@ export function createPortfolio(input, saved = null) {
     }
     arrivals.delete(time);
     enterprise?.begin(time);
+    if (enterprise && index.calendar?.automation.size) {
+      unavailableReviewers.clear();
+      for (const p of enterprise.state.profiles) if (enterprise.occupied(p.id)) unavailableReviewers.add(p.id);
+    }
     const offers = new Map(), queues = new Map(), ready = [], finish = [];
-    const rosters = new Map();
+    const rosters = new Map(), responders = new Map();
     function roster(team) {
       if (!team) return [];
       if (!rosters.has(team)) rosters.set(team, index.access.members(team).sort());
       return rosters.get(team);
+    }
+    function responder(w) {
+      for (const team of [w.onCall, w.secondaryOnCall]) {
+        const members = roster(team);
+        if (!members.length) continue;
+        const id = members[Math.floor(time / (config.day ?? 8)) % members.length];
+        if (availableActor(id) && !enterprise?.occupied(id) && index.access.canWrite(id, w.repo) &&
+            emergencyAvailable(index.calendar, id, time)) return id;
+      }
     }
     for (const id of active) {
       const w = work.get(id), repo = index.repos.get(w.repo);
@@ -690,9 +716,13 @@ export function createPortfolio(input, saved = null) {
           continue;
         }
         ready.push(w);
-        const duty = w.incident && roster(w.onCall);
-        const writers = duty?.length ? [duty[Math.floor(time / (config.day ?? 8)) % duty.length]] :
-          w.team ? roster(w.team) : [w.actor, ...w.candidates ?? []];
+        let writers = w.team ? roster(w.team) : [w.actor, ...w.candidates ?? []];
+        if (w.incident && w.onCall) {
+          const id = responder(w);
+          if (!id) continue;
+          responders.set(w, id);
+          writers = [id];
+        }
         for (const actor of new Set(w.activity ? enterprise.writers(w, writers) : writers))
           if (w.activity || index.access.canWrite(actor, w.repo)) append(offers, actor, w);
       } else if (w.phase === "accepted") {
@@ -709,7 +739,13 @@ export function createPortfolio(input, saved = null) {
         }
       }
     }
-    const assigned = dispatch(offers);
+    const assigned = dispatch(offers, responders);
+    if (index.calendar) for (const a of people.values()) {
+      if (!a.compensatoryDue || a.lastSlot === time || !availableActor(a.id) || !slotAvailable(index.calendar, a.id, time)) continue;
+      a.compensatoryDue--;
+      a.compensatoryTaken = (a.compensatoryTaken ?? 0) + 1;
+      emit("compensatory-rest", null, { actor: a.id, remaining: a.compensatoryDue });
+    }
     for (const w of ready) if (!assigned.has(w.id)) w.waiting++;
     for (const [id, queue] of queues) runChecks(id, queue);
     for (const [repo, town] of towns) {

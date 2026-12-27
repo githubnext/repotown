@@ -31,6 +31,22 @@ test("production staffing uses resident calendars but on-call response remains a
   assert.equal(s.engineers[1].activity, "developing");
 });
 
+test("a page during an explicit absence waits for the responder to return", () => {
+  const incident = createProduction({ seed: 3, initial, roster: ["a", "b"],
+    calendars: { a: { absences: [{ start: 9 * 3600, end: 10 * 3600 }] } },
+    config: { baseline: 1, weather: "storm", delay: 0, rollout: { stages: [.5], window: 2 } } });
+  incident.request(bad);
+  const pending = advance(incident, 3);
+  assert.equal(pending.incident.stage, "detected");
+  assert.equal(pending.incident.engineeringHours, 0);
+  assert.equal(pending.engineers[0].activity, "resting");
+  const copy = restoreProduction(JSON.parse(JSON.stringify(incident.save())));
+  const back = advance(incident);
+  assert.deepEqual(advance(copy), back);
+  assert.equal(back.engineers[0].activity, "responding");
+  assert.equal(back.incident.stage, "acknowledged");
+});
+
 test("town production receives the resident calendar", () => {
   const input = { ...C.emptyCity("sample/airport"), deployments: [{ id: "site" }] };
   const world = C.createWorld(input, { production: { baseline: 0, order: ["mona"] }, step: .25,

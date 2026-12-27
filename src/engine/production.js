@@ -2,7 +2,7 @@ import { clamp, fail, random, oneOf } from "./util.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
 import { observeTraffic, rolloutTraffic, standardTraffic } from "./telemetry.js";
 import { defineRollout, evaluateStage, startStage } from "./playbooks/rollout.js";
-import { HOUR, normalizeCalendar } from "./playbooks/calendar.js";
+import { absentDuring, HOUR, normalizeCalendar } from "./playbooks/calendar.js";
 
 const dt = .25, week = 168;
 const flightStep = throughput => Math.min(.45, throughput / 4);
@@ -253,7 +253,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       if (fault?.version === old.id && (kind === "fix" || fault.cause === "regression")) relief = 1;
     }
   }
-  function runtime() {
+  function runtime(now) {
     if ((at / dt - 1) % c.weatherSteps === 0) {
       const u = weatherDraw();
       ambient = ambientOf(u, c);
@@ -262,7 +262,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     stress = weather === "storm" ? 1 : weather === "rain" ? .4 : 0;
     const lambda = intensities(version, stress, at, c) * (1 + overload ** 2);
     const responder = engineers.find(e => e.id === owner);
-    const effort = incident?.stage === "mitigating" && c.intervention ? 1 - .5 * responder.fatigue : 0;
+    const effort = incident?.stage === "mitigating" && c.intervention &&
+      !absentDuring(calendars[owner], now) ? 1 - .5 * responder.fatigue : 0;
     const mu = (c.recovery + c.mitigation * effort + relief) / (1 + stress + (fault && !relief ? .5 : 0));
     const down = health === "unavailable" ? 0 : lambda;
     const up = health === "healthy" ? 0 : mu;
@@ -409,7 +410,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       if (incident) incident.owner = owner;
     }
     deploy();
-    runtime();
+    const now = (9 + startHours + at) * HOUR + clockOffsetSeconds;
+    runtime(now);
     actual = traffic?.route(at, version, stage, health, workload);
     const n = workload ?? c.traffic;
     const unsplit = !actual && version.architecture && standardTraffic(seed, at, version, health, n);
@@ -430,7 +432,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       policy(observation);
     }
     if (incident && workload != null) incident.affected = (incident.affected ?? 0) + telemetry.failed;
-    staff(engineers, owner, incident, startHours + at, c, calendars, clockOffsetSeconds);
+    staff(engineers, owner, incident, now, c, calendars);
     if (r) review(observation);
     if (observation) respond(observation);
     if (incident?.acknowledged) for (const alert of alerts)

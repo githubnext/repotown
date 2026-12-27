@@ -1,6 +1,25 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Friday to Monday replay advances the UTC clock and shows unattended queues", async ({ evaluate, send, waitForNavigation }) => {
+  const url = await evaluate(({ location }) => new URL("portfolio.html?weekend", location.href).href);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const read = id => document.getElementById(id);
+    const start = read("time").textContent;
+    read("monday").click();
+    const monday = read("time").textContent, backlog = read("backlog").textContent;
+    read("reset").click();
+    return { start, monday, backlog, reset: read("time").textContent };
+  });
+  assert.match(result.start, /Fri 2026-12-18 16:00 UTC/);
+  assert.match(result.monday, /Mon 2026-12-21 09:00 UTC/);
+  assert.match(result.backlog, /^[1-9]\d* in review .* [1-9]\d* h recovery due/);
+  assert.equal(result.reset, result.start);
+});
+
 cityTest("enterprise houses link to the archipelago and show the effects of management", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => new URL("portfolio.html?enterprise", location.href).href);
   const loaded = waitForNavigation();

@@ -265,6 +265,7 @@ test("calendar activity aligns daily cells to UTC dates and preserves partial da
     ["2026-12-27", 1, false], ["2026-12-28", 2, true],
   ]);
   assert.equal(grid.months[0].title, "December 2026 UTC");
+  assert.equal(grid.cells[0].display, "1");
   assert.equal(grid.months[0].cells[4].date, "2026-12-25", "Friday appears in the fifth weekday column");
   assert.equal(grid.summary, "5 runs · busiest 2026-12-28 UTC (2 runs) · * partial day");
   assert.match(grid.cells[0].text, /2026-12-25 UTC: 1 runs \(partial day\)/);

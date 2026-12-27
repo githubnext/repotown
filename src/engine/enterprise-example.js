@@ -1,3 +1,5 @@
+import { random } from "./util.js";
+
 // Same customer, dependencies and project gates in both arms. Without an
 // agent, the PM can still seek implementation help from an engineer.
 export function enterprisePortfolio(seed = 42, agents = true) {
@@ -72,4 +74,34 @@ export function enterprisePortfolio(seed = 42, agents = true) {
     ],
     objectives: [{ id: "renewal", needs: ["feature", "assessment", "upstream"], value: 75 }],
   };
+}
+
+// One intake tape for comparing automation windows without changing CI inputs.
+export function weekendPortfolio(seed = 42, automationSchedule = undefined) {
+  const input = enterprisePortfolio(seed);
+  const draw = random(`${seed}:weekend`), reviewers = ["sam", "bea"];
+  const bots = ["maintenance", "dependencies-bot", "tests-bot"];
+  const repos = input.repositories.map(r => r.id);
+  const actors = input.actors.map(a => a.id === "sam" ? { ...a, compensatoryHours: 1 } : a);
+  for (const id of bots) actors.push({ id, kind: "app", installations: { application: "write", platform: "write" },
+    ...(automationSchedule !== undefined && { automationSchedule }) });
+  const work = [];
+  for (let at = 0; at < 65; at += 8) {
+    for (const actor of bots) work.push({
+      id: `${actor}-${at}`, actor, repo: repos[Math.floor(draw() * repos.length)], at, effort: 2, credits: 1,
+      reviewers, actions: { on: ["pull_request"], jobs: ["test"] }, files: [{ build: true, test: draw() >= .15 }],
+    });
+    work.push({ id: `customer-${at}`, at: at + 2, actor: "lee", repo: "application",
+      activity: "discover", house: "field", effort: 1, methods: ["consult"], partner: "river" });
+  }
+  work.push({ id: "planned", actor: "sam", repo: "application", effort: 5, reviewers: ["bea"], ci: 2 },
+    { id: "outage", actor: "sam", repo: "platform", at: 55, effort: 2, incident: true,
+      onCall: "primary", secondaryOnCall: "secondary", reviewers: ["bea"], ci: 1, deploy: 1 });
+  return { ...input, startDate: "2026-12-18T16:00:00Z", day: 24, actors, work,
+    teams: [...input.teams, { id: "primary", org: "harbor", members: ["sam"] },
+      { id: "secondary", org: "harbor", members: ["bea"] }],
+    organizations: input.organizations.map(org => ({ ...org, agents: bots.length, runners: 1 })),
+    repositories: input.repositories.map(repo => ({ ...repo, fidelity: "detailed" })),
+    enterprise: { ...input.enterprise, contracts: [], proposals: [] },
+    objectives: [{ id: "release", needs: ["planned", "outage"], value: 75 }] };
 }
