@@ -10,6 +10,7 @@ import { objectiveSettings } from "./objective.js";
 import { recoverySettings } from "./recovery.js";
 import { specificationSettings } from "./specification.js";
 import { trustSettings, validateDisposition } from "./ai-trust.js";
+import { architectureSettings, validateOperations } from "../software/graph.js";
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
 export const STEERING = freeze({
@@ -98,12 +99,13 @@ function list(input, max, at) {
 /** Optional public scenario metadata. Neither latent defects nor samples are repository fields. */
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
-  fields(input, ["domain", "regions", "priority", "strategy", "requireCI",
+  fields(input, ["domain", "regions", "priority", "strategy", "requireCI", "operations",
     ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files", "initialQuality", "coupling", "reviewRoute", "responsePlan", "closeReason"] : ["alternatives", "assigneeId", "unplaced"])], at);
   for (const key of ["initialQuality", "coupling"]) if (key in input) whole(input[key], 0, 100, `${at}.${key}`);
   if ("assigneeId" in input) id(input.assigneeId, `${at}.assigneeId`);
   if ("unplaced" in input && input.unplaced !== true) fail(`${at}.unplaced must be true when present`);
   if ("requireCI" in input && typeof input.requireCI !== "boolean") fail(`${at}.requireCI must be a boolean`);
+  if ("operations" in input) validateOperations(input.operations);
   if ("strategy" in input) oneOf(input.strategy, STRATEGIES, `${at}.strategy`);
   if ("domain" in input) oneOf(input.domain, DOMAINS, `${at}.domain`);
   if ("priority" in input) oneOf(input.priority, Object.keys(URGENCY), `${at}.priority`);
@@ -145,7 +147,7 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem"], at);
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -157,6 +159,7 @@ export function settings(input = {}) {
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...("architecture" in input && input.architecture !== false && { architecture: architectureSettings(input.architecture) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
     ...(adoption && { adoption }),
     ...("organization" in input || adoption ? { organization: organizationSettings("organization" in input ?

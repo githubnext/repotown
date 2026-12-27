@@ -7,6 +7,7 @@ import { publicSpecification, receiveSpecificationEvidence, runSpecificationActi
 import { mergeFiles, validateFiles } from "./coding.js";
 import { fields } from "./manifest.js";
 import { same } from "./runners.js";
+import { validateOperations } from "../software/graph.js";
 
 const branchOf = (ctx, target) => {
   const e = ctx.model.byId.get(target);
@@ -21,12 +22,18 @@ function artifacts(specification) {
   return { issue, specRevision, testRevision, codeRevision, behaviors: structuredClone(behaviors) };
 }
 
+function writes(plan, attempts = []) {
+  if (!plan) return {};
+  const operations = plan.operations.filter((_, i) => plan.outcomes[i] === "completed");
+  return { software: { operations: structuredClone(operations), adapted: [...new Set([...plan.adapted, ...attempts])] } };
+}
+
 export function mergeGit(ctx, p, files, head) {
   const parents = [ctx.gitMain];
   const tip = ctx.branches.get(branchOf(ctx, p.id));
   if (tip?.head === p.head) parents.push(p.head);
   ctx.gitHistory.push({ id: head, parents, target: p.id, by: "RepoTown", at: ctx.now,
-    files: structuredClone(files), artifacts: artifacts(p.specification) });
+    files: structuredClone(files), artifacts: artifacts(p.specification), ...writes(p.architecture) });
   ctx.gitMain = head;
   mergeFiles(ctx.main, files);
 }
@@ -35,9 +42,10 @@ export function gitGraph(ctx) {
   const branch = ctx.model.branch.label;
   const refs = [[branch, ctx.gitMain], ...[...ctx.branches].map(([name, row]) => [name, row.head])];
   const json = (path, data) => ({ path, content: JSON.stringify(data, null, 2) + "\n" });
-  const commits = ctx.gitHistory.map(({ id, parents, by, at, files, artifacts, target, branch }) => {
+  const commits = ctx.gitHistory.map(({ id, parents, by, at, files, artifacts, target, branch, software }) => {
     const changes = files.map(file => json(`files/${encodeURIComponent(file.path)}.json`, file));
     if (artifacts) changes.push(json(`specifications/${encodeURIComponent(artifacts.issue)}.json`, artifacts));
+    if (software) changes.push(json(`architecture/${encodeURIComponent(id)}.json`, software));
     const message = id === "base" ? `Initial ${target}` : `${branch ? "Push" : "Merge"} ${target} (${id})`;
     return { id, parents, by, at, changes, message };
   });
@@ -55,8 +63,13 @@ export function commitAndPush(ctx, job) {
   }
   const record = { branch, head, parent: previous?.head ?? job.head, target: job.target, by: job.owner, at: ctx.now,
     checks: null, files: structuredClone(job.files ?? []), specification: structuredClone(job.specification ?? null) };
+  const repair = job.action === "repair" && ctx.items.get(job.target);
+  // Record the patch at push time, not the later verdict about its correctness.
+  const attempts = repair?.architecture ? job.findingIndexes.map(i => repair.bugs[i].architectureComponent).filter(Boolean) : [];
+  if (repair?.architecture?.stale === job.rebaseArchitecture && job.rebaseTargets) attempts.push(...job.rebaseTargets);
   ctx.gitHistory.push({ id: head, parents: [previous?.head ?? job.gitBase ?? ctx.gitMain], branch,
-    target: record.target, by: record.by, at: record.at, files: record.files, artifacts: artifacts(record.specification) });
+    target: record.target, by: record.by, at: record.at, files: record.files, artifacts: artifacts(record.specification),
+    ...writes(job.architecture ?? repair?.architecture, attempts) });
   job.pushedHead = head;
   job.pushedBranch = branch;
   ctx.branches.set(branch, record);
@@ -122,12 +135,23 @@ export function publicGit(ctx) {
 
 function restoreHistory(ctx) {
   const tips = new Map(), heads = new Set(), bases = new Set(), main = new Map();
+  const landed = new Map(ctx.architecture?.history.map(h => [h.head, h]));
   let next = 1, time = 0, lastMerge = 0;
   if (!Array.isArray(ctx.gitHistory) || !ctx.gitHistory.length ||
       ctx.gitHistory.length > ctx.nextCommit + ctx.stats.merges) fail("Invalid saved Git history");
   for (const row of ctx.gitHistory) {
-    fields(row, ["id", "parents", "branch", "target", "by", "at", "files", "artifacts"], "Git commit");
+    fields(row, ["id", "parents", "branch", "target", "by", "at", "files", "artifacts", "software"], "Git commit");
+    if (row.software) {
+      fields(row.software, ["operations", "adapted"], "Git software");
+      const { operations, adapted } = row.software;
+      if (!ctx.architecture || !Array.isArray(operations) || !Array.isArray(adapted) ||
+          adapted.some(id => typeof id !== "string" || !id)) fail("Invalid architecture writes");
+      if (operations.length) validateOperations(operations);
+    }
     const { id, parents, branch, target, by, at, files, artifacts } = row;
+    const change = landed.get(id);
+    if (change && (branch !== undefined || target !== change.pull || at !== change.at ||
+        !same(row.software, writes(change).software))) fail("Invalid saved architecture merge writes");
     if (typeof id !== "string" || !Array.isArray(parents) || typeof target !== "string" || typeof by !== "string" ||
         !Number.isSafeInteger(at) || at < time || at > ctx.now) fail("Invalid saved Git commit");
     time = at;

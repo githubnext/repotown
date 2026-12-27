@@ -1067,7 +1067,7 @@ function createRunner(host) {
       }
     });
   }
-  function dependencyPull(pr, boardCI) {
+  function dependencyPull(pr, boardCI, operations = undefined) {
     if (!enabled("pulls") || full() || host.model.entities.length >= MAX_ENTITIES) return "";
     let id;
     const title = `Bump ${pr.changes.map(e => `${e.name} to ${e.version}`).join(", ")}`.slice(0, 160);
@@ -1080,7 +1080,7 @@ function createRunner(host) {
         checks: pr.state === "review" ? "success" : pr.state === "failed" ? "failure" : "pending",
         ...(pr.review && { review: pr.review }),
         work: { domain: "release", regions: ["lockfile"], authorId: pr.actor, requireCI: true,
-          priority: pr.security ? "security" : "maintenance", ...(boardCI && { files }) } });
+          priority: pr.security ? "security" : "maintenance", ...(boardCI && { files }), ...(operations && { operations }) } });
       track(id);
       own(id, "pull", state);
       say(state, `${pr.actor} opened ${title}`);

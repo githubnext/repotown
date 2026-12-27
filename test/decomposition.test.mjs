@@ -36,7 +36,7 @@ test("lineage and latent effort survive every partition; cycles, duplicate IDs a
     [{ from: "a", to: "c" }]), { criticalPath: ["a", "c"], span: 7, depth: 2, width: 2, slack: { a: 0, b: 5, c: 0 } });
 });
 
-function fixture(speculate, boundary = "merge", join = "required", unavailable = false) {
+function fixture(speculate, boundary = "merge", join = "required", unavailable = false, architecture = false) {
   const latent = latentObjective("links", { size: 3 });
   latent.atoms.forEach((a, i) => Object.assign(a, { region: `r${i}`, effort: i ? 600 : 5400, ticket: 0 }));
   latent.edges = [{ from: "a0", to: "a1", kind: "interface", speculate, participants: ["api", "ui"], invalidate: "change" }];
@@ -46,6 +46,12 @@ function fixture(speculate, boundary = "merge", join = "required", unavailable =
   plan.join = join;
   const { input, game } = decompositionStudy("links", studyWorkload, { ...arms["deadline-tiny"], factors: { size: 3 } }, book);
   input.issues = plan.children.map(c => ({ id: c.id, work: { domain: "ui", regions: c.regions } }));
+  if (architecture) {
+    game.simulation.repair = { ...game.simulation.repair, thoroughness: 0 };
+    game.simulation.architecture = { version: 1, components: plan.children.map((_, i) => ({ id: `r${i}` })),
+      structural: [{ from: "r1", to: "r0", kind: "interface", range: "^1.0.0" }],
+      changes: [{ target: plan.children[0].id, adapt: "none", operations: [{ type: "schema", component: "r0" }] }] };
+  }
   if (boundary === "production") {
     input.deployments = [{ id: "site", environment: "production", status: "success" }];
     game.production = { baseline: 0, rollout: { stages: [.1], window: 4 } };
@@ -58,6 +64,23 @@ function fixture(speculate, boundary = "merge", join = "required", unavailable =
   board.enable(book("repair"), ["ada", "bea", "cam"]);
   return { world, game };
 }
+
+test("a speculative child refreshes its objective evidence and architecture input in the same paid revision", () => {
+  const { world } = fixture(true, "merge", "all", false, true);
+  for (let i = 0; i < 600; i++) world.step();
+  const { objective, error } = world.playbooks.snapshot();
+  assert.equal(error, null);
+  const [provider, consumer] = objective.children;
+  assert.equal(objective.value, 30);
+  assert.equal(consumer.invalidated, 1);
+  assert(consumer.rework > 0);
+  assert.equal(consumer.consumed[0].head, provider.evidence.head);
+  const graph = world.playbooks.save().architecture;
+  const landed = graph.history.find(h => h.target === consumer.id);
+  assert.deepEqual(landed.rebased, ["r1"]);
+  assert.equal(graph.structural[0].range, "^2.0.0");
+  assert.equal(graph.faults[0].fixed, landed.revision);
+});
 
 test("production objectives wait for the joined build's full exposure, not a green check or canary", () => {
   const { world } = fixture(false, "production");

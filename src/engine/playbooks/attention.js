@@ -7,6 +7,9 @@ import { expertise, knowledge, practice } from "./knowledge.js";
 import { availableActor, investing } from "./organization.js";
 import { connect } from "./relationships.js";
 import { quoteDebt } from "../debt.js";
+import { planArchitecture, reviewEffort } from "./architecture.js";
+import { indexOfGraph } from "../software/graph.js";
+import { costOfAdaptation } from "../software/planning.js";
 import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended, threshold } from "./board.js";
 import { destination } from "./planning.js";
@@ -147,7 +150,9 @@ function plan(ctx, job) {
   job.regions = footprint(ctx, job);
   const e = ctx.model.byId.get(job.target), person = developer(ctx.config, job.owner);
   job.debtPlan = quoteDebt(ctx.model.debt, e, job.regions, job.effort / 60, job.strategy, competency(person, job.domain));
+  if (ctx.architecture) job.effort = planArchitecture(ctx, job, job.effort / 60) * 60;
   job.effort += (job.debtPlan?.extra ?? 0) * 60;
+  if (ctx.architecture) job.effort = Math.max(1, job.effort);
   job.units = job.action === "delegate" ? 0 : job.effort * 100;
   startCoding(ctx, job, ctx.items.get(job.target));
 }
@@ -188,7 +193,8 @@ export function assignment(ctx, offer) {
   const person = developer(ctx.config, owner), item = ctx.items.get(target);
   const samples = [...key, rule];
   const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
-  const base = (offer.verificationMinutes ?? sample(minutes(model, "work"), ...samples, "work")) * 60 * size;
+  const base = (offer.verificationMinutes ?? sample(minutes(model, "work"), ...samples, "work")) * 60 * size +
+    (action === "review" ? reviewEffort(item) * 60 : 0);
   const effort = action === "code" && ctx.org ? 60 * Math.ceil(base / 60 * (1 - .35 * knowledge(ctx, owner, item))) : base;
   const agent = action === "delegate" || offer.assisted, cognitive = action !== "investigate", task = taskOf(offer);
   const steering = STEERING[person.proficiency];
@@ -200,6 +206,7 @@ export function assignment(ctx, offer) {
     ...(offer.reviewRoute && { reviewRoute: offer.reviewRoute }),
     ...(offer.requiredReviewers && { requiredReviewers: offer.requiredReviewers }),
     ...(offer.development && { development: offer.development }),
+    ...(offer.design && { design: offer.design }),
     ...(offer.artifact && { artifact: offer.artifact }),
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: task.start, ready: ctx.now, productiveSeconds: 0,
@@ -223,6 +230,15 @@ export function assignment(ctx, offer) {
       job.left += ctx.config.repair.transferMinutes * 60;
     }
     assignFindings(job, item);
+    if (item.architecture?.stale && (!job.artifact || job.artifact === "code")) {
+      job.rebaseArchitecture = item.architecture.stale;
+      job.rebaseTargets = item.architecture.invalidated;
+      const nodes = indexOfGraph(ctx.architecture).components;
+      const seconds = job.rebaseTargets.reduce((n, id) => n + costOfAdaptation(nodes.get(id)) * 60, 0);
+      // A child contract refresh and its architectural rebase are the same edit.
+      const covered = job.findings.length && !item.staleContract ? 0 : base;
+      job.units += Math.max(0, Math.max(base, seconds) - covered) * 100;
+    }
     job.patchLines = job.findingIndexes.reduce((n, index) => n + item.bugs[index].components.length, 0);
   }
   if (agent) {
@@ -314,7 +330,7 @@ function agentPhase(ctx, job) {
   } else if (job.phase === "ask") {
     if (personal.step(job.response, "done") !== "complete") return;
     delete job.response;
-    job.effort = 30 * 60;
+    if (!job.architecture) job.effort = 30 * 60;
     event = "answered";
   } else if (job.phase === "ci") {
     if (job.pushRun ? !job.ciFinished : false) return;

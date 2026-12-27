@@ -16,6 +16,8 @@ function capture(model, id, size, reliability) {
 
 export function productionHost(host, game, browser) {
   let worker, runtime, state = null, truth = null, waiting = false, elapsed = 0, size = 0, serial = 0;
+  const localGraph = !browser && !!game.simulation?.architecture;
+  let published;
   let commands = [], airport = null, failed = false;
   let submitted = 0;
   let workload, infrastructure;
@@ -25,7 +27,10 @@ export function productionHost(host, game, browser) {
   const artifacts = new Map();
   function receive(data) {
     const before = state;
-    state = freeze(data.state);
+    // Long-running architecture studies sample thousands of intervals between
+    // public reads. Snapshot the previous incident stage, not the entire journal.
+    state = localGraph ? { ...data.state, incident: data.state.incident && { ...data.state.incident } } : freeze(data.state);
+    published = localGraph ? null : state;
     host.sample?.(state, data.usage);
     truth = data.truth;
     if (before && before.version.id !== state.version.id) {
@@ -57,6 +62,7 @@ export function productionHost(host, game, browser) {
     worker?.terminate();
     if (state) host.sample?.(null);
     worker = runtime = state = truth = airport = null;
+    published = null;
     waiting = failed = false;
     elapsed = size = serial = submitted = 0;
     workload = infrastructure = undefined;
@@ -109,6 +115,8 @@ export function productionHost(host, game, browser) {
     if (unbuilt.length) builds.push({ serial: serial + 1, pulls: unbuilt });
     unbuilt = [];
     const build = capture(model, `build-${++serial}`, size, host.reliability);
+    const exposure = host.exposure;
+    if (exposure) build.architecture = exposure;
     const dependencies = host.dependencies?.(edges);
     if (dependencies) {
       artifacts.set(build.id, dependencies.edges);
@@ -140,7 +148,7 @@ export function productionHost(host, game, browser) {
       waiting = true;
       worker.postMessage({ commands, steps });
       commands = [];
-    } else receive(advanceProduction(runtime, steps));
+    } else receive(advanceProduction(runtime, steps, !localGraph));
   }
   const capacity = id => state?.engineers.find(e => e.id === id)?.efficiency ?? 1;
   function available(id) {
@@ -154,6 +162,7 @@ export function productionHost(host, game, browser) {
     sync, build, submit, tick, dispose, capacity, available,
     get waiting() { return waiting; },
     get state() { return state; },
+    snapshot: () => published ??= freeze(structuredClone(state)),
     truth: () => structuredClone(truth),
     decide(action, id, index, by) {
       if (!state?.config.rollout || failed || by !== state.owner) return false;

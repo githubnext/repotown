@@ -22,7 +22,8 @@ export function ruleChoice(name, e) {
   const choices = {
     impact: /blocker|outage|unable to/i.test(`${e.title} ${e.body}`),
     npc_prioritize: urgent, npc_delegate: !urgent && !e.workload,
-    npc_collaborate: e.skill < 60, npc_architecture: e.debt > 0, npc_postpone: e.workload && !urgent,
+    npc_collaborate: e.skill < 60, npc_architecture: e.debt > 0 || !!e.architecture?.principal || !!e.architecture?.predicted.length,
+    npc_postpone: e.workload && !urgent,
     npc_verify: urgent || e.riskAversion > 1, npc_mentor: e.knowledge >= 50,
     npc_risk: urgent || e.rapport < 2, npc_interrupt: urgent, npc_abandon: false,
   };

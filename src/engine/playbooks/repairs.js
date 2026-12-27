@@ -54,6 +54,7 @@ export function consequences(p) {
   const charges = p.regions.map(() => 0);
   let functional = 0;
   for (const b of p.bugs) {
+    if (b.architectureComponent || b.routed) continue; // Routed with the deployed graph, not a second, global hazard.
     if (b.category === "functional") functional += b.severity;
     else charges[p.regions.indexOf(b.components[0])] += Math.ceil(b.initialMinutes);
   }

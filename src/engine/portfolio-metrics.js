@@ -1,8 +1,10 @@
 import { ratio, sum } from "./experiment-statistics.js";
 import { governance } from "./portfolio-governance.js";
+import { economicMetrics } from "./software/evolution.js";
+import { architectureMetrics } from "./software/metrics.js";
 
 // Observer only. Team rows are overlapping cohorts; never sum them to get payroll.
-export function portfolioMetrics({ time, config, actors, pools, work, events, delivered }) {
+export function portfolioMetrics({ time, config, actors, pools, work, events, delivered, architecture = undefined }) {
   const access = governance(config);
   const jobs = new Map(work.map(w => [w.id, w]));
   const repos = new Map(config.repositories.map(r => [r.id, { id: r.id, org: r.org ?? r.id,
@@ -10,6 +12,13 @@ export function portfolioMetrics({ time, config, actors, pools, work, events, de
     credits: 0, effort: 0, experts: 0, maxKnowledge: 0, knowledge: 0, handoffs: 0, incidents: 0 }]));
   const contacts = new Map(), dependencies = new Map(), shared = new Set();
   const pair = (a, b) => JSON.stringify([a, b]);
+  if (architecture) {
+    const locations = new Map(architecture.components.filter(c => !c.retired).map(c => [c.id, c.repo]));
+    for (const edge of architecture.structural) {
+      const from = locations.get(edge.to), to = locations.get(edge.from);
+      if (from && to && from !== to) dependencies.set(pair(from, to), [from, to]);
+    }
+  }
   const history = new Map(actors.map(a => [a.id, new Set()]));
   for (const e of events) {
     if (!e.repo) continue;
@@ -75,6 +84,7 @@ export function portfolioMetrics({ time, config, actors, pools, work, events, de
     meanCappedLead: ratio(r.lead, r.demand), delivery: ratio(r.completed, r.demand) }));
   const rates = repositories.map(r => r.delivery).filter(n => n != null);
   return { time, throughEvent: events.length, seed: config.seed ?? config.provenance?.seed ?? null,
+    ...(architecture && { architecture: { ...economicMetrics(architecture), structural: architectureMetrics(architecture) } }),
     workforce, teams, organizations, repositories, delivered: realized.size, value,
     completion: ratio(realized.size, config.objectives.length), creditsPerObjective: ratio(sum(pools.map(p => p.spent)), realized.size),
     congruence: ratio([...dependencies.keys()].filter(k => shared.has(k)).length, dependencies.size),

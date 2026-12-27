@@ -9,6 +9,8 @@ import { aiTerms } from "./ai-trust.js";
 import { threshold } from "./townbyte.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
+import { architectureEvidence, architectureGate, reviewEffort } from "./architecture.js";
+import { activities } from "../software/graph.js";
 import { isEpic, planningBlocker } from "./planning.js";
 import { agentJob, coding, inCoding, localMinutes } from "./coding.js";
 import { checksAllowMerge } from "../actions.js";
@@ -55,7 +57,7 @@ export function overflow(ctx) {
 // Switched-off features and targets of the wrong shape (epics to implement, plain issues to close as epics) are never
 // claimable; never let them hide a blocker on actual work.
 const DISABLED = new Set(["Clover chat disabled", "Agent sessions disabled", "Implement the child issues", "Assign the child issues", "Not an epic"]);
-export const needsRepair = (p, e, findings = known(p)) => !!p.staleContract || specificationBlocked(p.specification, e.requireCI !== false) || findings.some(b => b.blocking && (b.found === "review" || e.requireCI !== false)) ||
+export const needsRepair = (p, e, findings = known(p)) => !!p.staleContract || !!p.architecture?.stale || specificationBlocked(p.specification, e.requireCI !== false) || findings.some(b => b.blocking && (b.found === "review" || e.requireCI !== false)) ||
   !!((p.failedCheck || e.checks === "failure") && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= (p.humanGoal ?? p.required));
 
 export function pruneReceipts(ctx) {
@@ -160,6 +162,10 @@ export function eligible(ctx, d, p, action, options = {}) {
     return specificationBlocker(p.workingSpecification ?? p.specification, action, d.id, options.development);
   }
   if ((p.ci || p.readyRun) && (action === "repair" || e.requireCI !== false)) return "Waiting for CI";
+  if (p.architecture && !p.architecture.stale) {
+    const gate = architectureGate(ctx, p);
+    if (gate && (action !== "repair" || p.architecture.check?.head === p.head && !known(p).length)) return gate;
+  }
   if (ctx.objective && action === "review" && !childGate(ctx, p)) return "Waiting for validated contract";
   const findings = known(p), blocked = needsRepair(p, e, findings);
   if (action === "repair") {
@@ -185,7 +191,7 @@ export function eligible(ctx, d, p, action, options = {}) {
   return null;
 }
 
-function price(ctx, d, binding, rule, p, preference, plan) {
+function price(ctx, d, binding, rule, p, preference, plan, forecast) {
   const action = rule.action.id, { config } = ctx;
   const review = action === "review", triage = action === "investigate", agent = agentJob({ action, assisted: plan?.assisted });
   const e = ctx.model.byId.get(p.id);
@@ -205,10 +211,16 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   const strategy = (action === "delegate" || action === "code") && ctx.model.debt ?
     rule.action.strategy ?? e.work?.strategy ?? ctx.model.debt.config.strategy : null;
   const estimate = strategy && quoteDebt(ctx.model.debt, e, p.regions, Math.round(work / 100), strategy, competency(d, p.domain));
+  const design = rule.action.architecture;
+  const architecture = forecast ?? (ctx.architecture && ["code", "delegate", "review"].includes(action) &&
+    architectureEvidence(ctx, p, d, action, design));
+  const exploration = design?.activities?.reduce((n, step) => n + activities[step], 0) ?? 0;
+  const architectureMinutes = architecture ? review ? reviewEffort(p) :
+    exploration + (design?.adapt === "none" ? 0 : architecture.minutes) : 0;
   const effort = plan?.workMinutes > 0 ? Math.round(plan.workMinutes * 100) : work * size;
   const conflict = review || plan ? conflictMinutes(p) : 0;
   const transfer = plan?.escalate ? config.repair.transferMinutes : 0;
-  const expectedMinutes100 = delay + (agent ? 100 * (steering.brief + steering.verify) + (plan?.assisted ? 0 : (60 + steering.answering) * steering.clarify) :
+  const expectedMinutes100 = delay + architectureMinutes * 100 + (agent ? 100 * (steering.brief + steering.verify) + (plan?.assisted ? 0 : (60 + steering.answering) * steering.clarify) :
     Math.round(100 * (60 + overhead + (estimate?.extra ?? 0) + conflict + transfer)) + effort);
   const author = review && p.author ? developer(config, p.author) : null;
   // Authors and sponsors usually address feedback on their own pull requests.
@@ -217,6 +229,9 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   const stewardship = preferenceFor(ctx, d, p, rule.stewardship?.prefer);
   const product = productScore(ctx, e);
   const parts = {
+    ...(architecture && { architecture: Math.min(10, Math.floor((design?.horizon ?? 0) *
+      (architecture.approach === "repay" ? architecture.principal : 0) / 60)) -
+      Math.min(10, Math.floor(architecture.predicted.length * d.riskAversion / 2)) }),
     ...(product && { product }),
     ...(stewardship && { stewardship }),
     ...(experience && { experience }),
@@ -233,6 +248,7 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   };
   const numerator = Object.values(parts).reduce((sum, n) => sum + n, 0) * expectedMinutes100 + 60000 * pay;
   return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
+    ...(architecture && { architecture, ...(design && { design }) }),
     ...(verificationMinutes && { verificationMinutes }),
     ...(rule.stewardship && { stewardship: rule.stewardship }),
     ...plan,
@@ -270,9 +286,10 @@ function order(a, b) {
   return compareUtility(a, b, a.adjustment, b.adjustment) ||
     a.opened - b.opened || compare(a.seat, b.seat) || compare(a.rule, b.rule);
 }
-export function describe({ action, target, rule, owner, pay, parts, score, expectedMinutes100, when, reviewRoute, reviews, arbitration, draft,
+export function describe({ action, target, rule, owner, pay, parts, score, expectedMinutes100, when, reviewRoute, reviews, arbitration, draft, architecture,
   policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes, development, artifact }) {
   return { action, target, rule, owner, pay, ...(when && { when }),
+    ...(architecture && { architecture }),
     ...(reviewRoute && { reviewRoute }), ...(arbitration && { arbitration }),
     ...(reviews != null && { reviews }),
     ...(policy && { policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes }),
@@ -451,7 +468,8 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           reject(rule, `Scheduled ${rule.action.meeting.mandatory !== false ? "mandatory" : "optional"} ${rule.action.id}`);
           continue;
         }
-        const personal = cognition && [...rule.inputs].some(input => input.startsWith("event_npc_") || input === "event_issue_impact");
+        const impact = ctx.architecture && [...rule.inputs].some(input => input.startsWith("event_impact_"));
+        const personal = impact || cognition && [...rule.inputs].some(input => input.startsWith("event_npc_") || input === "event_issue_impact");
         const pool = personal ? rule.candidates : rule.targets;
         if (onlyAction && rule.action.id !== onlyAction || onlyTarget && !pool.has(onlyTarget)) continue;
         const gate = threshold(rule);
@@ -494,11 +512,12 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           }
           if (reason) { reject(rule, reason, target, DISABLED.has(reason) ? -0.5 : 0); continue; }
           const assessments = cognition?.read(id, target);
+          const forecast = impact ? architectureEvidence(ctx, p, person, action, rule.action.architecture) : null;
           let inputs = [], terms = binding;
           if (personal) {
             let priority;
             try {
-              priority = rule.actorPriority(target, assessments, reads => { inputs = reads; });
+              priority = rule.actorPriority(target, assessments, reads => { inputs = reads; }, forecast);
             } catch (error) {
               if (!(error instanceof RangeError)) throw error;
               reject(rule, `TownByte: ${error.message}`, target, 3);
@@ -507,7 +526,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
             if (priority == null) { reject(rule, "TownByte declined", target); continue; }
             terms = { ...binding, priority: binding.priority ?? priority };
           }
-          let offer = price(ctx, person, terms, rule, p, preference, plan);
+          let offer = price(ctx, person, terms, rule, p, preference, plan, forecast);
           if (ai && action === "delegate") {
             const alternatives = delegationOffers(ctx, person, p, offer).sort(order);
             choice.comparison?.push(...alternatives);

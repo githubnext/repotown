@@ -34,6 +34,10 @@ import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus,
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
+import { createArchitecture } from "../software/graph.js";
+import { exposure, observeExposure } from "../software/exposure.js";
+import { architectureGate, architectureReport, architectureSummary, architectureTelemetry, architectureView, checkArchitecture, externalPlan,
+  mergeArchitecture, packageChanges, restoreArchitecture, submitArchitecture, validatePlan } from "./architecture.js";
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 
@@ -69,7 +73,7 @@ function item(ctx, e, initial = false) {
     ctx.model.people.find(person => person.id === e.author)?.id ?? ctx.model.people.filter(person => person.avatar === e.author).map(p => p.id).sort()[0] : null);
   const sponsor = e.work?.sponsor ?? null;
   const domain = domainOf(e), regions = regionsOf(ctx.seed, e, ctx.model.name);
-  return {
+  const result = {
     id: e.id, kind: e.kind, key: JSON.stringify([e.repo || ctx.model.name, e.id, episode, head]), episode, head, opened: ctx.now,
     domain, priority: e.work?.priority ?? "maintenance", regions,
     specification: createSpecification(ctx.config.specifications, e, ctx.seed),
@@ -79,6 +83,8 @@ function item(ctx, e, initial = false) {
     author, sponsor, contributors: [author, sponsor].filter(Boolean), required: e.work?.requiredReviewers ?? ctx.config.requiredReviewers,
     votes: [], reviewers: [], bugs: [], revision: 0, conflicts: 0, extra: 0,
   };
+  if (ctx.architecture && e.kind === "pull") Object.assign(result, { architecture: externalPlan(ctx, result) });
+  return result;
 }
 function observeAlert(ctx, p, e) {
   if (e.checks === "failure" && !p.alert) p.alert = { since: ctx.now, episode: opening(ctx, p.id) };
@@ -88,7 +94,7 @@ function fresh(host, step, restoring = false) {
   const { model, game } = host;
   let config = game.simulation;
   if (host.history) {
-    const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, ...base } = config;
+    const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, architecture: _architecture, ...base } = config;
     config = settings({ ...base, explain: false, reviewerPolicy: "board", conflictModel: "region", agentReviewRoute: "human", specifications: [] });
   }
   const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
@@ -116,6 +122,7 @@ function fresh(host, step, restoring = false) {
       flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, travelSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
     ledger: defectLedger(), community: communityState(),
   };
+  if (config.architecture && !restoring) ctx.architecture = createArchitecture(config.architecture);
   for (const e of model.entities) if (e.kind === "pull" && e.state === "merged" && (!ctx.integration || protectedPull(model, e))) {
     mergeFiles(ctx.main, e.work?.files ?? fork(ctx.main, domainOf(e), regionsOf(ctx.seed, e, model.name)));
   }
@@ -155,11 +162,11 @@ function pendingChecks(ctx) {
 function checkBatch(ctx, preview = false, passedTests = null) {
   const changes = new Map();
   for (const [id, item] of ctx.items) {
-    if (item.kind !== "pull" || item.tested) continue;
+    if (item.kind !== "pull" || item.tested && !(item.architecture && !item.H && policy(ctx, item))) continue;
     const e = ctx.model.byId.get(id), ci = workflowCI(ctx.model, "pull_request", e.base || ctx.model.branch.label);
     // A workflow can check an imported draft without taking over its review policy.
     const managed = policy(ctx, item);
-    if (!managed && !item.readyCI && !item.readyRun && !item.ci && !(item.specification && ci)) continue;
+    if (!managed && !item.readyCI && !item.readyRun && !item.ci && !((item.specification || item.architecture) && ci)) continue;
     const p = preview ? structuredClone(item) : item;
     if (preview) ctx.items.set(id, p);
     if (ctx.config.recovery) {
@@ -188,7 +195,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
         findDefects(ctx, p);
         if (!preview) observeHead(ctx, p);
       }
-      if (!failure && run.test && p.bugs.some(b => b.blocking && b.found === "test")) {
+      if (!failure && run.test && (checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
         failure = "test";
         ctx.stats.prFindingRuns++;
         ctx.pool.counts.pr.failed++;
@@ -247,7 +254,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     }
     const behaviorFailure = !timed && suite?.test && p.specification && runSpecificationActions(p.specification, suite, p.head, ctx.now,
       p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files, ctx.seed);
-    const finding = tests && p.bugs.some(b => b.blocking && b.found === "test") || behaviorFailure;
+    const finding = tests && (checkArchitecture(ctx, p, suite) || p.bugs.some(b => b.blocking && b.found === "test")) || behaviorFailure;
     if (timed && finding && !p.failedCheck) {
       ctx.stats.prFindingRuns++;
       ctx.pool.counts[timed.kind].failed++;
@@ -258,7 +265,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     const checks = p.readyRun ? "pending" : p.openingResult === "failure" || p.readyResult === "failure" ? "failure" : "success";
     // Report what actually ran, even if the workflow was edited while this head was in CI.
     if (timed?.test && checks === "success") passedTests?.add(id);
-    p.tested = !p.readyRun && !p.failedRun && !p.failedReadyRun && (managed || !!p.specification);
+    p.tested = !p.readyRun && !p.failedRun && !p.failedReadyRun && (managed || !!p.specification || !!p.architecture);
     if (checks !== e.checks) changes.set(id, { checks });
   }
   return changes;
@@ -375,11 +382,12 @@ function validRoom(room, end) {
 function restore(host, step, input) {
   const saved = structuredClone(input), ctx = fresh(host, step, true);
   if (saved.version !== SAVE_VERSION || saved.repo !== ctx.model.name || saved.step !== step ||
-      !Array.isArray(saved.books) || !saved.books.length || saved.books.length > MAX_BOOKS ||
+      !Array.isArray(saved.books) || !saved.books.length && !saved.config?.architecture || saved.books.length > MAX_BOOKS ||
       !(typeof saved.seed === "string" || Number.isFinite(saved.seed))) fail("Incompatible playbook save");
   ctx.config = settings(saved.config);
   ctx.nextCommit = saved.nextCommit;
   ctx.gitHistory = saved.gitHistory;
+  ctx.architecture = restoreArchitecture(saved.architecture, ctx.config.architecture, ctx.gitHistory);
   if (!Array.isArray(saved.specificationMain) || saved.specificationMain.length > 128) fail("Invalid saved default branch specifications");
   for (const [issue, row] of saved.specificationMain) {
     if (typeof issue !== "string" || typeof row.id !== "string" || ctx.specificationMain.has(issue)) fail("Invalid saved default branch specification");
@@ -502,6 +510,8 @@ function restore(host, step, input) {
   }
   for (const [id, p] of ctx.items) {
     const e = ctx.model.byId.get(id);
+    validatePlan(p.architecture, ctx.architecture);
+    if (ctx.architecture && p.kind === "pull" && !p.architecture) fail("Missing architecture head");
     if (p.specification) validateSpecification(p.specification);
     if (p.workingSpecification) {
       validateSpecification(p.workingSpecification);
@@ -514,11 +524,11 @@ function restore(host, step, input) {
         new Set(p.votes).size !== p.votes.length || p.votes.some(id => !p.reviewers.includes(id) || p.contributors.includes(id)) ||
         p.readyCI && (p.kind !== "pull" || typeof p.readyCI.build !== "boolean" || typeof p.readyCI.test !== "boolean" || p.tested) ||
         p.readyRun && (p.kind !== "pull" || p.tested || !validBuild(p.readyRun) || p.readyRun.trigger !== "ready_for_review") ||
-        p.ci && (!p.managed && !p.specification && !outsideRevision(p, e) && p.ci.trigger !== "ready_for_review" || p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
+        p.ci && (!p.managed && !p.specification && !p.architecture && !outsideRevision(p, e) && p.ci.trigger !== "ready_for_review" || p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
         p.agentCI && (!p.managed || p.tested || p.agentCI.target != null || !validBuild(p.agentCI, true)) ||
         p.failedReadyRun && p.failedReadyRun.trigger !== "ready_for_review" ||
         [p.failedRun, p.failedReadyRun].some(run => run &&
-          (!p.managed && !p.specification && !outsideRevision(p, e) && run.trigger !== "ready_for_review" || p.tested ||
+          (!p.managed && !p.specification && !p.architecture && !outsideRevision(p, e) && run.trigger !== "ready_for_review" || p.tested ||
           e.checks !== "failure" && !(e.checks === "pending" && (p.ci || p.readyRun)) || !run.test || run.target != null ||
           !validBuild(run, true)))) fail("Stale saved playbook item");
     if (p.kind === "pull") {
@@ -560,6 +570,7 @@ function restore(host, step, input) {
         job.specificationEdited !== undefined && typeof job.specificationEdited !== "boolean")
       fail("Invalid saved specification claim");
     if (job.debtPlan) readQuote(job.debtPlan);
+    validatePlan(job.architecture, ctx.architecture);
     if (job.action === "chat") validateChat(job.template);
     const p = ctx.items.get(job.target);
     if (!people.has(job.owner) || !actors.has(job.owner) || !p || p.head !== job.head || key !== job.seat ||
@@ -592,6 +603,14 @@ function restore(host, step, input) {
     if (coding(job.action) || job.action === "delegate" && job.phase !== "brief") validateCoding(job, p);
     if ((coding(job.action) || agentJob(job)) && job.phase !== "brief") validateCoding(job, p);
     if (job.action === "repair") {
+      if (job.rebaseTargets !== undefined || job.rebaseArchitecture !== undefined) {
+        if (!Number.isSafeInteger(job.rebaseArchitecture) || !(job.rebaseArchitecture > p.architecture?.basedOn) ||
+            !(job.rebaseArchitecture <= p.architecture.stale) || !Array.isArray(job.rebaseTargets) || !job.rebaseTargets.length ||
+            new Set(job.rebaseTargets).size !== job.rebaseTargets.length ||
+            job.rebaseTargets.some(id => !p.architecture.invalidated.includes(id)) ||
+            job.rebaseArchitecture === p.architecture.stale && !same(job.rebaseTargets, p.architecture.invalidated))
+          fail("Invalid saved architecture repair assignment");
+      }
       if (!p.repair || !Array.isArray(job.findings) || new Set(job.findings).size !== job.findings.length ||
           !Array.isArray(job.findingIndexes) || job.findingIndexes.length !== job.findings.length ||
           job.findings.some((id, i) => {
@@ -657,6 +676,7 @@ export function createPlaybooks(host, saved) {
     }
   }
   let ctx = saved == null || unassigned.size ? null : restore(host, step, saved), version = 0, catalogVersion = 0;
+  if (!ctx && host.game.simulation.architecture && !host.history) ctx = fresh(host, step);
   const advisor = host.cognition ? createCognition(host.cognition, () => ctx) : null;
   if (ctx) advisor?.notify("restored");
   const pinHead = id => {
@@ -666,6 +686,7 @@ export function createPlaybooks(host, saved) {
   const exempt = p => p?.managed && p.humanGoal === 0 && same(p.H, H(p));
   function queueReady(p) {
     if (host.portfolioLease && !host.portfolioLease.canLand(p)) return false;
+    if (architectureGate(ctx, p)) return false;
     if (ctx.objective && !childGate(ctx, p)) return false;
     const e = ctx.model.byId.get(p.id);
     return protectedPull(ctx.model, e) && pullStatus(e, !!e.stack.blockingPR, exempt(p)).ready && host.canLand([p.id]) &&
@@ -699,7 +720,7 @@ export function createPlaybooks(host, saved) {
     const e = ctx.model.byId.get(p.id);
     if (e?.kind !== "pull" || e.state !== "open") return;
     const status = pullStatus(e, !!e.stack.blockingPR, exempt(p));
-    if (policy(ctx, p) && !approved(p, e) || ctx.objective && !childGate(ctx, p)) status.ready = false;
+    if (policy(ctx, p) && !approved(p, e) || ctx.objective && !childGate(ctx, p) || architectureGate(ctx, p)) status.ready = false;
     if (status.ready !== e.stack.ready || status.blocked !== e.stack.blocked) {
       updatePullStatus(ctx.model, e, status);
       host.gateChanged();
@@ -787,6 +808,7 @@ export function createPlaybooks(host, saved) {
     if (!ctx) return;
     if (before.name !== model.name) ctx.seed = host.game.seed ?? model.name;
     ctx.model = model;
+    if (ctx.architecture && before.name !== model.name) ctx.architecture = createArchitecture(ctx.config.architecture);
     if (ctx.adoption) {
       if (before.name !== model.name) ctx.adoption = population(ctx);
       else productChanges(ctx, before, host.production);
@@ -886,6 +908,7 @@ export function createPlaybooks(host, saved) {
             ctx.merges = ctx.merges.filter(m => m.time >= ctx.now - WEEK);
             ctx.merges.push({ time: ctx.now, repo: old.repo || before.name, domain: p.domain, regions: p.regions });
             const head = `push:${ctx.stats.merges + 1}`;
+            mergeArchitecture(ctx, p, head);
             mergeGit(ctx, p, e.work?.files ?? p.files, head);
             if (p.specification) ctx.specificationMain.set(p.specification.issue, { id, specification: structuredClone(p.specification) });
             for (const row of ctx.specificationMain.values()) row.specification.head = head;
@@ -911,6 +934,7 @@ export function createPlaybooks(host, saved) {
       if (!same || p.head !== headOf(e) || p.domain !== domainOf(e) || old?.author !== e.author ||
           old?.base !== e.base || old?.sourceMerge?.head !== e.sourceMerge?.head || old?.sourceMerge?.base !== e.sourceMerge?.base ||
           old?.work?.reviewRoute !== e.work?.reviewRoute ||
+          ctx.architecture && JSON.stringify(old?.work?.operations) !== JSON.stringify(e.work?.operations) ||
           JSON.stringify(old?.work?.responsePlan) !== JSON.stringify(e.work?.responsePlan) ||
           old?.work?.authorId !== e.work?.authorId || old?.work?.sponsor !== e.work?.sponsor ||
           JSON.stringify(p.regions) !== JSON.stringify(regionsOf(ctx.seed, e, model.name)) ||
@@ -997,6 +1021,7 @@ export function createPlaybooks(host, saved) {
   }
   function directMerge(p) {
     if (host.portfolioLease && !host.portfolioLease.canLand(p)) return;
+    if (architectureGate(ctx, p)) return;
     if (ctx.objective && !childGate(ctx, p)) return;
     if (host.merge(p.id)) ctx.note?.("world", "landed", { target: p.id, head: p.head, episode: p.episode });
   }
@@ -1194,6 +1219,7 @@ export function createPlaybooks(host, saved) {
       const child = childOf(ctx, target);
       if (child) Object.assign(child, { submitted: ctx.now, pull: id });
       const pull = ctx.items.get(id);
+      if (job.architecture) submitArchitecture(ctx, pull, job.architecture);
       if (ctx.org && job.requestExpert) {
         const reviewer = expertReviewer(ctx, pull);
         if (reviewer) {
@@ -1254,7 +1280,9 @@ export function createPlaybooks(host, saved) {
     p.firstHumanAt ??= ctx.now;
     recordVerdict(ctx, p, owner);
     if (p.repair) p.repair.reviews++;
-    const changes = findDefects(ctx, p, d, job.productiveSeconds);
+    const changes = findDefects(ctx, p, d, job.productiveSeconds) ||
+      !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
+        p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
     connect(ctx, p.author ?? p.sponsor, owner, p.domain, changes ? "assist" : "review");
     observeHead(ctx, p, owner, changes);
@@ -1741,6 +1769,7 @@ export function createPlaybooks(host, saved) {
     let reason = ctx.error;
     if (!reason && owners.length) reason = `Claimed by ${owners.join(", ")}`;
     if (!reason && ctx.model.byId.get(id).state === "draft") reason = "Draft not ready for review";
+    if (!reason && p.architecture) reason = architectureGate(ctx, p);
     if (!reason && managed) reason = waiting(p);
     if (!reason && p.alert?.outcome) reason = `${p.alert.outcome} - checks still failing`;
     const files = ctx.jobs.get(seat(p.kind === "pull" ? "repair" : "code", id))?.files ?? p.files;
@@ -1749,6 +1778,7 @@ export function createPlaybooks(host, saved) {
       phase: job && activity(job).phase, flow: job && cognitive(job) && sufficient(ctx, job), paused: job && !agentJob(job) ?
         paused(job.owner) || (job.parked ? "Reviewing another PR" : attention(ctx, job.owner) !== job ? "Steering an agent" : null) : null };
     return structuredClone({ managed, head: p.head, domain: p.domain, files, owners, reason, votes: p.votes, required: p.required,
+      ...(p.architecture?.check?.head === p.head && { architectureChecks: p.architecture.violations }),
       ...(assessments && { assessments, assessmentRules: assessmentRules(id) }),
       specification: publicSpecification(p.specification),
       workingSpecification: publicSpecification(p.workingSpecification),
@@ -1829,6 +1859,7 @@ export function createPlaybooks(host, saved) {
     const integration = ctx.integration && { ...ctx.integration,
       groups: ctx.integration.groups.map(g => g.run ? { ...g, run: publicRun(g.run) } : g) };
     return structuredClone({ now, payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
+      ...(ctx.architecture && { architecture: architectureSummary(ctx) }),
       ...(ctx.org && { organization: organizationSnapshot(ctx) }),
       ...(ctx.adoption && { adoption: adoptionSnapshot(ctx) }),
       ...(ctx.objective && { objective: objectiveSnapshot(ctx) }),
@@ -1849,6 +1880,7 @@ export function createPlaybooks(host, saved) {
       ...(ctx.adoption && { adoption: ctx.adoption }),
       ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),
       ...(ctx.objective && { objective: ctx.objective }),
+      ...(ctx.architecture && { architecture: ctx.architecture }),
       morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
       ...(host.portfolioLease && { blockedResidents: [...blocked] }),
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
@@ -1915,6 +1947,16 @@ export function createPlaybooks(host, saved) {
   }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
+    architecture: (target = undefined, actor = undefined) => architectureView(ctx, target, actor),
+    get architectureStatus() {
+      const g = ctx?.architecture;
+      if (!g) return null;
+      const { added, removed, adapted, principal, interest } = g.totals;
+      return { revision: g.revision, components: g.components.length, dependencies: g.structural.length,
+        added, removed, adapted, principal, interest };
+    },
+    architectureReport: () => architectureReport(ctx),
+    architectureTelemetry: () => architectureTelemetry(ctx),
     adoption: () => adoptionSnapshot(ctx), product, busy,
     organization: () => organizationSnapshot(ctx), intervene,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
@@ -1933,6 +1975,8 @@ export function createPlaybooks(host, saved) {
     consequences: id => consequences(ctx?.items.get(id)),
     reliability: id => ctx?.outcomes.get(id)?.reliability,
     get product() { return ctx?.adoption?.next; },
+    get exposure() { return exposure(ctx?.architecture, ctx?.config.architecture); },
+    packageChanges: (contracts, initialize = false) => packageChanges(ctx, contracts, initialize),
     get workload() { return ctx?.adoption?.metrics.workload; },
     get capacity() { return ctx?.adoption?.capacity; },
     get pipeline() { return ctx?.pipeline ?? null; },
@@ -1943,6 +1987,7 @@ export function createPlaybooks(host, saved) {
     },
     incidentReports: incident => ctx?.adoption && incidentReports(ctx, incident),
     production(state, usage = []) {
+      if (ctx?.architecture) for (const sample of usage) observeExposure(ctx, sample);
       if (ctx?.adoption) for (const sample of usage) observeUsage(ctx, sample);
       const incident = state?.incidents.at(-1);
       if (ctx?.org && !state) delete ctx.org.resolution;
@@ -1980,6 +2025,7 @@ export function createPlaybooks(host, saved) {
     enrolled: id => !!ctx?.items.has(id) && policy(ctx, ctx.items.get(id)),
     permits(id, action) {
       const p = ctx?.items.get(id);
+      if (action === "merge" && p && architectureGate(ctx, p)) return false;
       if (action === "merge" && ctx?.objective && p && !childGate(ctx, p)) return false;
       if (action === "merge" && !host.history && (ctx?.integration || host.game.simulation.mergeQueue) && protectedPull(host.model, host.model.byId.get(id))) return false;
       if (action === "merge" && p?.readyCI && ctx.model.byId.get(id).requireCI !== false) return false;

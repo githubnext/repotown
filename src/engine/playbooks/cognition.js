@@ -192,8 +192,10 @@ export function createCognition(options, current) {
       }
       const identity = { decisionId: d.id, definitionVersion: d.version, entityId: target, actorId: actor,
         scope: d.visibility, evidenceFingerprint: replayEvidenceFingerprint(text), requestedAt: time() };
-      const job = { ...entry, identity, key, text, event, priority: d.priority + (evidence.incident ? 10 : 0) +
-        (evidence.checks === "failure" ? 5 : 0) + (evidence.priority === "security" ? 3 : 0) };
+      const urgency = ("incident" in evidence && evidence.incident ? 10 : 0) +
+        ("checks" in evidence && evidence.checks === "failure" ? 5 : 0) +
+        ("priority" in evidence && evidence.priority === "security" ? 3 : 0);
+      const job = { ...entry, identity, key, text, event, priority: d.priority + urgency };
       pending.set(key, job);
       if (replay) playback(job);
       else {

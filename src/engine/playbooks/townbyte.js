@@ -41,6 +41,7 @@ priority = event_priority`;
 
 export const OFFER_INPUTS = ["event_priority", "event_open_count", "event_failed_count", "event_checks_failed",
   "event_open", "event_draft", "event_security", "event_size", "event_debt", "event_forecast",
+  "event_impact_breadth", "event_impact_minutes", "event_impact_tests", "event_impact_principal", "event_impact_truncated",
   ...decisionCatalog.flatMap(({ townbyte }) => [townbyte, `${townbyte}_available`, `${townbyte}_fresh`])];
 const assessmentInputs = new Map(decisionCatalog.flatMap(({ id, townbyte }) =>
   [townbyte, `${townbyte}_available`, `${townbyte}_fresh`].map(input => [input, id])));
@@ -49,7 +50,7 @@ export function offerTrigger(source, id) {
   return compileTrigger(source, OFFER_INPUTS, ["offer", "priority"], id);
 }
 
-export function decideTarget(run, rule, e, open, failed, intelligence, observe) {
+export function decideTarget(run, rule, e, open, failed, intelligence, observe, forecast = null) {
   const assessments = {};
   for (const definition of decisionCatalog) {
     const result = intelligence?.assessments?.[definition.id];
@@ -70,6 +71,9 @@ export function decideTarget(run, rule, e, open, failed, intelligence, observe) 
     event_checks_failed: +(e.checks === "failure"), event_open: +(e.state === "open"), event_draft: +(e.state === "draft"),
     event_security: +(e.work?.priority === "security"), event_size: e.size ?? 0,
     event_debt: e.debtMetrics?.principal ?? 0, event_forecast: e.debtMetrics?.forecast ?? 0,
+    event_impact_breadth: forecast?.breadth ?? 0, event_impact_minutes: forecast?.minutes ?? 0,
+    event_impact_tests: forecast?.tests ?? 0, event_impact_principal: forecast?.principal ?? 0,
+    event_impact_truncated: Number(!!forecast?.truncated),
     ...assessments,
   };
   const trace = observe ? run.trace(event) : null;

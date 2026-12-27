@@ -10,6 +10,7 @@ import { gameBoard } from "./cards/board.js";
 import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
+import { architectureInspector } from "./ui/architecture.js";
 import { openCanary } from "./ui/canary.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
@@ -54,7 +55,8 @@ import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
-import { createCityDatabase, createMinimap, drawNetwork, failing, buildingTone as toneOf, pipelineRows, aiTrustRows, adoptionRows } from "./minimap.js";
+import { createCityDatabase, createMinimap, drawNetwork, failing, buildingTone as toneOf, pipelineRows, aiTrustRows, adoptionRows,
+  architectureRows } from "./minimap.js";
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
@@ -404,6 +406,7 @@ function view(container, input, options = {}, surface = {}) {
   const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
+    architecture: issue => architectureInspector(h, octicon, board, issue),
     fields: options.issueFields,
     ...(options.issueAssignees && { assignees: options.issueAssignees }),
     avatar: id => AVATAR_FILES[id] ? face(id) : id === "copilot" ? octicon("copilot", "currentColor") : null,
@@ -584,6 +587,7 @@ function view(container, input, options = {}, surface = {}) {
     pipeline: () => world.pipeline,
     aiTrust: board && world.game?.simulation?.aiTrust ? () => board.aiTrust?.() : null,
     adoption: community && world.game.simulation.adoption ? () => board.adoption() : null,
+    architecture: board && world.game?.simulation?.architecture ? () => board.architectureTelemetry?.() : null,
     network: community?.network,
     repairs: () => board?.repairs() ?? [],
     flow: id => {
@@ -3308,7 +3312,8 @@ function view(container, input, options = {}, surface = {}) {
     const content = simulator || files || (e.kind === "hall" && features.people !== false) ? h("section") : details;
     if (summary) {
       details.replaceChildren(h("div", { class: "ccity-work-head" }, title.heading, bar));
-      content.append(summary.meta, title.metrics, summary.card);
+      const architecture = architectureInspector(h, octicon, board, e);
+      content.append(summary.meta, title.metrics, ...(architecture ? [architecture] : []), summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), ...(latestRun ? [latestRun.panel] : []), sections);
     if (playerActions && !observed && !readOnly && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
@@ -3451,6 +3456,7 @@ function view(container, input, options = {}, surface = {}) {
     if (details.open) return;
     gameEditor?.close();
     details.querySelector(".ccity-replay-details")?.remove();
+    details.querySelector(".ccity-arch")?.remove();
     simulator?.destroy();
     simulator = null;
     navigate("closeInspector", inspected);
@@ -4645,10 +4651,12 @@ function view(container, input, options = {}, surface = {}) {
     const workflowRuns = world.workflowRuns;
     const trust = cityData.aiTrust?.();
     const adoption = cityData.adoption?.();
+    const architecture = cityData.architecture?.();
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
       frame: world.frame, worldVersion: version, pipeline: pipelineRows(pipeline),
       ...(trust && { aiTrust: aiTrustRows(trust) }),
       ...(adoption && { adoption: adoptionRows(adoption, world.model) }),
+      ...(architecture && { architecture: architectureRows(architecture) }),
       ...(world.ecosystem && { ecosystem: [{ id: HALL, ...world.ecosystem.metrics() }] }),
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,

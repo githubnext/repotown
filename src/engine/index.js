@@ -46,6 +46,8 @@ import { generatePortfolio, importPortfolio } from "./portfolio-generator.js";
 import { migrationPortfolio } from "./portfolio-migration.js";
 import { portfolioMetrics } from "./portfolio-metrics.js";
 import { portfolioManager } from "./portfolio-decisions.js";
+import { generateArchitecture } from "./software/generate.js";
+import { architectureMetrics } from "./software/metrics.js";
 
 const api = {
   commit: /** @type {string | null} */ (null),
@@ -62,7 +64,7 @@ const api = {
   live, publicRepo, fromRest, parseRepo, openSaved, dbName, listSaved, emptyCity, lotsOf,
   createServer, connect, spawn: net.spawn, joinCity, joinScreens, hostRoom, roomEndpoint, worker: net.worker,
   Code, CityError, portEndpoint, protocol: Object.freeze({ service: SERVICE, methods: METHODS }),
-  quality: QUALITY, defineDebt,
+  quality: QUALITY, defineDebt, generateArchitecture, architectureMetrics,
   features: FEATURES,
   diagnostics, query, advanceTime, fitEntities, queries: QUERIES,
   createTrace, createTraceReplay, replayTrace,

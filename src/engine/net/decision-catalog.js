@@ -3,7 +3,7 @@ const binary = ["YES", "NO", "UNKNOWN"];
 const issue = ["title", "body", "labels"];
 const pull = ["title", "body", "labels", "issueTitle", "issueBody", "changedFiles", "testResults", "findings"];
 const actor = ["title", "body", "labels", "domain", "priority", "checks", "head", "review", "debt",
-  "role", "goals", "skill", "riskAversion", "switchCost", "rapport", "reputation", "knowledge", "workload", "incident", "teamSize"];
+  "role", "goals", "skill", "riskAversion", "switchCost", "rapport", "reputation", "knowledge", "workload", "incident", "teamSize", "architecture"];
 
 function preference(key, entity, question, priority) {
   return {
