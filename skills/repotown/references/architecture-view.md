@@ -138,8 +138,10 @@ For a two-year replay with a CLI and more consumers, run
 - Structural `kind`: `import`, `call`, `interface`, `data`, `schema`,
   `inherit`, `compose`, `build`, `config`, `deploy`, `test`, `documentation`.
   Add `range`, `requires`, `input`, `output` or `behavior` to pin an
-  assumption. Only `propagate:true` re-exports a consequential interface
-  change. `private` or `shared` can make even an internal edit consequential.
+  assumption. Removing a capability can break a version pin even for a
+  client that only uses a surviving capability. Only `propagate:true`
+  re-exports a consequential interface change. `private` or `shared` can
+  make even an internal edit consequential.
   `implicit` uses a seeded `uncertainty` draw (default .25) when a contract
   cannot decide the edit. `confidence` informs a forecast, not ground truth.
 - Behavioral edges run caller to callee: `request`, `flow`, `state`,

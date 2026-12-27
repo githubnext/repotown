@@ -24,18 +24,21 @@ export function changedContract(c, op) {
 // A dependency records an assumption, not a promise to change or fail.
 function requiresEdit(edge, provider, next, op, uncertain) {
   const { type, capability } = op;
+  const accepts = contract => (!edge.range || satisfies(contract.version, edge.range)) &&
+    surfaces.every(k => edge[k] == null || edge[k] === contract[k]);
   if (type === "package") return edge.range && !satisfies(next.version, edge.range) ||
     edge.requires?.some(name => !op.capabilities.includes(name) || op.changed?.includes(name));
   if (["retire", "merge"].includes(type)) return true;
   if (type === "replace") return !op.compatible;
-  if (type === "removeCapability" || type === "extract" && capability || type === "split" && capability)
-    return edge.requires?.includes(capability) && provider.capabilities.includes(capability);
+  if (type === "removeCapability" || type === "extract" && capability || type === "split" && capability) {
+    if (edge.requires?.includes(capability) && provider.capabilities.includes(capability)) return true;
+    // Removal can also break a version pin on an otherwise unaffected capability.
+    return type === "removeCapability" && !accepts(next) && !provider.compatibility?.some(accepts);
+  }
   if (["addCapability", "deprecate", "tests", "document"].includes(type)) return false;
   if (edge.private || edge.shared) return true;
   if (type === "adapter" || op.compatible || type === "schema" && provider.contract.encapsulated) return false;
   if (!boundary.includes(type)) return edge.implicit && uncertain();
-  const accepts = contract => (!edge.range || satisfies(contract.version, edge.range)) &&
-    surfaces.every(k => edge[k] == null || edge[k] === contract[k]);
   if (provider.compatibility?.some(accepts) && (edge.range || surfaces.some(k => edge[k] != null))) return false;
   if (edge.range && !satisfies(next.version, edge.range)) return true;
   for (const key of surfaces) if (edge[key] != null && edge[key] !== next[key] && provider.contract[key] !== next[key]) return true;

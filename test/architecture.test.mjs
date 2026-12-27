@@ -55,6 +55,21 @@ test("versioned contracts absorb compatible changes; private access and re-expor
   assert.equal(graph.evolution.length, 2);
 });
 
+test("removing a capability respects independent version pins without charging flexible clients", () => {
+  const { graph, plan, land } = fixture({ structural: [
+    edge("api", "id", { requires: ["print"], range: "^1.0.0" }),
+    edge("cli", "id", { requires: ["parse"] }), edge("web", "id", { requires: ["print"] }),
+  ] });
+  land(plan([op("addCapability", "id", { capability: "print" })]));
+  const remove = op("removeCapability", "id", { capability: "parse" });
+  assert.deepEqual(plan([{ ...remove, version: "1.1.0" }]).required, ["cli"]);
+  const change = land(plan([remove]));
+  assert.deepEqual(change.required, ["api", "cli"]);
+  assert.deepEqual(change.adapted, change.required);
+  assert.equal(graph.structural.find(e => e.from === "api").range, "^2.0.0");
+  assert(!change.touched.includes("web"));
+});
+
 test("an adapter preserves an old assumption until migration; retiring it is not a free consumer edit", () => {
   const { graph, plan, land, get } = fixture();
   land(plan([schema], { approach: "adapter" }));
