@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
 import "../public/cracktro/sim.js";
-import { advance, trials } from "../public/cracktro/studies/study.js";
+import { observeTrial, trials } from "../public/cracktro/studies/study.js";
 import { catalog, resolveStudy, shareLink, studyId } from "../public/studies.js";
 import { isMain } from "../src/is-main.mjs";
 import { serve } from "../src/runtime/browser.mjs";
@@ -23,14 +23,14 @@ function nodeWorker(model) {
   });
 }
 
-export async function run({ model, arm, seed, config, steps, batchSteps = steps }) {
+export async function run({ model, arm, seed, config, steps, batchSteps = steps, trajectory = false }) {
   if (!model.startsWith("file:")) throw new Error("Study models must be local files");
   const worker = nodeWorker(model);
   const sim = globalThis.CracktroSim.create({ worker: () => worker, config, seed });
   try {
     await sim.ready;
-    const { position, state } = await advance(sim, steps, batchSteps);
-    return { arm, seed, config, position, state };
+    const { position, state, states } = await observeTrial(sim, steps, batchSteps, trajectory);
+    return { arm, seed, config, position, state, ...(trajectory && { states }) };
   } catch (error) {
     throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
   } finally {
@@ -84,6 +84,10 @@ async function lookup(id) {
 }
 
 async function main() {
+  if (process.argv[2] === "forecast") {
+    const { forecastCLI } = await import("./forecast.mjs");
+    return forecastCLI(process.argv.slice(3), run);
+  }
   if (process.argv[2] === "optimize") {
     const { optimizeCLI } = await import("./optimize.mjs");
     return optimizeCLI(process.argv.slice(3), run);
@@ -127,7 +131,7 @@ async function main() {
     const { entry, spec, design } = await lookup(id);
     console.log(command === "share" ? shareLink(spec) : JSON.stringify({ ...entry, ...spec, ...design }, null, 2));
   } else {
-    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | optimize director|rollout|change|deliberation|robust-director|robust-rollout|online-director|online-rollout|spec.json [--jobs N] [--checkpoint FILE] [--resume] | optimize --replay proposal.json [--case INDEX] | recipe.json [--jobs N] | --preview [ID]");
+    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | forecast NAME|spec.json [--jobs N] [--checkpoint FILE] [--resume] [--optimize] | optimize director|rollout|change|deliberation|robust-director|robust-rollout|online-director|online-rollout|spec.json [--jobs N] [--checkpoint FILE] [--resume] | optimize --replay proposal.json [--case INDEX] | recipe.json [--jobs N] | --preview [ID]");
   }
 }
 

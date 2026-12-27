@@ -4,9 +4,10 @@ import recipe from "./price-of-success.json" with { type: "json" };
 const staff = ["ada", "bea", "cam"];
 const regions = ["search", "editor", "forms", "menu"];
 
-function roadmap(seed, day) {
+function roadmap(seed, day, pressure = 2) {
+  if (!pressure || pressure > 12) throw new Error("Invalid daily roadmap pressure");
   if (day % 7 >= 5) return [];
-  return Array.from({ length: 2 }, (_, i) => {
+  return Array.from({ length: pressure }, (_, i) => {
     const id = `roadmap-${day}-${i}`, region = regions[draw(regions.length, "success", seed, id)];
     return { id, title: `${i ? "Fix" : "Extend"} ${region} · ${day + 1}`, work: { domain: "ui", regions: [region], priority: "ux" } };
   });
@@ -21,17 +22,19 @@ export function successTown(seed, config) {
     competition: config.competition || 10, quality: config.mature ? 40 : config.quality || 93,
     documentation: 40, onboarding: 50, reporting: config.reporting || 10, contribution: config.contribution || 15,
     capacity: config.capacity || 10000, cadenceDays: config.cadence || 7,
-    changes: Array.from({ length: recipe.steps }, (_, day) => roadmap(seed, day).map(({ id }, i) => ({
+    changes: Array.from({ length: recipe.steps }, (_, day) => roadmap(seed, day, config.pressure).map(({ id }, i) => ({
       target: id, effect: i ? "bug" : "feature", capability: i ? "core" : day % 2 ? "api" : "export",
     }))).flat(),
   };
   return {
-    data: { name: "demo/success", host: false, issues: roadmap(seed, 0),
+    data: { name: "demo/success", host: false, issues: roadmap(seed, 0, config.pressure),
       people: staff.map((id, i) => ({ id, avatar: i % 2 ? "mona" : "ducky", script: "idle" })),
       runs: [{ id: "ci", workflow: { on: ["pull_request"], jobs: ["build", "test"] } }],
       ...(config.production && { deployments: [{ id: "site" }] }) },
     game: { game: "town", seed, step: .25,
-      ...(config.production && { production: { weather: "clear", betaStress: 3, order: staff } }),
+      ...(config.production && { production: { weather: "clear", betaStress: 3, order: staff,
+        ...(config.hazard !== undefined && { baseline: config.hazard }),
+        ...(config.nightPaging !== undefined && { nightPaging: config.nightPaging }) } }),
       simulation: {
         adoption, community: { issuesPerWeek: 12, pullsPerWeek: 2 }, meetings: [], weeklyCoins: 400, flakePercent: 0,
         developers: Object.fromEntries(staff.map((id, i) => [id, {
@@ -46,7 +49,7 @@ export function successTown(seed, config) {
 }
 
 export function startSuccessDay(town, world, seed, config, index) {
-  const issues = roadmap(seed, index);
+  const issues = roadmap(seed, index, config.pressure);
   if (index && issues.length) {
     const data = town.toState(world.model);
     data.issues.push(...issues);

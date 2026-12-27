@@ -15,6 +15,8 @@ export const PUBLIC_FILES = Object.freeze([
   "pages.html", "pages-preview.html", "engine/pages/workshop.js", "engine/pages/checks.js", "engine/pages/git.js", "engine/pages/libs.json", "engine/pages/notices.json",
   "stickers.html", "repotown-characters.png", "repotown-logos.png",
   "studies.html", "studies.js", "studies.json", "study-catalog.js", "study-town.js", "cracktro/sim.js", "cracktro/studies/study.js",
+  "forecast/correlation.js", "forecast/sampling.js", "forecast/design.js", "forecast/statistics.js", "forecast/engine.js",
+  "forecast/study.js", "forecast/decision.js", "forecast/examples.json", "forecast/dashboard.js",
   "optimization.js", "optimization-search.js", "optimization-benchmarks.js", "optimization-dashboard.js", "optimization-robust.js",
   "cracktro/studies/optimize-director.json", "cracktro/studies/optimize-rollout.json", "cracktro/studies/optimize-change.json",
   "cracktro/studies/optimize-deliberation.json",
