@@ -48,6 +48,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   and [inspect repair effort and queues](references/contributes.md#inspect-simulated-pr-repairs).
   For opt-in, read-only semantic observations and their TownByte mappings, see
   [issue intelligence](references/playbooks.md).
+  For event-driven choices, actor evidence, budgets, small-model downgrade
+  and deterministic replay, see [NPC cognition](references/playbooks.md#event-driven-npc-cognition)
+  or run `/studies run npc-cognition`.
   To compare code-first, spec-first and test-first work, [model specifications,
   tests and code](references/playbooks.md#model-specifications-tests-and-code), with
   explicit local edits, commit & push, and event-triggered Actions evidence.

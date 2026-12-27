@@ -92,6 +92,15 @@
     "assets": ["success-town.js"]
   },
   {
+    "id": "npc-cognition",
+    "title": "NPC cognition",
+    "question": "Do more assessments improve delivery after a maintainer leaves?",
+    "interpretation": "Synthetic linear choices, not Copilot. Cost is illustrative USD; Recorded excludes creating the source trace. Completed counts delivered issues. Coverage and redundancy are fractions. Changes compare claims to unassisted rankings on the same board.",
+    "odd": "npc-cognition.md",
+    "metrics": ["merges", "completed", "tasks", "handoffs", "escaped", "reviews", "collisions", "coverage", "redundancy", "postDeparture", "changes", "flips", "fallbacks", "questions", "tokens", "cost"],
+    "assets": ["cognition-town.js", "resilience-town.js"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

@@ -538,8 +538,12 @@ export function workDetails(world, item) {
       return focus ? [["Focus", `${phaseLabel(focus.state)} · ${Math.floor(focus.level * 100)}% on ${ref(world, focus.target)}`]] : [];
     }
     const { doing, paused, interrupted, awaitingCI, sessions, todo, reason, last, cognition: mind } = status;
+    const use = status.decision;
     return [
       ["Doing", [paused, doing && `${task(doing)} (${phaseLabel(doing.phase)}${doing.flow ? ", in flow" : ""})`].filter(Boolean).join(" - ") || "Idle"],
+      ...(use ? [["Last decision", `${use.decisionId} v${use.definitionVersion}: ${use.answer} · ${use.provider} / ${use.model} · ` +
+        `${use.policy} on ${ref(world, use.entityId)} · available ${clock(use.availableAt)} · evidence ${use.evidenceFingerprint.slice(0, 12)}` +
+        (use.previous ? ` · preferred over ${use.previousAction} ${ref(world, use.previous)}` : use.changed ? " · instead of idle" : "")]] : []),
       ["Morale", `${status.morale}/100`],
       ...(mind ? [["Focus", `${phaseLabel(mind.cognitiveState)} · ${Math.floor(mind.flowLevel * 100)}%` +
         (mind.cognitiveTask ? ` on ${ref(world, mind.cognitiveTask)} · needs ${Math.round(mind.flowThreshold * 100)}%` : "")],

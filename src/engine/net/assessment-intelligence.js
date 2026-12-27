@@ -11,7 +11,7 @@ import { decisionEntityEvidence, projectDecisionEvidence } from "./decision-evid
 export function createAssessmentIntelligence(options, model, present) {
   const { decisionIds, catalog = decisionCatalog } = options;
   if (!Array.isArray(decisionIds) || !decisionIds.length || new Set(decisionIds).size !== decisionIds.length ||
-      decisionIds.some(id => !catalog.some(definition => definition.id === id)))
+      decisionIds.some(id => !catalog.some(definition => definition.id === id && definition.visibility === "public")))
     throw new TypeError("Select unique assessment definitions");
   const runtime = createAssessmentRuntime(options), entries = new Map(), controllers = new Set();
   const consumption = {};

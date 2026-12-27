@@ -34,6 +34,11 @@ For the [rollout policy panel](../empirical/rollout-policy.md), use
 intervals and within-service Pareto membership. The manifest expands to
 matched airport policies; `replay` checks every recorded observation.
 
+For [NPC cognition](../empirical/npc-cognition.md), `node scripts/experiments.mjs
+replay 2026-12-27-npc-cognition` runs the same six arms as the interactive
+worker, including the two question-group omissions. Recorded costs exclude
+preparing the matched source trace.
+
 ## Record another experiment
 
 Use Node.js 26.15.1+ with committed engine and study code. Put a recipe like

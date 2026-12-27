@@ -19,7 +19,7 @@ const bytes = value => encoder.encode(JSON.stringify(value)).length;
 // Only locally authored messages can be exposed in a city event.
 export class DecisionInputError extends Error {}
 
-function readChoices(questions, response) {
+export function readChoices(questions, response) {
   const pending = new Map(questions.map(q => [q.name, q.options]));
   const answers = new Map();
   if (!Array.isArray(response?.answers) || response.answers.length !== questions.length)

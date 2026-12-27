@@ -1,0 +1,14 @@
+{
+  "model": "./npc-cognition.js",
+  "steps": 6,
+  "batchSteps": 1,
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "arms": {
+    "Playbooks": { "policy": "baseline" },
+    "Decisions": { "policy": "model" },
+    "Hybrid": { "policy": "hybrid" },
+    "Recorded": { "policy": "recorded" },
+    "Without review": { "policy": "no-review" },
+    "Without delegation": { "policy": "no-delegation" }
+  }
+}

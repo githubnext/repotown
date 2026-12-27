@@ -127,6 +127,8 @@ function createWorld(state, gameInput, options = {}) {
   const simulated = !observed && (options.replicated ? options.playbooks === true : options.playbooks !== false) &&
     game.features.people && game.features.pulls;
   if (queued && !simulated) fail("Merge queue requires an authoritative playbook board");
+  if (options.cognition && (!simulated || !simulateChanges || options.replicated || model.host || options[STUDY]))
+    fail("NPC cognition requires a local synthetic playbook board");
   if (simulateChanges && options[STUDY] && simulation.reviewerPolicy !== "board")
     fail("Reviewer arbitration cannot be combined with a study intervention");
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
@@ -767,6 +769,7 @@ function createWorld(state, gameInput, options = {}) {
     get live() { return !!options?.live; },
     get replay() { return !!options.replay; },
     get playbooks() { return playbooks?.api ?? null; },
+    get cognition() { return playbooks?.advisor ?? null; },
     gitRepository: (kind = undefined) => gitRepository(model, playbooks, kind),
     get pipeline() { return playbooks?.pipeline ?? null; },
     get production() { return production?.state ?? null; },
@@ -819,7 +822,7 @@ function createWorld(state, gameInput, options = {}) {
       emit("production:oncall", { id: String(id), by });
       return true;
     },
-    disposeProduction: () => production?.dispose(),
+    disposeProduction() { playbooks?.advisor?.close(); production?.dispose(); },
     get rateLimits() { return options?.rateLimits ?? null; },
     get npcs() { return [...npcs.values()]; },
     get errors() { return errors.slice(); },
@@ -925,6 +928,7 @@ function createWorld(state, gameInput, options = {}) {
   production?.sync(null, model);
   if (simulated) {
     playbooks = createPlaybooks({
+      cognition: options.cognition,
       intelligence: options.replicated ? options.intelligence : null,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },

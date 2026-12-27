@@ -5,7 +5,7 @@ const regions = ["menu", "forms", "search", "editor"];
 const policies = ["delivery", "mentor", "expert", "distribute", "document", "fast", "reputation", "random",
   "human", "ai", "incident", "remediation"];
 
-function demand(seed, day, load) {
+export function demand(seed, day, load) {
   if (day % 7 >= 5) return [];
   return Array.from({ length: load }, (_, i) => {
     const id = `task-${day}-${i}`, region = regions[draw(regions.length, "resilience-demand", seed, id)];

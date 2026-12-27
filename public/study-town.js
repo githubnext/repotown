@@ -8,6 +8,7 @@ import { runTrial } from "./studies.js";
 import { balanceTown, startLearner, startPolicy } from "./cracktro/studies/balance-town.js";
 import { organizationTown, startOrganizationPolicy } from "./cracktro/studies/organization-town.js";
 import { directorTown, startDirectorPolicy } from "./cracktro/studies/director-town.js";
+import { advanceCognition, startCognition } from "./cracktro/studies/cognition-town.js";
 
 async function scenario(id, trial) {
   const { seed, config } = trial;
@@ -33,6 +34,14 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "npc-cognition") {
+    const state = await startCognition(RepoTown, trial.seed, trial.config);
+    for (let day = 0; day < trial.steps; day++) await advanceCognition(state, day);
+    window.RepoTown = RepoTown;
+    window.town = RepoTown.mount(container, { id: "town", world: state.world });
+    await window.town.viewer.ui.ready;
+    return;
+  }
   const { data, game, playbooks } = await scenario(id, trial);
   const { seed, config, steps } = trial;
   window.RepoTown = RepoTown;

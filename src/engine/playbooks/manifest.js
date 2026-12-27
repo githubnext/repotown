@@ -449,6 +449,10 @@ export function materialize(manifest, model, intelligence = null) {
     }
     return {
       ...rule, id: key, candidates: targets, counts: rule.when && metrics.get(rule.when.metric),
+      inputs: new Set([...run.inputs].map(name => name.replace(/_(available|fresh)$/, ""))),
+      actorPriority(target, assessments, observe) {
+        return decideTarget(run, rule, entities.get(target), open.size, failed.size, { assessments }, observe);
+      },
       checkRepair: rule.repair && repairTrigger(rule.repair, REPAIR_CONDITIONS, key),
       invalidate() { dirty = true; },
       get targets() { refresh(); return priorities; },

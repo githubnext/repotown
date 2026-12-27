@@ -112,3 +112,9 @@ status. No submodel has an independent validation score.
   distinguishes practical threshold failures from unavailable comparisons.
   Neither is a pass. If discrepancies guide a revision, use fresh holdouts
   before claiming independent evidence for the revised model.
+
+## Optional decision layer
+
+The [NPC cognition ODD+D](npc-cognition.md) describes the opt-in event
+schedule, actor information boundary, inference budgets and matched replay.
+Without an explicit host configuration the playbook board is unchanged.

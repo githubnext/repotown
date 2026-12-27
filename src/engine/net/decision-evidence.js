@@ -30,6 +30,7 @@ export function decisionEntityEvidence(entity, model) {
 }
 
 export function projectDecisionEvidence(definition, entity, model) {
+  if (definition.visibility !== "public") return null;
   const observation = decisionEntityEvidence(entity, model);
   if (!observation || entity.kind !== definition.entity) return null;
   const text = Object.fromEntries(definition.evidence.filter(field => Object.hasOwn(observation.text, field))
