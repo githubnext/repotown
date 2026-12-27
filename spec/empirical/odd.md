@@ -35,6 +35,8 @@ hourly calendars, app service windows, a shared runner, backup on-call
 coverage and compensatory rest. Intake and checks continue independently
 of human schedules; the review-capacity policy observes eligibility, not
 private intent or future service. The scenario is not part of the fit.
+The [Monday Morning Problem](monday-morning.md) repeats this intake over
+12 weeks in 14 matched scheduling and staffing treatments.
 
 The optional [decomposition ODD+D](decomposition.md) adds an immutable
 objective, child issue contracts and typed dependency edges. Claims fork

@@ -82,3 +82,58 @@ production defects. Human hours include switching. Overtime and rest are
 capacity costs, not measures of health. Incidents are operational tickets,
 not a production outage model. The preliminary check is a proxy for a
 machine screen, not a simulation of semantic code review.
+
+## Recorded comparison
+
+The [paired panel](../experiments/2026-12-27-monday-morning.json) contains
+eight seeds per arm. Reproduce with `node scripts/experiments.mjs replay
+2026-12-27-monday-morning`. Counts below are organization means over ten
+measured weeks; Monday is a weekly mean. Hours per approval pool all
+observed approvals, including planned work.
+
+| Policy | Monday | Open stock change | Completed maintenance | Elapsed / working hours per approval |
+| --- | ---: | ---: | ---: | ---: |
+| Continuous | 12.91 | 0 | 230.38 | 31.58 / 6.62 |
+| Business hours | 2.09 | 0 | 230.75 | 12.74 / 2.23 |
+| Friday cutoff | 1.28 | −0.13 | 230.50 | 8.61 / 2.20 |
+| Human only | 1.90 | +190.75 | 66.63 | 22.69 / 1.60 |
+| Follow the sun | 7.56 | 0 | 230.38 | 25.68 / 5.73 |
+| Holiday | 15.64 | 0 | 230.38 | 55.39 / 9.40 |
+
+Continuous automation produced a recurring queue, not persistent growth
+under this load. Business hours reduced Monday demand by 10.83 requests
+(paired 95% bootstrap interval for the reduction: 10.63–11.01), but left
+three open items at cutoff versus zero. Both spent 270 credits. The small
+human-only review queue hides increasing upstream work. The holiday spike
+cleared by cutoff. With Sunday incidents, compensatory rest took 28.38
+staff-hours on average and elapsed time per approval rose from 31.83 to
+34.94 hours. No inference about worker wellbeing follows from these counts.
+
+## Research basis and calibration limits
+
+- Devanbu et al., [Timezone and Time-of-Day Variance in GitHub Teams](https://doi.org/10.1145/3121257.3121261)
+  (SWAN 2017): team size as well as geographic dispersion matters. Compare
+  aggregate weekly/hourly histograms at fixed population size, separating
+  bots, unknown offsets, irregular activity and censored windows. Commit
+  timestamps are not hours worked. Never infer an individual's employment,
+  contract or health. No public timestamp sample was fitted here.
+- Carmel, Espinosa and Dubinsky, [“Follow the Sun” Workflow in Global
+  Software Development](https://doi.org/10.2753/MIS0742-1222270102)
+  (JMIS 27, 2010): handoff quality limits coverage gains. This arm shifts
+  reviewers, not implementation ownership. See also Parnin and Rugaber
+  (2011) in the [interruption review](../developer-flow.md); a one-slot
+  switch cost is a scenario assumption, not a universal resumption time.
+- [Need for Sleep](https://ieeexplore.ieee.org/abstract/document/8357494)
+  (IEEE TSE, 2020) concerns novice developers after a night without sleep.
+  Do not transfer that effect size to professionals responding to pages.
+  [Being On-Call](https://sre.google/sre-book/being-on-call/) motivates
+  separate response and recovery accounting, not a mandatory rest ratio.
+- Green, Kolesar and Whitt, [Coping with Time-Varying Demand](https://academiccommons.columbia.edu/doi/10.7916/D8RR29QB):
+  a stationary average can hide a periodic bottleneck. Lewis and Shedler,
+  [Simulation of Nonhomogeneous Poisson Processes by Thinning](https://ideas.repec.org/r/wly/navlog/v26y1979i3p403-413.html)
+  (1979), describe stochastic intensity sampling. This study instead uses
+  fixed batch times for matched comparisons; it does not fit a Poisson rate.
+- Parasuraman and Riley, [Humans and Automation: Use, Misuse, Disuse,
+  Abuse](https://doi.org/10.1518/001872097778543886) (Human Factors, 1997):
+  machine screening and human acceptance are separate. The simulation
+  cannot estimate trust, vigilance or semantic review quality.
