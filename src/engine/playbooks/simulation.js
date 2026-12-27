@@ -6,7 +6,7 @@ import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY, VALUE } from "../economy.js";
 import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
-import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, whole } from "./manifest.js";
+import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
 import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
@@ -1687,10 +1687,7 @@ export function createPlaybooks(host, saved) {
     const error = overflow({ books });
     if (error) fail(error);
     const meetings = scheduledMeetings({ ...view, books }, false);
-    for (let i = 1; i < meetings.length; i++) {
-      if (meetings[i].start < meetings[i - 1].start + meetings[i - 1].minutes)
-        fail(`Meetings overlap: ${meetings[i - 1].id} and ${meetings[i].id}`);
-    }
+    validateRoom(meetings);
     const changed = [...books.values()].filter(book => view.books.get(book.manifest.id) !== book);
     if (!changed.length) return;
     ctx = view;

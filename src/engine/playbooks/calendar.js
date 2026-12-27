@@ -38,7 +38,7 @@ export const hasCalendarConfig = config => config.startDate != null || config.st
 
 export function validateCalendar(calendar, at) {
   if (!calendar || typeof calendar !== "object" || Array.isArray(calendar) ||
-      Object.keys(calendar).some(key => !["shifts", "absences", "offsetMinutes", "transitions", "holidays"].includes(key)))
+      Object.keys(calendar).some(key => !["shifts", "reviewWindows", "absences", "offsetMinutes", "transitions", "holidays"].includes(key)))
     fail(`${at} contains unsupported calendar settings`);
   if ("holidays" in calendar) {
     if (!Array.isArray(calendar.holidays) || calendar.holidays.length > 128) fail(`Invalid ${at}.holidays`);
@@ -61,6 +61,7 @@ export function validateCalendar(calendar, at) {
       fail(`Invalid ${at} time-zone transition`);
   }
   const shifts = "shifts" in calendar ? calendar.shifts : defaultShifts;
+  if ("reviewWindows" in calendar) validateCalendar({ shifts: calendar.reviewWindows }, `${at}.reviewWindows`);
   if (!Array.isArray(shifts) || shifts.length > 28) fail(`${at}.shifts must contain at most 28 intervals`);
   for (const shift of shifts) {
     if (!shift || typeof shift !== "object" || Array.isArray(shift) ||
@@ -144,6 +145,21 @@ export function onDuty(now, calendar) {
   const local = now + offsetAt(now, calendar), week = ((local % WEEK) + WEEK) % WEEK;
   const day = Math.floor(week / DAY), minute = week % DAY / 60;
   return (calendar.shifts ?? defaultShifts).some(s => s.day === day && minute >= s.start && minute < s.end);
+}
+
+export function inReviewWindow(config, id, now) {
+  const calendar = calendarFor(config, id);
+  const minute = localSecond(now, calendar) / 60;
+  if (!calendar?.reviewWindows) return minute >= config.reviewStart && minute < config.reviewStart + config.reviewMinutes;
+  const day = localWeekday(now, calendar);
+  return calendar.reviewWindows.some(w => w.day === day && minute >= w.start && minute < w.end);
+}
+
+export function nextReviewBoundary(config, calendar, now) {
+  if (calendar.reviewWindows) return nextBoundary(now, { ...calendar, shifts: calendar.reviewWindows });
+  const minute = localSecond(now, calendar) / 60;
+  const start = config.reviewStart, end = start + config.reviewMinutes;
+  return now - localSecond(now, calendar) + (minute < start ? start : minute < end ? end : start + 1440) * 60;
 }
 
 function weeklySeconds(now, shifts) {

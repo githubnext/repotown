@@ -4,7 +4,7 @@ import { competency, DAY, developer, HOUR } from "./settings.js";
 import { agentJob, inCoding } from "./coding.js";
 import { focusDecision } from "./townbyte.js";
 import { recordWork } from "./recovery.js";
-import { availableSeconds, calendarFor, hasCalendarConfig } from "./calendar.js";
+import { availableSeconds, calendarFor, hasCalendarConfig, inReviewWindow } from "./calendar.js";
 
 const sources = ["review", "assignment", "question", "ci", "agent", "meeting", "incident", "voluntary", "shift"];
 const urgencies = ["routine", "urgent", "emergency"];
@@ -54,7 +54,7 @@ function log(ctx, m, event) {
   ctx.emit?.(`playbook:${type}`, detail);
 }
 
-function matches(ctx, m, when, task, request) {
+function matches(ctx, m, when, task, request, owner = request?.owner) {
   switch (when) {
     case "always": return true;
     case "sufficient": return m?.task === task && m.state === "inFlow" && m.level >= m.threshold;
@@ -65,10 +65,7 @@ function matches(ctx, m, when, task, request) {
     case "boundary": return !m?.task || m.state === "interrupted";
     case "urgent": return request ? request.urgency !== "routine" : m?.pending.some(r => r.urgency !== "routine");
     case "related": return request?.relationship === "related";
-    case "reviewWindow": {
-      const minute = ctx.now % DAY / 60;
-      return minute >= ctx.config.reviewStart && minute < ctx.config.reviewStart + ctx.config.reviewMinutes;
-    }
+    case "reviewWindow": return inReviewWindow(ctx.config, owner, ctx.now);
   }
 }
 
@@ -232,7 +229,7 @@ export function prepare(ctx, job) {
   if (m.task === job.task && m.state !== "interrupted") return m;
   const saved = m.retained.find(r => r.task === job.task);
   const action = saved ? "resume" : "concentrate";
-  if (focusDecision(job.focus, action, when => matches(ctx, m, when, job.task, null)) === false) return null;
+  if (focusDecision(job.focus, action, when => matches(ctx, m, when, job.task, null, job.owner)) === false) return null;
   const rate = concentrationRate(ctx.config, job.owner, job.domain, ctx.items.get(job.target).regions.length);
   const initial = saved ? context(ctx, saved) : 0;
   m.retained = m.retained.filter(r => r !== saved);

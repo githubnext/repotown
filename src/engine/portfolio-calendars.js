@@ -9,6 +9,7 @@ const defaultShifts = Array.from({ length: 5 }, (_, day) => ({ day, start: WORK_
 const signature = calendar => JSON.stringify({
   shifts: [...calendar?.shifts ?? defaultShifts].sort((a, b) => a.day - b.day || a.start - b.start)
     .map(({ day, start, end }) => [day, start, end]),
+  reviewWindows: calendar?.reviewWindows?.map(({ day, start, end }) => [day, start, end]),
   offset: calendar?.offsetMinutes ?? 0,
   transitions: (calendar?.transitions ?? []).map(({ at, offsetMinutes }) => [at, offsetMinutes]),
   absences: (calendar?.absences ?? []).map(({ start, end }) => [start, end]),

@@ -1,6 +1,6 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { MAX_PEOPLE } from "../catalog.js";
-import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting } from "./manifest.js";
+import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting, validateRoom } from "./manifest.js";
 import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 import { communitySettings } from "./community.js";
@@ -250,14 +250,14 @@ export function settings(input = {}) {
     if ("communicationPercent" in person) whole(person.communicationPercent, 0, 100, `${where}.communicationPercent`);
   }
   if (!Array.isArray(meetings) || meetings.length > 12) fail(`${at}.meetings needs up to 12 daily briefings`);
-  let end = 540;
+  let start = 540;
   for (const meeting of meetings) {
-    fields(meeting, ["start", "minutes", "teams", "mandatory", "sharingPercent"], `${at}.meetings`);
+    fields(meeting, ["start", "minutes", "teams", "mandatory", "sharingPercent", "days"], `${at}.meetings`);
     validateMeeting(meeting, "meeting");
-    whole(meeting.start, end, 1019, "meeting start minute");
-    end = meeting.start + whole(meeting.minutes, 1, 1020 - meeting.start, "meeting minutes");
+    start = whole(meeting.start, start, 1019, "meeting start minute");
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
+  validateRoom(meetings);
   const profiles = Object.fromEntries(Object.entries(developers).map(([id, person]) => [id, {
     ...person, ...("calendar" in person && { calendar: normalizeCalendar(person.calendar, `${at}.developers.${id}.calendar`, closures) }),
   }]));

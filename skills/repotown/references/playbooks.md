@@ -95,6 +95,12 @@ a page alone does not assign another engineer.
 For configured calendars, event-driven NPC cognition can observe its own
 local weekday, minute and next available interval. It does not receive other
 residents' private calendars.
+The `reviewWindow` focus condition uses the actor's local `reviewStart`
+and `reviewMinutes`. Set `calendar.reviewWindows` to weekly intervals
+in the same format as `shifts` to replace that preference, for example
+`[{ "day": 4, "start": 900, "end": 960 }]` for Friday 15:00–16:00.
+An empty list disables routine windows. This does not extend working hours
+or force an approval; only policies that test the condition use it.
 Reviewer flow details also report `meanReviewWorkingLatency` in seconds from
 PR opening to completed review, measured on that reviewer's calendar and
 excluding configured absences. `meanReviewLatency` remains elapsed seconds.
@@ -1113,6 +1119,12 @@ and exchange reports about PR footprints. Default `sharingPercent` is 80,
 `retentionHours` 48 and `briefPercent` for passing knowledge to an agent 75.
 At planning time choose a different footprint only if the available reports
 predict fewer overlaps. Stale knowledge can mislead.
+
+Town meetings and playbook meeting/standup rules accept `days`, a list of
+distinct UTC weekdays (Monday `0` through Friday `4`, default all five).
+For example, `{ "days": [0, 4], "start": 900, "minutes": 30 }` reserves
+the room at 15:00 UTC on Monday and Friday. Different days can reuse the
+same time. Each resident must still be available for the session.
 
 #### Cafeteria dinner
 

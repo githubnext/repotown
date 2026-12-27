@@ -2686,6 +2686,19 @@ test("standup knowledge falls with the full reporting team size, not just assign
   }
 });
 
+test("recurring briefings can reuse a room on disjoint weekdays without admitting unavailable residents", () => {
+  const meetings = [{ days: [0], start: 540, minutes: 10 }, { days: [4], start: 540, minutes: 20 }];
+  for (const [day, minutes] of [[0, 10], [1, 0], [4, 20]]) {
+    const w = C.createWorld(data({}), game({ meetings, startSecond: day * DAY + 9 * HOUR,
+      developers: { ducky: { calendar: { offsetMinutes: -60 } } } }));
+    w.playbooks.enable(short(code), both);
+    ticks(w, 25);
+    assert.equal(w.playbooks.snapshot().stats.meetingSeconds, minutes * 60);
+  }
+  assert.throws(() => settings({ meetings: [...meetings, { start: 545, days: [0], minutes: 5 }] }), /overlap/);
+  for (const days of [[], [0, 0], [5], ["Mon"]]) assert.throws(() => settings({ meetings: [{ ...meetings[0], days }] }), /days/);
+});
+
 test("meeting schedules reject invalid fields and overlapping activations atomically", () => {
   const book = json(C.playbooks.find(b => b.id === "town.standup"));
   for (const changes of [{ start: 539 }, { minutes: 29 }, { minutes: 481 }, { mandatory: "yes" }, { mandatory: false },
@@ -2834,6 +2847,23 @@ test("requested avatars prioritize eligible reviewers without duplicating a clai
   assert.equal(b.snapshot().stats.reviews, 1);
   assert.equal(b.delivery().cleanMerges, 1);
   assert.ok(b.delivery().teamValue > 0);
+});
+
+test("batched review wakes at the reviewer's local weekly preference, not the UTC default", () => {
+  const batch = short(C.definePlaybook(EXAMPLES.find(e => e.manifest.id === "example.batched").manifest));
+  for (const [day, expected] of [[0, 1], [1, 0]]) {
+    const calendar = { offsetMinutes: 60, reviewWindows: [{ day: 0, start: 720, end: 750 }] };
+    const w = C.createWorld(data({ issues: [{ id: "i" }], pulls: [green("p")] }),
+      game({ startSecond: day * DAY + 9 * HOUR, developers: { ducky: { calendar } } }));
+    w.playbooks.enable(short(code, 200), ["ducky"]);
+    w.playbooks.enable(batch, ["ducky"]);
+    ticks(w, 119);
+    assert.equal(w.playbooks.flow("ducky").pendingRequests, 1);
+    ticks(w, 2);
+    assert.equal(claims(w.playbooks).filter(c => c.target === "p").length, expected);
+    ticks(w, 100);
+    assert.equal(w.playbooks.flow("ducky").reviews, expected);
+  }
 });
 
 test("batched review parks the implementation, acquires a fresh PR context, then resumes on replay", () => {

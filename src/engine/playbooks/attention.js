@@ -23,7 +23,7 @@ import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
 import { commitAndPush } from "./git.js";
-import { calendarFor, nextBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
+import { calendarFor, inReviewWindow, nextBoundary, nextReviewBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
 
 export { onDuty } from "./calendar.js";
 export const onDutyFor = (ctx, id) => onDuty(ctx.now, calendarFor(ctx.config, id));
@@ -56,7 +56,7 @@ export function calendarDeadline(ctx) {
   }
   for (const id of ctx.held) {
     const profile = calendarFor(ctx.config, id);
-    if (profile) next = Math.min(next, nextBoundary(ctx.now, profile));
+    if (profile) next = Math.min(next, nextBoundary(ctx.now, profile), nextReviewBoundary(ctx.config, profile, ctx.now));
   }
   const leave = ctx.meeting?.room?.leave;
   return Math.min(next, ctx.meeting?.end ?? Infinity, leave > ctx.now ? leave : Infinity);
@@ -89,7 +89,9 @@ export function calendar(ctx) {
   const { now, config, payroll } = ctx;
   for (const id of ctx.held) {
     const profile = calendarFor(config, id);
-    if (!profile || !now || onDuty(now - 1, profile) === onDuty(now, profile)) continue;
+    if (!profile || !now) continue;
+    if (inReviewWindow(config, id, now - 1) !== inReviewWindow(config, id, now)) ctx.dirty = true;
+    if (onDuty(now - 1, profile) === onDuty(now, profile)) continue;
     if (!onDuty(now, profile)) interrupt(ctx, id, "shift", "off duty", "shift");
     ctx.dirty = true;
   }
@@ -121,7 +123,8 @@ export function calendar(ctx) {
   }
   if (now % DAY === WORK_START || now % DAY === config.reviewStart * 60 ||
       now % DAY === (config.reviewStart + config.reviewMinutes) * 60) ctx.dirty = true;
-  const scheduled = scheduledMeetings(ctx).find(m => now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
+  const scheduled = scheduledMeetings(ctx).find(m => (!m.days || m.days.includes(Math.floor(now % WEEK / DAY))) &&
+    now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
   if (!scheduled || ctx.meeting) return;
   const attends = id => (!scheduled.teams || scheduled.teams.includes(developer(config, id).team)) &&
     (!scheduled.people || scheduled.people.includes(id));
