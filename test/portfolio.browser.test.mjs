@@ -1,6 +1,30 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Monday study worker and selected portfolio attempt share a calendar and intake", async ({ evaluate, send, waitForNavigation }) => {
+  const { url, state } = await evaluate(async ({ location }) => {
+    const { resolveStudy, runTrial } = await import(new URL("studies.js", location.href).href);
+    const spec = { id: "first-monday", template: "monday-morning", seeds: [42], steps: 65, arms: ["Compensatory rest"] };
+    const { runs } = await resolveStudy(spec);
+    const { state } = await runTrial(runs[0]);
+    const url = new URL("portfolio.html", location.href);
+    url.search = new URLSearchParams({ arm: runs[0].arm, seed: "42", cityTime: "" }).toString();
+    url.hash = encodeURIComponent(JSON.stringify(spec));
+    return { url: url.href, state };
+  });
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url });
+  await loaded;
+  const [time, backlog] = await evaluate(async ({ document }) => {
+    const read = id => document.getElementById(id).textContent;
+    for (let i = 0; i < 100 && !read("time"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    return [read("time"), read("backlog")];
+  });
+  assert.match(time, /Mon 2026-12-21 09:00 UTC/);
+  assert.ok(backlog.startsWith(`${state.review} in review · ${state.queued} queued for CI`));
+  assert.ok(backlog.endsWith(`${state.due} h recovery due · ${state.credits} credits spent`));
+});
+
 cityTest("Friday to Monday replay advances the UTC clock and shows unattended queues", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => new URL("portfolio.html?weekend", location.href).href);
   const loaded = waitForNavigation();

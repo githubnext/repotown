@@ -806,6 +806,7 @@ export function createPortfolio(input, saved = null) {
       work: [...work.values()], pools: [...pools.values()], actors: [...people.values()] });
   }
   function report() {
+    let awaitingReview = 0;
     const rows = new Map(config.repositories.map(r => [r.id, { id: r.id, done: 0, blocked: 0, waiting: 0, queue: 0, reviewWait: 0 }]));
     for (const [id, town] of towns) {
       const architecture = town.architecture();
@@ -816,9 +817,10 @@ export function createPortfolio(input, saved = null) {
     for (const w of work.values()) {
       const row = rows.get(w.repo);
       if (w.phase === "done") row.done++;
+      if (w.phase === "review" && w.approvals.length < index.access.required(w)) awaitingReview++;
       for (const k of ["blocked", "waiting", "queue", "reviewWait"]) row[k] += w[k];
     }
-    return { time, events: events.length, delivered: delivered.size,
+    return { time, events: events.length, delivered: delivered.size, awaitingReview,
       ...(enterprise && { enterprise: enterprise.report() }),
       ...(graph && { architecture: { revision: graph.revision, ...graph.totals } }),
       value: [...delivered].reduce((n, id) => n + objectives.get(id).value, 0),

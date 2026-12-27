@@ -44,6 +44,15 @@
     "assets": ["balance-town.js"]
   },
   {
+    "id": "monday-morning",
+    "title": "The Monday Morning Problem",
+    "question": "Does continuous automation increase Monday review demand or move unfinished work upstream?",
+    "interpretation": "Monday is mean unapproved review demand at 09:00 UTC. Growth counts unfinished items excluding failed checks. Elapsed and working are total hours through approval across reviews. Twelve synthetic weeks, first two excluded from flows.",
+    "odd": "monday-morning.md",
+    "metrics": ["monday", "growth", "pending", "merges", "escaped", "failed", "reviews", "elapsed", "working", "credits", "humanHours", "overtime", "recovery", "due"],
+    "assets": ["monday-morning-model.js"]
+  },
+  {
     "id": "coordination-tax",
     "title": "The Coordination Tax",
     "question": "When does sharing staff help a migration, and what gets left behind?",

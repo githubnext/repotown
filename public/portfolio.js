@@ -17,11 +17,16 @@ async function scenario() {
   const hash = decodeURIComponent(location.hash.slice(1));
   const study = await resolveStudy(hash.startsWith("{") ? JSON.parse(hash) : hash);
   const run = study.runs.find(r => r.arm === params.get("arm") && String(r.seed) === params.get("seed"));
+  if (run && study.entry.id === "monday-morning") {
+    const { scenario } = await import("./cracktro/studies/monday-morning-model.js");
+    return { input: scenario(run.seed, run.config.policy, { weekendPortfolio: town.weekendPortfolio, random }), steps: run.steps, studyRun: true };
+  }
   if (study.entry.id !== "coordination-tax" || !run) throw new Error("Unknown portfolio attempt");
   return { input: assign(population(run.seed, random, run.config.structure), run.config), steps: run.steps };
 }
 
-const { input: original, steps } = await scenario();
+const { input: original, steps, studyRun } = await scenario();
+const calendarView = weekend || studyRun;
 
 const $ = id => document.getElementById(id);
 const select = id => /** @type {HTMLSelectElement} */ ($(id));
@@ -56,9 +61,13 @@ function bar(...parts) {
 
 let simulation, state, config, repos, work, actors, access, map;
 const viewers = new Map();
-if (weekend) {
+if (calendarView) {
   $("weekend").hidden = true;
   $("weekend-controls").hidden = $("monday").hidden = false;
+  if (studyRun) {
+    select("schedule").parentElement.hidden = $("compare").hidden = true;
+    Object.assign($("scenario"), { textContent: "Study results", href: `studies.html${location.hash}` });
+  }
   select("schedule").value = params.get("weekend") || "continuous";
   $("compare").onclick = () => { location.search = new URLSearchParams({ weekend: select("schedule").value }).toString(); };
   $("monday").onclick = () => { simulation.run(65 - state.time); refresh(); };
@@ -104,7 +113,7 @@ function projection(repo) {
       id: w.id, title: `${w.id} · ${w.phase}`, state: done(w) ? "closed" : "open",
       assignee: avatar(w.actor), body: `Assigned to ${w.actor}. Effort remaining: ${w.remaining}. Prerequisites: ${list(w.needs)}.`,
     })),
-    pulls: arrivals.filter(w => weekend && w.queued != null || w.execution?.stage === "submitted" && town.enterprise.activities[w.activity].pull).map(w => ({
+    pulls: arrivals.filter(w => calendarView && w.queued != null || w.execution?.stage === "submitted" && town.enterprise.activities[w.activity].pull).map(w => ({
       id: `pr:${w.id}`, title: `${w.id} · ${w.execution?.method ?? w.actor}`, closes: w.id, author: w.execution?.method === "delegate" ? "copilot" : avatar(w.actor),
       state: done(w) ? "merged" : "open", checks: w.phase === "failed" ? "failure" : w.passedChecks ? "success" : "pending",
     })),
@@ -218,7 +227,7 @@ function render() {
     if (node.textContent.toLowerCase().includes(query)) cards.push(node);
   }
   $("time").textContent = `Slot ${state.time}`;
-  if (weekend) {
+  if (calendarView) {
     const utc = secondsToUtc(simulationStart(config) + state.time * HOUR);
     const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(utc).getUTCDay()];
     $("time").textContent = `${day} ${utc.slice(0, 10)} ${utc.slice(11, 16)} UTC`;
@@ -236,7 +245,7 @@ function render() {
   const incident = new Set(state.work.filter(w => w.incident && entered(w) && !done(w)).map(w => w.id));
   for (const id of incident) for (const w of state.work) if (w.needs?.includes(id)) incident.add(w.id);
   for (const repo of config.repositories.filter(relevant)) {
-    const rows = jobs(repo.id).filter(w => !weekend || entered(w)), open = rows.filter(w => !done(w)), pending = rows.filter(w => w.phase === "review");
+    const rows = jobs(repo.id).filter(w => !calendarView || entered(w)), open = rows.filter(w => !done(w)), pending = rows.filter(w => w.phase === "review");
     const waiting = rows.flatMap(needs).filter(w => !done(w));
     const here = state.actors.filter(a => a.repo === repo.id);
     const teams = config.teams.filter(t => t.grants?.[repo.id]);
@@ -280,7 +289,7 @@ function render() {
     }
     const entries = el("ul");
     for (const w of rows) {
-      if (weekend && layer.value === "reviews" && w.queued == null) continue;
+      if (calendarView && layer.value === "reviews" && w.queued == null) continue;
       const line = bar(workLink(w), el("small", w.phase));
       const item = el("li", line);
       if (layer.value === "work") {

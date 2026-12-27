@@ -97,7 +97,7 @@ async function render() {
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
-    if (entry.id === "coordination-tax") {
+    if (["coordination-tax", "monday-morning"].includes(entry.id)) {
       location.replace(`./portfolio.html${location.search}${location.hash}`);
       return;
     }
