@@ -177,12 +177,14 @@ test("levels unlock only after their prerequisites and restore partial progress 
   const [one, two, three] = createLevels(definitions, host);
   assert.equal(two.blockedBy, one);
   two.record("pullsMerged");
+  three.record("pullsMerged");
+  assert.equal(three.count, 1);
+  assert.equal(three.complete, false, "early progress does not bypass prerequisites");
   one.record("issuesCreated");
   assert.equal(one.complete, false);
   one.record("pullsMerged");
   assert.equal(two.blockedBy, undefined);
-  assert.equal(two.count, 0);
-  two.record("pullsMerged");
+  assert.equal(two.count, 1, "progress recorded before the prerequisite is kept");
   assert.equal(three.blockedBy, two);
 
   const [a, b, c] = createLevels(definitions, host);
@@ -193,7 +195,7 @@ test("levels unlock only after their prerequisites and restore partial progress 
   b.record("pullsMerged");
   assert.equal(b.count, 2);
   assert.equal(c.blockedBy, undefined);
-  assert.equal(c.count, 0);
+  assert.equal(c.complete, true);
 });
 
 test("challenges freeze event scores at the deadline and keep best and completion per seed", () => {
