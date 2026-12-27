@@ -105,6 +105,18 @@ Reviewer flow details also report `meanReviewWorkingLatency` in seconds from
 PR opening to completed review, measured on that reviewer's calendar and
 excluding configured absences. `meanReviewLatency` remains elapsed seconds.
 The working-time measure does not subtract meetings or other competing work.
+With calendars enabled, `status(id).cognition.history` distinguishes a
+notification's creation and immediate delivery (`created`, `delivered`),
+the recipient's first scheduled availability (`firstAvailable`), first
+evaluation (`observed`) and acceptance (`acknowledged`). Acceptance is
+not a reply. Through acceptance, `calendarWait` counts off-calendar
+seconds, `discovery` counts available seconds before observation (including
+meeting delays), and `deferred` counts available seconds thereafter.
+For board reviews, creation is PR opening, not a direct message. The
+bounded deferred-offer queue retains observation while the offer remains
+listed. Completed review trace rows carry `reviewTiming` with the verdict
+time (`responded`); `reviewSeconds` measures service, not elapsed time
+since acceptance. A verdict does not imply merge or issue resolution.
 For management or research, `world.playbooks.scheduleOverlap(ids, start, end)`
 returns seconds when all distinct resident IDs are on their configured
 calendars within the half-open simulation-second interval. It includes

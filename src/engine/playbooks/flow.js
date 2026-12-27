@@ -4,7 +4,7 @@ import { competency, DAY, developer, HOUR } from "./settings.js";
 import { agentJob, inCoding } from "./coding.js";
 import { focusDecision } from "./townbyte.js";
 import { recordWork } from "./recovery.js";
-import { availableSeconds, calendarFor, hasCalendarConfig, inReviewWindow } from "./calendar.js";
+import { availableSeconds, calendarFor, hasCalendarConfig, inReviewWindow, nextAvailabilityChange, onDuty } from "./calendar.js";
 
 const sources = ["review", "assignment", "question", "ci", "agent", "meeting", "incident", "voluntary", "shift"];
 const urgencies = ["routine", "urgent", "emergency"];
@@ -115,6 +115,14 @@ function suspend(ctx, m, job, request) {
 export function accept(ctx, job, request, forceSwitch = false) {
   const m = resident(ctx, request.owner), t = m.totals;
   t.wait += ctx.now - request.created;
+  if (request.observed != null) {
+    const calendar = calendarFor(ctx.config, request.owner);
+    const working = at => availableSeconds(at, calendar);
+    const discovery = working(request.observed) - working(request.created);
+    const deferred = working(ctx.now) - working(request.observed);
+    Object.assign(request, { acknowledged: ctx.now, discovery, deferred,
+      calendarWait: ctx.now - request.created - discovery - deferred });
+  }
   const disrupt = m.task && m.state !== "interrupted" &&
     (forceSwitch || request.relationship !== "related" || request.urgency === "emergency");
   if (m.task && m.state !== "interrupted" && request.source !== "shift") {
@@ -139,6 +147,7 @@ function validateRequest(r) {
 export function notify(ctx, owner, input, bot = false) {
   fields(input, ["source", "activity", "target", "urgency", "seconds"], "interruption");
   const r = requestFor(ctx, owner, input.source, input.activity, input.target, input.urgency, input.seconds);
+  if (hasCalendarConfig(ctx.config)) r.delivered = ctx.now;
   if (bot) r.bot = true;
   validateRequest(r);
   const m = resident(ctx, owner);
@@ -165,12 +174,26 @@ function defer(ctx, m, r) {
   log(ctx, m, { ...r, type: "interruption" });
 }
 
+function observe(ctx, r) {
+  if (!hasCalendarConfig(ctx.config) || r.observed != null) return;
+  const calendar = calendarFor(ctx.config, r.owner);
+  const start = r.delivered ?? r.created;
+  r.firstAvailable = onDuty(start, calendar) ? start : nextAvailabilityChange(start, calendar);
+  r.observed = ctx.now;
+}
+
 // The claims board owns eligibility. Keep only a bounded sample of the oldest outstanding offers.
-export function reviewQueue(ctx, m, offers) {
+export function reviewQueue(ctx, m, offers, selected) {
+  if (selected?.source === "review" && hasCalendarConfig(ctx.config)) {
+    const prior = m.reviews.find(p => p.target === selected.target && p.created === selected.created);
+    if (prior) Object.assign(selected, { observed: prior.observed, firstAvailable: prior.firstAvailable });
+    observe(ctx, selected);
+  }
   if (!offers) return;
   m.reviews = offers.slice(0, limit).map(r => {
     const prior = m.reviews.find(p => p.target === r.target && p.created === r.created);
     if (prior) return prior;
+    observe(ctx, r);
     defer(ctx, m, r);
     return r;
   });
@@ -183,6 +206,7 @@ export function service(ctx, id, job) {
   m.pending.sort((a, b) => urgencies.indexOf(b.urgency) - urgencies.indexOf(a.urgency));
   for (const r of [...m.pending]) {
     if (m.until > ctx.now && r.urgency !== "emergency") break;
+    observe(ctx, r);
     r.relationship = requestFor(ctx, id, r.source, r.activity, r.target).relationship;
     const decision = m.task ? response(ctx, job?.focus, r, job?.task) : "accept";
     if (decision === "defer") { defer(ctx, m, r); continue; }
@@ -317,13 +341,23 @@ export function restoreFlow(ctx, people, saved) {
         !urgencies.every(k => valid(m.urgencies?.[k]))) fail("Invalid saved cognition");
     for (const r of m.pending.concat(m.reviews)) {
       validateRequest(r);
-      if (r.owner !== id || !valid(r.created, ctx.now)) fail("Invalid saved request");
+      if (r.owner !== id || !valid(r.created, ctx.now) ||
+          r.delivered != null && (!valid(r.delivered, ctx.now) || r.delivered < r.created) ||
+          r.observed != null && (!valid(r.observed, ctx.now) || !valid(r.firstAvailable, r.observed) ||
+            r.firstAvailable < (r.delivered ?? r.created))) fail("Invalid saved request");
     }
     ctx.minds.set(id, m);
   }
 }
 
 export function restoreTask(ctx, job) {
+  if (job.reviewTiming) {
+    const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = job.reviewTiming;
+    if (job.action !== "review" || ![created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait]
+      .every(n => Number.isSafeInteger(n) && n >= 0) ||
+      created > firstAvailable || firstAvailable > observed || observed > acknowledged || acknowledged > ctx.now ||
+      discovery + deferred + calendarWait !== acknowledged - created) fail("Invalid saved review timing");
+  }
   if (job.focus) validateFocus(job.focus, "saved focus");
   if (agentJob(job) || !["code", "repair", "review"].includes(job.action)) return;
   const key = taskKey(ctx.items.get(job.target), job.action);

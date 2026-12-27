@@ -2849,6 +2849,27 @@ test("requested avatars prioritize eligible reviewers without duplicating a clai
   assert.ok(b.delivery().teamValue > 0);
 });
 
+test("weekend messages are delivered before observation and distinguish meeting delay from calendar wait", () => {
+  const options = game({ startSecond: 6 * DAY + 23 * HOUR, meetings: [{ start: 540, minutes: 15 }] });
+  const w = C.createWorld(data({ issues: [{ id: "i" }] }), options);
+  w.playbooks.enable(short(code, 200), ["ducky"]);
+  w.playbooks.request("ducky", { source: "question", activity: "clarify", target: "i", seconds: 60 });
+  ticks(w, 600);
+  const [pending] = w.playbooks.status("ducky").cognition.pending;
+  assert.equal(pending.delivered, 6 * DAY + 23 * HOUR);
+  assert.equal(pending.observed, undefined);
+  const copy = restore(json(saveOf(w)), options);
+  for (const world of [w, copy]) {
+    ticks(world, 20);
+    const row = world.playbooks.status("ducky").cognition.history.find(e => e.status === "accepted" && e.source === "question");
+    assert.equal(row.firstAvailable, WEEK + 9 * HOUR);
+    assert.equal(row.calendarWait, 10 * HOUR);
+    assert.equal(row.discovery, 15 * 60);
+    assert.equal(row.acknowledged, row.observed);
+    assert.equal(row.deferred, 0);
+  }
+});
+
 test("batched review wakes at the reviewer's local weekly preference, not the UTC default", () => {
   const batch = short(C.definePlaybook(EXAMPLES.find(e => e.manifest.id === "example.batched").manifest));
   for (const [day, expected] of [[0, 1], [1, 0]]) {
@@ -2861,8 +2882,20 @@ test("batched review wakes at the reviewer's local weekly preference, not the UT
     assert.equal(w.playbooks.flow("ducky").pendingRequests, 1);
     ticks(w, 2);
     assert.equal(claims(w.playbooks).filter(c => c.target === "p").length, expected);
+    if (expected) {
+      const row = w.playbooks.status("ducky").cognition.history.find(e => e.status === "accepted" && e.source === "review");
+      assert.equal(row.acknowledged, 11 * HOUR);
+      assert.ok(row.deferred > 0);
+      assert.equal(row.discovery + row.deferred + row.calendarWait, row.acknowledged - row.created);
+    }
     ticks(w, 100);
     assert.equal(w.playbooks.flow("ducky").reviews, expected);
+    if (expected) {
+      const result = w.playbooks.snapshot().trace.find(e => e.type === "completed" && e.target === "p");
+      assert.equal(result.reviewTiming.responded, result.time);
+      assert.equal(result.reviewTiming.acknowledged, 11 * HOUR);
+      assert.ok(result.reviewSeconds > 0 && result.reviewSeconds <= result.time - result.reviewTiming.acknowledged);
+    }
   }
 });
 

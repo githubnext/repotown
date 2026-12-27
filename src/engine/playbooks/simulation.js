@@ -805,7 +805,8 @@ export function createPlaybooks(host, saved) {
     }
     const previous = ctx.last.get(owner);
     const last = { owner, action, rule, target, result, ...(job.head && { head: job.head }), time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0),
-      ...(action === "review" && { reviewSeconds: job.reviewSeconds ?? 0 }) };
+      ...(action === "review" && { reviewSeconds: job.reviewSeconds ?? 0 }),
+      ...(valid && job.reviewTiming && { reviewTiming: { ...job.reviewTiming, responded: now } }) };
     ctx.last.set(owner, last);
     ctx.note?.("rule", valid ? "completed" : "cancelled", { actor: owner, target, rule, cause: job.cause });
     record(valid ? "completed" : "cancelled", last);
@@ -1469,7 +1470,7 @@ export function createPlaybooks(host, saved) {
       if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
       const m = ctx.minds.get(id);
       if (m) {
-        reviewQueue(ctx, m, deferred);
+        reviewQueue(ctx, m, deferred, pick?.request);
         if (!pick && !assigned(ctx, id) && (awaitingCI(ctx, id) || deferred?.length || reason === "Not enough payroll")) ctx.waiting.add(id);
       }
       if (!pick) {
@@ -1507,6 +1508,10 @@ export function createPlaybooks(host, saved) {
       if (pick.action === "repair") waitFor(item, ctx.now, "repair");
       if (pick.action === "review" || pick.action === "repair") waitFor(item, ctx.now, null);
       const job = assignment(ctx, pick);
+      if (pick.request?.source === "review" && pick.request.acknowledged != null) {
+        const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = pick.request;
+        job.reviewTiming = { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait };
+      }
       ctx.payroll.available -= job.pay;
       ctx.payroll.reserved += job.pay;
       ctx.jobs.set(job.seat, job);
