@@ -14,6 +14,13 @@ window.CracktroDeck.slide({
     .queue { display: flex; justify-content: space-between; font-size: 24px; }
     .prompt { min-height: 2.8em; font-size: 26px; }
     .rt-side a { align-self: flex-start; }
+    .report { grid-area: 1 / 1 / -1 / -1; padding: 48px; }
+    .report h3 { margin: 0 0 36px; font-size: 42px; }
+    .report-row { display: grid; grid-template-columns: 340px 1fr 90px 140px; align-items: center;
+      gap: 16px; padding: 22px 0; border-bottom: 2px solid var(--rt-line); font-size: 28px; }
+    .report-row strong { text-align: right; font: 700 36px/1 var(--mono); }
+    .report-row i { height: 32px; background: var(--rt-green); }
+    .report-row b:last-child { text-align: right; }
   `,
   build({ h, slide }) {
     const src = "../portfolio.html?weekend";
@@ -32,8 +39,10 @@ window.CracktroDeck.slide({
     const times = ["Friday", "Saturday", "Monday"].map((day, i) =>
       h("button", { class: "rt-btn", onclick: () => show(i) }, day, h("strong", {}, ["16:00", "02:00", "09:00"][i])));
     const modes = ["continuous", "window", "outside", "review-capacity"];
-    const schedules = ["Continuous", "Business hours", "Outside business hours", "Reviewer available"].map((name, i) =>
+    const labels = ["Continuous", "Business hours", "Outside business hours", "Reviewer available"];
+    const schedules = labels.map((name, i) =>
       h("button", { class: "rt-btn schedule", onclick: () => choose(i) }, name, h("output", {}, "—")));
+    const report = h("div", { class: "report" });
     let step = 0, selected = 0, page;
     function choose(i) {
       if (!page || i === selected) return;
@@ -64,6 +73,33 @@ window.CracktroDeck.slide({
       }
       return true;
     }
+    // Cracktro's PDF and Rank renderer omits iframes. Replay the same four
+    // portfolios as native slide content before the renderer takes its snapshot.
+    async function still() {
+      simulation.leave();
+      page = null;
+      show(2);
+      const { default: town } = await import("../../engine/modules/index.js");
+      const rows = modes.map(mode => {
+        const input = town.weekendPortfolio(42, mode === "continuous" ? undefined : { mode });
+        const run = town.createPortfolio(input);
+        run.run(65);
+        const state = run.snapshot();
+        return { reviews: state.work.filter(w => w.phase === "review").length, credits: state.pools[0].spent };
+      });
+      const max = Math.max(1, ...rows.map(row => row.reviews));
+      prompt.textContent = "Compare the review queue with the credits each schedule spent.";
+      report.replaceChildren(
+        h("h3", {}, "Monday morning · 09:00 UTC"),
+        h("div", { class: "report-row" }, h("b", {}, "Bot schedule"), h("b", {}, "PRs in review"), h("span"), h("b", {}, "Credits")),
+        ...rows.map(({ reviews, credits }, i) => {
+          schedules[i].querySelector("output").textContent = `${reviews} in review`;
+          return h("div", { class: "report-row" }, labels[i],
+            h("i", { style: `width:${100 * reviews / max}%` }), h("strong", {}, String(reviews)), h("strong", {}, String(credits)));
+        }));
+      stage.querySelector(".rt-bar").style.display = "none";
+      stage.append(report);
+    }
     return slide({
       group: "communities", kicker: "Synthetic weekend · Seed 42 · Not a real-world estimate",
       title: "Bots can fill Monday’s review queue while people sleep",
@@ -77,6 +113,8 @@ window.CracktroDeck.slide({
       ],
       stage,
       enter(dir) {
+        report.remove();
+        stage.querySelector(".rt-bar").style.display = "";
         selected = 0;
         open.href = src;
         schedules.forEach(button => { button.querySelector("output").textContent = "—"; });
@@ -108,7 +146,7 @@ window.CracktroDeck.slide({
       extra: {
         stepNav: true, steps: () => [step, 2],
         onNext: () => show(step + 1), onPrev: () => show(step - 1),
-        still: () => show(2), describe: i => prompts[i],
+        still, describe: i => prompts[i],
       },
       notes: `What: Three bots open pull requests in a synthetic organization while people follow their work calendars.
 Why: Bots can spend credits and run checks without a human ready to review. A short queue alone does not prove higher throughput.

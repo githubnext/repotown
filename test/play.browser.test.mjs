@@ -2588,6 +2588,16 @@ cityTest("interactive towns replay the same Monday checkpoint for each bot sched
   await evaluate(({ deck }) => deck.go("com-coordination-tax"));
   await evaluate(({ deck }) => deck.go("com-monday-morning"));
   assert.deepEqual(await read(), start);
+  const capture = await evaluate(async ({ deck }) => {
+    const { final, text, image } = await deck.capture("com-monday-morning", { width: 1280, height: 720 });
+    return { final, text, hasImage: image?.startsWith("data:image/png") };
+  });
+  assert.equal(capture.final, "still");
+  assert.ok(capture.hasImage);
+  assert.doesNotMatch(capture.text, /Loading the weekend/);
+  assert.match(capture.text, /Monday morning · 09:00 UTC/);
+  assert.deepEqual(capture.text.match(/\d+ in review/g), results);
+  assert.deepEqual(await read(), start);
 }, null, 120000);
 
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async browser => {
