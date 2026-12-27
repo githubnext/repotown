@@ -36,7 +36,7 @@ export function gameBoard(map, world, changed, art, disabled) {
     const zones = [];
     for (const [i, player] of players.entries()) {
       for (const [id, cards] of Object.entries(player.zones)) {
-        if (!Array.isArray(cards) || (!cards.length && id !== "hand")) continue;
+        if (!Array.isArray(cards) || (!cards.length && id !== "hand" && id !== "mat")) continue;
         const hand = i === own && id === "hand";
         zones.push({ id: `${i}:${id}`, label: hand ? "Hand" : `Seat ${i + 1} ${id}`, open: true,
           placement: hand ? "bottom" : i === own ? "right" : "left",
@@ -78,7 +78,7 @@ export function gameBoard(map, world, changed, art, disabled) {
       const action = actionId === "close" ? close() : actionId === "replay" ?
         deal(session.state.game, options, session) : submit(Number(actionId));
       action.catch(error => table.message(error.message));
-    });
+    }, { match: true });
     const session = current = { local, client, catalog: access.catalog, table, access, state: null, stop: null };
     session.stop = client.watch(access, state => render(session, state), error => {
       table.update({ zones: [], status: error.message, controls: [{ id: "close", label: "Leave game" }] });
