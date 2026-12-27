@@ -24,7 +24,9 @@ collection. An actor referenced without a record is treated as human.
   grant to an outside collaborator confers no organization membership.
   `visibility: "public"` supplies read access; otherwise access starts at none.
 - `actors`: `{ id, kind, installations }`. Human and agent identities use
-  the same explicit permissions. For `kind: "app"`, `installations` maps
+  the same explicit repository grants. `kind: "agent"` cannot own the
+  organization or count as an independent reviewer. A delegated PR's
+  sponsor cannot approve it. For `kind: "app"`, `installations` maps
   selected repository IDs to effective roles. This abstracts installation
   scopes, not a full GitHub App permission matrix. Apps cannot join teams,
   manage the organization, inherit collaborator grants or count as reviewers.
@@ -58,8 +60,8 @@ union of checks, never by overriding stricter rules. `required(work)` returns
 the numeric minimum including the ownership floor of one. Unknown repositories
 have no access; requesting their approval count is an error.
 
-`canApprove(actorId, work)` requires write access and excludes the author and
-apps. `canMerge(actorId, work, approvalIds)` requires write, all required
+`canApprove(actorId, work)` requires write access and excludes the author,
+sponsor, agents and apps. `canMerge(actorId, work, approvalIds)` requires write, all required
 checks, enough distinct eligible reviewers and any required owner review.
 An owner review also counts towards the numeric minimum. A rule's `bypass`
 actor IDs and `bypassTeams` team IDs exempt the merger from that rule only,

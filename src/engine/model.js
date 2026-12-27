@@ -403,6 +403,13 @@ function normalize(input, previous = null) {
     add({ id, kind: "queue", label: text(o.name, `${where} name`) || id, items, count: items.length,
       state: items.length ? "waiting" : "empty", agent: String(o.agent ?? "") });
   });
+  list("houses").forEach((o, i) => {
+    const id = idOf(o, `houses[${i}]`);
+    if (!id.startsWith("house:") || !o.neighborhood) fail("Expected a neighborhood and house: ID");
+    const houseType = text(o.type, `${id} type`, 100);
+    add({ id, kind: "meeting", houseType, label: text(o.name, `${id} name`, 100) || houseType || id,
+      neighborhood: text(o.neighborhood, `${id} neighborhood`, 60), state: o.active ? "active" : "idle" });
+  });
   list("people").forEach((o, i) => {
     const id = idOf(o, `people[${i}]`), where = `person ${id}`;
     if (people.length >= MAX_PEOPLE) fail(`more than ${MAX_PEOPLE} people`);
@@ -410,6 +417,10 @@ function normalize(input, previous = null) {
     const person = { id, kind: "person", avatar: oneOf(o.avatar, [...AVATARS, ...ENGINES], `${where} avatar`),
       label: text(o.label, `${where} label`, 60) || (o.avatar === "mona" ? "Maintainer" : ENGINES.includes(o.avatar) ? `${ENGINE_NAMES[o.avatar]} coding agent` : "Contributor"), visits,
       script: o.script == null ? "" : text(o.script, `${where} script`, 40) };
+    if (o.home != null) {
+      if (!byId.get(o.home)?.neighborhood) fail(`${where}: unknown home house`);
+      person.home = o.home;
+    }
     add(person); people.push(person);
   });
   const seen = new Map();

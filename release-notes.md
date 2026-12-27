@@ -8,6 +8,12 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Portfolio governance.** Actors marked `kind: "agent"` can still use
+repository grants, but no longer manage organizations or count toward
+required reviews. Assign a human owner and independent reviewers. In the
+[enterprise simulation](spec/empirical/enterprise.md), the resident who
+sponsors a delegated change cannot approve it either.
+
 **Deliberation.** Local synthetic boards can opt into
 [`game.simulation.deliberation`](skills/repotown/references/deliberation.md).
 Use `world.playbooks.discussion(actorId)` for a participant's view and

@@ -4,6 +4,7 @@ import { fail } from "./util.js";
 import { HALL, KINDS, zoneOf } from "./catalog.js";
 import { normalize, LOBBY } from "./model.js";
 import { constructionHeight } from "./architecture.js";
+import { houseDesign } from "./house-designs.js";
 import { defineMap, DEFAULT_MAP, HALLS } from "./map.js";
 import { resolveRef } from "./refs.js";
 import { FEATURES, KIND_FEATURE } from "./features.js";
@@ -248,19 +249,21 @@ function withPlaybookLots(plan, tiles, previous) {
     const key = keyOf(bx, bz), block = blocks.get(key);
     blocks.set(key, block ? { ...block, slots: [...block.slots] } : { kind: "playbook", bx, bz, slots: [null, null, null, null] });
     blocks.get(key).slots[slot] = tile.id;
+    if (tile.neighborhood) blocks.get(key).neighborhood = tile.neighborhood;
     lots.set(tile.id, lotOf(tile, bx, bz, slot));
     bounds.maxBz = Math.max(bounds.maxBz, bz);
   }
   for (const tile of tiles) {
     const old = previous?.lots?.get(tile.id), key = old && keyOf(old.bx, old.bz);
-    if (old?.kind === tile.kind && !lots.has(tile.id) && available(key) && free(key, old.slot)) place(tile, old.bx, old.bz, old.slot);
+    if (old?.kind === tile.kind && !lots.has(tile.id) && available(key) && free(key, old.slot) &&
+        (!blocks.has(key) || blocks.get(key).neighborhood === tile.neighborhood)) place(tile, old.bx, old.bz, old.slot);
   }
   // The low meeting room takes a block's front corner, where the taller tables cannot hide its attendees.
   for (const tile of tiles.filter(e => !lots.has(e.id))) {
     const order = tile.kind === "meeting" ? [3, 2, 1, 0] : tile.kind === "portal" ? [1, 2, 0, 3] : [0, 1, 2, 3];
     search: for (let bz = 1; ; bz++) for (const bx of [0, -1, 1]) {
       const key = keyOf(bx, bz);
-      if (!available(key)) continue;
+      if (!available(key) || blocks.has(key) && blocks.get(key).neighborhood !== tile.neighborhood) continue;
       for (const slot of order) if (free(key, slot)) { place(tile, bx, bz, slot); break search; }
     }
   }
@@ -365,7 +368,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "bank") return 0.5;
   if (e.kind === "planetarium") return 0.76;
   if (e.kind === "playbook") return e.state === "empty" ? 0.42 : 0.55;
-  if (e.kind === "meeting") return 0.36;
+  if (e.kind === "meeting") return houseDesign(e.houseType)?.height ?? 0.36;
   if (e.kind === "portal") return 1.26;
   if (e.kind === "queue") return 0.14 + 0.23 * Math.min(e.count, 6);
   if (e.kind === "feature") return Math.max(0.35, (e.stack?.top ?? 0) + 0.08);

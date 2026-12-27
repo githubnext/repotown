@@ -10,6 +10,12 @@ Select an island or use Q/E and G. Use **Assign**, a developer portal or
 
 ## Reproduce or change a run
 
+For the opt-in [enterprise extension](empirical/enterprise.md), start
+with `RepoTown.enterprisePortfolio(42, true)` or open **Explore enterprise**.
+The `enterprise` object adds management policies, houses, cost centers and
+contracts to this same coordinator. `actors[].profile` and `work[].activity`
+describe hybrid work; no additional island clock or GitHub grant is implied.
+
 The input to `RepoTown.createPortfolio` is plain JSON. `game.portfolio`
 accepts the same object on an authoritative `createWorld` or `createServer`;
 it is independent of `game.simulation.organization`. One portfolio slot
@@ -178,8 +184,11 @@ Use `day:24` for calendar-day reporting. The native workweek and the
 actor's repeating availability must both permit work. Only a resident
 who wins the global slot can work on that board. Native `effort` is an
 offer estimate, not an automatic completion timer. A board admits one
-ready issue at a time, with a fixed author and explicit human reviewers.
-Use the other fidelity modes for candidate pools or delegated workflows.
+ready issue at a time, with a fixed sponsor and explicit human reviewers.
+In enterprise mode the sponsor can either author the change or delegate
+it to Copilot. The latter needs a separate global agent lease; neither
+the agent nor its sponsor can supply an independent review. Use the other
+fidelity modes for candidate pools or delegated workflows.
 The native board runs its own build/test workflow and optionally the
 merge queue. Both require current portfolio permission at landing. Missing
 checks, a failed build without repair or insufficient approvals can stall

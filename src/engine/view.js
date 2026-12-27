@@ -1320,10 +1320,14 @@ function view(container, input, options = {}, surface = {}) {
       // Label the district at its block nearest the zone's diagonal, on the road in front of it.
       const d = plan.map.zones[kind]; let best = bs[0];
       for (const b of bs) if (b.bx * d[0] + b.bz * d[1] > best.bx * d[0] + best.bz * d[1]) best = b;
-      return { kind, x: PITCH * best.bx, z: PITCH * best.bz + (best.airport ? 1.5 : 0) };
+      return { kind, neighborhood: best.neighborhood, x: PITCH * best.bx, z: PITCH * best.bz + (best.airport ? 1.5 : 0) };
     });
-    const table = [...plan.blocks.values()].find(b => b.kind === "playbook" && b.slots.some(id => id && id !== world.portal?.id));
-    if (table) districts.push({ kind: "playbook", x: PITCH * table.bx, z: PITCH * table.bz + 1.4 });
+    const labeled = new Set();
+    for (const b of plan.blocks.values()) {
+      if (b.kind !== "playbook" || labeled.has(b.neighborhood) || !b.slots.some(id => id && id !== world.portal?.id)) continue;
+      labeled.add(b.neighborhood);
+      districts.push({ kind: "playbook", neighborhood: b.neighborhood, x: PITCH * b.bx, z: PITCH * b.bz + 1.4 });
+    }
   }
   // Presentation fades use real time even when a lesson steps the simulation by hand.
   let spotlight = false, animateSpotlight = true, subject = null, fadeStart = 0, fading = false;
@@ -2209,7 +2213,7 @@ function view(container, input, options = {}, surface = {}) {
     ctx.font = `600 ${clamp(camera.k * 0.2, 9, 12)}px ${T.mono}`;
     if (!islands?.overview && camera.k >= 20 && camera.k < 100) for (const d of districts) {
       const p = project(b, d.x, 0, d.z);
-      const name = d.kind === "playbook" ? "Playbooks" : plan.map.districts[d.kind];
+      const name = d.kind === "playbook" ? d.neighborhood ?? "Playbooks" : plan.map.districts[d.kind];
       const text = name.toUpperCase().split("").join("\u2009");
       const reach = radius * 1.15 + BADGE_RADIUS, half = ctx.measureText(text).width / 2;
       if (obstacles.some(o => Math.abs(o.x - p.x) < half + reach && Math.abs(o.y - p.y) < reach + 6)) continue;
@@ -2218,7 +2222,7 @@ function view(container, input, options = {}, surface = {}) {
       ctx.save(); ctx.fillStyle = hex(hue ? readable(hue, T.bg) : T.muted);
       ctx.strokeStyle = bg; ctx.lineWidth = 3; ctx.strokeText(text, p.x, p.y);
       ctx.fillText(text, p.x, p.y);
-      if (hue && camera.k >= 32) {
+      if (hue && !d.neighborhood && camera.k >= 32) {
         const size = clamp(camera.k * 0.16, 8, 10), guild = FACTIONS[faction].name.toUpperCase();
         ctx.font = `500 ${size}px ${T.mono}`; ctx.fillStyle = hex(T.muted);
         ctx.strokeText(guild, p.x, p.y + size + 3); ctx.fillText(guild, p.x, p.y + size + 3);
@@ -2505,6 +2509,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
     if (e.id === CAFETERIA) return `Cafeteria: ${e.state === "active" ? "dinner in progress" : "dinner daily at 18:00"}`;
+    if (e.neighborhood) return `${e.neighborhood}: ${e.label}`;
     if (e.kind === "meeting") return `Meeting room: ${e.state === "active" ? "briefing in session" : "free"}`;
     if (e.kind === "portal") return "Repository portal: teleport a developer between simulated towns";
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${sessionStatus(e)}`;
@@ -3196,7 +3201,7 @@ function view(container, input, options = {}, surface = {}) {
     const summary = work && workDetails(h, octicon, author => [
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
     ], live?.description && e.number ? () => live.description(e.id) : null);
-    const bar = h("div", { class: "ccity-details-bar" }, work || e.kind === "portal" ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, attach, close);
+    const bar = h("div", { class: "ccity-details-bar" }, work || e.kind === "portal" ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : e.neighborhood ?? KIND_NAMES[e.kind], title.status, attach, close);
     const related = h("section", { class: "ccity-work-card ccity-related", "aria-label": "Related work" });
     const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
       model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
@@ -3507,7 +3512,7 @@ function view(container, input, options = {}, surface = {}) {
     // The tooltip ignores the pointer, so name the destination and the shortcut.
     const where = gh && (gh.fictional ? "fictional page" : gh.url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, ""));
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
-    const kind = e.kind === "hall" ? hallName() : e.kind === "portal" ? "Developer travel" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
+    const kind = e.kind === "hall" ? hallName() : e.kind === "portal" ? "Developer travel" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : e.neighborhood ?? `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
     const inspect = hud.interactions.ctrlClick === "inspect";
     const hint = inspect ? MOD : alt;
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
@@ -3649,7 +3654,8 @@ function view(container, input, options = {}, surface = {}) {
     const at = focusPosition(e) ?? { x: 0, z: 0 };
     // Land the item where it shows, clear of open panels.
     const saved = { ...camera }, spot = clearSpot();
-    Object.assign(camera, { x: at.x, z: at.z, k: Math.max(camera.k, 60) });
+    const zoom = e.houseType ? clamp(height / 5, 60, 88) : 60;
+    Object.assign(camera, { x: at.x, z: at.z, k: Math.max(camera.k, zoom) });
     const g = ground(basis(), width - spot.x, height - spot.y), target = { x: g.x, z: g.z, k: camera.k };
     Object.assign(camera, saved);
     moveTo(target);
@@ -5200,7 +5206,7 @@ function view(container, input, options = {}, surface = {}) {
       if (!e) return null;
       const at = focusPosition(e);
       if (!at) return null;
-      const y = e.kind === "person" ? (arrival?.id === id ? at.y ?? 0.3 : 0.3) : at.airport ? 0.2 : e.kind === "playbook" || e.kind === "meeting" ? heightOf(e) : heightOf(e, at) / 2;
+      const y = e.kind === "person" ? (arrival?.id === id ? at.y ?? 0.3 : 0.3) : at.airport ? 0.2 : e.kind === "playbook" || e.kind === "meeting" && !e.houseType ? heightOf(e) : heightOf(e, at) / 2;
       const p = project(basis(), at.x, y, at.z);
       return { x: p.x, y: p.y };
     },

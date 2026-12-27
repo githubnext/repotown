@@ -1,5 +1,5 @@
 import { compare, PM_ACTIONS } from "./manifest.js";
-import { competency, developer } from "./settings.js";
+import { competency, developer, responsible } from "./settings.js";
 import { HALL } from "../catalog.js";
 import { availableActor } from "./organization.js";
 import { standingScore } from "./reputation.js";
@@ -22,7 +22,7 @@ export function assigneeFor(ctx, issue, assignment = "load") {
   return ctx.roster().map(id => developer(ctx.config, id)).filter(person =>
     availableActor(ctx, person.id) &&
     (load.get(person.id) ?? 0) < ctx.config.wipLimit &&
-    person.role === "developer" && competency(person, issue.domain) != null &&
+    responsible(person, "engineering") && competency(person, issue.domain) != null &&
     [...ctx.books.values()].some(book => book.enabled && book.developers.some(d => d.id === person.id) &&
       book.rules.some(rule => ["code", "delegate"].includes(rule.action.id) && rule.targets.has(issue.id) &&
         (rule.action.id !== "delegate" || ctx.canDelegate && person.sessionLimit > 0))))
@@ -31,8 +31,8 @@ export function assigneeFor(ctx, issue, assignment = "load") {
 }
 
 export function planningBlocker(ctx, person, item, action) {
-  if (!PM_ACTIONS.includes(action)) return person.role === "pm" ? "Program manager does not implement or review" : null;
-  if (person.role !== "pm") return "Requires a program manager";
+  if (!PM_ACTIONS.includes(action)) return responsible(person, "engineering") ? null : "No engineering responsibility";
+  if (!responsible(person, "planning")) return "Requires a planning responsibility";
   const entity = ctx.model.byId.get(item.id);
   if (action === "place") return entity.work?.unplaced ? null : "Already placed";
   if (action === "assign") {

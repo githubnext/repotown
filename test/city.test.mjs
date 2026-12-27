@@ -675,6 +675,30 @@ test("each hall fits its selected lot footprint and the clock tower reaches its 
   }
 });
 
+test("enterprise house types keep distinct, lot-sized architecture through a city snapshot", () => {
+  const houses = Object.entries(C.enterprise.neighborhoods).flatMap(([neighborhood, types]) =>
+    types.filter(type => type !== "Town Hall").map(type => ({ neighborhood, type, name: "Shared label", id: `house:${type}` })));
+  const model = C.normalize(C.toState(C.normalize({ houses })));
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
+  const signatures = new Set(), lot = { x: 3, z: -2, slot: 3 };
+  for (const { id, type } of houses) {
+    const e = model.byId.get(id), solid = buffer();
+    tileFor(e).draw({ T, solid, c: rgb => rgb }, e, lot, 0);
+    const v = solid.view(), positions = [];
+    assert.ok(v.every(Number.isFinite) && solid.count <= 2048, type);
+    let peak = 0;
+    for (let i = 0; i < v.length; i += STRIDE) {
+      const x = v[i] - lot.x, y = v[i + 1], z = v[i + 2] - lot.z;
+      assert.ok(Math.abs(x) <= .5 && Math.abs(z) <= .5 && y >= 0, type);
+      peak = Math.max(peak, y);
+      positions.push(x, y, z);
+    }
+    assert.ok(peak > .36 && Math.abs(peak - heightOf(e, lot)) < 1e-6, `${type}: picking matches roof`);
+    signatures.add(JSON.stringify(positions));
+  }
+  assert.equal(signatures.size, houses.length, "geometry distinguishes houses even without colors or labels");
+});
+
 const deps = () => C.normalize({
   name: "octo-org/power",
   dependencies: [

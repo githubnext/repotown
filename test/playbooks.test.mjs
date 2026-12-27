@@ -1006,7 +1006,19 @@ test("PM planning respects backlog and issue feature limits without partial epic
   assert.match(nobody.playbooks.preview(assign, [manager.id]).choices[0].reason, /No qualified developer/);
   assert.equal(nobody.playbooks.preview(code, [manager.id]).choices[0].pick, null);
   const ordinary = C.createWorld(data({ issues: [] }), game());
-  assert.equal(ordinary.playbooks.preview(createIssue, ["ducky"]).choices[0].reason, "Requires a program manager");
+  assert.equal(ordinary.playbooks.preview(createIssue, ["ducky"]).choices[0].reason, "Requires a planning responsibility");
+});
+
+test("hybrid responsibility permits a PM to delegate and an engineer to plan on the same board", () => {
+  const responsibilities = ["planning", "engineering"];
+  const w = C.createWorld(data({ people: [manager, { id: "a-dev", avatar: "ducky", script: "idle" }],
+    issues: [{ id: "task" }], pulls: [] }), game({ developers: {
+    "a-pm": { role: "pm", responsibilities }, "a-dev": { responsibilities },
+  } }));
+  assert.equal(w.playbooks.preview(delegate, [manager.id]).choices[0].pick.action, "delegate");
+  assert.equal(w.playbooks.preview(createIssue, ["a-dev"]).choices[0].pick.action, "createIssue");
+  w.playbooks.enable(code, [manager.id]);
+  assert.equal(w.playbooks.preview(assign, ["a-dev"]).choices.find(c => c.id === "a-dev").pick.action, "assign");
 });
 
 test("a filed or edited issue carries the player's debt strategy into its work", () => {
