@@ -143,11 +143,23 @@ PID, including on failure.
 
 ## Publish once
 
-Discard only the unfinished attempt: restore its tracked paths from the
-index with `git checkout -- <paths>` and remove only new unstaged files you
-created for it. Check `git status --short`, `git diff` and `git diff --cached`
-against the evidence list. If the exact verified checkpoint cannot be
-confirmed, use `report_incomplete`, never publish a partial edit.
+Before publishing, discard every unfinished, healthy or duplicate attempt:
+restore its tracked paths from the index with `git checkout -- <paths>` and
+remove only new unstaged files you created for it. Then inspect the complete
+branch, staged and unstaged diff and compare every changed path with exactly
+the `allowed-files` list above:
+
+- `src/engine/**`
+- `public/play.js`
+- `test/**`
+- `skills/repotown/references/city.md`
+
+If any path outside this list remains, do not call `create_pull_request`; use
+`report_incomplete` and include the denied paths. Never widen `allowed-files`
+or weaken file protection to make a candidate pass. Confirm `git status
+--short`, `git diff` and `git diff --cached` match only the verified evidence
+before publishing. If the exact verified checkpoint cannot be confirmed, use
+`report_incomplete`, never publish a partial edit.
 
 Recheck for an open matching PR immediately before publication. If this
 check fails, use `report_incomplete` instead of publishing. Use only
