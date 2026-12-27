@@ -68,6 +68,9 @@ Supply the transitions explicitly, including seasonal clock changes. The model
 does not look up regional time-zone rules or holiday dates. Production staffing uses
 the same individual profiles, sampled at its existing 15-minute cadence;
 on-call intervention and automation can continue off shift.
+For configured calendars, event-driven NPC cognition can observe its own
+local weekday, minute and next available interval. It does not receive other
+residents' private calendars.
 
 Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see

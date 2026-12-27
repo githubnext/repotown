@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableSeconds, calendarFor, nextBoundary, onDuty, scheduledSeconds, secondsToUtc, utcToSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
+import { availableSeconds, calendarFor, calendarObservation, nextAvailabilityChange, nextBoundary, onDuty, scheduledSeconds, secondsToUtc, utcToSeconds, validateCalendar } from "../src/engine/playbooks/calendar.js";
 import { DAY, HOUR, settings, WEEK } from "../src/engine/playbooks/settings.js";
 
 test("the shared work calendar uses weekday half-open shifts", () => {
@@ -53,6 +53,19 @@ test("UTC holiday and clock-transition timestamps normalize to the shared timeli
   assert.equal(calendar.transitions[0].at, utcToSeconds("2026-12-27T02:00:00Z"));
   assert.equal(onDuty(utcToSeconds("2026-12-25T09:00:00Z"), calendar), false);
   assert.equal(onDuty(utcToSeconds("2026-12-28T08:00:00Z"), calendar), true);
+});
+
+test("availability observations skip redundant shifts and find distant absences", () => {
+  const shifts = Array.from({ length: 7 }, (_, day) => ({ day, start: 0, end: 1440 }));
+  const start = 30 * WEEK + HOUR, end = start + 10 * WEEK;
+  const calendar = { shifts, absences: [{ start, end }] };
+  assert.equal(nextAvailabilityChange(0, calendar), start);
+  assert.equal(nextAvailabilityChange(start, calendar), end);
+  assert.equal(nextAvailabilityChange(end, calendar), Infinity);
+  const config = settings({ developers: { a: { calendar } } });
+  assert.deepEqual(calendarObservation(config, "a", start), {
+    weekday: 0, minute: 60, available: false, nextAvailableMinutes: 10 * 7 * 24 * 60, availableMinutes: null,
+  });
 });
 
 test("explicit clock changes account for skipped and repeated local hours", () => {

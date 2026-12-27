@@ -92,6 +92,10 @@ function offsetAt(now, calendar) {
 }
 
 export const localSecond = (now, calendar) => ((now + offsetAt(now, calendar)) % DAY + DAY) % DAY;
+export const localWeekday = (now, calendar) => {
+  const day = Math.floor((now + offsetAt(now, calendar)) / DAY);
+  return (day % 7 + 7) % 7;
+};
 
 export function onDuty(now, calendar) {
   if (!calendar) return now % WEEK < 5 * DAY && now % DAY >= WORK_START && now % DAY < WORK_END;
@@ -153,4 +157,37 @@ export function nextBoundary(now, calendar) {
     if (a.end > now) next = Math.min(next, a.end);
   }
   return next;
+}
+
+// Weekly boundaries can be redundant (adjacent shifts or a long absence).
+export function nextAvailabilityChange(now, calendar) {
+  let at = now, limit = now + WEEK;
+  for (;;) {
+    const boundary = nextBoundary(at, calendar);
+    if (!Number.isFinite(boundary)) return Infinity;
+    if (boundary <= limit && onDuty(boundary - 1, calendar) !== onDuty(boundary, calendar)) return boundary;
+    if (boundary < limit) { at = boundary; continue; }
+    let exception = Infinity;
+    for (const transition of calendar?.transitions ?? []) if (transition.at > at) {
+      exception = Math.min(exception, transition.at);
+      break;
+    }
+    for (const absence of calendar?.absences ?? []) {
+      if (absence.start > at) exception = Math.min(exception, absence.start);
+      if (absence.end > at) exception = Math.min(exception, absence.end);
+    }
+    if (!Number.isFinite(exception)) return Infinity;
+    at = exception - 1;
+    limit = exception + WEEK;
+  }
+}
+
+export function calendarObservation(config, id, now) {
+  const calendar = calendarFor(config, id), active = onDuty(now, calendar);
+  const next = nextAvailabilityChange(now, calendar);
+  const start = active ? now : next;
+  const end = Number.isFinite(start) ? nextAvailabilityChange(start, calendar) : Infinity;
+  return { weekday: localWeekday(now, calendar), minute: Math.floor(localSecond(now, calendar) / 60),
+    available: active, nextAvailableMinutes: Number.isFinite(start) ? Math.ceil((start - now) / 60) : null,
+    availableMinutes: Number.isFinite(end) ? Math.floor((end - start) / 60) : null };
 }
