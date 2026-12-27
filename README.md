@@ -13,7 +13,28 @@ dependencies. A sinking boat leaking oil marks a Dependabot alert.
 
 [![Explore RepoTown, an isometric city of pull requests, issue lots, factories, a river dock and an airport](screenshots/repotown.png)](https://githubnext.github.io/repotown/)
 
-## Your first day in town
+RepoTown is also a **learning environment** for software delivery. Use the
+city to make the relationships in GitHub visible: work, review, automation,
+deployment, dependencies and team capacity.
+
+| Learn by doing | What becomes visible |
+| --- | --- |
+| Triage and implement issues | Backlogs, ownership, pull requests and merge readiness |
+| Review and rerun checks | Feedback, CI failures, reruns and maintainer decisions |
+| Configure agent workflows | Human-directed handoffs, automation and review gates |
+| Model team capacity | Queues, runners, stalled work and delivery tradeoffs |
+| Trace a repository ecosystem | Dependencies, releases and changes across connected towns |
+
+### A short workshop: follow work to production
+
+1. Start the [guided bug story](https://githubnext.github.io/repotown/?story)
+   and watch an issue become a pull request.
+2. Open the pull request, inspect its checks and explain what is blocked.
+3. Review the proposed change in TownByte, then approve the merge.
+4. Follow the deployed result to the airport and connect it back to the
+   original issue.
+
+## Start with a guided learning path
 
 The title screen tours a simulated town while you choose a mode. Use **Pause
 tour** to hold a shot; the town continues running.
@@ -69,7 +90,7 @@ For a guided tour, [follow a dark mode bug from report to merge](https://githubn
 Click **Next step** to see Copilot pick up the issue and watch the factory
 run checks on the fix.
 
-## Where to next?
+## Choose a learning challenge
 
 Try the [organization map](https://githubnext.github.io/repotown/portfolio.html).
 Three towns share four developers and two runners. Can you handle an outage
@@ -103,7 +124,7 @@ The town keeps running while menus are open.
 Press **B** to build, **M** for sound, **F** for full screen,
 or **0** to fit the whole town on screen.
 
-## Generate a synthetic town from GitHub activity
+## Generate a research town from GitHub activity
 
 For offline research, see the [empirical calibration benchmark](spec/empirical/README.md).
 It compares study recipes against held-out repository windows without changing gameplay.
@@ -135,7 +156,7 @@ To offer a recipe under **Random town → Built-in recipes**, save it in
 becomes the public menu label. Use a synthetic name, for example
 `-o "recipes/Busy harbor.json"`. Keep private recipes outside that folder.
 
-## Replay GitHub activity
+## Turn GitHub history into a replay
 
 For a dated reconstruction instead of pooled estimates, use Node.js 26.15.1+
 and authenticated `gh` in a source checkout:
@@ -155,7 +176,7 @@ Opening an item dialog in the private preview fetches current GitHub text
 with `gh` without changing the replay. Keep the database and launch links private.
 See [coverage, clock and limits](skills/repotown/references/city.md#replay-a-github-window).
 
-## Build your own level
+## Build a teaching scenario
 
 Give Copilot the [RepoTown skill](skills/repotown/SKILL.md) to design a map,
 cast the townsfolk, and set up a challenge. Install it with the GitHub CLI
