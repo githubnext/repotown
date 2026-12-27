@@ -150,6 +150,13 @@ telemetry or a calibrated multi-week experiment.
   `scheduled` and `available` hours integrate the resident calendar since
   scenario start, before and after absences respectively, including partial
   hours and without deducting competing work, roster gates or recovery.
+- **Release windows.** Set a repository's `releaseCalendar` to a recurring
+  calendar with `shifts` for release trains and `absences` or `holidays`
+  for freezes. Each `deploy` slot requires a full open hour. Closed slots
+  increment `releaseWait` without consuming deployment capacity, discarding
+  partial progress or repeating approvals. This does not gate intake, CI,
+  reviews or work with no deployment. Like automation, this calendar is
+  independent of workforce closures.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`

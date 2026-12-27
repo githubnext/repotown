@@ -21,13 +21,16 @@ export function portfolioCalendars(config) {
   const native = config.repositories.filter(repo => repo.town);
   const actors = new Map(config.actors.map(actor => [actor.id, actor]));
   const nativeSettings = native.map(repo => ({ repo, config: settings(repo.town.simulation) }));
-  const enabled = hasClock(config) || "closures" in config || config.actors.some(actor => "workCalendar" in actor || "automationSchedule" in actor || "compensatoryHours" in actor) ||
+  const enabled = hasClock(config) || "closures" in config || config.repositories.some(r => "releaseCalendar" in r) ||
+    config.actors.some(actor => "workCalendar" in actor || "automationSchedule" in actor || "compensatoryHours" in actor) ||
     nativeSettings.some(row => hasCalendarConfig(row.config));
   if (!enabled) return null;
 
   const source = hasClock(config) ? config : native.find(repo => hasClock(repo.town.simulation ?? {}))?.town.simulation ?? {};
   const clock = clockFields(source), start = simulationStart(settings(clock));
-  const calendars = new Map(), automation = new Map();
+  const calendars = new Map(), automation = new Map(), releases = new Map();
+  for (const repo of config.repositories) if ("releaseCalendar" in repo)
+    releases.set(repo.id, normalizeCalendar(repo.releaseCalendar, `portfolio.repositories.${repo.id}.releaseCalendar`));
   for (const actor of config.actors) {
     if ("compensatoryHours" in actor && (!human(actor) || !Number.isSafeInteger(actor.compensatoryHours) ||
         actor.compensatoryHours < 0)) fail(`Invalid compensatoryHours for ${actor.id}`);
@@ -61,7 +64,7 @@ export function portfolioCalendars(config) {
     for (const [id, calendar] of calendars)
       calendars.set(id, normalizeCalendar(calendar ?? {}, `portfolio.actors.${id}.workCalendar`, closures));
   }
-  return { start, clock, calendars, automation };
+  return { start, clock, calendars, automation, releases };
 }
 
 export function rosterAvailable(actor, disruptions, time) {
@@ -69,12 +72,21 @@ export function rosterAvailable(actor, disruptions, time) {
     (!actor.calendar || actor.calendar[time % actor.calendar.length]);
 }
 
+function slotSeconds(clock, calendar, time) {
+  const start = clock.start + time * HOUR;
+  return availableSeconds(start + HOUR, calendar) - availableSeconds(start, calendar);
+}
+
+export function releaseAvailable(clock, repo, time) {
+  const calendar = clock?.releases.get(repo);
+  return !calendar || slotSeconds(clock, calendar, time) === HOUR;
+}
+
 export function slotAvailable(clock, id, time) {
   if (!clock) return true;
   const policy = clock.automation.get(id);
   if (!clock.calendars.has(id) && (!policy || policy.mode === "review-capacity")) return true;
-  const calendar = policy ? policy.calendar : clock.calendars.get(id), start = clock.start + time * HOUR;
-  const seconds = availableSeconds(start + HOUR, calendar) - availableSeconds(start, calendar);
+  const seconds = slotSeconds(clock, policy ? policy.calendar : clock.calendars.get(id), time);
   return seconds === (policy?.mode === "outside" ? 0 : HOUR);
 }
 

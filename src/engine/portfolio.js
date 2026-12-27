@@ -9,7 +9,7 @@ import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
-import { calendarTown, emergencyAvailable, portfolioCalendars, rosterAvailable, slotAvailable } from "./portfolio-calendars.js";
+import { calendarTown, emergencyAvailable, portfolioCalendars, releaseAvailable, rosterAvailable, slotAvailable } from "./portfolio-calendars.js";
 import { enterpriseSimulation, validateEnterprise } from "./enterprise.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
 import { planChange, total } from "./software/planning.js";
@@ -766,6 +766,10 @@ export function createPortfolio(input, saved = null) {
     }
     for (const w of finish) {
       const pool = pools.get(poolId(w));
+      if (w.deploy && !releaseAvailable(index.calendar, w.repo, time)) {
+        w.releaseWait = (w.releaseWait ?? 0) + 1;
+        continue;
+      }
       if (w.software) {
         settleSoftware(w);
         if (w.phase === "failed") continue;

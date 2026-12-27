@@ -26,6 +26,32 @@ test("a portfolio closure applies after regional overrides without closing app i
   assert.equal(sim.snapshot().events.find(e => e.type === "approve").time, 2);
 });
 
+test("a release freeze pauses deployment without consuming the shared lane or repeating approval", () => {
+  const config = {
+    startDate: "2026-12-21T09:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["a", "b"], owners: ["a"], baseRole: "write", deployments: 1 }],
+    actors: [{ id: "a" }, { id: "b" }],
+    repositories: [{ id: "app", org: "org", approvals: 1, releaseCalendar: {
+      absences: [{ start: "2026-12-21T12:00:00Z", end: "2026-12-21T13:30:00Z" }] } },
+    { id: "lib", org: "org" }],
+    work: [{ id: "change", repo: "app", actor: "a", reviewers: ["b"], effort: 1, deploy: 2 },
+      { id: "other", repo: "lib", actor: "b", at: 2, effort: 1, deploy: 1 }],
+  };
+  const sim = town.createPortfolio(config);
+  sim.run(4);
+  const checkpoint = sim.snapshot();
+  assert.equal(item(checkpoint, "change").deploy, 1);
+  const copy = town.restorePortfolio(JSON.parse(JSON.stringify(checkpoint)));
+  sim.run(2);
+  copy.run(2);
+  const state = sim.snapshot();
+  assert.deepEqual(state, copy.snapshot());
+  assert.equal(item(state, "change").releaseWait, 2);
+  assert.deepEqual(state.events.filter(e => e.type === "deploy").map(e => [e.work, e.time]),
+    [["change", 2], ["other", 3], ["change", 5]]);
+  assert.equal(state.events.filter(e => e.type === "approve").length, 1);
+});
+
 test("idle jumps preserve every counter and wake for CI, reviewer shifts and intervening arrivals", () => {
   const config = {
     startDate: "2026-12-18T16:00:00Z",
