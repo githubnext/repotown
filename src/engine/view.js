@@ -5252,12 +5252,15 @@ function view(container, input, options = {}, surface = {}) {
       role: focus.getAttribute("role") || focus.localName,
       ...(promptByte && !focus.hasAttribute("data-control") ? { id: focus.dataset.block ?? null, label: null } : describeControl(focus)),
     } : null;
-    const panel = promptByte ?? (browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null);
+    const lab = host.querySelector("dialog.lab[open]");
+    const panel = promptByte ?? lab ?? (browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null);
     const selector = promptByte ? "button[data-control^='promptbyte.']" : panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
+    const describedBy = el => el.getAttribute("aria-describedby")?.split(/\s+/).map(id => doc.getElementById(id)).filter(note => note && !note.hidden)
+      .map(note => note.textContent.trim()).filter(Boolean).join(" ");
     const buttons = panel ? [...panel.querySelectorAll(selector)].filter(b => b.checkVisibility()) : [];
     const controls = buttons.slice(offset, offset + limit).map(b => ({
       ...describeControl(b), enabled: !b.disabled,
-      reason: b.disabled ? b.title || b.getAttribute("aria-label") || null : null,
+      reason: b.disabled ? b.title || describedBy(b) || b.getAttribute("aria-label") || null : null,
     }));
     return { focused, controls, controlCount: buttons.length, minimap: hud.minimapDiagnostics() };
   }
