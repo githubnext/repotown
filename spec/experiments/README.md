@@ -11,6 +11,10 @@ matched **network** per seed. Record the expanded panel with
 `node scripts/fragile-ecosystem.mjs --record YYYY-MM-DD-fragile-ecosystem`
 from a clean, built revision. `show` and `replay` use its own endpoints
 and workload fingerprints rather than the single-town playbook grader.
+Use `2026-12-27-fragile-ecosystem-corrected` for the current results.
+The original `2026-12-27-fragile-ecosystem` is preserved for comparison;
+reproducing it requires the engine at `f5c0119`, before the resolution
+and remediation fixes.
 
 ```sh
 node scripts/experiments.mjs show 2026-12-14-flow

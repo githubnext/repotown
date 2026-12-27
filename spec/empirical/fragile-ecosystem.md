@@ -176,40 +176,47 @@ environment and inference seeds are 117–120 respectively. This intentionally
 changes topology **and** scenario across panels: it probes generalization,
 not the isolated effect of either factor. There is no deployment step.
 
-## Recorded run: 2026-12-27
+## Corrected run: 2026-12-27
 
-The [raw observations](../experiments/2026-12-27-fragile-ecosystem.json)
+The [corrected observations](../experiments/2026-12-27-fragile-ecosystem-corrected.json)
 identify the engine revision, Node version, seed order, policies and common
-workloads. `node scripts/experiments.mjs replay 2026-12-27-fragile-ecosystem`
-reproduced all 192 outcomes. Each entry below is a mean difference at day
+workloads. `node scripts/experiments.mjs replay 2026-12-27-fragile-ecosystem-corrected`
+reproduced all 192 outcomes. This supersedes the [original run](../experiments/2026-12-27-fragile-ecosystem.json)
+at `f5c0119` without changing the workload fingerprints. Scans now evaluate
+the resolved candidates, disclosures invalidate affected updates, and an
+unrelated merge no longer erases a remediation conflict.
+
+Each entry below is a mean difference at day
 14 across **eight pairs of networks**, with a paired 95% bootstrap interval.
 Time and effort are summed across 100 repositories, not averages per user.
 
 | Contrast | Endpoint | Difference [95% interval] |
 | --- | --- | ---: |
-| Daily automation − weekly manual | Deployed exposure, repo-minutes | −160,034 [−262,429, −70,501] |
+| Daily automation − weekly manual | Deployed exposure, repo-minutes | −155,786 [−254,286, −69,391] |
 | Same | Incidents | 0 [0, 0] |
-| Same | Completed recoveries | +13.5 [+8.6, +18.3] |
-| Same | Developer minutes | −6,230 [−7,444, −5,219] |
-| Same | CI minutes | +224 [+83, +393] |
-| Grouped − individual automation | Peak simultaneous open PRs | −50.8 [−70.4, −32.1] |
-| Immediate − daily scans | Developer minutes | +998 [+427, +1,590] |
-| Compatible − exact root ranges | Exposure, repo-minutes | −108,731 [−177,865, −42,426] |
+| Same | Completed recoveries | +13.9 [+8.8, +18.8] |
+| Same | Developer minutes | −4,550 [−5,802, −3,578] |
+| Same | CI minutes | +238 [+90, +408] |
+| Grouped − individual automation | Peak simultaneous open PRs | −36.1 [−51.8, −22.4] |
+| Immediate − daily scans | Developer minutes | +887 [+388, +1,390] |
+| Compatible − exact root ranges | Exposure, repo-minutes | −100,122 [−164,645, −38,618] |
 | Same | Incidents | +4.75 [+3.63, +5.88] |
-| Upstream departure − automated | Completed recoveries | −15 [−20.1, −9.3] |
-| Downstream contributions − reports | Developer minutes | +4,663 [+3,363, +5,992] |
-| Assisted − unassisted automation | Developer minutes | −3,189 [−4,678, −2,167] |
+| Upstream departure − automated | Completed recoveries | −15.4 [−20.9, −9.4] |
+| Downstream contributions − reports | Developer minutes | +4,663 [+3,361, +5,985] |
+| Assisted − unassisted automation | Developer minutes | −3,191 [−4,689, −2,165] |
 
-**Interpretation.** Mean exposure was 409,635 repository-minutes under
-manual maintenance and 249,601 under automation (primary sign-flip
+**Interpretation.** Mean exposure was 403,643 repository-minutes under
+manual maintenance and 247,857 under automation (primary sign-flip
 `p = 0.015625`). The comparison changes both cadence and labor. Both arms
-had 15.375 incidents on average; automation completed 15 recoveries and
+had 15.375 incidents on average; automation completed 15.375 recoveries and
 manual work 1.5 by cutoff. Recovery counts are not recovery durations.
 Summing only completed spells would hide unresolved cases. Automation
-used more CI, but did **not** increase peak open work here (145 vs 177).
+used more CI, but did **not** increase peak open work here (145 vs 175.125).
 The day-three batch was an input; its resulting queue was not. Grouping
-reduced the peak to 94.25, but left 136.5 newer versions outstanding vs
-116.125. Both ungrouped arms had 7.625 extra installed versions on average.
+reduced the peak to 108.875, but left 118.5 newer versions outstanding vs
+116. The automated arm had 7.375 extra installed versions on average vs
+7.625 for manual maintenance. Even with all incidents resolved, automation
+left a mean 18.25 repositories blocked by conflicts or failed checks.
 
 Freezing all updates prevented adoption of the bad patch but left 585,480
 exposure minutes. Merely pinning roots still allowed 11.625 incidents:
@@ -221,7 +228,7 @@ updates vs 0.375. These are idealized tests, not real detection rates.
 
 With abandonment, departure or no feedback the affected central package
 had no completed recoveries. Each arm ended with 35,884 users at risk on
-average vs 1,258 in Automated. Abandonment itself was an intervention, not
+average vs zero in Automated. Abandonment itself was an intervention, not
 an emergent exit rate. Restoring only upstream capacity to 120 minutes/day
 left 1.125 pending or open updates vs 12.625 with 120 minutes/day only
 downstream. More downstream contributions consumed labor and reduced
@@ -231,7 +238,7 @@ assumed time saving, not a measured AI capability or real currency.
 
 **Structure sensitivity.** Rerun `--sensitivity` for the additional 48
 trials, not pooled with the archive. The primary exposure difference was
-−117,503 [−174,846, −60,048] on random graphs, −32,086 [−58,532, −10,312]
+−115,263 [−168,166, −60,884] on random graphs, −30,596 [−55,363, −10,124]
 on modular graphs and zero on stars. In a star everyone uses `pkg-0`;
 the advisory on `pkg-1` has no downstream audience. The central patch,
 in contrast, produced a mean 16.625 automated incidents on stars vs
@@ -239,10 +246,11 @@ in contrast, produced a mean 16.625 automated incidents on stars vs
 lengths, edge counts and reachable populations also change.
 
 **Held-out check.** `--optimize` proposed grouping and flagged
-**possible overfitting on validation**. On eight held-out layered networks,
-grouping changed the maximized score by +3.14 [+1.19, +5.68], exposure
-by −826 [−1,934, −12] repository-minutes and work by −1,234 [−2,484, −410]
-developer minutes. Both averaged three incidents. The sensitivity and
+**possible overfitting on both validation and held-out panels**. On eight
+held-out layered networks, grouping changed the maximized score by
++3.09 [+1.16, +5.67], exposure by −772 [−1,826, 0] repository-minutes
+and work by −1,228 [−2,498, −393] developer minutes. The exposure interval
+includes zero. Both averaged three incidents. The sensitivity and
 optimization summaries are regenerated by their commands, not columns in
 the main record. They are exploratory model checks, not empirical estimates
 for GitHub or a policy recommendation.
