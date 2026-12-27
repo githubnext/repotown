@@ -1,5 +1,9 @@
 # One study, two worker hosts
 
+For probabilistic paths, paired sensitivities and held-out intervention
+tests, see the [forecast contract, examples and ODD](forecast/README.md).
+`node scripts/study.mjs forecast review` uses the same Review Gates worker.
+
 For full examples with the RepoTown engine, see [The Price of Success](price-of-success.md)
 on [software adoption and demand](adoption.md),
 [The Fragile Ecosystem](fragile-ecosystem.md) on [versioned dependencies](ecosystem.md),

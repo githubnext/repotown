@@ -1,7 +1,7 @@
 import design from "./ai-trust-design.json" with { type: "json" };
 import { draw } from "../../engine/modules/playbooks/manifest.js";
 
-const authors = ["ada", "bea", "cam", "dev"], reviewers = ["eli", "fay"];
+const authors = ["ada", "bea", "cam", "dev"];
 const domains = ["api", "test", "db"];
 const day = 86400, start = 9 * 3600;
 const count = (rows, predicate) => rows.filter(predicate).length;
@@ -37,10 +37,13 @@ function arrivals(seed, index, load) {
 }
 
 export function aiTrustTown(seed, config) {
+  const { adopters = authors.length, reviewers: count = 2 } = config;
+  if (adopters > authors.length || count < 1 || count > 4) throw new Error("Invalid AI study staffing");
+  const reviewers = ["eli", "fay", "gus", "hal"].slice(0, count);
   const arm = parameters(config), ids = authors.concat(reviewers);
   const developers = Object.fromEntries(ids.map((id, i) => [id, {
     team: i % 2 ? "North" : "South", buddies: arm.bridges && i < 4 && i !== 0 ? ["ada"] : [],
-    skills: Object.fromEntries(domains.map(task => [task, 70 + draw(26, seed, "ai-skill-v1", id, task)])),
+    skills: Object.fromEntries(domains.map(task => [task, 70 + draw(26, config.populationSeed ?? seed, "ai-skill-v1", id, task)])),
     proficiency: i % 2 ? "experienced" : "practiced", riskAversion: i % 3, communicationPercent: 100,
     sessionLimit: arm.sessions ?? 1, minimumScore: i < 4 ? 9 : 0,
     ...(arm.onboard && { aiTrust: { preset: i ? "cautious" : "enthusiastic", social: 1, usefulness: i ? .45 : .95 } }),
@@ -51,11 +54,12 @@ export function aiTrustTown(seed, config) {
   return {
     data: { name: "demo/ai-trust", host: false, people: ids.map((id, i) => ({ id, avatar: i % 2 ? "mona" : "ducky", script: "idle" })),
       runs: [{ id: "ci", workflow: { on: ["pull_request"], jobs: ["build", "test"] } }],
-      issues: arrivals(seed, 0, arm.load) },
+      issues: arrivals(config.workloadSeed ?? seed, 0, arm.load) },
     game: { game: "town", seed, step: .25, quality: { copilot: { mean: arm.quality ?? 70, spread: 10 } },
       simulation: { developers, requiredReviewers: arm.reviews, agentReviewRoute: arm.reviews ? "human" : "none",
         runnerSlots: 2, meetings: [], weeklyCoins: 400, flakePercent: 0,
-        repair: { thoroughness: arm.detection ?? 100, defectDensity: 7 },
+        delegationSpeedPercent: config.productivity ?? 100,
+        repair: { thoroughness: arm.detection ?? 100, defectDensity: config.defectDensity ?? 7 },
         ...(arm.upgrade && { agentUpgrade: { hour: 48, mean: 98 } }),
         aiTrust: { model: arm.model, disposition, domains, draftOnly: !!arm.draft, control: arm.control ?? .5,
           mandatoryDays: arm.mandatoryDays ?? 0, additionalReview: !!arm.additionalReview, verificationMinutes: arm.minutes,
@@ -65,7 +69,8 @@ export function aiTrustTown(seed, config) {
       { manifest: "town.review", developers: reviewers },
       { manifest: "town.repair", developers: reviewers },
       { manifest: "town.code", developers: authors },
-      { manifest: arm.draft ? "town.delegateDraft" : "town.delegate", developers: authors.map(id => ({ id, priority: 12 })) },
+      ...(adopters ? [{ manifest: arm.draft ? "town.delegateDraft" : "town.delegate",
+        developers: authors.slice(0, adopters).map(id => ({ id, priority: 12 })) }] : []),
       ...(arm.draft ? [{ manifest: "town.ready", developers: reviewers }] : []),
     ],
   };
@@ -75,7 +80,7 @@ export function aiTrustTown(seed, config) {
 export function advanceTrust(town, world, seed, config, index, advance = () => {
   for (let i = 0; i < 80; i++) world.step();
 }) {
-  const issues = index ? arrivals(seed, index, parameters(config).load) : [];
+  const issues = index ? arrivals(config.workloadSeed ?? seed, index, parameters(config).load) : [];
   if (issues.length) {
     const state = town.toState(world.model);
     state.issues.push(...issues);
@@ -118,5 +123,5 @@ export function trustObservation(world) {
     payroll: payroll.paid, reviewHours: stats.reviewSeconds / 3600, steeringHours: stats.steeringSeconds / 3600 };
   return { delegations: uses.length, verified: metrics.verified, trust: Math.round(100 * ada.trust),
     distrust: Math.round(100 * ada.distrust), failures: ada.history.failures, merges: stats.merges, debt: economy.debt,
-    value: economy.value, backlog: metrics.backlog, metrics: JSON.stringify(metrics) };
+    value: economy.value, net: economy.net, backlog: metrics.backlog, metrics: JSON.stringify(metrics) };
 }

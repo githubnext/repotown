@@ -39,3 +39,14 @@ export async function advance(sim, count, batchSteps = count) {
     });
   } finally { off?.(); clearTimeout(timer); }
 }
+
+export async function observeTrial(sim, steps, batchSteps, trajectory) {
+  if (!trajectory) return advance(sim, steps, batchSteps);
+  const states = [];
+  let frame;
+  for (let i = 0; i < steps; i++) {
+    frame = await advance(sim, 1);
+    states.push(frame.state);
+  }
+  return { ...frame, states };
+}

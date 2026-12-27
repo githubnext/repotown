@@ -7,6 +7,11 @@ merges and backlog in repository windows not used to fit it? This study
 compares populations of work items, not individual developers. It does not
 recommend staffing levels or estimate the causal effect of adding reviewers.
 
+The [forecast ODD and rolling-origin check](forecast/README.md) reuse
+this training partition and score one-day predictive distributions on
+later repository windows. The four decision pilots are separate synthetic
+projections; none is calibrated by this cohort.
+
 **Entities, state and scales.** A town contains residents with assigned
 playbooks, outside contributors, issues and PRs. Claims reserve work. PRs
 carry a revision, check state, review decisions and disposition. The

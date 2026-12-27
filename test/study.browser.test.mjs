@@ -4,6 +4,34 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("forecast dashboard compares paired paths and replays the chosen reference town", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime#forecast` });
+  await loaded;
+  const result = await evaluate(async w => {
+    const find = selector => w.document.querySelector(selector);
+    async function wait(fn) {
+      for (let i = 0; i < 2000 && !fn(); i++) await new Promise(resolve => setTimeout(resolve, 40));
+      if (!fn()) throw new Error(w.document.body.innerText.slice(0, 500));
+    }
+    await wait(() => find(".primary"));
+    find(".primary").click();
+    await wait(() => find('[aria-label="Matched scenarios"] tbody tr'));
+    const row = find('[aria-label="Matched scenarios"] tbody tr');
+    const expected = Number(row.cells[3].textContent);
+    const plot = !!find("svg.plot polygon");
+    const effects = find('[aria-label="Sensitivity tornado"] tbody').children.length;
+    row.querySelector("summary").click();
+    row.querySelectorAll("button")[1].click();
+    await wait(() => w.town?.viewer?.world.playbooks.room().now === 41 * 3600);
+    const { world } = w.town.viewer;
+    return { plot, effects, expected, actual: world.model.entities.filter(e => e.kind === "pull" && e.state === "open").length };
+  });
+  assert.ok(result.plot && result.effects > 0);
+  assert.equal(result.actual, result.expected);
+}, null, 120000);
+
 cityTest("Clover registers and runs a study locally; the dashboard shares inputs, not results", async ({ evaluate, send, waitForNavigation }) => {
   const result = await evaluate(async ({ document }) => {
     document.querySelector(".clover-toggle").click();

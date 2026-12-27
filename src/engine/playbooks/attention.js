@@ -256,6 +256,8 @@ function advanceLocal(ctx, job) {
   const phase = job.phase;
   if (phase === "commitPush") commitAndPush(ctx, job);
   const result = advanceCoding(job, checkOverhead(ctx));
+  if (job.action === "delegate" && job.phase === "edit" && !job.retry)
+    job.left = Math.ceil(job.left * 100 / ctx.config.delegationSpeedPercent);
   if (job.specification) {
     if (phase === "edit" && !job.specificationEdited) {
       const skill = competency(developer(ctx.config, job.owner), job.domain);

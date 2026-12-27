@@ -58,6 +58,14 @@ the draft, commits or deploys.
 
 ## Studies
 
+`/studies forecast` links to **Forecast study outcomes**. Choose a synthetic
+projection, run it locally and inspect a matched path before replaying the
+base or counterfactual town. **Download specification** saves the inputs;
+**Download forecast** saves the block archive and estimates. From a built
+checkout use `node scripts/study.mjs forecast review --optimize` for
+independent evaluation. See `spec/empirical/forecast/README.md` for the
+contract, correlation domains, stopping rules and evidence limits.
+
 Use `/studies` to list templates and saved entries. Try these in order:
 
 ```text

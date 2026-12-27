@@ -162,7 +162,9 @@ export async function optimize(input, grade, options) {
   const { history, paths, stops } = await searchCandidates(spec, space, reference, evaluate);
   if (history.length < 2) fail("No feasible challenger within the search budget");
   // Freeze the strongest non-default even on a loss: a null or negative result is reviewable.
-  const finalist = history.slice(1).reduce((a, b) => b.score > a.score ? b : a);
+  const eligible = options.feasible ? history.slice(1).filter(row =>
+    options.feasible(development[row.id], cells.development)) : history.slice(1);
+  const finalist = (eligible.length ? eligible : history.slice(1)).reduce((a, b) => b.score > a.score ? b : a);
   const comparisons = { development: compare(spec, cells.development, development[0], development[finalist.id]) };
   for (const split of splits.slice(1)) {
     const base = await measure(split, reference.parameters, 0);
@@ -176,6 +178,7 @@ export async function optimize(input, grade, options) {
     return changes.length === 1 ? [{ id: row.id, ...changes[0], delta: row.score }] : [];
   });
   const warnings = [];
+  if (!eligible.length) warnings.push("No feasible challenger on development blocks");
   for (const [split, comparison] of Object.entries(comparisons)) {
     const { delta, ci95 } = comparison.metrics.score;
     if (delta <= 0) warnings.push(`${split}: no improvement`);
