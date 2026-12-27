@@ -1055,6 +1055,7 @@ function createWorld(state, gameInput, options = {}) {
       debt: () => model.debt?.principal,
       docks: rows => { if (game.features.dependencies !== false) workflows.dependencyDocks(rows); },
       open: pr => workflows.dependencyPull(pr, boardCI()),
+      hasPull: id => model.byId.get(id)?.branch === `dependencies/${id}`,
       managed: id => boardCI() && playbooks.enrolled(id),
       startCI: id => workflows.publish(new Map([[id, { checks: null }]]), null),
       production: () => !!production?.state,
@@ -1077,6 +1078,7 @@ function createWorld(state, gameInput, options = {}) {
           workflows.release({ tag: `${name}@${fix.version}`, notes: fix.notes }, by);
       },
     });
+    island.resume();
   }
   return world;
 }

@@ -50,6 +50,88 @@ test("a requested change blocks automatic acceptance of the same head", () => {
   assert.equal(ferry(w.ecosystem).installed[0].version, "1.0.1");
 });
 
+test("a fresh neighbor board reconnects pending checks and keeps a saved change request", async () => {
+  const home = C.createWorld(example.data, example.game);
+  const mount = w => C.createWorld(example.neighbors[0].data, example.neighbors[0].game, { ecosystem: w.ecosystem });
+  mount(home);
+  home.ecosystem.publish("anchor", { version: "1.0.1", capabilities: ["tie"] }, "owner");
+  home.ecosystem.advanceTo(50);
+  const resumed = restore(JSON.parse(JSON.stringify(saveOf(home))), home.game);
+  const neighbor = mount(resumed);
+  assert.equal(C.toState(neighbor.model).pulls[0].checks, "pending");
+  resumed.ecosystem.advanceTo(100);
+  const [{ id, checks }] = C.toState(neighbor.model).pulls;
+  assert.equal(checks, "success");
+  let saved;
+  const store = autosave(resumed, { put: (_key, data) => { saved = data; } },
+    { timer: { setTimeout: () => 1, clearTimeout() {} } });
+  assert(neighbor.requestChanges(id));
+  await store.flush();
+  store.stop();
+  const copy = restore(saved, home.game), board = mount(copy);
+  copy.ecosystem.advanceTo(500);
+  const [pull] = C.toState(board.model).pulls;
+  assert.equal(pull.review, "changes");
+  assert.equal(copy.ecosystem.metrics().merged, 0);
+  assert(board.approve(pull.id) && board.merge(pull.id));
+  assert.equal(copy.ecosystem.metrics().opened, 1);
+  assert.equal(ferry(copy.ecosystem).installed[0].version, "1.0.1");
+});
+
+test("invalid release and child dependency channels cannot poison later calendar events", () => {
+  const e = createEcosystem(consumer(["x"]));
+  for (const fields of [{ channel: "not valid" }, { dependencies: [{ ...dep("x"), channel: "" }] }])
+    assert.throws(() => e.publish("x", { version: "1.1.0", ...fields }, "owner"), /Invalid package channel/);
+  assert(e.publish("x", { version: "1.1.0" }, "owner"));
+  e.advanceTo(500);
+  assert.equal(e.metrics().releases, 1);
+  assert.equal(state(e).deployed[0].version, "1.1.0");
+});
+
+test("changing one member of a checked group does not discard the other updates", () => {
+  for (const decision of ["pin", "ignore", "defer", "supersede"]) {
+    const e = createEcosystem(consumer(["x", "y"], { group: true }));
+    for (const name of ["x", "y"]) e.publish(name, { version: "1.1.0" }, "owner");
+    e.advanceTo(15);
+    assert.equal(state(e).open, 1);
+    if (decision === "supersede") e.publish("x", { version: "1.2.0" }, "owner");
+    else e.decide(site, decision, "x", "ducky");
+    e.advanceTo(1500);
+    assert.deepEqual(state(e).deployed.map(edge => edge.version), [decision === "supersede" ? "1.2.0" : "1.0.0", "1.1.0"], decision);
+    assert.deepEqual(e.save().queue, []);
+  }
+});
+
+test("defer cancels queued manual work without ignoring the next release", () => {
+  const e = createEcosystem(consumer(["x"], { mode: "manual", manualReview: true }));
+  e.publish("x", { version: "1.1.0" }, "owner");
+  e.advanceTo(30);
+  e.decide(site, "defer", "x", "ducky");
+  e.advanceTo(600);
+  assert.equal(e.metrics().opened, 0);
+  e.publish("x", { version: "1.2.0" }, "owner");
+  e.advanceTo(1200);
+  assert.equal(state(e).deployed[0].version, "1.2.0");
+});
+
+test("a second merge during registry propagation reaches downstream consumers after a save", () => {
+  const game = structuredClone(example.game), config = game.simulation.ecosystem;
+  config.repositories[1].dependencies.push({ ...dep("rope"), requires: [] });
+  config.packages.push({ name: "rope", repo: "port/anchor", versions: [{ version: "1.0.0", capabilities: [], dependencies: [] }] });
+  const release = config.packages[1].versions[0];
+  assert("dependencies" in release);
+  release.dependencies.push({ ...dep("rope", "1.0.0"), requires: [] });
+  const w = C.createWorld(example.neighbors[0].data, game);
+  for (const name of ["anchor", "rope"]) w.ecosystem.publish(name, { version: "1.0.1", capabilities: ["tie"] }, "owner");
+  w.ecosystem.advanceTo(160);
+  for (const { id } of C.toState(w.model).pulls) assert(w.approve(id) && w.merge(id));
+  const copy = restore(JSON.parse(JSON.stringify(saveOf(w))), game);
+  copy.ecosystem.advanceTo(1600);
+  const tickets = copy.ecosystem.view().repositories[2];
+  assert.deepEqual(tickets.deployed.map(edge => edge.version), ["1.0.2", "1.0.1", "1.0.1"]);
+  assert.deepEqual(copy.ecosystem.save().queue, []);
+});
+
 test("autosave sees Shipyard publication immediately, then graph-only edits and time", async () => {
   const w = C.createWorld(example.data, example.game), saves = [];
   const store = autosave(w, { put: (_key, data) => saves.push(data) }, { timer: { setTimeout: () => 1, clearTimeout() {} } });

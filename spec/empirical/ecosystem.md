@@ -70,6 +70,11 @@ delayed work and rebases reassess the selected releases before opening a PR.
 Pins, withdrawals and disclosures revoke affected proposals. Newly installed
 transitive edges are checked for missed notifications; a blocked remediation
 stays visible across unrelated merges.
+Superseding one member of a group sends the remaining packages back for
+assessment. `defer` cancels the current request until a new notification;
+`ignore` also excludes later automated requests. When a second merge lands
+while a patch is propagating, `republish` carries the changed inputs into
+a follow-up release after propagation.
 
 The [decision rule](../../src/engine/ecosystem/policy.js) uses published
 reputation and confidence, age, observed adopters, coverage, criticality,
@@ -145,7 +150,9 @@ report keys per consumer. Restoring `createEcosystem(null, save)` rebuilds
 indexes; reconnect host adapters separately. Room clients receive normal
 public dock, issue and PR changes, not the private simulator or a second
 authoritative clock. A graph save alone is not a checkpoint of every
-neighbor's active board, renderer or production worker.
+neighbor's active board, renderer or production worker. A fresh neighbor
+board reconstructs pending dependency pulls and their review verdicts.
+Missing runner-managed checks require a new proposal and fresh CI.
 
 ## Evidence and scope
 

@@ -1077,7 +1077,8 @@ function createRunner(host) {
         test: !pr.failures.some(f => f.detected), use: true }];
       state.pulls.push({ id, title, branch: `dependencies/${id}`, state: "open", size: 2 * pr.changes.length,
         body: `${pr.actor} proposed a ${pr.security ? "security" : "version"} update. Review the lockfile and downstream compatibility. Estimated migration: ${pr.effort} minutes.`,
-        checks: "pending",
+        checks: pr.state === "review" ? "success" : pr.state === "failed" ? "failure" : "pending",
+        ...(pr.review && { review: pr.review }),
         work: { domain: "release", regions: ["lockfile"], authorId: pr.actor, requireCI: true,
           priority: pr.security ? "security" : "maintenance", ...(boardCI && { files }) } });
       track(id);

@@ -1,6 +1,6 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { freeze, whole } from "../playbooks/manifest.js";
-import { packageName, validateRange, validateVersion } from "./resolver.js";
+import { channel, packageName, validateRange, validateVersion } from "./resolver.js";
 
 function list(value, limit, field) {
   if (!Array.isArray(value) || value.length > limit) fail(`Invalid ecosystem ${field}`);
@@ -20,6 +20,7 @@ function declarations(rows) {
   for (const d of list(rows, 128, "dependencies")) {
     packageName(d.name);
     validateRange(d.range);
+    channel(d.channel);
     oneOf(d.kind ?? "runtime", ["runtime", "development", "optional", "build"], "dependency kind");
     names(d.requires ?? [], 64);
     fraction(d.criticality ?? 1);
@@ -28,9 +29,10 @@ function declarations(rows) {
 
 export function validateRelease(v) {
   validateVersion(v.version);
+  channel(v.channel);
   declarations(v.dependencies ?? []);
   for (const key of ["capabilities", "changed", "configuration"]) names(v[key] ?? [], 64);
-  for (const key of ["notes", "migration", "tag", "channel"])
+  for (const key of ["notes", "migration", "tag"])
     if (v[key] != null && (typeof v[key] !== "string" || v[key].length > 2000)) fail(`Invalid ${key}`);
   for (const key of ["confidence", "reputation"]) fraction(v[key] ?? 1);
   whole(v.effort ?? 0, 0, 100000, "migration effort");

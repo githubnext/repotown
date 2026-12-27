@@ -127,7 +127,7 @@ export function packageName(name) {
   return name;
 }
 
-function channel(value = "stable") {
+export function channel(value = "stable") {
   if (typeof value !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value)) fail("Invalid package channel");
   return value === "latest" ? "stable" : value;
 }

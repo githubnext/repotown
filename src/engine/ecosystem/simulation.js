@@ -63,7 +63,7 @@ export function createEcosystem(config, saved = null) {
       else pending.get(name).delete(pr);
     }
   }
-  let topology;
+  let topology, boardVersion = 0;
   const counts = s.counts, { schedule, advance } = calendar(s);
   const get = (map, name) => map.get(name) ?? fail(`Unknown ecosystem node: ${name}`);
   const registry = pkg => registries.get(pkg.registry ?? "npm");
@@ -182,12 +182,17 @@ export function createEcosystem(config, saved = null) {
     }
     if (r.pending.length) scheduleScan(r, 1, parent);
   }
+  function supersede(r, pr, replaced, parent) {
+    const remaining = pr.packages.filter(name => !replaced.includes(name));
+    close(r, pr, "superseded", parent);
+    if (!remaining.length) return;
+    r.pending = [...new Set([...r.pending, ...remaining])];
+    scheduleScan(r, 0, parent);
+  }
   function invalidate(name, affected, parent) {
     for (const [pr, r] of [...pending.get(name) ?? []].sort(([a], [b]) => a.id - b.id)) {
       if (!pr.changes.some(e => e.name === name && affected(e.version))) continue;
-      close(r, pr, "superseded", parent);
-      r.pending = [...new Set([...r.pending, ...pr.packages])];
-      scheduleScan(r, 0, parent);
+      supersede(r, pr, [], parent);
     }
   }
   function resolve(r, names, declarations, actor, parent) {
@@ -239,7 +244,7 @@ export function createEcosystem(config, saved = null) {
     }
     for (const pr of r.prs.slice()) if (pr.packages.some(name => names.includes(name))) {
       if (JSON.stringify(pr.edges) === JSON.stringify(edges)) return;
-      close(r, pr, "superseded", parent);
+      supersede(r, pr, names, parent);
     }
     if (r.prs.length >= (p.openLimit ?? 5) || actor === "Dependabot" && r.automation >= (p.budget ?? 10000)) {
       r.pending = [...new Set([...r.pending, ...names])];
@@ -367,6 +372,10 @@ export function createEcosystem(config, saved = null) {
     return { prs, edges };
   }
   function observe(r, pr, pull) {
+    if (pr.review !== pull.review) {
+      pr.review = pull.review;
+      boardVersion++;
+    }
     if (pull.state === "closed") close(r, pr, "closed", pr.parent);
     else if (pr.managed && (pull.checks === "failure" || pull.checks === "success"))
       checked(r, pr, pull.checks === "failure" ? pr.failures.find(f => f.detected) ?? { reason: "CI" } : null, pr.parent);
@@ -405,17 +414,26 @@ export function createEcosystem(config, saved = null) {
     for (const [other, lock] of others) if (!lock && r.prs.includes(other)) rebase(r, other, id);
     if (r.policy.autoDeploy && !hosts.get(r.name)?.production())
       schedule("deploy", r.policy.deployMinutes ?? 30, { repo: r.name, generation: r.generation }, id);
-    if (r.policy.republish) for (const pkg of publishers.get(r.name) ?? []) {
-      const base = latest(pkg);
-      if (!base || pkg.pending?.length || !changes.some(c => base.dependencies?.some(d => d.name === c.name)) ||
-          edges.some(e => e.name === pkg.name)) continue;
-      const dependencies = base.dependencies.map(d => {
-        const change = changes.find(c => c.name === d.name);
-        return change ? { ...d, range: change.version } : d;
-      });
-      const release = { ...base, version: nextPatch(base.version), dependencies };
-      if (publish(pkg.name, release, by, id)) hosts.get(r.name)?.release(pkg.name, release, by);
+    if (r.policy.republish) for (const pkg of publishers.get(r.name) ?? []) republish(pkg, r, unique(changes), by, id);
+  }
+  function republish(pkg, r, names, by, parent) {
+    const base = latest(pkg);
+    if (!base || r.installed.some(e => e.name === pkg.name)) return;
+    const inputs = base.dependencies?.filter(d => names.includes(d.name));
+    if (!inputs?.length) return;
+    // Several landings can precede propagation of the first patch. Coalesce
+    // later inputs and apply them to the next available release, not its parent.
+    if (pkg.pending?.length) {
+      pkg.followUp = { names: [...new Set([...pkg.followUp?.names ?? [], ...unique(inputs)])], by, parent };
+      return;
     }
+    const dependencies = base.dependencies.map(d => {
+      const change = names.includes(d.name) && r.installed.find(e => e.name === d.name);
+      return change && d.range !== change.version ? { ...d, range: change.version } : d;
+    });
+    if (dependencies.every((d, i) => d === base.dependencies[i])) return;
+    const release = { ...base, version: nextPatch(base.version), dependencies };
+    if (publish(pkg.name, release, by, parent)) hosts.get(r.name)?.release(pkg.name, release, by);
   }
   function deploy(r, actor, parent, edges = r.installed) {
     index(r, false);
@@ -457,6 +475,8 @@ export function createEcosystem(config, saved = null) {
       case "propagate": {
         const v = e.release;
         pkg.pending = pkg.pending.filter(x => x !== v.version);
+        const followUp = !pkg.pending.length && pkg.followUp;
+        if (followUp) delete pkg.followUp;
         if (registry(pkg)?.available === false) {
           record("publication-failed", pkg.repo, actor, { name, version: v.version, reason: "registry unavailable" }, parent);
           break;
@@ -464,12 +484,13 @@ export function createEcosystem(config, saved = null) {
         pkg.versions.push({ ...v, at: s.now });
         const id = record("available", pkg.repo, actor, { name, version: v.version }, parent);
         notify(name, id);
+        if (followUp) republish(pkg, repos.get(pkg.repo), followUp.names, followUp.by, followUp.parent);
         break;
       }
       case "scan":
         if (r.scanAt === e.at) { r.scanAt = null; scan(r, parent); }
         break;
-      case "manual": propose(r, e.choices, "maintainer", parent); break;
+      case "manual": if (e.choices.length) propose(r, e.choices, "maintainer", parent); break;
       case "check": {
         const failure = pr.failures.find(f => f.detected);
         hosts.get(r.name)?.check(pr.pull, !!failure);
@@ -602,7 +623,7 @@ export function createEcosystem(config, saved = null) {
   }
   return {
     publish, view, metrics, save: () => structuredClone(s), get now() { return s.now; },
-    get version() { return `${s.now}:${s.serial}:${s.queue.length}`; },
+    get version() { return `${s.now}:${s.serial}:${s.queue.length}:${boardVersion}`; },
     evidence: (repo, name) => evidence(get(repos, repo), name),
     cohorts() {
       const rows = new Map();
@@ -645,6 +666,19 @@ export function createEcosystem(config, saved = null) {
       hosts.set(name, host);
       docks(r);
       return {
+        resume() {
+          // A graph checkpoint can be mounted with a fresh neighbor board.
+          // Reconnect its timed checks, but never assume a missing runner result.
+          for (const pr of r.prs.slice()) {
+            if (pr.pull && host.hasPull(pr.pull)) continue;
+            pr.pull = "";
+            if (pr.managed) rebase(r, pr, pr.parent);
+            else {
+              pr.pull = host.open(pr);
+              if (!pr.pull) close(r, pr, "refused", pr.parent);
+            }
+          }
+        },
         tracks: name => r.installed.some(e => e.name === name) || r.dependencies.some(d => d.name === name),
         ship(tag, actor) {
           for (const pkg of publishers.get(name) ?? []) {
@@ -743,13 +777,21 @@ export function createEcosystem(config, saved = null) {
         const f = pr?.state === "failed" ? pr.failures.find(f => f.detected) : r.incidentAt != null && r.runtimeFailure?.failure;
         return !!f && report(r, f, id, action === "contribute", actor);
       }
-      if (action === "ignore") r.policy.ignore = [...new Set([...r.policy.ignore ?? [], name])];
+      if (action === "ignore" || action === "defer") {
+        if (action === "ignore") r.policy.ignore = [...new Set([...r.policy.ignore ?? [], name])];
+        r.pending = r.pending.filter(n => n !== name);
+        for (const task of s.queue) if (task.repo === repo && task.type === "manual")
+          task.choices = task.choices.filter(c => c.name !== name);
+        for (const other of r.prs.slice()) if (other.packages.includes(name)) supersede(r, other, [name], id);
+        return;
+      }
       if (action === "test") return work(r, 60, "test", { name, actor }, id);
       if (action === "pin") {
         r.dependencies = r.dependencies.map(d => d.name === name ? { ...d, range: r.installed.find(e => !e.from && e.name === name)?.version ?? d.range } : d);
         r.generation++;
         for (const other of r.prs.slice()) {
-          if (other.packages.includes(name) || other.choices.some(c => c.replaces === name)) close(r, other, "superseded", id);
+          if (other.choices.some(c => c.replaces === name)) close(r, other, "superseded", id);
+          else if (other.packages.includes(name)) supersede(r, other, [name], id);
           else rebase(r, other, id);
         }
       }
