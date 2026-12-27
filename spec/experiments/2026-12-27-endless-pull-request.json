@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "id": "2026-12-27-endless-pull-request",
+  "commit": "33efb149f53485b2870a5205b90032e72659b252",
+  "node": "v26.13.1",
+  "workingTree": true,
+  "question": "When does gathering more evidence before changing user IDs repay the cost of discussion?",
+  "finding": "A test added 42 discussion minutes and changed one of four choices. Both arms shipped 47 requests each. The paired total-cost interval included zero.",
+  "reference": "Maintainer",
+  "steps": 24,
+  "analysis": {
+    "seed": "endless-v1",
+    "draws": 2000
+  },
+  "seeds": [
+    "101",
+    "102",
+    "103",
+    "104"
+  ],
+  "workloads": [
+    "[[\"identity\",\"schema\",\"serializer\"],[\"request-2-0\",\"shock\",\"api\"],[\"request-2-1\",\"schema\",\"serializer\"],[\"request-3-0\",\"repair\",\"serializer\"],[\"request-3-1\",\"schema\",\"serializer\"],[\"request-4-0\",\"schema\",\"serializer\"],[\"request-4-1\",\"schema\",\"serializer\"],[\"request-5-0\",\"schema\",\"serializer\"],[\"request-5-1\",\"shock\",\"api\"],[\"request-6-0\",\"schema\",\"serializer\"],[\"request-6-1\",\"schema\",\"serializer\"],[\"request-7-0\",\"schema\",\"serializer\"],[\"request-7-1\",\"schema\",\"serializer\"],[\"request-8-0\",\"schema\",\"serializer\"],[\"request-8-1\",\"schema\",\"serializer\"],[\"request-9-0\",\"schema\",\"serializer\"],[\"request-9-1\",\"feature\",\"users\"],[\"request-10-0\",\"shock\",\"api\"],[\"request-10-1\",\"schema\",\"serializer\"],[\"request-11-0\",\"schema\",\"serializer\"],[\"request-11-1\",\"schema\",\"serializer\"],[\"request-12-0\",\"schema\",\"serializer\"],[\"request-12-1\",\"schema\",\"serializer\"],[\"request-13-0\",\"feature\",\"serializer\"],[\"request-13-1\",\"schema\",\"serializer\"],[\"request-14-0\",\"schema\",\"serializer\"],[\"request-14-1\",\"feature\",\"web\"],[\"request-15-0\",\"schema\",\"serializer\"],[\"request-15-1\",\"repair\",\"users\"],[\"request-16-0\",\"shock\",\"api\"],[\"request-16-1\",\"repair\",\"users\"],[\"request-17-0\",\"feature\",\"cli\"],[\"request-17-1\",\"feature\",\"serializer\"],[\"request-18-0\",\"schema\",\"serializer\"],[\"request-18-1\",\"schema\",\"serializer\"],[\"request-19-0\",\"schema\",\"serializer\"],[\"request-19-1\",\"feature\",\"web\"],[\"request-20-0\",\"feature\",\"users\"],[\"request-20-1\",\"feature\",\"users\"],[\"request-21-0\",\"schema\",\"serializer\"],[\"request-21-1\",\"schema\",\"serializer\"],[\"request-22-0\",\"schema\",\"serializer\"],[\"request-22-1\",\"schema\",\"serializer\"],[\"request-23-0\",\"schema\",\"serializer\"],[\"request-23-1\",\"feature\",\"users\"],[\"request-24-0\",\"schema\",\"serializer\"],[\"request-24-1\",\"schema\",\"serializer\"]]",
+    "[[\"identity\",\"schema\",\"serializer\"],[\"request-2-0\",\"schema\",\"serializer\"],[\"request-2-1\",\"schema\",\"serializer\"],[\"request-3-0\",\"repair\",\"serializer\"],[\"request-3-1\",\"schema\",\"serializer\"],[\"request-4-0\",\"schema\",\"serializer\"],[\"request-4-1\",\"shock\",\"api\"],[\"request-5-0\",\"shock\",\"api\"],[\"request-5-1\",\"repair\",\"cli\"],[\"request-6-0\",\"schema\",\"serializer\"],[\"request-6-1\",\"feature\",\"web\"],[\"request-7-0\",\"schema\",\"serializer\"],[\"request-7-1\",\"feature\",\"serializer\"],[\"request-8-0\",\"shock\",\"api\"],[\"request-8-1\",\"feature\",\"cli\"],[\"request-9-0\",\"feature\",\"cli\"],[\"request-9-1\",\"schema\",\"serializer\"],[\"request-10-0\",\"feature\",\"web\"],[\"request-10-1\",\"shock\",\"api\"],[\"request-11-0\",\"schema\",\"serializer\"],[\"request-11-1\",\"repair\",\"users\"],[\"request-12-0\",\"schema\",\"serializer\"],[\"request-12-1\",\"schema\",\"serializer\"],[\"request-13-0\",\"schema\",\"serializer\"],[\"request-13-1\",\"feature\",\"users\"],[\"request-14-0\",\"feature\",\"cli\"],[\"request-14-1\",\"schema\",\"serializer\"],[\"request-15-0\",\"schema\",\"serializer\"],[\"request-15-1\",\"schema\",\"serializer\"],[\"request-16-0\",\"schema\",\"serializer\"],[\"request-16-1\",\"feature\",\"cli\"],[\"request-17-0\",\"schema\",\"serializer\"],[\"request-17-1\",\"repair\",\"web\"],[\"request-18-0\",\"schema\",\"serializer\"],[\"request-18-1\",\"schema\",\"serializer\"],[\"request-19-0\",\"schema\",\"serializer\"],[\"request-19-1\",\"schema\",\"serializer\"],[\"request-20-0\",\"feature\",\"users\"],[\"request-20-1\",\"schema\",\"serializer\"],[\"request-21-0\",\"repair\",\"cli\"],[\"request-21-1\",\"schema\",\"serializer\"],[\"request-22-0\",\"schema\",\"serializer\"],[\"request-22-1\",\"feature\",\"web\"],[\"request-23-0\",\"schema\",\"serializer\"],[\"request-23-1\",\"schema\",\"serializer\"],[\"request-24-0\",\"schema\",\"serializer\"],[\"request-24-1\",\"schema\",\"serializer\"]]",
+    "[[\"identity\",\"schema\",\"serializer\"],[\"request-2-0\",\"feature\",\"cli\"],[\"request-2-1\",\"schema\",\"serializer\"],[\"request-3-0\",\"schema\",\"serializer\"],[\"request-3-1\",\"schema\",\"serializer\"],[\"request-4-0\",\"feature\",\"web\"],[\"request-4-1\",\"schema\",\"serializer\"],[\"request-5-0\",\"schema\",\"serializer\"],[\"request-5-1\",\"schema\",\"serializer\"],[\"request-6-0\",\"schema\",\"serializer\"],[\"request-6-1\",\"repair\",\"users\"],[\"request-7-0\",\"schema\",\"serializer\"],[\"request-7-1\",\"feature\",\"cli\"],[\"request-8-0\",\"schema\",\"serializer\"],[\"request-8-1\",\"schema\",\"serializer\"],[\"request-9-0\",\"schema\",\"serializer\"],[\"request-9-1\",\"schema\",\"serializer\"],[\"request-10-0\",\"repair\",\"web\"],[\"request-10-1\",\"repair\",\"users\"],[\"request-11-0\",\"schema\",\"serializer\"],[\"request-11-1\",\"repair\",\"web\"],[\"request-12-0\",\"schema\",\"serializer\"],[\"request-12-1\",\"schema\",\"serializer\"],[\"request-13-0\",\"schema\",\"serializer\"],[\"request-13-1\",\"schema\",\"serializer\"],[\"request-14-0\",\"repair\",\"web\"],[\"request-14-1\",\"schema\",\"serializer\"],[\"request-15-0\",\"schema\",\"serializer\"],[\"request-15-1\",\"schema\",\"serializer\"],[\"request-16-0\",\"shock\",\"api\"],[\"request-16-1\",\"feature\",\"serializer\"],[\"request-17-0\",\"schema\",\"serializer\"],[\"request-17-1\",\"repair\",\"users\"],[\"request-18-0\",\"schema\",\"serializer\"],[\"request-18-1\",\"repair\",\"users\"],[\"request-19-0\",\"schema\",\"serializer\"],[\"request-19-1\",\"schema\",\"serializer\"],[\"request-20-0\",\"schema\",\"serializer\"],[\"request-20-1\",\"schema\",\"serializer\"],[\"request-21-0\",\"schema\",\"serializer\"],[\"request-21-1\",\"schema\",\"serializer\"],[\"request-22-0\",\"schema\",\"serializer\"],[\"request-22-1\",\"repair\",\"web\"],[\"request-23-0\",\"schema\",\"serializer\"],[\"request-23-1\",\"schema\",\"serializer\"],[\"request-24-0\",\"schema\",\"serializer\"],[\"request-24-1\",\"shock\",\"api\"]]",
+    "[[\"identity\",\"schema\",\"serializer\"],[\"request-2-0\",\"schema\",\"serializer\"],[\"request-2-1\",\"schema\",\"serializer\"],[\"request-3-0\",\"shock\",\"api\"],[\"request-3-1\",\"schema\",\"serializer\"],[\"request-4-0\",\"schema\",\"serializer\"],[\"request-4-1\",\"schema\",\"serializer\"],[\"request-5-0\",\"schema\",\"serializer\"],[\"request-5-1\",\"schema\",\"serializer\"],[\"request-6-0\",\"schema\",\"serializer\"],[\"request-6-1\",\"schema\",\"serializer\"],[\"request-7-0\",\"shock\",\"api\"],[\"request-7-1\",\"schema\",\"serializer\"],[\"request-8-0\",\"repair\",\"cli\"],[\"request-8-1\",\"feature\",\"cli\"],[\"request-9-0\",\"schema\",\"serializer\"],[\"request-9-1\",\"repair\",\"users\"],[\"request-10-0\",\"schema\",\"serializer\"],[\"request-10-1\",\"schema\",\"serializer\"],[\"request-11-0\",\"feature\",\"serializer\"],[\"request-11-1\",\"schema\",\"serializer\"],[\"request-12-0\",\"shock\",\"api\"],[\"request-12-1\",\"schema\",\"serializer\"],[\"request-13-0\",\"schema\",\"serializer\"],[\"request-13-1\",\"schema\",\"serializer\"],[\"request-14-0\",\"schema\",\"serializer\"],[\"request-14-1\",\"schema\",\"serializer\"],[\"request-15-0\",\"feature\",\"cli\"],[\"request-15-1\",\"schema\",\"serializer\"],[\"request-16-0\",\"schema\",\"serializer\"],[\"request-16-1\",\"feature\",\"serializer\"],[\"request-17-0\",\"schema\",\"serializer\"],[\"request-17-1\",\"schema\",\"serializer\"],[\"request-18-0\",\"schema\",\"serializer\"],[\"request-18-1\",\"repair\",\"serializer\"],[\"request-19-0\",\"feature\",\"cli\"],[\"request-19-1\",\"schema\",\"serializer\"],[\"request-20-0\",\"repair\",\"serializer\"],[\"request-20-1\",\"shock\",\"api\"],[\"request-21-0\",\"schema\",\"serializer\"],[\"request-21-1\",\"schema\",\"serializer\"],[\"request-22-0\",\"schema\",\"serializer\"],[\"request-22-1\",\"schema\",\"serializer\"],[\"request-23-0\",\"schema\",\"serializer\"],[\"request-23-1\",\"schema\",\"serializer\"],[\"request-24-0\",\"schema\",\"serializer\"],[\"request-24-1\",\"shock\",\"api\"]]"
+  ],
+  "policies": {
+    "Maintainer": {
+      "experiment": "endless-pull-request",
+      "protocol": "maintainer"
+    },
+    "Experiment": {
+      "experiment": "endless-pull-request",
+      "protocol": "experiment"
+    }
+  },
+  "measurements": {
+    "Maintainer": {
+      "delivered": [47,47,47,47],
+      "open": [0,0,0,0],
+      "merges": [59,59,58,60],
+      "unresolved": [0,0,0,0],
+      "decisionMinutes": [57.5,57.5,57.5,57.5],
+      "leadMinutes": [318.8333333333333,317.8333333333333,347.8333333333333,471.8333333333333],
+      "effort": [12480,12480,12480,12480],
+      "messages": [17,17,17,17],
+      "independent": [1,1,1,1],
+      "redundant": [0,0,0,0],
+      "experiments": [0,0,0,0],
+      "dissent": [2,2,2,5],
+      "similarity": [0.9487718036000634,0.9910113073978605,0.9910560613363689,0.9924828771345992],
+      "beliefError": [0.12316808541711655,0.08790498382079587,0.08669213477400498,0.13447735433421143],
+      "interpretationAccuracy": [0.875,1,1,1],
+      "direct": [0,0,0,1],
+      "adapter": [1,1,1,0],
+      "encapsulate": [0,0,0,0],
+      "firstCost": [155,155,185,309],
+      "subsequentCost": [13217.233333333332,13429.2,10688.9,14557.283333333335],
+      "cost": [13372.233333333332,13584.2,10873.9,14866.283333333335],
+      "totalCost": [13580.233333333332,13792.2,11081.9,15074.283333333335],
+      "maintenance": [3946.3500000000004,5005.666666666667,4547.816666666667,4808.400000000001],
+      "remediation": [2935.9,3953.4333333333334,3397.25,3930.8333333333335],
+      "principal": [443,592,404,391],
+      "escaped": [2,1,2,1],
+      "failed": [117,28010,31224,28949],
+      "requests": [1105920,1105920,1105920,1105920],
+      "reviewMinutes": [2546.3333333333335,2560.766666666667,2226.65,2569.45],
+      "verification": [3082.333333333333,3020.766666666666,2464.6499999999996,3153.45],
+      "tokenCost": [796500,796500,783000,810000]
+    },
+    "Experiment": {
+      "delivered": [47,47,47,47],
+      "open": [0,0,0,0],
+      "merges": [59,59,58,60],
+      "unresolved": [0,0,0,0],
+      "decisionMinutes": [94,94,94,94],
+      "leadMinutes": [354.8333333333333,353.8333333333333,383.8333333333333,368.8333333333333],
+      "effort": [15000,15000,15000,15000],
+      "messages": [18,18,18,18],
+      "independent": [2,2,2,2],
+      "redundant": [0,0,0,0],
+      "experiments": [1,1,1,1],
+      "dissent": [2,2,2,2],
+      "similarity": [0.9503715365167726,0.9926233998176375,0.9926418497943686,0.9933295266120857],
+      "beliefError": [0.07790205456038013,0.046224599311700344,0.04564272275400264,0.06858033968883873],
+      "interpretationAccuracy": [0.875,1,1,1],
+      "direct": [0,0,0,0],
+      "adapter": [1,1,1,1],
+      "encapsulate": [0,0,0,0],
+      "firstCost": [155,155,185,170],
+      "subsequentCost": [13217.233333333332,13429.2,10688.9,11415.066666666666],
+      "cost": [13372.233333333332,13584.2,10873.9,11585.066666666666],
+      "totalCost": [13622.233333333332,13834.2,11123.9,11835.066666666666],
+      "maintenance": [3946.3500000000004,5005.666666666667,4547.816666666667,4768.283333333334],
+      "remediation": [2935.9,3953.4333333333334,3397.25,3560.0333333333333],
+      "principal": [443,592,404,391],
+      "escaped": [2,1,2,1],
+      "failed": [117,28010,31224,28835],
+      "requests": [1105920,1105920,1105920,1105920],
+      "reviewMinutes": [2546.3333333333335,2560.766666666667,2226.65,2378.0333333333333],
+      "verification": [3082.333333333333,3020.766666666666,2464.6499999999996,2675.0333333333333],
+      "tokenCost": [796500,796500,783000,810000]
+    }
+  }
+}

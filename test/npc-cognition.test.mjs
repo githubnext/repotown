@@ -218,3 +218,22 @@ test("budget exhaustion, disabled cognition and unaffordable work leave authorit
   assert.equal(blocked.playbooks.status("ada").doing, null);
   assert.equal(blocked.cognition.metrics().consumed, 0);
 });
+
+test("discussion inputs gate only explicitly configured TownByte offers on the discussion target", async () => {
+  const deliberation = { id: "migration", target: "work", objective: "Keep old clients working",
+    actors: [{ id: "ada", role: "Author" }], claims: [{ id: "compatible", text: "Old clients work" }] };
+  const world = town.createWorld({ ...data, issues: [...data.issues, { id: "other", title: "Routine", body: "Cleanup" }] },
+    { ...game, simulation: { ...game.simulation, deliberation } }, { cognition: { decisionIds: ["npc.clarify"] } });
+  world.playbooks.enable(book, ["ada"]);
+  await world.cognition.idle();
+  assert.equal(world.cognition.metrics().budget.used.questions, 0);
+  const rule = structuredClone(book);
+  rule.contributes.find(c => c.rule).rule.townbyte = "offer = event_npc_clarify == 1\npriority = event_priority";
+  world.playbooks.enable(rule, ["ada"]);
+  await world.cognition.idle();
+  assert.deepEqual(world.playbooks.status("ada").todo.map(row => row.target), ["work"]);
+  world.step();
+  assert.equal(world.cognition.trace().consumptions[0].decisionId, "npc.clarify");
+  assert.equal(world.playbooks.discussion().events.length, 0);
+  world.cognition.close();
+});

@@ -152,6 +152,8 @@ export function eligible(ctx, d, p, action, options = {}) {
     return p.alert.outcome ? `${p.alert.outcome} - checks still failing` : null;
   }
   if (action === "code" || action === "delegate") {
+    if (ctx.discussion?.target === p.id && ctx.discussion.config.requireDecision &&
+        !["accepted", "implementing"].includes(ctx.discussion.state)) return "Awaiting organizational decision";
     if (e.work?.unplaced) return "Waiting for placement";
     if (!ctx.canSubmit()) return "Town capacity reached";
     if (isEpic(e)) return "Implement the child issues";

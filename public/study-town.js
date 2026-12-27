@@ -36,6 +36,15 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "endless-pull-request") {
+    const { startEndless, advanceEndless } = await import("./cracktro/studies/endless-town.js");
+    const run = startEndless(RepoTown, trial.seed, trial.config);
+    for (let month = 1; month <= trial.steps; month++) advanceEndless(run, month);
+    window.RepoTown = RepoTown;
+    window.town = RepoTown.mount(container, { id: "town", world: run.world });
+    await window.town.viewer.ui.ready;
+    return;
+  }
   if (id === "fragile-ecosystem") {
     const { scenario, bindTrial, advanceDay } = await import("./cracktro/studies/fragile-town.js");
     const graph = scenario(trial.seed, trial.config);

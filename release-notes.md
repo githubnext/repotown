@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Deliberation.** Local synthetic boards can opt into
+[`game.simulation.deliberation`](skills/repotown/references/deliberation.md).
+Use `world.playbooks.discussion(actorId)` for a participant's view and
+`discuss` for editor actions. Enabled boards save a private discussion
+alongside their playbook state. Existing scenarios need no changes. A
+collective decision does not approve or merge a pull request.
+
 ## v0.5.0
 
 **Git history.** `world.gitRepository()` and the asynchronous `gitLog`

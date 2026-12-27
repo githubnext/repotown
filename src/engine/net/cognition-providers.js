@@ -18,6 +18,18 @@ export function localDecisions(model, predict, pricing = free) {
 }
 
 export function ruleChoice(name, e) {
+  if (e.beliefs) {
+    const uncertain = !e.beliefs.length || e.beliefs.some(b => b.uncertainty >= .6);
+    const objections = e.open.some(event => event.kind === "objection");
+    const opposed = e.events.some(event => !event.own && event.position != null &&
+      e.beliefs.some(b => b.claim === event.claim && Math.abs(event.position - b.strength) >= .4));
+    const choices = {
+      npc_clarify: uncertain || opposed, npc_object: opposed,
+      npc_recommend: !!e.preferred && !objections, npc_escalate: objections && opposed,
+      npc_commit: !!e.choice && e.choice === e.preferred && !objections, npc_abstain: uncertain && !e.preferred,
+    };
+    return Object.hasOwn(choices, name) ? choices[name] ? "YES" : "NO" : "UNKNOWN";
+  }
   const urgent = e.priority === "security" || e.checks === "failure" || e.incident;
   const choices = {
     impact: /blocker|outage|unable to/i.test(`${e.title} ${e.body}`),

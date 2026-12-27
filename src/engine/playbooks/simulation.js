@@ -29,6 +29,9 @@ import { evidence } from "./reputation.js";
 import { landKnowledge, practice, remember } from "./knowledge.js";
 import { reviewPaths } from "./decision.js";
 import { createCognition } from "./cognition.js";
+import { discussionView, communicate, reconsider } from "./deliberation.js";
+import { settled } from "./deliberation-governance.js";
+import { discussionComment, discussionMetrics, initializeDiscussion, interveneDiscussion, outcome, stepDiscussion } from "./deliberation-town.js";
 import { connect } from "./relationships.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
@@ -94,7 +97,7 @@ function fresh(host, step, restoring = false) {
   const { model, game } = host;
   let config = game.simulation;
   if (host.history) {
-    const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, architecture: _architecture, ...base } = config;
+    const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, architecture: _architecture, deliberation: _discussion, ...base } = config;
     config = settings({ ...base, explain: false, reviewerPolicy: "board", conflictModel: "region", agentReviewRoute: "human", specifications: [] });
   }
   const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
@@ -142,6 +145,7 @@ function fresh(host, step, restoring = false) {
   }
   initializeAI(ctx);
   if (!restoring) initializeOrganization(ctx);
+  if (!restoring && config.deliberation) initializeDiscussion(ctx);
   if (!restoring && config.adoption) ctx.adoption = population(ctx);
   return ctx;
 }
@@ -303,6 +307,10 @@ function unavailable(ctx, person, ready) {
 function clockWake(ctx) {
   if (ctx.nextChoice <= ctx.now) ctx.nextChoice = null;
   ctx.wake = ctx.nextChoice ?? Infinity;
+  if (ctx.discussion) {
+    const d = ctx.discussion;
+    ctx.wake = Math.min(ctx.wake, d.pending[0]?.at ?? Infinity, d.deadline > ctx.now ? d.deadline : Infinity);
+  }
   if (ctx.ai) ctx.wake = Math.min(ctx.wake, nextAI(ctx));
   for (const m of ctx.minds.values()) if (m.until > ctx.now) ctx.wake = Math.min(ctx.wake, m.until);
   if (ctx.mainCI?.due != null) ctx.wake = Math.min(ctx.wake, ctx.mainCI.due);
@@ -384,7 +392,7 @@ function validRoom(room, end) {
 function restore(host, step, input) {
   const saved = structuredClone(input), ctx = fresh(host, step, true);
   if (saved.version !== SAVE_VERSION || saved.repo !== ctx.model.name || saved.step !== step ||
-      !Array.isArray(saved.books) || !saved.books.length && !saved.config?.architecture || saved.books.length > MAX_BOOKS ||
+      !Array.isArray(saved.books) || !saved.books.length && !saved.config?.architecture && !saved.config?.deliberation || saved.books.length > MAX_BOOKS ||
       !(typeof saved.seed === "string" || Number.isFinite(saved.seed))) fail("Incompatible playbook save");
   ctx.config = settings(saved.config);
   ctx.nextCommit = saved.nextCommit;
@@ -444,6 +452,8 @@ function restore(host, step, input) {
   if (ctx.config.adoption || saved.adoption) ctx.adoption = restorePopulation(ctx, saved.adoption);
   if (!!saved.organization !== !!(ctx.config.organization && !ctx.history)) fail("Missing or unexpected organization save");
   initializeOrganization(ctx, saved.organization);
+  if (!!saved.discussion !== !!ctx.config.deliberation) fail("Missing or unexpected saved discussion");
+  if (saved.discussion) initializeDiscussion(ctx, saved.discussion);
   const outsideRevision = validateOutsideReplies(ctx);
   for (const entry of saved.books) {
     if (ctx.books.has(entry.manifest.id) || typeof entry.enabled !== "boolean") fail("Invalid saved playbook");
@@ -678,7 +688,7 @@ export function createPlaybooks(host, saved) {
     }
   }
   let ctx = saved == null || unassigned.size ? null : restore(host, step, saved), version = 0, catalogVersion = 0;
-  if (!ctx && host.game.simulation.architecture && !host.history) ctx = fresh(host, step);
+  if (!ctx && (host.game.simulation.architecture || host.game.simulation.deliberation) && !host.history) ctx = fresh(host, step);
   const advisor = host.cognition ? createCognition(host.cognition, () => ctx) : null;
   if (ctx) advisor?.notify("restored");
   const pinHead = id => {
@@ -810,6 +820,11 @@ export function createPlaybooks(host, saved) {
     if (!ctx) return;
     if (before.name !== model.name) ctx.seed = host.game.seed ?? model.name;
     ctx.model = model;
+    if (ctx.discussion && before.name !== model.name) {
+      delete ctx.discussion;
+      const { deliberation: _removed, ...config } = ctx.config;
+      ctx.config = config;
+    }
     if (ctx.architecture && before.name !== model.name) ctx.architecture = createArchitecture(ctx.config.architecture);
     if (ctx.adoption) {
       if (before.name !== model.name) ctx.adoption = population(ctx);
@@ -911,6 +926,7 @@ export function createPlaybooks(host, saved) {
             ctx.merges.push({ time: ctx.now, repo: old.repo || before.name, domain: p.domain, regions: p.regions });
             const head = `push:${ctx.stats.merges + 1}`;
             mergeArchitecture(ctx, p, head);
+            if (ctx.discussion) outcome(ctx, p, e);
             mergeGit(ctx, p, e.work?.files ?? p.files, head);
             if (p.specification) ctx.specificationMain.set(p.specification.issue, { id, specification: structuredClone(p.specification) });
             for (const row of ctx.specificationMain.values()) row.specification.head = head;
@@ -1288,6 +1304,7 @@ export function createPlaybooks(host, saved) {
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
     connect(ctx, p.author ?? p.sponsor, owner, p.domain, changes ? "assist" : "review");
     observeHead(ctx, p, owner, changes);
+    if (ctx.discussion) discussionComment(ctx, p.id, owner, changes ? "requestChanges" : "agreement", "submission", true);
     if (!changes) p.votes.push(owner);
     else ctx.stats.changes++;
     ctx.stats.reviews++;
@@ -1424,6 +1441,7 @@ export function createPlaybooks(host, saved) {
       if (event) release(job, event, false);
     }
     if (!ctx.dirty) return;
+    if (ctx.discussion) stepDiscussion(ctx, advisor, record);
     if (onDuty(ctx.now)) for (const id of ctx.held) {
       const m = ctx.minds.get(id);
       if (m?.pending.length && availableActor(ctx, id) && !meeting(ctx, id) && host.capacity(id)) service(ctx, id, assigned(ctx, id));
@@ -1491,6 +1509,10 @@ export function createPlaybooks(host, saved) {
       ctx.payroll.available -= job.pay;
       ctx.payroll.reserved += job.pay;
       ctx.jobs.set(job.seat, job);
+      if (ctx.discussion?.target === job.target && ctx.discussion.state === "accepted" && ["code", "delegate"].includes(job.action)) {
+        ctx.discussion.state = "implementing";
+        ctx.discussion.records.at(-1).state = "implementing";
+      }
       if (host.intelligence?.consume) {
         for (const book of ctx.books.values()) {
           const rule = book.rules.find(candidate => candidate.id === pick.rule);
@@ -1578,6 +1600,7 @@ export function createPlaybooks(host, saved) {
       idleUntil = interval(ctx, end, host) ?? 0;
     }
     ctx.internal = false;
+    if (ctx.discussion) ctx.discussion.now = ctx.now;
     if (advisor && ctx.now >= advisor.wake) advisor.resume();
     pruneReceipts(ctx);
     samplePipeline(ctx);
@@ -1814,6 +1837,15 @@ export function createPlaybooks(host, saved) {
     const p = ctx?.items.get(id);
     if (!p?.specification) fail("Select a specification scenario");
     if (!changeRequirement(p.specification, behavior, expected)) return false;
+    const d = ctx.discussion;
+    if (d && d.target === p.specification.issue) {
+      d.revision++;
+      for (const c of d.claims) if (c.behavior === behavior) {
+        if (expected === c.positive || expected === c.negative) c.truth = expected === c.positive;
+        else delete c.truth;
+      }
+      if (settled.includes(d.state)) reconsider(d, "Requirement changed");
+    }
     if (p.workingSpecification) changeRequirement(p.workingSpecification, behavior, expected);
     ctx.dirty = true;
     version++;
@@ -1850,6 +1882,8 @@ export function createPlaybooks(host, saved) {
     const { stats } = ctx, cleanMerges = stats.managedMerges - stats.defectiveMerges;
     const value = ctx.objective?.delivered != null ? ctx.config.objective.value : 0;
     return { cleanMerges, features: stats.featuresShipped, teamValue: (cleanMerges - (ctx.objective?.clean ?? 0)) * VALUE["create-pull-request"].value + value,
+      ...(ctx.discussion && { discussionSeconds: ctx.discussion.metrics.effort, discussionMessages: ctx.discussion.metrics.messages,
+        decisionCount: ctx.discussion.metrics.decisions, decisionReversals: ctx.discussion.metrics.reversals }),
       meanIssueLead: stats.issuesDelivered ? stats.issueLeadSeconds / stats.issuesDelivered : null };
   }
   function snapshot() {
@@ -1862,6 +1896,7 @@ export function createPlaybooks(host, saved) {
       groups: ctx.integration.groups.map(g => g.run ? { ...g, run: publicRun(g.run) } : g) };
     return structuredClone({ now, payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
       ...(ctx.architecture && { architecture: architectureSummary(ctx) }),
+      ...(ctx.discussion && { deliberation: discussionMetrics(ctx.discussion) }),
       ...(ctx.org && { organization: organizationSnapshot(ctx) }),
       ...(ctx.adoption && { adoption: adoptionSnapshot(ctx) }),
       ...(ctx.objective && { objective: objectiveSnapshot(ctx) }),
@@ -1883,6 +1918,7 @@ export function createPlaybooks(host, saved) {
       ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),
       ...(ctx.objective && { objective: ctx.objective }),
       ...(ctx.architecture && { architecture: ctx.architecture }),
+      ...(ctx.discussion && { discussion: ctx.discussion }),
       morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
       ...(host.portfolioLease && { blockedResidents: [...blocked] }),
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
@@ -1908,6 +1944,8 @@ export function createPlaybooks(host, saved) {
     return notify(ctx, id, input);
   }
   function comment({ target, agent, by, text, bot = false, delivered = false }) {
+    const mirrored = ctx?.discussion && !delivered && discussionComment(ctx, target, agent ?? by,
+      text?.includes("?") ? "question" : "argument", agent ? "workflow" : ctx.model.byId.get(target)?.kind === "pull" ? "review" : "issue");
     const discussion = ctx?.org && ctx.items.get(target);
     if (discussion && !bot && !delivered && text && by)
       for (const path of reviewPaths(ctx, discussion)) remember(ctx, path, "discussion", by, .4);
@@ -1920,6 +1958,11 @@ export function createPlaybooks(host, saved) {
     if (!recipient || !ctx.held.has(recipient) || by === recipient || developer(ctx.config, recipient).role !== "developer") {
       if (bot) ctx.stats.botUndeliverable++;
       return;
+    }
+    // The native recipient already pays for this notification, including bot telemetry.
+    if (mirrored) {
+      const work = mirrored.work.find(w => w.actor === recipient);
+      if (work) work.notified = true;
     }
     notify(ctx, recipient, { source: agent ? "agent" : "question", activity: agent ? "read comment" : "answer question",
       target, seconds: bot ? ctx.config.botReadSeconds : 60 }, bot);
@@ -1947,9 +1990,20 @@ export function createPlaybooks(host, saved) {
     record("product", { action, target: id, by: "You" });
     return true;
   }
+  function discuss(action, options = {}) {
+    requireEditor();
+    if (!ctx?.discussion || host.history || host.model.host || host.model.byId.get(ctx.discussion.target)?.repo)
+      fail("Select a local synthetic discussion");
+    stepDiscussion(ctx, advisor, record);
+    ctx.dirty = true;
+    if (action === "send") return communicate(ctx.discussion, options);
+    return interveneDiscussion(ctx, action, options, record);
+  }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
     architecture: (target = undefined, actor = undefined) => architectureView(ctx, target, actor),
+    discussion: (actor = undefined) => ctx?.discussion ? discussionView(ctx.discussion, actor) : null,
+    deliberationMetrics: () => discussionMetrics(ctx?.discussion), discuss,
     get architectureStatus() {
       const g = ctx?.architecture;
       if (!g) return null;

@@ -709,6 +709,8 @@ export function createPortfolio(input, saved = null) {
     for (const [id, town] of towns) {
       const architecture = town.architecture();
       if (architecture) rows.get(id).architecture = architecture;
+      const deliberation = town.deliberation();
+      if (deliberation) rows.get(id).deliberation = deliberation;
     }
     for (const w of work.values()) {
       const row = rows.get(w.repo);

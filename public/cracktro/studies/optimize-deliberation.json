@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "grader": "endless-pull-request",
+  "inputs": {
+    "scenarios": {"routine":{"regime":"feature"},"churn":{"regime":"churn"},"shocks":{"regime":"shocks"}},
+    "populations": {"product":{"topology":"modular"},"legacy":{"topology":"coupled"},"platform":{"topology":"core"}}
+  },
+  "parameters": {
+    "protocol":{"distribution":"choice","initial":"maintainer","values":["maintainer","majority","expert","experiment"]}
+  },
+  "constraints": [],
+  "objectives": [
+    {"metric":"delivered","direction":"max","weight":100},
+    {"metric":"unresolved","direction":"min","weight":100},
+    {"metric":"escaped","direction":"min","weight":5},
+    {"metric":"failed","direction":"min","weight":0.001},
+    {"metric":"leadMinutes","direction":"min","weight":0.001},
+    {"metric":"totalCost","direction":"min","weight":0.001}
+  ],
+  "panels": {
+    "development":{"populations":["product"],"scenarios":["routine"],"replications":2},
+    "validation":{"populations":["legacy"],"scenarios":["churn"],"replications":2},
+    "heldOut":{"populations":["platform"],"scenarios":["shocks"],"replications":3}
+  },
+  "seeds":{"search":921,"population":922,"environment":923,"analysis":924},
+  "draws":2000,
+  "maxTrials":32,
+  "search":{"algorithm":"grid","evaluations":3,"restarts":1}
+}

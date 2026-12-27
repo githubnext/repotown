@@ -326,6 +326,60 @@ cityTest("Cost of Change replays the same ID request in the slide, worker and Ex
     at: expected.months * 720, requests: expected.requests });
 }, null, 120000);
 
+cityTest("Endless Pull Request tests the objection and replays the player's design in the worker and town", async ({ evaluate, send, waitForNavigation }) => {
+  const recipe = new URL("../public/cracktro/studies/endless-pull-request.json", import.meta.url);
+  const { default: design } = await import(recipe.href, { with: { type: "json" } });
+  const config = { ...design.arms.Maintainer, intervention: "direct", probe: true };
+  const [seed] = design.seeds;
+  const [cli] = await runTrials({ ...design, arms: { Player: config }, seeds: [seed] }, recipe, 1);
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/cracktro/index.html#com-endless-pull-request` });
+  await loaded;
+  const read = (action, month) => evaluate(async ({ document, CracktroDeck }, action, month) => {
+    const slide = document.querySelector('[data-slide-scope="com-endless-pull-request"]');
+    const buttons = [...slide.querySelectorAll(".rt-side button")];
+    if (action) buttons.find(b => b.textContent === action || b.dataset.design === action).click();
+    const status = slide.querySelector("[role=status]");
+    for (let i = 0; i < 1000; i++) {
+      if (status.textContent.includes("failed")) throw new Error(status.textContent);
+      if (status.textContent.endsWith(`Month ${month} of 24`)) {
+        const deck = CracktroDeck.deck();
+        const { index } = await deck.whenSettled({ timeout: 45000 });
+        if (!slide.querySelector(".rt-frame:not([inert]) iframe")?.contentWindow.town?.viewer?.world)
+          throw new Error("The live review town did not mount");
+        const side = slide.querySelector(".rt-side");
+        if (side.scrollHeight > side.clientHeight + 1) throw new Error("Review controls overflow the slide");
+        const worker = deck.slides[index].sims.sims.study.latest().state;
+        return {
+          review: slide.querySelector(".thread").textContent,
+          proposals: [...slide.querySelectorAll("[data-design] small")].map(el => el.textContent),
+          chosen: slide.querySelector('[data-design][aria-pressed=true]')?.dataset.design ?? null,
+          effort: worker.effort,
+          rows: [...slide.querySelectorAll("tbody tr")].map(row => [...row.querySelectorAll("td")].map(td => td.textContent)),
+        };
+      }
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw new Error(status.textContent);
+  }, action, month);
+  const initial = await read("", 0);
+  assert.match(initial.review, /objects/);
+  assert.equal(new Set(initial.proposals).size, 3);
+  const tested = await read("Request independent test", 0);
+  assert.match(tested.review, /tested: a caller imports private code/);
+  assert(tested.effort > initial.effort);
+  const first = await read("direct", 1);
+  assert.equal(first.chosen, "direct");
+  assert.equal(first.review, tested.review);
+  const last = await read("Run to month 24", 24);
+  assert.equal(last.effort, cli.state.effort);
+  assert.deepEqual(last.rows[0], first.rows[0]);
+  assert.deepEqual(last.rows[1].map(value => Number(value.replaceAll(",", ""))),
+    [cli.state.cost, cli.state.maintenance, cli.state.delivered, cli.state.escaped].map(n => Number(n.toFixed(2))));
+  assert.deepEqual(await read("Reset", 0), initial);
+}, null, 180000);
+
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");
   const loaded = waitForNavigation();
