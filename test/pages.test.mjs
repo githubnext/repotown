@@ -18,12 +18,23 @@ test("browser repairs, comments and fragments are not evidence of an authored do
     "<!doctype html><html><head><h1>Oops</h1></head><body></body></html>",
     "<!doctype html><html><head></head><body><!-- </body></html> -->",
     "<!doctype html><html><head></head><body><body></body></html>",
+    "<!doctype html><ht<!-- not a tag -->ml><head></head><body></body></html>",
+    "<!doctype html><html><head></head><body><script>const text = '</body></html>';</script>",
   ]) {
     const files = { "index.html": source };
     const preview = workshop.begin(files, {});
     workshop.observe(preview, { evidence: { standards: true } });
     assert.equal(stage({ files, preview }), 0, source);
   }
+});
+
+test("comments, quoted attributes and raw text do not change the document structure", () => {
+  const files = { "index.html": `<!doctype html><!-- intro --><html><head>
+    <title>Example: <body></title><script type="module" src="./main.js"></script>
+    </head><body><p title="</body>">Example</p><!-- </html> --></body></html>` };
+  const preview = workshop.begin(files, {});
+  workshop.observe(preview, { evidence: { standards: true } });
+  assert.equal(stage({ files, preview }), 1);
 });
 
 test("a second visit must advance the same count, not just end on the expected number", () => {

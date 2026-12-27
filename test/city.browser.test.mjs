@@ -27,9 +27,9 @@ cityTest("starting a simulated session from the inspector keeps keyboard focus i
 
 cityTest("a disabled personal Apply button says why and clears once the player changes a playbook", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
-  const result = await evaluate(async ({ town, RepoTown, document, requestAnimationFrame, MouseEvent }) => {
-    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const result = await evaluate(async ({ town, RepoTown, document, MouseEvent }) => {
     const v = town.viewer;
+    await v.ui.ready;
     document.querySelector('button[data-pick="people"]').click();
     [...document.querySelectorAll(".ccity-pick button")].find(button => button.textContent.startsWith("Ducky")).click();
     const apply = () => v.el.querySelector('[data-table="person"] .ccity-wf-result');

@@ -1,11 +1,33 @@
 // Browsers synthesize missing document elements. Check the authored shell as
 // well as the rendered evidence from the opaque preview.
 function documentShell(source) {
-  const html = source.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|title|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "<$1>");
-  const shell = /^\s*<!doctype\s+html\s*>\s*<html(?:\s[^>]*)?>\s*<head(?:\s[^>]*)?>([\s\S]*?)<\/head\s*>\s*<body(?:\s[^>]*)?>([\s\S]*?)<\/body\s*>\s*<\/html\s*>\s*$/i.exec(html);
-  if (!shell) return false;
-  const [, head, body] = shell;
-  return !head.replace(/<(?:title|meta|link|style|base|script)\b[^>]*>/gi, "").trim() && !/<\/?(?:html|head|body)(?:\s|>)/i.test(body);
+  const required = ["!doctype", "html", "head", "/head", "body", "/body", "/html"];
+  const rawText = { title: /<\/title\s*>/ig, script: /<\/script\s*>/ig, style: /<\/style\s*>/ig, textarea: /<\/textarea\s*>/ig };
+  // Consume the original source in order. Never splice across comments or
+  // interpret document tags inside quoted attributes or raw text.
+  const token = /<!--[\s\S]*?-->|<(!doctype)\s+html\s*>|<([a-z][\w:-]*)(?:\s(?:[^"<>']|"[^"]*"|'[^']*')*)?\/?>|<(\/[a-z][\w:-]*)\s*>|[^<]+|<(?![!/a-z])/iy;
+  let next = 0;
+  while (token.lastIndex < source.length) {
+    const match = token.exec(source);
+    if (!match) return false;
+    if (match[0].startsWith("<!--") || !match[0].trim()) continue;
+    const name = (match[1] ?? match[2] ?? match[3] ?? "").toLowerCase();
+    if (required.includes(name)) {
+      if (name !== required[next] || match[0].endsWith("/>")) return false;
+      next++;
+      continue;
+    }
+    if (required[next] === "/head") {
+      if (!["title", "meta", "link", "style", "base", "script"].includes(name)) return false;
+    } else if (required[next] !== "/body") return false;
+    if (Object.hasOwn(rawText, name)) {
+      const close = rawText[name];
+      close.lastIndex = token.lastIndex;
+      if (!close.test(source)) return false;
+      token.lastIndex = close.lastIndex;
+    }
+  }
+  return next === required.length;
 }
 
 export const visitorCounter = {
