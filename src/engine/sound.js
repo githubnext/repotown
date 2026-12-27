@@ -15,6 +15,8 @@ const LAYER_VOICE = { pad: "pad", bass: "bass", arp: "pluck", lead: "bell", kick
 const CUE_KEYS = ["voice", "notes", "octave", "every", "dur", "vol", "gap", "when", "rise", "pan"];
 const STORAGE_KEY = "repotown-city-sound";
 const VOLUME_KEY = "repotown-city-volume";
+// Events that grant user activation, so an AudioContext may start from their handlers.
+const UNLOCK_EVENTS = ["pointerdown", "pointerup", "keydown", "touchend", "click"];
 
 // The default score: a calm A dorian loop (i - IV - VII - v: Am, D, G, Em, each sharing a tone with the next) that
 // thickens as agents and runs get busy and turns minor (Am, Dm, G, Em) while runs fail or the AI Credits budget is
@@ -299,7 +301,8 @@ function voice(ctx, out, noise, { voice: kind, midi, dur, vol }, at) {
 /**
  * A player for a sound spec. options: { audio() => AudioContext (default window.AudioContext), storage (default
  * localStorage), timer (default window: setInterval/clearInterval/setTimeout), muted (default: the stored preference,
- * else true), volume ({ music, effects }, each 0-1; default: the stored preference, else 1) }. Nothing touches WebAudio
+ * else true), volume ({ music, effects }, each 0-1; default: the stored preference, else 1), gestures (the EventTarget
+ * whose user gestures resume a suspended AudioContext; default window) }. Nothing touches WebAudio
  * until it is unmuted, which should happen from a user gesture.
  * Returns { attach(world), ui(kind, detail), cue(type, detail), active(on), hold(on), mute(on), toggle(),
  * setVolume({ music, effects }), startRecording(), stopRecording(), setMood(next), destroy(),
@@ -321,11 +324,25 @@ function createSound(spec, options = {}) {
   let mood = { intensity: 0.3, tense: false }, world = null;
   const last = new Map();
 
+  // Browsers start an AudioContext made without a user gesture suspended (a reload with sound already on). Chrome
+  // resumes it on the next gesture by itself; WebKit only does when resume() is called from inside one, so resume on
+  // every gesture while the context is not running.
+  const gestures = options.gestures === undefined ? win : options.gestures;
+  let unlocking = false;
+  const unlock = () => { if (live && !muted && ctx && ctx.state !== "running" && ctx.state !== "closed") ctx.resume?.(); };
+  function listenForGesture(next) {
+    if (next === unlocking || typeof gestures?.addEventListener !== "function") return;
+    unlocking = next;
+    for (const type of UNLOCK_EVENTS) next ? gestures.addEventListener(type, unlock, true) : gestures.removeEventListener(type, unlock, true);
+  }
   function audio() {
     if (ctx) return ctx;
     const AC = options.audio ? null : win.AudioContext || win.webkitAudioContext;
     ctx = options.audio ? options.audio() : AC ? new AC() : null;
     if (!ctx) return null;
+    const context = ctx, follow = () => listenForGesture(live && context.state !== "running" && context.state !== "closed");
+    context.addEventListener?.("statechange", follow);
+    follow();
     master = ctx.createGain(); master.gain.setValueAtTime(spec?.volume ?? 0, ctx.currentTime); master.connect(ctx.destination);
     cueBus = ctx.createGain(); cueBus.gain.setValueAtTime(volume.effects, ctx.currentTime); cueBus.connect(master);
     noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
@@ -476,7 +493,7 @@ function createSound(spec, options = {}) {
     setMood(next) { mood = { ...mood, ...next }; return api; },
     destroy() {
       if (audioRecording) void api.stopRecording();
-      live = false; stopMusic(); unsubscribe?.(); unsubscribe = null;
+      live = false; stopMusic(); unsubscribe?.(); unsubscribe = null; listenForGesture(false);
       ctx?.close?.(); ctx = null;
     },
   };
