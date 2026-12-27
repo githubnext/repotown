@@ -6,9 +6,9 @@ const workflow = readFileSync(new URL("../.github/workflows/playtest-all-you-can
 const configuredPaths = workflow.match(/\x20{4}allowed-files:\n((?:\x20{6}- "[^"]+"\n)+)/)?.[1];
 assert.ok(configuredPaths, "workflow must declare create-pull-request allowed-files");
 const allowedPaths = [...configuredPaths.matchAll(/^\x20{6}- "([^"]+)"$/gm)].map(([, path]) => path);
-const bashTools = workflow.match(/^  bash:\n((?:    - .*\n)+)/m)?.[1];
+const bashTools = workflow.match(/^\x20{2}bash:\n((?:\x20{4}- .*\n)+)/m)?.[1];
 assert.ok(bashTools, "workflow must declare its bash allowlist");
-const allowedCommands = [...bashTools.matchAll(/^    - "([^"]+)"$/gm)].map(([, command]) => command);
+const allowedCommands = [...bashTools.matchAll(/^\x20{4}- "([^"]+)"$/gm)].map(([, command]) => command);
 const publishInstructions = workflow.slice(workflow.indexOf("## Publish once"));
 const publishPaths = [...publishInstructions.matchAll(/^- `([^`]+)`$/gm)].map(([, path]) => path);
 
