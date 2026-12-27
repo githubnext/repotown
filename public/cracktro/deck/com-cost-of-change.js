@@ -45,7 +45,8 @@ window.CracktroDeck.slide({
     .cr-head h2 { font: 700 60px/1.08 var(--display); letter-spacing: normal; }
     .cr-head .cr-lede { font-size: 28px; line-height: 1.25; max-width: 1650px; }
     .rt-body { grid-template-columns: 974px minmax(0, 1fr); gap: 26px; }
-    .rt-side { padding: 7px; gap: 9px; overflow: auto; font-size: 21px; line-height: 1.25; }
+    .rt-side { padding: 7px; gap: 9px; overflow: auto; font-size: 21px; line-height: 1.25; background: var(--rt-panel-2); }
+    .rt-frame .cr-interactive-frame-activate.cr-live { width: max-content; height: auto; }
     .rt-tags, label, figcaption { display: flex; align-items: center; gap: 10px; }
     .rt-tags label, [role=status], figcaption span { margin-left: auto; }
     [role=status] { overflow-wrap: anywhere; }
@@ -92,7 +93,7 @@ window.CracktroDeck.slide({
     .rt-note a { color: inherit; text-underline-offset: 4px; }
     @media (prefers-reduced-motion: no-preference) {
       .ripple .needed { stroke-dasharray: 1; animation: cross .3s ease-out var(--delay) backwards; }
-      .growing [data-cr-chart-mark] { animation: accrue .36s ease-out; }
+      .growing [data-cr-chart-mark] { animation: accrue var(--duration) ease-out; }
       .arrive { display: inline-block; animation: settle-in .22s ease-out; }
       @keyframes cross { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
       @keyframes accrue { from { clip-path: inset(-4px var(--tail) -4px -4px); } to { clip-path: inset(-4px); } }
@@ -106,9 +107,12 @@ window.CracktroDeck.slide({
     }
   `,
   build({ h, s, slide, town, table, button }) {
-    const seed = h("select", { onchange: () => start(null) }, seeds.map(n => h("option", { value: n }, String(n))));
+    function controlKey(event) {
+      if (event.key.startsWith("Arrow") || ["Home", "End", "PageUp", "PageDown"].includes(event.key)) event.stopPropagation();
+    }
+    const seed = h("select", { onkeydown: controlKey, onchange: () => start(null) }, seeds.map(n => h("option", { value: n }, String(n))));
     const sims = {};
-    let choice, comparison, running, busy, due, visit = 0;
+    let choice, comparison, running, pending, queuedReplay, exporting, due, visit = 0;
     const history = [];
     const trial = arm => runs.find(r => r.arm === arm && r.seed === Number(seed.value));
     const config = changeTown(seeds[0], trial("Direct").config);
@@ -159,7 +163,7 @@ window.CracktroDeck.slide({
     const status = h("span", { role: "status" });
     const scale = h("span"), month = h("span");
     const scrub = h("input", { type: "range", "aria-label": "View month", min: 1, max: 1, value: 1,
-      oninput: () => show(Number(scrub.value)) });
+      onkeydown: controlKey, oninput: () => show(Number(scrub.value)) });
     const lines = s("g");
     const cursor = s("path", { class: "cursor" });
     const end = s("text", { x: 295, y: 151, "text-anchor": "end" });
@@ -172,8 +176,9 @@ window.CracktroDeck.slide({
     const next = button("Step 1 month", null, { onclick: () => advance(out.sims.clock) });
     const run = button("Run", null, { onclick: () => {
       if (running) {
-        running = busy = false;
+        running = queuedReplay = false;
         out.sims.close();
+        settle();
         controls(`Stopped at month ${history.length} of ${steps}`);
       } else if (!out.sims.clock || history.length === steps) start(choice, true);
       else {
@@ -183,7 +188,12 @@ window.CracktroDeck.slide({
     } });
     const reset = button("Reset", "reset", { onclick: () => start(null) });
 
+    function settle() {
+      pending?.resolve();
+      pending = null;
+    }
     function controls(message) {
+      const busy = !!pending;
       status.textContent = message;
       next.disabled = !choice || busy || running || !out.sims.clock || history.length === steps;
       run.disabled = !choice || (busy && !running);
@@ -207,6 +217,7 @@ window.CracktroDeck.slide({
       lines.classList.toggle("growing", animate);
       if (added || !index) lines.replaceChildren(...states.map((_, i) => s("polyline", {
         class: i ? "alternative" : "direct", "data-cr-chart-mark": "", "--tail": `${100 / history.length}%`,
+        "--duration": index === 1 ? "1s" : ".36s",
         points: ["9,124", ...history.map((pair, n) => `${x(n + 1)},${124 - 116 * pair[i].cost / (peak || 1)}`)].join(" "),
       })));
       bridges.forEach((bridge, i) => {
@@ -224,10 +235,16 @@ window.CracktroDeck.slide({
     }
     function start(arm, auto = false, entering = false) {
       const current = ++visit;
+      // The prediction screen already has a Direct worker at month zero.
+      const prepared = !entering && !choice && arm === "Direct" && out.sims.clock;
+      const ready = !pending;
+      const keepFirstBill = queuedReplay && arm === "Encapsulate" && history.length === 1;
+      queuedReplay = false;
+      settle();
       choice = arm;
       comparison = arm === "Adapter" ? arm : "Encapsulate";
       running = auto;
-      busy = true;
+      pending = Promise.withResolvers();
       history.length = 0;
       sims.direct = trial("Direct");
       if (arm === comparison) sims.replay = trial(arm);
@@ -237,7 +254,7 @@ window.CracktroDeck.slide({
       actions.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.arm === choice)));
       actions[0].classList.toggle("rt-primary", !choice);
       actions[1].classList.toggle("rt-primary", choice === "Direct");
-      show(0);
+      if (!keepFirstBill) show(0);
       controls(arm ? "Replaying month 1…" : "Preparing the change…");
       const selected = sims.replay ?? sims.direct;
       t.setVariant({ config: changeTown(selected.seed, selected.config), flags: arm ? [] : ["cityTime"] });
@@ -245,16 +262,19 @@ window.CracktroDeck.slide({
       t.run(v => {
         if (current === visit && v.world.model.byId.has("identity")) v.select("identity", true);
       });
-      if (!entering) out.sims.open().catch(() => {}); // attach reports setup errors through onError.
+      if (prepared) {
+        if (ready) advance(prepared);
+      } else if (!entering) out.sims.open().catch(() => {}); // attach reports setup errors through onError.
       return true;
     }
     function failed(error) {
-      busy = running = false;
+      running = queuedReplay = false;
+      settle();
       out.sims.close();
       controls(`Replay failed: ${error.message}. Reset to retry.`);
     }
     function advance(clock) {
-      busy = true;
+      pending ??= Promise.withResolvers();
       controls(`Month ${history.length + 1} of ${steps}…`);
       clock.step().catch(error => { if (clock === out.sims.clock) failed(error); });
     }
@@ -269,8 +289,9 @@ window.CracktroDeck.slide({
             throw new Error("Workers did not replay the same monthly requests");
           history.push(pair);
           show(step, true);
+          if (queuedReplay) return start("Encapsulate");
         }
-        busy = false;
+        settle();
         if (step === steps) running = false;
         due = window.CracktroDeck.now() + (step === 1 ? 900 : 400);
         controls(`Seed ${seed.value} · Month ${step} of ${steps}`);
@@ -292,16 +313,37 @@ window.CracktroDeck.slide({
       ],
       notes: "What: Try the same string ID feature in a synthetic repository, first directly and then behind a stable interface.\nWhy: An intended edit can force other components to adapt. The private CLI import bypasses the public interface. Compare later effort as well as the first bill.\nWhen: Predict the ripple, introduce the change, then encapsulate and replay. Try the adapter and inspect previous months. The live town has its own clock.",
       enter: dir => start(dir < 0 ? "Encapsulate" : null, false, true),
-      leave() { visit++; running = busy = false; },
+      leave() { visit++; running = queuedReplay = exporting = false; settle(); },
       extra: {
-        stepNav: true, steps: () => [!choice ? 0 : choice === "Direct" ? 1 : 2, 2],
-        onNext: () => !choice ? start("Direct") : choice === "Direct" && start("Encapsulate"),
-        onPrev: () => !!choice && start(choice === "Direct" ? null : "Direct"),
+        stepNav: true, steps: () => [!choice ? 0 : choice === "Direct" && !queuedReplay ? 1 : 2, 2],
+        onNext() {
+          if (!choice) return start("Direct");
+          if (choice !== "Direct" || queuedReplay) return false;
+          if (!pending || history.length) return start("Encapsulate");
+          // Fast Next: let the first bill land and stay visible while the pair starts.
+          queuedReplay = true;
+          return true;
+        },
+        onPrev() {
+          if (!queuedReplay) return !!choice && start(choice === "Direct" ? null : "Direct");
+          queuedReplay = false;
+          return true;
+        },
         describe: n => n === 1 ? "Introduce string IDs and trace the required edits." : "Encapsulate the format and replay the same issue against Direct.",
-        remaining: () => busy ? 1 : 0,
-        tick(time) { if (running && !busy && time >= due) advance(out.sims.clock); },
-        still() { out.el.classList.add("cr-still"); },
+        remaining: () => pending && !exporting ? 1 : 0,
+        tick(time) { if (running && !pending && time >= due) advance(out.sims.clock); },
+        still() {
+          out.el.classList.add("cr-still");
+          return pending?.promise;
+        },
       },
+    });
+    // The export clock can fast-forward animations, not workers. Await the real
+    // paired frame in still() rather than spending the step budget polling it.
+    window.addEventListener("cracktro:slide", ({ detail }) => {
+      if (detail.id !== out.id) return;
+      exporting = detail.exporting;
+      if (exporting) start("Encapsulate");
     });
     return CracktroSim.attach(out, {
       sims, sync: true, autostart: false, onError: failed,

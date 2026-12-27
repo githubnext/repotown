@@ -259,30 +259,39 @@ cityTest("Cost of Change replays the same ID request in the slide, worker and Ex
   assert.deepEqual(replay.paid, [states.Direct.firstAdapted, states.Encapsulate.firstAdapted]);
   assert(replay.roads > direct.roads);
   await change("Step 1 month", 2);
-  assert.deepEqual(await evaluate(({ document }) => {
-    const slide = document.querySelector('[data-slide-scope="com-cost-of-change"]');
-    const scrub = slide.querySelector(".history input");
-    scrub.value = "1";
-    scrub.dispatchEvent(new Event("input"));
-    return [scrub.getAttribute("aria-valuetext"), slide.querySelector(".rt-table th").textContent];
-  }), ["Month 1", "Worker rerun · M1"]);
+  await evaluate(({ document }) => document.querySelector('[data-slide-scope="com-cost-of-change"] .history input').focus());
+  for (const [key, windowsVirtualKeyCode, month] of [["Home", 36, 1], ["End", 35, 2], ["ArrowLeft", 37, 1]]) {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
+    assert.deepEqual(await evaluate(({ document, location }) => {
+      const slide = document.querySelector('[data-slide-scope="com-cost-of-change"]');
+      const scrub = slide.querySelector(".history input");
+      return [location.hash, document.activeElement === scrub, scrub.getAttribute("aria-valuetext"), slide.querySelector(".rt-table th").textContent];
+    }), ["#com-cost-of-change", true, `Month ${month}`, `Worker rerun · M${month}`]);
+  }
   assert.deepEqual((await change("Try adapter", 1)).costs, [states.Direct, states.Adapter].map(s => String(s.firstCost)));
   assert.deepEqual(await change("Reset", 0), initial);
+  const shot = await evaluate(w => w.CracktroDeck.deck().capture("com-cost-of-change", { image: false }));
+  assert.equal(shot.final, "still");
+  assert.ok(shot.text.replace(/\s+/g, " ").includes(`First change (min) ${replay.costs.join(" ")}`));
   assert.deepEqual(await change("Seed", 0, 102), initial);
   await open(`/studies.html?cityTime&arm=Encapsulate&seed=101#${encodeURIComponent(JSON.stringify(spec))}`);
   const replayed = await evaluate(async w => {
-    const status = () => w.document.querySelector("body > [role=status]");
-    for (let i = 0; i < 1500 && status()?.textContent.includes("Loading"); i++)
+    for (let i = 0; i < 1500; i++) {
+      const status = w.document.querySelector("body > [role=status]");
+      if (!status && w.town?.viewer?.world) {
+        const { world, timeTravel } = w.town.viewer;
+        const { cost, revision } = world.playbooks.architectureReport();
+        return { timeTravel, cost, revision, at: world.production.at, requests: world.production.metrics.requests };
+      }
+      if (status?.textContent && status.textContent !== "Loading attempt…") throw new Error(status.textContent);
       await new Promise(resolve => setTimeout(resolve, 20));
-    if (status()) throw new Error(status().textContent);
-    const { world, timeTravel } = w.town.viewer;
-    const { cost, revision } = world.playbooks.architectureReport();
-    return { timeTravel, cost, revision, at: world.production.at, requests: world.production.metrics.requests };
+    }
+    throw new Error("Explorer did not finish replaying the selected attempt");
   });
   const expected = states.Encapsulate;
   assert.deepEqual(replayed, { timeTravel: true, cost: expected.cost, revision: expected.merges,
     at: expected.months * 720, requests: expected.requests });
-}, null, 90000);
+}, null, 120000);
 
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");
