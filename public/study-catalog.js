@@ -80,7 +80,7 @@ async function render() {
   if (!hash) {
     main.append(h("h1", {}, "RepoTown studies"), h("p", {}, "Compare policies on the same seeds. Runs stay in your browser and never change your town."),
       h("p", {}, "Create a study in Clover chat: ", h("code", {}, "/studies create my-review review-gates 7,19")),
-      h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director and progressive deployments"));
+      h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director, progressive deployments and software architecture"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);
     for (const spec of [...Array.from(catalog.keys(), id => ({ id })), ...saved]) {

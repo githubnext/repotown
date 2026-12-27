@@ -1,0 +1,12 @@
+{
+  "model": "./cost-of-change.js",
+  "steps": 24,
+  "batchSteps": 1,
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "arms": {
+    "Direct": { "approach": "direct" },
+    "Adapter": { "approach": "adapter" },
+    "Encapsulate": { "approach": "encapsulate" }
+  },
+  "comparisons": [["Adapter", "Direct"], ["Encapsulate", "Direct"], ["Encapsulate", "Adapter"]]
+}

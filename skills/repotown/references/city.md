@@ -1835,6 +1835,11 @@ can add `head`, `authorId`, `sponsor` and `requiredReviewers`. Use resident
 IDs for the people, and change `head` when replacing a revision. See the
 [scenario fields and constraints](playbooks.md#build-the-surrounding-town).
 
+With `game.simulation.architecture`, optional `work.operations` records
+the intended software edits. Open **Architecture** on an issue or PR to
+[compare the dependency map with a resident's forecast](architecture-view.md).
+This versioned software graph is independent of building shapes and height.
+
 In a simulated repository, include `{ path: "main.tb", content: source }`
 in `branch.files` or `pulls[].files` to enable the [TownByte Simulator](townbyte-spec.md).
 Town Hall and PR buildings then open **Simulator** on the first click,
@@ -4977,6 +4982,8 @@ On `world.playbooks`:
 
 See the [City server specification](city-server-spec.md) for the v1
 connection, transaction and delta rules and the limits of convergence.
+With authoritative playbooks, `client.architecture` is a frozen merge
+summary or `null`, not a replica of plans, expertise or fault attribution.
 
 The engine can run as an authoritative server in a Web Worker, with any number
 of clients that keep an eventually consistent replica. This is the classic
@@ -5771,6 +5778,7 @@ fails when a required output is missing or stale.
 | --- | --- |
 | `util.js`, `catalog.js`, `octicons.js` | Helpers, vocabularies, limits and icons |
 | `model.js`, `refs.js`, `architecture.js` | Data validation, ordered PR stacks, architectural identities and heights, summary and GitHub references |
+| `software/`, `playbooks/architecture.js`, `ui/architecture.js` | Opt-in software contracts, impact, economics and production exposure; scheduled work and the architecture inspector |
 | `map.js` | Map grids, legend, pins and terrain |
 | `islands.js`, `render/islands.js` | Repository placement, navigation, sea and cargo routes |
 | `layout.js` | Lots, blocks, roads and routing |

@@ -18,6 +18,12 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 - **Connect repository islands:** [trace a package through the harbor](references/ecosystem-map.md)
   or run `/studies run fragile-ecosystem`. In a source checkout see
   `spec/empirical/ecosystem.md` and `spec/empirical/fragile-ecosystem.md`.
+- **Follow a change through the software:** [inspect a dependency district and its matrix](references/architecture-view.md),
+  [configure contracts, playbooks and checks](references/architecture-view.md#run-a-synthetic-change)
+  or run `/studies run cost-of-change`. In a source checkout see
+  `spec/empirical/cost-of-change.md` for the matched identity migration,
+  `spec/empirical/architecture-networks.md` for generated graphs and
+  `spec/empirical/architecture-import.md` for offline Git evidence.
 - **Run or share a simulation study:** open the [catalog](https://githubnext.github.io/repotown/studies.html)
   or use [Clover studies](references/chat-command.md#studies) to create a matched comparison and inspect its dashboard.
 - **Coordinate several repositories:** open `/portfolio.html` for the migration,

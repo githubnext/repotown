@@ -50,6 +50,9 @@ channel. `city-play` carries phone controls. For authoritative replication,
 `RepoTown.hostRoom(server, { room })` claims `city` and returns a handle
 whose `close()` releases that channel. The server binds requests to the
 room participant id. Never infer identity from message text.
+With `{playbooks:true}` and [software architecture](architecture-view.md)
+enabled on the server, read `client.architecture` for the latest merged
+revision and counters. Do not run a second propagation model in the room.
 
 Custom participants join with `POST /api/join` and `{ key, login }` or
 `{ code, login }`. Use the returned `id` and `token` as in

@@ -290,6 +290,8 @@ ratio to one in three and the unchanged failing PR now qualifies.
 | `event_open_count`, `event_failed_count` | Open PRs in town and how many have failing checks |
 | `event_open`, `event_draft`, `event_checks_failed`, `event_security` | Target flags, each 0 or 1; security means security priority |
 | `event_size`, `event_debt`, `event_forecast` | Changed lines, debt principal and forecast minutes; zero if absent |
+| `event_impact_breadth`, `event_impact_minutes`, `event_impact_tests` | Distinct intended and predicted components (up to 32), estimated consumer adaptation minutes and visible test count |
+| `event_impact_principal`, `event_impact_truncated` | Structural principal in the forecast and a 0/1 partial-result flag |
 
 Assign `offer` (0 or 1) and `priority` (a finite number from -100 through 100) on every path.
 Zero priority is a valid offer. The default source offers every matching
@@ -1213,6 +1215,24 @@ include `agentInterruptions`, `incidentInterruptions`, `urgentInterruptions`
 and `emergencies`. The research, equations and experiments live in
 `spec/developer-flow.md` in a source checkout.
 
+## Plan for downstream changes
+
+Enable [software architecture](architecture-view.md#run-a-synthetic-change)
+to give `code` or `delegate` actions a design choice. For example, add
+`"architecture": {"approach":"adapter","activities":["contracts","usages"],"adapt":"known"}`
+to `rule.action`. Use separate rules to bid on alternative approaches. A
+`review` action can instead set `"architecture":{"rejectViolations":true}`.
+This requests changes on observed, unwaived violations; it doesn't fix them.
+
+The `event_impact_` inputs above are zero without architecture. With it,
+TownByte evaluates forecasts per actor, even for two people running the
+same rule. These inputs describe scope, **not** the semantic answer
+`event_issue_impact`. Compare `board.status(id).todo` with the resident
+perspective on the map. Decision Intelligence gets architecture evidence
+only in actor-specific observations. The neural policy uses the existing
+breadth, principal and effort slots. No policy gets an oracle for missed
+dependencies, latent bugs or future outcomes.
+
 ## Manage technical debt
 
 Debt is **simulated remediation work in minutes**, not a measurement of a
@@ -1315,6 +1335,10 @@ four-minute first attempt plus all retry time. This measures lost time,
 not additional principal: running CI never makes the next run slower.
 
 ## Repository checks and merge rules
+
+[Architecture fitness rules](architecture-view.md#check-a-boundary) can
+require a test job in a named workflow on the PR's current head. An
+advisory rule alone doesn't block a merge. A missing run is not a pass.
 
 Local editing ends with an explicit **Commit & push** phase, shared by
 human and delegated coding and repairs. This is one atomic simulated Git

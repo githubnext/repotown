@@ -273,6 +273,7 @@ export function optimizationDashboard(main, status, download) {
   const progress = h("progress", { hidden: true, "aria-label": "Completed trials" });
   const select = h("select", { "aria-label": "Benchmark", onchange: setup },
     h("option", { value: "director" }, "Adaptive director"), h("option", { value: "rollout" }, "Progressive deployment"),
+    h("option", { value: "change" }, "The Cost of Change"),
     h("option", { value: "robust-director" }, "Robust · adaptive director"),
     h("option", { value: "robust-rollout" }, "Robust · deployment and rollback"),
     h("option", { value: "online-director" }, "Online · adaptive director"),

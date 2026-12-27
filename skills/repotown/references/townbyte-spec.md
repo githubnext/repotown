@@ -154,6 +154,10 @@ console commands, **including `flip()`**, are syntax errors even in skipped
 branches. A trigger has a total budget of 2,048 statements including loop
 tests, not a per-frame budget. Arithmetic and source limits are unchanged.
 
+For playbook offers, see the [read-only inputs](playbooks.md#write-a-townbyte-trigger).
+Use `event_impact_truncated` to distinguish a bounded architecture forecast
+from evidence that no further consumers are known.
+
 ## Console
 
 The [Arcade screen size](https://arcade.makecode.com/hardware/adding) is

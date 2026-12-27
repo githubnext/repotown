@@ -1007,6 +1007,13 @@ by `id`, `kind`, `owner`, `effect`, `capability` and `duplicate` (the
 original issue ID or null). The `adoption` column on individual factory
 outputs still describes the workflow proposal decision, not product use.
 
+With [software architecture](architecture-view.md) enabled, query
+`SELECT revision, active, cyclicCore, propagationCost, visibilityLimited FROM architecture`
+for Town Hall. `propagationCost` is structural reachability, not minutes;
+it is null when the calculation is incomplete. For a recent PR table use
+`SELECT id, revision, predicted, required, adapted, effort, escaped FROM architectureHistory ORDER BY revision DESC`.
+These are observer measurements for up to 256 merged changes, not policy inputs.
+
 Dashboards open as compact graphs docked beside the town, like the
 minimap, so the player can keep panning, zooming and selecting. Use the
 full-size icon in the dashboard header to fill the screen. Select the restore
