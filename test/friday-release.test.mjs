@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fridayPair } from "../public/cracktro/studies/friday-release-model.js";
 import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
@@ -120,6 +121,9 @@ test("the Friday worker has deterministic serial and parallel results", async ()
   const serial = await runTrials(design, url, 1);
   const parallel = await runTrials(design, url, 2);
   assert.deepEqual(parallel, serial);
+  const archive = JSON.parse(await readFile(new URL("../spec/empirical/friday-release-operators-pilot.json", import.meta.url), "utf8"));
+  const expected = archive.observations.filter(row => row.seed === 7 && Object.hasOwn(design.arms, row.arm));
+  assert.deepEqual(serial, expected);
 });
 
 test("every proposed Friday arm runs through follow-up", async () => {

@@ -100,12 +100,22 @@ export function traceProvenance(rows, id, direction = "backward", field = "paren
 
 // Attribute only intervals actually present in the selected causal graph.
 // Simultaneous explanations remain an overlap, never additive elapsed time.
-export function temporalEvidence(rows, id) {
+export function temporalEvidence(rows, id, window = undefined) {
   const points = [];
+  if (window !== undefined) {
+    const target = rows.find(row => row.id === id);
+    if (!window || !Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) ||
+        window.start < 0 || window.start >= window.end || !target || window.end > target.at)
+      fail("Invalid temporal window");
+    points.push({ at: window.start }, { at: window.end });
+  }
   for (const row of traceProvenance(rows, id)) {
     if (!row.temporal) continue;
-    points.push({ at: row.temporal.start, id: row.id, category: row.temporal.category, add: true },
-      { at: row.temporal.end, id: row.id, category: row.temporal.category, add: false });
+    const start = Math.max(row.temporal.start, window?.start ?? 0);
+    const end = Math.min(row.temporal.end, window?.end ?? Infinity);
+    if (start >= end) continue;
+    points.push({ at: start, id: row.id, category: row.temporal.category, add: true },
+      { at: end, id: row.id, category: row.temporal.category, add: false });
   }
   points.sort((a, b) => a.at - b.at);
   const active = new Map(), intervals = [], totals = new Map();
@@ -113,8 +123,8 @@ export function temporalEvidence(rows, id) {
     const at = points[i].at;
     while (i < points.length && points[i].at === at) {
       const point = points[i++];
-      if (point.add) active.set(point.id, point.category);
-      else active.delete(point.id);
+      if (point.add === true) active.set(point.id, point.category);
+      else if (point.add === false) active.delete(point.id);
     }
     if (i === points.length) break;
     const end = points[i].at, categories = [...new Set(active.values())].sort();

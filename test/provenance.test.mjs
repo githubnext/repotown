@@ -64,7 +64,17 @@ test("temporal evidence keeps overlapping causes and unobserved gaps distinct", 
   ]);
   assert.deepEqual(temporalEvidence(log.events().filter(e => e.id !== second), last).totals,
     { unstaffed: 5, unattributed: 4, service: 1 });
-  assert.throws(() => log.append({ at: 10, type: "bad", temporal: { start: 9, end: 11, category: "service" } }),
+  assert.deepEqual(temporalEvidence(log.events(), last, { start: 2, end: 9 }).totals,
+    { unstaffed: 1, overlap: 2, authority: 2, unattributed: 2 });
+  const noIntervals = log.append({ at: 20, type: "cutoff" });
+  assert.deepEqual(temporalEvidence(log.events(), noIntervals, { start: 10, end: 20 }), {
+    intervals: [{ start: 10, end: 20, categories: [], events: [] }],
+    totals: { unattributed: 10 },
+  });
+  assert.throws(() => temporalEvidence(log.events(), last, { start: 0, end: 11 }), /Invalid temporal window/);
+  assert.throws(() => temporalEvidence(log.events(), last, { start: 4, end: 4 }), /Invalid temporal window/);
+  assert.throws(() => temporalEvidence(log.events(), 999, { start: 0, end: 1 }), /Invalid temporal window/);
+  assert.throws(() => log.append({ at: 20, type: "bad", temporal: { start: 19, end: 21, category: "service" } }),
     /Invalid temporal evidence/);
 });
 

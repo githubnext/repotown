@@ -136,6 +136,13 @@ using the analysis script at that revision. That historical model did not
 include explicit production operators and cannot represent the current model.
 Rerun the current worker with
 `node scripts/study.mjs public/cracktro/studies/friday-release.json --jobs 3`.
+The separate [operator pilot](friday-release-operators-pilot.json) contains
+the same twelve arms and eight seeds at revision
+`bd10bf3089b68a145e24e5d8859df0fe364872eb`. Analyze it with
+`node scripts/friday-release.mjs spec/empirical/friday-release-operators-pilot.json`.
+In this exploratory model operator wait is summed across queued changes;
+the large total can exceed the observation horizon and does not mean a
+single operator was waiting continuously.
 The sample is too small to report credible p95, p99 or CVaR.
 
 ## Implementation status
@@ -143,8 +150,7 @@ The sample is too small to report credible p95, p99 or CVaR.
 The model and [worker](../../public/cracktro/studies/friday-release.js) are
 exploratory and are not yet a registered study. The
 [prospective recipe](../../public/cracktro/studies/friday-release.json) has
-only been run as the exploratory panel above, before operator scheduling was
-added. Critical-path and earliest-feasible analysis, forecast, interactive
+only been run as the exploratory panels above. Critical-path and earliest-feasible analysis, forecast, interactive
 calendar, Episodes integration and narrative have not yet been implemented.
 Results from this prototype must not be presented as the
 requested complete study.

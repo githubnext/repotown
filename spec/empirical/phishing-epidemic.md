@@ -245,8 +245,11 @@ current clock time before inspecting unfinished jobs; completed jobs flush
 automatically. Continue calling `serve` every quarter-hour, even when the
 desk is closed. `temporalEvidence` in the provenance module combines only
 observed ancestral intervals, reports simultaneous categories as overlap,
-and leaves gaps unattributed. It is not a critical-path reconstruction or
-an earliest-feasible counterfactual.
+and leaves gaps unattributed. An optional `{start, end}` window clips
+intervals and includes unattributed time at either boundary, even when no
+intervals were recorded. The half-open window must end no later than the
+selected event. It is not a critical-path reconstruction or an
+earliest-feasible counterfactual.
 
 Set `traceEvidence: true` to record time from the first report until the
 desk receives the configured number of independent witnesses and origins.
