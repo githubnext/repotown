@@ -36,6 +36,7 @@ before `npm run build` to include the workshop.
 | `/mastery [hint\|audit\|runner\|shadow\|history\|off]` | Local operator, The Automation Dividend | `hint` explains setup. `audit` records supervision of demonstrated work; `runner` adds one CI slot up to four. Each audit or expansion costs one operation. `shadow` logs suggestions without changing play, `history` reads them and `off` stops logging. |
 | `/mastery [hint\|on\|lighter\|balanced\|stretch\|shadow\|off\|history\|install]` | Local operator, From Contributor to Orchestrator only | Show evidence and outstanding work. Repeat `hint` for more detail. `on` suggests a daily focus; choose `lighter`, `balanced` or `stretch` for more support, a new objective or extra challenges. `shadow` only records advice, `history` inspects decisions and `off` stops suggestions (default). On a cleared replay, `install` buys the intake workflow after the manual handoff. |
 | `/studies` | Local player | List, create, run and share synthetic studies and inspect dashboards. |
+| `/otel`, `/otel tables`, `/otel SELECT …` | Local player | List examples and tables or query retained simulated OpenTelemetry in this town. |
 | `/lab`, `/lab draft JSON` | Local player | Open the Lab control center or review a synthetic swarm or scenario draft. |
 | `/weather <clear\|rain\|storm\|auto>` | Operator (level 2+) | In a local simulated town, override the [weather](city.md#weather) or return control to the simulation. With simulated production, this also sets the airport's external stress. |
 
@@ -55,6 +56,26 @@ three levels per challenge. `/pages checks` identifies the first JavaScript
 problem and `/pages publish` explains the local Git or simulated Pages status. Workshop
 chat uses local hints, not Copilot. It never sends files, edits code, runs
 the draft, commits or deploys.
+
+## Query simulated OpenTelemetry
+
+Build the [Observability Center](city.md#observability-center) or open
+`/?demo&production&observability`. Press **T** and try:
+
+```text
+/otel SELECT service, status, failed FROM otelServices
+/otel SELECT cohort, SUM(requests) AS served, SUM(failed) AS failures FROM otelMetrics WHERE service = 'airport' AND complete GROUP BY cohort
+/otel SELECT at, service, gen_ai_request_model, traceId FROM otelLogs WHERE gen_ai_agent_name IS NOT NULL ORDER BY at DESC LIMIT 5
+/otel SELECT offline, queued, dropped FROM otelCollector
+```
+
+`/otel tables` lists the [TownSignal OTel tables](contributes.md#dashboards-and-metrics).
+Use one read-only RepoTown SQL `SELECT` with named columns. Clover shows
+up to ten rows, truncating long lines. Filter with `WHERE` and order with
+`ORDER BY` before limiting. Times are simulated production hours. Missing
+or expired observations are not evidence of zero failures. Use complete
+metric intervals for population counts, not the number of sampled spans.
+Queries run in the browser without sending the SQL or results to Copilot.
 
 ## Studies
 

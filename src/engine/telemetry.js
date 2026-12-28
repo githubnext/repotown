@@ -84,7 +84,7 @@ export function rolloutTraffic(seed, c) {
 export function observeTraffic(c, sample) {
   const delay = [], window = [], aggregate = [];
   let requests = 0, failed = 0, backlog = 0;
-  function measure(at, version, health, split = null, n = c.traffic, additional = 0) {
+  function measure(at, version, health, split = null, n = c.traffic, additional = 0, collect = null) {
     const errors = split ? split.rows.reduce((s, row) => s + row.failed, 0) :
       additional + (health === "healthy" ? 0 : health === "degraded" ? Math.ceil(.3 * n) : n);
     const success = n - errors, latency = health === "healthy" ? 100 : success ? 800 : 3000;
@@ -124,22 +124,26 @@ export function observeTraffic(c, sample) {
         ({ version, cohort, requests, failed: reported, latency: latency + (3000 - latency) * reported / requests,
           matched, matchedFailed }));
       const failed = reported.reduce((s, row) => s + row.failed, 0);
-      delay.push(split.observed ? { at, version, candidate: split.candidate, rows: reported,
+      if (!collect) delay.push(split.observed ? { at, version, candidate: split.candidate, rows: reported,
         requests: n, failed, delay: c.delay, latency: n ? reported.reduce((s, row) =>
           s + row.latency * row.requests, 0) / n : null } : null);
-    } else delay.push(telemetry);
-    const seen = delay.length > c.delay ? delay.shift() : null;
+    } else if (!collect) delay.push(telemetry);
+    const seen = collect ? collect(telemetry) : delay.length > c.delay ? delay.shift() : null;
     if (!seen) return { telemetry, observation: null };
+    if (collect && window.at(-1)?.at !== seen.start) {
+      window.length = aggregate.length = 0;
+      requests = failed = 0;
+    }
     window.push(seen);
     requests += seen.requests;
     failed += seen.failed;
-    if (window.length > c.window) {
+    while (collect ? window[0].at <= seen.at - c.window / 4 : window.length > c.window) {
       const old = window.shift();
       requests -= old.requests;
       failed -= old.failed;
     }
     aggregate.push(seen);
-    if (aggregate.length > c.aggregate) aggregate.shift();
+    while (collect ? aggregate[0].at <= seen.at - c.aggregate / 4 : aggregate.length > c.aggregate) aggregate.shift();
     const budget = requests ? failed / requests / (1 - c.slo) : null;
     const symptoms = [], notices = [];
     const volume = aggregate.reduce((sum, t) => sum + t.requests, 0);
@@ -153,7 +157,8 @@ export function observeTraffic(c, sample) {
       if (budget >= 1) notices.push("budget");
     }
     const severity = rate >= c.critical ? "critical" : rate >= c.major ? "major" : "minor";
-    return { telemetry, observation: { seen, symptoms, notices, severity, budget, rate, requests, failed } };
+    return { telemetry, observation: { seen, symptoms, notices, severity, budget, rate, requests, failed,
+      ...(collect && { start: aggregate[0].start, evidence: aggregate.flatMap(r => r.rows.map(m => m.id)).slice(-16) }) } };
   }
   return measure;
 }

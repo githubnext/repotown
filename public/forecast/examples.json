@@ -73,6 +73,36 @@
       { "kind": "correlation", "x": "pressure", "y": "nightPaging", "steps": [0.15], "outcome": "exhaustion" }
     ]
   },
+  "observability": {
+    "version": 1, "study": "observability", "arm": "targeted/closed", "kind": "projection",
+    "origin": "Before a synthetic incident · 15-minute steps", "horizons": [4, 8, 12, 16],
+    "controls": {
+      "tail": { "value": 4, "min": 0, "max": 16, "integer": true },
+      "head": { "value": 0.1, "min": 0, "max": 1 }
+    },
+    "reference": { "tail": 0 },
+    "factors": {
+      "scenario": { "uncertainty": "structural", "kind": "empirical", "values": [0, 1, 2, 3, 4, 5, 6] }
+    },
+    "outcomes": {
+      "failures": { "metric": "failed", "op": "terminal", "direction": "min" },
+      "detection": { "metric": "detected", "op": "terminal", "direction": "max" },
+      "recovery": { "metric": "recovered", "op": "terminal", "direction": "max" },
+      "pages": { "metric": "pages", "op": "terminal", "direction": "min" },
+      "spend": { "metric": "spend", "op": "terminal", "direction": "min", "unacceptable": 100 },
+      "labor": { "metric": "engineeringHours", "op": "terminal", "direction": "min", "unacceptable": 2 }
+    },
+    "sampling": { "method": "mc", "blocks": 8, "seed": 1705, "looks": [4, 8], "maxTrials": 48 },
+    "sensitivities": [
+      { "kind": "delta", "x": "tail", "steps": [2], "outcome": "failures" },
+      { "kind": "delta", "x": "head", "steps": [0.05], "outcome": "failures" },
+      { "kind": "delta", "x": "tail", "steps": [2], "outcome": "spend" },
+      { "kind": "delta", "x": "head", "steps": [0.05], "outcome": "spend" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] },
+    "constraints": [{ "outcome": "spend", "maxProbability": 0.25 }, { "outcome": "labor", "maxProbability": 0.25 }],
+    "optimization": { "outcome": "failures", "replications": 4, "maxTrials": 28, "downside": 0.25, "proposals": 2 }
+  },
   "ecosystem": {
     "version": 1, "study": "fragile-ecosystem", "arm": "Automated", "kind": "projection",
     "origin": "Before upstream publication", "horizons": [1, 2, 4, 8],

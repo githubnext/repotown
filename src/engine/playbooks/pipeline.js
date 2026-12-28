@@ -72,8 +72,8 @@ export function validatePipeline(ctx, log) {
 }
 
 export function attachPipeline(ctx, host) {
-  if (!ctx.config.explain) return;
   ctx.airport = host.production;
+  if (!ctx.config.explain) return;
   ctx.awaitsAdoption = host.awaitsAdoption;
   const log = ctx.explanation ??= { serial: 0, nextSeq: 1, rows: [], evicted: 0, blockers: {}, stock: stock(ctx),
     exhaustedAt: ctx.payroll.available ? null : ctx.now, budgetRefusals: 0 };
@@ -99,7 +99,7 @@ export function attachPipeline(ctx, host) {
 
 export function observeProduction(ctx, state) {
   ctx.airport = state;
-  ctx.note("production", state ? "productionSample" : "restart", { productionAt: state?.at ?? null });
+  ctx.note?.("production", state ? "productionSample" : "restart", { productionAt: state?.at ?? null });
 }
 
 function itemRow(ctx, e, positions) {

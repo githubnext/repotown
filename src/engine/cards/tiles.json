@@ -77,6 +77,11 @@
       "body": "An installed UI extension that adds its own views to the town.",
       "fields": [{ "label": "RepoTown", "value": "UI extension" }, { "label": "District", "value": "Agents" }, { "label": "States", "value": "installed" }]
     } },
+    { "id": "observatory", "point": "city.cards", "view": {
+      "tile": "observatory", "title": "Observability Center", "subtitle": "OpenTelemetry", "icon": "database",
+      "body": "The dish receives simulated metrics, logs and traces. Inspect the collector before mistaking silence for recovery.",
+      "fields": [{ "label": "RepoTown", "value": "Receiving station" }, { "label": "States", "value": "installed" }]
+    } },
     { "id": "playbook", "point": "city.cards", "view": {
       "tile": "playbook", "title": "Crafting table", "subtitle": "Playbook", "icon": "tools",
       "body": "Where a district's playbooks are crafted and assigned to residents.",
@@ -144,7 +149,7 @@
     } },
     { "id": "buildings", "point": "city.decks", "view": {
       "title": "Buildings",
-      "cards": ["hall", "issue", "scan", "advisory", "feature", "pull", "run", "deployment", "release", "agent", "memory", "bank", "dependency", "portal", "planetarium", "playbook", "meeting", "queue"]
+      "cards": ["hall", "issue", "scan", "advisory", "feature", "pull", "run", "deployment", "release", "agent", "memory", "bank", "dependency", "portal", "planetarium", "observatory", "playbook", "meeting", "queue"]
     } },
     { "id": "landscape", "point": "city.decks", "view": {
       "title": "Landscape",

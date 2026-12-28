@@ -6,6 +6,7 @@ tests, see the [forecast contract, examples and ODD](forecast/README.md).
 
 For full examples with the RepoTown engine, see [The Price of Success](price-of-success.md)
 on [software adoption and demand](adoption.md),
+[observability](observability.md) on the difference between detecting an incident and responding to it,
 [The Fragile Ecosystem](fragile-ecosystem.md) on [versioned dependencies](ecosystem.md),
 [The Cost of Change](cost-of-change.md) on [software architecture](architecture-networks.md)
 and [matched policy comparisons](cost-analysis.md),

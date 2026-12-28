@@ -1,6 +1,6 @@
 import { fail } from "../util.js";
 import { childGate, childOf, landChild, objectiveSnapshot, refreshChild, restoreObjective, selectChild, shipObjective, startObjective } from "./objective.js";
-import { becameReady, checksAllowMerge, failedStep, validateWorkflowSuite, workflowCI } from "../actions.js";
+import { becameReady, checkedSuite, checksAllowMerge, failedStep, validateWorkflowSuite, workflowCI } from "../actions.js";
 import { pullStatus, updatePullStatus } from "../model.js";
 import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
@@ -162,6 +162,22 @@ function pendingChecks(ctx) {
   for (const p of ctx.items.values()) if (p.kind === "pull" && !p.H && policy(ctx, p)) return true;
   return false;
 }
+// The runner charges one slot for the entire PR suite. Report that one attempt
+// after findings are known; neither previews nor imported checks are executions.
+function reportCheck(ctx, run, pull, failed) {
+  if (!ctx.emit || run.kind !== "pr" || !run.workflows?.length) return;
+  const time = seconds => (seconds - simulationStart(ctx.config)) * GAME_DAY / DAY;
+  const workflow = run.workflows[0].id, conclusion = failed ? "failure" : "success";
+  ctx.emit("actions:checked", { id: workflow, target: pull, run: run.serial, conclusion,
+    [checkedSuite]: Object.freeze({ workflow, kind: "run", conclusion, successRate: failed ? 0 : 100,
+      minutes: run.seconds / 60, aic: null, execution: Object.freeze({
+        key: `ci:${run.serial}`, trigger: run.trigger ?? run.event, pull, queued: time(run.queuedAt),
+        started: time(run.start), ended: time(run.due), attempt: run.attempt + 1,
+        upstream: run.previousRun ? `ci:${run.previousRun}` : null,
+        suites: run.workflows.length, backoff: Math.max(0, (run.notBefore ?? run.queuedAt) - run.queuedAt),
+      }) }),
+  });
+}
 // All heads see the same query results. Publishing one finding at a time would change the
 // denominator or threshold halfway through enrollment and make the result depend on row order.
 function checkBatch(ctx, preview = false, passedTests = null) {
@@ -213,6 +229,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       if (failure === "flake") p.failedReadyRun = run;
       else if (failure) p.failedCheck = failure;
       p.readyResult = failure ? "failure" : "success";
+      if (!preview) reportCheck(ctx, run, id, failure);
       p.readyRun = null;
       const checks = p.ci ? "pending" : p.openingResult === "failure" || failure ? "failure" : "success";
       changes.set(id, { checks });
@@ -237,6 +254,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       p.ci = null;
       ctx.note?.("ci", "checked", { target: id, ref: ["run", timed.serial], cause: timed.cause });
       if (failure === "flake") {
+        if (!preview) reportCheck(ctx, timed, id, failure);
         if (suite.episodeId) p.recoveryId = suite.episodeId;
         p.openingResult = "failure";
         p.failedRun = suite;
@@ -268,6 +286,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       recordFailure(ctx, timed, "test");
     }
     p.openingResult = p.failedCheck || finding ? "failure" : "success";
+    if (timed && !preview) reportCheck(ctx, timed, id, p.failedCheck || finding);
     if (timed?.episodeId && p.openingResult === "failure") p.recoveryId = timed.episodeId;
     const checks = p.readyRun ? "pending" : p.openingResult === "failure" || p.readyResult === "failure" ? "failure" : "success";
     // Report what actually ran, even if the workflow was edited while this head was in CI.
@@ -1189,6 +1208,7 @@ export function createPlaybooks(host, saved) {
       }
       release(job, "rerun", true);
       const retry = requestRun(ctx, { ...run, owner: null, attempt: run.attempt + 1 }, "pr", H(p));
+      retry.previousRun = run.serial;
       if (run.trigger === "ready_for_review") {
         p.readyRun = retry;
         p.readyResult = null;
@@ -2068,7 +2088,7 @@ export function createPlaybooks(host, saved) {
       if (ctx?.adoption) for (const sample of usage) observeUsage(ctx, sample);
       const incident = state?.incidents.at(-1);
       if (ctx?.org && !state) delete ctx.org.resolution;
-      if (ctx?.org && incident?.resolved && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
+      if (ctx?.org && incident?.resolved && !incident.unverified && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
         ctx.org.resolution = incident.id;
         const p = { repo: ctx.model.name, domain: "ops", regions: [incident.suspect] };
         participate(ctx, incident.owner, "response", Math.round(incident.engineeringHours * HOUR));
@@ -2076,8 +2096,8 @@ export function createPlaybooks(host, saved) {
         evidence(ctx, incident.owner, "response", "ops", true);
         for (const id of ctx.roster()) if (availableActor(ctx, id)) connect(ctx, id, incident.owner, "ops", "recovery");
       }
+      if (ctx) observeProduction(ctx, state);
       if (!ctx?.explanation) return;
-      observeProduction(ctx, state);
       samplePipeline(ctx);
       version++;
     },

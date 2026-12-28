@@ -21,6 +21,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 - **Investigate a dependency incident:** open `/?demo&incident=ordinary` and
   [trace The Silent Dependency](references/ecosystem-map.md#investigate-the-silent-dependency)
   in **Layers → Episodes**. Compare retained evidence, not private checkpoints.
+- **Practice on-call investigation:** open `/?demo&production&observability&dashboard=repotown.otel:overview`
+  for the [Observability Center and incident drill](references/city.md#observability-center)
+  or run `/studies run observability` to compare collection policies on matched workloads.
 - **Follow a change through the software:** [inspect a dependency district and its matrix](references/architecture-view.md),
   [configure contracts, playbooks and checks](references/architecture-view.md#run-a-synthetic-change)
   or run `/studies run cost-of-change`. In a source checkout see

@@ -10,6 +10,8 @@ import { parseLabDraft, readLabReply } from "./lab.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { matchesSearch } from "./ui/action-browser.js";
 import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
+import { OTEL_TABLES, otelRows } from "./minimap.js";
+import { compile, rows, table } from "./query.js";
 
 const GUIDE = "/clover", GUIDE_DESCRIPTION = "Choose a saved search or use + to browse all saved searches and actions.";
 const PLAYER = 0, WORLD_COMMAND = 2, LOCAL_OP = 4;
@@ -18,6 +20,42 @@ let menus = 0;
 const levelCommand = /^\/(levels|level)(?:\s+(.+))?$/;
 const pagesRequest = /^(?:open |show me |start |learn |where is |how do i open )?(?:the )?(?:pages workshop|web dev(?:elopment)?(?: workshop| experience)?)[.!?]?$/i;
 const blockerQuestion = /^(?:why is (?:this(?: pr)?|it|(?:pr )?(#\d+)) blocked|what(?: is|['’]s) blocking (?:this(?: pr)?|it|(?:pr )?(#\d+)))\??$/i;
+
+const otelHelp = "Query simulated OpenTelemetry locally with /otel SELECT … FROM otelMetrics. Try /otel for examples.";
+function otelReply(viewer, sql) {
+  if (!sql || /^help$/i.test(sql)) return [
+    "Read retained observations with one RepoTown SQL SELECT. /otel tables lists the available tables.",
+    "/otel SELECT service, status, failed FROM otelServices",
+    "/otel SELECT at, requests, failed FROM otelMetrics WHERE service = 'airport' AND complete ORDER BY at DESC LIMIT 5",
+    "/otel SELECT service, gen_ai_request_model, traceId FROM otelLogs WHERE gen_ai_agent_name IS NOT NULL",
+    "Times are production hours. Missing values are unknown, not zero. Spans are sampled.",
+  ].join("\n");
+  if (/^tables$/i.test(sql)) return `Simulated OTel tables: ${OTEL_TABLES.join(", ")}`;
+  const p = viewer.world.production;
+  if (!p?.otel) return p ? "Build the Observability Center from the production airport to collect signals." :
+    "OTel queries require a town with simulated production and an Observability Center.";
+  const compiled = compile(sql, { tables: OTEL_TABLES });
+  if (compiled.selects.length !== 1) throw new Error("Run one OTel SELECT at a time.");
+  const [select] = compiled.selects;
+  const data = otelRows(p, viewer.model)[select.table];
+  const limit = 10;
+  let matched = false;
+  const result = rows(compiled, { [select.table]: args => {
+    const input = table(data, select.aggregate || select.projection ? args :
+      { ...args, limit: Math.min(args.limit ?? Infinity, limit + 1) });
+    matched = input.length > 0;
+    return input;
+  } });
+  const title = `${select.table} · ${p.at} h${p.otel.collector.offline ? " · Collector offline" : ""}`;
+  if (!matched || !result.length) return `${title}\nNo matching rows. Missing evidence does not mean zero failures.`;
+  const lines = [title];
+  for (const row of result.slice(0, limit)) {
+    const line = Object.entries(row).map(([k, v]) => `${k}: ${v == null ? "unknown" : JSON.stringify(v)}`).join(" · ");
+    lines.push(line.length > 360 ? `${line.slice(0, 359)}…` : line);
+  }
+  if (result.length > limit) lines.push(`Showing the first ${limit} rows. Narrow the query with WHERE.`);
+  return lines.join("\n");
+}
 
 function mergeEvidence(model, pull) {
   const { stack, state, checks, review } = pull;
@@ -117,7 +155,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const pagesGuide = "/pages for the local Pages workshop: learn HTML, CSS and JavaScript.";
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.${pagesUrl ? `\n${pagesGuide}` : ""}`;
-  const commandHelp = "/cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
+  const commandHelp = "/otel for telemetry queries · /cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const workshopHelp = "Ask /pages for a hint about this challenge. Ask again for a stronger hint. Try /pages checks or /pages publish for status. Chat stays in this browser.";
   const builtins = new Map(workshop ? [["/help", workshopHelp], ["/skills", workshopHelp]] : [
     ["/help", key
@@ -131,6 +169,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
       mentor && "Campaign: /mastery · /mastery profile [skill] · /mastery evidence [skill]",
       director && "The Growing Organization: /director · /difficulty · /contracts",
       "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
+      otelHelp,
       "Local Lab: /lab opens the control center · /lab draft JSON reviews a swarm or scenario",
       "Keyboard cursor: /cursor · /cursor tile · /cursor move <direction> [steps]",
       "Chat maintenance: /clear",
@@ -186,7 +225,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     return value === "auto" ? "Weather: auto. The simulation controls the sky again." : `Weather: ${value}.`;
   } });
   const commands = workshop ? [...builtins.keys(), "/clear", "/pages"] :
-    [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies", "/lab", ...(pagesUrl ? ["/pages"] : [])])];
+    [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies", "/otel", "/lab", ...(pagesUrl ? ["/pages"] : [])])];
   const commandDescriptions = {
     "/help": "Show chat help and examples.",
     "/controls": "Show keyboard shortcuts.",
@@ -203,6 +242,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     "/difficulty": "Choose relaxed, balanced, challenging, expert or custom.",
     "/contracts": "Inspect, accept, decline, postpone or request an offer.",
     "/studies": "List, create, run and share studies or open a dashboard.",
+    "/otel": otelHelp,
     "/lab": "Open the Lab or review a synthetic swarm or scenario draft.",
     "/pages": workshop ? "Get the next challenge hint, checks or publishing status." : "Learn HTML, CSS and JavaScript in the local Pages workshop.",
   };
@@ -301,8 +341,11 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     log.scrollTop = log.scrollHeight;
     return row;
   }
-  function message(who, text, transient = true, avatar) {
-    const row = append(renderText(h("div", {}, bubble(who, avatar)), text, who === "Clover"), { who, text });
+  function message(who, text, transient = true, { avatar = null, literal = false } = {}) {
+    const body = h("div", {}, bubble(who, avatar));
+    if (literal) body.append(h("code", {}, text));
+    else renderText(body, text, who === "Clover");
+    const row = append(body, { who, text });
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
   }
@@ -354,7 +397,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
   viewer.world.on("playbook:completed", ({ action, owner, result }) => {
     if (action !== "chat") return;
     const person = viewer.model.byId.get(owner);
-    message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result, true, person?.avatar);
+    message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result, true, { avatar: person?.avatar });
     if (result.startsWith("/") && !runLocal(result, PLAYER)) message("Clover", "That command is unavailable to NPCs.");
   });
   function replaceDraft(value) {
@@ -672,6 +715,15 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
         row.append("\n", h("a", { href: pagesUrl(), target: "_blank", rel: "noopener noreferrer" }, "Open Pages workshop"));
         log.scrollTop = log.scrollHeight;
       }
+      return;
+    }
+    if (/^\/otel(?:\s|$)/i.test(text)) {
+      // SQL literals and retained values are data, not Clover links, images or references.
+      message("You", text, true, { literal: true });
+      let reply;
+      try { reply = otelReply(viewer, text.slice(5).trim()); }
+      catch (error) { reply = `OTel query failed: ${error.message} Try /otel for examples.`; }
+      message("Clover", reply, true, { literal: true });
       return;
     }
     if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;

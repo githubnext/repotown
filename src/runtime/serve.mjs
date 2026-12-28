@@ -23,6 +23,7 @@ import createDebug from "../debug.mjs";
 import { createHostedAuth } from "../hosted.mjs";
 import { PAGES_PREVIEW_CSP, PAGES_PREVIEW_FEATURES } from "../pages-preview.js";
 import { createTelemetry } from "../server/hosted-otel.mjs";
+import { createOtelForwarder, OTEL_PREFIX } from "../server/forward-otel.mjs";
 
 const log = createDebug("repotown:serve");
 
@@ -31,6 +32,8 @@ export const HELP = `Usage: node src/runtime/serve.mjs [options]
   --port <number>      Port 0-65535 (default: 4329; 0 chooses an available port)
   --help               Show help without starting a server
   --city               Play the local simulation (default; optional ?config= JSON; see skills/repotown/references/city.md)
+  --forward-otel       Print a private local simulation link for forwarding simulated OTLP/HTTP JSON
+                       Requires OTEL_EXPORTER_OTLP_ENDPOINT or a signal-specific endpoint (off by default)
   --copilot-sdk        Enable Clover via a private loopback link (T to chat, / for skills). Uses Copilot Fusion and read-only GitHub.com search.
   --copilot-sdk-research  Enable the SDK's built-in /research command (requires --copilot-sdk; off by default)
 
@@ -90,6 +93,7 @@ export function parseCLI(args) {
     args,
     options: {
       port: { type: "string" }, help: { type: "boolean" }, "copilot-sdk": { type: "boolean" }, "copilot-sdk-research": { type: "boolean" },
+      "forward-otel": { type: "boolean" },
       hosted: { type: "boolean" }, "hosted-url": { type: "string" }, "hosted-host": { type: "string" }, "hosted-auth": { type: "string" },
       room: { type: "boolean" }, "room-host": { type: "string" }, "room-port": { type: "string" }, "room-url": { type: "string" },
       "room-cert": { type: "string" }, "room-key": { type: "string" }, "room-max": { type: "string" },
@@ -100,6 +104,7 @@ export function parseCLI(args) {
   });
   if (values.help) return { help: true };
   const options = { port: values.port === undefined ? 4329 : Number(values.port) };
+  if (values["forward-otel"]) options.forwardOtel = true;
   if (values["copilot-sdk"]) {
     if (values.hosted) throw new Error("--copilot-sdk is only available on loopback, not with --hosted");
     options.copilotSdk = true;
@@ -164,7 +169,7 @@ export function parseCLI(args) {
 // also hosts one shared simulation on a second listener; the result then includes `multiplayer` and `play`, the loopback
 // URL carrying the join token. It cannot be combined with `room` or `city`.
 /**
- * @param {{cwd?: string, port?: number, env?: NodeJS.ProcessEnv,
+ * @param {{cwd?: string, port?: number, env?: NodeJS.ProcessEnv, forwardOtel?: boolean,
  *   copilotSdk?: boolean | Parameters<typeof createClover>[0]["open"], copilotSdkResearch?: boolean,
  *   room?: Parameters<typeof startRoom>[0] & {cert?: string, key?: string},
  *   city?: Parameters<typeof createRealCity>[0], hosted?: Parameters<typeof createHostedAuth>[0],
@@ -173,7 +178,7 @@ export function parseCLI(args) {
  *     openClover?: Parameters<typeof createClover>[0]["open"] },
  *   multiplayer?: Omit<Parameters<typeof startMultiplayer>[0], "files" | "data"> & {data?: string}}} [options]
  */
-export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, resolveReplayItem, hosted: hostedOptions, copilotSdk, copilotSdkResearch, copilotCanvas, env: environment = process.env } = {}) {
+export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, resolveReplayItem, hosted: hostedOptions, copilotSdk, copilotSdkResearch, copilotCanvas, forwardOtel, env: environment = process.env } = {}) {
   const root = await realpath(fileURLToPath(new URL("../../public/", import.meta.url)));
   try {
     await access(resolve(root, "engine/city.js"));
@@ -182,6 +187,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     throw new Error("Missing public/engine/city.js. Run npm run build from the source checkout or unpack a runtime release.", { cause: error });
   }
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
+  if (forwardOtel && (hostedOptions || cityOptions || roomOptions || sharedOptions || copilotCanvas))
+    throw new Error("--forward-otel requires a local single-player simulation");
   if (copilotSdkResearch && !copilotSdk) throw new Error("--copilot-sdk-research requires --copilot-sdk");
   if (hostedOptions && copilotSdk) throw new Error("--copilot-sdk is only available on loopback, not with --hosted");
   if (copilotCanvas && (hostedOptions || roomOptions || sharedOptions)) throw new Error("The Copilot canvas requires a single-player loopback preview");
@@ -191,6 +198,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   if (cityOptions && roomOptions && !cityOptions.tasks) throw new Error(`--city-${cityOptions.mode === "write" ? "write" : "read"} is single player only; drop --room`);
   let live = null;
   const env = { ...environment };
+  const forwarder = forwardOtel ? createOtelForwarder(env) : null;
   const models = !hostedOptions && !roomOptions && !sharedOptions ? modelInventory({ cwd, env }) : null;
   const modelsKey = models && randomUUID();
   const replayKey = sharedOptions?.replay && resolveReplayItem && randomUUID();
@@ -242,6 +250,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     if (!hosted && !existsSync(resolve(root, "engine/pages/workshop.js"))) meta["repotown-no-workshop"] = "true";
     if (local && clover) meta["repotown-clover"] = "";
     if (local && models) meta["repotown-models"] = MODELS_PATH;
+    if (local && forwarder) meta["repotown-otel"] = forwarder.signals.join(",");
     if (real) meta["repotown-live"] = "true";
     if (cityOptions?.tasks) meta["repotown-city-tasks"] = "presenter";
     if (sharedOptions) meta["repotown-multiplayer"] = "true";
@@ -324,6 +333,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
       if (clover && req.url === CLOVER_PATH) return await clover.handle(req, res);
+      if (forwarder && req.url?.startsWith(OTEL_PREFIX)) return await forwarder.handle(req, res);
       if (replayKey && req.url?.startsWith(`${REPLAY_PATH}?`)) {
         if (req.method !== "GET") throw failure(405, "Only GET is supported");
         const denied = localAccessError(req, replayKey);
@@ -459,7 +469,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     // The join token rides in the fragment; play.js moves it to session storage.
     return { server, url, root, multiplayer: shared, play: localLink(`join=${shared.token}`) };
   }
-  if (!roomOptions) return { server, url, root, cloverUrl: clover ? localLink() : undefined, modelsUrl: clover ? undefined : localLink() };
+  if (!roomOptions) return { server, url, root, cloverUrl: clover ? localLink() : undefined, modelsUrl: clover ? undefined : localLink(),
+    otelUrl: forwarder ? `${url}?demo&production&observability#otel=${forwarder.key}` : undefined };
   try {
     const { cert, key, ...rest } = roomOptions;
     if (Boolean(cert) !== Boolean(key)) throw new Error("--room-cert and --room-key must be used together");
@@ -494,12 +505,14 @@ if (isMain(import.meta.url)) {
     const options = parseCLI(process.argv.slice(2));
     if ("help" in options) console.log(HELP);
     else {
-      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play, cloverUrl, modelsUrl } = await startPreview(options);
+      const { server, url, root, room, presenter, city, cityUrl, multiplayer, play, cloverUrl, modelsUrl, otelUrl } = await startPreview(options);
       if (options.hosted) {
         process.once("SIGTERM", () => server.close());
         process.once("SIGINT", () => server.close());
       }
       console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);
+      if (otelUrl) console.log(`otel: ${otelUrl}\n  This private link forwards simulated telemetry to the configured collector. Do not share it.`);
+      else if (options.forwardOtel) console.warn("serve: simulated OTLP forwarding disabled by OTEL_SDK_DISABLED");
       if (options.copilotSdk) console.log("Clover: the next link uses your Copilot account. Keep it private.");
       if (cloverUrl) console.log(`clover: ${cloverUrl}`);
       else if (modelsUrl) console.log(`models: ${modelsUrl}\n  Open this private link for local model and playbook discovery. Do not share it.`);
