@@ -546,7 +546,9 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
         else buttonDock.insertBefore(button, kind === "dashboard" ? buttonDock.querySelector("[data-project]") : null);
       }
     }
-    buttonDock.parentNode?.insertBefore(buttonDock, buttonDock.parentNode.querySelector(".ccity-minimap"));
+    // Moving the dock drops keyboard focus from its buttons, so only move it when it is out of place.
+    const parent = buttonDock.parentNode, minimap = parent?.querySelector(".ccity-minimap") ?? null;
+    if (parent && buttonDock.nextSibling !== minimap) parent.insertBefore(buttonDock, minimap);
     if (kind === "project") {
       const order = items.map(item => buttons.get(item.id)), current = [...buttonDock.querySelectorAll("[data-project]")];
       if (order.some((button, i) => current[i] !== button)) buttonDock.append(...order);
