@@ -4044,3 +4044,35 @@ cityTest("picker rows open details with Alt+Enter like Buildings", async ({ eval
   });
   assert.deepEqual(out, { hint: "Alt+Enter", enter: true, plain: false, prevented: true, details: true, title: "Fix the station clock #1" });
 });
+
+cityTest("Before the Observability Center is built its dashboard hides the empty tabs and toolbar", async ({ navigate, evaluate }) => {
+  await navigate("?demo&production&cityTime&dashboard=repotown.otel:overview");
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    for (let i = 0; i < 100 && !v.el.querySelector(".ccity-otel-view button[data-key]"); i++)
+      await new Promise(requestAnimationFrame);
+    const view = v.el.querySelector(".ccity-otel-view");
+    const shown = selector => [...view.querySelectorAll(selector)].filter(e => getComputedStyle(e).display !== "none");
+    return { build: !!view.querySelector('[data-key="Build Observability Center"]'),
+      tabs: shown("nav").length, toolbar: shown(".ccity-otel-actions").length, fields: shown(".ccity-otel-fields").length };
+  });
+  assert.deepEqual(result, { build: true, tabs: 0, toolbar: 0, fields: 0 });
+});
+
+cityTest("Trace slice explains its disabled Stop and replay and Start recording buttons", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    [...v.el.querySelectorAll("button")].find(b => b.textContent === "Trace slice").click();
+    const form = v.el.querySelector(".ccity-trace-dialog form");
+    const find = name => [...form.querySelectorAll("button")].find(b => b.textContent === name);
+    const state = () => ({ stop: [find("Stop and replay").disabled, find("Stop and replay").title],
+      start: [find("Start recording").disabled, find("Start recording").title] });
+    const idle = state();
+    form.requestSubmit();
+    const recording = state();
+    return { idle, recording };
+  });
+  assert.deepEqual(result.idle, { stop: [true, "Start recording first, then stop to replay."], start: [false, ""] });
+  assert.deepEqual(result.recording, { stop: [false, ""], start: [true, "Recording in progress. Stop and replay first."] });
+});
