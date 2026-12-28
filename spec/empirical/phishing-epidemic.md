@@ -250,6 +250,10 @@ intervals and includes unattributed time at either boundary, even when no
 intervals were recorded. The half-open window must end no later than the
 selected event. It is not a critical-path reconstruction or an
 earliest-feasible counterfactual.
+`temporalBetween(rows, from, to)` requires `from` to be an observed causal
+ancestor of `to` and returns elapsed time and bounded attribution between
+their timestamps. Parallel causes remain overlaps rather than an invented
+single explanation.
 
 Set `traceEvidence: true` to record time from the first report until the
 desk receives the configured number of independent witnesses and origins.

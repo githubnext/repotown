@@ -126,6 +126,18 @@ It also groups incidents by source, severity, and onset and discovery phase
 in UTC, retaining censored recoveries. These groupings are descriptive, not
 causal estimates; incidents within one enterprise are not independent blocks.
 
+For an in-process replay, `fridayPair(...).explain(caseId)` flushes the
+current desk and deployment spans and returns observed detection,
+acknowledgment, containment and recovery events where available. Each stage
+includes the recorded causal intervals from the incident signal, with
+overlaps and unexplained time preserved. `activity` instead joins the
+signal's observed descendants at the current cutoff so that an unresolved
+case still has a bounded timeline. Its cutoff is a synthetic observation,
+not a completed response or proof that every activity delayed recovery.
+Reading an explanation does not itself advance the simulation. These
+records are a foundation for investigation, not a critical path or an
+earliest-feasible response.
+
 ## Exploratory prototype check
 
 The [pilot archive](friday-release-pilot.json) contains 96 synthetic

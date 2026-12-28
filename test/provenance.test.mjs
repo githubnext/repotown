@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { authorityAt, createProvenance, observeProvenance, temporalEvidence, traceProvenance } from "../src/engine/provenance.js";
+import { authorityAt, createProvenance, observeProvenance, temporalBetween, temporalEvidence, traceProvenance } from "../src/engine/provenance.js";
 import { createPortfolio, portfolioProvenance } from "../src/engine/portfolio.js";
 import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
 import { responseDesk } from "../src/engine/ecosystem/response.js";
@@ -76,6 +76,26 @@ test("temporal evidence keeps overlapping causes and unobserved gaps distinct", 
   assert.throws(() => temporalEvidence(log.events(), 999, { start: 0, end: 1 }), /Invalid temporal window/);
   assert.throws(() => log.append({ at: 20, type: "bad", temporal: { start: 19, end: 21, category: "service" } }),
     /Invalid temporal evidence/);
+});
+
+test("temporal segments require an observed causal path and retain unexplained time", () => {
+  const log = createProvenance();
+  const start = log.append({ at: 2, type: "detected" });
+  const unrelated = log.append({ at: 3, type: "unrelated" });
+  const wait = log.append({ at: 6, type: "wait", parents: [start],
+    temporal: { start: 4, end: 6, category: "unstaffed" } });
+  const end = log.append({ at: 9, type: "contained", parents: [wait] });
+  assert.deepEqual(temporalBetween(log.events(), start, end), {
+    start: 2, end: 9, elapsed: 7,
+    intervals: [{ start: 2, end: 4, categories: [], events: [] },
+      { start: 4, end: 6, categories: ["unstaffed"], events: [wait] },
+      { start: 6, end: 9, categories: [], events: [] }],
+    totals: { unattributed: 5, unstaffed: 2 },
+  });
+  assert.deepEqual(temporalBetween(log.events(), end, end),
+    { start: 9, end: 9, elapsed: 0, intervals: [], totals: {} });
+  assert.throws(() => temporalBetween(log.events(), unrelated, end), /Invalid temporal causal segment/);
+  assert.throws(() => temporalBetween(log.events(), end, start), /Invalid temporal causal segment/);
 });
 
 test("shared provenance connects incident evidence to portfolio work on one scaled clock", () => {

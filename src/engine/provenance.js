@@ -135,6 +135,17 @@ export function temporalEvidence(rows, id, window = undefined) {
   return { intervals, totals: Object.fromEntries(totals) };
 }
 
+// Describe an observed causal segment without guessing a critical path or
+// assigning uncovered time to an unobserved cause.
+export function temporalBetween(rows, from, to) {
+  const chain = traceProvenance(rows, to);
+  const start = chain.find(row => row.id === from), end = chain.find(row => row.id === to);
+  if (!start || !end || start.at > end.at) fail("Invalid temporal causal segment");
+  return { start: start.at, end: end.at, elapsed: end.at - start.at,
+    ...(start.at === end.at ? { intervals: [], totals: {} } :
+      temporalEvidence(rows, to, { start: start.at, end: end.at })) };
+}
+
 // Identity events bind a stable subject to a display name. Grants are scoped
 // and replace earlier grants; delegation depends on the exact original grant.
 export function authorityAt(rows, subject, repo, right, at) {

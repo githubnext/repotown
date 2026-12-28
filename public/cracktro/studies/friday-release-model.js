@@ -70,7 +70,7 @@ function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
 }
 
 function enterprise(seed, policy, clean, tools) {
-  const { createPortfolio, portfolioObserver, createProvenance, authorityAt, responseDesk, utcToSeconds } = tools;
+  const { createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween, responseDesk, utcToSeconds } = tools;
   const { input, cases: tape } = configuration(seed, policy, tools);
   const log = createProvenance(), causes = new Map(), pending = [], mature = [], timed = new Map();
   const cases = new Map(tape.map(row => [row.id, {
@@ -311,9 +311,32 @@ function enterprise(seed, policy, clean, tools) {
         severity: c.severity, scheduled: c.at, onset: c.onset, detection: c.detectedAt ?? -1,
         acknowledgement: c.acknowledged ?? -1, containment: c.contained ?? -1, recovery: c.recoveredAt ?? -1 })) };
   }
+  function explain(subject) {
+    const c = cases.get(subject);
+    if (!c?.started) throw new Error(`Unknown or unstarted Friday incident: ${subject}`);
+    desk.flush();
+    const rows = observer.events(world.time);
+    const signal = rows.find(e => e.type === "signal" && e.subject === subject);
+    const descendants = new Set([signal.id]), referenced = new Set();
+    for (const event of rows) if (event.parents.some(id => descendants.has(id))) {
+      descendants.add(event.id);
+      for (const id of event.parents) if (descendants.has(id)) referenced.add(id);
+    }
+    const cutoff = { id: rows.at(-1).id + 1, at: now, type: "observation-cutoff",
+      parents: [...descendants].filter(id => !referenced.has(id)) };
+    const types = { detection: "observation", acknowledgement: "triage",
+      containment: "contain", recovery: "verified-recovery" };
+    const stages = Object.fromEntries(Object.entries(types).map(([stage, type]) => {
+      const event = rows.find(e => e.type === type && e.subject === subject);
+      return [stage, event ? { event: event.id, at: event.at,
+        evidence: temporalBetween(rows, signal.id, event.id) } : null];
+    }));
+    return { subject, signal: signal.id, onset: signal.at, cutoff: now, stages,
+      activity: temporalBetween([...rows, cutoff], signal.id, cutoff.id) };
+  }
   for (const action of timed.get(0) ?? []) action();
   timed.delete(0);
-  return { step, read, events: log.events };
+  return { step, read, explain, events: log.events };
 }
 
 export function fridayPair(seed, policy, tools) {
@@ -325,6 +348,7 @@ export function fridayPair(seed, policy, tools) {
       return { ...mixed, falseHolds: clean.falseHolds, cleanHumanHours: clean.humanHours,
         cleanPending: clean.pending, cleanDeskMinutes: clean.deskMinutes };
     },
+    explain(subject, twin = "incident") { return (twin === "benign" ? benign : incident).explain(subject); },
     events(twin = "incident") { return (twin === "benign" ? benign : incident).events(); },
   };
 }

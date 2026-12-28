@@ -8,13 +8,13 @@ import { runTrials } from "../scripts/study.mjs";
 import { summarizeFriday } from "../scripts/friday-release.mjs";
 import { createPortfolio } from "../src/engine/portfolio.js";
 import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
-import { createProvenance, authorityAt, traceProvenance } from "../src/engine/provenance.js";
+import { createProvenance, authorityAt, temporalBetween, traceProvenance } from "../src/engine/provenance.js";
 import { responseDesk } from "../src/engine/ecosystem/response.js";
 import { weekendPortfolio } from "../src/engine/enterprise-example.js";
 import { random } from "../src/engine/util.js";
 import * as calendar from "../src/engine/playbooks/calendar.js";
 
-const tools = { scenario, createPortfolio, portfolioObserver, createProvenance, authorityAt,
+const tools = { scenario, createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween,
   responseDesk, weekendPortfolio, random, ...calendar };
 const pair = policy => fridayPair(1, policy, tools);
 
@@ -64,6 +64,14 @@ test("Friday response preserves causal order, exposure union and the measurement
   assert.ok(chain.some(e => e.type === "containment-authorized"));
   assert.ok(chain.some(e => e.type === "authorization-decision"));
   assert.ok(chain.some(e => e.type === "inspection"));
+  const signal = chain.find(e => e.type === "signal" && e.subject === hold.subject);
+  const response = temporalBetween(rows, signal.id, hold.id);
+  assert.equal(Object.values(response.totals).reduce((a, b) => a + b, 0), hold.at - signal.at);
+  const explanation = run.explain(hold.subject);
+  assert.equal(explanation.onset, signal.at);
+  assert.deepEqual(explanation.stages.containment.evidence, response);
+  assert.equal(explanation.stages.recovery.at, recovery.get(hold.subject));
+  assert.throws(() => run.explain("missing"), /Unknown or unstarted/);
   const reopened = rows.find(e => e.type === "reopen");
   const verified = rows.find(e => e.type === "verified-recovery" && e.subject === reopened.subject);
   assert.ok(verified && traceProvenance(rows, verified.id).some(e => e.id === reopened.id));
@@ -85,6 +93,27 @@ test("independent incident arrivals retain their times across release policies",
   assert.ok(independent(continuous).every(event => event.services.length === 2));
   for (let hour = 0; hour < 10 * 168; hour++) cutoff.step();
   assert.ok(cutoff.events().some(event => event.type === "release-wait"));
+});
+
+test("incident explanations preserve subsequent simulation outcomes", () => {
+  const observed = pair({ release: "continuous", staffing: "local" });
+  const control = pair({ release: "continuous", staffing: "local" });
+  for (let hour = 0; hour < 4 * 168; hour++) {
+    observed.step();
+    control.step();
+    if (hour % 23 === 0) {
+      const signal = observed.events().find(e => e.type === "signal");
+      if (signal) {
+        const explanation = observed.explain(signal.subject);
+        assert.ok(explanation.cutoff >= explanation.onset);
+        assert.equal(Object.values(explanation.activity.totals).reduce((a, b) => a + b, 0),
+          explanation.cutoff - explanation.onset);
+        if (explanation.stages.containment)
+          assert.ok(explanation.stages.containment.evidence.elapsed >= 0);
+      }
+    }
+  }
+  assert.deepEqual(observed.read(), control.read());
 });
 
 test("additional on-call desk slots rotate weekly", () => {
