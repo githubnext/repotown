@@ -138,7 +138,7 @@ function enterprise(seed, draw, policy, { signals, inspect, notice }) {
       offsetMinutes: policy.schedule === "follow-the-sun" ? [0, 480, -480][i % 3] : 0,
     }])),
   };
-  const desk = responseDesk({ ...policy, responders, staffing, record, inspect, notify, feedback });
+  const desk = responseDesk({ ...policy, responders, staffing, traceEvidence: !!staffing, record, inspect, notify, feedback });
 
   function share(p, subject, origin, cause, concern, key) {
     const contacts = staff.filter(a => a !== p && (a.team === p.team || policy.topology === "mesh" ||

@@ -248,6 +248,13 @@ observed ancestral intervals, reports simultaneous categories as overlap,
 and leaves gaps unattributed. It is not a critical-path reconstruction or
 an earliest-feasible counterfactual.
 
+Set `traceEvidence: true` to record time from the first report until the
+desk receives the configured number of independent witnesses and origins.
+This clock stops on receipt, not after triage; evidence waiting can overlap
+with report service or queueing. It does not infer unreported observations.
+Calendar-aware epidemic replays enable this trace; the registered legacy
+comparison does not.
+
 For an explicitly authorized containment, set `requireAuthorization: true`
 and supply `canAuthorize(actor, subject, cause)`. After a concerning inspection
 the desk records a request but does not queue containment. The host must

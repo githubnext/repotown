@@ -187,6 +187,30 @@ test("containment waits for an explicit authorized decision and consumes desk se
   assert.equal(desk.metrics().investigatorMinutes, 150);
 });
 
+test("desk evidence waiting ends when independent reports arrive, not when triage completes", () => {
+  let at = 0;
+  const log = createProvenance();
+  const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+  const desk = responseDesk({ responders: ["r"], continuous: true, distributed: false, automated: true, threshold: 2,
+    warning: "none", traceEvidence: true, record, inspect: () => "uncertain", feedback() {}, notify() {} });
+  const submit = actor => {
+    const origin = record("interaction", "case", actor, {});
+    const cause = record("encounter", "case", actor, { parents: [origin] });
+    desk.submit({ actor, subject: "case", cause, origin, independent: true, team: 0 });
+  };
+  submit("a");
+  while (at < 30) desk.serve(at += 15);
+  desk.flush();
+  assert.equal(log.events().at(-1).type, "evidence-wait");
+  desk.serve(at += 15);
+  submit("b");
+  while (at < 120) desk.serve(at += 15);
+  const rows = log.events(), inspection = rows.find(e => e.type === "inspection");
+  assert.deepEqual(temporalEvidence(rows, inspection.id).totals, { "missing-evidence": 45 });
+  const chain = traceProvenance(rows, inspection.id);
+  assert.equal(chain.filter(e => e.type === "report").length, 2);
+});
+
 test("the desk rematches witnesses to independent origins and charges every report but teaches once", () => {
   let at = 0;
   const log = createProvenance(), learned = [];

@@ -4,10 +4,12 @@ import { fail } from "../util.js";
 // One shared case file per observable subject. Intake, serviced evidence and
 // an independent inspection are different clocks, even with automatic routing.
 export function responseDesk({ responders, continuous, distributed, automated, threshold, warning,
-  record, inspect, notify, feedback, staffing = undefined, requireAuthorization = false, canAuthorize = undefined }) {
+  record, inspect, notify, feedback, staffing = undefined, requireAuthorization = false, canAuthorize = undefined,
+  traceEvidence = false }) {
   const cases = new Map(), queue = [];
   let busy = 0, available = 0, last = 0;
   let calendars, start, handoffMinutes = 0;
+  if (typeof traceEvidence !== "boolean") fail("Invalid evidence tracing policy");
   if (typeof requireAuthorization !== "boolean" ||
       requireAuthorization && typeof canAuthorize !== "function") fail("Invalid containment authorization policy");
   if (staffing != null) {
@@ -49,6 +51,16 @@ export function responseDesk({ responders, continuous, distributed, automated, t
     const id = record("report", subject, actor, { repo, independent, duplicate, confidence,
       parents: [cause], correlated: [origin], witnesses: ["desk"] });
     corroborate(file, "received", report, id);
+    if (traceEvidence && !file.evidenceReady) {
+      if (file.evidenceWaitAt == null) {
+        file.evidenceWaitAt = last;
+        file.evidenceStart = id;
+      }
+      if (independentEvidence(file.received).length >= threshold) {
+        flushEvidence(file, id);
+        file.evidenceReady = true;
+      }
+    }
     queue.push({ file, report, id, remaining: automated ? 15 : 45 });
   }
 
@@ -71,7 +83,9 @@ export function responseDesk({ responders, continuous, distributed, automated, t
         notify(subject, file.warning);
       }
       if (!file.request && parents.length >= threshold) {
-        file.request = record("verify-request", subject, responder, { parents: file.recognized ? [...parents, file.recognized] : parents });
+        file.request = record("verify-request", subject, responder, { parents: [
+          ...parents, ...(file.recognized ? [file.recognized] : []), ...(file.evidenceWait ? [file.evidenceWait] : []),
+        ] });
         queue.push({ file, id: file.request, remaining: 60 });
       }
       return;
@@ -115,6 +129,15 @@ export function responseDesk({ responders, continuous, distributed, automated, t
     file.authorizationWaitAt = last;
   }
 
+  function flushEvidence(file, cause = undefined) {
+    if (file.evidenceWaitAt == null || file.evidenceReady || file.evidenceWaitAt === last) return;
+    file.evidenceWait = record("evidence-wait", file.subject, "desk", {
+      temporal: { start: file.evidenceWaitAt, end: last, category: "missing-evidence" },
+      stage: "evidence", parents: [file.evidenceWait ?? file.evidenceStart, ...(cause ? [cause] : [])],
+    });
+    file.evidenceWaitAt = last;
+  }
+
   function flush(job) {
     if (!job.span) return;
     const { type, actor, start, end, reason, from } = job.span;
@@ -128,9 +151,9 @@ export function responseDesk({ responders, continuous, distributed, automated, t
   // Charge one completed quarter-hour. A local desk may only take reports
   // from its own partition; evidence, once reviewed, is shared across desks.
   function serve(at) {
-    if ((calendars || requireAuthorization) && (!Number.isSafeInteger(at) || at !== last + 15 ||
+    if ((calendars || requireAuthorization || traceEvidence) && (!Number.isSafeInteger(at) || at !== last + 15 ||
         calendars && !Number.isSafeInteger(start + at * 60))) fail("Invalid response desk time");
-    if (calendars || requireAuthorization) last = at;
+    if (calendars || requireAuthorization || traceEvidence) last = at;
     const minute = (at - 15) % 1440;
     if (!calendars && !continuous && (minute < 540 || minute >= 1020)) return;
     const completed = [], active = new Map(), staffed = new Set(), waiting = calendars ? [...queue] : [];
@@ -185,7 +208,10 @@ export function responseDesk({ responders, continuous, distributed, automated, t
   }
 
   return { submit, serve, authorizeContainment, hold: subject => cases.get(subject)?.hold,
-    flush: () => { for (const job of queue) flush(job); for (const file of cases.values()) flushAuthorization(file); },
+    flush: () => {
+      for (const job of queue) flush(job);
+      for (const file of cases.values()) { flushAuthorization(file); flushEvidence(file); }
+    },
     metrics: () => ({ pending: queue.length, investigatorMinutes: busy, utilization: available ? busy / available : 0,
       unresolved: [...cases.values()].filter(f => !f.result || f.result.finding === "uncertain").length,
       ...(requireAuthorization && { pendingAuthorization: [...cases.values()]
