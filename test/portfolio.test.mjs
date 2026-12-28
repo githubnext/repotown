@@ -231,6 +231,42 @@ test("operator attempts consume time while Actions runners are busy", () => {
   assert.equal(temporalEvidence(rows, complete.id).totals.contention, 2);
 });
 
+test("operator allocations distinguish routine and incident deployments", () => {
+  const sim = town.createPortfolio({
+    startDate: "2026-12-21T09:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["operator"], owners: ["operator"], baseRole: "write", agents: 2 }],
+    actors: [{ id: "operator", strategy: "dedicated", allocation: { other: 1 } },
+      { id: "bot", kind: "app", installations: { app: "write", other: "write" } }],
+    repositories: [{ id: "app", org: "org", deploymentOperators: ["operator"] }, { id: "other", org: "org" }],
+    work: [{ id: "routine", repo: "app", actor: "bot", effort: 1, deploy: 1 },
+      { id: "repair", repo: "app", actor: "bot", effort: 1, deploy: 1, incident: true }],
+  });
+  sim.run(4);
+  assert.deepEqual(sim.snapshot().events.filter(e => e.type === "deploy").map(e => e.work), ["repair"]);
+  sim.command({ org: "org", by: "operator", kind: "actor", id: "operator", patch: { allocation: { app: 1 } } });
+  sim.run(2);
+  assert.equal(item(sim.snapshot(), "routine").phase, "done");
+});
+
+test("operators reconstruct context before deploying after switching repositories", () => {
+  const sim = town.createPortfolio({
+    startDate: "2026-12-21T09:00:00Z", switchCost: 2,
+    organizations: [{ id: "org", members: ["operator"], owners: ["operator"], baseRole: "write", agents: 1 }],
+    actors: [{ id: "operator" }, { id: "bot", kind: "app", installations: { app: "write" } }],
+    repositories: [{ id: "app", org: "org", deploymentOperators: ["operator"] }, { id: "other", org: "org" }],
+    work: [{ id: "release", repo: "app", actor: "bot", effort: 1, deploy: 1 },
+      { id: "other-work", repo: "other", actor: "operator", effort: 1 }],
+  });
+  sim.run(5);
+  const state = sim.snapshot();
+  assert.deepEqual(state.events.filter(e => e.type === "reconstruct" && e.work === "release").map(e => e.time), [1, 2]);
+  assert.equal(state.events.find(e => e.type === "deploy").time, 3);
+  const rows = portfolioProvenance(state);
+  const complete = rows.find(e => e.type === "complete" && e.subject === "release");
+  assert.equal(temporalEvidence(rows, complete.id).totals.handoff, 2);
+  assert.equal(state.actors.find(a => a.id === "operator").spent, 4);
+});
+
 test("idle jumps preserve every counter and wake for CI, reviewer shifts and intervening arrivals", () => {
   const config = {
     startDate: "2026-12-18T16:00:00Z",
