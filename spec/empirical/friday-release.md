@@ -126,6 +126,73 @@ node scripts/study.mjs run friday-release --jobs 2 > friday.jsonl
 node scripts/friday-release.mjs friday.jsonl
 ```
 
+### Registered results
+
+The [120 observations](friday-release-registered.json) come from the
+[frozen protocol and worker](https://github.com/githubnext/repotown/tree/3bb3801961e6ebeb958be56078e1901ace4435d5).
+Reproduce the analysis with
+`node scripts/friday-release.mjs spec/empirical/friday-release-registered.json`.
+After a worker initialization timeout the panel was restarted with
+per-trial checkpoints, retaining the same ordered design. No partial run
+was pooled with the completed panel.
+
+**The cutoff reduced measured exposure but left more repairs unfinished.**
+Mean exposure fell from 25,926,000 to 24,441,000 customer-minutes, a
+paired difference of -1,485,000 (95% interval -2,787,000 to -385,350).
+Eight of ten enterprises improved. The cutoff also left 19.4 more items
+open at week 12 and 30.2 more after follow-up. Monday backlog averaged
+140.69 instead of 127.85; growth between the first and last Mondays rose
+by 14.5 items. The cutoff deferred 0.6 more fixes and used 699 fewer
+defensive person-minutes, with 0.9 fewer benign holds and no overtime
+change. Ordinary deliveries fell by 15.3 even though the gap to the
+**also restricted** benign twin narrowed by 5.3.
+
+The table shows **mean paired changes per enterprise**. The emergency
+exemption is relative to the cutoff; all other rows use continuous
+releases. Open work and ordinary deployments cover the measurement period;
+unverified cases are counted after follow-up.
+
+| Policy | Million customer-minutes (95% interval) | Open work | Ordinary deployments | Unverified cases |
+| --- | ---: | ---: | ---: | ---: |
+| Friday cutoff | -1.49 (-2.79 to -0.39) | +19.4 | -15.3 | +1.3 |
+| Staffed-window release | -2.20 (-4.13 to -0.39) | +61.5 | -48.9 | +3.1 |
+| Risk-dependent release | -1.54 (-2.76 to -0.49) | +1.1 | +1.2 | +0.2 |
+| Emergency repair exemption vs cutoff | +0.63 (-0.02 to +1.38) | -10.0 | +1.5 | -6.7 |
+| On-call desk | -10.19 (-11.49 to -8.95) | +3.0 | -1.8 | -0.4 |
+| Follow-the-sun | -1.59 (-2.44 to -0.78) | -20.7 | +15.8 | -2.4 |
+| Overlapping shifts | +0.37 (-0.92 to +1.71) | -27.6 | +22.8 | -1.8 |
+| Holiday | +0.47 (-0.65 to +1.56) | +5.9 | -5.8 | +0.2 |
+| Autonomous monitoring | -0.73 (-1.28 to -0.22) | +1.7 | -0.5 | -0.1 |
+| Autonomous containment | -3.49 (-4.92 to -2.15) | -9.6 | +9.1 | -0.9 |
+| Protected capacity | -6.45 (-10.29 to -3.64) | +60.2 | -46.2 | -5.4 |
+
+All 150 continuous and 145 cutoff incidents were detected, acknowledged
+and contained. Mean minutes from onset to those stages were 267, 1,546
+and 3,263 under continuous releases versus 272, 1,434 and 3,044 under
+cutoff. Only 96/150 and 78/145, respectively, reached verified recovery.
+Exempting repairs brought all 146 measured cases to verification in that
+arm, not necessarily the same cohort. On-call added 30.2 overtime hours
+on top of its reserved desk coverage. At equal scheduled desk hours,
+follow-the-sun reduced unattended exposure by 10,270,500 customer-minutes
+but increased total authorization waiting by 12,922.5 minutes. Moving the
+desk does not guarantee the right approver is free.
+
+**Supplementary timing analysis.** Of 144 shared cases, 44 came from
+releases. Their mean intake-to-deployment delay grew by 9,345 minutes
+under cutoff. Six cases appeared only under continuous releases and one
+only under cutoff. Across the 144 pairs discovery latency did not change,
+and discovery-to-containment fell by 155 minutes on average. Among the 77
+pairs verified in both arms, containment-to-verification took 9,122 more
+minutes on average under cutoff. For the 100 matched infrastructure cases
+the two arms differed in mean time to containment by just 1.8 minutes.
+Lower aggregate exposure is not evidence of uniformly faster response.
+
+The continuous arm had only one discovery in the hour before Friday 15:00
+UTC and five in the hour after. Around weekday 17:00 UTC there were 15
+before and nine after, with mean onset-to-containment times of 5,544 and
+3,613 minutes. These small, differently composed groups cannot establish
+a causal jump. Ten blocks also cannot support the registered tail estimates.
+
 ## Submodels and observations
 
 Reuse the [production calendar](../portfolio.md), the

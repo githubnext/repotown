@@ -3,6 +3,7 @@ import test from "node:test";
 import { fridayPair } from "../public/cracktro/studies/friday-release-model.js";
 import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
 import recipe from "../public/cracktro/studies/friday-release.json" with { type: "json" };
+import registered from "../spec/empirical/friday-release-registered.json" with { type: "json" };
 import { runTrials } from "../scripts/study.mjs";
 import { summarizeFriday } from "../scripts/friday-release.mjs";
 import { replayFriday } from "../scripts/friday-release-replay.mjs";
@@ -225,9 +226,13 @@ test("the Friday worker has deterministic serial and parallel results", async ()
     assert.equal(state.defensiveMinutes, state.defensiveHours * 60 + state.deskMinutes);
 });
 
-test("every proposed Friday arm runs through follow-up", async () => {
+test("every registered Friday arm reproduces the first archived seed through follow-up", async () => {
+  assert.deepEqual(registered.recipe, recipe);
+  const summary = summarizeFriday(registered.observations);
+  assert.equal(summary.blocks, recipe.seeds.length);
   const url = new URL("../public/cracktro/studies/friday-release.json", import.meta.url);
-  const rows = await runTrials({ ...recipe, seeds: [7] }, url, 4);
+  const rows = await runTrials({ ...recipe, seeds: [recipe.seeds[0]] }, url, 4);
+  assert.deepEqual(rows, registered.observations.filter(row => row.seed === recipe.seeds[0]));
   assert.equal(rows.length, Object.keys(recipe.arms).length);
   for (const { position, state } of rows) {
     assert.equal(position.step, recipe.steps);
@@ -235,6 +240,21 @@ test("every proposed Friday arm runs through follow-up", async () => {
     assert.equal(state.incidents.length, state.triggered);
     assert.ok(state.contained <= state.acknowledged && state.recovered <= state.contained);
     assert.ok(state.customerMinutes >= state.unattended);
+  }
+});
+
+test("release replay keeps actual production onset, not scheduled intake, in isolation", () => {
+  const seed = recipe.seeds[0], subject = "case-1-0";
+  const { arms } = replayFriday({ seed, subject, policies: ["continuous", "cutoff"], hours: 700 });
+  for (const arm of arms) {
+    assert.ok("explanation" in arm);
+    const trial = registered.observations.find(r => r.seed === seed && r.config.policy === arm.policy);
+    const incident = trial.state.incidents.find(c => c.id === subject);
+    assert.ok(incident.scheduled < incident.onset);
+    assert.equal(arm.explanation.onset, incident.onset);
+    assert.equal(arm.earliest.detection, incident.detection);
+    assert.equal(arm.explanation.stages.containment.at, incident.containment);
+    assert.ok(arm.episodes.some(e => e.type === "deploy" && e.at + 60 === incident.onset));
   }
 });
 
