@@ -22,10 +22,7 @@ test("passive arms preserve each population histogram, routing draw, weather and
   for (let tick = 0; tick < 32; tick++) {
     const states = arms.map(t => t.step());
     for (const [i, arm] of arms.entries()) {
-      const { population, actual, faults, health } = arm.truth();
-      const expected = arms[0].truth();
-      assert.deepEqual({ population, actual, faults, health }, {
-        population: expected.population, actual: expected.actual, faults: expected.faults, health: expected.health });
+      assert.deepEqual(arm.truth(), arms[0].truth());
       assert.equal(states[i].weather, states[0].weather);
       assert.equal(states[i].otel.knowledge.length, 0);
     }

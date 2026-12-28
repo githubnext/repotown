@@ -570,7 +570,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
         if (!passive) policy(observation);
       } else stable = 0;
     } else if (!collector || collector.state.collector.stale) stable = 0;
-    if (incident && workload != null) incident.affected = (incident.affected ?? 0) + telemetry.failed;
+    // Only a responding team can close an incident and solicit customer reports.
+    if (!passive && incident && workload != null) incident.affected = (incident.affected ?? 0) + telemetry.failed;
     staff(engineers, owner, passive ? null : incident, now, c, calendars);
     if (r && !passive) review(observation);
     if (collector) investigate(now);
