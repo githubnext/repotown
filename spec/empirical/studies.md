@@ -14,6 +14,7 @@ on [software adoption and demand](adoption.md),
 [The Blind Investigator](blind-investigator.md) on reconstructing incidents from incomplete telemetry,
 [The Shared Build](shared-build.md) on shared execution and independently verified recovery,
 [The Security Marketplace](security-marketplace.md) on private reports, repair capacity and shared funding,
+[The Agent Arms Race](agent-arms-race.md) on automation, shared verification and accumulating security work,
 [After the cutoff](friday-followup.md) on matched calendar, cohort and sustained response experiments,
 [The Cost of Change](cost-of-change.md) on [software architecture](architecture-networks.md)
 and [matched policy comparisons](cost-analysis.md),

@@ -1,0 +1,23 @@
+{
+  "model": "./agent-arms-race.js",
+  "id": "2026-12-28-agent-arms-race",
+  "question": "Can independently verified repairs keep pace with automated delivery?",
+  "steps": 84,
+  "seeds": [7, 19, 23, 31, 43, 53, 67, 79],
+  "reference": "Human",
+  "arms": {
+    "Human": {},
+    "Development": { "development": 100 },
+    "Defense": { "defense": 100, "autonomy": 4 },
+    "Symmetric": { "development": 100, "defense": 100, "autonomy": 4 },
+    "Delayed": { "development": 100, "defense": 100, "delay": 28, "autonomy": 4 },
+    "Monitoring": { "development": 100, "defense": 100, "autonomy": 1 },
+    "Containment": { "development": 100, "defense": 100, "autonomy": 2 },
+    "Shared": { "development": 100, "defense": 100, "autonomy": 5 },
+    "Independent": { "development": 100, "defense": 100, "autonomy": 5, "diverse": 1 },
+    "Reserved": { "development": 100, "defense": 100, "autonomy": 5, "diverse": 1, "reserve": 1 },
+    "Adaptive": { "development": 100, "defense": 50, "autonomy": 5, "diverse": 1, "adaptive": 1 },
+    "Benign": { "development": 100, "defense": 100, "autonomy": 5, "diverse": 1, "benign": 1 }
+  },
+  "evidence": "Illustrative matched 12-week panels; identical daily automation ceilings. Truth is for scoring only. Open cases remain in stock at cutoff."
+}

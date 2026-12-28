@@ -36,10 +36,10 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
-  if (id === "security-marketplace") {
+  if (id === "security-marketplace" || id === "agent-arms-race") {
     const params = new URLSearchParams({ seed: String(trial.seed), days: String(trial.steps),
       policy: JSON.stringify(trial.config) });
-    location.replace(`./security-marketplace.html?${params}`);
+    location.replace(`./${id}.html?${params}`);
     return;
   }
   if (id === "shared-build") {

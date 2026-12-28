@@ -34,6 +34,12 @@ export function marketPolicy(input) {
   return p;
 }
 
+export function conditionTraits(draw, id) {
+  return { topic: topics[Math.floor(draw(id, "topic") * topics.length)],
+    severity: 1 + Math.floor(4 * draw(id, "severity")), visibility: .2 + .8 * draw(id, "visibility"),
+    persistence: 1 + Math.floor(4 * draw(id, "persistence")), effort: 1 + Math.floor(5 * draw(id, "effort")) };
+}
+
 // Common random numbers: the number and order of decisions cannot move intake.
 function workload(draw, changes) {
   const rows = [];
@@ -43,9 +49,7 @@ function workload(draw, changes) {
       if (day > 1 && draw(id, "arrival") > .65) continue;
       const project = Math.floor(draw(id, "project") * projects.length);
       const users = buyers.map((_, i) => i && project !== 2 ? 0 : 20 + Math.floor(180 * draw(id, "users", i)));
-      rows.push({ id, day, project, users, topic: topics[Math.floor(draw(id, "topic") * topics.length)],
-        severity: 1 + Math.floor(4 * draw(id, "severity")), visibility: .2 + .8 * draw(id, "visibility"),
-        persistence: 1 + Math.floor(4 * draw(id, "persistence")), effort: 1 + Math.floor(5 * draw(id, "effort")) });
+      rows.push({ id, day, project, users, ...conditionTraits(draw, id) });
     }
   }
   return rows;

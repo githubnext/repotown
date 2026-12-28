@@ -1,0 +1,24 @@
+@scope (body) {
+  #clock { margin-left: auto }
+  #day { flex: 1; min-width: 5rem; accent-color: var(--ui-accent) }
+  #policy { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin: 1rem 0 }
+  .wide { grid-column: 1 / -1 }
+  #tracks > div { display: grid; grid-template-columns: 9rem 1fr 6rem; gap: .75rem; align-items: center; margin: .6rem 0 }
+  #tracks small { text-align: right }
+  #active { color: var(--ui-accent) }
+  #baseline { color: var(--ui-warning) }
+  .strip { position: relative; display: flex; height: 2.8rem; align-items: end; background: var(--ui-inset) }
+  .strip i { flex: 1; position: relative; height: 100% }
+  .strip i::before, .strip i::after { content: ""; position: absolute; inset: auto 0 0; height: var(--value); background: var(--ui-accent) }
+  .strip i::after { bottom: var(--reference); height: 2px; background: var(--ui-warning) }
+  .strip i[aria-current] { outline: 2px solid var(--ui-fg); z-index: 1 }
+  .strip i[aria-current] ~ i { opacity: .35 }
+  #trace, #bom { max-height: 11rem; overflow: auto; background: var(--ui-inset); border-radius: 6px; padding: .6rem 1rem .6rem 2.5rem }
+  #bom { padding: .8rem }
+  summary { cursor: pointer; font-weight: 600 }
+  @media (max-width: 600px) {
+    #tracks > div { grid-template-columns: 1fr auto; gap: .3rem }
+    .strip { grid-column: 1 / -1; grid-row: 2 }
+    #policy { grid-template-columns: minmax(0, 1fr) }
+  }
+}
