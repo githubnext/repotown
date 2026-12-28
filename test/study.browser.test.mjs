@@ -4,6 +4,36 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("epidemic investigation links a warning tile to an employee and preserves the twin cutoff", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime&arm=Shared+desk&seed=7#phishing-epidemic` });
+  await loaded;
+  const result = await evaluate(async w => {
+    const find = selector => w.document.querySelector(selector);
+    for (let i = 0; i < 300 && !find(".evidence tbody tr"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    const choose = (label, value) => {
+      const input = find(`[aria-label="${label}"]`);
+      input.value = value;
+      input.dispatchEvent(new Event(input.type === "range" ? "input" : "change"));
+    };
+    choose("Case", "case-12");
+    choose("Evidence cutoff", "8295");
+    choose("Find resident or tile", "house:warning");
+    const warning = find("article h2").textContent;
+    choose("Find resident or tile", "npc-11.0");
+    const employee = find("article h2").textContent;
+    const hidden = find(".evidence").textContent.includes("customer-exposure");
+    find('input[type="checkbox"]').click();
+    const revealed = find(".evidence").textContent.includes("customer-exposure");
+    choose("Enterprise", "benign");
+    return { warning, employee, hidden, revealed, cutoff: find("input[type=range]").value,
+      benign: find(".evidence").textContent.includes("customer-exposure") };
+  });
+  assert.deepEqual(result, { warning: "warning · responder-1", employee: "acted · npc-11.0",
+    hidden: false, revealed: true, cutoff: "8295", benign: false });
+});
+
 cityTest("forecast dashboard compares paired paths and replays the chosen reference town", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

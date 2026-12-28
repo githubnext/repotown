@@ -52,3 +52,13 @@ code: public/cracktro/studies/phishing-epidemic.json
 code: src/engine/ecosystem/phishing-epidemic.js
 code: src/engine/ecosystem/response.js
 docs: spec/empirical/phishing-epidemic.md
+
+#### Rank
+
+total: 86.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 3b4164d78af4
+rubric: 3
+ranked: 2026-12-28
+why: Stacked envelopes contrast waiting tasks with an empty tray, yet all four policies show 29 people affected. The heading stays a question, and the live town competes with the result.
+fix: Use progressive reveal to highlight the People affected row beneath the trays on day 14. Title: An empty inbox didn’t mean fewer people were affected.

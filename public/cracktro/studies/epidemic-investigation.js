@@ -51,7 +51,7 @@ export async function investigate(RepoTown, container, trial) {
   const body = h("tbody"), summary = h("p"), time = h("output");
   const twin = h("select", { "aria-label": "Enterprise", onchange: () => load(subject.value) },
     h("option", { value: "mixed" }, "Mixed traffic"), h("option", { value: "benign" }, "Benign twin"));
-  const subject = h("select", { "aria-label": "Case", onchange: reset });
+  const subject = h("select", { "aria-label": "Case", onchange: () => reset() });
   const slider = h("input", { type: "range", step: 15, "aria-label": "Evidence cutoff", oninput: render });
   const reveal = h("input", { type: "checkbox", onchange: render });
   const all = h("input", { type: "checkbox", onchange: render });
@@ -70,13 +70,13 @@ export async function investigate(RepoTown, container, trial) {
     snapshot = pair.investigation(twin.value);
     subject.replaceChildren(...snapshot.cases.map(c => h("option", { value: c.subject }, c.subject)));
     subject.value = previous || snapshot.events.find(e => e.type === "recognized")?.subject || snapshot.cases[0].subject;
-    reset();
+    reset(previous ? slider.value : undefined);
   }
-  function reset() {
+  function reset(cutoff) {
     events = snapshot.events.filter(e => e.subject === subject.value);
     slider.min = events[0].at;
-    slider.max = Math.min(snapshot.cutoff, events.at(-1).at + 780);
-    slider.value = slider.max;
+    slider.max = Math.min(snapshot.cutoff, Math.max(events.at(-1).at + 780, Number(cutoff ?? 0)));
+    slider.value = cutoff ?? slider.max;
     render();
   }
   const label = e => [e.type, e.actor, e.channel, e.finding, e.recipient && `→ ${e.recipient}`,
@@ -96,8 +96,10 @@ export async function investigate(RepoTown, container, trial) {
     const rows = snapshot.events.filter(r => r.at <= Number(slider.value));
     const causes = rows.filter(r => e.parents.includes(r.id) || e.correlated?.includes(r.id));
     const effects = e.id ? traceProvenance(rows, e.id, "forward").filter(r => r.parents.includes(e.id)) : [];
+    if (e.stoppedBy && e.end <= Number(slider.value)) effects.push(rows[e.stoppedBy - 1]);
     const facts = ["repo", "confidence", "vigilance", "fatigue", "trust", "load", "conflicting", "users"]
       .filter(k => e[k] != null).map(k => `${k}: ${typeof e[k] === "number" ? +e[k].toFixed(2) : e[k]}`);
+    if (e.end) facts.push(e.end <= Number(slider.value) ? `ended ${clock(e.end)}` : "ongoing at cutoff");
     details.replaceChildren(h("small", {}, `${clock(e.at)} · ${e.subject}`), h("h2", {}, label(e)),
       h("p", {}, facts.join(" · ")), h("h3", {}, "Causes & shared origins"), ...causes.map(link),
       !causes.length ? "No earlier evidence" : "", h("h3", {}, "Next consequences"), ...effects.map(link),
@@ -122,9 +124,9 @@ export async function investigate(RepoTown, container, trial) {
     visible = rows.concat(reveal.checked ? snapshot.impacts.filter(e => e.subject === subject.value && e.at <= at) : [])
       .sort((a, b) => a.at - b.at);
     const data = district(rows, trial.config);
+    const places = [...data.queues, ...data.houses, ...data.issues, ...data.advisories, ...data.people];
     residents.replaceChildren(h("option", { value: "" }, "Find resident or tile"),
-      [...data.queues, ...data.houses, ...data.issues, ...data.advisories, ...data.people].map(e =>
-        h("option", { value: e.id }, e.label ?? e.name ?? e.title)));
+      ...places.map(e => h("option", { value: e.id }, e.label ?? e.name ?? e.title)));
     if (!viewer) {
       window.town = RepoTown.mount(city, { id: "town", data, game: { game: "town", seed: trial.seed },
         readOnly: true, playbooks: false, players: false, minimap: false, navigationButtons: false, islands: false,
