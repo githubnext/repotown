@@ -2270,6 +2270,7 @@ cityTest("Cracktro owns one audible score and mounts silent towns regardless of 
     return window.waitUntil(() => window.towns()[0]?.town?.viewer);
   });
   assert.deepEqual(await evaluate(({ deck, contexts, towns }) => [deck.soundState().on, contexts.length, towns()[0].town.viewer.sound, towns()[0].contexts.length]), [true, 0, null, 0]);
+  assert.equal(await evaluate(({ deck }) => deck.soundState().score), undefined, "Cracktro must not layer its default tune over RepoTown's score");
   const key = async key => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: "Key" + key.toUpperCase() });
   };
