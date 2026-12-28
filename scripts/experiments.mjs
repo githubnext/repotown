@@ -13,6 +13,7 @@ import { endless, endlessReport, replayEndless } from "./endless-pull-request.mj
 import { silentDependency } from "../src/engine/ecosystem/silent-dependency.js";
 import { maintainerPair } from "../src/engine/ecosystem/trusted-maintainer.js";
 import { epidemicPair } from "../src/engine/ecosystem/phishing-epidemic.js";
+import { blindPair } from "../src/engine/ecosystem/blind-investigator.js";
 import { integrityReport } from "../src/engine/ecosystem/integrity.js";
 import { frontier } from "../src/engine/experiment-statistics.js";
 
@@ -20,7 +21,7 @@ const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
 const object = value => value && typeof value === "object" && !Array.isArray(value);
 const map = (entries, fn) => Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, fn(value, key)]));
-const pairedIncidents = { "trusted-maintainer": maintainerPair, "phishing-epidemic": epidemicPair };
+const pairedIncidents = { "trusted-maintainer": maintainerPair, "phishing-epidemic": epidemicPair, "blind-investigator": blindPair };
 
 function pathFor(id) {
   assert(typeof id === "string" && /^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id), "Expected YYYY-MM-DD-slug");
@@ -73,6 +74,7 @@ export function unpack(record) {
   const selector = policies[record.reference].experiment;
   if (selector === ecosystem) checkEcosystem(record);
   const counts = selector === "trusted-maintainer" ? ["opportunities", "verified", "attributed", "merged", "cleanMerged", "customerMinutes"] :
+    selector === "blind-investigator" ? ["receipts", "passiveMinutes", "customerMinutes", "unnecessary", "unresolved"] :
     selector === "phishing-epidemic" ? ["reports", "recognized", "contained", "affected", "customerMinutes", "falseSuspicion"] :
     selector === "silent-dependency" ? ["breadth", "observedBreadth", "residual", "merged"] :
     selector === ecosystem ? ["opened", "merged", "incidents"] :

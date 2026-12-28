@@ -32,6 +32,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   or run `/studies run friday-release` and **Explore** an attempt. Trace
   the blocking shift, authorization and deployment in **Episodes**.
   See [the Friday investigation guide](references/ecosystem-map.md#the-friday-release).
+- **Reconstruct an incident:** run `/studies run blind-investigator` or
+  [work a case without the answer key](references/ecosystem-map.md#the-blind-investigator).
+  Commit a claim before revealing the synthetic causal graph.
 - **Practice on-call investigation:** open `/?demo&production&observability&dashboard=repotown.otel:overview`
   for the [Observability Center and incident drill](references/city.md#observability-center)
   or run `/studies run observability` to compare collection policies on matched workloads.

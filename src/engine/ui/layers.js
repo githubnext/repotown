@@ -5,7 +5,7 @@ import { traceProvenance } from "../provenance.js";
 const EPISODES = "repotown.hud:layers.episodes";
 const FEEDS = "repotown.otel:feeds";
 
-export function incidentControls(h, graph, message) {
+export function incidentControls(h, graph, message, evidenceOnly = false) {
   const text = key => message(`layers.${key}`);
   const option = (value, text) => h("option", { value }, text);
   const select = (label, ...options) => h("select", { "aria-label": text(label) }, options.map(key => option(key, text(key))));
@@ -20,6 +20,9 @@ export function incidentControls(h, graph, message) {
   const latest = h("button", { type: "button", onclick: () => refresh(true) }, text("latest"));
   const el = h("section", { class: "ccity-provenance", "aria-label": text("incident") },
     h("strong", {}, text("incident")), audience, actor, time, minute, latest, event, direction, relation, status, list);
+  if (evidenceOnly) {
+    for (const control of [audience, actor, time, minute, latest, relation]) control.hidden = true;
+  }
   const label = e => [`+${e.at}m`, e.type, e.subject, e.actor].filter(Boolean).join(" · ");
   function details(e) {
     const d = e.decision;
@@ -39,7 +42,7 @@ export function incidentControls(h, graph, message) {
   let rows = [];
   function trace() {
     const id = Number(event.value);
-    const path = traceProvenance(rows, id, direction.value, relation.value);
+    const path = evidenceOnly ? graph.trace(id, direction.value) : traceProvenance(rows, id, direction.value, relation.value);
     status.textContent = text("linked").replace("{count}", String(path.length)).replace("{total}", String(rows.length)) +
       (rows.length > 512 ? ` · ${text("eventLimit")}` : "") + (path.length > 100 ? ` · ${text("traceLimit")}` : "");
     const page = direction.value === "backward" ? path.slice(-100) : path.slice(0, 100);

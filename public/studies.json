@@ -62,6 +62,15 @@
     "assets": ["monday-morning-model.js"]
   },
   {
+    "id": "blind-investigator",
+    "title": "The Blind Investigator",
+    "question": "Can you explain how an incident spread before deciding what to contain?",
+    "interpretation": "Matched synthetic histories. Compare passive entity and causal recall separately from downstream customer-minutes under intervention. Times exclude censored investigations. Explore to investigate without the answer key.",
+    "odd": "blind-investigator.md",
+    "metrics": ["entityPrecision", "entityRecall", "edgePrecision", "edgeRecall", "attribution", "blastError", "brier", "firstHypothesis", "containmentMinutes", "falseAttribution", "unnecessary", "uncertainty", "passiveMinutes", "customerMinutes", "contained", "repaired", "blocked", "telemetryDollars", "queryDollars", "hours", "totalCost", "receipts", "closedRecall", "unresolved"],
+    "assets": ["blind-desk.js"]
+  },
+  {
     "id": "friday-release",
     "title": "The Friday Release",
     "question": "Does a Friday release cutoff reduce customer exposure, or delay repairs while the team is away?",

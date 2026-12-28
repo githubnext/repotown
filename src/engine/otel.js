@@ -82,8 +82,12 @@ export function otlp(otel, signal) {
       events: s.events.map(e => ({ name: e.name, timeUnixNano: nano(e.atMs), attributes: attrs(e.attributes) })),
     })) } : signal === "logs" ? { logRecords: group.map(l => ({
       timeUnixNano: time(l.at), severityText: l.severityText, body: { stringValue: l.body },
+      ...(l.observedAt != null && { observedTimeUnixNano: time(l.observedAt) }),
       traceId: l.traceId, spanId: l.spanId, attributes: attrs({ ...l.attributes, "repotown.count": l.count }),
-    })) } : { metrics: ["requests", "failed", "duration"].map(name => {
+    })) } : scope.name === "repotown.investigation" ? { metrics: [{
+      name: "repotown.evidence.receipts", unit: "{receipt}",
+      gauge: { dataPoints: group.map(r => ({ timeUnixNano: time(r.at), asInt: String(r.count) })) },
+    }] } : { metrics: ["requests", "failed", "duration"].map(name => {
       const duration = name === "duration";
       const dataPoints = group.map(r => {
         const point = { attributes: attrs({ "repotown.cohort": r.cohort, "repotown.complete": r.complete }),

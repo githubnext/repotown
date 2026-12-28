@@ -5,18 +5,36 @@ const links = ["parents", "materials", "correlated", "inferred"];
 const audiences = ["telemetry", "investigator", "npc", "public"];
 const limit = 100000;
 const name = value => typeof value === "string" && value.trim() && value.length <= 512;
+const dimensions = ["source", "org", "entityType", "type", "sensitivity", "tier"];
+const fractions = ["coverage", "sampling", "uncertainty", "correlation", "duplicate", "outage"];
+const times = ["latency", "retention", "ingestion", "jitter", "window"];
+const prices = ["ingestCost", "storageCost", "queryCost"];
+
+function settings(policy, audience, nested = false) {
+  fields(policy, [...fractions, ...times, ...prices, "skew", "group", "access", "instrumented",
+    ...(nested ? ["match"] : ["rules"])], audience);
+  for (const key of [...fractions, ...prices]) {
+    if (!(key in policy)) continue;
+    const value = policy[key];
+    if (!Number.isFinite(value) || value < 0 || fractions.includes(key) && value > 1) fail(`Invalid ${audience} ${key}`);
+  }
+  for (const key of times) if (key in policy) whole(policy[key], key === "window" ? 1 : 0, 1e9, key);
+  if ("skew" in policy) whole(policy.skew, -1e9, 1e9, "skew");
+  if ("group" in policy && !name(policy.group)) fail("Invalid outage group");
+  if ("instrumented" in policy && typeof policy.instrumented !== "boolean") fail("Invalid instrumentation");
+  if ("access" in policy) oneOf(policy.access, ["open", "approval", "denied"], "access");
+  if (nested) {
+    fields(policy.match, dimensions, "observation match");
+    if (!Object.values(policy.match).every(name)) fail("Invalid observation selector");
+  } else if ("rules" in policy) {
+    if (!Array.isArray(policy.rules) || policy.rules.length > 128) fail("Invalid observation rules");
+    for (const rule of policy.rules) settings(rule, audience, true);
+  }
+}
 
 export function observationSettings(input) {
   fields(input, audiences, "observation");
-  for (const [audience, policy] of Object.entries(input)) {
-    fields(policy, ["coverage", "latency", "retention", "uncertainty"], audience);
-    for (const key of ["coverage", "uncertainty"]) {
-      if (!(key in policy)) continue;
-      const value = policy[key];
-      if (!Number.isFinite(value) || value < 0 || value > 1) fail(`Invalid ${audience} ${key}`);
-    }
-    for (const key of ["latency", "retention"]) if (key in policy) whole(policy[key], 0, 1e9, key);
-  }
+  for (const [audience, policy] of Object.entries(input)) settings(policy, audience);
 }
 
 // IDs are one-based logical clocks. A material input is causal, but a decision
@@ -57,32 +75,54 @@ export function createProvenance(saved = []) {
   return { append, events: () => rows.slice() };
 }
 
-// Sample each audience independently and consistently across repeated reads.
-// Omitted records must not survive as dangling edges, witness lists or aliases.
-export function observeProvenance(rows, policies, seed, audience, at, actor = null) {
+// Private collector. The investigation boundary below the collector must never
+// hand these records (including their original IDs) to a decision policy.
+export function collectProvenance(rows, policies, seed, audience, actor = null) {
   observationSettings(policies);
   oneOf(audience, audiences, "observation audience");
-  whole(at, 0, Number.MAX_SAFE_INTEGER, "observation time");
   if (audience === "npc" && !name(actor)) fail("NPC observation requires an identity");
-  const { coverage = 1, latency = 0, retention = Infinity, uncertainty = 0 } = policies[audience] ?? {};
-  const visible = new Set(), result = [];
+  const base = policies[audience] ?? {}, records = [];
   for (const row of rows) {
-    const age = at - row.at;
-    if (age < latency) break;
-    if (age >= retention || audience === "public" && !row.public ||
+    if (audience === "public" && !row.public ||
         audience === "npc" && !row.public && row.actor !== actor && !row.witnesses?.includes(actor)) continue;
+    const policy = { ...base };
+    for (const rule of base.rules ?? []) {
+      if (Object.entries(rule.match).every(([k, v]) => row[k] === v)) Object.assign(policy, rule);
+    }
+    const { coverage = 1, latency = 0, retention = Infinity, uncertainty = 0, ingestion = 0,
+      sampling = 1, correlation = 1, duplicate = 0, outage = 0, group = row.source, window = 60,
+      jitter = 0, skew = 0, instrumented = true, access = "open", ingestCost = 0,
+      storageCost = 0, queryCost = 0 } = policy;
+    if (!instrumented || outage && random(JSON.stringify([seed, audience, group, Math.floor(row.at / window)]))() < outage) continue;
     const draw = random(JSON.stringify([seed, audience, audience === "npc" ? actor : null, row.id]));
     if (draw() >= coverage) continue;
-    const { witnesses: _witnesses, sequence: _sequence, susceptibility: _susceptibility, ...event } = row;
-    if (draw() < uncertainty) {
-      delete event.actor;
-      event.uncertain = true;
-    }
-    for (const key of links) event[key] = row[key].filter(id => visible.has(id));
-    visible.add(event.id);
-    result.push({ ...event, observedAt: row.at + latency });
+    const uncertain = draw() < uncertainty;
+    if (draw() >= sampling) continue;
+    const observedAt = row.at + latency, ingestedAt = observedAt + ingestion + Math.floor(draw() * (jitter + 1));
+    records.push({ row, eventAt: row.at + skew, observedAt, ingestedAt, expires: row.at + retention,
+      access, uncertain, correlated: draw() < correlation, copies: draw() < duplicate ? 2 : 1,
+      ingestCost, storageCost, queryCost });
   }
-  return result;
+  return records;
+}
+
+// Legacy graph readers need topological order, not delivery order; duplicate
+// receipts refer to one node. Resolve links only after cutoff and authorization.
+export function observeProvenance(rows, policies, seed, audience, at, actor = null) {
+  whole(at, 0, Number.MAX_SAFE_INTEGER, "observation time");
+  const visible = new Set();
+  return collectProvenance(rows, policies, seed, audience, actor)
+    .filter(r => r.access === "open" && r.ingestedAt <= at && at < r.expires)
+    .map(({ row, eventAt, observedAt, ingestedAt, uncertain, correlated, copies }) => {
+      const { witnesses: _witnesses, sequence: _sequence, susceptibility: _susceptibility, ...event } = row;
+      if (uncertain) {
+        delete event.actor;
+        event.uncertain = true;
+      }
+      for (const key of links) event[key] = correlated ? row[key].filter(id => visible.has(id)) : [];
+      if (correlated) visible.add(event.id);
+      return { ...event, eventAt, observedAt, ingestedAt, copies };
+    });
 }
 
 export function traceProvenance(rows, id, direction = "backward", field = "parents") {

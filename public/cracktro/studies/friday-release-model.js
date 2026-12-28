@@ -1,7 +1,9 @@
+import { FRIDAY_START } from "../../engine/modules/ecosystem/response.js";
+
 // Synthetic research model; private labels are used only by inspection and grading.
 const HOUR = 60, DAY = 24 * HOUR, WEEK = 7 * DAY;
 const WARM = 2 * WEEK, MEASURE = 12 * WEEK, END = 14 * WEEK;
-export const FRIDAY_START = "2026-12-18T16:00:00Z";
+export { FRIDAY_START };
 const shifts = (days, start, end) => days.map(day => ({ day, start, end }));
 const allDays = [0, 1, 2, 3, 4, 5, 6];
 const schedules = {
