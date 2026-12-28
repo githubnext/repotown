@@ -1,4 +1,4 @@
-# The Friday Release (ODD+D, in development)
+# The Friday Release (ODD+D)
 
 ## Purpose and patterns
 
@@ -32,34 +32,39 @@ the desk and configured response policy. An authorized employee must perform
 the approval task unless the selected policy explicitly delegates bounded
 containment. A hold is not a repaired or verified deployment. Security work
 uses the same portfolio workforce and capacity as ordinary development.
-Both repositories explicitly designate Sam and Bea as deployment operators.
+Both repositories designate Sam, Bea and Lee (UTC−05:00) as operators.
 Each deployment hour requires one of them to be authorized and available,
 independently of desk staffing and release-window exemptions. Their operator
 hours compete with their other portfolio work, including any reconstruction
 and runner-wait attempts. The rotating desk on-call policy does not itself
-put either employee on call for deployments.
+put anyone on call for deployments. Sam and Bea earn one hour of recovery
+per hour worked outside their shifts. The separate desk rotation represents
+extra reserved coverage, not a claim that a person works 168 hours straight.
 
 ## Initialization and inputs
 
 Start Friday 2026-12-18 at 16:00 UTC. Run 14 weeks: two warm-up weeks,
 ten measured weeks and two follow-up weeks with no new independent arrivals.
 Previously submitted release candidates may deploy during follow-up.
-Each of the first 12 weeks contributes a routine release candidate and an
+Each of the first 12 weeks adds four overnight dependency updates to the
+Monday Morning surge (hours 81, 105, 129 and 153), a release candidate and an
 independent shared-infrastructure event. Candidate times rotate across 28
 weekday × six-hour strata with seed-addressed offsets. A candidate's incident
 starts only if its actual deployment occurs. Shared-infrastructure events
 start at their scheduled time regardless of releases and affect both
 application and platform populations until the shared incident is contained.
 Reports and inspection
-draws are keyed by seed and case, not by policy or execution order.
+draws are keyed by seed and case, not by policy or execution order. One
+predeclared sentinel (`case-3-1`) starts Friday January 15 at 14:00 UTC and
+normally reports at 16:30; the faster monitor can change discovery, not onset.
 
 The paired clean enterprise uses the same exogenous work and observation
 draws; release-triggered observations move with the actual deployment, and
 reports actually submitted after a reopening can differ. The
 inspection is concerning with assumed probability .9 for an incident and .1
 for its benign twin. These are pedagogical signal rates, not calibrated
-detector performance. Additional independent observations are scheduled
-one and two weeks after the first report under either label. The configured
+detector performance. Additional independent observations recur weekly
+through the horizon under either label. The configured
 monitor reopens a cleared case only when fresh evidence arrives; every
 inspection uses its own seed-addressed finding. Evidence arriving before an
 inspection clears or after containment is recorded but not submitted again.
@@ -83,11 +88,28 @@ autonomous containment, or reserve the existing compliance engineer for
 security work. These are bundled, illustrative policies, not isolated causal
 estimates for individual features.
 
-Run eight fixed seeds and every declared arm once; do not stop early or
-select a winner on these data. Compare matched seed differences. Report
-unfinished cases at the follow-up cutoff. Sample sizes are too small for
-credible organization-level p99 or CVaR estimates; do not report them as
-stable estimates.
+## Registered comparison
+
+Run the [catalog entry](../../public/studies.json) and [worker](../../public/cracktro/studies/friday-release.js)
+once on the ten new ordered seeds 112, 115, 118, 121, 124, 127, 130,
+133, 136 and 139 crossed with all twelve [recipe](../../public/cracktro/studies/friday-release.json)
+arms. No interim looks, seed replacement, policy selection or dropping
+unfinished cases. This is an in-repository protocol, not external registration.
+Primary contrast: Friday cutoff minus continuous, measured customer-minutes.
+Nonnegative differences count against a reduction. Guardrails: unrecovered
+cases at week 14, deferred repairs, benign holds, displaced ordinary releases,
+backlog drift, overtime and defensive person-minutes. Compare emergency
+exemption with cutoff; all other secondary comparisons use continuous. Use
+2,000 percentile bootstrap draws of entire paired seed blocks, seed
+`friday-registered-v1`, nominal 95% intervals. These are small-sample,
+descriptive intervals, not multiplicity-adjusted tests. Do not report
+enterprise tail losses below the thresholds below. The two historical pilots,
+demo seeds 1 and 42 and the independent forecast are not study observations.
+
+```sh
+node scripts/study.mjs run friday-release --jobs 2 > friday.jsonl
+node scripts/friday-release.mjs friday.jsonl
+```
 
 ## Submodels and observations
 
@@ -114,6 +136,10 @@ intake and observed stage timestamps; `-1` denotes a stage not observed by
 the current horizon. Release intake is not deployment or discovery.
 Unattended exposure counts customer-minutes when no desk responder is on
 duty; it does not assert that every other defensive role was unavailable.
+`batchSize` is deployments per active UTC date. `defensiveMinutes` sums
+incident work, review, reconstruction and operator attempts in person-minutes
+plus actual desk effort. `displacedDeployments` is ordinary deliveries in
+the benign twin minus ordinary deliveries in the incident enterprise.
 `operatorHours` counts attempted operator deployment hours, including attempts
 that did not obtain an Actions runner. `operatorWaitHours` counts deployment
 slots blocked by the operator gate, repository switching, shared deployment
@@ -130,11 +156,13 @@ and after weekday 09:00 and 17:00 UTC and Friday 15:00 UTC. These are fixed
 reference boundaries, not all employees' local shifts; the windows can
 overlap other phase groups and are not estimates of a causal discontinuity.
 
-The exploratory forecast adapter runs the same worker and existing forecast
+The forecast dashboard preset and CLI run the same registered worker and forecast
 kernel with matched enterprise seeds:
 
 ```sh
-node scripts/friday-release-forecast.mjs --jobs 2 > friday-forecast.json
+npm run build
+node scripts/build.mjs --check
+node scripts/study.mjs forecast public/cracktro/studies/friday-release-forecast.json --jobs 2 > friday-forecast.json
 ```
 
 Its fixed eight-block stress design compares continuous operation with
@@ -213,14 +241,6 @@ the large total can exceed the observation horizon and does not mean a
 single operator was waiting continuously.
 The sample is too small to report credible p95, p99 or CVaR.
 
-## Implementation status
-
-The model and [worker](../../public/cracktro/studies/friday-release.js) are
-exploratory and are not yet a registered study. The
-[prospective recipe](../../public/cracktro/studies/friday-release.json) has
-only been run as the exploratory panels above. Critical-path and
-earliest-feasible analysis, a calibrated or decision-ready forecast, full calendar visualization, Episodes
-integration and narrative have not yet been implemented.
-Results from this prototype must not be presented as the
-requested complete study.
-This document is a design constraint, not a result or a completed study.
+Neither pilot includes the registered weekday demand, sentinel, third
+operator, recurring evidence or recovery policy. Neither is pooled with
+the registered observations.

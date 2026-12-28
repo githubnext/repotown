@@ -36,7 +36,7 @@ for (const [label, config] of Object.entries(recipe.arms)) for (const id of ["fi
   option.value = config.policy;
   $(id).append(option);
 }
-select("case").value = "case-0-0";
+select("case").value = "case-3-1";
 select("first").value = "continuous";
 select("second").value = "oncall";
 

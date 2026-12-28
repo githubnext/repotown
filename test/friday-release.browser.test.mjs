@@ -25,7 +25,7 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
   await send("Page.navigate", { url: `http://127.0.0.1:${address.port}/friday-release.html` });
   await loaded;
   const result = await evaluate(async ({ document, setTimeout }) => {
-    document.querySelector("#hours").value = "360";
+    document.querySelector("#hours").value = "840";
     document.querySelector("#controls").requestSubmit();
     for (let i = 0; i < 300; i++) {
       if (document.querySelector("#status").textContent.startsWith("Replay complete")) break;
@@ -35,15 +35,15 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
     }
     const status = document.querySelector("#status").textContent;
     const hour = document.querySelector("#hour");
-    hour.value = "338";
+    hour.value = "674";
     hour.dispatchEvent(new Event("input", { bubbles: true }));
     return { status, clock: document.querySelector("#clock").textContent,
       cards: [...document.querySelectorAll("#arms article")].map(node => node.textContent) };
   });
   assert.match(result.status, /Replay complete/);
-  assert.match(result.clock, /2027-01-01 18:00 UTC/);
-  const expected = replayFriday({ seed: 42, subject: "case-0-0", policies: ["continuous", "oncall"],
-    hours: 338, capture: true });
+  assert.match(result.clock, /2027-01-15 18:00 UTC/);
+  const expected = replayFriday({ seed: 42, subject: "case-3-1", policies: ["continuous", "oncall"],
+    hours: 674, capture: true });
   for (const [i, arm] of expected.arms.entries()) {
     const frame = arm.calendar.at(-1);
     assert.ok(result.cards[i].includes(`${frame.deskMinutes} scheduled person-minutes`));

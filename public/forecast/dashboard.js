@@ -1,7 +1,8 @@
 import { elements, svgElements } from "../engine/modules/dom.js";
 import town from "../engine/city.js";
 import { resolveStudy, runTrial, simulator } from "../studies.js";
-import examples from "./examples.json" with { type: "json" };
+import presets from "./examples.json" with { type: "json" };
+import friday from "../cracktro/studies/friday-release-forecast.json" with { type: "json" };
 import { forecast } from "./engine.js";
 import { studyEvaluator } from "./study.js";
 import { measure } from "./statistics.js";
@@ -9,7 +10,8 @@ import { measure } from "./statistics.js";
 const h = elements(document), svg = svgElements(document);
 const format = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).format;
 const num = x => x == null ? "—" : format(x);
-const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability",
+const examples = { ...presets, friday };
+const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability", friday: "The Friday Release",
   observability: "Incident observability", ecosystem: "Software ecosystem", maintainer: "The Trusted Maintainer",
   epidemic: "The Phishing Epidemic" };
 const heading = text => h("div", { class: "heading" }, h("h2", {}, text));
@@ -89,7 +91,8 @@ function render(result, download, replay) {
       heading("Local sensitivities"),
       h("p", { class: "hint" }, "Signed changes in outcome units. Compare like statistics and input scales only."),
       table("Sensitivity tornado", ["Factor", "Greek", "Step", "Effect", "Estimate", "SE", "95% interval", "Diagnostics"],
-        effects.map(g => [g.y ? `${g.x} × ${g.y}` : g.x ?? "Horizon", `${g.kind} · ${g.functional}`, num(g.h),
+        effects.map(g => [g.kind === "contrast" ? `${g.x} → ${g.to}` : g.y ? `${g.x} × ${g.y}` : g.x ?? "Horizon",
+          `${g.kind} · ${g.functional}`, num(g.h),
           h("div", { style: { minWidth: "9rem", display: "grid", gridTemplateColumns: "1fr 1fr" } },
             h("div", { style: { transform: "scaleX(-1)" } }, bar(Math.max(0, -g.estimate), max, "Negative")),
             bar(Math.max(0, g.estimate), max, "Positive")),

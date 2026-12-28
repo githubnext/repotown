@@ -913,6 +913,14 @@ export function createPortfolio(input, saved = null, observer = null) {
     return [...active].map(id => work.get(id)).filter(w => w.phase !== "failed")
       .map(({ id, repo, phase, deploy }) => ({ id, repo, phase, deploy }));
   }
+  function humanLabor() {
+    const totals = { spent: 0, afterHours: 0, interruptions: 0, compensatoryTaken: 0, compensatoryDue: 0, lost: 0, fatigue: 0 };
+    for (const actor of people.values()) {
+      if (["app", "agent"].includes(index.actors.get(actor.id).kind)) continue;
+      for (const field of Object.keys(totals)) totals[field] += actor[field] ?? 0;
+    }
+    return totals;
+  }
   function report() {
     let awaitingReview = 0;
     const rows = new Map(config.repositories.map(r => [r.id, { id: r.id, done: 0, blocked: 0, waiting: 0, queue: 0, reviewWait: 0 }]));
@@ -958,7 +966,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
     return { time, by, org, tasks, ...(proposals && { proposals }), busy: pools.get(org).busy, runners: resource(org).runners ?? 1 };
   }
-  return { step, run, snapshot, activeWork, report, command, management, get time() { return time; },
+  return { step, run, snapshot, activeWork, humanLabor, report, command, management, get time() { return time; },
     get eventCount() { return events.length; } };
 }
 

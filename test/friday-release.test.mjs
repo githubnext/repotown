@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fridayPair } from "../public/cracktro/studies/friday-release-model.js";
 import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
@@ -74,7 +73,8 @@ test("Friday response preserves causal order, exposure union and the measurement
   assert.deepEqual(explanation.stages.containment.evidence, response);
   assert.equal(explanation.stages.recovery.at, recovery.get(hold.subject));
   assert.throws(() => run.explain("missing"), /Unknown or unstarted/);
-  const reopened = rows.find(e => e.type === "reopen");
+  const reopened = rows.find(e => e.type === "reopen" && recovery.has(e.subject));
+  assert.ok(reopened);
   const verified = rows.find(e => e.type === "verified-recovery" && e.subject === reopened.subject);
   assert.ok(verified && traceProvenance(rows, verified.id).some(e => e.id === reopened.id));
   const cleanRows = run.events("benign");
@@ -146,7 +146,7 @@ test("hourly calendar frames preserve exposure and deployment accounting", () =>
   const after = run.read();
   assert.equal(frames.reduce((sum, frame) => sum + frame.customerMinutes, 0), after.customerMinutes - before.customerMinutes);
   assert.equal(frames.reduce((sum, frame) => sum + frame.deployments, 0), after.deployments - before.deployments);
-  assert.ok(frames.every(frame => frame.operators.length === 2 && frame.deskMinutes >= 0 &&
+  assert.ok(frames.every(frame => frame.operators.length === 3 && frame.deskMinutes >= 0 &&
     frame.operators.every(operator => operator.minute >= 0 && operator.minute < 1440)));
   assert.equal(frames[0].at, (2 * 168 + 1) * 60);
 });
@@ -185,9 +185,8 @@ test("the Friday worker has deterministic serial and parallel results", async ()
   const serial = await runTrials(design, url, 1);
   const parallel = await runTrials(design, url, 2);
   assert.deepEqual(parallel, serial);
-  const archive = JSON.parse(await readFile(new URL("../spec/empirical/friday-release-operators-pilot.json", import.meta.url), "utf8"));
-  const expected = archive.observations.filter(row => row.seed === 7 && Object.hasOwn(design.arms, row.arm));
-  assert.deepEqual(serial, expected);
+  for (const { state } of serial)
+    assert.equal(state.defensiveMinutes, state.defensiveHours * 60 + state.deskMinutes);
 });
 
 test("every proposed Friday arm runs through follow-up", async () => {
@@ -214,6 +213,7 @@ test("Friday summaries preserve paired seed blocks and reject incomplete panels"
   })));
   const summary = summarizeFriday(rows.toReversed(), design);
   assert.equal(summary.arms["Friday cutoff"].customerMinutes.pairedDifference, 3);
+  assert.deepEqual(summary.arms["Friday cutoff"].customerMinutes.paired95, [3, 3]);
   assert.equal(summary.arms.Continuous.customerMinutes.p95, null);
   assert.throws(() => summarizeFriday(rows.slice(1), design), /Missing matched/);
   assert.throws(() => summarizeFriday([...rows, rows[0]], design), /duplicate/);

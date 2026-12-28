@@ -25,6 +25,8 @@ CracktroSim.simulator({
       uncontained: [36, "double"], unrecovered: [37, "double"], reopened: [38, "double"],
       incidents: [39, "Incident", "repeated"],
       operatorHours: [40, "double"], operatorWaitHours: [41, "double"],
+      defensiveHours: [42, "double"], ordinaryDeployments: [43, "double"],
+      displacedDeployments: [44, "double"], defensiveMinutes: [45, "double"],
     },
   },
   config: "Config", state: "State",

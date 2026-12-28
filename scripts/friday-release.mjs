@@ -1,12 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { isMain } from "../src/is-main.mjs";
 import { mean, quantile } from "./policy/statistics.mjs";
+import { bootstrap } from "../src/engine/experiment-statistics.js";
 import recipe from "../public/cracktro/studies/friday-release.json" with { type: "json" };
 
 const metrics = ["customerMinutes", "unattended", "authorizationMinutes", "pending", "backlogGrowth",
   "monday", "mondayDrift", "unreleased", "deferredFixes", "humanHours", "overtime", "interruptions",
   "recoveryDebt", "deskMinutes", "operatorHours", "operatorWaitHours", "deployments", "batchSize",
-  "uncontained", "unrecovered", "falseHolds"];
+  "uncontained", "unrecovered", "falseHolds", "fatigue", "followExposure", "followPending",
+  "triggered", "detected", "acknowledged", "contained", "recovered", "detectionMinutes",
+  "acknowledgementMinutes", "containmentMinutes", "recoveryMinutes", "recovery", "cleanPending",
+  "cleanHumanHours", "cleanDeskMinutes"];
+const labor = ["ordinaryDeployments", "displacedDeployments", "defensiveHours", "defensiveMinutes"];
 
 function tails(values) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -61,14 +66,15 @@ function strata(sample) {
 
 // Keep seed blocks intact; do not treat incidents within an enterprise as independent trials.
 /** @param {{ steps: number, seeds: number[], arms: Record<string, { policy: string }> }} design */
-export function summarizeFriday(rows, design = recipe) {
+export function summarizeFriday(rows, design = recipe, pilot = false) {
   const arms = Object.keys(design.arms), seen = new Map();
+  const fields = pilot ? metrics : [...metrics, ...labor];
   for (const row of rows) {
     const key = JSON.stringify([row.arm, row.seed]);
     if (!arms.includes(row.arm) || !design.seeds.includes(row.seed) || row.position?.step !== design.steps ||
         JSON.stringify(row.config) !== JSON.stringify(design.arms[row.arm]) || seen.has(key))
       throw new Error(`Unexpected or duplicate Friday observation: ${key}`);
-    if (metrics.some(metric => !Number.isFinite(row.state?.[metric])))
+    if (fields.some(metric => !Number.isFinite(row.state?.[metric])))
       throw new Error(`Missing Friday observation: ${key}`);
     const incidents = row.state.incidents;
     if (!Array.isArray(incidents) || incidents.length !== row.state.triggered ||
@@ -84,21 +90,28 @@ export function summarizeFriday(rows, design = recipe) {
   if (seen.size !== arms.length * design.seeds.length) throw new Error("Missing matched Friday observations");
   if (!arms.includes("Continuous")) throw new Error("Missing continuous reference arm");
   const states = arm => design.seeds.map(seed => seen.get(JSON.stringify([arm, seed])));
-  const reference = states("Continuous");
   return {
-    kind: "exploratory synthetic comparison",
-    units: "One independent seed is one enterprise block; differences are arm minus continuous.",
+    kind: pilot ? "exploratory synthetic comparison" : "matched synthetic comparison",
+    units: "One independent seed is one enterprise block; differences are arm minus named reference.",
     tailLimit: "p95 and CVaR95 require at least 100 blocks; p99 requires at least 1000.",
     blocks: design.seeds.length,
     arms: Object.fromEntries(arms.map(arm => {
-      const sample = states(arm);
-      const outcomes = Object.fromEntries(metrics.map(metric => {
+      const comparator = arm === "Emergency repair exemption" && arms.includes("Friday cutoff") ? "Friday cutoff" : "Continuous";
+      const sample = states(arm), reference = states(comparator);
+      const outcomes = Object.fromEntries(fields.map(metric => {
         const values = sample.map(state => state[metric]);
         const differences = values.map((value, i) => value - reference[i][metric]);
-        return [metric, { mean: mean(values), pairedDifference: mean(differences), ...tails(values) }];
+        return [metric, { mean: mean(values), pairedDifference: mean(differences),
+          paired95: bootstrap(differences, "friday-registered-v1", 2000), ...tails(values) }];
       }));
-      outcomes.strata = strata(sample);
-      return [arm, outcomes];
+      const stageMinutes = Object.fromEntries(Object.entries({
+        detection: "detected", acknowledgement: "acknowledged", containment: "contained", recovery: "recovered",
+      }).map(([stage, field]) => {
+        const count = sample.reduce((n, s) => n + s[field], 0);
+        return [stage, { count, censored: sample.reduce((n, s) => n + s.triggered, 0) - count,
+          observedMean: count ? sample.reduce((n, s) => n + s[`${stage}Minutes`], 0) / count : null }];
+      }));
+      return [arm, Object.assign(outcomes, { reference: comparator, stageMinutes, strata: strata(sample) })];
     })),
   };
 }
@@ -106,13 +119,15 @@ export function summarizeFriday(rows, design = recipe) {
 if (isMain(import.meta.url)) {
   if (process.argv.length !== 3) throw new Error("Usage: node scripts/friday-release.mjs observations.jsonl|pilot.json");
   const text = await readFile(process.argv[2], "utf8");
-  let rows;
+  let rows, pilot = false;
   if (process.argv[2].endsWith(".json")) {
     const archive = JSON.parse(text);
-    if (archive.version !== 1 || archive.kind !== "exploratory-prototype-not-registered" ||
+    pilot = archive.kind === "exploratory-prototype-not-registered";
+    if (archive.version !== 1 || !pilot && archive.kind !== "friday-registered-v1" ||
         !/^[0-9a-f]{40}$/.test(archive.commit) || !Array.isArray(archive.observations))
       throw new Error("Invalid exploratory Friday archive");
     rows = archive.observations;
   } else rows = text.trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
-  console.log(JSON.stringify(summarizeFriday(rows), null, 2));
+  const design = pilot ? { ...recipe, seeds: [7, 19, 31, 42, 59, 71, 83, 97] } : recipe;
+  console.log(JSON.stringify(summarizeFriday(rows, design, pilot), null, 2));
 }

@@ -132,6 +132,10 @@ test("a configured production operator gates deployment across the weekend", () 
   assert.equal(sim.snapshot().events.filter(e => e.type === "deploy").length, 0);
   const active = sim.activeWork();
   assert.deepEqual(active, [{ id: "release", repo: "app", phase: "review", deploy: 1 }]);
+  const labor = sim.humanLabor();
+  assert.equal(labor.spent, 0); // Only the app has worked.
+  labor.spent = -1;
+  assert.ok(sim.humanLabor().spent >= 0);
   active[0].phase = "done";
   assert.equal(item(sim.snapshot(), "release").phase, "review");
   const restored = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
@@ -142,6 +146,7 @@ test("a configured production operator gates deployment across the weekend", () 
   assert.equal(state.events.find(e => e.type === "deploy").actor, "operator");
   assert.equal(state.events.find(e => e.type === "deploy").time, 65);
   assert.equal(state.actors.find(a => a.id === "operator").spent, 1);
+  assert.equal(sim.humanLabor().spent, 1);
   const rows = portfolioProvenance(state);
   const complete = rows.find(e => e.type === "complete" && e.subject === "release");
   assert.equal(temporalEvidence(rows, complete.id).totals.unstaffed, 64);

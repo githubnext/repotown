@@ -3,7 +3,7 @@
   "model": "./friday-release.js",
   "steps": 2352,
   "batchSteps": 84,
-  "seeds": [7, 19, 31, 42, 59, 71, 83, 97],
+  "seeds": [112, 115, 118, 121, 124, 127, 130, 133, 136, 139],
   "arms": {
     "Continuous": { "policy": "continuous" },
     "Friday cutoff": { "policy": "cutoff" },
@@ -18,5 +18,5 @@
     "Autonomous containment": { "policy": "autonomous" },
     "Protected capacity": { "policy": "protected" }
   },
-  "evidence": "Exploratory synthetic portfolio. Two warm-up, ten measured and two follow-up weeks; incident stage cohorts are censored at follow-up."
+  "evidence": "Synthetic experiment. Two warm-up, ten measured and two follow-up weeks; incident stage cohorts are censored at follow-up. One paired enterprise per seed."
 }

@@ -186,7 +186,9 @@ telemetry or a calibrated multi-week experiment.
   `handoff`; an absent setting preserves unattended deployment.
   `portfolio.activeWork()` returns detached `id`, `repo`, `phase` and
   remaining `deploy` fields for active, non-failed items without copying
-  the full event journal.
+  the full event journal. `portfolio.humanLabor()` returns detached aggregate
+  human effort, after-hours work, interruptions, recovery, lost time and
+  fatigue counters without copying the journal or counting apps and agents.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`

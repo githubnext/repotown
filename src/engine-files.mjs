@@ -13,7 +13,6 @@ export const PUBLIC_FILES = Object.freeze([
   "portfolio.html", "portfolio.js", "portfolio.css",
   "friday-release.html", "friday-release.css", "friday-week.css", "friday-release-page.js",
   "friday-release-worker.js", "friday-release-timeline.js", "friday-week.js",
-  "cracktro/studies/friday-release.json", "cracktro/studies/friday-release-model.js",
   "engine/recipes.json", "ecosystem-example.json",
   "pages.html", "pages-preview.html", "engine/pages/workshop.js", "engine/pages/checks.js", "engine/pages/git.js", "engine/pages/libs.json", "engine/pages/notices.json",
   "stickers.html", "repotown-characters.png", "repotown-logos.png",

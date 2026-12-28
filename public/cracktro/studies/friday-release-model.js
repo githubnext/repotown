@@ -1,4 +1,4 @@
-// Illustrative research model; private labels are used only by inspection and grading.
+// Synthetic research model; private labels are used only by inspection and grading.
 const HOUR = 60, DAY = 24 * HOUR, WEEK = 7 * DAY;
 const WARM = 2 * WEEK, MEASURE = 12 * WEEK, END = 14 * WEEK;
 export const FRIDAY_START = "2026-12-18T16:00:00Z";
@@ -30,6 +30,8 @@ function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
   if (input.startDate !== FRIDAY_START) throw new Error("Friday Release requires the expected portfolio clock");
   input.organizations[0].credits = 12 * 35;
   for (const actor of input.actors) {
+    if (["sam", "bea"].includes(actor.id)) actor.compensatoryHours = 1;
+    if (actor.id === "lee") actor.workCalendar = { offsetMinutes: -300 };
     const offset = policy.staffing === "sun" ? 480 : policy.staffing === "overlap" ? 240 : 0;
     if (offset && actor.id === "sam") actor.workCalendar = { offsetMinutes: -offset };
     if (offset && actor.id === "bea") actor.workCalendar = { offsetMinutes: offset };
@@ -41,7 +43,7 @@ function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
     }
   }
   for (const repo of input.repositories) {
-    repo.deploymentOperators = ["sam", "bea"];
+    repo.deploymentOperators = ["sam", "bea", "lee"];
     if (schedules[policy.release]) repo.releaseCalendar = schedules[policy.release];
     if (policy.release === "risk") repo.releaseRiskThreshold = .35;
     if (policy.emergency) repo.emergencyRelease = true;
@@ -51,20 +53,29 @@ function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
     item.deploy = 1;
     item.releaseRisk = random(JSON.stringify([seed, "risk", item.id]))();
   }
+  // Monday Morning supplies the weekend surge. Keep weekday demand running too.
+  for (let week = 0; week < 12; week++) for (const hour of [81, 105, 129, 153]) {
+    const id = `weekday-${week}-${hour}`;
+    input.work.push({ id, at: week * 168 + hour, actor: "dependencies-bot", repo: "platform",
+      reviewers: ["sam", "bea"], effort: 2, ci: 1, deploy: 1, credits: 1,
+      releaseRisk: random(JSON.stringify([seed, "risk", id]))() });
+  }
   const cases = [];
   const draw = (...key) => random(JSON.stringify([seed, ...key]))();
   for (let week = 0; week < 12; week++) for (let i = 0; i < 2; i++) {
     const id = `case-${week}-${i}`;
     const stratum = (week * 2 + i + seed % 28) % 28;
-    const hour = week * 168 + stratum * 6 + Math.floor(draw(id, "phase") * 6);
+    // One matched sentinel is discovered at 16:30 UTC on a measured Friday.
+    const sentinel = week === 3 && i === 1;
+    const hour = week * 168 + (sentinel ? 166 : stratum * 6 + Math.floor(draw(id, "phase") * 6));
     const repo = i === 1 ? "platform" : draw(id, "repo") < .5 ? "application" : "platform";
     const services = i === 1 ? ["application", "platform"] : [repo];
     const severity = draw(id, "severity") < .35 ? 2 : 1;
     const source = i === 0 ? `release-${week}` : null;
-    const naturalDelay = (1 + Math.floor(draw(id, "detect") * 32)) * 15;
+    const naturalDelay = sentinel ? 150 : (1 + Math.floor(draw(id, "detect") * 32)) * 15;
     const corroboration = (1 + Math.floor(draw(id, "corroborate") * 8)) * 15;
     cases.push({ id, repo, services, severity, source, at: hour * HOUR, naturalDelay, corroboration,
-      findings: [draw(id, "finding"), draw(id, "finding", 1), draw(id, "finding", 2)] });
+      findings: Array.from({ length: 14 }, (_, round) => draw(id, "finding", round)) });
     if (source) input.work.push({ id: source, at: hour, repo, actor: "maintenance", reviewers: ["sam", "bea"],
       effort: 2, ci: 1, deploy: 1, credits: 1, releaseRisk: severity === 2 ? .8 : .2 });
   }
@@ -85,7 +96,7 @@ function enterprise(seed, policy, clean, tools) {
   let now = 0, desk, world, captured = null, measuredEnd = null;
   let mondaySum = 0, mondayCount = 0, mondayFirst = 0, mondayLast = 0;
   let customerMinutes = 0, unattended = 0, followExposure = 0, deployments = 0, releaseDays = new Set();
-  let operatorHours = 0, operatorWaitHours = 0;
+  let operatorHours = 0, operatorWaitHours = 0, defensiveHours = 0, ordinaryDeployments = 0;
   let slotExposure = 0, slotDeployments = 0;
   const observations = { detected: 0, detectionMinutes: 0, acknowledged: 0, acknowledgementMinutes: 0,
     contained: 0, containmentMinutes: 0, recovered: 0, recoveryMinutes: 0, falseHolds: 0,
@@ -130,6 +141,9 @@ function enterprise(seed, policy, clean, tools) {
       if (event.time * HOUR >= WARM && event.time * HOUR < MEASURE) {
         if (event.type === "deployment-operator") operatorHours++;
         if (event.type === "operator-wait") operatorWaitHours++;
+        if (stages.has(event.work) && ["work", "approve", "reconstruct", "deployment-operator"].includes(event.type))
+          defensiveHours++;
+        if (event.type === "deploy" && !stages.has(event.work)) ordinaryDeployments++;
       }
       if (event.type === "deploy" && sources.has(event.work)) {
         mature.push({ kind: "source", subject: sources.get(event.work), cause: log.events().at(-1).id,
@@ -138,7 +152,7 @@ function enterprise(seed, policy, clean, tools) {
       if (event.type === "deploy") slotDeployments++;
       if (event.type === "deploy" && event.time * HOUR >= WARM && event.time * HOUR < MEASURE) {
         deployments++;
-        releaseDays.add(Math.floor(event.time / 24));
+        releaseDays.add(Math.floor((event.time + 16) / 24));
       }
       if (event.type === "complete" && stages.has(event.work)) {
         mature.push({ ...stages.get(event.work), cause: log.events().at(-1).id, when: (event.time + 1) * HOUR });
@@ -196,7 +210,7 @@ function enterprise(seed, policy, clean, tools) {
       repo: c.repo, services: c.services, severity: c.severity, ...(cause && { parents: [cause] }),
     });
     const delay = policy.monitoring ? Math.min(c.naturalDelay, 30) : c.naturalDelay;
-    for (let round = 0; round < 3; round++) for (let i = 0; i < 2; i++) at(now + delay + round * WEEK + i * c.corroboration, () => {
+    for (let round = 0; now + delay + round * WEEK <= END; round++) for (let i = 0; i < 2; i++) at(now + delay + round * WEEK + i * c.corroboration, () => {
       const actor = `witness-${i + 1}`;
       const origin = record("observation-origin", subject, actor, { repo: c.repo, parents: [source] });
       const cause = record("observation", subject, actor, { repo: c.repo, parents: [origin] });
@@ -247,14 +261,12 @@ function enterprise(seed, policy, clean, tools) {
     for (const action of pending.splice(0)) enqueue(action);
   }
   function snapshot() {
-    const state = world.snapshot(), humans = new Set(state.config.actors.filter(a => !a.kind).map(a => a.id));
-    const sum = field => state.actors.reduce((n, a) => n + (humans.has(a.id) ? a[field] ?? 0 : 0), 0);
-    const open = state.work.filter(w => !["scheduled", "done", "failed"].includes(w.phase));
+    const labor = world.humanLabor(), open = world.activeWork();
     return { open: open.length, unreleased: open.filter(w => w.deploy > 0).length,
       deferredFixes: open.filter(w => w.id.startsWith("repair:")).length,
-      spent: sum("spent"), overtime: sum("afterHours"), interruptions: sum("interruptions"),
-      recovery: sum("compensatoryTaken"), due: sum("compensatoryDue"), switches: sum("lost"),
-      fatigue: sum("fatigue"), desk: desk.metrics().investigatorMinutes };
+      spent: labor.spent, overtime: labor.afterHours, interruptions: labor.interruptions,
+      recovery: labor.compensatoryTaken, due: labor.compensatoryDue, switches: labor.lost,
+      fatigue: labor.fatigue, desk: desk.metrics().investigatorMinutes };
   }
   function staffed(from, end) {
     return profiles.some(profile => tools.availableSeconds(start + end * 60, profile) -
@@ -311,7 +323,7 @@ function enterprise(seed, policy, clean, tools) {
       humanHours: s.spent - b.spent, overtime: s.overtime - b.overtime, interruptions: s.interruptions - b.interruptions,
       recovery: s.recovery - b.recovery, recoveryDebt: s.due, switches: s.switches - b.switches,
       fatigue: s.fatigue, deskMinutes: s.desk - b.desk, deployments,
-      operatorHours, operatorWaitHours,
+      operatorHours, operatorWaitHours, defensiveHours, ordinaryDeployments,
       batchSize: releaseDays.size ? deployments / releaseDays.size : 0,
       activeIncidents: active.length, followPending: follow.open,
       triggered: cohort.length, uncontained: cohort.filter(c => c.contained == null).length,
@@ -345,7 +357,7 @@ function enterprise(seed, policy, clean, tools) {
   }
   function frame() {
     const slot = Math.max(0, world.time - 1), at = operatorClock.start + slot * 3600;
-    const operators = ["sam", "bea"].map(id => ({
+    const operators = input.repositories[0].deploymentOperators.map(id => ({
       id, weekday: tools.localWeekday(at, operatorClock.calendars.get(id)),
       minute: Math.floor(tools.localSecond(at, operatorClock.calendars.get(id)) / 60),
       scheduled: tools.slotAvailable(operatorClock, id, slot),
@@ -373,7 +385,9 @@ export function fridayPair(seed, policy, tools) {
     read() {
       const mixed = incident.read(), clean = benign.read();
       return { ...mixed, falseHolds: clean.falseHolds, cleanHumanHours: clean.humanHours,
-        cleanPending: clean.pending, cleanDeskMinutes: clean.deskMinutes };
+        cleanPending: clean.pending, cleanDeskMinutes: clean.deskMinutes,
+        displacedDeployments: clean.ordinaryDeployments - mixed.ordinaryDeployments,
+        defensiveMinutes: mixed.defensiveHours * 60 + mixed.deskMinutes };
     },
     frame(twin = "incident") { return (twin === "benign" ? benign : incident).frame(); },
     explain(subject, twin = "incident") { return (twin === "benign" ? benign : incident).explain(subject); },

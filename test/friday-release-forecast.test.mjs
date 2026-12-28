@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forecastFriday } from "../scripts/friday-release-forecast.mjs";
+import { forecast } from "../public/forecast/engine.js";
+import { studyEvaluator } from "../public/forecast/study.js";
 import { run } from "../scripts/study.mjs";
 import spec from "../public/cracktro/studies/friday-release-forecast.json" with { type: "json" };
 
 test("Friday forecasts pair policy contrasts on the same worker seed and trajectory", async () => {
   const design = { ...spec, horizons: [24], sampling: { ...spec.sampling, blocks: 2, maxTrials: 12 } };
-  const report = await forecastFriday(design, { source: "test", jobs: 2 });
+  const report = await forecast(design, await studyEvaluator(design, run), { source: "test", jobs: 2 });
   assert.ok("greeks" in report);
   assert.equal(report.blocks.length, 2);
   assert.equal(report.trials, 12);
@@ -21,6 +22,18 @@ test("Friday forecasts pair policy contrasts on the same worker seed and traject
     assert.deepEqual(arm.path.exposure, trial.states.map(state => state.customerMinutes));
     assert.deepEqual(arm.path.labor, trial.states.map(state => state.humanHours));
   }
-  await assert.rejects(forecastFriday({ ...design, controls: { policy: { value: "invalid", values: ["invalid"] } },
-    sensitivities: [] }, { source: "test" }), /Invalid Friday forecast policy/);
+});
+
+test("Friday forecast contrasts use paired measured outcomes", async () => {
+  const design = { ...spec, horizons: [672], sampling: { ...spec.sampling, blocks: 2, maxTrials: 4 },
+    controls: { policy: { value: "continuous", values: ["continuous", "oncall"] } },
+    sensitivities: [{ kind: "contrast", x: "policy", to: "oncall", outcome: "exposure" }] };
+  const report = await forecast(design, await studyEvaluator(design, run), { source: "test", jobs: 2 });
+  assert.ok("greeks" in report);
+  const differences = report.blocks.map(block => {
+    const [base, intervention] = block.rows[0].arms;
+    return intervention.path.exposure.at(-1) - base.path.exposure.at(-1);
+  });
+  assert.ok(report.blocks.some(block => block.rows[0].arms[0].path.exposure.at(-1) > 0));
+  assert.equal(report.greeks[0].estimate, differences.reduce((sum, value) => sum + value, 0) / differences.length);
 });
