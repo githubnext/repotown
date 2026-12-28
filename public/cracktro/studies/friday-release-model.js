@@ -73,7 +73,7 @@ function enterprise(seed, policy, clean, tools) {
   const { input, cases: tape } = configuration(seed, policy, tools);
   const log = createProvenance(), causes = new Map(), pending = [], mature = [], timed = new Map();
   const cases = new Map(tape.map(row => [row.id, {
-    ...row, started: false, recovered: false, onset: null, acknowledged: null, contained: null, recoveredAt: null,
+    ...row, started: false, recovered: false, onset: null, detectedAt: null, acknowledged: null, contained: null, recoveredAt: null,
     lastFinding: null, inspections: 0, activeRound: 0,
   }]));
   const sources = new Map(tape.filter(row => row.source).map(row => [row.source, row.id]));
@@ -168,7 +168,7 @@ function enterprise(seed, policy, clean, tools) {
       const evidence = rows.find(e => e.id === cause);
       const previous = rows.findLast(e => e.type === "inspection" && e.subject === subject);
       return actor === "monitor" && evidence?.type === "observation" && evidence.subject === subject &&
-        previous?.finding === "clear" && evidence.at > previous.at;
+        previous?.finding === "clear" && evidence.id > previous.id;
     },
     record, inspect(subject) {
       const c = cases.get(subject);
@@ -195,7 +195,10 @@ function enterprise(seed, policy, clean, tools) {
       }
       if (c.activeRound === round)
         desk.submit({ actor, subject, cause, origin, repo: c.repo, team: 0, independent: true, confidence: .7 });
-      if (!round && !i && measured(c)) { observations.detected++; observations.detectionMinutes += now - c.onset; }
+      if (!round && !i) {
+        c.detectedAt = now;
+        if (measured(c)) { observations.detected++; observations.detectionMinutes += now - c.onset; }
+      }
     });
   }
   for (const c of cases.values()) if (!c.source) at(c.at, () => begin(c.id));
@@ -296,7 +299,10 @@ function enterprise(seed, policy, clean, tools) {
       batchSize: releaseDays.size ? deployments / releaseDays.size : 0,
       activeIncidents: active.length, followPending: follow.open,
       triggered: cohort.length, uncontained: cohort.filter(c => c.contained == null).length,
-      unrecovered: cohort.filter(c => !c.recovered).length };
+      unrecovered: cohort.filter(c => !c.recovered).length,
+      incidents: cohort.map(c => ({ id: c.id, kind: c.source ? "release" : "infrastructure",
+        severity: c.severity, scheduled: c.at, onset: c.onset, detection: c.detectedAt ?? -1,
+        acknowledgement: c.acknowledged ?? -1, containment: c.contained ?? -1, recovery: c.recoveredAt ?? -1 })) };
   }
   for (const action of timed.get(0) ?? []) action();
   timed.delete(0);

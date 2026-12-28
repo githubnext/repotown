@@ -28,6 +28,12 @@ test("Friday response preserves causal order, exposure union and the measurement
   assert.ok(result.triggered > 0 && result.contained > 0 && result.recovered > 0);
   assert.ok(result.reopened > 0);
   assert.ok(result.contained <= result.acknowledged && result.recovered <= result.contained);
+  assert.equal(result.incidents.length, result.triggered);
+  for (const incident of result.incidents) {
+    assert.ok(incident.onset >= 2 * 168 * 60 && incident.onset < 12 * 168 * 60);
+    for (const stage of ["detection", "acknowledgement", "containment", "recovery"])
+      assert.ok(incident[stage] === -1 || incident[stage] >= incident.onset);
+  }
 
   const signals = rows.filter(e => e.type === "signal");
   const holds = new Map(rows.filter(e => e.type === "contain").map(e => [e.subject, e.at]));
@@ -87,6 +93,21 @@ test("additional on-call desk slots rotate weekly", () => {
   }
 });
 
+test("reopening accepts fresh observations after an inspection in the same time slot", () => {
+  const logs = [], callbacks = [];
+  const instrumented = { ...tools,
+    createProvenance: () => { const log = createProvenance(); logs.push(log); return log; },
+    responseDesk: options => { callbacks.push(options.canReopen); return responseDesk(options); },
+  };
+  fridayPair(1, { release: "continuous", staffing: "local" }, instrumented);
+  const log = logs.at(-1), canReopen = callbacks.at(-1);
+  assert.ok(log && canReopen);
+  const inspection = log.append({ at: 0, type: "inspection", subject: "case", finding: "clear" });
+  const evidence = log.append({ at: 0, type: "observation", subject: "case" });
+  assert.equal(canReopen("monitor", "case", evidence), true);
+  assert.equal(canReopen("monitor", "case", inspection), false);
+});
+
 test("the Friday worker has deterministic serial and parallel results", async () => {
   const design = { ...recipe, steps: 200, seeds: [7, 19], arms: {
     continuous: recipe.arms.Continuous, automation: recipe.arms["Autonomous containment"],
@@ -104,6 +125,7 @@ test("every proposed Friday arm runs through follow-up", async () => {
   for (const { position, state } of rows) {
     assert.equal(position.step, recipe.steps);
     assert.ok(state.triggered > 0);
+    assert.equal(state.incidents.length, state.triggered);
     assert.ok(state.contained <= state.acknowledged && state.recovered <= state.contained);
     assert.ok(state.customerMinutes >= state.unattended);
   }
@@ -135,4 +157,17 @@ test("Friday tail losses require independent enterprise blocks", () => {
   assert.equal(tail.p95, 949.05);
   assert.equal(tail.p99, 989.01);
   assert.equal(tail.cvar95, 974.5);
+});
+
+test("Friday strata retain source, severity, calendar phase and censoring", () => {
+  const design = { ...recipe, seeds: [7], arms: { Continuous: recipe.arms.Continuous } };
+  const state = pair({ release: "continuous", staffing: "local" }).read();
+  const incident = { id: "case", kind: "release", severity: 2, onset: 0, detection: 30, recovery: -1 };
+  const rows = [{ arm: "Continuous", seed: 7, config: design.arms.Continuous, position: { step: design.steps },
+    state: { ...state, triggered: 1, incidents: [incident] } }];
+  const result = summarizeFriday(rows, design).arms.Continuous.strata;
+  assert.equal(result["source:release"].cases, 1);
+  assert.equal(result["severity:2"].censored, 1);
+  assert.equal(result["onset:friday-after-cutoff"].cases, 1);
+  assert.equal(result["discovery:friday-after-cutoff"].meanObservedRecoveryMinutes, null);
 });

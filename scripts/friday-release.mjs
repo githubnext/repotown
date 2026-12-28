@@ -17,6 +17,31 @@ function tails(values) {
     cvar95: (upper + fraction * (sorted[sorted.length - full - 1] ?? 0)) / mass };
 }
 
+function phase(minute) {
+  const local = 16 * 60 + minute;
+  const day = (4 + Math.floor(local / 1440)) % 7, time = local % 1440;
+  if (day >= 5) return "weekend";
+  if (day === 4 && time >= 900) return "friday-after-cutoff";
+  return time >= 540 && time < 1020 ? "weekday-working" : "weekday-off-hours";
+}
+
+function strata(sample) {
+  const groups = new Map();
+  for (const state of sample) for (const incident of state.incidents) {
+    const keys = [`source:${incident.kind}`, `severity:${incident.severity}`, `onset:${phase(incident.onset)}`,
+      `discovery:${incident.detection < 0 ? "censored" : phase(incident.detection)}`];
+    for (const key of keys) {
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(incident);
+    }
+  }
+  return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, incidents]) => {
+    const complete = incidents.filter(incident => incident.recovery >= 0);
+    return [key, { cases: incidents.length, censored: incidents.length - complete.length,
+      meanObservedRecoveryMinutes: mean(complete.map(incident => incident.recovery - incident.onset)) }];
+  }));
+}
+
 // Keep seed blocks intact; do not treat incidents within an enterprise as independent trials.
 /** @param {{ steps: number, seeds: number[], arms: Record<string, { policy: string }> }} design */
 export function summarizeFriday(rows, design = recipe) {
@@ -28,6 +53,15 @@ export function summarizeFriday(rows, design = recipe) {
       throw new Error(`Unexpected or duplicate Friday observation: ${key}`);
     if (metrics.some(metric => !Number.isFinite(row.state?.[metric])))
       throw new Error(`Missing Friday observation: ${key}`);
+    const incidents = row.state.incidents;
+    if (!Array.isArray(incidents) || incidents.length !== row.state.triggered ||
+        new Set(incidents.map(incident => incident.id)).size !== incidents.length ||
+        incidents.some(incident => typeof incident.id !== "string" || !incident.id ||
+          !["release", "infrastructure"].includes(incident.kind) || ![1, 2].includes(incident.severity) ||
+          !Number.isFinite(incident.onset) || incident.onset < 0 ||
+          !["detection", "recovery"].every(field => Number.isFinite(incident[field]) &&
+            (incident[field] === -1 || incident[field] >= incident.onset))))
+      throw new Error(`Invalid Friday incident cohort: ${key}`);
     seen.set(key, row.state);
   }
   if (seen.size !== arms.length * design.seeds.length) throw new Error("Missing matched Friday observations");
@@ -41,11 +75,13 @@ export function summarizeFriday(rows, design = recipe) {
     blocks: design.seeds.length,
     arms: Object.fromEntries(arms.map(arm => {
       const sample = states(arm);
-      return [arm, Object.fromEntries(metrics.map(metric => {
+      const outcomes = Object.fromEntries(metrics.map(metric => {
         const values = sample.map(state => state[metric]);
         const differences = values.map((value, i) => value - reference[i][metric]);
         return [metric, { mean: mean(values), pairedDifference: mean(differences), ...tails(values) }];
-      }))];
+      }));
+      outcomes.strata = strata(sample);
+      return [arm, outcomes];
     })),
   };
 }

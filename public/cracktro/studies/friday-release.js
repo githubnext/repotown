@@ -4,6 +4,11 @@ CracktroSim.simulator({
   capabilities: { deterministic: true },
   types: {
     Config: { policy: [1, "string"] },
+    Incident: {
+      id: [1, "string"], kind: [2, "string"], severity: [3, "uint32"], scheduled: [4, "double"],
+      onset: [5, "double"], detection: [6, "double"], acknowledgement: [7, "double"],
+      containment: [8, "double"], recovery: [9, "double"],
+    },
     State: {
       detected: [1, "double"], detectionMinutes: [2, "double"], acknowledged: [3, "double"],
       acknowledgementMinutes: [4, "double"], contained: [5, "double"], containmentMinutes: [6, "double"],
@@ -18,6 +23,7 @@ CracktroSim.simulator({
       triggered: [31, "double"], cleanHumanHours: [32, "double"], cleanPending: [33, "double"],
       cleanDeskMinutes: [34, "double"], authorizationMinutes: [35, "double"],
       uncontained: [36, "double"], unrecovered: [37, "double"], reopened: [38, "double"],
+      incidents: [39, "Incident", "repeated"],
     },
   },
   config: "Config", state: "State",

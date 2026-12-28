@@ -102,11 +102,17 @@ synthetic report, not independent proof of compromise. Incident stage durations 
 measured-onset cohort and may complete during follow-up; unfinished cases
 remain censored. Workforce flow and queue counts are captured at the end of
 the measurement period; follow-up queue and exposure are separate.
+Each measured-onset incident also exposes its source, severity, scheduled
+intake and observed stage timestamps; `-1` denotes a stage not observed by
+the current horizon. Release intake is not deployment or discovery.
 Unattended exposure counts customer-minutes when no desk responder is on
 duty; it does not assert that every other defensive role was unavailable.
 The [analysis script](../../scripts/friday-release.mjs) validates complete
 arm/seed blocks and reports descriptive paired differences. It withholds
 p95 and CVaR95 below 100 independent enterprise blocks and p99 below 1,000.
+It also groups incidents by source, severity, and onset and discovery phase
+in UTC, retaining censored recoveries. These groupings are descriptive, not
+causal estimates; incidents within one enterprise are not independent blocks.
 
 ## Implementation status
 
