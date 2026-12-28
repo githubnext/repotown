@@ -78,7 +78,7 @@ const PUBLIC = new Set(PUBLIC_FILES.map(file => `/${file}`));
 const TYPES = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".ico": "image/vnd.microsoft.icon",
+  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".ico": "image/vnd.microsoft.icon", ".svg": "image/svg+xml", ".3mf": "model/3mf",
 };
 const inside = (root, path) => {
   const rel = relative(root, path);

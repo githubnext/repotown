@@ -62,13 +62,12 @@ test("Pages stages only public game files and the license in a fresh directory",
     assert.deepEqual(readFileSync(join(site, file)), readFileSync(new URL(`../../public/${file}`, import.meta.url)), file);
   }
   const root = new URL("https://githubnext.github.io/repotown/");
-  const clover = "engine/assets/avatars/clover.jpg";
-  assert.ok(PUBLIC_FILES.includes(clover));
+  assert.ok(PUBLIC_FILES.includes("favicon.svg"));
   for (const file of ["index.html", "engine/fictional.html"]) {
     const html = readFileSync(join(site, file), "utf8");
-    const link = html.match(/<link rel="icon" href="([^"]+)">/);
+    const link = html.match(/<link rel="icon" href="([^"]+)" type="image\/svg\+xml">/);
     assert.ok(link, `${file} declares a favicon`);
-    assert.equal(new URL(link[1], new URL(file, root)).href, new URL(clover, root).href);
+    assert.equal(new URL(link[1], new URL(file, root)).href, new URL("favicon.svg", root).href);
   }
   const icon = readFileSync(join(site, "favicon.ico"));
   assert.equal(icon.readUInt32LE(0), 0x00010000, "the staged favicon has an ICO header");
@@ -138,6 +137,9 @@ test("the released game runs from its archive, matching sources and the manifest
   const icon = await fetch(new URL("favicon.ico", url));
   assert.equal(icon.status, 200);
   assert.equal(icon.headers.get("content-type"), "image/vnd.microsoft.icon");
+  const svg = await fetch(new URL("favicon.svg", url));
+  assert.equal(svg.status, 200);
+  assert.equal(svg.headers.get("content-type"), "image/svg+xml");
   const { default: city } = await import(pathToFileURL(join(dir, "public/engine/city.js")).href);
   assert.deepEqual(city.release, { repo: "githubnext/repotown", tag: "v1.2.3" });
   assert.ok(Object.isFrozen(city.release));
