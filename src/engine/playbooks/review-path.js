@@ -50,6 +50,15 @@ export function identity(model, e) {
   const people = model.people.filter(d => d.avatar === e.author);
   return people.length === 1 ? { human: people[0].id } : {};
 }
+
+export function mergeFacts(model, pull, jobChecks = []) {
+  if (pull.mergePlaceholder) return Object.freeze({ repo: pull.repo || model.name, author: null, checks: null, review: null });
+  const author = pull.author === "You" ? "You" : identity(model, pull).human;
+  return Object.freeze({ repo: pull.repo || model.name, author: author ?? null,
+    checks: pull.checks || null, review: pull.review || null, head: pull.work?.head || pull.sourceMerge?.head || null,
+    jobCount: jobChecks.length, jobChecks: Object.freeze(jobChecks) });
+}
+
 function pairing(a, b) {
   if (a.engine && b.engine) return a.engine === b.engine ? -1 : 1;
   if (a.human && b.human) return a.human === b.human ? -.5 : 0;

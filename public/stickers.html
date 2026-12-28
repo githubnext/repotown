@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Printable stickers · RepoTown</title>
-<link rel="icon" href="engine/assets/avatars/clover.jpg">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
   :root { color-scheme:light dark; --ink:light-dark(#1f2328,#f0f6fc); --accent:light-dark(#1a7f37,#7ee787) }
   body { margin:0 auto; max-width:760px; padding:24px; color:var(--ink); background:light-dark(#fff,#0d1117);
@@ -14,6 +14,7 @@
   button { background:#1a7f37; color:white; border:0; border-radius:8px; padding:8px 16px; font:inherit; font-weight:600; cursor:pointer }
   button:hover { background:#116329 }
   h1 { margin:24px 0 0; line-height:1.2 }
+  h2 { margin:24px 0 0; font-size:20px; line-height:1.2 }
   main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:24px }
   figure { margin:0 }
   figcaption { margin:8px 0 12px }
@@ -21,7 +22,7 @@
   @page { size:4in 7in; margin:0 }
   @media print {
     body { padding:0; background:white }
-    header, h1, p, figcaption { display:none }
+    header, h1, p, figcaption, section { display:none }
     main { display:block }
     figure + figure { break-before:page }
     img { width:4in; height:7in; outline:none; border-radius:0 }
@@ -39,9 +40,14 @@
   </figure>
   <figure>
     <figcaption><strong>Logos</strong><a href="repotown-logos.png" download aria-label="Download logos PNG">Download PNG</a></figcaption>
-    <img src="repotown-logos.png" alt="RepoTown wordmarks, four-pixel marks and Clover app icons">
+    <img src="repotown-logos.png" alt="RepoTown wordmarks, branch-street marks and Clover app icons">
   </figure>
 </main>
+<section>
+  <h2>3D-printable mark</h2>
+  <p>A 64 × 64 × 11 mm branch-street tile in four colors. Import it in your slicer, match its colors to your filaments, and print it flat side down without supports.</p>
+  <a href="repotown-mark.3mf" download>Download 3MF</a>
+</section>
 <script>document.querySelector("button").addEventListener("click", () => window.print());</script>
 </body>
 </html>

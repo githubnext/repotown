@@ -33,7 +33,7 @@ import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
 import { diffOps, splitRows } from "../engine/net/store.js";
 import { pullTriggers } from "../engine/source.js";
-import { bodyLinks, EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes, issueRef, pullLinks } from "../engine/related.js";
+import { bodyLinks, EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes, issueRef, MERGED_PLACEHOLDER, pullLinks } from "../engine/related.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
 import { branchStatus, browseContents, cityCodeScanning, cityReleases, CODE_SCANNING_PATH, dispatchReader, RELEASES_PATH, runState, workDescription } from "../engine/github.js";
 import { CLOSE_REASONS, MAX_BODY, MAX_TIMELINE, githubCloseReason, issueActivity } from "../engine/issues.js";
@@ -358,13 +358,15 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     const related = (p.closingIssuesReferences || []).map(r => ({ relation: "closes", ref: issueRef(r, repo) }));
     related.push(...bodyLinks(p.body, host));
     const reviewers = (p.reviewRequests ?? []).map(r => r.login ? who([r.login], me) : "team").filter(Boolean);
-    const checks = state === "merged" ? "success" : checksOf(p.statusCheckRollup);
-    const review = state === "merged" ? "approved" : REVIEW[p.reviewDecision] || "pending";
+    const checks = checksOf(p.statusCheckRollup);
+    const status = state === "merged" ? MERGED_PLACEHOLDER : {
+      ...(checks && { checks }), ...(state === "open" && { review: REVIEW[p.reviewDecision] || "pending" }),
+    };
     timeline.push({ time: p.mergedAt || p.updatedAt, text: `#${p.number} ${state === "open" ? "updated" : state}: ${clip(p.title, 100)}` });
     if (state === "open" || state === "draft") visit(id, author || "ducky", p.updatedAt);
     return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state, size: (p.additions || 0) + (p.deletions || 0),
       ...(p.headRefName ? { branch: clip(p.headRefName, 255) } : {}),
-      ...(checks ? { checks } : {}), ...(state === "draft" || state === "closed" ? {} : { review }), ...(author ? { author } : {}), ...pullLinks(related, issueIds, repo, reviewers), url: p.url };
+      ...status, ...(author ? { author } : {}), ...pullLinks(related, issueIds, repo, reviewers), url: p.url };
   });
 
   // Each workflow's newest run (gh lists newest first): agentic workflows (gh-aw .lock.yml) are agent factories and
@@ -386,7 +388,7 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     const path = (raw.workflows || []).find(w => w.id === r.workflowDatabaseId)?.path;
     dispatch.set(id, { workflow: r.workflowDatabaseId, name: r.workflowName, ...(on ? { dispatchable: on.includes("workflow_dispatch") } : {}), ...(SOURCE.test(path || "") ? { source: path } : {}) });
     timeline.push({ time: r.updatedAt || r.createdAt, text: `${clip(r.workflowName, 60)} on ${clip(r.headBranch, 40)}: ${status}` });
-    return { id, number: r.databaseId, name: clip(r.workflowName, 80) || id, status, ...(target ? { for: target } : {}), ...(on ? { workflow: { on } } : {}), url: r.url };
+    return { id, number: r.databaseId, name: clip(r.workflowName, 80) || id, status, jobsUnknown: true, ...(target ? { for: target } : {}), ...(on ? { workflow: { on } } : {}), url: r.url };
   });
   const hall = branchStatus(raw.runs, branch, agentIds);
 

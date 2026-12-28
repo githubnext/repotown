@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { inflateRawSync } from "node:zlib";
+import { markModel } from "../scripts/logo-3mf.mjs";
+
+function model(zip) {
+  for (let pos = 0; zip.readUInt32LE(pos) === 0x04034b50;) {
+    const start = pos + 30 + zip.readUInt16LE(pos + 26), end = start + zip.readUInt32LE(pos + 18);
+    if (zip.toString("utf8", pos + 30, start) === "3D/3dmodel.model") return inflateRawSync(zip.subarray(start, end)).toString();
+    pos = end;
+  }
+  throw new Error("No 3D model in the archive");
+}
+
+test("the printable mark matches the favicon and is one watertight four-color solid", async () => {
+  const svg = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
+  const xml = model(readFileSync(new URL("../public/repotown-mark.3mf", import.meta.url)));
+  assert.ok(xml === model(Buffer.from(await (await markModel(svg)).arrayBuffer())), "run node scripts/logo-3mf.mjs");
+
+  const points = [...xml.matchAll(/<vertex x="(.+?)" y="(.+?)" z="(.+?)"/g)].map(m => m.slice(1).map(Number));
+  const triangles = [...xml.matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="(\d+)"/g)].map(m => m.slice(1).map(Number));
+  const edges = new Set();
+  let volume = 0;
+  for (const [a, b, c] of triangles) {
+    for (const edge of [`${a},${b}`, `${b},${c}`, `${c},${a}`]) {
+      assert.ok(!edges.has(edge), `edge ${edge} is used twice in one direction`);
+      edges.add(edge);
+    }
+    const [p, q, r] = [points[a], points[b], points[c]];
+    volume += (p[0] * (q[1] * r[2] - q[2] * r[1]) + p[1] * (q[2] * r[0] - q[0] * r[2]) + p[2] * (q[0] * r[1] - q[1] * r[0])) / 6;
+  }
+  for (const edge of edges) assert.ok(edges.has(edge.split(",").reverse().join()), `edge ${edge} is open`);
+
+  // Tile, streets and blocks, computed from the mark's areas at 2 mm per unit.
+  const expected = 4 * ((32 * 32 - (4 - Math.PI) * 49) * 3 + 88 * 2 + 64 * (6 + 4 + 8));
+  assert.ok(Math.abs(volume - expected) / expected < 0.001, `volume ${volume}, expected ${expected}`);
+  assert.deepEqual([0, 1, 2].map(i => [Math.min(...points.map(p => p[i])), Math.max(...points.map(p => p[i]))]), [[0, 64], [0, 64], [0, 11]]);
+  assert.deepEqual([...xml.matchAll(/<m:color color="(.+?)"/g)].map(m => m[1]), ["#0D1117FF", "#5FED83FF", "#3FB950FF", "#BF8700FF"]);
+  assert.deepEqual([...new Set(triangles.map(t => t[3]))].sort(), [0, 1, 2, 3]);
+});

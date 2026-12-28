@@ -185,8 +185,8 @@ export function snapshot(store, id, root, climb = null) {
   };
 }
 
-const TYPES = { ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg" };
-const ENGINE = new Set(PUBLIC_FILES.filter(file => file.startsWith("engine/")).map(file => `/${file}`));
+const TYPES = { ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
+const ASSETS = new Set(PUBLIC_FILES.filter(file => file === "favicon.svg" || file.startsWith("engine/")).map(file => `/${file}`));
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
   "worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
 
@@ -319,7 +319,7 @@ async function serveDashboard(port, viewFor) {
         if (view === undefined) return response.writeHead(404).end();
         return view ? send(TYPES[".json"], Buffer.from(JSON.stringify(view))) : response.writeHead(204).end();
       }
-      if (ENGINE.has(path)) return send(TYPES[extname(path)] ?? "application/octet-stream", readFileSync(new URL(`.${path}`, publicRoot)));
+      if (ASSETS.has(path)) return send(TYPES[extname(path)] ?? "application/octet-stream", readFileSync(new URL(`.${path}`, publicRoot)));
       return response.writeHead(404).end();
     } catch (error) {
       console.error(`Study dashboard: ${error.message}`);

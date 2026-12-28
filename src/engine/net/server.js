@@ -96,6 +96,10 @@ function createServer(data, gameInput, options = {}) {
     if (event.type === "actions:lifecycle") return; // Detailed job transitions belong to the server's Actions trace.
     let json;
     try { json = JSON.stringify(event); } catch { return; }
+    // Preserve the merge and its aggregate gate when the job matrix cannot
+    // fit in the event ring. jobCount makes the missing evidence explicit.
+    if (json?.length > MAX_EVENT_CHARS && event.type === "pull:merged" && event.gate?.jobChecks?.length)
+      json = JSON.stringify({ ...event, gate: { ...event.gate, jobChecks: [] } });
     if (!json || json.length > MAX_EVENT_CHARS) return;
     events.push({ seq: ++evSeq, event: JSON.parse(json) });
     if (events.length > MAX_EVENTS) events.shift();

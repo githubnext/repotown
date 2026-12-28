@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RepoTown</title>
-<link rel="icon" href="engine/assets/avatars/clover.jpg">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="modulepreload" href="engine/city.js">
 <style>
   /* Title screen and preloader: self-contained, painted before any engine module runs. */
@@ -54,14 +54,15 @@
   @keyframes landing-in { from { opacity:0; transform:translateY(18px) } }
   #landing h1 .landing-kicker { display:flex; align-items:center; gap:.3em; margin:0 0 .25em; color:var(--l-fg); font-size:clamp(26px,3.6vw,40px); letter-spacing:normal }
   .landing-kicker svg { width:1em; height:1em; fill:currentColor }
-  #landing h1 { margin:0; color:var(--l-fg); font:700 clamp(56px,9vw,104px)/0.95 var(--display,"Mona Sans",system-ui,sans-serif); letter-spacing:normal; white-space:nowrap }
+  #landing h1 { margin:0; color:var(--l-fg); font:700 min(max(9vw,min(15.6vw,56px)),104px)/0.95 var(--display,"Mona Sans",system-ui,sans-serif); letter-spacing:normal; white-space:nowrap }
   #landing h1 > [data-scramble] + [data-scramble] { color:var(--l-title) }
-  /* Pixel squares after the wordmark, blinking like a cursor of commits. */
-  .landing-pixels { display:inline-grid; grid-template-columns:repeat(2,.16em); gap:.03em; margin-left:.08em; vertical-align:.12em }
-  .landing-pixels i { width:.16em; height:.16em; background:var(--l-title); animation:landing-blink 2.4s steps(1,end) infinite }
-  .landing-pixels i:nth-child(2) { background:#bf8700; animation-delay:-.6s }
-  .landing-pixels i:nth-child(3) { background:var(--l-accent); animation-delay:-1.2s }
-  .landing-pixels i:nth-child(4) { background:#8cf2a6; animation-delay:-1.8s }
+  /* The branch-street mark from favicon.svg; its nodes blink like a cursor of commits. */
+  .landing-mark { --street:#3fb950; --top:#5fed83; --bottom:#8cf2a6; height:.46em; margin-left:.1em; vertical-align:baseline; fill:var(--street) }
+  #landing.light .landing-mark { --street:#08872b; --top:#0fbf3e; --bottom:#0fbf3e }
+  .landing-mark path + path { animation:landing-blink 2.4s steps(1,end) infinite }
+  .landing-mark path:nth-child(2) { fill:var(--top) }
+  .landing-mark path:nth-child(3) { fill:var(--bottom); animation-delay:-.8s }
+  .landing-mark path:nth-child(4) { fill:#bf8700; animation-delay:-1.6s }
   @keyframes landing-blink { 50% { opacity:0 } }
   .landing-tag strong { color:var(--l-fg) }
   .landing-tag { max-width:40ch; margin:18px 0 24px; color:var(--l-body); font-size:18px }
@@ -630,7 +631,7 @@
   <div class="landing-grid" aria-hidden="true"></div>
   <svg class="landing-art" aria-hidden="true"></svg>
   <div class="landing-panel">
-    <h1 id="landing-title" aria-label="GitHub RepoTown"><span class="landing-kicker"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</span><span data-scramble>Repo</span><span data-scramble>Town</span><span class="landing-pixels"><i></i><i></i><i></i><i></i></span></h1>
+    <h1 id="landing-title" aria-label="GitHub RepoTown"><span class="landing-kicker"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</span><span data-scramble>Repo</span><span data-scramble>Town</span><svg class="landing-mark" viewBox="6 4 20 24" aria-hidden="true"><path d="M8 8h4v16H8ZM12 16h12v4H12ZM20 12h4v6H20Z"/><path d="M6 4h8v8H6Z"/><path d="M6 20h8v8H6Z"/><path d="M18 6h8v8H18Z"/></svg></h1>
     <p class="landing-tag"><strong>Play GitHub.</strong> Assign work to Copilot, review its pull requests and grow a town of repositories.</p>
     <p class="landing-label" aria-hidden="true" data-type="choose-your-mode/"></p>
     <nav class="landing-menu" aria-label="RepoTown modes">

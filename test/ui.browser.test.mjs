@@ -2512,6 +2512,30 @@ cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) =
   }), [false, true]);
 });
 
+cityTest("the shared timeline renders ordered rich events without interpreting text as markup", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, town }) => {
+    const { elements } = await import("/engine/modules/dom.js");
+    const { createTimeline } = await import("/engine/modules/ui/timeline.js");
+    const h = elements(document), timeline = createTimeline(h, { label: "Trace events" });
+    const link = h("a", { href: "#event" }, "Inspect");
+    timeline.el.hidden = false;
+    town.viewer.el.append(timeline.el);
+    try {
+      timeline.render([{ text: ["<event> ", link], time: "Day 1", icon: "workflow" },
+        { text: "Merged", time: "Jan 1", dateTime: "2026-01-01", body: "Done" }]);
+      return { label: timeline.el.getAttribute("aria-label"),
+        text: timeline.el.querySelector("li").textContent,
+        linked: timeline.el.querySelector("a") === link,
+        injected: !!timeline.el.querySelector("event"),
+        date: timeline.el.querySelector("time")?.dateTime,
+        marker: getComputedStyle(timeline.el.querySelector(".ccity-timeline-marker")).display,
+        count: timeline.el.querySelectorAll("li").length };
+    } finally { timeline.el.remove(); }
+  });
+  assert.deepEqual(result, { label: "Trace events", text: "<event> Inspect \u00b7 Day 1", linked: true,
+    injected: false, date: "2026-01-01", marker: "flex", count: 2 });
+});
+
 cityTest("The Canary compares delayed cohorts and scores transfer without changing town deployments", async ({ evaluate, navigate }) => {
   await navigate("?demo&production&cityTime");
   const result = await evaluate(async ({ town, document }) => {
@@ -4043,4 +4067,36 @@ cityTest("picker rows open details with Alt+Enter like Buildings", async ({ eval
     return { hint, enter, plain, prevented: !alt, details: dialog.open, title: dialog.querySelector("h2")?.textContent };
   });
   assert.deepEqual(out, { hint: "Alt+Enter", enter: true, plain: false, prevented: true, details: true, title: "Fix the station clock #1" });
+});
+
+cityTest("Before the Observability Center is built its dashboard hides the empty tabs and toolbar", async ({ navigate, evaluate }) => {
+  await navigate("?demo&production&cityTime&dashboard=repotown.otel:overview");
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    for (let i = 0; i < 100 && !v.el.querySelector(".ccity-otel-view button[data-key]"); i++)
+      await new Promise(requestAnimationFrame);
+    const view = v.el.querySelector(".ccity-otel-view");
+    const shown = selector => [...view.querySelectorAll(selector)].filter(e => getComputedStyle(e).display !== "none");
+    return { build: !!view.querySelector('[data-key="Build Observability Center"]'),
+      tabs: shown("nav").length, toolbar: shown(".ccity-otel-actions").length, fields: shown(".ccity-otel-fields").length };
+  });
+  assert.deepEqual(result, { build: true, tabs: 0, toolbar: 0, fields: 0 });
+});
+
+cityTest("Trace slice explains its disabled Stop and replay and Start recording buttons", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    [...v.el.querySelectorAll("button")].find(b => b.textContent === "Trace slice").click();
+    const form = v.el.querySelector(".ccity-trace-dialog form");
+    const find = name => [...form.querySelectorAll("button")].find(b => b.textContent === name);
+    const state = () => ({ stop: [find("Stop and replay").disabled, find("Stop and replay").title],
+      start: [find("Start recording").disabled, find("Start recording").title] });
+    const idle = state();
+    form.requestSubmit();
+    const recording = state();
+    return { idle, recording };
+  });
+  assert.deepEqual(result.idle, { stop: [true, "Start recording first, then stop to replay."], start: [false, ""] });
+  assert.deepEqual(result.recording, { stop: [false, ""], start: [true, "Recording in progress. Stop and replay first."] });
 });

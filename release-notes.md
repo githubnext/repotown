@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**SOC 2 evidence.** Re-export original inputs with
+`npm run --silent soc2 -- --export trace.json` for `repotown.soc2/v2`.
+The [checker](spec/Soc2.md)
+now reports capture coverage and supports optional named Actions checks,
+expected changes and dated GitHub Enterprise Cloud report reviews. Provider
+reviews are separate from evidence of the town's own controls.
+
 **Shared Actions execution.** Runner slots now admit individual jobs, not
 whole suites. Independent jobs, dispatches, scheduled work, agent factories,
 Pages and speculative builds can delay one another. Use `needs` for serial

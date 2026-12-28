@@ -35,6 +35,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 - **Practice on-call investigation:** open `/?demo&production&observability&dashboard=repotown.otel:overview`
   for the [Observability Center and incident drill](references/city.md#observability-center)
   or run `/studies run observability` to compare collection policies on matched workloads.
+- **Check selected SOC 2 controls:** send `/soc2` in Clover or use the
+  [SOC 2 goal](references/city.md#soc-2-goal). Cite criteria from the
+  [authoritative AICPA documents](references/soc2.md), not summaries.
 - **Follow a change through the software:** [inspect a dependency district and its matrix](references/architecture-view.md),
   [configure contracts, playbooks and checks](references/architecture-view.md#run-a-synthetic-change)
   or run `/studies run cost-of-change`. In a source checkout see

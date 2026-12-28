@@ -76,6 +76,10 @@ function refOf(e, repo) {
   return `${e.repo && e.repo !== repo ? `${e.repo} ` : ""}${e.kind === "dependency" ? "alert" : e.kind === "scan" ? "code scanning" : "run"} ${e.number}`;
 }
 
+export function viewerOnly(e) {
+  return e?.kind === "playbook" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "observatory" || e?.kind === "soc2";
+}
+
 /**
  * Where an item of a normalized model leads on GitHub: { url, text, title, exact }, or null when the city has no
  * linked repository and the item no URL of its own. exact items open their own page (url, "#12" text); the rest fall
@@ -83,7 +87,7 @@ function refOf(e, repo) {
  * Actions tab (runs and agentic workflows without a run id) or the repository (people).
  */
 function linkOf(model, e) {
-  if (!e || e.kind === "playbook" || e.kind === "meeting" || e.kind === "portal" || e.kind === "observatory") return null;
+  if (!e || viewerOnly(e)) return null;
   if (e.kind === "deployment" && e.url) return { url: e.url, text: "View site", title: `${e.label} site`, exact: true };
   if (e.kind === "bank" && e.url) return { url: e.url, text: "Settings", title: "Actions secrets and variables settings", exact: true };
   if (e.url) return { url: e.url, text: e.ref || (e.kind === "hall" ? e.label : "GitHub"), title: e.ref || e.label, exact: true };

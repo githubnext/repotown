@@ -1853,6 +1853,8 @@ The last installed list wins; disposing it restores the previous list.
 Follow the [tile design guide](tiles.md) to write a `city.tiles` mesh and
 preview it as a PNG before installing it. For district colors, paving and
 scene selection, use [lots](#theme-lots) instead.
+To customize the [SOC 2 archive](city.md#soc-2-goal), target `kind: "soc2"`
+and keep `review`, `unknown` and `clear` distinguishable without color.
 
 ## Theme lots
 

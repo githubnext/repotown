@@ -474,7 +474,7 @@
         "row": { "$ref": "#/definitions/caption" }
       }
     },
-    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "advisory", "memory", "bank", "queue", "planetarium", "observatory", "playbook"] },
+    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "advisory", "memory", "bank", "queue", "planetarium", "observatory", "soc2", "playbook"] },
     "dialogView": {
       "type": "object", "additionalProperties": false, "required": ["target", "rows"],
       "properties": {
