@@ -138,6 +138,20 @@ Reading an explanation does not itself advance the simulation. These
 records are a foundation for investigation, not a critical path or an
 earliest-feasible response.
 
+Replay a synthetic incident under two policies at the same cutoff with:
+
+```sh
+node scripts/friday-release-replay.mjs --seed 7 --case case-5-1 \
+  --policy continuous --policy sun --hours 2352
+```
+
+The JSON contains each arm's stage explanation and case-related event
+timeline. `not-observed` means the case had not started by the cutoff;
+release-triggered cases can start at different times or not start in an arm.
+The `-1` case in each week is an independently scheduled infrastructure
+incident, while `-0` follows a release candidate. This is a headless
+investigation aid, not the interactive calendar or Episodes integration.
+
 ## Exploratory prototype check
 
 The [pilot archive](friday-release-pilot.json) contains 96 synthetic

@@ -6,6 +6,7 @@ import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
 import recipe from "../public/cracktro/studies/friday-release.json" with { type: "json" };
 import { runTrials } from "../scripts/study.mjs";
 import { summarizeFriday } from "../scripts/friday-release.mjs";
+import { replayFriday } from "../scripts/friday-release-replay.mjs";
 import { createPortfolio } from "../src/engine/portfolio.js";
 import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
 import { createProvenance, authorityAt, temporalBetween, traceProvenance } from "../src/engine/provenance.js";
@@ -114,6 +115,20 @@ test("incident explanations preserve subsequent simulation outcomes", () => {
     }
   }
   assert.deepEqual(observed.read(), control.read());
+});
+
+test("incident replay compares the same independent arrival across policies", () => {
+  const replay = replayFriday({ seed: 1, subject: "case-0-1", policies: ["continuous", "sun"], hours: 336 });
+  const [local, sun] = replay.arms;
+  assert.equal(local.status, "observed");
+  assert.equal(sun.status, "observed");
+  assert.equal(local.explanation.onset, sun.explanation.onset);
+  assert.ok(local.timeline.some(e => e.type === "observation"));
+  assert.equal(local.explanation.cutoff, 336 * 60);
+  assert.equal(replayFriday({ seed: 1, subject: "case-11-0", policies: ["continuous"], hours: 0 }).arms[0].status,
+    "not-observed");
+  assert.throws(() => replayFriday({ seed: 1, subject: "bad", policies: ["continuous"], hours: 1 }), /Invalid Friday replay/);
+  assert.throws(() => replayFriday({ seed: 1, subject: "case-0-1", policies: ["unknown"], hours: 1 }), /Invalid Friday replay/);
 });
 
 test("additional on-call desk slots rotate weekly", () => {
