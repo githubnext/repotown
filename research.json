@@ -8,6 +8,14 @@
       "evidence": "Base 9f51daccdbcbbd4607be8df410449b52605ec443. The grower setup PR #449 merged on 2026-12-26; GitHub returned no formal reviews or review threads. The open PR listing returned draft #483, whose metadata reports two changed files. The GitHub tool withheld both changed-file entries. No research.json was present at start.",
       "outcome": "Incomplete: could not verify the required open-PR overlap check. No experiment, source edits, or proposal.",
       "rejected": "None; screening stopped before ranking. No negative mechanism finding."
+    },
+    {
+      "date": "2026-12-28",
+      "candidates": [],
+      "attempt": "Checked recent default-branch commits, grower history and all pages of open pull requests before mechanism selection.",
+      "evidence": "Base 13bd687c1275440a21ac09c75b2cf9eb4f0798b4. The workflow setup PR #449 was confirmed merged on 2026-12-26, with no returned reviews or review threads. The only listed open PR was draft #485, an investigation of the previous incomplete run, not a grower-generated model proposal. Its changed-file list returned no entries, and the diff was explicitly filtered. There were no pending proposals in memory to reconcile.",
+      "outcome": "Incomplete: the mandatory overlap check could not establish which files #485 changes. No experiment, source edits or proposal.",
+      "rejected": "None; screening stopped before ranking. No negative mechanism finding."
     }
   ]
 }
