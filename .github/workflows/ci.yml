@@ -9,6 +9,28 @@ on:
 permissions:
   contents: read
 
+# Pull requests run an essential subset. Pushes to main, manual runs and release
+# checks (workflow_call) also run the slow suites listed in EXTENDED_TESTS, the
+# `play` browser suite and TLC.
+env:
+  EXTENDED_TESTS: >-
+    test/policy.test.mjs
+    test/diagnose.test.mjs
+    test/playbooks.browser.test.mjs
+    test/study.test.mjs
+    test/study.browser.test.mjs
+    test/playbook-study.test.mjs
+    test/repository-fit.test.mjs
+    test/copilot-canvas.test.mjs
+    test/dictation.test.mjs
+    test/pages.browser.test.mjs
+    test/ecosystem-map.browser.test.mjs
+    test/portfolio.browser.test.mjs
+    test/card-games.browser.test.mjs
+    test/ai-trust-slide.browser.test.mjs
+    test/npc-cognition-slide.browser.test.mjs
+    test/community-resilience-slide.browser.test.mjs
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -41,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4]' || '[1, 2, 3, 4, 5, 6, 7, 8]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,11 +79,14 @@ jobs:
           files=()
           for file in test/*.test.mjs .github/scripts/*.test.mjs; do
             case "$file" in
-              test/ui.browser.test.mjs|test/play.browser.test.mjs) ;;
-              *) files+=("$file") ;;
+              test/ui.browser.test.mjs|test/play.browser.test.mjs) continue ;;
             esac
+            if [ "$GITHUB_EVENT_NAME" = pull_request ] && [[ " $EXTENDED_TESTS " == *" $file "* ]]; then
+              continue
+            fi
+            files+=("$file")
           done
-          node --test --test-shard="${{ matrix.shard }}/${{ strategy.job-total }}" "${files[@]}"
+          node --test --test-reporter=./test/reporter.mjs --test-shard="${{ matrix.shard }}/${{ strategy.job-total }}" "${files[@]}"
         env:
           CHROME_PATH: /usr/bin/google-chrome
           TILE_SNAPSHOT_ACTUAL: ${{ runner.temp }}/playbook-gallery-actual.png
@@ -74,29 +99,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  browser-test:
+  ui-browser-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - file: ui
-            pattern: '^[a-mA-M]'
-          - file: ui
-            pattern: '^(?!<root>$)[^a-mA-M]'
-          - file: play
-            pattern: '^(?:[A-Ba-b]|[Cc](?:[A-Ma-m]|[^A-Za-z]|$)|[Dd])'
-          - file: play
-            pattern: '^[Cc][N-Rn-r]'
-          - file: play
-            pattern: '^(?:[Cc][S-Zs-z]|[E-He-h])'
-          - file: play
-            pattern: '^[I-Mi-m]'
-          - file: play
-            pattern: '^[N-Sn-s]'
-          - file: play
-            pattern: '^(?!<root>$)(?:[T-Zt-z]|[^A-Za-z])'
+        pattern: ['^[a-mA-M]', '^(?!<root>$)[^a-mA-M]']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,10 +117,39 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - name: Run browser tests
-        run: node --test --test-name-pattern="$TEST_PATTERN" "test/$TEST_FILE.browser.test.mjs"
+        run: node --test --test-name-pattern="$TEST_PATTERN" test/ui.browser.test.mjs
         env:
           CHROME_PATH: /usr/bin/google-chrome
-          TEST_FILE: ${{ matrix.file }}
+          TEST_PATTERN: ${{ matrix.pattern }}
+
+  play-browser-test:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        pattern:
+          - '^(?:[A-Ba-b]|[Cc](?:[A-Ma-m]|[^A-Za-z]|$)|[Dd])'
+          - '^[Cc][N-Rn-r]'
+          - '^(?:[Cc][S-Zs-z]|[E-He-h])'
+          - '^[I-Mi-m]'
+          - '^[N-Sn-s]'
+          - '^(?!<root>$)(?:[T-Zt-z]|[^A-Za-z])'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Run browser tests
+        run: node --test --test-name-pattern="$TEST_PATTERN" test/play.browser.test.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
           TEST_PATTERN: ${{ matrix.pattern }}
 
   skill-install:
@@ -135,6 +173,7 @@ jobs:
           diff -r -x SKILL.md skills/repotown "$destination/repotown"
 
   city-tlc:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:

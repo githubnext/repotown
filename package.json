@@ -25,7 +25,7 @@
     "preperf": "node scripts/build.mjs 1>&2",
     "perf": "node test/random-town.bench.mjs",
     "pretest": "npm run build",
-    "test": "node --test test/*.test.mjs .github/scripts/*.test.mjs",
+    "test": "node --test --test-reporter=./test/reporter.mjs test/*.test.mjs .github/scripts/*.test.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit"
   },
