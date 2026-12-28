@@ -17,7 +17,7 @@ import { basename, dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isMain } from "../is-main.mjs";
 import { resolveRepo } from "./repo.mjs";
-import { issueRef } from "../engine/related.js";
+import { issueRef, MERGED_PLACEHOLDER } from "../engine/related.js";
 import { rowsOf, diffOps } from "../engine/net/store.js";
 import { definePlaylist, FORMAT, VERSION, MAX_FRAMES } from "../engine/playlist.js";
 
@@ -256,7 +256,7 @@ export function compile(events, options = {}) {
       if (e.by) item.author = e.by; else if (e.by === "") delete item.author;
       if (e.closes?.length) item.closes = e.closes;
       if (e.related?.length) item.related = e.related;
-      Object.assign(item, state === "merged" ? { checks: "success", review: "approved" } : state === "open" ? { checks: "pending", review: "pending" } : {});
+      Object.assign(item, state === "merged" ? MERGED_PLACEHOLDER : state === "open" ? { checks: "pending", review: "pending" } : {});
       if (state === "draft" || state === "closed") { delete item.checks; delete item.review; }
       pulls.set(id, item);
       if (state === "merged" || state === "closed") { finished.set(id, tick); visit(mona, id); }

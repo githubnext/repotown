@@ -152,6 +152,15 @@ See [GitHub backlog import](skills/repotown/references/city.md#import-a-github-b
 for local work classification and optional Copilot enrichment. `--decisions`
 falls back to GPT-6 Luna chat at Copilot chat rates when Decisions is disabled.
 
+Type `/soc2` in Clover to check local evidence against selected RepoTown
+policies related to SOC 2. Use `/soc2 on` to add a tile that checks every
+six town hours and links to policy exceptions and evidence gaps.
+For a saved town, trace or episode report, run
+`npm run --silent soc2 -- town.json`. The [research and checker
+guide](spec/Soc2.md) explains how to investigate exceptions, distinguish missing
+evidence and replay the exported observations in Lean. This is not a live
+GitHub settings scan or a SOC 2 opinion.
+
 To offer a recipe under **Random town → Built-in recipes**, save it in
 [`recipes/`](recipes/) and run `npm run build`. The filename without `.json`
 becomes the public menu label. Use a synthetic name, for example

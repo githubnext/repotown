@@ -17,6 +17,7 @@ import { openCanary } from "./ui/canary.js";
 import { openDrill } from "./observability-drill.js";
 import observabilityManifest from "./ui/observability.json" with { type: "json" };
 import { OBSERVABILITY, feedControls, observedLinks } from "./ui/observability.js";
+import { soc2Monitor, soc2Panel } from "./ui/soc2.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { PHONE, backBar, bindTabs, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
@@ -44,7 +45,7 @@ import { compileMosaic, unfoldMosaic } from "./mosaic.js";
 import { gamepadInput, padMotion } from "./gamepads.js";
 import { broadcastRenderer, titleArea } from "./render/broadcast.js";
 import { panelDrag } from "./ui/panel-drag.js";
-import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
+import { parseRef, resolveRef, refOf, linkOf, urlOf, viewerOnly } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
@@ -327,17 +328,35 @@ function view(container, input, options = {}, surface = {}) {
     const session = board?.room().session;
     return session?.action === "dinner" ? (session.present.length ? CAFETERIA : "idle") : session ? MEETING_ROOM : "idle";
   };
-  let meetingNow = null, centerId = null;
-  function furnish(previous = null) {
-    centerId = null;
-    if (world.production?.otel) {
-      // Keep the receiving station out of repository topology and simulation pathfinding.
-      centerId = "otel:center";
-      while (model.byId.has(centerId) || plan.lots.has(centerId)) centerId += ":";
-      const station = { id: centerId, kind: "observatory", state: "installed", label: KIND_NAMES.observatory, neighborhood: "Telemetry" };
-      model = { ...model, byId: new Map(model.byId).set(centerId, station), entities: model.entities.concat(station) };
-      plan = withPlaybookLots(plan, [station], previous);
+  const readEpisodes = options.playlist || live && inRoom() ? null : (live ?? world).episodes;
+  const newMonitor = () => soc2Monitor(world, readEpisodes, options.soc2Policy, options.soc2Reviews);
+  let monitor = options.goal === "soc2" ? newMonitor() : null;
+  let meetingNow = null, centerId = null, soc2Id = null;
+  function soc2(enabled) {
+    if (enabled === undefined && !monitor) return newMonitor().scan();
+    if (enabled === false) {
+      if (!monitor) return null;
+      monitor = null;
+    } else {
+      monitor ??= newMonitor();
+      monitor.scan();
     }
+    seenVersion = NaN;
+    sync();
+    return monitor && { ...monitor.report, tileId: soc2Id };
+  }
+  function furnish(previous = null) {
+    // Local stations never change repository topology or simulation pathfinding.
+    function station(id, kind, state, neighborhood) {
+      while (model.byId.has(id) || plan.lots.has(id)) id += ":";
+      const tile = { id, kind, state, label: KIND_NAMES[kind], neighborhood };
+      model = { ...model, byId: new Map(model.byId).set(id, tile), entities: model.entities.concat(tile) };
+      plan = withPlaybookLots(plan, [tile], previous);
+      return id;
+    }
+    centerId = world.production?.otel ? station("otel:center", "observatory", "installed", "Telemetry") : null;
+    if (monitor?.due()) monitor.scan();
+    soc2Id = monitor ? station("soc2:center", "soc2", monitor.report.state, "Compliance") : null;
     const portal = world.portal;
     if (portal) {
       const byId = new Map(model.byId).set(portal.id, portal);
@@ -1886,7 +1905,7 @@ function view(container, input, options = {}, surface = {}) {
       advanceTowns(next - elapsed);
       elapsed = next;
       // Stamp births and flashes when they happen, not when the jump ends with a frozen clock.
-      if (world.version !== seenVersion) sync();
+      if (world.version !== seenVersion || monitor?.due()) sync();
     }
     win.cancelAnimationFrame(frame);
     render();
@@ -2585,6 +2604,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
     if (e.id === CAFETERIA) return `Cafeteria: ${e.state === "active" ? "dinner in progress" : "dinner daily at 18:00"}`;
     if (e.kind === "observatory") return `${e.label}: inspect the OpenTelemetry collector`;
+    if (e.kind === "soc2") return `${e.label}: ${monitor.report.summary}`;
     if (e.neighborhood) return `${e.neighborhood}: ${e.label}`;
     if (e.kind === "meeting") return `Meeting room: ${e.state === "active" ? "briefing in session" : "free"}`;
     if (e.kind === "portal") return "Repository portal: teleport a developer between simulated towns";
@@ -2896,6 +2916,7 @@ function view(container, input, options = {}, surface = {}) {
         h("code", {}, "${{ secrets.NAME }}"), " and variables as ", h("code", {}, "${{ vars.NAME }}"), "."));
   }
   function itemRef(e) {
+    if (e.kind === "soc2") return "";
     if (e.kind === "hall") return e.label;
     if (e.kind === "bank") return "Settings";
     if (e.kind === "memory") return e.branch;
@@ -3314,11 +3335,12 @@ function view(container, input, options = {}, surface = {}) {
     const bar = h("div", { class: "ccity-details-bar" }, work || e.kind === "portal" ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : e.neighborhood ?? KIND_NAMES[e.kind], title.status, attach, close);
     const related = h("section", { class: "ccity-work-card ccity-related", "aria-label": "Related work" });
     const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
-      model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
+      origin.soc2 ? "Back to SOC 2" : model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
     detailsReturn = back;
     const dismiss = () => phoneLayout(details) ? detailsBack.button : close;
     const source = () => {
       const pull = model.byId.get(origin.id);
+      if (origin.soc2) return pull?.kind === "soc2" ? pull : null;
       if (origin.edge) return pull?.related?.some(link => link.id === e.id && link.relation === origin.edge) ? pull : null;
       return relatedItem(pull, origin.relation)?.id === e.id ? pull : null;
     };
@@ -3350,7 +3372,12 @@ function view(container, input, options = {}, surface = {}) {
       back.addEventListener("click", () => {
         const pull = source();
         if (!pull || !details.open || !back.isConnected) return;
+        if (origin.soc2) select(pull.id, true);
         showDetails(pull, origin.previous);
+        if (origin.soc2) {
+          [...details.querySelectorAll(".ccity-relation")].find(b => b.dataset.id === e.id)?.focus();
+          return;
+        }
         if (origin.edge) edgeButton(origin.edge, e.id)?.focus();
         else if (origin.button.dataset.action) {
           const original = [...inspectorActions.children].find(b => b.dataset.action === origin.button.dataset.action);
@@ -3359,6 +3386,10 @@ function view(container, input, options = {}, surface = {}) {
       });
     }
     const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
+    const compliance = e.kind === "soc2" && soc2Panel(h, monitor, () => world.model, id => {
+      if (!model.byId.has(id)) { title.status.textContent = "Item no longer available."; return; }
+      showDetails(select(id, true), { id: e.id, soc2: true });
+    }, () => soc2());
     const latestRun = e.kind === "run" && runDetails(h, octicon, { links, openDeployment(site) {
       const item = model.byId.get(site.id);
       if (details.open && item?.kind === "deployment") showDetails(item);
@@ -3409,6 +3440,7 @@ function view(container, input, options = {}, surface = {}) {
       }
       if (promptByte) promptByte.render(item);
       renderRun?.();
+      if (compliance) compliance.render();
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
       detailsBack.button.setAttribute("aria-label", back && !back.hidden ? back.textContent : "Close");
@@ -3483,6 +3515,7 @@ function view(container, input, options = {}, surface = {}) {
       content.append(replayDetails(h, details, () => options.resolveReplayItem(e.id)));
     if (e.kind === "memory") details.append(fileList(e));
     if (e.kind === "bank") details.append(bankTabs(e));
+    if (compliance) content.append(compliance.panel);
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (e.kind === "hall" && !live && localActions() && features.releases !== false && typeof world.release === "function") content.append(releaseForm());
@@ -3553,7 +3586,7 @@ function view(container, input, options = {}, surface = {}) {
     details.prepend(detailsBack.el);
     placeInspectorCamera();
     refreshDetails();
-    if (chat || simChat) hud.command("session.create", e.kind === "hall" ? null : {
+    if (chat || simChat) hud.command("session.create", e.kind === "hall" || e.kind === "soc2" ? null : {
       run() {
         const item = model.byId.get(e.id);
         if (details.open && item?.kind === e.kind) editWithAgent(item, title.status);
@@ -3614,6 +3647,7 @@ function view(container, input, options = {}, surface = {}) {
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
     tooltipItem = id;
     const fields = tooltipFields(itemFacts(e), tooltipWidgets);
+    if (e.kind === "soc2") fields.push(["Last check", monitor.report.summary]);
     tooltipDevState = e.kind === "person" ? developerState(id) : undefined;
     if (tooltipDevState) fields.push(["Developer state", tooltipDevState.label]);
     if (e.playbookId) fields.push(["Playbook ID", e.playbookId]);
@@ -3655,7 +3689,7 @@ function view(container, input, options = {}, surface = {}) {
   // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
-    if (!links || !e || e.sessionPrompt || e.kind === "playbook" || e.kind === "meeting" || e.kind === "portal" || e.kind === "observatory") return null;
+    if (!links || !e || e.sessionPrompt || viewerOnly(e)) return null;
     const t = linkOf(model, e);
     if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: shortcutHint("selection.open", `Open ${t.title}`) };
     if (t) return { ...t, site: false, hint: shortcutHint("selection.open", `Open ${t.exact ? e.ref || describe(e) : t.title} on GitHub`) };
@@ -3674,7 +3708,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
-    if (!links || e?.kind === "playbook" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "observatory") return null;
+    if (!links || viewerOnly(e)) return null;
     return itemLink(e) || (model.url ? { url: model.url, text: model.repo, hint: `Open ${model.repo} on GitHub` } : null);
   }
   function refreshLink() {
@@ -3723,7 +3757,7 @@ function view(container, input, options = {}, surface = {}) {
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
     select(item.id);
     hideTooltip();
-    if ((centered || item.kind === "portal" || item.kind === "observatory" || canEditPlaybooks(item) || simulatorTarget(item) || publishedPages(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    if ((centered || item.kind === "portal" || item.kind === "observatory" || item.kind === "soc2" || canEditPlaybooks(item) || simulatorTarget(item) || publishedPages(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
     else editor?.close();
     focus(item.id);
   }
@@ -4404,7 +4438,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "observatory" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || e?.kind === "advisory" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "observatory" || e?.kind === "soc2" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || e?.kind === "advisory" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
     if (options.onItemOpen?.(item)) return;
     if (!edit(item)) showDetails(item);
@@ -4705,7 +4739,6 @@ function view(container, input, options = {}, surface = {}) {
   applyTheme(readTheme());
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
-  const readEpisodes = options.playlist || live && inRoom() ? null : (live ?? world).episodes;
   const feeds = (world.game?.production || world.production) && feedControls(h, cityData.production, inspectFeed);
   const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes, world.ecosystem, feeds);
   commands.set("layers", { run: cityLayers.open });
@@ -5052,7 +5085,7 @@ function view(container, input, options = {}, surface = {}) {
   const planetariums = createPlanetariums(world, hud.ui, sync, options.savedPlanetariums, options.extensionFiles);
   // Redraws after the world's model changed: on update(), or when a client replica merges server state.
   function needsSync() {
-    return world.version !== seenVersion || catalog?.dirty || !!world.production?.otel !== !!centerId;
+    return world.version !== seenVersion || catalog?.dirty || !!world.production?.otel !== !!centerId || monitor?.due();
   }
   function sync() {
     if (destroyed || (world.model === source && !needsSync())) return api;
@@ -5105,7 +5138,9 @@ function view(container, input, options = {}, surface = {}) {
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
+  if (!observed && !options.playlist) unsync.push(world.on("*", event => monitor?.observe(event)));
   function refreshEpisodes() {
+    if (!destroyed && monitor?.due()) sync();
     if (!destroyed && cityLayers.syncEpisodes()) { staticDirty = true; schedule(); }
   }
   unsync.push(world.on("episodes:changed", refreshEpisodes));
@@ -5190,7 +5225,7 @@ function view(container, input, options = {}, surface = {}) {
     }));
   const api = {
     el: host, ui: hud.ui, setCommand: hud.command, browseActions: browser.open, exploreTiles: explorer.open,
-    planetariums,
+    planetariums, soc2,
     get debugId() { return debugId; },
     portalArrival(id) {
       select(id);

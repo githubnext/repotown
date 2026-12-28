@@ -5,7 +5,7 @@
 // the repository's saved state (see saved.js) to reopen without asking GitHub again. ?debug=repotown:city:github logs it.
 import { readDeployments, cityDeployments } from "./deployments.js";
 import { validReleaseTag } from "./refs.js";
-import { bodyLinks, pullLinks } from "./related.js";
+import { bodyLinks, MERGED_PLACEHOLDER, pullLinks } from "./related.js";
 import { MAX_BODY, githubCloseReason, issueActivity } from "./issues.js";
 import { MAX_FLOWS, SCAN_SEVERITIES } from "./catalog.js";
 import { readDispatch } from "./source.js";
@@ -233,7 +233,7 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
     if (state === "open" || state === "draft") visit(id, author || "ducky", p.updated_at);
     return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state,
       ...(p.head?.ref ? { branch: clip(p.head.ref, 255) } : {}),
-      ...(state === "merged" ? { checks: "success", review: "approved" } : state === "open" ? { review: "pending" } : {}),
+      ...(state === "merged" ? MERGED_PLACEHOLDER : state === "open" ? { review: "pending" } : {}),
       ...(author ? { author } : {}), ...pullLinks(related, issueIds, repo, reviewers), url: p.html_url };
   });
 
@@ -252,7 +252,7 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
   const cityRuns = [...latest.values()].filter(r => !agentIds.has(r.workflow_id)).slice(0, limits.runs).map(r => {
     const status = runState(r), target = r.head_branch === branch ? "branch" : pullOfBranch.get(r.head_branch) || "";
     timeline.push({ time: r.updated_at || r.created_at, text: `${clip(r.name, 60)}${r.head_branch && r.head_branch !== branch ? ` on ${clip(r.head_branch, 40)}` : ""}: ${status}` });
-    return { id: `run-${r.id}`, number: r.id, name: clip(r.name, 80) || `run-${r.id}`, status, ...(target ? { for: target } : {}), url: r.html_url };
+    return { id: `run-${r.id}`, number: r.id, name: clip(r.name, 80) || `run-${r.id}`, status, jobsUnknown: true, ...(target ? { for: target } : {}), url: r.html_url };
   });
   const hall = branchStatus(raw.runs, branch, agentIds);
 

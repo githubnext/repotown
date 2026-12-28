@@ -129,7 +129,7 @@ export function drawNetwork(ctx, links, position, color, radius = 0, directed = 
 
 export function buildingTone(e) {
   const s = e.kind === "pull" && e.checks && (e.state === "open" || e.state === "draft") ? e.checks : e.state;
-  if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "advisory" || e.kind === "playbook" || e.kind === "meeting") return SIGNS[signOf(e)]?.[1] ?? "idle";
+  if (e.kind === "issue" || e.kind === "deployment" || e.kind === "release" || e.kind === "scan" || e.kind === "advisory" || e.kind === "playbook" || e.kind === "meeting" || e.kind === "soc2") return SIGNS[signOf(e)]?.[1] ?? "idle";
   if (s === "closed") return "fail";
   if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
   if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];

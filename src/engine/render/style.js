@@ -519,7 +519,12 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-inspector :is(.ccity-chip,.ccity-pill){max-width:100%;white-space:normal;flex-wrap:wrap;text-transform:none;letter-spacing:normal}
 .ccity-details h2{margin:8px 0 16px;font:600 22px/1.35 var(--sans,system-ui,sans-serif);letter-spacing:-.02em;color:inherit}
 .ccity-item-ref{display:inline-flex;align-items:center;max-width:100%;overflow-wrap:anywhere}.ccity-item-ref a{color:var(--_cc-item-link);text-decoration:none}.ccity-item-ref a:hover,.ccity-item-ref a:focus-visible{text-decoration:underline}
-.ccity-site{margin-left:6px;font-size:14px;letter-spacing:normal}.ccity-site a{color:color-mix(in srgb,var(--_cc-fg) 60%,var(--city-info,var(--_cc-accent)));text-decoration:underline;text-underline-offset:3px}
+.ccity-site{margin-left:6px;font-size:14px;letter-spacing:normal}.ccity-site a,.ccity a.soc2-source{color:color-mix(in srgb,var(--_cc-fg) 60%,var(--city-info,var(--_cc-accent)));text-decoration:underline;text-underline-offset:3px}
+.soc2-status{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.soc2-status>div{flex:1 1 280px}
+.soc2-status button.ccity-session{margin:0;padding:8px}
+.soc2-status+.ccity-extension:not(:empty){margin-bottom:12px}
+.soc2-sources{display:block}.ccity a.soc2-source{white-space:nowrap}
 .ccity-details p{white-space:pre-wrap;margin:0 0 18px}
 .ccity-details dl{margin:0;padding-top:16px;border-top:1px solid var(--_cc-line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px 16px}
 .ccity-details dl>div{display:contents}.ccity-details dt{color:var(--_cc-muted)}.ccity-details dd{margin:0;font-weight:500}

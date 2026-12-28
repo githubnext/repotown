@@ -240,6 +240,8 @@ window.citySim = citySim;
     const initialView = config.view ?? {};
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
     for (const [key, value] of Object.entries(initialView)) {
+      if (key === "goal" && value === "soc2") continue;
+      if (key === "soc2Policy" || key === "soc2Reviews") continue;
       if (key === "renderBudget" || key === "mosaic") continue;
       if (generated) throw new Error(`Unknown world view option: ${key}`);
       if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
@@ -346,7 +348,7 @@ window.citySim = citySim;
         }
         admission = true;
       } else {
-        const direct = ["room", "debug", "diagnose", "cityTime", "cityFit"].some(key => params.has(key));
+        const direct = params.get("goal") === "soc2" || ["room", "debug", "diagnose", "cityTime", "cityFit"].some(key => params.has(key));
         admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
       }
       return { data: citySim.snapshot, game: sampleGame, islands: !admission && !params.has("demo") && islands,
@@ -907,6 +909,7 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        ...(params.get("goal") === "soc2" && { goal: "soc2" }),
         onSelect(item) {
           rest.onSelect?.(item);
           if (!active || active.kind === "challenge") return;

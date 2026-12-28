@@ -10,6 +10,7 @@ import { parseLabDraft, readLabReply } from "./lab.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { matchesSearch } from "./ui/action-browser.js";
 import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
+import { scope as soc2Scope, soc2Findings, soc2Sources } from "./ui/soc2.js";
 import { OTEL_TABLES, otelRows } from "./minimap.js";
 import { compile, rows, table } from "./query.js";
 
@@ -22,6 +23,7 @@ const pagesRequest = /^(?:open |show me |start |learn |where is |how do i open )
 const blockerQuestion = /^(?:why is (?:this(?: pr)?|it|(?:pr )?(#\d+)) blocked|what(?: is|['’]s) blocking (?:this(?: pr)?|it|(?:pr )?(#\d+)))\??$/i;
 
 const otelHelp = "Query simulated OpenTelemetry locally with /otel SELECT … FROM otelMetrics. Try /otel for examples.";
+const soc2Help = "/soc2 checks the town locally. /soc2 on sets the SOC 2 goal and adds a monitoring tile. /soc2 off removes it.";
 function otelReply(viewer, sql) {
   if (!sql || /^help$/i.test(sql)) return [
     "Read retained observations with one RepoTown SQL SELECT. /otel tables lists the available tables.",
@@ -155,7 +157,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const pagesGuide = "/pages for the local Pages workshop: learn HTML, CSS and JavaScript.";
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.${pagesUrl ? `\n${pagesGuide}` : ""}`;
-  const commandHelp = "/tiles [filter] explores the tile catalog · /otel for telemetry queries · /cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
+  const commandHelp = "/tiles [filter] explores the tile catalog · /soc2 for SOC 2 checks · /otel for telemetry queries · /cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const workshopHelp = "Ask /pages for a hint about this challenge. Ask again for a stronger hint. Try /pages checks or /pages publish for status. Chat stays in this browser.";
   const builtins = new Map(workshop ? [["/help", workshopHelp], ["/skills", workshopHelp]] : [
     ["/help", key
@@ -170,6 +172,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
       director && "The Growing Organization: /director · /difficulty · /contracts",
       "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
       otelHelp,
+      soc2Help,
       "Local Lab: /lab opens the control center · /lab draft JSON reviews a swarm or scenario",
       "Keyboard cursor: /cursor · /cursor tile · /cursor move <direction> [steps]",
       "Tile catalog: /tiles [filter]",
@@ -231,7 +234,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     return value === "auto" ? "Weather: auto. The simulation controls the sky again." : `Weather: ${value}.`;
   } });
   const commands = workshop ? [...builtins.keys(), "/clear", "/pages"] :
-    [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies", "/otel", "/lab", ...(pagesUrl ? ["/pages"] : [])])];
+    [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies", "/otel", "/soc2", "/lab", ...(pagesUrl ? ["/pages"] : [])])];
   const commandDescriptions = {
     "/help": "Show chat help and examples.",
     "/controls": "Show keyboard shortcuts.",
@@ -250,6 +253,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     "/contracts": "Inspect, accept, decline, postpone or request an offer.",
     "/studies": "List, create, run and share studies or open a dashboard.",
     "/otel": otelHelp,
+    "/soc2": soc2Help,
     "/lab": "Open the Lab or review a synthetic swarm or scenario draft.",
     "/pages": workshop ? "Get the next challenge hint, checks or publishing status." : "Learn HTML, CSS and JavaScript in the local Pages workshop.",
   };
@@ -383,6 +387,30 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     }
     row.append("\n", action("inspectPull", "Inspect PR"));
     if (viewer.model.byId.get(pull.closes)?.kind === "issue") row.append(" · ", action("relatedIssue", "Show related issue", true));
+  }
+  function checkSoc2(text) {
+    message("You", text, true, { literal: true });
+    const arg = text.slice(5).trim().toLowerCase();
+    if (arg && arg !== "on" && arg !== "off") return message("Clover", soc2Help);
+    const report = viewer.soc2(arg ? arg === "on" : undefined);
+    if (!report) return message("Clover", "SOC 2 monitoring is off for this town.");
+    const row = message("Clover", `SOC 2 · ${report.summary}\n${soc2Scope(report)}`, true, { literal: true });
+    function link(id, label) {
+      return h("button", { type: "button", class: "clover-ref", "data-id": id, onclick() {
+        if (!viewer.model.byId.has(id)) {
+          message("Clover", "That item is no longer available. Run /soc2 again.");
+          return;
+        }
+        hide();
+        viewer.select(id);
+        viewer.focus(id);
+        viewer.inspect(id);
+      } }, h("span", {}, label));
+    }
+    row.append(soc2Sources(h), ...soc2Findings(h, report, viewer.world.model.byId, link, true));
+    if (report.tileId) row.append(link(report.tileId, "Open SOC 2 tile"), " · Checks every 6 town hours · /soc2 off to stop");
+    else row.append("Use /soc2 on to add the monitoring tile and see all findings.");
+    log.scrollTop = log.scrollHeight;
   }
   // The input path supplies the permission level, never a resident ID, job or message field.
   function runLocal(text, level) {
@@ -724,6 +752,10 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
       }
       return;
     }
+    if (/^\/soc2(?:\s|$)/i.test(text)) {
+      checkSoc2(text);
+      return;
+    }
     if (/^\/otel(?:\s|$)/i.test(text)) {
       // SQL literals and retained values are data, not Clover links, images or references.
       message("You", text, true, { literal: true });
@@ -803,7 +835,8 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     updateSend();
     try {
       const { name, entities, people } = viewer.model;
-      const items = [...entities, ...people].map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
+      const items = [...entities, ...people].filter(e => e.kind !== "soc2")
+        .map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
       const { response, result } = await ask({ chat: chatId, prompt: text, town: { name, live: !!viewer.world.live, items } },
         thought => reasoning(thought, waiting));
       if (response.status === 410 || response.status === 503) chatId = undefined;

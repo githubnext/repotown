@@ -929,6 +929,9 @@ appear in speech bubbles, not the chat log. On the island map, only the
 current repository's residents show bubbles. Clearing the chat doesn't
 erase NPC memories.
 
+Type `/soc2` to check selected change and workflow controls, or `/soc2 on`
+to set the [SOC 2 goal](#soc-2-goal). Both run locally without Copilot.
+
 Select a pull request and ask **Why is this blocked?**, or ask **What is
 blocking #2?** with or without `/clover`. Clover reads the current town's
 review, checks and merge blockers without a model download or Copilot request.
@@ -1160,6 +1163,53 @@ matching lowercase name with letters, digits and hyphens. Only the Markdown
 instructions are loaded (up to 64 skills, 64 KiB each), not symlinks,
 scripts, personal skills or other project configuration. Skills do not
 grant additional tools or permissions.
+
+### SOC 2 goal
+
+Press **T** and send `/soc2` for a one-time check. Use `/soc2 on` to add
+the SOC 2 tile to the current town view, or start with `/?demo&goal=soc2`.
+For an embedded town, pass `goal: "soc2"` to `RepoTown.mount` or `view`;
+in a `?config=` scenario use `"view": { "goal": "soc2" }`. `/soc2 off`
+removes the tile for this view. It never changes repository data, NPC
+routes, workflow settings or another player's view.
+
+The tile checks on activation, every six town hours while time advances,
+and when new episode evidence arrives. Open **Buildings → Compliance**
+or select the tile. Choose **Check now** after a change, follow a link to
+inspect a pull request or workflow, then choose **Back to SOC 2**.
+Each criterion (↗) and the **AICPA** sources open the official documents
+in a new browser tab. They are not town links and send no town evidence.
+See [authoritative SOC 2 documentation](soc2.md) for all sources.
+
+**Review** means a RepoTown policy exception was observed. **Unknown**
+means evidence is missing or the check failed. **Clear** means no exception
+was observed for the rules evaluated, not that the town is SOC 2 compliant.
+Compare rule evaluations with distinct changes and the count observed at
+promotion. A configured route need never have run. The local simulation
+retains up to 200 pull and push events while the tile is on. Rollover is a
+coverage gap. Turning monitoring off discards these events. A one-time check
+without the tile, a live view or replay cannot recover past merge evidence.
+The **Town evidence timeline** shows the latest six observed reviews, merges
+and default-branch pushes in event order. It uses the simulation clock. Dated
+provider reviews appear separately with their calendar dates.
+
+For a scenario, `view.soc2Policy` can specify `requiredChecks` (workflow
+and job IDs), `expectedChanges` (repository, kind and change ID) and `ghec`
+(`from` and `through` months and an `asOf` date). An unobserved expected
+change is a gap. A required job must have run on the promoted revision;
+a green aggregate is insufficient. `view.soc2Reviews` accepts simulated,
+dated review decisions for the [listed GHEC reports](soc2.md#provider-evidence).
+The Trust Center listing and bridge letters cannot establish a review,
+extend an audit opinion or satisfy a customer control. Only use synthetic
+review records in scenarios. See `spec/Soc2.md` in a checkout for examples.
+
+Current PR fields cannot establish checks, approval or reviewer independence
+at merge time. The checker ignores the placeholder checks and approvals
+used to draw merged PRs in GitHub and history imports.
+A GitHub run list cannot establish job permissions. These
+are evidence gaps, not passes or failures. The tile keeps only the latest
+report; it does not scan live GitHub settings or retain an audit history.
+In a source checkout, see `spec/Soc2.md` for checking a recorded trace.
 
 ### Pages workshop
 
@@ -2743,7 +2793,9 @@ The world adds:
   closing its linked issue), `markReady(id, by)` (draft to open) and
   `build(feature, producer, by)` (a new draft floor, at most 12 per feature;
   returns its id). Each emits `pull:reviewed`, `pull:repaired`,
-  `pull:merged`, `pull:closed`, `pull:ready` or `pull:built`. Scripts call the same actions on their NPC API, as that
+  `pull:merged`, `pull:closed`, `pull:ready` or `pull:built`. Direct and queued
+  `pull:merged` events include `gate` (repository, identifiable author, checks
+  and review at merge time). Scripts call the same actions on their NPC API, as that
   person. On a draft, `api.edit(id, files)` replaces the proposed files;
   `api.edit(id)` adds simulated changed lines to a branch without source.
   Both emit `pull:edited` on success.

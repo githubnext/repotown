@@ -89,6 +89,7 @@
     { "id": "nav.pull", "point": "navigation.groups", "view": { "kind": "pull", "heading": "Pull requests", "order": 40 } },
     { "id": "nav.run", "point": "navigation.groups", "view": { "kind": "run", "heading": "Actions runs", "order": 50 } },
     { "id": "nav.deployment", "point": "navigation.groups", "view": { "kind": "deployment", "heading": "Deployments", "order": 60 } },
+    { "id": "nav.soc2", "point": "navigation.groups", "view": { "kind": "soc2", "heading": "Compliance", "order": 66 } },
     { "id": "nav.release", "point": "navigation.groups", "view": { "kind": "release", "order": 70 } },
     { "id": "nav.agent", "point": "navigation.groups", "view": { "kind": "agent", "order": 80 } },
     { "id": "nav.memory", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Repo memory", "order": 90 } },

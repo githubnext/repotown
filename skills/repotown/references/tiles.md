@@ -111,12 +111,15 @@ const handle = viewer.ui.install({ version: 1, id: "team.forest", contributes: [
 
 - `kind` is one of `hall`, `issue`, `scan`, `advisory`, `feature`, `pull`,
   `run`, `deployment`, `release`, `agent`, `memory`, `dependency`, `portal`,
-  `planetarium`, `observatory`, `playbook`, `meeting`, `queue`; the free-lot base `grass`;
+  `planetarium`, `observatory`, `soc2`, `playbook`, `meeting`, `queue`; the free-lot base `grass`;
   scenery `lawn`, `trees`, `meadow`, `garden`, `parking`; or map terrain
   `open`, `park`, `water`, `plaza`. The `open` prefab uses the unzoned
   [lot style](contributes.md#theme-lots) or seeded scenery over grass. The `park` prefab
   uses `trees` over grass. Replacing either replaces the whole lot.
   Water and plazas cover a full 2 × 2 block.
+- The [SOC 2 goal](city.md#soc-2-goal) adds a `soc2` audit archive to the
+  view. Its drawers open for `review`, leave empty bays for `unknown` and
+  close for `clear`. None of these states certifies compliance.
 - For buildings, narrow by `state` and/or `ref` (exact entity ID). Last
   matching entry wins in installation and manifest order. Use each selector
   once per extension. Reload keeps its position; a rejected reload keeps
