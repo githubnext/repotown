@@ -357,6 +357,17 @@ window.citySim = citySim;
     if (campaign.length) options.campaign = campaignState;
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
     const hosted = document.querySelector('meta[name="repotown-hosted"]');
+    if (options?.game === sampleGame && params.has("demo") && params.has("incident") && !hosted && !creative) {
+      const { silentDependency } = await import("./engine/modules/ecosystem/silent-dependency.js");
+      const arms = new Map([["ordinary", {}], ["held", { redeploy: false }], ["attestation", { verifyArtifacts: true }],
+        ["partial", { coverage: .8 }], ["delayed", { latency: 180 }]]);
+      const policy = arms.get(params.get("incident"));
+      if (!policy) throw new Error("Unknown Silent Dependency policy");
+      const incident = { data: { name: "market/tickets", host: false, people: [{ id: "pip", avatar: "pip", label: "Pip" }] },
+        game: { game: "town", seed: "port-1" }, islands: false, ecosystem: silentDependency("port-1", policy),
+        minimap: { open: true, layer: "ecosystem" }, title: "The Silent Dependency" };
+      options = incident;
+    }
     const cardDemo = options?.game === sampleGame && params.has("demo") && params.has("cards") &&
       !hosted && !params.has("readonly") && !creative ? await import("./engine/modules/cards/demo.js") : null;
     const workshop = options?.game === sampleGame && params.has("demo") && params.has("cardGames") &&

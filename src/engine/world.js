@@ -939,10 +939,11 @@ function createWorld(state, gameInput, options = {}) {
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
     economy, get workflowRuns() { return workflowRuns; },
-    dependencies: edges => island?.artifact(edges),
-    initial: () => island?.initial,
+    dependencies: (edges, build) => island?.artifact(edges, build),
+    initial: () => island && { edges: island.initial, image: island.initialImage },
     observed: () => island?.observed(),
-    activated: edges => island?.deployed(edges),
+    activated: ({ edges, image }) => island?.deployed(edges, image),
+    canDeploy: () => island?.canDeploy() ?? true,
     sample: (state, usage) => playbooks?.production(state, usage),
     get exposure() { return playbooks?.exposure; },
     get product() { return playbooks?.product; },

@@ -34,6 +34,7 @@ import communityManifest from "./ui/community.json" with { type: "json" };
 import cognitionManifest from "./ui/cognition.json" with { type: "json" };
 import adoptionManifest from "./ui/adoption.json" with { type: "json" };
 import ecosystemManifest from "./ui/ecosystem.json" with { type: "json" };
+import provenanceManifest from "./ui/provenance.json" with { type: "json" };
 import { careerDetails, communityView } from "./ui/community.js";
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
@@ -60,7 +61,7 @@ import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./rend
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, drawNetwork, failing, buildingTone as toneOf, pipelineRows, aiTrustRows, adoptionRows,
-  architectureRows, otelRows } from "./minimap.js";
+  architectureRows, provenanceRows, otelRows } from "./minimap.js";
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
@@ -4623,7 +4624,7 @@ function view(container, input, options = {}, surface = {}) {
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
   const readEpisodes = options.playlist || live && inRoom() ? null : (live ?? world).episodes;
-  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes);
+  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes, world.ecosystem);
   commands.set("layers", { run: cityLayers.open });
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
@@ -4758,6 +4759,7 @@ function view(container, input, options = {}, surface = {}) {
       ...(production?.otel && { otel: otelRows(production, world.model) }),
       ...(architecture && { architecture: architectureRows(architecture) }),
       ...(world.ecosystem && { ecosystem: [{ id: HALL, ...world.ecosystem.metrics() }] }),
+      ...(world.ecosystem?.investigation && { provenance: provenanceRows(world.ecosystem) }),
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
       repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force,
@@ -5424,6 +5426,7 @@ function view(container, input, options = {}, surface = {}) {
     if (cityData.adoption) hud.ui.install(adoptionManifest);
     if (world.game?.production || world.production) hud.ui.install(observabilityManifest);
     if (world.ecosystem && minimap) hud.ui.install(ecosystemManifest);
+    if (world.ecosystem?.investigation) hud.ui.install(provenanceManifest);
     planetariums.sync();
     if (cue) playCutScene(cue.cutScene, cue.args);
     if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);

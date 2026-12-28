@@ -1,0 +1,118 @@
+import { fail, oneOf, random } from "./util.js";
+import { fields, freeze, whole } from "./playbooks/manifest.js";
+
+const links = ["parents", "materials", "correlated", "inferred"];
+const audiences = ["telemetry", "investigator", "npc", "public"];
+const limit = 100000;
+const name = value => typeof value === "string" && value.trim() && value.length <= 512;
+
+export function observationSettings(input) {
+  fields(input, audiences, "observation");
+  for (const [audience, policy] of Object.entries(input)) {
+    fields(policy, ["coverage", "latency", "retention", "uncertainty"], audience);
+    for (const key of ["coverage", "uncertainty"]) {
+      if (!(key in policy)) continue;
+      const value = policy[key];
+      if (!Number.isFinite(value) || value < 0 || value > 1) fail(`Invalid ${audience} ${key}`);
+    }
+    for (const key of ["latency", "retention"]) if (key in policy) whole(policy[key], 0, 1e9, key);
+  }
+}
+
+// IDs are one-based logical clocks. A material input is causal, but a decision
+// to investigate an artifact is not itself made from that artifact.
+export function createProvenance(saved = []) {
+  const rows = [];
+  function append(input) {
+    const id = rows.length + 1;
+    const event = structuredClone({ ...input, id });
+    for (const key of Object.keys(event)) if (event[key] === undefined) delete event[key];
+    if (id > limit || !name(event.type) || !Number.isSafeInteger(event.at) || event.at < (rows.at(-1)?.at ?? 0))
+      fail("Invalid provenance event, ordering or limit");
+    for (const key of ["actor", "repo", "org", "subject", "right"]) {
+      if (event[key] != null && !name(event[key])) fail(`Invalid provenance ${key}`);
+    }
+    for (const key of links) {
+      const ids = event[key] ?? [];
+      if (!Array.isArray(ids) || ids.length > 4096 || ids.some(p => !Number.isInteger(p) || p < 1 || p >= id))
+        fail(`Invalid provenance ${key}`);
+      event[key] = [...new Set(ids)];
+    }
+    event.parents = [...new Set([...event.parents, ...event.materials])];
+    if (event.parents.length > 4096 || event.inferred.some(p => event.parents.includes(p)) ||
+        event.correlated.some(p => event.parents.includes(p))) fail("Ambiguous provenance link");
+    if ("public" in event && typeof event.public !== "boolean") fail("Invalid disclosure");
+    if ("witnesses" in event && (!Array.isArray(event.witnesses) || !event.witnesses.every(name))) fail("Invalid witnesses");
+    rows.push(freeze(event));
+    return id;
+  }
+  if (!Array.isArray(saved) || saved.length > limit) fail("Invalid provenance snapshot");
+  for (const row of saved) if (append(row) !== row.id) fail("Invalid provenance sequence");
+  return { append, events: () => rows.slice() };
+}
+
+// Sample each audience independently and consistently across repeated reads.
+// Omitted records must not survive as dangling edges, witness lists or aliases.
+export function observeProvenance(rows, policies, seed, audience, at, actor = null) {
+  observationSettings(policies);
+  oneOf(audience, audiences, "observation audience");
+  whole(at, 0, Number.MAX_SAFE_INTEGER, "observation time");
+  if (audience === "npc" && !name(actor)) fail("NPC observation requires an identity");
+  const { coverage = 1, latency = 0, retention = Infinity, uncertainty = 0 } = policies[audience] ?? {};
+  const visible = new Set(), result = [];
+  for (const row of rows) {
+    const age = at - row.at;
+    if (age < latency) break;
+    if (age >= retention || audience === "public" && !row.public ||
+        audience === "npc" && !row.public && row.actor !== actor && !row.witnesses?.includes(actor)) continue;
+    const draw = random(JSON.stringify([seed, audience, audience === "npc" ? actor : null, row.id]));
+    if (draw() >= coverage) continue;
+    const { witnesses: _witnesses, sequence: _sequence, susceptibility: _susceptibility, ...event } = row;
+    if (draw() < uncertainty) {
+      delete event.actor;
+      event.uncertain = true;
+    }
+    for (const key of links) event[key] = row[key].filter(id => visible.has(id));
+    visible.add(event.id);
+    result.push({ ...event, observedAt: row.at + latency });
+  }
+  return result;
+}
+
+export function traceProvenance(rows, id, direction = "backward", field = "parents") {
+  oneOf(direction, ["forward", "backward"], "trace direction");
+  oneOf(field, links, "trace relationship");
+  const seen = new Set([id]);
+  if (direction === "forward") {
+    for (const row of rows) if (row[field].some(p => seen.has(p))) seen.add(row.id);
+  } else {
+    for (let i = rows.length - 1; i >= 0; i--)
+      if (seen.has(rows[i].id)) for (const parent of rows[i][field]) seen.add(parent);
+  }
+  return rows.filter(row => seen.has(row.id));
+}
+
+// Identity events bind a stable subject to a display name. Grants are scoped
+// and replace earlier grants; delegation depends on the exact original grant.
+export function authorityAt(rows, subject, repo, right, at) {
+  whole(at, 0, Number.MAX_SAFE_INTEGER, "authority time");
+  const grants = new Map(), identities = new Map();
+  for (const row of rows) {
+    if (row.at > at) break;
+    if (row.observedAt > at) continue;
+    if (row.type === "identity") identities.set(row.subject, row.actor);
+    if (row.repo !== repo || row.right !== right) continue;
+    if (row.type === "revoked") grants.delete(row.subject);
+    if (row.type === "granted" || row.type === "delegated") grants.set(row.subject, row);
+  }
+  const chain = [];
+  let grant = grants.get(subject);
+  while (grant) {
+    chain.push(grant.id);
+    if (grant.type === "granted") return { identity: identities.get(subject), allowed: true, chain };
+    const parent = grants.get(grant.actor);
+    if (!parent || !grant.parents.includes(parent.id)) break;
+    grant = parent;
+  }
+  return { identity: identities.get(subject), allowed: false, chain: [] };
+}

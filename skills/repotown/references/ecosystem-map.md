@@ -28,6 +28,28 @@ Internal structural arrows point **consumer to provider**, opposite the
 harbor's direction of shipment. A transitive release is not a substitute
 for a missing direct import.
 
+## Investigate The Silent Dependency
+
+In a built local preview open `/?demo&incident=ordinary`. **Layers → Episodes**
+includes an incident replay beneath the factory runs. From a Tickets detection
+follow **Causes** back through a release, its review and its authority. Select
+the `available` event for `anchor@1.0.1`, then **Impact → Materials only**.
+Which services and customers consumed that release? Move the minute slider
+to 600, before Tickets deployed it. **Latest** restores the cutoff without
+rerunning the town. The event selector lists the last 512 visible events;
+move the cutoff earlier to reach older ones.
+
+Switch between **Investigator**, **Enterprise telemetry**, **Public disclosure**
+and **Participant** (`pip`, `ducky` or `mona`). A missing link isn't proof
+something didn't happen. The **Incident evidence** TownSignal dashboard shows
+investigator records, event IDs, visible parents and observation times.
+Compare `incident=partial`, `delayed`, `held` or `attestation` on the same
+`port-1` workload. The demo mounts the completed two-day graph; the city is
+not a historical reconstruction of every island's board.
+
+For paired seeds, a private truth comparison and the formal invariants, see
+`spec/empirical/silent-dependency.md` in a source checkout.
+
 ## Read the graph
 
 - Numbers correspond to entries in **Repository**. Click a node or press

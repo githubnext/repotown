@@ -1,6 +1,7 @@
 import { fail, isObject, oneOf } from "../util.js";
-import { freeze, whole } from "../playbooks/manifest.js";
+import { fields, freeze, whole } from "../playbooks/manifest.js";
 import { channel, packageName, validateRange, validateVersion } from "./resolver.js";
+import { provenanceSettings } from "./integrity.js";
 
 function list(value, limit, field) {
   if (!Array.isArray(value) || value.length > limit) fail(`Invalid ecosystem ${field}`);
@@ -36,12 +37,13 @@ export function validateRelease(v) {
     if (v[key] != null && (typeof v[key] !== "string" || v[key].length > 2000)) fail(`Invalid ${key}`);
   for (const key of ["confidence", "reputation"]) fraction(v[key] ?? 1);
   whole(v.effort ?? 0, 0, 100000, "migration effort");
-  for (const key of ["regression", "withdrawn", "fix", "deprecated", "knownDefect"])
+  for (const key of ["regression", "withdrawn", "fix", "deprecated", "knownDefect", "attested"])
     if (v[key] != null && typeof v[key] !== "boolean") fail(`Invalid release ${key}`);
 }
 
 export function ecosystemSettings(input) {
   if (!isObject(input)) fail("game.simulation.ecosystem requires a package graph");
+  if (input.provenance != null) provenanceSettings(input.provenance);
   const repos = new Set(), packages = new Set();
   for (const r of list(input.repositories, 10000, "repositories")) {
     if (typeof r.name !== "string" || !/^[a-z\d][a-z\d-]{0,38}\/[\w.-]{1,100}$/i.test(r.name) || repos.has(r.name))
@@ -52,11 +54,18 @@ export function ecosystemSettings(input) {
     names(r.configuration ?? [], 64);
     oneOf(r.fidelity ?? "full", ["full", "reduced", "aggregate"], "ecosystem fidelity");
     whole(r.users ?? 0, 0, 1e10, "users");
+    fraction(r.susceptibility ?? 1);
     const p = r.policy ?? {};
     if (!isObject(p)) fail("Invalid dependency policy");
     oneOf(p.mode ?? "manual", ["manual", "automated", "conservative", "security", "pinned"], "update mode");
-    for (const key of ["group", "autoMerge", "autoDeploy", "manualReview", "report", "repair", "contribute", "ai", "preflight", "republish"])
+    for (const key of ["group", "autoMerge", "autoDeploy", "manualReview", "report", "repair", "contribute", "ai", "preflight", "republish", "verifyArtifacts", "attest"])
       if (key in p && typeof p[key] !== "boolean") fail(`Invalid dependency policy ${key}`);
+    if ("securityReview" in p) {
+      const traits = ["verification", "literacy", "vigilance", "authoritySensitivity", "automationBias", "fatigue",
+        "reporting", "psychologicalSafety"];
+      fields(p.securityReview, traits, "security review");
+      for (const key of traits) fraction(p.securityReview[key]);
+    }
     fraction(p.coverage ?? 1);
     for (const key of ["schedule", "cooldown", "reviewMinutes", "ciMinutes", "openLimit", "budget", "capacity", "debt", "deployMinutes", "repairMinutes"])
       if (key in p) whole(p[key], 0, 1e7, key);
