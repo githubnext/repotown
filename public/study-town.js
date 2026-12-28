@@ -36,6 +36,17 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "trusted-maintainer") {
+    const { maintainerPair } = await import("./engine/modules/ecosystem/trusted-maintainer.js");
+    const pair = maintainerPair(trial.seed, trial.config);
+    for (let day = 0; day < trial.steps; day++) pair.advance();
+    window.RepoTown = RepoTown;
+    window.town = RepoTown.mount(container, { id: "town", data: { name: "port/anchor", host: false },
+      game: { game: "town", seed: trial.seed }, ecosystem: pair.incident.graph, islands: false,
+      minimap: { open: true, layer: "ecosystem" } });
+    await window.town.viewer.ui.ready;
+    return;
+  }
   if (id === "observability" || id === "actions-capacity") {
     // Reduced trials return observations, not a restorable city. Show the exact cutoff in the study dashboard.
     const { state } = await runTrial(trial);

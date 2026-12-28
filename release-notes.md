@@ -16,8 +16,14 @@ shows only the latest attempt. Use `world.actions.inspect()` to see them all.
 Existing `runnerSlots` scenarios still load. Old board saves resume occupied
 slots for their remaining time; old portfolios replay their command journals.
 For comparable studies, rerun both arms and record the
-[runtime profile and fidelity](spec/empirical/actions.md). Automation Dividend
-now quotes 45-minute builds instead of 60 because intake shares its runner.
+[runtime profile and fidelity](spec/empirical/actions.md).
+
+**Ecosystem security decisions.** [The Trusted Maintainer](spec/empirical/trusted-maintainer.md)
+activates `policy.securityReview` and `policy.attest`. Replace `attested`
+booleans with an `attestation` containing `valid`, `subject` (`name@version`),
+`repository` and `issuer` (`release workflow`), or `null` for an explicitly
+unattested publication. Rebuild study checkpoints: repair, republish and
+fork no longer copy old evidence. A mandatory check still needs capacity.
 
 **Simulated OpenTelemetry.** Build the Observability Center at a production
 airport or set `game.production.observability` to `true` or a policy object.

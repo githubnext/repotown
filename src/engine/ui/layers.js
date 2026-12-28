@@ -21,6 +21,20 @@ function incidentControls(h, graph, message) {
   const el = h("section", { class: "ccity-provenance", "aria-label": text("incident") },
     h("strong", {}, text("incident")), audience, actor, time, minute, latest, event, direction, relation, status, list);
   const label = e => [`+${e.at}m`, e.type, e.subject, e.actor].filter(Boolean).join(" · ");
+  function details(e) {
+    const d = e.decision;
+    const percent = n => `${Math.round(n * 100)}%`;
+    if (e.type === "security-decision") return [
+      text(d.verify ? "inspect" : "skipInspection"), d.verifier,
+      text("decisionContext").replace("{trust}", percent(d.trust)).replace("{fatigue}", percent(d.fatigue))
+        .replace("{load}", percent(d.load)), d.pressure && text("pressure"),
+    ];
+    if (e.type === "trust") return [e.context, text("trustChange")
+      .replace("{reputation}", percent(e.after.reputation)).replace("{familiarity}", percent(e.after.familiarity))
+      .replace("{competence}", percent(e.after.competence)).replace("{assurance}", percent(e.after.assurance))];
+    if (e.type === "inspected") return [e.mismatch && text("mismatch"), e.anomaly && text("anomaly")];
+    return [e.channel, e.kind, e.right, e.minutes && `${e.minutes}m`];
+  }
   let rows = [];
   function trace() {
     const id = Number(event.value);
@@ -29,7 +43,7 @@ function incidentControls(h, graph, message) {
       (rows.length > 512 ? ` · ${text("eventLimit")}` : "") + (path.length > 100 ? ` · ${text("traceLimit")}` : "");
     const page = direction.value === "backward" ? path.slice(-100) : path.slice(0, 100);
     list.replaceChildren(...page.map(e => h("li", { value: e.id }, h(e.id === id ? "strong" : "span", {}, label(e)),
-      h("div", {}, [e.repo !== e.subject && e.repo, e.reason, e.control, e.range, e.users && text("customers").replace("{count}", e.users),
+      h("div", {}, [e.repo !== e.subject && e.repo, ...details(e), e.reason, e.control, e.range, e.users && text("customers").replace("{count}", e.users),
         e.uncertain && text("uncertain")].filter(Boolean).join(" · ")))));
     list.scrollTop = 0;
   }

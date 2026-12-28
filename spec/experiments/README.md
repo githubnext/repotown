@@ -6,6 +6,15 @@ Keep one immutable JSON file per paired experiment. Start with
 [study guide](../../skills/repotown/references/playbooks.md#read-a-paired-study)
 for metric definitions.
 
+[The Trusted Maintainer](../empirical/trusted-maintainer.md) compares
+release evidence, staffing, succession and review capacity across 104
+matched incident/clean pairs. Run `node scripts/experiments.mjs show
+2026-12-28-trusted-maintainer-corrected` for contrasts against the evidence gate,
+or `replay` to reconstruct both enterprises for every policy and seed.
+The original `2026-12-28-trusted-maintainer` requires the engine at
+`72e71f1`, before observation and scheduling fixes, independent testimony
+draws and accounting for pending downstream verification.
+
 For [The Monday Morning Problem](../empirical/monday-morning.md), use
 `node scripts/experiments.mjs show 2026-12-27-monday-morning` for paired
 effects and the staffing and automation frontier. `replay` checks all

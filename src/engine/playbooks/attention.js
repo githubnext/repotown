@@ -436,7 +436,16 @@ const workRate = (ctx, job) => Math.max(1, Math.round((job.speed ?? 100) * (job.
 function accountDuty(ctx, dt) {
   for (const id of ctx.held) {
     const m = ctx.minds.get(id);
-    if (!m || !availableActor(ctx, id) || !onDutyFor(ctx, id)) continue;
+    if (!m) continue;
+    const working = availableActor(ctx, id) && onDutyFor(ctx, id);
+    if (m.securityWork != null) {
+      if (!working || !ctx.capacity(id) || meeting(ctx, id)) m.until += dt;
+      else if (ctx.now + dt >= m.until) {
+        ctx.finishReview(m.securityWork, true);
+        delete m.securityWork;
+      }
+    }
+    if (!working) continue;
     m.totals.duty += dt;
     if (m.until > ctx.now || !ctx.capacity(id) || meeting(ctx, id) || ctx.waiting.has(id)) m.totals.blocked += dt;
   }

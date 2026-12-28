@@ -9,6 +9,7 @@ on [software adoption and demand](adoption.md),
 [observability](observability.md) on the difference between detecting an incident and responding to it,
 [shared Actions runners](actions.md) on queueing, capacity and infrastructure cost,
 [The Fragile Ecosystem](fragile-ecosystem.md) on [versioned dependencies](ecosystem.md),
+[The Trusted Maintainer](trusted-maintainer.md) on interpersonal trust, release evidence and clean control costs,
 [The Cost of Change](cost-of-change.md) on [software architecture](architecture-networks.md)
 and [matched policy comparisons](cost-analysis.md),
 [The Endless Pull Request](endless-pull-request.md) on deliberation and governance,

@@ -1,0 +1,24 @@
+{
+  "model": "./trusted-maintainer.js",
+  "id": "2026-12-28-trusted-maintainer-corrected",
+  "steps": 14,
+  "seeds": [7, 19, 42, 73, 101, 113, 127, 149],
+  "question": "Can organizational changes reduce customer exposure more than requiring release evidence, without excluding legitimate contributors?",
+  "assumptions": "Synthetic. Each day advances two matched ecosystems: one impersonated source contribution and its legitimate twin. No warm-up or drain. Costs include work committed but not yet completed.",
+  "reference": "Evidence gate",
+  "arms": {
+    "Overloaded": {},
+    "Evidence gate": { "gate": true },
+    "Second maintainer": { "staff": 2 },
+    "Shared ownership": { "succession": "share" },
+    "Handoff": { "succession": "replace" },
+    "Protected review": { "reserve": 0.4 },
+    "Independent review": { "independent": true },
+    "Speak up": { "safety": 1, "reporting": 1 },
+    "Delegated": { "delegate": true, "automationBias": 0.85 },
+    "Newcomer": { "history": false },
+    "Rested": { "capacity": 300, "burnout": 0 },
+    "Growth": { "growth": 2 },
+    "Combined": { "staff": 2, "reserve": 0.4, "independent": true, "safety": 1 }
+  }
+}

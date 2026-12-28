@@ -103,6 +103,30 @@
     "constraints": [{ "outcome": "spend", "maxProbability": 0.25 }, { "outcome": "labor", "maxProbability": 0.25 }],
     "optimization": { "outcome": "failures", "replications": 4, "maxTrials": 28, "downside": 0.25, "proposals": 2 }
   },
+  "maintainer": {
+    "version": 1, "study": "trusted-maintainer", "arm": "Overloaded", "kind": "stress",
+    "origin": "Before the first community request", "horizons": [7, 10, 14],
+    "controls": {
+      "reserve": { "value": 0.4, "min": 0, "max": 0.8 },
+      "independent": { "value": true, "values": [true, false] }
+    },
+    "reference": { "reserve": 0, "independent": false },
+    "factors": {
+      "growth": { "uncertainty": "structural", "kind": "empirical", "values": [0.5, 1, 2] },
+      "burnout": { "uncertainty": "parameter", "kind": "uniform", "mean": 0.12, "scale": 0.1 }
+    },
+    "outcomes": {
+      "exposure": { "metric": "customerMinutes", "op": "terminal", "direction": "min" },
+      "delivery": { "metric": "cleanMerged", "op": "terminal", "direction": "max" },
+      "suspicion": { "metric": "falseSuspicion", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 8, "seed": 1907, "maxTrials": 40 },
+    "sensitivities": [
+      { "kind": "delta", "x": "reserve", "steps": [0.1], "outcome": "exposure" },
+      { "kind": "contrast", "x": "independent", "to": false, "outcome": "delivery" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.9] }
+  },
   "ecosystem": {
     "version": 1, "study": "fragile-ecosystem", "arm": "Automated", "kind": "projection",
     "origin": "Before upstream publication", "horizons": [1, 2, 4, 8],
