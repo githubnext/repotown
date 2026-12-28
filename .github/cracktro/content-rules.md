@@ -5,6 +5,10 @@ results from simulated towns separate from observations of real projects.
 
 ## Measured-data exceptions
 
+- **Green checks don’t guarantee a clean build** (`com-shared-build`):
+  [eight paired synthetic enterprises](refresh/shared-build.md), not
+  observations of GitHub's infrastructure. The seed 6 rerun is illustrative.
+
 - **A page is not a recovery** (`com-observability`): the
   [paired estimate](refresh/observability.md) compares simulated failed
   requests over eight hours, not production data or a recommendation.

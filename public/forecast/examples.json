@@ -1,4 +1,26 @@
 {
+  "shared": {
+    "version": 1, "study": "shared-build", "arm": "Shared", "kind": "projection",
+    "origin": "Before the first enterprise build, conditional on a pool incident", "horizons": [14],
+    "controls": {
+      "pools": { "value": 2, "min": 1, "max": 6, "integer": true, "cost": 14 },
+      "verifiers": { "value": 1, "min": 0, "max": 3, "integer": true, "cost": 14 }
+    },
+    "factors": {},
+    "outcomes": {
+      "loss": { "metric": "customerMinutes", "op": "terminal", "direction": "min" },
+      "cost": { "metric": "infrastructureDollars", "op": "terminal", "direction": "min" },
+      "outstanding": { "metric": "unresolved", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 200, "seed": 528, "maxTrials": 800 },
+    "sensitivities": [
+      { "kind": "contrast", "x": "pools", "to": 3, "outcome": "loss" },
+      { "kind": "gamma", "x": "pools", "steps": [1], "outcome": "loss" },
+      { "kind": "contrast", "x": "verifiers", "to": 2, "outcome": "loss" },
+      { "kind": "contrast", "x": "verifiers", "to": 2, "outcome": "outstanding" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.5, 0.9] }
+  },
   "blind": {
     "version": 1, "study": "blind-investigator", "arm": "Complete", "kind": "projection",
     "origin": "Friday 16:00 UTC, before collection", "horizons": [7, 14],

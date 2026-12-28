@@ -4,6 +4,32 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("shared build selection follows the receipt across views and commitment unlocks comparison", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime&arm=Shared&seed=6#shared-build` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const main = document.querySelector("main");
+    const button = title => [...main.querySelectorAll("button")].find(b => b.textContent === title);
+    for (let i = 0; i < 300 && !button("Commit response"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    main.querySelector('[aria-label="Physical execution"] button:nth-of-type(2)').click();
+    const synced = main.querySelectorAll(".build-paths [aria-pressed=true]").length;
+    const blind = !button("Reveal ground truth") && !main.querySelector("table");
+    button("Commit response").click();
+    const locked = !button("Commit response");
+    button("Reveal ground truth").click();
+    const rows = main.querySelectorAll("tbody tr").length;
+    const cutoff = main.querySelector('input[type="range"]');
+    cutoff.value = "0";
+    cutoff.dispatchEvent(new Event("input"));
+    const empty = !main.querySelector('[aria-label="Physical execution"] button');
+    button("Restart case").click();
+    return { synced, blind, locked, rows, empty, reset: !main.querySelector("table") };
+  });
+  assert.deepEqual(result, { synced: 3, blind: true, locked: true, rows: 5, empty: true, reset: true });
+});
+
 cityTest("blind desk locks a player claim before revealing the graph and clears it on historical replay", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();
