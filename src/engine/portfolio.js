@@ -54,6 +54,8 @@ function compile(config) {
     if (r.org != null) requireId(orgs, r.org);
     if (!["detailed", "operational", "aggregate"].includes(r.fidelity ?? "operational")) fail("Unknown portfolio fidelity");
     if ("emergencyRelease" in r && typeof r.emergencyRelease !== "boolean") fail("Invalid emergency release policy");
+    if ("releaseRiskThreshold" in r && !(Number.isFinite(r.releaseRiskThreshold) &&
+        r.releaseRiskThreshold >= 0 && r.releaseRiskThreshold <= 1)) fail("Invalid release risk threshold");
     if (!count(r.reserved ?? 0)) fail("Invalid runner reservation");
     if (r.town) {
       const residents = r.town.residents;
@@ -112,6 +114,8 @@ function compile(config) {
   }
   for (const w of items.values()) {
     const repo = requireId(repos, w.repo);
+    if ("releaseRisk" in w && !(Number.isFinite(w.releaseRisk) && w.releaseRisk >= 0 && w.releaseRisk <= 1))
+      fail("Invalid release risk");
     if (w.operations) {
       validateOperations(w.operations);
       if (!(repo.town ? repo.town.simulation?.architecture : config.architecture)) fail("Missing portfolio architecture");
@@ -726,8 +730,12 @@ export function createPortfolio(input, saved = null, observer = null) {
     const completed = [];
     for (const w of finish) {
       const pool = pools.get(poolId(w));
-      if (w.deploy && !(w.incident && index.repos.get(w.repo).emergencyRelease) &&
-          !releaseAvailable(index.calendar, w.repo, time)) {
+      const releasePolicy = index.repos.get(w.repo);
+      const exemption = w.incident && releasePolicy.emergencyRelease ? "emergency" :
+        w.releaseRisk != null && releasePolicy.releaseRiskThreshold != null &&
+          w.releaseRisk <= releasePolicy.releaseRiskThreshold ? "risk" : null;
+      const open = !w.deploy || releaseAvailable(index.calendar, w.repo, time);
+      if (w.deploy && !exemption && !open) {
         w.releaseWait = (w.releaseWait ?? 0) + 1;
         observer?.event({ time, type: "release-wait", work: w.id, repo: w.repo }, index);
         continue;
@@ -741,7 +749,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       pool.deploying++;
       actions.offer(w, "deploy", w.actor, served => {
         if (!served) { pool.deploying--; return; }
-        emit("deploy", w);
+        emit("deploy", w, !open && exemption ? { exemption } : {});
         if (!--w.deploy) completed.push(w);
       });
     }

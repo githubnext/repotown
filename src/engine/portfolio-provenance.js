@@ -52,7 +52,7 @@ export function portfolioObserver() {
     const message = documents.get(pair(e.from, channel));
     if (type === "read" && message) inferred.push(message);
     const id = log.append({ at, type, subject, actor, repo, channel, target, workflow: e.workflow,
-      org: e.org ?? index.repos.get(repo)?.org, parents, inferred,
+      org: e.org ?? index.repos.get(repo)?.org, exemption: e.exemption, parents, inferred,
       witnesses: target && index.actors.has(target) && type !== "notify" ? [target] : [] });
     if (type === "publish") documents.set(pair(repo, channel), id);
     if (type === "notify") {

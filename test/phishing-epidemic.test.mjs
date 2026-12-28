@@ -131,6 +131,27 @@ test("an explicit handoff consumes responder time and preserves interrupted inve
   assert.equal(events.find(e => e.type === "desk-handoff").from, "r");
 });
 
+test("a second handoff restarts an interrupted transfer without losing completed investigation", () => {
+  let at = 0;
+  const log = createProvenance();
+  const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+  const desk = responseDesk({ responders: ["r", "s", "t"], continuous: true, distributed: false, automated: false, threshold: 2,
+    warning: "none", staffing: { start: utcToSeconds("2026-12-18T16:45:00Z"), handoffMinutes: 30, calendars: {
+      r: { shifts: [{ day: 4, start: 1005, end: 1020 }] },
+      s: { shifts: [{ day: 0, start: 540, end: 555 }] },
+      t: { shifts: [{ day: 0, start: 555, end: 1020 }] },
+    } }, record, inspect: () => "uncertain", feedback() {}, notify() {} });
+  const origin = record("interaction", "case", "source", {});
+  const cause = record("encounter", "case", "a", { parents: [origin] });
+  desk.submit({ actor: "a", subject: "case", cause, origin, independent: true, team: 0 });
+  while (at < 2 * 1440 + 1050) desk.serve(at += 15);
+  const rows = log.events(), triage = rows.find(e => e.type === "triage");
+  assert.equal(triage.actor, "t");
+  assert.deepEqual(rows.filter(e => e.type === "desk-handoff").map(e => [e.from, e.actor]), [["r", "s"], ["s", "t"]]);
+  assert.deepEqual(temporalEvidence(rows, triage.id).totals, { service: 45, unstaffed: 3840, handoff: 45 });
+  assert.equal(desk.metrics().investigatorMinutes, 90);
+});
+
 test("the desk rematches witnesses to independent origins and charges every report but teaches once", () => {
   let at = 0;
   const log = createProvenance(), learned = [];

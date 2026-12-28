@@ -76,6 +76,8 @@ test("an explicit emergency release exemption bypasses only the deployment windo
   const before = frozen.snapshot(), after = exempt.snapshot();
   assert.equal(before.events.filter(e => e.type === "deploy").length, 0);
   assert.deepEqual(after.events.filter(e => e.type === "deploy").map(e => e.work), ["repair"]);
+  assert.equal(after.events.find(e => e.type === "deploy").exemption, "emergency");
+  assert.equal(portfolioProvenance(after).find(e => e.type === "deploy").exemption, "emergency");
   assert.ok(after.events.some(e => e.type === "approve" && e.work === "repair"));
   assert.ok(item(after, "routine").releaseWait > 0);
   assert.equal(item(after, "repair").releaseWait ?? 0, 0);
@@ -90,6 +92,30 @@ test("an explicit emergency release exemption bypasses only the deployment windo
   assert.equal(noApproval.snapshot().events.filter(e => e.type === "deploy").length, 0);
   assert.throws(() => town.createPortfolio({ ...config,
     repositories: [{ ...config.repositories[0], emergencyRelease: "yes" }] }), /Invalid emergency release policy/);
+});
+
+test("risk-dependent release windows require an explicit classification", () => {
+  const config = {
+    startDate: "2026-12-21T09:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["a", "b", "c"], owners: ["a"], baseRole: "write" }],
+    actors: [{ id: "a" }, { id: "b" }, { id: "c" }],
+    repositories: [{ id: "app", org: "org", releaseRiskThreshold: .25,
+      releaseCalendar: { shifts: [{ day: 1, start: 540, end: 1020 }] } }],
+    work: [{ id: "low", repo: "app", actor: "a", effort: 1, deploy: 1, releaseRisk: .25 },
+      { id: "high", repo: "app", actor: "b", effort: 1, deploy: 1, releaseRisk: .26 },
+      { id: "unknown", repo: "app", actor: "c", effort: 1, deploy: 1 }],
+  };
+  const sim = town.createPortfolio(config);
+  sim.run(8);
+  const state = sim.snapshot();
+  assert.deepEqual(state.events.filter(e => e.type === "deploy").map(e => e.work), ["low"]);
+  assert.equal(state.events.find(e => e.type === "deploy").exemption, "risk");
+  assert.ok(item(state, "high").releaseWait > 0);
+  assert.ok(item(state, "unknown").releaseWait > 0);
+  assert.throws(() => town.createPortfolio({ ...config,
+    repositories: [{ ...config.repositories[0], releaseRiskThreshold: 2 }] }), /Invalid release risk threshold/);
+  assert.throws(() => town.createPortfolio({ ...config,
+    work: [{ ...config.work[0], releaseRisk: -1 }] }), /Invalid release risk/);
 });
 
 test("idle jumps preserve every counter and wake for CI, reviewer shifts and intervening arrivals", () => {

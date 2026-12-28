@@ -161,7 +161,12 @@ telemetry or a calibrated multi-week experiment.
   independent of workforce closures. Set `emergencyRelease: true` on the
   repository to exempt work marked `incident` from this release window.
   This bypasses only the window: work, approvals, permissions and deployment
-  capacity still apply. The exemption is off by default. Research replay
+  capacity still apply. Alternatively set `releaseRiskThreshold` from 0 to 1:
+  items with an explicitly declared `releaseRisk` at or below the threshold
+  bypass the window. An unclassified item remains restricted; these inputs
+  are scenario decisions, not a measured or inferred risk. Both exemptions
+  are off by default. A deployment outside the window records which exemption
+  applied. Research replay
   records closed deployment slots as causal `release-wait` intervals in
   portfolio hours; unfinished waits are included through the snapshot cutoff.
 - **Automation windows.** Apps and agents run continuously by default.
