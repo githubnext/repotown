@@ -934,6 +934,16 @@ const EFFECTS = {
       box(g, x + dx, 0.43, z - 0.81, x + dx + 0.14, 0.46, z - 0.41, c(T.warn), t0);
     }
     const waiting = Math.min(3, Math.ceil((p?.telemetry.backlog ?? 0) / 200));
+    if (p?.otel) {
+      const { collector, policy } = p.otel;
+      const tone = collector.offline ? T.fail : collector.stale || collector.queued > policy.capacity * policy.replicas ? T.warn : T.info;
+      for (let i = 0; i < policy.replicas; i++) {
+        const dx = x - 1.35 + .31 * i;
+        box(g, dx, .04, z - .88, dx + .26, .44, z - .62, c(T.muted), t0);
+        for (let j = 0; j < 3; j++) box(g, dx + .03, .11 + j * .12, z - .62,
+          dx + .23, .16 + j * .12, z - .6, c(tone), t0);
+      }
+    }
     for (let i = 1; i <= waiting; i++) {
       const dx = x + 1.5 - i, dz = z - 0.16, r = 0.13;
       box(g, dx - r * 0.16, 0.045, dz - r, dx + r * 0.16, 0.045 + r * 0.32, dz + r, paint, t0);

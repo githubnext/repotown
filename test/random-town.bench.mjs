@@ -345,8 +345,9 @@ function probeTowns() {
         operated = true;
         ops.deployments += p.metrics.deployments;
         ops.incidents += p.incidents.length;
-        ops.requests += p.metrics.requests;
-        ops.failed += p.metrics.failed;
+        const { metrics } = world.productionTruth();
+        ops.requests += metrics.requests;
+        ops.failed += metrics.failed;
         ops.frozenHours += p.metrics.frozenHours;
       }
       ops.debt += world.model.debt?.principal ?? 0;

@@ -426,9 +426,6 @@
   /* Mona's tutorial guide floats in the top layer, above the town and inside any open modal. */
   #mona { position:fixed; inset:auto; box-sizing:border-box; max-width:calc(100vw - 20px); margin:0; padding:0; border:0; overflow:visible; background:none; color:var(--ui-hi,#f0f6fc);
     font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none; text-align:left; text-transform:none; letter-spacing:normal; pointer-events:auto }
-  #mona[data-dialog-flow] { position:static; width:100%; max-width:100%; margin:8px 0 }
-  #mona[data-dialog-flow] .mona-face { display:none }
-  #mona[data-dialog-flow] .mona-bubble { width:100%; max-height:min(35dvh,280px) }
   #mona:popover-open { display:flex; align-items:flex-start; gap:8px }
   #mona[data-corner$=right] { flex-direction:row-reverse }
   #mona[data-corner^=bottom] { align-items:flex-end }
@@ -491,7 +488,7 @@
   #mona .mona-cursor::after { content:""; display:inline-block; width:2px; height:1em; margin-left:1px; vertical-align:-2px; background:var(--ui-accent,#3fb950); animation:mona-dots .6s steps(2) infinite }
   #mona .mona-actions { display:flex; gap:8px; padding:8px 12px 12px }
   #mona .mona-actions[hidden], #mona .mona-actions [hidden] { display:none }
-  #mona .mona-actions :is(.mona-more,.mona-tile) { display:none }
+  body:has(.ccity-is:not([hidden])) #mona .mona-tile, dialog #mona .mona-actions .mona-tile { display:none }
   #mona .mona-actions :is(button,a) { flex:1; display:flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:32px; margin:0; padding:5px 12px;
     border:1px solid var(--ui-accent,#3fb950); border-radius:6px; background:color-mix(in srgb,var(--ui-accent,#3fb950) 12%,var(--ui-bg,#0d1117)); color:var(--ui-hi,#f0f6fc);
     font:600 14px/1.25 var(--sans,system-ui,sans-serif); text-align:center; text-decoration:none; cursor:pointer }

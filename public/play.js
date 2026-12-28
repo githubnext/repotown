@@ -12,6 +12,8 @@ import citySim from "./examples/index.js";
 import { challengeStorageKey, createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
 import { describeMastery, openProfile, profileDashboard } from "./mastery-profile.js";
+import { createMastery } from "./mastery.js";
+import { difficulty } from "./difficulty.js";
 import { organizationReport } from "./organization.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 import { checkRecipeSize } from "./engine/modules/random-recipe.js";
@@ -228,7 +230,8 @@ window.citySim = citySim;
       return !game || typeof game !== "object" || "simulation" in game ? game : { ...game, simulation: { aiTrust: {} } };
     }
     // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
-    const sampleGame = creativeOptions({ ...citySim.game, production: params.has("production"),
+    const sampleGame = creativeOptions({ ...citySim.game, production: params.has("observability") ?
+      { observability: { head: .1, errorsOnly: false, capacity: 1500, queue: 4500 } } : params.has("production"),
       ...(params.has("demo") && !creative && { features: { npcEditor: false } }) });
     const initialView = config.view ?? {};
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
@@ -294,7 +297,6 @@ window.citySim = citySim;
     let active;
     /** @type {ReturnType<typeof playLevel>} */
     let mission;
-    let tutorialGuideSelected = false;
     let admission = false, seeded = false, steps, timer, unfollow;
     function scenario() {
       if (generated) return Object.assign(generated, initialView, zen && { zen: true });
@@ -701,6 +703,20 @@ window.citySim = citySim;
         return;
       }
       landing?.ready(null);
+      if (viewer.world.game.production) {
+        const mastery = createMastery();
+        let attempt = 0;
+        viewer.el.addEventListener("repotown:investigation", event => {
+          const result = event.detail;
+          attempt++;
+          for (const [activity, success] of [["investigate-service", result.diagnosed], ["restore-service", result.restored]])
+            mastery.record({ activity, success, target: `case-${result.index}`, attempt, tick: result.tick,
+              domain: `service-${result.index}`, difficulty: result.level, assistance: null, consequence: result.consequence });
+          const progress = mastery.snapshot().estimates["incident-response"].dimensions.knowledge;
+          result.stage = progress.stage;
+          result.next = difficulty({ drill: { diagnosis: Math.min(3, 1 + progress.independentSuccesses) } }, "drill").diagnosis;
+        });
+      }
       const study = fragment().get("study");
       if (study && params.has("demo")) {
         viewer.ui.ready.then(async () => {
@@ -713,7 +729,6 @@ window.citySim = citySim;
         classes.add("campaign");
         classes.toggle("campaign-economy", active.config.game.features.economy === true);
         menu.querySelector("p").textContent = active.brief;
-        tutorialGuideSelected = false;
         mona.start(viewer.world, active.kind === "challenge" ? null : () => viewer.screenPosition(guide.id));
         let profile, write;
         const panel = document.getElementById("mastery");
@@ -876,16 +891,6 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
-        onSelect(item) {
-          rest.onSelect?.(item);
-          if (!active || active.kind === "challenge") return;
-          if (item?.id === guide.id) mona.expand();
-          else if (tutorialGuideSelected) mona.collapse();
-          tutorialGuideSelected = item?.id === guide.id;
-        },
-        onItemOpen(item) {
-          return !!active && active.kind !== "challenge" && item.id === guide.id;
-        },
         resolveReplayItem: session?.client.replay && replayKey && (async id => {
           const response = await fetch(`/.repotown/replay?id=${encodeURIComponent(id)}`, {
             mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${replayKey}` },

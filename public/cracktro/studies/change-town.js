@@ -211,7 +211,7 @@ export function advanceChange(run, month) {
     added: a.added, removed: a.removed, maintenance: a.maintenance, verification: a.verification,
     delivered: delivered(run), dependencies: a.structural.edges, cyclicCore: a.structural.cyclicCore,
     generation: a.generation, localEscapes: a.localEscapes, interest: a.interest, coordination: a.coordination,
-    amplification: a.amplification, failed: run.world.production.metrics.failed });
+    amplification: a.amplification, failed: run.world.productionTruth().metrics.failed });
 }
 
 export async function advanceChangeTown(town, world, seed, config, month) {
@@ -230,11 +230,12 @@ export function costMeasures(run) {
   if (error) throw new Error(error);
   const a = run.report ?? world.playbooks.architectureReport(), first = a.history.find(h => h.target === "identity");
   const done = delivered(run);
+  const { metrics } = world.productionTruth();
   return { months, demand: tape.length, delivered: done, open: tape.length - done, merges: stats.merges,
     cost: a.cost, principal: a.principal, interest: a.interest, verification: a.verification, coordination: a.coordination,
     comprehension: a.comprehension, maintenance: a.maintenance, added: a.added, removed: a.removed, missed: a.required - a.correct,
     escaped: a.missed + a.localEscapes, localEscapes: a.localEscapes,
-    failed: world.production.metrics.failed, requests: world.production.metrics.requests,
+    failed: metrics.failed, requests: metrics.requests,
     reviews: stats.reviews, reviewMinutes: stats.reviewSeconds / 60, amplification: a.amplification ?? 0,
     propagationCost: a.structural.propagationCost, tokenCost: stats.tokenCost, firstCost: first?.effort ?? 0,
     firstRequired: first?.required.length ?? 0, firstAdapted: first?.adapted.length ?? 0,

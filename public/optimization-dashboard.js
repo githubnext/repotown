@@ -275,6 +275,7 @@ export function optimizationDashboard(main, status, download) {
     h("option", { value: "director" }, "Adaptive director"), h("option", { value: "rollout" }, "Progressive deployment"),
     h("option", { value: "change" }, "The Cost of Change"),
     h("option", { value: "deliberation" }, "The Endless Pull Request"),
+    h("option", { value: "observability" }, "Incident observability"),
     h("option", { value: "robust-director" }, "Robust · adaptive director"),
     h("option", { value: "robust-rollout" }, "Robust · deployment and rollback"),
     h("option", { value: "online-director" }, "Online · adaptive director"),

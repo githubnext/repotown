@@ -13,6 +13,9 @@ import { actionBrowser } from "./ui/action-browser.js";
 import { architectureInspector } from "./ui/architecture.js";
 import { discussionInspector } from "./ui/discussion.js";
 import { openCanary } from "./ui/canary.js";
+import { openDrill } from "./observability-drill.js";
+import observabilityManifest from "./ui/observability.json" with { type: "json" };
+import { OBSERVABILITY, observedLinks } from "./ui/observability.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { PHONE, backBar, bindTabs, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
@@ -58,7 +61,7 @@ import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./rend
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, drawNetwork, failing, buildingTone as toneOf, pipelineRows, aiTrustRows, adoptionRows,
-  architectureRows, provenanceRows } from "./minimap.js";
+  architectureRows, provenanceRows, otelRows } from "./minimap.js";
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
@@ -405,7 +408,14 @@ function view(container, input, options = {}, surface = {}) {
   const editingIssues = (filing || !!lotAction) && (writing || typeof world.editIssue === "function");
   const discussion = board && world.game.simulation?.deliberation && !observed && !world.model.host && !world.replicated ?
     discussionInspector(h, octicon, world, localActions) : null;
-  const inspectors = item => [architectureInspector(h, octicon, board, item), discussion?.entry(item)].filter(Boolean);
+  const serviceInspector = (item, selected = null) => architectureInspector(h, octicon, board, item, world.production?.otel ? {
+    selected,
+    open(service) {
+      signalContext.focusService = service;
+      dashboardView.show(OBSERVABILITY);
+    },
+  } : null);
+  const inspectors = item => [serviceInspector(item), discussion?.entry(item)].filter(Boolean);
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   let issueTemplates, navigationGroups, lotActions;
   const permit = filing || lotAction ? createIssueForm({
@@ -589,6 +599,7 @@ function view(container, input, options = {}, surface = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const community = board && world.game.simulation?.organization && !observed && !world.model.host ?
     communityView(world, () => npcEditor && localActions()) : null;
+  const signalContext = { connections: [] };
   const cityData = {
     ecosystem: world.ecosystem,
     economy: () => ledger,
@@ -597,7 +608,8 @@ function view(container, input, options = {}, surface = {}) {
     aiTrust: board && world.game?.simulation?.aiTrust ? () => board.aiTrust?.() : null,
     adoption: community && world.game.simulation.adoption ? () => board.adoption() : null,
     architecture: board && world.game?.simulation?.architecture ? () => board.architectureTelemetry?.() : null,
-    network: community?.network,
+    network: layer => layer === "observability" ? observedLinks(world.production?.otel, signalContext.mapTrace) :
+      community?.network(layer),
     repairs: () => board?.repairs() ?? [],
     flow: id => {
       const focus = world.npc(id)?.memory?.focus;
@@ -2310,6 +2322,25 @@ function view(container, input, options = {}, surface = {}) {
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
       if (alpha > 0) drawBar(e.id, project(b, lot.x + signShift(e), signHeight(e, lot), lot.z), radius);
     }
+    signalContext.connections.length = 0;
+    if (townLayer?.data.layer === "observability") {
+      ctx.save();
+      const position = id => {
+        const lot = lotOf(id), e = model.byId.get(id);
+        return lot && e && project(b, lot.x + signShift(e), signHeight(e, lot), lot.z);
+      };
+      const links = (townLayer.data.links ?? []).slice(0, camera.k < 35 ? 8 : camera.k < 70 ? 24 : 64);
+      for (const [from, to, trace, signal] of links) {
+        const a = position(from), target = position(to);
+        if (a && target && Math.hypot(target.x - a.x, target.y - a.y) > 2 * signSize)
+          signalContext.connections.push({ a, target, from, trace, signal });
+      }
+      drawNetwork(ctx, links, position, id => {
+        const tone = townLayer.marker(id, T);
+        return tone && hex(readable(tone, INK, 3));
+      }, signSize, true);
+      ctx.restore();
+    }
     if (community && townLayer && communityManifest.contributes.some(c => c.point === "minimap.layers" && c.id === townLayer.data.layer)) {
       const color = id => {
         const tone = townLayer.marker(id, T);
@@ -2400,7 +2431,7 @@ function view(container, input, options = {}, surface = {}) {
       if (id === airport) {
         const state = production.freeze ? message("airport.freeze") : production.incident?.stage ?? production.weather;
         const health = airportHealth(production);
-        const label = `${short(e.label, 18)} · ${health} · ${state}`;
+        const label = `${production.otel ? "Observability Center" : short(e.label, 18)} · ${health} · ${state}`;
         const tone = health === "unavailable" ? T.fail : health === "degraded" || production.freeze ? T.warn : T.info;
         tag(label, top.x, top.y - Math.max(9, camera.k * 0.2) - 16 - (values.has(id) ? 10 : 0), hex(tone), true);
         continue;
@@ -2977,9 +3008,31 @@ function view(container, input, options = {}, surface = {}) {
       .replace("{weather}", message(`weather.${weather}`)).replace("{hours}", numbers.format(Math.round(hours)))).join(" → ") || "—";
   }
   // The tech lead's production decisions: hold ordinary deploys at the airport, or page a developer onto on-call.
-  function productionButtons(item) {
+  function productionButtons(item, status) {
     const p = world.production;
-    if (!p || !localActions() || typeof world.freezeDeploys !== "function") return [];
+    if (!p) return [];
+    const resource = p.otel?.resources.find(r => r.entity === item.id || r.service === item.id);
+    const release = p.otel && item.kind === "pull" && p.history.findLast(r => r.pulls?.includes(item.id));
+    const airport = item.kind === "deployment" && item.id === airportId();
+    const signals = ((airport || resource || release) && p.otel || airport && localActions() && world.observe) ?
+      [h("button", { type: "button", class: "ccity-context-action", "data-control": "airport.observe", onclick() {
+        if (!world.production?.otel && !signalContext.installing) {
+          if (!localActions()) return;
+          try {
+            if (!world.observe({ action: "install" })) {
+              status.textContent = "Production is busy. Try again after the next step.";
+              return;
+            }
+          } catch (error) { status.textContent = error.message; return; }
+          signalContext.installing = true;
+          sync();
+        }
+        details.close();
+        if (resource && !airport) signalContext.focusService = resource.service;
+        if (release) signalContext.focusVersion = release.version;
+        dashboardView.show(OBSERVABILITY);
+      } }, p.otel ? "Open Observability Center" : "Build Observability Center")] : [];
+    if (!localActions() || typeof world.freezeDeploys !== "function") return signals;
     if (item.kind === "deployment" && item.id === airportId()) {
       const buttons = [h("button", { type: "button", "data-control": "airport.hold", class: "ccity-context-action", onclick() {
         const now = world.production;
@@ -2989,7 +3042,7 @@ function view(container, input, options = {}, surface = {}) {
         refreshDetails?.();
       } }, octicon(p.held ? "rocket" : "lock", "currentColor"), message(p.held ? "airport.release" : "airport.hold"))];
       buttons.push(h("button", { type: "button", class: "ccity-context-action", "data-control": "airport.canary",
-        onclick: () => { if (localActions()) openCanary(h, host, p.config.order.length ? p.config.order :
+        onclick: () => { if (localActions()) openCanary(h, host, p.config.order?.length ? p.config.order :
           p.engineers.map(e => e.id)); } }, message("airport.canary")));
       if (p.config?.rollout) {
         const stage = p.stage;
@@ -3002,7 +3055,7 @@ function view(container, input, options = {}, surface = {}) {
               stage?.job.candidate.id ?? p.version.id, stage?.index, p.owner);
           } }, message(`airport.${choice}`)));
       }
-      return buttons;
+      return [...signals, ...buttons];
     }
     if (item.kind === "person" && p.owner !== item.id && p.engineers.some(e => e.id === item.id)) {
       return [h("button", { type: "button", "data-control": "airport.page", class: "ccity-context-action", onclick() {
@@ -3012,10 +3065,10 @@ function view(container, input, options = {}, surface = {}) {
         refreshDetails?.();
       } }, octicon("bell", "currentColor"), message("airport.page"))];
     }
-    return [];
+    return signals;
   }
   function airportHealth(p) {
-    if (!p.config?.rollout) return p.health;
+    if (p.otel || !p.config?.rollout) return p.health ?? "unknown";
     const seen = p.observation?.seen;
     return !seen?.requests ? "—" : !seen.failed ? "healthy" : seen.failed === seen.requests ? "unavailable" : "degraded";
   }
@@ -3025,23 +3078,26 @@ function view(container, input, options = {}, surface = {}) {
     const airport = item.kind === "deployment", engineer = p.engineers.find(row => row.id === (airport ? p.owner : item.id));
     if (!airport && !engineer) return [];
     const rows = [], add = (key, value) => rows.push([message(`airport.${key}`), value]);
-    const percent = n => `${numbers.format(Math.round(n * 100))}%`;
+    const percent = n => n == null ? "—" : `${numbers.format(Math.round(n * 100))}%`;
     const hours = n => `${numbers.format(n)} h`;
     if (airport) {
       const seen = p.observation?.seen;
-      add("health", `${airportHealth(p)} · ${p.config?.rollout ? seen?.version ?? "—" : p.version.id}`);
+      add("health", `${airportHealth(p)} · ${p.config?.rollout && !p.otel ? seen?.version ?? "—" : p.version.id}`);
       if (p.stage) {
         add("candidate", `${p.stage.job.candidate.id} · ${percent(p.stage.fraction)} · ${p.stage.reason}`);
-        add("observed", `${p.stage.failed} / ${p.stage.requests}`);
+        if (!p.otel) add("observed", `${p.stage.failed} / ${p.stage.requests}`);
       }
       add("weather", message("airport.stress").replace("{weather}", message(`weather.${p.weather}`)).replace("{stress}", percent(p.stress)));
-      if (p.config?.rollout) {
+      if (p.otel) {
+        const { offline, stale, queued, dropped } = p.otel.collector;
+        rows.push(["Observability Center", `${offline ? "Offline" : stale ? "Stale" : "Collecting"} · ${queued} queued · ${dropped} dropped`]);
+      } else if (p.config?.rollout) {
         add("traffic", seen ? `${numbers.format((seen.requests - seen.failed) / 900)}/s · ${hours(seen.at)}` : "—");
         for (const row of seen?.rows ?? [])
           rows.push([`${row.version} · ${row.cohort}`, `${row.failed} / ${row.requests} · ${numbers.format(row.latency)} ms`]);
       } else {
-        add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
-        add("backlog", numbers.format(p.telemetry.backlog));
+        add("traffic", p.telemetry?.throughput == null ? "—" : `${numbers.format(p.telemetry.throughput)}/s`);
+        add("backlog", p.telemetry?.backlog == null ? "—" : numbers.format(p.telemetry.backlog));
       }
       add("budget", p.budget == null ? "—" : percent(p.budget));
       add("incident", p.incident ? `#${p.incident.id} · ${p.incident.severity} · ${p.incident.stage}` : "—");
@@ -3311,7 +3367,9 @@ function view(container, input, options = {}, surface = {}) {
       const controls = [];
       if (viewPages && item.state === "success") controls.push(viewPages);
       if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
-      inspectorActions.replaceChildren(...controls, ...productionButtons(item), ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      inspectorActions.replaceChildren(...controls, ...productionButtons(item, title.status), ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      if (focused?.dataset.control === "airport.observe")
+        (inspectorActions.querySelector('[data-control="airport.observe"]') ?? dismiss()).focus({ preventScroll: true });
       if (focused === retry) (focused.isConnected ? focused : dismiss()).focus({ preventScroll: true });
       if (focused?.dataset.advisory) {
         const next = [...inspectorActions.children].find(b => b.dataset.advisory);
@@ -3939,6 +3997,16 @@ function view(container, input, options = {}, surface = {}) {
     activatePoint(p, item, { x: e.clientX, y: e.clientY });
   });
   function activatePoint(p, item, anchor = null) {
+    if (townLayer?.data.layer === "observability") for (const { a, target, from, trace, signal } of signalContext.connections) {
+      const dx = target.x - a.x, dy = target.y - a.y;
+      const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy);
+      if (t < .1 || t > .9 || Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) > 5) continue;
+      signalContext.focusService = from === airportId() ? "airport" : from;
+      signalContext.focusTrace = trace;
+      signalContext.focusSignal = signal;
+      dashboardView.show(OBSERVABILITY);
+      return;
+    }
     if (item) { clickItem(item); return; }
     const lot = freeLot(p.x, p.y);
     if (lot) { hideTooltip(); openBuild(lot, anchor); return; }
@@ -4255,7 +4323,6 @@ function view(container, input, options = {}, surface = {}) {
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
   const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || e?.kind === "advisory" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
-    if (options.onItemOpen?.(item)) return;
     if (!edit(item)) showDetails(item);
   }
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
@@ -4656,7 +4723,7 @@ function view(container, input, options = {}, surface = {}) {
     shownProjects = key;
     dashboardView.setProjects(visible);
   }
-  let analyticsWorkflowRuns;
+  let analyticsWorkflowRuns, analyticsProduction;
   function selectDashboardItem(item) {
     dashboardView.selectItem(item ? { id: item.id, label: item.label,
       kind: item.kind === "agent" ? item.sessionPrompt ? "session" : item.lab ? "lab" : "agent" : item.kind } : null);
@@ -4665,14 +4732,16 @@ function view(container, input, options = {}, surface = {}) {
     if (destroyed || (!force && !analyticsEnabled && !dashboardView?.contextActive)) return Promise.resolve();
     const version = world.version ?? world.revision ?? 0;
     const pipeline = world.pipeline ?? null;
-    if (!force && pipeline === analyticsPipeline && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
+    const production = cityData.production();
+    if (!force && pipeline === analyticsPipeline && production === analyticsProduction && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
     if (analyticsRunning) {
-      if (!force && pipeline === analyticsPipeline) return analyticsRunning;
+      if (!force && pipeline === analyticsPipeline && production === analyticsProduction) return analyticsRunning;
       analyticsQueued ??= analyticsRunning.finally(() => { analyticsQueued = null; }).then(() => feedAnalytics(true));
       return analyticsQueued;
     }
     const time = world.time, previousTime = analyticsLatestTime;
     analyticsPipeline = pipeline;
+    analyticsProduction = production;
     analyticsLatestTime = time;
     if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
     if (!force) { analyticsTime = time; analyticsVersion = version; }
@@ -4685,6 +4754,7 @@ function view(container, input, options = {}, surface = {}) {
       frame: world.frame, worldVersion: version, pipeline: pipelineRows(pipeline),
       ...(trust && { aiTrust: aiTrustRows(trust) }),
       ...(adoption && { adoption: adoptionRows(adoption, world.model) }),
+      ...(production?.otel && { otel: otelRows(production, world.model) }),
       ...(architecture && { architecture: architectureRows(architecture) }),
       ...(world.ecosystem && { ecosystem: [{ id: HALL, ...world.ecosystem.metrics() }] }),
       ...(world.ecosystem?.investigation && { provenance: provenanceRows(world.ecosystem) }),
@@ -4751,6 +4821,31 @@ function view(container, input, options = {}, surface = {}) {
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
     community,
+    observability: (world.game?.production || world.production) && {
+      sample: cityData.production, context: signalContext, canEdit: () => localActions() && !!world.observe,
+      components: () => board?.architecture?.()?.components.map(c => c.id) ?? [],
+      architecture: service => {
+        const entry = serviceInspector(model.byId.get(airportId()), service);
+        if (!entry) return false;
+        host.append(entry);
+        entry.firstElementChild.hidden = true;
+        entry.firstElementChild.click();
+        entry.querySelector("dialog").addEventListener("close", () => entry.remove(), { once: true });
+        return true;
+      },
+      inspect: id => showDetails(select(id, true)), model: () => world.model,
+      map: minimap && (trace => { signalContext.mapTrace = trace; minimap.applyToTown("observability"); }),
+      observe(input) {
+        if (!localActions()) throw new Error("Observability is read only.");
+        const result = world.observe(input);
+        sync();
+        return result;
+      },
+      drill() {
+        const p = world.production;
+        if (!destroyed && p && localActions()) openDrill(h, host, p.config.order?.length ? p.config.order : p.engineers.map(e => e.id));
+      },
+    },
     cognition: world.cognition && { cognition: world.cognition, inspect: id => showDetails(select(id, true)) },
     adoption: cityData.adoption && {
       sample: cityData.adoption, model: () => world.model, community, production: !!world.game.production,
@@ -4923,6 +5018,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   unsync.push(world.on("episodes:changed", refreshEpisodes));
   unsync.push(world.on("pipeline:changed", schedule));
+  if (manual && world.onProductionSettled) unsync.push(world.onProductionSettled(schedule));
   unsync.push(world.on("decisions:changed", () => { if (details.open) refreshWork?.(); schedule(); }));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive(townChanged = false) {
@@ -5327,6 +5423,7 @@ function view(container, input, options = {}, surface = {}) {
     if (community) hud.ui.install(communityManifest);
     if (world.cognition) hud.ui.install(cognitionManifest);
     if (cityData.adoption) hud.ui.install(adoptionManifest);
+    if (world.game?.production || world.production) hud.ui.install(observabilityManifest);
     if (world.ecosystem && minimap) hud.ui.install(ecosystemManifest);
     if (world.ecosystem?.investigation) hud.ui.install(provenanceManifest);
     planetariums.sync();

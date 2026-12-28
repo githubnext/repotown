@@ -160,6 +160,7 @@ function createWorld(state, gameInput, options = {}) {
   const rng = () => sources.npc();
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   const stepListeners = new Set();
+  const productionListeners = new Set();
   let workflowRuns = Object.freeze([]), workflowRunId = 0;
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
   let playbooks, production, starting = true;
@@ -796,7 +797,13 @@ function createWorld(state, gameInput, options = {}) {
     gitRepository: (kind = undefined) => gitRepository(model, playbooks, kind),
     get pipeline() { return playbooks?.pipeline ?? null; },
     get production() { return production?.snapshot() ?? null; },
+    onProductionSettled(listener) {
+      if (typeof listener !== "function") fail("onProductionSettled: listener must be a function");
+      productionListeners.add(listener);
+      return () => productionListeners.delete(listener);
+    },
     productionTruth: () => production?.truth() ?? null,
+    observe: command => production?.observe(command) ?? false,
     // Production simulates its own weather as external stress, so the town shows the airport's sky while it runs.
     get weather() {
       if (production?.state) return production.state.weather;
@@ -818,7 +825,7 @@ function createWorld(state, gameInput, options = {}) {
       const p = production?.state;
       if (p) {
         const from = hours - p.startHours, span = p.config.weatherSteps * .25;
-        return forecastProduction(p.seed, p.config, from, from + span * (periods + 1)).slice(0, periods)
+        return forecastProduction(sources.seed, game.production, from, from + span * (periods + 1)).slice(0, periods)
           .map(({ start, end, weather }) => ({ start: toTime(p.startHours + start), end: toTime(p.startHours + end), weather }));
       }
       if (!ambientWeather) return [];
@@ -936,6 +943,7 @@ function createWorld(state, gameInput, options = {}) {
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
+    economy, get workflowRuns() { return workflowRuns; },
     dependencies: (edges, build) => island?.artifact(edges, build),
     initial: () => island && { edges: island.initial, image: island.initialImage },
     observed: () => island?.observed(),
@@ -952,6 +960,11 @@ function createWorld(state, gameInput, options = {}) {
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
     resume() {
       while (queuedSteps && !production.waiting) { queuedSteps--; step(); }
+      // A paused clock won't dispatch queued events. Notify views once per
+      // completed time jump, not between every pair of worker messages.
+      if (!production.waiting) for (const listener of productionListeners) {
+        try { listener(); } catch (err) { record({ event: "production", message: messageOf(err) }); }
+      }
     },
     followUp(incident) {
       if (!game.features.issues || options.replicated) return;

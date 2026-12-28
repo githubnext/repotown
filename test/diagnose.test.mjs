@@ -121,14 +121,13 @@ test("diagnose snapshots include the tutorial guide's message log", browserOptio
     "agent-context", "agent-review", "agent-manual-triage", "agent-scheduled-audit"]) {
     await call("nav", { url: `?practice&level=${id}&cityTime` });
     await call("wait-game", { city: "town", game: 10 });
-    await call("focus", { name: "Professor Tusk (Professor Tusk)", role: "button" });
+    await call("focus", { name: "Show instructions", role: "button" });
     const expanded = await call("press", { key: "Enter", controls: "snapshot" });
     const lesson = await call("query", { args: ["town", "level"] });
     assert.ok(expanded.controls.rows.some(row =>
       row.role === "log" && row.name.includes(lesson.level.brief)),
     `${id}: expanded tutorial instructions are missing from the accessible snapshot`);
-    assert.ok(!expanded.controls.rows.some(row => ["Show less", "Choose nearest tile"].includes(row.name)),
-      `${id}: removed tutorial actions remain in the accessible snapshot`);
+    assert.ok(expanded.controls.rows.some(row => row.name === "Show less"));
   }
 });
 

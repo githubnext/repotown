@@ -20,7 +20,7 @@ export async function forecastCLI(args, run) {
   if (positionals.length !== 1 || values.resume && !values.checkpoint || values.case !== undefined && !values.replay ||
       values.replay && (values.checkpoint || values.reuse || values.shard || values.optimize) ||
       values.shard && (values.optimize || !/^\d+\/\d+$/.test(values.shard)))
-    throw new Error("Expected forecast review|ai|production|ecosystem|spec.json [--shard I/N] [--reuse FILE] [--checkpoint FILE --resume] [--optimize] or --replay result.json [--case INDEX]");
+    throw new Error("Expected forecast review|ai|production|observability|ecosystem|spec.json [--shard I/N] [--reuse FILE] [--checkpoint FILE --resume] [--optimize] or --replay result.json [--case INDEX]");
   const original = values.replay ? read(id) : undefined;
   const spec = original ? original.identity.spec : Object.hasOwn(examples, id) ? examples[id] : read(id);
   const source = revision(), evaluate = await studyEvaluator(spec, run);

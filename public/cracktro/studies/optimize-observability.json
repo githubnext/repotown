@@ -1,0 +1,39 @@
+{
+  "version": 1, "grader": "observability",
+  "inputs": {
+    "scenarios": {
+      "incident-0": { "scenario": 0 }, "incident-1": { "scenario": 1 }, "incident-2": { "scenario": 2 },
+      "incident-3": { "scenario": 3 }, "incident-4": { "scenario": 4 },
+      "incident-5": { "scenario": 5 }, "incident-6": { "scenario": 6 }
+    }
+  },
+  "parameters": {
+    "head": { "distribution": "choice", "values": [0, 0.01, 0.1], "initial": 0.01 },
+    "tail": { "distribution": "choice", "values": [0, 2, 8], "initial": 2 },
+    "capacity": { "distribution": "choice", "values": [16, 64, 128], "initial": 128 },
+    "traceTTL": { "distribution": "choice", "values": [4, 8, 32], "initial": 8 },
+    "logTTL": { "distribution": "choice", "values": [4, 12, 32], "initial": 12 },
+    "metricTTL": { "distribution": "choice", "values": [8, 16, 32], "initial": 32 },
+    "replicas": { "distribution": "choice", "values": [1, 2], "initial": 1 },
+    "cardinality": { "distribution": "choice", "values": [8, 32, 128], "initial": 32 }
+  },
+  "constraints": [
+    { "when": { "name": "replicas", "value": 2 }, "left": "capacity", "op": "<=", "right": 64 }
+  ],
+  "objectives": [
+    { "metric": "failed", "direction": "min", "weight": 1 },
+    { "metric": "spend", "direction": "min", "weight": 1 },
+    { "metric": "engineeringHours", "direction": "min", "weight": 0 },
+    { "metric": "incorrectCost", "direction": "min", "weight": 1 },
+    { "metric": "pages", "direction": "min", "weight": 0 },
+    { "metric": "recovered", "direction": "max", "weight": 0 }
+  ],
+  "panels": {
+    "development": { "populations": ["train"], "scenarios": ["incident-0", "incident-1", "incident-2"], "replications": 3 },
+    "validation": { "populations": ["validate"], "scenarios": ["incident-3", "incident-4"], "replications": 4 },
+    "heldOut": { "populations": ["test"], "scenarios": ["incident-5", "incident-6"], "replications": 5 }
+  },
+  "seeds": { "search": 621, "population": 622, "environment": 623, "analysis": 624 },
+  "draws": 2000, "maxTrials": 117,
+  "search": { "algorithm": "pareto", "evaluations": 8, "probes": 2, "restarts": 1 }
+}

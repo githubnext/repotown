@@ -225,7 +225,10 @@ export function mergeArchitecture(ctx, p, head) {
 export function architectureSummary(ctx) {
   const g = ctx?.architecture;
   if (!g) return null;
-  return { revision: g.revision, components: g.components.length, dependencies: g.structural.length, ...g.totals,
+  const totals = { ...g.totals };
+  if (ctx.airport?.otel) for (const key of ["affectedRequests", "missed", "required", "localEscapes", "estimationError", "correct", "unnecessary"])
+    delete totals[key];
+  return { revision: g.revision, components: g.components.length, dependencies: g.structural.length, ...totals,
     userValue: ctx.adoption?.metrics.realizedValue ?? 0 };
 }
 
@@ -238,8 +241,9 @@ export function architectureTelemetry(ctx) {
     interfaceSurface: s.interfaceSurface, propagationCost: s.propagationCost, visibilityLimited: s.diagnostics.truncated };
   const history = g.history.map(h => ({ id: h.pull, target: h.target, head: h.head, revision: h.revision, at: h.at,
     approach: h.approach, effort: h.effort, ...h.cost, principal: h.principal, interest: h.interest,
-    intended: h.intended.length, predicted: h.predicted.length, required: h.required.length, adapted: h.adapted.length,
-    discovered: h.discovered.length, escaped: h.escaped.length, touched: h.touched.length, dependencies: h.dependencies,
+    intended: h.intended.length, predicted: h.predicted.length, adapted: h.adapted.length,
+    ...(!ctx.airport?.otel && { required: h.required.length, escaped: h.escaped.length }),
+    discovered: h.discovered.length, touched: h.touched.length, dependencies: h.dependencies,
     handoffs: h.handoffs, generated: h.generated, truncated: h.truncated }));
   return { summary, history };
 }
@@ -276,6 +280,10 @@ export function architectureView(ctx, target, actorId) {
   if (!ctx?.architecture) return null;
   const g = ctx.architecture, index = indexOfGraph(g), config = ctx.config.architecture;
   const actors = ctx.roster();
+  if (ctx.airport?.otel && actorId == null) {
+    actorId = actors.includes(ctx.airport.owner) ? ctx.airport.owner : actors[0];
+    if (!actorId) return null;
+  }
   if (actorId != null && !actors.includes(actorId)) fail("Unknown architecture observer");
   const person = actorFor(ctx, developer(ctx.config, actorId ?? "observer"));
   const p = ctx.items.get(target);
