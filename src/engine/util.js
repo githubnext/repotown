@@ -25,13 +25,15 @@ const hash = value => { let h = 2166136261; for (const ch of String(value)) h = 
 /** Seeded PRNG (mulberry32): the same seed replays the same simulation. Returns () => number in [0, 1). */
 function random(seed) {
   let a = typeof seed === "number" && Number.isFinite(seed) ? seed >>> 0 : Math.floor(hash(seed) * 4294967296) >>> 0;
-  return () => {
+  const next = () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  next.state = () => a;
+  return next;
 }
 
 export { fail, text, oneOf, link, isObject, clamp, jsonPropertyPath, hash, random };

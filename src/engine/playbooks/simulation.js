@@ -1,16 +1,16 @@
 import { fail } from "../util.js";
 import { childGate, childOf, landChild, objectiveSnapshot, refreshChild, restoreObjective, selectChild, shipObjective, startObjective } from "./objective.js";
-import { becameReady, checkedSuite, checksAllowMerge, failedStep, validateWorkflowSuite, workflowCI } from "../actions.js";
+import { becameReady, checksAllowMerge, failedStep, validateWorkflowSuite, workflowCI } from "../actions.js";
 import { pullStatus, updatePullStatus } from "../model.js";
 import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
-import { DAY as GAME_DAY, VALUE } from "../economy.js";
+import { VALUE } from "../economy.js";
 import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
 import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
-import { cancelRun, grant, H, requestRun, runnerPool, runnerTotals, runs, same, validatePool } from "./runners.js";
+import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotals, runs, same, validatePool } from "./runners.js";
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
@@ -18,7 +18,7 @@ import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt,
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
-import { availableSeconds, calendarFor, overlapSeconds, scheduledSeconds, secondsToUtc, simulationStart } from "./calendar.js";
+import { availableSeconds, calendarFor, overlapSeconds, scheduledSeconds, secondsToUtc, simulationStart, simulationStep, TICKS_PER_SECOND as SCALE } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
@@ -45,7 +45,7 @@ import { architectureGate, architectureReport, architectureSummary, architecture
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 
-const SCALE = 1000000, TRACE = 100, SAVE_VERSION = 8;
+const TRACE = 100, SAVE_VERSION = 8;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
 const isTarget = e => e?.kind === "hall" || isWork(e) && (e.state === "open" || e.state === "draft");
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
@@ -112,7 +112,7 @@ function fresh(host, step, restoring = false) {
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     observingSince: now, merges: [], history: host.history, receipts: [], overlaps: {},
-    pool: runnerPool(), integration: config.mergeQueue ? integration() : null,
+    pool: runnerPool(), actions: host.history ? null : host.actions, integration: config.mergeQueue ? integration() : null,
     outcomes: new Map(), specificationOutcomes: new Map(), specificationMain: new Map(), capacitySeconds: 0,
     branches: new Map(), branchRuns: new Map(), nextCommit: 1, gitMain: "base", gitHistory: [],
     stats: { managedMerges: 0, defectiveMerges: 0, calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
@@ -162,34 +162,23 @@ function pendingChecks(ctx) {
   for (const p of ctx.items.values()) if (p.kind === "pull" && !p.H && policy(ctx, p)) return true;
   return false;
 }
-// The runner charges one slot for the entire PR suite. Report that one attempt
-// after findings are known; neither previews nor imported checks are executions.
-function reportCheck(ctx, run, pull, failed) {
-  if (!ctx.emit || run.kind !== "pr" || !run.workflows?.length) return;
-  const time = seconds => (seconds - simulationStart(ctx.config)) * GAME_DAY / DAY;
-  const workflow = run.workflows[0].id, conclusion = failed ? "failure" : "success";
-  ctx.emit("actions:checked", { id: workflow, target: pull, run: run.serial, conclusion,
-    [checkedSuite]: Object.freeze({ workflow, kind: "run", conclusion, successRate: failed ? 0 : 100,
-      minutes: run.seconds / 60, aic: null, execution: Object.freeze({
-        key: `ci:${run.serial}`, trigger: run.trigger ?? run.event, pull, queued: time(run.queuedAt),
-        started: time(run.start), ended: time(run.due), attempt: run.attempt + 1,
-        upstream: run.previousRun ? `ci:${run.previousRun}` : null,
-        suites: run.workflows.length, backoff: Math.max(0, (run.notBefore ?? run.queuedAt) - run.queuedAt),
-      }) }),
-  });
-}
 // All heads see the same query results. Publishing one finding at a time would change the
 // denominator or threshold halfway through enrollment and make the result depend on row order.
 function checkBatch(ctx, preview = false, passedTests = null) {
   const changes = new Map();
   for (const [id, item] of ctx.items) {
     if (item.kind !== "pull" || item.tested && !(item.architecture && !item.H && policy(ctx, item))) continue;
-    const e = ctx.model.byId.get(id), ci = workflowCI(ctx.model, "pull_request", e.base || ctx.model.branch.label);
+    const e = ctx.model.byId.get(id), ci = workflowCI(ctx.model, "pull_request", e.base || ctx.model.branch.label,
+      { activity: item.revision ? "synchronize" : item.openingActivity ?? "opened", changedFiles: e.work?.files?.map(f => f.path) });
     // A workflow can check an imported draft without taking over its review policy.
     const managed = policy(ctx, item);
     if (!managed && !item.readyCI && !item.readyRun && !item.ci && !((item.specification || item.architecture) && ci)) continue;
     const p = preview ? structuredClone(item) : item;
     if (preview) ctx.items.set(id, p);
+    if (p.pendingNotice) {
+      delete p.pendingNotice;
+      if (p.ci) changes.set(id, { checks: "pending" });
+    }
     if (ctx.config.recovery) {
       for (const [key, result] of [["ci", "openingResult"], ["readyRun", "readyResult"]]) {
         const run = p[key];
@@ -214,12 +203,12 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     if (p.readyRun?.due != null && p.readyRun.due <= ctx.now) {
       const run = p.readyRun;
       let failure = finishAttempt(ctx, run, [p.key, p.head, "ready_for_review"], p.files, p.specification ?
-        () => runSpecificationActions(p.specification, run, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
-      if (!failure && run.test && assess) {
+        checks => runSpecificationActions(p.specification, checks, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
+      if (!failure && run.ranTests && assess) {
         findDefects(ctx, p);
         if (managed && !preview) observeHead(ctx, p);
       }
-      if (!failure && run.test && (checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
+      if (!failure && run.ranTests && (checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
         failure = "test";
         ctx.stats.prFindingRuns++;
         ctx.pool.counts.pr.failed++;
@@ -229,7 +218,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       if (failure === "flake") p.failedReadyRun = run;
       else if (failure) p.failedCheck = failure;
       p.readyResult = failure ? "failure" : "success";
-      if (!preview) reportCheck(ctx, run, id, failure);
+      if (!preview) resolveChecks(ctx, run, failure);
       p.readyRun = null;
       const checks = p.ci ? "pending" : p.openingResult === "failure" || failure ? "failure" : "success";
       changes.set(id, { checks });
@@ -248,13 +237,13 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       if (p.ci.due == null || ctx.now < p.ci.due) continue;
       const key = p.ci.trigger ? [p.key, p.head, p.ci.trigger] : [p.key, p.head];
       const failure = finishAttempt(ctx, p.ci, key, p.files, p.specification ?
-        () => runSpecificationActions(p.specification, suite, p.head, ctx.now,
+        checks => runSpecificationActions(p.specification, checks, p.head, ctx.now,
           p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files, ctx.seed) : null);
       if (p.repair) p.repair.ciSeconds += p.ci.seconds;
       p.ci = null;
       ctx.note?.("ci", "checked", { target: id, ref: ["run", timed.serial], cause: timed.cause });
       if (failure === "flake") {
-        if (!preview) reportCheck(ctx, timed, id, failure);
+        if (!preview) resolveChecks(ctx, timed, failure);
         if (suite.episodeId) p.recoveryId = suite.episodeId;
         p.openingResult = "failure";
         p.failedRun = suite;
@@ -272,7 +261,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       continue;
     } else p.failedCheck = failedStep(suite, p.files);
     // A supplied green run has already elapsed, but may reveal a modeled finding.
-    const tests = !p.failedCheck && suite?.test;
+    const tests = !p.failedCheck && (timed ? timed.ranTests : suite?.test);
     if (tests && assess) {
       findDefects(ctx, p);
       if (managed && !preview) observeHead(ctx, p);
@@ -286,11 +275,11 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       recordFailure(ctx, timed, "test");
     }
     p.openingResult = p.failedCheck || finding ? "failure" : "success";
-    if (timed && !preview) reportCheck(ctx, timed, id, p.failedCheck || finding);
+    if (timed && !preview) resolveChecks(ctx, timed, p.failedCheck || (finding ? "test" : null));
     if (timed?.episodeId && p.openingResult === "failure") p.recoveryId = timed.episodeId;
     const checks = p.readyRun ? "pending" : p.openingResult === "failure" || p.readyResult === "failure" ? "failure" : "success";
     // Report what actually ran, even if the workflow was edited while this head was in CI.
-    if (timed?.test && checks === "success") passedTests?.add(id);
+    if (timed?.ranTests && checks === "success") passedTests?.add(id);
     p.tested = !p.readyRun && !p.failedRun && !p.failedReadyRun && (managed || !!p.specification || !!p.architecture);
     if (checks !== e.checks) changes.set(id, { checks });
   }
@@ -530,9 +519,9 @@ function restore(host, step, input) {
     (ci.attempt === 0 || Number.isInteger(ci.attempt) && ci.attempt > 0 && ci.attempt <= (ctx.config.recovery?.maxRetries ?? 1)) &&
     typeof ci.build === "boolean" && typeof ci.test === "boolean" && (ci.test || !ci.flakePercent && !ci.attempt) &&
     Number.isInteger(ci.flakePercent) && ci.flakePercent >= 0 && ci.flakePercent <= 99 &&
-    Number.isSafeInteger(ci.seconds) && ci.seconds > 0 && (ci.start == null ? !finished && ctx.config.runnerSlots && !("due" in ci) :
+    Number.isSafeInteger(ci.seconds) && ci.seconds > 0 && (ci.start == null ? !finished && !("due" in ci) :
       Number.isSafeInteger(ci.start) && ci.start >= 0 && ci.start <= ctx.now && Number.isSafeInteger(ci.due) &&
-      (finished ? ci.due <= ctx.now : ci.due >= ctx.now) && ci.due === ci.start + ci.seconds);
+      (finished ? ci.due <= ctx.now : ci.due >= ctx.now) && (ci.executions || ci.due === ci.start + ci.seconds));
   validateGit(ctx, validBuild);
   if (saved.mainCI != null) {
     const run = saved.mainCI;
@@ -556,7 +545,8 @@ function restore(host, step, input) {
         new Set(p.votes).size !== p.votes.length || p.votes.some(id => !p.reviewers.includes(id) || p.contributors.includes(id)) ||
         p.readyCI && (p.kind !== "pull" || typeof p.readyCI.build !== "boolean" || typeof p.readyCI.test !== "boolean" || p.tested) ||
         p.readyRun && (p.kind !== "pull" || p.tested || !validBuild(p.readyRun) || p.readyRun.trigger !== "ready_for_review") ||
-        p.ci && (!p.managed && !p.specification && !p.architecture && !outsideRevision(p, e) && p.ci.trigger !== "ready_for_review" || p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
+        p.ci && (!p.managed && !p.specification && !p.architecture && !outsideRevision(p, e) && !p.ci.external && p.ci.trigger !== "ready_for_review" ||
+          p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
         p.agentCI && (!p.managed || p.tested || p.agentCI.target != null || !validBuild(p.agentCI, true)) ||
         p.failedReadyRun && p.failedReadyRun.trigger !== "ready_for_review" ||
         [p.failedRun, p.failedReadyRun].some(run => run &&
@@ -613,7 +603,7 @@ function restore(host, step, input) {
         !Array.isArray(job.key) || job.phase === "ci" && !job.ci ||
         job.ci && ((!job.pushRun && job.ci.target != null) || job.ci.attempt ||
           !validBuild(job.ci, job.phase === "verify")) ||
-        job.ciFailure != null && (!job.ci || job.phase !== "verify" || !["build", "test", "flake"].includes(job.ciFailure)) ||
+        job.ciFailure != null && (!job.ci || job.phase !== "verify" || !["build", "test", "flake", "execution", "cancelled"].includes(job.ciFailure)) ||
         job.returning != null && (job.action === "delegate" || !Number.isSafeInteger(job.returning) || job.returning < 0 || job.returning > HOUR) ||
         visiting(job) && attention(ctx, job.owner) !== job ||
         travelLeft(job) && onSite(ctx, job.owner) === job && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner) ||
@@ -687,13 +677,14 @@ function restore(host, step, input) {
     ctx.held.add(id);
   }
   host.resumeWork(saved.work);
+  if (!saved.work.actions && ctx.actions) grant(ctx, granted);
   if (!ctx.dirty) clockWake(ctx);
   return ctx;
 }
 
 /** One local board per world. There is no polling timer or shared RNG stream. */
 export function createPlaybooks(host, saved) {
-  const step = Math.round(host.game.step * DAY / GAME_DAY * SCALE);
+  const step = simulationStep(host.game.step);
   // Until the first assignment, store only declarations. Designing a playbook must not
   // start the simulation clock, open failure episodes or change the next decision.
   const unassigned = new Map();
@@ -941,6 +932,7 @@ export function createPlaybooks(host, saved) {
           }
           if (ctx.objective && p.kind === "pull") landChild(ctx, p, e);
           if (p.kind === "pull" && (!s || protectedPull(model, e))) {
+            ctx.actions?.merged();
             if (s && !landing) {
               s.baseVersion++;
               invalidate(ctx, 0, "external merge");
@@ -953,7 +945,7 @@ export function createPlaybooks(host, saved) {
             mergeGit(ctx, p, e.work?.files ?? p.files, head);
             if (p.specification) ctx.specificationMain.set(p.specification.issue, { id, specification: structuredClone(p.specification) });
             for (const row of ctx.specificationMain.values()) row.specification.head = head;
-            const push = !host.history && workflowCI(model, "push");
+            const push = !host.history && workflowCI(model, "push", model.branch.label, { changedFiles: e.work?.files?.map(f => f.path) });
             // Only the latest merged head can update Town Hall.
             if (!landing || id === landing.at(-1)) {
               cancelRun(ctx, ctx.mainCI);
@@ -1004,6 +996,20 @@ export function createPlaybooks(host, saved) {
         if (old?.state === "closed" && e.kind === "pull") p.openingActivity = "reopened";
         if (alert) p.alert = alert;
         ctx.items.set(id, p);
+        if (!ctx.internal && !host.history && e.kind === "pull" && before.name === model.name &&
+            (!old && !e.checks || old?.state === "closed" || old && headOf(old) !== p.head)) {
+          const activity = p.openingActivity ?? (old ? "synchronize" : "opened");
+          const suite = workflowCI(model, "pull_request", e.base || model.branch.label,
+            { activity, changedFiles: e.work?.files?.map(f => f.path) });
+          if (suite) {
+            p.ci = startBuild(ctx, null, { ...suite, external: true }, "pr", H(p));
+            p.pendingNotice = true;
+          }
+          if (suite || e.checks === "success" || e.checks === "pending") {
+            e.checks = suite ? "pending" : "";
+            updatePullStatus(model, e, pullStatus(e, !!e.stack.blockingPR));
+          }
+        }
       }
       p.priority = e.work?.priority ?? "maintenance";
       p.required = e.work?.requiredReviewers ?? ctx.config.requiredReviewers;
@@ -1013,7 +1019,8 @@ export function createPlaybooks(host, saved) {
         p.ci = null;
       }
       if (!host.history && becameReady(before, model, e)) {
-        const readyCI = workflowCI(model, "ready_for_review", e.base || model.branch.label);
+        const readyCI = workflowCI(model, "ready_for_review", e.base || model.branch.label,
+          { changedFiles: e.work?.files?.map(f => f.path) });
         if (readyCI) {
           p.readyCI = readyCI;
           p.tested = false;
@@ -1126,7 +1133,8 @@ export function createPlaybooks(host, saved) {
     delete p.firstBotAt;
     delete p.enrolledAt;
     p.files = job.files;
-    const pull = ctx.model.byId.get(p.id), ci = workflowCI(ctx.model, "pull_request", pull.base || ctx.model.branch.label);
+    const pull = ctx.model.byId.get(p.id), ci = workflowCI(ctx.model, "pull_request", pull.base || ctx.model.branch.label,
+      { activity: "synchronize", changedFiles: p.files.map(f => f.path) });
     p.ci = (!job.assisted || !job.ci || job.pushedHead) && ci ? startBuild(ctx, owner, { ...ci, activity: "synchronize" }, "pr", H(p)) : null;
     if (p.ci && ctx.config.recovery) Object.assign(ctx.pool.recovery.episodes[p.ci.episodeId],
       { session: job.key, workflow: job.workflowEpisode, localDebug: !!job.retry, repairs: p.recoveryId });
@@ -1253,7 +1261,9 @@ export function createPlaybooks(host, saved) {
       if (job.strategy) work.strategy = job.strategy;
       if (job.reviewRoute) work.reviewRoute = job.reviewRoute;
       if (job.requiredReviewers) work.requiredReviewers = Math.max(ctx.config.requiredReviewers, job.requiredReviewers);
-      const checks = !job.pushedHead && agent && job.ci ? (job.ciFailure ? "failure" : "success") : ctx.ci ? "pending" : null;
+      const suite = workflowCI(ctx.model, "pull_request", ctx.model.branch.label,
+        { activity: "opened", changedFiles: job.files?.map(f => f.path) });
+      const checks = !job.pushedHead && agent && job.ci ? (job.ciFailure ? "failure" : "success") : suite ? "pending" : null;
       const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, checks, job.debtPlan, job.changedLines,
         agent ? copilotPullBody : "", job.draft ? "draft" : "open", job.pushedBranch);
       if (!id) return release(job, "Town capacity reached", false);
@@ -1284,7 +1294,7 @@ export function createPlaybooks(host, saved) {
         else if (job.ci) pull.agentCI = job.ci;
       }
       if (checks === "pending") {
-        pull.ci = startBuild(ctx, owner, ctx.ci, "pr", H(pull));
+        pull.ci = startBuild(ctx, owner, suite, "pr", H(pull));
         if (ctx.config.recovery) Object.assign(ctx.pool.recovery.episodes[pull.ci.episodeId],
           { session: job.key, workflow: job.workflowEpisode, localDebug: !!job.retry });
         if (ctx.note) pull.ci.cause = ctx.note("ci", "queued", { target: id, ref: ["run", pull.ci.serial], cause: job.cause });
@@ -1310,7 +1320,8 @@ export function createPlaybooks(host, saved) {
       cancelRun(ctx, p.ci);
       cancelRun(ctx, p.readyRun);
       p.readyRun = null;
-      const pull = ctx.model.byId.get(p.id), ci = workflowCI(ctx.model, "pull_request", pull.base || ctx.model.branch.label);
+      const pull = ctx.model.byId.get(p.id), ci = workflowCI(ctx.model, "pull_request", pull.base || ctx.model.branch.label,
+        { activity: "synchronize", changedFiles: p.files.map(f => f.path) });
       p.ci = ci ? startBuild(ctx, owner, { ...ci, activity: "synchronize" }, "pr", H(p)) : null;
       p.failedCheck = null;
       p.tested = false;
@@ -1384,6 +1395,8 @@ export function createPlaybooks(host, saved) {
     }
   }
   function stepBoard() {
+    ctx.actions?.advance(ctx.now);
+    if (ctx.actions) grant(ctx, granted, true);
     if (ctx.org && ctx.now >= (ctx.org.day + 1) * DAY) {
       const active = advisor && ctx.roster().filter(id => availableActor(ctx, id));
       advanceOrganization(ctx);
@@ -1404,7 +1417,7 @@ export function createPlaybooks(host, saved) {
       ctx.mainCI = null;
       const files = [...ctx.main.values()];
       const failure = finishAttempt(ctx, run, ["push", ctx.model.name, run.target, run.ref[1]], files, run.specifications?.length ?
-        () => runSpecificationTree(run.specifications, run, ctx.now, files, ctx.seed) : null);
+        checks => runSpecificationTree(run.specifications, checks, ctx.now, files, ctx.seed) : null);
       for (const row of run.specifications ?? []) ctx.specificationMain.set(row.specification.issue, row);
       const flake = failure === "flake";
       const status = failure ? "failure" : "success";
@@ -1571,7 +1584,7 @@ export function createPlaybooks(host, saved) {
     }
   }
 
-  let staffVersion = -1, staff, developerCount, idleUntil = 0, intelligenceRevision;
+  let staffVersion = -1, staff, developerCount, idleUntil = 0, idleActionsVersion, intelligenceRevision;
   const blocked = new Set(host.portfolioLease ? saved?.blockedResidents : []);
   function tick() {
     if (!ctx) return;
@@ -1631,13 +1644,15 @@ export function createPlaybooks(host, saved) {
       }
     }
     ctx.fraction = ticks % SCALE;
-    if (!ctx.dirty && ctx.now < idleUntil) idle(ctx, Math.min(end, idleUntil));
+    if (!ctx.dirty && ctx.now < idleUntil && idleActionsVersion === ctx.actions?.version) idle(ctx, Math.min(end, idleUntil));
     while (ctx.now < end) {
       if (ctx.ai) sampleAI(ctx);
       stepBoard();
       idleUntil = interval(ctx, end, host) ?? 0;
+      idleActionsVersion = ctx.actions?.version;
     }
     ctx.internal = false;
+    ctx.actions?.advance(ctx.now);
     if (ctx.discussion) ctx.discussion.now = ctx.now;
     if (advisor && ctx.now >= advisor.wake) advisor.resume();
     pruneReceipts(ctx);
@@ -1682,7 +1697,7 @@ export function createPlaybooks(host, saved) {
     return bind(view, ...changes);
   }
   function project(view, books) {
-    const draft = { ...view, books, emit: null, note: null, explanation: null,
+    const draft = { ...view, books, preview: true, emit: null, note: null, explanation: null,
       pool: structuredClone(view.pool), integration: structuredClone(view.integration), receipts: structuredClone(view.receipts),
       minds: structuredClone(view.minds), ledger: structuredClone(view.ledger), stats: { ...view.stats },
       jobs: structuredClone(view.jobs), reports: structuredClone(view.reports), payroll: { ...view.payroll },
@@ -2006,8 +2021,10 @@ export function createPlaybooks(host, saved) {
     requireEditor();
     if (!ctx?.config.runnerSlots || host.history || host.model.host || !host.game.playerActions)
       fail("Runner expansion requires an active synthetic runner pool");
+    if (ctx.config.actions?.pools) fail("Resize an explicitly configured runner pool by ID");
     const runnerSlots = whole(ctx.config.runnerSlots + 1, 1, 100, "runnerSlots");
     ctx.config = { ...ctx.config, runnerSlots };
+    ctx.actions.resize("town", runnerSlots);
     ctx.dirty = true;
     record("capacity", { runnerSlots }, { by: "You" });
   }
@@ -2103,9 +2120,10 @@ export function createPlaybooks(host, saved) {
       samplePipeline(ctx);
       version++;
     },
-    pushStatus() {
+    pushStatus(id) {
       if (!ctx || host.history) return;
-      if (workflowCI(ctx.model, "push")) return "running";
+      const changedFiles = ctx.model.byId.get(id)?.work?.files?.map(f => f.path);
+      if (workflowCI(ctx.model, "push", ctx.model.branch.label, { changedFiles })) return "running";
       if (ctx.mainCI) return "pending";
     },
     hasContributor: id => ctx?.org?.actors.has(id),

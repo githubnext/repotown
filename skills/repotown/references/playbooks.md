@@ -1538,11 +1538,16 @@ playbook board. Omit both for direct merges and unlimited runners.
 }
 ```
 
-Each timed PR, readiness, merge group or branch/default-branch push suite takes
-one slot. `runnerSlots` accepts 1–100 and defaults to four with a queue.
-Waiting runs have no start or due time. `board.snapshot().runners` separates
-queued, running, completed and cancelled attempts, including wasted service.
-Local checks, manual dispatch and deployment do not use these slots.
+Each runnable **job attempt** needs a compatible slot. `runnerSlots` accepts
+1–100 and defaults to four with a merge queue. PR, readiness, merge group
+and branch checks compete with manual dispatch, scheduled workflows,
+runner-backed agent work and Pages jobs. Local developer checks still cost
+developer time, not runner time. Dependencies, approvals and concurrency
+waits do not reserve runners. `board.snapshot().runners` counts board requests;
+use `world.actions.inspect()` for physical job usage, waits, cancellations
+and cost. Never add these two projections together. For heterogeneous pools,
+service times, inference costs and replay see the
+[Actions capacity model](https://github.com/githubnext/repotown/blob/main/spec/empirical/actions.md).
 
 ### Model specifications, tests and code
 

@@ -2,6 +2,11 @@
 
 ## Overview
 
+The [Actions execution ODD](actions.md) specifies the shared CI resource,
+trigger semantics, cost and calendar assumptions, synthetic congestion
+experiments and queueing controls. Those projections are not fitted to this
+observed repository cohort.
+
 **Purpose.** Can a synthetic town reproduce daily patterns of incoming work,
 merges and backlog in repository windows not used to fit it? This study
 compares populations of work items, not individual developers. It does not

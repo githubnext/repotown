@@ -8,8 +8,11 @@
 // line-based reader for the YAML that workflow files use, not a general YAML parser: anything it does not understand
 // is kept as written, and a section it cannot read at all is locked so its blocks cannot be changed.
 import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES } from "./catalog.js";
-import { ACTION_TRIGGERS, ACTION_PERMISSIONS, actionTriggers, actionTriggerYaml, DEFAULT_CRON, DEFAULT_ACTIONS } from "./actions.js";
+import { ACTION_TRIGGERS as triggers, ACTION_PERMISSIONS, actionTriggers, actionTriggerYaml, DEFAULT_CRON, DEFAULT_ACTIONS } from "./actions.js";
 import { defineWorkflow, triggerYaml, SCHEDULES, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel } from "./workflow.js";
+
+// The simulated target event is not an editable live block: keep privileged PR triggers as written.
+const ACTION_TRIGGERS = Object.fromEntries(Object.entries(triggers).filter(([key]) => key !== "pull_request_target"));
 
 const MAX_SOURCE = 64 * 1024;
 const KINDS = ["agent", "run"];

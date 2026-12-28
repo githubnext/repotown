@@ -16,27 +16,36 @@ const GROUPS = {
 };
 const keys = (prefix, ids) => ids.map(id => `${prefix}:${id}`);
 const ids = (prefix, list) => list.filter(k => k.startsWith(`${prefix}:`)).map(k => k.slice(prefix.length + 1));
+const catalogJobs = spec => spec.jobs.filter(j => Object.hasOwn(ACTION_JOBS, j.id)).map(j => j.id);
 const jobOf = (spec, job) => spec.jobs.find(j => j.id === job) || spec.jobs[0];
 const withJob = (spec, job, patch) => ({ jobs: spec.jobs.map(j => (j.id === job ? { ...j, ...patch } : j)) });
 const STATIONS = [
   { id: "jobs", size: 9, cols: 3, groups: ["job"], one: [], need: ["job"],
-    read: spec => keys("job", spec.jobs.map(j => j.id)),
+    read: spec => keys("job", catalogJobs(spec)),
     write(list, spec) {
-      const kept = ids("job", list);
+      const kept = [...ids("job", list), ...spec.jobs.filter(j => !Object.hasOwn(ACTION_JOBS, j.id)).map(j => j.id)];
       return { jobs: kept.map(id => {
         const old = spec.jobs.find(j => j.id === id);
         return old ? { ...old, needs: old.needs.filter(n => kept.includes(n)) } : { id, needs: [], steps: JOB_STEPS[id] };
       }) };
     } },
   { id: "steps", size: 12, cols: 4, groups: ["step"], one: [], need: ["step"], perJob: true,
-    read: (spec, job) => keys("step", jobOf(spec, job).steps), write: (list, spec, job) => withJob(spec, job, { steps: ids("step", list) }) },
+    read: (spec, job) => keys("step", jobOf(spec, job).steps),
+    write(list, spec, job) {
+      const old = jobOf(spec, job), steps = ids("step", list);
+      const stepOptions = old.stepOptions && steps.map(step => old.stepOptions[old.steps.indexOf(step)] ?? {});
+      return withJob(spec, job, { steps, ...(stepOptions && { stepOptions }) });
+    } },
   { id: "needs", size: 8, cols: 4, groups: ["need"], one: [], perJob: true,
     available: (key, spec, job) => key.slice(5) !== job && spec.jobs.some(j => j.id === key.slice(5)),
-    read: (spec, job) => keys("need", jobOf(spec, job).needs), write: (list, spec, job) => withJob(spec, job, { needs: ids("need", list) }) },
+    read: (spec, job) => keys("need", jobOf(spec, job).needs.filter(id => Object.hasOwn(ACTION_JOBS, id))),
+    write: (list, spec, job) => withJob(spec, job, { needs: [...ids("need", list),
+      ...jobOf(spec, job).needs.filter(id => !Object.hasOwn(ACTION_JOBS, id))] }) },
   { id: "triggers", size: 12, cols: 4, groups: ["on"], one: [], need: ["on"],
     read: spec => keys("on", spec.on), write: list => ({ on: ids("on", list) }) },
   { id: "runner", size: 1, cols: 1, groups: ["runner"], one: ["runner"], need: ["runner"],
-    read: spec => [`runner:${spec.runsOn}`], write: (list, spec) => ({ runsOn: ids("runner", list)[0] || spec.runsOn }) },
+    read: spec => typeof spec.runsOn === "string" && Object.hasOwn(RUNNERS, spec.runsOn) ? [`runner:${spec.runsOn}`] : [],
+    write: (list, spec) => ({ runsOn: ids("runner", list)[0] || spec.runsOn }) },
   { id: "permissions", size: 9, cols: 3, groups: ["perm"], one: [],
     read: spec => keys("perm", spec.permissions), write: list => ({ permissions: ids("perm", list) }) },
   { id: "settings" },
@@ -59,7 +68,7 @@ const jobsLine = s => s.jobs.filter(j => j.state).map(j => `${j.id} ${j.state}`)
 const ACTIONS = {
   kind: "run", groups: GROUPS, stations: STATIONS, home: "jobs", yaml,
   spec: e => e.workflow,
-  jobs: spec => spec.jobs.map(j => j.id),
+  jobs: catalogJobs,
   set: (world, id, spec) => world.setActions(id, spec),
   status: (world, id) => world.runStatus(id),
   lore: (_key, about, st) => `${about} \u00B7 ${st.title} tab`,

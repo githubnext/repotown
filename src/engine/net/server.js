@@ -93,6 +93,7 @@ function createServer(data, gameInput, options = {}) {
   syncLots();
   world.on("*", event => {
     if (event.type === "pipeline:changed") return; // Replica notification belongs to the delivered cut, not the event ring.
+    if (event.type === "actions:lifecycle") return; // Detailed job transitions belong to the server's Actions trace.
     let json;
     try { json = JSON.stringify(event); } catch { return; }
     if (!json || json.length > MAX_EVENT_CHARS) return;

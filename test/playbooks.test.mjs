@@ -47,7 +47,8 @@ test("decision gallery strategies make distinct choices for unknown and supervis
   assert.equal(evaluate("supervised", "delegate", { "issue.agent-suitability": answer("REQUIRES_SUPERVISION") }), null);
 });
 
-const suitesCI = [{ id: "ci", workflow: { on: ["pull_request", "merge_group", "push"], jobs: ["build", "test"] } }];
+// These merge queue timing fixtures require one runner at a time per speculative build.
+const suitesCI = [{ id: "ci", workflow: { on: ["pull_request", "merge_group", "push"], jobs: ["build", { id: "test", needs: ["build"] }] } }];
 const readyPull = id => ({ ...green(id), review: "approved", work: { domain: "ui", regions: [id] } });
 function queueTown(pulls, simulation = {}, rows = {}) {
   const world = C.createWorld(data({ pulls, runs: suitesCI, ...rows }), game({ mergeQueue: {}, ...simulation }));
