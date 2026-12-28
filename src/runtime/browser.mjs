@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, isAbsolute, join, normalize, relative, sep } from "node:path";
@@ -136,7 +137,8 @@ export function launch(chrome, extra, timeoutMs = 60000) {
     dbg("closing chrome (already dead: %s)", !!dead);
     proc.kill();
     await Promise.race([exited, new Promise(r => setTimeout(r, 2000))]);
-    rmSync(profile, { recursive: true, force: true });
+    // Chrome helper processes can outlive the browser and briefly keep writing to the profile.
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
   return { send, on: l => listeners.push(l), close };
 }

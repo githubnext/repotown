@@ -2496,26 +2496,27 @@ cityTest("Cracktro playbook examples select real editor states without saving a 
   const loaded = waitForNavigation();
   await send("Page.navigate", { url });
   await loaded;
-  const states = await evaluate(async ({ CracktroDeck, document }) => {
+  const expected = [/Choose a template/, /^my\.triage · Queries/, /Metrics/, /40% is not above 40%/,
+    /^my\.triage · Rules(?![\s\S]*is not above)/, /weights must total 100/, /^town\.triage · Rules/, /team\.triage/];
+  const states = await evaluate(async ({ CracktroDeck, document }, sources) => {
     const deck = CracktroDeck.deck();
     const feedback = () => document.querySelector(".s-de-live p").textContent;
     for (let i = 0; i < 150 && !feedback().includes("my.triage"); i++)
       await new Promise(resolve => setTimeout(resolve, 50));
     const viewer = document.querySelector(".slide.active iframe").contentWindow.town.viewer;
     const states = [];
-    for (const button of document.querySelectorAll(".s-de-steps button")) {
+    for (const [i, button] of document.querySelectorAll(".s-de-steps button").entries()) {
       if (!deck.step(1)) throw Error("Skipped " + button.textContent);
-      await new Promise(requestAnimationFrame);
+      // The slide applies each example asynchronously, so one frame is not always enough.
+      for (let tries = 0; tries < 60 && !new RegExp(sources[i]).test(feedback()); tries++)
+        await new Promise(resolve => setTimeout(resolve, 50));
       states.push(feedback());
     }
     return [states, viewer.world.playbooks.entries().length];
-  });
+  }, expected.map(pattern => pattern.source));
   assert.equal(states[1], 0);
-  assert.match(states[0][0], /Choose a template/);
-  assert.match(states[0][2], /Metrics/);
-  assert.match(states[0][3], /40% is not above 40%/);
-  assert.match(states[0][5], /weights must total 100/);
-  assert.match(states[0][7], /team.triage/);
+  assert.equal(states[0].length, expected.length);
+  for (const [i, pattern] of expected.entries()) assert.match(states[0][i], pattern);
 });
 
 /**
