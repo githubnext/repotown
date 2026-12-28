@@ -248,6 +248,18 @@ observed ancestral intervals, reports simultaneous categories as overlap,
 and leaves gaps unattributed. It is not a critical-path reconstruction or
 an earliest-feasible counterfactual.
 
+For an explicitly authorized containment, set `requireAuthorization: true`
+and supply `canAuthorize(actor, subject, cause)`. After a concerning inspection
+the desk records a request but does not queue containment. The host must
+check the actor's current authority, availability and decision evidence,
+then explicitly call `authorizeContainment(subject, actor, cause)` at the
+current desk clock. The desk validates with the host callback and queues
+the ordinary containment work; authorization alone is not containment.
+The host must call `serve` for every quarter-hour, including closed slots.
+`flush()` records pending `authorization-wait` through the current tick.
+That interval measures time until a decision, not proof that authority was
+missing throughout it. The Phishing Epidemic does not enable this option.
+
 Friday Release can vary the duty calendar,
 Blind Investigator can project the same log with `observeProvenance`,
 and Agent Arms Race can submit agent observations retaining their shared

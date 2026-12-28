@@ -73,7 +73,8 @@ The replay is a read-only projection, not live GitHub activity. For the
 model and its limits see `spec/empirical/phishing-epidemic.md` in a checkout.
 Studies reusing the desk can opt into per-responder work calendars; this does
 not change the Phishing Epidemic's existing schedule. Handoffs are separately
-opt-in and charge the receiving responder.
+opt-in and charge the receiving responder. Hosts can also require a separate
+authorized containment decision; staffing the desk is not that authorization.
 
 ## The Trusted Maintainer
 

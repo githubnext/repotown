@@ -4,10 +4,12 @@ import { fail } from "../util.js";
 // One shared case file per observable subject. Intake, serviced evidence and
 // an independent inspection are different clocks, even with automatic routing.
 export function responseDesk({ responders, continuous, distributed, automated, threshold, warning,
-  record, inspect, notify, feedback, staffing = undefined }) {
+  record, inspect, notify, feedback, staffing = undefined, requireAuthorization = false, canAuthorize = undefined }) {
   const cases = new Map(), queue = [];
   let busy = 0, available = 0, last = 0;
   let calendars, start, handoffMinutes = 0;
+  if (typeof requireAuthorization !== "boolean" ||
+      requireAuthorization && typeof canAuthorize !== "function") fail("Invalid containment authorization policy");
   if (staffing != null) {
     if (typeof staffing !== "object" || Array.isArray(staffing) ||
         !Array.isArray(responders) || new Set(responders).size !== responders.length ||
@@ -82,12 +84,35 @@ export function responseDesk({ responders, continuous, distributed, automated, t
         file.warning = record("warning", subject, responder, { parents: [result] });
         notify(subject, file.warning);
       }
-      queue.push({ file, id: result, contain: true, remaining: 60 });
+      if (requireAuthorization) {
+        file.containmentRequest = record("containment-request", subject, responder, { parents: [result] });
+        file.authorizationWaitAt = last;
+      } else queue.push({ file, id: result, contain: true, remaining: 60 });
     } else if (file.warning && finding === "clear") {
       const correction = record("correction", subject, responder, { parents: [result, file.warning] });
       notify(subject, correction, true);
     }
     for (const [actor, triage] of file.reporters) feedback(subject, actor, file.result, triage);
+  }
+
+  function authorizeContainment(subject, actor, cause) {
+    const file = cases.get(subject);
+    if (!requireAuthorization || !file?.containmentRequest || file.authorization ||
+        typeof actor !== "string" || !actor || !Number.isSafeInteger(cause) || cause < 1 ||
+        !canAuthorize(actor, subject, cause)) fail("Containment authorization denied");
+    flushAuthorization(file);
+    const id = record("containment-authorized", subject, actor, { parents: [file.authorizationWait ?? file.containmentRequest, cause] });
+    file.authorization = id;
+    queue.push({ file, id, contain: true, remaining: 60 });
+  }
+
+  function flushAuthorization(file) {
+    if (!file.containmentRequest || file.authorization || file.authorizationWaitAt === last) return;
+    file.authorizationWait = record("authorization-wait", file.subject, "desk", {
+      temporal: { start: file.authorizationWaitAt, end: last, category: "authorization-wait" },
+      stage: "authorization", parents: [file.authorizationWait ?? file.containmentRequest],
+    });
+    file.authorizationWaitAt = last;
   }
 
   function flush(job) {
@@ -103,9 +128,9 @@ export function responseDesk({ responders, continuous, distributed, automated, t
   // Charge one completed quarter-hour. A local desk may only take reports
   // from its own partition; evidence, once reviewed, is shared across desks.
   function serve(at) {
-    if (calendars && (!Number.isSafeInteger(at) || at !== last + 15 ||
-        !Number.isSafeInteger(start + at * 60))) fail("Invalid response desk time");
-    if (calendars) last = at;
+    if ((calendars || requireAuthorization) && (!Number.isSafeInteger(at) || at !== last + 15 ||
+        calendars && !Number.isSafeInteger(start + at * 60))) fail("Invalid response desk time");
+    if (calendars || requireAuthorization) last = at;
     const minute = (at - 15) % 1440;
     if (!calendars && !continuous && (minute < 540 || minute >= 1020)) return;
     const completed = [], active = new Map(), staffed = new Set(), waiting = calendars ? [...queue] : [];
@@ -159,10 +184,12 @@ export function responseDesk({ responders, continuous, distributed, automated, t
     }
   }
 
-  return { submit, serve, hold: subject => cases.get(subject)?.hold,
-    flush: () => { for (const job of queue) flush(job); },
+  return { submit, serve, authorizeContainment, hold: subject => cases.get(subject)?.hold,
+    flush: () => { for (const job of queue) flush(job); for (const file of cases.values()) flushAuthorization(file); },
     metrics: () => ({ pending: queue.length, investigatorMinutes: busy, utilization: available ? busy / available : 0,
-      unresolved: [...cases.values()].filter(f => !f.result || f.result.finding === "uncertain").length }) };
+      unresolved: [...cases.values()].filter(f => !f.result || f.result.finding === "uncertain").length,
+      ...(requireAuthorization && { pendingAuthorization: [...cases.values()]
+        .filter(f => f.containmentRequest && !f.authorization).length }) }) };
 }
 
 // Match witnesses to origins, allowing a later observation to free a shared

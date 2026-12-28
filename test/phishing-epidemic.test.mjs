@@ -152,6 +152,41 @@ test("a second handoff restarts an interrupted transfer without losing completed
   assert.equal(desk.metrics().investigatorMinutes, 90);
 });
 
+test("containment waits for an explicit authorized decision and consumes desk service", () => {
+  let at = 0, approval;
+  const log = createProvenance();
+  const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+  const options = { responders: ["r"], continuous: true, distributed: false, automated: true, threshold: 2,
+    warning: "none", record, inspect: () => "concern", feedback() {}, notify() {} };
+  assert.throws(() => responseDesk({ ...options, requireAuthorization: true }), /authorization policy/);
+  const desk = responseDesk({ ...options, requireAuthorization: true,
+    canAuthorize: (actor, subject, cause) => actor === "approver" && subject === "case" && cause === approval });
+  for (const actor of ["a", "b"]) {
+    const origin = record("interaction", "case", actor, {});
+    const cause = record("encounter", "case", actor, { parents: [origin] });
+    desk.submit({ actor, subject: "case", cause, origin, independent: true, team: 0 });
+  }
+  while (at < 120) desk.serve(at += 15);
+  desk.flush();
+  assert.equal(log.events().at(-1).type, "authorization-wait");
+  while (at < 150) desk.serve(at += 15);
+  assert.equal(desk.metrics().pendingAuthorization, 1);
+  assert.equal(desk.hold("case"), undefined);
+  approval = record("approval", "case", "approver", {});
+  assert.throws(() => desk.authorizeContainment("case", "r", approval), /authorization denied/);
+  desk.authorizeContainment("case", "approver", approval);
+  assert.throws(() => desk.authorizeContainment("case", "approver", approval), /authorization denied/);
+  assert.equal(desk.metrics().pendingAuthorization, 0);
+  while (at < 210) desk.serve(at += 15);
+  const rows = log.events(), hold = desk.hold("case");
+  assert.ok(hold);
+  const chain = traceProvenance(rows, hold);
+  for (const type of ["inspection", "containment-request", "authorization-wait", "approval", "containment-authorized", "contain"])
+    assert.ok(chain.some(e => e.type === type), type);
+  assert.deepEqual(temporalEvidence(rows, hold).totals, { "authorization-wait": 60 });
+  assert.equal(desk.metrics().investigatorMinutes, 150);
+});
+
 test("the desk rematches witnesses to independent origins and charges every report but teaches once", () => {
   let at = 0;
   const log = createProvenance(), learned = [];
