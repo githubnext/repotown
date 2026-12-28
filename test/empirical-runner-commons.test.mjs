@@ -70,6 +70,10 @@ test("joins authorized GH-AW attempts once and keeps linked objectives out of tr
   assert.deepEqual(report.fit.build.lineage, { uas: 1, cao: 1, linked: 1, superseded: 1 });
   assert.deepEqual(report.fit.build.durationSeconds.samples, [20]);
   assert(!/private|org\/train/.test(JSON.stringify(report)));
+  const linked = authorized(a, attempt(2, { cao: cao(2) }));
+  assert.equal(linked.fit.build.uncertainty.duration.blocks, 1);
+  assert.equal(linked.fit.build.uncertainty.duration.interval95, null);
+  assert.equal(linked.sources.cao.records, 2);
   const held = authorized(a, attempt(2, { cao: cao(2), pool: "gpu" }), attempt(3));
   assert.equal(held.fit.build.lineage.linked, 0);
   assert.equal(held.validation.pools.build.runs, 3);
@@ -81,4 +85,60 @@ test("rejects duplicated jobs, mismatched retries and impossible eligibility rat
   assert.throws(() => check({ id: "1-1-0" }), /duplicate job/);
   assert.throws(() => check({ run_attempt: 2 }), /Mismatched job/);
   assert.throws(() => check({ runner_eligible_at: at(11) }), /chronology/);
+});
+
+test("preserves ARC gauge gaps and lifecycle boundaries without leaking held pools or future evidence", () => {
+  const arc = (pool, t, busy) => ({ runner_pool: pool, timestamp: at(t), gha_busy_runners: busy });
+  const event = (id, phase, t, pool = "linux") =>
+    ({ lifecycle_id: id, event: phase, timestamp: at(t), runner_pool: pool });
+  const input = { ...panel(attempt(1)), design: { ...design, sources: { arcMetrics: "scrapes-v2" } },
+    arcMetrics: [arc("linux", 1, 0), arc("linux", 2, null), arc("mac", 2, 2), arc("gpu", 1, 8),
+      arc("linux", 1000, 10), arc(null, 4, 1)],
+    runnerEvents: [event("private", "ready", 12), event("private", "requested", 2),
+      event("private", "termination_requested", 20), event("private", "terminated", 24),
+      event(2, "requested", 30), event(3, "requested", 900), event(3, "terminated", 1000),
+      event(4, "requested", 1, "gpu"), event(4, "ready", 50, "gpu")] };
+  const { evidence: { arcMetrics, runnerEvents }, sources } = calibrateRunnerCommons(input);
+  assert.deepEqual(sources.arcMetrics, { provenance: "scrapes-v2", records: 6 });
+  assert.equal(sources.durations.records, null);
+  assert.deepEqual(arcMetrics.fit.fleet.gha_busy_runners, {
+    samples: [0, 2], missing: 1, blocks: 2, mean: 1, interval95: [0, 2]
+  });
+  assert.equal(arcMetrics.fit.fleet.gha_registered_runners.mean, null);
+  assert.equal(arcMetrics.excluded.unknownPool, 1);
+  assert.equal(arcMetrics.validation.pools.fleet.gha_busy_runners.wasserstein, 7);
+  assert.equal(arcMetrics.validation.later.fleet.gha_busy_runners.mean, 10);
+  assert.equal(runnerEvents.excluded.crossingCutoff, 1);
+  assert.deepEqual(runnerEvents.fit.fleet.provisioningSeconds.samples, [10]);
+  assert.equal(runnerEvents.fit.fleet.provisioningSeconds.missing, 1);
+  assert.equal(runnerEvents.fit.fleet.terminationSeconds.mean, 4);
+  assert.equal(runnerEvents.fit.fleet.lifetimeSeconds.mean, 22);
+  assert.equal(runnerEvents.validation.pools.fleet.provisioningSeconds.mean, 49);
+  assert(!JSON.stringify(runnerEvents).includes("private"));
+  assert.throws(() => calibrateRunnerCommons({ ...input, runnerEvents: [event(1, "ready", 4),
+    event(1, "requested", 9)] }), /chronology/);
+  assert.throws(() => calibrateRunnerCommons({ ...input, arcMetrics: [arc("linux", 2, -1)] }), /gauge/);
+});
+
+test("keeps historical schedules and duration summaries separate from attempts and validation", () => {
+  const history = { repository: "org/train", workflowClass: "build", runner_pool: "linux" };
+  const duration = (id, start, extra = {}) => ({ ...history, id, started_at: at(start),
+    duration_seconds: 45, conclusion: "success", ...extra });
+  const report = calibrateRunnerCommons({ ...panel(attempt(1), attempt(2, { jobs: [{}, {}] })),
+    schedules: [{ ...history, id: 1, scheduled_at: at(0), created_at: at(5) },
+      { ...history, id: 2, scheduled_at: at(15) }, { ...history, id: 3, scheduled_at: at(1000) }],
+    durations: [duration(1, 1), duration(2, 45, { conclusion: "cancelled" }), duration(3, 90, { duration_seconds: null }),
+      duration(4, 990), duration(5, 1000), duration(6, 1, { repository: "ORG/HELD" }),
+      duration(7, 1, { runner_pool: "gpu" })] });
+  assert.equal(report.fit.build.uncertainty.duration.blocks, 2);
+  assert.deepEqual(report.fit.build.durationSeconds.samples, [20, 20, 20]);
+  const { schedules, durations } = report.evidence;
+  assert.deepEqual(schedules.fit.build.dispatchDelaySeconds.samples, [5]);
+  assert.equal(schedules.fit.build.dispatchDelaySeconds.missing, 1);
+  assert.equal(schedules.validation.later.build.dispatchDelaySeconds.wasserstein, null);
+  assert.deepEqual(durations.fit.build.durationSeconds.samples, [45]);
+  assert.equal(durations.fit.build.durationSeconds.interval95, null);
+  assert.equal(durations.fit.build.censored.mean, 1 / 3);
+  assert.equal(durations.excluded.crossingCutoff, 1);
+  for (const cohort of Object.values(durations.validation)) assert.equal(cohort.build.durationSeconds.observed, 1);
 });

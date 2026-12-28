@@ -69,7 +69,7 @@ export function runnerCommons(h, trial) {
     h("option", { value: "" }, label), Object.entries(entries).map(([value, text]) => h("option", { value }, text)));
   const title = h("h2", {}, "The Runner Commons");
   const reset = h("button", { onclick: start }, "Restart exercise");
-  const header = h("div", { class: "heading" }, title, reset);
+  const header = h("div", { class: "heading" }, title, h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge"), reset);
   const status = h("p", { role: "status" });
   const gates = { capacity: "Too few runners", approval: "Waiting for approval", concurrency: "Concurrency group" };
   function transfer() {

@@ -1561,6 +1561,15 @@ to `service`, `weighted-service` (with repository `weights`) or `dominant`.
 Inspect `world.actions.inspect().pools`, `.classes` and `.resources.waits`
 for missed work. No exercise choice changes your town automatically.
 
+In [The Monday Morning Surge](https://githubnext.github.io/repotown/studies.html#runner-provisioning),
+choose a provisioning policy, warm Linux reserve and minimum up/down changes.
+Compare waits with and without pending runners, agent occupancy, interval
+coverage and downstream queues. Commit a diagnosis, then try the transfer
+with faster starts and more expensive idle capacity. Use
+`/studies run runner-provisioning` to compare seven controllers with the same fair job
+scheduler. In a source checkout see `spec/empirical/runner-provisioning.md`
+for the opt-in runtime configuration and held-out panel.
+
 ### Model specifications, tests and code
 
 Opt in per issue with `game.simulation.specifications`. An issue and the

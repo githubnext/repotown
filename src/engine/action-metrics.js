@@ -103,12 +103,13 @@ export function actionMetrics(state) {
     }
   }
   const started = attempts.filter(j => j.startedAt != null);
-  const idle = runners.filter(r => r.phase === "idle");
+  const idle = runners.filter(r => r.phase === "idle" || r.phase === "ready");
   const stranded = idle.filter(r => !queue.some(({ run, job }) => compatible(pools.get(r.pool), run, job)));
   const online = totals.capacity - totals.offline;
   const cost = totals.cost + totals.infrastructure;
   return { version: 1, now, fidelity: config.fidelity, pricing: config.pricing.version, policy: config.policy, totals,
     runs, events, runners, cache: state.cache, artifacts: state.artifacts,
+    ...(state.fleet && { fleet: state.fleet }),
     queue: group(waits, w => w.phase, rows => ({ depth: rows.length, age: distribution(rows.map(w => now - w.since)) })),
     queueLatency: distribution(started.map(j => j.startedAt - j.eligibleAt)),
     executionLatency: distribution(started.filter(j => j.conclusion).map(j => j.usage)),

@@ -2,13 +2,24 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { calibration } from "../../src/engine/action-resources.js";
 import { timestamp } from "../policy/history.mjs";
-import { counts, distance, group, mean, ratio } from "../policy/statistics.mjs";
+import { bootstrap, counts, distance, group, mean, ratio, sum } from "../policy/statistics.mjs";
 import { correlation } from "./observations.mjs";
 import { actionsAttempt, caoAttempt, chains, uasAttempt } from "./recovery.mjs";
 
 const named = s => typeof s === "string" && s.trim() && s === s.trim();
 const identity = id => named(id) || Number.isSafeInteger(id) && id > 0;
 const terminal = new Set(["success", "failure", "neutral", "cancelled", "timed_out"]);
+
+function measurement(rows, read, block) {
+  const observed = rows.map(row => ({ key: block(row), value: read(row) })).filter(r => r.value != null);
+  const samples = observed.map(r => r.value);
+  const blocks = Object.values(group(observed, r => r.key, values => ({
+    total: sum(values.map(r => r.value)), n: values.length
+  })));
+  const interval95 = bootstrap(blocks, "runner-commons", 1000, .05,
+    draw => sum(draw.map(r => r.total)) / sum(draw.map(r => r.n)));
+  return { samples, missing: rows.length - samples.length, blocks: blocks.length, mean: mean(samples), interval95 };
+}
 
 // Project only job timestamps. A workflow start is not a missing job start.
 function jobAttempt(row, attempt, seen) {
@@ -59,7 +70,8 @@ function project({ run, workflowClass, changedFiles, jobs, total_count, uas, cao
 
 function fitClass(runs) {
   const attempts = runs.flatMap(r => r.attempts);
-  const jobs = attempts.flatMap(a => a.jobs).filter(j => !j.skipped);
+  const jobs = runs.flatMap(r => r.attempts.flatMap(a => a.jobs.filter(j => !j.skipped)
+    .map(j => ({ ...j, block: r.block }))));
   const first = runs.map(r => {
     const a = r.attempts[0], active = a.jobs.filter(j => !j.skipped);
     return { changedFiles: a.changedFiles, fanOut: active.length, retries: r.attempts.length - 1,
@@ -68,7 +80,12 @@ function fitClass(runs) {
   const samples = jobs.map(j => j.duration).filter(v => v != null);
   const censored = jobs.filter(j => j.censored).length;
   const decided = jobs.filter(j => j.cancelled != null);
+  const uncertainty = Object.fromEntries(["duration", "queue", "eligible", "cancelled"].map(field => {
+    const { samples, ...summary } = measurement(jobs, j => j[field], j => j.block);
+    return [field, { ...summary, observed: samples.length }];
+  }));
   return { runs: runs.length, attempts: attempts.length, jobs: jobs.length,
+    uncertainty,
     lineage: { uas: attempts.filter(a => a.uas).length, cao: attempts.filter(a => a.cao).length,
       linked: attempts.filter(a => a.uas || a.cao).length, superseded: attempts.filter(a => a.superseded).length },
     durationSeconds: { samples, censored, missing: jobs.length - samples.length - censored },
@@ -82,16 +99,18 @@ function fitClass(runs) {
       filesDuration: correlation(first, "changedFiles", "duration") } };
 }
 
+function shift(a, b) {
+  const d = distance(a, b);
+  assert("wasserstein" in d);
+  return d.wasserstein;
+}
+
 function validate(reference, observed) {
   const { runs, attempts, jobs, correlations } = observed;
-  if (!reference) return { runs, attempts, jobs, abstain: "unseen workflow class" };
+  const support = { runs, attempts, jobs, uncertainty: observed.uncertainty, lineage: observed.lineage };
+  if (!reference) return { ...support, abstain: "unseen workflow class" };
   const error = (a, b) => a == null || b == null ? null : Math.abs(a - b);
-  const shift = (a, b) => {
-    const d = distance(a, b);
-    assert("wasserstein" in d);
-    return d.wasserstein;
-  };
-  return { runs, attempts, jobs, wasserstein: {
+  return { ...support, wasserstein: {
     durationSeconds: shift(reference.durationSeconds.samples, observed.durationSeconds.samples),
     observedQueueSeconds: shift(reference.observedQueueSeconds, observed.observedQueueSeconds),
     eligibleWaitSeconds: shift(reference.eligibleWaitSeconds, observed.eligibleWaitSeconds),
@@ -102,7 +121,116 @@ function validate(reference, observed) {
       [k, error(reference.correlations[k].r, v.r)])) };
 }
 
-export function calibrateRunnerCommons({ attempts, design }) {
+const gauges = ["gha_desired_runners", "gha_registered_runners", "gha_busy_runners",
+  "gha_min_runners", "gha_max_runners", "gha_assigned_jobs", "gha_running_jobs"];
+const phases = ["requested", "ready", "termination_requested", "terminated"];
+const seconds = (from, to) => from == null || to == null ? null : (to - from) / 1000;
+
+function observation(row, times, values) {
+  const present = times.filter(t => t != null);
+  assert(present.length && present.every((t, i) => !i || t >= present[i - 1]), "Invalid observation chronology");
+  return { pool: row.runner_pool, start: present[0], end: present.at(-1), values };
+}
+
+function arcMetrics(rows) {
+  const seen = new Set();
+  return rows.map(row => {
+    const at = timestamp(row.timestamp), key = JSON.stringify([row.runner_pool, at]);
+    assert(!seen.has(key), "Duplicate ARC snapshot");
+    seen.add(key);
+    assert(gauges.some(k => Object.hasOwn(row, k)), "Expected ARC gauges");
+    const values = Object.fromEntries(gauges.map(k => {
+      const n = row[k];
+      assert(n == null || Number.isSafeInteger(n) && n >= 0, "Invalid ARC gauge");
+      return [k, n ?? null];
+    }));
+    return observation(row, [at], values);
+  });
+}
+
+function runnerEvents(rows) {
+  // A lifecycle ID identifies a single provision, not a reusable runner name.
+  return Object.values(group(rows, row => {
+    assert(identity(row.lifecycle_id) && phases.includes(row.event), "Invalid runner event");
+    return String(row.lifecycle_id);
+  }, events => {
+    const times = new Map();
+    for (const row of events) {
+      assert(row.runner_pool === events[0].runner_pool && !times.has(row.event), "Conflicting lifecycle events");
+      times.set(row.event, timestamp(row.timestamp));
+    }
+    const ordered = phases.map(k => times.get(k));
+    const [request, ready, stop, end] = ordered;
+    return observation(events[0], ordered, {
+      provisioningSeconds: seconds(request, ready), terminationSeconds: seconds(stop, end),
+      lifetimeSeconds: seconds(request, end)
+    });
+  }));
+}
+
+function historical(rows, projectHistory) {
+  const seen = new Set();
+  return rows.map(row => {
+    assert(named(row.repository) && named(row.workflowClass) && identity(row.id), "Invalid historical identity");
+    const repo = row.repository.toLowerCase(), key = JSON.stringify([repo, String(row.id)]);
+    assert(!seen.has(key), "Duplicate historical record");
+    seen.add(key);
+    return { ...projectHistory(row), repo, stratum: row.workflowClass };
+  });
+}
+
+const adapters = {
+  arcMetrics, runnerEvents,
+  schedules: rows => historical(rows, row => {
+    const scheduled = timestamp(row.scheduled_at), created = row.created_at == null ? null : timestamp(row.created_at);
+    const date = new Date(scheduled);
+    return observation(row, [scheduled, created], {
+      utcSecondOfWeek: (date.getUTCDay() * 24 + date.getUTCHours()) * 3600 +
+        date.getUTCMinutes() * 60 + date.getUTCSeconds() + date.getUTCMilliseconds() / 1000,
+      dispatchDelaySeconds: seconds(scheduled, created)
+    });
+  }),
+  durations: rows => historical(rows, row => {
+    const start = timestamp(row.started_at), duration = row.duration_seconds;
+    assert(duration == null || Number.isFinite(duration) && duration >= 0, "Invalid historical duration");
+    const end = duration == null ? null : start + duration * 1000;
+    assert(end == null || Number.isFinite(end), "Invalid historical end");
+    const censored = !terminal.has(row.conclusion) || ["cancelled", "timed_out"].includes(row.conclusion);
+    return observation(row, [start, end], {
+      durationSeconds: !censored && duration > 0 ? duration : null, censored: Number(censored)
+    });
+  })
+};
+
+function calibrateSource(rows, adapter, at, pools, external) {
+  assert(Array.isArray(rows), "Expected observation array");
+  const train = [], held = { pools: [], repositories: [], later: [] }, excluded = [];
+  for (const row of adapter(rows)) {
+    if (!named(row.pool)) { excluded.push("unknownPool"); continue; }
+    if (row.start < at && row.end >= at) { excluded.push("crossingCutoff"); continue; }
+    const pool = pools.includes(row.pool), repo = external.has(row.repo), later = row.start >= at;
+    if (pool) held.pools.push(row);
+    if (repo) held.repositories.push(row);
+    if (later) held.later.push(row);
+    if (!pool && !repo && !later) train.push(row);
+  }
+  const summarize = (sample, reference = null) => group(sample, row => row.stratum ?? "fleet", observations => {
+    const stratum = observations[0].stratum ?? "fleet";
+    return Object.fromEntries(Object.keys(observations[0].values).map(key => {
+      const metric = measurement(observations, row => row.values[key], row => row.pool);
+      if (!reference) return [key, metric];
+      const { samples, ...summary } = metric;
+      const baseline = Object.hasOwn(reference, stratum) ? reference[stratum][key].samples : [];
+      return [key, { ...summary, observed: samples.length, wasserstein: shift(baseline, samples) }];
+    }));
+  });
+  const fit = summarize(train);
+  const validation = Object.fromEntries(Object.entries(held).map(([name, sample]) => [name, summarize(sample, fit)]));
+  return { excluded: counts(excluded), fit, validation };
+}
+
+export function calibrateRunnerCommons(panel) {
+  const { attempts, design } = panel;
   const { provenance, pools, repositories, cutoff, authorizedLineage } = design;
   assert(named(provenance) && [pools, repositories].every(a => Array.isArray(a) && a.length && a.every(named)),
     "Expected provenance, runner pool and repository holdouts");
@@ -115,9 +243,10 @@ export function calibrateRunnerCommons({ attempts, design }) {
     assert(roots.size <= 1, "Inconsistent GH-AW objective across retries");
     return JSON.stringify(roots.size ? [r.repo, "objective", ...roots] : [r.repo, "run", r.run]);
   }, rows => rows);
-  for (const rows of Object.values(objectives)) {
+  for (const [block, rows] of Object.entries(objectives)) {
     const all = rows.flatMap(r => r.attempts);
     for (const r of rows) {
+      r.block = block;
       r.workflowClass = r.attempts[0].workflowClass;
       assert(r.attempts.every(a => a.workflowClass === r.workflowClass), "Workflow class changed across retries");
     }
@@ -141,7 +270,16 @@ export function calibrateRunnerCommons({ attempts, design }) {
       const name = sample[0].workflowClass;
       return validate(Object.hasOwn(fit, name) ? fit[name] : null, fitClass(sample));
     })]));
-  return { provenance, cutoff, excluded: counts(excluded), fit, validation };
+  const sources = Object.fromEntries(["attempts", "uas", "cao", ...Object.keys(adapters)].map(source => {
+    const label = design.sources?.[source] ?? provenance;
+    assert(named(label), "Expected source provenance");
+    const count = source === "uas" || source === "cao" ?
+      attempts.filter(a => a[source] != null).length : panel[source]?.length ?? null;
+    return [source, { provenance: label, records: count }];
+  }));
+  const evidence = Object.fromEntries(Object.entries(adapters).filter(([name]) => panel[name] != null)
+    .map(([name, adapter]) => [name, calibrateSource(panel[name], adapter, at, pools, external)]));
+  return { provenance, sources, cutoff, excluded: counts(excluded), fit, validation, evidence };
 }
 
 if (import.meta.main) {

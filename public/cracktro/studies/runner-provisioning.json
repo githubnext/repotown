@@ -1,0 +1,14 @@
+{
+  "model": "./runner-provisioning.js",
+  "steps": 2,
+  "seeds": [41, 42, 43],
+  "arms": {
+    "static": { "scaling": "static" },
+    "reactive": { "scaling": "reactive" },
+    "target-utilization": { "scaling": "target-utilization" },
+    "scheduled": { "scaling": "scheduled" },
+    "predictive": { "scaling": "predictive" },
+    "hybrid": { "scaling": "hybrid" },
+    "budget-constrained": { "scaling": "budget-constrained" }
+  }
+}

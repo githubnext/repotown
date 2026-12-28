@@ -209,6 +209,14 @@
     "assets": ["epidemic-investigation.js"]
   },
   {
+    "id": "runner-provisioning",
+    "title": "Predictive runner provisioning",
+    "question": "When is it worth warming runners before Monday’s scheduled workflows?",
+    "odd": "runner-provisioning.md",
+    "metrics": ["p95", "violations", "startup", "shortfall", "idle", "utilization", "infrastructure", "execution", "cost", "coverage", "error", "jain", "value", "reviewQueue", "integrationQueue"],
+    "assets": ["runner-commons.js", "provisioning-workload.js", "surge-exercise.js"]
+  },
+  {
     "id": "actions-capacity",
     "title": "Shared Actions runners",
     "question": "Can two more Linux runners clear a shared queue of builds and automation?",
