@@ -158,7 +158,43 @@ telemetry or a calibrated multi-week experiment.
   increment `releaseWait` without consuming deployment capacity, discarding
   partial progress or repeating approvals. This does not gate intake, CI,
   reviews or work with no deployment. Like automation, this calendar is
-  independent of workforce closures.
+  independent of workforce closures. Set `emergencyRelease: true` on the
+  repository to exempt work marked `incident` from this release window.
+  This bypasses only the window: work, approvals, permissions and deployment
+  capacity still apply. Alternatively set `releaseRiskThreshold` from 0 to 1:
+  items with an explicitly declared `releaseRisk` at or below the threshold
+  bypass the window. An unclassified item remains restricted; these inputs
+  are scenario decisions, not a measured or inferred risk. Both exemptions
+  are off by default. A deployment outside the window records which exemption
+  applied. Research replay
+  records closed deployment slots as causal `release-wait` intervals in
+  portfolio hours; unfinished waits are included through the snapshot cutoff.
+  For a shared research trace, `portfolioObserver` accepts a provenance log,
+  an integer time `scale` and `offset`, and a `causes(work, event)` callback
+  for explicitly observed intake causes. The host must interleave its other
+  events in timestamp order and use the same units; the observer does not
+  infer cross-system causation.
+- **Production operators.** A repository may explicitly set
+  `deploymentOperators` to an ordered, nonempty list of human actor IDs.
+  Each deployment hour then requires a currently authorized, available
+  operator as well as an open release window and a runner. Operators share
+  their normal calendars, recovery, allocations, payroll and competing work;
+  switching repositories can require a reconstruction hour. An operator's
+  attempted deployment consumes an hour even if no runner is granted.
+  Emergency exemptions do not bypass the operator. Research replay records
+  operator waits as `missing-authority`, `unstaffed`, `contention` or
+  `handoff`; an absent setting preserves unattended deployment.
+  `portfolio.activeWork()` returns detached `id`, `repo`, `phase` and
+  remaining `deploy` fields for active, non-failed items without copying
+  the full event journal. `portfolio.humanLabor()` returns detached aggregate
+  human effort, after-hours work, interruptions, recovery, lost time and
+  fatigue counters without copying the journal or counting apps and agents.
+  For incident work the observer also aggregates `dispatch-wait` intervals
+  for ready writers and required reviewers. The stage distinguishes work
+  from review. No eligible writer or reviewer is `missing-authority`;
+  a closed roster or compensatory rest is `unstaffed`; not obtaining service
+  while eligible and staffed is `contention`. These are observer records,
+  not scheduling commands or extra simulated work.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`

@@ -53,6 +53,16 @@ function compile(config) {
   for (const r of repos.values()) {
     if (r.org != null) requireId(orgs, r.org);
     if (!["detailed", "operational", "aggregate"].includes(r.fidelity ?? "operational")) fail("Unknown portfolio fidelity");
+    if ("emergencyRelease" in r && typeof r.emergencyRelease !== "boolean") fail("Invalid emergency release policy");
+    if ("releaseRiskThreshold" in r && !(Number.isFinite(r.releaseRiskThreshold) &&
+        r.releaseRiskThreshold >= 0 && r.releaseRiskThreshold <= 1)) fail("Invalid release risk threshold");
+    if ("deploymentOperators" in r) {
+      if (!Array.isArray(r.deploymentOperators) || !r.deploymentOperators.length ||
+          new Set(r.deploymentOperators).size !== r.deploymentOperators.length)
+        fail("Invalid deployment operators");
+      for (const id of r.deploymentOperators) if (["app", "agent"].includes(requireId(actors, id).kind))
+        fail("Deployment operators must be human");
+    }
     if (!count(r.reserved ?? 0)) fail("Invalid runner reservation");
     if (r.town) {
       const residents = r.town.residents;
@@ -111,6 +121,8 @@ function compile(config) {
   }
   for (const w of items.values()) {
     const repo = requireId(repos, w.repo);
+    if ("releaseRisk" in w && !(Number.isFinite(w.releaseRisk) && w.releaseRisk >= 0 && w.releaseRisk <= 1))
+      fail("Invalid release risk");
     if (w.operations) {
       validateOperations(w.operations);
       if (!(repo.town ? repo.town.simulation?.architecture : config.architecture)) fail("Missing portfolio architecture");
@@ -469,6 +481,33 @@ export function createPortfolio(input, saved = null, observer = null) {
     return true;
   }
 
+  function book(a, state, w, recovery) {
+    const p = pools.get(poolId(w)), automated = ["app", "agent"].includes(a.kind);
+    const switching = state.repo && state.repo !== w.repo, memory = local.get(a.id);
+    if (!memory.has(w.repo)) {
+      const row = { id: w.repo, spent: 0, contributions: 0, reviews: 0, knowledge: 0 };
+      memory.set(w.repo, row);
+      state.local.push(row);
+    }
+    const row = memory.get(w.repo);
+    if (automated) p.agents++;
+    p.payroll += automated ? 0 : a.wage ?? 1;
+    state.spent++;
+    state.fatigue = state.lastSlot === time - 1 ? state.fatigue + 1 : 1;
+    state.lastSlot = time;
+    row.spent++;
+    if (switching) {
+      state.switches++;
+      if (active.has(state.task)) state.interruptions++;
+      emit("switch", w, { actor: a.id, from: state.repo, recovery });
+    }
+    if (!state.repo || switching) state.focusUntil = time + (a.focus ?? 0);
+    state.repo = w.repo;
+    state.task = w.id;
+    state.recovery = recovery;
+    return row;
+  }
+
   function serve(a, state, w, review, granted = false) {
     const id = poolId(w), p = pools.get(id), limits = resource(id);
     const automated = ["app", "agent"].includes(a.kind);
@@ -498,27 +537,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       return true;
     }
     if (native && !w.paid && plan?.method === "delegate" && !leaseAgent(w, native)) return false;
-    if (!memory.has(w.repo)) {
-      const row = { id: w.repo, spent: 0, contributions: 0, reviews: 0, knowledge: 0 };
-      memory.set(w.repo, row);
-      state.local.push(row);
-    }
-    const row = memory.get(w.repo);
-    if (automated) p.agents++;
-    p.payroll += wage;
-    state.spent++;
-    state.fatigue = state.lastSlot === time - 1 ? state.fatigue + 1 : 1;
-    state.lastSlot = time;
-    row.spent++;
-    if (switching) {
-      state.switches++;
-      if (active.has(state.task)) state.interruptions++;
-      emit("switch", w, { actor: a.id, from: state.repo, recovery });
-    }
-    if (!state.repo || switching) state.focusUntil = time + (a.focus ?? 0);
-    state.repo = w.repo;
-    state.task = w.id;
-    state.recovery = recovery;
+    const row = book(a, state, w, recovery);
     if (recovery) {
       state.lost++;
       state.recovery--;
@@ -584,7 +603,7 @@ export function createPortfolio(input, saved = null, observer = null) {
   }
 
   function dispatch(offers, responders) {
-    const assigned = new Set();
+    const assigned = new Set(), actors = new Set();
     for (const id of [...offers.keys()].sort()) {
       const a = index.actors.get(id), state = people.get(id);
       if (!availableActor(id) || enterprise?.occupied(id)) continue;
@@ -614,10 +633,11 @@ export function createPortfolio(input, saved = null, observer = null) {
           emit("after-hours", w, { actor: id, recovery: a.compensatoryHours ?? 0 });
         }
         assigned.add(w.id);
+        actors.add(id);
         break;
       }
     }
-    return assigned;
+    return { assigned, actors };
   }
 
   function resetPools(slots) {
@@ -627,6 +647,37 @@ export function createPortfolio(input, saved = null, observer = null) {
       p.capacity += slots * ((limits.runners ?? 1) + (limits.burst ?? 0));
     }
   }
+
+  function deploymentOperator(w, occupiedActors) {
+    const ids = index.repos.get(w.repo).deploymentOperators;
+    if (!ids) return { actor: w.actor, ready: true };
+    const authorized = ids.filter(id => index.access.canWrite(id, w.repo));
+    if (!authorized.length) return { reason: "missing-authority" };
+    const onShift = authorized.filter(id => availableActor(id) && !people.get(id).compensatoryDue &&
+      slotAvailable(index.calendar, id, time));
+    if (!onShift.length) return { reason: "unstaffed" };
+    const pool = pools.get(poolId(w)), limits = resource(pool.id);
+    const id = onShift.find(id => {
+      const actor = index.actors.get(id);
+      return !occupiedActors.has(id) && !enterprise?.occupied(id) && people.get(id).lastSlot !== time &&
+        (w.incident || !["dedicated", "fixed"].includes(actor.strategy) || actor.allocation?.[w.repo] > 0) &&
+        pool.payroll + (actor.wage ?? 1) <= (limits.payroll ?? Infinity);
+    });
+    if (!id) return { reason: "contention" };
+    const actor = index.actors.get(id), state = people.get(id), memory = local.get(id);
+    const switching = state.repo && state.repo !== w.repo;
+    const recovery = switching ? Math.ceil((config.switchCost ?? 1) * (1 - (memory.get(w.repo)?.knowledge ?? 0))) : state.recovery;
+    book(actor, state, w, recovery);
+    if (recovery) {
+      state.lost++;
+      state.recovery--;
+      emit("reconstruct", w, { actor: id });
+      return { reason: "handoff" };
+    }
+    emit("deployment-operator", w, { actor: id });
+    return { actor: id, ready: true };
+  }
+
   function step() {
     resetPools(1);
     for (const id of arrivals.get(time) ?? []) {
@@ -648,7 +699,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       unavailableReviewers.clear();
       for (const p of enterprise.state.profiles) if (enterprise.occupied(p.id)) unavailableReviewers.add(p.id);
     }
-    const offers = new Map(), checks = [], leases = [], ready = [], finish = [];
+    const offers = new Map(), checks = [], leases = [], ready = [], finish = [], reviews = [];
     const rosters = new Map(), responders = new Map();
     function roster(team) {
       if (!team) return [];
@@ -709,12 +760,26 @@ export function createPortfolio(input, saved = null, observer = null) {
           finish.push(w);
         } else {
           w.reviewWait++;
+          if (observer && w.incident) reviews.push(w);
           for (const actor of new Set([...w.reviewers ?? [], ...roster(w.reviewTeam)])) if (!w.approvals.includes(actor) &&
             index.access.canApprove(actor, w) && (!enterprise || enterprise.reviewer(w, actor))) append(offers, actor, w);
         }
       }
     }
-    const assigned = dispatch(offers, responders);
+    const { assigned, actors: occupiedActors } = dispatch(offers, responders);
+    if (observer) for (const w of [...ready, ...reviews]) {
+      if (!w.incident || assigned.has(w.id) || towns.has(w.repo) || w.activity) continue;
+      const review = w.phase === "review";
+      const candidates = review ? [...w.reviewers ?? [], ...roster(w.reviewTeam)] :
+        w.onCall ? [...roster(w.onCall), ...roster(w.secondaryOnCall)] :
+          w.team ? roster(w.team) : [w.actor, ...w.candidates ?? []];
+      const eligible = candidates.filter(id => review ? !w.approvals.includes(id) && index.access.canApprove(id, w) :
+        index.access.canWrite(id, w.repo));
+      const staffed = eligible.some(id => !review && w.onCall ? responders.get(w) === id : scheduled(id));
+      observer.event({ time, type: "dispatch-wait", work: w.id, repo: w.repo,
+        stage: review ? "review" : "work", reason: !eligible.length ? "missing-authority" :
+          staffed ? "contention" : "unstaffed" }, index);
+    }
     if (index.calendar) for (const a of people.values()) {
       if (!a.compensatoryDue || a.lastSlot === time || !availableActor(a.id) || !slotAvailable(index.calendar, a.id, time)) continue;
       a.compensatoryDue--;
@@ -725,8 +790,14 @@ export function createPortfolio(input, saved = null, observer = null) {
     const completed = [];
     for (const w of finish) {
       const pool = pools.get(poolId(w));
-      if (w.deploy && !releaseAvailable(index.calendar, w.repo, time)) {
+      const releasePolicy = index.repos.get(w.repo);
+      const exemption = w.incident && releasePolicy.emergencyRelease ? "emergency" :
+        w.releaseRisk != null && releasePolicy.releaseRiskThreshold != null &&
+          w.releaseRisk <= releasePolicy.releaseRiskThreshold ? "risk" : null;
+      const open = !w.deploy || releaseAvailable(index.calendar, w.repo, time);
+      if (w.deploy && !exemption && !open) {
         w.releaseWait = (w.releaseWait ?? 0) + 1;
+        observer?.event({ time, type: "release-wait", work: w.id, repo: w.repo }, index);
         continue;
       }
       if (w.software) {
@@ -734,11 +805,31 @@ export function createPortfolio(input, saved = null, observer = null) {
         if (w.phase === "failed") continue;
       }
       if (!w.deploy) { completed.push(w); continue; }
-      if (pool.deploying >= (resource(pool.id).deployments ?? 1)) continue;
+      if (pool.deploying >= (resource(pool.id).deployments ?? 1)) {
+        if (releasePolicy.deploymentOperators) {
+          w.operatorWait = (w.operatorWait ?? 0) + 1;
+          observer?.event({ time, type: "operator-wait", work: w.id, repo: w.repo, reason: "contention" }, index);
+        }
+        continue;
+      }
+      const operator = deploymentOperator(w, occupiedActors);
+      if (!operator.ready) {
+        w.operatorWait = (w.operatorWait ?? 0) + 1;
+        observer?.event({ time, type: "operator-wait", work: w.id, repo: w.repo, reason: operator.reason }, index);
+        continue;
+      }
       pool.deploying++;
-      actions.offer(w, "deploy", w.actor, served => {
-        if (!served) { pool.deploying--; return; }
-        emit("deploy", w);
+      actions.offer(w, "deploy", operator.actor, served => {
+        if (!served) {
+          pool.deploying--;
+          if (releasePolicy.deploymentOperators) {
+            w.operatorWait = (w.operatorWait ?? 0) + 1;
+            observer?.event({ time, type: "operator-wait", work: w.id, repo: w.repo, reason: "contention" }, index);
+          }
+          return;
+        }
+        emit("deploy", w, { ...(releasePolicy.deploymentOperators && { actor: operator.actor }),
+          ...(!open && exemption && { exemption }) });
         if (!--w.deploy) completed.push(w);
       });
     }
@@ -832,6 +923,18 @@ export function createPortfolio(input, saved = null, observer = null) {
       disruptions: [...disruptions], pending: [...arrivals], delivered: [...delivered],
       work: [...work.values()], pools: [...pools.values()], actors: [...people.values()] });
   }
+  function activeWork() {
+    return [...active].map(id => work.get(id)).filter(w => w.phase !== "failed")
+      .map(({ id, repo, phase, deploy }) => ({ id, repo, phase, deploy }));
+  }
+  function humanLabor() {
+    const totals = { spent: 0, afterHours: 0, interruptions: 0, compensatoryTaken: 0, compensatoryDue: 0, lost: 0, fatigue: 0 };
+    for (const actor of people.values()) {
+      if (["app", "agent"].includes(index.actors.get(actor.id).kind)) continue;
+      for (const field of Object.keys(totals)) totals[field] += actor[field] ?? 0;
+    }
+    return totals;
+  }
   function report() {
     let awaitingReview = 0;
     const rows = new Map(config.repositories.map(r => [r.id, { id: r.id, done: 0, blocked: 0, waiting: 0, queue: 0, reviewWait: 0 }]));
@@ -877,7 +980,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
     return { time, by, org, tasks, ...(proposals && { proposals }), busy: pools.get(org).busy, runners: resource(org).runners ?? 1 };
   }
-  return { step, run, snapshot, report, command, management, get time() { return time; },
+  return { step, run, snapshot, activeWork, humanLabor, report, command, management, get time() { return time; },
     get eventCount() { return events.length; } };
 }
 
@@ -898,5 +1001,5 @@ export function replayPortfolio({ initial, commands, time }, observer = null) {
 export function portfolioProvenance(snapshot) {
   const observer = portfolioObserver();
   replayPortfolio(snapshot, observer);
-  return observer.events();
+  return observer.events(snapshot.time);
 }

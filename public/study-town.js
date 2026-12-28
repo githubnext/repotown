@@ -36,6 +36,11 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "friday-release") {
+    const params = new URLSearchParams({ seed: String(trial.seed), policy: trial.config.policy, hours: String(trial.steps) });
+    location.replace(`./friday-release.html?${params}`);
+    return;
+  }
   if (id === "phishing-epidemic") {
     const { investigate } = await import("./cracktro/studies/epidemic-investigation.js");
     window.RepoTown = RepoTown;

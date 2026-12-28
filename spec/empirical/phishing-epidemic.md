@@ -213,7 +213,76 @@ not confidential case labels. Call `submit` after reporting work, then
 `serve` once per elapsed quarter-hour. Only a completed request calls
 `inspect`, which returns `concern`, `clear` or `uncertain`. Use `hold`
 at the relevant boundary, and route `notify` and `feedback` through the
-host's visibility rules. Friday Release can vary the duty calendar,
+host's visibility rules. Optionally supply `staffing` with a `start` in
+simulation seconds and `calendars` keyed by responder ID using the same
+calendar format as portfolio staff. A responder serves a quarter-hour only
+when their entire slot is available; holidays, absences and time-zone
+transitions apply. Assigned work remains with its original responder while
+they are off duty unless `handoffMinutes` is a positive multiple of 15.
+Then an eligible staffed responder may take over, spending that much time
+before resuming the interrupted job. Another interruption restarts the
+handoff cost if a different responder takes over before it finishes.
+Staffing applies only to the desk, not maintainers, approvers or deployment
+operators. Without it, the
+existing `continuous` or daily 09:00–17:00 schedule remains in effect.
+The Phishing Epidemic uses that existing schedule.
+
+For exploratory desk-only calendar replays, set `schedule` to `workweek`
+or `follow-the-sun` in the worker config. Both start Monday 2026-12-21
+00:00 UTC and give each responder a Monday–Friday 09:00–17:00 local
+shift. Follow-the-sun cycles offsets UTC, UTC+8 and UTC−8 across the same
+number of responders; fewer than three do not cover the full day. The
+optional `handoffMinutes` applies only to these schedules. Do not combine
+them with the legacy `continuous` switch. The signal tape is unchanged,
+but other employees and downstream deployment do not use these calendars;
+these replays are not the Friday Release experiment.
+
+With `staffing`, the desk records contiguous `desk-wait` and `desk-service`
+intervals in the case's causal chain, distinguishing unstaffed queues,
+contention for eligible responders and handoff work. Their `temporal` fields use minutes
+relative to `start`, matching the desk event clock. Call `flush()` at the
+current clock time before inspecting unfinished jobs; completed jobs flush
+automatically. Continue calling `serve` every quarter-hour, even when the
+desk is closed. `temporalEvidence` in the provenance module combines only
+observed ancestral intervals, reports simultaneous categories as overlap,
+and leaves gaps unattributed. An optional `{start, end}` window clips
+intervals and includes unattributed time at either boundary, even when no
+intervals were recorded. The half-open window must end no later than the
+selected event. It is not a critical-path reconstruction or an
+earliest-feasible counterfactual.
+`temporalBetween(rows, from, to)` requires `from` to be an observed causal
+ancestor of `to` and returns elapsed time and bounded attribution between
+their timestamps. Parallel causes remain overlaps rather than an invented
+single explanation.
+
+Set `traceEvidence: true` to record time from the first report until the
+desk receives the configured number of independent witnesses and origins.
+This clock stops on receipt, not after triage; evidence waiting can overlap
+with report service or queueing. It does not infer unreported observations.
+Calendar-aware epidemic replays enable this trace; the registered legacy
+comparison does not.
+
+For an explicitly authorized containment, set `requireAuthorization: true`
+and supply `canAuthorize(actor, subject, cause)`. After a concerning inspection
+the desk records a request but does not queue containment. The host must
+check the actor's current authority, availability and decision evidence,
+then explicitly call `authorizeContainment(subject, actor, cause)` at the
+current desk clock. The desk validates with the host callback and queues
+the ordinary containment work; authorization alone is not containment.
+The host must call `serve` for every quarter-hour, including closed slots.
+`flush()` records pending `authorization-wait` through the current tick.
+That interval measures time until a decision, not proof that authority was
+missing throughout it. The Phishing Epidemic does not enable this option.
+Alternatively, an explicit `autonomousContainment: true` policy permits an
+automated hold on the inspected subject after a concerning result. It cannot
+be combined with `requireAuthorization`; it does not repair or deploy.
+An optional host-validated `reopen(subject, actor, cause)` decision can
+restart a cleared investigation after new evidence. It requires the previous
+queue to be empty, rejects reused evidence origins and retains the earlier
+inspection in the causal chain. The host must provide `canReopen` and validate
+the decision and evidence; the desk does not decide to reopen by itself.
+
+Friday Release can vary the duty calendar,
 Blind Investigator can project the same log with `observeProvenance`,
 and Agent Arms Race can submit agent observations retaining their shared
 origin. No study-specific ground truth is needed in the queue.

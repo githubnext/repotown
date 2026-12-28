@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Friday Release · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="friday-release.css">
+<link rel="stylesheet" href="friday-week.css">
+<header class="bar">
+  <a href="./"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> RepoTown</a>
+  <h1>The Friday Release</h1>
+  <a href="studies.html?cityTime#friday-release">Study</a>
+  <a href="studies.html?cityTime&amp;preset=friday#forecast">Forecast</a>
+  <a href="https://githubnext.github.io/repotown/cracktro/#com-friday-release">Story</a>
+  <a href="portfolio.html?weekend">Organization map</a>
+</header>
+<main class="friday">
+  <p>What changes if a report arrives just before the weekend? Replay the same synthetic workload under two policies. Shared infrastructure incidents have matched arrivals. Release incidents start when the candidate deploys.</p>
+  <form id="controls" class="controls">
+    <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" value="42" required></label>
+    <label>Incident <select id="case"></select></label>
+    <label>First policy <select id="first"></select></label>
+    <label>Compare with <select id="second"></select></label>
+    <label>Simulated hours <input id="hours" type="number" min="1" max="2352" step="1" value="840" required></label>
+    <button class="primary" type="submit">Run replay</button>
+    <button id="stop" type="button" disabled>Stop</button>
+  </form>
+  <p id="status" role="status">Choose policies and run a matched replay.</p>
+  <section id="results" hidden aria-labelledby="results-title">
+    <h2 id="results-title">Synchronized security calendar</h2>
+    <p>Times are UTC. Earliest replays the incident alone with the same onset, evidence, shifts, permissions, dispatch rules and release gates. It removes competing work, not required approvals. Pending means not reached by the selected hour.</p>
+    <p>Desk coverage and operator shifts are scheduled capacity, not proof that someone is free or authorized. Exposure across both services and deployments cover the preceding hour; queues are at its end. Select a calendar block or timeline timestamp to rewind both policies.</p>
+    <label class="scrubber">Replay hour <input id="hour" type="range" min="1" value="1" step="1">
+      <output id="clock" for="hour"></output>
+    </label>
+    <p id="comparison"></p>
+    <div id="arms" class="arms"></div>
+  </section>
+</main>
+<script type="module" src="friday-release-page.js"></script>
+</html>

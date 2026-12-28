@@ -43,6 +43,12 @@ export function createProvenance(saved = []) {
         event.correlated.some(p => event.parents.includes(p))) fail("Ambiguous provenance link");
     if ("public" in event && typeof event.public !== "boolean") fail("Invalid disclosure");
     if ("witnesses" in event && (!Array.isArray(event.witnesses) || !event.witnesses.every(name))) fail("Invalid witnesses");
+    if ("temporal" in event) {
+      const { start, end, category } = event.temporal ?? {};
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end ||
+          end > event.at || !name(category) || ["overlap", "unattributed"].includes(category))
+        fail("Invalid temporal evidence");
+    }
     rows.push(freeze(event));
     return id;
   }
@@ -90,6 +96,85 @@ export function traceProvenance(rows, id, direction = "backward", field = "paren
       if (seen.has(rows[i].id)) for (const parent of rows[i][field]) seen.add(parent);
   }
   return rows.filter(row => seen.has(row.id));
+}
+
+// Attribute only intervals actually present in the selected causal graph.
+// Simultaneous explanations remain an overlap, never additive elapsed time.
+export function temporalEvidence(rows, id, window = undefined) {
+  const points = [];
+  if (window !== undefined) {
+    const target = rows.find(row => row.id === id);
+    if (!window || !Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) ||
+        window.start < 0 || window.start >= window.end || !target || window.end > target.at)
+      fail("Invalid temporal window");
+    points.push({ at: window.start }, { at: window.end });
+  }
+  for (const row of traceProvenance(rows, id)) {
+    if (!row.temporal) continue;
+    const start = Math.max(row.temporal.start, window?.start ?? 0);
+    const end = Math.min(row.temporal.end, window?.end ?? Infinity);
+    if (start >= end) continue;
+    points.push({ at: start, id: row.id, category: row.temporal.category, add: true },
+      { at: end, id: row.id, category: row.temporal.category, add: false });
+  }
+  points.sort((a, b) => a.at - b.at);
+  const active = new Map(), intervals = [], totals = new Map();
+  for (let i = 0; i < points.length;) {
+    const at = points[i].at;
+    while (i < points.length && points[i].at === at) {
+      const point = points[i++];
+      if (point.add === true) active.set(point.id, point.category);
+      else if (point.add === false) active.delete(point.id);
+    }
+    if (i === points.length) break;
+    const end = points[i].at, categories = [...new Set(active.values())].sort();
+    const key = categories.length === 0 ? "unattributed" : categories.length === 1 ? categories[0] : "overlap";
+    totals.set(key, (totals.get(key) ?? 0) + end - at);
+    intervals.push({ start: at, end, categories, events: [...active.keys()].sort((a, b) => a - b) });
+  }
+  return { intervals, totals: Object.fromEntries(totals) };
+}
+
+// Describe an observed causal segment without guessing a critical path or
+// assigning uncovered time to an unobserved cause.
+export function temporalBetween(rows, from, to) {
+  const chain = traceProvenance(rows, to);
+  const start = chain.find(row => row.id === from), end = chain.find(row => row.id === to);
+  if (!start || !end || start.at > end.at) fail("Invalid temporal causal segment");
+  return { start: start.at, end: end.at, elapsed: end.at - start.at,
+    ...(start.at === end.at ? { intervals: [], totals: {} } :
+      temporalEvidence(rows, to, { start: start.at, end: end.at })) };
+}
+
+// Required parents are AND joins. Only the last prerequisite to finish
+// controls a join. A span can be flushed later than its actual end.
+export function temporalCriticalPath(rows, from, to) {
+  const nodes = new Map();
+  for (const row of traceProvenance(rows, to)) {
+    const at = row.temporal?.end ?? row.at;
+    if (row.id === from) nodes.set(from, { row, at, depth: 0, ties: [] });
+    else {
+      const parents = row.parents.map(id => nodes.get(id)).filter(Boolean);
+      if (!parents.length) continue;
+      parents.sort((a, b) => b.at - a.at || Number(!!a.row.temporal) - Number(!!b.row.temporal) ||
+        b.depth - a.depth || a.row.id - b.row.id);
+      const previous = parents[0];
+      if (at < previous.at) fail("Inconsistent temporal precedence");
+      nodes.set(row.id, { row, at, previous, depth: previous.depth + 1,
+        ties: parents.slice(1).filter(p => p.at === previous.at).map(p => p.row.id) });
+    }
+    if (row.id === to) break;
+  }
+  const end = nodes.get(to);
+  if (!end) fail("Invalid temporal causal segment");
+  const chain = [];
+  for (let node = end; node; node = node.previous) {
+    const { row, previous, at, ties } = node;
+    chain.push({ event: row.id, type: row.type, subject: row.subject, actor: row.actor, stage: row.stage,
+      temporal: row.temporal,
+      start: previous?.at ?? at, end: at, ties });
+  }
+  return chain.reverse();
 }
 
 // Identity events bind a stable subject to a display name. Grants are scoped

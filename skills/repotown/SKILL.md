@@ -28,6 +28,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   In **Attempts**, **Explore** a case. Select the report inbox, investigation
   desk or a resident, then trace shared origins before revealing the outcome.
   See [the investigation guide](references/ecosystem-map.md#the-phishing-epidemic).
+- **Compare incident calendars:** open [The Friday Release](https://githubnext.github.io/repotown/friday-release.html)
+  or run `/studies run friday-release` and **Explore** an attempt. Trace
+  the blocking shift, authorization and deployment in **Episodes**.
+  See [the Friday investigation guide](references/ecosystem-map.md#the-friday-release).
 - **Practice on-call investigation:** open `/?demo&production&observability&dashboard=repotown.otel:overview`
   for the [Observability Center and incident drill](references/city.md#observability-center)
   or run `/studies run observability` to compare collection policies on matched workloads.
@@ -49,7 +53,13 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   coordinator per experiment, never one per rendered island. For native
   playbook execution configure `repositories[].town` with global resident
   IDs and a reserved runner. For placement experiments compare the manager's
-  `fixed`, `team` and `dependencies` policies on the same input.
+  `fixed`, `team` and `dependencies` policies on the same input. A repository
+  can explicitly set `emergencyRelease` to exempt incident work from its
+  release calendar without bypassing approvals or deployment capacity. A
+  `releaseRiskThreshold` can also exempt explicitly classified low-risk work.
+  Set `deploymentOperators` to an ordered list of human actor IDs when each
+  deployment hour must also use an authorized, available operator. Operators
+  share their calendars and workload with other portfolio work.
 - **Model an enterprise:** open `/portfolio.html?enterprise`. Locate a
   functional house, inspect **Funding & decisions**, then **Restart without AI**
   to compare division of labor on the same intake. See [resident responsibilities](references/playbooks.md#program-managers)

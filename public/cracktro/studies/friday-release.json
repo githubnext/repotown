@@ -1,0 +1,22 @@
+{
+  "question": "How do release windows and human response schedules redistribute incident exposure and work?",
+  "model": "./friday-release.js",
+  "steps": 2352,
+  "batchSteps": 84,
+  "seeds": [112, 115, 118, 121, 124, 127, 130, 133, 136, 139],
+  "arms": {
+    "Continuous": { "policy": "continuous" },
+    "Friday cutoff": { "policy": "cutoff" },
+    "Staffed-window release": { "policy": "staffed" },
+    "Risk-dependent release": { "policy": "risk" },
+    "Emergency repair exemption": { "policy": "emergency" },
+    "On-call desk": { "policy": "oncall" },
+    "Follow-the-sun": { "policy": "sun" },
+    "Overlapping shifts": { "policy": "overlap" },
+    "Holiday": { "policy": "holiday" },
+    "Autonomous monitoring": { "policy": "monitoring" },
+    "Autonomous containment": { "policy": "autonomous" },
+    "Protected capacity": { "policy": "protected" }
+  },
+  "evidence": "Synthetic experiment. Two warm-up, ten measured and two follow-up weeks; incident stage cohorts are censored at follow-up. One paired enterprise per seed."
+}
