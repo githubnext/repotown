@@ -9,8 +9,10 @@ for metric definitions.
 [The Phishing Epidemic](../empirical/phishing-epidemic.md) compares
 16 policies and a separate four-arm overload panel on the same eight
 synthetic enterprises. Use `node scripts/experiments.mjs show
-2026-12-28-phishing-epidemic` or `2026-12-28-phishing-overload`; `replay`
-rebuilds both the mixed and all-benign twins.
+2026-12-28-phishing-epidemic-corrected` or `2026-12-28-phishing-overload-corrected`;
+`replay` rebuilds both the mixed and all-benign twins. The original records
+without `-corrected` require `f8ba4d2`, before witness rematching and
+once-per-reporter inspection feedback.
 
 [The Trusted Maintainer](../empirical/trusted-maintainer.md) compares
 release evidence, staffing, succession and review capacity across 104

@@ -61,8 +61,11 @@ grouping, not classification. Neither decisions nor service use outcomes.
   verification and containment. FIFO by default; distributed desks partition
   reports by team and pool follow-up. Two distinct first-hand witnesses
   with distinct origins establish sufficient evidence on arrival and
-  recognition after review. Policy can request inspection at one, two or
-  three. An uncertain result leaves suspicion unresolved. A concern queues
+  recognition after review. At each stage the desk finds a maximum matching
+  of witnesses to origins, so a shared observation cannot block a later
+  independent pairing. Policy can request inspection at one, two or
+  three. Each reporter receives feedback once per inspection, even if
+  duplicates arrive after it. An uncertain result leaves suspicion unresolved. A concern queues
   a hold on that subject only. Warnings follow the first serviced witness,
   a concerning inspection, or neither. Delivery, understanding and actual
   use are distinct. Reading costs time and saturates attention. Corrections
@@ -133,7 +136,8 @@ npm run build
 node scripts/study.mjs run phishing-epidemic --jobs 2
 node scripts/experiments.mjs record public/cracktro/studies/phishing-epidemic.json
 node scripts/experiments.mjs record spec/empirical/phishing-overload.json
-node scripts/experiments.mjs replay 2026-12-28-phishing-epidemic
+node scripts/experiments.mjs replay 2026-12-28-phishing-epidemic-corrected
+node scripts/experiments.mjs replay 2026-12-28-phishing-overload-corrected
 node scripts/study.mjs forecast epidemic --jobs 2
 ```
 
@@ -148,30 +152,30 @@ treating another reporter as corroboration.
 
 ## What happened
 
-[Main panel](../experiments/2026-12-28-phishing-epidemic.json), eight
-paired seeds at `f8ba4d2`. Each row is an enterprise mean over 14 days.
+[Main panel](../experiments/2026-12-28-phishing-epidemic-corrected.json), eight
+paired seeds at `5eda71d`. Each row is an enterprise mean over 14 days.
 Intervals are paired 95% bootstrap intervals for the change in millions
 of customer-minutes versus Shared desk. These are simulated contrasts,
 not estimates of actual incident frequency.
 
 | Policy | Recognized / 14 | Contained / 14 | Exposure (M) | Change (M) [95%] | Benign holds |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Shared desk | 6.38 | 5.63 | 14.88 | reference | 0.50 |
+| Shared desk | 6.38 | 5.63 | 14.88 | reference | 0.63 |
 | Training alone | 0 | 0 | 17.01 | +2.14 [1.10, 3.02] | 0 |
-| Training plus desk | 7.88 | 6.63 | 14.22 | −0.66 [−1.16, −0.11] | 0.50 |
-| Easy reporting | 9.25 | 7.75 | 14.59 | −0.28 [−1.10, 0.55] | 0.88 |
-| Champions | 7.63 | 6.50 | 14.16 | −0.71 [−1.21, −0.14] | 0.75 |
-| Automated triage | 6.38 | 5.63 | 14.00 | −0.88 [−1.39, −0.42] | 0.50 |
-| Early warning | 3.50 | 3.38 | 15.83 | +0.95 [0.12, 1.82] | 0.38 |
+| Training plus desk | 7.88 | 6.63 | 14.22 | −0.66 [−1.16, −0.11] | 0.63 |
+| Easy reporting | 9.25 | 7.75 | 14.59 | −0.28 [−1.10, 0.55] | 1.00 |
+| Champions | 7.63 | 6.50 | 14.16 | −0.71 [−1.21, −0.14] | 0.88 |
+| Automated triage | 6.38 | 5.63 | 14.00 | −0.88 [−1.39, −0.42] | 0.63 |
+| Early warning | 3.50 | 3.38 | 15.85 | +0.97 [0.15, 1.83] | 0.50 |
 | Single witness | 5.25 | 9.13 | 11.85 | −3.03 [−3.69, −2.56] | 2.13 |
-| Three witnesses | 6.75 | 2.75 | 16.31 | +1.44 [1.06, 2.22] | 0 |
-| Continuous | 6.63 | 5.75 | 12.37 | −2.50 [−3.26, −1.72] | 0.50 |
+| Three witnesses | 6.75 | 2.75 | 16.31 | +1.44 [0.64, 2.22] | 0 |
+| Continuous | 6.63 | 5.75 | 12.37 | −2.50 [−3.26, −1.72] | 0.63 |
 
 Holding training fixed, adding the desk saved 2.80M [1.76, 3.77] but
-cost 781 more employee minutes. It barely changed how many individuals
+cost 780 more employee minutes. It barely changed how many individuals
 were affected (28.50 vs 28.38; identities include replacements). Easier
 reporting added 2.88 [1.75, 4.25] recognized campaigns but also four
-reported benign cases. Precision at baseline was 72.1%; 11.63 reported
+reported benign cases. Precision at baseline was 72.2%; 11.63 reported
 subjects remained unresolved. Going from .35 to .72 to 1 participation
 yielded 3.00, 6.38 and 8.50 recognized campaigns. At three responders,
 partitioning rather than pooling added 56,813 [3,000, 117,938]
@@ -179,24 +183,24 @@ customer-minutes. No multiple-comparison correction; small differences
 may not persist outside these seeds.
 
 An early warning can discourage the very report needed to corroborate it.
-Benign warnings rose from 0.50 to 10.88; mean final trust fell from .744
+Benign warnings rose from 0.63 to 10.88; mean final trust in the benign twin fell from .745
 to .686. A single-witness inspection can trigger containment without ever
 meeting the fixed two-witness recognition criterion. Both findings depend
 on the assumed inspection errors and how warned employees respond.
 
-In the [overload panel](../experiments/2026-12-28-phishing-overload.json)
-one responder was busy 87% of covered time. First report averaged 84
-minutes, enough evidence 162, recognition 773 and containment 2,394
+In the [overload panel](../experiments/2026-12-28-phishing-overload-corrected.json)
+one responder was busy 88% of covered time. First report averaged 83
+minutes, enough evidence 161, recognition 785 and containment 2,440
 (conditional on each milestone). The second responder reduced mean
-pending jobs from 5.75 to 0.75 and saved 6.57M [4.97, 7.84]. The third
-saved only 0.76M [0.55, 1.02]. Spreading the same 24 available hours
+pending jobs from 5.88 to 0.75 and saved 6.58M [4.98, 7.85]. The third
+saved only 0.75M [0.54, 1.02]. Spreading the same 24 available hours
 across the day rather than three simultaneous shifts saved another
-1.08M [0.03, 2.27]. A small final queue does not imply prompt response.
+1.08M [0.02, 2.27]. A small final queue does not imply prompt response.
 
 The [96-path forecast](forecast/v1/epidemic.json) varied the environment,
 not the eight-seed panel. At day 14 the local slopes in millions of
-customer-minutes per unit (95% block-normal intervals) were −5.29
-[−6.48, −4.10] for participation (.5 vs .9), −0.55 [−1.39, +0.28]
+customer-minutes per unit (95% block-normal intervals) were −5.31
+[−6.50, −4.12] for participation (.5 vs .9), −0.55 [−1.39, +0.28]
 for training (.25 vs .75, unresolved), and −0.34 [−0.53, −0.15] per
 responder (one vs three, boundary contrast). Do not extrapolate these
 finite differences through the saturation threshold.
