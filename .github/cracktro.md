@@ -42,6 +42,12 @@ as-is. To upgrade, change `release` here, reinstall, rerun the scaffold and comm
 refreshed core engine files. Do not commit the optional RepoTown adapter or room
 runtime: the deck already embeds this checkout's game directly.
 
+RepoTown's no-emit typecheck uses `module: Preserve` for the runtime's mixed
+module formats: the Node study runner imports `sim.js`, whose declarations
+reference CracktroViz's CommonJS `export =` declaration. Keep the vendored
+declarations intact and check them alongside RepoTown's JavaScript. The
+`node` resolution condition keeps the check on Node's dependency exports.
+
 Edit metadata in `.github/cracktro/slides/<id>.md`, including band headers.
 Reorder links in `.github/cracktro/slides.md`; add or remove a link and its
 file together. Only listed files load.
@@ -89,6 +95,9 @@ Open the printed `/cracktro/` URL. The game build must exist so `public/engine/`
 
 - Playable towns: see [Embed RepoTown in Cracktro](../skills/repotown/references/cracktro.md).
 - Captions, reading view, slide index and JSON-LD: generated from `.github/cracktro/slides.md`.
+- Sound: `deck.js` supplies RepoTown's score through Cracktro's mute control and
+  gesture-unlocked context. `soundtrack: false` disables Cracktro's built-in
+  tune; embedded towns stay silent without changing standalone preferences.
 - Study evidence: [refresh plans](cracktro/data-refresh.md) and
   [recorded-data exceptions](cracktro/content-rules.md).
 - Voice: the kiosk plays synthetic Host/Builder recordings when current and
