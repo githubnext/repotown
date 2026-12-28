@@ -25,6 +25,36 @@ cityTest("starting a simulated session from the inspector keeps keyboard focus i
   assert.deepEqual(result, { opened: true, closed: true, canvas: true });
 });
 
+cityTest("cancelling a simulated session opened from the inspector keeps keyboard focus in the town", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), chat = v.el.querySelector(".ccity-chat");
+    const settle = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    document.querySelector('button[data-pick="issues"]').click();
+    const row = [...document.querySelectorAll("button")].find(button => button.textContent.startsWith("#1 Fix the station clock"));
+    row.dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+    const start = document.querySelector("dialog[open] .ccity-session");
+    start.focus();
+    start.click();
+    const opened = chat.open;
+    chat.close();
+    await settle();
+    const out = { opened, closed: !chat.open, canvas: document.activeElement === canvas, sessions: v.model.entities.filter(e => e.lab).length };
+    // An opener that is still on screen keeps focus instead.
+    const zoom = v.el.querySelector('[data-control="camera.zoomIn"], .ccity-bar button');
+    zoom.focus();
+    v.buildMenu();
+    out.menu = !!v.el.querySelector('.ccity-build-item[data-kind="task"]');
+    v.el.querySelector('.ccity-build-item[data-kind="task"]')?.click();
+    chat.close();
+    await settle();
+    out.after = document.activeElement === canvas ? "canvas" : document.activeElement?.tagName;
+    return out;
+  });
+  assert.deepEqual(result, { opened: true, closed: true, canvas: true, sessions: 0, menu: true, after: "canvas" });
+});
+
 cityTest("filing or cancelling an issue from the lot menu returns keyboard focus to the town", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {
