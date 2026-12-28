@@ -5,6 +5,9 @@ import { MAX_FLOWS } from "./catalog.js";
 
 export const EPISODE_RUN_LIMIT = 20;
 
+// Imports draw a completed floor even when the source has no merge-gate evidence.
+export const MERGED_PLACEHOLDER = Object.freeze({ checks: "success", review: "approved", mergePlaceholder: true });
+
 // Keep the run pairs behind each wire, but never expose raw episode identifiers.
 export function groupEpisodes(runs, edges, model = null) {
   const groups = new Map(), traits = new Map(), seen = new Set();

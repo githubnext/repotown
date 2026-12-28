@@ -223,7 +223,10 @@ adapter, the sources nor the mapping to the criteria are proved correct.
   listener changing the checks on the last recorded tick cannot rewrite them.
   Missing facts stay unknown. The adapter does not count a pending merge event
   again as a snapshot. `atMerge: false` marks a snapshot, including one at
-  trace start. The latest retained approval's `[opening key, head]` must match
+  trace start. GitHub and history imports mark display-only merged floors
+  with `mergePlaceholder`. The checker omits their synthetic green checks,
+  approvals and author mascots from the evidence. The latest retained
+  approval's `[opening key, head]` must match
   the merge's `H`; a branch name or an unpinned approval cannot prove that.
   Separation compares identifiable actors independently of the pin test.
   This is not a vote-count audit.

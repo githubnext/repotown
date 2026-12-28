@@ -52,6 +52,7 @@ export function identity(model, e) {
 }
 
 export function mergeFacts(model, pull) {
+  if (pull.mergePlaceholder) return Object.freeze({ repo: pull.repo || model.name, author: null, checks: null, review: null });
   const author = pull.author === "You" ? "You" : identity(model, pull).human;
   return Object.freeze({ repo: pull.repo || model.name, author: author ?? null,
     checks: pull.checks || null, review: pull.review || null });

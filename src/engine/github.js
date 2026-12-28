@@ -5,7 +5,7 @@
 // the repository's saved state (see saved.js) to reopen without asking GitHub again. ?debug=repotown:city:github logs it.
 import { readDeployments, cityDeployments } from "./deployments.js";
 import { validReleaseTag } from "./refs.js";
-import { bodyLinks, pullLinks } from "./related.js";
+import { bodyLinks, MERGED_PLACEHOLDER, pullLinks } from "./related.js";
 import { MAX_BODY, githubCloseReason, issueActivity } from "./issues.js";
 import { MAX_FLOWS, SCAN_SEVERITIES } from "./catalog.js";
 import { readDispatch } from "./source.js";
@@ -233,7 +233,7 @@ function fromRest(raw, { limits = LIMITS, host: web = HOST } = {}) {
     if (state === "open" || state === "draft") visit(id, author || "ducky", p.updated_at);
     return { id, number: p.number, title: clip(p.title, 120) || `#${p.number}`, state,
       ...(p.head?.ref ? { branch: clip(p.head.ref, 255) } : {}),
-      ...(state === "merged" ? { checks: "success", review: "approved" } : state === "open" ? { review: "pending" } : {}),
+      ...(state === "merged" ? MERGED_PLACEHOLDER : state === "open" ? { review: "pending" } : {}),
       ...(author ? { author } : {}), ...pullLinks(related, issueIds, repo, reviewers), url: p.html_url };
   });
 

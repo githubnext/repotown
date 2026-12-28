@@ -1188,7 +1188,9 @@ Counts are rule evaluations. Check whether they cover configuration, a
 snapshot or observed activity. A configured route need never have run.
 
 Current PR fields cannot establish checks, approval or reviewer independence
-at merge time. A GitHub run list cannot establish job permissions. These
+at merge time. The checker ignores the placeholder checks and approvals
+used to draw merged PRs in GitHub and history imports.
+A GitHub run list cannot establish job permissions. These
 are evidence gaps, not passes or failures. The tile keeps only the latest
 report; it does not scan live GitHub settings or retain an audit history.
 In a source checkout, see `spec/Soc2.md` for checking a recorded trace.

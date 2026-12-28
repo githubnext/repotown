@@ -14,6 +14,7 @@ import { groupEpisodes } from "../src/engine/related.js";
 import { createTrace } from "../src/engine/trace.js";
 import { toState } from "../src/engine/workflow.js";
 import { createWorld } from "../src/engine/world.js";
+import { compile } from "../src/server/history.mjs";
 import { toCityData } from "../src/server/real.mjs";
 
 const violations = a => check(a).findings.filter(f => f.outcome === "violation").map(f => f.rule);
@@ -57,18 +58,26 @@ test("saved synthetic runs retain the default jobs; imported GitHub runs do not 
   const publicData = fromRest({ repo: { full_name: repo }, pulls: [{ number: 1, merged_at: "2026-01-01" }],
     runs: [{ id: 4, workflow_id: 2 }] });
   const authenticated = toCityData({ repo: { nameWithOwner: repo, url: `https://github.com/${repo}` },
-    pulls: [{ number: 1, state: "MERGED" }], runs: [{ databaseId: 4, workflowDatabaseId: 2 }], triggers: { 2: ["pull_request"] } }).data;
+    pulls: [{ number: 1, state: "MERGED", reviewDecision: "CHANGES_REQUESTED" }],
+    runs: [{ databaseId: 4, workflowDatabaseId: 2 }], triggers: { 2: ["pull_request"] } }).data;
   for (const data of [publicData, authenticated]) {
     const world = createWorld(data, { seed: 7 }, { live: true });
     for (const input of [data, world.model, toState(world.model), snapshot(world, createTrace(world))]) {
       const a = toEvidence(input);
       assert.deepEqual(check(a).counts, { supported: 0, violation: 0, gap: 4 });
       assert.equal(a.jobs[0].job, null);
+      assert.partialDeepStrictEqual(a.merges[0], { checks: null, review: null, author: null });
     }
   }
   const simulation = fixture(publicData);
   simulation.setActions("run-4", { on: ["pull_request"], permissions: ["contents:write"] });
   assert.deepEqual(violations(toEvidence(simulation.model)), ["privilege"]);
+});
+
+test("history playback's green floor and author mascot are not collected merge evidence", () => {
+  const { start } = compile([{ kind: "pull", action: "merged", number: 1, by: "ducky", time: "2026-01-01" }],
+    { repo, since: "2026-01-02" });
+  assert.partialDeepStrictEqual(toEvidence(start).merges[0], { id: "pull-1", checks: null, review: null, author: null });
 });
 
 test("a later green check in the same tick does not repair a red, self-approved merge", () => {
