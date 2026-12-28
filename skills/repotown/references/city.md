@@ -5898,3 +5898,20 @@ fails when a required output is missing or stale.
 | `real.js` | For real mode: the browser client for the `src/runtime/serve.mjs` city API (token, polling, workflow files, writes and the per-tab confirmation) |
 | `picker.js`, `github.js`, `deployments.js`, `saved.js` | The repo picker: the start screen, empty city and autosave; the anonymous read-only GitHub REST client and its mapping to city data; shared deployment and Pages reads; the deployment's IndexedDB store of saved cities |
 | `source.js`, `live-table.js` | For real mode: reading real workflow files into crafting table blocks and writing changed blocks back, keeping the rest as written; the drafts and live table profiles |
+
+### Reuse the activity timeline
+
+`src/engine/ui/timeline.js` exports `createTimeline(h, options)` for ordered
+activity such as traces, episodes and pull requests. Pass the engine's DOM
+factory and optional `label` and `empty` strings. The returned `el` starts
+hidden; show it when appropriate. `render(entries, { loading, error })`
+replaces the list, and `append(entry, limit)` optionally retains only the
+latest `limit` entries. The caller supplies the order.
+
+An entry has `text` (a string or DOM children), optional display `time` and
+machine-readable `dateTime`, an optional built-in Octicon name `icon`, and
+either a plain-text `body` or DOM `content` for richer details. Construct
+links as DOM nodes with text labels, not markup. Body images use the existing safe image
+preview rules; repository text is never interpreted as HTML. Icons are
+decorative, so the text must describe the event and its state. The component
+uses the city theme and must be mounted inside a `.ccity` host.
