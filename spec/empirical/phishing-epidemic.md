@@ -218,14 +218,18 @@ simulation seconds and `calendars` keyed by responder ID using the same
 calendar format as portfolio staff. A responder serves a quarter-hour only
 when their entire slot is available; holidays, absences and time-zone
 transitions apply. Assigned work remains with its original responder while
-they are off duty: handoffs are not modeled. Staffing applies only to the
-desk, not maintainers, approvers or deployment operators. Without it, the
+they are off duty unless `handoffMinutes` is a positive multiple of 15.
+Then an eligible staffed responder may take over, spending that much time
+before resuming the interrupted job. Another interruption restarts the
+handoff cost if a different responder takes over before it finishes.
+Staffing applies only to the desk, not maintainers, approvers or deployment
+operators. Without it, the
 existing `continuous` or daily 09:00–17:00 schedule remains in effect.
 The Phishing Epidemic uses that existing schedule.
 
 With `staffing`, the desk records contiguous `desk-wait` and `desk-service`
-intervals in the case's causal chain, distinguishing unstaffed queues from
-contention for eligible responders. Their `temporal` fields use minutes
+intervals in the case's causal chain, distinguishing unstaffed queues,
+contention for eligible responders and handoff work. Their `temporal` fields use minutes
 relative to `start`, matching the desk event clock. Call `flush()` at the
 current clock time before inspecting unfinished jobs; completed jobs flush
 automatically. Continue calling `serve` every quarter-hour, even when the

@@ -5,7 +5,17 @@ import { createProvenance } from "./provenance.js";
 export function portfolioObserver() {
   const log = createProvenance(), grants = new Map(), people = new Set();
   const heads = new Map(), notified = new Map(), documents = new Map();
+  const releaseWaits = new Map();
   const pair = (a, b) => JSON.stringify([a, b]);
+  function flush(work, at) {
+    const wait = releaseWaits.get(work);
+    if (!wait) return;
+    const id = log.append({ at, type: "release-wait", subject: work, repo: wait.repo, org: wait.org,
+      stage: "deployment", temporal: { start: wait.start, end: wait.end, category: "change-restriction" },
+      parents: heads.has(work) ? [heads.get(work)] : [] });
+    heads.set(work, id);
+    releaseWaits.delete(work);
+  }
   function access(at, index, parents = []) {
     for (const [subject, actor] of index.actors) {
       if (!people.has(subject)) {
@@ -25,6 +35,15 @@ export function portfolioObserver() {
   function event(e, index) {
     const { type, actor, repo, time: at, work, channel, target } = e;
     const subject = work ?? e.objective ?? e.proposal ?? e.contract ?? e.id;
+    if (type === "release-wait") {
+      const previous = releaseWaits.get(work);
+      if (previous && previous.end !== at) flush(work, at);
+      if (!releaseWaits.has(work))
+        releaseWaits.set(work, { start: at, end: at + 1, repo, org: index.repos.get(repo)?.org });
+      else releaseWaits.get(work).end = at + 1;
+      return;
+    }
+    if (work) flush(work, at);
     const parents = [], inferred = [];
     if (work && heads.has(work)) parents.push(heads.get(work));
     if (["ready", "complete", "deliver"].includes(type)) parents.push(...notified.get(subject) ?? []);
@@ -46,5 +65,5 @@ export function portfolioObserver() {
     }
     if (type === "change") access(at, index, [id]);
   }
-  return { access, event, events: log.events };
+  return { access, event, events: at => { for (const work of releaseWaits.keys()) flush(work, at); return log.events(); } };
 }

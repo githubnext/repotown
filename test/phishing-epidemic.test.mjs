@@ -99,6 +99,38 @@ test("desk flush exposes unfinished work without duplicating intervals", () => {
   assert.deepEqual(temporalEvidence(log.events(), triage.id).totals, { service: 45 });
 });
 
+test("an explicit handoff consumes responder time and preserves interrupted investigation work", () => {
+  let at = 0;
+  const create = handoffMinutes => {
+    const log = createProvenance();
+    const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+    const desk = responseDesk({ responders: ["r", "s"], continuous: true, distributed: false, automated: false, threshold: 2,
+      warning: "none", staffing: { start: utcToSeconds("2026-12-18T16:45:00Z"), handoffMinutes, calendars: {
+        r: { shifts: [{ day: 4, start: 1005, end: 1020 }] },
+        s: { shifts: [{ day: 0, start: 540, end: 1020 }] },
+      } }, record, inspect: () => "uncertain", feedback() {}, notify() {} });
+    const origin = record("interaction", "case", "source", {});
+    const cause = record("encounter", "case", "a", { parents: [origin] });
+    desk.submit({ actor: "a", subject: "case", cause, origin, independent: true, team: 0 });
+    return { desk, log };
+  };
+  const fixed = create(0), relay = create(30);
+  while (at < 2 * 1440 + 1035) {
+    at += 15;
+    fixed.desk.serve(at);
+    relay.desk.serve(at);
+  }
+  assert.equal(fixed.desk.metrics().pending, 1);
+  assert.equal(fixed.desk.metrics().investigatorMinutes, 15);
+  assert.equal(relay.desk.metrics().pending, 0);
+  assert.equal(relay.desk.metrics().investigatorMinutes, 75);
+  const events = relay.log.events();
+  const triage = events.find(e => e.type === "triage");
+  assert.equal(triage.actor, "s");
+  assert.deepEqual(temporalEvidence(events, triage.id).totals, { service: 45, unstaffed: 3840, handoff: 30 });
+  assert.equal(events.find(e => e.type === "desk-handoff").from, "r");
+});
+
 test("the desk rematches witnesses to independent origins and charges every report but teaches once", () => {
   let at = 0;
   const log = createProvenance(), learned = [];

@@ -53,6 +53,7 @@ function compile(config) {
   for (const r of repos.values()) {
     if (r.org != null) requireId(orgs, r.org);
     if (!["detailed", "operational", "aggregate"].includes(r.fidelity ?? "operational")) fail("Unknown portfolio fidelity");
+    if ("emergencyRelease" in r && typeof r.emergencyRelease !== "boolean") fail("Invalid emergency release policy");
     if (!count(r.reserved ?? 0)) fail("Invalid runner reservation");
     if (r.town) {
       const residents = r.town.residents;
@@ -725,8 +726,10 @@ export function createPortfolio(input, saved = null, observer = null) {
     const completed = [];
     for (const w of finish) {
       const pool = pools.get(poolId(w));
-      if (w.deploy && !releaseAvailable(index.calendar, w.repo, time)) {
+      if (w.deploy && !(w.incident && index.repos.get(w.repo).emergencyRelease) &&
+          !releaseAvailable(index.calendar, w.repo, time)) {
         w.releaseWait = (w.releaseWait ?? 0) + 1;
+        observer?.event({ time, type: "release-wait", work: w.id, repo: w.repo }, index);
         continue;
       }
       if (w.software) {
@@ -898,5 +901,5 @@ export function replayPortfolio({ initial, commands, time }, observer = null) {
 export function portfolioProvenance(snapshot) {
   const observer = portfolioObserver();
   replayPortfolio(snapshot, observer);
-  return observer.events();
+  return observer.events(snapshot.time);
 }

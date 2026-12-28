@@ -46,7 +46,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   coordinator per experiment, never one per rendered island. For native
   playbook execution configure `repositories[].town` with global resident
   IDs and a reserved runner. For placement experiments compare the manager's
-  `fixed`, `team` and `dependencies` policies on the same input.
+  `fixed`, `team` and `dependencies` policies on the same input. A repository
+  can explicitly set `emergencyRelease` to exempt incident work from its
+  release calendar without bypassing approvals or deployment capacity.
 - **Model an enterprise:** open `/portfolio.html?enterprise`. Locate a
   functional house, inspect **Funding & decisions**, then **Restart without AI**
   to compare division of labor on the same intake. See [resident responsibilities](references/playbooks.md#program-managers)

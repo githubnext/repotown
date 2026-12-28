@@ -7,15 +7,18 @@ export function responseDesk({ responders, continuous, distributed, automated, t
   record, inspect, notify, feedback, staffing = undefined }) {
   const cases = new Map(), queue = [];
   let busy = 0, available = 0, last = 0;
-  let calendars, start;
+  let calendars, start, handoffMinutes = 0;
   if (staffing != null) {
     if (typeof staffing !== "object" || Array.isArray(staffing) ||
         !Array.isArray(responders) || new Set(responders).size !== responders.length ||
         responders.some(id => typeof id !== "string" || !id) ||
         !Number.isSafeInteger(staffing.start) || staffing.start < 0 ||
+        !Number.isSafeInteger(staffing.handoffMinutes ?? 0) || (staffing.handoffMinutes ?? 0) < 0 ||
+        (staffing.handoffMinutes ?? 0) % 15 ||
         !staffing.calendars || typeof staffing.calendars !== "object" || Array.isArray(staffing.calendars))
       fail("Invalid response desk staffing");
     start = staffing.start;
+    handoffMinutes = staffing.handoffMinutes ?? 0;
     calendars = new Map(responders.map(id => {
       if (!Object.hasOwn(staffing.calendars, id)) fail(`Missing response desk calendar for ${id}`);
       return [id, normalizeCalendar(staffing.calendars[id], `responseDesk.${id}`)];
@@ -89,10 +92,10 @@ export function responseDesk({ responders, continuous, distributed, automated, t
 
   function flush(job) {
     if (!job.span) return;
-    const { type, actor, start, end, reason } = job.span;
+    const { type, actor, start, end, reason, from } = job.span;
     job.id = record(type, job.file.subject, actor, { temporal: {
       start, end, category: reason ?? "service",
-    },
+    }, ...(from && { from }),
       stage: job.contain ? "containment" : job.report ? "triage" : "inspection", parents: [job.id] });
     delete job.span;
   }
@@ -105,34 +108,49 @@ export function responseDesk({ responders, continuous, distributed, automated, t
     if (calendars) last = at;
     const minute = (at - 15) % 1440;
     if (!calendars && !continuous && (minute < 540 || minute >= 1020)) return;
-    const completed = [], active = new Set(), staffed = new Set(), waiting = calendars ? [...queue] : [];
-    for (const [i, responder] of responders.entries()) {
+    const completed = [], active = new Map(), staffed = new Set(), waiting = calendars ? [...queue] : [];
+    for (const responder of responders) {
       if (calendars) {
         const end = start + at * 60, profile = calendars.get(responder);
         if (availableSeconds(end, profile) - availableSeconds(end - 900, profile) !== 900) continue;
       }
       staffed.add(responder);
+    }
+    for (const [i, responder] of responders.entries()) {
+      if (!staffed.has(responder)) continue;
       available += 15;
-      const index = queue.findIndex(job => (!job.owner || job.owner === responder) &&
+      const index = queue.findIndex(job => (!job.owner || job.owner === responder ||
+        handoffMinutes && !staffed.has(job.owner)) &&
         (!distributed || !job.report || job.report.team % responders.length === i));
       if (index < 0) continue;
       const job = queue[index];
+      if (job.owner && job.owner !== responder) {
+        job.transfer = { from: job.owner, remaining: handoffMinutes };
+      }
       job.owner = responder;
-      active.add(job);
       busy += 15;
-      job.remaining -= 15;
+      if (job.transfer) {
+        active.set(job, { category: "handoff", from: job.transfer.from });
+        job.transfer.remaining -= 15;
+        if (!job.transfer.remaining) delete job.transfer;
+      } else {
+        active.set(job, { category: "service" });
+        job.remaining -= 15;
+      }
       if (!job.remaining) completed.push([queue.splice(index, 1)[0], responder]);
     }
     if (calendars) for (const job of waiting) {
       const eligible = responders.some((responder, i) => staffed.has(responder) &&
-        (!job.owner || job.owner === responder) &&
+        (!job.owner || job.owner === responder || handoffMinutes && !staffed.has(job.owner)) &&
         (!distributed || !job.report || job.report.team % responders.length === i));
-      const serving = active.has(job);
-      const type = serving ? "desk-service" : "desk-wait", actor = serving ? job.owner : "desk";
-      const reason = serving ? undefined : eligible ? "contention" : "unstaffed";
+      const activity = active.get(job), serving = !!activity;
+      const type = serving ? activity.category === "handoff" ? "desk-handoff" : "desk-service" : "desk-wait";
+      const actor = serving ? job.owner : "desk";
+      const reason = serving ? activity.category === "handoff" ? "handoff" : undefined : eligible ? "contention" : "unstaffed";
       if (job.span && (job.span.type !== type || job.span.actor !== actor ||
-          job.span.reason !== reason || job.span.end !== at - 15)) flush(job);
-      if (!job.span) job.span = { type, actor, start: at - 15, end: at, ...(reason && { reason }) };
+          job.span.reason !== reason || job.span.from !== activity?.from || job.span.end !== at - 15)) flush(job);
+      if (!job.span) job.span = { type, actor, start: at - 15, end: at, ...(reason && { reason }),
+        ...(activity?.from && { from: activity.from }) };
       else job.span.end = at;
     }
     for (const [job, responder] of completed) {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import town from "../src/engine/index.js";
+import { temporalEvidence } from "../src/engine/provenance.js";
+import { portfolioProvenance } from "../src/engine/portfolio.js";
 
 const migration = () => town.createPortfolio(town.migrationPortfolio());
 const change = (id, patch) => ({ org: "harbor", by: "devon", kind: "work", id, patch });
@@ -41,6 +43,8 @@ test("a release freeze pauses deployment without consuming the shared lane or re
   sim.run(4);
   const checkpoint = sim.snapshot();
   assert.equal(item(checkpoint, "change").deploy, 1);
+  const pending = portfolioProvenance(checkpoint).find(e => e.type === "release-wait");
+  assert.deepEqual(pending.temporal, { start: 3, end: 4, category: "change-restriction" });
   const copy = town.restorePortfolio(JSON.parse(JSON.stringify(checkpoint)));
   sim.run(2);
   copy.run(2);
@@ -50,6 +54,42 @@ test("a release freeze pauses deployment without consuming the shared lane or re
   assert.deepEqual(state.events.filter(e => e.type === "deploy").map(e => [e.work, e.time]),
     [["change", 2], ["other", 3], ["change", 5]]);
   assert.equal(state.events.filter(e => e.type === "approve").length, 1);
+  const rows = portfolioProvenance(state);
+  const completion = rows.find(e => e.type === "complete" && e.subject === "change");
+  assert.deepEqual(temporalEvidence(rows, completion.id).totals, { "change-restriction": 2 });
+});
+
+test("an explicit emergency release exemption bypasses only the deployment window", () => {
+  const config = {
+    startDate: "2026-12-21T09:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["a", "b"], owners: ["a"], baseRole: "write", deployments: 1 }],
+    actors: [{ id: "a" }, { id: "b" }],
+    repositories: [{ id: "app", org: "org", approvals: 1,
+      releaseCalendar: { shifts: [{ day: 1, start: 540, end: 1020 }] } }],
+    work: [{ id: "repair", repo: "app", actor: "a", reviewers: ["b"], effort: 1, incident: true, deploy: 1 },
+      { id: "routine", repo: "app", actor: "b", reviewers: ["a"], effort: 1, deploy: 1 }],
+  };
+  const frozen = town.createPortfolio(config);
+  const exempt = town.createPortfolio({ ...config, repositories: [{ ...config.repositories[0], emergencyRelease: true }] });
+  frozen.run(8);
+  exempt.run(8);
+  const before = frozen.snapshot(), after = exempt.snapshot();
+  assert.equal(before.events.filter(e => e.type === "deploy").length, 0);
+  assert.deepEqual(after.events.filter(e => e.type === "deploy").map(e => e.work), ["repair"]);
+  assert.ok(after.events.some(e => e.type === "approve" && e.work === "repair"));
+  assert.ok(item(after, "routine").releaseWait > 0);
+  assert.equal(item(after, "repair").releaseWait ?? 0, 0);
+  const resumed = town.restorePortfolio(JSON.parse(JSON.stringify(after)));
+  exempt.run(20);
+  resumed.run(20);
+  assert.deepEqual(resumed.snapshot(), exempt.snapshot());
+  assert.equal(item(exempt.snapshot(), "routine").phase, "done");
+  const noApproval = town.createPortfolio({ ...config,
+    repositories: [{ ...config.repositories[0], approvals: 2, emergencyRelease: true }] });
+  noApproval.run(8);
+  assert.equal(noApproval.snapshot().events.filter(e => e.type === "deploy").length, 0);
+  assert.throws(() => town.createPortfolio({ ...config,
+    repositories: [{ ...config.repositories[0], emergencyRelease: "yes" }] }), /Invalid emergency release policy/);
 });
 
 test("idle jumps preserve every counter and wake for CI, reviewer shifts and intervening arrivals", () => {

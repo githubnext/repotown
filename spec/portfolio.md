@@ -158,7 +158,12 @@ telemetry or a calibrated multi-week experiment.
   increment `releaseWait` without consuming deployment capacity, discarding
   partial progress or repeating approvals. This does not gate intake, CI,
   reviews or work with no deployment. Like automation, this calendar is
-  independent of workforce closures.
+  independent of workforce closures. Set `emergencyRelease: true` on the
+  repository to exempt work marked `incident` from this release window.
+  This bypasses only the window: work, approvals, permissions and deployment
+  capacity still apply. The exemption is off by default. Research replay
+  records closed deployment slots as causal `release-wait` intervals in
+  portfolio hours; unfinished waits are included through the snapshot cutoff.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`
