@@ -339,7 +339,9 @@ test("playtest broadcasts caption the 5x movie without becoming gameplay inputs"
   await call("nav", { url: "?config=%7B%7D" });
   await enableTownSound(call);
   assert.equal((await request("broadcast", { text: "Inspect" })).status, 400);
+  const traceStartBefore = performance.now();
   await call("trace-start");
+  const traceStartAfter = performance.now();
   await call("record-start", { fps: 10, playtest: true });
   await assert.rejects(player("goal", " ", "press", "Tab"), /broadcast:/);
   const { ms } = await call("broadcast", { text: "Inspect" });
@@ -361,18 +363,26 @@ test("playtest broadcasts caption the 5x movie without becoming gameplay inputs"
   assert.equal(inputs[0].holdMs, 100);
   assert.ok(!Object.hasOwn(inputs[0], "controls"));
   assert.ok(inputs[0].ms >= ms && ms >= movie.offsetMs);
+  // The trace has stopped, but the recorder is still running while the client handles the export.
+  await new Promise(resolve => setTimeout(resolve, 750));
+  const recordStopRequested = performance.now();
   const res = await request("record-stop");
   assert.equal(res.headers.get("content-type"), "video/webm");
   const webm = Buffer.from(await res.arrayBuffer());
   const sound = extractOpus(webm);
   assert.ok(sound.packets.length > 0, "the playtest movie contains recorded RepoTown audio");
   assert.ok(new Set(sound.packets.map(packet => packet.data.toString("hex"))).size > 1, "the audio track contains changing sound");
-  const captionStart = (next - movie.offsetMs) / 5000;
-  const expectedDuration = movie.elapsedMs / 5000;
-  const video = await decodeMovie(t, webm, { viewportHeight: 400, captionStart, captionEnd: expectedDuration });
+  const msPerMovieSecond = movie.rate * 1000;
+  const captionStart = (next - movie.offsetMs) / msPerMovieSecond;
+  const traceDuration = movie.elapsedMs / msPerMovieSecond;
+  const video = await decodeMovie(t, webm, { viewportHeight: 400, captionStart, captionEnd: traceDuration });
   assert.partialDeepStrictEqual(video, { width: 640, height: 488, seekable: 1, caption: true });
-  assert.ok(video.mediaTime >= captionStart && video.mediaTime < expectedDuration, JSON.stringify(video));
-  assert.ok(Math.abs(video.duration - expectedDuration) < 0.1, JSON.stringify(video));
+  assert.ok(video.mediaTime >= captionStart && video.mediaTime < traceDuration, JSON.stringify(video));
+  // The trace-start request brackets its server-side timestamp on this same monotonic clock.
+  const minDuration = (recordStopRequested - traceStartAfter - movie.offsetMs) / msPerMovieSecond;
+  const maxDuration = (recordStopRequested - traceStartBefore - movie.offsetMs) / msPerMovieSecond;
+  assert.ok(video.duration > minDuration - 0.1 && video.duration < maxDuration + 0.1,
+    JSON.stringify({ traceDuration, minDuration, maxDuration, ...video }));
 });
 
 async function decodeMovie(t, webm, broadcast = null) {
