@@ -56,7 +56,8 @@ customers. Documentation requests follow the community Poisson clock at
 3 + 1.6 × growth × zero-based day per week, batched daily. Growth above
 one adds a guest Buoy request on each of days 1–8 with probability
 min(1, (growth − 1)/2). Guests have no repeat invitations. Arrival,
-patience and decision draws have separate keys. Demand is matched within
+testimony, patience and decision draws have separate keys. Changing the
+arrival rate does not redraw a shared request's testimony. Demand is matched within
 seed except for explicit growth and history interventions; subsequent
 participation may change. Compare effects against Evidence gate on whole
 paired seeds with the registry's 1,000-draw percentile bootstrap (95%).
@@ -82,8 +83,12 @@ from means and paired contrasts.
 Clean false suspicion counts flagged contributions; clean exclusions add
 abstentions. Evidence holds count downstream proposals, not people. Retained
 counts distinct contributors who returned on their latest invitation.
-Check backlog, releases, downstream merges, committed supplier and total
-developer minutes including unfinished work. Concentration is the sum of
+Backlog counts open PRs, distinct pending or pre-PR dependency names per
+repository (including proposals awaiting verification), and other unfinished
+tasks across the supplier and consumers. Scans, checks already represented
+by a PR and superseded rollouts do not count again. A completed hold is
+not pending work. Track releases, downstream merges, committed supplier and
+total developer minutes including unfinished work. Concentration is the sum of
 squared equal ownership shares in Port. Fatigue is the last intake value.
 
 ### Behavioral assumptions and audit contract
@@ -102,12 +107,18 @@ The input carries no truth label or executable instruction. Use the third
 `createEcosystem` argument for private `{name, version, stage: "source",
 impersonation: true}` inputs. An intake batches messages until the last
 delivery, using deliberation's submission, discussion and direct channels,
-read costs, interpretation errors and actor beliefs. Only projected
-participants can act; latency applies separately to messages and results.
-Unseen messages cannot establish a sponsor. In mounted towns resident
-relationships, standing, availability and competing jobs feed the review;
-review work also enters the resident interruption queue. The study uses
-reduced repositories, not a second simulation of those same hours.
+read costs, interpretation errors and actor beliefs. Only messages visible
+to the reviewer affect reading time, interpretation and sponsorship.
+Observation latency applies separately to intake, private assignments and
+results. A specialist or agent must receive the assignment before starting
+work. A reviewer keeps what they learned in the current review even if
+the resulting trust record is not yet visible in history.
+
+In mounted towns resident relationships, standing, availability and
+competing jobs feed the review. Work must clear both the repository queue
+and the resident's interruption queue. Off-duty time and meetings pause
+service; dropped requests cannot produce findings. The study uses reduced
+repositories, not a second simulation of those same hours.
 
 * Directional beliefs have one observer, subject, repository and package.
   Familiarity starts at zero, other dimensions at .5. Bounded AI-trust
@@ -120,6 +131,8 @@ reduced repositories, not a second simulation of those same hours.
   support. `share` and `replace` require a sponsored, previously accepted
   contributor and trust ≥ .45 on a succession request. The organization
   explicitly issues grants; `replace` revokes the predecessor's rights.
+  The successor renews a deployment workflow's delegation only if the
+  handoff itself invalidated it, never after an explicit revocation.
   Trust alone never authorizes publication. Owners rotate, skipping the
   author. When the only owner is the author, the organization abstains.
 * Each owner in the initial staffing budget contributes 180 minutes/day;
@@ -142,8 +155,12 @@ reduced repositories, not a second simulation of those same hours.
   respectively when the corresponding condition exists (.6 literacy for
   the agent), .025 and .04 otherwise. Findings stop publication and can
   trigger a 15-minute escalation to organizational memory.
-* Dependency checks cost 15 minutes per proposal. `verifyArtifacts` is
-  mandatory even under load. `attest` issues `{valid, subject, repository,
+* Dependency checks cost 15 minutes per proposal. Voluntary decisions wait
+  for the reviewer's observation of registry availability and use only
+  the visible reputation and evidence. An omitted observation prompts
+  neither voluntary verification nor a report. `verifyArtifacts` remains
+  mandatory even with missing observations or high load.
+  `attest` issues `{valid, subject, repository,
   issuer}` on publication unless the fixture supplies evidence or explicit
   `null` (omitted). Checks distinguish absence, invalidity and wrong
   subject, repository or issuer. Repairs and republications never reuse
@@ -170,33 +187,33 @@ scoped delegated verification, automation bias and supervision cost for
 
 ## Results and sensitivity
 
-The [recorded panel](../experiments/2026-12-28-trusted-maintainer.json)
+The [corrected panel](../experiments/2026-12-28-trusted-maintainer-corrected.json)
 contains 104 matched pairs (208 enterprises). The evidence gate averaged
-3,046,971 compromised customer-minutes, 24.75 clean merges and 1.875
+3,022,968 compromised customer-minutes, 24.375 clean merges and 1.75
 returning clean contributors. Differences below are intervention minus
 gate; each row **replaces** the gate, not adds to it. Brackets show paired
 95% bootstrap intervals, eight complete seeds. No multiplicity correction.
 
 | Intervention | Compromised customer-minutes | Clean merges | Clean contributors retained |
 | --- | ---: | ---: | ---: |
-| Second maintainer | −971,760 [−2,598,014, +234,800] | +6.50 [+3.00, +10.50] | +0.625 [+0.125, +1.125] |
-| Shared ownership | −21,107 [−109,010, +49,629] | +3.75 [+3.00, +4.625] | 0 [0, 0] |
-| Protected review | −1,467,461 [−2,994,114, −298,514] | +7.625 [+3.625, +11.125] | +0.75 [+0.375, +1.25] |
-| Independent review | −3,046,971 [−4,170,482, −1,658,157] | −3.25 [−5.625, −0.875] | −0.875 [−1.375, −0.375] |
+| Second maintainer | −947,991 [−2,571,871, +273,966] | +6.50 [+2.875, +10.625] | +0.625 [+0.125, +1.125] |
+| Shared ownership | −18,935 [−106,010, +54,597] | +3.75 [+3.00, +4.625] | 0 [0, 0] |
+| Protected review | −1,465,770 [−2,950,757, −314,656] | +5.875 [+2.125, +9.75] | +0.625 [+0.25, +1.125] |
+| Independent review | −3,022,968 [−4,137,600, −1,656,901] | −2.875 [−5.375, −0.5] | −0.75 [−1.25, −0.375] |
 
 Protected review met the exposure, delivery and retention comparison, but
-not for free. It raised completed verification from 24.9% to 49.1%,
-committed 252.5 more clean developer minutes, left 9.25 rather than 5.875
-clean items outstanding and raised false suspicions from 0.25 to 0.5.
-Staffing reduced backlog to one but its exposure interval crossed zero.
+not for free. It raised completed verification from 22.8% to 54.5%,
+committed 117.5 more clean developer minutes, left 9.375 rather than 6
+clean items outstanding and raised false suspicions from 0.25 to 0.875.
+Staffing reduced clean backlog to 0.625 but its exposure interval crossed zero.
 Shared ownership changed who could act without adding minutes; it did
 not change mean exposure versus Overloaded. Compared with that voluntary
-baseline, the gate cost 115.875 clean minutes and 3.75 clean merges.
+baseline, the gate cost 107 clean minutes and 3.75 clean merges.
 
 Independent reviewers identified the impostor in all eight runs, versus
 two with the gate and none under delegated review. This is a tiny sample
 from an assumed detection model, not a guarantee. Independent review also
-flagged 1.25 legitimate contributions on average. Growth left 21.625
+flagged 1.25 legitimate contributions on average. Growth left 22.5
 incident items unfinished; delayed work can reduce exposure at cutoff
 without improving detection. Do not interpret the growth arm's higher
 merge count as better performance on equal demand.
@@ -210,11 +227,12 @@ review** observed an identity mismatch before release on the matched seed.
 The [separate forecast](forecast/v1/maintainer.json) perturbs growth and
 burnout in eight blocks (40 paths, each with a clean twin). Against no
 reserve and voluntary verification, independent review with a 40% reserve
-avoided 3,057,730 customer-minutes on average, but added 0.875 false
-suspicions. Changing reserve by ±10 percentage points yielded no local
-exposure signal: the base was already at zero. Turning off independent
-review at that reserve added 5.125 clean merges (block-normal 95% interval
-1.20–9.05). These are local stress sensitivities, not a calibrated forecast.
+avoided a mean 2,588,231 customer-minutes at the cost of one additional
+false suspicion per clean trial on average. Changing the reserve by ±10
+percentage points yielded no local exposure signal: the base was already
+at zero. Turning off independent
+review at that reserve added 4.75 clean merges (block-normal 95% interval
+0.61–8.89). These are local stress sensitivities, not a calibrated forecast.
 
 ## Reproduce
 
@@ -223,9 +241,14 @@ npm run build
 node scripts/study.mjs run trusted-maintainer --jobs 2
 node scripts/study.mjs forecast maintainer --jobs 2
 node scripts/study.mjs forecast --replay spec/empirical/forecast/v1/maintainer.json
-node scripts/experiments.mjs show 2026-12-28-trusted-maintainer
-node scripts/experiments.mjs replay 2026-12-28-trusted-maintainer
+node scripts/experiments.mjs show 2026-12-28-trusted-maintainer-corrected
+node scripts/experiments.mjs replay 2026-12-28-trusted-maintainer-corrected
 ```
+
+The [original panel](../experiments/2026-12-28-trusted-maintainer.json)
+used the same seeds and policies but drew testimony from the arrival
+stream and missed unfinished downstream checks. Use its recorded engine
+(`72e71f1`) to reproduce those historical results, not for current estimates.
 
 For a new archive change `id` in a copy of the recipe, then run
 `node scripts/experiments.mjs record COPY.json` on a clean, built revision.
