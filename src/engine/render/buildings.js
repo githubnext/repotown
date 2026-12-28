@@ -321,8 +321,7 @@ const SOC2_ROWS = [
 ];
 const SHIELD_GLYPHS = {
   review: [[[0, 0.52], [0, -0.12]], [[0, -0.36], [0, -0.56]]],
-  unknown: [[[-0.36, 0.3], [-0.2, 0.52]], [[-0.2, 0.52], [0.2, 0.52]], [[0.2, 0.52], [0.36, 0.3]], [[0.36, 0.3], [0, -0.02]],
-    [[0, -0.02], [0, -0.18]], [[0, -0.4], [0, -0.58]]],
+  unknown: [[[-0.605, 0.06], [-0.355, 0.06]], [[-0.125, 0.06], [0.125, 0.06]], [[0.355, 0.06], [0.605, 0.06]]],
   // The lines of a filed report, not a check mark: nothing is certified.
   clear: [[[-0.5, 0.42], [0.5, 0.42]], [[-0.5, 0.1], [0.5, 0.1]], [[-0.5, -0.22], [0.1, -0.22]]],
 };
@@ -410,7 +409,7 @@ const STRUCTURES = {
       plate(0.86, 0.215, 0.225, mark);
       for (const [p, q] of SHIELD_GLYPHS[e.state]) {
         const at = point => [point[0] * 0.2, middle + point[1] * 0.25, 0.225];
-        beam(face, at(p), at(q), 0.042, c(T.bg, 1, 1), t0);
+        beam(face, at(p), at(q), 0.05, c(T.bg, 1, 1), t0);
       }
     }
   },
