@@ -984,6 +984,7 @@ function createWorld(state, gameInput, options = {}) {
       game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
       roster, capacity: id => options.portfolioLease && !options.portfolioLease.available(id) ? 0 : production?.capacity(id) ?? 1,
+      finishReview: (token, completed) => island?.finishReview(token, completed, startMinute + Math.floor((time + dt) * 1440 / DAY + 1e-8)),
       portfolioLease: options.portfolioLease,
       incident: id => production?.state?.owner === id && production.state.engineers.find(e => e.id === id)?.activity === "responding" ?
         production.state.incident?.id : null,
@@ -1078,6 +1079,9 @@ function createWorld(state, gameInput, options = {}) {
     island = ecosystem.attach(model.name, {
       event: event => emit("ecosystem:event", { event }),
       availability: () => playbooks?.availability() ?? 1,
+      reviewContext: (from, to) => playbooks?.reviewContext(from, to),
+      securityWork: (actor, target, minutes, token) => playbooks?.securityWork(actor, target, minutes, token),
+      reviewed: (from, to, outcome) => playbooks?.reviewed(from, to, outcome),
       users: () => playbooks?.api.adoption()?.metrics.active,
       debt: () => model.debt?.principal,
       docks: rows => { if (game.features.dependencies !== false) workflows.dependencyDocks(rows); },

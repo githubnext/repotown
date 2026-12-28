@@ -1,6 +1,33 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("The Trusted Maintainer shows decision-time evidence only to the appropriate audience", async ({ evaluate, navigate }) => {
+  await navigate("?demo&cityTime&incident=trusted");
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer, get = s => v.el.querySelector(s);
+    const frame = () => new Promise(r => requestAnimationFrame(r));
+    await v.ui.ready;
+    get('[title="Layers"]').click();
+    await frame();
+    get('[data-layer="repotown.hud:layers.episodes"]').click();
+    await frame();
+    const event = get('[aria-label="Trace event"]');
+    const decision = [...event.options].find(o => o.text.includes("security-decision · anchor@1.0.9"));
+    event.value = decision.value;
+    event.dispatchEvent(new Event("change"));
+    const trace = get(".ccity-provenance ol").innerText;
+    const source = get('[aria-label="Evidence source"]');
+    source.value = "public";
+    source.dispatchEvent(new Event("change"));
+    return { trace, visible: event.textContent, now: v.world.ecosystem.now };
+  });
+  assert.match(result.trace, /direct · objection/);
+  assert.match(result.trace, /identity assurance/);
+  assert.match(result.trace, /Proceed without verification · Trust .*fatigue .*review load/);
+  assert.doesNotMatch(result.visible, /security-decision|inspected|impersonation|suspected/);
+  assert.equal(result.now, 14 * 1440);
+});
+
 cityTest("Episodes replays investigator and participant evidence without changing the deployed town", async ({ evaluate, navigate }) => {
   await navigate("?demo&cityTime&incident=ordinary");
   const result = await evaluate(async ({ town }) => {

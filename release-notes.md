@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Ecosystem security decisions.** [The Trusted Maintainer](spec/empirical/trusted-maintainer.md)
+activates `policy.securityReview` and `policy.attest`. Replace `attested`
+booleans with an `attestation` containing `valid`, `subject` (`name@version`),
+`repository` and `issuer` (`release workflow`), or `null` for an explicitly
+unattested publication. Rebuild study checkpoints: repair, republish and
+fork no longer copy old evidence. A mandatory check still needs capacity.
+
 **Simulated OpenTelemetry.** Build the Observability Center at a production
 airport or set `game.production.observability` to `true` or a policy object.
 Open Observability to investigate retained signals, configure costs and

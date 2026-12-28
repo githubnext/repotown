@@ -47,14 +47,11 @@ does not verify recovery. Verification is specific to an activation.
 Operator policies see public disclosure via their own projection, not
 research findings. Compare a held deployment even when the lock is clean.
 
-The separate `securityReview` propensity function is an **unconnected
-hypothesis**, not a decision made by these NPCs. It combines verification,
-literacy, vigilance, authority sensitivity, automation bias, fatigue, reporting
-and psychological safety with release reputation and queued work. Neither
-`securityReview` nor `attest` in a repository policy activates behavior here.
-Only `verifyArtifacts` gates adoption. The current repair policy restores
-the previous release's metadata, including its synthetic evidence flag;
-this is not a new independent attestation.
+This study leaves voluntary `securityReview` off. Only `verifyArtifacts`
+gates adoption. The incident explicitly omits publication evidence; the
+supplier's `attest` workflow issues new evidence for the repair instead of
+copying 1.0.0's evidence. The [Trusted Maintainer](trusted-maintainer.md)
+comparison activates voluntary review and includes clean controls.
 
 ## Initialization and inputs
 
@@ -164,7 +161,6 @@ development and authorized assessment boundaries.
 
 | Next comparison | Extend this mechanism, not the incident script |
 | --- | --- |
-| The Trusted Maintainer | Cross contributor standing, trust, verification, authority sensitivity, overload and psychological safety against observed review decisions. Ohm et al., *Backstabber's Knife Collection* (2020) and the [XZ incident](https://www.cve.org/CVERecord?id=CVE-2024-3094) motivate the question, not base rates. |
 | The Friday Release | Match staff calendars to abstract pressure populations varying objectives, budgets, persistence, concurrency and hours. |
 | The Phishing Epidemic | Use private channel witnesses, literacy, vigilance, fatigue, uncertain reporting and collective learning, including false suspicion and underreporting. Compare champions and responders. See Lain et al., [*Phishing in Organizations*](https://doi.org/10.1109/SP46214.2022.9833766) (2022). |
 | The Shared Build | Distinguish correlated infrastructure from a consumed common build input. |

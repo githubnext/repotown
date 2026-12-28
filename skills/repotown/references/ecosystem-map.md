@@ -50,6 +50,22 @@ not a historical reconstruction of every island's board.
 For paired seeds, a private truth comparison and the formal invariants, see
 `spec/empirical/silent-dependency.md` in a source checkout.
 
+## The Trusted Maintainer
+
+Open `/?demo&cityTime&incident=trusted` for the Evidence gate arm, seed 7,
+day 14. In **Layers → Episodes** select `security-decision · anchor@1.0.9`.
+Follow **Causes** to the endorsement, private objection, prior contributions,
+fatigue and competing work. Switch to **Impact** to follow the decision to
+customers. Compare **Participant** `mona` with `pip` and **Public disclosure**.
+For material propagation alone, start at `available`, not the decision.
+
+Run `/studies run trusted-maintainer`. Compare **Evidence gate** with
+**Protected review** and **Independent review**. Check clean merges, excluded
+contributors and unfinished work before treating fewer incidents as a win.
+**Explore** opens the incident twin; clean comparisons and synthetic grades
+belong to the research dashboard, not participants' evidence. See
+`spec/empirical/trusted-maintainer.md` in a source checkout for the policies.
+
 ## Read the graph
 
 - Numbers correspond to entries in **Repository**. Click a node or press
