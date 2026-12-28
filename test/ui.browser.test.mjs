@@ -2401,13 +2401,16 @@ cityTest("PR review choices wait for submission and share the draft across compa
     await submitAndReopen();
     result.approved = [pull().review, JSON.stringify(hardware()) === before, button.getBoundingClientRect().bottom <= innerHeight];
     inspector.querySelector(".ccity-review summary").click();
-    result.bodies = [...inspector.querySelectorAll(".ccity-review li p")].map(p => p.textContent);
+    result.history = [...inspector.querySelectorAll(".ccity-review details[open] li")].filter(el => el.checkVisibility())
+      .map(el => [el.querySelector(".ccity-timeline-heading").innerText.split(" \u00b7 ")[0],
+        el.querySelector(".ccity-timeline-body")?.innerText ?? null]);
     return result;
   });
   assert.deepEqual(out, {
     dismissed: [true, true, true, 0], retained: ["Check the left edge.", true, "pending"],
     requested: ["changes", "You requested changes (1)", false], fits: true, fresh: ["", true], commented: "changes",
-    pending: ["changes", 2], approved: ["approved", true, true], bodies: ["Check the left edge.", "Also try the right edge."],
+    pending: ["changes", 2], approved: ["approved", true, true],
+    history: [["You requested changes", "Check the left edge."], ["You commented", "Also try the right edge."], ["You approved", null]],
   });
 });
 
@@ -2512,28 +2515,30 @@ cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) =
   }), [false, true]);
 });
 
-cityTest("the shared timeline renders ordered rich events without interpreting text as markup", async ({ evaluate }) => {
-  const result = await evaluate(async ({ document, town }) => {
-    const { elements } = await import("/engine/modules/dom.js");
-    const { createTimeline } = await import("/engine/modules/ui/timeline.js");
+cityTest("the shared timeline renders ordered rich events without interpreting text as markup", async ({ evaluate, send }) => {
+  const result = await evaluate(async ({ document, location, town }) => {
+    const { elements } = await import(new URL("/engine/modules/dom.js", location.href).href);
+    const { createTimeline } = await import(new URL("/engine/modules/ui/timeline.js", location.href).href);
     const h = elements(document), timeline = createTimeline(h, { label: "Trace events" });
     const link = h("a", { href: "#event" }, "Inspect");
     timeline.el.hidden = false;
     town.viewer.el.append(timeline.el);
-    try {
-      timeline.render([{ text: ["<event> ", link], time: "Day 1", icon: "workflow" },
-        { text: "Merged", time: "Jan 1", dateTime: "2026-01-01", body: "Done" }]);
-      return { label: timeline.el.getAttribute("aria-label"),
-        text: timeline.el.querySelector("li").textContent,
-        linked: timeline.el.querySelector("a") === link,
-        injected: !!timeline.el.querySelector("event"),
-        date: timeline.el.querySelector("time")?.dateTime,
-        marker: getComputedStyle(timeline.el.querySelector(".ccity-timeline-marker")).display,
-        count: timeline.el.querySelectorAll("li").length };
-    } finally { timeline.el.remove(); }
+    timeline.render([{ text: ["<event> ", link], time: "Day 1", icon: "workflow" },
+      { text: "Merged", time: "Jan 1", dateTime: "2026-01-01", body: "Done" }]);
+    return { text: [...timeline.el.querySelectorAll("li")].filter(el => el.checkVisibility()).map(el => el.innerText),
+      linked: timeline.el.querySelector("a") === link,
+      injected: !!timeline.el.querySelector("event"),
+      date: timeline.el.querySelector("time")?.dateTime,
+      marker: getComputedStyle(timeline.el.querySelector(".ccity-timeline-marker")).display };
   });
-  assert.deepEqual(result, { label: "Trace events", text: "<event> Inspect \u00b7 Day 1", linked: true,
-    injected: false, date: "2026-01-01", marker: "flex", count: 2 });
+  assert.deepEqual(result, { text: ["<event> Inspect \u00b7 Day 1", "Merged \u00b7 Jan 1\nDone"], linked: true,
+    injected: false, date: "2026-01-01", marker: "flex" });
+  const { nodes } = await send("Accessibility.getFullAXTree");
+  const region = nodes.find(node => node.role.value === "region" && node.name.value === "Trace events");
+  assert.ok(region, "timeline has a named region");
+  const list = nodes.find(node => node.parentId === region.nodeId && node.role.value === "list");
+  assert.ok(list, "timeline exposes its list");
+  assert.deepEqual(nodes.filter(node => node.parentId === list.nodeId).map(node => node.role.value), ["listitem", "listitem"]);
 });
 
 cityTest("The Canary compares delayed cohorts and scores transfer without changing town deployments", async ({ evaluate, navigate }) => {

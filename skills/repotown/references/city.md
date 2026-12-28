@@ -5964,6 +5964,7 @@ An entry has `text` (a string or DOM children), optional display `time` and
 machine-readable `dateTime`, an optional built-in Octicon name `icon`, and
 either a plain-text `body` or DOM `content` for richer details. Construct
 links as DOM nodes with text labels, not markup. Body images use the existing safe image
-preview rules; repository text is never interpreted as HTML. Icons are
-decorative, so the text must describe the event and its state. The component
-uses the city theme and must be mounted inside a `.ccity` host.
+preview rules; repository text is never interpreted as HTML. The label names
+the activity region, which exposes the events as a list in the supplied order.
+Icons are decorative, so the text must describe the event and its state.
+The component uses the city theme and must be mounted inside a `.ccity` host.
