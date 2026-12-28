@@ -120,11 +120,16 @@ work with one client, run `npm run --silent perf -- --repos 100 --playbooks mixe
 See the [performance skill](.github/skills/perf/SKILL.md)
 for workload controls and how to compare the JSON probes.
 
-[City CI](.github/workflows/ci.yml) splits tests by file across five shards
-and runs the `play` and `ui` browser suites separately. After `npm ci --ignore-scripts`
-and `npm run build`, reproduce a shard with the workflow's **Run test shard**
-script, replacing the `--test-shard` argument with e.g. `--test-shard=1/5`.
-`npm test` runs all tests.
+[City CI](.github/workflows/ci.yml) splits tests by file across shards
+and runs the `ui` and `play` browser suites separately. Pull requests run an
+essential set: four shards without the slow suites listed in `EXTENDED_TESTS`,
+and the `ui` browser suite. Pushes to `main`, manual runs and release checks
+also run those suites, the `play` browser suite and TLC, over eight shards.
+The test reporter ([test/reporter.mjs](test/reporter.mjs)) labels each file's
+results and lists files by duration; use it when deciding what PRs should run.
+After `npm ci --ignore-scripts` and `npm run build`, reproduce a shard with
+the workflow's **Run test shard** script, replacing the `--test-shard`
+argument with e.g. `--test-shard=1/4`. `npm test` runs all tests.
 Browser tests use the local Chrome DevTools pipe, skip if no browser is found
 and accept `CHROME_PATH`. Keep real GitHub and billable operations mocked.
 
@@ -286,7 +291,7 @@ incident response, release freezes, deployment ordering and flight progress.
 These are bounded models, not proof of the implementation. Reproduce
 counterexamples in the Node tests.
 
-City CI runs TLC on pull requests, pushes to `main` and release checks.
+City CI runs TLC on pushes to `main`, manual runs and release checks.
 To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 `tla2tools.jar` after verifying the [CI-pinned download and SHA-256](.github/workflows/ci.yml):
 
