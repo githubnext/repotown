@@ -153,7 +153,7 @@ export function playbookProfile(env, show, close) {
     timeline.render(events.slice(-3).map(e => {
       const text = e.type === "enabled" ? `Enabled for ${e.developers.map(who).join(", ")}` :
         e.type === "disabled" ? "Disabled" : `${who(e.owner)} ${e.type} ${ref(world, e.target)}: ${e.result ?? e.action}`;
-      return { text, time: clock(e.time) };
+      return { text, time: clock(e.time), icon: "workflow" };
     }));
   }
   function controls(creating, installed, error) {

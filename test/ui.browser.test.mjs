@@ -2512,6 +2512,30 @@ cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) =
   }), [false, true]);
 });
 
+cityTest("the shared timeline renders ordered rich events without interpreting text as markup", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, town }) => {
+    const { elements } = await import("/engine/modules/dom.js");
+    const { createTimeline } = await import("/engine/modules/ui/timeline.js");
+    const h = elements(document), timeline = createTimeline(h, { label: "Trace events" });
+    const link = h("a", { href: "#event" }, "Inspect");
+    timeline.el.hidden = false;
+    town.viewer.el.append(timeline.el);
+    try {
+      timeline.render([{ text: ["<event> ", link], time: "Day 1", icon: "workflow" },
+        { text: "Merged", time: "Jan 1", dateTime: "2026-01-01", body: "Done" }]);
+      return { label: timeline.el.getAttribute("aria-label"),
+        text: timeline.el.querySelector("li").textContent,
+        linked: timeline.el.querySelector("a") === link,
+        injected: !!timeline.el.querySelector("event"),
+        date: timeline.el.querySelector("time")?.dateTime,
+        marker: getComputedStyle(timeline.el.querySelector(".ccity-timeline-marker")).display,
+        count: timeline.el.querySelectorAll("li").length };
+    } finally { timeline.el.remove(); }
+  });
+  assert.deepEqual(result, { label: "Trace events", text: "<event> Inspect \u00b7 Day 1", linked: true,
+    injected: false, date: "2026-01-01", marker: "flex", count: 2 });
+});
+
 cityTest("The Canary compares delayed cohorts and scores transfer without changing town deployments", async ({ evaluate, navigate }) => {
   await navigate("?demo&production&cityTime");
   const result = await evaluate(async ({ town, document }) => {
