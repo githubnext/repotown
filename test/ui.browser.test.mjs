@@ -1393,6 +1393,114 @@ cityTest("tile explorer browses installed tiles and Clover opens a filtered cata
   assert.match(result.restored, /repotown\.tiles:trees/);
 });
 
+cityTest("tile explorer downloads the selected tile and state as a multicolor 3MF", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, URL, HTMLAnchorElement, DecompressionStream, Response }) => {
+    const v = town.viewer;
+    v.exploreTiles();
+    const dialog = v.el.querySelector(".ccity-tile-explorer");
+    const filter = dialog.querySelector("input"), list = dialog.querySelector('[aria-label="Tile"]');
+    const states = dialog.querySelector('[aria-label="Tile state"]');
+    const button = [...dialog.querySelectorAll("button")].find(el => el.textContent.includes("3MF"));
+    const status = dialog.querySelector('[aria-label="Download status"]');
+    const createObjectURL = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
+    let blob, filename;
+    URL.createObjectURL = file => { blob = file; return createObjectURL.call(URL, file); };
+    HTMLAnchorElement.prototype.click = function() { filename = this.download; };
+    const change = (el, value) => { el.value = value; el.dispatchEvent(new Event("change")); };
+    async function unzip(file) {
+      const data = new DataView(await file.arrayBuffer()), entries = {};
+      for (let pos = 0; data.getUint32(pos, true) === 0x04034b50;) {
+        const start = pos + 30 + data.getUint16(pos + 26, true), end = start + data.getUint32(pos + 18, true);
+        const name = new TextDecoder().decode(new Uint8Array(data.buffer, pos + 30, data.getUint16(pos + 26, true)));
+        entries[name] = await new Response(new Blob([new Uint8Array(data.buffer, start, end - start)]).stream()
+          .pipeThrough(new DecompressionStream("deflate-raw"))).text();
+        pos = end;
+      }
+      return entries;
+    }
+    async function download() {
+      blob = filename = null;
+      button.click();
+      for (let i = 0; i < 500 && !status.textContent; i++) await new Promise(resolve => setTimeout(resolve, 5));
+      if (!blob) return { error: status.textContent || "timed out" };
+      const parts = await unzip(blob), model = parts["3D/3dmodel.model"];
+      const palette = [...model.matchAll(/<m:color color="(#[0-9A-F]{8})"/g)].map(m => m[1]);
+      const points = [...model.matchAll(/<vertex x="(.+?)" y="(.+?)" z="(.+?)"/g)].map(m => m.slice(1).map(Number));
+      const edges = new Set(), used = new Set(), max = [0, 0, 0];
+      let volume = 0, duplicates = 0;
+      for (const m of model.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="(\d+)" p2="\4" p3="\4"/g)) {
+        const ids = m.slice(1, 4).map(Number), [p, q, r] = ids.map(id => points[id]);
+        used.add(Number(m[4]));
+        ids.forEach((id, i) => {
+          const edge = `${id}>${ids[(i + 1) % 3]}`;
+          if (edges.has(edge)) duplicates++;
+          edges.add(edge);
+        });
+        volume += (p[0] * (q[1] * r[2] - q[2] * r[1]) + p[1] * (q[2] * r[0] - q[0] * r[2]) + p[2] * (q[0] * r[1] - q[1] * r[0])) / 6;
+      }
+      for (const p of points) p.forEach((n, i) => { max[i] = Math.max(max[i], n); });
+      const closed = !duplicates && [...edges].every(edge => edges.has(edge.split(">").reverse().join(">")));
+      const colored = edges.size === 3 * model.split("<triangle ").slice(1).length;
+      const top = points.filter(p => p[2] === max[2]);
+      const tip = [0, 1].map(i => Math.max(...top.map(p => p[i])) - Math.min(...top.map(p => p[i])));
+      return { filename, parts: Object.keys(parts), palette, used: [...used].sort(), closed, colored, max, volume, tip };
+    }
+    try {
+      const files = {};
+      for (const kind of [...list.options].map(option => option.value)) {
+        change(list, kind);
+        for (const state of states.options.length ? [...states.options].map(option => option.value) : [""]) {
+          if (state) change(states, state);
+          files[state ? `${kind}-${state}` : kind] = await download();
+        }
+      }
+      change(list, "trees");
+      const cleared = status.textContent;
+      const handle = v.ui.install({ version: 1, id: "print.test", contributes: [{ id: "trees", point: "city.tiles", view: {
+        kind: "trees", draws: [{ mode: "TRIANGLES", vertices: [
+          [-0.5, -0.5], [0.5, -0.5], [0, 0.5],
+        ].flatMap(([x, z]) => [x, 1, z, 0, 1, 0, 1, 0, 0, 1, 0]) }] } }] });
+      const custom = await download();
+      handle.reload({ version: 1, id: "print.test", contributes: [{ id: "trees", point: "city.tiles", view: {
+        kind: "trees", draws: [{ mode: "TRIANGLES", vertices: [
+          [-0.02, -0.02], [0.02, -0.02], [0.02, 0.02], [-0.02, -0.02], [0.02, 0.02], [-0.02, 0.02],
+        ].flatMap(([x, z]) => [x, 1, z, 0, 1, 0, 1, 0, 0, 1, 0]) }] } }] });
+      const mast = await download();
+      handle.dispose();
+      blob = null;
+      button.click();
+      change(list, "water");
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const stale = [blob, status.textContent];
+      filter.value = "no such tile";
+      filter.dispatchEvent(new Event("input"));
+      return { files, cleared, custom, mast, stale, disabled: button.disabled };
+    } finally {
+      URL.createObjectURL = createObjectURL;
+      HTMLAnchorElement.prototype.click = click;
+    }
+  });
+  for (const [name, file] of Object.entries(result.files)) {
+    assert.ok(file.closed && file.colored && file.volume > 0, `${name}: ${JSON.stringify(file)}`);
+    assert.ok(file.palette.length <= 4, `${name}: ${file.palette}`);
+    assert.deepEqual(file.used, file.palette.map((_, i) => i), `${name} uses every filament it asks for`);
+    assert.equal(file.filename, `repotown-${name}.3mf`);
+    assert.deepEqual(file.parts, ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"]);
+  }
+  const { files } = result;
+  assert.deepEqual(files.trees.max.slice(0, 2), [14.5, 14.5]);
+  assert.deepEqual(files.water.max.slice(0, 2), [29.5, 29.5]);
+  assert.equal(files.trees.palette.length, 2, "dark foliage stays distinct from dark ground");
+  assert.ok(files["hall-success"].palette.length > 1);
+  assert.notDeepEqual(files["issue-open"].palette, files["issue-closed"].palette);
+  assert.notEqual(files["feature-planned"].volume, files["feature-shipped"].volume);
+  assert.equal(result.custom.palette.at(-1), "#FF0000FF");
+  assert.ok(result.mast.closed && Math.min(...result.mast.tip) >= 0.7, `a mast is wide enough to print: ${result.mast.tip}`);
+  assert.equal(result.cleared, "");
+  assert.deepEqual(result.stale, [null, ""]);
+  assert.equal(result.disabled, true);
+});
+
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;

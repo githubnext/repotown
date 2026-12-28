@@ -803,6 +803,7 @@
   // score outside the per-slide buses that Cracktro cuts on navigation.
   const sound = window.CracktroDeck.synth({
     muted: true,
+    soundtrack: false,
     ui: false,
     extend(kit) {
       let player, loading;

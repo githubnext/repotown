@@ -104,7 +104,7 @@
           "settings.cards": "Imprimer les cartes",
           "settings.cardsHint": "Découpez neuf cartes par page PDF. Associez chaque bâtiment et PNJ au numéro de sa pièce.",
           "settings.models": "Télécharger les modèles 3D",
-          "settings.modelsHint": "Fichiers STL pour les cases, les PNJ et les terrains réutilisables. Imprimez en millimètres sur une grille de 15 mm.",
+          "settings.modelsHint": "Fichiers 3MF multicolores pour les cases, les PNJ et les terrains réutilisables. Imprimez en millimètres sur une grille de 15 mm.",
           "settings.preparing": "Préparation du téléchargement…",
           "settings.snapshot": "Rouvrez les paramètres pour actualiser la capture.",
           "settings.exportFailed": "Échec de l’exportation.",

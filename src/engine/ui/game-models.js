@@ -1,23 +1,27 @@
 import { buildingTone } from "../minimap.js";
+import { factionTheme } from "../render/factions.js";
 import { LOT_SCENES } from "../render/lots.js";
 import { buffer, packColor, STRIDE } from "../render/mesh.js";
+import { mix } from "../render/style.js";
 import { terrainContext } from "../render/tiles.js";
-import { CELL_MM } from "./physical-game.js";
+import { CELL_MM, printSize } from "./physical-game.js";
+import { printPalette, threeMf } from "./print-3mf.js";
+import { zip } from "./zip.js";
 
 // The renderer omits undersides and overlaps solids. Sample the top envelope instead
 // of exporting open triangles, so every roof is supported down to the base.
 function relief(town, tile, grid) {
-  const { theme: T, tileFor } = town;
+  const { theme, tileFor } = town;
   const solid = buffer(), lines = buffer();
-  const ctx = terrainContext({ T, solid, alpha: solid, lines, c: packColor, stateColor: e => T[buildingTone(e)],
-    born: -1000, still: true, time: 0 }, tileFor);
+  const context = kind => terrainContext({ T: factionTheme(theme, kind), solid, alpha: solid, lines, c: packColor,
+    stateColor: e => theme[buildingTone(e)], born: -1000, still: true, time: 0 }, tileFor);
   const lot = { ...tile.lot, x: 0, z: 0, r: 0.5 };
   for (const e of tile.items) {
-    const view = tileFor(e);
+    const view = tileFor(e), ctx = context(e.kind);
     view.draw(ctx, e, lot, -1000);
     if (e.kind === "dependency" && e.state === "alert") view.effect?.(ctx, e, lot, -1000);
   }
-  const mesh = solid.view(), { nx, ny, heights } = grid;
+  const mesh = solid.view(), { nx, ny, heights, colors } = grid;
   const margin = tile.number ? 12 : 0;
   const sx = (nx - 4) / tile.width, sy = (ny - margin - 4) / tile.depth;
   const point = i => [nx / 2 + mesh[i] * sx, (ny + margin) / 2 - mesh[i + 2] * sy, mesh[i + 1]];
@@ -33,114 +37,126 @@ function relief(town, tile, grid) {
       if (u < -1e-6 || v < -1e-6 || u + v > 1.000001) continue;
       const h = az + u * (bz - az) + v * (cz - az);
       const k = y * (nx + 1) + x;
-      heights[k] = Math.max(heights[k], Math.min(28, h * CELL_MM));
+      const height = Math.min(28, h * CELL_MM);
+      // Later coplanar surfaces win, as they do on screen.
+      if (height >= heights[k]) {
+        const alpha = mesh[i + 9];
+        for (let j = 0; j < 3; j++) colors[k * 3 + j] += (mesh[i + 6 + j] - colors[k * 3 + j]) * alpha;
+      }
+      heights[k] = Math.max(heights[k], height);
     }
   }
 }
 
+// Slicers silently drop anything narrower than the nozzle, such as masts and stakes. Widen
+// features less than three samples across, about 0.7 mm, so a 0.4 mm nozzle can print them.
+function thicken({ nx, ny, heights, colors }, margin) {
+  const w = nx + 1, around = [-w - 1, -w, -w + 1, -1, 0, 1, w - 1, w, w + 1];
+  const inside = visit => { for (let y = margin + 1; y < ny; y++) for (let x = 1; x < nx; x++) visit(y * w + x); };
+  const eroded = new Float32Array(heights.length), source = heights.slice(), paint = colors.slice();
+  inside(k => { eroded[k] = Math.min(...around.map(d => source[k + d])); });
+  inside(k => {
+    const wide = Math.max(...around.map(d => eroded[k + d]));
+    if (source[k] - wide < 0.4) return;
+    for (const d of around) {
+      const to = k + d, x = to % w, y = (to - x) / w;
+      if (x < 1 || x >= nx || y <= margin || y >= ny || heights[to] >= source[k]) continue;
+      heights[to] = source[k];
+      for (let j = 0; j < 3; j++) colors[to * 3 + j] = paint[k * 3 + j];
+    }
+  });
+}
+
 // A broad, tapered pawn above the number plate fits on a single road cell.
-function pawn({ nx, ny, heights }) {
+function pawn({ nx, ny, heights, colors }, color) {
   for (let y = 13; y < ny; y++) for (let x = 1; x < nx; x++) {
     const r = Math.hypot(x - nx / 2, y - (ny + 12) / 2);
-    heights[y * (nx + 1) + x] = r < 7 ? 12 + Math.sqrt(49 - r * r) * 0.4 : Math.max(0, (13 - r) * 2);
+    const k = y * (nx + 1) + x;
+    heights[k] = r < 7 ? 12 + Math.sqrt(49 - r * r) * 0.4 : Math.max(0, (13 - r) * 2);
+    if (heights[k]) colors.set(color, k * 3);
   }
 }
 
 // Three by five raised numerals keep identical buildings and pawns identifiable after printing.
 const digits = ["75557", "26227", "71747", "71717", "55711", "74717", "74757", "71111", "75757", "75717"];
-function label({ nx, heights }, number) {
+function label({ nx, heights, colors }, number, color) {
   const code = String(number);
   const left = Math.floor((nx - code.length * 8 + 2) / 2);
   for (let i = 0; i < code.length; i++) for (let y = 0; y < 10; y++) for (let x = 0; x < 6; x++) {
-    if (Number(digits[code[i]][y >> 1]) & (4 >> (x >> 1))) heights[(11 - y) * (nx + 1) + left + i * 8 + x] = 0.7;
+    if (!(Number(digits[code[i]][y >> 1]) & (4 >> (x >> 1)))) continue;
+    const k = (11 - y) * (nx + 1) + left + i * 8 + x;
+    heights[k] = 0.7;
+    colors.set(color, k * 3);
   }
 }
 
-function stl(town, piece) {
+function pieceGrid(town, piece, base) {
+  const T = town.theme;
   const width = (piece.width ?? 1) * CELL_MM - 0.5, depth = (piece.depth ?? 1) * CELL_MM - 0.5;
   const nx = Math.round(width / 0.36), ny = Math.round(depth / 0.36);
   const heights = new Float32Array((nx + 1) * (ny + 1));
-  const grid = { nx, ny, heights };
-  if (piece.person) pawn(grid);
+  const colors = Float32Array.from({ length: heights.length * 3 }, (_, i) => base[i % 3]);
+  const grid = { width, depth, nx, ny, heights, colors };
+  if (piece.person) pawn(grid, T.ok); // the tone of an NPC's card
   else if (piece.lot.kind === "road") {
-    for (let y = 4; y < ny; y++) if (y % 20 < 12) heights.fill(0.5, y * (nx + 1) + 18, y * (nx + 1) + 23);
-  } else relief(town, piece, grid);
-  if (piece.number) label(grid, piece.number);
-  const count = 2 * nx * ny + 6 * (nx + ny);
-  const data = new DataView(new ArrayBuffer(84 + 50 * count));
-  data.setUint32(80, count, true);
-  let offset = 84;
-  function triangle(a, b, c) {
-    const u = b.map((n, i) => n - a[i]), v = c.map((n, i) => n - a[i]);
-    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const length = Math.hypot(...normal);
-    if (!(length > 0)) throw new Error(`Invalid geometry for piece ${piece.number}`);
-    for (const point of [normal.map(n => n / length), a, b, c]) for (const n of point) {
-      data.setFloat32(offset, n, true);
-      offset += 4;
+    const dash = mix(T.road, T.fg, 0.2);
+    for (let y = 4; y < ny; y++) if (y % 20 < 12) for (let x = 18; x < 23; x++) {
+      heights[y * (nx + 1) + x] = 0.5;
+      colors.set(dash, (y * (nx + 1) + x) * 3);
     }
-    offset += 2;
+  } else {
+    relief(town, piece, grid);
+    thicken(grid, piece.number ? 12 : 0);
   }
+  if (piece.number) label(grid, piece.number, T.fg);
+  return grid;
+}
+
+// Visit the closed solid: relief on top, straight sides and a flat base. `owner` is the grid
+// vertex whose color a facet takes, or -1 for the sides and base.
+function facets({ width, depth, nx, ny, heights }, visit) {
   const top = (x, y) => [width * x / nx, depth * y / ny, 1.6 + heights[y * (nx + 1) + x]];
   function edge(a, b) {
     const p = [a[0], a[1], 0], q = [b[0], b[1], 0];
-    triangle(p, q, b); triangle(p, b, a);
-    triangle(q, p, [width / 2, depth / 2, 0]);
+    visit(p, q, b, -1); visit(p, b, a, -1);
+    visit(q, p, [width / 2, depth / 2, 0], -1);
   }
+  // Steep facets take the roof's color, not the ground's.
+  const highest = (...ids) => ids.reduce((best, id) => heights[id] > heights[best] ? id : best);
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const a = top(x, y), b = top(x + 1, y), c = top(x + 1, y + 1), d = top(x, y + 1);
-    triangle(a, b, c); triangle(a, c, d);
+    const i = y * (nx + 1) + x, k = i + nx + 2;
+    visit(a, b, c, highest(i, i + 1, k)); visit(a, c, d, highest(i, k, k - 1));
     if (!y) edge(a, b);
     if (x === nx - 1) edge(b, c);
     if (y === ny - 1) edge(c, d);
     if (!x) edge(d, a);
   }
-  return new Blob([data.buffer]);
 }
 
-function* models(towns) {
+function model(town, piece) {
+  const T = town.theme, base = piece.lot?.kind === "road" ? T.road : T.ground;
+  const grid = pieceGrid(town, piece, base);
+  // Keep the number in its own color: it identifies the piece.
+  const { palette, indices } = printPalette(grid.colors, piece.number ? [base, T.fg] : [base]);
+  return threeMf(palette, visit => facets(grid, (a, b, c, owner) => visit(a, b, c, owner < 0 ? 0 : indices[owner])));
+}
+
+export function tileModel(town, e) {
+  const lot = { slot: 0, kind: e.kind };
+  return model(town, { lot, items: [e], ...printSize(e, lot) });
+}
+
+async function* models(towns) {
   for (const town of towns) for (const piece of [...town.tiles, ...town.npcs]) {
-    yield { name: `${piece.number}-${piece.person ? "npc" : piece.lot.kind}.stl`, file: stl(town, piece) };
+    yield { name: `${piece.number}-${piece.person ? "npc" : piece.lot.kind}.3mf`, file: await model(town, piece) };
   }
   // Print additional copies as needed rather than duplicating every empty cell.
   for (const kind of ["road", ...LOT_SCENES, "park", "water", "plaza"]) {
     const size = kind === "water" || kind === "plaza" ? 2 : 1;
     const piece = { lot: { kind }, items: [{ kind }], width: size, depth: size };
-    yield { name: `terrain-${kind}.stl`, file: stl(towns[0], piece) };
+    yield { name: `terrain-${kind}.3mf`, file: await model(towns[0], piece) };
   }
 }
 
-// ZIP and gzip both wrap a raw DEFLATE stream and use the same CRC-32.
-export async function gameModels(towns) {
-  const files = [], directory = [];
-  let offset = 0, size = 0;
-  for (const { name: filename, file } of models(towns)) {
-    const name = new TextEncoder().encode(filename);
-    const gzip = await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
-    const view = new DataView(gzip);
-    if (view.getUint8(3) !== 0) throw new Error("Unsupported gzip header");
-    const compressed = new Uint8Array(gzip, 10, gzip.byteLength - 18);
-    const entry = new DataView(new ArrayBuffer(46));
-    entry.setUint32(0, 0x02014b50, true);
-    entry.setUint16(4, 20, true);
-    entry.setUint16(6, 20, true);
-    entry.setUint16(10, 8, true);
-    entry.setUint16(14, 33, true);
-    entry.setUint32(16, view.getUint32(gzip.byteLength - 8, true), true);
-    entry.setUint32(20, compressed.length, true);
-    entry.setUint32(24, file.size, true);
-    entry.setUint16(28, name.length, true);
-    entry.setUint32(42, offset, true);
-    directory.push(entry, name);
-    size += 46 + name.length;
-    files.push(new Uint8Array([80, 75, 3, 4]), new Uint8Array(entry.buffer, 6, 26), name, compressed);
-    offset += 30 + name.length + compressed.length;
-  }
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true);
-  end.setUint16(8, directory.length / 2, true);
-  end.setUint16(10, directory.length / 2, true);
-  end.setUint32(12, size, true);
-  end.setUint32(16, offset, true);
-  return new Blob([...files, ...directory, end], { type: "application/zip" });
-}
+export const gameModels = towns => zip(models(towns), "application/zip");

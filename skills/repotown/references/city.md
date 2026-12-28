@@ -95,9 +95,13 @@ resident names.
 2. **Print cards** and cut along the lines to make 60 × 80 mm cards. A
    feature and its PR floors share a piece number but have separate cards.
    Items without a lot, such as unplaced backlog work, aren't board pieces.
-3. **Download 3D models** and unzip the archive. Import each binary STL in
-   millimeters, flat side down. Buildings are solid reliefs of the town's
-   tile geometry, not open rendering meshes. Match the raised numbers to the
+3. **Download 3D models** and unzip the archive. Each piece is a 3MF
+   with at most four colors, the same format as the
+   [Tile explorer](tiles.md) download. Import it in Bambu Studio and match its
+   colors to your filaments. Pieces use different sets of colors, so group
+   pieces that share filaments on a plate. Buildings are solid reliefs of the
+   town's tile geometry in their district's colors. Raised numbers always have
+   their own contrasting color. Match the raised numbers to the
    board and cards. Set each NPC pawn beside its starting tile (the nearest
    tile for a walker in transit). Print extra copies of the unnumbered
    terrain as needed.

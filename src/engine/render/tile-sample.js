@@ -33,7 +33,7 @@ function surface(doc) {
   return result;
 }
 
-function sampleEntity(kind, state) {
+export function sampleEntity(kind, state) {
   const id = "sample";
   if (kind === "pull") return normalize({ pulls: [{ id, state, size: 10 }] }).byId.get(id);
   if (kind === "bank") return { kind, id, state, secrets: state === "stored" ? ["sample"] : [], variables: [] };

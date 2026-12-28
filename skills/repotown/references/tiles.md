@@ -5,6 +5,16 @@ enter `/tiles` in Clover. Use `/tiles trees` to start with a name filter.
 Select a tile and, for buildings, a state to preview the currently installed
 geometry and its dimensions. This is read-only and works without the SDK.
 
+Select **Download for multicolor 3D printing (3MF)** to save the selected tile
+and state. The 3MF file stores a color for each surface, reduced to at most
+four so it fits one Bambu Lab AMS. In Bambu Studio, import the file and match
+its colors to your filaments in the dialog that opens. Colors follow the
+current theme. One grid cell measures 15 mm, matching the
+[physical game](city.md). Thin details such as masts are widened to about 0.7 mm so
+a 0.4 mm nozzle can print them; scale the model up for a larger nozzle. Each color change purges filament, so print several copies on one plate
+to share the waste. The file is a solid relief of the installed tile's surfaces, so
+lines and hidden undersides aren't included, and walls take the roof's color.
+
 Use `city.tiles` to replace geometry, not to add an entity, reserve space,
 change routing or start work. For example, save this **view** as `pine.json`
 to replace each group of trees with one four-sided evergreen:
