@@ -329,15 +329,16 @@ function view(container, input, options = {}, surface = {}) {
     return session?.action === "dinner" ? (session.present.length ? CAFETERIA : "idle") : session ? MEETING_ROOM : "idle";
   };
   const readEpisodes = options.playlist || live && inRoom() ? null : (live ?? world).episodes;
-  let monitor = options.goal === "soc2" ? soc2Monitor(world, readEpisodes) : null;
+  const newMonitor = () => soc2Monitor(world, readEpisodes, options.soc2Policy, options.soc2Reviews);
+  let monitor = options.goal === "soc2" ? newMonitor() : null;
   let meetingNow = null, centerId = null, soc2Id = null;
   function soc2(enabled) {
-    if (enabled === undefined && !monitor) return soc2Monitor(world, readEpisodes).scan();
+    if (enabled === undefined && !monitor) return newMonitor().scan();
     if (enabled === false) {
       if (!monitor) return null;
       monitor = null;
     } else {
-      monitor ??= soc2Monitor(world, readEpisodes);
+      monitor ??= newMonitor();
       monitor.scan();
     }
     seenVersion = NaN;
@@ -5132,6 +5133,7 @@ function view(container, input, options = {}, surface = {}) {
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
+  if (!observed && !options.playlist) unsync.push(world.on("*", event => monitor?.observe(event)));
   function refreshEpisodes() {
     if (!destroyed && monitor?.due()) sync();
     if (!destroyed && cityLayers.syncEpisodes()) { staticDirty = true; schedule(); }

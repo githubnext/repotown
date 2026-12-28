@@ -241,6 +241,7 @@ window.citySim = citySim;
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
     for (const [key, value] of Object.entries(initialView)) {
       if (key === "goal" && value === "soc2") continue;
+      if (key === "soc2Policy" || key === "soc2Reviews") continue;
       if (key === "renderBudget" || key === "mosaic") continue;
       if (generated) throw new Error(`Unknown world view option: ${key}`);
       if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;

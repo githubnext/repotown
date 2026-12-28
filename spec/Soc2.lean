@@ -27,9 +27,36 @@ theorem supported_iff (a b : Verdict) :
 theorem missing_never_masks (a : Verdict) : both a violation = violation := by
   cases a <;> rfl
 
+structure RequiredCheck where
+  workflow : String
+  job : String
+  deriving FromJson
+
+structure Receipt extends RequiredCheck where
+  head : String
+  conclusion : Option String
+  deriving FromJson
+
+def named (check : RequiredCheck) (head : Option String) (jobs : List Receipt) : Verdict :=
+  let current := jobs.filter fun j =>
+    j.workflow == check.workflow && j.job == check.job && some j.head == head
+  if current.any (·.conclusion == some "failure") then violation
+  else if !current.isEmpty && current.all (·.conclusion == some "success") then supported
+  else gap
+
+theorem aggregate_is_insufficient (check : RequiredCheck) (head : Option String) :
+    named check head [] = gap := by rfl
+
+theorem missing_head (check : RequiredCheck) (jobs : List Receipt) :
+    named check none jobs = gap := by simp [named]
+
 structure Merge where
   ref : String
+  repo : String
+  id : String
   atMerge : Bool
+  head : Option String
+  jobChecks : List Receipt
   checks : Option String
   review : Option String
   author : Option String
@@ -47,6 +74,12 @@ def separation (m : Merge) :=
 
 def atGate (m : Merge) (v : Verdict) := if m.atMerge then v else gap
 
+def mergeHead (m : Merge) : Option String :=
+  if m.pin.any (fun p => p[1]? == m.head) then m.head else none
+
+theorem unpinned_job (m : Merge) (c : RequiredCheck) (h : m.pin = none) :
+    named c (mergeHead m) m.jobChecks = gap := by simp [mergeHead, h, missing_head]
+
 theorem snapshot_is_unknown (m : Merge) (h : m.atMerge = false) (v : Verdict) :
     atGate m v = gap := by simp [atGate, h]
 
@@ -63,6 +96,9 @@ theorem unpinned (m : Merge) (h : m.pin = none ∨ m.reviewedPin = none) :
 
 structure Push where
   ref : String
+  repo : String
+  head : String
+  jobChecks : List Receipt
   checks : Option String
   authorized : Option Bool
   verified : Option Bool
@@ -163,8 +199,61 @@ def returnsTo (graph : List Edge) (origin : String) : Nat → List Edge → List
     let next := graph.filter fun b => !seen.contains b.ref && frontier.any (follows · b)
     returnsTo graph origin n next seen
 
+structure ExpectedChange where
+  repo : String
+  kind : String
+  id : String
+  deriving FromJson
+
+structure Period where
+  «from» : String
+  through : String
+  asOf : String
+  deriving FromJson
+
+structure Review where
+  reviewedOn : String
+  authorized : Option Bool
+  scopeAccepted : Option Bool
+  opinionAccepted : Option Bool
+  exceptionsAddressed : Option Bool
+  customerControlsMapped : Option Bool
+  subservicesAssessed : Option Bool
+  deriving FromJson
+
+structure Report where
+  «from» : String
+  through : String
+  review : Option Review
+  deriving FromJson
+
+-- The adapter validates a contiguous, ordered set of listed report months.
+def listed (period : Period) (reports : List Report) : Verdict :=
+  if reports.any (·.from <= period.from) && reports.any (·.through >= period.through)
+  then supported else gap
+
+def reviewed (period : Period) : Option Review → Verdict
+  | none => gap
+  | some r =>
+    if r.reviewedOn > period.asOf then gap else
+      [r.authorized, r.scopeAccepted, r.opinionAccepted, r.exceptionsAddressed,
+       r.customerControlsMapped, r.subservicesAssessed].foldl (fun v b => both v (requireEvidence b)) supported
+
+theorem listing_is_not_review (period : Period) : reviewed period none = gap := by rfl
+
+theorem later_review_is_unknown (p : Period) (r : Review) (h : r.reviewedOn > p.asOf) :
+    reviewed p (some r) = gap := by simp [reviewed, h]
+
+structure Policy where
+  requiredChecks : List RequiredCheck
+  expectedChanges : List ExpectedChange
+  ghec : Option Period
+  deriving FromJson
+
 structure Artifact where
   schema : String
+  policy : Policy
+  providerReports : List Report
   gaps : List String
   routes : Option (List (String × String))
   merges : List Merge
@@ -187,12 +276,18 @@ def accessResults (events : List Access) :=
     else (history, result e.ref "authority" (authority history e) :: rows)) ([], [])
   out.reverse
 
+def observed (a : Artifact) (c : ExpectedChange) : Bool :=
+  if c.kind == "merge" then a.merges.any fun m => m.atMerge && m.repo == c.repo && m.id == c.id
+  else a.pushes.any fun p => p.repo == c.repo && p.head == c.id
+
 def evaluate (a : Artifact) : List (List String) :=
   let rows :=
     (a.merges.flatMap fun m =>
+      (a.policy.requiredChecks.map fun c => result m.ref "namedCheck" (atGate m (named c (mergeHead m) m.jobChecks))) ++
       [result m.ref "checks" (atGate m (green m.checks)), result m.ref "approval" (atGate m (approval m)),
        result m.ref "separation" (atGate m (separation m))]) ++
     (a.pushes.flatMap fun p =>
+      (a.policy.requiredChecks.map fun c => result p.ref "namedCheck" (named c (some p.head) p.jobChecks)) ++
       [result p.ref "checks" (green p.checks), result p.ref "access" (requireEvidence p.authorized),
        result p.ref "signature" (requireEvidence p.verified), result p.ref "gate" (requireEvidence p.approved),
        result p.ref "record" (requireEvidence p.linked)]) ++
@@ -204,8 +299,15 @@ def evaluate (a : Artifact) : List (List String) :=
       match a.routes with
       | none => []
       | some rs => [result e.ref "route" (requireEvidence (some (rs.contains (e.from, e.to))))])
-  rows ++ ((if rows.isEmpty then ["no-observations"] else []) ++ a.gaps).map fun s =>
+  let missing := a.policy.expectedChanges.zipIdx.filterMap fun (c, i) =>
+    if observed a c then none else some s!"/policy/expectedChanges/{i}"
+  let coverage := ((if rows.isEmpty then ["no-observations"] else []) ++ a.gaps ++ missing).map fun s =>
     result s "coverage" gap
+  rows ++ coverage ++ match a.policy.ghec with
+    | none => []
+    | some p =>
+      result "/policy/ghec" "providerPeriod" (listed p a.providerReports) ::
+        (a.providerReports.zipIdx.map fun (r, i) => result s!"/providerReports/{i}" "providerReview" (reviewed p r.review))
 
 end Soc2
 
@@ -213,5 +315,5 @@ def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "lean --run spec/Soc2.lean evidence.json")
   let json ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile path))
   let a : Soc2.Artifact ← IO.ofExcept (Lean.fromJson? json)
-  unless a.schema == "repotown.soc2/v1" do throw (IO.userError "Unexpected evidence schema")
+  unless a.schema == "repotown.soc2/v2" do throw (IO.userError "Unexpected evidence schema")
   IO.println (Lean.toJson (Soc2.evaluate a)).compress

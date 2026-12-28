@@ -1094,19 +1094,28 @@ function createRunner(host) {
     host.emit("pull:edited", { id: pull.id, by, size: host.model.byId.get(pull.id).size });
     return true;
   }
+  function revisionPin(pull) {
+    const pin = host.pin?.(pull.id);
+    if (pin) return pin;
+    // Standalone towns have no board opening key. Pin only an explicit
+    // revision, never the branch name or a display-only PR placeholder.
+    const head = pull.work?.head || pull.sourceMerge?.head;
+    return head && !pull.mergePlaceholder ? { H: [JSON.stringify([pull.repo || host.model.name, pull.id]), head] } : null;
+  }
   /** A developer reviews an open pull request: "approved" unblocks its floor, "changes" asks for rework. */
   function review(id, verdict = "approved", by = "", body = "") {
     const pull = pullOf(id, "review");
     if (pull.state !== "open" || pull.author === "You" && by === "You" ||
         !["approved", "changes"].includes(verdict) || host.permits?.(pull.id, "review") === false) return false;
     const message = issueBody(body, "review");
+    const pin = revisionPin(pull);
     edit(state => {
       const o = state.pulls.find(x => x.id === pull.id);
       o.review = verdict;
       recordActivity(o, `${by || "Someone"} ${verdict === "approved" ? "approved" : "requested changes"}`, message);
       say(state, `${by ? `${by} ` : ""}${verdict === "approved" ? "approved" : "requested changes on"} ${pull.label}`);
     });
-    host.emit("pull:reviewed", { id: pull.id, verdict, by, text: message });
+    host.emit("pull:reviewed", { id: pull.id, verdict, by, text: message, ...pin });
     return true;
   }
   /** A developer reworks a shoddy floor: its health becomes the better of its own and a fresh draw from producer. */
@@ -1240,8 +1249,9 @@ function createRunner(host) {
       recordActivity(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
     }
   }
+  const mergeGate = pull => mergeFacts(host.model, pull, actions.jobChecks(pull));
   function land(batch) {
-    const events = batch.map(pin => ({ ...pin, by: "Merge queue", gate: mergeFacts(host.model, pullOf(pin.id, "land")) }));
+    const events = batch.map(pin => ({ ...pin, by: "Merge queue", gate: mergeGate(pullOf(pin.id, "land")) }));
     edit(state => {
       for (const { id } of batch) {
         const row = state.pulls.find(x => x.id === id);
@@ -1258,7 +1268,7 @@ function createRunner(host) {
     if (expected && !sameRefs(pull.sourceMerge, expected)) return false;
     if (host.protected?.(pull) || !pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
         host.manages?.(pull.id) && economy.awaitsAdoption(pull.id)) return false;
-    const pin = host.pin?.(pull.id), gate = mergeFacts(host.model, pull);
+    const pin = revisionPin(pull), gate = mergeGate(pull);
     edit(state => {
       const row = state.pulls.find(x => x.id === pull.id);
       mergePull(state, row);

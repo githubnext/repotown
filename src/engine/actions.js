@@ -536,6 +536,7 @@ function createActions(host) {
   const overrides = new Map(saved?.overrides), latest = new Map(saved?.latest);
   const tracked = new Map(saved?.tracked), registered = new Map(saved?.registered);
   const checks = new Map(saved?.checks);
+  const checkRuns = new Map(saved?.checkRuns);
   const draw = host.random ?? (() => .5);
   let modelSeen, pageOwner = saved?.pageOwner;
   const gameTime = t => (t - origin) / scale;
@@ -555,7 +556,12 @@ function createActions(host) {
       return { failJob, ...(!config.actions && { notBefore: runtime.now + scale, delayReason: "delivery" }) };
     },
     submitted(r) {
-      if (r.options.owner === "board" && r.event.pull) checks.delete(r.event.pull);
+      if (r.options.owner === "board" && r.event.pull) {
+        checks.delete(r.event.pull);
+        if (r.event.type === "pull_request" || r.event.type === "ready_for_review") rememberCheck(r, host.model);
+      } else if (r.event.check && r.attempt > 1 && checkRuns.get(r.event.pull)?.includes(r.parent)) {
+        rememberCheck(r, host.model);
+      }
       if (r.options.owner === "agent" || r.event.type === "workflow_call" ||
           r.options.owner === "board" && !deploysPages(r.spec)) return;
       const e = host.model.byId.get(r.workflow);
@@ -596,7 +602,38 @@ function createActions(host) {
   // The run IDs, not the building's latest visual state, decide this head's checks.
   const revision = (model, e) => JSON.stringify([model.name, model.host, e.repo, e.work?.head, e.branch, e.base,
     e.size, e.health, e.sourceMerge?.head, e.work?.files]);
+  // Keep the latest automatic attempt per workflow, even after the aggregate
+  // settles. A manual dispatch or another PR at the same building is unrelated.
+  function rememberCheck(run, model) {
+    const { pull, sha } = run.event;
+    const ids = (checkRuns.get(pull) ?? []).filter(id => {
+      const prior = runtime.get(id);
+      return prior.event.sha === sha && prior.workflow !== run.workflow;
+    });
+    const workflow = model.byId.get(run.workflow);
+    if (workflow?.kind === "run" && !workflow.jobsUnknown) ids.push(run.id);
+    if (ids.length) checkRuns.set(pull, ids);
+    else checkRuns.delete(pull);
+  }
+  function jobChecks(pull) {
+    const head = pull.work?.head ?? pull.sourceMerge?.head;
+    if (!head) return [];
+    return (checkRuns.get(pull.id) ?? []).flatMap(id => {
+      const run = runtime.get(id);
+      if (run.event.pull !== pull.id || run.event.repository !== (pull.repo || host.model.name) ||
+          run.event.sha !== head) return [];
+      return run.jobs.filter(job => !job.retried).map(job => Object.freeze({
+        workflow: run.workflow, job: job.id, head: run.event.sha, execution: job.key,
+        conclusion: job.conclusion === "success" && !job.stepOutcomes?.length && !job.child ? "skipped" : job.conclusion,
+      }));
+    });
+  }
   function invalidateChecks(model) {
+    for (const [id, ids] of checkRuns) {
+      const e = model.byId.get(id);
+      if (e?.kind !== "pull" || !["open", "draft"].includes(e.state) || model.name !== host.model.name ||
+          model.host !== host.model.host || runtime.get(ids[0])?.event.sha !== (e.work?.head ?? e.sourceMerge?.head)) checkRuns.delete(id);
+    }
     for (const [id, check] of checks) {
       const e = model.byId.get(id);
       if (e?.kind !== "pull" || !["open", "draft"].includes(e.state) ||
@@ -604,6 +641,7 @@ function createActions(host) {
     }
   }
   function pullChanges(before, model) {
+    invalidateChecks(model);
     const updates = new Map();
     for (const e of model.entities) {
       if (e.kind !== "pull") continue;
@@ -619,6 +657,7 @@ function createActions(host) {
       }
       sync(model);
       const ready = activity === "ready_for_review";
+      if (!ready) checkRuns.delete(e.id);
       const detail = { repository: model.name, organization: model.name.split("/")[0], enterprise: config.actions?.enterprise, actor: e.author,
         defaultBranch: model.branch.label, defaultSha: model.branch.sourceRevision, base: e.base || model.branch.label,
         activity, pull: e.id, target: e.id, ref: `refs/pull/${e.id}/merge`, sha: e.work?.head ?? e.sourceMerge?.head,
@@ -626,6 +665,7 @@ function createActions(host) {
       runtime.publish({ ...detail, type: "pull_request_target" });
       const failSteps = [...(files?.some(f => !f.build) ? ["build"] : []), ...(files?.some(f => !f.test) ? TEST_STEPS : [])];
       const runs = runtime.publish({ ...detail, type: ready ? "ready_for_review" : "pull_request", check: true, failSteps });
+      for (const run of runs) rememberCheck(run, model);
       const prior = ready && checks.get(e.id);
       if (runs.length) {
         checks.set(e.id, { revision: head, ids: [...(prior?.ids ?? []), ...runs.map(r => r.id)],
@@ -757,9 +797,9 @@ function createActions(host) {
   function editChecks(id, result) {
     host.edit(state => { state.pulls.find(p => p.id === id).checks = result; });
   }
-  return { set, dispatch, status, tick, withOverrides, runtime, publish, pullChanges, invalidateChecks,
+  return { set, dispatch, status, tick, withOverrides, runtime, publish, pullChanges, invalidateChecks, jobChecks,
     save: () => JSON.parse(JSON.stringify({ runtime: runtime.snapshot(), tracked: [...tracked], overrides: [...overrides],
-      registered: [...registered.keys()].map(id => [id, null]), latest: [...latest], checks: [...checks], pageOwner })),
+      registered: [...registered.keys()].map(id => [id, null]), latest: [...latest], checks: [...checks], checkRuns: [...checkRuns], pageOwner })),
     completed: id => runtime.get(latest.get(id))?.conclusion ? latest.get(id) : null };
 }
 

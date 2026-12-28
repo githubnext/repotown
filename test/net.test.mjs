@@ -77,6 +77,22 @@ test("one client observes a mixed playbook month with travel, reviews, flaky CI 
   assert.ok(manual.stats.meetingSeconds > standard.stats.meetingSeconds);
 });
 
+test("large check matrices preserve the merge event and disclose omitted job receipts", () => {
+  const server = C.createServer(state());
+  try {
+    const cuts = [];
+    server.watch({ clientId: "observer" }, d => cuts.push(d));
+    const jobChecks = Array.from({ length: 64 }, (_, i) => ({ workflow: "ci", job: "test", head: "rev1",
+      execution: `run:1/job/${i}`, conclusion: "success" }));
+    server.world.emit("pull:merged", { id: "p1", gate: { checks: "success", jobChecks, jobCount: jobChecks.length } });
+    server.step().flush();
+    const merge = cuts.at(-1).events.find(e => e.type === "pull:merged");
+    assert.deepEqual(merge.gate, { checks: "success", jobCount: 64, jobChecks: [] });
+  } finally {
+    server.close();
+  }
+});
+
 test("authoritative playbooks require both server opt-in and explicit assignments", () => {
   const ordinary = C.createServer(state()), opted = C.createServer(state(), {}, { playbooks: true });
   try {

@@ -12,6 +12,7 @@ import { emptyCity } from "../src/engine/picker.js";
 import { STARTERS } from "../src/engine/playbooks/manifest.js";
 import { groupEpisodes } from "../src/engine/related.js";
 import { createTrace } from "../src/engine/trace.js";
+import { soc2Monitor } from "../src/engine/ui/soc2.js";
 import { toState } from "../src/engine/workflow.js";
 import { createWorld } from "../src/engine/world.js";
 import { compile } from "../src/server/history.mjs";
@@ -21,6 +22,171 @@ const violations = a => check(a).findings.filter(f => f.outcome === "violation")
 const repo = "demo/city";
 const fixture = data => createWorld({ name: repo, host: false, ...data }, { seed: 7, economy: false }, { playbooks: false });
 const snapshot = (world, record) => { world.step(); record.stop(); return record.snapshot(); };
+const ghec = { from: "2025-10", through: "2026-03", asOf: "2026-12-28" };
+const review = { report: "ghec-soc2-2026-03", by: "risk-team", reviewedOn: "2026-06-10", authorized: true,
+  scopeAccepted: true, opinionAccepted: true, exceptionsAddressed: true, customerControlsMapped: true, subservicesAssessed: true };
+const requiredChecks = ["test", "review", "skipped", "empty"].map(job => ({ workflow: "ci", job }));
+
+function checkedMerge(board = true) {
+  const data = { ...emptyCity(repo), runs: [{ id: "ci", status: "success", workflow: {
+    on: ["pull_request"], permissions: ["contents:read"], jobs: [
+      { id: "test", steps: ["test"], strategy: { matrix: { node: ["22", "24"] } } },
+      { id: "review", continueOnError: true, steps: [{ step: "test", outcome: "failure" }] },
+      { id: "skipped", if: false, steps: ["test"] },
+      { id: "empty", steps: [{ step: "test", if: false }] },
+    ],
+  } }] };
+  const w = createWorld(data, { seed: 4, step: 1 / 72, simulation: { meetings: [], flakePercent: 0, actions: { capacity: 5, stepSeconds: 5 } } });
+  if (board) w.playbooks.enable(STARTERS.find(b => b.id === "town.code"), ["ducky"]);
+  const next = toState(w.model);
+  next.pulls.push({ id: "p", author: "mona", work: { head: "new", regions: ["a"] } });
+  w.update(next);
+  for (let i = 0; i < 15; i++) w.step();
+  assert.equal(w.resolve("p").checks, "success");
+  // Start after the job events: the gate itself has to carry the frozen results.
+  const t = createTrace(w);
+  assert.ok(w.approve("p", "You") && w.merge("p", "You"));
+  return snapshot(w, t);
+}
+
+test("required jobs at promotion use the exact workflow and head even under an aggregate green result", () => {
+  const named = a => evaluate(a).filter(r => r.rule === "namedCheck").map(r => r.outcome);
+  for (const board of [false, true]) {
+    const recording = checkedMerge(board);
+    assert.deepEqual(violations(toEvidence(recording)), []);
+    const a = toEvidence(recording, { policy: { requiredChecks } });
+    const m = a.merges[0];
+    assert.equal(m.jobChecks.length, 5);
+    assert.deepEqual(named(a), ["supported", "violation", "gap", "gap"]);
+    assert.deepEqual(violations(a), ["namedCheck"]);
+    assert.equal(check(a).findings[0].evidence.required.job, "review");
+    const pin = m.pin;
+    m.pin = null;
+    assert.deepEqual(named(a), ["gap", "gap", "gap", "gap"]);
+    m.pin = pin;
+    m.jobChecks[1].conclusion = "neutral";
+    m.jobChecks[2].head = "previous";
+    assert.deepEqual(named(a), ["gap", "gap", "gap", "gap"]);
+    m.jobChecks[1].conclusion = "failure";
+    assert.equal(named(a)[0], "violation");
+    m.jobChecks[2].head = "new";
+    m.jobChecks[2].workflow = "other";
+    assert.equal(named(a)[1], "gap");
+    m.pin = ["opening", "other"];
+    assert.equal(named(a)[0], "gap");
+    m.jobChecks = [];
+    assert.deepEqual(named(a), ["gap", "gap", "gap", "gap"]);
+  }
+  assert.throws(() => toEvidence({ name: repo }, { policy: { requiredChecks: requiredChecks.concat(requiredChecks) } }), /duplicate/);
+});
+
+test("ready-for-review checks use the latest automatic attempt, not a superseded success", () => {
+  const policy = { requiredChecks: [requiredChecks[0]] };
+  for (const board of [false, true]) {
+    const w = createWorld({ ...emptyCity(repo), runs: [{ id: "ci", workflow: {
+      on: ["ready_for_review"], permissions: ["contents:read"], jobs: ["test"],
+    } }] }, { seed: 4, step: 1 / 72, simulation: { meetings: [], flakePercent: 0, actions: { stepSeconds: 5 } } });
+    if (board) w.playbooks.enable(STARTERS.find(b => b.id === "town.code"), ["ducky"]);
+    const next = toState(w.model);
+    next.pulls.push({ id: "p", state: "draft", author: "mona", work: { head: "new", regions: ["a"] } });
+    w.update(next);
+    w.step();
+    next.pulls[0].state = "open";
+    w.update(next);
+    for (let i = 0; i < 15; i++) w.step();
+    assert.equal(w.resolve("p").checks, "success");
+    if (!board) w.actions.rerun("run:1");
+    const trace = createTrace(w);
+    assert.ok(w.approve("p", "You") && w.merge("p", "You"));
+    const a = toEvidence(snapshot(w, trace), { policy });
+    assert.equal(evaluate(a).find(r => r.rule === "namedCheck").outcome, board ? "supported" : "gap");
+  }
+});
+
+test("partial job lists cannot substantiate an entire matrix or hide a retained failure", () => {
+  const trace = checkedMerge();
+  const gate = trace.frames.flatMap(f => f.events).find(e => e.type === "pull:merged").gate;
+  gate.jobChecks.splice(1, 1);
+  const a = toEvidence(trace, { policy: { requiredChecks } });
+  assert.match(a.gaps[0], /partial-job-list/);
+  assert.deepEqual(evaluate(a).filter(r => r.rule === "namedCheck").map(r => r.outcome), ["gap", "violation", "gap", "gap"]);
+});
+
+test("monitor rollover drops old promotions without treating their snapshots as gate evidence", () => {
+  const w = fixture({ pulls: [{ id: "p", checks: "success", author: "mona", work: { head: "new" } }] });
+  const monitor = soc2Monitor(w, w.episodes);
+  monitor.scan();
+  w.on("*", monitor.observe);
+  assert.ok(w.approve("p", "You") && w.merge("p", "You"));
+  w.step();
+  assert.equal(monitor.scan().coverage.observedChanges, 1);
+  for (let i = 0; i < 201; i++) w.emit("git:commit-push", { branch: "topic", head: `rev${i}` });
+  w.step();
+  const report = monitor.scan();
+  assert.deepEqual(report.coverage.limitations, ["monitor:bounded-history"]);
+  assert.equal(report.coverage.observedChanges, 0);
+  assert.deepEqual(report.timeline, []);
+  assert.deepEqual(report.population, ["snapshot"]);
+});
+
+test("coverage separates sampled time, excluded events, unique changes, expected activity and evaluation counts", () => {
+  const w = fixture({ pulls: [{ id: "old", state: "merged" }, { id: "open" }] });
+  const record = createTrace(w, { trigger: { type: "git:commit-push" }, interval: 60 });
+  for (let i = 0; i < 5; i++) w.step();
+  w.emit("git:commit-push", { branch: "feature", head: "not-main", text: "never export this" });
+  w.emit("git:commit-push", { branch: "main", head: "new" });
+  w.emit("workflow:delivered", { output: "session" });
+  w.step();
+  for (let i = 0; i < 50; i++) w.step();
+  const replay = snapshot(w, record);
+  const policy = { expectedChanges: [{ repo, kind: "merge", id: "old" }, { repo, kind: "push", id: "new" },
+    { repo: "other/city", kind: "push", id: "new" }] };
+  const a = toEvidence({ complete: true, replay }, { policy });
+  assert.doesNotMatch(JSON.stringify(a), /never export this/);
+  assert.deepEqual(a.gaps, []);
+  assert.deepEqual(check(a).coverage, {
+    recording: { firstTime: replay.frames[0].time, lastTime: w.time, frames: 3, trigger: "git:commit-push", reason: "stopped", diagnoseComplete: true },
+    excluded: { unmergedPulls: 1, nonDefaultPushes: 1, unclassifiedPushes: 0, sessionDeliveries: 1 }, limitations: [],
+    records: 2, distinctChanges: 2, observedChanges: 1, expectedChanges: 3, missingChanges: 2, evaluations: 10,
+  });
+  assert.deepEqual(check(a).findings.filter(f => f.rule === "coverage").map(f => f.evidence.expected),
+    [policy.expectedChanges[0], policy.expectedChanges[2]]);
+  assert.equal(check(a).status, "inconclusive");
+  assert.deepEqual(toEvidence({ complete: false, replay }).gaps, ["trace:incomplete"]);
+  replay.reason = "limit";
+  assert.deepEqual(toEvidence(replay).gaps, ["trace:incomplete"]);
+  assert.throws(() => check({ ...a, recording: { ...a.recording, lastTime: 0 } }), /recording/);
+});
+
+test("GHEC listings, dated reliance decisions and customer observations are independent", () => {
+  const report = (scope, reviews = []) => check(toEvidence({ name: repo }, { policy: { ghec: scope }, reviews }));
+  const listed = report(ghec);
+  assert.equal(listed.provider.period, "supported");
+  assert.equal(listed.provider.reports[0].outcome, "gap");
+  assert.equal(report(ghec, [review]).status, "inconclusive");
+  assert.deepEqual(report(ghec, [review]).findings.map(f => f.evidence.ref), ["no-observations"]);
+  assert.equal(report(ghec, [{ ...review, authorized: false, exceptionsAddressed: null }]).status, "violations");
+  assert.equal(report(ghec, [{ ...review, scopeAccepted: null }]).provider.reports[0].outcome, "gap");
+  assert.equal(report(ghec, [{ report: review.report, by: review.by, reviewedOn: review.reviewedOn }]).provider.reports[0].outcome, "gap");
+  assert.equal(report({ ...ghec, asOf: "2026-06-09" }, [review]).provider.reports[0].outcome, "gap");
+  const bridge = report({ ...ghec, through: "2026-09" }, [review]);
+  assert.equal(bridge.provider.period, "gap");
+  assert.deepEqual(bridge.provider.uncovered, [{ from: "2026-04", through: "2026-09" }]);
+  assert.deepEqual(report({ ...ghec, from: "2024-09", through: "2026-04" }).provider.uncovered,
+    [{ from: "2024-09", through: "2024-09" }, { from: "2026-04", through: "2026-04" }]);
+  assert.equal(bridge.findings.at(-1).rule, "providerPeriod");
+  assert.equal(report({ ...ghec, from: "2024-10" }, [review]).provider.reports.length, 3);
+  assert.throws(() => report({ ...ghec, asOf: "2026-06-31" }), /period/);
+  assert.throws(() => report(ghec, [{ ...review, report: "soc3" }]), /unmatched/);
+  assert.throws(() => report(ghec, [review, review]), /duplicate/);
+  const a = toEvidence(checkedMerge(), { policy: { ghec, requiredChecks: [requiredChecks[0]] }, reviews: [review] });
+  assert.equal(check(a).status, "no-exceptions-observed");
+  a.providerReports[0].review.report = "ghec-soc2-2025-09";
+  assert.throws(() => check(a), /provider review/);
+  a.providerReports[0].review.report = review.report;
+  a.providerReports[0].through = "2026-09";
+  assert.throws(() => check(a), /listing/);
+});
 
 test("town exposure uses job overrides, not a blanket workflow ban or open PRs", () => {
   const a = toEvidence({ data: {
@@ -163,6 +329,11 @@ test("a direct push has its own controls; receipts cannot cross revisions, actor
   const project = r => toEvidence(trace, { receipts: [r] });
   assert.equal(check(toEvidence(trace)).counts.gap, 5);
   assert.equal(check(project(receipt)).status, "no-exceptions-observed");
+  const job = { ...requiredChecks[0], head: push.head, execution: "run1/test", conclusion: "failure" };
+  const named = jobChecks => toEvidence(trace, { policy: { requiredChecks: [requiredChecks[0]] }, receipts: [{ ...receipt, jobChecks }] });
+  assert.deepEqual(violations(named([job])), ["namedCheck"]);
+  assert.equal(check(named([{ ...job, head: "stale" }])).status, "inconclusive");
+  assert.equal(check(named([{ ...job, conclusion: "success" }])).status, "no-exceptions-observed");
   assert.deepEqual(violations(project({ ...receipt, authorized: false, approved: false })), ["access", "gate"]);
   assert.equal(check(project({ ...receipt, verified: false })).findings[0].relatedCriterion, null);
   for (const key of ["repo", "by", "head"]) assert.throws(() => project({ ...receipt, [key]: "other" }), /does not match/);
@@ -273,6 +444,17 @@ test("CLI exports replayable JSON and distinguishes gaps, violations and malform
   assert.equal(run("--routes", routes).status, 1);
   writeFileSync(routes, "null");
   assert.equal(run("--routes", routes).status, 2);
+  const policy = join(dir, "policy.json"), reviews = join(dir, "reviews.json");
+  writeFileSync(policy, JSON.stringify({ ghec, requiredChecks: [requiredChecks[0]] }));
+  writeFileSync(reviews, JSON.stringify([review]));
+  writeFileSync(file, JSON.stringify(checkedMerge()));
+  assert.equal(run("--policy", policy).status, 3);
+  const reviewed = run("--export", "--policy", policy, "--reviews", reviews);
+  assert.equal(reviewed.status, 0, reviewed.stderr);
+  writeFileSync(file, reviewed.stdout);
+  assert.equal(run().status, 0);
+  assert.equal(run("--policy", policy).status, 2);
+  assert.equal(run("--reviews", reviews).status, 2);
 });
 
 test("Lean independently evaluates the exported decisions in order", t => {
@@ -293,9 +475,16 @@ test("Lean independently evaluates the exported decisions in order", t => {
   w.emit("workflow:triggered", { id: "agent", runId: 1, configured: ["create-issue"] });
   w.emit("workflow:completed", { id: "agent", runId: 1, outputs: [], failed: true });
   w.emit("workflow:delivered", { agent: "agent", runId: 1, output: "create-issue", target: "issue" });
-  const combined = toEvidence(snapshot(w, trace), { receipts: [receipt] });
+  receipt.jobChecks = [{ ...requiredChecks[0], head: receipt.head, execution: "run:1/job/1", conclusion: "success" }];
+  const combined = toEvidence(snapshot(w, trace), { receipts: [receipt], policy: { requiredChecks: [requiredChecks[0]] } });
   assert.deepEqual(violations(combined), ["checks", "signature", "completion", "privilege"]);
-  for (const sample of [combined, toEvidence(history()), toEvidence(chain(), { routes: [] }), toEvidence(chain(3))]) {
+  const policy = { requiredChecks, ghec: { ...ghec, from: "2025-09", through: "2026-04" },
+    expectedChanges: [{ repo, kind: "merge", id: "p" }, { repo, kind: "push", id: "missing" }] };
+  const jobs = toEvidence(checkedMerge(), { policy, reviews: [review] });
+  const unpinned = structuredClone(jobs);
+  unpinned.merges[0].pin = null;
+  const denied = toEvidence({ name: repo }, { policy: { ghec }, reviews: [{ ...review, customerControlsMapped: false }] });
+  for (const sample of [combined, jobs, unpinned, denied, toEvidence(history()), toEvidence(chain(), { routes: [] }), toEvidence(chain(3))]) {
     writeFileSync(file, JSON.stringify(sample));
     const lean = spawnSync("lean", ["--run", "spec/Soc2.lean", file], { encoding: "utf8" });
     assert.equal(lean.status, 0, lean.stderr || lean.stdout);

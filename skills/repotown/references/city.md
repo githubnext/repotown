@@ -1184,8 +1184,24 @@ See [authoritative SOC 2 documentation](soc2.md) for all sources.
 **Review** means a RepoTown policy exception was observed. **Unknown**
 means evidence is missing or the check failed. **Clear** means no exception
 was observed for the rules evaluated, not that the town is SOC 2 compliant.
-Counts are rule evaluations. Check whether they cover configuration, a
-snapshot or observed activity. A configured route need never have run.
+Compare rule evaluations with distinct changes and the count observed at
+promotion. A configured route need never have run. The local simulation
+retains up to 200 pull and push events while the tile is on. Rollover is a
+coverage gap. Turning monitoring off discards these events. A one-time check
+without the tile, a live view or replay cannot recover past merge evidence.
+The **Town evidence timeline** shows the latest six observed reviews, merges
+and default-branch pushes in event order. It uses the simulation clock. Dated
+provider reviews appear separately with their calendar dates.
+
+For a scenario, `view.soc2Policy` can specify `requiredChecks` (workflow
+and job IDs), `expectedChanges` (repository, kind and change ID) and `ghec`
+(`from` and `through` months and an `asOf` date). An unobserved expected
+change is a gap. A required job must have run on the promoted revision;
+a green aggregate is insufficient. `view.soc2Reviews` accepts simulated,
+dated review decisions for the [listed GHEC reports](soc2.md#provider-evidence).
+The Trust Center listing and bridge letters cannot establish a review,
+extend an audit opinion or satisfy a customer control. Only use synthetic
+review records in scenarios. See `spec/Soc2.md` in a checkout for examples.
 
 Current PR fields cannot establish checks, approval or reviewer independence
 at merge time. The checker ignores the placeholder checks and approvals

@@ -33,13 +33,13 @@ Where AICPA publishes a public PDF, the PDF link goes directly to that file.
 | CC6 | Logical and physical access (CC6.3 authorizes, modifies or removes access) | [34][cc6], CC6.3 [36][cc6.3] |
 | CC7 | System operations | [40][cc7] |
 | CC8 | Change management (CC8.1) | [45][cc8.1] |
-| CC9 | Risk mitigation | [47][cc9] |
+| CC9 | Risk mitigation (CC9.2 vendor and business partner risk) | [47][cc9], CC9.2 [48][cc9.2] |
 | A1 | Availability | [50][a1] |
 | C1 | Confidentiality | [52][c1] |
 | PI1 | Processing integrity | [53][pi1] |
 | P1–P8 | Privacy | [57][p] |
 
-The RepoTown checker cites only CC2.1, CC5.1, CC6.3 and CC8.1. In the DC 200
+The RepoTown checker cites only CC2.1, CC5.1, CC6.3, CC8.1 and CC9.2. In the DC 200
 PDF, DC1 starts on [page 10][dc1] and DC9 on [page 29][dc9].
 
 ## Nonauthoritative AICPA guidance
@@ -59,10 +59,23 @@ interpret the criteria, not as a substitute for them.
   Covers how to refer to SOC reports and the SOC logo. RepoTown must not imply
   that a town is SOC 2 compliant or certified.
 
+## Provider evidence
+
+- [GitHub Enterprise Cloud SOC 2 Type 2 report listings](https://ghec.github.trust.page/resources#6ae4a7739f14f66574edb902)
+  and [enterprise access instructions](https://docs.github.com/en/enterprise-cloud@latest/admin/overview/accessing-compliance-reports-for-your-enterprise).
+  The public catalogue reviewed on 2026-12-28 lists six-month periods ending
+  March 2025, September 2025 and March 2026. The reports require access;
+  the listings do not disclose tests, exceptions or customer requirements.
+- [SOC 2 bridge letters](https://ghec.github.trust.page/resources#6ae4a7739f14f66574edb910)
+  do not extend the auditor's opinion. The separate [SOC 3 reports](https://ghec.github.trust.page/resources#6ae4a7739f14f66574edb91a)
+  do not substitute for SOC 2 review or evidence of customer operation.
+
 ## Third-party reading
 
 - [Strac, GitHub SOC 2 Compliance: What to Configure & How to Prove It](https://www.strac.io/blog/github-soc-2-compliance).
   A vendor's GitHub checklist, not AICPA requirements or RepoTown policy.
+- [TristanToye/SOC2-guide](https://github.com/TristanToye/SOC2-guide/blob/c84603e9c069a95646fb8199d6ab453f73e7b027/README.md).
+  A 2022 founder checklist, not a source of required tools or observation periods.
 
 [tsc]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf
 [cc1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=14
@@ -75,6 +88,7 @@ interpret the criteria, not as a substitute for them.
 [cc7]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=40
 [cc8.1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=45
 [cc9]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=47
+[cc9.2]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=48
 [a1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=50
 [c1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=52
 [pi1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=53

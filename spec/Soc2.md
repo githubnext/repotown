@@ -12,13 +12,18 @@ In Clover, send `/soc2` for a local check or `/soc2 on` to select the
 checks every six town hours and links findings to the relevant PR, job's
 workflow or factories on the return path. `/soc2 off` removes it.
 
-This uses the same rules as the CLI on the current town snapshot and retained
-episode groups. The monitor counts declared routes only once, separately
-from observed run paths. It shows the latest result, not a log. A merged PR
-in the snapshot produces three gaps: checks, approval and reviewer independence
-**at merge time**. Today's red or green check cannot settle any of them.
-Use a recorded trace for merge and delivery events, independent receipts for
-direct pushes, and provenance for delegated authority.
+The monitor combines the current snapshot and retained episode groups with
+up to 200 recent pull and push events seen while the tile is active in a
+local simulation. It flags rollover and replaces a matching snapshot with the
+observed merge, rather than counting both. Turning the tile off discards this
+history. A one-time check without the tile cannot reconstruct past events.
+The tile shows the latest six reviews, merges and default-branch pushes in
+town event order. Provider reviews have their own calendar timeline.
+Live and replay views do not collect these local events. A snapshot alone
+leaves checks, approval and reviewer independence **at merge time** unknown,
+even if the PR is green.
+Use a recorded trace for durable merge and delivery evidence, independent
+receipts for direct pushes, and provenance for delegated authority.
 Neither the tile nor Clover sends evidence to a model or fixes anything.
 
 ## Run it offline
@@ -92,7 +97,111 @@ promotion decision under an approved policy, and `linked` the traceable
 change-to-delivery record. Use `null` for unknowns. The example produces a
 `record` gap, not a missing-PR violation. A later test run alone cannot prove
 what blocked promotion. Receipts are assertions, not independently verified
-signatures or links. Supply both options at conversion time, not on recheck.
+signatures or links. Supply options at conversion time, not on recheck.
+
+## Set a local policy and reconcile coverage
+
+All three fields in this example `policy.json` are optional. The example
+requires a specific job, expects an independently identified change, and
+models reliance on GitHub Enterprise Cloud (GHEC) for a calendar period.
+
+```json
+{
+  "requiredChecks": [{ "workflow": "ci", "job": "dependency-review" }],
+  "expectedChanges": [{ "repo": "demo/city", "kind": "merge", "id": "p" }],
+  "ghec": { "from": "2025-10", "through": "2026-04", "asOf": "2026-12-28" }
+}
+```
+
+```sh
+npm run --silent soc2 -- --policy policy.json trace.json
+npm run --silent soc2 -- --policy policy.json --reviews reviews.json --export trace.json > evidence.json
+npm run --silent soc2 -- evidence.json
+lean --run spec/Soc2.lean evidence.json
+```
+
+For a simulation pass the same object as `view.soc2Policy` and the optional
+review array as `view.soc2Reviews`. Use synthetic identifiers only in shareable
+scenarios. Do not paste a private report or real reviewer data into a URL.
+
+**Job evidence.** Each required pair is a workflow ID and job ID, not a
+display label. At a merge, the automatic PR run must match the pull,
+repository and explicit head pinned by the merge. The latest attempt of every
+matrix leg must succeed. A matching failure is an exception even when
+`continueOnError` kept the suite green. Unpinned, stale, incomplete,
+cancelled, skipped and neutral results cannot substantiate execution.
+Neither a later dispatch nor an imported run listing supplies that evidence.
+For a push, add `jobChecks` to its receipt, for example
+`[{"workflow":"ci","job":"dependency-review","head":"git:1","execution":"run:1/job/1","conclusion":"success"}]`.
+Give each leg a distinct execution ID. The submitter is responsible for the
+completeness of external receipts. This is stronger than GitHub's
+[accepted check conclusions](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+[Dependency review](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review)
+is an example, not a mandated tool. A job name does not prove what it tested.
+
+**Population.** `coverage` counts source records, distinct changes, changes
+observed at promotion, expected and missing changes, and rule evaluations
+separately. Use the PR entity ID for `merge` or commit head for `push`, scoped
+to the repository. A snapshot is not an observed promotion. An unobserved
+expected change creates a `coverage` gap, never a violation. Exclusions count
+unmerged PRs in the last snapshot, non-default and unclassified pushes, and
+session deliveries. `recording` gives first and last simulation time, sampled
+frame count, trigger type, stop reason and diagnose completeness when available.
+Frame jumps alone do not imply lost events. Reconcile with an independent
+ledger: [GitHub enterprise audit log retention](https://docs.github.com/en/enterprise-cloud@latest/admin/concepts/security-and-compliance/audit-log-for-an-enterprise#what-are-audit-logs)
+(180 days for audit activity, seven days for Git events) is not a simulation
+window or a prescribed SOC 2 observation period.
+
+## Separate provider assurance from customer controls
+
+The [GHEC Trust Center](https://ghec.github.trust.page/resources#6ae4a7739f14f66574edb902)
+publicly **listed** these restricted SOC 2 Type 2 reports on 2026-12-28.
+The offline catalogue records inclusive months, not the reports' contents.
+
+| Local report ID | From | Through |
+| --- | --- | --- |
+| `ghec-soc2-2025-03` | 2024-10 | 2025-03 |
+| `ghec-soc2-2025-09` | 2025-04 | 2025-09 |
+| `ghec-soc2-2026-03` | 2025-10 | 2026-03 |
+
+`providerPeriod` compares the requested months to the listings and identifies
+uncovered ranges. The latest listed period was October 1, 2025–March 31, 2026
+for GitHub Enterprise Cloud and Copilot. The [bridge letter listings](https://ghec.github.trust.page/resources#6ae4a7739f14f66574edb910)
+for October–December 2025 and April–September 2026 do **not** extend the
+auditor's opinion. In the example, April 2026 remains a gap even with the
+following simulated `reviews.json`:
+
+```json
+[
+  {
+    "report": "ghec-soc2-2026-03", "by": "risk-team", "reviewedOn": "2026-06-10",
+    "authorized": true, "scopeAccepted": true, "opinionAccepted": true,
+    "exceptionsAddressed": true, "customerControlsMapped": true, "subservicesAssessed": true
+  }
+]
+```
+
+`providerReview` requires one dated decision per overlapping report. Use a
+review date after the report period. `asOf` is the decision cutoff, not the
+catalogue date. A missing or later review, or a missing or null answer, is a
+gap. An explicit `false` in a timely review contradicts the local reliance
+policy. A positive decision means only that the supplied reviewer accepted
+these conditions. It never supplies the customer's change, access or delivery
+evidence. The checker does not authenticate reviews, fetch reports or request
+access. See [GitHub's enterprise report access instructions](https://docs.github.com/en/enterprise-cloud@latest/admin/overview/accessing-compliance-reports-for-your-enterprise).
+
+The [public SOC 3 report](https://ghec.github.trust.page/resources#6ae4a7739f14f66574edb91a)
+for the same latest period addresses Security, not the SOC 2 report's
+specific scope or tests. It distinguishes configurable protections from
+customer operation and excludes examination of customer and hosting controls
+(pp. 4–5, 9–10, 13, 19). GitHub's [DPA](https://github.com/customer-terms/github-data-protection-agreement)
+§§4–6 and [public FAQs](https://ghec.github.trust.page/faq) describe shared
+responsibilities and provider measures. They cannot establish the restricted
+report's opinion, exceptions, subservice treatment or complementary user
+entity controls. The review questions above are local policy, not a claim
+about those controls. Verify actual settings and operations separately.
+
+## Read the results
 
 The report counts **RepoTown rule evaluations**, not changes or criteria.
 `population` lists the evidence used: `configuration`, `snapshot` and/or
@@ -101,7 +210,8 @@ acyclic route with no runs can support a configuration rule; it says nothing
 about how automation operated. Each finding includes the rule, suggested
 action, source evidence and a `relatedCriterion` (null for local-only rules).
 Resolve `ref`, `reviewRef`, `triggerRef` and `completionRef` against the original
-input; coverage reasons are labels. Preserve that input and the policy records
+input, or the exported policy and provider rows for those rules; coverage
+reasons are labels. Preserve that input and the policy records
 separately. The projection omits narrative text and source code but still
 contains actor, repository and workflow identifiers. Treat it as sensitive.
 
@@ -133,7 +243,7 @@ reference lists the verified AICPA sources and criterion page links.
    confidentiality and privacy each add criteria when in scope (TSP 100,
    paragraphs .09–.11). Points of focus help evaluate controls; they are not
    a mandatory implementation checklist (TSP 100, introduction, points of focus).
-   The checker cites [CC2.1], [CC5.1], [CC6.3] and [CC8.1]. Clover and the
+   The checker cites [CC2.1], [CC5.1], [CC6.3], [CC8.1] and [CC9.2]. Clover and the
    SOC 2 tile link related criteria and these AICPA sources.
    The links open only on click, without a referrer, and carry no evidence.
 3. [DC 200, 2018 description criteria with revised guidance (2022)](https://assets.ctfassets.net/rb9cdnjh59cm/1vCduR1U2OnhIvFFaDBjMv/836050054707e9afb65adeb30d2e95d8/92317096_dc_section_200_clean_version.pdf)
@@ -164,12 +274,13 @@ reference lists the verified AICPA sources and criterion page links.
 | Unreconciled delivery (local only) | Match the output and destination to a preceding successful completion for the same factory run. | A delivery such as an issue comment need not be an in-scope system change. |
 | Use after revocation (CC6.3) | At publication, non-initial deployment or inspection, follow the actor's current grant for that repository and right. A delegation must still reference the exact active parent grant. | Regranting a delegator does not renew prior delegations. A denied attempt is not a completed use. Check role justification and access reviews separately. |
 | Uncontrolled automation chains (CC5.1, CC6.3) | Separate initiation from downstream execution: a directed handoff chain may not return to its initiating factory. Optionally restrict individual arrows to approved pairs. Check configured dispatch routes separately from run evidence. | A feedback loop may be intentional. Verify stop conditions and compensating controls. Work links, shared targets, and disconnected runs are not execution paths. |
+| Unsupported provider reliance (CC9.2) | Optionally compare requested months to listed GHEC periods and require dated review decisions. | A listing, bridge letter or badge is not a reviewed report. A reviewed report cannot validate a town's controls. |
 
 These are **selected controls**, not comprehensive coverage of any CC series.
 For example CC7.2-7.4 address anomaly monitoring, evaluation and incident
 response. A failed build or a blocked output alone establishes neither an
-incident nor failure to respond. Personnel changes, physical access, vendor
-risk, training, backups and the additional categories are not assessed.
+incident nor failure to respond. Personnel changes, physical access, broader
+vendor risk, training, backups and the additional categories are not assessed.
 Investigate exceptions and document compensating controls rather than changing
 the simulation or retroactively making a failed check green.
 
@@ -203,7 +314,7 @@ The question is whether a **finite observation** contradicts a control,
 not whether all possible simulations satisfy a temporal specification.
 [Lean 4](Soc2.lean) gives an executable semantics for this finite problem and
 checks proofs about it. The [adapter](../src/engine/soc2-evidence.js) validates
-and projects data into `repotown.soc2/v1` JSON, never executable source.
+and projects data into `repotown.soc2/v2` JSON, never executable source.
 The [shared checker](../src/engine/soc2.js) adds actions and shortest return
 paths for the browser and [Node CLI](../scripts/soc2.mjs).
 `lean spec/Soc2.lean` checks the proofs; `lean --run` on **validated exports**
@@ -218,6 +329,8 @@ adapter, the sources nor the mapping to the criteria are proved correct.
   premises, stale pins contradict approval, missing pins cannot substantiate
   it, direct pushes require all five premises,
   failed runs cannot justify delivery and incomplete authority history is unknown.
+  It also proves that missing job receipts or merge pins cannot support a
+  required job and that absent or late reviews cannot support reliance.
 - The adapter uses event order, not timestamp ties. Direct and queued
   `pull:merged` events carry `gate` facts captured before the merge, so even a
   listener changing the checks on the last recorded tick cannot rewrite them.
@@ -226,8 +339,9 @@ adapter, the sources nor the mapping to the criteria are proved correct.
   trace start. GitHub and history imports mark display-only merged floors
   with `mergePlaceholder`. The checker omits their synthetic green checks,
   approvals and author mascots from the evidence. The latest retained
-  approval's `[opening key, head]` must match
-  the merge's `H`; a branch name or an unpinned approval cannot prove that.
+  approval's `[opening key, head]` must match the merge's `H`. Standalone
+  towns without a playbook board use the repository and PR ID with an
+  explicit revision. A branch name alone is not a tested revision.
   Separation compares identifiable actors independently of the pin test.
   This is not a vote-count audit.
 - For `pull_request`, `pull_request_target` and `ready_for_review` jobs,
@@ -253,3 +367,4 @@ adapter, the sources nor the mapping to the criteria are proved correct.
 [CC5.1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=31
 [CC6.3]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=36
 [CC8.1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=45
+[CC9.2]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=48

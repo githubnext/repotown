@@ -1274,18 +1274,63 @@ cityTest("Clover checks SOC 2 locally, adds a viewer-only tile and opens finding
   assert.match(result.live, /<b>Test code<\/b>/);
   const link = (label, href) => [`${label} \u2197`, href, "_blank", "noopener noreferrer", true];
   const tsc = "https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf";
-  const aicpa = [
+  const sources = [
     link("SOC suite", "https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services"),
     link("2017 TSC (2022)", tsc),
     link("DC 200", "https://assets.ctfassets.net/rb9cdnjh59cm/1vCduR1U2OnhIvFFaDBjMv/836050054707e9afb65adeb30d2e95d8/92317096_dc_section_200_clean_version.pdf"),
+    link("GitHub Trust Center", "https://ghec.github.trust.page/resources#6ae4a7739f14f66574edb902"),
   ];
   const findings = [link("CC6.3", `${tsc}#page=36`), link("CC8.1", `${tsc}#page=45`),
     link("CC8.1", `${tsc}#page=45`), link("CC5.1", `${tsc}#page=31`)];
-  assert.deepStrictEqual(result.cited, [...aicpa, ...findings]);
-  assert.deepStrictEqual(result.tileSources, [...findings, ...aicpa]);
+  assert.deepStrictEqual(result.cited, [...sources, ...findings]);
+  assert.deepStrictEqual(result.tileSources, [...findings, ...sources]);
   assert.equal(result.retainedFocus, true);
   assert.partialDeepStrictEqual(result, { once: false, pull: "fix", state: "review", placed: true, literal: true,
     workflow: "ci", back: true, removed: true, unchanged: true });
+});
+
+cityTest("SOC 2 separates an observed failed job from a reviewed provider report and an uncovered month", async ({ evaluate, navigate }) => {
+  const data = { name: "demo/controls", host: false, pulls: [], runs: [{ id: "ci", name: "PR validation",
+    workflow: { on: ["pull_request"], permissions: ["contents:read"], jobs: [
+      { id: "review", steps: [{ step: "test", outcome: "failure" }], continueOnError: true },
+    ] } }] };
+  const view = { goal: "soc2", soc2Policy: { requiredChecks: [{ workflow: "ci", job: "review" }],
+    ghec: { from: "2025-10", through: "2026-04", asOf: "2026-12-28" } },
+    soc2Reviews: [{ report: "ghec-soc2-2026-03", by: "risk-team", reviewedOn: "2026-06-10", authorized: true,
+      scopeAccepted: true, opinionAccepted: true, exceptionsAddressed: true, customerControlsMapped: true, subservicesAssessed: true }] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, view, game: { game: "town", seed: 7 } }))}`);
+  const result = await evaluate(async ({ town, document, RepoTown }, data) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    data.pulls.push({ id: "p", author: "mona", number: 13, title: "Improve search", health: 100, work: { head: "rev1" } });
+    v.update(data);
+    RepoTown.advanceTime("town", { game: 3 });
+    const checks = v.world.resolve("p").checks, merged = v.world.approve("p", "You") && v.world.merge("p", "You");
+    RepoTown.advanceTime("town", { game: 5 });
+    v.inspect("soc2:center");
+    const panel = document.querySelector('[aria-label="SOC 2 checks"]');
+    const text = panel.innerText, targets = [...panel.querySelectorAll("[data-id]")].map(b => b.dataset.id);
+    const events = [...panel.querySelectorAll('[aria-label="Town evidence timeline"] li')].map(li => li.textContent);
+    const decision = panel.querySelector('[aria-label="Provider review timeline"]').textContent;
+    v.closeInspector();
+    const input = document.querySelector(".clover-line input");
+    if (input.form.hidden) document.querySelector(".clover-toggle").click();
+    input.value = "/soc2";
+    input.form.requestSubmit();
+    return { checks, merged, text, targets, events, decision, chat: document.querySelector(".clover-log").lastElementChild.textContent };
+  }, data);
+  assert.partialDeepStrictEqual(result, { checks: "success", merged: true, targets: ["p", "ci"] });
+  assert.equal(result.events.length, 2);
+  assert.match(result.events[0], /You approved #13 at rev1.*Day 1/);
+  assert.match(result.events[1], /You merged #13 at rev1.*Aggregate checks: success.*Day 1/);
+  assert.match(result.decision, /risk-team.*Reliance accepted.*2026-06-10/);
+  for (const text of [result.text, result.chat]) {
+    assert.match(text, /1 of 1 listed reports with accepted local reviews/);
+    assert.match(text, /No listed SOC 2 report for 2026-04/);
+    assert.match(text, /ci \/ review · failed at promotion/);
+    assert.match(text, /1 distinct change · 1 observed at promotion/);
+    assert.doesNotMatch(text, /snapshot:/);
+  }
 });
 
 cityTest("the SOC 2 goal checks on the town clock with the inspector closed and refreshes open findings", async ({ evaluate, navigate }) => {
