@@ -174,6 +174,16 @@ telemetry or a calibrated multi-week experiment.
   for explicitly observed intake causes. The host must interleave its other
   events in timestamp order and use the same units; the observer does not
   infer cross-system causation.
+- **Production operators.** A repository may explicitly set
+  `deploymentOperators` to an ordered, nonempty list of human actor IDs.
+  Each deployment hour then requires a currently authorized, available
+  operator as well as an open release window and a runner. Operators share
+  their normal calendars, recovery, allocations, payroll and competing work;
+  switching repositories can require a reconstruction hour. An operator's
+  attempted deployment consumes an hour even if no runner is granted.
+  Emergency exemptions do not bypass the operator. Research replay records
+  operator waits as `missing-authority`, `unstaffed`, `contention` or
+  `handoff`; an absent setting preserves unattended deployment.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`

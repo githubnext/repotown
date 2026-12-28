@@ -19,8 +19,8 @@ export function portfolioObserver({ log = createProvenance(), scale = 1, offset 
   function flush(work, at) {
     const wait = releaseWaits.get(work);
     if (!wait) return;
-    const id = log.append({ at, type: "release-wait", subject: work, repo: wait.repo, org: wait.org,
-      stage: "deployment", temporal: { start: wait.start, end: wait.end, category: "change-restriction" },
+    const id = log.append({ at, type: wait.type, subject: work, repo: wait.repo, org: wait.org,
+      stage: "deployment", temporal: { start: wait.start, end: wait.end, category: wait.category },
       parents: heads.has(work) ? [heads.get(work)] : [] });
     heads.set(work, id);
     releaseWaits.delete(work);
@@ -45,11 +45,12 @@ export function portfolioObserver({ log = createProvenance(), scale = 1, offset 
   function event(e, index) {
     const { type, actor, repo, time, work, channel, target } = e, at = clock(time);
     const subject = work ?? e.objective ?? e.proposal ?? e.contract ?? e.id;
-    if (type === "release-wait") {
+    if (type === "release-wait" || type === "operator-wait") {
+      const category = type === "release-wait" ? "change-restriction" : e.reason;
       const previous = releaseWaits.get(work);
-      if (previous && previous.end !== at) flush(work, at);
+      if (previous && (previous.end !== at || previous.type !== type || previous.category !== category)) flush(work, at);
       if (!releaseWaits.has(work))
-        releaseWaits.set(work, { start: at, end: clock(time + 1), repo, org: index.repos.get(repo)?.org });
+        releaseWaits.set(work, { start: at, end: clock(time + 1), repo, type, category, org: index.repos.get(repo)?.org });
       else releaseWaits.get(work).end = clock(time + 1);
       return;
     }
@@ -58,7 +59,8 @@ export function portfolioObserver({ log = createProvenance(), scale = 1, offset 
     if (work && heads.has(work)) parents.push(heads.get(work));
     if (type === "arrive") parents.push(...causes(work, e));
     if (["ready", "complete", "deliver"].includes(type)) parents.push(...notified.get(subject) ?? []);
-    if (["work", "approve", "complete"].includes(type) && grants.has(pair(actor, repo))) parents.push(grants.get(pair(actor, repo)));
+    if (["work", "approve", "complete", "deployment-operator", "deploy"].includes(type) && grants.has(pair(actor, repo)))
+      parents.push(grants.get(pair(actor, repo)));
     // A channel read attests to access, not to the exact document revision.
     const message = documents.get(pair(e.from, channel));
     if (type === "read" && message) inferred.push(message);

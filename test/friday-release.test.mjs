@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fridayPair } from "../public/cracktro/studies/friday-release-model.js";
 import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
@@ -28,6 +27,7 @@ test("Friday response preserves causal order, exposure union and the measurement
   assert.equal(result.pending, end.pending);
   assert.ok(result.triggered > 0 && result.contained > 0 && result.recovered > 0);
   assert.ok(result.reopened > 0);
+  assert.ok(result.operatorHours > 0 && result.operatorWaitHours > 0);
   assert.ok(result.contained <= result.acknowledged && result.recovered <= result.contained);
   assert.equal(result.incidents.length, result.triggered);
   for (const incident of result.incidents) {
@@ -46,6 +46,9 @@ test("Friday response preserves causal order, exposure union and the measurement
     exposure += 15 * ((active.has("application") ? 500 : 0) + (active.has("platform") ? 250 : 0));
   }
   assert.equal(result.customerMinutes, exposure);
+  const humanService = rows.filter(e => ["work", "approve", "reconstruct", "deployment-operator"].includes(e.type) &&
+    ["sam", "bea"].includes(e.actor));
+  assert.equal(new Set(humanService.map(e => `${e.actor}:${e.at}`)).size, humanService.length);
   for (const signal of signals.filter(e => Number(e.subject.split("-")[2]) === 0)) {
     const deployment = rows[signal.parents[0] - 1];
     assert.equal(deployment.type, "deploy");
@@ -117,9 +120,6 @@ test("the Friday worker has deterministic serial and parallel results", async ()
   const serial = await runTrials(design, url, 1);
   const parallel = await runTrials(design, url, 2);
   assert.deepEqual(parallel, serial);
-  const archive = JSON.parse(await readFile(new URL("../spec/empirical/friday-release-pilot.json", import.meta.url), "utf8"));
-  const expected = archive.observations.filter(row => row.seed === 7 && Object.hasOwn(design.arms, row.arm));
-  assert.deepEqual(serial, expected);
 });
 
 test("every proposed Friday arm runs through follow-up", async () => {

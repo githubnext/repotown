@@ -32,6 +32,12 @@ the desk and configured response policy. An authorized employee must perform
 the approval task unless the selected policy explicitly delegates bounded
 containment. A hold is not a repaired or verified deployment. Security work
 uses the same portfolio workforce and capacity as ordinary development.
+Both repositories explicitly designate Sam and Bea as deployment operators.
+Each deployment hour requires one of them to be authorized and available,
+independently of desk staffing and release-window exemptions. Their operator
+hours compete with their other portfolio work, including any reconstruction
+and runner-wait attempts. The rotating desk on-call policy does not itself
+put either employee on call for deployments.
 
 ## Initialization and inputs
 
@@ -108,6 +114,11 @@ intake and observed stage timestamps; `-1` denotes a stage not observed by
 the current horizon. Release intake is not deployment or discovery.
 Unattended exposure counts customer-minutes when no desk responder is on
 duty; it does not assert that every other defensive role was unavailable.
+`operatorHours` counts attempted operator deployment hours, including attempts
+that did not obtain an Actions runner. `operatorWaitHours` counts deployment
+slots blocked by the operator gate, repository switching, shared deployment
+capacity or runner contention; it is a sum across work items, not distinct
+wall-clock time. Release-window waits are separate.
 The [analysis script](../../scripts/friday-release.mjs) validates complete
 arm/seed blocks and reports descriptive paired differences. It withholds
 p95 and CVaR95 below 100 independent enterprise blocks and p99 below 1,000.
@@ -121,8 +132,10 @@ The [pilot archive](friday-release-pilot.json) contains 96 synthetic
 observations: twelve proposed arms and eight matched seeds at revision
 `66ee98dba9415c0764d258e24556836410009b86`. This is a model check, not the
 requested registered study or evidence about actual organizations. Inspect it
-with `node scripts/friday-release.mjs spec/empirical/friday-release-pilot.json`.
-Rerun the worker with `node scripts/study.mjs public/cracktro/studies/friday-release.json --jobs 3`.
+using the analysis script at that revision. That historical model did not
+include explicit production operators and cannot represent the current model.
+Rerun the current worker with
+`node scripts/study.mjs public/cracktro/studies/friday-release.json --jobs 3`.
 The sample is too small to report credible p95, p99 or CVaR.
 
 ## Implementation status
@@ -130,10 +143,9 @@ The sample is too small to report credible p95, p99 or CVaR.
 The model and [worker](../../public/cracktro/studies/friday-release.js) are
 exploratory and are not yet a registered study. The
 [prospective recipe](../../public/cracktro/studies/friday-release.json) has
-only been run as the exploratory panel above. Critical-path and earliest-feasible analysis,
-explicit production-operator scheduling, forecast, interactive calendar,
-Episodes integration and narrative have not yet been implemented. Deployment
-uses the portfolio's pooled deployment capacity, not a separately staffed
-human operator. Results from this prototype must not be presented as the
+only been run as the exploratory panel above, before operator scheduling was
+added. Critical-path and earliest-feasible analysis, forecast, interactive
+calendar, Episodes integration and narrative have not yet been implemented.
+Results from this prototype must not be presented as the
 requested complete study.
 This document is a design constraint, not a result or a completed study.

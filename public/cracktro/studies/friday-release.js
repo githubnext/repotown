@@ -24,6 +24,7 @@ CracktroSim.simulator({
       cleanDeskMinutes: [34, "double"], authorizationMinutes: [35, "double"],
       uncontained: [36, "double"], unrecovered: [37, "double"], reopened: [38, "double"],
       incidents: [39, "Incident", "repeated"],
+      operatorHours: [40, "double"], operatorWaitHours: [41, "double"],
     },
   },
   config: "Config", state: "State",

@@ -50,6 +50,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   can explicitly set `emergencyRelease` to exempt incident work from its
   release calendar without bypassing approvals or deployment capacity. A
   `releaseRiskThreshold` can also exempt explicitly classified low-risk work.
+  Set `deploymentOperators` to an ordered list of human actor IDs when each
+  deployment hour must also use an authorized, available operator. Operators
+  share their calendars and workload with other portfolio work.
 - **Model an enterprise:** open `/portfolio.html?enterprise`. Locate a
   functional house, inspect **Funding & decisions**, then **Restart without AI**
   to compare division of labor on the same intake. See [resident responsibilities](references/playbooks.md#program-managers)

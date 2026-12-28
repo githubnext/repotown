@@ -5,7 +5,8 @@ import recipe from "../public/cracktro/studies/friday-release.json" with { type:
 
 const metrics = ["customerMinutes", "unattended", "authorizationMinutes", "pending", "backlogGrowth",
   "monday", "mondayDrift", "unreleased", "deferredFixes", "humanHours", "overtime", "interruptions",
-  "recoveryDebt", "deskMinutes", "deployments", "batchSize", "uncontained", "unrecovered", "falseHolds"];
+  "recoveryDebt", "deskMinutes", "operatorHours", "operatorWaitHours", "deployments", "batchSize",
+  "uncontained", "unrecovered", "falseHolds"];
 
 function tails(values) {
   const sorted = [...values].sort((a, b) => a - b);

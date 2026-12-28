@@ -39,6 +39,7 @@ function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
     }
   }
   for (const repo of input.repositories) {
+    repo.deploymentOperators = ["sam", "bea"];
     if (schedules[policy.release]) repo.releaseCalendar = schedules[policy.release];
     if (policy.release === "risk") repo.releaseRiskThreshold = .35;
     if (policy.emergency) repo.emergencyRelease = true;
@@ -82,6 +83,7 @@ function enterprise(seed, policy, clean, tools) {
   let now = 0, desk, world, captured = null, measuredEnd = null;
   let mondaySum = 0, mondayCount = 0, mondayFirst = 0, mondayLast = 0;
   let customerMinutes = 0, unattended = 0, followExposure = 0, deployments = 0, releaseDays = new Set();
+  let operatorHours = 0, operatorWaitHours = 0;
   const observations = { detected: 0, detectionMinutes: 0, acknowledged: 0, acknowledgementMinutes: 0,
     contained: 0, containmentMinutes: 0, recovered: 0, recoveryMinutes: 0, falseHolds: 0,
     authorizationMinutes: 0, reopened: 0 };
@@ -122,6 +124,10 @@ function enterprise(seed, policy, clean, tools) {
     access: observer.access,
     event(event, index) {
       observer.event(event, index);
+      if (event.time * HOUR >= WARM && event.time * HOUR < MEASURE) {
+        if (event.type === "deployment-operator") operatorHours++;
+        if (event.type === "operator-wait") operatorWaitHours++;
+      }
       if (event.type === "deploy" && sources.has(event.work)) {
         mature.push({ kind: "source", subject: sources.get(event.work), cause: log.events().at(-1).id,
           when: (event.time + 1) * HOUR });
@@ -296,6 +302,7 @@ function enterprise(seed, policy, clean, tools) {
       humanHours: s.spent - b.spent, overtime: s.overtime - b.overtime, interruptions: s.interruptions - b.interruptions,
       recovery: s.recovery - b.recovery, recoveryDebt: s.due, switches: s.switches - b.switches,
       fatigue: s.fatigue, deskMinutes: s.desk - b.desk, deployments,
+      operatorHours, operatorWaitHours,
       batchSize: releaseDays.size ? deployments / releaseDays.size : 0,
       activeIncidents: active.length, followPending: follow.open,
       triggered: cohort.length, uncontained: cohort.filter(c => c.contained == null).length,

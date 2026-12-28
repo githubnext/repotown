@@ -118,6 +118,119 @@ test("risk-dependent release windows require an explicit classification", () => 
     work: [{ ...config.work[0], releaseRisk: -1 }] }), /Invalid release risk/);
 });
 
+test("a configured production operator gates deployment across the weekend", () => {
+  const config = {
+    startDate: "2026-12-18T16:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["owner", "operator"], owners: ["owner"], baseRole: "write", agents: 1 }],
+    actors: [{ id: "owner" }, { id: "operator" }, { id: "bot", kind: "app", installations: { app: "write" } }],
+    repositories: [{ id: "app", org: "org", deploymentOperators: ["operator"] }],
+    work: [{ id: "release", repo: "app", actor: "bot", effort: 1, deploy: 1 }],
+  };
+  const sim = town.createPortfolio(config);
+  sim.run(65);
+  assert.equal(item(sim.snapshot(), "release").phase, "review");
+  assert.equal(sim.snapshot().events.filter(e => e.type === "deploy").length, 0);
+  const restored = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
+  sim.run(1);
+  restored.run(1);
+  assert.deepEqual(restored.snapshot(), sim.snapshot());
+  const state = sim.snapshot();
+  assert.equal(state.events.find(e => e.type === "deploy").actor, "operator");
+  assert.equal(state.events.find(e => e.type === "deploy").time, 65);
+  assert.equal(state.actors.find(a => a.id === "operator").spent, 1);
+  const rows = portfolioProvenance(state);
+  const complete = rows.find(e => e.type === "complete" && e.subject === "release");
+  assert.equal(temporalEvidence(rows, complete.id).totals.unstaffed, 64);
+  const emergency = town.createPortfolio({ ...config,
+    repositories: [{ ...config.repositories[0], emergencyRelease: true,
+      releaseCalendar: { shifts: [{ day: 1, start: 540, end: 1020 }] } }],
+    work: [{ ...config.work[0], incident: true }] });
+  emergency.run(65);
+  assert.equal(emergency.snapshot().events.filter(e => e.type === "deploy").length, 0);
+  emergency.step();
+  assert.equal(emergency.snapshot().events.find(e => e.type === "deploy").exemption, "emergency");
+  assert.throws(() => town.createPortfolio({ ...config,
+    repositories: [{ ...config.repositories[0], deploymentOperators: ["bot"] }] }), /must be human/);
+});
+
+test("production operators compete for time and require current repository authority", () => {
+  const config = {
+    startDate: "2026-12-21T09:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["owner", "operator"], owners: ["owner"], baseRole: "read", agents: 1 }],
+    actors: [{ id: "owner" }, { id: "operator" }, { id: "bot", kind: "app", installations: { app: "write" } }],
+    repositories: [{ id: "app", org: "org", deploymentOperators: ["operator"] }],
+    work: [{ id: "release", repo: "app", actor: "bot", effort: 1, deploy: 1 }],
+  };
+  const sim = town.createPortfolio(config);
+  sim.run(3);
+  assert.equal(sim.snapshot().events.filter(e => e.type === "deploy").length, 0);
+  sim.command({ org: "org", by: "owner", kind: "repository", id: "app", patch: { grants: { operator: "write" } } });
+  sim.command({ org: "org", by: "owner", kind: "work", id: "routine", patch: {
+    repo: "app", actor: "operator", effort: 2, at: 3,
+  } });
+  sim.run(4);
+  const state = sim.snapshot(), rows = portfolioProvenance(state);
+  const complete = rows.find(e => e.type === "complete" && e.subject === "release");
+  const totals = temporalEvidence(rows, complete.id).totals;
+  assert.equal(totals["missing-authority"], 2);
+  assert.equal(totals.contention, 2);
+  const operatorEvents = state.events.filter(e => e.actor === "operator" &&
+    ["work", "deployment-operator"].includes(e.type));
+  assert.equal(new Set(operatorEvents.map(e => e.time)).size, operatorEvents.length);
+  assert.equal(state.actors.find(a => a.id === "operator").spent, operatorEvents.length);
+  const operator = rows.find(e => e.type === "deployment-operator" && e.subject === "release");
+  assert.ok(operator.parents.some(id => rows.find(e => e.id === id)?.type === "granted"));
+});
+
+test("a deferred human Actions offer reserves the operator's slot", () => {
+  const sim = town.createPortfolio({
+    startDate: "2026-12-21T09:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["operator"], owners: ["operator"], baseRole: "write",
+      runners: 2, agents: 1, credits: 100 }],
+    actors: [{ id: "operator" }, { id: "bot", kind: "app", installations: { app: "write" } }],
+    repositories: [{ id: "app", org: "org", deploymentOperators: ["operator"] }],
+    workflows: [{ id: "workflow", org: "org", actor: "operator" }],
+    work: [{ id: "release", repo: "app", actor: "bot", effort: 1, deploy: 1 },
+      { id: "task", repo: "app", actor: "operator", at: 1, effort: 1, workflow: "workflow" }],
+  });
+  sim.run(4);
+  const state = sim.snapshot();
+  const work = state.events.find(e => e.type === "work" && e.work === "task");
+  const deploy = state.events.find(e => e.type === "deployment-operator" && e.work === "release");
+  assert.equal(work.time, 1);
+  assert.equal(deploy.time, 2);
+  assert.equal(item(state, "release").operatorWait, 1);
+  assert.equal(state.actors.find(a => a.id === "operator").spent, 2);
+});
+
+test("operator attempts consume time while Actions runners are busy", () => {
+  const sim = town.createPortfolio({
+    startDate: "2026-12-21T09:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["a", "operator"], owners: ["a"], baseRole: "write",
+      runners: 1, agents: 1 }],
+    actors: [{ id: "a" }, { id: "operator" }, { id: "bot", kind: "app", installations: { app: "write" } }],
+    repositories: [{ id: "app", org: "org", deploymentOperators: ["operator"] }],
+    work: [{ id: "build", repo: "app", actor: "a", effort: 1, ci: 2, priority: 20 },
+      { id: "release", repo: "app", actor: "bot", effort: 1, deploy: 2 }],
+  });
+  sim.run(2);
+  const checkpoint = sim.snapshot();
+  const restored = town.restorePortfolio(JSON.parse(JSON.stringify(checkpoint)));
+  sim.run(4);
+  restored.run(4);
+  const state = sim.snapshot();
+  assert.deepEqual(restored.snapshot(), state);
+  const attempts = state.events.filter(e => e.type === "deployment-operator" && e.work === "release");
+  const deployments = state.events.filter(e => e.type === "deploy" && e.work === "release");
+  assert.equal(attempts.length, 4);
+  assert.equal(deployments.length, 2);
+  assert.equal(item(state, "release").operatorWait, 2);
+  assert.equal(state.actors.find(a => a.id === "operator").spent, attempts.length);
+  const rows = portfolioProvenance(state);
+  const complete = rows.find(e => e.type === "complete" && e.subject === "release");
+  assert.equal(temporalEvidence(rows, complete.id).totals.contention, 2);
+});
+
 test("idle jumps preserve every counter and wake for CI, reviewer shifts and intervening arrivals", () => {
   const config = {
     startDate: "2026-12-18T16:00:00Z",
