@@ -5,14 +5,14 @@ import { resolveStudy } from "../public/studies.js";
 import { gradeResilience } from "../scripts/community-resilience.mjs";
 import { runTrials } from "../scripts/study.mjs";
 
-test("Growth bounds worker requests and observes the exact cutoff after a partial week", async () => {
+test("Growth bounds worker requests and observes the exact cutoff after a partial batch", async () => {
   const { runs: [trial] } = await resolveStudy({ id: "growth", template: "community-resilience",
     seeds: [101], arms: ["Growth"], steps: 19 });
   let step = 0;
   const sim = {
     runId: "growth", position: { step: 0 },
     async step(count) {
-      assert.ok(count > 0 && count <= 7);
+      assert.ok(count > 0 && count <= 2);
       step += count;
       return { position: { step } };
     },

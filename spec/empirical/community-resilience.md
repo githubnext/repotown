@@ -40,6 +40,9 @@ a second clock. The [attention interval](../../src/engine/playbooks/attention.js
 advances projects during available shifts, blocking competing resident work.
 The board processes day boundaries, settles completed or invalidated projects,
 processes arrivals and outside follow-ups, and arbitrates eligible work.
+The study advances at most two simulated days per worker request to keep
+growth runs within the simulator's per-request deadline. The observation
+cutoff and paired trials are unchanged.
 Assignments determine who may bid. A winning rule can invest instead of
 claiming a seat. The original checks, reviews, authorization and merge gates
 still apply. For example, a reported finding can elicit a reply, a new
