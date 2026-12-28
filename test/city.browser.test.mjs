@@ -75,13 +75,12 @@ cityTest("a disabled Merge pull request control reports the visible reason in di
   const data = { name: "sample/gate", host: false, people: [{ id: "ducky", avatar: "ducky" }], issues: [],
     pulls: [{ id: "p0", number: 1, checks: "failure" }] };
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, game: { seed: "gate" } }))}`);
-  const result = await evaluate(async ({ RepoTown, document, requestAnimationFrame, MouseEvent }) => {
-    const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-    await frame();
+  const result = await evaluate(async ({ town, RepoTown, document, requestAnimationFrame, MouseEvent }) => {
+    await town.viewer.ui.ready;
     document.querySelector('button[data-pick="pulls"]').click();
     [...document.querySelectorAll(".ccity-pick button")].find(button => button.textContent.startsWith("#1"))
       .dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
-    await frame();
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     const merge = RepoTown.query("town", "navigation").controls.find(control => control.id === "pull.merge");
     const shown = document.querySelector(".ccity-merge-status").textContent;
     return { merge: merge && { enabled: merge.enabled, reason: merge.reason }, shown };
