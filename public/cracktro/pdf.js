@@ -120,6 +120,7 @@
         out.setAttribute("href", abs);
       }
     } else if (tag === "input" || tag === "textarea") out.setAttribute("value", /** @type {HTMLInputElement} */ el.value);
+    else if (tag === "option") out.toggleAttribute("selected", /** @type {HTMLOptionElement} */ el.selected);
     for (const pe of ["before", "after"]) {
       const pcs = getComputedStyle(el, `::${pe}`),
         content = pcs.getPropertyValue("content");

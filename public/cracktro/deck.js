@@ -3,6 +3,32 @@
 // iframe URL (`../index.html?config=...` or `?level=...`): synthetic data, no sign-in, no GitHub writes.
 (() => {
   const GAME = "../index.html";
+  const townbyteGrammar = {
+    keywords: ["if", "else", "while", "and", "or", "True", "False", "def", "return"],
+    commands: ["clear", "rect", "number", "flip"],
+    functions: ["held", "pressed"],
+    buttons: ["LEFT", "RIGHT", "UP", "DOWN", "A", "B"],
+    tokenizer: {
+      root: [
+        [/#.*/, "comment"],
+        [/(0|[1-9][0-9]*)(\.[0-9]*)?([eE][+-]?[0-9]+)?|\.[0-9]+([eE][+-]?[0-9]+)?/, "number"],
+        [/(==|!=|<=|>=)/, "operator"],
+        [/[=+\-*/%<>]/, "operator"],
+        [/[(),:]/, "delimiter"],
+        [/[A-Za-z_][A-Za-z0-9_]*/, {
+          cases: {
+            "@keywords": "keyword",
+            "@commands": "function",
+            "@functions": "function",
+            "@buttons": "constant",
+            "@default": "identifier",
+          },
+        }],
+      ],
+    },
+  };
+  CracktroDeck.registerGrammar("townbyte", townbyteGrammar);
+  CracktroDeck.registerGrammar("promptbyte", structuredClone(townbyteGrammar));
   const slideCounters = {
     "play-loop": "issues,merged",
     "play-residents": "people,agents",

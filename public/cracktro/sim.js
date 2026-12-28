@@ -2549,6 +2549,9 @@
       model: SELF_URL ? new URL("dynamics.js", SELF_URL).href : "dynamics.js", config,
     }),
     monteCarlo: (/** @type {CracktroDeck.Sim.MonteCarloConfig} */ config) => statisticalOptions("monteCarlo", config),
+    variational: (/** @type {CracktroDeck.Sim.VariationalConfig} */ config) => ({
+      model: SELF_URL ? new URL("variational.js", SELF_URL).href : "variational.js", config,
+    }),
     pde1d: (/** @type {CracktroDeck.Sim.Pde1dConfig} */ config) => ({
       model: SELF_URL ? new URL("pde1d.js", SELF_URL).href : "pde1d.js", config,
     }),
