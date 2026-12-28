@@ -104,6 +104,9 @@ contains actor, repository and workflow identifiers. Treat it as sensitive.
 
 ## Basis and scope
 
+The [authoritative SOC 2 documentation](../skills/repotown/references/soc2.md)
+reference lists the verified AICPA sources and criterion page links.
+
 1. The AICPA's [SOC suite](https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services)
    and [SOC 2 examination guide](https://www.aicpa-cima.com/cpe-learning/publication/soc-2-reporting-on-an-examination-of-controls-at-a-service-organization-relevant-to-security-availability-processing-integrity-confidentiality-or-privacy)
    distinguish management's system description, control design and operating
