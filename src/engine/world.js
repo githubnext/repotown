@@ -1078,6 +1078,9 @@ function createWorld(state, gameInput, options = {}) {
     island = ecosystem.attach(model.name, {
       event: event => emit("ecosystem:event", { event }),
       availability: () => playbooks?.availability() ?? 1,
+      reviewContext: (from, to) => playbooks?.reviewContext(from, to),
+      securityWork: (actor, target, minutes) => playbooks?.securityWork(actor, target, minutes),
+      reviewed: (from, to, outcome) => playbooks?.reviewed(from, to, outcome),
       users: () => playbooks?.api.adoption()?.metrics.active,
       debt: () => model.debt?.principal,
       docks: rows => { if (game.features.dependencies !== false) workflows.dependencyDocks(rows); },

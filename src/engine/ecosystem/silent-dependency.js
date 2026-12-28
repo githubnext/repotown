@@ -19,21 +19,22 @@ export function silentDependency(seed, policy = {}) {
     seed, provenance: { enforceAuthority: true, observe: { investigator: { coverage, latency } } },
     registries: [{ name: "npm", delay: 30 }],
     repositories: [
-      { name: supplier, maintainers: ["mona"], policy: { capacity, repairMinutes: 120 } },
+      { name: supplier, maintainers: ["mona"], policy: { capacity, repairMinutes: 120, attest: true } },
       { name: library, maintainers: ["ducky"], dependencies: [dependency("anchor", "^1.0.0")],
         policy: { ...automation, autoDeploy: true, republish: true, verifyArtifacts } },
       { name: service, maintainers: ["pip"], users, dependencies: [dependency("ferry", "~1.0.0")],
         policy: { ...automation, autoDeploy: false } },
     ],
     packages: [
-      { name: "anchor", repo: supplier, versions: [{ version: "1.0.0", attested: true }] },
+      { name: "anchor", repo: supplier, versions: [{ version: "1.0.0", attestation: {
+        valid: true, subject: "anchor@1.0.0", repository: supplier, issuer: "release workflow" } }] },
       { name: "ferry", repo: library, versions: [{ version: "1.0.0", dependencies: [dependency("anchor", "1.0.0")] }] },
     ],
   };
   const graph = createEcosystem(config, null, [{ name: "anchor", version: "1.0.1", stage: "source" }]);
   const { permission, observe, verify } = graph.investigation;
   permission("delegated", supplier, "release agent", "publish", "mona");
-  graph.publish("anchor", { version: "1.0.1", attested: false }, "release agent");
+  graph.publish("anchor", { version: "1.0.1", attestation: null }, "release agent");
   graph.advisory({ name: "anchor", range: "1.0.1", discovery, disclosure: 180 });
   graph.advanceTo(720);
   graph.decide(service, "deploy", "ferry", "pip");

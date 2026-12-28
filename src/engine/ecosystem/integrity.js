@@ -40,7 +40,8 @@ export function instrumentEcosystem(state, saved, faults, users) {
   const inputs = structuredClone(saved?.faults ?? faults);
   if (!Array.isArray(inputs) || inputs.length > 256) fail("Invalid synthetic integrity inputs");
   for (const f of inputs) {
-    fields(f, ["name", "version", "stage"], "integrity input");
+    fields(f, ["name", "version", "stage", "impersonation"], "integrity input");
+    if ("impersonation" in f && typeof f.impersonation !== "boolean") fail("Invalid identity input");
     if (!state.packages.some(p => p.name === f.name)) fail("Unknown integrity input");
     validateVersion(f.version);
     oneOf(f.stage, ["source", "build", "artifact"], "integrity stage");
@@ -66,13 +67,15 @@ export function instrumentEcosystem(state, saved, faults, users) {
     at: state.now, type, repo, org: repo?.split("/")[0], actor, ...data,
   });
   const authority = (actor, repo, right) => authorityAt(grants.get(repo) ?? [], actor, repo, right, state.now);
-  function permission(type, repo, subject, right, actor) {
+  function permission(type, repo, subject, right, actor, causes = []) {
     oneOf(type, ["granted", "delegated", "revoked"], "permission change");
     oneOf(right, rights, "ecosystem permission");
     if (!repositories.has(repo) || !subject || !actor) fail("Invalid permission change");
     if (type !== "delegated" && actor !== "organization") fail("Only the organization may change direct grants");
-    const parents = type === "delegated" ? authority(actor, repo, right).chain : [];
-    if (type === "delegated" && (!parents.length || actor === subject)) fail("Invalid delegation");
+    const chain = type === "delegated" ? authority(actor, repo, right).chain :
+      type === "revoked" ? authority(subject, repo, right).chain : [];
+    if (type === "delegated" && (!chain.length || actor === subject)) fail("Invalid delegation");
+    const parents = [...chain, ...causes];
     const id = add(type, repo, actor, { subject, right, parents, witnesses: [subject] });
     index({ id, type, at: state.now, repo, actor, subject, right, parents });
     return id;
@@ -119,7 +122,8 @@ export function instrumentEcosystem(state, saved, faults, users) {
     for (const pkg of state.packages) for (const version of pkg.versions) {
       const subject = `${pkg.name}@${version.version}`;
       const output = publication(pkg.repo, "initial publisher", subject, []);
-      artifacts.set(subject, add("available", pkg.repo, "registry", { subject, public: true, materials: [output] }));
+      artifacts.set(subject, add("available", pkg.repo, "registry", { subject, public: true, materials: [output],
+        attestation: version.attestation }));
     }
     for (const r of state.repositories) if (r.deployedInitially !== false)
       activate(r, "initial deployment", capture(r, r.deployed), [], true);
@@ -128,16 +132,18 @@ export function instrumentEcosystem(state, saved, faults, users) {
     const { type, repo, actor, parent, name, version, pr, range, reason } = event;
     const subject = name && version ? key(event) : name ?? (pr ? `PR ${pr}` : repo);
     const parents = [parent, ...context?.parents ?? []].map(p => references.get(p)).filter(Boolean);
+    parents.push(...context?.auditParents ?? []);
     const r = context?.repository;
     let id;
     if (type === "published") {
       const output = publication(repo, actor, subject, [...parents, ...authority(actor, repo, "publish").chain]);
-      id = add(type, repo, actor, { subject, materials: [output], sequence: event.id });
+      id = add(type, repo, actor, { subject, materials: [output], sequence: event.id, attestation: event.attestation });
     } else if (type === "deployed") {
       id = activate(r, actor, context.image ?? capture(r, r.deployed), [...parents, ...authority(actor, repo, "deploy").chain], false, event.id);
     } else {
       if (type === "installed" || type === "opened") parents.push(...event.changes.map(artifact));
       id = add(type, repo, actor, { subject, range, reason, sequence: event.id,
+        attestation: event.attestation, decision: event.decision, minutes: event.minutes, channel: event.channel,
         ...(type === "opened" && { control: r.policy.verifyArtifacts ? "Attestation required" : "Attestation optional" }),
         ...(type === "installed" && { inputs: r.installed.filter(e => e.runtime).map(key) }),
         public: ["available", "disclosed", "withdrawn", "deprecated"].includes(type),
@@ -146,19 +152,30 @@ export function instrumentEcosystem(state, saved, faults, users) {
       if (type === "available") artifacts.set(subject, id);
     }
     references.set(event.id, id);
+    return id;
   }
   function verify(repo, actor) {
     const id = services.get(repo);
     if (!id || !authorized(repo, actor, "verify")) return;
     const { affected } = integrity(log.events(), inputs, seed);
+    const r = state.repositories.find(r => r.name === repo);
     add(affected.has(id) ? "detected" : "verified", repo, actor,
-      { subject: repo, parents: [id, ...authority(actor, repo, "verify").chain] });
+      { subject: repo, parents: [id, ...authority(actor, repo, "verify").chain],
+        inputs: r.deployed.map(({ name, version }) => ({ name, version })) });
   }
   function observe(audience = "investigator", at = state.now, actor = null) {
     if (at > state.now) fail("Cannot observe the future");
     return observeProvenance(log.events(), options.observe ?? {}, seed, audience, at, actor);
   }
-  return { record, capture, authorized, verify, permission, observe,
+  // Only a completed inspection can sample these signals. An apparently valid
+  // publication record is not evidence that the underlying contribution is safe.
+  function inspect(subject, reviewer, literacy) {
+    const input = inputs.find(f => key(f) === subject && f.stage === "source");
+    const draw = random(JSON.stringify([seed, subject, reviewer, "inspection"]));
+    return { mismatch: draw() < (input?.impersonation ? .95 * literacy : .025),
+      anomaly: draw() < (input ? .8 * literacy : .04) };
+  }
+  return { record, capture, authorized, verify, permission, observe, add, authority, inspect,
     initial: repo => initial.get(repo),
     fork(repo, actor, from, to) {
       const output = publication(repo, actor, key(to), [], [artifact(from)]);

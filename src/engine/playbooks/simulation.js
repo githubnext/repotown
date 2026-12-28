@@ -32,7 +32,7 @@ import { reviewPaths } from "./decision.js";
 import { createCognition } from "./cognition.js";
 import { discussionView, communicate, reconsider } from "./deliberation.js";
 import { settled } from "./deliberation-governance.js";
-import { discussionComment, discussionMetrics, initializeDiscussion, interveneDiscussion, outcome, stepDiscussion } from "./deliberation-town.js";
+import { discussionComment, discussionMetrics, initializeDiscussion, interveneDiscussion, outcome, reviewRelationship, stepDiscussion } from "./deliberation-town.js";
 import { connect } from "./relationships.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
@@ -2107,6 +2107,17 @@ export function createPlaybooks(host, saved) {
       if (ctx.mainCI) return "pending";
     },
     hasContributor: id => ctx?.org?.actors.has(id),
+    reviewContext(from, to) {
+      if (!ctx || !ctx.roster().includes(from)) return;
+      return { ...reviewRelationship(ctx, from, to, "release"), busy: !!busy(from), available: availableActor(ctx, from) };
+    },
+    securityWork(actor, target, minutes) {
+      if (ctx?.roster().includes(actor))
+        notify(ctx, actor, { target, source: "review", activity: "security review", seconds: minutes * 60 });
+    },
+    reviewed(from, to, outcome) {
+      if (ctx) connect(ctx, from, to, "release", outcome);
+    },
     availability() {
       if (!ctx?.org) return 1;
       const ids = ctx.roster();

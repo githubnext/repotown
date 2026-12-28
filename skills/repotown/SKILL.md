@@ -21,6 +21,8 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 - **Investigate a dependency incident:** open `/?demo&incident=ordinary` and
   [trace The Silent Dependency](references/ecosystem-map.md#investigate-the-silent-dependency)
   in **Layers → Episodes**. Compare retained evidence, not private checkpoints.
+  Use `/?demo&incident=trusted` to [trace a maintainer decision](references/ecosystem-map.md#the-trusted-maintainer)
+  or `/studies run trusted-maintainer` to compare controls against matched clean traffic.
 - **Practice on-call investigation:** open `/?demo&production&observability&dashboard=repotown.otel:overview`
   for the [Observability Center and incident drill](references/city.md#observability-center)
   or run `/studies run observability` to compare collection policies on matched workloads.

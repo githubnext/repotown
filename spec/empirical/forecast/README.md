@@ -22,11 +22,12 @@ node scripts/study.mjs forecast production --shard 0/2 > even.json
 node scripts/study.mjs forecast production --shard 1/2 > odd.json
 node scripts/study.mjs forecast production --reuse even.json --reuse odd.json > production.json
 node scripts/study.mjs forecast ecosystem > ecosystem.json
+node scripts/study.mjs forecast maintainer > maintainer.json
 ```
 
 **Promote an existing study.** Save this as `queue.json`, then run
 `node scripts/study.mjs forecast queue.json`. No new simulator is needed.
-The [four richer specifications](../../../public/forecast/examples.json)
+The [built-in specifications](../../../public/forecast/examples.json)
 use exactly this interface. A `study` can also be a portable catalog entry
 such as `{"id":"short","template":"dummy","steps":6}`. Its selected arm
 and step limit apply. Forecast sampling replaces the study's seed panel.

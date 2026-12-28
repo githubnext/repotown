@@ -99,6 +99,13 @@ function recordDecision(ctx, record) {
   return result;
 }
 
+export function reviewRelationship(ctx, from, to, domain) {
+  const a = ctx.org?.actors.get(from), edge = a?.edges.find(e => e.to === to);
+  const tie = edge && relationship(ctx, a, edge);
+  return { trust: tie?.trust[domain], familiarity: tie?.familiarity, reciprocity: tie?.reciprocity,
+    reputation: standingScore(ctx, to, domain, "review", .25) };
+}
+
 export function stepDiscussion(ctx, advisor, record) {
   const d = ctx.discussion, target = d.target;
   if (ctx.model.byId.get(target)?.repo) return;
@@ -107,12 +114,7 @@ export function stepDiscussion(ctx, advisor, record) {
   const domain = ctx.items.get(target)?.domain ?? "api";
   dispatch(ctx);
   advanceDiscussion(d, ctx.now, {
-    relationship(from, to) {
-      const a = ctx.org?.actors.get(from), edge = a?.edges.find(e => e.to === to);
-      const tie = edge && relationship(ctx, a, edge);
-      return { trust: tie?.trust[domain], familiarity: tie?.familiarity, reciprocity: tie?.reciprocity,
-        reputation: standingScore(ctx, to, domain, "review", .25) };
-    },
+    relationship: (from, to) => reviewRelationship(ctx, from, to, domain),
     contact: (from, to) => connect(ctx, from, to, domain, "discussion"),
     delivered(e, work) {
       if (!e.costs.meeting) for (const w of work) if (!w.notified && w.actor !== e.author && e.readBy.includes(w.actor))
