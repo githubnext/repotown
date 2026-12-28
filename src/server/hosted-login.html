@@ -35,8 +35,10 @@ header { text-align: center }
 h1, h2, p { margin: 0 }
 h1 { font: 700 clamp(2.25rem, 6vw, 4.5rem)/1 var(--display, "Mona Sans", system-ui, sans-serif) }
 h1 span { color: light-dark(#1a7f37, #5fed83) }
-h1::after { content: ""; display: inline-block; width: .15em; height: .15em; vertical-align: .32em;
-  margin: 0 .19em 0 .1em; background: var(--ui-accent); box-shadow: .19em 0 #5fed83, 0 .19em #0fbf3e, .19em .19em #08872b }
+h1 svg.mark { width: auto; height: .46em; margin-left: .1em; vertical-align: baseline; fill: light-dark(#08872b, #3fb950) }
+.mark path:nth-child(2) { fill: light-dark(#0fbf3e, #5fed83) }
+.mark path:nth-child(3) { fill: light-dark(#0fbf3e, #8cf2a6) }
+.mark path:nth-child(4) { fill: #bf8700 }
 .panel { background: var(--ui-panel); padding: clamp(1.25rem, 4vw, 2rem);
   border: 1px solid var(--ui-line); border-radius: 1rem; box-shadow: 0 12px 36px -18px #01040940 }
 h2 { font: 700 1.5rem/1.25 var(--display, "Mona Sans", system-ui, sans-serif) }
@@ -71,12 +73,12 @@ code { flex: auto; text-align: center; user-select: all; white-space: nowrap;
 }
 @media (max-height: 32rem) { .town { display: none } }
 @media (max-width: 24rem) { section a { font-size: .875rem; padding-inline: .5rem } }
-@media (forced-colors: active) { .town, h1::after { display: none } }
+@media (forced-colors: active) { .town, .mark { display: none } }
 </style></head>
 <body><main>
   <header>
     <svg class="town" viewBox="-158 -66 316 214" aria-hidden="true"></svg>
-    <h1>Repo<span>Town</span></h1>
+    <h1>Repo<span>Town</span><svg class="mark" viewBox="6 4 20 24" aria-hidden="true"><path d="M8 8h4v16H8ZM12 16h12v4H12ZM20 12h4v6H20Z"/><path d="M6 4h8v8H6Z"/><path d="M6 20h8v8H6Z"/><path d="M18 6h8v8H18Z"/></svg></h1>
   </header>
   <div class="panel">
     <h2>Sign in to play</h2>
