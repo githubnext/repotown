@@ -4,6 +4,7 @@ import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { planName, safeSlug } from "./safe-names.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_NAMES, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { COST, DAY, guardrail, createEconomy } from "./economy.js";
+import { advisoryStep, assignCve, reviewDelay } from "./advisories.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
@@ -18,8 +19,6 @@ import { lotAt } from "./layout.js";
 import { gameSource, publishSource, sameRefs } from "./townbyte/history.js";
 import { parseTownByte } from "./townbyte/parser.js";
 
-// A deterministic year for simulated CVE ids, and GitHub's ~72 hour CNA review in game seconds.
-const CVE_YEAR = 2026, CVE_REVIEW = 3 * DAY;
 const LISTS = Object.freeze({ feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", advisory: "advisories", memory: "memories", queue: "queues", person: "people", planetarium: "planetariums" });
 // The built-in script a coding agent runs when an issue is assigned to its engine (see scripts.js coder).
 const CODER = "coder", NEAR = 3;
@@ -1193,42 +1192,28 @@ function createRunner(host) {
   // reserves an id; the CVE is published to the CVE List when (or as soon as) the advisory is published. A withdrawn
   // advisory was published first, so its CVE is published too.
   function reviewCves(now, model) {
-    const due = model.entities.filter(e => e.cveState === "requested" && now >= e.cveRequestedAt + CVE_REVIEW);
+    const due = model.entities.filter(e => e.cveState === "requested" && now >= e.cveRequestedAt + reviewDelay);
     if (!due.length) return;
     edit(state => {
       for (const e of due) {
         const o = state.advisories.find(x => x.id === e.id);
         if (!o || o.cveState !== "requested") continue;
-        o.cve = `CVE-${CVE_YEAR}-${10000 + Math.floor(hash(`${host.model.repo}:${o.id}`) * 90000)}`;
-        o.cveState = o.state === "published" || o.state === "withdrawn" ? "published" : "reserved";
-        delete o.cveRequestedAt;
+        assignCve(o, host.model.repo);
         say(state, `GitHub ${o.cveState} ${o.cve} for ${o.ghsa || o.title}`);
       }
     });
     for (const e of due) host.emit("advisory:changed", { id: e.id, action: "assignCve", by: "GitHub" });
   }
-  // Repository security advisory transitions a maintainer can take on GitHub. Withdrawal is GitHub's alone.
-  const ADVISORY_ACTIONS = {
-    accept: { from: ["triage"], to: "draft", verb: "accepted" },
-    close: { from: ["triage", "draft"], to: "closed", verb: "closed" },
-    reopen: { from: ["closed"], to: "draft", verb: "reopened" },
-    publish: { from: ["draft"], to: "published", verb: "published" },
-    requestCve: { from: ["draft", "published"], verb: "requested a CVE for" },
-  };
   /** A maintainer moves a repository security advisory: accept, close, reopen, publish or request a CVE. */
   function advisory(id, action, by = "") {
     if (host.replicated) fail("advisory: security advisories are private and unavailable in multiplayer");
     const item = host.model.byId.get(String(id));
     if (item?.kind !== "advisory") fail(`advisory: unknown security advisory ${id}`);
-    const step = ADVISORY_ACTIONS[action];
-    if (!step || !Object.hasOwn(ADVISORY_ACTIONS, action)) fail(`advisory: unknown action ${action}`);
-    if (!step.from.includes(item.state)) return false;
-    if (action === "requestCve" && (item.cve || item.cveState)) return false;
+    const step = advisoryStep(item, action);
+    if (!step) return false;
     edit(state => {
       const o = state.advisories.find(x => x.id === item.id);
-      if (step.to) o.state = step.to;
-      if (action === "requestCve") { o.cveState = "requested"; o.cveRequestedAt = host.time; }
-      if (action === "publish" && o.cveState === "reserved") o.cveState = "published";
+      step.apply(o, host.time);
       say(state, `${by ? `${by} ` : ""}${step.verb} ${o.ghsa || o.title}`);
     });
     host.emit("advisory:changed", { id: item.id, action, by });

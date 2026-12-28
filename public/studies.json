@@ -62,6 +62,15 @@
     "assets": ["monday-morning-model.js"]
   },
   {
+    "id": "security-marketplace",
+    "title": "The Security Marketplace",
+    "question": "Does pooling a fixed security budget upstream reduce customer exposure, or just move the queue?",
+    "odd": "security-marketplace.md",
+    "interpretation": "Synthetic 30-day research evaluation. Compare customer-days and independent recoveries, not just reports. Equal ceilings do not imply equal outlays. Times are accumulated condition-days including open cases; −1 means no denominator or no overlapping evidence.",
+    "metrics": ["customerDays", "exposure", "unseen", "upstreamUnseen", "discoveryRate", "remediationRate", "reports", "duplicateRate", "invalidRate", "verified", "costPerRecovery", "participants", "concentration", "retention", "reputation", "triageLoad", "repairLoad", "backlog", "spent", "displaced", "cost", "privateBenefit", "externality", "ecosystemBenefit", "privateReturn", "socialReturn", "undiscoveredDays", "validationDays", "repairDays", "deploymentDays", "adoptionDays", "estimatedTotal"],
+    "assets": []
+  },
+  {
     "id": "shared-build",
     "title": "The Shared Build",
     "question": "Can unrelated services fail together because they share build infrastructure?",
