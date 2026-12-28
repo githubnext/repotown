@@ -16,15 +16,18 @@ export function district(rows, config) {
   const reports = rows.filter(e => e.type === "report");
   const items = reports.filter(e => !reviewed.has(e.id)).map(e => ({ id: String(e.id), title: `${e.actor} · ${clock(e.at)}` }));
   const people = new Map(), teams = new Map();
-  for (const e of rows) {
-    if (e.type !== "encounter") continue;
-    const home = `house:${e.repo}`;
-    teams.set(home, { id: home, name: e.repo, type: "Engineering House", neighborhood: "Engineering" });
-    const champion = e.champion;
-    const reporting = reports.some(r => r.actor === e.actor);
+  function include(id, repo, champion) {
+    if (people.has(id)) return;
+    const home = `house:${repo}`;
+    teams.set(home, { id: home, name: repo, type: "Engineering House", neighborhood: "Engineering" });
+    const reporting = reports.some(r => r.actor === id);
     const role = champion ? "Champion" : reporting ? "Reporter" : "Employee";
-    people.set(e.actor, { id: e.actor, label: `${role} · ${e.actor}`, avatar: champion ? "pip" : reporting ? "mona" : "patch",
+    people.set(id, { id, label: `${role} · ${id}`, avatar: champion ? "pip" : reporting ? "mona" : "patch",
       home, script: "idle" });
+  }
+  for (const e of rows) {
+    if (["encounter", "received", "corrected"].includes(e.type)) include(e.actor, e.repo, e.champion);
+    if (e.type === "testimony") include(e.recipient, e.recipientRepo, e.recipientChampion);
   }
   for (let i = 1; i <= (config.responders ?? 1); i++) {
     const id = `responder-${i}`;
@@ -56,7 +59,7 @@ export async function investigate(RepoTown, container, trial) {
   const reveal = h("input", { type: "checkbox", onchange: render });
   const all = h("input", { type: "checkbox", onchange: render });
   const residents = h("select", { "aria-label": "Find resident or tile", onchange() {
-    if (residents.value) viewer.select(residents.value);
+    viewer.select(residents.value || null);
   } });
   const scroll = h("div", { class: "scroll" }, h("table", { class: "evidence", "aria-label": "Synchronized timelines" },
     h("thead", {}, h("tr", {}, ["Time", ...headings].map(name => h("th", { scope: "col" }, name)))), body));
@@ -72,7 +75,9 @@ export async function investigate(RepoTown, container, trial) {
     subject.value = previous || snapshot.events.find(e => e.type === "recognized")?.subject || snapshot.cases[0].subject;
     reset(previous ? slider.value : undefined);
   }
-  function reset(cutoff) {
+  function reset(cutoff, target) {
+    viewer?.select(null);
+    selected = target;
     events = snapshot.events.filter(e => e.subject === subject.value);
     slider.min = events[0].at;
     slider.max = Math.min(snapshot.cutoff, Math.max(events.at(-1).at + 780, Number(cutoff ?? 0)));
@@ -80,11 +85,19 @@ export async function investigate(RepoTown, container, trial) {
     render();
   }
   const label = e => [e.type, e.actor, e.channel, e.finding, e.recipient && `→ ${e.recipient}`,
-    e.type === "testimony" && (e.concern ? "concern" : "reassurance"), e.champion && "champion",
+    e.type === "testimony" && (e.concern ? "sent concern" : "sent reassurance"), e.champion && "champion",
     e.type === "questioned" && (e.independent ? "independent" : "peer signal"),
     e.type === "report" && (e.independent ? "first-hand" : "hearsay"), e.duplicate && "same origin"].filter(Boolean).join(" · ");
   function link(e) {
-    return h("button", { "aria-pressed": String(e === selected), onclick: () => inspect(e) }, label(e), e.id ? ` · #${e.id}` : "");
+    return h("button", { "aria-pressed": String(e === selected), onclick() {
+      if (e.subject !== subject.value) {
+        subject.value = e.subject;
+        reset(slider.value, e);
+      } else {
+        viewer.select(null);
+        inspect(e);
+      }
+    } }, label(e), e.id ? ` · #${e.id}` : "");
   }
   function inspect(e) {
     selected = e;
@@ -99,6 +112,11 @@ export async function investigate(RepoTown, container, trial) {
     if (e.stoppedBy && e.end <= Number(slider.value)) effects.push(rows[e.stoppedBy - 1]);
     const facts = ["repo", "confidence", "vigilance", "fatigue", "trust", "load", "conflicting", "users"]
       .filter(k => e[k] != null).map(k => `${k}: ${typeof e[k] === "number" ? +e[k].toFixed(2) : e[k]}`);
+    if (e.type === "encounter") facts.push(`Suspicious cue: ${e.cue ? "yes" : "no"}`);
+    if (e.type === "testimony") {
+      const interpretation = e.strength > .5 ? "concern" : e.strength < .5 ? "reassurance" : "uncertain";
+      facts.push(`Interpreted as ${interpretation} (concern strength: ${e.strength.toFixed(3)})`);
+    }
     if (e.end) facts.push(e.end <= Number(slider.value) ? `ended ${clock(e.end)}` : "ongoing at cutoff");
     details.replaceChildren(h("small", {}, `${clock(e.at)} · ${e.subject}`), h("h2", {}, label(e)),
       h("p", {}, facts.join(" · ")), h("h3", {}, "Causes & shared origins"), ...causes.map(link),
@@ -125,28 +143,32 @@ export async function investigate(RepoTown, container, trial) {
       .sort((a, b) => a.at - b.at);
     const data = district(rows, trial.config);
     const places = [...data.queues, ...data.houses, ...data.issues, ...data.advisories, ...data.people];
+    const entityId = residents.value;
     residents.replaceChildren(h("option", { value: "" }, "Find resident or tile"),
       ...places.map(e => h("option", { value: e.id }, e.label ?? e.name ?? e.title)));
     if (!viewer) {
       window.town = RepoTown.mount(city, { id: "town", data, game: { game: "town", seed: trial.seed },
         readOnly: true, playbooks: false, players: false, minimap: false, navigationButtons: false, islands: false,
         inset: { top: 48, bottom: 48 }, onSelect(entity) {
+          residents.value = entity?.id ?? "";
           if (!entity) return;
-          residents.value = entity.id;
           const types = { contacts: ["encounter"], reports: ["report"], "house:desk": ["triage", "inspection"],
             "house:warning": ["warning", "correction"], hold: ["contain"] };
-          inspect(visible.findLast(e => types[entity.id]?.includes(e.type) || e.actor === entity.id || `house:${e.repo}` === entity.id));
+          inspect(visible.findLast(e => types[entity.id]?.includes(e.type) || e.actor === entity.id ||
+            e.recipient === entity.id || `house:${e.repo}` === entity.id || `house:${e.recipientRepo}` === entity.id));
         } });
       viewer = window.town.viewer;
     } else viewer.update(data);
     if (viewer.timeTravel) RepoTown.advanceTime("town", { game: 3 });
     viewer.setLighting("day");
     viewer.fitEntities(["contacts", "reports", "hold", ...data.houses.map(e => e.id)]);
-    const count = type => rows.filter(e => e.type === type).length;
+    const people = type => new Set(rows.filter(e => e.type === type).map(e => e.actor)).size;
     summary.textContent = [reveal.checked ? truth ? "Incident" : "Benign" : "Truth hidden",
-      `${count("report")} reports`, `${count("received")} warned`, `${count("understood")} understood`,
-      `${count("acted")} acted`, count("contain") ? "Contained" : "Not contained"].join(" · ");
-    inspect(rows.find(e => e.type === "recognized") ?? rows.find(e => e.type === "report") ?? rows[0]);
+      `${rows.filter(e => e.type === "report").length} reports`, `${people("received")} warned`, `${people("understood")} understood`,
+      `${people("acted")} acted`, rows.some(e => e.type === "contain") ? "Contained" : "Not contained"].join(" · ");
+    if (places.some(e => e.id === entityId)) viewer.select(entityId);
+    else if (visible.includes(selected)) inspect(selected);
+    else inspect(rows.find(e => e.type === "recognized") ?? rows.find(e => e.type === "report") ?? rows[0]);
   }
   load();
   await window.town.viewer.ui.ready;

@@ -17,21 +17,62 @@ cityTest("epidemic investigation links a warning tile to an employee and preserv
       input.value = value;
       input.dispatchEvent(new Event(input.type === "range" ? "input" : "change"));
     };
+    const title = () => find("article h2").textContent;
+    const follow = (selector, text) => [...w.document.querySelectorAll(`${selector} button`)]
+      .find(button => button.textContent.includes(text)).click();
     choose("Case", "case-12");
     choose("Evidence cutoff", "8295");
+    choose("Find resident or tile", "npc-5.0");
+    const recipient = title();
     choose("Find resident or tile", "house:warning");
-    const warning = find("article h2").textContent;
-    choose("Find resident or tile", "npc-11.0");
-    const employee = find("article h2").textContent;
     const hidden = find(".evidence").textContent.includes("customer-exposure");
     find('input[type="checkbox"]').click();
+    const warning = title();
     const revealed = find(".evidence").textContent.includes("customer-exposure");
+    choose("Find resident or tile", "npc-11.0");
+    const employee = title();
+    follow("article", "team-lesson");
+    choose("Evidence cutoff", "8280");
+    const linked = [find('[aria-label="Case"]').value, find("article small").textContent,
+      find('.evidence [aria-pressed="true"]').textContent];
+    choose("Case", "case-23");
+    follow(".evidence", "npc-15.0 · → npc-19.10");
+    const interpretation = find("article").textContent;
+    follow("article", "questioned · npc-19.10");
+    follow("article", "encounter · npc-19.10");
+    const cue = find("article p").textContent;
+    choose("Case", "case-12");
+    choose("Evidence cutoff", "8295");
     choose("Enterprise", "benign");
-    return { warning, employee, hidden, revealed, cutoff: find("input[type=range]").value,
+    return { recipient, warning, employee, hidden, revealed, linked, interpretation, cue, cutoff: find("input[type=range]").value,
       benign: find(".evidence").textContent.includes("customer-exposure") };
   });
-  assert.deepEqual(result, { warning: "warning · responder-1", employee: "acted · npc-11.0",
+  const { linked, interpretation, cue, ...rest } = result;
+  assert.equal(linked[0], "case-3");
+  assert.match(linked[1], /case-3$/);
+  assert.match(linked[2], /^team-lesson/);
+  assert.match(interpretation, /sent reassurance.*Interpreted as concern .*0\.756/);
+  assert.match(cue, /Suspicious cue: no/);
+  assert.deepEqual(rest, { recipient: "understood · npc-5.0", warning: "warning · responder-1", employee: "acted · npc-11.0",
     hidden: false, revealed: true, cutoff: "8295", benign: false });
+});
+
+cityTest("epidemic investigation counts people, not repeated warning actions", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime&arm=Early+warning&seed=7#phishing-epidemic` });
+  await loaded;
+  const result = await evaluate(async w => {
+    const find = selector => w.document.querySelector(selector);
+    for (let i = 0; i < 300 && !find(".evidence tbody tr"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    const subject = find('[aria-label="Case"]');
+    subject.value = "case-7";
+    subject.dispatchEvent(new Event("change"));
+    const actions = [...w.document.querySelectorAll(".evidence button")].filter(b => b.textContent.startsWith("acted ·"));
+    return [actions.length, find(".investigation + p").textContent];
+  });
+  assert.equal(result[0], 11);
+  assert.match(result[1], /10 acted/);
 });
 
 cityTest("forecast dashboard compares paired paths and replays the chosen reference town", async ({ evaluate, send, waitForNavigation }) => {

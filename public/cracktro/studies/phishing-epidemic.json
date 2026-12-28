@@ -1,6 +1,6 @@
 {
   "model": "./phishing-epidemic.js",
-  "id": "2026-12-28-phishing-epidemic",
+  "id": "2026-12-28-phishing-epidemic-corrected",
   "steps": 14,
   "seeds": [7, 19, 42, 73, 101, 113, 127, 149],
   "question": "When does shared reporting protect more people than individual training, and when does the investigation queue saturate?",

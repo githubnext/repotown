@@ -85,12 +85,14 @@ function enterprise(seed, draw, policy, { signals, inspect, notice }) {
   function notify(subject, source, correction = false) {
     for (const p of staff) {
       if (draw("delivery", subject, p.id, correction) >= .55 + .45 * policy.connectivity) continue;
-      const receipt = record(correction ? "corrected" : "received", subject, p.id, { repo: p.repo, parents: [source] });
+      const receipt = record(correction ? "corrected" : "received", subject, p.id,
+        { repo: p.repo, champion: p.champion, parents: [source] });
       work(p, 3);
       if (correction) {
         p.warnings.delete(subject);
         p.trust = revise({ trust: p.trust }, { trust: -.65 }).trust;
         p.loss = record("trust-loss", subject, p.id, { trust: p.trust, parents: [receipt] });
+        p.lossSubject = subject;
         p.corrected = subject;
         continue;
       }
@@ -115,6 +117,7 @@ function enterprise(seed, draw, policy, { signals, inspect, notice }) {
     if (!confirmed && p.corrected !== subject) {
       p.trust = revise({ trust: p.trust }, { trust: -.25 }).trust;
       p.loss = record("trust-loss", subject, actor, { trust: p.trust, parents: [id] });
+      p.lossSubject = subject;
     }
     if (confirmed) {
       p.trust = revise({ trust: p.trust }, { trust: .3 }).trust;
@@ -143,6 +146,7 @@ function enterprise(seed, draw, policy, { signals, inspect, notice }) {
       const strength = opinion(d, peer.id, "concern").strength;
       work(peer, Math.ceil(reader.seconds / 60));
       const id = record("testimony", subject, p.id, { witnesses: [peer.id], recipient: peer.id,
+        recipientRepo: peer.repo, recipientChampion: peer.champion,
         parents: [cause], correlated: [origin], strength, concern });
       peer.peers.set(subject, { strength, origin, id });
       if (strength > .5) peer.vigilance = unit(peer.vigilance + .06);
@@ -206,7 +210,7 @@ function enterprise(seed, draw, policy, { signals, inspect, notice }) {
       p.fatigue *= .65;
       if (p.loss && p.trust < .75) {
         p.trust = Math.min(.75, revise({ trust: p.trust }, { trust: .25 }).trust);
-        p.loss = record("trust-recovery", p.repo, p.id, { parents: [p.loss], trust: p.trust });
+        p.loss = record("trust-recovery", p.lossSubject, p.id, { repo: p.repo, parents: [p.loss], trust: p.trust });
       }
       if (policy.training && !now) work(p, Math.ceil(45 * policy.training));
     }

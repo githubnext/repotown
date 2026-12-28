@@ -5,19 +5,22 @@ export function responseDesk({ responders, continuous, distributed, automated, t
   const cases = new Map(), queue = [];
   let busy = 0, available = 0;
 
-  function corroborate(file, stage, report, id) {
-    const evidence = file[stage];
-    if (!report.independent || evidence.some(e => e.origin === report.origin || e.actor === report.actor)) return;
-    evidence.push({ origin: report.origin, actor: report.actor, id });
-    if (evidence.length === 2) {
-      const type = stage === "received" ? "sufficient" : "recognized";
-      file[type] = record(type, file.subject, "desk", { parents: evidence.map(e => e.id) });
-    }
+  function corroborate(file, stage, { actor, origin, independent }, id) {
+    if (!independent) return [];
+    const candidates = file[stage];
+    if (!candidates.has(actor)) candidates.set(actor, new Map());
+    const observations = candidates.get(actor);
+    if (observations.has(origin)) return [];
+    observations.set(origin, id);
+    const parents = independentEvidence(candidates);
+    const type = stage === "received" ? "sufficient" : "recognized";
+    if (parents.length === 2 && !file[type]) file[type] = record(type, file.subject, "desk", { parents });
+    return parents;
   }
 
   function submit(report) {
     const { actor, subject, origin, cause, repo, independent, confidence } = report;
-    if (!cases.has(subject)) cases.set(subject, { subject, received: [], reviewed: [], reporters: [], origins: new Set() });
+    if (!cases.has(subject)) cases.set(subject, { subject, received: new Map(), reviewed: new Map(), reporters: new Map(), origins: new Set() });
     const file = cases.get(subject);
     const duplicate = file.origins.has(origin);
     file.origins.add(origin);
@@ -35,13 +38,12 @@ export function responseDesk({ responders, continuous, distributed, automated, t
     }
     if (report) {
       const triage = record("triage", subject, responder, { parents: [id], witnesses: ["desk"] });
-      corroborate(file, "reviewed", report, triage);
-      file.reporters.push({ actor: report.actor, triage });
-      if (file.result) {
-        feedback(subject, report.actor, file.result, triage);
-        return;
+      const parents = corroborate(file, "reviewed", report, triage);
+      if (!file.reporters.has(report.actor)) {
+        file.reporters.set(report.actor, triage);
+        if (file.result) feedback(subject, report.actor, file.result, triage);
       }
-      const parents = file.reviewed.map(e => e.id);
+      if (file.result) return;
       if (!file.warning && warning === "early" && parents.length) {
         file.warning = record("warning", subject, responder, { parents });
         notify(subject, file.warning);
@@ -65,7 +67,7 @@ export function responseDesk({ responders, continuous, distributed, automated, t
       const correction = record("correction", subject, responder, { parents: [result, file.warning] });
       notify(subject, correction, true);
     }
-    for (const { actor, triage } of file.reporters) feedback(subject, actor, file.result, triage);
+    for (const [actor, triage] of file.reporters) feedback(subject, actor, file.result, triage);
   }
 
   // Charge one completed quarter-hour. A local desk may only take reports
@@ -91,4 +93,24 @@ export function responseDesk({ responders, continuous, distributed, automated, t
   return { submit, serve, hold: subject => cases.get(subject)?.hold,
     metrics: () => ({ pending: queue.length, investigatorMinutes: busy, utilization: available ? busy / available : 0,
       unresolved: [...cases.values()].filter(f => !f.result || f.result.finding === "uncertain").length }) };
+}
+
+// Match witnesses to origins, allowing a later observation to free a shared
+// origin for someone else. Keep the actual evidence IDs for the causal trace.
+function independentEvidence(candidates) {
+  const matched = new Map();
+  function assign(actor, seen) {
+    for (const [origin, id] of candidates.get(actor)) {
+      if (seen.has(origin)) continue;
+      seen.add(origin);
+      const previous = matched.get(origin);
+      if (!previous || assign(previous.actor, seen)) {
+        matched.set(origin, { actor, id });
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const actor of candidates.keys()) assign(actor, new Set());
+  return [...matched.values()].map(e => e.id);
 }
