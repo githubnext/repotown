@@ -205,9 +205,11 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
 - `public/`: game shell, controls, assets and example
   scenarios. The server allowlist in `src/runtime/serve.mjs` also drives Pages
   and release packaging. HTML pages link to `favicon.svg`, the
-  four-pixel logo mark, using page-relative URLs so it works under the Pages
+  branch-street mark, using page-relative URLs so it works under the Pages
   project path. Keep the `favicon.ico` fallback and the
-  deck copy at `cracktro/favicon.svg` in sync with it.
+  deck copies, `cracktro/favicon.svg` and
+  `cracktro/sticker.svg`, in sync with it. After changing the mark, run
+  `node scripts/logo-3mf.mjs` to regenerate the 3D-printable `repotown-mark.3mf`.
 - `src/engine/`: [game modules](skills/repotown/references/city.md#source-layout). Use native ESM with
   relative `.js` imports for Node, browsers and module workers. The runtime
   accepts only built-in games. The import map in `test/fixtures/diagnose.html`
