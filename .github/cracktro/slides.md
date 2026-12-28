@@ -75,6 +75,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-observability](slides/com-observability.md)
 - [com-fragile-ecosystem](slides/com-fragile-ecosystem.md)
 - [com-trusted-maintainer](slides/com-trusted-maintainer.md)
+- [com-phishing-epidemic](slides/com-phishing-epidemic.md)
 - [com-gameplay-balance](slides/com-gameplay-balance.md)
 - [com-player-mastery](slides/com-player-mastery.md)
 - [com-organizational-leverage](slides/com-organizational-leverage.md)

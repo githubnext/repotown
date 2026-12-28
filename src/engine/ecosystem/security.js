@@ -21,7 +21,7 @@ function relationship(rows, repo, observer, subject, context) {
     e.subject === subject && e.context === context);
 }
 
-function revise(before, change) {
+export function revise(before, change) {
   const after = { ...before };
   for (const [key, amount] of Object.entries(change)) {
     if (key === "contributions") { after.contributions += amount; continue; }

@@ -23,6 +23,7 @@ node scripts/study.mjs forecast production --shard 1/2 > odd.json
 node scripts/study.mjs forecast production --reuse even.json --reuse odd.json > production.json
 node scripts/study.mjs forecast ecosystem > ecosystem.json
 node scripts/study.mjs forecast maintainer > maintainer.json
+node scripts/study.mjs forecast epidemic > epidemic.json
 ```
 
 **Promote an existing study.** Save this as `queue.json`, then run

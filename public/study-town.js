@@ -36,6 +36,11 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "phishing-epidemic") {
+    const { investigate } = await import("./cracktro/studies/epidemic-investigation.js");
+    window.RepoTown = RepoTown;
+    return investigate(RepoTown, container, trial);
+  }
   if (id === "trusted-maintainer") {
     const { maintainerPair } = await import("./engine/modules/ecosystem/trusted-maintainer.js");
     const pair = maintainerPair(trial.seed, trial.config);

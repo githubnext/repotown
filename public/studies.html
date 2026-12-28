@@ -19,7 +19,7 @@
   nav a:first-child { display:flex; align-items:center; gap:.5rem; color:inherit }
   nav img { border-radius:50% }
   nav a:hover { text-decoration:underline }
-  @scope (body:not(.town)) {
+  @scope (body:not(.town)) to (.ccity-root) {
   .actions, .heading, .measure { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center }
   article a, .explore { text-decoration:none; font-weight:600 }
   a:hover { text-decoration:underline }
@@ -82,6 +82,16 @@
   .plot .axis { stroke:currentColor; fill:none }
   .grid > article { min-width:0 }
   .actions input { max-width:100% }
+  .investigation { display:grid; gap:1rem; margin-top:1rem; grid-template-columns:minmax(0,3fr) minmax(0,2fr) }
+  .investigation .district { height:340px; border-radius:12px; overflow:hidden }
+  .investigation article { overflow:auto; max-height:340px }
+  .investigation article button { margin:0 .3rem .3rem 0 }
+  .evidence { text-align:left; white-space:normal; table-layout:fixed; min-width:770px }
+  .evidence th:first-child { width:112px }
+  .evidence td { padding:.5rem; vertical-align:top }
+  .evidence button { text-align:left; display:block; margin:.25rem 0; width:100% }
+  .evidence button[aria-pressed=true] { border-color:var(--ui-accent); box-shadow:inset 3px 0 var(--ui-accent) }
+  @media (max-width:850px) { .investigation { grid-template-columns:1fr } }
   [role=status] { font-weight:600 }
   @media (forced-colors:active) { .plot .highlight { fill:CanvasText } .plot .best { stroke:CanvasText } }
   @media (forced-colors:active) { .track span { forced-color-adjust:none; background:CanvasText !important } }

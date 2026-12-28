@@ -12,6 +12,7 @@ import { checkEcosystem, ecosystem, ecosystemReport, replayEcosystem } from "./f
 import { endless, endlessReport, replayEndless } from "./endless-pull-request.mjs";
 import { silentDependency } from "../src/engine/ecosystem/silent-dependency.js";
 import { maintainerPair } from "../src/engine/ecosystem/trusted-maintainer.js";
+import { epidemicPair } from "../src/engine/ecosystem/phishing-epidemic.js";
 import { integrityReport } from "../src/engine/ecosystem/integrity.js";
 import { frontier } from "../src/engine/experiment-statistics.js";
 
@@ -19,6 +20,7 @@ const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
 const object = value => value && typeof value === "object" && !Array.isArray(value);
 const map = (entries, fn) => Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, fn(value, key)]));
+const pairedIncidents = { "trusted-maintainer": maintainerPair, "phishing-epidemic": epidemicPair };
 
 function pathFor(id) {
   assert(typeof id === "string" && /^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id), "Expected YYYY-MM-DD-slug");
@@ -32,11 +34,11 @@ function validateRecipe({ id, question, seeds, policies, reference, references }
     new Set(seeds).size === seeds.length, "Expected distinct seed names");
   assert(object(policies) && Object.keys(policies).length >= 2 && Object.values(policies).every(object) &&
     typeof reference === "string" && Object.hasOwn(policies, reference), "Expected policies and a reference policy");
-  const incident = Object.values(policies).find(p => ["trusted-maintainer", "silent-dependency"].includes(p.experiment));
+  const incident = Object.values(policies).find(p => Object.hasOwn(pairedIncidents, p.experiment) || p.experiment === "silent-dependency");
   if (incident) {
     assert(Object.values(policies).every(p => p.experiment === incident.experiment) && !references,
       "Expected matched incident policies and one reference");
-    if (incident.experiment === "trusted-maintainer")
+    if (Object.hasOwn(pairedIncidents, incident.experiment))
       assert(seeds.every(s => String(Number(s) >>> 0) === s), "Expected uint32 study seeds");
     return;
   }
@@ -71,6 +73,7 @@ export function unpack(record) {
   const selector = policies[record.reference].experiment;
   if (selector === ecosystem) checkEcosystem(record);
   const counts = selector === "trusted-maintainer" ? ["opportunities", "verified", "attributed", "merged", "cleanMerged", "customerMinutes"] :
+    selector === "phishing-epidemic" ? ["reports", "recognized", "contained", "affected", "customerMinutes", "falseSuspicion"] :
     selector === "silent-dependency" ? ["breadth", "observedBreadth", "residual", "merged"] :
     selector === ecosystem ? ["opened", "merged", "incidents"] :
     selector === rollout ? ["exposed", "affected"] : ["merges", "escaped"];
@@ -88,7 +91,7 @@ export function unpack(record) {
     return seeds.map((seed, i) => {
       const metrics = map(columns, column => column[i]);
       for (const key of counts) assert(Number.isSafeInteger(metrics[key]) && metrics[key] >= 0, `Invalid ${arm}.${key}`);
-      if ([rollout, "silent-dependency", "trusted-maintainer"].includes(selector)) return { seed, metrics, experiment: selector };
+      if (Object.hasOwn(pairedIncidents, selector) || [rollout, "silent-dependency"].includes(selector)) return { seed, metrics, experiment: selector };
       if (experiment) {
         assert(Number.isSafeInteger(metrics.managedMerges) && metrics.managedMerges >= 0 &&
           metrics.managedMerges <= metrics.merges, `Invalid ${arm}.managedMerges`);
@@ -127,8 +130,8 @@ export function simulate({ policies, seeds }) {
   const controls = new Map();
   return map(policies, options => seeds.map(seed => {
     const { experiment, ...policy } = options;
-    if (experiment === "trusted-maintainer") {
-      const pair = maintainerPair(Number(seed), policy);
+    if (Object.hasOwn(pairedIncidents, experiment)) {
+      const pair = pairedIncidents[experiment](Number(seed), policy);
       for (let day = 0; day < 14; day++) pair.advance();
       return { seed, experiment, metrics: map(pair.measures(), n => n === -1 ? null : n) };
     }
@@ -323,10 +326,11 @@ if (import.meta.main) {
   } else if (command === "record") {
     assert(arg, "record requires a recipe file");
     const recipe = read(arg);
-    if (recipe.model === "./trusted-maintainer.js") {
+    const incident = Object.keys(pairedIncidents).find(id => recipe.model === `./${id}.js`);
+    if (incident) {
       assert.equal(recipe.steps, 14, "Expected the full study horizon");
       recipe.seeds = recipe.seeds.map(String);
-      recipe.policies = map(recipe.arms, policy => ({ ...policy, experiment: "trusted-maintainer" }));
+      recipe.policies = map(recipe.arms, policy => ({ ...policy, experiment: incident }));
     }
     const record = measure(recipe.experiment === rollout ? rolloutRecipe(recipe) : recipe);
     saveExperiment(record);

@@ -1,0 +1,27 @@
+{
+  "model": "./phishing-epidemic.js",
+  "id": "2026-12-28-phishing-epidemic",
+  "steps": 14,
+  "seeds": [7, 19, 42, 73, 101, 113, 127, 149],
+  "question": "When does shared reporting protect more people than individual training, and when does the investigation queue saturate?",
+  "assumptions": "Synthetic paired enterprises, one mixed and one entirely benign. Conditional delays exclude missing events. No drain after day 14.",
+  "reference": "Shared desk",
+  "arms": {
+    "Shared desk": {},
+    "Training": { "training": 1 },
+    "Easy reporting": { "friction": 0 },
+    "Champions": { "champions": true },
+    "More responders": { "responders": 3 },
+    "Distributed": { "responders": 3, "distributed": true },
+    "Speak up": { "safety": 1 },
+    "Automated triage": { "automated": true },
+    "Early warning": { "warning": "early" },
+    "No warning": { "warning": "none" },
+    "Single witness": { "threshold": 1 },
+    "Three witnesses": { "threshold": 3 },
+    "Continuous": { "continuous": true },
+    "Low participation": { "participation": 0.35 },
+    "Full participation": { "participation": 1 },
+    "Training alone": { "training": 1, "participation": 0 }
+  }
+}

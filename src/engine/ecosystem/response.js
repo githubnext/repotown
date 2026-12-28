@@ -1,0 +1,94 @@
+// One shared case file per observable subject. Intake, serviced evidence and
+// an independent inspection are different clocks, even with automatic routing.
+export function responseDesk({ responders, continuous, distributed, automated, threshold, warning,
+  record, inspect, notify, feedback }) {
+  const cases = new Map(), queue = [];
+  let busy = 0, available = 0;
+
+  function corroborate(file, stage, report, id) {
+    const evidence = file[stage];
+    if (!report.independent || evidence.some(e => e.origin === report.origin || e.actor === report.actor)) return;
+    evidence.push({ origin: report.origin, actor: report.actor, id });
+    if (evidence.length === 2) {
+      const type = stage === "received" ? "sufficient" : "recognized";
+      file[type] = record(type, file.subject, "desk", { parents: evidence.map(e => e.id) });
+    }
+  }
+
+  function submit(report) {
+    const { actor, subject, origin, cause, repo, independent, confidence } = report;
+    if (!cases.has(subject)) cases.set(subject, { subject, received: [], reviewed: [], reporters: [], origins: new Set() });
+    const file = cases.get(subject);
+    const duplicate = file.origins.has(origin);
+    file.origins.add(origin);
+    const id = record("report", subject, actor, { repo, independent, duplicate, confidence,
+      parents: [cause], correlated: [origin], witnesses: ["desk"] });
+    corroborate(file, "received", report, id);
+    queue.push({ file, report, id, remaining: automated ? 15 : 45 });
+  }
+
+  function finish({ file, report, id, contain }, responder) {
+    const { subject } = file;
+    if (contain) {
+      file.hold = record("contain", subject, responder, { parents: [id], scope: subject });
+      return;
+    }
+    if (report) {
+      const triage = record("triage", subject, responder, { parents: [id], witnesses: ["desk"] });
+      corroborate(file, "reviewed", report, triage);
+      file.reporters.push({ actor: report.actor, triage });
+      if (file.result) {
+        feedback(subject, report.actor, file.result, triage);
+        return;
+      }
+      const parents = file.reviewed.map(e => e.id);
+      if (!file.warning && warning === "early" && parents.length) {
+        file.warning = record("warning", subject, responder, { parents });
+        notify(subject, file.warning);
+      }
+      if (!file.request && parents.length >= threshold) {
+        file.request = record("verify-request", subject, responder, { parents: file.recognized ? [...parents, file.recognized] : parents });
+        queue.push({ file, id: file.request, remaining: 60 });
+      }
+      return;
+    }
+    const finding = inspect(subject);
+    const result = record("inspection", subject, responder, { parents: [id], finding });
+    file.result = { id: result, finding };
+    if (finding === "concern") {
+      if (warning === "verified") {
+        file.warning = record("warning", subject, responder, { parents: [result] });
+        notify(subject, file.warning);
+      }
+      queue.push({ file, id: result, contain: true, remaining: 60 });
+    } else if (file.warning && finding === "clear") {
+      const correction = record("correction", subject, responder, { parents: [result, file.warning] });
+      notify(subject, correction, true);
+    }
+    for (const { actor, triage } of file.reporters) feedback(subject, actor, file.result, triage);
+  }
+
+  // Charge one completed quarter-hour. A local desk may only take reports
+  // from its own partition; evidence, once reviewed, is shared across desks.
+  function serve(at) {
+    const minute = (at - 15) % 1440;
+    if (!continuous && (minute < 540 || minute >= 1020)) return;
+    available += responders.length * 15;
+    const completed = [];
+    for (const [i, responder] of responders.entries()) {
+      const index = queue.findIndex(job => (!job.owner || job.owner === responder) &&
+        (!distributed || !job.report || job.report.team % responders.length === i));
+      if (index < 0) continue;
+      const job = queue[index];
+      job.owner = responder;
+      busy += 15;
+      job.remaining -= 15;
+      if (!job.remaining) completed.push([queue.splice(index, 1)[0], responder]);
+    }
+    for (const [job, responder] of completed) finish(job, responder);
+  }
+
+  return { submit, serve, hold: subject => cases.get(subject)?.hold,
+    metrics: () => ({ pending: queue.length, investigatorMinutes: busy, utilization: available ? busy / available : 0,
+      unresolved: [...cases.values()].filter(f => !f.result || f.result.finding === "uncertain").length }) };
+}

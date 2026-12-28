@@ -10,7 +10,8 @@ const h = elements(document), svg = svgElements(document);
 const format = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).format;
 const num = x => x == null ? "—" : format(x);
 const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability",
-  observability: "Incident observability", ecosystem: "Software ecosystem", maintainer: "The Trusted Maintainer" };
+  observability: "Incident observability", ecosystem: "Software ecosystem", maintainer: "The Trusted Maintainer",
+  epidemic: "The Phishing Epidemic" };
 const heading = text => h("div", { class: "heading" }, h("h2", {}, text));
 const table = (label, headers, rows) => h("div", { class: "scroll" }, h("table", { "aria-label": label },
   h("thead", {}, h("tr", {}, headers.map(t => h("th", { scope: "col" }, t)))),
