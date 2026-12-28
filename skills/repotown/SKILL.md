@@ -33,6 +33,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 - **Investigate automation overload:** open **Enterprise → Automation control room** or run
   `/studies run agent-arms-race`. Compare the first and last two weeks, then replay
   with independent verification and inspect a verification session's evidence.
+- **Govern enterprise automation:** open **Automation control room → The Security Governor**
+  or run `/studies run security-governor`. Compare the estimate with actual debt,
+  inspect a delayed decision, then try the two-quarter challenge. Use **Shadow only**
+  to see what a policy would request without enforcing it.
 - **Compare incident calendars:** open [The Friday Release](https://githubnext.github.io/repotown/friday-release.html)
   or run `/studies run friday-release` and **Explore** an attempt. Trace
   the blocking shift, authorization and deployment in **Episodes**.

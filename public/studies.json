@@ -62,6 +62,15 @@
     "assets": ["monday-morning-model.js"]
   },
   {
+    "id": "security-governor",
+    "title": "The Security Governor",
+    "question": "Can delayed feedback keep delivery productive inside a security budget?",
+    "odd": "security-governor.md",
+    "interpretation": "Two synthetic quarters. Compare delivery, open severity points and cumulative excess. Missing estimate or no predicted exhaustion is −1.",
+    "metrics": ["day", "delivered", "value", "admitted", "offered", "debt", "estimate", "limit", "stock", "queue", "developmentQueue", "verified", "violations", "excess", "overshoot", "switches", "spent", "inference", "fairness", "rejected", "exhaustion", "admission", "human", "saturation", "reversals"],
+    "assets": []
+  },
+  {
     "id": "agent-arms-race",
     "title": "The Agent Arms Race",
     "question": "Can independently verified repairs keep pace with automated delivery?",
