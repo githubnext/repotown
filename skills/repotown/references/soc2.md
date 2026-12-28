@@ -59,6 +59,11 @@ interpret the criteria, not as a substitute for them.
   Covers how to refer to SOC reports and the SOC logo. RepoTown must not imply
   that a town is SOC 2 compliant or certified.
 
+## Third-party reading
+
+- [Strac, GitHub SOC 2 Compliance: What to Configure & How to Prove It](https://www.strac.io/blog/github-soc-2-compliance).
+  A vendor's GitHub checklist, not AICPA requirements or RepoTown policy.
+
 [tsc]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf
 [cc1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=14
 [cc2.1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=19

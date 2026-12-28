@@ -173,17 +173,8 @@ risk, training, backups and the additional categories are not assessed.
 Investigate exceptions and document compensating controls rather than changing
 the simulation or retroactively making a failed check green.
 
-### Comparison with a live GitHub checklist
-
-[Strac's GitHub checklist](https://www.strac.io/blog/github-soc-2-compliance)
-lists 34 checks (19 required and 15 recommended). These tiers are a
-vendor profile, not AICPA mandates. **RepoTown does not test any of those
-34 settings on live GitHub.** A recorded green merge, a simulated grant or
-a modeled job permission overlaps with a control objective, but cannot show
-that branch protections, stale-review dismissal, MFA or token defaults are
-enforced. The checker also does not inspect scanning or dependency settings,
-organization governance, audit-log export or data-loss prevention. The
-six-hour town check is not a daily repository scan or retained drift history.
+RepoTown does not inspect live GitHub settings. For example, observing a
+green merge cannot establish that branch protection requires passing checks.
 
 ## Reviewing the no-PR case
 
