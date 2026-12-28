@@ -13,6 +13,7 @@ on [software adoption and demand](adoption.md),
 [The Phishing Epidemic](phishing-epidemic.md) on shared reporting, evidence and responder capacity,
 [The Blind Investigator](blind-investigator.md) on reconstructing incidents from incomplete telemetry,
 [The Shared Build](shared-build.md) on shared execution and independently verified recovery,
+[After the cutoff](friday-followup.md) on matched calendar, cohort and sustained response experiments,
 [The Cost of Change](cost-of-change.md) on [software architecture](architecture-networks.md)
 and [matched policy comparisons](cost-analysis.md),
 [The Endless Pull Request](endless-pull-request.md) on deliberation and governance,

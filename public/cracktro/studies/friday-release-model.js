@@ -86,7 +86,7 @@ function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
   return { input, cases };
 }
 
-function enterprise(seed, policy, clean, tools, isolated = null) {
+function enterprise(seed, policy, clean, tools, isolated = null, end = END) {
   const { createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween, responseDesk, utcToSeconds } = tools;
   const { input, cases: arrivals } = configuration(seed, policy, tools);
   const tape = isolated ? arrivals.filter(c => c.id === isolated.subject) : arrivals;
@@ -216,7 +216,9 @@ function enterprise(seed, policy, clean, tools, isolated = null) {
     },
     record, inspect(subject) {
       const c = cases.get(subject);
-      return c.findings[c.inspections++] < (clean ? .1 : .9) ? "concern" : "clear";
+      const round = c.inspections++;
+      const finding = c.findings[round] ?? tools.random(JSON.stringify([seed, subject, "finding", round]))();
+      return finding < (clean ? .1 : .9) ? "concern" : "clear";
     },
     notify() {}, feedback() {} });
 
@@ -229,7 +231,7 @@ function enterprise(seed, policy, clean, tools, isolated = null) {
       repo: c.repo, services: c.services, severity: c.severity, ...(cause && { parents: [cause] }),
     });
     const delay = policy.monitoring ? Math.min(c.naturalDelay, 30) : c.naturalDelay;
-    for (let round = 0; now + delay + round * WEEK <= END; round++) for (let i = 0; i < 2; i++) at(now + delay + round * WEEK + i * c.corroboration, () => {
+    for (let round = 0; now + delay + round * WEEK <= end; round++) for (let i = 0; i < 2; i++) at(now + delay + round * WEEK + i * c.corroboration, () => {
       const actor = `witness-${i + 1}`;
       const origin = record("observation-origin", subject, actor, { repo: c.repo, parents: [source] });
       const cause = record("observation", subject, actor, { repo: c.repo, parents: [origin] });
@@ -326,7 +328,7 @@ function enterprise(seed, policy, clean, tools, isolated = null) {
     } else followExposure += total;
   }
   function step() {
-    if (now >= END) throw new Error("Friday Release ends at week 14");
+    if (now >= end) throw new Error(`Friday Release ends at week ${end / WEEK}`);
     slotExposure = 0;
     slotDeployments = 0;
     if (now === WARM) captured = snapshot();
@@ -424,7 +426,32 @@ function enterprise(seed, policy, clean, tools, isolated = null) {
     for (let minute = 0; minute < now; minute += HOUR) replay.step();
     return replay.explain(subject).stages;
   }
-  return { step, read, explain, frame, earliest, events: log.events };
+  function cohort() {
+    const incidents = [...cases.values()].map(({ id, source, services, at, onset, contained, recoveredAt }) =>
+      ({ id, kind: source ? "release" : "infrastructure", services, at, onset, contained, recoveredAt }));
+    const affected = new Set([...cases.values()].filter(c => c.started && c.contained == null).flatMap(c => c.services));
+    const { open, unreleased, deferredFixes, due } = snapshot();
+    return { minute: now, exposure: customerMinutes + followExposure, open, unreleased, deferredFixes, due,
+      outstandingCustomers: [...affected].reduce((sum, repo) => sum + users[repo], 0),
+      dormant: incidents.filter(c => c.onset == null).length,
+      unresolved: incidents.filter(c => c.onset != null && c.recoveredAt == null).length, incidents };
+  }
+  return { step, read, explain, frame, earliest, events: log.events, cohort };
+}
+
+// Continue the mixed enterprise only; the registered pair still stops at END.
+export function fridayCohort(seed, policy, tools) {
+  const run = enterprise(seed, policy, false, tools, null, 52 * WEEK);
+  const cuts = [];
+  for (let week = 1; week <= 52; week++) {
+    for (let hour = 0; hour < 168; hour++) run.step();
+    if (week < 12) continue;
+    const cut = run.cohort();
+    const done = !cut.dormant && !cut.unresolved;
+    if (week === 12 || week === 14 || week > 14 && (done || week === 52)) cuts.push(cut);
+    if (week >= 14 && done) break;
+  }
+  return cuts;
 }
 
 export function fridayPair(seed, policy, tools) {

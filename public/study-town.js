@@ -44,6 +44,11 @@ export async function explore(container, id, trial) {
     const { investigate } = await import("./cracktro/studies/blind-desk.js");
     return investigate(RepoTown, container, trial);
   }
+  if (id === "friday-followup") {
+    const params = new URLSearchParams({ extension: "1", seed: String(trial.seed), base: trial.config.policy, week: String(trial.steps) });
+    location.replace(`./friday-release.html?${params}`);
+    return;
+  }
   if (id === "friday-release") {
     const params = new URLSearchParams({ seed: String(trial.seed), policy: trial.config.policy, hours: String(trial.steps) });
     location.replace(`./friday-release.html?${params}`);

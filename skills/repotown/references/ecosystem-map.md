@@ -38,6 +38,15 @@ unlimited staff or an emergency exemption. Compare a different seed using
 **Explore** in the [registered study](https://githubnext.github.io/repotown/studies.html?cityTime#friday-release)
 or **Inspect paths** in the [forecast](https://githubnext.github.io/repotown/studies.html?cityTime&preset=friday#forecast).
 
+Choose [After the cutoff](https://githubnext.github.io/repotown/friday-release.html?extension=1&base=desk)
+or run `/studies run friday-followup` for the separately registered hourly
+extension. With the staffed desk, enable **After-hours authority** and
+**Replay both**. Step from week 4 to 5. Expand **Critical path** and
+**Episodes**: why does containment advance more than verified repair?
+At weeks 12, 14 and 26 compare the closed group with continuing arrivals.
+Check displaced delivery hours even when both teams ship the same number.
+Tail estimates here are exploratory reruns, not the held-out forecast.
+
 ## Navigate the islands
 
 In the synthetic [example](https://githubnext.github.io/repotown/ecosystem-example.json), **G**

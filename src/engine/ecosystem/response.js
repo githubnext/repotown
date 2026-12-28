@@ -256,7 +256,7 @@ export function responseDesk({ responders, continuous, distributed, automated, t
 
 // Match witnesses to origins, allowing a later observation to free a shared
 // origin for someone else. Keep the actual evidence IDs for the causal trace.
-function independentEvidence(candidates) {
+export function independentEvidence(candidates) {
   const matched = new Map();
   function assign(actor, seen) {
     for (const [origin, id] of candidates.get(actor)) {

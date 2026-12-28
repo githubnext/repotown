@@ -10,9 +10,10 @@
 <header class="bar">
   <a href="./"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> RepoTown</a>
   <h1>The Friday Release</h1>
-  <a href="studies.html?cityTime#friday-release">Study</a>
+  <a id="extension-link" href="?extension=1">After the cutoff</a>
+  <a id="study-link" href="studies.html?cityTime#friday-release">Study</a>
   <a href="studies.html?cityTime&amp;preset=friday#forecast">Forecast</a>
-  <a href="https://githubnext.github.io/repotown/cracktro/#com-friday-release">Story</a>
+  <a id="story-link" href="https://githubnext.github.io/repotown/cracktro/#com-friday-release">Story</a>
   <a href="portfolio.html?weekend">Organization map</a>
 </header>
 <main class="friday">
@@ -36,6 +37,30 @@
     </label>
     <p id="comparison"></p>
     <div id="arms" class="arms"></div>
+  </section>
+</main>
+<main class="friday" id="followup" hidden>
+  <h2>After the cutoff</h2>
+  <p>Change one rule, not the demand. Two hourly simulations follow the same synthetic enterprise. The first group stops intake at week 12. The second keeps taking work.</p>
+  <form class="controls" id="followup-controls">
+    <label>Seed <input id="followup-seed" name="seed" type="number" min="0" max="4294967295" value="42" required></label>
+    <label>Starting policy <select name="base" id="base"></select></label>
+    <label>Change one rule <select name="lever" id="lever"></select></label>
+    <label>Incident <select name="subject" id="subject"></select></label>
+    <button type="submit" class="primary">Replay both</button>
+  </form>
+  <p role="status" id="followup-status"></p>
+  <section id="paired" hidden>
+    <label class="scrubber">Observation week
+      <input id="week" type="range" min="1" max="26" value="26">
+      <output id="week-label" for="week"></output>
+    </label>
+    <div class="bar" id="cuts"></div>
+    <p id="impact"></p>
+    <div class="arms" id="twins"></div>
+    <h2>Who waited instead?</h2>
+    <p>Each row compares ordinary deliveries during that week. A negative change means fewer shipped. Delays count hours on the same changes, clipped at the selected week.</p>
+    <div id="spillover"></div>
   </section>
 </main>
 <script type="module" src="friday-release-page.js"></script>

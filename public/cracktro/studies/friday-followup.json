@@ -1,0 +1,20 @@
+{
+  "question": "Did Friday's cutoff resolve the risk or move it past the observation window?",
+  "model": "./friday-followup.js",
+  "steps": 26,
+  "batchSteps": 1,
+  "seeds": [701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712],
+  "arms": {
+    "Local": { "policy": "local" },
+    "Friday cutoff": { "policy": "cutoff" },
+    "Emergency repairs": { "policy": "emergency" },
+    "Continuous monitor": { "policy": "monitor" },
+    "Staffed desk": { "policy": "desk" },
+    "Desk and authority": { "policy": "authorized" },
+    "Bounded holds": { "policy": "bounded" },
+    "Rotating call": { "policy": "call" },
+    "Call without fatigue": { "policy": "rested" },
+    "Fixed decisions": { "policy": "fixed" }
+  },
+  "evidence": "Synthetic hourly extension, not the original portfolio. Two warm-up weeks. Compare the same arrivals at week 12 and after draining, and a separate 26-week stream with recurring duties."
+}

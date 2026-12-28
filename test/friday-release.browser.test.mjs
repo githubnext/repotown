@@ -105,4 +105,31 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
     return values;
   });
   assert.deepEqual(attempt, ["112", "cutoff", "continuous", "2352"]);
+
+  const followupLoaded = new Promise(resolve => browser.on(event => {
+    if (event.sessionId === sessionId && event.method === "Page.loadEventFired") resolve();
+  }));
+  await send("Page.navigate", { url: `http://127.0.0.1:${address.port}/friday-release.html?extension=1&base=desk` });
+  await followupLoaded;
+  const extension = await evaluate(async ({ document, setTimeout }) => {
+    for (let i = 0; i < 100 && document.getElementById("followup").hidden; i++)
+      await new Promise(resolve => setTimeout(resolve, 50));
+    if (document.getElementById("followup").hidden) throw new Error("Extension did not load");
+    document.getElementById("lever").value = "authority";
+    document.getElementById("followup-controls").requestSubmit();
+    for (let i = 0; i < 200; i++) {
+      const status = document.getElementById("followup-status").textContent;
+      if (status.includes("complete")) break;
+      if (status.includes("failed")) throw new Error(status);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const impact = document.getElementById("impact").textContent;
+    const pair = document.getElementById("twins").textContent;
+    document.querySelector("#cuts button").click();
+    return { impact, pair, before: document.getElementById("twins").textContent };
+  });
+  assert.match(extension.pair, /Worst 5% mean/);
+  assert.match(extension.pair, /authority \+ calendar: 62 h/);
+  assert.match(extension.impact, /2 h saved to verification · 62 h delayed/);
+  assert.doesNotMatch(extension.before, /authority \+ calendar|Hour 739|Hour 677|· page/);
 });

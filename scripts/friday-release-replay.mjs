@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { fridayInvestigation, fridayPair, fridayPolicies } from "../public/cracktro/studies/friday-release-model.js";
+import { fridayCohort, fridayInvestigation, fridayPair, fridayPolicies } from "../public/cracktro/studies/friday-release-model.js";
 import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
 import { createPortfolio } from "../src/engine/portfolio.js";
 import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
@@ -14,6 +14,10 @@ import { isMain } from "../src/is-main.mjs";
 
 const tools = { scenario, createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween,
   responseDesk, securityReview, weekendPortfolio, random, portfolioCalendars, slotAvailable, ...calendar };
+
+export function followFriday(seed, policy) {
+  return fridayCohort(seed, fridayPolicies[policy], tools);
+}
 
 export function replayFriday({ seed, subject, policies, hours, capture = false }) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff ||
