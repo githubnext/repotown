@@ -25,7 +25,7 @@ Friday Release, on-call desk, shift handoff, monitoring, authorization, containm
 
 [
   {"type":"text","text":"Both policies allow continuous releases. Continuous uses local desk shifts. On-call desk adds coverage and rotates authorization and verification duties, but deployment still needs an available operator."},
-  {"type":"text","text":"Predict which team can contain the incident by midnight. Step through Friday evening, midnight, Monday and the end of follow-up. The two workers replay seed 42, week 4, shared infrastructure. This demo seed is outside the registered study. Times are UTC. A dash means the worker has not observed that stage yet, even at the cutoff."},
+  {"type":"text","text":"Predict which team can contain the incident by midnight. Step through Friday evening, midnight, Monday and the end of follow-up. The two workers replay seed 42, week 4, shared infrastructure. This demo seed is outside the registered study. The timelines span Friday 14:00 to Monday 16:00 UTC and shade Saturday and Sunday. Compare the exact times below, including later recovery. Pending means the worker has not observed that stage by the cutoff."},
   {"type":"text","text":"The live town is a separate monitoring example. Its dashboard cannot tell you who approved containment or verified a repair in the workers. Open the investigation to trace the handoffs, then compare more seeds in the study. One synthetic incident cannot establish which policy is better."}
 ]
 
@@ -34,7 +34,7 @@ Friday Release, on-call desk, shift handoff, monitoring, authorization, containm
 slide-type: data
 analytical-intent: comparison, temporal
 narrative-pattern: contrast
-techniques: table, map
+techniques: timeline, table, map
 composition: juxtaposed
 animation: progressive-reveal
 devices: direct-labels
