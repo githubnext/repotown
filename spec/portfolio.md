@@ -169,6 +169,11 @@ telemetry or a calibrated multi-week experiment.
   applied. Research replay
   records closed deployment slots as causal `release-wait` intervals in
   portfolio hours; unfinished waits are included through the snapshot cutoff.
+  For a shared research trace, `portfolioObserver` accepts a provenance log,
+  an integer time `scale` and `offset`, and a `causes(work, event)` callback
+  for explicitly observed intake causes. The host must interleave its other
+  events in timestamp order and use the same units; the observer does not
+  infer cross-system causation.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`

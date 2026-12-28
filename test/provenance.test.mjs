@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { authorityAt, createProvenance, observeProvenance, temporalEvidence, traceProvenance } from "../src/engine/provenance.js";
 import { createPortfolio, portfolioProvenance } from "../src/engine/portfolio.js";
+import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
+import { responseDesk } from "../src/engine/ecosystem/response.js";
 import { migrationPortfolio } from "../src/engine/portfolio-migration.js";
 import { createEcosystem } from "../src/engine/ecosystem/simulation.js";
 import { integrityReport } from "../src/engine/ecosystem/integrity.js";
@@ -64,6 +66,37 @@ test("temporal evidence keeps overlapping causes and unobserved gaps distinct", 
     { unstaffed: 5, unattributed: 4, service: 1 });
   assert.throws(() => log.append({ at: 10, type: "bad", temporal: { start: 9, end: 11, category: "service" } }),
     /Invalid temporal evidence/);
+});
+
+test("shared provenance connects incident evidence to portfolio work on one scaled clock", () => {
+  const log = createProvenance();
+  let at = 0, desk;
+  const observer = portfolioObserver({ log, scale: 60, causes: work => work === "repair" ? [desk.hold("incident")] : [] });
+  const sim = createPortfolio({
+    startDate: "2026-12-21T09:00:00Z", switchCost: 0,
+    organizations: [{ id: "org", members: ["a"], owners: ["a"], baseRole: "write" }],
+    actors: [{ id: "a" }],
+    repositories: [{ id: "app", org: "org", releaseCalendar: { shifts: [{ day: 1, start: 540, end: 1020 }] } }],
+    work: [{ id: "repair", repo: "app", actor: "a", at: 3, effort: 1, deploy: 1 }],
+  }, null, observer);
+  const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+  desk = responseDesk({ responders: ["r"], continuous: true, distributed: false, automated: true, threshold: 1,
+    warning: "none", record, inspect: () => "concern", feedback() {}, notify() {} });
+  const origin = record("interaction", "incident", "source", {});
+  const cause = record("encounter", "incident", "a", { parents: [origin] });
+  desk.submit({ actor: "a", subject: "incident", cause, origin, independent: true, team: 0 });
+  for (let hour = 0; hour < 6; hour++) {
+    sim.step();
+    for (let quarter = 1; quarter <= 4; quarter++) desk.serve(at = hour * 60 + quarter * 15);
+  }
+  const rows = observer.events(sim.time);
+  const wait = rows.find(e => e.type === "release-wait");
+  const chain = traceProvenance(rows, wait.id);
+  assert.ok(chain.some(e => e.type === "contain" && e.subject === "incident"));
+  assert.ok(chain.some(e => e.type === "inspection" && e.subject === "incident"));
+  assert.equal(wait.temporal.end, 360);
+  assert.equal(wait.temporal.end - wait.temporal.start, sim.snapshot().work[0].releaseWait * 60);
+  assert.throws(() => portfolioObserver({ log, scale: 0 }), /provenance clock/);
 });
 
 test("portfolio replay follows actual work gates, not inferred channel reads or today's roles", () => {
