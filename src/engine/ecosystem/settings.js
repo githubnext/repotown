@@ -37,8 +37,14 @@ export function validateRelease(v) {
     if (v[key] != null && (typeof v[key] !== "string" || v[key].length > 2000)) fail(`Invalid ${key}`);
   for (const key of ["confidence", "reputation"]) fraction(v[key] ?? 1);
   whole(v.effort ?? 0, 0, 100000, "migration effort");
-  for (const key of ["regression", "withdrawn", "fix", "deprecated", "knownDefect", "attested"])
+  for (const key of ["regression", "withdrawn", "fix", "deprecated", "knownDefect"])
     if (v[key] != null && typeof v[key] !== "boolean") fail(`Invalid release ${key}`);
+  if (v.attestation != null) {
+    const a = v.attestation;
+    fields(a, ["valid", "subject", "repository", "issuer"], "attestation");
+    if (typeof a.valid !== "boolean" || [a.subject, a.repository, a.issuer].some(x =>
+      typeof x !== "string" || !x.trim() || x.length > 512)) fail("Invalid attestation");
+  }
 }
 
 export function ecosystemSettings(input) {
@@ -58,8 +64,13 @@ export function ecosystemSettings(input) {
     const p = r.policy ?? {};
     if (!isObject(p)) fail("Invalid dependency policy");
     oneOf(p.mode ?? "manual", ["manual", "automated", "conservative", "security", "pinned"], "update mode");
-    for (const key of ["group", "autoMerge", "autoDeploy", "manualReview", "report", "repair", "contribute", "ai", "preflight", "republish", "verifyArtifacts", "attest"])
+    for (const key of ["group", "autoMerge", "autoDeploy", "manualReview", "report", "repair", "contribute", "ai", "preflight", "republish", "verifyArtifacts", "attest", "independentReview", "delegateReview"])
       if (key in p && typeof p[key] !== "boolean") fail(`Invalid dependency policy ${key}`);
+    oneOf(p.succession ?? "fixed", ["fixed", "share", "replace"], "succession policy");
+    fraction(p.burnout ?? 0);
+    fraction(p.reviewReserve ?? 0);
+    if (p.reviewReserve === 1) fail("Review reserve must leave ordinary capacity");
+    if (p.verifier != null) names([p.verifier], 1);
     if ("securityReview" in p) {
       const traits = ["verification", "literacy", "vigilance", "authoritySensitivity", "automationBias", "fatigue",
         "reporting", "psychologicalSafety"];

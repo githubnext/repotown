@@ -11,6 +11,7 @@ import { pareto, rolloutRecipe, runRollout, selector as rollout } from "./rollou
 import { checkEcosystem, ecosystem, ecosystemReport, replayEcosystem } from "./fragile-ecosystem.mjs";
 import { endless, endlessReport, replayEndless } from "./endless-pull-request.mjs";
 import { silentDependency } from "../src/engine/ecosystem/silent-dependency.js";
+import { maintainerPair } from "../src/engine/ecosystem/trusted-maintainer.js";
 import { integrityReport } from "../src/engine/ecosystem/integrity.js";
 import { frontier } from "../src/engine/experiment-statistics.js";
 
@@ -31,9 +32,12 @@ function validateRecipe({ id, question, seeds, policies, reference, references }
     new Set(seeds).size === seeds.length, "Expected distinct seed names");
   assert(object(policies) && Object.keys(policies).length >= 2 && Object.values(policies).every(object) &&
     typeof reference === "string" && Object.hasOwn(policies, reference), "Expected policies and a reference policy");
-  if (Object.values(policies).some(p => p.experiment === "silent-dependency")) {
-    assert(Object.values(policies).every(p => p.experiment === "silent-dependency") && !references,
-      "Expected matched Silent Dependency policies and one reference");
+  const incident = Object.values(policies).find(p => ["trusted-maintainer", "silent-dependency"].includes(p.experiment));
+  if (incident) {
+    assert(Object.values(policies).every(p => p.experiment === incident.experiment) && !references,
+      "Expected matched incident policies and one reference");
+    if (incident.experiment === "trusted-maintainer")
+      assert(seeds.every(s => String(Number(s) >>> 0) === s), "Expected uint32 study seeds");
     return;
   }
   if (Object.values(policies).some(p => p.experiment === rollout)) {
@@ -66,7 +70,8 @@ export function unpack(record) {
   const metrics = Object.keys(measurements[record.reference]).sort();
   const selector = policies[record.reference].experiment;
   if (selector === ecosystem) checkEcosystem(record);
-  const counts = selector === "silent-dependency" ? ["breadth", "observedBreadth", "residual", "merged"] :
+  const counts = selector === "trusted-maintainer" ? ["opportunities", "verified", "attributed", "merged", "cleanMerged", "customerMinutes"] :
+    selector === "silent-dependency" ? ["breadth", "observedBreadth", "residual", "merged"] :
     selector === ecosystem ? ["opened", "merged", "incidents"] :
     selector === rollout ? ["exposed", "affected"] : ["merges", "escaped"];
   assert(counts.every(key => metrics.includes(key)), "Missing exposure or defect counts");
@@ -83,7 +88,7 @@ export function unpack(record) {
     return seeds.map((seed, i) => {
       const metrics = map(columns, column => column[i]);
       for (const key of counts) assert(Number.isSafeInteger(metrics[key]) && metrics[key] >= 0, `Invalid ${arm}.${key}`);
-      if ([rollout, "silent-dependency"].includes(selector)) return { seed, metrics, experiment: selector };
+      if ([rollout, "silent-dependency", "trusted-maintainer"].includes(selector)) return { seed, metrics, experiment: selector };
       if (experiment) {
         assert(Number.isSafeInteger(metrics.managedMerges) && metrics.managedMerges >= 0 &&
           metrics.managedMerges <= metrics.merges, `Invalid ${arm}.managedMerges`);
@@ -121,7 +126,12 @@ export function saveExperiment(record) {
 export function simulate({ policies, seeds }) {
   const controls = new Map();
   return map(policies, options => seeds.map(seed => {
-    const { experiment } = options;
+    const { experiment, ...policy } = options;
+    if (experiment === "trusted-maintainer") {
+      const pair = maintainerPair(Number(seed), policy);
+      for (let day = 0; day < 14; day++) pair.advance();
+      return { seed, experiment, metrics: map(pair.measures(), n => n === -1 ? null : n) };
+    }
     if (experiment === "silent-dependency") {
       const graph = silentDependency(seed, options);
       const { metrics } = integrityReport(graph.save());
@@ -313,6 +323,11 @@ if (import.meta.main) {
   } else if (command === "record") {
     assert(arg, "record requires a recipe file");
     const recipe = read(arg);
+    if (recipe.model === "./trusted-maintainer.js") {
+      assert.equal(recipe.steps, 14, "Expected the full study horizon");
+      recipe.seeds = recipe.seeds.map(String);
+      recipe.policies = map(recipe.arms, policy => ({ ...policy, experiment: "trusted-maintainer" }));
+    }
     const record = measure(recipe.experiment === rollout ? rolloutRecipe(recipe) : recipe);
     saveExperiment(record);
     console.log(`Recorded ${record.id}`);

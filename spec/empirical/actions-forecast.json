@@ -1,0 +1,17 @@
+{
+  "version": 1, "study": "actions-capacity", "arm": "Four runners", "kind": "projection",
+  "origin": "Empty shared organization queue at 00:00 UTC", "horizons": [1, 2, 4],
+  "fixed": { "repos": 8, "service": 35, "amplification": 2, "fidelity": "job", "policy": "fifo" },
+  "controls": { "capacity": { "value": 4, "min": 1, "max": 8, "integer": true, "cost": 1 } },
+  "reference": { "capacity": 2 },
+  "factors": { "demand": { "uncertainty": "parameter", "kind": "uniform", "mean": 31, "scale": 9 } },
+  "outcomes": {
+    "unfinished": { "metric": "backlog", "op": "terminal", "direction": "min", "unacceptable": 30 },
+    "wait": { "metric": "p95", "op": "terminal", "direction": "min" },
+    "cost": { "metric": "cost", "op": "terminal", "direction": "min" }
+  },
+  "sampling": { "method": "mc", "blocks": 6, "seed": 2718, "maxTrials": 32 },
+  "sensitivities": [{ "kind": "delta", "x": "capacity", "steps": [1], "outcome": "unfinished" }],
+  "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] },
+  "optimization": { "outcome": "unfinished", "replications": 3, "maxTrials": 32, "downside": 0.25, "proposals": 2 }
+}

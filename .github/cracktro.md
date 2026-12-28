@@ -9,7 +9,7 @@ social-description: A playable tour of RepoTown, the game where repositories bec
 people: mascots
 engines: workflow
 visualization: editorial
-release: v0.11.0
+release: v0.14.0
 ---
 
 # Cracktro deck layout
@@ -35,7 +35,7 @@ The committed `cracktro-setup` skill installs the pinned `release` on demand
 if the full Cracktro skill is missing or out of date. The full skill stays
 gitignored. To install it manually:
 
-    gh skill install githubnext/cracktro skills/cracktro@v0.11.0 --agent universal --force </dev/null
+    gh skill install githubnext/cracktro skills/cracktro@v0.14.0 --agent universal --force </dev/null
 
 CI does not reinstall the skill: the committed deck (including `runtime.js`) is copied
 as-is. To upgrade, change `release` here, reinstall, rerun the scaffold and commit
@@ -57,7 +57,8 @@ Check the split with
 slides by hand, run `node .agents/skills/cracktro/scaffold.mjs --sync-scripts`.
 Then restore `type="module"` instead of `defer` on `com-review-gates`,
 `com-ai-trust`, `com-community-resilience`, `com-npc-cognition`, `com-price-of-success`,
-`com-cost-of-change`, `com-endless-pull-request`, `com-green-storm`, `com-observability`, `com-fragile-ecosystem`, `com-gameplay-balance`, `com-player-mastery`,
+`com-cost-of-change`, `com-endless-pull-request`, `com-green-storm`, `com-actions-capacity`,
+`com-observability`, `com-fragile-ecosystem`, `com-trusted-maintainer`, `com-gameplay-balance`, `com-player-mastery`,
 `com-organizational-leverage`, `com-adaptive-director` and `com-adaptive-players`;
 those slides use static imports.
 To reorder visually, preview with `serve.mjs --edit`, press **G**, and use

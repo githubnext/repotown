@@ -317,7 +317,8 @@ test("triggersOf reads a workflow's on: triggers in every YAML form, and cityTri
   assert.equal(triggersOf("jobs:\n  on: push\n"), null, "only a top-level on: counts");
   assert.equal(triggersOf(""), null);
   assert.deepEqual(cityTriggers(["push", "workflow_dispatch"]), ["push", "workflow_dispatch"]);
-  assert.deepEqual(cityTriggers(["pull_request_target", "issue_comment", "gollum", "watch"]), ["pull_request", "issues", "workflow_call"]);
+  const supported = ["pull_request_target", "issue_comment", "gollum", "watch"];
+  assert.deepEqual(cityTriggers([...supported, "unknown", "unlisted"]), [...supported, "workflow_call"]);
   assert.equal(cityTriggers(null), null);
   assert.equal(cityTriggers([]), null);
 });
@@ -325,9 +326,9 @@ test("triggersOf reads a workflow's on: triggers in every YAML form, and cityTri
 test("Actions runs carry their real triggers, and Run workflow plans only for workflow_dispatch", () => {
   const raw = { ...fixture(), triggers: { 10: ["push", "pull_request_target"] } };
   const { data, dispatch } = toCityData(raw);
-  assert.deepEqual(data.runs[0].workflow, { on: ["push", "pull_request"] });
+  assert.deepEqual(data.runs[0].workflow, { on: ["push", "pull_request_target"] });
   assert.equal(dispatch.get("run-100").dispatchable, false);
-  assert.deepEqual(C.normalize(data).byId.get("run-100").workflow.on, ["push", "pull_request"]);
+  assert.deepEqual(C.normalize(data).byId.get("run-100").workflow.on, ["push", "pull_request_target"]);
   assert.throws(() => planAction({ type: "workflow.dispatch", id: "run-100" }, { repo: REPO, snapshot: snapshotOf(raw) }),
     { status: 409, message: /CI has no workflow_dispatch trigger/ });
   const manual = { ...fixture(), triggers: { 10: ["workflow_dispatch"] } };

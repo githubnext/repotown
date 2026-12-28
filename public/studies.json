@@ -155,6 +155,23 @@
     "assets": ["fragile-town.js"]
   },
   {
+    "id": "actions-capacity",
+    "title": "Shared Actions runners",
+    "question": "Can two more Linux runners clear a shared queue of builds and automation?",
+    "odd": "actions.md",
+    "metrics": ["backlog", "p95", "success", "cancellations", "wasted", "cost", "inference", "utilization", "violations"],
+    "assets": ["actions-workload.js"]
+  },
+  {
+    "id": "trusted-maintainer",
+    "title": "The Trusted Maintainer",
+    "question": "Can organizational changes reduce customer exposure more than requiring release evidence, without excluding legitimate contributors?",
+    "interpretation": "Matched synthetic incident and clean twins. Attributed counts correctly identified impersonations. False suspicion, exclusion and clean costs come from the clean twin. Minutes include committed work; compare delivery and backlog. No calibrated incident rates.",
+    "odd": "trusted-maintainer.md",
+    "metrics": ["customerMinutes", "exposureMinutes", "verificationRate", "attributed", "attributionAccuracy", "falseSuspicion", "excluded", "retained", "maintainerMinutes", "merged", "backlog", "cleanMinutes", "cleanMerged", "cleanRetained", "cleanBacklog", "cleanHeld", "requests", "opportunities", "verified", "independent", "reported", "abstained", "concentration", "fatigue", "residual", "recovered", "releases", "developerMinutes"],
+    "assets": []
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

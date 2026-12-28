@@ -265,16 +265,10 @@ export function triggersOf(yaml) {
   }
   return [...new Set(names.map(n => n.toLowerCase()).filter(n => /^[a-z_]+$/.test(n)))];
 }
-// GitHub events the city's Actions catalog has no name for, as the nearest catalog trigger; any other event is shown
-// as workflow_call, "something else runs it".
-const TRIGGER_ALIASES = { pull_request_target: "pull_request", pull_request_review: "pull_request", pull_request_review_comment: "pull_request",
-  issue_comment: "issues", discussion: "issues", discussion_comment: "issues", label: "issues", milestone: "issues",
-  check_run: "workflow_run", check_suite: "workflow_run", status: "workflow_run", deployment_status: "workflow_run",
-  create: "push", delete: "push", deployment: "push", registry_package: "release" };
 /** Real trigger names as the city's Actions triggers (see actions.js), workflow_dispatch kept exactly; null when unknown or none. */
 export function cityTriggers(names) {
   if (!Array.isArray(names) || !names.length) return null;
-  return [...new Set(names.map(n => (Object.hasOwn(ACTION_TRIGGERS, n) ? n : TRIGGER_ALIASES[n] || "workflow_call")))];
+  return [...new Set(names.map(n => Object.hasOwn(ACTION_TRIGGERS, n) ? n : "workflow_call"))];
 }
 /**
  * Splits one poll's workflows into agent factories (active gh-aw .lock.yml workflows) and the Actions runs the city

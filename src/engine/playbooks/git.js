@@ -73,9 +73,9 @@ export function commitAndPush(ctx, job) {
   job.pushedHead = head;
   job.pushedBranch = branch;
   ctx.branches.set(branch, record);
-  const suite = !ctx.history && workflowCI(ctx.model, "push", branch);
+  const suite = !ctx.history && workflowCI(ctx.model, "push", branch, { changedFiles: record.files.map(f => f.path) });
   if (suite) {
-    const run = startBuild(ctx, job.owner, suite, "branch", [branch, head]);
+    const run = startBuild(ctx, job.owner, { ...suite, branch, head }, "branch", [branch, head]);
     if (ctx.config.recovery) {
       const episode = ctx.pool.recovery.episodes[run.episodeId];
       episode.session = job.key;
@@ -99,7 +99,7 @@ export function settleBranchRuns(ctx) {
     if (run.due == null || run.due > ctx.now) continue;
     ctx.branchRuns.delete(serial);
     const failure = finishAttempt(ctx, run, ["push", run.branch, run.head], run.files, run.specification ?
-      () => runSpecificationActions(run.specification, run, run.head, ctx.now, "opened", run.files, ctx.seed) : null);
+      checks => runSpecificationActions(run.specification, checks, run.head, ctx.now, "opened", run.files, ctx.seed) : null);
     const record = ctx.branches.get(run.branch);
     if (record?.head === run.head) {
       record.checks = failure ? "failure" : "success";

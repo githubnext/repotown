@@ -1,7 +1,7 @@
 {
   "model": "./community-resilience.js",
   "steps": 28,
-  "batchSteps": 7,
+  "batchSteps": 2,
   "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
   "arms": {
     "Delivery": { "policy": "delivery" },

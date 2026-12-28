@@ -319,7 +319,7 @@ window.citySim = citySim;
       if (params.has("build")) return { data: citySim.features, game: { game: "build", seed: "floors" } };
       if (params.has("review") || params.has("story")) {
         steps = params.has("review") ? citySim.review.map(({ focus }, i) => ({ focus, data: citySim.reviewState(i) })) : citySim.story;
-        return { data: steps[0].data, links: false };
+        return { world: RepoTown.createWorld(steps[0].data, undefined, { replay: true }), links: false };
       }
       const id = requestedLevel();
       const freePlay = params.has("creative") || params.has("demo") || params.has("town") || params.has("islands");
@@ -363,15 +363,23 @@ window.citySim = citySim;
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
     const hosted = document.querySelector('meta[name="repotown-hosted"]');
     if (options?.game === sampleGame && params.has("demo") && params.has("incident") && !hosted && !creative) {
-      const { silentDependency } = await import("./engine/modules/ecosystem/silent-dependency.js");
-      const arms = new Map([["ordinary", {}], ["held", { redeploy: false }], ["attestation", { verifyArtifacts: true }],
-        ["partial", { coverage: .8 }], ["delayed", { latency: 180 }]]);
-      const policy = arms.get(params.get("incident"));
-      if (!policy) throw new Error("Unknown Silent Dependency policy");
-      const incident = { data: { name: "market/tickets", host: false, people: [{ id: "pip", avatar: "pip", label: "Pip" }] },
-        game: { game: "town", seed: "port-1" }, islands: false, ecosystem: silentDependency("port-1", policy),
-        minimap: { open: true, layer: "ecosystem" }, title: "The Silent Dependency" };
-      options = incident;
+      if (params.get("incident") === "trusted") {
+        const { maintainerPair } = await import("./engine/modules/ecosystem/trusted-maintainer.js");
+        const pair = maintainerPair(7, { gate: true });
+        for (let day = 0; day < 14; day++) pair.advance();
+        options = { data: { name: "port/anchor", host: false }, game: { game: "town", seed: 7 },
+          islands: false, ecosystem: pair.incident.graph, minimap: { open: true, layer: "ecosystem" }, title: "The Trusted Maintainer" };
+      } else {
+        const { silentDependency } = await import("./engine/modules/ecosystem/silent-dependency.js");
+        const arms = new Map([["ordinary", {}], ["held", { redeploy: false }], ["attestation", { verifyArtifacts: true }],
+          ["partial", { coverage: .8 }], ["delayed", { latency: 180 }]]);
+        const policy = arms.get(params.get("incident"));
+        if (!policy) throw new Error("Unknown Silent Dependency policy");
+        const incident = { data: { name: "market/tickets", host: false, people: [{ id: "pip", avatar: "pip", label: "Pip" }] },
+          game: { game: "town", seed: "port-1" }, islands: false, ecosystem: silentDependency("port-1", policy),
+          minimap: { open: true, layer: "ecosystem" }, title: "The Silent Dependency" };
+        options = incident;
+      }
     }
     const cardDemo = options?.game === sampleGame && params.has("demo") && params.has("cards") &&
       !hosted && !params.has("readonly") && !creative ? await import("./engine/modules/cards/demo.js") : null;

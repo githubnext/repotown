@@ -107,6 +107,23 @@ cityTest("the built-in agentic workflows project appears with factories and trac
   assert.deepEqual(result, { hidden: true, triage: ["running"], fix: ["adopted"], title: "merged pull request fix: Fix · from Triage" });
 });
 
+cityTest("changing the selection keeps keyboard focus on a focused project button", async ({ evaluate }) => {
+  const result = await evaluate(({ town, document }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "bug", title: "Bug" }],
+      agents: [{ id: "triage", name: "Triage", engine: "copilot", status: "running" }],
+      pulls: [{ id: "fix", title: "Fix", state: "open", agentWorkflow: "triage" }] });
+    const button = v.el.querySelector('[data-project="repotown.workflows:agentic"]');
+    button.focus();
+    const dock = button.parentNode, before = [...dock.parentNode.children].indexOf(dock);
+    v.select("fix");
+    v.select("bug");
+    return { focused: document.activeElement === button, connected: button.isConnected,
+      moved: [...dock.parentNode.children].indexOf(dock) !== before };
+  });
+  assert.deepEqual(result, { focused: true, connected: true, moved: false });
+});
+
 cityTest("UI worker evaluates analytics requests off the main thread", async ({ evaluate }) => {
   const result = await evaluate(async ({ Worker }) => {
     const worker = new Worker("/engine/modules/ui/worker.js", { type: "module" });

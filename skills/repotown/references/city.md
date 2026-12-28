@@ -3021,19 +3021,28 @@ to open, not when it is created open, edited or approved. Both editors
 export `pull_request` with `types: [ready_for_review]`. Selecting both PR
 triggers in Actions writes a single `pull_request` entry with
 `types: [opened, synchronize, reopened, ready_for_review]`. Simulated
-Actions runs queue by workflow; `actions:dispatched` includes the trigger
-and target PR ID for these runs. See [draft playbooks](playbooks.md#choose-open-or-draft-prs).
+Actions runs can overlap. Each `actions:dispatched` event identifies its
+execution, trigger and target PR. A concurrency group can serialize jobs
+or entire runs across workflows in the same repository. See
+[draft playbooks](playbooks.md#choose-open-or-draft-prs).
 
 A run's workflow defaults to `push`, `pull_request` and `workflow_dispatch`
 with a `build` job and a `test` job that needs it. A job needs at least one
 step, and needs that form a cycle show a note instead of changing the
 workflow. Clicking the result slot dispatches the run when the workflow has
 the `workflow_dispatch` trigger and the run is not queued or running: the run
-queues, then runs its jobs in `needs` order, step by step, and passes or fails
-(seeded); a failed job skips the jobs that need it. The status shows each
+queues; independent jobs can run in parallel on compatible runners, with
+steps in order. By default a failed job skips the jobs that need it. The status shows each
 job's state while it runs and the job that failed after. A job containing
 `deploy-pages` creates or updates the GitHub Pages airport as it runs. A
 skipped job leaves the airport unchanged. This simulation never publishes a site.
+
+Use `world.repositoryEvent(event)` for headless event delivery, including
+repeated events while a building is busy. `world.actions.inspect()` reports
+the underlying jobs and their wait reasons. The **Actions** dashboard plots
+time to first job and usage cost. See the [fidelity matrix and
+study commands](https://github.com/githubnext/repotown/blob/main/spec/empirical/actions.md) for the supported
+expression subset, simulation-only parameters and checkpoint format.
 
 Merging into the default branch is a push: it dispatches every run whose
 workflow has the `push` trigger for that branch. Unless playbooks own main's
@@ -4486,8 +4495,10 @@ goal's 10 real seconds (2 movie seconds). The town keeps running during
 that wait. Await the response before sending the next input.
 Only the WebM plays at 5×. The trace's `movie` records `rate`, `offsetMs`
 from trace start to capture start, `elapsedMs` from capture start through
-trace-stop, and `broadcasts` with `text` and trace-relative `ms`. Convert
-an input or broadcast to movie seconds with `(ms - offsetMs) / (1000 * rate)`.
+trace-stop, and `broadcasts` with `text` and trace-relative `ms`. Capture
+continues until `record-stop`, so the WebM also includes any time spent
+exporting the trace or waiting between the two commands. Convert an input
+or broadcast to movie seconds with `(ms - offsetMs) / (1000 * rate)`.
 
 #### Paired playtests
 
@@ -5416,10 +5427,9 @@ The mapping follows the [data](#data) model, and logins never reach the page:
   Pull requests also keep their checks, review decision and [related work](#related-work).
   Each workflow's newest run is an Actions factory, and its workflow's
   real triggers become the run's `workflow.on` (see
-  [Actions crafting table](#actions-crafting-table)). Events the catalog has no
-  name for map to the nearest one, for example `pull_request_target` to
-  `pull_request` and `issue_comment` to `issues`, and any other event to
-  `workflow_call`. A workflow `gh` can't read keeps the default triggers. Active agentic
+  [Actions crafting table](#actions-crafting-table)). Distinct triggers such
+  as `pull_request_target` and `issue_comment` keep their GitHub names.
+  Unknown events map to `workflow_call`. A workflow `gh` can't read keeps the default triggers. Active agentic
   workflows (gh-aw `.lock.yml` files) are agent factories. The city reads their
   Markdown frontmatter for dispatch roles and links, caching that metadata for
   ten minutes. Unavailable sources do not block the poll. The default branch's

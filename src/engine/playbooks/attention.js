@@ -17,7 +17,7 @@ import { destination } from "./planning.js";
 import { advanceCoding, agentJob, coding, inCoding, startCoding, startThinking } from "./coding.js";
 import { assignFindings, workOnFinding } from "./repairs.js";
 import { machine } from "./statebyte.js";
-import { completeRun, requestRun } from "./runners.js";
+import { completeRun, executedChecks, requestRun } from "./runners.js";
 import { recordWork, workflowFailure } from "./recovery.js";
 import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
@@ -309,16 +309,18 @@ export function startBuild(ctx, owner = null, checks = ctx.ci, kind = "pr", ref 
 export function finishAttempt(ctx, ci, key, files, evaluate = null) {
   // Count time beyond one four-minute run, including the full cost of retries.
   ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
-  let failure = failedStep(ci, files);
-  const behavioral = evaluate?.();
-  if (ci.test && failure !== "build") {
+  const checks = executedChecks(ctx, ci);
+  let failure = ci.executionFailure ?? failedStep(checks, files);
+  const behavioral = !ci.executionFailure && evaluate?.(checks);
+  ci.ranTests = checks.test && failure !== "build";
+  if (ci.ranTests) {
     const prefix = ci.kind === "branch" ? "branch" : ci.kind === "group" ? "group" : ci.target != null ? "main" : "pr";
     ctx.stats[`${prefix}Tests`]++;
-    if (failure) ctx.stats[`${prefix}TestBreaks`]++;
+    if (failure === "test") ctx.stats[`${prefix}TestBreaks`]++;
     else if (behavioral) {
       failure = behavioral;
       ctx.stats[`${prefix}${failure === "flake" ? "Flakes" : "FindingRuns"}`]++;
-    } else {
+    } else if (!failure) {
       if (workflowFailure(ctx, ci) || !evaluate && draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
         ctx.stats[`${prefix}Flakes`]++;
         failure = "flake";
@@ -434,7 +436,16 @@ const workRate = (ctx, job) => Math.max(1, Math.round((job.speed ?? 100) * (job.
 function accountDuty(ctx, dt) {
   for (const id of ctx.held) {
     const m = ctx.minds.get(id);
-    if (!m || !availableActor(ctx, id) || !onDutyFor(ctx, id)) continue;
+    if (!m) continue;
+    const working = availableActor(ctx, id) && onDutyFor(ctx, id);
+    if (m.securityWork != null) {
+      if (!working || !ctx.capacity(id) || meeting(ctx, id)) m.until += dt;
+      else if (ctx.now + dt >= m.until) {
+        ctx.finishReview(m.securityWork, true);
+        delete m.securityWork;
+      }
+    }
+    if (!working) continue;
     m.totals.duty += dt;
     if (m.until > ctx.now || !ctx.capacity(id) || meeting(ctx, id) || ctx.waiting.has(id)) m.totals.blocked += dt;
   }
@@ -446,7 +457,7 @@ export function idle(ctx, end) {
 }
 
 export function interval(ctx, end, host) {
-  const deadline = Math.min(calendarDeadline(ctx), ctx.wake);
+  const deadline = Math.min(calendarDeadline(ctx), ctx.wake, Math.ceil(ctx.actions?.nextTime() ?? Infinity));
   let dt = Math.min(end, deadline) - ctx.now;
   if (!ctx.jobs.size && !ctx.meeting && !ctx.org?.projects.length && dt > 0) {
     idle(ctx, ctx.now + dt);

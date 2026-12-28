@@ -8,6 +8,23 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Shared Actions execution.** Runner slots now admit individual jobs, not
+whole suites. Independent jobs, dispatches, scheduled work, agent factories,
+Pages and speculative builds can delay one another. Use `needs` for serial
+work, not job order. New pull heads wait for their own checks; the building
+shows only the latest attempt. Use `world.actions.inspect()` to see them all.
+Existing `runnerSlots` scenarios still load. Old board saves resume occupied
+slots for their remaining time; old portfolios replay their command journals.
+For comparable studies, rerun both arms and record the
+[runtime profile and fidelity](spec/empirical/actions.md).
+
+**Ecosystem security decisions.** [The Trusted Maintainer](spec/empirical/trusted-maintainer.md)
+activates `policy.securityReview` and `policy.attest`. Replace `attested`
+booleans with an `attestation` containing `valid`, `subject` (`name@version`),
+`repository` and `issuer` (`release workflow`), or `null` for an explicitly
+unattested publication. Rebuild study checkpoints: repair, republish and
+fork no longer copy old evidence. A mandatory check still needs capacity.
+
 **Simulated OpenTelemetry.** Build the Observability Center at a production
 airport or set `game.production.observability` to `true` or a policy object.
 Open Observability to investigate retained signals, configure costs and

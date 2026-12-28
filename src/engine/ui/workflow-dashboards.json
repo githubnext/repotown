@@ -36,6 +36,17 @@
             "description": "Total execution time across jobs that ran, including parallel jobs. Queue time is excluded.",
             "options": { "unit": "min", "decimals": 2 },
             "targets": [{ "refId": "Minutes", "rawSql": "SELECT time, minutes AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'run' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "queue", "title": "Wait to first job", "type": "timeseries",
+            "description": "Simulation seconds between the trigger and the first runner start, including admission and provisioning.",
+            "options": { "unit": "s", "decimals": 1 },
+            "targets": [{ "refId": "Queue", "rawSql": "SELECT time, queueSeconds AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'run' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "runner-cost", "title": "Runner cost per run", "type": "timeseries",
+            "description": "Usage cost across job attempts under the configured pricing profile, excluding inference and idle infrastructure.",
+            "targets": [{ "refId": "Cost", "rawSql": "SELECT time, runnerCost AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'run' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
           }
         ]
       }

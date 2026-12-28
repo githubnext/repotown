@@ -3,7 +3,7 @@
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
 import { fail, text, isObject, oneOf, random } from "./util.js";
 import { HALL, MEETING_ROOM, CAFETERIA, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
-import { filterModel, normalize, planetariumOf, withFeatures, withPlanetariums, withPullCI } from "./model.js";
+import { filterModel, normalize, planetariumOf, pullStatus, withFeatures, withPlanetariums, withPullCI } from "./model.js";
 import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
 import { layout, withPlaybookLots, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
@@ -100,10 +100,11 @@ const isSignal = v => !!v && typeof v === "object" && typeof v.done === "functio
 const isIterator = v => !!v && typeof v === "object" && typeof v.next === "function";
 const messageOf = err => String(err?.message || err).slice(0, 200);
 
-function randomSources({ repo, name }, configured) {
+function randomSources({ repo, name }, configured, saved = null) {
   const id = repo.toLowerCase() || name;
   const seed = repo && configured != null ? JSON.stringify([id, configured]) : configured ?? id;
-  return { seed, npc: random(seed), economy: random(`${seed}:aic`), quality: random(`${seed}:quality`), actions: random(`${seed}:actions`) };
+  return { seed, npc: random(seed), economy: random(saved?.economy ?? `${seed}:aic`),
+    quality: random(saved?.quality ?? `${seed}:quality`), actions: random(saved?.actions ?? `${seed}:actions`) };
 }
 
 /**
@@ -126,7 +127,8 @@ function createWorld(state, gameInput, options = {}) {
     (simulation.ecosystem || options.ecosystemState ? createEcosystem(simulation.ecosystem, options.ecosystemState) : null);
   const startMinute = ecosystem?.now ?? 0;
   let island;
-  let sources = randomSources(model, game.seed);
+  const work = options.actionState ?? options.playbookState?.work;
+  let sources = randomSources(model, game.seed, work?.streams);
   if (queued) validateTree(model);
   if (simulateChanges && !pooled) model = withPullCI(model);
   const simulateDebt = simulateChanges && game.features.pulls && game.debt;
@@ -602,7 +604,19 @@ function createWorld(state, gameInput, options = {}) {
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
     if (queued) validateTree(next);
-    if (simulateChanges && !pooled) next = withPullCI(next, playbooks?.active ? null : model);
+    if (simulateChanges && !playbooks?.active && next.name === model.name && next.host === model.host) {
+      const checks = workflows.actions.pullChanges(model, next);
+      if (checks.size) {
+        const entities = next.entities.map(e => {
+          if (!checks.has(e.id)) return e;
+          const pull = { ...e, checks: checks.get(e.id) };
+          pull.stack = { ...e.stack, ...pullStatus(pull, e.stack.conflict) };
+          return pull;
+        });
+        next = { ...next, entities, byId: new Map(next.byId) };
+        for (const e of entities) if (checks.has(e.id)) next.byId.set(e.id, e);
+      }
+    } else if (simulateChanges) workflows.actions.invalidateChecks(next);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
     if (simulateDebt) next = withDebt(next, game, model, playbooks?.consequences);
@@ -875,7 +889,13 @@ function createWorld(state, gameInput, options = {}) {
     workflowStatus: id => workflows.status(id),
     get episodes() { return options.history ? undefined : workflows.episodes; },
     setActions: (id, spec) => workflows.setActions(id, spec),
-    dispatchRun: id => workflows.dispatchRun(id),
+    dispatchRun: (id, inputs = {}) => workflows.dispatchRun(id, "workflow_dispatch", "", { inputs }),
+    repositoryEvent(event) {
+      if (!simulateChanges) fail("Cannot publish events in an observed world");
+      return workflows.actions.publish(event);
+    },
+    get actions() { return workflows.actions?.runtime; },
+    saveActions: () => structuredClone(workflows.saveWork()),
     addActions: (spec, options) => workflows.addActions(spec, options),
     release: (input, by = "You") => workflows.release(input, by),
     runStatus: id => workflows.runStatus(id),
@@ -911,7 +931,10 @@ function createWorld(state, gameInput, options = {}) {
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
   const economy = createEconomy({ get time() { return time; }, emit }, game.economy, () => sources.economy());
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
-    get frame() { return frame; }, step: dt, update, emit, on, economy,
+    get frame() { return frame; }, step: dt, update, emit, on, economy, simulation,
+    actionState: work?.actions,
+    streams: () => ({ economy: sources.economy.state(), quality: sources.quality.state(), actions: sources.actions.state() }),
+    actionStart: options.playbookState?.now, board: () => !!playbooks?.active && !options.history,
     protected: e => queued && protectedPull(model, e),
     pin: id => playbooks?.pinHead(id),
     enqueue: (id, head, by) => playbooks?.enqueue(id, head, by, false),
@@ -929,11 +952,12 @@ function createWorld(state, gameInput, options = {}) {
     shipRelease: (tag, by) => island?.ship(tag, by || "maintainer"),
     permits: (id, action) => action === "merge" && island && !island.canLand([id]) ? false : playbooks?.permits(id, action),
     manages: id => playbooks?.manages(id),
-    pushStatus: id => !queued || protectedPull(model, model.byId.get(id)) ? playbooks?.pushStatus() : undefined,
+    pushStatus: id => !queued || protectedPull(model, model.byId.get(id)) ? playbooks?.pushStatus(id) : undefined,
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
     quality: game.quality, get seed() { return sources.seed; }, random: () => sources.quality(), actionsRandom: () => sources.actions(),
     live: !!options.live, replay: !!options.replay, history: !!options.history });
+  if (options.actionState && simulateChanges) workflows.resumeWork(structuredClone(options.actionState));
   for (const p of model.people) spawn(p);
   starting = false;
   const resident = id => {
@@ -978,12 +1002,14 @@ function createWorld(state, gameInput, options = {}) {
   production?.sync(null, model);
   if (simulated) {
     playbooks = createPlaybooks({
+      actions: workflows.actions?.runtime,
       cognition: options.cognition,
       intelligence: options.replicated ? options.intelligence : null,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
-      game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
+      game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) + frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
       roster, capacity: id => options.portfolioLease && !options.portfolioLease.available(id) ? 0 : production?.capacity(id) ?? 1,
+      finishReview: (token, completed) => island?.finishReview(token, completed, startMinute + Math.floor((time + dt) * 1440 / DAY + 1e-8)),
       portfolioLease: options.portfolioLease,
       incident: id => production?.state?.owner === id && production.state.engineers.find(e => e.id === id)?.activity === "responding" ?
         production.state.incident?.id : null,
@@ -1078,6 +1104,9 @@ function createWorld(state, gameInput, options = {}) {
     island = ecosystem.attach(model.name, {
       event: event => emit("ecosystem:event", { event }),
       availability: () => playbooks?.availability() ?? 1,
+      reviewContext: (from, to) => playbooks?.reviewContext(from, to),
+      securityWork: (actor, target, minutes, token) => playbooks?.securityWork(actor, target, minutes, token),
+      reviewed: (from, to, outcome) => playbooks?.reviewed(from, to, outcome),
       users: () => playbooks?.api.adoption()?.metrics.active,
       debt: () => model.debt?.principal,
       docks: rows => { if (game.features.dependencies !== false) workflows.dependencyDocks(rows); },

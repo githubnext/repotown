@@ -1,6 +1,9 @@
 import { fail } from "../util.js";
+import { DAY as GAME_DAY } from "../economy.js";
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
+export const TICKS_PER_SECOND = 1000000;
+export const simulationStep = seconds => Math.round(seconds * DAY / GAME_DAY * TICKS_PER_SECOND);
 const UTC_ORIGIN = 4 * DAY;
 
 export function utcToSeconds(value) {
