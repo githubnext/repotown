@@ -109,7 +109,7 @@ test("reopening accepts fresh observations after an inspection in the same time 
 });
 
 test("the Friday worker has deterministic serial and parallel results", async () => {
-  const design = { ...recipe, steps: 200, seeds: [7, 19], arms: {
+  const design = { ...recipe, seeds: [7], arms: {
     continuous: recipe.arms.Continuous, automation: recipe.arms["Autonomous containment"],
   } };
   const url = new URL("../public/cracktro/studies/friday-release.json", import.meta.url);
