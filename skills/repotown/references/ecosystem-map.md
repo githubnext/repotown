@@ -1,5 +1,26 @@
 # Trace a package through the islands
 
+## The Friday Release
+
+In the [security calendar](https://githubnext.github.io/repotown/friday-release.html),
+choose **Run replay** with seed 42, week 4 shared infrastructure, continuous
+release versus on-call. Rewind to hour 674 (Friday 18:00 UTC). The first
+witness has reported, but neither a report nor a staffed desk grants write
+access. Compare the two timelines. At hour 680 the on-call desk has contained
+the incident. At hour 744 open **Critical path to containment** in both
+columns. Which queue waited through the weekend? Did either policy finish
+the repair? Rerun for 2,352 hours to distinguish deployment from verification.
+
+In **Episodes**, choose the authorization decision, trace its parents back
+to both witnesses and the employee's grant, then change the evidence source
+to a participant. Missing records are not evidence of inactivity. The
+calendar's **Earliest** column reruns the case in isolation, not with
+unlimited staff or an emergency exemption. Compare a different seed using
+**Explore** in the [registered study](https://githubnext.github.io/repotown/studies.html?cityTime#friday-release)
+or **Inspect paths** in the [forecast](https://githubnext.github.io/repotown/studies.html?cityTime&preset=friday#forecast).
+
+## Navigate the islands
+
 In the synthetic [example](https://githubnext.github.io/repotown/ecosystem-example.json), **G**
 toggles the island overview. **N** opens Map; choose **Ecosystem**. Use a
 viewer at least 560 × 420 px. To open both directly in a local preview,

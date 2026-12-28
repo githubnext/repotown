@@ -68,7 +68,7 @@
     "interpretation": "Synthetic enterprises. Exposure is in customer-minutes, delays are sums over observed cases. Check unrecovered cases, defensive minutes and displaced ordinary deployments alongside exposure. Explore to compare the same case across calendars.",
     "odd": "friday-release.md",
     "metrics": ["customerMinutes", "unattended", "triggered", "detected", "detectionMinutes", "acknowledged", "acknowledgementMinutes", "contained", "containmentMinutes", "recovered", "recoveryMinutes", "authorizationMinutes", "uncontained", "unrecovered", "falseHolds", "monday", "mondayDrift", "backlogGrowth", "pending", "unreleased", "deferredFixes", "batchSize", "interruptions", "overtime", "fatigue", "recoveryDebt", "ordinaryDeployments", "displacedDeployments", "defensiveMinutes", "humanHours", "deskMinutes", "followExposure", "followPending"],
-    "assets": ["friday-release-model.js", "monday-morning-model.js", "friday-release-forecast.json"]
+    "assets": ["friday-release-model.js", "monday-morning-model.js"]
   },
   {
     "id": "coordination-tax",

@@ -88,6 +88,21 @@ autonomous containment, or reserve the existing compliance engineer for
 security work. These are bundled, illustrative policies, not isolated causal
 estimates for individual features.
 
+**Exploratory human decisions, outside the registered panel.** Choose
+**Discretionary review** in the calendar or `--policy discretionary` in the
+replay. After completing her authorization work, Bea uses the
+[Trusted Maintainer](trusted-maintainer.md) `securityReview` choice to
+either proceed or ask Sam to cross-check. An independent check is a real
+security work item; it must consume Sam's time and pass the same authority
+gate. Episodes records the choice, context, grants and subsequent work.
+Inputs are a neutral trust prior (.5), no external pressure, Bea's work
+streak at service divided by eight and other pending authorizations divided
+by eight (both capped at one). Verification, literacy, vigilance and
+authority sensitivity use the Trusted Maintainer values .95, .9, .95 and
+.45; there is no delegation. The draw uses seed, repository, actor and
+subject, never the private incident label. This is a sensitivity analysis,
+not a change to the registered approval rule.
+
 ## Registered comparison
 
 Run the [catalog entry](../../public/studies.json) and [worker](../../public/cracktro/studies/friday-release.js)
@@ -155,6 +170,19 @@ It additionally groups onset and discovery in the hour immediately before
 and after weekday 09:00 and 17:00 UTC and Friday 15:00 UTC. These are fixed
 reference boundaries, not all employees' local shifts; the windows can
 overlap other phase groups and are not estimates of a causal discontinuity.
+The supplementary `matchedTiming` decomposition joins incidents by seed
+and case ID, checking scheduled intake, source, severity and independent
+onset. It reports the number entering only one measurement cohort, then
+separates intake-to-release, onset-to-discovery, discovery-to-containment,
+and containment-to-verification differences for pairs with both endpoints.
+These conditional means do not recover effects on censored or displaced cases.
+`monday` is mean open work at Monday 09:00 UTC. `mondayDrift` is the last
+minus the first of ten such samples, so divide by nine for the average
+weekly change. `fatigue` sums each human's most recent consecutive work
+streak, not a medical measure. Active service is counted in minutes or
+hours, not currency. The three regular desk schedules each reserve 120
+person-hours/week; on-call adds 168 hours of standby coverage weekly. A
+reserved hour is not automatically counted as an hour of service.
 
 The forecast dashboard preset and CLI run the same registered worker and forecast
 kernel with matched enterprise seeds:
@@ -162,7 +190,7 @@ kernel with matched enterprise seeds:
 ```sh
 npm run build
 node scripts/build.mjs --check
-node scripts/study.mjs forecast public/cracktro/studies/friday-release-forecast.json --jobs 2 > friday-forecast.json
+node scripts/study.mjs forecast friday --jobs 2 --checkpoint friday-progress.json > friday-forecast.json
 ```
 
 Its fixed eight-block stress design compares continuous operation with
@@ -180,6 +208,28 @@ recovery continues through week 14. Forecast intervals and tail summaries
 from eight synthetic blocks are exploratory, not reliable tail estimates or
 calibrated forecasts; the design is not the final registered experiment.
 
+### Independent stress projection
+
+The [48-path forecast](forecast/v1/friday.json) uses the same model revision
+as the registration. Each row is the mean shift from continuous operation
+over eight independent matched blocks. Intervals here use the forecast
+kernel's block-normal method, not the registered paired bootstrap.
+
+| Intervention | Change in million customer-minutes (95% interval) | Open work | Human hours | Desk minutes | Unrecovered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| On-call | -8.18 (-9.82 to -6.53) | +5.38 | +10.75 | -28.13 | -0.25 |
+| Overlap | -1.10 (-2.08 to -0.12) | -24.75 | +20.88 | +202.50 | -1.13 |
+| Monitoring | -0.79 (-1.31 to -0.28) | +1.13 | +2.38 | +35.63 | 0 |
+| Bounded containment | -2.25 (-3.68 to -0.81) | -8.88 | -10.88 | -1895.63 | -0.13 |
+| Protected capacity | -4.31 (-6.71 to -1.90) | +61.00 | -244.63 | -1078.13 | -5.00 |
+
+The on-call policy projects about 4,867 fewer customer-minutes per extra
+scheduled desk hour over ten measured weeks. This is a bundled comparison:
+it also changes who can authorize work after hours. Overlap redistributes
+the existing hours instead. The protected arm's lower active labor and
+larger queue are consistent with work displaced, not free capacity. Fewer
+deployed candidates can also mean fewer incidents enter the cohort.
+
 For an in-process replay, `fridayPair(...).explain(caseId)` flushes the
 current desk and deployment spans and returns observed detection,
 acknowledgment, containment and recovery events where available. Each stage
@@ -188,24 +238,66 @@ overlaps and unexplained time preserved. `activity` instead joins the
 signal's observed descendants at the current cutoff so that an unresolved
 case still has a bounded timeline. Its cutoff is a synthetic observation,
 not a completed response or proof that every activity delayed recovery.
-Reading an explanation does not itself advance the simulation. These
-records are a foundation for investigation, not a critical path or an
-earliest-feasible response.
+Reading an explanation does not itself advance the simulation.
+
+## Investigate a case
+
+The replay's `critical` object uses the shared provenance
+`temporalCriticalPath(rows, from, to)`. Starting at the signal, follow only
+explicit causal edges to a completed milestone. At a join of required inputs
+the last finished prerequisite binds, using the end of each recorded span,
+not its later flush time. Equal finishes retain alternative event IDs; the
+display prefers a concrete decision over a concurrent wait, then greater
+path depth and then lower ID. This is one observed critical chain, not an
+estimate of time saved by deleting a node. Handoffs and wait intervals are
+counted once. Hourly portfolio events mark slot starts; work, review, CI and
+context reconstruction consume a slot, and a completion becomes actionable
+at the next boundary. The `delays` partition separates initial discovery,
+corroboration, triage, inspection, escalation, authorization, containment,
+repair, review, deployment and verification. Unobserved endpoints have no
+completed critical path. Use the full `activity` and `episodes` traces to
+inspect parallel contributions, nonbinding branches and unfinished waits.
+
+`earliest` is an **isolated, earliest-dispatch replay** under the configured
+dispatch algorithm. Start a fresh enterprise at the same calendar origin,
+fix actual incident onset (including any release delay), retain report
+times, inspection draws, shifts, absences, roster, access, handoff, rest,
+CI and release rules, and admit no competing work or other incidents.
+Execute the same desk and portfolio at the first eligible slots through
+the same cutoff. It is feasible in that isolated system, not a global
+optimum over arbitrary schedules, a promise about the loaded enterprise,
+or a bound when prior work changes context, duty rotation or decisions.
+Reopening still requires fresh evidence. A missing time means the replay
+did not reach that stage. It never replaces the actual observations.
 
 Open `/friday-release.html` from the portfolio's **Security calendar**
 link to compare two policies at a synchronized hourly cutoff. The worker
 runs the paired model locally; the slider shows the preceding hour's
 scheduled coverage, queues, deployments and exposure alongside the case's
-observed timeline. Its UTC week grid summarizes six-hour blocks up to the
+observed timeline. Its rolling seven-day UTC grid summarizes six-hour blocks up to the
 selected cutoff; selecting a block rewinds both arms. Ongoing recorded spans
-are clipped at the selected cutoff. The view does not yet integrate Episodes
-or reconstruct critical paths and earliest feasible responses.
+are clipped at the selected cutoff. **Episodes** uses the Layers investigation
+controls and audience-filtered causal graph, including grant and release
+ancestors. Rewinding limits both columns and their evidence selectors.
+**Explore** in the study and forecast opens this same calendar with the
+selected policy, seed and horizon. The [Cracktro story](https://githubnext.github.io/repotown/cracktro/#com-friday-release)
+runs the study worker alongside an illustrative town.
+
+For the demonstration seed 42, `case-3-1` begins Friday January 15 at
+14:00 UTC. First report 16:30; the second arrives at 17:15 after the local
+shift has closed. The first report got 30 minutes of triage, but recognition
+requires both. The binding report waits 63 hours 45 minutes for Monday
+09:00. Triage and inspection finish by 10:45. Dispatch, context switching,
+authorization and containment take until 15:00. Even in isolation the local
+desk cannot contain before Monday 14:00 under this policy. The extra on-call
+rotation handles the handoff and contains by Saturday 00:00, 63 hours sooner.
+Neither hold demonstrates that the repair has deployed.
 
 Replay a synthetic incident under two policies at the same cutoff with:
 
 ```sh
-node scripts/friday-release-replay.mjs --seed 7 --case case-5-1 \
-  --policy continuous --policy sun --hours 2352
+node scripts/friday-release-replay.mjs --seed 42 --case case-3-1 \
+  --policy continuous --policy oncall --hours 2352
 ```
 
 The JSON contains each arm's stage explanation and case-related event
@@ -213,7 +305,7 @@ timeline. `not-observed` means the case had not started by the cutoff;
 release-triggered cases can start at different times or not start in an arm.
 The `-1` case in each week is an independently scheduled infrastructure
 incident, while `-0` follows a release candidate. This is the headless
-counterpart to the exploratory calendar, not Episodes integration.
+counterpart to the calendar.
 Add `--calendar` to include one hourly frame per arm: scheduled local
 operator hours, desk coverage in person-minutes, queue counts at the end of
 the hour, deployments during the hour and customer-minutes exposed during

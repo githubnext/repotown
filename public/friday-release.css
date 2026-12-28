@@ -11,6 +11,15 @@
   .scrubber input { width: 100%; padding: 0; accent-color: var(--ui-accent) }
   .arms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
   .arms article { margin: 0; min-width: 0; background: var(--ui-inset) }
+  .milestones { width: 100%; font-variant-numeric: tabular-nums; margin: .6rem 0 }
+  .milestones caption { text-align: left; color: var(--ui-muted); padding-bottom: .25rem }
+  .milestones td, .milestones th { text-align: left; padding: .25rem }
+  .critical, .episodes { margin: .35rem 0; padding: .5rem; border: 1px solid var(--ui-line); border-radius: 6px }
+  .critical summary, .episodes summary { cursor: pointer; font-weight: 600 }
+  .critical ol, .episodes ol { max-height: 16rem; overflow: auto; padding-left: 3.5rem }
+  .ccity-provenance { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .75rem }
+  .ccity-provenance ol { width: 100%; margin: 0 }
+  #comparison { color: var(--ui-fg); font-weight: 600 }
   .arms dl { display: grid; grid-template-columns: minmax(9rem, 1fr) 2fr; gap: .3rem .8rem; margin: .8rem 0 }
   .arms dt { color: var(--ui-muted) }
   .arms dd { margin: 0; font-variant-numeric: tabular-nums }
@@ -36,4 +45,8 @@
   .timeline-details summary { width: fit-content; cursor: pointer }
   .timeline-details p { margin: .3rem 0 0 }
   @media (max-width: 850px) { .arms { grid-template-columns: minmax(0, 1fr) } }
+  @media (max-width: 520px) {
+    .arms dl { grid-template-columns: 1fr }
+    .milestones { font-size: 12px; table-layout: fixed }
+  }
 }

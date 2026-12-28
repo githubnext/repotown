@@ -5,7 +5,7 @@ import { traceProvenance } from "../provenance.js";
 const EPISODES = "repotown.hud:layers.episodes";
 const FEEDS = "repotown.otel:feeds";
 
-function incidentControls(h, graph, message) {
+export function incidentControls(h, graph, message) {
   const text = key => message(`layers.${key}`);
   const option = (value, text) => h("option", { value }, text);
   const select = (label, ...options) => h("select", { "aria-label": text(label) }, options.map(key => option(key, text(key))));
@@ -33,7 +33,8 @@ function incidentControls(h, graph, message) {
       .replace("{reputation}", percent(e.after.reputation)).replace("{familiarity}", percent(e.after.familiarity))
       .replace("{competence}", percent(e.after.competence)).replace("{assurance}", percent(e.after.assurance))];
     if (e.type === "inspected") return [e.mismatch && text("mismatch"), e.anomaly && text("anomaly")];
-    return [e.channel, e.kind, e.right, e.minutes && `${e.minutes}m`];
+    return [e.channel, e.kind, e.right, e.minutes && `${e.minutes}m`, e.stage, e.temporal?.category,
+      e.temporal && `${e.temporal.end - e.temporal.start}m`];
   }
   let rows = [];
   function trace() {
@@ -57,7 +58,8 @@ function incidentControls(h, graph, message) {
       graph.investigation.observe(audience.value, Number(time.value), actor.value.trim());
     const page = rows.slice(-512);
     event.replaceChildren(...page.map(e => option(String(e.id), `${e.id}: ${label(e)}`)));
-    const anchor = page.find(e => e.id === selected) ?? page.find(e => e.type === "detected") ?? page.at(-1);
+    const anchor = page.find(e => e.id === selected) ?? page.find(e => e.id === graph.investigation.anchor) ??
+      page.find(e => e.type === "detected") ?? page.at(-1);
     if (anchor) event.value = String(anchor.id);
     trace();
   }

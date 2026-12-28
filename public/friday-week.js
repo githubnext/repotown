@@ -8,16 +8,15 @@ const node = (tag, text) => Object.assign(document.createElement(tag), { textCon
 // until the shared replay cutoff advances.
 export function fridayWeek(frames, hour, select) {
   const date = new Date(start + (hour - 1) * HOUR);
-  const monday = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) -
-    (date.getUTCDay() + 6) % 7 * DAY;
+  const firstDay = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - 6 * DAY;
   const table = document.createElement("table");
   table.className = "friday-week";
-  table.append(node("caption", "UTC week · six-hour blocks · desk and operator hours are scheduled, not reserved"));
+  table.append(node("caption", "Last seven days · desk / operator hours, deployments, queued fixes and exposed customer-minutes"));
   const head = document.createElement("thead"), headings = document.createElement("tr");
   headings.append(node("th", "UTC"));
   for (let day = 0; day < 7; day++) {
-    const date = new Date(monday + day * DAY);
-    const label = `${days[day]} ${date.getUTCDate()}/${date.getUTCMonth() + 1}`;
+    const date = new Date(firstDay + day * DAY);
+    const label = `${days[(date.getUTCDay() + 6) % 7]} ${date.getUTCDate()}/${date.getUTCMonth() + 1}`;
     headings.append(node("th", label));
   }
   head.append(headings);
@@ -30,7 +29,7 @@ export function fridayWeek(frames, hour, select) {
     heading.scope = "row";
     row.append(heading);
     for (let day = 0; day < 7; day++) {
-      const first = (monday + day * DAY + block * 6 * HOUR - start) / HOUR + 1;
+      const first = (firstDay + day * DAY + block * 6 * HOUR - start) / HOUR + 1;
       const last = Math.min(first + 5, hour, frames.length);
       const cell = document.createElement("td");
       if (last < Math.max(first, 1)) {
@@ -41,9 +40,13 @@ export function fridayWeek(frames, hour, select) {
         const operators = observed.reduce((n, frame) => n + frame.operators.filter(person => person.scheduled).length, 0);
         const releases = observed.reduce((n, frame) => n + frame.deployments, 0);
         const exposure = observed.reduce((n, frame) => n + frame.customerMinutes, 0);
-        const button = node("button", `Desk ${desk}h · ops ${operators}h\n${releases} deployments · ${exposure} customer-min`);
+        const fixes = observed.at(-1).deferredFixes;
+        const button = node("button", `${desk}h / ${operators}h\n${releases} shipped\n${fixes} queued\n`);
+        const loss = node("span", exposure.toLocaleString("en"));
+        if (exposure) loss.className = "exposure";
+        button.append(loss);
         button.type = "button";
-        button.setAttribute("aria-label", `${days[day]} ${hourLabel} UTC: ${desk} scheduled desk hours, ${operators} scheduled operator hours, ${releases} deployments, ${exposure} exposed customer-minutes. Show hour ${last}.`);
+        button.setAttribute("aria-label", `${headings.children[day + 1].textContent} ${hourLabel} UTC: ${desk} scheduled desk hours, ${operators} scheduled operator hours, ${releases} deployments, ${fixes} queued fixes, ${exposure} exposed customer-minutes. Show hour ${last}.`);
         if (hour >= first && hour <= first + 5) button.setAttribute("aria-current", "time");
         button.addEventListener("click", () => select(last));
         cell.append(button);
@@ -58,5 +61,6 @@ export function fridayWeek(frames, hour, select) {
   scroll.tabIndex = 0;
   scroll.setAttribute("aria-label", "Weekly security calendar");
   scroll.append(table);
+  requestAnimationFrame(() => { scroll.scrollLeft = scroll.scrollWidth; });
   return scroll;
 }

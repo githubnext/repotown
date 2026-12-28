@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { authorityAt, createProvenance, observeProvenance, temporalBetween, temporalEvidence, traceProvenance } from "../src/engine/provenance.js";
+import { authorityAt, createProvenance, observeProvenance, temporalBetween, temporalCriticalPath, temporalEvidence, traceProvenance } from "../src/engine/provenance.js";
 import { createPortfolio, portfolioProvenance } from "../src/engine/portfolio.js";
 import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
 import { responseDesk } from "../src/engine/ecosystem/response.js";
@@ -96,6 +96,21 @@ test("temporal segments require an observed causal path and retain unexplained t
     { start: 9, end: 9, elapsed: 0, intervals: [], totals: {} });
   assert.throws(() => temporalBetween(log.events(), unrelated, end), /Invalid temporal causal segment/);
   assert.throws(() => temporalBetween(log.events(), end, start), /Invalid temporal causal segment/);
+});
+
+test("critical path follows the binding prerequisite, not the latest flush or a correlation", () => {
+  const log = createProvenance();
+  const start = log.append({ at: 0, type: "signal" });
+  const first = log.append({ at: 5, type: "approval", parents: [start] });
+  const tied = log.append({ at: 5, type: "review", parents: [start] });
+  const late = log.append({ at: 7, type: "wait", parents: [start], temporal: { start: 1, end: 4, category: "unstaffed" } });
+  const correlation = log.append({ at: 8, type: "other", parents: [start] });
+  const end = log.append({ at: 9, type: "deploy", parents: [late, tied, first], correlated: [correlation] });
+  const path = temporalCriticalPath(log.events(), start, end);
+  assert.deepEqual(path.map(node => node.event), [start, first, end]);
+  assert.deepEqual(path.at(-1).ties, [tied]);
+  assert.equal(path.reduce((n, node) => n + node.end - node.start, 0), 9);
+  assert.throws(() => temporalCriticalPath(log.events(), correlation, end), /causal segment/);
 });
 
 test("shared provenance connects incident evidence to portfolio work on one scaled clock", () => {

@@ -1,8 +1,7 @@
 import { elements, svgElements } from "../engine/modules/dom.js";
 import town from "../engine/city.js";
 import { resolveStudy, runTrial, simulator } from "../studies.js";
-import presets from "./examples.json" with { type: "json" };
-import friday from "../cracktro/studies/friday-release-forecast.json" with { type: "json" };
+import examples from "./examples.json" with { type: "json" };
 import { forecast } from "./engine.js";
 import { studyEvaluator } from "./study.js";
 import { measure } from "./statistics.js";
@@ -10,7 +9,6 @@ import { measure } from "./statistics.js";
 const h = elements(document), svg = svgElements(document);
 const format = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).format;
 const num = x => x == null ? "—" : format(x);
-const examples = { ...presets, friday };
 const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability", friday: "The Friday Release",
   observability: "Incident observability", ecosystem: "Software ecosystem", maintainer: "The Trusted Maintainer",
   epidemic: "The Phishing Epidemic" };
@@ -121,6 +119,8 @@ export function forecastDashboard(main, status, download) {
   const output = h("div"), inputs = h("div");
   const select = h("select", { "aria-label": "Forecast study", onchange: update },
     Object.entries(names).map(([key, name]) => h("option", { value: key }, name)));
+  const preset = new URLSearchParams(location.search).get("preset");
+  if (preset && Object.hasOwn(names, preset)) select.value = preset;
   function update() {
     const spec = examples[select.value];
     output.replaceChildren();

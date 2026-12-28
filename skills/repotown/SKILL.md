@@ -28,6 +28,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   In **Attempts**, **Explore** a case. Select the report inbox, investigation
   desk or a resident, then trace shared origins before revealing the outcome.
   See [the investigation guide](references/ecosystem-map.md#the-phishing-epidemic).
+- **Compare incident calendars:** open [The Friday Release](https://githubnext.github.io/repotown/friday-release.html)
+  or run `/studies run friday-release` and **Explore** an attempt. Trace
+  the blocking shift, authorization and deployment in **Episodes**.
+  See [the Friday investigation guide](references/ecosystem-map.md#the-friday-release).
 - **Practice on-call investigation:** open `/?demo&production&observability&dashboard=repotown.otel:overview`
   for the [Observability Center and incident drill](references/city.md#observability-center)
   or run `/studies run observability` to compare collection policies on matched workloads.

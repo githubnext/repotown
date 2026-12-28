@@ -10,10 +10,13 @@
 <header class="bar">
   <a href="./"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> RepoTown</a>
   <h1>The Friday Release</h1>
+  <a href="studies.html?cityTime#friday-release">Study</a>
+  <a href="studies.html?cityTime&amp;preset=friday#forecast">Forecast</a>
+  <a href="https://githubnext.github.io/repotown/cracktro/#com-friday-release">Story</a>
   <a href="portfolio.html?weekend">Organization map</a>
 </header>
 <main class="friday">
-  <p>Replay a synthetic incident across two release and staffing policies. Release-triggered incidents can start at different times; shared infrastructure incidents have matched arrivals. Some policies bundle multiple changes. This exploratory model is not a forecast of real organizations.</p>
+  <p>What changes if a report arrives just before the weekend? Replay the same synthetic workload under two policies. Shared infrastructure incidents have matched arrivals. Release incidents start when the candidate deploys.</p>
   <form id="controls" class="controls">
     <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" value="42" required></label>
     <label>Incident <select id="case"></select></label>
@@ -26,10 +29,12 @@
   <p id="status" role="status">Choose policies and run a matched replay.</p>
   <section id="results" hidden aria-labelledby="results-title">
     <h2 id="results-title">Synchronized security calendar</h2>
+    <p>Times are UTC. Earliest replays the incident alone with the same onset, evidence, shifts, permissions, dispatch rules and release gates. It removes competing work, not required approvals. Pending means not reached by the selected hour.</p>
     <p>Desk coverage and operator shifts are scheduled capacity, not proof that someone is free or authorized. Exposure across both services and deployments cover the preceding hour; queues are at its end. Select a past six-hour block to rewind.</p>
     <label class="scrubber">Replay hour <input id="hour" type="range" min="1" value="1" step="1">
       <output id="clock" for="hour"></output>
     </label>
+    <p id="comparison"></p>
     <div id="arms" class="arms"></div>
   </section>
 </main>

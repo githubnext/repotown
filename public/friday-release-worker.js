@@ -3,14 +3,15 @@ import { scenario } from "./cracktro/studies/monday-morning-model.js";
 import { createPortfolio } from "./engine/modules/portfolio.js";
 import { portfolioObserver } from "./engine/modules/portfolio-provenance.js";
 import { portfolioCalendars, slotAvailable } from "./engine/modules/portfolio-calendars.js";
-import { createProvenance, authorityAt, temporalBetween } from "./engine/modules/provenance.js";
+import { createProvenance, authorityAt, temporalBetween, temporalCriticalPath } from "./engine/modules/provenance.js";
 import { responseDesk } from "./engine/modules/ecosystem/response.js";
+import { securityReview } from "./engine/modules/ecosystem/policy.js";
 import { weekendPortfolio } from "./engine/modules/enterprise-example.js";
 import { random } from "./engine/modules/util.js";
 import * as calendar from "./engine/modules/playbooks/calendar.js";
 
 const tools = { scenario, createPortfolio, portfolioObserver, portfolioCalendars, slotAvailable,
-  createProvenance, authorityAt, temporalBetween, responseDesk, weekendPortfolio, random, ...calendar };
+  createProvenance, authorityAt, temporalBetween, responseDesk, securityReview, weekendPortfolio, random, ...calendar };
 
 self.onmessage = async ({ data }) => {
   try {
@@ -33,7 +34,7 @@ self.onmessage = async ({ data }) => {
       }
     }
     self.postMessage({ type: "complete", seed, subject, hours, arms: runs.map(({ policy, run, frames }) => ({
-      policy, ...fridayInvestigation(run, subject), calendar: frames,
+      policy, ...fridayInvestigation(run, subject, temporalCriticalPath), calendar: frames,
     })) });
   } catch (error) {
     self.postMessage({ type: "error", message: error instanceof Error ? error.message : String(error) });

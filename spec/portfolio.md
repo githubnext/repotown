@@ -189,6 +189,12 @@ telemetry or a calibrated multi-week experiment.
   the full event journal. `portfolio.humanLabor()` returns detached aggregate
   human effort, after-hours work, interruptions, recovery, lost time and
   fatigue counters without copying the journal or counting apps and agents.
+  For incident work the observer also aggregates `dispatch-wait` intervals
+  for ready writers and required reviewers. The stage distinguishes work
+  from review. No eligible writer or reviewer is `missing-authority`;
+  a closed roster or compensatory rest is `unstaffed`; not obtaining service
+  while eligible and staffed is `contention`. These are observer records,
+  not scheduling commands or extra simulated work.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`

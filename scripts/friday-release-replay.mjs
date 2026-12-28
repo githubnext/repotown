@@ -4,15 +4,16 @@ import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
 import { createPortfolio } from "../src/engine/portfolio.js";
 import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
 import { portfolioCalendars, slotAvailable } from "../src/engine/portfolio-calendars.js";
-import { createProvenance, authorityAt, temporalBetween } from "../src/engine/provenance.js";
+import { createProvenance, authorityAt, temporalBetween, temporalCriticalPath } from "../src/engine/provenance.js";
 import { responseDesk } from "../src/engine/ecosystem/response.js";
+import { securityReview } from "../src/engine/ecosystem/policy.js";
 import { weekendPortfolio } from "../src/engine/enterprise-example.js";
 import { random } from "../src/engine/util.js";
 import * as calendar from "../src/engine/playbooks/calendar.js";
 import { isMain } from "../src/is-main.mjs";
 
 const tools = { scenario, createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween,
-  responseDesk, weekendPortfolio, random, portfolioCalendars, slotAvailable, ...calendar };
+  responseDesk, securityReview, weekendPortfolio, random, portfolioCalendars, slotAvailable, ...calendar };
 
 export function replayFriday({ seed, subject, policies, hours, capture = false }) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff ||
@@ -28,7 +29,7 @@ export function replayFriday({ seed, subject, policies, hours, capture = false }
   }
   return { seed, subject, hours, arms: runs.map(({ policy, run, frames }) => {
     const calendar = capture ? { calendar: frames } : {};
-    return { policy, ...fridayInvestigation(run, subject), ...calendar };
+    return { policy, ...fridayInvestigation(run, subject, temporalCriticalPath), ...calendar };
   }) };
 }
 

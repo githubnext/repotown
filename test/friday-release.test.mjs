@@ -135,6 +135,42 @@ test("incident replay compares the same independent arrival across policies", ()
   assert.throws(() => replayFriday({ seed: 1, subject: "case-0-1", policies: ["unknown"], hours: 1 }), /Invalid Friday replay/);
 });
 
+test("Friday critical paths conserve elapsed minutes and separate structural waits from competing work", () => {
+  const [local, oncall] = replayFriday({ seed: 42, subject: "case-3-1", policies: ["continuous", "oncall"], hours: 1600 }).arms;
+  for (const arm of [local, oncall]) {
+    assert.ok("critical" in arm);
+    const { stages, onset } = arm.explanation;
+    assert.equal(arm.earliest.detection, stages.detection.at);
+    assert.ok(arm.earliest.recovery < stages.recovery.at);
+    for (const key of ["containment", "recovery"]) {
+      const { path, delays } = arm.critical[key];
+      assert.equal(path.at(-1).event, stages[key].event);
+      assert.equal(delays.reduce((n, d) => n + d.end - d.start, 0), stages[key].at - onset);
+      assert.ok(delays.every((d, i) => d.start === (i ? delays[i - 1].end : onset)));
+      assert.ok(path.some(e => e.type === "authorization-decision"));
+      assert.ok(traceProvenance(arm.episodes, stages[key].event).some(e => e.type === "granted"));
+    }
+    assert.ok(arm.critical.recovery.delays.some(d => d.stage === "deployment" && d.reason === "contention"));
+  }
+  assert.ok("critical" in local && "critical" in oncall);
+  assert.ok(local.critical.containment.delays.some(d => d.reason === "unstaffed" && d.end - d.start > 60 * 60));
+  assert.ok(oncall.explanation.stages.containment.at < local.earliest.containment);
+  assert.ok(oncall.timeline.some(e => e.type === "desk-handoff"));
+});
+
+test("discretionary verification consumes a second authorized person's time before containment", () => {
+  const [arm] = replayFriday({ seed: 111, subject: "case-3-1", policies: ["discretionary"], hours: 840 }).arms;
+  assert.ok("episodes" in arm);
+  const chain = traceProvenance(arm.episodes, arm.explanation.stages.containment.event);
+  const choice = chain.find(e => e.type === "security-decision");
+  const review = chain.find(e => e.type === "work" && e.subject.startsWith("crosscheck:"));
+  assert.ok(choice.decision.verify && review.actor !== choice.actor);
+  assert.equal(review.actor, choice.decision.verifier);
+  assert.ok(review.at >= choice.at && review.at < chain.find(e => e.type === "authorization-decision").at);
+  assert.equal(arm.explanation.stages.recovery, null);
+  assert.ok(!arm.critical.recovery);
+});
+
 test("hourly calendar frames preserve exposure and deployment accounting", () => {
   const run = pair({ release: "continuous", staffing: "local" });
   for (let hour = 0; hour < 2 * 168; hour++) run.step();
@@ -229,6 +265,24 @@ test("Friday tail losses require independent enterprise blocks", () => {
   assert.equal(tail.p95, 949.05);
   assert.equal(tail.p99, 989.01);
   assert.equal(tail.cvar95, 974.5);
+});
+
+test("matched timings distinguish a displaced release, faster discovery and an unfinished repair", () => {
+  const design = { ...recipe, seeds: [7], arms: { Continuous: recipe.arms.Continuous, "Friday cutoff": recipe.arms["Friday cutoff"] } };
+  const state = pair({ release: "continuous", staffing: "local" }).read();
+  const c = { id: "release", kind: "release", severity: 1, scheduled: 10, onset: 20, detection: 40, containment: 80, recovery: 90 };
+  const rows = Object.entries(design.arms).map(([arm, config], i) => {
+    const incidents = i ? [{ ...c, onset: 50, detection: 60, containment: 120, recovery: -1 }] : [c, { ...c, id: "other" }];
+    return { arm, config, seed: 7, position: { step: design.steps }, state: { ...state, triggered: incidents.length, incidents } };
+  });
+  const timing = summarizeFriday(rows, design).arms["Friday cutoff"].matchedTiming;
+  assert.equal(timing.onlyReference, 1);
+  assert.equal(timing.releaseDelay.minutes, 30);
+  assert.equal(timing.discoveryDelay.minutes, -10);
+  assert.equal(timing.responseDelay.minutes, 20);
+  assert.deepEqual(timing.repairAndVerification, { pairs: 0, minutes: null });
+  rows[1].state.incidents[0].severity = 2;
+  assert.throws(() => summarizeFriday(rows, design), /Unmatched Friday intake/);
 });
 
 test("Friday strata retain source, severity, calendar phase and censoring", () => {

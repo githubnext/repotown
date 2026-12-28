@@ -34,13 +34,25 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     const status = document.querySelector("#status").textContent;
+    const comparison = document.querySelector("#comparison").textContent;
+    const panel = document.querySelector(".episodes");
+    panel.querySelector("summary").click();
+    const trace = panel.querySelector("ol").textContent;
+    const publicView = panel.querySelector("select");
+    publicView.value = "public";
+    publicView.dispatchEvent(new Event("change"));
+    const publicTrace = panel.querySelector("ol").textContent;
     const hour = document.querySelector("#hour");
     hour.value = "674";
     hour.dispatchEvent(new Event("input", { bubbles: true }));
-    return { status, clock: document.querySelector("#clock").textContent,
+    return { status, comparison, trace, publicTrace, clock: document.querySelector("#clock").textContent,
       cards: [...document.querySelectorAll("#arms article")].map(node => node.textContent) };
   });
   assert.match(result.status, /Replay complete/);
+  assert.match(result.comparison, /containment 63h earlier/);
+  assert.match(result.trace, /authorization-decision/);
+  assert.match(result.trace, /granted/);
+  assert.doesNotMatch(result.publicTrace, /authorization-decision/);
   assert.match(result.clock, /2027-01-15 18:00 UTC/);
   const expected = replayFriday({ seed: 42, subject: "case-3-1", policies: ["continuous", "oncall"],
     hours: 674, capture: true });
@@ -50,6 +62,7 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
     assert.ok(result.cards[i].includes(`${frame.customerMinutes} exposed customer-minutes`));
   }
   assert.match(result.cards[0], /unstaffed \(\d+ min, ongoing\)/);
+  assert.doesNotMatch(result.cards.join(" "), /Critical path to containment|Mon 01-18|authorization-decision/);
   const rewind = await evaluate(({ document }) => {
     const before = Number(document.querySelector("#hour").value);
     const cells = [...document.querySelectorAll(".friday-week button")];
@@ -69,4 +82,20 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
     return document.querySelector("#status").textContent;
   });
   assert.equal(stopped, "Replay stopped.");
+  const calendarLoaded = new Promise(resolve => {
+    let calendar = false;
+    browser.on(event => {
+      if (event.sessionId !== sessionId) return;
+      if (event.method === "Page.frameNavigated" && event.params.frame.url.includes("/friday-release.html?")) calendar = true;
+      if (calendar && event.method === "Page.loadEventFired") resolve();
+    });
+  });
+  await send("Page.navigate", { url: `http://127.0.0.1:${address.port}/studies.html?cityTime&arm=Friday+cutoff&seed=112#friday-release` });
+  await calendarLoaded;
+  const attempt = await evaluate(({ document }) => {
+    const values = ["seed", "first", "second", "hours"].map(id => document.getElementById(id).value);
+    document.querySelector("#stop").click();
+    return values;
+  });
+  assert.deepEqual(attempt, ["112", "cutoff", "continuous", "2352"]);
 });

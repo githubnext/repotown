@@ -23,6 +23,8 @@ export const fridayPolicies = {
   monitoring: { release: "continuous", staffing: "local", monitoring: true },
   autonomous: { release: "continuous", staffing: "local", automation: true },
   protected: { release: "continuous", staffing: "local", protected: true },
+  // A replay-only sensitivity, not a thirteenth registered arm.
+  discretionary: { release: "continuous", staffing: "local", discretionary: true },
 };
 
 function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
@@ -82,16 +84,24 @@ function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
   return { input, cases };
 }
 
-function enterprise(seed, policy, clean, tools) {
+function enterprise(seed, policy, clean, tools, isolated = null) {
   const { createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween, responseDesk, utcToSeconds } = tools;
-  const { input, cases: tape } = configuration(seed, policy, tools);
+  const { input, cases: arrivals } = configuration(seed, policy, tools);
+  const tape = isolated ? arrivals.filter(c => c.id === isolated.subject) : arrivals;
+  if (isolated) {
+    input.work = [];
+    input.objectives = [];
+    // Condition on actual production onset. Only the response is rescheduled.
+    tape[0].source = null;
+    tape[0].at = isolated.onset;
+  }
   const log = createProvenance(), causes = new Map(), pending = [], mature = [], timed = new Map();
   const cases = new Map(tape.map(row => [row.id, {
     ...row, started: false, recovered: false, onset: null, detectedAt: null, acknowledged: null, contained: null, recoveredAt: null,
     lastFinding: null, inspections: 0, activeRound: 0,
   }]));
   const sources = new Map(tape.filter(row => row.source).map(row => [row.source, row.id]));
-  const stages = new Map();
+  const stages = new Map(), service = new Map();
   const users = { application: 500, platform: 250 };
   let now = 0, desk, world, captured = null, measuredEnd = null;
   let mondaySum = 0, mondayCount = 0, mondayFirst = 0, mondayLast = 0;
@@ -138,6 +148,10 @@ function enterprise(seed, policy, clean, tools) {
     access: observer.access,
     event(event, index) {
       observer.event(event, index);
+      if (policy.discretionary && ["work", "approve", "reconstruct", "deployment-operator"].includes(event.type)) {
+        const previous = service.get(event.actor);
+        service.set(event.actor, { slot: event.time, streak: previous?.slot === event.time - 1 ? previous.streak + 1 : 1 });
+      }
       if (event.time * HOUR >= WARM && event.time * HOUR < MEASURE) {
         if (event.type === "deployment-operator") operatorHours++;
         if (event.type === "operator-wait") operatorWaitHours++;
@@ -149,7 +163,10 @@ function enterprise(seed, policy, clean, tools) {
         mature.push({ kind: "source", subject: sources.get(event.work), cause: log.events().at(-1).id,
           when: (event.time + 1) * HOUR });
       }
-      if (event.type === "deploy") slotDeployments++;
+      if (event.type === "deploy") {
+        slotDeployments++;
+        if (stages.has(event.work)) stages.get(event.work).operator = event.actor;
+      }
       if (event.type === "deploy" && event.time * HOUR >= WARM && event.time * HOUR < MEASURE) {
         deployments++;
         releaseDays.add(Math.floor((event.time + 16) / 24));
@@ -231,7 +248,7 @@ function enterprise(seed, policy, clean, tools) {
   function enqueue(action) {
     const c = cases.get(action.subject), id = `${action.kind}:${c.id}`;
     const repair = action.kind === "repair";
-    const actor = policy.staffing === "oncall" && Math.floor(now / WEEK) % 2 ? "sam" : "bea";
+    const actor = action.kind === "crosscheck" || policy.staffing === "oncall" && Math.floor(now / WEEK) % 2 ? "sam" : "bea";
     const patch = repair ?
       { repo: c.repo, actor: "sam", reviewers: ["bea"], effort: c.severity + 1, ci: 1, deploy: 1,
         incident: true, releaseRisk: 1 } :
@@ -241,16 +258,38 @@ function enterprise(seed, policy, clean, tools) {
     stages.set(id, { kind: action.kind, subject: c.id, actor: patch.actor });
     world.command({ by: "devon", org: "harbor", kind: "work", id, patch: { ...patch, at: world.time } });
   }
+  function authorize(item) {
+    let cause = item.cause;
+    if (policy.discretionary && item.kind === "authorize") {
+      const profile = { verification: .95, literacy: .9, vigilance: .95, authoritySensitivity: .45,
+        automationBias: 0, reporting: 1, psychologicalSafety: 1 };
+      const last = service.get(item.actor);
+      const context = { subject: item.subject, trust: .5, pressure: 0,
+        load: Math.min(1, (desk.metrics().pendingAuthorization - 1) / 8),
+        fatigue: Math.min(1, last.streak / 8) };
+      const { verify } = tools.securityReview({ name: "security", policy: { securityReview: profile } },
+        { version: item.subject }, item.actor, now, seed, context);
+      cause = record("security-decision", item.subject, item.actor, { parents: [cause],
+        decision: { ...context, verify, verifier: verify ? "sam" : item.actor } });
+      if (verify) {
+        pending.push({ kind: "crosscheck", subject: item.subject, cause });
+        return;
+      }
+    }
+    const approval = record("authorization-decision", item.subject, item.actor, { parents: [cause] });
+    desk.authorizeContainment(item.subject, item.actor, approval);
+  }
   function boundary() {
     const ready = mature.filter(item => item.when <= now);
     for (const item of ready) {
       mature.splice(mature.indexOf(item), 1);
       const c = cases.get(item.subject);
       if (item.kind === "source") begin(item.subject, item.cause);
-      else if (item.kind === "authorize") {
-        const approval = record("authorization-decision", item.subject, item.actor, { parents: [item.cause] });
-        desk.authorizeContainment(item.subject, item.actor, approval);
-      } else if (item.kind === "repair") pending.push({ kind: "verify", subject: item.subject, cause: item.cause });
+      else if (item.kind === "authorize" || item.kind === "crosscheck") authorize(item);
+      else if (item.kind === "repair") {
+        const cause = record("repair-deployed", item.subject, item.operator, { parents: [item.cause], repo: c.repo });
+        pending.push({ kind: "verify", subject: item.subject, cause });
+      }
       else if (item.kind === "verify") {
         c.recovered = true;
         c.recoveredAt = now;
@@ -345,8 +384,9 @@ function enterprise(seed, policy, clean, tools) {
     }
     const cutoff = { id: rows.at(-1).id + 1, at: now, type: "observation-cutoff",
       parents: [...descendants].filter(id => !referenced.has(id)) };
-    const types = { detection: "observation", acknowledgement: "triage",
-      containment: "contain", recovery: "verified-recovery" };
+    const types = { detection: "observation", acknowledgement: "triage", inspection: "inspection",
+      ...(!policy.automation && { authorization: "authorization-decision" }),
+      containment: "contain", deployment: "repair-deployed", recovery: "verified-recovery" };
     const stages = Object.fromEntries(Object.entries(types).map(([stage, type]) => {
       const event = rows.find(e => e.type === type && e.subject === subject);
       return [stage, event ? { event: event.id, at: event.at,
@@ -375,7 +415,14 @@ function enterprise(seed, policy, clean, tools) {
   }
   for (const action of timed.get(0) ?? []) action();
   timed.delete(0);
-  return { step, read, explain, frame, events: log.events };
+  function earliest(subject) {
+    const onset = cases.get(subject)?.onset;
+    if (onset == null) throw new Error(`Unobserved Friday incident: ${subject}`);
+    const replay = enterprise(seed, policy, clean, tools, { subject, onset });
+    for (let minute = 0; minute < now; minute += HOUR) replay.step();
+    return replay.explain(subject).stages;
+  }
+  return { step, read, explain, frame, earliest, events: log.events };
 }
 
 export function fridayPair(seed, policy, tools) {
@@ -391,19 +438,65 @@ export function fridayPair(seed, policy, tools) {
     },
     frame(twin = "incident") { return (twin === "benign" ? benign : incident).frame(); },
     explain(subject, twin = "incident") { return (twin === "benign" ? benign : incident).explain(subject); },
+    earliest: incident.earliest,
     events(twin = "incident") { return (twin === "benign" ? benign : incident).events(); },
   };
 }
 
-export function fridayInvestigation(run, subject) {
+function bindingDelays(path, discovery) {
+  const delays = [];
+  function add(start, end, stage, reason) {
+    if (end <= start) return;
+    const previous = delays.at(-1);
+    if (previous && previous.stage === stage && previous.reason === reason && previous.end === start)
+      previous.end = end;
+    else delays.push({ start, end, stage, reason });
+  }
+  for (let i = 1; i < path.length; i++) {
+    const { start, end, stage, temporal, type, subject } = path[i];
+    const before = path[i - 1];
+    const task = before.subject?.split(":")[0];
+    const phase = task === "authorize" || task === "crosscheck" ? "authorization" : task === "verify" ? "verification" :
+      task === "repair" ? (stage === "deployment" || ["approve", "deployment-operator", "deploy"].includes(before.type) ?
+        "deployment" : stage === "review" || type === "approve" ? "review" : "remediation") : stage;
+    const until = temporal?.start ?? end;
+    if (until > start) {
+      if (type === "observation-origin") {
+        add(start, Math.min(discovery, until), "detection", "missing-evidence");
+        add(Math.max(start, discovery), until, "corroboration", "missing-evidence");
+      }
+      else if (type === "arrive" && before.type !== "complete" && subject !== before.subject)
+        add(start, until, "escalation", "cross-team dispatch");
+      else {
+        const service = Math.min(start + HOUR, until);
+        const reason = before.type === "reconstruct" ? "handoff" : before.type === "complete" ?
+          (task === "repair" ? "deployment completion" : "completion boundary") :
+          ["work", "approve", "ci", "deploy"].includes(before.type) ? before.type : "dispatch";
+        add(start, service, task === "repair" && before.type === "complete" ? "deployment" : phase ?? "response", reason);
+        add(service, until, phase ?? "response", type === "ci" ? "runner queue" : "unattributed");
+      }
+    }
+    if (temporal) add(Math.max(start, temporal.start), end, phase, temporal.category);
+  }
+  return delays;
+}
+
+export function fridayInvestigation(run, subject, temporalCriticalPath) {
   const started = run.events().some(event => event.type === "signal" && event.subject === subject);
   if (!started) return { status: "not-observed", outcome: run.read() };
   const explanation = run.explain(subject);
-  const subjects = new Set([subject, ...["authorize", "repair", "verify"].map(stage => `${stage}:${subject}`)]);
-  const timeline = run.events().filter(event => subjects.has(event.subject)).map(event => {
-    const { id, at, type, subject: target, actor, repo, stage, temporal } = event;
-    return { id, at, type, subject: target, ...(actor && { actor }), ...(repo && { repo }),
-      ...(stage && { stage }), ...(temporal && { temporal }) };
-  });
-  return { status: "observed", outcome: run.read(), explanation, timeline };
+  const subjects = new Set([subject, ...["authorize", "crosscheck", "repair", "verify"].map(stage => `${stage}:${subject}`)]);
+  const rows = run.events();
+  const included = new Set(rows.filter(e => subjects.has(e.subject)).map(e => e.id));
+  for (let i = rows.length - 1; i >= 0; i--)
+    if (included.has(rows[i].id)) for (const parent of rows[i].parents) included.add(parent);
+  const episodes = rows.filter(e => included.has(e.id));
+  const timeline = episodes.filter(event => subjects.has(event.subject));
+  const critical = {};
+  for (const [key, stage] of Object.entries(explanation.stages)) if (stage) {
+    const path = temporalCriticalPath(episodes, explanation.signal, stage.event);
+    critical[key] = { path, delays: bindingDelays(path, explanation.stages.detection.at) };
+  }
+  const earliest = Object.fromEntries(Object.entries(run.earliest(subject)).map(([key, stage]) => [key, stage?.at ?? null]));
+  return { status: "observed", outcome: run.read(), explanation, timeline, episodes, critical, earliest };
 }

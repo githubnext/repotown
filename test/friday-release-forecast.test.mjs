@@ -3,7 +3,9 @@ import test from "node:test";
 import { forecast } from "../public/forecast/engine.js";
 import { studyEvaluator } from "../public/forecast/study.js";
 import { run } from "../scripts/study.mjs";
-import spec from "../public/cracktro/studies/friday-release-forecast.json" with { type: "json" };
+import examples from "../public/forecast/examples.json" with { type: "json" };
+
+const spec = examples.friday;
 
 test("Friday forecasts pair policy contrasts on the same worker seed and trajectory", async () => {
   const design = { ...spec, horizons: [24], sampling: { ...spec.sampling, blocks: 2, maxTrials: 12 } };

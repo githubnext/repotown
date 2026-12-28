@@ -39,12 +39,13 @@ CracktroSim.simulator({
     const { portfolioObserver } = await import(root + "portfolio-provenance.js");
     const { createProvenance, authorityAt, temporalBetween } = await import(root + "provenance.js");
     const { responseDesk } = await import(root + "ecosystem/response.js");
+    const { securityReview } = await import(root + "ecosystem/policy.js");
     const { weekendPortfolio } = await import(root + "enterprise-example.js");
     const { random } = await import(root + "util.js");
     const { portfolioCalendars, slotAvailable } = await import(root + "portfolio-calendars.js");
     const calendar = await import(root + "playbooks/calendar.js");
     return fridayPair(seed, fridayPolicies[policy], { scenario, createPortfolio, portfolioObserver, createProvenance,
-      authorityAt, temporalBetween, responseDesk, weekendPortfolio, random, portfolioCalendars, slotAvailable, ...calendar });
+      authorityAt, temporalBetween, responseDesk, securityReview, weekendPortfolio, random, portfolioCalendars, slotAvailable, ...calendar });
   },
   step(run) { run.step(); },
   publicState: run => run.read(),

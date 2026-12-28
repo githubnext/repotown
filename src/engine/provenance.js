@@ -146,6 +146,37 @@ export function temporalBetween(rows, from, to) {
       temporalEvidence(rows, to, { start: start.at, end: end.at })) };
 }
 
+// Required parents are AND joins. Only the last prerequisite to finish
+// controls a join. A span can be flushed later than its actual end.
+export function temporalCriticalPath(rows, from, to) {
+  const nodes = new Map();
+  for (const row of traceProvenance(rows, to)) {
+    const at = row.temporal?.end ?? row.at;
+    if (row.id === from) nodes.set(from, { row, at, depth: 0, ties: [] });
+    else {
+      const parents = row.parents.map(id => nodes.get(id)).filter(Boolean);
+      if (!parents.length) continue;
+      parents.sort((a, b) => b.at - a.at || Number(!!a.row.temporal) - Number(!!b.row.temporal) ||
+        b.depth - a.depth || a.row.id - b.row.id);
+      const previous = parents[0];
+      if (at < previous.at) fail("Inconsistent temporal precedence");
+      nodes.set(row.id, { row, at, previous, depth: previous.depth + 1,
+        ties: parents.slice(1).filter(p => p.at === previous.at).map(p => p.row.id) });
+    }
+    if (row.id === to) break;
+  }
+  const end = nodes.get(to);
+  if (!end) fail("Invalid temporal causal segment");
+  const chain = [];
+  for (let node = end; node; node = node.previous) {
+    const { row, previous, at, ties } = node;
+    chain.push({ event: row.id, type: row.type, subject: row.subject, actor: row.actor, stage: row.stage,
+      temporal: row.temporal,
+      start: previous?.at ?? at, end: at, ties });
+  }
+  return chain.reverse();
+}
+
 // Identity events bind a stable subject to a display name. Grants are scoped
 // and replace earlier grants; delegation depends on the exact original grant.
 export function authorityAt(rows, subject, repo, right, at) {

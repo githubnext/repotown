@@ -699,7 +699,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       unavailableReviewers.clear();
       for (const p of enterprise.state.profiles) if (enterprise.occupied(p.id)) unavailableReviewers.add(p.id);
     }
-    const offers = new Map(), checks = [], leases = [], ready = [], finish = [];
+    const offers = new Map(), checks = [], leases = [], ready = [], finish = [], reviews = [];
     const rosters = new Map(), responders = new Map();
     function roster(team) {
       if (!team) return [];
@@ -760,12 +760,26 @@ export function createPortfolio(input, saved = null, observer = null) {
           finish.push(w);
         } else {
           w.reviewWait++;
+          if (observer && w.incident) reviews.push(w);
           for (const actor of new Set([...w.reviewers ?? [], ...roster(w.reviewTeam)])) if (!w.approvals.includes(actor) &&
             index.access.canApprove(actor, w) && (!enterprise || enterprise.reviewer(w, actor))) append(offers, actor, w);
         }
       }
     }
     const { assigned, actors: occupiedActors } = dispatch(offers, responders);
+    if (observer) for (const w of [...ready, ...reviews]) {
+      if (!w.incident || assigned.has(w.id) || towns.has(w.repo) || w.activity) continue;
+      const review = w.phase === "review";
+      const candidates = review ? [...w.reviewers ?? [], ...roster(w.reviewTeam)] :
+        w.onCall ? [...roster(w.onCall), ...roster(w.secondaryOnCall)] :
+          w.team ? roster(w.team) : [w.actor, ...w.candidates ?? []];
+      const eligible = candidates.filter(id => review ? !w.approvals.includes(id) && index.access.canApprove(id, w) :
+        index.access.canWrite(id, w.repo));
+      const staffed = eligible.some(id => !review && w.onCall ? responders.get(w) === id : scheduled(id));
+      observer.event({ time, type: "dispatch-wait", work: w.id, repo: w.repo,
+        stage: review ? "review" : "work", reason: !eligible.length ? "missing-authority" :
+          staffed ? "contention" : "unstaffed" }, index);
+    }
     if (index.calendar) for (const a of people.values()) {
       if (!a.compensatoryDue || a.lastSlot === time || !availableActor(a.id) || !slotAvailable(index.calendar, a.id, time)) continue;
       a.compensatoryDue--;

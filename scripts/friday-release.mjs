@@ -59,9 +59,39 @@ function strata(sample) {
   }
   return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b)).map(([key, incidents]) => {
     const complete = incidents.filter(incident => incident.recovery >= 0);
+    const contained = incidents.filter(incident => incident.containment >= 0);
     return [key, { cases: incidents.length, censored: incidents.length - complete.length,
+      contained: contained.length,
+      meanObservedContainmentMinutes: mean(contained.map(incident => incident.containment - incident.onset)),
       meanObservedRecoveryMinutes: mean(complete.map(incident => incident.recovery - incident.onset)) }];
   }));
+}
+
+// Calendar policies can move release-triggered cases in or out of the
+// measurement window. Never silently pair two different onset cohorts.
+function matchedTiming(sample, reference) {
+  const pairs = [], counts = { onlyHere: 0, onlyReference: 0 };
+  for (const [i, state] of sample.entries()) {
+    const baseline = new Map(reference[i].incidents.map(c => [c.id, c]));
+    for (const c of state.incidents) {
+      const b = baseline.get(c.id);
+      if (!b) { counts.onlyHere++; continue; }
+      if (c.scheduled !== b.scheduled || c.kind !== b.kind || c.severity !== b.severity ||
+          c.kind === "infrastructure" && c.onset !== b.onset) throw new Error(`Unmatched Friday intake: ${c.id}`);
+      baseline.delete(c.id);
+      pairs.push([c, b]);
+    }
+    counts.onlyReference += baseline.size;
+  }
+  function difference(from, to, cohort = pairs) {
+    const observed = cohort.filter(pair => pair.every(c => c[from] >= 0 && c[to] >= 0));
+    return { pairs: observed.length,
+      minutes: mean(observed.map(([c, b]) => (c[to] - c[from]) - (b[to] - b[from]))) };
+  }
+  return { ...counts, common: pairs.length,
+    releaseDelay: difference("scheduled", "onset", pairs.filter(([c]) => c.kind === "release")),
+    discoveryDelay: difference("onset", "detection"), responseDelay: difference("detection", "containment"),
+    repairAndVerification: difference("containment", "recovery") };
 }
 
 // Keep seed blocks intact; do not treat incidents within an enterprise as independent trials.
@@ -101,8 +131,9 @@ export function summarizeFriday(rows, design = recipe, pilot = false) {
       const outcomes = Object.fromEntries(fields.map(metric => {
         const values = sample.map(state => state[metric]);
         const differences = values.map((value, i) => value - reference[i][metric]);
-        return [metric, { mean: mean(values), pairedDifference: mean(differences),
-          paired95: bootstrap(differences, "friday-registered-v1", 2000), ...tails(values) }];
+        const paired95 = differences.length > 1 && differences.every(d => d === differences[0]) ?
+          [differences[0], differences[0]] : bootstrap(differences, "friday-registered-v1", 2000);
+        return [metric, { mean: mean(values), pairedDifference: mean(differences), paired95, ...tails(values) }];
       }));
       const stageMinutes = Object.fromEntries(Object.entries({
         detection: "detected", acknowledgement: "acknowledged", containment: "contained", recovery: "recovered",
@@ -111,13 +142,14 @@ export function summarizeFriday(rows, design = recipe, pilot = false) {
         return [stage, { count, censored: sample.reduce((n, s) => n + s.triggered, 0) - count,
           observedMean: count ? sample.reduce((n, s) => n + s[`${stage}Minutes`], 0) / count : null }];
       }));
-      return [arm, Object.assign(outcomes, { reference: comparator, stageMinutes, strata: strata(sample) })];
+      return [arm, Object.assign(outcomes, { reference: comparator, stageMinutes, strata: strata(sample),
+        matchedTiming: matchedTiming(sample, reference) })];
     })),
   };
 }
 
 if (isMain(import.meta.url)) {
-  if (process.argv.length !== 3) throw new Error("Usage: node scripts/friday-release.mjs observations.jsonl|pilot.json");
+  if (process.argv.length !== 3) throw new Error("Usage: node scripts/friday-release.mjs observations.jsonl|archive.json");
   const text = await readFile(process.argv[2], "utf8");
   let rows, pilot = false;
   if (process.argv[2].endsWith(".json")) {
@@ -125,7 +157,7 @@ if (isMain(import.meta.url)) {
     pilot = archive.kind === "exploratory-prototype-not-registered";
     if (archive.version !== 1 || !pilot && archive.kind !== "friday-registered-v1" ||
         !/^[0-9a-f]{40}$/.test(archive.commit) || !Array.isArray(archive.observations))
-      throw new Error("Invalid exploratory Friday archive");
+      throw new Error("Invalid Friday archive");
     rows = archive.observations;
   } else rows = text.trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
   const design = pilot ? { ...recipe, seeds: [7, 19, 31, 42, 59, 71, 83, 97] } : recipe;

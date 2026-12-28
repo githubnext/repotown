@@ -20,7 +20,7 @@ export function portfolioObserver({ log = createProvenance(), scale = 1, offset 
     const wait = releaseWaits.get(work);
     if (!wait) return;
     const id = log.append({ at, type: wait.type, subject: work, repo: wait.repo, org: wait.org,
-      stage: "deployment", temporal: { start: wait.start, end: wait.end, category: wait.category },
+      stage: wait.stage, temporal: { start: wait.start, end: wait.end, category: wait.category },
       parents: heads.has(work) ? [heads.get(work)] : [] });
     heads.set(work, id);
     releaseWaits.delete(work);
@@ -45,12 +45,13 @@ export function portfolioObserver({ log = createProvenance(), scale = 1, offset 
   function event(e, index) {
     const { type, actor, repo, time, work, channel, target } = e, at = clock(time);
     const subject = work ?? e.objective ?? e.proposal ?? e.contract ?? e.id;
-    if (type === "release-wait" || type === "operator-wait") {
+    if (type === "release-wait" || type === "operator-wait" || type === "dispatch-wait") {
+      const stage = e.stage ?? "deployment";
       const category = type === "release-wait" ? "change-restriction" : e.reason;
       const previous = releaseWaits.get(work);
-      if (previous && (previous.end !== at || previous.type !== type || previous.category !== category)) flush(work, at);
+      if (previous && (previous.end !== at || previous.type !== type || previous.stage !== stage || previous.category !== category)) flush(work, at);
       if (!releaseWaits.has(work))
-        releaseWaits.set(work, { start: at, end: clock(time + 1), repo, type, category, org: index.repos.get(repo)?.org });
+        releaseWaits.set(work, { start: at, end: clock(time + 1), repo, type, category, stage, org: index.repos.get(repo)?.org });
       else releaseWaits.get(work).end = clock(time + 1);
       return;
     }
