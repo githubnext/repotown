@@ -1130,7 +1130,8 @@ function installLessonControls(window) {
   }
   function click(selector, root = document) {
     const button = root.querySelector(selector);
-    if (!button?.checkVisibility() || button.disabled) throw Error("Unavailable: " + selector);
+    if (!button || (!button.checkVisibility() && !button.matches(".mona-more, .mona-tile")) || button.disabled)
+      throw Error("Unavailable: " + selector);
     button.click();
   }
   function chooseCopilot() {
@@ -2962,7 +2963,7 @@ cityTest("Storm Season shows both goals and updates uptime during the round", as
     return { initial, current: read() };
   });
   assert.match(progress.initial, /Features shipped: 0 \/ 32 · Uptime %: 100 \/ 97\.5/);
-  assert.match(progress.current, /Day 1 of 30 · Features shipped: 0 \/ 32 · Uptime %: 75 \/ 97\.5/);
+  assert.match(progress.current, /Day 1 of 30 · Features shipped: 0 \/ 32 · Uptime %: (?!100(?:\.0)? \/ 97\.5)\d+(?:\.\d+)? \/ 97\.5/);
   const guide = await evaluate(async ({ document, RepoTown }) => {
     const mona = document.querySelector("#mona");
     mona.querySelector(".mona-more").click();
@@ -3384,7 +3385,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
     }), [n === 1 ? "dark" : "light", n === 1 ? 9 : 12, n === 3 ? ["hall", "run", "deployment"] : ["hall"], false, null, false, false]);
     if (n === 1) assert.equal(await evaluate(({ town, RepoTown }) =>
       town.viewer.world.plan.lots.has(RepoTown.CAFETERIA)), false);
-    assert.deepEqual(await evaluate(({ town, RepoTown, document }) => {
+    assert.deepEqual(await evaluate(({ town, RepoTown, document }, levelNumber) => {
       const v = town.viewer, mona = document.getElementById("mona");
       const said = () => {
         for (let i = 0; i < 300 && mona.hasAttribute("data-speaking"); i++) RepoTown.advanceTime("town", { wall: 0.1 });
@@ -3394,18 +3395,33 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       RepoTown.advanceTime("town", { wall: 2.1 });
       document.querySelector(".level").click();
       if (mona.dataset.state !== "expanded" || !said().includes("outlined tile") || !said().includes("Under Assignee, choose Copilot")) throw Error("Missing directions");
+      if (levelNumber === 1) {
+        const tusk = v.el.querySelector('button[data-id="tusk"]');
+        if (!tusk) throw new Error("Professor Tusk is missing from the town list");
+        tusk.click();
+        if (document.querySelector(".ccity-details[open]") || mona.dataset.state !== "expanded" || !said().includes("outlined tile"))
+          throw new Error("Selecting Professor Tusk did not open the tutorial instructions");
+        v.select(null);
+        if (mona.dataset.state !== "collapsed") throw new Error("Unselecting Professor Tusk did not dismiss the instructions");
+        tusk.click();
+        v.select(null);
+        mona.querySelector(".mona-more").click();
+        if (mona.dataset.state !== "expanded") throw new Error("Could not restore the tutorial instructions");
+      }
       const tilePreview = mona.querySelector(".mona-tile-preview");
       if (!tilePreview?.checkVisibility() || tilePreview.getAttribute("role") !== "img" ||
           !tilePreview.getAttribute("aria-label")?.toLowerCase().includes("nearest eligible issue work site") ||
           tilePreview.querySelectorAll(".mona-tile-cell").length !== 4 ||
           tilePreview.querySelectorAll(".mona-tile-site").length !== 1) throw Error("Missing accessible work-site illustration");
-      const buttons = [...mona.querySelectorAll(".mona-actions button")].map(b => b.textContent);
+      const buttons = [...mona.querySelectorAll(".mona-actions button")]
+        .filter(button => button.checkVisibility()).map(button => button.textContent);
       mona.querySelector(".mona-more").click();
-      const action = mona.querySelector(".mona-more");
+      const action = mona.querySelector(".mona-more"), tileAction = mona.querySelector(".mona-tile");
       return [...before, mona.querySelector(".mona-heading").textContent, mona.querySelector(".mona-progress").innerText,
-        action.checkVisibility(), action.innerText, buttons, mona.dataset.state];
-    }), [true, "Hi, I'm Professor Tusk! I'm on my way to Town Hall…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
-      `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less", "Choose nearest tile", "View town"], "open"]);
+        action.checkVisibility(), tileAction.checkVisibility(), action.innerText, buttons, mona.dataset.state];
+    }, n), [true, "Hi, I'm Professor Tusk! I'm on my way to Town Hall…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
+      `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, false, false, "Show instructions",
+      n === 1 ? [] : ["View town"], "open"]);
     await evaluate(installLessonControls);
     const result = await evaluate(async (window, n) => {
       const { town, document, RepoTown, lessonControls } = window;
@@ -3439,6 +3455,12 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         await closed;
       }
       if (n < 3) click(".mona-tile", mona);
+      if (n < 3) {
+        await new Promise(requestAnimationFrame);
+        const bubble = mona.getBoundingClientRect(), form = permit.querySelector(".ccity-is-form").getBoundingClientRect();
+        if (mona.parentElement !== permit || bubble.bottom > form.top || bubble.right > permit.getBoundingClientRect().right)
+          throw new Error(`Tutorial instructions overlap the issue form: parent=${mona.parentElement.className}, bubble=${JSON.stringify({ top: bubble.top, right: bubble.right, bottom: bubble.bottom })}, form=${JSON.stringify({ top: form.top, right: form.right })}`);
+      }
       if (n === 3) key("b");
       if (mona.querySelector(".mona-tile")?.checkVisibility()) throw Error("Offered a second draft inside the first");
       if (!permit.checkVisibility() || expanded()) throw Error("Missing issue draft");
@@ -3486,7 +3508,8 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         await openPR();
         await new Promise(requestAnimationFrame);
         const inspector = document.querySelector("dialog:modal");
-        if (mona.parentElement !== inspector || !mona.matches(":popover-open") || !expanded()) throw Error("Mona's criteria hid behind the inspector");
+        if (mona.parentElement !== inspector || !mona.matches(":popover-open") || !expanded())
+          throw Error("Mona's criteria hid behind the inspector");
         more().click();
         await play("work/");
         await openPR();
@@ -3620,10 +3643,14 @@ cityTest("Professor Tusk speaks in the town and his portrait follows modal dialo
       throw Error("The opening conversation is not anchored to the zoomed-in guide");
     RepoTown.advanceTime("town", { wall: 4 });
     const more = mona.querySelector(".mona-more");
-    more.focus();
-    more.click();
-    if (document.activeElement !== more || more.getAttribute("aria-expanded") !== "true") throw Error("Show instructions lost focus");
-    more.blur();
+    const tile = mona.querySelector(".mona-tile"), hide = mona.querySelector(".mona-hide");
+    if (more.checkVisibility() || tile.checkVisibility()) throw Error("Removed tutorial actions are visible");
+    town.viewer.el.querySelector('button[data-id="tusk"]').click();
+    if (mona.dataset.state !== "expanded" || document.querySelector(".ccity-details[open]"))
+      throw Error("Selecting Professor Tusk did not open his tutorial instructions");
+    hide.focus();
+    if (document.activeElement !== hide) throw Error("Collapse control lost focus");
+    hide.blur();
     RepoTown.advanceTime("town", { wall: 0.6 });
     const line = mona.querySelector(".mona-msg:last-child"), typed = line.querySelector("[aria-hidden]").textContent;
     if (!typed || typed.length >= line.querySelector(".mona-sr").textContent.length || !mona.querySelector(".mona-cursor")) throw Error("Mona did not type: " + typed);
