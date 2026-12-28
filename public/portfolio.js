@@ -1,9 +1,15 @@
 import town from "./engine/modules/index.js";
 import { governance } from "./engine/modules/portfolio-governance.js";
 import { random } from "./engine/modules/util.js";
+import { HOUR, secondsToUtc, simulationStart } from "./engine/modules/playbooks/calendar.js";
 
+const params = new URLSearchParams(location.search);
+const weekend = params.has("weekend");
 async function scenario() {
-  const params = new URLSearchParams(location.search);
+  if (weekend) {
+    const mode = params.get("weekend") || "continuous";
+    return { input: town.weekendPortfolio(42, mode === "continuous" ? undefined : { mode }), steps: 0 };
+  }
   if (params.has("enterprise")) return { input: town.enterprisePortfolio(42, !params.has("manual")), steps: 0 };
   if (!params.has("arm")) return { input: town.migrationPortfolio(), steps: 0 };
   const { resolveStudy } = await import("./studies.js");
@@ -11,11 +17,16 @@ async function scenario() {
   const hash = decodeURIComponent(location.hash.slice(1));
   const study = await resolveStudy(hash.startsWith("{") ? JSON.parse(hash) : hash);
   const run = study.runs.find(r => r.arm === params.get("arm") && String(r.seed) === params.get("seed"));
+  if (run && study.entry.id === "monday-morning") {
+    const { scenario } = await import("./cracktro/studies/monday-morning-model.js");
+    return { input: scenario(run.seed, run.config.policy, { weekendPortfolio: town.weekendPortfolio, random }), steps: run.steps, studyRun: true };
+  }
   if (study.entry.id !== "coordination-tax" || !run) throw new Error("Unknown portfolio attempt");
   return { input: assign(population(run.seed, random, run.config.structure), run.config), steps: run.steps };
 }
 
-const { input: original, steps } = await scenario();
+const { input: original, steps, studyRun } = await scenario();
+const calendarView = weekend || studyRun;
 
 const $ = id => document.getElementById(id);
 const select = id => /** @type {HTMLSelectElement} */ ($(id));
@@ -50,8 +61,20 @@ function bar(...parts) {
 
 let simulation, state, config, repos, work, actors, access, map;
 const viewers = new Map();
-if (original.enterprise) {
-  const manual = new URLSearchParams(location.search).has("manual");
+if (calendarView) {
+  layer.add(new Option("Staffing calendar", "staffing"));
+  $("weekend").hidden = true;
+  $("weekend-controls").hidden = $("monday").hidden = false;
+  if (studyRun) {
+    select("schedule").parentElement.hidden = $("compare").hidden = true;
+    Object.assign($("scenario"), { textContent: "Study results", href: `studies.html${location.hash}` });
+  }
+  select("schedule").value = params.get("weekend") || "continuous";
+  $("compare").onclick = () => { location.search = new URLSearchParams({ weekend: select("schedule").value }).toString(); };
+  $("monday").onclick = () => { simulation.run(65 - state.time); refresh(); };
+  layer.value = "reviews";
+} else if ("enterprise" in original && original.enterprise) {
+  const manual = params.has("manual");
   Object.assign($("scenario"), { textContent: "Migration", href: "portfolio.html" });
   Object.assign($("treatment"), { hidden: false, textContent: manual ? "Restart with AI" : "Restart without AI",
     href: manual ? "?enterprise" : "?enterprise&manual" });
@@ -91,8 +114,8 @@ function projection(repo) {
       id: w.id, title: `${w.id} · ${w.phase}`, state: done(w) ? "closed" : "open",
       assignee: avatar(w.actor), body: `Assigned to ${w.actor}. Effort remaining: ${w.remaining}. Prerequisites: ${list(w.needs)}.`,
     })),
-    pulls: arrivals.filter(w => w.execution?.stage === "submitted" && town.enterprise.activities[w.activity].pull).map(w => ({
-      id: `pr:${w.id}`, title: `${w.id} · ${w.execution.method}`, closes: w.id, author: w.execution.method === "delegate" ? "copilot" : avatar(w.actor),
+    pulls: arrivals.filter(w => calendarView && w.queued != null || w.execution?.stage === "submitted" && town.enterprise.activities[w.activity].pull).map(w => ({
+      id: `pr:${w.id}`, title: `${w.id} · ${w.execution?.method ?? w.actor}`, closes: w.id, author: w.execution?.method === "delegate" ? "copilot" : avatar(w.actor),
       state: done(w) ? "merged" : "open", checks: w.phase === "failed" ? "failure" : w.passedChecks ? "success" : "pending",
     })),
     runs: arrivals.filter(w => w.queued != null).map(w => ({
@@ -189,6 +212,64 @@ function activity() {
   if (!rows.length) $("activity").append(el("li", "No activity yet. Step to advance the simulation."));
 }
 
+function staffing(members, card) {
+  const { now, people, coverage } = town.portfolioStaffing(state, members);
+  if (!people.length) return;
+  const table = el("table");
+  table.className = "staffing";
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const pad = n => String(n).padStart(2, "0");
+  const localTime = p => `${days[p.weekday]} ${pad(Math.floor(p.minute / 60))}:${pad(p.minute % 60)}`;
+  const heading = el("tr", el("th", "Local now"));
+  const periods = [];
+  for (let i = 0; i < coverage.length;) {
+    const utc = secondsToUtc(now + i * HOUR);
+    const end = Math.min(i + 24 - Number(utc.slice(11, 13)), coverage.length);
+    periods.push({ start: i, end, date: utc.slice(0, 10) });
+    const day = days[(new Date(utc).getUTCDay() + 6) % 7];
+    heading.append(el("th", day, el("br"), utc.slice(8, 10)));
+    i = end;
+  }
+  table.append(el("caption", "Available hours by UTC date · next 168 hours"), el("thead", heading));
+  const body = el("tbody");
+  for (const p of people) {
+    const row = el("tr", el("th", p.id, el("br"), el("small", localTime(p))));
+    for (const { start, end, date } of periods) {
+      const hours = p.hours.slice(start, end);
+      const count = kind => hours.filter(h => h === kind).length;
+      const n = count("available");
+      const cell = el("td", String(n));
+      cell.className = n ? "staffed" : "unstaffed";
+      cell.title = `${p.id} · ${date} UTC · ${n} available, ${count("absent")} absent, ${count("rest")} recovery`;
+      cell.setAttribute("aria-label", cell.title);
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  table.append(body);
+  const scroll = el("div", table);
+  scroll.className = "staffing-scroll";
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", "Weekly staffing calendar");
+  const overlap = coverage.filter(n => n === people.length).length;
+  const gap = coverage.filter(n => !n).length;
+  const next = coverage.findIndex(n => n > 0);
+  card(el("h3", `${coverage[0]} of ${people.length} available now`), [
+    el("p", `${overlap} h all together · ${gap} h without cover`), scroll,
+    el("p", "Includes current leave and recovery, before assignments or meetings. First and last dates may be partial."),
+    ...(next > 0 ? [button(`Run to coverage (+${next} h)`, () => { simulation.run(next); refresh(); })] : []),
+  ]);
+  for (const p of people) {
+    const next = p.hours.indexOf("available");
+    const start = next < 0 ? null : secondsToUtc(now + next * HOUR);
+    card(bar(el("h3", p.id), localTime(p), p.hours[0]), [
+      el("p", start ? `Available ${start.slice(0, 10)} ${start.slice(11, 16)} UTC` : "No coverage in the next week"),
+      el("p", `Since start: ${p.scheduled} h scheduled · ${p.available} h excluding absences`),
+    ]);
+  }
+}
+
 function render() {
   const org = config.organizations.find(o => o.id === organization.value);
   const group = config.teams.find(t => t.id === team.value);
@@ -205,6 +286,17 @@ function render() {
     if (node.textContent.toLowerCase().includes(query)) cards.push(node);
   }
   $("time").textContent = `Slot ${state.time}`;
+  if (calendarView) {
+    const utc = secondsToUtc(simulationStart(config) + state.time * HOUR);
+    const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(utc).getUTCDay()];
+    $("time").textContent = `${day} ${utc.slice(0, 10)} ${utc.slice(11, 16)} UTC`;
+    $("monday").hidden = state.time >= 65;
+    const count = phase => state.work.filter(w => w.phase === phase).length;
+    const rest = state.actors.reduce((sum, a) => sum + (a.compensatoryDue ?? 0), 0);
+    const requests = state.work.filter(w => w.activity === "discover" && entered(w) && !w.execution).length;
+    $("backlog").textContent = `${count("review")} in review · ${count("queued")} queued for CI · ${count("failed")} failed · ` +
+      `${requests} unanswered customer requests · ${rest} h recovery due · ${state.pools[0].spent} credits spent`;
+  }
   $("totals").textContent = `${state.delivered.length}/${config.objectives.length} objectives · ${simulation.report().value} value`;
   $("heading").textContent = `${org.id} / ${layer.selectedOptions[0].text}`;
   const edit = (kind, row, label) => button(label, () => manage(org, kind, row));
@@ -212,7 +304,7 @@ function render() {
   const incident = new Set(state.work.filter(w => w.incident && entered(w) && !done(w)).map(w => w.id));
   for (const id of incident) for (const w of state.work) if (w.needs?.includes(id)) incident.add(w.id);
   for (const repo of config.repositories.filter(relevant)) {
-    const rows = jobs(repo.id), open = rows.filter(w => !done(w)), pending = rows.filter(w => w.phase === "review");
+    const rows = jobs(repo.id).filter(w => !calendarView || entered(w)), open = rows.filter(w => !done(w)), pending = rows.filter(w => w.phase === "review");
     const waiting = rows.flatMap(needs).filter(w => !done(w));
     const here = state.actors.filter(a => a.repo === repo.id);
     const teams = config.teams.filter(t => t.grants?.[repo.id]);
@@ -224,6 +316,7 @@ function render() {
       funding: `${open.length} pending`,
       work: `${open.length} unfinished`, dependencies: `${waiting.length} unmet`, reviews: `${pending.length} in review`,
       people: `${here.length} here`, teams: `${teams.length} grants`,
+      staffing: `${pending.length} in review`,
       resources: `${rows.filter(w => w.phase === "queued").length} queued`,
       knowledge: `${measures.experts} contributors`,
       communication: `${measures.handoffs} handoffs`,
@@ -256,6 +349,7 @@ function render() {
     }
     const entries = el("ul");
     for (const w of rows) {
+      if (calendarView && layer.value === "reviews" && w.queued == null) continue;
       const line = bar(workLink(w), el("small", w.phase));
       const item = el("li", line);
       if (layer.value === "work") {
@@ -276,7 +370,9 @@ function render() {
     }
     if (entries.childElementCount) card(title, [...details, entries], repo.id);
   }
-  if (layer.value === "houses") {
+  if (layer.value === "staffing") {
+    staffing(members, card);
+  } else if (layer.value === "houses") {
     const { profiles, houses } = state.enterprise;
     for (const h of houses.filter(h => h.open && h.org === org.id && (!group || h.residents.some(id => members.includes(id))))) {
       const location = h.type === "Town Hall" ? "branch" : `house:${h.id}`;
@@ -330,6 +426,7 @@ function render() {
         ...(profile ? [bar(profile.title, profile.home), el("p", `Reports to: ${list(profile.reportsTo)} · Also serves: ${list(profile.affiliations)}`),
           bar(`${profile.coordination} coordination slots`, `${profile.verification} verification slots`, `${profile.spent}/${profile.budget} AIC`)] : []),
         bar(location, person.strategy ?? "priority", list(person.skills)),
+        ...(a.afterHours ? [el("p", `${a.afterHours} h after hours · ${a.compensatoryDue ?? 0} h recovery due · ${a.compensatoryTaken ?? 0} h taken`)] : []),
         el("p", `${a.spent} slots · ${a.switches} switches · ${a.lost} lost to recovery · ${Math.round(100 * a.motivation)}% motivation`),
         ...a.local.map(row => bar(link(row.id), `${row.spent} slots · ${row.reviews} reviews`)),
       ], a.repo);

@@ -45,6 +45,7 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
   /** @type {{blocks: Block[], li: HTMLLIElement, parts: {node: HTMLElement, text: string}[], start: number}[]} */
   const queue = [];
   let world = null, offStep = null, visible = false, state = "open", idleAt = Infinity;
+  let anchor = null, frame = 0, onTown = null;
   /** @type {MonaStep | null} */
   let step = null;
   let lastSaid = "", told = "", lastAt, requested = null, place = null, drag = null, suppressClick = false;
@@ -187,18 +188,21 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
   tile.textContent = "Choose nearest tile";
   tile.addEventListener("click", () => step?.chooseTile?.());
   const next = h("a", { class: "mona-next" });
-  actions.replaceChildren(more, tile, next);
+  const town = h("button", { type: "button", class: "mona-town" }, "View town");
+  town.addEventListener("click", () => onTown?.());
+  actions.replaceChildren(more, tile, town, next);
   function renderActions() {
     tile.hidden = !step?.chooseTile;
     more.hidden = !step?.details;
     more.setAttribute("aria-expanded", String(state === "expanded"));
     more.textContent = state === "expanded" ? "Show less" : step?.more ?? "Show instructions";
     next.hidden = !step?.link;
+    town.hidden = !onTown;
     if (step?.link) {
       next.href = step.link.href;
       next.textContent = step.link.label;
     }
-    actions.hidden = more.hidden && tile.hidden && next.hidden;
+    actions.hidden = more.hidden && tile.hidden && town.hidden && next.hidden;
   }
 
   function corner() {
@@ -210,6 +214,18 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
 
   function layout() {
     if (!visible || drag?.moved) return;
+    const point = host() === doc.body && anchor?.();
+    el.toggleAttribute("data-anchored", !!point);
+    if (point) {
+      const { width, height } = el.getBoundingClientRect(), space = inset();
+      const right = point.x + 20 + width > win.innerWidth - GAP;
+      const bottom = point.y + height - 20 > win.innerHeight - space.bottom;
+      el.dataset.corner = `${bottom ? "bottom" : "top"}-${right ? "right" : "left"}`;
+      const left = Math.max(GAP, Math.min(right ? point.x - width - 20 : point.x + 20, win.innerWidth - width - GAP));
+      const top = Math.max(space.top, Math.min(bottom ? point.y - height + 24 : point.y - 24, win.innerHeight - height - space.bottom));
+      Object.assign(el.style, { left: `${left}px`, top: `${top}px`, right: "auto", bottom: "auto" });
+      return;
+    }
     const c = corner(), [v, side] = c.split("-");
     el.dataset.corner = c;
     const space = inset();
@@ -227,7 +243,7 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
     requested = at;
     layout();
     const after = el.getBoundingClientRect();
-    if (reduced.matches || !el.matches(":popover-open")) return;
+    if (el.hasAttribute("data-anchored") || reduced.matches || !el.matches(":popover-open")) return;
     const dx = before.left - after.left, dy = before.top - after.top;
     if (dx || dy) el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)" });
   }
@@ -270,6 +286,7 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
   observer.observe(doc.documentElement, { attributes: true, attributeFilter: ["open"], subtree: true });
 
   function startDrag(e) {
+    if (el.hasAttribute("data-anchored")) return;
     if (drag || e.button !== 0 || !e.isPrimary) return;
     if (e.target.closest("button,a") && !face.contains(e.target)) return;
     suppressClick = false;
@@ -333,9 +350,12 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
     el,
     get state() { return state; },
     /** Start a lesson attempt in a new world. The player's chosen position survives between lessons. */
-    start(next) {
+    start(next, position = null) {
       offStep?.();
+      win.cancelAnimationFrame(frame);
       world = next;
+      anchor = position;
+      onTown = null;
       offStep = world.onStep(tick);
       queue.length = 0;
       el.toggleAttribute("data-speaking", false);
@@ -347,11 +367,20 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
       state = "";
       setState("open");
       attach();
+      const updatePosition = () => {
+        if (!visible) return;
+        layout();
+        frame = win.requestAnimationFrame(updatePosition);
+      };
+      if (anchor) frame = win.requestAnimationFrame(updatePosition);
     },
     stop() {
       offStep?.();
+      win.cancelAnimationFrame(frame);
       offStep = world = null;
+      anchor = onTown = null;
       visible = false;
+      el.removeAttribute("data-anchored");
       if (el.matches(":popover-open")) el.hidePopover();
       doc.body.append(el);
     },
@@ -380,6 +409,11 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
       if (state === "expanded") tell();
       else setState("expanded");
       return true;
+    },
+    viewTown(callback) {
+      onTown = callback;
+      renderActions();
+      layout();
     },
     tick,
   };

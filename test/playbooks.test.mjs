@@ -1709,6 +1709,110 @@ test("weekly payroll holds survive weekends, prevent overcommit and expire rathe
   assert.equal(onDuty(WEEK + 9 * HOUR), true);
 });
 
+test("individual shifts suspend and resume unfinished work across a saved absence", () => {
+  const calendar = { shifts: [{ day: 0, start: 540, end: 600 }, { day: 0, start: 720, end: 1020 }] };
+  const options = game({ developers: { ducky: { calendar } } });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), options);
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  ticks(w, 60);
+  assert.equal(w.playbooks.snapshot().now, 10 * HOUR);
+  const remaining = w.playbooks.save().jobs[0][1].units;
+  assert.ok(remaining > 0);
+  ticks(w, 60);
+  assert.equal(w.playbooks.status("ducky").paused, "Off shift");
+  assert.equal(w.playbooks.save().jobs[0][1].units, remaining);
+  const copy = restore(json(saveOf(w)), options);
+  ticks(w, 90);
+  ticks(copy, 90);
+  assert.ok(w.playbooks.save().jobs[0][1].units < remaining);
+  assert.deepEqual(json(copy.playbooks.save()), json(w.playbooks.save()));
+});
+
+test("a custom evening shift starts work and suspends it for an individual absence", () => {
+  const calendar = { shifts: [{ day: 0, start: 1020, end: 1080 }],
+    absences: [{ start: 1050 * 60, end: 1060 * 60 }] };
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), game({ developers: { ducky: { calendar } } }));
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  ticks(w, 480);
+  assert.equal(claims(w.playbooks).length, 0);
+  ticks(w, 30);
+  assert.equal(claims(w.playbooks).length, 1);
+  const remaining = w.playbooks.save().jobs[0][1].left;
+  ticks(w, 10);
+  assert.equal(w.playbooks.save().jobs[0][1].left, remaining);
+  ticks(w, 10);
+  assert.ok(w.playbooks.save().jobs[0][1].left < remaining);
+  ticks(w, 9);
+  assert.equal(w.playbooks.status("ducky").paused, null);
+});
+
+test("offset transitions suspend and resume work at the new local time", () => {
+  const calendar = { shifts: [{ day: 0, start: 540, end: 660 }], transitions: [
+    { at: 10 * HOUR, offsetMinutes: 60 }, { at: 10 * HOUR + 30 * 60, offsetMinutes: -60 },
+  ] };
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), game({ developers: { ducky: { calendar } } }));
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  ticks(w, 60);
+  const remaining = w.playbooks.save().jobs[0][1].units;
+  ticks(w, 30);
+  assert.equal(w.playbooks.save().jobs[0][1].units, remaining);
+  ticks(w, 30);
+  assert.ok(w.playbooks.save().jobs[0][1].units < remaining);
+});
+
+test("a Friday start carries unfinished work through the weekend", () => {
+  const options = game({ startSecond: 4 * DAY + 16 * HOUR });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), options);
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  assert.equal(w.playbooks.snapshot().now, 4 * DAY + 16 * HOUR);
+  ticks(w, 60);
+  const remaining = w.playbooks.save().jobs[0][1].units;
+  assert.ok(remaining > 0);
+  ticks(w, 64 * 60);
+  assert.equal(w.playbooks.snapshot().now, WEEK + 9 * HOUR);
+  assert.equal(w.playbooks.save().jobs[0][1].units, remaining);
+  ticks(w, 20);
+  assert.ok(w.playbooks.save().jobs[0][1].units < remaining);
+});
+
+test("UTC scenario start retains its date across weekend and save/restore", () => {
+  const options = game({ startDate: "2026-12-25T16:00:00Z" });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), options);
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  assert.equal(w.playbooks.snapshot().utc, "2026-12-25T16:00:00Z");
+  ticks(w, 60);
+  const copy = restore(json(saveOf(w)), options);
+  ticks(w, 64 * 60);
+  ticks(copy, 64 * 60);
+  assert.equal(w.playbooks.snapshot().utc, "2026-12-28T09:00:00Z");
+  assert.deepEqual(json(copy.playbooks.save()), json(w.playbooks.save()));
+});
+
+test("a configured UTC holiday postpones routine work until the next workday", () => {
+  const options = game({ startDate: "2026-12-25T16:00:00Z",
+    calendar: { absences: [{ start: "2026-12-25T00:00:00Z", end: "2026-12-26T00:00:00Z" }] } });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], runs }), options);
+  w.playbooks.enable(short(code, 800), ["ducky"]);
+  ticks(w, 65 * 60);
+  assert.equal(w.playbooks.snapshot().utc, "2026-12-28T09:00:00Z");
+  assert.equal(claims(w.playbooks).length, 0);
+  ticks(w, 1);
+  assert.equal(claims(w.playbooks).length, 1);
+});
+
+test("review latency separates elapsed time from the reviewer's available time", () => {
+  const options = game({ startDate: "2026-12-25T16:59:00Z" });
+  const w = C.createWorld(data({ pulls: [green("p")] }), options);
+  w.playbooks.enable(short(review, 5), ["ducky"]);
+  ticks(w, 60 * 66);
+  const flow = w.playbooks.status("ducky").cognition;
+  assert.equal(flow.reviews, 1);
+  assert.ok(flow.meanReviewLatency > 64 * HOUR);
+  assert.ok(flow.meanReviewWorkingLatency > 0 && flow.meanReviewWorkingLatency < 2 * HOUR);
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal(copy.playbooks.status("ducky").cognition.meanReviewWorkingLatency, flow.meanReviewWorkingLatency);
+});
+
 test("a factory adoption waits for the remaining human, including across a save, and does not pay for the merge", () => {
   const work = { domain: "ui", regions: ["form"] };
   const input = data({ issues: [{ id: "i", work }], agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"] } }] });
@@ -2582,6 +2686,19 @@ test("standup knowledge falls with the full reporting team size, not just assign
   }
 });
 
+test("recurring briefings can reuse a room on disjoint weekdays without admitting unavailable residents", () => {
+  const meetings = [{ days: [0], start: 540, minutes: 10 }, { days: [4], start: 540, minutes: 20 }];
+  for (const [day, minutes] of [[0, 10], [1, 0], [4, 20]]) {
+    const w = C.createWorld(data({}), game({ meetings, startSecond: day * DAY + 9 * HOUR,
+      developers: { ducky: { calendar: { offsetMinutes: -60 } } } }));
+    w.playbooks.enable(short(code), both);
+    ticks(w, 25);
+    assert.equal(w.playbooks.snapshot().stats.meetingSeconds, minutes * 60);
+  }
+  assert.throws(() => settings({ meetings: [...meetings, { start: 545, days: [0], minutes: 5 }] }), /overlap/);
+  for (const days of [[], [0, 0], [5], ["Mon"]]) assert.throws(() => settings({ meetings: [{ ...meetings[0], days }] }), /days/);
+});
+
 test("meeting schedules reject invalid fields and overlapping activations atomically", () => {
   const book = json(C.playbooks.find(b => b.id === "town.standup"));
   for (const changes of [{ start: 539 }, { minutes: 29 }, { minutes: 481 }, { mandatory: "yes" }, { mandatory: false },
@@ -2730,6 +2847,56 @@ test("requested avatars prioritize eligible reviewers without duplicating a clai
   assert.equal(b.snapshot().stats.reviews, 1);
   assert.equal(b.delivery().cleanMerges, 1);
   assert.ok(b.delivery().teamValue > 0);
+});
+
+test("weekend messages are delivered before observation and distinguish meeting delay from calendar wait", () => {
+  const options = game({ startSecond: 6 * DAY + 23 * HOUR, meetings: [{ start: 540, minutes: 15 }] });
+  const w = C.createWorld(data({ issues: [{ id: "i" }] }), options);
+  w.playbooks.enable(short(code, 200), ["ducky"]);
+  w.playbooks.request("ducky", { source: "question", activity: "clarify", target: "i", seconds: 60 });
+  ticks(w, 600);
+  const [pending] = w.playbooks.status("ducky").cognition.pending;
+  assert.equal(pending.delivered, 6 * DAY + 23 * HOUR);
+  assert.equal(pending.observed, undefined);
+  const copy = restore(json(saveOf(w)), options);
+  for (const world of [w, copy]) {
+    ticks(world, 20);
+    const row = world.playbooks.status("ducky").cognition.history.find(e => e.status === "accepted" && e.source === "question");
+    assert.equal(row.firstAvailable, WEEK + 9 * HOUR);
+    assert.equal(row.calendarWait, 10 * HOUR);
+    assert.equal(row.discovery, 15 * 60);
+    assert.equal(row.acknowledged, row.observed);
+    assert.equal(row.deferred, 0);
+  }
+});
+
+test("batched review wakes at the reviewer's local weekly preference, not the UTC default", () => {
+  const batch = short(C.definePlaybook(EXAMPLES.find(e => e.manifest.id === "example.batched").manifest));
+  for (const [day, expected] of [[0, 1], [1, 0]]) {
+    const calendar = { offsetMinutes: 60, reviewWindows: [{ day: 0, start: 720, end: 750 }] };
+    const w = C.createWorld(data({ issues: [{ id: "i" }], pulls: [green("p")] }),
+      game({ startSecond: day * DAY + 9 * HOUR, developers: { ducky: { calendar } } }));
+    w.playbooks.enable(short(code, 200), ["ducky"]);
+    w.playbooks.enable(batch, ["ducky"]);
+    ticks(w, 119);
+    assert.equal(w.playbooks.flow("ducky").pendingRequests, 1);
+    ticks(w, 2);
+    assert.equal(claims(w.playbooks).filter(c => c.target === "p").length, expected);
+    if (expected) {
+      const row = w.playbooks.status("ducky").cognition.history.find(e => e.status === "accepted" && e.source === "review");
+      assert.equal(row.acknowledged, 11 * HOUR);
+      assert.ok(row.deferred > 0);
+      assert.equal(row.discovery + row.deferred + row.calendarWait, row.acknowledged - row.created);
+    }
+    ticks(w, 100);
+    assert.equal(w.playbooks.flow("ducky").reviews, expected);
+    if (expected) {
+      const result = w.playbooks.snapshot().trace.find(e => e.type === "completed" && e.target === "p");
+      assert.equal(result.reviewTiming.responded, result.time);
+      assert.equal(result.reviewTiming.acknowledged, 11 * HOUR);
+      assert.ok(result.reviewSeconds > 0 && result.reviewSeconds <= result.time - result.reviewTiming.acknowledged);
+    }
+  }
 });
 
 test("batched review parks the implementation, acquires a fresh PR context, then resumes on replay", () => {
@@ -3209,6 +3376,16 @@ const outside = (simulation = {}) => game({ ...simulation, community: { issuesPe
 const reviewer = { id: "a-rev", avatar: "mona", script: "idle", label: "Reviewer" };
 const days = (w, n) => ticks(w, Math.round(n * C.economy.dayLength / w.game.step));
 
+test("resident schedule overlap is exposed without requiring an active playbook", () => {
+  const people = [reviewer, { id: "east", avatar: "ducky", script: "idle", label: "East" }];
+  const w = C.createWorld(data({ people, issues: [], pulls: [], runs }), game({
+    developers: { east: { calendar: { offsetMinutes: 120 } } },
+  }));
+  assert.equal(w.playbooks.scheduleOverlap(["a-rev", "east"], 0, 86400), 6 * 3600);
+  assert.throws(() => w.playbooks.scheduleOverlap(["a-rev", "missing"], 0, 86400), /distinct residents/);
+  assert.throws(() => w.playbooks.scheduleOverlap(["a-rev", "a-rev"], 0, 86400), /distinct residents/);
+});
+
 test("an outside community files work at all hours and abandons pull requests nobody reviews", () => {
   const w = C.createWorld(data({ people: [reviewer], issues: [], pulls: [], runs }), outside());
   w.playbooks.enable(short(code), [reviewer.id]);
@@ -3240,6 +3417,23 @@ test("reviewed outside pull requests merge, and the community replays identicall
   const c = w.playbooks.community();
   assert.ok(c.outcomes.merged > 0 && c.firstResponseHours.responded > 0);
   assert.ok(w.model.entities.some(e => e.kind === "pull" && e.state === "merged" && e.work?.authorId?.startsWith("contributor-")));
+  assert.deepEqual(w.errors, []);
+});
+
+test("configured outside issue intensity follows the UTC week and replays across saves", () => {
+  const hours = Array.from({ length: 168 }, (_, hour) => hour % 24 >= 9 && hour % 24 < 17 && hour < 120 ? 1000 : 0);
+  const options = outside({ startSecond: 4 * 86400 + 16 * 3600,
+    community: { issuesPerWeek: 100, pullsPerWeek: 0, issueHourlyPercent: hours } });
+  const w = C.createWorld(data({ people: [reviewer], issues: [], pulls: [], runs }), options);
+  w.playbooks.enable(short(code), [reviewer.id]);
+  days(w, 2);
+  const copy = restore(json(saveOf(w)), options);
+  days(w, 3);
+  days(copy, 3);
+  assert.deepEqual(copy.playbooks.community(), w.playbooks.community());
+  const arrivals = w.playbooks.snapshot().trace.filter(e => e.type === "community");
+  assert.ok(arrivals.length > 0);
+  assert.ok(arrivals.every(e => onDuty(e.time)));
   assert.deepEqual(w.errors, []);
 });
 

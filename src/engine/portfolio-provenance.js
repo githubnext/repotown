@@ -39,7 +39,8 @@ export function portfolioObserver() {
     if (type === "notify") {
       if (!notified.has(target)) notified.set(target, []);
       notified.get(target).push(id);
-    } else if (work && type !== "publish") {
+    // An after-hours record is a cost of the last step, not a cause of the next.
+    } else if (work && type !== "publish" && type !== "after-hours") {
       heads.set(work, id);
       if (type === "invalidate") notified.delete(work);
     }

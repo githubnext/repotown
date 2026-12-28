@@ -1,13 +1,6 @@
 import { fail } from "../util.js";
 import { seat } from "./board.js";
 import { known, MINUTE } from "./quality.js";
-import { DAY, WEEK, HOUR } from "./settings.js";
-
-export function scheduledSeconds(now) {
-  const day = Math.floor(now % WEEK / DAY);
-  return (Math.floor(now / WEEK) * 5 + Math.min(day, 5)) * 8 * HOUR +
-    (day < 5 ? Math.min(8 * HOUR, Math.max(0, now % DAY - 9 * HOUR)) : 0);
-}
 
 // Switch clocks on lifecycle edges, not on every tick or inspector read.
 export function waitFor(p, now, queue) {

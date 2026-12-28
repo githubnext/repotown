@@ -1,6 +1,7 @@
 import { governance } from "./portfolio-governance.js";
 import { levelAt } from "./playbooks/flow.js";
 import { runnerPool } from "./playbooks/runners.js";
+import { HOUR, nextAvailabilityChange, onDuty } from "./playbooks/calendar.js";
 import { random, fail } from "./util.js";
 import { sampleRun } from "./economy.js";
 import { defineActions, failedStep, TEST_STEPS, workflowCI } from "./actions.js";
@@ -8,6 +9,7 @@ import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
+import { calendarTown, emergencyAvailable, portfolioCalendars, releaseAvailable, rosterAvailable, slotAvailable } from "./portfolio-calendars.js";
 import { enterpriseSimulation, validateEnterprise } from "./enterprise.js";
 import { portfolioObserver } from "./portfolio-provenance.js";
 import { architectureSettings, createArchitecture, indexOfGraph, validateOperations } from "./software/graph.js";
@@ -117,7 +119,8 @@ function compile(config) {
     if (repo.town && (w.workflow || w.actions || w.ci || w.credits || w.candidates?.length || w.team || w.reviewTeam ||
         w.onCall || w.speculative || w.transferFrom || [w.actor, ...w.reviewers ?? []].some(id => !repo.town.residents.includes(id))))
       fail("Native work uses resident authors, reviewers and the town CI workflow");
-    for (const team of [w.team, w.reviewTeam, w.onCall].filter(Boolean))
+    if (w.secondaryOnCall != null && (!w.incident || !w.onCall || !w.secondaryOnCall)) fail("A secondary rotation requires a primary incident rotation");
+    for (const team of [w.team, w.reviewTeam, w.onCall, w.secondaryOnCall].filter(Boolean))
       if (requireId(teams, team).org !== repo.org) fail("Invalid work responsibility");
     if (w.publish && !requireId(channels, w.publish).repositories.includes(w.repo)) fail("Invalid publishing scope");
     if (w.read && (!requireId(channels, w.read.channel).repositories.includes(w.repo) ||
@@ -136,7 +139,8 @@ function compile(config) {
     for (const id of item.needs ?? []) requireId(items, id);
   }
   for (const o of config.objectives) if (!o.needs?.length || !Number.isFinite(o.value)) fail("Invalid portfolio objective");
-  const index = { orgs, repos, actors, items, workflows, channels, reservations, playbooks, access: governance(config) };
+  const index = { orgs, repos, actors, items, workflows, channels, reservations, playbooks, access: governance(config),
+    calendar: portfolioCalendars(config) };
   validateEnterprise(config, index);
   return index;
 }
@@ -184,7 +188,7 @@ export function createPortfolio(input, saved = null, observer = null) {
   const community = portfolioCommunity(config, structuredClone(saved?.community));
   const towns = new Map(), savedTowns = byId(structuredClone(saved?.towns ?? []));
   for (const repo of config.repositories) if (repo.town)
-    towns.set(repo.id, portfolioTown(repo, config.seed, savedTowns.get(repo.id), !!config.enterprise));
+    towns.set(repo.id, portfolioTown(calendarTown(repo, index.calendar), config.seed, savedTowns.get(repo.id), !!config.enterprise));
   const pools = byId(structuredClone(saved?.pools ?? [...config.organizations, ...config.repositories.filter(r => !r.org)].map(p => poolState(p.id))));
   const local = new Map([...people.values()].map(a => [a.id, byId(a.local)]));
   const disruptions = new Map(saved?.disruptions ?? []);
@@ -197,13 +201,11 @@ export function createPortfolio(input, saved = null, observer = null) {
     events.push(event);
     observer?.event(event, index);
   };
-  const availableActor = id => {
-    const a = index.actors.get(id);
-    return a.employed !== false && !(disruptions.get(id) > time) && (!a.calendar || a.calendar[time % a.calendar.length]);
-  };
+  const availableActor = id => rosterAvailable(index.actors.get(id), disruptions, time);
+  const scheduled = id => availableActor(id) && !people.get(id).compensatoryDue && slotAvailable(index.calendar, id, time);
   const enterprise = enterpriseSimulation(config, saved?.enterprise, {
     get index() { return index; }, get time() { return time; },
-    available: availableActor, work, people, pools, community, emit,
+    available: scheduled, work, people, pools, community, emit,
   });
   if (saved) {
     for (const id of saved.active) active.add(id);
@@ -424,9 +426,18 @@ export function createPortfolio(input, saved = null, observer = null) {
     delete w.software;
   }
 
+  // Sample before dispatch so actor ID order cannot change the staffing signal.
+  const unavailableReviewers = new Set();
+  function reviewCapacity(id, w) {
+    if (index.calendar?.automation.get(id)?.mode !== "review-capacity") return true;
+    const reviewers = [...w.reviewers ?? [], ...w.reviewTeam ? index.access.members(w.reviewTeam) : []];
+    return reviewers.some(actor => index.access.canApprove(actor, w) && scheduled(actor) &&
+      !unavailableReviewers.has(actor) && (!enterprise || enterprise.reviewer(w, actor)));
+  }
+
   function leaseAgent(w, town) {
     const agent = people.get(w.agent), pool = pools.get(poolId(w));
-    if (!enterprise.agentAccess(w) || !availableActor(w.agent) || agent.lastSlot === time ||
+    if (!enterprise.agentAccess(w) || !scheduled(w.agent) || !reviewCapacity(w.agent, w) || agent.lastSlot === time ||
         pool.agents >= (resource(pool.id).agents ?? Infinity)) return false;
     pool.agents++;
     agent.lastSlot = time;
@@ -538,13 +549,15 @@ export function createPortfolio(input, saved = null, observer = null) {
     return true;
   }
 
-  function dispatch(offers) {
+  function dispatch(offers, responders) {
     const assigned = new Set();
     for (const id of [...offers.keys()].sort()) {
       const a = index.actors.get(id), state = people.get(id);
       if (!availableActor(id) || enterprise?.occupied(id)) continue;
+      const onShift = slotAvailable(index.calendar, id, time);
       const available = offers.get(id).filter(w => !assigned.has(w.id) &&
-        (w.incident || !["dedicated", "fixed"].includes(a.strategy) || a.allocation?.[w.repo] > 0));
+        (w.incident || !["dedicated", "fixed"].includes(a.strategy) || a.allocation?.[w.repo] > 0) &&
+        reviewCapacity(id, w) && (onShift && !state.compensatoryDue || responders.get(w) === id));
       const run = index.playbooks.get(id), priorities = new Map();
       const choices = !run ? available : available.filter(w => {
         const priority = decideTarget(run, { priority: w.priority ?? 0 },
@@ -560,7 +573,14 @@ export function createPortfolio(input, saved = null, observer = null) {
         utility(y) - utility(x) || (y.priority ?? 0) - (x.priority ?? 0) || compare(x, y));
       for (const w of choices) {
         const review = w.phase === "review";
-        if (serve(a, state, w, review)) { assigned.add(w.id); break; }
+        if (!serve(a, state, w, review)) continue;
+        if (!onShift) {
+          state.afterHours = (state.afterHours ?? 0) + 1;
+          if (a.compensatoryHours) state.compensatoryDue = (state.compensatoryDue ?? 0) + a.compensatoryHours;
+          emit("after-hours", w, { actor: id, recovery: a.compensatoryHours ?? 0 });
+        }
+        assigned.add(w.id);
+        break;
       }
     }
     return assigned;
@@ -633,12 +653,15 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
   }
 
-  function step() {
+  function resetPools(slots) {
     for (const p of pools.values()) {
       p.busy = p.agents = p.deploying = 0;
       const limits = resource(p.id);
-      p.capacity += (limits.runners ?? 1) + (limits.burst ?? 0);
+      p.capacity += slots * ((limits.runners ?? 1) + (limits.burst ?? 0));
     }
+  }
+  function step() {
+    resetPools(1);
     for (const id of arrivals.get(time) ?? []) {
       const w = work.get(id), f = index.workflows.get(w.workflow);
       if (f && !f.suspended && time >= (f.at ?? 0) && (!f.repositories || f.repositories.includes(w.repo))) {
@@ -654,12 +677,25 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
     arrivals.delete(time);
     enterprise?.begin(time);
+    if (enterprise && index.calendar?.automation.size) {
+      unavailableReviewers.clear();
+      for (const p of enterprise.state.profiles) if (enterprise.occupied(p.id)) unavailableReviewers.add(p.id);
+    }
     const offers = new Map(), queues = new Map(), ready = [], finish = [];
-    const rosters = new Map();
+    const rosters = new Map(), responders = new Map();
     function roster(team) {
       if (!team) return [];
       if (!rosters.has(team)) rosters.set(team, index.access.members(team).sort());
       return rosters.get(team);
+    }
+    function responder(w) {
+      for (const team of [w.onCall, w.secondaryOnCall]) {
+        const members = roster(team);
+        if (!members.length) continue;
+        const id = members[Math.floor(time / (config.day ?? 8)) % members.length];
+        if (availableActor(id) && !enterprise?.occupied(id) && index.access.canWrite(id, w.repo) &&
+            emergencyAvailable(index.calendar, id, time)) return id;
+      }
     }
     for (const id of active) {
       const w = work.get(id), repo = index.repos.get(w.repo);
@@ -687,9 +723,13 @@ export function createPortfolio(input, saved = null, observer = null) {
           continue;
         }
         ready.push(w);
-        const duty = w.incident && roster(w.onCall);
-        const writers = duty?.length ? [duty[Math.floor(time / (config.day ?? 8)) % duty.length]] :
-          w.team ? roster(w.team) : [w.actor, ...w.candidates ?? []];
+        let writers = w.team ? roster(w.team) : [w.actor, ...w.candidates ?? []];
+        if (w.incident && w.onCall) {
+          const id = responder(w);
+          if (!id) continue;
+          responders.set(w, id);
+          writers = [id];
+        }
         for (const actor of new Set(w.activity ? enterprise.writers(w, writers) : writers))
           if (w.activity || index.access.canWrite(actor, w.repo)) append(offers, actor, w);
       } else if (w.phase === "accepted") {
@@ -706,7 +746,13 @@ export function createPortfolio(input, saved = null, observer = null) {
         }
       }
     }
-    const assigned = dispatch(offers);
+    const assigned = dispatch(offers, responders);
+    if (index.calendar) for (const a of people.values()) {
+      if (!a.compensatoryDue || a.lastSlot === time || !availableActor(a.id) || !slotAvailable(index.calendar, a.id, time)) continue;
+      a.compensatoryDue--;
+      a.compensatoryTaken = (a.compensatoryTaken ?? 0) + 1;
+      emit("compensatory-rest", null, { actor: a.id, remaining: a.compensatoryDue });
+    }
     for (const w of ready) if (!assigned.has(w.id)) w.waiting++;
     for (const [id, queue] of queues) runChecks(id, queue);
     for (const [repo, town] of towns) {
@@ -726,6 +772,10 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
     for (const w of finish) {
       const pool = pools.get(poolId(w));
+      if (w.deploy && !releaseAvailable(index.calendar, w.repo, time)) {
+        w.releaseWait = (w.releaseWait ?? 0) + 1;
+        continue;
+      }
       if (w.software) {
         settleSoftware(w);
         if (w.phase === "failed") continue;
@@ -753,9 +803,50 @@ export function createPortfolio(input, saved = null, observer = null) {
     time++;
   }
   const objectives = byId(config.objectives);
+  // Only skip when every effect is linear. Native towns and enterprise
+  // management have independent clocks, even with no operational offers.
+  function skipIdle(end) {
+    if (enterprise || towns.size || arrivals.has(time)) return false;
+    const counters = [];
+    for (const id of active) {
+      const w = work.get(id);
+      if (index.repos.get(w.repo).archived || w.phase === "failed") continue;
+      if (w.phase === "blocked" && !w.speculative && !complete(w)) counters.push([w, "blocked"]);
+      else if (w.phase === "ready" && !w.incident && index.calendar?.calendars.size === people.size)
+        counters.push([w, "waiting"]);
+      else if (w.phase === "review" && !index.access.canMerge(w.actor, w, w.approvals))
+        counters.push([w, "reviewWait"]);
+      else return false;
+    }
+    for (const actor of people.values()) if (actor.compensatoryDue) return false;
+    if (counters.some(([, field]) => field !== "blocked")) {
+      if (!index.calendar) return false;
+      const now = index.calendar.start + time * HOUR;
+      for (const calendar of index.calendar.calendars.values()) {
+        if (onDuty(now, calendar)) return false;
+        const change = nextAvailabilityChange(now, calendar);
+        end = Math.min(end, time + Math.ceil((change - now) / HOUR));
+      }
+    }
+    for (const at of arrivals.keys()) end = Math.min(end, at);
+    const slots = end - time;
+    if (slots < 2) return false;
+    for (const p of pools.values()) {
+      const limits = resource(p.id);
+      if (!Number.isSafeInteger(p.capacity + slots * ((limits.runners ?? 1) + (limits.burst ?? 0)))) return false;
+    }
+    for (const [w, field] of counters) w[field] += slots;
+    resetPools(slots);
+    time = end;
+    return true;
+  }
   function run(slots, signal = undefined) {
     if (!count(slots) || slots > 100000) fail("Invalid portfolio run length");
-    for (let i = 0; i < slots; i++) { signal?.throwIfAborted(); step(); }
+    const end = time + slots;
+    while (time < end) {
+      signal?.throwIfAborted();
+      if (time + 1 === end || !skipIdle(end)) step();
+    }
     return time;
   }
   function snapshot() {
@@ -767,6 +858,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       work: [...work.values()], pools: [...pools.values()], actors: [...people.values()] });
   }
   function report() {
+    let awaitingReview = 0;
     const rows = new Map(config.repositories.map(r => [r.id, { id: r.id, done: 0, blocked: 0, waiting: 0, queue: 0, reviewWait: 0 }]));
     for (const [id, town] of towns) {
       const architecture = town.architecture();
@@ -777,9 +869,10 @@ export function createPortfolio(input, saved = null, observer = null) {
     for (const w of work.values()) {
       const row = rows.get(w.repo);
       if (w.phase === "done") row.done++;
+      if (w.phase === "review" && w.approvals.length < index.access.required(w)) awaitingReview++;
       for (const k of ["blocked", "waiting", "queue", "reviewWait"]) row[k] += w[k];
     }
-    return { time, events: events.length, delivered: delivered.size,
+    return { time, events: events.length, delivered: delivered.size, awaitingReview,
       ...(enterprise && { enterprise: enterprise.report() }),
       ...(graph && { architecture: { revision: graph.revision, ...graph.totals } }),
       value: [...delivered].reduce((n, id) => n + objectives.get(id).value, 0),

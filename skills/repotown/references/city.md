@@ -1285,16 +1285,16 @@ scenario links still work.
 
 Each guided level runs in real time, twice the usual simulation speed.
 Professor Tusk, the campaign's bath-toy walrus guide, takes about two seconds to walk
-out of Town Hall and gives you a challenge. He talks to you from a speech
-bubble beside his face (`public/mona.js`). It shows the attempt's current
+out of Town Hall and gives you a challenge. The camera follows him for the
+opening conversation; choose **View town** or move the camera to explore.
+His speech bubble follows him in the town (`public/mona.js`). It shows the attempt's current
 phase, and each next action or progress update is typed in as a chat
 message on the town clock. Tap the conversation to finish his sentence. The
-bubble stays above the town and inside any open dialog, such as the pull
-request inspector, so it remains usable while you navigate. Drag Professor Tusk by his
-face or the bubble header; he snaps to the nearest corner. His face toggles
-the bubble, and after a quiet spell he collapses to just his face until he
-has something new to say. He starts top left on wide screens and bottom left
-on phones, clear of the top navigation. In review lessons,
+bubble stays above the town and moves inside any open dialog, such as the pull
+request inspector, so it remains usable while you navigate. Inside a dialog,
+drag his portrait or the bubble header to move it. The bubble's button toggles
+the conversation, and after a quiet spell it collapses until he has something
+new to say. In review lessons,
 you approve Copilot's pull request using the visible criteria; Professor Tusk then
 merges it. In the other lessons he reviews and merges it himself.
 Select **Show instructions** or the level button and Professor Tusk explains the step

@@ -62,6 +62,21 @@ test("portfolio replay follows actual work gates, not inferred channel reads or 
   assert.ok(!path.some(e => e.type === "publish" || e.subject === "cache"));
 });
 
+test("after-hours work is a consequence of the shift, not a cause of the next step", () => {
+  const sim = createPortfolio({ startDate: "2026-12-27T23:00:00Z", day: 24, switchCost: 0,
+    organizations: [{ id: "org", members: ["a"], owners: ["a"], baseRole: "write" }],
+    actors: [{ id: "a", compensatoryHours: 2 }], teams: [{ id: "ops", org: "org", members: ["a"] }],
+    repositories: [{ id: "service", org: "org" }],
+    work: [{ id: "outage", repo: "service", actor: "a", effort: 2, incident: true, onCall: "ops" }] });
+  sim.run(14);
+  const rows = portfolioProvenance(sim.snapshot()), pick = type => rows.filter(e => e.type === type);
+  const [first, second] = pick("work");
+  assert.deepEqual(pick("after-hours").map(e => e.parents.includes(first.id) || e.parents.includes(second.id)), [true, true]);
+  assert.ok(second.parents.includes(first.id));
+  assert.ok(!traceProvenance(rows, pick("complete")[0].id).some(e => e.type === "after-hours"));
+  assert.deepEqual(pick("compensatory-rest").map(e => e.actor), ["a", "a", "a", "a"]);
+});
+
 const fault = { name: "parcel", version: "1.1.0", stage: "build" };
 const fixture = () => ({
   provenance: { enforceAuthority: true },

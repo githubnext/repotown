@@ -933,12 +933,11 @@ test("Professor Tusk briefs the player, then merges only the Copilot task on the
   world.step();
   assert.ok(guide.walking && guide.x > hall.x);
   for (let i = 0; i < 62; i++) world.step();
-  assert.match(guide.speech.text, /outlined tile/);
-  assert.doesNotMatch(guide.speech.text, /poem generator/i);
+  assert.equal(guide.speech, null);
   assert.equal(mission.choose(hall), false);
   assert.equal(mission.choose({ x: -2.5, z: 0.5 }), false);
   assert.match(mission.action().hint, /outlined tile/);
-  assert.doesNotMatch(`${guide.speech.text} ${mission.action().hint}`, /\bpress\b/i);
+  assert.doesNotMatch(mission.action().hint, /\bpress\b/i);
   const draft = mission.choose(tile);
   assert.ok(draft);
   assert.equal(mission.snapshot().issue, null);

@@ -1,6 +1,6 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { MAX_PEOPLE } from "../catalog.js";
-import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting } from "./manifest.js";
+import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting, validateRoom } from "./manifest.js";
 import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 import { communitySettings } from "./community.js";
@@ -12,8 +12,9 @@ import { specificationSettings } from "./specification.js";
 import { trustSettings, validateDisposition } from "./ai-trust.js";
 import { architectureSettings, validateOperations } from "../software/graph.js";
 import { discussionSettings } from "./deliberation.js";
+import { normalizeCalendar, utcToSeconds, validateCalendar } from "./calendar.js";
 
-export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
+export { HOUR, DAY, WEEK } from "./calendar.js";
 export const STEERING = freeze({
   learning: { brief: 12, answering: 9, verify: 12, clarify: 45 },
   practiced: { brief: 7, answering: 6, verify: 10, clarify: 25 },
@@ -148,7 +149,8 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation"], at);
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation",
+    "startSecond", "startDate", "calendar", "teamCalendars", "closures"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -159,7 +161,23 @@ export function settings(input = {}) {
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);
+  if ("startDate" in input) {
+    if ("startSecond" in input) fail(`${at}.startDate cannot be combined with startSecond`);
+    utcToSeconds(input.startDate);
+  }
+  const closures = "closures" in input ? normalizeCalendar({ absences: input.closures }, `${at}.closures`).absences : [];
+  if ("teamCalendars" in input) {
+    if (!isObject(input.teamCalendars) || Object.keys(input.teamCalendars).length > MAX_PEOPLE)
+      fail(`${at}.teamCalendars must map team IDs to calendars`);
+    for (const team of Object.keys(input.teamCalendars)) id(team, `${at}.teamCalendars`);
+  }
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...("startSecond" in input && { startSecond: whole(input.startSecond, 0, Number.MAX_SAFE_INTEGER - 604800, `${at}.startSecond`) }),
+    ...("startDate" in input && { startDate: input.startDate }),
+    ...(("calendar" in input || closures.length) && {
+      calendar: normalizeCalendar("calendar" in input ? input.calendar : {}, `${at}.calendar`, closures) }),
+    ...("teamCalendars" in input && { teamCalendars: Object.fromEntries(Object.entries(input.teamCalendars)
+      .map(([team, calendar]) => [team, normalizeCalendar(calendar, `${at}.teamCalendars.${team}`, closures)])) }),
     ...("deliberation" in input && input.deliberation !== false && { deliberation: discussionSettings(input.deliberation) }),
     ...("architecture" in input && input.architecture !== false && { architecture: architectureSettings(input.architecture) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
@@ -205,7 +223,8 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "responsibilities", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust"], where);
+    fields(person, ["role", "responsibilities", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust", "calendar"], where);
+    if ("calendar" in person) validateCalendar(person.calendar, `${where}.calendar`);
     if ("responsibilities" in person) {
       list(person.responsibilities, 2, `${where}.responsibilities`);
       for (const task of person.responsibilities) oneOf(task, ["planning", "engineering"], `${where}.responsibilities`);
@@ -231,15 +250,18 @@ export function settings(input = {}) {
     if ("communicationPercent" in person) whole(person.communicationPercent, 0, 100, `${where}.communicationPercent`);
   }
   if (!Array.isArray(meetings) || meetings.length > 12) fail(`${at}.meetings needs up to 12 daily briefings`);
-  let end = 540;
+  let start = 540;
   for (const meeting of meetings) {
-    fields(meeting, ["start", "minutes", "teams", "mandatory", "sharingPercent"], `${at}.meetings`);
+    fields(meeting, ["start", "minutes", "teams", "mandatory", "sharingPercent", "days"], `${at}.meetings`);
     validateMeeting(meeting, "meeting");
-    whole(meeting.start, end, 1019, "meeting start minute");
-    end = meeting.start + whole(meeting.minutes, 1, 1020 - meeting.start, "meeting minutes");
+    start = whole(meeting.start, start, 1019, "meeting start minute");
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
-  return freeze(structuredClone({ ...values, cafeteria, coverage, developers, meetings, repair: repairSettings(input.repair),
+  validateRoom(meetings);
+  const profiles = Object.fromEntries(Object.entries(developers).map(([id, person]) => [id, {
+    ...person, ...("calendar" in person && { calendar: normalizeCalendar(person.calendar, `${at}.developers.${id}.calendar`, closures) }),
+  }]));
+  return freeze(structuredClone({ ...values, cafeteria, coverage, developers: profiles, meetings, repair: repairSettings(input.repair),
     community: communitySettings(adoption ? input.community ?? {} : input.community),
     specifications: specificationSettings(input.specifications), ...extensions }));
 }

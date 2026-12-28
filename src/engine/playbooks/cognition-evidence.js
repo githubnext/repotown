@@ -7,6 +7,7 @@ import { standingScore } from "./reputation.js";
 import { availableActor } from "./organization.js";
 import { architectureEvidence } from "./architecture.js";
 import { discussionObservation } from "./deliberation-policy.js";
+import { calendarObservation, hasCalendarConfig } from "./calendar.js";
 
 export const preferences = {
   "issue.impact": ["code", "delegate", "assign"],
@@ -63,6 +64,8 @@ export function observation(ctx, target, actor, inputs = null) {
     incident: !!ctx.minds.get(actor)?.incident, teamSize: ctx.roster().filter(id => availableActor(ctx, id)).length,
   };
   if (ctx.architecture) evidence.architecture = architectureEvidence(ctx, item, d);
+  if (hasCalendarConfig(ctx.config))
+    evidence.calendar = calendarObservation(ctx.config, actor, ctx.now);
   return evidence;
 }
 

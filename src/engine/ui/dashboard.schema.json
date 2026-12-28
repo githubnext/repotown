@@ -88,6 +88,15 @@
               "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$"
             },
             "rows": { "description": "Activity cells per column (GitHub uses 7, one week).", "type": "integer", "minimum": 1, "maximum": 24 },
+            "layout": { "description": "Activity as a contribution graph or a UTC calendar grid.", "enum": ["activity", "calendar"] },
+            "calendar": {
+              "description": "Map query time zero to a UTC instant and specify query-time units per simulated day.",
+              "type": "object", "additionalProperties": false, "required": ["startDate", "dayLength"],
+              "properties": {
+                "startDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+                "dayLength": { "type": "number", "minimum": 1, "maximum": 1000000000 }
+              }
+            },
             "aggregate": {
               "description": "How activity rows fill a cell: sum values (or count rows without a value column), keep the max, or add counter increases.",
               "enum": ["sum", "max", "increase"]

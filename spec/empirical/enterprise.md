@@ -5,7 +5,10 @@
 **Purpose.** Compare how tool access changes specialization, coordination,
 management, delivery and cost. This is a synthetic extension of the
 [one-workforce portfolio](../portfolio.md), not an estimate of the effect
-of AI on real workers. There are no new calendar or availability rules.
+of AI on real workers. When portfolio calendars are configured, enterprise
+management, onboarding and routine work use the same resident availability
+and shared service slots as other portfolio work. Agents retain their own
+availability; the configured on-call exception applies only to incident work.
 
 Open `/portfolio.html?enterprise`. Locate Product Studio, run ten slots,
 then inspect **Funding & decisions**. Compare requested vs. approved
@@ -64,7 +67,16 @@ mechanism, not an effect size.
 - `enterprise.centers[]` identifies a business `unit` and `org`, period
   `funding`, `headcount`, optional `frozen`, `infrastructure`, `tooling`
   and `github` costs. Monetary amounts are synthetic cost units; one unit
-  per AIC in the example, not a dollar conversion. `period` is in slots.
+  per AIC in the example, not a dollar conversion. Numeric `period` is in slots.
+  With an hourly portfolio clock, `period: {months: 3, startMonth: 2}`
+  instead opens quarterly budgets in February, May, August and November.
+  Use 1, 3 or 12 months; the fiscal year starts in January unless specified.
+  `RepoTown.fiscalPeriod(now, startMonth)` takes simulation seconds and
+  returns the starting year, one-based fiscal month and quarter, and next
+  UTC boundaries in simulation seconds. Charge the initial partial period
+  in full, then roll at the first slot starting on or after each boundary.
+  Contract renewals keep the first `due` slot's UTC day and time, clamping
+  to shorter months without moving the original anniversary.
   Each period charges active internal wages once (including idle staff),
   facilities and overhead. Pool payroll remains the separate existing
   service constraint; never add it to recurring costs. Mandatory expenses

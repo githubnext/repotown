@@ -2,6 +2,7 @@ import { clamp, fail, random, oneOf } from "./util.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
 import { observeTraffic, rolloutTraffic, standardTraffic } from "./telemetry.js";
 import { defineRollout, evaluateStage, startStage } from "./playbooks/rollout.js";
+import { absentDuring, HOUR, normalizeCalendar } from "./playbooks/calendar.js";
 
 const dt = .25, week = 168;
 const flightStep = throughput => Math.min(.45, throughput / 4);
@@ -60,7 +61,7 @@ export function intensities(v, stress, at, c) {
     c.betaStress * stress + c.betaInteraction * stress * (v.debt + 1 - v.quality) / 2 + c.betaChange * recent);
 }
 
-export function createProduction({ seed, roster, config = {}, initial, startHours = 0 }) {
+export function createProduction({ seed, roster, config = {}, initial, startHours = 0, clockOffsetSeconds = 0, calendars = {} }) {
   const c = defineProduction(config);
   if (!c) fail("Production disabled");
   roster = [...roster];
@@ -69,6 +70,14 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   if (!order.length || order.some(id => !roster.includes(id)) || new Set(roster).size !== roster.length ||
       roster.some(id => typeof id !== "string" || !id))
     fail("Production needs eligible developers");
+  if (!Number.isSafeInteger(clockOffsetSeconds) || clockOffsetSeconds < -9 * HOUR)
+    fail("Invalid production clock offset");
+  if (!calendars || typeof calendars !== "object" || Array.isArray(calendars)) fail("Invalid production calendars");
+  for (const id of Object.keys(calendars)) {
+    if (!roster.includes(id)) fail("Production calendar needs an eligible developer");
+  }
+  calendars = structuredClone(Object.fromEntries(Object.entries(calendars).map(([id, calendar]) =>
+    [id, normalizeCalendar(calendar, `production calendar ${id}`)])));
   const stream = name => random(`${seed}:production:${name}`);
   const weatherDraw = stream("weather"), failure = stream("failure"), recover = stream("recovery");
   const responderDraw = stream("responder");
@@ -244,7 +253,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       if (fault?.version === old.id && (kind === "fix" || fault.cause === "regression")) relief = 1;
     }
   }
-  function runtime() {
+  function runtime(now) {
     if ((at / dt - 1) % c.weatherSteps === 0) {
       const u = weatherDraw();
       ambient = ambientOf(u, c);
@@ -253,7 +262,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     stress = weather === "storm" ? 1 : weather === "rain" ? .4 : 0;
     const lambda = intensities(version, stress, at, c) * (1 + overload ** 2);
     const responder = engineers.find(e => e.id === owner);
-    const effort = incident?.stage === "mitigating" && c.intervention ? 1 - .5 * responder.fatigue : 0;
+    const effort = incident?.stage === "mitigating" && c.intervention &&
+      !absentDuring(calendars[owner], now) ? 1 - .5 * responder.fatigue : 0;
     const mu = (c.recovery + c.mitigation * effort + relief) / (1 + stress + (fault && !relief ? .5 : 0));
     const down = health === "unavailable" ? 0 : lambda;
     const up = health === "healthy" ? 0 : mu;
@@ -400,7 +410,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       if (incident) incident.owner = owner;
     }
     deploy();
-    runtime();
+    const now = (9 + startHours + at) * HOUR + clockOffsetSeconds;
+    runtime(now);
     actual = traffic?.route(at, version, stage, health, workload);
     const n = workload ?? c.traffic;
     const unsplit = !actual && version.architecture && standardTraffic(seed, at, version, health, n);
@@ -421,7 +432,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       policy(observation);
     }
     if (incident && workload != null) incident.affected = (incident.affected ?? 0) + telemetry.failed;
-    staff(engineers, owner, incident, startHours + at, c);
+    staff(engineers, owner, incident, now, c, calendars);
     if (r) review(observation);
     if (observation) respond(observation);
     if (incident?.acknowledged) for (const alert of alerts)
@@ -459,7 +470,9 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   }
   function save() {
     if (!r) fail("Enable rollout to journal production commands");
-    return structuredClone({ seed, roster, config: c, initial, startHours, commands, at });
+    return structuredClone({ seed, roster, config: c, initial, startHours, commands, at,
+      ...(clockOffsetSeconds && { clockOffsetSeconds }),
+      ...(Object.keys(calendars).length && { calendars }) });
   }
   return { step, snapshot, save, request: record("request", request), load: record("load", load), setWeather: record("setWeather", setWeather),
     hold: record("hold", hold), assign: record("assign", assign), decide: record("decide", decide),

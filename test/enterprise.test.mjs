@@ -57,6 +57,27 @@ test("the same global actors can switch occupations, not duplicate their service
   assert.ok(manual.events.find(e => e.contract === "cloud").missed.includes("feature"));
 });
 
+test("matched weekend intake accumulates CI and review demand without replacing human approvals", () => {
+  const continuous = town.weekendPortfolio(), limited = town.weekendPortfolio(42, { mode: "window" });
+  assert.deepEqual(continuous.work, limited.work);
+  assert.deepEqual(continuous.organizations, limited.organizations);
+  const sim = town.createPortfolio(continuous);
+  sim.run(65);
+  const monday = sim.snapshot(), business = run(limited, 65);
+  const reviews = s => s.work.filter(w => w.phase === "review" && !w.incident);
+  assert.ok(reviews(monday).length > reviews(business).length);
+  assert.ok(monday.pools[0].wait > 0 && monday.pools[0].spent > business.pools[0].spent);
+  assert.ok(monday.work.some(w => w.phase === "failed"));
+  assert.ok(monday.work.some(w => w.activity === "discover" && w.phase === "ready"));
+  assert.ok(!monday.events.some(e => e.type === "approve"));
+  assert.ok(find(monday.actors, "sam").compensatoryDue > 0);
+  const copy = town.restorePortfolio(json(monday));
+  for (let i = 0; i < 35; i++) copy.step();
+  sim.run(35);
+  assert.deepEqual(sim.snapshot(), copy.snapshot());
+  assert.ok(sim.snapshot().events.some(e => e.type === "approve" && e.time >= 65));
+});
+
 test("a hybrid engineer allocates finite attention to discovery and code, not unassigned analysis", () => {
   const input = town.enterprisePortfolio();
   find(input.actors, "sam").profile.responsibilities = { discover: .25, implement: .75 };
@@ -66,6 +87,31 @@ test("a hybrid engineer allocates finite attention to discovery and code, not un
   const s = run({ ...input, enterprise, work, objectives: [] }, 20);
   assert.deepEqual(find(s.enterprise.profiles, "sam").attention, { discover: 5, implement: 15 });
   assert.equal(find(s.actors, "sam").spent, 20);
+});
+
+test("enterprise management and onboarding share residents' calendars and resume after the weekend", () => {
+  const input = json(town.enterprisePortfolio());
+  input.startSecond = 4 * 86400 + 16 * 3600;
+  for (const actor of input.actors) if (actor.profile) actor.workCalendar = {};
+  const sim = town.createPortfolio(input);
+  sim.run(10);
+  const checkpoint = json(sim.snapshot());
+  assert.ok(checkpoint.events.some(e => e.type === "report" && e.time > 0));
+  assert.ok(!checkpoint.events.some(e => e.type === "request" && e.time > 0));
+  const resumed = town.restorePortfolio(checkpoint);
+  sim.run(80);
+  resumed.run(80);
+  const state = sim.snapshot();
+  assert.deepEqual(resumed.snapshot(), state);
+  assert.deepEqual(town.replayPortfolio(json(state)).snapshot(), state);
+  const human = new Set(input.actors.filter(a => a.profile).map(a => a.id));
+  const service = state.events.filter(e => human.has(e.actor) &&
+    ["work", "approve", "reconstruct", "onboard", "town-service"].includes(e.type));
+  assert.ok(service.some(e => e.time === 0));
+  assert.ok(service.some(e => e.time >= 65));
+  assert.ok(service.every(e => e.time === 0 || e.time >= 65 && (e.time - 65) % 24 < 8));
+  assert.ok(state.events.some(e => e.type === "onboard" && e.time >= 65));
+  assert.ok(state.actors.filter(a => human.has(a.id)).every(a => a.spent <= 17));
 });
 
 test("AI tools never lend the sponsor installation rights, legal authority, money or approvals", () => {
@@ -122,6 +168,28 @@ test("a technical PM sponsors a native Copilot pull; a different resident review
   input.actors.push({ id: "another-app", kind: "app", installations: { lib: "write" } });
   find(input.work, "native").agent = "another-app";
   assert.throws(() => town.definePortfolio(input), /Invalid enterprise work: native/);
+});
+
+test("fiscal budgets and month-end renewals follow separate UTC anchors through leap day and replay", () => {
+  const input = json(town.enterprisePortfolio());
+  input.startDate = "2028-01-24T20:30:00Z";
+  input.enterprise.period = { months: 1, startMonth: 2 };
+  const due = 7 * 24 + 1;
+  input.enterprise.contracts[0] = { ...input.enterprise.contracts[0], due, needs: ["need"], risk: 0 };
+  const sim = town.createPortfolio(input);
+  sim.run(due + 4);
+  const checkpoint = json(sim.snapshot());
+  const fiscal = town.fiscalPeriod(checkpoint.enterprise.nextPeriod, 2);
+  assert.deepEqual([fiscal.year, fiscal.quarter, fiscal.month], [2028, 1, 2]);
+  const copy = town.restorePortfolio(checkpoint);
+  sim.run(60 * 24);
+  copy.run(60 * 24);
+  const state = sim.snapshot();
+  assert.deepEqual(copy.snapshot(), state);
+  assert.deepEqual(state.enterprise.centers[0].periods.map(p => p.until), [due + 3, due + 3 + 29 * 24, due + 3 + 60 * 24]);
+  assert.deepEqual(state.events.filter(e => e.type === "renew").map(e => e.time), [due, due + 29 * 24, due + 60 * 24]);
+  input.enterprise.period.months = 5;
+  assert.throws(() => town.definePortfolio(input), /fiscal period/);
 });
 
 test("a funded investment is committed until service; paid onboarding competes with other tasks", () => {
