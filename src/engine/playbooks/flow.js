@@ -144,11 +144,12 @@ function validateRequest(r) {
     fail(`Invalid interruption ${key}`);
 }
 
-export function notify(ctx, owner, input, bot = false) {
+export function notify(ctx, owner, input, bot = false, securityWork = undefined) {
   fields(input, ["source", "activity", "target", "urgency", "seconds"], "interruption");
   const r = requestFor(ctx, owner, input.source, input.activity, input.target, input.urgency, input.seconds);
   if (hasCalendarConfig(ctx.config)) r.delivered = ctx.now;
   if (bot) r.bot = true;
+  if (securityWork != null) r.securityWork = securityWork;
   validateRequest(r);
   const m = resident(ctx, owner);
   if (m.pending.length >= limit) {
@@ -159,6 +160,7 @@ export function notify(ctx, owner, input, bot = false) {
       return false;
     }
     const [dropped] = m.pending.splice(Math.max(0, index), 1);
+    if (dropped.securityWork != null) ctx.finishReview(dropped.securityWork, false);
     log(ctx, m, { ...dropped, type: "interruption", status: "dropped" });
   }
   m.pending.push(r);
@@ -212,6 +214,7 @@ export function service(ctx, id, job) {
     if (decision === "defer") { defer(ctx, m, r); continue; }
     m.pending.splice(m.pending.indexOf(r), 1);
     accept(ctx, job, r, decision === "suspend");
+    if (r.securityWork != null) m.securityWork = r.securityWork;
     if (r.source === "ci" && ctx.config.recovery)
       recordWork(ctx, ctx.items.get(r.target)?.recoveryId, id, r.activity === "escalate failure" ? "escalate" : "interrupt", r.seconds);
     if (r.seconds) m.until = Math.max(ctx.now, m.until) + r.seconds;

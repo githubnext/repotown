@@ -31,10 +31,11 @@ function enterprise(seed, policy) {
     }))] };
   // Key arrivals by day, not by the number of choices a policy made.
   const tape = Array.from({ length: 14 }, (_, i) => {
-    const draw = random(`${seed}:community:${i}`);
+    const arrival = random(`${seed}:community:${i}`);
+    const draw = random(`${seed}:testimony:${i}`);
     const rate = 3 + growth * i * 1.6;
     let at = 0, support = 0;
-    while ((at = weeklyArrival(at, rate, draw(), hours)) <= 86400) support++;
+    while ((at = weeklyArrival(at, rate, arrival(), hours)) <= 86400) support++;
     const contributor = i === 8 ? history ? "sage" : "newcomer" : ["sage", "robin", "finch"][i % 3];
     const extra = i < 8 && random(`${seed}:outside:${i}`)() < (growth - 1) / 2;
     return { support, extra, input: { contributor, pressure: i === 8 || draw() < .3, direct: i === 8 || draw() < .4,
@@ -86,6 +87,25 @@ function trial({ config, tape }, incident) {
   return { graph, advance, retained: () => [...people.values()].filter(p => p.returned).length };
 }
 
+function backlog(save) {
+  const requests = new Set();
+  let outstanding = 0;
+  for (const r of save.repositories) {
+    outstanding += r.prs.length;
+    for (const name of r.pending) requests.add(`${r.name}:${name}`);
+  }
+  for (const e of save.queue) {
+    // PR checks and reviews belong to the open PR; a scan serves pending names.
+    if (e.pr || e.type === "scan") continue;
+    if (e.choices) {
+      for (const { name } of e.choices) requests.add(`${e.repo}:${name}`);
+    } else if (e.type !== "deploy" || save.repositories.find(r => r.name === e.repo).generation === e.generation) {
+      outstanding++;
+    }
+  }
+  return outstanding + requests.size;
+}
+
 // Grading is never a decision input. The clean twin has the same arrivals,
 // identities, credentials and observations until a measurement distinguishes it.
 export function maintainerPair(seed, policy = {}) {
@@ -108,12 +128,12 @@ export function maintainerPair(seed, policy = {}) {
       exposureMinutes: metrics.exposureMinutes, customerMinutes: metrics.customerMinutes, residual: metrics.residual,
       recovered: metrics.verified, merged: delivery.merged, releases: delivery.releases,
       developerMinutes: delivery.developerMinutes, maintainerMinutes: upstream.effort,
-      backlog: delivery.backlog + save.queue.filter(e => e.repo === home).length,
+      backlog: backlog(save),
       concentration: 1 / upstream.maintainers.length, fatigue: decisions.at(-1)?.decision.fatigue ?? 0,
       retained: incident.retained(), falseSuspicion: twin.filter(e => e.type === "suspected").length,
       excluded: twin.filter(e => ["abstained", "suspected"].includes(e.type)).length,
       cleanMinutes: control.developerMinutes, cleanMerged: control.merged, cleanRetained: clean.retained(),
-      cleanBacklog: control.backlog + benign.queue.filter(e => e.repo === home).length,
+      cleanBacklog: backlog(benign),
       cleanHeld: twin.filter(e => e.type === "held").length };
   }
   return { incident, clean, advance() { incident.advance(); clean.advance(); }, measures };

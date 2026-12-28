@@ -123,7 +123,7 @@ export function instrumentEcosystem(state, saved, faults, users) {
       const subject = `${pkg.name}@${version.version}`;
       const output = publication(pkg.repo, "initial publisher", subject, []);
       artifacts.set(subject, add("available", pkg.repo, "registry", { subject, public: true, materials: [output],
-        attestation: version.attestation }));
+        attestation: version.attestation, reputation: version.reputation }));
     }
     for (const r of state.repositories) if (r.deployedInitially !== false)
       activate(r, "initial deployment", capture(r, r.deployed), [], true);
@@ -143,7 +143,7 @@ export function instrumentEcosystem(state, saved, faults, users) {
     } else {
       if (type === "installed" || type === "opened") parents.push(...event.changes.map(artifact));
       id = add(type, repo, actor, { subject, range, reason, sequence: event.id,
-        attestation: event.attestation, decision: event.decision, minutes: event.minutes, channel: event.channel,
+        attestation: event.attestation, reputation: event.reputation, decision: event.decision, minutes: event.minutes, channel: event.channel,
         ...(type === "opened" && { control: r.policy.verifyArtifacts ? "Attestation required" : "Attestation optional" }),
         ...(type === "installed" && { inputs: r.installed.filter(e => e.runtime).map(key) }),
         public: ["available", "disclosed", "withdrawn", "deprecated"].includes(type),
@@ -179,7 +179,8 @@ export function instrumentEcosystem(state, saved, faults, users) {
     initial: repo => initial.get(repo),
     fork(repo, actor, from, to) {
       const output = publication(repo, actor, key(to), [], [artifact(from)]);
-      artifacts.set(key(to), add("available", repo, actor, { subject: key(to), materials: [output], public: true }));
+      artifacts.set(key(to), add("available", repo, actor, { subject: key(to), materials: [output], public: true,
+        reputation: to.reputation }));
     },
     save: () => ({ faults: inputs, events: log.events() }),
   };

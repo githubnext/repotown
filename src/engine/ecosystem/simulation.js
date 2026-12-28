@@ -180,18 +180,28 @@ export function createEcosystem(config, saved = null, faults = []) {
       record("unavailable", r.name, "maintainer", { task: type }, parent);
       return false;
     }
+    const actor = type === "inspect" && !data.task.decision.delegate ? data.task.decision.verifier : data.task?.reviewer ??
+      data.reviewer ?? data.actor ?? r.maintainers?.[0] ?? "maintainer";
+    const host = hosts.get(r.name);
+    let token;
+    if (r.policy.securityReview && host?.securityWork &&
+        ["screen", "inspect", "escalate", "attestation", "verify", "incident-report"].includes(type)) {
+      const id = ++s.serial;
+      const queued = host.securityWork(actor, r.name, minutes, id);
+      if (queued === false) {
+        record("unavailable", r.name, actor, { task: type }, parent);
+        return false;
+      }
+      if (queued) token = id;
+    }
     r[lane] = Math.max(s.now, r[lane] ?? 0) + Math.ceil(minutes * DAY / capacity);
     counts.developerMinutes += minutes;
     r.effort += minutes;
-    if (r.policy.securityReview) {
-      const actor = type === "inspect" ? data.task.decision.verifier : data.task?.reviewer ??
-        data.reviewer ?? data.actor ?? r.maintainers?.[0] ?? "maintainer";
-      if (["screen", "inspect", "escalate", "attestation", "verify"].includes(type))
-        hosts.get(r.name)?.securityWork?.(actor, r.name, minutes);
-      if (audit) data.commitment = audit.add("work-committed", r.name, actor, { subject: type,
-        minutes, capacity, due: r[lane], parents: data.cause ? [data.cause] : [], witnesses: r.maintainers ?? [] });
-    }
-    schedule(type, r[lane] - s.now, { ...data, repo: r.name }, parent);
+    if (r.policy.securityReview && audit) data.commitment = audit.add("work-committed", r.name, actor, { subject: type,
+      minutes, capacity, due: r[lane], parents: data.cause ? [data.cause] : [], witnesses: r.maintainers ?? [] });
+    // A mounted resident must actually serve the interruption as well as meet the lane deadline.
+    if (token != null) (r.residentWork ??= []).push({ token, type, data, actor, parent, due: r[lane] });
+    else schedule(type, r[lane] - s.now, { ...data, repo: r.name }, parent);
     return true;
   }
   function close(r, pr, reason, parent) {
@@ -276,14 +286,29 @@ export function createEcosystem(config, saved = null, faults = []) {
     }
     if ((p.verifyArtifacts || p.securityReview) && changes.length && (!verified || additions(changes, verified).length)) {
       const reviewer = r.maintainers?.[0] ?? "reviewer", load = reviewLoad(r, s.now);
-      const decisions = changes.map(edge => {
-        const release = packages.get(edge.name).versions.find(v => v.version === edge.version);
-        const { verify, report } = securityReview(r, release, actor, s.now, s.seed, { load, subject: keyOf(edge) });
-        return { subject: keyOf(edge), reputation: release.reputation ?? .5, present: !!release.attestation, verify, report };
+      const releases = changes.map(edge => packages.get(edge.name).versions.find(v => v.version === edge.version));
+      const voluntary = audit && !p.verifyArtifacts;
+      if (voluntary) {
+        const ready = Math.max(0, ...releases.map(v => v.at ?? 0)) + (s.provenance.observe?.npc?.latency ?? 0);
+        if (ready > s.now) {
+          schedule("read-release", ready - s.now, { repo: r.name, choices, actor, declarations, generation: r.generation }, parent);
+          return true;
+        }
+      }
+      const observed = voluntary && audit.observe("npc", s.now, reviewer);
+      const evidence = [];
+      const decisions = changes.map((edge, i) => {
+        const subject = keyOf(edge);
+        const release = voluntary ? observed.findLast(e => e.type === "available" && e.subject === subject) : releases[i];
+        if (!release) return { subject, observed: false, verify: false, report: false };
+        if (voluntary) evidence.push(release.id);
+        const { verify, report } = securityReview(r, { version: edge.version, reputation: release.reputation },
+          actor, s.now, s.seed, { load, subject });
+        return { subject, reputation: release.reputation ?? .5, present: !!release.attestation, verify, report };
       });
       parent = record("verification-opportunity", r.name, reviewer, {
         decision: { load, actor, mandatory: !!p.verifyArtifacts, decisions },
-      }, parent);
+      }, parent, { auditParents: evidence });
       if (decisions.some(d => d.verify)) {
         if (audit && !audit.authorized(r.name, reviewer, "verify")) return false;
         return work(r, 15, "attestation", { choices, actor, reviewer, decisions, declarations, changes, generation: r.generation }, parent);
@@ -516,7 +541,7 @@ export function createEcosystem(config, saved = null, faults = []) {
       return;
     }
     switch (e.type) {
-      case "message": case "read-request": case "screen": case "inspect": case "read-inspection": case "escalate":
+      case "message": case "read-request": case "screen": case "read-assignment": case "inspect": case "read-inspection": case "escalate":
         interactions.handle(r, e);
         break;
       case "propagate": {
@@ -530,6 +555,7 @@ export function createEcosystem(config, saved = null, faults = []) {
         }
         pkg.versions.push({ ...v, at: s.now });
         const id = record("available", pkg.repo, actor, { name, version: v.version,
+          ...(v.reputation != null && { reputation: v.reputation }),
           ...(v.attestation && { attestation: v.attestation }) }, parent);
         notify(name, id);
         if (followUp) republish(pkg, repos.get(pkg.repo), followUp.names, followUp.by, followUp.parent);
@@ -539,11 +565,15 @@ export function createEcosystem(config, saved = null, faults = []) {
         if (r.scanAt === e.at) { r.scanAt = null; scan(r, parent); }
         break;
       case "manual": if (e.choices.length) propose(r, e.choices, "maintainer", parent); break;
-      case "attestation": {
+      case "read-release": case "attestation": {
         if (!e.choices.length) break;
         if (e.generation !== r.generation) {
           r.pending = [...new Set([...r.pending, ...unique(e.choices)])];
           scheduleScan(r, 0, parent);
+          break;
+        }
+        if (e.type === "read-release") {
+          propose(r, e.choices, actor, parent, e.declarations);
           break;
         }
         if (audit && !audit.authorized(r.name, e.reviewer, "verify")) break;
@@ -769,6 +799,13 @@ export function createEcosystem(config, saved = null, faults = []) {
       hosts.set(name, host);
       docks(r);
       return {
+        finishReview(token, completed, minute) {
+          const index = r.residentWork?.findIndex(job => job.token === token) ?? -1;
+          if (index < 0) return;
+          const [{ type, data, actor, parent, due }] = r.residentWork.splice(index, 1);
+          if (!completed) record("unavailable", r.name, actor, { task: type }, parent);
+          else schedule(type, Math.max(s.now, minute, due) - s.now, { ...data, repo: r.name }, parent);
+        },
         resume() {
           // A graph checkpoint can be mounted with a fresh neighbor board.
           // Reconnect its timed checks, but never assume a missing runner result.
@@ -883,7 +920,7 @@ export function createEcosystem(config, saved = null, faults = []) {
           const { attestation: _previous, ...base } = get(packages, name).versions.find(v =>
             v.version === r.installed.find(e => !e.from && e.name === name)?.version) ?? fail("No installed release to fork");
           const fork = { name: replacement, repo, versions: [structuredClone(base)], forkOf: name };
-          audit?.fork(repo, actor, { name, version: base.version }, { name: replacement, version: base.version });
+          audit?.fork(repo, actor, { name, version: base.version }, { name: replacement, version: base.version, reputation: base.reputation });
           s.packages.push(fork);
           packages.set(replacement, fork);
           if (!publishers.has(repo)) publishers.set(repo, []);
@@ -901,8 +938,10 @@ export function createEcosystem(config, saved = null, faults = []) {
       if (action === "ignore" || action === "defer") {
         if (action === "ignore") r.policy.ignore = [...new Set([...r.policy.ignore ?? [], name])];
         r.pending = r.pending.filter(n => n !== name);
-        for (const task of s.queue) if (task.repo === repo && ["manual", "attestation"].includes(task.type))
+        for (const task of s.queue) if (task.repo === repo && ["manual", "read-release", "attestation"].includes(task.type))
           task.choices = task.choices.filter(c => c.name !== name);
+        for (const task of r.residentWork ?? []) if (task.type === "attestation")
+          task.data.choices = task.data.choices.filter(c => c.name !== name);
         for (const other of r.prs.slice()) if (other.packages.includes(name)) supersede(r, other, [name], id);
         return;
       }

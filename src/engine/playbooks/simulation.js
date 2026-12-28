@@ -105,7 +105,7 @@ function fresh(host, step, restoring = false) {
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, actor: host.actor, editing: host.editing, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
-    portfolioLease: host.portfolioLease,
+    portfolioLease: host.portfolioLease, finishReview: host.finishReview,
     minds: new Map(), waiting: new Set(), morale: new Map(), ready: host.ready,
     canDelegate: game.features.agents && game.features.sessions, canChat: game.features.clover, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
@@ -879,6 +879,8 @@ export function createPlaybooks(host, saved) {
     syncAI(ctx);
     for (const id of ctx.morale.keys()) if (!people.has(id)) ctx.morale.delete(id);
     for (const id of ctx.minds.keys()) if (!people.has(id)) {
+      const m = ctx.minds.get(id);
+      for (const job of [m, ...m.pending]) if (job.securityWork != null) ctx.finishReview(job.securityWork, false);
       ctx.minds.delete(id);
       ctx.waiting.delete(id);
     }
@@ -1597,7 +1599,7 @@ export function createPlaybooks(host, saved) {
       blocked.delete(id);
       ctx.dirty = true;
     }
-    for (const id of ctx.held) if (!ids.has(id)) ctx.held.delete(id);
+    for (const id of ctx.held) if (!ids.has(id) && ctx.minds.get(id)?.securityWork == null) ctx.held.delete(id);
     for (const id of ids) {
       if (!host.capacity(id)) blocked.add(id);
       if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }
@@ -2109,11 +2111,13 @@ export function createPlaybooks(host, saved) {
     hasContributor: id => ctx?.org?.actors.has(id),
     reviewContext(from, to) {
       if (!ctx || !ctx.roster().includes(from)) return;
-      return { ...reviewRelationship(ctx, from, to, "release"), busy: !!busy(from), available: availableActor(ctx, from) };
+      return { ...reviewRelationship(ctx, from, to, "release"), busy: !!busy(from) || ctx.minds.get(from)?.until > ctx.now,
+        available: availableActor(ctx, from) && onDutyFor(ctx, from) };
     },
-    securityWork(actor, target, minutes) {
-      if (ctx?.roster().includes(actor))
-        notify(ctx, actor, { target, source: "review", activity: "security review", seconds: minutes * 60 });
+    securityWork(actor, target, minutes, token) {
+      if (!host.roster().includes(actor)) return;
+      if (!ctx || !activeIds(ctx).includes(actor) || !availableActor(ctx, actor)) return false;
+      return notify(ctx, actor, { target, source: "review", activity: "security review", seconds: minutes * 60 }, false, token);
     },
     reviewed(from, to, outcome) {
       if (ctx) connect(ctx, from, to, "release", outcome);

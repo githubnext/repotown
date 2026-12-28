@@ -38,11 +38,14 @@ function revise(before, change) {
 export function securityInteractions({ state, audit, work, schedule, publish, hosts }) {
   const observed = actor => audit.observe("npc", state.now, actor);
   const latency = state.provenance.observe?.npc?.latency ?? 0;
-  function learn(r, observer, subject, context, change, cause) {
-    const old = relationship(observed(observer), r.name, observer, subject, context);
+  function learn(r, observer, subject, context, change, cause, recent) {
+    const delivered = relationship(observed(observer), r.name, observer, subject, context);
+    const old = recent && recent.id > (delivered?.id ?? 0) ? recent : delivered;
     const before = old?.after ?? prior;
-    return audit.add("trust", r.name, observer, { subject, context, before, after: revise(before, change),
+    const after = revise(before, change);
+    const id = audit.add("trust", r.name, observer, { subject, context, before, after,
       parents: old ? [old.id, cause] : [cause], witnesses: observer === "organization" ? [...r.maintainers] : [] });
+    return { id, after };
   }
 
   function request(r, name, release, input) {
@@ -67,32 +70,27 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
     if (endorser) communicate(d, { author: endorser, kind: "recommendation", channel: "discussion", claim: "ready", position: 1 });
     if (objection) communicate(d, { author: objection, kind: "objection", channel: "direct",
       audience: [reviewer], claim: "ready", position: 0 });
-    const minutes = Math.ceil(d.pending.flatMap(m => m.work).filter(w => w.actor === reviewer)
-      .reduce((total, w) => total + w.seconds, 0) / 60);
     r.requests = (r.requests ?? 0) + 1;
     const delay = Math.ceil(d.pending.at(-1).at / 60) - state.now;
-    return schedule("message", delay, { repo: r.name, d, minutes, task: {
+    return schedule("message", delay, { repo: r.name, d, task: {
       contributor, reviewer, subject, name, release, succession: !!succession, submitted: state.now,
     } });
   }
 
-  function deliver(r, { d, task, minutes }) {
-    const messages = [];
-    const host = hosts.get(r.name);
-    advanceDiscussion(d, state.now * 60, { relationship: (from, to) => host?.reviewContext?.(from, to), delivered(e) {
-      messages.push(audit.add("message", r.name, e.author, { subject: task.subject, channel: e.channel, kind: e.kind,
-        public: e.visibility === "repository", witnesses: e.readBy, sent: Math.floor(e.created / 60),
-        ...(e.kind === "question" && { succession: task.succession }) }));
-    } });
-    schedule("read-request", latency, { repo: r.name, task, minutes, messages,
-      opinion: opinion(d, task.reviewer, "ready").strength });
+  function deliver(r, { d, task }) {
+    for (const pending of d.pending) {
+      const e = d.events.find(e => e.id === pending.id);
+      pending.receipt = audit.add("message", r.name, e.author, { subject: task.subject, channel: e.channel, kind: e.kind,
+        public: e.visibility === "repository", witnesses: e.audience, sent: Math.floor(e.created / 60),
+        ...(e.kind === "question" && { succession: task.succession }) });
+    }
+    schedule("read-request", latency, { repo: r.name, task, d });
   }
 
-  function receive(r, event) {
-    const { task, minutes, messages } = event;
+  function receive(r, { task, d }) {
     const { reviewer, contributor, subject, name } = task;
     const rows = observed(reviewer), seen = new Set(rows.map(e => e.id));
-    const visible = rows.filter(e => e.actor && messages.includes(e.id));
+    const visible = rows.filter(e => e.actor && d.pending.some(p => p.receipt === e.id));
     const causes = visible.map(e => e.id);
     const question = visible.find(e => e.kind === "question");
     if (!question) {
@@ -101,16 +99,25 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
     }
     if (!r.maintainers.includes(reviewer) || reviewer === contributor)
       return close(r, task, question.id, "abstained");
+    // Reading costs and interpretation draws belong to the delivered transcript.
+    d.pending = d.pending.filter(p => causes.includes(p.receipt));
+    d.events = d.events.filter(e => d.pending.some(p => p.id === e.id));
+    for (const [i, e] of d.events.entries()) {
+      const pending = d.pending.find(p => p.id === e.id);
+      pending.id = e.id = `m${i + 1}`;
+    }
+    const minutes = Math.ceil(d.pending.flatMap(m => m.work).filter(w => w.actor === reviewer)
+      .reduce((total, w) => total + w.seconds, 0) / 60);
+    const host = hosts.get(r.name);
+    advanceDiscussion(d, state.now * 60, { relationship: (from, to) => host?.reviewContext?.(from, to) });
     const sponsor = visible.find(e => e.kind === "recommendation");
-    const parent = learn(r, reviewer, contributor, name, { familiarity: .6, ...(sponsor && { reputation: .6 }) },
+    const local = learn(r, reviewer, contributor, name, { familiarity: .6, ...(sponsor && { reputation: .6 }) },
       sponsor?.id ?? question.id);
-    const current = observed(reviewer);
-    const local = relationship(current, r.name, reviewer, contributor, name);
-    const memory = relationship(current, r.name, "organization", contributor, name);
-    const belief = local?.after ?? prior;
-    const agent = relationship(current, r.name, reviewer, "review agent", name);
+    const memory = relationship(rows, r.name, "organization", contributor, name);
+    const belief = local.after;
+    const agent = relationship(rows, r.name, reviewer, "review agent", name);
     const p = r.policy, profile = p.securityReview;
-    const resident = hosts.get(r.name)?.reviewContext?.(reviewer, contributor);
+    const resident = host?.reviewContext?.(reviewer, contributor);
     const load = Math.max(reviewLoad(r, state.now), resident?.busy ? .5 : 0);
     const ordinary = Math.max(0, r.available - state.now);
     const elapsed = (state.now - (r.lastIntake ?? 0)) / day;
@@ -119,7 +126,7 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
     r.lastIntake = state.now;
     const fatigue = profile.fatigue + (1 - profile.fatigue) * r.strain;
     const pressure = Number(visible.some(e => e.kind === "argument"));
-    const support = visible.length === messages.length ? event.opinion : .5;
+    const support = opinion(d, reviewer, "ready").strength;
     const localTrust = (2 * credibility(belief) + credibility(memory?.after ?? prior) + support) / 4;
     const trust = resident?.trust == null ? localTrust : (localTrust + resident.trust) / 2;
     const draw = random(JSON.stringify([state.seed, subject, "response"]));
@@ -138,10 +145,11 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
       belief, memory: memory?.after ?? prior, support, conflict, independent, verify: check, report,
       verifier: check ? verifier ?? null : null, delegate: check && !independent && delegate };
     const competing = state.queue.filter(e => e.repo === r.name && seen.has(e.commitment)).map(e => e.commitment);
+    for (const { data } of r.residentWork ?? []) if (seen.has(data.commitment)) competing.push(data.commitment);
     const id = audit.add("security-decision", r.name, reviewer, { subject, decision, minutes: minutes + 20,
-      parents: [...causes, parent, ...[memory, agent].filter(Boolean).map(e => e.id), ...competing.slice(0, 128)] });
+      parents: [...causes, local.id, ...[memory, agent].filter(Boolean).map(e => e.id), ...competing.slice(0, 128)] });
     if (resident && !resident.available) return close(r, task, id, "abstained");
-    work(r, minutes + 20, "screen", { task: { ...task, decision, sponsor: !!sponsor }, cause: id }, null);
+    work(r, minutes + 20, "screen", { task: { ...task, decision, contact: local, sponsor: !!sponsor }, cause: id }, null);
   }
 
   function close(r, task, cause, reason) {
@@ -153,7 +161,7 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
     return id;
   }
 
-  function accept(r, task, cause) {
+  function accept(r, task, cause, revision = task.contact) {
     const { name, subject, reviewer, contributor, release, decision } = task;
     if (!r.maintainers.includes(reviewer) || !audit.authorized(r.name, reviewer, "publish") ||
         hosts.get(r.name)?.reviewContext?.(reviewer, contributor)?.available === false)
@@ -162,6 +170,8 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
     if (task.succession && policy !== "fixed" && task.sponsor && !r.maintainers.includes(contributor) &&
         decision.belief.contributions + decision.memory.contributions > 0 && decision.trust >= .45) {
       const sponsor = audit.add("sponsored", r.name, reviewer, { subject: contributor, parents: [cause], witnesses: ["organization"] });
+      const replaceDelegation = policy === "replace" && r.policy.autoDeploy &&
+        audit.authority("deployment workflow", r.name, "deploy").allowed;
       const grants = [];
       for (const right of ["publish", "verify", "deploy"]) {
         grants.push(audit.permission("granted", r.name, contributor, right, "organization", [sponsor]));
@@ -169,7 +179,7 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
       }
       r.maintainers = [...r.maintainers.filter(a => policy !== "replace" || a !== reviewer), contributor];
       cause = audit.add("succession", r.name, "organization", { subject, policy, parents: grants, witnesses: r.maintainers });
-      if (policy === "replace" && r.policy.autoDeploy && !audit.authority("deployment workflow", r.name, "deploy").allowed)
+      if (replaceDelegation && !audit.authority("deployment workflow", r.name, "deploy").allowed)
         audit.permission("delegated", r.name, "deployment workflow", "deploy", contributor, [cause]);
       const latest = new Map();
       for (const row of observed("organization")) if (row.repo === r.name && row.type === "trust" && row.actor === "organization")
@@ -182,7 +192,7 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
     const publisher = r.maintainers.includes(reviewer) ? reviewer : contributor;
     if (!publish(name, release, publisher, null, [cause])) return close(r, task, cause, "abstained");
     const id = close(r, task, cause, "accepted");
-    learn(r, reviewer, contributor, name, { contributions: 1 }, id);
+    learn(r, reviewer, contributor, name, { contributions: 1 }, id, revision);
     learn(r, "organization", contributor, name, { contributions: 1, familiarity: .4, reputation: .2 }, id);
   }
 
@@ -207,7 +217,13 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
       if (!canInspect()) return close(r, task, cause, "abstained");
       const id = audit.add("verification-requested", r.name, reviewer, { subject, independent, parents: [cause],
         witnesses: [verifier], minutes: delegate ? 8 : 35 });
-      return work(r, delegate ? 8 : 35, "inspect", { task, cause: id }, null);
+      if (verifier !== reviewer) return schedule("read-assignment", latency, { repo: r.name, task, assignment: id });
+      return work(r, 35, "inspect", { task, cause: id }, null);
+    }
+    if (type === "read-assignment") {
+      const assignment = observed(verifier).find(e => e.id === event.assignment);
+      if (!assignment || !canInspect()) return close(r, task, event.assignment, "abstained");
+      return work(r, assignment.minutes, "inspect", { task, cause: assignment.id }, null);
     }
     if (type === "inspect") {
       if (!canInspect()) return close(r, task, cause, "abstained");
@@ -220,10 +236,10 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
     if (!evidence) return close(r, task, cause, "abstained");
     const finding = evidence.mismatch || evidence.anomaly;
     const revision = learn(r, reviewer, contributor, name, { assurance: evidence.mismatch ? -1 : .8,
-      competence: evidence.anomaly ? -1 : .6 }, evidence.id);
+      competence: evidence.anomaly ? -1 : .6 }, evidence.id, task.contact);
     if (verifier !== reviewer && evidence.actor) learn(r, reviewer, verifier, name, { familiarity: .5 }, evidence.id);
-    if (!finding) return accept(r, task, revision);
-    const held = close(r, task, revision, "suspected");
+    if (!finding) return accept(r, task, revision.id, revision);
+    const held = close(r, task, revision.id, "suspected");
     if (decision.report) work(r, 15, "escalate", { task, cause: held }, null);
   }
   return { request, handle };

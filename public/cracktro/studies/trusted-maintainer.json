@@ -1,6 +1,6 @@
 {
   "model": "./trusted-maintainer.js",
-  "id": "2026-12-28-trusted-maintainer",
+  "id": "2026-12-28-trusted-maintainer-corrected",
   "steps": 14,
   "seeds": [7, 19, 42, 73, 101, 113, 127, 149],
   "question": "Can organizational changes reduce customer exposure more than requiring release evidence, without excluding legitimate contributors?",
