@@ -43,6 +43,7 @@ export function trackErrors(window) {
 
 /**
  * @param {(browser: {
+ *   t: import("node:test").TestContext,
  *   evaluate: ReturnType<typeof pageEvaluator>,
  *   send: (method: string, params?: object) => Promise<any>,
  *   navigate: (search?: string) => Promise<void>,
@@ -93,7 +94,7 @@ export function cityTest(name, run, previewOptions = null, timeout = 60000) {
       return !!town.viewer.el.querySelector(".clover-toggle");
     }), "Clover did not finish loading");
     if (preview?.cloverUrl) assert.equal(await evaluate(({ location }) => location.hash), "");
-    await run({ send, evaluate, navigate, waitForNavigation });
+    await run({ t, send, evaluate, navigate, waitForNavigation });
     assert.deepEqual(await evaluate(window => window.errors), []);
   });
 }

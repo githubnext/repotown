@@ -77,44 +77,66 @@ test("only private same-origin simulated requests reach a fixed signal endpoint;
   assert.deepEqual(requests[0].body, body);
 });
 
+function signalRows(body, signal) {
+  const type = { traces: "Spans", logs: "Logs", metrics: "Metrics" }[signal];
+  return body[`resource${type}`].flatMap(group => {
+    const scopes = Object.entries(group).find(([key]) => key === `scope${type}`)?.[1];
+    assert.ok(Array.isArray(scopes), `Missing OTLP ${type} scopes`);
+    return scopes.flatMap(({ scope, spans, logRecords, metrics }) => {
+      // A histogram can outlive its trace exemplars; compare metric point identities.
+      const rows = spans?.map(s => s.spanId) ?? logRecords ?? metrics.flatMap(({ name, sum, histogram, gauge }) =>
+        (sum ?? histogram ?? gauge).dataPoints.map(({ timeUnixNano, attributes }) => ({ name, timeUnixNano, attributes })));
+      return rows.map(row => JSON.stringify([group.resource.attributes, scope, row]));
+    });
+  });
+}
+
 const batches = [];
-cityTest("the private simulation link sends each retained interval once using server-side OTLP settings", async ({ navigate, evaluate }) => {
+cityTest("the private simulation link sends each retained interval once using server-side OTLP settings", async ({ t, navigate, evaluate }) => {
   await navigate("?demo&production&observability&cityTime");
-  const expected = await evaluate(async ({ town, RepoTown, location, sessionStorage, requestAnimationFrame }) => {
+  const advance = () => evaluate(async ({ town, RepoTown, location, sessionStorage }) => {
     const v = town.viewer;
     await v.ui.ready;
-    RepoTown.advanceTime(v.debugId, { wall: 8 });
-    for (let i = 0; i < 200; i++) {
-      const state = v.world.production;
-      if (state?.at >= 4.75 && !v.world.productionPending) return {
-        hash: location.hash, stored: sessionStorage.getItem("repotown-otel"),
-        spans: state.otel.spans.map(s => s.spanId).sort(), logs: state.otel.logs.length, health: state.otel.healthHistory.length,
-      };
-      await new Promise(requestAnimationFrame);
-    }
-    throw new Error("Waiting for a simulated production interval");
+    const settled = new Promise(resolve => {
+      const off = v.world.onProductionSettled(() => { off(); resolve(v.world.production); });
+    });
+    RepoTown.advanceTime(v.debugId, { wall: 4 });
+    const { at, otel } = await settled;
+    return { at, otel, hash: location.hash, stored: sessionStorage.getItem("repotown-otel") };
   });
-  assert.equal(expected.hash, "");
-  assert.equal(expected.stored, null);
-  assert.ok(expected.spans.length && expected.logs && expected.health);
-  await evaluate(() => new Promise(resolve => setTimeout(resolve, 2300)));
-  const spans = [], logs = [], health = [];
-  for (const { url, body, headers } of batches) {
-    assert.equal(headers["content-type"], "application/json");
-    assert.equal(headers.authorization, url === "/custom" ? "Bearer log" : "Bearer shared");
-    for (const resource of Object.values(body)[0])
-      assert.ok(resource.resource.attributes.some(a => a.key === "repotown.simulated" && a.value.boolValue === true));
-    if (url === "/base/v1/traces") spans.push(...body.resourceSpans.flatMap(r => r.scopeSpans[0].spans.map(s => s.spanId)));
-    else if (url === "/custom") logs.push(...body.resourceLogs.flatMap(r => r.scopeLogs[0].logRecords));
-    else {
-      assert.equal(url, "/base/v1/metrics");
-      health.push(...body.resourceMetrics.flatMap(r => r.scopeMetrics[0].metrics)
-        .filter(m => m.name === "repotown.collector.queued").flatMap(m => m.gauge.dataPoints));
+  const routes = { "/base/v1/traces": "traces", "/custom": "logs", "/base/v1/metrics": "metrics" };
+  const signals = Object.values(routes);
+  const expected = { traces: new Set(), logs: new Set(), metrics: new Set() };
+  const first = await advance();
+  assert.equal(first.hash, "");
+  assert.equal(first.stored, null);
+  assert.equal(first.at, 2.25);
+  assert.ok(first.otel.spans.length && first.otel.logs.length && first.otel.metrics.length && first.otel.healthHistory.length);
+  async function expectExport({ otel }) {
+    // The receiver is cumulative even after the local collector expires exported spans.
+    for (const signal of signals) {
+      const rows = signalRows(otlp(otel, signal), signal);
+      assert.equal(new Set(rows).size, rows.length, `Ambiguous ${signal} fixture`);
+      for (const row of rows) expected[signal].add(row);
     }
+    await t.waitFor(() => {
+      const received = { traces: [], logs: [], metrics: [] };
+      for (const { url, body, headers } of batches) {
+        assert.ok(Object.hasOwn(routes, url), `Unexpected collector route: ${url}`);
+        assert.equal(headers["content-type"], "application/json");
+        assert.equal(headers.authorization, url === "/custom" ? "Bearer log" : "Bearer shared");
+        for (const resource of Object.values(body)[0])
+          assert.ok(resource.resource.attributes.some(a => a.key === "repotown.simulated" && a.value.boolValue === true));
+        received[routes[url]].push(...signalRows(body, routes[url]));
+      }
+      for (const signal of signals) assert.deepEqual(received[signal].sort(), [...expected[signal]].sort(), signal);
+    }, { timeout: 10000 });
   }
-  assert.deepEqual(spans.sort(), expected.spans);
-  assert.equal(logs.length, expected.logs);
-  assert.equal(health.length, expected.health);
+  await expectExport(first);
+  const last = await advance();
+  assert.equal(last.at, 4.75);
+  assert.ok(first.otel.spans.some(s => !last.otel.spans.some(row => row.spanId === s.spanId)), "Expected traces to expire");
+  await expectExport(last);
 }, async t => {
   const endpoint = await receiver(t, batches);
   return { forwardOtel: true, env: { OTEL_EXPORTER_OTLP_ENDPOINT: `${endpoint}/base/`,
