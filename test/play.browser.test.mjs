@@ -1225,6 +1225,82 @@ cityTest("Clover can request a filtered level list and inspect the matching desi
   async close() {},
 }) }));
 
+cityTest("Clover checks SOC 2 locally, adds a viewer-only tile and opens findings without changing town data", async ({ evaluate, navigate }) => {
+  const data = { name: "demo/controls", host: false, issues: [{ id: "soc2:center", title: "Existing item" }],
+    pulls: [{ id: "fix", number: 12, title: "Fix autocomplete", state: "merged", checks: "failure", review: "approved" }],
+    runs: [{ id: "ci", name: "<b>Test code</b>", workflow: { on: ["pull_request"], permissions: ["contents:write"] } }] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data }))}`);
+  const result = await evaluate(async ({ town, document, RepoTown }) => {
+    const v = town.viewer, before = v.world.model, plan = v.world.plan;
+    await v.planetariums.ready;
+    const input = document.querySelector(".clover-line input");
+    const send = text => {
+      if (input.form.hidden) document.querySelector(".clover-toggle").click();
+      input.value = text;
+      input.form.requestSubmit();
+      return document.querySelector(".clover-log").lastElementChild;
+    };
+    const tile = () => v.model.entities.find(e => e.kind === "soc2");
+    const one = send("/soc2"), once = !!tile(), text = one.textContent;
+    one.querySelector('[data-id="fix"]').click();
+    const selection = () => RepoTown.query("town", "navigation").selected;
+    const pull = selection();
+    v.closeInspector();
+    const on = send("/soc2 on"), { id, state } = tile();
+    const placed = v.layout.lots.has(id) && !plan.lots.has(id) && v.model.byId.get("soc2:center").kind === "issue";
+    on.querySelector(`[data-id="${id}"]`).click();
+    const panel = () => document.querySelector('.ccity-details[open] [aria-label="SOC 2 checks"]');
+    const live = panel().textContent, literal = !panel().querySelector("b") && !one.querySelector("b");
+    panel().querySelector('[data-id="ci"]').click();
+    const workflow = selection();
+    document.querySelector('[data-control="inspector.back"]').click();
+    const back = !!panel() && selection() === id;
+    v.closeInspector();
+    send("/soc2 off");
+    return { text, once, pull, state, placed, live, literal, workflow, back, removed: !tile() && !v.layout.lots.has(id),
+      unchanged: v.world.plan === plan && v.world.model === before };
+  });
+  assert.match(result.text, /2 potential violations · 2 evidence gaps/);
+  assert.match(result.live, /contents:write/);
+  assert.match(result.live, /<b>Test code<\/b>/);
+  assert.partialDeepStrictEqual(result, { once: false, pull: "fix", state: "review", placed: true, literal: true,
+    workflow: "ci", back: true, removed: true, unchanged: true });
+});
+
+cityTest("the SOC 2 goal checks on the town clock with the inspector closed and refreshes open findings", async ({ evaluate, navigate }) => {
+  const data = { name: "demo/checks", host: false, runs: [{ id: "ci", name: "Test code",
+    workflow: { on: ["pull_request"], permissions: ["contents:read"] } }] };
+  await navigate(`?cityTime&goal=soc2&config=${encodeURIComponent(JSON.stringify({ data }))}`);
+  const states = await evaluate(({ town, RepoTown, document }, data) => {
+    const v = town.viewer;
+    const tile = () => v.model.entities.find(e => e.kind === "soc2");
+    const id = tile().id, initial = tile().state;
+    const advance = game => RepoTown.advanceTime("town", { game });
+    const change = permissions => {
+      data.runs[0].workflow.permissions = permissions;
+      v.update(data);
+    };
+    change(["contents:write"]);
+    advance(4);
+    const beforeDue = tile().state;
+    advance(1);
+    const flagged = tile().state;
+    document.querySelector(`.ccity-sr button[data-id="${id}"]`).click();
+    const panel = document.querySelector('.ccity-details[open] [aria-label="SOC 2 checks"]');
+    const findings = panel.textContent;
+    change([]);
+    advance(5);
+    const gap = panel.textContent, missing = tile().state;
+    change(["contents:read"]);
+    panel.querySelector(".ccity-session").click();
+    return { initial, beforeDue, flagged, findings, missing, gap, refreshed: tile().state };
+  }, data);
+  assert.partialDeepStrictEqual(states, { initial: "clear", beforeDue: "clear", flagged: "review", missing: "unknown", refreshed: "clear" });
+  assert.match(states.findings, /contents:write/);
+  assert.match(states.gap, /permissions unknown/);
+  assert.doesNotMatch(states.gap, /contents:write/);
+});
+
 cityTest("Clover offers saved searches and never starts a model for /clover", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, Worker, town, frames2 }) => {
     const console = document.querySelector(".clover-console");
@@ -1348,6 +1424,8 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   assert.ok(localSkills.includes("/research") && localSkills.includes("/triage"));
   assert.ok(skills.includes("/pages for the local Pages workshop: learn HTML, CSS and JavaScript."));
   assert.match(await command("otel SELECT service FROM otelMetrics"), /require a town with simulated production/);
+  assert.match(await command("soc2"), /Not an audit opinion/);
+  assert.match(await command("soc2 invalid"), /\/soc2 on/);
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("Escape", "Escape", 27);
   await key("/", "Slash", 191, "/");

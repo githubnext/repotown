@@ -152,8 +152,10 @@ See [GitHub backlog import](skills/repotown/references/city.md#import-a-github-b
 for local work classification and optional Copilot enrichment. `--decisions`
 falls back to GPT-6 Luna chat at Copilot chat rates when Decisions is disabled.
 
-To check a saved town, trace or episode report against selected SOC 2–related
-controls, run `npm run --silent soc2 -- town.json`. The [research and checker
+For a local SOC 2 control check, type `/soc2` in Clover. Use `/soc2 on` to
+add a tile that checks every six town hours and links to potential violations.
+For a saved town, trace or episode report, run
+`npm run --silent soc2 -- town.json`. The [research and checker
 guide](spec/Soc2.md) explains how to investigate exceptions, distinguish missing
 evidence and replay the exported observations in Lean. A scan recipe alone
 contains no operating evidence.

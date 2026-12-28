@@ -5,6 +5,20 @@ simulation, not an examination, certification or opinion.** A counterexample
 contradicts a stated RepoTown control. It is a lead to investigate, not a
 determination that an organization failed a Trust Services Criterion (TSC).
 
+## Check the current town
+
+In Clover, send `/soc2` for a local check or `/soc2 on` to select the
+[SOC 2 goal](../skills/repotown/references/city.md#soc-2-goal). The tile
+checks every six town hours and links findings to the relevant PR, job's
+workflow or factories on the return path. `/soc2 off` removes it.
+
+This uses the same rules as the CLI on the current town snapshot and retained
+episode groups. The monitor counts declared routes only once, separately
+from observed run paths. It shows the latest result, not a log. It cannot
+reconstruct earlier approvals, deliveries or pushes; use a recorded trace
+and independent receipts for those, and provenance for delegated authority.
+Neither the tile nor Clover sends evidence to a model or fixes anything.
+
 ## Run it offline
 
 Use Node.js 26.15.1+ in a source checkout. No GitHub credentials, network,
@@ -165,9 +179,10 @@ an explicit local profile, not guesses about those settings.
 The question is whether a **finite observation** contradicts a control,
 not whether all possible simulations satisfy a temporal specification.
 [Lean 4](Soc2.lean) gives an executable semantics for this finite problem and
-checks proofs about it. The [adapter](../scripts/soc2-evidence.mjs) validates
+checks proofs about it. The [adapter](../src/engine/soc2-evidence.js) validates
 and projects data into `repotown.soc2/v1` JSON, never executable source.
-The [Node checker](../scripts/soc2.mjs) adds actions and shortest return paths.
+The [shared checker](../src/engine/soc2.js) adds actions and shortest return
+paths for the browser and [Node CLI](../scripts/soc2.mjs).
 `lean spec/Soc2.lean` checks the proofs; `lean --run` on **validated exports**
 returns ordered `[ref, rule, verdict]` triples. `node --test test/soc2.test.mjs`
 compares those with the Node implementation when Lean is installed (tested

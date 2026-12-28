@@ -929,6 +929,9 @@ appear in speech bubbles, not the chat log. On the island map, only the
 current repository's residents show bubbles. Clearing the chat doesn't
 erase NPC memories.
 
+Type `/soc2` to check selected change and workflow controls, or `/soc2 on`
+to set the [SOC 2 goal](#soc-2-goal). Both run locally without Copilot.
+
 Select a pull request and ask **Why is this blocked?**, or ask **What is
 blocking #2?** with or without `/clover`. Clover reads the current town's
 review, checks and merge blockers without a model download or Copilot request.
@@ -1160,6 +1163,25 @@ matching lowercase name with letters, digits and hyphens. Only the Markdown
 instructions are loaded (up to 64 skills, 64 KiB each), not symlinks,
 scripts, personal skills or other project configuration. Skills do not
 grant additional tools or permissions.
+
+### SOC 2 goal
+
+Press **T** and send `/soc2` for a one-time check. Use `/soc2 on` to add
+the SOC 2 tile to the current town view, or start with `/?demo&goal=soc2`.
+For an embedded town, pass `goal: "soc2"` to `RepoTown.mount` or `view`;
+in a `?config=` scenario use `"view": { "goal": "soc2" }`. `/soc2 off`
+removes the tile for this view. It never changes repository data, NPC
+routes, workflow settings or another player's view.
+
+The tile checks on activation, every six town hours while time advances,
+and when new episode evidence arrives. Open **Buildings → Compliance**
+or select the tile. Choose **Check now** after a change, follow a link to
+inspect a pull request or workflow, then choose **Back to SOC 2**.
+
+**Review** means a selected control has a potential violation. **Unknown**
+means evidence is missing or the check failed. **Clear** means no exception
+was observed for the rules evaluated, not that the town is SOC 2 compliant.
+The snapshot and retained workflow episodes are not an audit history.
 
 ### Pages workshop
 

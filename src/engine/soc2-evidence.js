@@ -1,9 +1,9 @@
-import { ACTION_PERMISSIONS } from "../src/engine/actions.js";
-import { CHECKS, REVIEWS, MAX_FLOWS } from "../src/engine/catalog.js";
-import { normalize } from "../src/engine/model.js";
-import { fields, whole } from "../src/engine/playbooks/manifest.js";
-import { identity } from "../src/engine/playbooks/review-path.js";
-import { isObject } from "../src/engine/util.js";
+import { ACTION_PERMISSIONS } from "./actions.js";
+import { CHECKS, REVIEWS, MAX_FLOWS } from "./catalog.js";
+import { normalize } from "./model.js";
+import { fields, whole } from "./playbooks/manifest.js";
+import { identity } from "./playbooks/review-path.js";
+import { isObject } from "./util.js";
 
 export const schema = "repotown.soc2/v1";
 

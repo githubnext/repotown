@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { toEvidence } from "../scripts/soc2-evidence.mjs";
-import { check, evaluate } from "../scripts/soc2.mjs";
+import { toEvidence } from "../src/engine/soc2-evidence.js";
+import { check, checkTown, evaluate } from "../src/engine/soc2.js";
 import { createEcosystem } from "../src/engine/ecosystem/simulation.js";
 import { emptyCity } from "../src/engine/picker.js";
 import { STARTERS } from "../src/engine/playbooks/manifest.js";
@@ -132,6 +132,17 @@ const chain = (source = 2) => groupEpisodes(4, [
   { episode: 1, from: "report", to: "triage", source: 1, target: 2, trait: "issues" },
   { episode: 1, from: "triage", to: "report", source, target: 4, trait: "issue_comment" },
 ]);
+test("the town check combines observed calls with declared routes once and marks unavailable history", () => {
+  const world = fixture({ agents: [{ id: "report", engine: "copilot" }, { id: "triage", engine: "copilot" }],
+    flows: [{ from: "report", to: "triage", label: "dispatch-workflow" }] });
+  const episodes = groupEpisodes(4, chain().episodes[0], world.model);
+  const report = checkTown(world.model, episodes);
+  assert.deepEqual(report.counts, { supported: 2, violation: 1, gap: 0 });
+  assert.deepEqual(report.findings[0].path.map(edge => edge.from), ["report", "triage"]);
+  assert.equal(checkTown(world.model, null).findings[0].evidence.ref, "episodes:unavailable");
+  assert.equal(checkTown(world.model, { ...episodes, limited: true }).counts.gap, 1);
+});
+
 test("episode witnesses require a contiguous run path and respect directional route policy", () => {
   const a = toEvidence(chain(), { routes: [["report", "triage"]] });
   assert.deepEqual(violations(a), ["reentry", "route"]);
