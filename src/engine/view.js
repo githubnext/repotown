@@ -592,6 +592,11 @@ function view(container, input, options = {}, surface = {}) {
     if (!doc.activeElement || doc.activeElement === doc.body || doc.activeElement.closest("dialog:not([open])")) canvas.focus({ preventScroll: true });
   }
   const simChat = simulateTasks ? simulatedTaskDialog({ h, octicon, world, sync, selected: sessionStarted, resolveFacts, economyMetrics }) : null;
+  // Cancelling leaves no session to select: keep keyboard players in the town when the opener is gone.
+  for (const dialog of [chat, simChat]) dialog?.el.addEventListener("close", () => {
+    const here = doc.activeElement;
+    if (active && (!here || here === doc.body || !here.checkVisibility?.())) canvas.focus({ preventScroll: true });
+  });
   const host = h("div", { class: zen ? "ccity ccity-zen" : "ccity", role: "region", "aria-label": label }, map, info, details, ...[chat, simChat].filter(Boolean).map(dialog => dialog.el));
   // Keep inherited theme tokens available after moving to full screen.
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
