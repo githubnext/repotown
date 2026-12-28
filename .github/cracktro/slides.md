@@ -79,6 +79,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-phishing-epidemic](slides/com-phishing-epidemic.md)
 - [com-security-marketplace](slides/com-security-marketplace.md)
 - [com-agent-arms-race](slides/com-agent-arms-race.md)
+- [com-security-governor](slides/com-security-governor.md)
 - [com-gameplay-balance](slides/com-gameplay-balance.md)
 - [com-player-mastery](slides/com-player-mastery.md)
 - [com-organizational-leverage](slides/com-organizational-leverage.md)
