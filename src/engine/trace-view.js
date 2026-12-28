@@ -137,6 +137,12 @@ export function traceControls(viewer, bar) {
     h("label", {}, derived, " Include derived work"), h("label", {}, connected, " Include connected items"),
     start, stop, close, status, error);
   const dialog = h("dialog", { class: "ccity-trace-dialog", "aria-label": "Trace a world slice", closedby: "any" }, form, target);
+  // A disabled button gives no hint why, so say what to do first.
+  function explain() {
+    stop.title = stop.disabled ? "Start recording first, then stop to replay." : "";
+    start.title = start.disabled ? "Recording in progress. Stop and replay first." : "";
+  }
+  explain();
   viewer.el.append(dialog);
   dialog.addEventListener("keydown", event => event.stopPropagation());
   bar.append(button);
@@ -148,6 +154,7 @@ export function traceControls(viewer, bar) {
     target.hidden = true;
     start.disabled = false;
     stop.disabled = true;
+    explain();
   }
   button.onclick = () => dialog.showModal();
   close.onclick = () => dialog.close();
@@ -163,6 +170,7 @@ export function traceControls(viewer, bar) {
       recorder = next;
       start.disabled = true;
       stop.disabled = false;
+      explain();
       error.textContent = "";
       status.textContent = "Recording (up to 600 frames). Stop to replay. NPC triggers wait for the next matching action.";
     } catch (err) { error.textContent = err.message; }
@@ -170,7 +178,7 @@ export function traceControls(viewer, bar) {
   stop.onclick = async () => {
     stop.disabled = true;
     recorder.stop();
-    if (!recorder.length) { error.textContent = "No matching NPC action was recorded. Start another trace."; start.disabled = false; stop.disabled = true; return; }
+    if (!recorder.length) { error.textContent = "No matching NPC action was recorded. Start another trace."; start.disabled = false; stop.disabled = true; explain(); return; }
     target.hidden = false;
     try {
       player = replayTrace(target, recorder.snapshot());
@@ -179,6 +187,7 @@ export function traceControls(viewer, bar) {
       start.disabled = false;
       status.textContent = "Read-only replay. The original city is unchanged.";
     } catch (err) { error.textContent = err.message; player?.destroy(); player = null; start.disabled = false; }
+    explain();
   };
   return () => { cleanup(); dialog.remove(); button.remove(); };
 }

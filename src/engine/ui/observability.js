@@ -130,7 +130,7 @@ const css = `
 .ccity-otel-view:not([data-view=Collector])~.ccity-dashboard-grid,.ccity-otel-view [hidden]{display:none}
 .ccity-otel-view p{margin:6px 0}
 .ccity-otel-view h3{font:700 14px/1.5 var(--sans,system-ui);margin:10px 0 4px}
-.ccity-otel-view :is(nav,.ccity-otel-actions,form){display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:5px 0}
+.ccity-otel-view :is(nav,.ccity-otel-actions,form):not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:5px 0}
 .ccity-otel-view button{min-height:28px;padding:4px 8px;border-radius:6px;font:600 12px var(--sans,system-ui);white-space:normal;max-width:100%}
 .ccity-otel-view button[aria-pressed=true]{background:color-mix(in srgb,var(--_cc-accent) 14%,var(--_cc-bg));text-decoration:underline;text-underline-offset:3px}
 .ccity-otel-view nav button{flex:1 0 22%;padding-inline:5px}
