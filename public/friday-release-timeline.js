@@ -1,10 +1,3 @@
-const make = (tag, text, className) => {
-  const element = document.createElement(tag);
-  if (text !== undefined) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-};
-
 const milestones = {
   signal: ["bell", "Incident began"],
   observation: ["eye", "Evidence observed"],
@@ -42,58 +35,32 @@ export function timelineAt(events, cutoff) {
     });
 }
 
-export function createIncidentTimeline({ events = [], cutoff, title, clock, icon, selectHour }) {
+export function incidentTimelineEntries(h, events, cutoff, clock, selectHour) {
   const visible = timelineAt(events, cutoff);
-  if (!visible.some(event => event.type === "signal")) {
-    return make("p", "This incident has not started at this cutoff.", "timeline-empty");
-  }
-
-  const scroll = make("div", undefined, "timeline");
-  scroll.tabIndex = 0;
-  scroll.setAttribute("role", "region");
-  scroll.setAttribute("aria-label", `${title} incident events`);
-  const list = make("ol", undefined, "timeline-list");
-  for (const event of visible) {
-    const [glyph, label] = milestones[event.type] ??
+  if (!visible.some(event => event.type === "signal")) return [];
+  return visible.map(event => {
+    const [icon, label] = milestones[event.type] ??
       [event.type.endsWith("-wait") ? "clock" : "git-commit", event.type.replaceAll("-", " ")];
-    const item = make("li", undefined, "timeline-event");
-    const badge = make("span", undefined, "timeline-badge");
-    badge.append(icon(glyph));
-    if (event.type.endsWith("-wait")) badge.classList.add("waiting");
-    if (["contain", "repair-deployed", "verified-recovery"].includes(event.type)) badge.classList.add("resolved");
-    const card = make("div", undefined, "timeline-card");
-    const header = make("div", undefined, "timeline-header");
-    const heading = make("strong", label, "timeline-type");
-    heading.title = event.type;
-    header.append(heading);
-    const time = make("button", undefined, "timeline-time link");
-    time.type = "button";
-    time.append(make("time", clock(event.at)));
-    time.setAttribute("aria-label", `Show both calendars at the hour ending at or after ${clock(event.at)}`);
-    time.onclick = () => selectHour(Math.max(1, Math.ceil(event.at / 60)));
-    header.append(time);
-    if (event.clipped) header.append(make("span", "At cutoff", "timeline-cutoff"));
-    card.append(header);
-
-    const metadata = make("div", undefined, "timeline-meta");
-    if (event.actor) metadata.append(make("span", event.from ? `${event.from} → ${event.actor}` : `Actor: ${event.actor}`));
-    if (event.stage) metadata.append(make("span", `Stage: ${event.stage}`));
-    if (event.temporal) {
-      const span = event.temporal;
-      metadata.append(make("span", `${span.category} (${span.duration} min${span.ongoing ? ", ongoing" : ""})`,
-        "timeline-category"));
-    }
-    if (metadata.childElementCount) card.append(metadata);
-    if (event.temporal) {
-      const span = event.temporal;
-      const details = make("details", undefined, "timeline-details");
-      details.append(make("summary", "Time details"));
-      details.append(make("p", `Started ${clock(span.start)} · ${span.ongoing ? "Observed through" : "Ended"} ${clock(span.end)}`));
-      card.append(details);
-    }
-    item.append(badge, card);
-    list.append(item);
-  }
-  scroll.append(list);
-  return scroll;
+    const span = event.temporal;
+    const time = clock(event.at);
+    return {
+      icon,
+      text: [
+        h("strong", { class: "timeline-type", title: event.type }, label),
+        h("button", { class: "timeline-time link", type: "button",
+          "aria-label": `Show both calendars at the hour ending at or after ${time}`,
+          onclick: () => selectHour(Math.max(1, Math.ceil(event.at / 60))) }, h("time", {}, time)),
+        event.clipped ? h("span", { class: "timeline-cutoff" }, "At cutoff") : null,
+      ],
+      content: [
+        h("div", { class: "timeline-meta" },
+          event.actor ? h("span", {}, event.from ? `${event.from} → ${event.actor}` : `Actor: ${event.actor}`) : null,
+          event.stage ? h("span", {}, `Stage: ${event.stage}`) : null,
+          span ? h("strong", { class: "timeline-category" },
+            `${span.category} (${span.duration} min${span.ongoing ? ", ongoing" : ""})`) : null),
+        span ? h("details", { class: "timeline-details" }, h("summary", {}, "Time details"),
+          h("p", {}, `Started ${clock(span.start)} · ${span.ongoing ? "Observed through" : "Ended"} ${clock(span.end)}`)) : null,
+      ],
+    };
+  });
 }

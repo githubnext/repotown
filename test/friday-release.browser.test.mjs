@@ -47,7 +47,7 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
     const transfer = handoff.textContent;
     handoff.querySelector(".timeline-time").click();
     const handoffHour = hour.value;
-    const clocks = [...document.querySelectorAll(".timeline-event:last-child time")].map(node => node.textContent);
+    const clocks = [...document.querySelectorAll(".ccity-is-timeline li:last-child time")].map(node => node.textContent);
     return { status, comparison, trace, publicTrace, transfer, handoffHour, clocks, clock: document.querySelector("#clock").textContent,
       cards: [...document.querySelectorAll("#arms article")].map(node => node.textContent) };
   });

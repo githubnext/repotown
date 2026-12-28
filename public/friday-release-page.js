@@ -1,9 +1,9 @@
 import recipe from "./cracktro/studies/friday-release.json" with { type: "json" };
 import { FRIDAY_START } from "./cracktro/studies/friday-release-model.js";
-import { createIncidentTimeline } from "./friday-release-timeline.js";
+import { incidentTimelineEntries } from "./friday-release-timeline.js";
 import { fridayWeek } from "./friday-week.js";
 import { elements } from "./engine/modules/dom.js";
-import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
+import { createTimeline } from "./engine/modules/ui/timeline.js";
 import { observeProvenance } from "./engine/modules/provenance.js";
 import { incidentControls } from "./engine/modules/ui/layers.js";
 import { messages } from "./engine/modules/ui/locales.js";
@@ -26,7 +26,6 @@ const button = id => {
 };
 const make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 const h = elements(document);
-const icon = name => octiconSvg(document, OCTICONS[name], "currentColor");
 const start = Date.parse(FRIDAY_START);
 const clock = minute => new Date(start + minute * 60000).toISOString().replace("T", " ").replace(":00.000Z", " UTC");
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -130,7 +129,12 @@ function render() {
     article.append(facts, make("h3", "Weekly calendar"));
     article.append(fridayWeek(arm.calendar, hour, selectHour));
     article.append(make("h3", "Incident timeline"));
-    article.append(createIncidentTimeline({ events: arm.timeline ?? [], cutoff: at, title, clock, icon, selectHour }));
+    const timeline = createTimeline(h, { label: `${title} incident events`, empty: "This incident has not started at this cutoff." });
+    timeline.render(incidentTimelineEntries(h, arm.timeline ?? [], at, clock, selectHour));
+    timeline.el.classList.add("timeline");
+    timeline.el.hidden = false;
+    timeline.el.tabIndex = 0;
+    article.append(timeline.el);
     return article;
   }));
 }

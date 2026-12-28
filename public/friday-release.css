@@ -26,18 +26,18 @@
   .timeline { max-height: 28rem; overflow: auto; margin-top: .6rem; padding: .9rem;
     border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-bg) }
   .timeline:focus-visible, .timeline summary:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px }
-  .timeline-list { margin: 0; padding: 0; list-style: none }
-  .timeline-event { position: relative; margin: 0 0 0 .9rem; padding: 0 0 .8rem 1.5rem;
+  .timeline > ol { margin: 0; padding: 0; list-style: none }
+  .timeline > ol > li { position: relative; margin: 0 0 0 .9rem; padding: 0 0 .8rem 1.5rem;
     border: 0; border-left: 2px solid var(--ui-line) }
-  .timeline-event:last-child { padding-bottom: 0; border-left-color: transparent }
-  .timeline-badge { position: absolute; top: .45rem; left: calc(-.875rem - 1px); display: grid; place-items: center;
+  .timeline > ol > li:last-child { padding-bottom: 0; border-left-color: transparent }
+  .ccity-timeline-marker { position: absolute; top: .45rem; left: calc(-.875rem - 1px); display: grid; place-items: center;
     width: 1.75rem; height: 1.75rem; border-radius: 50%; color: var(--ui-muted); background: var(--ui-inset);
     outline: 2px solid var(--ui-bg) }
-  .timeline-badge.waiting { color: var(--ui-warning) }
-  .timeline-badge.resolved { color: var(--ui-accent) }
-  .timeline-card { min-width: 0; padding: .65rem .75rem; border: 1px solid var(--ui-line);
+  .timeline li:has([title$="-wait"]) .ccity-timeline-marker { color: var(--ui-warning) }
+  .timeline li:has([title="contain"], [title="repair-deployed"], [title="verified-recovery"]) .ccity-timeline-marker { color: var(--ui-accent) }
+  .ccity-timeline-entry { min-width: 0; padding: .65rem .75rem; border: 1px solid var(--ui-line);
     border-radius: 6px; background: var(--ui-bg) }
-  .timeline-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem }
+  .ccity-timeline-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem }
   .timeline-type { color: var(--ui-fg) }
   .timeline-type::first-letter { text-transform: uppercase }
   .timeline .timeline-time { color: var(--ui-muted); font: 12px/1.5 var(--mono); font-variant-numeric: tabular-nums;
