@@ -368,6 +368,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "bank") return 0.5;
   if (e.kind === "planetarium") return 0.76;
   if (e.kind === "observatory") return 1.32;
+  if (e.kind === "soc2") return 1.19;
   if (e.kind === "playbook") return e.state === "empty" ? 0.42 : 0.55;
   if (e.kind === "meeting") return houseDesign(e.houseType)?.height ?? 0.36;
   if (e.kind === "portal") return 1.26;

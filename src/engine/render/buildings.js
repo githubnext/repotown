@@ -312,6 +312,21 @@ function hazardFence({ T, solid: g, c }, lot, hue, severe, t0) {
 }
 const ALWAYS = -1000;
 
+// The audit archive's shield, half its width and height from the center, clockwise from the top.
+const SHIELD = [[0, 1], [1, 0.74], [1, 0.15], [0.84, -0.32], [0.5, -0.7], [0, -1], [-0.5, -0.7], [-0.84, -0.32], [-1, 0.15], [-1, 0.74]];
+// "SOC 2" in raised pixels: each row lists its runs as [start, end) columns, from the top.
+const SOC2_ROWS = [
+  [[0, 3], [4, 7], [8, 11], [13, 16]], [[0, 1], [4, 5], [6, 7], [8, 9], [15, 16]], [[0, 3], [4, 5], [6, 7], [8, 9], [13, 16]],
+  [[2, 3], [4, 5], [6, 7], [8, 9], [13, 14]], [[0, 3], [4, 7], [8, 11], [13, 16]],
+];
+const SHIELD_GLYPHS = {
+  review: [[[0, 0.52], [0, -0.12]], [[0, -0.36], [0, -0.56]]],
+  unknown: [[[-0.36, 0.3], [-0.2, 0.52]], [[-0.2, 0.52], [0.2, 0.52]], [[0.2, 0.52], [0.36, 0.3]], [[0.36, 0.3], [0, -0.02]],
+    [[0, -0.02], [0, -0.18]], [[0, -0.4], [0, -0.58]]],
+  // The lines of a filed report, not a check mark: nothing is certified.
+  clear: [[[-0.5, 0.42], [0.5, 0.42]], [[-0.5, 0.1], [0.5, 0.1]], [[-0.5, -0.22], [0.1, -0.22]]],
+};
+
 // (ctx, entity, lot, bornAt): ctx is { T: theme, solid, lines, c: colour(rgb, alpha, glow), stateColor }.
 const STRUCTURES = {
   observatory({ T, solid, c }, _e, { x, z }, t0) {
@@ -341,6 +356,63 @@ const STRUCTURES = {
       if (i % 4 === 0) beam(antenna, p, receiver, 0.022, frame, t0);
     }
     beam(antenna, [-0.29, 1.0725, 0], [-0.39, 1.1475, 0], 0.1, trim, t0);
+  },
+  // An archive of evidence drawers under a turret of four shields. The glyph and the drawers tell the states apart
+  // without colour: one drawer pulled open for review, empty bays where evidence is missing, all closed when clear.
+  soc2({ T, solid, c, stateColor }, e, { x, z }, t0) {
+    const g = placed(solid, x, z), tone = stateColor(e);
+    const stone = c(mix(T.building, WHITE, 0.62)), trim = c(T.roof), front = c(mix(T.building, WHITE, 0.3));
+    const recess = c(mix(T.building, T.light ? T.fg : T.bg, 0.8)), mark = c(tone, 1, 0.8), paper = c(WHITE, 1, 0.4), letters = c(WHITE, 1, 0.8);
+    box(g, -0.45, 0, -0.45, 0.45, 0.05, 0.45, trim, t0);
+    box(g, -0.36, 0.05, -0.36, 0.36, 0.38, 0.36, stone, t0);
+    box(g, -0.41, 0.38, -0.41, 0.41, 0.52, 0.41, trim, t0);
+    for (let side = 0; side < 4; side++) {
+      const wall = placed(g, 0, 0, -side * Math.PI / 2), pixel = 0.021;
+      SOC2_ROWS.forEach((runs, row) => {
+        const top = 0.45 + (2.5 - row) * pixel;
+        for (const [from, to] of runs) box(wall, (from - 8) * pixel, top - pixel, 0.41, (to - 8) * pixel, top, 0.418, letters, t0);
+      });
+      for (const col of [-1, 0, 1]) for (const row of [0, 1]) {
+        if (!side && !col) continue;
+        const u = col * 0.225, y = 0.08 + row * 0.15;
+        if (e.state === "unknown" && (col < 0 ? row : col > 0 && !row)) {
+          box(wall, u - 0.095, y, 0.36, u + 0.095, y + 0.125, 0.363, recess, t0);
+          continue;
+        }
+        const open = e.state === "review" && col > 0 && row, reach = open ? 0.49 : 0.38;
+        box(wall, u - 0.095, y, 0.36, u + 0.095, y + (open ? 0.1 : 0.125), reach, front, t0);
+        box(wall, u - 0.04, y + 0.045, reach, u + 0.04, y + 0.07, reach + 0.008, open ? mark : trim, t0);
+        if (open) {
+          box(wall, u - 0.075, y + 0.1, 0.4, u + 0.075, y + 0.14, 0.415, paper, t0);
+          box(wall, u - 0.075, y + 0.1, 0.44, u + 0.075, y + 0.155, 0.46, mark, t0);
+        }
+      }
+    }
+    box(g, -0.1, 0.05, 0.36, 0.1, 0.33, 0.385, trim, t0);
+    box(g, -0.065, 0.05, 0.385, 0.065, 0.28, 0.39, recess, t0);
+    // A quarter turn off the walls, so one shield squarely faces the default view and each step of 90 degrees.
+    const base = 0.52, middle = 0.81, turret = placed(g, 0, 0, Math.PI / 4);
+    box(turret, -0.24, base, -0.24, 0.24, base + 0.03, 0.24, trim, t0);
+    box(turret, -0.19, base, -0.19, 0.19, 1.04, 0.19, stone, t0);
+    box(turret, -0.17, 1.04, -0.17, 0.17, 1.07, 0.17, trim, t0);
+    pyramid(turret, 0, 0, 0.17, 1.07, 1.19, trim, t0);
+    for (let side = 0; side < 4; side++) {
+      const face = placed(g, 0, 0, -Math.PI / 4 - side * Math.PI / 2);
+      const plate = (scale, v0, v1, color) => {
+        const at = (p, v) => [p[0] * 0.215 * scale, middle + p[1] * 0.25 * scale, v], center = [0, middle, v0];
+        SHIELD.forEach((p, i) => {
+          const q = SHIELD[(i + 1) % SHIELD.length];
+          tri(face, [0, middle, v1], at(p, v1), at(q, v1), color, t0, center);
+          quad(face, at(p, v0), at(q, v0), at(q, v1), at(p, v1), color, t0, center);
+        });
+      };
+      plate(1, 0.19, 0.215, paper);
+      plate(0.86, 0.215, 0.225, mark);
+      for (const [p, q] of SHIELD_GLYPHS[e.state]) {
+        const at = point => [point[0] * 0.2, middle + point[1] * 0.25, 0.225];
+        beam(face, at(p), at(q), 0.042, c(T.bg, 1, 1), t0);
+      }
+    }
   },
   planetarium({ T, solid: g, c }, _e, { x, z }, t0) {
     const trim = c(T.accent, 1, 0.4), stone = c(mix(T.building, T.fg, 0.32));

@@ -1000,3 +1000,22 @@ test("CityAdvisory: shared and live cities never change private advisories", () 
   const server = C.createServer({ name: "octo/app", advisories: [{ id: ADVISORY }] });
   try { assert.equal(server.world.model.byId.has(ADVISORY), false); } finally { server.close(); }
 });
+
+test("the SOC 2 archive fits its lot and tells its states apart without colour", () => {
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] }), lot = { x: 3, z: -2 }, shapes = new Set();
+  for (const state of ["review", "unknown", "clear"]) {
+    const e = { id: "soc2", kind: "soc2", state }, solid = buffer(), positions = [];
+    tileFor(e).draw({ T, solid, c: rgb => rgb, stateColor: () => [0.4, 0.5, 0.6] }, e, lot, 0);
+    const v = solid.view();
+    let peak = 0;
+    for (let i = 0; i < v.length; i += STRIDE) {
+      const x = v[i] - lot.x, y = v[i + 1], z = v[i + 2] - lot.z;
+      assert.ok(Math.abs(x) <= .5 && Math.abs(z) <= .5 && y >= 0, state);
+      peak = Math.max(peak, y);
+      positions.push(x, y, z);
+    }
+    assert.ok(Math.abs(peak - heightOf(e, lot)) < 1e-6, `${state}: picking matches roof`);
+    shapes.add(JSON.stringify(positions));
+  }
+  assert.equal(shapes.size, 3);
+});

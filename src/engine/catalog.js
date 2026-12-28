@@ -20,6 +20,8 @@ const STATES = {
   bank: ["empty", "stored"],
   planetarium: ["installed"],
   observatory: ["installed"],
+  // Findings of the SOC 2 evidence check: potential violations, evidence gaps, or no exceptions observed. Never a certification.
+  soc2: ["review", "unknown", "clear"],
   queue: ["waiting", "empty"],
   playbook: ["empty", "disabled", "enabled"],
   // The playbook simulation's meeting room: idle between briefings, in session while residents attend one.
@@ -69,8 +71,8 @@ const ZONE_OF = { feature: "pull", memory: "agent", bank: "run", scan: "issue", 
 const zoneOf = kind => ZONE_OF[kind] || kind;
 // Each zone grows toward its own diagonal from the town hall. Maps may override.
 const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dependency: [0, 1], queue: [-1, 0], deployment: [1, 0] };
-const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", advisory: "Security advisory", memory: "Repo memory", bank: "Actions secrets and variables", queue: "Work queue", person: "Person", planetarium: "UI extension", observatory: "Observability Center", playbook: "Playbook", meeting: "Meeting room", portal: "Portal" };
-const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", advisory: "quarantine plot", memory: "data center", bank: "bank vault", queue: "crate stack", person: "walker", planetarium: "planetarium", observatory: "receiving station", playbook: "crafting table", meeting: "meeting room" };
+const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", advisory: "Security advisory", memory: "Repo memory", bank: "Actions secrets and variables", queue: "Work queue", person: "Person", planetarium: "UI extension", observatory: "Observability Center", soc2: "SOC 2 evidence check", playbook: "Playbook", meeting: "Meeting room", portal: "Portal" };
+const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", advisory: "quarantine plot", memory: "data center", bank: "bank vault", queue: "crate stack", person: "walker", planetarium: "planetarium", observatory: "receiving station", soc2: "audit archive", playbook: "crafting table", meeting: "meeting room" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", ready: "git-pull-request-draft", repair: "tools", code: "code", delegate: "agent",
   createIssue: "issue-opened", createEpic: "git-branch", assign: "agent", place: "repo-push", closeEpic: "issue-closed", meeting: "calendar", standup: "comment-discussion", chat: "comment",
@@ -101,6 +103,7 @@ const SIGNS = {
   "bank:empty": ["lock", "idle"], "bank:stored": ["lock", "info"],
   "queue:waiting": ["stack", "warn"], "queue:empty": ["stack", "idle"],
   "planetarium:installed": ["star-fill", "ok"],
+  "soc2:review": ["shield", "warn"], "soc2:unknown": ["search", "idle"], "soc2:clear": ["book", "info"],
   "meeting:idle": ["calendar", "idle"], "meeting:active": ["comment-discussion", "run"],
   "portal:open": ["sync", "accent"],
   "playbook:empty": ["plus", "accent"], "playbook:enabled": ["check-circle", "ok"],

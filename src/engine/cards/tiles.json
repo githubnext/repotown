@@ -82,6 +82,11 @@
       "body": "The dish receives simulated metrics, logs and traces. Inspect the collector before mistaking silence for recovery.",
       "fields": [{ "label": "RepoTown", "value": "Receiving station" }, { "label": "States", "value": "installed" }]
     } },
+    { "id": "soc2", "point": "city.cards", "view": {
+      "tile": "soc2", "title": "Audit archive", "subtitle": "SOC 2 evidence check", "icon": "shield",
+      "body": "Compares recorded evidence with selected SOC 2 controls. An open drawer marks a potential violation, an empty bay an evidence gap. Clear is not a certification.",
+      "fields": [{ "label": "RepoTown", "value": "Evidence check" }, { "label": "States", "value": "review, unknown, clear" }]
+    } },
     { "id": "playbook", "point": "city.cards", "view": {
       "tile": "playbook", "title": "Crafting table", "subtitle": "Playbook", "icon": "tools",
       "body": "Where a district's playbooks are crafted and assigned to residents.",
@@ -149,7 +154,7 @@
     } },
     { "id": "buildings", "point": "city.decks", "view": {
       "title": "Buildings",
-      "cards": ["hall", "issue", "scan", "advisory", "feature", "pull", "run", "deployment", "release", "agent", "memory", "bank", "dependency", "portal", "planetarium", "observatory", "playbook", "meeting", "queue"]
+      "cards": ["hall", "issue", "scan", "advisory", "feature", "pull", "run", "deployment", "release", "agent", "memory", "bank", "dependency", "portal", "planetarium", "observatory", "soc2", "playbook", "meeting", "queue"]
     } },
     { "id": "landscape", "point": "city.decks", "view": {
       "title": "Landscape",
