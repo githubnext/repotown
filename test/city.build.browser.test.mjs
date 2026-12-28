@@ -301,6 +301,8 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
       const toggle = dialog.querySelector("[aria-haspopup=menu]"), menu = dialog.querySelector("[role=menu]");
       const action = dialog.querySelector(".ccity-is-state");
       const key = value => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true }));
+      const activity = () => [...timeline.querySelectorAll("li .ccity-timeline-heading")]
+        .filter(el => el.checkVisibility()).map(el => el.innerText.split(" \u00b7 ")[0]);
       const prefilled = body.value;
       const inline = !dialog.querySelector("[role=tab]") && timeline.offsetHeight > 0 &&
         timeline.getBoundingClientRect().top >= body.getBoundingClientRect().bottom;
@@ -317,21 +319,22 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
       const description = box.querySelector('.ccity-sr [data-id="i"]').textContent;
       v.editIssue("i");
       const saved = body.value;
-      const activity = [...timeline.querySelectorAll("li > span")].map(el => el.textContent);
       const closed = v.model.byId.get("i").state === "closed" && toggle.hidden && action.textContent === "Reopen issue";
       action.click();
       const reopened = v.model.byId.get("i").state === "open";
+      v.editIssue("i");
+      const history = activity();
       v.editIssue("other");
       const unrelated = timeline.textContent;
       v.newIssue();
       const filing = timeline.hidden && body.getClientRects().length > 0 && !body.value && action.parentElement.hidden && !save.hidden;
-      return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, activity, description, unrelated, filing };
+      return { prefilled, inline, empty, fits, dismissed, selected, closed, reopened, saved, history, description, unrelated, filing };
     } finally { v.destroy(); box.remove(); }
   });
   assert.deepEqual(result, { prefilled: "Original description", inline: true, empty: "No activity recorded yet.",
     fits: true, dismissed: true, selected: true, closed: true, reopened: true, saved: "## Steps\n\n- Check the gears",
     description: "Issue Repair the clock: closed as not planned",
-    activity: ["You closed this issue as not planned (description)"],
+    history: ["You closed this issue as not planned (description)", "You reopened this issue"],
     unrelated: "No activity recorded yet.", filing: true });
 });
 
@@ -606,20 +609,23 @@ cityTest("posting an issue comment preserves unsaved edits and isolates drafts b
       comment.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
       await frames2();
       const timeline = dialog.querySelector(".ccity-is-timeline");
-      const posted = !dialog.hidden && !comment.value && post.disabled && !timeline.querySelector("img") &&
-        timeline.querySelector("li p")?.textContent === "First line\n<img src=x>";
+      const posted = !dialog.hidden && !comment.value && post.disabled && !timeline.querySelector("img");
+      const message = timeline.querySelector("li .ccity-timeline-body");
+      const rendered = message?.checkVisibility() ? message.innerText : null;
       const draft = body.value, original = v.model.byId.get("i").body;
       dialog.querySelector(".ccity-is-file").click();
       v.editIssue("i");
-      const saved = body.value === draft && timeline.querySelectorAll("li").length === 2;
+      const saved = body.value === draft;
+      const history = [...timeline.querySelectorAll("li .ccity-timeline-heading")].map(el => el.innerText.split(" \u00b7 ")[0]);
       type("Another draft"); v.editIssue("j");
       const clean = !comment.value && post.disabled && !timeline.querySelector("li");
       v.newIssue();
-      return { blank, guarded, posted, draft, original, saved, clean, hidden: !comment.getClientRects().length };
+      return { blank, guarded, posted, rendered, draft, original, saved, history, clean, hidden: !comment.getClientRects().length };
     } finally { v.destroy(); box.remove(); }
   });
-  assert.deepEqual(result, { blank: true, guarded: true, posted: true, draft: "Pending edit", original: "Original",
-    saved: true, clean: true, hidden: true });
+  assert.deepEqual(result, { blank: true, guarded: true, posted: true, rendered: "First line\n<img src=x>",
+    draft: "Pending edit", original: "Original", saved: true, history: ["You commented", "You edited this issue (description)"],
+    clean: true, hidden: true });
 });
 
 cityTest("live comments require confirmation, keep failed drafts and ignore late replies", async ({ evaluate }) => {

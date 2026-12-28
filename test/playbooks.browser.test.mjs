@@ -1108,7 +1108,8 @@ cityTest("playbook tabs edit rules; a new ID copies without reassigning accepted
     const tilesOnly = !window.control("json") && !window.control("tiles") && !window.pb.innerText.includes("JSON");
     window.RepoTown.advanceTime("town", { game: 0.1 });
     const jobs = ["ducky", "mona"].map(id => window.RepoTown.query("town", { what:"npc", ref:id }).playbook.doing);
-    const activity = [...window.pb.querySelectorAll(".ccity-is-timeline li > span")].map(e => e.textContent);
+    const activity = [...window.pb.querySelectorAll(".ccity-is-timeline li .ccity-timeline-heading")]
+      .map(el => el.innerText.split(" \u00b7 ")[0]);
     window.act("disable");
     const held = window.board.save().jobs.length;
     const disabled = !window.v.editing() && window.v.editPlaybooks() && badge();
