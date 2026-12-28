@@ -8,7 +8,9 @@
   .controls button:disabled { opacity: .55; cursor: not-allowed }
   .friday #results { max-height: none; min-height: 0; overflow: visible }
   .scrubber { max-width: 46rem; margin: .8rem 0 }
-  .scrubber input { width: 100%; padding: 0; accent-color: var(--ui-accent) }
+  .scrubber input { width: 100%; min-height: 1.5rem; padding: 0; accent-color: var(--ui-accent) }
+  .scrubber input::-webkit-slider-thumb { width: 1.5rem; height: 1.5rem }
+  .scrubber input::-moz-range-thumb { width: 1.5rem; height: 1.5rem }
   .arms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
   .arms article { margin: 0; min-width: 0; background: var(--ui-inset) }
   .milestones { width: 100%; font-variant-numeric: tabular-nums; margin: .6rem 0 }

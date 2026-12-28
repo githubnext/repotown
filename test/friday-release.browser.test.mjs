@@ -43,15 +43,18 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
     publicView.dispatchEvent(new Event("change"));
     const publicTrace = panel.querySelector("ol").textContent;
     const hour = document.querySelector("#hour");
+    const thumbHeight = parseFloat(getComputedStyle(hour, "::-webkit-slider-thumb").height);
+    const hitTargetHeight = hour.getBoundingClientRect().height;
     const handoff = document.querySelector('[title="desk-handoff"]').closest("li");
     const transfer = handoff.textContent;
     handoff.querySelector(".timeline-time").click();
     const handoffHour = hour.value;
     const clocks = [...document.querySelectorAll(".ccity-is-timeline li:last-child time")].map(node => node.textContent);
-    return { status, comparison, trace, publicTrace, transfer, handoffHour, clocks, clock: document.querySelector("#clock").textContent,
+    return { status, comparison, trace, publicTrace, thumbHeight, hitTargetHeight, transfer, handoffHour, clocks, clock: document.querySelector("#clock").textContent,
       cards: [...document.querySelectorAll("#arms article")].map(node => node.textContent) };
   });
   assert.match(result.status, /Replay complete/);
+  assert.ok(result.thumbHeight >= 24 && result.hitTargetHeight >= 24);
   assert.match(result.comparison, /containment 63h earlier/);
   assert.match(result.trace, /authorization-decision/);
   assert.match(result.trace, /granted/);
