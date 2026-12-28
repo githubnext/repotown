@@ -3037,7 +3037,7 @@ Use `world.repositoryEvent(event)` for headless event delivery, including
 repeated events while a building is busy. `world.actions.inspect()` reports
 the underlying jobs and their wait reasons. The **Actions** dashboard plots
 time to first job and usage cost. See the [fidelity matrix and
-study commands](../../../spec/empirical/actions.md) for the supported
+study commands](https://github.com/githubnext/repotown/blob/main/spec/empirical/actions.md) for the supported
 expression subset, simulation-only parameters and checkpoint format.
 
 Merging into the default branch is a push: it dispatches every run whose
@@ -5421,10 +5421,9 @@ The mapping follows the [data](#data) model, and logins never reach the page:
   Pull requests also keep their checks, review decision and [related work](#related-work).
   Each workflow's newest run is an Actions factory, and its workflow's
   real triggers become the run's `workflow.on` (see
-  [Actions crafting table](#actions-crafting-table)). Events the catalog has no
-  name for map to the nearest one, for example `pull_request_target` to
-  `pull_request` and `issue_comment` to `issues`, and any other event to
-  `workflow_call`. A workflow `gh` can't read keeps the default triggers. Active agentic
+  [Actions crafting table](#actions-crafting-table)). Distinct triggers such
+  as `pull_request_target` and `issue_comment` keep their GitHub names.
+  Unknown events map to `workflow_call`. A workflow `gh` can't read keeps the default triggers. Active agentic
   workflows (gh-aw `.lock.yml` files) are agent factories. The city reads their
   Markdown frontmatter for dispatch roles and links, caching that metadata for
   ten minutes. Unavailable sources do not block the poll. The default branch's

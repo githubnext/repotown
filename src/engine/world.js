@@ -616,7 +616,7 @@ function createWorld(state, gameInput, options = {}) {
         next = { ...next, entities, byId: new Map(next.byId) };
         for (const e of entities) if (checks.has(e.id)) next.byId.set(e.id, e);
       }
-    }
+    } else if (simulateChanges) workflows.actions.invalidateChecks(next);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
     if (simulateDebt) next = withDebt(next, game, model, playbooks?.consequences);
@@ -1006,7 +1006,7 @@ function createWorld(state, gameInput, options = {}) {
       cognition: options.cognition,
       intelligence: options.replicated ? options.intelligence : null,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
-      game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
+      game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) + frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
       roster, capacity: id => options.portfolioLease && !options.portfolioLease.available(id) ? 0 : production?.capacity(id) ?? 1,
       portfolioLease: options.portfolioLease,

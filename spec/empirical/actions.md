@@ -41,7 +41,18 @@ checkpointing intentionally read history; size experiments accordingly.
 Factory input queues, protected merge requests, concurrency locks and
 physical runner waits are separate. An application verdict can wait after
 runner release. Board quality, specification and recovery rules decide
-findings and authorized reruns. A red check is not silently repaired.
+findings and authorized reruns. `rerun()` rejects board and factory runs:
+their retries must go through the owner. A red check is not silently repaired.
+
+External PRs enter the scheduler at the update boundary, before factories
+react on the next tick. The campaign's runner-pressure signal counts PR
+requests with a job that has waited a positive time for capacity or
+provisioning (`runners.pr.capacityWait`). It excludes fresh arrivals,
+dependencies, group admission, approvals and retry delays. The board
+observes an immediate result submitted after its verdict pass on the next
+simulation second. Physical failures and cancellations block the gate
+without becoming synthetic flakes in other workflows. Skipped steps cannot
+create test evidence or publish a Pages deployment.
 
 ## Design concepts
 
@@ -152,7 +163,10 @@ replica time, `billable` rounds consumption to the profile quantum and
 not counterfactual lost productivity. Cost per success/merge divides total
 runner and infrastructure spending by the respective observed count.
 
-Follow `actions:lifecycle` or retained `events` by event, run and job key.
+Follow `actions:lifecycle` (`phase`) or retained `events` (`type`) by
+event, run and job key on the simulation host. Detailed lifecycle events
+stay out of the bounded multiplayer event ring; players still receive
+workflow notifications and the replicated repository state.
 `world.workflowRuns` is a bounded completion journal for TownSignal and
 OpenTelemetry; links identify upstream executions and retries. Application
 episode and recovery ledgers retain their own identifiers. Do not count

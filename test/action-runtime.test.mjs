@@ -100,6 +100,29 @@ test("matrix limits, job outputs, conditional execution and approval do not cons
   assert.equal(run.jobs[3].startedAt, 2);
 });
 
+test("dependency failure admits handlers without failing their first step condition", () => {
+  const r = createActionRuntime({});
+  const run = r.submit(event, "ci", spec({ jobs: [
+    { id: "build", steps: [{ step: "build", outcome: "failure" }] },
+    { id: "archive", needs: ["build"], if: "always()", steps: [
+      { step: "upload-artifact", seconds: 5, outcome: "failure" }, "build", { step: "test", if: "failure()" },
+    ] },
+    { id: "report", needs: ["build"], if: "failure()", steps: ["test"] },
+  ] }));
+  finish(r, 10);
+  assert.deepEqual(run.jobs.map(j => [j.conclusion, j.usage]), [["failure", 1], ["failure", 6], ["success", 1]]);
+});
+
+test("max-parallel holds a matrix slot for the lifetime of a reusable call", () => {
+  const r = createActionRuntime({ capacity: 3 });
+  r.register("org/a", "shared", spec({ on: ["workflow_call"] }));
+  const parent = r.submit(event, "ci", spec({ jobs: [
+    { id: "call", uses: "shared", strategy: { matrix: { version: [1, 2, 3] }, maxParallel: 1 } },
+  ] }));
+  finish(r, 4);
+  assert.deepEqual(parent.jobs.map(j => r.get(j.child).startedAt), [0, 1, 2]);
+});
+
 test("a stranded GPU job never blocks Linux; disconnected assignment requeues without service", () => {
   const r = createActionRuntime({ queueTimeout: 75, pools: [
     { id: "old", kind: "persistent", labels: ["linux"], capacity: 1, ack: 65 },
@@ -313,6 +336,208 @@ test("an unrelated dispatch cannot publish the result for the default branch pus
   for (let i = 0; i < 5; i++) w.step();
   assert.equal(w.model.branch.state, "failure");
   assert.equal(w.model.byId.get(id).state, "success");
+  w.repositoryEvent({ type: "workflow_dispatch", ref: "refs/heads/main", sha: "other" });
+  for (let i = 0; i < 3; i++) w.step();
+  assert.equal(w.model.branch.state, "failure");
+  assert.ok(w.dispatchRun(id));
+  for (let i = 0; i < 3; i++) w.step();
+  assert.equal(w.model.branch.state, "success");
+  assert.equal(w.actions.inspect().runs.at(-1).event.sha, w.actions.get("run:1").event.sha);
+  assert.deepEqual(w.errors, []);
+});
+
+const coding = STARTERS.find(b => b.id === "town.code");
+function checkTown(actions, jobs, simulation = {}) {
+  const game = { seed: 4, step: 1 / 72, simulation: { meetings: [], flakePercent: 0, actions, ...simulation } };
+  const data = { ...emptyCity("org/app"), runs: jobs.map((job, i) => ({ id: `ci${i}`, status: "success",
+    workflow: spec({ on: ["pull_request"], jobs: [job] }) })) };
+  const w = createWorld(data, game);
+  w.playbooks.enable(coding, ["ducky"]);
+  const next = toState(w.model);
+  next.pulls.push({ id: "p", work: { head: "new", regions: ["a"] } });
+  w.update(next);
+  return { w, game };
+}
+
+test("immediately skipped board jobs and steps settle without a zero-length clock interval", () => {
+  for (const job of [{ id: "test", if: false, steps: ["test"] }, { id: "test", steps: [{ step: "test", if: false }] }]) {
+    const { w } = checkTown({ capacity: 1 }, [job]);
+    const evidence = [];
+    w.on("playbook:checks", e => { if (e.testPassed) evidence.push(e); });
+    w.step();
+    assert.equal(w.resolve("p").checks, "success");
+    assert.equal(w.playbooks.snapshot().stats.prTests, 0);
+    assert.deepEqual(evidence, []);
+    assert.equal(w.actions.service, 0);
+    assert.equal(w.actions.pending, 0);
+    assert.deepEqual(w.errors, []);
+  }
+});
+
+test("a board check can outlive its quote across a tick-boundary save", () => {
+  const { w, game } = checkTown({ capacity: 1, stepSeconds: 800 }, [{ id: "test", steps: ["test"] }], { buildMinutes: 1 });
+  w.step(); w.step();
+  const restored = createWorld(toState(w.model), game, { playbookState: copy(w.playbooks.save()) });
+  for (const world of [w, restored]) {
+    assert.equal(world.resolve("p").checks, "pending");
+    for (let i = 0; i < 13; i++) world.step();
+    assert.equal(world.resolve("p").checks, "success");
+    assert.equal(world.actions.service, 800);
+  }
+  assert.deepEqual(copy(restored.actions.snapshot()), copy(w.actions.snapshot()));
+});
+
+test("approval wakes an idle board at the same time with and without restoration", () => {
+  const { w, game } = checkTown({ protectedEnvironments: ["prod"], stepSeconds: 5 },
+    [{ id: "test", environment: "prod", steps: ["test"] }]);
+  w.step();
+  assert.equal(w.playbooks.snapshot().runners.pr.capacityWait, 0);
+  w.actions.approve("run:1", "prod");
+  const restored = createWorld(toState(w.model), game, { playbookState: copy(w.playbooks.save()) });
+  for (const world of [w, restored]) {
+    world.step();
+    assert.equal(world.resolve("p").checks, "success");
+    assert.equal(world.actions.get("run:1").endedAt, 32465);
+  }
+  assert.deepEqual(copy(restored.actions.snapshot()), copy(w.actions.snapshot()));
+});
+
+test("campaign runner pressure counts positive capacity waits, not fresh arrivals", () => {
+  const { w } = checkTown({ capacity: 1, stepSeconds: 180 }, [{ id: "test", steps: ["test"] }]);
+  const next = toState(w.model);
+  next.pulls.push({ id: "second", work: { head: "second", regions: ["b"] } });
+  w.update(next);
+  assert.equal(w.actions.get("run:1").startedAt, 32400);
+  assert.equal(w.playbooks.snapshot().runners.pr.capacityWait, 0);
+  w.step();
+  assert.equal(w.playbooks.snapshot().runners.pr.capacityWait, 1);
+  w.step(); w.step();
+  assert.equal(w.playbooks.snapshot().runners.pr.capacityWait, 0);
+});
+
+test("superseding parallel checks charges both runners once, not just elapsed time", () => {
+  const { w } = checkTown({ capacity: 2, stepSeconds: 180 }, [
+    { id: "lint", steps: ["lint"] }, { id: "test", steps: ["test"] },
+  ]);
+  w.step();
+  assert.equal(w.playbooks.snapshot().runners.pr.seconds, 120);
+  const next = copy(toState(w.model));
+  next.pulls[0].work.head = "replacement";
+  w.update(next);
+  assert.partialDeepStrictEqual(w.playbooks.snapshot().runners.pr, { seconds: 120, wasted: 120, cancelled: 1 });
+  assert.equal(w.actions.inspect().totals.wasted, 120);
+});
+
+test("a failed physical job blocks its PR without failing a separate workflow or inventing a flake", () => {
+  const { w } = checkTown({ capacity: 2 }, [
+    { id: "lint", steps: [{ step: "lint", outcome: "failure" }] }, { id: "test", steps: ["test"] },
+  ]);
+  w.step();
+  assert.equal(w.resolve("p").checks, "failure");
+  assert.deepEqual(w.actions.inspect().runs.map(r => r.conclusion), ["failure", "success"]);
+  assert.equal(w.playbooks.save().stats.prFlakes, 0);
+  assert.equal(w.playbooks.save().stats.prTestBreaks, 0);
+  assert.throws(() => w.actions.rerun("run:1"), /owner/);
+  assert.equal(w.actions.pending, 0);
+});
+
+test("a restored standalone clock transfers its elapsed frames and fractional time on first assignment", () => {
+  const game = { seed: 4, step: 1 / 73, simulation: { actions: { stepSeconds: 800 } } };
+  for (const dispatchAt of [0, 5]) {
+    const w = createWorld({ ...emptyCity("org/app"), runs: [{ id: "ci", status: "success",
+      workflow: spec({ on: ["workflow_dispatch"] }) }] }, game);
+    while (w.frame < dispatchAt) w.step();
+    assert.ok(w.dispatchRun("ci"));
+    while (w.frame < 5) w.step();
+    const saved = copy(saveOf(w));
+    const restored = createWorld(saved.data, game, { actionState: saved.actions });
+    for (const world of [w, restored]) {
+      world.playbooks.enable(coding, ["ducky"]);
+      world.step();
+      assert.deepEqual(world.errors, []);
+    }
+    assert.equal(restored.playbooks.save().fraction, w.playbooks.save().fraction);
+    assert.deepEqual(copy(restored.actions.snapshot()), copy(w.actions.snapshot()));
+  }
+});
+
+test("a standalone completion cannot supersede a new board-owned PR head", () => {
+  const w = createWorld({ ...emptyCity("org/app"), runs: [{ id: "ci", status: "success",
+    workflow: spec({ on: ["pull_request"] }) }] }, { step: 1 / 72, simulation: { flakePercent: 0,
+    actions: { capacity: 1, stepSeconds: 300 } } });
+  const revise = (head, test) => {
+    const next = toState(w.model);
+    next.pulls = [{ id: "p", checks: "pending", review: "approved", work: { head, regions: ["form"],
+      files: [{ path: "ui:form", use: true, build: true, test }] } }];
+    w.update(next);
+  };
+  revise("first", true);
+  w.step();
+  w.playbooks.enable(coding, ["ducky"]);
+  revise("second", false);
+  for (let i = 0; i < 6; i++) w.step();
+  assert.equal(w.resolve("p").checks, "pending");
+  assert.equal(w.merge("p"), false);
+  for (let i = 0; i < 6; i++) w.step();
+  assert.equal(w.resolve("p").checks, "failure");
+  assert.equal(w.merge("p"), false);
+  assert.deepEqual(w.actions.inspect().runs.map(r => r.conclusion), ["success", "failure"]);
+});
+
+test("a filtered replacement head has no pending owner, but still needs explicitly required CI", () => {
+  for (const required of [false, true]) {
+    const w = createWorld({ ...emptyCity("org/app"), runs: [{ id: "ci", status: "success",
+      workflow: spec({ on: ["pull_request"], paths: { pull_request: ["ui:form"] } }) }] },
+    { step: 1 / 72, simulation: { actions: { stepSeconds: 180 } } });
+    const next = toState(w.model);
+    next.pulls = [{ id: "p", review: "approved", work: { head: "a", regions: ["form"], ...(required && { requireCI: true }),
+      files: [{ path: "ui:form", use: true, build: true, test: true }] } }];
+    w.update(next);
+    w.step();
+    assert.equal(w.resolve("p").checks, "pending");
+    const replacement = copy(toState(w.model));
+    replacement.pulls[0].work.head = "b";
+    replacement.pulls[0].work.regions = ["other"];
+    replacement.pulls[0].work.files[0].path = "ui:other";
+    w.update(replacement);
+    for (let i = 0; i < 5; i++) w.step();
+    assert.equal(w.actions.pending, 0);
+    assert.equal(w.resolve("p").checks, "");
+    assert.equal(w.merge("p"), !required);
+  }
+});
+
+test("a cancelled result cannot publish factory outputs or be rerun outside the wallet", () => {
+  const w = createWorld({ ...emptyCity("org/app"), agents: [{ id: "bot", engine: "copilot",
+    workflow: { outputs: ["create-issue"] } }] }, { seed: 42, step: 1 / 72, simulation: { actions: { service: { jobs: { agent: 60 } } } } });
+  w.dispatch("bot");
+  w.step();
+  w.actions.advance(w.actions.now + 60);
+  assert.equal(w.actions.get("run:1").phase, "result");
+  w.actions.cancel("run:1");
+  w.step();
+  assert.equal(w.workflowRuns.at(-1).conclusion, "cancelled");
+  assert.deepEqual(w.workflowRuns.at(-1).execution.outputs, []);
+  assert.ok(!w.model.entities.some(e => e.kind === "issue"));
+  assert.throws(() => w.actions.rerun("run:1"), /owner/);
+  assert.equal(w.actions.pending, 0);
+  assert.equal(w.actions.inspect().totals.inference, w.economy().spent);
+});
+
+test("cancelling the last active speculative execution evicts the group rather than merging", () => {
+  const w = createWorld({ ...emptyCity("org/app"), pulls: [{ id: "p", checks: "success", review: "approved",
+    work: { regions: ["a"] } }], runs: [{ id: "ci", status: "success", workflow: spec({ on: ["merge_group"] }) }] },
+  { seed: 4, step: 1 / 72, simulation: { mergeQueue: {}, flakePercent: 0, actions: { stepSeconds: 800 } } });
+  w.playbooks.enable(coding, ["ducky"]);
+  assert.ok(w.addToMergeQueue("p", w.queueStatus("p").H));
+  w.step();
+  assert.ok(w.actions.cancel("run:1"));
+  assert.equal(w.actions.pending, 0);
+  for (let i = 0; i < 16; i++) w.step();
+  assert.equal(w.resolve("p").state, "open");
+  assert.equal(w.queueStatus("p").reason, "cancelled");
+  assert.equal(w.playbooks.save().pool.counts.group.cancelled, 1);
+  assert.equal(w.playbooks.save().stats.groupTestBreaks, 0);
   assert.deepEqual(w.errors, []);
 });
 

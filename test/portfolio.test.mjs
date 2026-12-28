@@ -499,6 +499,8 @@ test("native residents reject conflicting clocks and calendars unless an actor p
   const extraRunner = structuredClone(base);
   extraRunner.repositories[0].town.simulation.actions = { pools: [{ id: "town", capacity: 1, burst: 1 }] };
   assert.throws(() => town.createPortfolio(extraRunner), /one reserved runner/);
+  extraRunner.repositories[0].town.simulation.actions = { capacity: 2 };
+  assert.throws(() => town.createPortfolio(extraRunner), /one reserved runner/);
   const differentCalendar = structuredClone(base);
   differentCalendar.repositories[0].town.simulation.calendar = { offsetMinutes: 60 };
   assert.throws(() => town.createPortfolio(differentCalendar), /Conflicting calendars/);

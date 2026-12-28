@@ -57,8 +57,8 @@ function compile(config) {
     if (r.town) {
       const residents = r.town.residents;
       const nativeActions = r.town.simulation?.actions;
-      if (nativeActions?.pools) {
-        const { pools } = actionConfig(nativeActions);
+      if (nativeActions) {
+        const { pools } = actionConfig({ capacity: 1, ...nativeActions });
         if (pools.length !== 1 || pools[0].max !== 1) fail("A native town has only one reserved runner");
       }
       if (r.fidelity !== "detailed" || r.reserved !== 1 || (orgs.get(r.org) ?? r).quota != null ||

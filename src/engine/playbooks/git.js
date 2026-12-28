@@ -99,7 +99,7 @@ export function settleBranchRuns(ctx) {
     if (run.due == null || run.due > ctx.now) continue;
     ctx.branchRuns.delete(serial);
     const failure = finishAttempt(ctx, run, ["push", run.branch, run.head], run.files, run.specification ?
-      () => runSpecificationActions(run.specification, run, run.head, ctx.now, "opened", run.files, ctx.seed) : null);
+      checks => runSpecificationActions(run.specification, checks, run.head, ctx.now, "opened", run.files, ctx.seed) : null);
     const record = ctx.branches.get(run.branch);
     if (record?.head === run.head) {
       record.checks = failure ? "failure" : "success";

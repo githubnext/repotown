@@ -163,7 +163,7 @@ export function settleGroups(ctx) {
     for (const e of s.queue.slice(0, g.prefix.length)) mergeFiles(candidate, ctx.items.get(e.id).files);
     const files = [...candidate.values()];
     const failure = finishAttempt(ctx, g.run, ["merge_group", g.id], files, g.run.specifications?.length ?
-      () => runSpecificationTree(g.run.specifications, g.run, ctx.now, files, ctx.seed) : null);
+      checks => runSpecificationTree(g.run.specifications, checks, ctx.now, files, ctx.seed) : null);
     results.set(g, failure);
   }
   for (let i = 0; i < s.groups.length; i++) {
@@ -174,7 +174,8 @@ export function settleGroups(ctx) {
       g.passedAt = g.run.due;
       ctx.note?.("queue", "checked", { target: entry.id, ref: ["group", g.id], cause: g.cause });
     } else if (results.has(g) || g.expires <= ctx.now) {
-      remove(ctx, entry, results.has(g) ? "failure" : "timeout", "Queue", new Set(results.keys()));
+      const reason = results.get(g) === "cancelled" ? "cancelled" : results.has(g) ? "failure" : "timeout";
+      remove(ctx, entry, reason, "Queue", new Set(results.keys()));
       break;
     }
   }
@@ -287,7 +288,7 @@ export function validateQueue(ctx, validBuild) {
   for (const key of ["requested", "removed", "landed", "pushes", "rebuilds"]) count(s.stats?.[key]);
   let evicted = 0;
   for (const [reason, n] of Object.entries(s.stats.evictions)) {
-    if (!["timeout", "failure", "ineligible", "manual", "conflict", "replaced"].includes(reason)) invalid();
+    if (!["timeout", "failure", "cancelled", "ineligible", "manual", "conflict", "replaced"].includes(reason)) invalid();
     evicted += count(n, 1);
   }
   if (s.stats.removed !== evicted || s.stats.requested !== s.nextEntry - 1 || s.stats.requested !== s.queue.length + s.requests.length +

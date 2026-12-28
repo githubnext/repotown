@@ -4,7 +4,7 @@ import { becameReady, checksAllowMerge, failedStep, validateWorkflowSuite, workf
 import { pullStatus, updatePullStatus } from "../model.js";
 import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
-import { DAY as GAME_DAY, VALUE } from "../economy.js";
+import { VALUE } from "../economy.js";
 import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
@@ -18,7 +18,7 @@ import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt,
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
-import { availableSeconds, calendarFor, overlapSeconds, scheduledSeconds, secondsToUtc, simulationStart } from "./calendar.js";
+import { availableSeconds, calendarFor, overlapSeconds, scheduledSeconds, secondsToUtc, simulationStart, simulationStep, TICKS_PER_SECOND as SCALE } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
@@ -45,7 +45,7 @@ import { architectureGate, architectureReport, architectureSummary, architecture
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 
-const SCALE = 1000000, TRACE = 100, SAVE_VERSION = 8;
+const TRACE = 100, SAVE_VERSION = 8;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
 const isTarget = e => e?.kind === "hall" || isWork(e) && (e.state === "open" || e.state === "draft");
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
@@ -203,12 +203,12 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     if (p.readyRun?.due != null && p.readyRun.due <= ctx.now) {
       const run = p.readyRun;
       let failure = finishAttempt(ctx, run, [p.key, p.head, "ready_for_review"], p.files, p.specification ?
-        () => runSpecificationActions(p.specification, run, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
-      if (!failure && run.test && assess) {
+        checks => runSpecificationActions(p.specification, checks, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
+      if (!failure && run.ranTests && assess) {
         findDefects(ctx, p);
         if (managed && !preview) observeHead(ctx, p);
       }
-      if (!failure && run.test && (checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
+      if (!failure && run.ranTests && (checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
         failure = "test";
         ctx.stats.prFindingRuns++;
         ctx.pool.counts.pr.failed++;
@@ -237,7 +237,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       if (p.ci.due == null || ctx.now < p.ci.due) continue;
       const key = p.ci.trigger ? [p.key, p.head, p.ci.trigger] : [p.key, p.head];
       const failure = finishAttempt(ctx, p.ci, key, p.files, p.specification ?
-        () => runSpecificationActions(p.specification, suite, p.head, ctx.now,
+        checks => runSpecificationActions(p.specification, checks, p.head, ctx.now,
           p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files, ctx.seed) : null);
       if (p.repair) p.repair.ciSeconds += p.ci.seconds;
       p.ci = null;
@@ -261,7 +261,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       continue;
     } else p.failedCheck = failedStep(suite, p.files);
     // A supplied green run has already elapsed, but may reveal a modeled finding.
-    const tests = !p.failedCheck && suite?.test;
+    const tests = !p.failedCheck && (timed ? timed.ranTests : suite?.test);
     if (tests && assess) {
       findDefects(ctx, p);
       if (managed && !preview) observeHead(ctx, p);
@@ -279,7 +279,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     if (timed?.episodeId && p.openingResult === "failure") p.recoveryId = timed.episodeId;
     const checks = p.readyRun ? "pending" : p.openingResult === "failure" || p.readyResult === "failure" ? "failure" : "success";
     // Report what actually ran, even if the workflow was edited while this head was in CI.
-    if (timed?.test && checks === "success") passedTests?.add(id);
+    if (timed?.ranTests && checks === "success") passedTests?.add(id);
     p.tested = !p.readyRun && !p.failedRun && !p.failedReadyRun && (managed || !!p.specification || !!p.architecture);
     if (checks !== e.checks) changes.set(id, { checks });
   }
@@ -603,7 +603,7 @@ function restore(host, step, input) {
         !Array.isArray(job.key) || job.phase === "ci" && !job.ci ||
         job.ci && ((!job.pushRun && job.ci.target != null) || job.ci.attempt ||
           !validBuild(job.ci, job.phase === "verify")) ||
-        job.ciFailure != null && (!job.ci || job.phase !== "verify" || !["build", "test", "flake"].includes(job.ciFailure)) ||
+        job.ciFailure != null && (!job.ci || job.phase !== "verify" || !["build", "test", "flake", "execution", "cancelled"].includes(job.ciFailure)) ||
         job.returning != null && (job.action === "delegate" || !Number.isSafeInteger(job.returning) || job.returning < 0 || job.returning > HOUR) ||
         visiting(job) && attention(ctx, job.owner) !== job ||
         travelLeft(job) && onSite(ctx, job.owner) === job && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner) ||
@@ -684,7 +684,7 @@ function restore(host, step, input) {
 
 /** One local board per world. There is no polling timer or shared RNG stream. */
 export function createPlaybooks(host, saved) {
-  const step = Math.round(host.game.step * DAY / GAME_DAY * SCALE);
+  const step = simulationStep(host.game.step);
   // Until the first assignment, store only declarations. Designing a playbook must not
   // start the simulation clock, open failure episodes or change the next decision.
   const unassigned = new Map();
@@ -1003,7 +1003,7 @@ export function createPlaybooks(host, saved) {
             p.ci = startBuild(ctx, null, { ...suite, external: true }, "pr", H(p));
             p.pendingNotice = true;
           }
-          if (suite || e.checks === "success") {
+          if (suite || e.checks === "success" || e.checks === "pending") {
             e.checks = suite ? "pending" : "";
             updatePullStatus(model, e, pullStatus(e, !!e.stack.blockingPR));
           }
@@ -1394,7 +1394,7 @@ export function createPlaybooks(host, saved) {
   }
   function stepBoard() {
     ctx.actions?.advance(ctx.now);
-    if (ctx.actions?.pending) grant(ctx, granted);
+    if (ctx.actions) grant(ctx, granted, true);
     if (ctx.org && ctx.now >= (ctx.org.day + 1) * DAY) {
       const active = advisor && ctx.roster().filter(id => availableActor(ctx, id));
       advanceOrganization(ctx);
@@ -1415,7 +1415,7 @@ export function createPlaybooks(host, saved) {
       ctx.mainCI = null;
       const files = [...ctx.main.values()];
       const failure = finishAttempt(ctx, run, ["push", ctx.model.name, run.target, run.ref[1]], files, run.specifications?.length ?
-        () => runSpecificationTree(run.specifications, run, ctx.now, files, ctx.seed) : null);
+        checks => runSpecificationTree(run.specifications, checks, ctx.now, files, ctx.seed) : null);
       for (const row of run.specifications ?? []) ctx.specificationMain.set(row.specification.issue, row);
       const flake = failure === "flake";
       const status = failure ? "failure" : "success";
@@ -1582,7 +1582,7 @@ export function createPlaybooks(host, saved) {
     }
   }
 
-  let staffVersion = -1, staff, developerCount, idleUntil = 0, intelligenceRevision;
+  let staffVersion = -1, staff, developerCount, idleUntil = 0, idleActionsVersion, intelligenceRevision;
   const blocked = new Set(host.portfolioLease ? saved?.blockedResidents : []);
   function tick() {
     if (!ctx) return;
@@ -1642,11 +1642,12 @@ export function createPlaybooks(host, saved) {
       }
     }
     ctx.fraction = ticks % SCALE;
-    if (!ctx.dirty && ctx.now < idleUntil) idle(ctx, Math.min(end, idleUntil));
+    if (!ctx.dirty && ctx.now < idleUntil && idleActionsVersion === ctx.actions?.version) idle(ctx, Math.min(end, idleUntil));
     while (ctx.now < end) {
       if (ctx.ai) sampleAI(ctx);
       stepBoard();
       idleUntil = interval(ctx, end, host) ?? 0;
+      idleActionsVersion = ctx.actions?.version;
     }
     ctx.internal = false;
     ctx.actions?.advance(ctx.now);

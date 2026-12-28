@@ -2,7 +2,7 @@
 import { fail, isObject } from "./util.js";
 import { createActionRuntime } from "./action-runtime.js";
 import { executionRow } from "./action-metrics.js";
-import { DAY, simulationStart } from "./playbooks/calendar.js";
+import { DAY, simulationStart, simulationStep, TICKS_PER_SECOND } from "./playbooks/calendar.js";
 import { DAY as GAME_DAY } from "./economy.js";
 import { activityTypes, cronMatches, expandMatrix, matchEvent, matchesPatterns } from "./action-language.js";
 
@@ -532,6 +532,7 @@ export const ACTION_SCALE = DAY / GAME_DAY;
 function createActions(host) {
   const config = host.simulation ?? {}, saved = host.saved;
   const origin = simulationStart(config), scale = ACTION_SCALE;
+  const step = simulationStep(host.step);
   const overrides = new Map(saved?.overrides), latest = new Map(saved?.latest);
   const tracked = new Map(saved?.tracked), registered = new Map(saved?.registered);
   const checks = new Map(saved?.checks);
@@ -543,7 +544,7 @@ function createActions(host) {
     pools: [{ id: "town", kind: config.actions ? "hosted" : "persistent",
       capacity: config.actions?.capacity ?? config.runnerSlots ?? 8, labels: ["*"] }], ...config.actions },
   saved?.runtime, {
-    event: e => host.emit("actions:lifecycle", { ...e }),
+    event: ({ type, ...detail }) => host.emit("actions:lifecycle", { ...detail, phase: type }),
     quote(event, _id, spec) {
       if (event.check) return { failSteps: event.failSteps };
       if (config.runnerSlots && !config.actions && event.type === "push") {
@@ -554,15 +555,18 @@ function createActions(host) {
       return { failJob, ...(!config.actions && { notBefore: runtime.now + scale, delayReason: "delivery" }) };
     },
     submitted(r) {
+      if (r.options.owner === "board" && r.event.pull) checks.delete(r.event.pull);
       if (r.options.owner === "agent" || r.event.type === "workflow_call" ||
           r.options.owner === "board" && !deploysPages(r.spec)) return;
       const e = host.model.byId.get(r.workflow);
       if (e?.kind !== "run") return;
       const pages = deploysPages(r.spec), branch = host.model.branch;
       const site = pages && branch.sourceRevision && { sourceRevision: branch.sourceRevision, run: e.id };
-      if (pages) pageOwner = r.id;
       tracked.set(r.id, { phase: "queued", pageState: "queued", site, artifact: pages && host.capture?.() });
       latest.set(e.id, r.id);
+    },
+    step(r, job, step) {
+      if (step === "deploy-pages" && tracked.has(r.id)) pageOwner = { run: r.id, job: job.key, index: job.cursor };
     },
     settled(r) {
       if (r.options.owner === "agent") return;
@@ -590,6 +594,15 @@ function createActions(host) {
   }
   // Capture the head and definition before a subsequent edit can replace either.
   // The run IDs, not the building's latest visual state, decide this head's checks.
+  const revision = (model, e) => JSON.stringify([model.name, model.host, e.repo, e.work?.head, e.branch, e.base,
+    e.size, e.health, e.sourceMerge?.head, e.work?.files]);
+  function invalidateChecks(model) {
+    for (const [id, check] of checks) {
+      const e = model.byId.get(id);
+      if (e?.kind !== "pull" || !["open", "draft"].includes(e.state) ||
+          check.revision !== revision(model, e)) checks.delete(id);
+    }
+  }
   function pullChanges(before, model) {
     const updates = new Map();
     for (const e of model.entities) {
@@ -597,9 +610,7 @@ function createActions(host) {
       const old = before.byId.get(e.id);
       if (!["open", "draft"].includes(e.state)) { checks.delete(e.id); continue; }
       const files = e.work?.files;
-      const revised = old && (old.work?.head !== e.work?.head || old.branch !== e.branch ||
-          old.base !== e.base || old.size !== e.size || old.health !== e.health ||
-          old.sourceMerge?.head !== e.sourceMerge?.head || JSON.stringify(old.work?.files) !== JSON.stringify(files));
+      const head = revision(model, e), revised = old && revision(before, old) !== head;
       const activity = !old ? "opened" : old.state === "closed" ? "reopened" : revised ? "synchronize" :
           becameReady(before, model, e) ? "ready_for_review" : null;
       if (!activity) {
@@ -617,12 +628,12 @@ function createActions(host) {
       const runs = runtime.publish({ ...detail, type: ready ? "ready_for_review" : "pull_request", check: true, failSteps });
       const prior = ready && checks.get(e.id);
       if (runs.length) {
-        checks.set(e.id, { ids: [...(prior?.ids ?? []), ...runs.map(r => r.id)],
+        checks.set(e.id, { revision: head, ids: [...(prior?.ids ?? []), ...runs.map(r => r.id)],
           failed: !!prior?.failed || ready && old.checks === "failure" });
         updates.set(e.id, "pending");
       } else if (!ready) {
         checks.delete(e.id);
-        if (revised && e.checks === "success") updates.set(e.id, "");
+        if (revised && (e.checks === "success" || e.checks === "pending")) updates.set(e.id, "");
       }
     }
     for (const id of checks.keys()) if (!model.byId.has(id)) checks.delete(id);
@@ -681,12 +692,16 @@ function createActions(host) {
     host.emit("actions:dispatched", { id, execution: r.id, jobs: r.jobs.map(j => j.id), trigger, ...(target && { target }),
       ...(trigger === "workflow_dispatch" && { by: "You" }) });
   }
+  function advance() {
+    if (!host.board?.()) runtime.advance(Math.max(runtime.now, origin + Math.floor(host.frame * step / TICKS_PER_SECOND)));
+  }
   function publish(event, only = null) {
     sync();
-    if (!host.board?.()) runtime.advance(Math.max(runtime.now, origin + Math.round(host.time * scale)));
+    advance();
     const model = host.model, branch = model.branch.label;
     const runs = runtime.publish({ repository: model.name, organization: model.name.split("/")[0],
       enterprise: config.actions?.enterprise, defaultBranch: branch, defaultSha: model.branch.sourceRevision,
+      ...(event.type === "workflow_dispatch" && (!event.ref || event.ref === `refs/heads/${branch}`) && { sha: host.mainSha }),
       branch: event.ref?.replace(/^refs\/heads\//, "") ?? branch, ...event }, only);
     for (const r of runs) if (tracked.has(r.id)) announce(r, tracked.get(r.id));
     return runs.map(r => r.id);
@@ -701,12 +716,13 @@ function createActions(host) {
   }
   function tick() {
     sync();
-    if (!host.board?.()) runtime.advance(Math.max(runtime.now, origin + Math.round(host.time * scale)));
+    advance();
     for (const [id, check] of checks) {
       const results = check.ids.map(key => runtime.get(key).conclusion);
       if (results.some(r => !r)) continue;
       checks.delete(id);
-      if (!host.model.byId.has(id)) continue;
+      const pull = host.model.byId.get(id);
+      if (pull?.kind !== "pull" || check.revision !== revision(host.model, pull)) continue;
       editChecks(id, !check.failed && results.every(r => r === "success") ? "success" : "failure");
     }
     for (const [key, info] of tracked) {
@@ -714,9 +730,10 @@ function createActions(host) {
       const e = host.model.byId.get(id);
       if (e?.kind !== "run") { runtime.cancel(key, "workflow removed"); tracked.delete(key); continue; }
       if (!info.announced) announce(r, info);
-      const next = stateOf(r), pages = r.jobs.find(j => j.steps.includes("deploy-pages") && j.startedAt != null);
-      const pageState = pages && key === pageOwner ? r.options.owner === "board" && pages.conclusion === "success" ?
-        r.conclusion ?? "running" : stateOf(pages) : "queued";
+      const next = stateOf(r), pages = key === pageOwner?.run && r.jobs.find(j => j.key === pageOwner.job);
+      const outcome = pages && pages.stepOutcomes[pageOwner.index];
+      const deployment = outcome === "success" && r.options.owner === "board" ? r.conclusion ?? "running" : outcome;
+      const pageState = deployment === "cancelled" ? "failure" : deployment || "queued";
       const phaseChanged = next !== info.phase;
       if (!phaseChanged && pageState === info.pageState) continue;
       info.phase = next;
@@ -725,7 +742,7 @@ function createActions(host) {
       host.edit(state => {
         const o = state.runs.find(x => x.id === id);
         if (o && key === latest.get(id)) o.status = next;
-        if (pageState !== info.pageState && pages && key === pageOwner) {
+        if (pageState !== info.pageState && pages) {
           host.deployPages(state, pageState, info.artifact, info.site);
           info.pageState = pageState;
         }
@@ -738,7 +755,7 @@ function createActions(host) {
   function editChecks(id, result) {
     host.edit(state => { state.pulls.find(p => p.id === id).checks = result; });
   }
-  return { set, dispatch, status, tick, withOverrides, runtime, publish, pullChanges,
+  return { set, dispatch, status, tick, withOverrides, runtime, publish, pullChanges, invalidateChecks,
     save: () => JSON.parse(JSON.stringify({ runtime: runtime.snapshot(), tracked: [...tracked], overrides: [...overrides],
       registered: [...registered.keys()].map(id => [id, null]), latest: [...latest], checks: [...checks], pageOwner })),
     completed: id => runtime.get(latest.get(id))?.conclusion ? latest.get(id) : null };

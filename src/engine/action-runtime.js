@@ -30,7 +30,7 @@ function context(run, job = null) {
     sha: event.sha, workflow: run.workflow, run_id: run.lineage, run_attempt: run.attempt,
     head_ref: event.head, base_ref: event.base, ref_name: event.ref?.replace(/^refs\/(heads|tags)\//, "") },
   inputs: event.inputs ?? {}, vars: event.vars ?? {}, matrix: job?.matrix ?? {}, needs, steps: job?.results ?? {},
-  status: run.cancelling ? "cancelled" : job?.error ? "failure" : result(deps) };
+  status: run.cancelling ? "cancelled" : job?.error ? "failure" : job?.startedAt != null ? "success" : result(deps) };
 }
 
 function plan(spec, run) {
@@ -79,10 +79,11 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     successful: 0, cancelled: 0, retries: 0, service: 0, wasted: 0, cost: 0, infrastructure: 0,
     inference: 0, billable: 0, capacity: 0, offline: 0, hits: 0, misses: 0, slo: 0, merges: 0 };
   let now = saved?.now ?? config.start, serial = saved?.serial ?? 0, sequence = saved?.sequence ?? 0;
-  let replica = saved?.replica ?? 0, last = saved?.last ?? null, changed = true;
+  let replica = saved?.replica ?? 0, last = saved?.last ?? null, changed = true, version = 0;
   const live = () => Array.from(active, id => runs.get(id));
   const draw = (...parts) => hash(JSON.stringify([config.seed, ...parts]));
   function log(type, run, job = null, data = {}) {
+    version++;
     const event = { at: now, type, ...(run && { run: run.id, event: run.event.id, repository: run.event.repository }),
       ...(job && { job: job.key }), ...data };
     events.push(event);
@@ -236,6 +237,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     const ctx = context(run, job);
     job.endedAt = now;
     job.conclusion = conclusion;
+    if (job.stepOutcomes?.[job.cursor] === "running") job.stepOutcomes[job.cursor] = conclusion;
     if (conclusion === "success") for (const id of job.saveCache ?? []) {
       cache.delete(id);
       cache.set(id, now + (config.cacheTTL ?? 604800));
@@ -305,6 +307,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   function rerun(id, delay = 0) {
     const run = runs.get(id);
     if (!run?.conclusion || !Number.isFinite(delay) || delay < 0) fail("Expected completed run and nonnegative retry delay");
+    if (run.options.deferResult) fail("Request a rerun through the execution owner");
     totals.retries++;
     return submit({ ...run.event, parent: id }, run.workflow, run.spec, { ...run.options, lineage: run.lineage,
       attempt: run.attempt + 1, notBefore: now + delay });
@@ -329,7 +332,8 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     if (run.jobs.some(other => job.needs.includes(other.id) && !terminal(other))) return;
     const ctx = context(run, job);
     if (!allowed(job.if, ctx)) { settleJob(run, job, "skipped", "condition"); return; }
-    if (job.strategy?.maxParallel && run.jobs.filter(j => j.id === job.id && !terminal(j) && j.eligibleAt != null).length >= job.strategy.maxParallel) {
+    if (job.strategy?.maxParallel && run.jobs.filter(j => j.id === job.id && !terminal(j) &&
+        (j.eligibleAt != null || j.phase === "call")).length >= job.strategy.maxParallel) {
       transition(run, job, "parallelism", "max-parallel");
       return;
     }
@@ -413,6 +417,8 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       if (!Number.isFinite(end) || end <= now) fail("Invalid job duration");
       job.due = Math.min(end, job.deadline, now + (options.timeoutMinutes ?? Infinity) * 60);
       job.timedOut = end > job.due;
+      (job.stepOutcomes ??= [])[job.cursor] = "running";
+      hooks?.step?.(run, job, step);
       if (config.fidelity === "detailed") log("step", run, job, { step, cursor: job.cursor });
       return;
     }
@@ -447,6 +453,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       }
     }
     const tolerate = flag(options.continueOnError, ctx);
+    (job.stepOutcomes ??= [])[index] = error ? "failure" : "success";
     if (options.id) job.results[options.id] = { outputs: options.outputs ?? model.outputs ?? {},
       outcome: error ? "failure" : "success", conclusion: error && !tolerate ? "failure" : "success" };
     if (error && !tolerate) job.error = error;
@@ -690,6 +697,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       else runners.delete(r.id);
     }
     changed = true;
+    log("resized", null, null, { pool: id, capacity });
   }
   function checkpoint() {
     return structuredClone({ version: 1, config, now, serial, sequence, replica, last, totals, events,
@@ -717,6 +725,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   if (saved) check();
   return { submit, batch, publish, register, cancel, rerun, approve, advance, nextTime, resolve, resize, setOnline, check,
     merged() { totals.merges++; },
+    get version() { return version; },
     get service() { return totals.service; },
     get: id => runs.get(id), get now() { return now; }, get pending() { return active.size; },
     snapshot: checkpoint, inspect: () => actionMetrics(checkpoint()),

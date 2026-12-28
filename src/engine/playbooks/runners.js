@@ -32,7 +32,8 @@ export function requestRun(ctx, quote, kind, ref) {
   delete run.incident;
   delete run.operationFailure;
   delete run.executions;
-  delete run.infrastructureFailure;
+  delete run.executionFailure;
+  delete run.ranTests;
   delete run.legacyElapsed;
   queueAttempt(ctx, run);
   ctx.pool.nextRun++;
@@ -40,7 +41,8 @@ export function requestRun(ctx, quote, kind, ref) {
   if (ctx.preview) {
     run.start = ctx.now;
     run.due = ctx.now + run.seconds;
-  } else if (!ctx.config.runnerSlots) {
+  } else if (!ctx.config.runnerSlots || run.external && !run.attempt) {
+    // External heads arrive between board ticks, before factories react to the same update.
     submit(ctx, run, quote.executions);
     synchronize(ctx, [run]);
   } else if (quote.executions) {
@@ -85,34 +87,56 @@ function submit(ctx, run, previous = run.previous) {
   })).map(r => r.id);
 }
 
-function synchronize(ctx, active, granted = null) {
+function synchronize(ctx, active, granted = null, observing = false) {
   const runtime = ctx.actions;
   runtime.advance(ctx.now);
   for (const run of active) {
     if (!run.executions) continue;
-    const jobs = run.executions.map(id => runtime.get(id));
-    const settled = jobs.every(r => r.phase === "result" || r.conclusion);
-    const starts = jobs.map(r => r.startedAt).filter(t => t != null);
+    const attempts = run.executions.map(id => runtime.get(id));
+    const settled = attempts.every(r => r.phase === "result" || r.conclusion);
+    const starts = attempts.map(r => r.startedAt).filter(t => t != null);
     if (run.start == null && (starts.length || settled)) {
       run.start = starts.length ? Math.max(run.queuedAt, Math.floor(Math.min(...starts))) : ctx.now;
       if (run.kind === "group") granted(ctx, run);
       ctx.pool.counts[run.kind].wait += run.start - (run.notBefore ?? run.queuedAt);
       ctx.note?.("ci", "started", { ref: ["run", run.serial], cause: run.cause });
+      ctx.dirty = true;
     }
     if (run.start == null) continue;
     if (settled) {
-      run.due = ctx.now;
-      run.infrastructureFailure = jobs.some(r => r.conclusion && r.conclusion !== "success" ||
-        r.jobs.some(j => !j.retried && !j.tolerated && j.conclusion === "failure" && !r.options.failSteps?.includes(j.error)));
+      // An immediate result submitted after the verdict pass needs a positive wake interval.
+      run.due = observing ? ctx.now : ctx.now + 1;
+      if (attempts.some(r => r.conclusion === "cancelled")) run.executionFailure = "cancelled";
+      else if (attempts.some(r => r.conclusion === "failure" || r.jobs.some(j =>
+        !j.retried && !j.tolerated && j.conclusion === "failure" && !r.options.failSteps?.includes(j.error))))
+        run.executionFailure = "execution";
       ctx.dirty = true;
     } else run.due = Math.max(ctx.now + 1, run.start + run.seconds);
   }
 }
 
-export function grant(ctx, granted) {
+export function grant(ctx, granted, observing = false) {
   const active = runs(ctx);
   for (const run of active) if (!run.executions && !(run.deadline <= ctx.now)) submit(ctx, run);
-  if (active.length && ctx.actions) synchronize(ctx, active, granted);
+  if (active.length && ctx.actions) synchronize(ctx, active, granted, observing);
+}
+
+// Preserve the quoted suite for retries. Findings require a completed step, not just its declaration.
+export function executedChecks(ctx, run) {
+  if (!run.executions || !run.workflows || run.legacyElapsed != null) return run;
+  const steps = new Set();
+  const workflows = run.workflows.map((workflow, i) => {
+    const attempt = ctx.actions.get(run.executions[i]);
+    const jobs = workflow.jobs.map(job => {
+      const actual = attempt.jobs.filter(j => j.id === job.id && !j.retried);
+      const completed = job.steps.filter((step, index) => actual.some(j =>
+        j.stepOutcomes?.[index] === "success" || j.stepOutcomes?.[index] === "failure" && !j.tolerated && j.error === step));
+      for (const step of completed) steps.add(step);
+      return { ...job, steps: completed };
+    });
+    return { ...workflow, jobs };
+  });
+  return { ...run, workflows, build: steps.has("build"), test: TEST_STEPS.some(s => steps.has(s)) };
 }
 
 export function resolveChecks(ctx, run, failure) {
@@ -120,12 +144,20 @@ export function resolveChecks(ctx, run, failure) {
   for (const id of run.executions ?? []) {
     const attempt = ctx.actions.get(id);
     if (attempt.phase !== "result") continue;
-    const relevant = failure && attempt.jobs.some(j => j.steps.some(s =>
-      failure === "build" ? s === "build" : TEST_STEPS.includes(s)));
-    ctx.actions.resolve(id, relevant || !run.workflows || run.legacyElapsed != null ? failure : null);
+    // The kernel already owns physical failures. Only add applicable board findings.
+    const relevant = failure && !run.executionFailure && (!run.workflows || run.legacyElapsed != null ||
+      attempt.jobs.some(j => !j.retried && j.steps.some((s, i) => j.stepOutcomes?.[i] &&
+        (failure === "build" ? s === "build" : TEST_STEPS.includes(s)))));
+    ctx.actions.resolve(id, relevant ? failure : null);
     if (run.kind === "pr") ctx.emit?.("actions:checked", { id: attempt.workflow, target: attempt.event.pull,
       run: run.serial, execution: id, conclusion: attempt.conclusion });
   }
+}
+
+function serviceSeconds(ctx, run) {
+  if (!run.executions || ctx.preview) return run.start == null ? 0 : ctx.now - run.start;
+  return Math.round(run.executions.reduce((s, id) =>
+    s + ctx.actions.get(id).jobs.reduce((n, j) => n + j.usage, 0), run.legacyElapsed ?? 0));
 }
 
 export function cancelRun(ctx, run, superseded = true) {
@@ -135,21 +167,27 @@ export function cancelRun(ctx, run, superseded = true) {
   if (ctx.config.recovery && superseded) ctx.pool.recovery.episodes[run.episodeId].superseded = true;
   const counts = ctx.pool.counts[run.kind];
   counts.cancelled++;
-  if (run.start != null) counts.wasted += ctx.now - run.start;
+  counts.wasted += serviceSeconds(ctx, run);
   ctx.dirty = true;
 }
 
 export function completeRun(ctx, run, failure) {
   if (!run.serial) return;
-  settleAttempt(ctx, run, failure);
+  const cancelled = failure === "cancelled";
+  settleAttempt(ctx, run, cancelled ? null : failure, cancelled);
   if (!ctx.preview && (run.kind !== "pr" || !ctx.model)) {
     ctx.actions?.advance(ctx.now);
     resolveChecks(ctx, run, failure);
   }
   const counts = ctx.pool.counts[run.kind];
+  const service = serviceSeconds(ctx, run);
+  if (cancelled) {
+    counts.cancelled++;
+    counts.wasted += service;
+    return;
+  }
   counts.completed++;
-  counts.service += run.executions && !ctx.preview ? Math.round(run.executions.reduce((s, id) =>
-    s + ctx.actions.get(id).jobs.reduce((n, j) => n + j.usage, 0), run.legacyElapsed ?? 0)) : run.seconds;
+  counts.service += service;
   if (failure) counts.failed++;
 }
 
@@ -159,7 +197,9 @@ export function runnerTotals(ctx, active = runs(ctx)) {
     const count = totals[kind], live = active.filter(r => r.kind === kind);
     count.queued = live.filter(r => r.start == null).length;
     count.running = live.length - count.queued;
-    count.seconds = count.service + count.wasted + live.reduce((t, r) => t + (r.start == null ? 0 : ctx.now - r.start), 0);
+    count.capacityWait = live.filter(r => r.executions?.some(id => ctx.actions.get(id).jobs.some(j =>
+      (j.phase === "capacity" || j.phase === "provisioning") && j.since < ctx.now))).length;
+    count.seconds = count.service + count.wasted + live.reduce((t, r) => t + serviceSeconds(ctx, r), 0);
   }
   return totals;
 }
@@ -198,10 +238,15 @@ export function validatePool(ctx) {
   const active = runs(ctx);
   for (const run of active) if (run.executions) {
     const attempts = run.executions.map(id => ctx.actions.get(id));
-    if (attempts.some(r => !r || r.options.owner !== "board") ||
-        run.start != null && Math.floor(Math.min(...attempts.map(r => r.startedAt ?? Infinity))) !== run.start + (run.legacyElapsed ?? 0) ||
-        run.start != null && run.due !== Math.max(ctx.actions.now + 1, run.start + run.seconds) &&
-          run.due !== run.start + run.seconds) fail("Invalid saved run owner or clock");
+    if (!attempts.length || attempts.some(r => !r || r.options.owner !== "board")) fail("Invalid saved run owner or clock");
+    if (run.start == null) continue;
+    const start = Math.floor(Math.min(...attempts.map(r => r.startedAt ?? Infinity)));
+    const settled = attempts.every(r => r.phase === "result" || r.conclusion);
+    const quote = run.start + run.seconds;
+    // The kernel advances to the tick boundary before the board observes that instant.
+    if ((start === Infinity ? !settled : start !== run.start + (run.legacyElapsed ?? 0)) ||
+        run.due !== quote && !((settled || quote <= ctx.now) && (run.due === ctx.now || run.due === ctx.now + 1)))
+      fail("Invalid saved run owner or clock");
   }
   let requested = 0;
   for (const [kind, template] of Object.entries(runnerPool().counts)) {

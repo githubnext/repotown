@@ -1547,7 +1547,7 @@ waits do not reserve runners. `board.snapshot().runners` counts board requests;
 use `world.actions.inspect()` for physical job usage, waits, cancellations
 and cost. Never add these two projections together. For heterogeneous pools,
 service times, inference costs and replay see the
-[Actions capacity model](../../../spec/empirical/actions.md).
+[Actions capacity model](https://github.com/githubnext/repotown/blob/main/spec/empirical/actions.md).
 
 ### Model specifications, tests and code
 

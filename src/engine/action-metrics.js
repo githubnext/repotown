@@ -72,5 +72,5 @@ export function executionRow(run, origin, scale, extra = {}) {
       jobs: Object.freeze(jobs.map(j => Object.freeze({ id: names.get(j.key), runner: j.runner, pool: j.pool,
         needs: jobs.filter(k => j.needs.includes(k.id)).map(k => names.get(k.key)),
         start: (j.startedAt - started) / scale, end: (j.endedAt - started) / scale,
-        failed: j.conclusion === "failure", deploy: j.steps.includes("deploy-pages") }))) }) });
+        failed: j.conclusion === "failure", deploy: j.steps.some((step, i) => step === "deploy-pages" && j.stepOutcomes?.[i]) }))) }) });
 }

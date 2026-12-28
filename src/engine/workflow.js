@@ -366,11 +366,11 @@ function createRunner(host) {
     const check = mainChecks.get(id);
     if (trigger === "workflow_dispatch") {
       const run = actions.runtime.get(execution), branch = host.model.branch;
-      if (!current || !check?.conclusion || run.event.ref !== `refs/heads/${branch.label}` ||
+      if (!current || !check?.conclusion || run.event.sha !== check.sha || run.event.ref !== `refs/heads/${branch.label}` ||
           branch.sourceRevision && run.event.sha !== branch.sourceRevision || !run.spec.on.includes("push") ||
           !matchesBranches(run.spec.branches?.push, branch.label)) return;
     } else if (trigger !== "push" || check?.execution !== execution) return;
-    mainChecks.set(id, { execution, conclusion });
+    mainChecks.set(id, { ...check, execution, conclusion });
     const results = [...mainChecks.values()].map(c => c.conclusion);
     if (results.includes(null)) return;
     edit(state => { state.branch.status = results.every(r => r === "success") ? "success" : "failure"; });
@@ -385,7 +385,10 @@ function createRunner(host) {
     const suite = actions.publish({ type: "push", ...detail }, targets);
     if (!host.board?.()) {
       mainChecks.clear();
-      for (const execution of suite) mainChecks.set(actions.runtime.get(execution).workflow, { execution, conclusion: null });
+      for (const execution of suite) {
+        const run = actions.runtime.get(execution);
+        mainChecks.set(run.workflow, { execution, sha: run.event.sha, conclusion: null });
+      }
       if (suite.length) edit(state => { state.branch.status = "running"; });
     }
   }
@@ -464,7 +467,8 @@ function createRunner(host) {
       for (const [key, value] of saved.factories) runs.set(key, value);
       for (const [key, value] of saved.recent) recent.set(key, value);
       for (const [key, value] of saved.createdBy) createdBy.set(key, value);
-      for (const [key, value] of saved.mainChecks) mainChecks.set(key, value);
+      for (const [key, value] of saved.mainChecks)
+        mainChecks.set(key, { sha: actions.runtime.get(value.execution)?.event.sha, ...value });
       pendingEvents.push(...saved.pendingEvents);
       pushes.push(...saved.pushes);
     }
@@ -562,8 +566,10 @@ function createRunner(host) {
     own(id, "deployment", state);
   }
   const actionTime = () => (timelineOffset + host.frame) * host.step;
-  const actions = createActions({ get model() { return host.model; }, get time() { return actionTime(); }, edit, deployPages, capture: host.capture,
+  const actions = createActions({ get model() { return host.model; }, get frame() { return timelineOffset + host.frame; },
+    step: host.step, edit, deployPages, capture: host.capture,
     seed: host.seed, simulation: host.simulation, saved: host.actionState, board: host.board, start: host.actionStart,
+    get mainSha() { return host.model.branch.sourceRevision ?? mainChecks.values().next().value?.sha; },
     completed(run) {
       const target = run.event.pull || run.event.target || host.model.byId.get(run.workflow)?.for;
       fire("workflow_run", host.model.byId.has(target) ? target : run.workflow, { upstream: run.id });
@@ -860,15 +866,17 @@ function createRunner(host) {
         const run = s.run; s.run = null;
         const { agent: a, execution } = run;
         const charged = attempt.startedAt == null ? { aic: 0, failed: true } : economy.charge(a, run.cost);
-        const { aic } = charged, failed = charged.failed || attempt.jobs.some(j => j.conclusion !== "success");
+        const cancelled = attempt.conclusion === "cancelled";
+        const { aic } = charged, failed = cancelled || charged.failed || attempt.jobs.some(j => j.conclusion !== "success");
         if (!attempt.conclusion) actions.runtime.resolve(attempt.id, failed ? "agent failure" : null);
         run.until = now - (actions.runtime.now - attempt.endedAt) / ACTION_SCALE;
         run.duration = attempt.jobs[0].usage / ACTION_SCALE;
         let results = [];
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);
-          if (o) o.status = failed ? "failure" : "success";
-          if (failed) say(state, `${a.label}: failed${run.cost.capped ? ` at its max-ai-credits (${aic} AIC)` : economy.on ? ` (${aic} AIC)` : ""}`);
+          if (o) o.status = cancelled ? "idle" : failed ? "failure" : "success";
+          if (cancelled) say(state, `${a.label}: cancelled`);
+          else if (failed) say(state, `${a.label}: failed${run.cost.capped ? ` at its max-ai-credits (${aic} AIC)` : economy.on ? ` (${aic} AIC)` : ""}`);
           else results = prepare(state, a, run);
           if (o && !failed && a.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) o.memory = Math.min(MAX_MEMORY, (o.memory || 0) + 1);
         });
@@ -876,7 +884,7 @@ function createRunner(host) {
         if (!failed && a.workflow.tools.some(t => t === "repo-memory" || t === "comment-memory")) shipMemory(a, run.target, results, execution);
         const outputs = results.map(({ output, target }) => ({ output, target }));
         host.recordWorkflowRun?.({
-          workflow: a.id, runId: run.id, kind: "agent", conclusion: failed ? "failure" : "success",
+          workflow: a.id, runId: run.id, kind: "agent", conclusion: attempt.conclusion,
           successRate: failed ? 0 : 100, minutes: run.duration / 60, aic: economy.on ? aic : null,
           runnerCost: attempt.jobs[0].cost, queueSeconds: (attempt.startedAt ?? attempt.endedAt) - attempt.createdAt,
           execution: Object.freeze({ key: `agent:${run.id}`, trigger: execution.trigger, queued: run.queued,
@@ -884,10 +892,11 @@ function createRunner(host) {
             runtime: attempt.id, runner: attempt.jobs[0].runner, pool: attempt.jobs[0].pool,
             started: run.until - run.duration, ended: run.until, pull: run.pull,
             upstream: run.source ? `agent:${run.source}` : run.upstream, engine: a.engine, model: a.workflow.model,
-            ...(failed && { errorType: run.cost.capped ? "max_ai_credits" : "agent_failure" }),
+            ...(failed && { errorType: cancelled ? "cancelled" : run.cost.capped ? "max_ai_credits" : "agent_failure" }),
             outputs: Object.freeze(outputs.map(o => o.output)) }),
         });
-        host.emit("workflow:completed", { id: a.id, ...execution, target: run.target, outputs, aic, failed });
+        if (cancelled) host.emit("workflow:cancelled", { agent: a.id, target: run.target, ...execution });
+        else host.emit("workflow:completed", { id: a.id, ...execution, target: run.target, outputs, aic, failed });
         if (economy.broken && !broken) { broken = true; breakAll(); }
       } else if (!s.run && s.queue.length) {
         const gate = economy.check(s.queue[0].agent, s.queue[0].manual);

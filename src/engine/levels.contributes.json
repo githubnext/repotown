@@ -530,7 +530,7 @@
           },
           "game":{
             "seed":101,"maxRepos":1,"economy":{"budget":240},
-            "simulation":{"meetings":[],"flakePercent":10,"runnerSlots":1,"buildMinutes":45},
+            "simulation":{"meetings":[],"flakePercent":10,"runnerSlots":1,"buildMinutes":60},
             "features":{"issues":true,"pulls":true,"people":true,"runs":true,"agents":true,"npcEditor":true,"editor":true,"economy":true},
             "map":{"grid":"pHp\niir\napp","ring":1,"growTownHall":true}
           },

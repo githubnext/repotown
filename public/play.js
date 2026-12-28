@@ -319,7 +319,7 @@ window.citySim = citySim;
       if (params.has("build")) return { data: citySim.features, game: { game: "build", seed: "floors" } };
       if (params.has("review") || params.has("story")) {
         steps = params.has("review") ? citySim.review.map(({ focus }, i) => ({ focus, data: citySim.reviewState(i) })) : citySim.story;
-        return { data: steps[0].data, links: false };
+        return { world: RepoTown.createWorld(steps[0].data, undefined, { replay: true }), links: false };
       }
       const id = requestedLevel();
       const freePlay = params.has("creative") || params.has("demo") || params.has("town") || params.has("islands");

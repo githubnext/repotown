@@ -578,6 +578,14 @@ test("a simulated deploy-pages job updates one airport, but a skipped job does n
   run(skipped, 7);
   assert.equal(skipped.runStatus("docs").jobs[1].state, "skipped");
   assert.equal(C.summarize(skipped.model).deployments, 0);
+  const conditional = C.createWorld(data, { seed: 1 });
+  conditional.setActions("docs", { on: ["workflow_dispatch"], jobs: [
+    { id: "deploy", steps: ["build", { step: "deploy-pages", if: false }] },
+  ] });
+  conditional.dispatchRun("docs");
+  run(conditional, 7);
+  assert.equal(conditional.runStatus("docs").state, "success");
+  assert.equal(C.summarize(conditional.model).deployments, 0);
 });
 
 test("an Actions run log follows its running steps, failed job and skipped dependents", () => {
