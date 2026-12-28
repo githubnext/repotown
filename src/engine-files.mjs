@@ -7,7 +7,7 @@ export const engineFiles = readdirSync(engineRoot, { recursive: true, encoding: 
   .filter(file => file.endsWith(".js") || file.endsWith(".json")).map(file => file.replaceAll("\\", "/")).sort();
 
 export const PUBLIC_FILES = Object.freeze([
-  "index.html", "favicon.ico", "landing.js", "preview.json", "play.js", "lab.js", "title-tour.js", "levels.js", "mona.js", "random-world.js", "engine/city.js", "engine/debug.js", "engine/room.js",
+  "index.html", "favicon.ico", "favicon.svg", "landing.js", "preview.json", "play.js", "lab.js", "title-tour.js", "levels.js", "mona.js", "random-world.js", "engine/city.js", "engine/debug.js", "engine/room.js",
   "challenge-registry.js", "challenge-definition.js", "crew-chief.js", "storm-season.js", "greenfield.js", "orchestrator.js", "mastery.js", "mastery-profile.js",
   "organization.js", "dividend.js", "difficulty.js", "gameplay-director.js", "growing.js",
   "portfolio.html", "portfolio.js", "portfolio.css",
