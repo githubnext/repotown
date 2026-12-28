@@ -426,6 +426,9 @@
   /* Mona's tutorial guide floats in the top layer, above the town and inside any open modal. */
   #mona { position:fixed; inset:auto; box-sizing:border-box; max-width:calc(100vw - 20px); margin:0; padding:0; border:0; overflow:visible; background:none; color:var(--ui-hi,#f0f6fc);
     font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none; text-align:left; text-transform:none; letter-spacing:normal; pointer-events:auto }
+  #mona[data-dialog-flow] { position:static; width:100%; max-width:100%; margin:8px 0 }
+  #mona[data-dialog-flow] .mona-face { display:none }
+  #mona[data-dialog-flow] .mona-bubble { width:100%; max-height:min(35dvh,280px) }
   #mona:popover-open { display:flex; align-items:flex-start; gap:8px }
   #mona[data-corner$=right] { flex-direction:row-reverse }
   #mona[data-corner^=bottom] { align-items:flex-end }

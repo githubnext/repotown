@@ -214,7 +214,13 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
 
   function layout() {
     if (!visible || drag?.moved) return;
-    const point = host() === doc.body && anchor?.();
+    const target = el.parentElement, dialogFlow = target?.matches(".ccity-is[role=dialog]");
+    el.toggleAttribute("data-dialog-flow", dialogFlow);
+    if (dialogFlow) {
+      for (const property of ["left", "right", "top", "bottom"]) el.style.removeProperty(property);
+      return;
+    }
+    const point = target === doc.body && anchor?.();
     el.toggleAttribute("data-anchored", !!point);
     if (point) {
       const { width, height } = el.getBoundingClientRect(), space = inset();
@@ -248,24 +254,35 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
     if (dx || dy) el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)" });
   }
 
-  // A modal dialog makes everything outside it inert, so Mona moves into the newest one and returns when it closes.
+  // Keep the guide inside native modals and place it in the issue permit's flow instead of over its fields.
   function host() {
+    const form = doc.querySelector(".ccity-is[role=dialog][aria-modal=true]:not([hidden])");
+    const activeModal = doc.activeElement?.closest?.("dialog[open]:modal");
+    if (activeModal) return activeModal;
+    if (form?.contains(doc.activeElement)) return form;
     for (let i = modals.length; i--;) {
       const dialog = modals[i];
       if (dialog.isConnected && dialog.open) return dialog;
       modals.splice(i, 1);
     }
-    return doc.body;
+    return form ?? doc.body;
   }
   function attach() {
     if (!visible) return;
     const target = host();
+    const dialogFlow = target.matches(".ccity-is[role=dialog]");
+    if (dialogFlow) {
+      if (el.matches(":popover-open")) el.hidePopover();
+      el.removeAttribute("popover");
+    } else if (!el.hasAttribute("popover")) el.setAttribute("popover", "manual");
     if (el.parentElement !== target) {
       const focused = el.contains(doc.activeElement) ? /** @type {HTMLElement} */ (doc.activeElement) : null;
-      target.append(el);
+      const form = target.matches(".ccity-is[role=dialog]") && target.querySelector(".ccity-is-form");
+      target.insertBefore(el, form || null);
       focused?.focus({ preventScroll: true });
     }
-    if (!el.matches(":popover-open")) {
+    layout();
+    if (!dialogFlow && !el.matches(":popover-open")) {
       el.showPopover();
       layout();
     }
@@ -283,7 +300,7 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
       attach();
     }
   });
-  observer.observe(doc.documentElement, { attributes: true, attributeFilter: ["open"], subtree: true });
+  observer.observe(doc.documentElement, { attributes: true, attributeFilter: ["open", "hidden"], subtree: true });
 
   function startDrag(e) {
     if (el.hasAttribute("data-anchored")) return;
@@ -381,7 +398,9 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
       anchor = onTown = null;
       visible = false;
       el.removeAttribute("data-anchored");
+      el.removeAttribute("data-dialog-flow");
       if (el.matches(":popover-open")) el.hidePopover();
+      el.setAttribute("popover", "manual");
       doc.body.append(el);
     },
     /** @param {MonaStep} next */
@@ -409,6 +428,9 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
       if (state === "expanded") tell();
       else setState("expanded");
       return true;
+    },
+    collapse() {
+      if (state !== "collapsed") setState("collapsed");
     },
     viewTown(callback) {
       onTown = callback;

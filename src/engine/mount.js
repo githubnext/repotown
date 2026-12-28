@@ -40,7 +40,7 @@ function mount(container, options = {}) {
           savedPlanetariums: options.savedPlanetariums, extensionFiles: options.extensionFiles,
           assets: options.assets, webMcp: options.webMcp, modelsKey: options.modelsKey, inset: options.inset, extensions: options.extensions, locale: options.locale,
           editor: options.editor, readOnly: options.readOnly, playbooks: options.playbooks, playbookLibrary: options.playbookLibrary,
-          onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect,
+          onIssue: options.onIssue, onIssueEdit: options.onIssueEdit, onSelect: options.onSelect, onItemOpen: options.onItemOpen,
         }, surface);
         options.onReady?.(neighbor);
         return neighbor;

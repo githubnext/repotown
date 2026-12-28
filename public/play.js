@@ -294,6 +294,7 @@ window.citySim = citySim;
     let active;
     /** @type {ReturnType<typeof playLevel>} */
     let mission;
+    let tutorialGuideSelected = false;
     let admission = false, seeded = false, steps, timer, unfollow;
     function scenario() {
       if (generated) return Object.assign(generated, initialView, zen && { zen: true });
@@ -701,6 +702,7 @@ window.citySim = citySim;
         classes.add("campaign");
         classes.toggle("campaign-economy", active.config.game.features.economy === true);
         menu.querySelector("p").textContent = active.brief;
+        tutorialGuideSelected = false;
         mona.start(viewer.world, active.kind === "challenge" ? null : () => viewer.screenPosition(guide.id));
         let profile, write;
         const panel = document.getElementById("mastery");
@@ -863,6 +865,16 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        onSelect(item) {
+          rest.onSelect?.(item);
+          if (!active || active.kind === "challenge") return;
+          if (item?.id === guide.id) mona.expand();
+          else if (tutorialGuideSelected) mona.collapse();
+          tutorialGuideSelected = item?.id === guide.id;
+        },
+        onItemOpen(item) {
+          return !!active && active.kind !== "challenge" && item.id === guide.id;
+        },
         resolveReplayItem: session?.client.replay && replayKey && (async id => {
           const response = await fetch(`/.repotown/replay?id=${encodeURIComponent(id)}`, {
             mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${replayKey}` },
