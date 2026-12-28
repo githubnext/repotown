@@ -1,0 +1,12 @@
+{
+  "id": "2026-12-28-phishing-overload-corrected",
+  "question": "With champions, full participation, high safety and no friction, how much response capacity is enough?",
+  "reference": "One desk",
+  "seeds": ["7", "19", "42", "73", "101", "113", "127", "149"],
+  "policies": {
+    "One desk": { "experiment": "phishing-epidemic", "champions": true, "participation": 1, "safety": 1, "friction": 0 },
+    "Two desks": { "experiment": "phishing-epidemic", "champions": true, "participation": 1, "safety": 1, "friction": 0, "responders": 2 },
+    "Three desks": { "experiment": "phishing-epidemic", "champions": true, "participation": 1, "safety": 1, "friction": 0, "responders": 3 },
+    "Continuous": { "experiment": "phishing-epidemic", "champions": true, "participation": 1, "safety": 1, "friction": 0, "continuous": true }
+  }
+}

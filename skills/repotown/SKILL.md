@@ -23,6 +23,11 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   in **Layers → Episodes**. Compare retained evidence, not private checkpoints.
   Use `/?demo&incident=trusted` to [trace a maintainer decision](references/ecosystem-map.md#the-trusted-maintainer)
   or `/studies run trusted-maintainer` to compare controls against matched clean traffic.
+- **Investigate collective reporting:** run `/studies run phishing-epidemic` or
+  open [The Phishing Epidemic](https://githubnext.github.io/repotown/studies.html#phishing-epidemic).
+  In **Attempts**, **Explore** a case. Select the report inbox, investigation
+  desk or a resident, then trace shared origins before revealing the outcome.
+  See [the investigation guide](references/ecosystem-map.md#the-phishing-epidemic).
 - **Practice on-call investigation:** open `/?demo&production&observability&dashboard=repotown.otel:overview`
   for the [Observability Center and incident drill](references/city.md#observability-center)
   or run `/studies run observability` to compare collection policies on matched workloads.

@@ -50,6 +50,28 @@ not a historical reconstruction of every island's board.
 For paired seeds, a private truth comparison and the formal invariants, see
 `spec/empirical/silent-dependency.md` in a source checkout.
 
+## The Phishing Epidemic
+
+Run the [study](https://githubnext.github.io/repotown/studies.html#phishing-epidemic)
+and choose **Attempts → Shared desk → seed 7 → Explore**. Select `case-12`.
+Slide the cutoff back to day 6, 15:00. Has the organization seen enough?
+Advance to 17:00 and compare the warning station with the containment
+tile. Choose **All events** to see who received, understood and acted on
+the warning. Follow the desk's two triage links to compare original witnesses.
+The inbox tile counts reports awaiting triage for this case, not every job
+in the enterprise. Use **Find resident or tile** to select a responder,
+reporter or employee by ID. The Champions arm also assigns local champions.
+At 18:15 select `npc-5.0` to see a warning recipient who had no encounter.
+The summary counts people, not repeat actions. Follow the team lesson from
+`npc-11.0` to switch to its original case at the same cutoff. In `case-23`,
+compare what `npc-15.0` told `npc-19.10` with how the recipient interpreted it,
+then inspect the encounter for a suspicious cue.
+
+**Reveal truth** adds the offline incident label and customer exposures.
+Switch to **Benign twin** for the same contact schedule with benign signals.
+The replay is a read-only projection, not live GitHub activity. For the
+model and its limits see `spec/empirical/phishing-epidemic.md` in a checkout.
+
 ## The Trusted Maintainer
 
 Open `/?demo&cityTime&incident=trusted` for the Evidence gate arm, seed 7,

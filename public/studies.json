@@ -155,6 +155,15 @@
     "assets": ["fragile-town.js"]
   },
   {
+    "id": "phishing-epidemic",
+    "title": "The Phishing Epidemic",
+    "question": "When does shared reporting protect more people than individual training, and when does the investigation queue saturate?",
+    "interpretation": "Synthetic only. Delays average campaigns reaching each milestone; compare counts too. Precision excludes runs without reports. False suspicion counts distinct reported cases in a benign twin. Explore to trace witnesses, warnings and customer exposure.",
+    "odd": "phishing-epidemic.md",
+    "metrics": ["customerMinutes", "affected", "campaigns", "reported", "sufficient", "recognized", "contained", "firstReportMinutes", "sufficientMinutes", "recognitionMinutes", "containmentMinutes", "reports", "duplicates", "precision", "pending", "unresolved", "utilization", "investigatorMinutes", "employeeMinutes", "warnings", "trust", "falseSuspicion", "falseWarnings", "falseHolds", "cleanMinutes", "cleanTrust", "recoveries"],
+    "assets": ["epidemic-investigation.js"]
+  },
+  {
     "id": "actions-capacity",
     "title": "Shared Actions runners",
     "question": "Can two more Linux runners clear a shared queue of builds and automation?",

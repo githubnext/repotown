@@ -103,6 +103,35 @@
     "constraints": [{ "outcome": "spend", "maxProbability": 0.25 }, { "outcome": "labor", "maxProbability": 0.25 }],
     "optimization": { "outcome": "failures", "replications": 4, "maxTrials": 28, "downside": 0.25, "proposals": 2 }
   },
+  "epidemic": {
+    "version": 1, "study": "phishing-epidemic", "arm": "Shared desk", "kind": "stress",
+    "origin": "Before the first interaction", "horizons": [3, 7, 14],
+    "controls": {
+      "training": { "value": 0.5, "min": 0, "max": 1 },
+      "participation": { "value": 0.7, "min": 0, "max": 1 },
+      "responders": { "value": 2, "min": 1, "max": 3, "integer": true }
+    },
+    "reference": { "training": 0, "participation": 0.72, "responders": 1 },
+    "factors": {
+      "topology": { "uncertainty": "structural", "kind": "empirical", "values": ["silos", "bridged", "mesh"] },
+      "workload": { "uncertainty": "parameter", "kind": "uniform", "mean": 0.3, "scale": 0.2 },
+      "turnover": { "uncertainty": "parameter", "kind": "uniform", "mean": 0.05, "scale": 0.05 },
+      "connectivity": { "uncertainty": "parameter", "kind": "uniform", "mean": 0.55, "scale": 0.35 }
+    },
+    "outcomes": {
+      "exposure": { "metric": "customerMinutes", "op": "terminal", "direction": "min" },
+      "backlog": { "metric": "pending", "op": "terminal", "direction": "min" },
+      "interruptions": { "metric": "employeeMinutes", "op": "terminal", "direction": "min" },
+      "suspicion": { "metric": "falseSuspicion", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 12, "seed": 1908, "maxTrials": 96 },
+    "sensitivities": [
+      { "kind": "delta", "x": "training", "steps": [0.25], "outcome": "exposure" },
+      { "kind": "delta", "x": "participation", "steps": [0.2], "outcome": "exposure" },
+      { "kind": "delta", "x": "responders", "steps": [1], "outcome": "exposure" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.9] }
+  },
   "maintainer": {
     "version": 1, "study": "trusted-maintainer", "arm": "Overloaded", "kind": "stress",
     "origin": "Before the first community request", "horizons": [7, 10, 14],
