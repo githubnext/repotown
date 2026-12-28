@@ -1,28 +1,17 @@
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  if (!shader) throw new Error("Could not allocate a slide shader");
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
-  const log = gl.getShaderInfoLog(shader);
-  gl.deleteShader(shader);
-  throw new Error(log || "Could not compile the slide shader");
-}
+import { createProgram, prepareShader } from "./shader-program.js";
 
-/**
- * Load a same-origin GLSL ES 1.00 fragment file. Returns null without WebGL.
- * The slide owns the positioned host, clock, fallback content and cleanup.
- */
-export async function loadShaderLayer(host, source, { signal } = {}) {
-  const url = new URL(source, document.baseURI);
-  if (!["http:", "https:"].includes(url.protocol) || url.origin !== location.origin) {
-    throw new Error("Slide shaders must be loaded from the deck's HTTP(S) origin");
-  }
-  const response = await fetch(url, { signal, mode: "same-origin", redirect: "error" });
-  if (!response.ok) throw new Error(`Could not load ${url.pathname}: HTTP ${response.status}`);
-  const fragment = await response.text();
+const triangle = new Float32Array([-1, -1, 3, -1, -1, 3]);
+const vertex = "attribute vec2 a_position; void main() { gl_Position = vec4(a_position, 0., 1.); }";
+const stillFrame = { t: 0 };
+
+/** Same-origin fragment path (legacy) or a reviewed effect. The host owns the fallback. */
+export async function loadShaderLayer(host, source, { signal, debug, snapshot, adapt } = {}) {
+  const legacy = typeof source === "string" || source instanceof URL;
+  const effect = legacy ? { shader: { fragment: String(source) } } : source;
+  const sources = await prepareShader(effect, { signal, debug });
   signal?.throwIfAborted();
-
+  const label = typeof effect.shader === "string" ? effect.shader
+    : effect.shader.fragment ? new URL(effect.shader.fragment, document.baseURI).pathname : "graph";
   const canvas = document.createElement("canvas");
   canvas.className = "cr-shader-layer";
   canvas.setAttribute("aria-hidden", "true");
@@ -33,76 +22,137 @@ export async function loadShaderLayer(host, source, { signal } = {}) {
   });
   if (!gl) return null;
 
-  const program = gl.createProgram();
-  const buffer = gl.createBuffer();
-  const locations = new Map();
-  let disposed = false;
+  const forced = matchMedia("(forced-colors: active)");
+  const isolation = host.style.isolation;
+  if (!legacy) {
+    host.style.isolation = "isolate";
+    canvas.style.zIndex = "-1";
+  }
+  let program, buffer, disposed = false, frame, data, overrides;
+  function setup() {
+    program = createProgram(gl, { ...sources, vertex }, `Slide shader ${label}`, "100");
+    gl.useProgram(program.handle);
+    buffer = gl.createBuffer();
+    if (!buffer) throw new Error("Could not allocate slide shader buffer");
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, triangle, gl.STATIC_DRAW);
+    const position = program.attributes.get("a_position").location;
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+  }
+  function fallback() {
+    canvas.hidden = true;
+    if (!legacy) host.removeAttribute("data-rendered");
+  }
+  function lost(event) {
+    event.preventDefault();
+    fallback();
+    program = buffer = undefined;
+  }
+  function restored() {
+    try { setup(); refresh(); }
+    catch (error) { dispose(); console.error("Could not restore slide shader", error); }
+  }
   function dispose() {
     if (disposed) return;
     disposed = true;
-    canvas.removeEventListener("webglcontextlost", dispose);
+    fallback();
+    observer.disconnect();
+    forced.removeEventListener("change", refresh);
+    window.removeEventListener("cracktro:scheme", refresh);
+    canvas.removeEventListener("webglcontextlost", lost);
+    canvas.removeEventListener("webglcontextrestored", restored);
     canvas.remove();
-    gl.deleteBuffer(buffer);
-    gl.deleteProgram(program);
+    if (!legacy) host.style.isolation = isolation;
+    gl.useProgram(null);
+    if (buffer) gl.deleteBuffer(buffer);
+    program?.dispose();
     gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
-
-  function uniform(name, value) {
-    if (!locations.has(name)) locations.set(name, gl.getUniformLocation(program, name));
-    const loc = locations.get(name);
-    if (loc === null) return;
-    if (typeof value === "number") gl.uniform1f(loc, value);
-    else if (value?.length === 2) gl.uniform2fv(loc, value);
-    else if (value?.length === 3) gl.uniform3fv(loc, value);
-    else if (value?.length === 4) gl.uniform4fv(loc, value);
-    else throw new Error(`Expected a float or a vector of 2-4 floats for ${name}`);
+  function render() {
+    if (!frame || !program || disposed || gl.isContextLost()) return;
+    if (forced.matches) return fallback();
+    canvas.hidden = false;
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (!width || !height) return;
+    const scale = Math.min(1, 1024 / Math.max(width, height));
+    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    gl.viewport(0, 0, w, h);
+    if (legacy) for (const [key, value] of Object.entries(overrides ?? {}))
+      if (key !== "u_resolution" && key !== "u_time") program.set(key, value, true);
+    sources.apply(program, frame, w, h, legacy ? undefined : overrides);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!legacy && !host.hasAttribute("data-rendered")) host.setAttribute("data-rendered", "");
   }
-
-  let vertex, pixel;
+  function refresh() {
+    try { render(); }
+    catch (error) { dispose(); console.error("Slide shader: using fallback", error); }
+  }
+  const observer = new ResizeObserver(refresh);
   try {
-    if (!program || !buffer) throw new Error("Could not allocate slide shader resources");
-    vertex = compile(gl, gl.VERTEX_SHADER, "attribute vec2 a_position; void main() { gl_Position = vec4(a_position, 0., 1.); }");
-    pixel = compile(gl, gl.FRAGMENT_SHADER, fragment);
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, pixel);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(program) || "Could not link the slide shader");
-    }
-    gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const position = gl.getAttribLocation(program, "a_position");
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-    canvas.addEventListener("webglcontextlost", dispose, { once: true });
+    setup();
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", restored);
+    forced.addEventListener("change", refresh);
+    window.addEventListener("cracktro:scheme", refresh);
     host.append(canvas);
+    observer.observe(host);
   } catch (error) {
     dispose();
-    throw new Error(`Slide shader ${url.pathname}: ${error.message}`, { cause: error });
-  } finally {
-    if (vertex) gl.deleteShader(vertex);
-    if (pixel) gl.deleteShader(pixel);
+    throw error;
   }
-
   return {
     draw(time = 0, uniforms = {}) {
-      if (disposed || gl.isContextLost()) return;
-      const { clientWidth: width, clientHeight: height } = canvas;
-      if (!width || !height) return;
-      const scale = Math.min(1, 1024 / Math.max(width, height));
-      const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
-      if (canvas.width !== w) canvas.width = w;
-      if (canvas.height !== h) canvas.height = h;
-      gl.viewport(0, 0, w, h);
-      for (const [name, value] of Object.entries(uniforms)) {
-        if (name !== "u_resolution" && name !== "u_time") uniform(name, value);
+      frame = { t: time };
+      overrides = uniforms;
+      render();
+    },
+    tick(_, sample = stillFrame) {
+      if (disposed) return;
+      const next = snapshot?.(sample);
+      if (snapshot && next == null) {
+        frame = data = overrides = undefined;
+        return fallback();
       }
-      uniform("u_resolution", [w, h]);
-      uniform("u_time", time);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (frame && sample === frame && data === next) return;
+      frame = sample;
+      data = next;
+      overrides = adapt?.(data, frame);
+      render();
     },
     dispose,
   };
 }
+
+function slide(host, effect, options) {
+  let controller, layer, latest;
+  function leave() {
+    controller?.abort();
+    layer?.dispose();
+    layer = controller = latest = undefined;
+  }
+  function tick(t, frame) {
+    latest = frame;
+    try { layer?.tick(t, frame); }
+    catch (error) { leave(); console.error("Slide shader: using fallback", error); }
+  }
+  return {
+    async enter() {
+      leave();
+      const { signal } = controller = new AbortController();
+      try {
+        const next = await loadShaderLayer(host, effect, { ...options, signal });
+        if (signal.aborted) return next?.dispose();
+        if (!next) console.warn("WebGL unavailable; using slide fallback");
+        layer = next;
+      } catch (error) {
+        if (!signal.aborted) throw error;
+      }
+    },
+    tick, leave, still: () => tick(0, latest),
+  };
+}
+if (typeof window !== "undefined") window.CracktroShaders = { slide, loadShaderLayer };

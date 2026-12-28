@@ -1,4 +1,7 @@
-const graphSteps = [], trackSteps = [];
+const graphSteps = [doc => {
+  for (const node of Object.values(doc.operators ?? {})) if (node?.op === "Loop") node.op = "Host";
+  return { ...doc, version: 2 };
+}], trackSteps = [];
 
 /** Each array entry upgrades version index + 1 to the next version. */
 export function upgrade(value, steps, path, applied, fail) {

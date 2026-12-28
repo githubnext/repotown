@@ -1,8 +1,13 @@
-import { sharedBytes, sharedViews, WRITE_SEQ, READY_BANK, LAYOUT_VERSION, SLOT_COUNT } from "./protocol.js";
+import { sharedBytes, sharedViews, WRITE_SEQ, READY_BANK, LAYOUT_VERSION, SLOT_COUNT, REVISION, WORKER_US } from "./protocol.js";
 
-export function mountTargets(root, worker) {
+export function mountTargets(root, worker, ambientElements) {
   const elements = new Map([[0, root]]);
   const original = new Map();
+  function restoreAmbient() {
+    if (!ambientElements) return;
+    for (const target of targets)
+      if (target?.saved) target.el.style.setProperty(target.prop, ...target.saved);
+  }
   function remember(prop) {
     if (!original.has(prop)) original.set(prop, [root.style.getPropertyValue(prop), root.style.getPropertyPriority(prop)]);
   }
@@ -16,9 +21,10 @@ export function mountTargets(root, worker) {
     for (const [id, child] of elements) if (id && el.contains(child)) elements.delete(id);
   }
   function patch({ ops, slots, layoutVersion }) {
-    const hostProps = new Set(slots.filter(s => s.id === 0).map(s => s.prop));
+    restoreAmbient();
+    const hostProps = new Set(slots.filter(s => s.id === 0 && s.ambient === undefined).map(s => s.prop));
     for (const target of targets)
-      if (target.el === root && !hostProps.has(target.prop) && original.has(target.prop)) restore(target.prop);
+      if (target?.el === root && !hostProps.has(target.prop) && original.has(target.prop)) restore(target.prop);
     for (const op of ops) {
       const el = elements.get(op.id);
       switch (op.op) {
@@ -58,20 +64,26 @@ export function mountTargets(root, worker) {
     }
     targets = [];
     for (const prop of hostProps) remember(prop);
-    for (const { slot, id, prop } of slots) targets[slot] = { el: elements.get(id), prop, last: NaN };
+    for (const { slot, id, prop, ambient } of slots) {
+      const el = ambient === undefined ? elements.get(id) : ambientElements?.get(ambient);
+      targets[slot] = el && { el, prop, last: NaN, saved: undefined };
+      if (el && ambient !== undefined)
+        targets[slot].saved = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    }
     version = layoutVersion;
   }
   function apply(layoutVersion, values) {
     if (layoutVersion !== version || values.length !== targets.length) return false;
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i], value = values[i];
-      if (target.last === value) continue;
+      if (!target || target.last === value) continue;
       target.el.style.setProperty(target.prop, String(value));
       target.last = value;
     }
     return true;
   }
   function clear() {
+    restoreAmbient();
     for (const prop of original.keys()) restore(prop);
     for (const [id, el] of elements) if (id) el.remove();
     elements.clear();
@@ -80,49 +92,45 @@ export function mountTargets(root, worker) {
 }
 
 /**
- * Audio time, seek and ticks are in seconds. The host controls playback of the audio source.
+ * Transport only. The visit scheduler owns sampling and flushes on the deck tick.
  * @param {HTMLElement} root
- * @param {{worker?:Worker,audioTime?:()=>number,inputs?:Record<string,(event:Event)=>unknown>,
- * capacity?:number,transport?:"sab"|"transfer",onError?:(error:unknown)=>void,
- * onApplied?:(t:number,values:Float32Array,slots:import("./protocol.js").SlotDef[])=>void}} [options]
+ * @param {{worker?:Worker,onCompiled?:(info:object)=>void,
+ * capacity?:number,transport?:"sab"|"transfer",onError?:(error:unknown)=>void,ambientElements?:Map<string,Element>,
+ * onApplied?:(t:number,values:Float32Array,slots:import("./protocol.js").SlotDef[],revision:number,workerUs:number)=>void}} [options]
  */
 export function createApplier(root, {
   worker = new Worker(new URL("./worker/index.js", import.meta.url), { type: "module" }),
-  audioTime, inputs = {}, capacity, transport = globalThis.crossOriginIsolated ? "sab" : "transfer",
-  onError = console.error, onApplied = undefined,
+  capacity, transport = globalThis.crossOriginIsolated ? "sab" : "transfer",
+  onError = console.error, onApplied, ambientElements, onCompiled,
 } = {}) {
   const sab = transport === "sab" ? new SharedArrayBuffer(sharedBytes(capacity)) : undefined;
   const shared = sab && sharedViews(sab);
-  const dom = mountTargets(root, worker);
-  const events = new AbortController();
+  const dom = mountTargets(root, worker, ambientElements);
   const post = message => worker.postMessage(message);
   const recycle = ({ values: { buffer } }) => worker.postMessage({ type: "returnBuffer", buffer }, [buffer]);
-  let pending, seq = 0, running = false, offset = 0, position = 0, last, raf;
+  let pending, seq = 0, disposed = false, requested = 0;
   let snapshot = new Float32Array();
   let slots = [];
-  const now = () => audioTime ? audioTime() : performance.now() / 1000 - offset;
   worker.onerror = worker.onmessageerror = onError;
   worker.onmessage = ({ data }) => {
+    if (disposed) return;
     if (data.type === "error") return onError(data);
+    if (data.type === "compiled") return onCompiled?.(data);
+    if (data.type === "ready") return flush();
     if (data.type === "patch") {
-      dom.patch(data);
+      try { dom.patch(data); }
+      catch (error) { return onError(error); }
       slots = data.slots;
       if (shared) snapshot = new Float32Array(data.slots.length);
     } else if (data.type === "frame") {
       if (pending) recycle(pending);
       pending = data;
+      if (data.capture) flush();
     }
   };
-  for (const [kind, read] of Object.entries(inputs))
-    root.addEventListener(kind, event => post({ type: "input", kind, data: read(event) }), { signal: events.signal });
-  post({ type: "init", transport, sab, timeOrigin: performance.timeOrigin });
-  function frame(ms) {
-    raf = requestAnimationFrame(frame);
-    if (running) {
-      const frameDuration = last == null ? 1 / 60 : Math.min((ms - last) / 1000, 0.1);
-      last = ms;
-      post({ type: "tick", t: now() + frameDuration, frameDuration });
-    }
+  post({ type: "init", transport, sab });
+  function flush() {
+    if (disposed) return;
     if (shared) {
       const { header, banks } = shared;
       const next = Atomics.load(header, WRITE_SEQ);
@@ -130,44 +138,32 @@ export function createApplier(root, {
       const version = Atomics.load(header, LAYOUT_VERSION);
       const bank = Atomics.load(header, READY_BANK);
       const t = shared.times[bank];
+      const revision = Atomics.load(header, REVISION), workerUs = Atomics.load(header, WORKER_US);
       snapshot.set(banks[bank].subarray(0, snapshot.length));
       // A fast producer can lap the reader. Never apply a partially overwritten bank.
       if (Atomics.load(header, SLOT_COUNT) !== snapshot.length || Atomics.load(header, WRITE_SEQ) !== next) return;
-      if (dom.apply(version, snapshot)) {
+      if (revision === requested && dom.apply(version, snapshot)) {
         seq = next;
-        onApplied?.(t, snapshot, slots);
+        onApplied?.(t, snapshot, slots, revision, workerUs);
       }
     } else if (pending) {
-      if (dom.apply(pending.layoutVersion, pending.values)) onApplied?.(pending.t, pending.values, slots);
+      if (pending.revision === requested && dom.apply(pending.layoutVersion, pending.values))
+        onApplied?.(pending.t, pending.values, slots, pending.revision, pending.workerUs);
       recycle(pending);
       pending = undefined;
     }
   }
-  raf = requestAnimationFrame(frame);
   return {
+    flush,
     load: (graph, tracks) => post({ type: "load", graph, tracks }),
-    play() {
-      if (running) return;
-      offset = performance.now() / 1000 - position;
-      running = true;
-      last = undefined;
-      post({ type: "play" });
-    },
-    pause() {
-      if (!running) return;
-      position = now();
-      running = false;
-      post({ type: "pause" });
-      post({ type: "seek", t: position });
-    },
-    seek(t, steps = undefined) {
-      position = t;
-      offset = performance.now() / 1000 - t;
-      post({ type: "seek", t, steps });
+    seek(sample) {
+      requested = sample.revision;
+      post({ type: "seek", ...sample });
     },
     destroy() {
-      cancelAnimationFrame(raf);
-      events.abort();
+      if (disposed) return;
+      disposed = true;
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
       worker.terminate();
       dom.clear();
     },
