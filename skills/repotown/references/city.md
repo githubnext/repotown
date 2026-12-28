@@ -1990,6 +1990,31 @@ means ordinary deployments are frozen. Zoom in for the on-call developer’s
 avatar above the tower. With reduced motion, planes stay parked and
 rain stands still.
 
+##### Observability Center
+
+Select the production airport and **Build Observability Center**. The
+airport houses the collectors; adding replicas costs the town build
+price. To start with collection enabled, open
+`/?demo&production&observability&dashboard=repotown.otel:overview`.
+**Overview** distinguishes missing readings from successes. Use
+**Hold window**, compare cohorts in **Metrics**, pin an interval and open
+its exemplar. Follow the waterfall to related logs or **Show in town**.
+Select a drawn connection to inspect its evidence. In **Incidents**, cite
+your pins when requesting work. In **Collector**, compare dropped signals
+and costs before increasing sampling, capacity or retention.
+[Query the retained signals](contributes.md#dashboards-and-metrics) or save local
+simulated OTLP JSON; nothing is sent to an external collector.
+
+For a repeatable eight-hour shift, choose **Incident drill**. Start Case 1
+with **Targeted** and **I will investigate**. Advance 15 minutes at a time.
+Compare releases and cohorts, select the evidence supporting your
+hypothesis and record it. Intervene, wait for new observations and verify
+recovery before finishing the shift. A quiet dashboard is not proof of
+recovery. Only manual shifts count toward mastery and tighter budgets.
+Replay with **Observe only** and then **Delegate** across all three
+collection policies to compare cost and impact on the same seed. The
+seven cases use a separate clock and never change the live town.
+
 ##### The Canary
 
 Open `/?demo&production` or `/?level=storm-season`, inspect the production

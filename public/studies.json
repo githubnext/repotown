@@ -24,6 +24,15 @@
     "assets": ["green-storm-town.js"]
   },
   {
+    "id": "observability",
+    "title": "Can the team see the incident?",
+    "question": "Does seeing more errors help the team prevent failed requests?",
+    "odd": "observability.md",
+    "interpretation": "Synthetic 15-minute steps. Passive teams observe; closed-loop teams can act. Compare actual and observed error with failures and spend. −1 denotes unavailable evidence or a censored time; read conditional means alongside the fractions detected, diagnosed and recovered.",
+    "metrics": ["failed", "requests", "actualError", "observedError", "detected", "detectionHours", "diagnosed", "diagnosisHours", "recovered", "recoveryHours", "accuracy", "coverage", "freshnessHours", "precision", "recall", "pages", "completeness", "rareCapture", "impactBeforeDetection", "spend", "engineeringHours", "incorrectCost", "value", "rollbacks", "decisions"],
+    "assets": ["optimize-observability.json"]
+  },
+  {
     "id": "gameplay-balance",
     "measurementVersion": 2,
     "title": "From Contributor to Orchestrator",

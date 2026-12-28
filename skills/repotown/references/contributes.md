@@ -1013,6 +1013,30 @@ contains a filter, stat panels, a time series and tables.
 IDs are namespaced as `extension-id:contribution-id`; an extension may
 contribute multiple dashboards. SQL runs in the UI worker, not in the renderer.
 
+In a synthetic production town, inspect the airport and **Build Observability
+Center**, or start `/?demo&production&observability&dashboard=repotown.otel:overview`.
+Use **Hold window** to keep the same production hours across tabs (retention
+still runs). Compare versions or cohorts, open an interval's exemplar, follow
+the trace waterfall to related logs and pin evidence. In **Incidents** choose
+a hypothesis and request responder work. Check the timeline for its actual
+outcome. **Collector** changes the sampling, retention, capacity, per-service
+instrumentation and response policy. It also exports retained OTLP JSON
+locally. **Show in town** applies the Observability map layer; a selected
+trace restricts the drawn links. Lot color reflects the latest service
+interval, not the whole trace. Missing measurements are not successes.
+
+Use `SELECT at, service, version, cohort, requests, failed FROM otelMetrics WHERE service = 'airport' ORDER BY at DESC LIMIT 24`
+for observed interval deltas. Times are in production hours; durations are
+milliseconds. Sum counts before computing rates and merge duration buckets
+before ranking percentiles. Spans are sampled, not a denominator. The map
+and dashboard SQL share `otelResources`, `otelServices`, `otelMetrics`,
+`otelHistograms` (latest 4,096 exact `ms`, `count` bins by `recordId`),
+`otelSpans`, `otelLogs`, `otelLinks`, `otelExemplars`, `otelDeployments`,
+`otelAlerts`, `otelKnowledge`, `otelCollector`, `otelHealth` (collector
+history) and `otelCost`. `id` locates a lot (airport fallback); `recordId`
+identifies a signal. Match `metricId` to `recordId`, then `traceId` and
+`spanId` across retained rows. An expired or unsampled target may be absent.
+
 With [software adoption](playbooks.md#model-software-adoption) enabled,
 use `SELECT active, churned, pressure FROM adoption` for town totals.
 `adoptionHistory` records daily observations, `adoptionCohorts` groups by

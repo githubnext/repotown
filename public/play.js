@@ -12,6 +12,8 @@ import citySim from "./examples/index.js";
 import { challengeStorageKey, createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
 import { describeMastery, openProfile, profileDashboard } from "./mastery-profile.js";
+import { createMastery } from "./mastery.js";
+import { difficulty } from "./difficulty.js";
 import { organizationReport } from "./organization.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 import { checkRecipeSize } from "./engine/modules/random-recipe.js";
@@ -228,7 +230,8 @@ window.citySim = citySim;
       return !game || typeof game !== "object" || "simulation" in game ? game : { ...game, simulation: { aiTrust: {} } };
     }
     // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
-    const sampleGame = creativeOptions({ ...citySim.game, production: params.has("production"),
+    const sampleGame = creativeOptions({ ...citySim.game, production: params.has("observability") ?
+      { observability: { head: .1, errorsOnly: false, capacity: 1500, queue: 4500 } } : params.has("production"),
       ...(params.has("demo") && !creative && { features: { npcEditor: false } }) });
     const initialView = config.view ?? {};
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
@@ -689,6 +692,20 @@ window.citySim = citySim;
         return;
       }
       landing?.ready(null);
+      if (viewer.world.game.production) {
+        const mastery = createMastery();
+        let attempt = 0;
+        viewer.el.addEventListener("repotown:investigation", event => {
+          const result = event.detail;
+          attempt++;
+          for (const [activity, success] of [["investigate-service", result.diagnosed], ["restore-service", result.restored]])
+            mastery.record({ activity, success, target: `case-${result.index}`, attempt, tick: result.tick,
+              domain: `service-${result.index}`, difficulty: result.level, assistance: null, consequence: result.consequence });
+          const progress = mastery.snapshot().estimates["incident-response"].dimensions.knowledge;
+          result.stage = progress.stage;
+          result.next = difficulty({ drill: { diagnosis: Math.min(3, 1 + progress.independentSuccesses) } }, "drill").diagnosis;
+        });
+      }
       const study = fragment().get("study");
       if (study && params.has("demo")) {
         viewer.ui.ready.then(async () => {

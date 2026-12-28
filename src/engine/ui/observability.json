@@ -1,0 +1,29 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.otel",
+  "contributes": [
+    { "id": "overview", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2", "title": "Observability", "dock": "left",
+      "description": "Inspect simulated OpenTelemetry evidence and direct incident response.",
+      "panels": [
+        { "id": "queue", "type": "line", "title": "Collector backlog",
+          "options": { "xField": "at", "xUnit": "h", "decimals": 0 },
+          "targets": [{ "refId": "Queued", "rawSql": "SELECT at, queued AS value FROM otelHealth ORDER BY at DESC LIMIT 192" }]
+        },
+        { "id": "cost", "type": "line", "title": "Cumulative cost",
+          "options": { "xField": "at", "xUnit": "h", "decimals": 3 },
+          "targets": [{ "refId": "Cost", "rawSql": "SELECT at, cost AS value FROM otelHealth ORDER BY at DESC LIMIT 192" }]
+        }
+      ]
+    } },
+    { "id": "observability", "point": "minimap.layers", "layer": {
+      "name": "Observability", "legend": "Collected intervals · select a flow to inspect evidence · unknown is not healthy",
+      "query": "SELECT title, status, failed AS value FROM otelServices",
+      "tones": { "Observed": "info", "Sampled": "info", "Errors": "warn", "Unknown": "idle",
+        "Uninstrumented": "idle", "Offline": "fail", "Congested": "warn", "Context lost": "warn" },
+      "town": { "tint": 0.55, "dim": 0.25 },
+      "empty": "No service resources observed", "list": true
+    } }
+  ]
+}

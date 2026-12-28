@@ -2,6 +2,7 @@ import { fail, oneOf } from "../util.js";
 import { fields, freeze, whole } from "./manifest.js";
 import { absentDuring, HOUR, localSecond, onDuty } from "./calendar.js";
 import { defineRollout } from "./rollout.js";
+import { defineObservability } from "../otel-policy.js";
 
 export const weatherTypes = ["clear", "rain", "storm"];
 const defaults = {
@@ -13,7 +14,7 @@ const defaults = {
   intervention: true, criticalFreeze: true, budgetFreeze: false, stableSteps: 4,
   rollback: true, allowFix: true, emergencyFirst: true, nightPaging: true,
   fatigueCost: .04, restRate: .08, wakeCost: .22, monitoring: .1, switchHours: .5,
-  order: [], randomResponder: false, rollout: null,
+  order: [], randomResponder: false, rollout: null, observability: false,
 };
 const bounds = {
   baseline: 1, decayHours: 168, recovery: 10, mitigation: 10, burn: 1000, latency: 60000,
@@ -35,12 +36,13 @@ export function defineProduction(input = {}) {
   fields(input, Object.keys(defaults), "game.production");
   const c = { ...defaults, ...input };
   if (c.rollout !== null) c.rollout = defineRollout(c.rollout);
+  if (c.observability !== false) c.observability = defineObservability(c.observability);
   if (c.weather !== null) oneOf(c.weather, weatherTypes, "weather");
   if (!Array.isArray(c.order) || new Set(c.order).size !== c.order.length ||
       c.order.some(id => typeof id !== "string" || !id)) fail("Expected distinct on-call developer IDs");
   c.order = [...c.order];
   for (const [key, value] of Object.entries(c)) {
-    if (key === "order" || key === "weather" || key === "rollout") continue;
+    if (["order", "weather", "rollout", "observability"].includes(key)) continue;
     if (typeof defaults[key] === "boolean") {
       if (typeof value !== "boolean") fail(`Expected boolean ${key}`);
     } else if (["traffic", "weatherSteps", "delay", "window", "aggregate", "stableSteps"].includes(key)) {

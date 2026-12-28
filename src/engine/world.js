@@ -796,7 +796,9 @@ function createWorld(state, gameInput, options = {}) {
     gitRepository: (kind = undefined) => gitRepository(model, playbooks, kind),
     get pipeline() { return playbooks?.pipeline ?? null; },
     get production() { return production?.snapshot() ?? null; },
+    get productionPending() { return !!production?.waiting; },
     productionTruth: () => production?.truth() ?? null,
+    observe: command => production?.observe(command) ?? false,
     // Production simulates its own weather as external stress, so the town shows the airport's sky while it runs.
     get weather() {
       if (production?.state) return production.state.weather;
@@ -818,7 +820,7 @@ function createWorld(state, gameInput, options = {}) {
       const p = production?.state;
       if (p) {
         const from = hours - p.startHours, span = p.config.weatherSteps * .25;
-        return forecastProduction(p.seed, p.config, from, from + span * (periods + 1)).slice(0, periods)
+        return forecastProduction(sources.seed, game.production, from, from + span * (periods + 1)).slice(0, periods)
           .map(({ start, end, weather }) => ({ start: toTime(p.startHours + start), end: toTime(p.startHours + end), weather }));
       }
       if (!ambientWeather) return [];
@@ -936,6 +938,7 @@ function createWorld(state, gameInput, options = {}) {
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
+    economy, get workflowRuns() { return workflowRuns; },
     dependencies: edges => island?.artifact(edges),
     initial: () => island?.initial,
     observed: () => island?.observed(),

@@ -4,6 +4,9 @@
 // success or failure.
 import { fail, isObject } from "./util.js";
 
+// Only simulated runner settlements, not script-supplied events, enter workflow history.
+export const checkedSuite = Symbol("checkedSuite");
+
 export function deploysPages(workflow) {
   return workflow.jobs.some(job => job.steps.includes("deploy-pages"));
 }
@@ -293,6 +296,7 @@ const QUEUED = 1, SETUP = 0.6, STEP = 0.5, FAIL = 0.2;
 function createActions(host) {
   const rng = host.random || (() => 0.5);
   const overrides = new Map(), runs = new Map();
+  let serial = 0;
   const runOf = (id, where) => { const e = host.model.byId.get(String(id)); if (e?.kind !== "run") fail(`${where}: unknown Actions run ${id}`); return e; };
   // Each job's start and end, relative to the end of the queue.
   function schedule(spec) {
@@ -368,7 +372,8 @@ function createActions(host) {
     const artifact = pages && host.capture?.();
     const branch = host.model.branch;
     const site = pages && branch.sourceRevision && { sourceRevision: branch.sourceRevision, run: run.id };
-    const r = { start: host.time, until: host.time + QUEUED + last, plan, failed, skip, pages, artifact, site, pageState: "queued", phase: "queued", done: false };
+    const r = { serial: ++serial, trigger, pull: host.model.byId.get(target || run.for)?.kind === "pull" ? target || run.for : null,
+      start: host.time, until: host.time + QUEUED + last, plan, failed, skip, pages, artifact, site, pageState: "queued", phase: "queued", done: false };
     runs.set(run.id, r);
     host.edit(state => {
       const o = state.runs.find(x => x.id === run.id);
@@ -409,13 +414,20 @@ function createActions(host) {
           successRate: 100 * (jobs.length - Number(!!r.failed)) / jobs.length,
           minutes: jobs.reduce((seconds, job) => seconds + job.end - job.start, 0) / 60,
           aic: null,
+          execution: Object.freeze({ key: `actions:${r.serial}`, trigger: r.trigger, pull: r.pull,
+            queued: r.start, started: r.start + QUEUED, ended: r.until, version: r.artifact?.id ?? null,
+            skipped: r.skip.size, jobs: Object.freeze(jobs.map(job => Object.freeze({
+              id: job.id, needs: job.needs, start: job.start, end: job.end,
+              failed: job.id === r.failed, deploy: job === r.pages,
+            }))) }),
         });
       }
       if (phaseChanged) host.emit(finished ? "actions:completed" : "actions:started", { id, ...(finished ? { conclusion: next, failed: r.failed } : {}) });
     }
     for (const id of overrides.keys()) if (host.model.byId.get(id)?.kind !== "run") overrides.delete(id);
   }
-  return { set, dispatch, status, tick, withOverrides };
+  return { set, dispatch, status, tick, withOverrides,
+    completed: id => runs.get(id)?.done ? `actions:${runs.get(id).serial}` : null };
 }
 
 export {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runTrials, study } from "../scripts/study.mjs";
+import { run, runTrials, study } from "../scripts/study.mjs";
 import { analyze, balanceWarnings, grade } from "../scripts/gameplay-balance.mjs";
 import { analyzeOrganizations, gradeOrganization, panel, strategyGrades } from "../scripts/organizational-leverage.mjs";
 import { catalog, dashboard, resolveStudy, shareLink } from "../public/studies.js";
@@ -31,6 +31,23 @@ test("study distributions omit unavailable measurements only for templates using
   const samples = id => dashboard({ design, entry: { id, metrics: ["value"] } }, rows)[0];
   assert.deepEqual(samples("community-resilience").observations, [[3]]);
   assert.deepEqual(samples("dummy").observations, [[-1, 3]]);
+});
+
+test("observability pairs passive workloads and preserves censored times and zero sampling on replay", async () => {
+  const { observationTrial } = await import("../src/engine/observability-trial.js");
+  const sample = await resolveStudy({ id: "incident", template: "observability", seeds: [101] });
+  const rows = await runTrials(sample.design, sample.url, 2);
+  const passive = rows.filter(row => row.config.mode === "passive");
+  assert.equal(new Set(passive.map(({ state }) => `${state.requests}:${state.failed}`)).size, 1);
+  const trial = sample.runs.find(r => r.arm === "targeted/closed");
+  const overrides = { head: 0, tail: 0 };
+  const { states } = await run({ ...trial, config: { ...trial.config, ...overrides }, trajectory: true, steps: 4 });
+  for (const [i, state] of states.entries()) {
+    const expected = observationTrial({ ...trial.config, seed: trial.seed, overrides, steps: i + 1 });
+    for (const key of ["failed", "observedError", "recoveryHours", "spend"])
+      assert.equal(state[key], expected[key] ?? -1);
+    assert.equal(state.recovered, Number(expected.recoveryHours !== null));
+  }
 });
 
 test("gameplay grading pairs the same demand, keeps missed deliveries and rejects broken panels", async () => {

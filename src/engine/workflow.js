@@ -9,7 +9,7 @@ import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
 import { agentLoop, linesForRegions } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
-import { createActions, defineActions, DEFAULT_ACTIONS, deploysPages, matchesBranches, workflowCI } from "./actions.js";
+import { checkedSuite, createActions, defineActions, DEFAULT_ACTIONS, deploysPages, matchesBranches, workflowCI } from "./actions.js";
 import { validReleaseTag } from "./refs.js";
 import { isPages } from "./deployments.js";
 import { EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes } from "./related.js";
@@ -305,12 +305,12 @@ function createRunner(host) {
   const buildingCount = state => 1 + host.reserved.size + Object.values(LISTS).reduce((n, key) => n + (key === "people" ? 0 : state[key].length), 0);
   const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null, schedule: null }); return runs.get(id); };
 
-  function trigger(agent, target, depth = 0, manual = false, source = null) {
+  function trigger(agent, target, depth = 0, manual = false, source = null, upstream = null) {
     const s = slot(agent.id);
     if (s.queue.length >= MAX_QUEUE || economy.broken) return false;
     const trigger = manual ? "workflow_dispatch" : agent.workflow.on;
     const execution = Object.freeze({ runId: ++runId, trigger, configured: agent.workflow.outputs });
-    const job = { id: execution.runId, execution, agent, target: target || "", depth, manual, source,
+    const job = { id: execution.runId, execution, agent, target: target || "", depth, manual, source, upstream, queued: host.time,
       trait: manual ? "enqueue" : agent.workflow.on };
     s.queue.push(job);
     host.emit("workflow:triggered", { id: agent.id, ...execution, target: job.target, ...(manual && { by: "You" }) });
@@ -323,7 +323,7 @@ function createRunner(host) {
     if (live) return;
     for (const a of agents().factories) {
       if (a.workflow.on !== on || createdBy.get(target)?.agent === a.id || detail.agent === a.id) continue;
-      trigger(a, target, detail.depth ?? 0, false, detail.source);
+      trigger(a, target, detail.depth ?? 0, false, detail.source, detail.upstream);
     }
   };
   host.on("entity:added", e => {
@@ -347,6 +347,9 @@ function createRunner(host) {
   // Unless playbooks own the branch status, main follows its push checks, and a red check stays red until a later run passes.
   let pushed = false, playbookMain = false;
   const mainChecks = new Map();
+  host.on("actions:checked", event => {
+    if (event[checkedSuite]) host.recordWorkflowRun?.(event[checkedSuite]);
+  });
   host.on("actions:completed", ({ id, conclusion }) => {
     const run = host.model.byId.get(id);
     if (playbookMain || run?.kind !== "run" || run.for || !run.workflow.on.includes("push") ||
@@ -393,7 +396,8 @@ function createRunner(host) {
       }
     }
     if (e.kind === "pull" && e.changed.includes("review") && now?.review && now.review !== "pending") fire("pull_request_review", e.id);
-    if (e.kind === "run" && e.changed.includes("state") && ["success", "failure", "cancelled"].includes(now?.state)) fire("workflow_run", now.for && host.model.byId.has(now.for) ? now.for : e.id);
+    if (e.kind === "run" && e.changed.includes("state") && ["success", "failure", "cancelled"].includes(now?.state))
+      fire("workflow_run", now.for && host.model.byId.has(now.for) ? now.for : e.id, { upstream: actions.completed(e.id) });
   });
   host.on("comment:added", e => {
     if ((e.depth ?? 0) < MAX_DEPTH) fire("issue_comment", e.target, { agent: e.agent, depth: (e.depth ?? 0) + 1, source: e[commentRun] });
@@ -811,10 +815,6 @@ function createRunner(host) {
         const run = s.run; s.run = null;
         const { agent: a, execution } = run;
         const { aic, failed } = economy.charge(a, run.cost);
-        host.recordWorkflowRun?.({
-          workflow: a.id, runId: run.id, kind: "agent", conclusion: failed ? "failure" : "success",
-          successRate: failed ? 0 : 100, minutes: run.duration / 60, aic: economy.on ? aic : null,
-        });
         let results = [];
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);
@@ -826,6 +826,14 @@ function createRunner(host) {
         results.forEach((r, i) => host.ship(a, { ...r, execution }, i, building => deliver(a, r, run, building)));
         if (!failed && a.workflow.tools.some(t => t === "repo-memory" || t === "comment-memory")) shipMemory(a, run.target, results, execution);
         const outputs = results.map(({ output, target }) => ({ output, target }));
+        host.recordWorkflowRun?.({
+          workflow: a.id, runId: run.id, kind: "agent", conclusion: failed ? "failure" : "success",
+          successRate: failed ? 0 : 100, minutes: run.duration / 60, aic: economy.on ? aic : null,
+          execution: Object.freeze({ key: `agent:${run.id}`, trigger: execution.trigger, queued: run.queued,
+            started: run.until - run.duration, ended: run.until, pull: run.pull,
+            upstream: run.source ? `agent:${run.source}` : run.upstream, engine: a.engine,
+            outputs: Object.freeze(outputs.map(o => o.output)) }),
+        });
         host.emit("workflow:completed", { id: a.id, ...execution, target: run.target, outputs, aic, failed });
         if (economy.broken && !broken) { broken = true; breakAll(); }
       } else if (!s.run && s.queue.length) {
@@ -847,7 +855,7 @@ function createRunner(host) {
         dirty = true;
         if (recent.size > EPISODE_RUN_LIMIT) recent.delete(recent.keys().next().value);
         const duration = (2 + 1.2 * a.workflow.tools.length) * factor;
-        s.run = { ...job, debtPlan, software, duration, until: now + duration,
+        s.run = { ...job, debtPlan, software, duration, until: now + duration, pull: source.kind === "pull" ? source.id : null,
           cost: economy.quote(a, job.execution.trigger, factor) };
         host.emit("workflow:started", { id: a.id, ...job.execution, target: job.target });
         edit(state => {

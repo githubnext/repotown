@@ -342,7 +342,7 @@ cityTest("Cost of Change replays the same ID request in the slide, worker and Ex
       if (!status && w.town?.viewer?.world) {
         const { world, timeTravel } = w.town.viewer;
         const { cost, revision } = world.playbooks.architectureReport();
-        return { timeTravel, cost, revision, at: world.production.at, requests: world.production.metrics.requests };
+        return { timeTravel, cost, revision, at: world.production.at, requests: world.productionTruth().metrics.requests };
       }
       if (status?.textContent && status.textContent !== "Loading attempt…") throw new Error(status.textContent);
       await new Promise(resolve => setTimeout(resolve, 20));
@@ -407,6 +407,41 @@ cityTest("Endless Pull Request tests the objection and replays the player's desi
     [cli.state.cost, cli.state.maintenance, cli.state.delivered, cli.state.escaped].map(n => Number(n.toFixed(2))));
   assert.deepEqual(await read("Reset", 0), initial);
 }, null, 180000);
+
+cityTest("observability slide switches to matched response workers and clears the rerun", async ({ evaluate, send, waitForNavigation }) => {
+  const { design, url } = await resolveStudy({ id: "incident", template: "observability", seeds: [101],
+    arms: ["minimal/closed", "targeted/closed", "comprehensive/closed"] });
+  const expected = await runTrials(design, url, 2);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: await evaluate(w => `${w.location.origin}/cracktro/#com-observability`) });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const slide = document.querySelector('[data-slide-scope="com-observability"]');
+    const select = slide.querySelector("select");
+    const button = name => [...slide.querySelectorAll(".rt-side button")].find(b => b.textContent === name && !b.disabled);
+    const wait = async fn => {
+      for (let i = 0; i < 600 && !fn(); i++) await new Promise(resolve => setTimeout(resolve, 40));
+      if (!fn()) throw new Error(slide.querySelector("[role=status]").textContent);
+    };
+    await wait(() => button("Step 15 min"));
+    button("Step 15 min").click();
+    await wait(() => slide.querySelector("progress").value === 1);
+    select.value = "closed";
+    select.dispatchEvent(new Event("change"));
+    await wait(() => button("Finish"));
+    button("Finish").click();
+    await wait(() => button("Rerun") && slide.querySelector("iframe")?.contentWindow.town?.viewer);
+    const failures = () => Array.from(slide.querySelectorAll("tbody tr"), row => row.cells[4].textContent);
+    const final = failures();
+    button("Rerun").click();
+    await wait(() => button("Stop"));
+    button("Reset").click();
+    await wait(() => button("Run"));
+    return { final, reset: failures() };
+  });
+  assert.deepEqual(result.final, expected.map(({ state }) => String(state.failed)));
+  assert.deepEqual(result.reset, ["–", "–", "–"]);
+}, null, 120000);
 
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");

@@ -3,6 +3,7 @@ import { fail } from "./engine/modules/util.js";
 import { directorConfig } from "./gameplay-director.js";
 import director from "./cracktro/studies/optimize-director.json" with { type: "json" };
 import rollout from "./cracktro/studies/optimize-rollout.json" with { type: "json" };
+import observability from "./cracktro/studies/optimize-observability.json" with { type: "json" };
 import change from "./cracktro/studies/optimize-change.json" with { type: "json" };
 import deliberation from "./cracktro/studies/optimize-deliberation.json" with { type: "json" };
 import robust from "./cracktro/studies/robust.json" with { type: "json" };
@@ -18,7 +19,7 @@ function extend(base, recipe) {
     })), constraints: [], search: { algorithm: "grid", evaluations: 3, restarts: 1 } };
 }
 
-export const benchmarks = new Map(Object.entries({ director, rollout, change, deliberation,
+export const benchmarks = new Map(Object.entries({ director, rollout, observability, change, deliberation,
   "robust-director": extend(director, robust.director), "robust-rollout": extend(rollout, robust.rollout) }));
 for (const [name, { scenarios, ...settings }] of Object.entries(online)) {
   const { robust: { reference }, inputs, ...base } = benchmarks.get(`robust-${name}`);
@@ -66,6 +67,14 @@ export function benchmarkGrader(run) {
     const policy = parameters.online && { ...parameters.online, seed: `${parameters.online.seed}:${seed}` };
     if (policy) parameters = parameters.settings;
     const model = name => new URL(`./cracktro/studies/${name}.js`, import.meta.url).href;
+    if (grader === observability.grader) {
+      fields(parameters, Object.keys(observability.parameters), "collection policy");
+      fields(settings, ["scenario"], "incident");
+      const config = { policy: "targeted", mode: "closed", ...settings, ...parameters };
+      const { state, position } = await run({ model: model(grader), config, arm, seed, steps: 32 });
+      if (position.step !== 32) fail("Incomplete observability trial");
+      return state;
+    }
     if (grader === change.grader || grader === deliberation.grader) {
       fields(parameters, grader === change.grader ? ["approach", "repayment"] : ["protocol"], "architecture policy");
       if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown architecture: ${population}`);

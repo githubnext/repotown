@@ -166,8 +166,8 @@ test("late compatibility discoveries require a second paid push; only an unresol
   assert(change.missed.length > change.escaped.length);
   assert.deepEqual(change.escaped, ["web"]);
   assert(fault.deployed >= fault.introduced && fault.activated >= fault.deployed && fault.detected >= fault.activated);
-  assert.equal(fault.exposed, world.production.metrics.failed);
-  assert(fault.exposed > 0 && fault.exposed < world.production.metrics.requests);
+  assert.equal(fault.exposed, world.productionTruth().metrics.failed);
+  assert(fault.exposed > 0 && fault.exposed < world.productionTruth().metrics.requests);
   assert(!JSON.stringify(world.production).includes('"architecture"'));
   assert(world.playbooks.repairs()[0].activeMinutes > 0);
   assert(world.playbooks.architecture("identity").impact.detections.some(d => d.source === "production"));
@@ -226,7 +226,7 @@ test("ordinary local bugs follow component coverage and routing without a second
       assert(report.localEscapes > 0 && report.faults.every(f => f.component === "web" && f.kind === "local"));
       assert.equal(world.playbooks.repairs()[0].reliability, 100);
       assert(world.production.metrics.failed > 0);
-      assert.equal(report.affectedRequests, world.production.metrics.failed);
+      assert.equal(report.affectedRequests, world.productionTruth().metrics.failed);
     }
   }
 });
@@ -440,7 +440,7 @@ test("the same escaped incompatibility reduces adoption value only on a route th
     step(w, 400);
     const report = w.playbooks.architectureReport(), { metrics } = w.playbooks.adoption();
     assert.deepEqual(report.history[0].escaped, ["web"]);
-    assert.equal(report.affectedRequests, w.production.metrics.failed);
+    assert.equal(report.affectedRequests, w.productionTruth().metrics.failed);
     assert.equal(report.userValue, metrics.realizedValue);
     return { ...metrics, failures: report.affectedRequests };
   });

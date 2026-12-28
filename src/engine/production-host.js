@@ -4,6 +4,8 @@ import { freeze } from "./playbooks/manifest.js";
 import { fail, oneOf } from "./util.js";
 import { weatherTypes } from "./playbooks/on-call.js";
 import { calendarFor, HOUR, simulationStart } from "./playbooks/calendar.js";
+import { executionObserver } from "./otel-executions.js";
+import { canInvestigate, observationCommand } from "./otel-policy.js";
 
 const merged = model => model.entities.filter(e => e.kind === "pull" && e.state === "merged");
 
@@ -22,15 +24,21 @@ export function productionHost(host, game, browser) {
   let commands = [], airport = null, failed = false;
   let submitted = 0;
   let workload, infrastructure;
+  let execution, planned, credits, lastInference = 0;
   // Merged pull requests waiting for a build, and the pull requests each build first contains.
   let unbuilt = [], builds = [];
   const credit = new Map();
   const artifacts = new Map();
   function receive(data) {
     const before = state;
+    const inference = data.state.otel?.cost.inference ?? 0;
+    const charge = Math.round(100 * (inference - lastInference));
+    if (charge > 0) host.economy.pay(airport, charge, "Incident investigation");
+    lastInference = inference;
     // Long-running architecture studies sample thousands of intervals between
     // public reads. Snapshot the previous incident stage, not the entire journal.
     state = localGraph ? { ...data.state, incident: data.state.incident && { ...data.state.incident } } : freeze(data.state);
+    planned = state.otel?.policy ?? planned;
     published = localGraph ? null : state;
     host.sample?.(state, data.usage);
     truth = data.truth;
@@ -44,7 +52,8 @@ export function productionHost(host, game, browser) {
         before?.owner !== state.owner || !!before?.freeze !== !!state.freeze || before?.version.id !== state.version.id)
       host.emit("production:changed", { health: state.health, owner: state.owner, incident: state.incident?.id ?? null });
     const resolved = state.incidents.at(-1);
-    if (resolved?.resolved && resolved.resolved > (before?.at ?? 0)) host.followUp(resolved);
+    if (resolved?.resolved && resolved.resolved > (before?.at ?? 0))
+      host.followUp({ ...resolved, affected: truth.affected });
     // Builds are cumulative, so deploying build N ships every pull request merged into builds 1 to N.
     const activated = state.config.rollout ? state.history.filter(entry => entry.kind === "normal" &&
       entry.status === "success" && entry.at > (before?.at ?? 0)).map(entry => entry.version) : [state.version.id];
@@ -65,8 +74,9 @@ export function productionHost(host, game, browser) {
     worker = runtime = state = truth = airport = null;
     published = null;
     waiting = failed = false;
-    elapsed = size = serial = submitted = 0;
+    elapsed = size = serial = submitted = lastInference = 0;
     workload = infrastructure = undefined;
+    execution = planned = credits = undefined;
     unbuilt = []; builds = [];
     commands = [];
     credit.clear();
@@ -82,7 +92,10 @@ export function productionHost(host, game, browser) {
       if (!roster.length) return;
       if (game.production.order.some(id => !roster.includes(id))) fail("Ineligible on-call developer");
       airport = site.id;
+      planned = game.production.observability;
+      execution = executionObserver(host.seed);
       const init = { seed: host.seed, config: game.production, roster, startHours: host.time * 24 / DAY,
+        airport, repository: model.name, journal: false,
         initial: capture(model, "initial", 0, host.reliability),
         clockOffsetSeconds: simulationStart(game.simulation) - 9 * HOUR,
         calendars: Object.fromEntries(roster.filter(id => calendarFor(game.simulation, id))
@@ -103,7 +116,7 @@ export function productionHost(host, game, browser) {
         worker.postMessage({ init, commands: [], steps: 0 });
       } else {
         runtime = createProduction(init);
-        receive({ state: runtime.snapshot(), truth: runtime.truth() });
+        receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
       }
       return;
     }
@@ -119,6 +132,7 @@ export function productionHost(host, game, browser) {
     if (unbuilt.length) builds.push({ serial: serial + 1, pulls: unbuilt });
     unbuilt = [];
     const build = capture(model, `build-${++serial}`, size, host.reliability);
+    build.pulls = builds.flatMap(row => row.pulls).slice(-64);
     const exposure = host.exposure;
     if (exposure) build.architecture = exposure;
     const dependencies = host.dependencies?.(edges);
@@ -142,6 +156,15 @@ export function productionHost(host, game, browser) {
     const steps = Math.floor(elapsed + 1e-10);
     if (!steps) return;
     elapsed -= steps;
+    if (planned && state) {
+      const batches = execution(host.workflowRuns, state.at + .25, state.startHours);
+      const wallet = host.economy.snapshot()?.wallet ?? 1e9;
+      if (batches.length || planned.agent && credits !== wallet) {
+        credits = wallet;
+        if (worker) commands.push({ ingest: [batches, wallet] });
+        else runtime.ingest(batches, wallet);
+      }
+    }
     if (host.workload != null && (workload !== host.workload || infrastructure !== host.capacity)) {
       workload = host.workload;
       infrastructure = host.capacity;
@@ -168,6 +191,26 @@ export function productionHost(host, game, browser) {
     get state() { return state; },
     snapshot: () => published ??= freeze(structuredClone(state)),
     truth: () => structuredClone(truth),
+    observe(input) {
+      if (!state || failed || waiting) return false;
+      const command = observationCommand(input, planned);
+      if (worker && !command.policy) {
+        if (!state.otel || state.investigating || commands.some(c => c.observe && !["configure", "install"].includes(c.observe.action)) ||
+            !canInvestigate(command, state.otel, state.incident, state.history)) return false;
+      }
+      if (command.policy) {
+        const added = Math.max(0, command.policy.replicas - (planned?.replicas ?? 0));
+        if (added) host.economy.pay(airport, added * (host.economy.settings?.build ?? 0), "Observability Center");
+        planned = command.policy;
+      }
+      if (worker) commands.push({ observe: input });
+      else {
+        if (!runtime.observe(input)) return false;
+        receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
+      }
+      host.emit("production:observation", { action: input.action, airport });
+      return true;
+    },
     decide(action, id, index, by) {
       if (!state?.config.rollout || failed || by !== state.owner) return false;
       oneOf(action, ["hold", "abort", "advance", "rollback"], "rollout decision");
@@ -176,7 +219,7 @@ export function productionHost(host, game, browser) {
         return true;
       }
       const accepted = runtime.decide(action, id, index, by);
-      receive({ state: runtime.snapshot(), truth: runtime.truth() });
+      receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
       return accepted;
     },
     hold(on) {
@@ -185,7 +228,7 @@ export function productionHost(host, game, browser) {
       if (worker) commands.push({ hold: on });
       else {
         runtime.hold(on);
-        receive({ state: runtime.snapshot(), truth: runtime.truth() });
+        receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
       }
       return true;
     },
@@ -195,7 +238,7 @@ export function productionHost(host, game, browser) {
       if (worker) commands.push({ owner: id });
       else {
         runtime.assign(id);
-        receive({ state: runtime.snapshot(), truth: runtime.truth() });
+        receive({ state: runtime.snapshot(true, true), truth: runtime.truth() });
       }
       return true;
     },
