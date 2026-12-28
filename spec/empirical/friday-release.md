@@ -151,6 +151,13 @@ release-triggered cases can start at different times or not start in an arm.
 The `-1` case in each week is an independently scheduled infrastructure
 incident, while `-0` follows a release candidate. This is a headless
 investigation aid, not the interactive calendar or Episodes integration.
+Add `--calendar` to include one hourly frame per arm: scheduled local
+operator hours, desk coverage in person-minutes, queue counts at the end of
+the hour, deployments during the hour and customer-minutes exposed during
+the hour. Scheduled coverage does not guarantee availability after competing
+work, recovery or authorization checks. Unlike the reported study outcome,
+frame exposure includes warm-up. Capturing a full horizon is slower and
+produces substantially more output.
 
 ## Exploratory prototype check
 

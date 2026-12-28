@@ -9,6 +9,7 @@ import { summarizeFriday } from "../scripts/friday-release.mjs";
 import { replayFriday } from "../scripts/friday-release-replay.mjs";
 import { createPortfolio } from "../src/engine/portfolio.js";
 import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
+import { portfolioCalendars, slotAvailable } from "../src/engine/portfolio-calendars.js";
 import { createProvenance, authorityAt, temporalBetween, traceProvenance } from "../src/engine/provenance.js";
 import { responseDesk } from "../src/engine/ecosystem/response.js";
 import { weekendPortfolio } from "../src/engine/enterprise-example.js";
@@ -16,7 +17,7 @@ import { random } from "../src/engine/util.js";
 import * as calendar from "../src/engine/playbooks/calendar.js";
 
 const tools = { scenario, createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween,
-  responseDesk, weekendPortfolio, random, ...calendar };
+  responseDesk, weekendPortfolio, random, portfolioCalendars, slotAvailable, ...calendar };
 const pair = policy => fridayPair(1, policy, tools);
 
 test("Friday response preserves causal order, exposure union and the measurement boundary", () => {
@@ -122,13 +123,32 @@ test("incident replay compares the same independent arrival across policies", ()
   const [local, sun] = replay.arms;
   assert.equal(local.status, "observed");
   assert.equal(sun.status, "observed");
+  assert.ok("explanation" in local && "explanation" in sun && "timeline" in local);
   assert.equal(local.explanation.onset, sun.explanation.onset);
   assert.ok(local.timeline.some(e => e.type === "observation"));
   assert.equal(local.explanation.cutoff, 336 * 60);
   assert.equal(replayFriday({ seed: 1, subject: "case-11-0", policies: ["continuous"], hours: 0 }).arms[0].status,
     "not-observed");
+  assert.equal(replayFriday({ seed: 1, subject: "case-0-1", policies: ["continuous"], hours: 24,
+    capture: true }).arms[0].calendar.length, 24);
   assert.throws(() => replayFriday({ seed: 1, subject: "bad", policies: ["continuous"], hours: 1 }), /Invalid Friday replay/);
   assert.throws(() => replayFriday({ seed: 1, subject: "case-0-1", policies: ["unknown"], hours: 1 }), /Invalid Friday replay/);
+});
+
+test("hourly calendar frames preserve exposure and deployment accounting", () => {
+  const run = pair({ release: "continuous", staffing: "local" });
+  for (let hour = 0; hour < 2 * 168; hour++) run.step();
+  const before = run.read(), frames = [];
+  for (let hour = 0; hour < 24; hour++) {
+    run.step();
+    frames.push(run.frame());
+  }
+  const after = run.read();
+  assert.equal(frames.reduce((sum, frame) => sum + frame.customerMinutes, 0), after.customerMinutes - before.customerMinutes);
+  assert.equal(frames.reduce((sum, frame) => sum + frame.deployments, 0), after.deployments - before.deployments);
+  assert.ok(frames.every(frame => frame.operators.length === 2 && frame.deskMinutes >= 0 &&
+    frame.operators.every(operator => operator.minute >= 0 && operator.minute < 1440)));
+  assert.equal(frames[0].at, (2 * 168 + 1) * 60);
 });
 
 test("additional on-call desk slots rotate weekly", () => {

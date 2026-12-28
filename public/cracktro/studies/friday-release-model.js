@@ -84,6 +84,7 @@ function enterprise(seed, policy, clean, tools) {
   let mondaySum = 0, mondayCount = 0, mondayFirst = 0, mondayLast = 0;
   let customerMinutes = 0, unattended = 0, followExposure = 0, deployments = 0, releaseDays = new Set();
   let operatorHours = 0, operatorWaitHours = 0;
+  let slotExposure = 0, slotDeployments = 0;
   const observations = { detected: 0, detectionMinutes: 0, acknowledged: 0, acknowledgementMinutes: 0,
     contained: 0, containmentMinutes: 0, recovered: 0, recoveryMinutes: 0, falseHolds: 0,
     authorizationMinutes: 0, reopened: 0 };
@@ -132,6 +133,7 @@ function enterprise(seed, policy, clean, tools) {
         mature.push({ kind: "source", subject: sources.get(event.work), cause: log.events().at(-1).id,
           when: (event.time + 1) * HOUR });
       }
+      if (event.type === "deploy") slotDeployments++;
       if (event.type === "deploy" && event.time * HOUR >= WARM && event.time * HOUR < MEASURE) {
         deployments++;
         releaseDays.add(Math.floor(event.time / 24));
@@ -256,10 +258,12 @@ function enterprise(seed, policy, clean, tools) {
       tools.availableSeconds(start + from * 60, profile) === (end - from) * 60);
   }
   function integrate(from, end) {
-    if (clean || from < WARM) return;
+    if (clean) return;
     const affected = new Set([...cases.values()].filter(c => c.started && c.contained == null && !c.recovered &&
       c.onset <= from).flatMap(c => c.services));
     const total = [...affected].reduce((n, repo) => n + users[repo] * (end - from), 0);
+    slotExposure += total;
+    if (from < WARM) return;
     if (from < MEASURE) {
       customerMinutes += total;
       if (!staffed(from, end)) unattended += total;
@@ -267,6 +271,8 @@ function enterprise(seed, policy, clean, tools) {
   }
   function step() {
     if (now >= END) throw new Error("Friday Release ends at week 14");
+    slotExposure = 0;
+    slotDeployments = 0;
     if (now === WARM) captured = snapshot();
     if (now === MEASURE) measuredEnd = snapshot();
     boundary();
@@ -334,9 +340,29 @@ function enterprise(seed, policy, clean, tools) {
     return { subject, signal: signal.id, onset: signal.at, cutoff: now, stages,
       activity: temporalBetween([...rows, cutoff], signal.id, cutoff.id) };
   }
+  function frame() {
+    const state = world.snapshot(), slot = Math.max(0, state.time - 1);
+    const clock = tools.portfolioCalendars(state.config);
+    const at = clock.start + slot * 3600;
+    const operators = ["sam", "bea"].map(id => ({
+      id, weekday: tools.localWeekday(at, clock.calendars.get(id)),
+      minute: Math.floor(tools.localSecond(at, clock.calendars.get(id)) / 60),
+      scheduled: tools.slotAvailable(clock, id, slot),
+    }));
+    const deskMinutes = profiles.reduce((sum, profile) => sum +
+      (tools.availableSeconds(start + now * 60, profile) -
+        tools.availableSeconds(start + Math.max(0, now - HOUR) * 60, profile)) / 60, 0);
+    const open = state.work.filter(w => !["scheduled", "done", "failed"].includes(w.phase));
+    const metrics = desk.metrics();
+    return { at: now, operators, deskMinutes, deskPending: metrics.pending,
+      authorizationPending: metrics.pendingAuthorization ?? 0, open: open.length,
+      unreleased: open.filter(w => w.deploy > 0).length,
+      deferredFixes: open.filter(w => w.id.startsWith("repair:")).length,
+      deployments: slotDeployments, customerMinutes: slotExposure };
+  }
   for (const action of timed.get(0) ?? []) action();
   timed.delete(0);
-  return { step, read, explain, events: log.events };
+  return { step, read, explain, frame, events: log.events };
 }
 
 export function fridayPair(seed, policy, tools) {
@@ -348,6 +374,7 @@ export function fridayPair(seed, policy, tools) {
       return { ...mixed, falseHolds: clean.falseHolds, cleanHumanHours: clean.humanHours,
         cleanPending: clean.pending, cleanDeskMinutes: clean.deskMinutes };
     },
+    frame(twin = "incident") { return (twin === "benign" ? benign : incident).frame(); },
     explain(subject, twin = "incident") { return (twin === "benign" ? benign : incident).explain(subject); },
     events(twin = "incident") { return (twin === "benign" ? benign : incident).events(); },
   };
