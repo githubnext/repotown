@@ -72,6 +72,10 @@ function results(study, rows, summary = dashboard(study, rows)) {
 
 async function render() {
   const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash === "forecast") {
+    const { forecastDashboard } = await import("./forecast/dashboard.js");
+    return forecastDashboard(main, status, download);
+  }
   if (hash === "optimize") {
     const { optimizationDashboard } = await import("./optimization-dashboard.js");
     return optimizationDashboard(main, status, download);
@@ -80,6 +84,7 @@ async function render() {
   if (!hash) {
     main.append(h("h1", {}, "RepoTown studies"), h("p", {}, "Compare policies on the same seeds. Runs stay in your browser and never change your town."),
       h("p", {}, "Create a study in Clover chat: ", h("code", {}, "/studies create my-review review-gates 7,19")),
+      h("p", {}, h("a", { href: "?cityTime#forecast" }, "Forecast study outcomes"), " · Prediction bands, risk and matched sensitivities"),
       h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director, progressive deployments and software architecture"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);

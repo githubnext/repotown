@@ -17,7 +17,7 @@ async function scenario(id, trial) {
     case "player-mastery": case "gameplay-balance": return balanceTown(seed);
     case "organizational-leverage": return organizationTown(seed, config);
     case "adaptive-players": case "adaptive-director": return directorTown(seed);
-    case "review-gates": return reviewTown(seed, config.requiredReviewers);
+    case "review-gates": return reviewTown(seed, config.requiredReviewers, config);
     case "community-resilience": return communityResilienceTown(seed, config);
     case "price-of-success": return successTown(seed, config);
     case "cost-of-change": return changeTown(seed, config);
@@ -50,7 +50,7 @@ export async function explore(container, id, trial) {
     const graph = scenario(trial.seed, trial.config);
     const world = RepoTown.createWorld({ name: graph.repositories[0].name, host: false },
       { game: "town", seed: trial.seed, simulation: { ecosystem: graph } });
-    const replay = bindTrial(world.ecosystem, graph);
+    const replay = bindTrial(world.ecosystem, graph, trial.config);
     for (let day = 1; day <= trial.steps; day++) advanceDay(replay, day);
     window.RepoTown = RepoTown;
     window.town = RepoTown.mount(container, { id: "town", world, minimap: { open: true, layer: "ecosystem" } });

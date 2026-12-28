@@ -1,0 +1,102 @@
+{
+  "review": {
+    "version": 1, "study": "review-gates", "arm": "One approval", "kind": "projection",
+    "origin": "Monday 09:00, before review", "horizons": [1, 2, 3, 4],
+    "fixed": { "requiredReviewers": 1 },
+    "controls": { "staff": { "value": 3, "min": 1, "max": 6, "integer": true, "cost": 8 } },
+    "reference": { "staff": 2 },
+    "factors": { "demand": { "uncertainty": "parameter", "kind": "uniform", "mean": 12, "scale": 6, "integer": true } },
+    "outcomes": {
+      "backlog": { "metric": "open", "op": "terminal", "direction": "min", "unacceptable": 10 },
+      "throughput": { "metric": "merged", "op": "terminal", "direction": "max" },
+      "latency": { "metric": "latencyHours", "op": "terminal", "direction": "min" },
+      "defects": { "metric": "defectiveMerges", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 8, "seed": 1701, "looks": [2, 4, 8], "maxTrials": 80 },
+    "sensitivities": [
+      { "kind": "delta", "x": "staff", "steps": [1, 2], "outcome": "backlog" },
+      { "kind": "gamma", "x": "staff", "steps": [1, 2], "outcome": "throughput" },
+      { "kind": "vega", "x": "demand", "steps": [1, 2], "outcome": "backlog" },
+      { "kind": "theta", "horizon": 3, "steps": [1], "outcome": "throughput" },
+      { "kind": "delta", "x": "staff", "steps": [1], "functional": "probability", "threshold": 11, "outcome": "backlog" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] },
+    "constraints": [{ "outcome": "backlog", "maxProbability": 0.5 }],
+    "optimization": { "outcome": "backlog", "replications": 4, "maxTrials": 80, "downside": 0.25, "proposals": 2 }
+  },
+  "ai": {
+    "version": 1, "study": "ai-trust", "arm": "required", "kind": "projection",
+    "origin": "Before day one intake", "horizons": [1, 2, 4],
+    "controls": {
+      "adopters": { "value": 2, "min": 0, "max": 4, "integer": true, "cost": 1 },
+      "reviewers": { "value": 2, "min": 1, "max": 4, "integer": true, "cost": 8 }
+    },
+    "reference": { "adopters": 1 },
+    "streamBindings": { "populationSeed": "population", "workloadSeed": "workload" },
+    "factors": {
+      "productivity": { "uncertainty": "parameter", "kind": "uniform", "mean": 100, "scale": 50, "integer": true },
+      "minutes": { "uncertainty": "parameter", "kind": "empirical", "values": [15, 30, 120] },
+      "defectDensity": { "uncertainty": "parameter", "kind": "uniform", "mean": 7, "scale": 5 }
+    },
+    "outcomes": {
+      "net": { "metric": "net", "op": "terminal", "direction": "max", "unacceptable": 0 },
+      "delegated": { "metric": "delegations", "op": "terminal", "direction": "max" }
+    },
+    "sampling": { "method": "lhs", "points": 2, "blocks": 4, "seed": 1702, "maxTrials": 80 },
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.9] },
+    "sensitivities": [
+      { "kind": "crossGamma", "x": "adopters", "y": "reviewers", "steps": [1], "outcome": "net" },
+      { "kind": "delta", "x": "adopters", "steps": [1], "outcome": "net" },
+      { "kind": "delta", "x": "reviewers", "steps": [1], "outcome": "net" }
+    ]
+  },
+  "production": {
+    "version": 1, "study": "price-of-success", "arm": "Clear", "kind": "projection",
+    "origin": "Service launch", "horizons": [1, 2, 4], "controls": {},
+    "factors": {
+      "pressure": { "uncertainty": "parameter", "kind": "uniform", "mean": 3, "scale": 2, "integer": true },
+      "hazard": { "uncertainty": "parameter", "kind": "uniform", "mean": 0.015, "scale": 0.014 },
+      "nightPaging": { "uncertainty": "parameter", "kind": "empirical", "values": [false, true], "weights": [1, 2] }
+    },
+    "correlation": [[1, 0.4, -0.2], [0.4, 1, -0.1], [-0.2, -0.1, 1]],
+    "outcomes": {
+      "incidents": { "metric": "incidents", "op": "terminal", "direction": "min" },
+      "recovery": { "metric": "recoveryHours", "op": "terminal", "direction": "min" },
+      "open": { "metric": "unresolved", "op": "terminal", "direction": "min" },
+      "exhaustion": { "metric": "errorBudget", "op": "crossing", "threshold": 1, "direction": "min" }
+    },
+    "sampling": { "method": "lhs", "blocks": 6, "points": 3, "seed": 1703, "maxTrials": 126 },
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.9] },
+    "sensitivities": [
+      { "kind": "correlation", "x": "hazard", "y": "pressure", "steps": [0.15], "outcome": "incidents" },
+      { "kind": "correlation", "x": "hazard", "y": "nightPaging", "steps": [0.15], "outcome": "recovery" },
+      { "kind": "correlation", "x": "pressure", "y": "nightPaging", "steps": [0.15], "outcome": "exhaustion" }
+    ]
+  },
+  "ecosystem": {
+    "version": 1, "study": "fragile-ecosystem", "arm": "Automated", "kind": "projection",
+    "origin": "Before upstream publication", "horizons": [1, 2, 4, 8],
+    "controls": {
+      "topology": { "value": "preferential", "values": ["preferential", "star"] },
+      "downstreamMinutes": { "value": 60, "min": 15, "max": 180, "integer": true, "cost": 1 }
+    },
+    "factors": {
+      "shock": { "uncertainty": "structural", "kind": "empirical", "values": ["none", "behavioral", "breaking"] },
+      "departure": { "uncertainty": "structural", "kind": "empirical", "values": [false, true] }
+    },
+    "correlation": [[1, 0.35], [0.35, 1]],
+    "outcomes": {
+      "migration": { "metric": "migrations", "op": "terminal", "direction": "max" },
+      "propagation": { "metric": "maxCascade", "op": "max", "direction": "min" },
+      "recovery": { "metric": "recoveryMinutes", "op": "terminal", "direction": "min" },
+      "disruption": { "metric": "incidents", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 6, "seed": 1704, "maxTrials": 36 },
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.9] },
+    "sensitivities": [
+      { "kind": "contrast", "x": "topology", "to": "star", "outcome": "propagation" },
+      { "kind": "delta", "x": "downstreamMinutes", "steps": [30], "outcome": "migration" },
+      { "kind": "correlation", "x": "shock", "y": "departure", "steps": [0.2], "outcome": "disruption" }
+    ]
+  }
+}

@@ -11,10 +11,10 @@ export { replayCase };
 
 const read = file => JSON.parse(readFileSync(file, "utf8"));
 
-function revision() {
+export function revision() {
   const hash = createHash("sha256");
   const files = [...PUBLIC_FILES.filter(f => !f.startsWith("engine/pages/") && /\.(js|json)$/.test(f)).map(f => `../public/${f}`),
-    "study-worker.mjs", "study.mjs", "optimize.mjs"];
+    "study-worker.mjs", "study.mjs", "optimize.mjs", "forecast.mjs"];
   for (const file of files.sort()) hash.update(file).update("\0").update(readFileSync(new URL(file, import.meta.url))).update("\0");
   return `RepoTown ${town.commit} · ${process.version} · sha256:${hash.digest("hex")}`;
 }
@@ -37,6 +37,14 @@ export async function optimizeCLI(args, run) {
     console.log(JSON.stringify({ source, archived: original.source, pair }));
     return;
   }
+  const result = await withCheckpoint(values, options => optimize(spec, benchmarkGrader(run), { ...options, source }));
+  if (values.replay && !isDeepStrictEqual({ ...original, source }, result))
+    throw new Error(`Optimization replay diverged: ${original.source} vs ${source}`);
+  console.log(JSON.stringify(result));
+}
+
+export async function withCheckpoint(values, execute) {
+  const file = values.checkpoint;
   const controller = new AbortController();
   const cancel = () => controller.abort();
   process.on("SIGINT", cancel);
@@ -53,13 +61,10 @@ export async function optimizeCLI(args, run) {
     }
   }
   try {
-    const result = await optimize(spec, benchmarkGrader(run), {
-      jobs: Number(values.jobs ?? Math.min(4, availableParallelism())), source, signal: controller.signal,
+    return await execute({
+      jobs: Number(values.jobs ?? Math.min(4, availableParallelism())), signal: controller.signal,
       checkpoint: file ? checkpoint : undefined, resume: values.resume ? read(file) : undefined,
     });
-    if (values.replay && !isDeepStrictEqual({ ...original, source }, result))
-      throw new Error(`Optimization replay diverged: ${original.source} vs ${source}`);
-    console.log(JSON.stringify(result));
   } finally {
     process.off("SIGINT", cancel);
     process.off("SIGTERM", cancel);

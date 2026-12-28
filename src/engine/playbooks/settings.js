@@ -27,6 +27,7 @@ const bounds = {
   ageStrengthPercent: [50, 0, 100], pairStrengthPercent: [0, 0, 100],
   botDelayMinutes: [2, 1, 1440], botReadSeconds: [60, 0, 3600],
   buildMinutes: [4, 1, 1440], flakePercent: [25, 0, 99], setupMinutes: [15, 0, 480], manualMinutes: [15, 0, 480],
+  delegationSpeedPercent: [100, 1, 1000],
   conflictPercent: [30, 0, 100], codingThreshold: [70, 1, 99], reviewThreshold: [55, 1, 99],
   focusMinutes: [12, 1, 240], contextHalfLife: [90, 1, 1440], checkpointPercent: [60, 0, 100],
   reviewStart: [780, 540, 1019], reviewMinutes: [90, 1, 480], wipLimit: [9, 1, 1000],

@@ -1,5 +1,5 @@
 import entries from "./studies.json" with { type: "json" };
-import { advance, trials } from "./cracktro/studies/study.js";
+import { observeTrial, trials } from "./cracktro/studies/study.js";
 
 export const studyId = /^[a-z][a-z0-9-]{0,47}$/;
 export const catalog = new Map();
@@ -38,7 +38,7 @@ export async function resolveStudy(input) {
   return { entry, spec, design, runs, url };
 }
 
-function studyValue(entry, value) {
+export function studyValue(entry, value) {
   return value === -1 && ["adaptive-director", "adaptive-players", "community-resilience", "npc-cognition"].includes(entry.id) ? null : value;
 }
 
@@ -83,7 +83,7 @@ export async function registerStudy(spec) {
 }
 
 let loading;
-async function simulator() {
+export async function simulator() {
   if (!globalThis.CracktroSim) {
     loading ??= new Promise((resolve, reject) => {
       const script = document.createElement("script");
@@ -100,13 +100,13 @@ async function simulator() {
   return globalThis.CracktroSim;
 }
 
-export async function runTrial({ arm, seed, model, config, steps, batchSteps = steps }) {
+export async function runTrial({ arm, seed, model, config, steps, batchSteps = steps, trajectory = false }) {
   const runtime = await simulator();
   const sim = runtime.create({ model, config, seed });
   try {
     await sim.ready;
-    const { state, position } = await advance(sim, steps, batchSteps);
-    return { arm, seed, config, state, position };
+    const { state, position, states } = await observeTrial(sim, steps, batchSteps, trajectory);
+    return { arm, seed, config, state, position, ...(trajectory && { states }) };
   } catch (error) {
     throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
   } finally { await sim.close(); }
@@ -150,6 +150,9 @@ export async function showStudy(viewer, study) {
 
 export async function studyCommand(text, progress) {
   const [, action = "list", id, template, seeds, steps, ...extra] = text.split(/\s+/);
+  if (action === "forecast" && !id)
+    return { text: "Compare synthetic projections on matched scenarios. Nothing is applied to your town.",
+      href: new URL("./studies.html?cityTime#forecast", import.meta.url).href, label: "Forecast study outcomes" };
   if (action === "list" && !id) {
     const lines = [...catalog.values()].map(entry => `${entry.id}: ${entry.title}`);
     for (const saved of savedStudies()) lines.push(`${saved.id}: ${saved.template} (local)`);
@@ -166,7 +169,7 @@ export async function studyCommand(text, progress) {
   } else if (["run", "show", "share", "dashboard"].includes(action) && id && !template) {
     study = await resolveStudy(savedStudies().find(item => item.id === id) ?? id);
   } else {
-    throw new Error("Usage: /studies list | create ID TEMPLATE [7,19] [STEPS] | register JSON | show/run/dashboard/share ID");
+    throw new Error("Usage: /studies list | forecast | create ID TEMPLATE [7,19] [STEPS] | register JSON | show/run/dashboard/share ID");
   }
   const { spec, entry, design, runs } = study;
   let reply = `${spec.id} · ${runs.length} trials · ${design.steps} steps\n${entry.question}`;
