@@ -5,11 +5,13 @@ import { fail } from "../util.js";
 // an independent inspection are different clocks, even with automatic routing.
 export function responseDesk({ responders, continuous, distributed, automated, threshold, warning,
   record, inspect, notify, feedback, staffing = undefined, requireAuthorization = false, canAuthorize = undefined,
-  traceEvidence = false }) {
+  traceEvidence = false, autonomousContainment = false }) {
   const cases = new Map(), queue = [];
   let busy = 0, available = 0, last = 0;
   let calendars, start, handoffMinutes = 0;
   if (typeof traceEvidence !== "boolean") fail("Invalid evidence tracing policy");
+  if (typeof autonomousContainment !== "boolean" || autonomousContainment && requireAuthorization)
+    fail("Invalid autonomous containment policy");
   if (typeof requireAuthorization !== "boolean" ||
       requireAuthorization && typeof canAuthorize !== "function") fail("Invalid containment authorization policy");
   if (staffing != null) {
@@ -98,7 +100,9 @@ export function responseDesk({ responders, continuous, distributed, automated, t
         file.warning = record("warning", subject, responder, { parents: [result] });
         notify(subject, file.warning);
       }
-      if (requireAuthorization) {
+      if (autonomousContainment) {
+        file.hold = record("contain", subject, "automation", { parents: [result], scope: subject });
+      } else if (requireAuthorization) {
         file.containmentRequest = record("containment-request", subject, responder, { parents: [result] });
         file.authorizationWaitAt = last;
       } else queue.push({ file, id: result, contain: true, remaining: 60 });

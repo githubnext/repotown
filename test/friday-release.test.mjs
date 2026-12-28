@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fridayPair } from "../public/cracktro/studies/friday-release-model.js";
+import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
+import recipe from "../public/cracktro/studies/friday-release.json" with { type: "json" };
+import { runTrials } from "../scripts/study.mjs";
+import { summarizeFriday } from "../scripts/friday-release.mjs";
+import { createPortfolio } from "../src/engine/portfolio.js";
+import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
+import { createProvenance, authorityAt, traceProvenance } from "../src/engine/provenance.js";
+import { responseDesk } from "../src/engine/ecosystem/response.js";
+import { weekendPortfolio } from "../src/engine/enterprise-example.js";
+import { random } from "../src/engine/util.js";
+import * as calendar from "../src/engine/playbooks/calendar.js";
+
+const tools = { scenario, createPortfolio, portfolioObserver, createProvenance, authorityAt,
+  responseDesk, weekendPortfolio, random, ...calendar };
+const pair = policy => fridayPair(1, policy, tools);
+
+test("Friday response preserves causal order, exposure union and the measurement boundary", () => {
+  const run = pair({ release: "continuous", staffing: "local" });
+  for (let hour = 0; hour < 12 * 168; hour++) run.step();
+  const end = run.read();
+  for (let hour = 0; hour < 2 * 168; hour++) run.step();
+  const result = run.read(), rows = run.events();
+  assert.equal(result.humanHours, end.humanHours);
+  assert.equal(result.pending, end.pending);
+  assert.ok(result.triggered > 0 && result.contained > 0 && result.recovered > 0);
+  assert.ok(result.contained <= result.acknowledged && result.recovered <= result.contained);
+
+  const signals = rows.filter(e => e.type === "signal");
+  const holds = new Map(rows.filter(e => e.type === "contain").map(e => [e.subject, e.at]));
+  const recovery = new Map(rows.filter(e => e.type === "verified-recovery").map(e => [e.subject, e.at]));
+  let exposure = 0;
+  for (let minute = 2 * 168 * 60; minute < 12 * 168 * 60; minute += 15) {
+    const active = new Set(signals.filter(e => e.at <= minute && (holds.get(e.subject) ?? Infinity) > minute &&
+      (recovery.get(e.subject) ?? Infinity) > minute).flatMap(e => e.services));
+    exposure += 15 * ((active.has("application") ? 500 : 0) + (active.has("platform") ? 250 : 0));
+  }
+  assert.equal(result.customerMinutes, exposure);
+  for (const signal of signals.filter(e => Number(e.subject.split("-")[2]) === 0)) {
+    const deployment = rows[signal.parents[0] - 1];
+    assert.equal(deployment.type, "deploy");
+    assert.ok(deployment.at < signal.at);
+  }
+  for (const service of rows.filter(e => e.type === "desk-service" && e.stage === "triage")) {
+    const report = traceProvenance(rows, service.id).find(e => e.type === "report" && e.subject === service.subject);
+    assert.ok(report && service.temporal.start >= report.at);
+  }
+  const hold = rows.find(e => e.type === "contain");
+  const chain = traceProvenance(rows, hold.id);
+  assert.ok(chain.some(e => e.type === "containment-authorized"));
+  assert.ok(chain.some(e => e.type === "authorization-decision"));
+  assert.ok(chain.some(e => e.type === "inspection"));
+  const cleanRows = run.events("benign");
+  assert.ok(cleanRows.every(e => !Object.hasOwn(e, "clean")));
+  const observations = events => events.filter(e => e.type === "observation" && e.subject.endsWith("-1"))
+    .map(({ subject, actor, repo, at }) => ({ subject, actor, repo, at }));
+  assert.deepEqual(observations(rows), observations(cleanRows));
+  assert.throws(() => run.step(), /ends at week 14/);
+});
+
+test("independent incident arrivals retain their times across release policies", () => {
+  const continuous = pair({ release: "continuous", staffing: "local" });
+  const cutoff = pair({ release: "cutoff", staffing: "local" });
+  for (let hour = 0; hour < 4 * 168; hour++) { continuous.step(); cutoff.step(); }
+  const independent = run => run.events().filter(e => e.type === "signal" && e.subject.endsWith("-1"))
+    .map(({ subject, at, repo, services, severity }) => ({ subject, at, repo, services, severity }));
+  assert.deepEqual(independent(continuous), independent(cutoff));
+  assert.ok(independent(continuous).every(event => event.services.length === 2));
+  for (let hour = 0; hour < 10 * 168; hour++) cutoff.step();
+  assert.ok(cutoff.events().some(event => event.type === "release-wait"));
+});
+
+test("additional on-call desk slots rotate weekly", () => {
+  const run = pair({ release: "continuous", staffing: "oncall" });
+  for (let hour = 0; hour < 4 * 168; hour++) run.step();
+  const service = run.events().filter(e => e.type === "desk-service" && e.actor.startsWith("oncall-"));
+  assert.ok(service.length > 0);
+  for (const event of service) {
+    const week = Math.floor(event.temporal.start / (168 * 60));
+    assert.equal(event.actor, `oncall-${week % 3 + 1}`);
+  }
+});
+
+test("the Friday worker has deterministic serial and parallel results", async () => {
+  const design = { ...recipe, steps: 200, seeds: [7, 19], arms: {
+    continuous: recipe.arms.Continuous, automation: recipe.arms["Autonomous containment"],
+  } };
+  const url = new URL("../public/cracktro/studies/friday-release.json", import.meta.url);
+  const serial = await runTrials(design, url, 1);
+  const parallel = await runTrials(design, url, 2);
+  assert.deepEqual(parallel, serial);
+});
+
+test("every proposed Friday arm runs through follow-up", async () => {
+  const url = new URL("../public/cracktro/studies/friday-release.json", import.meta.url);
+  const rows = await runTrials({ ...recipe, seeds: [7] }, url, 4);
+  assert.equal(rows.length, Object.keys(recipe.arms).length);
+  for (const { position, state } of rows) {
+    assert.equal(position.step, recipe.steps);
+    assert.ok(state.triggered > 0);
+    assert.ok(state.contained <= state.acknowledged && state.recovered <= state.contained);
+    assert.ok(state.customerMinutes >= state.unattended);
+  }
+});
+
+test("Friday summaries preserve paired seed blocks and reject incomplete panels", () => {
+  const design = { ...recipe, seeds: [7, 19], arms: {
+    Continuous: recipe.arms.Continuous, "Friday cutoff": recipe.arms["Friday cutoff"],
+  } };
+  const state = pair({ release: "continuous", staffing: "local" }).read();
+  const rows = Object.entries(design.arms).flatMap(([arm, config]) => design.seeds.map((seed, i) => ({
+    arm, config, seed, position: { step: design.steps },
+    state: { ...state, customerMinutes: i * 10 + (arm === "Continuous" ? 0 : 3) },
+  })));
+  const summary = summarizeFriday(rows.toReversed(), design);
+  assert.equal(summary.arms["Friday cutoff"].customerMinutes.pairedDifference, 3);
+  assert.equal(summary.arms.Continuous.customerMinutes.p95, null);
+  assert.throws(() => summarizeFriday(rows.slice(1), design), /Missing matched/);
+  assert.throws(() => summarizeFriday([...rows, rows[0]], design), /duplicate/);
+});
+
+test("Friday tail losses require independent enterprise blocks", () => {
+  const design = { ...recipe, seeds: Array.from({ length: 1000 }, (_, i) => i),
+    arms: { Continuous: recipe.arms.Continuous } };
+  const state = pair({ release: "continuous", staffing: "local" }).read();
+  const rows = design.seeds.map(seed => ({ arm: "Continuous", seed, config: design.arms.Continuous,
+    position: { step: design.steps }, state: { ...state, customerMinutes: seed } }));
+  const tail = summarizeFriday(rows, design).arms.Continuous.customerMinutes;
+  assert.equal(tail.p95, 949.05);
+  assert.equal(tail.p99, 989.01);
+  assert.equal(tail.cvar95, 974.5);
+});

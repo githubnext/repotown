@@ -266,6 +266,9 @@ The host must call `serve` for every quarter-hour, including closed slots.
 `flush()` records pending `authorization-wait` through the current tick.
 That interval measures time until a decision, not proof that authority was
 missing throughout it. The Phishing Epidemic does not enable this option.
+Alternatively, an explicit `autonomousContainment: true` policy permits an
+automated hold on the inspected subject after a concerning result. It cannot
+be combined with `requireAuthorization`; it does not repair or deploy.
 
 Friday Release can vary the duty calendar,
 Blind Investigator can project the same log with `observeProvenance`,

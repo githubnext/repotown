@@ -187,6 +187,29 @@ test("containment waits for an explicit authorized decision and consumes desk se
   assert.equal(desk.metrics().investigatorMinutes, 150);
 });
 
+test("configured autonomous containment is limited to the inspected subject", () => {
+  let at = 0;
+  const log = createProvenance();
+  const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+  const options = { responders: ["r"], continuous: true, distributed: false, automated: true, threshold: 2,
+    warning: "none", record, inspect: () => "concern", feedback() {}, notify() {} };
+  assert.throws(() => responseDesk({ ...options, autonomousContainment: true, requireAuthorization: true, canAuthorize: () => true }),
+    /autonomous containment policy/);
+  const desk = responseDesk({ ...options, autonomousContainment: true });
+  for (const actor of ["a", "b"]) {
+    const origin = record("interaction", "case", actor, {});
+    const cause = record("encounter", "case", actor, { parents: [origin] });
+    desk.submit({ actor, subject: "case", cause, origin, independent: true, team: 0 });
+  }
+  while (at < 90) desk.serve(at += 15);
+  const hold = log.events().find(e => e.id === desk.hold("case"));
+  assert.equal(hold.actor, "automation");
+  assert.equal(hold.scope, "case");
+  assert.ok(traceProvenance(log.events(), hold.id).some(e => e.type === "inspection"));
+  assert.equal(desk.hold("other"), undefined);
+  assert.equal(desk.metrics().investigatorMinutes, 90);
+});
+
 test("desk evidence waiting ends when independent reports arrive, not when triage completes", () => {
   let at = 0;
   const log = createProvenance();
