@@ -35,6 +35,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 - **Reconstruct an incident:** run `/studies run blind-investigator` or
   [work a case without the answer key](references/ecosystem-map.md#the-blind-investigator).
   Commit a claim before revealing the synthetic causal graph.
+- **Investigate shared build failures:** run `/studies run shared-build` or
+  [trace a runner](https://githubnext.github.io/repotown/studies.html?cityTime&arm=Shared&seed=6#shared-build).
+  Select a build, follow cache producers across repositories, commit a
+  response and compare the cost of independent recovery with service downtime.
 - **Practice on-call investigation:** open `/?demo&production&observability&dashboard=repotown.otel:overview`
   for the [Observability Center and incident drill](references/city.md#observability-center)
   or run `/studies run observability` to compare collection policies on matched workloads.

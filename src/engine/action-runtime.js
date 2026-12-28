@@ -251,6 +251,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       if (conclusion === "cancelled") totals.wasted += job.usage;
     }
     transition(run, job, "completed", reason);
+    hooks?.lineage?.finish(run, job, now);
     log("job.settled", run, job, { conclusion, usage: job.usage, cost: job.cost });
     if (!failed(job) || run.cancelling) return;
     if (job.attempt <= (job.retries ?? 0)) {
@@ -474,6 +475,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       (job.timeoutMinutes ?? run.spec.timeoutMinutes ?? 360) * 60);
     if (job.remaining == null && now - job.eligibleAt > config.slo) totals.slo++;
     transition(run, job, "running");
+    hooks?.lineage?.start(run, job, pool, now);
     if (job.remaining != null) {
       job.due = now + job.remaining;
       delete job.remaining;

@@ -1,0 +1,27 @@
+{
+  "model": "./shared-build.js",
+  "id": "2026-12-28-shared-build",
+  "question": "Does dividing shared build capacity reduce common-cause loss once cache reuse and recovery compete with delivery?",
+  "steps": 14,
+  "seeds": [6, 7, 8, 9, 10, 11, 12, 13],
+  "reference": "Shared",
+  "arms": {
+    "Shared": { "pools": 1 },
+    "Organizations": { "pools": 2 },
+    "Isolated": { "pools": 6 },
+    "Ephemeral": { "pools": 1, "ephemeral": true },
+    "Private caches": { "pools": 2, "isolatedCache": true },
+    "Witness": { "pools": 1, "capacity": 5, "verifiers": 1 },
+    "Tiered": { "pools": 2, "layout": "tier" },
+    "Redundant": { "pools": 2, "layout": "redundant" },
+    "Adaptive": { "pools": 1, "layout": "adaptive" },
+    "Equal spend": { "pools": 2, "capacity": 5 },
+    "Sparse receipts": { "pools": 1, "coverage": 45 },
+    "Passive": { "pools": 1, "policy": "passive" },
+    "Broad": { "pools": 1, "policy": "broad" },
+    "Benign": { "pools": 1, "scenario": "benign" },
+    "Outage": { "pools": 1, "scenario": "outage" },
+    "Resident": { "pools": 1, "scenario": "persistent" }
+  },
+  "evidence": "Synthetic, matched by enterprise seed. Each arm runs its own live scheduler. Unfinished recoveries are censored, not zero minutes."
+}

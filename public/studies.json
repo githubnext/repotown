@@ -62,6 +62,15 @@
     "assets": ["monday-morning-model.js"]
   },
   {
+    "id": "shared-build",
+    "title": "The Shared Build",
+    "question": "Can unrelated services fail together because they share build infrastructure?",
+    "interpretation": "Synthetic enterprises, 14 hours. Compare affected builds and compromised customer-minutes with outage customer-minutes, unfinished repairs and cost. Recovery times exclude censored cases. Explore an attempt to commit a response before seeing the causes.",
+    "odd": "shared-build.md",
+    "metrics": ["repositories", "organizations", "services", "exposed", "commonCauses", "concentration", "customerMinutes", "outageMinutes", "quarantines", "unnecessaryQuarantines", "unnecessaryRebuilds", "backlog", "peakBacklog", "amplification", "recoveryMinutes", "unresolved", "verified", "utilization", "queueMinutes", "queued", "failed", "patchesPending", "patchMinutes", "ordinary", "developerHours", "infrastructureDollars", "totalDollars", "recall", "cacheHits"],
+    "assets": ["shared-investigation.js"]
+  },
+  {
     "id": "blind-investigator",
     "title": "The Blind Investigator",
     "question": "Can you explain how an incident spread before deciding what to contain?",
