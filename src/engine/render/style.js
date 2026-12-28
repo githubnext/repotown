@@ -197,6 +197,12 @@ const CSS = `
 .ccity-layers form,.ccity-layers label:not([hidden]){display:flex;align-items:center;gap:10px;justify-content:space-between}
 .ccity-episodes:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px 4px}
 .ccity-episodes select{min-height:32px;max-width:100%;font:inherit;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
+.ccity-layers:has(.ccity-episodes:not([hidden]) .ccity-provenance){width:min(390px,92vw)}
+.ccity-provenance{width:100%;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;line-height:1.35}
+.ccity-provenance>strong,.ccity-provenance ol,.ccity-layers .ccity-provenance input{width:100%;margin:0}
+.ccity-layers .ccity-provenance input[type=text]{height:32px;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
+.ccity-provenance ol{max-height:min(27vh,210px);overflow:auto;padding-left:48px}
+.ccity-provenance li{padding:5px 0;border-top:1px solid var(--_cc-line)}
 .ccity-trace-dialog{width:min(1200px,94vw);max-height:94dvh;overflow:auto;background:var(--_cc-bg);color:var(--_cc-fg);border:1px solid var(--_cc-line);border-radius:12px;padding:12px;font:14px var(--sans,system-ui,sans-serif)}
 .ccity-trace-setup,.ccity-trace{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .ccity-trace-setup>p,.ccity-trace-setup>strong{flex-basis:100%;margin:0}

@@ -4,6 +4,10 @@
 [Resolution](ecosystem-resolution.md) · [Networks and imports](ecosystem-networks.md) ·
 [The Fragile Ecosystem: ODD+D](fragile-ecosystem.md)
 
+For opt-in multi-parent observations, artifact integrity and the difference
+between a corrected lock and a recovered deployment, see
+[The Silent Dependency](silent-dependency.md).
+
 ## Run one chain
 
 Use `game.simulation.ecosystem` only in a local synthetic town (`host: false`).

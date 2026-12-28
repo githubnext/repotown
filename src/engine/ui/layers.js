@@ -1,13 +1,61 @@
 import { buildLayer, layerPaths } from "../render/layers.js";
 import { hex } from "../render/style.js";
+import { traceProvenance } from "../provenance.js";
 
 const EPISODES = "repotown.hud:layers.episodes";
 
-function episodeControls(h, read, changed) {
+function incidentControls(h, graph, message) {
+  const text = key => message(`layers.${key}`);
+  const option = (value, text) => h("option", { value }, text);
+  const select = (label, ...options) => h("select", { "aria-label": text(label) }, options.map(key => option(key, text(key))));
+  const audience = select("source", "investigator", "telemetry", "public", "npc");
+  const actor = h("input", { type: "text", placeholder: text("participant"), "aria-label": text("participant"), hidden: true });
+  const time = h("input", { type: "range", min: 0, step: 1, "aria-label": text("minute") });
+  const minute = h("output");
+  const event = select("event");
+  const direction = select("direction", "backward", "forward");
+  const relation = select("links", "parents", "materials");
+  const status = h("div", { role: "status" }), list = h("ol");
+  const latest = h("button", { type: "button", onclick: () => refresh(true) }, text("latest"));
+  const el = h("section", { class: "ccity-provenance", "aria-label": text("incident") },
+    h("strong", {}, text("incident")), audience, actor, time, minute, latest, event, direction, relation, status, list);
+  const label = e => [`+${e.at}m`, e.type, e.subject, e.actor].filter(Boolean).join(" · ");
+  let rows = [];
+  function trace() {
+    const id = Number(event.value);
+    const path = traceProvenance(rows, id, direction.value, relation.value);
+    status.textContent = text("linked").replace("{count}", String(path.length)).replace("{total}", String(rows.length)) +
+      (rows.length > 512 ? ` · ${text("eventLimit")}` : "") + (path.length > 100 ? ` · ${text("traceLimit")}` : "");
+    const page = direction.value === "backward" ? path.slice(-100) : path.slice(0, 100);
+    list.replaceChildren(...page.map(e => h("li", { value: e.id }, h(e.id === id ? "strong" : "span", {}, label(e)),
+      h("div", {}, [e.repo !== e.subject && e.repo, e.reason, e.control, e.range, e.users && text("customers").replace("{count}", e.users),
+        e.uncertain && text("uncertain")].filter(Boolean).join(" · ")))));
+    list.scrollTop = 0;
+  }
+  function refresh(reset = false) {
+    const selected = Number(event.value);
+    time.max = String(graph.now);
+    if (reset) time.value = time.max;
+    minute.textContent = text("cutoff").replace("{minute}", time.value);
+    actor.hidden = audience.value !== "npc";
+    rows = !actor.hidden && !actor.value.trim() ? [] :
+      graph.investigation.observe(audience.value, Number(time.value), actor.value.trim());
+    const page = rows.slice(-512);
+    event.replaceChildren(...page.map(e => option(String(e.id), `${e.id}: ${label(e)}`)));
+    const anchor = page.find(e => e.id === selected) ?? page.find(e => e.type === "detected") ?? page.at(-1);
+    if (anchor) event.value = String(anchor.id);
+    trace();
+  }
+  time.oninput = actor.oninput = audience.onchange = () => refresh();
+  direction.onchange = relation.onchange = event.onchange = trace;
+  return { el, refresh };
+}
+
+function episodeControls(h, read, changed, graph) {
   const filter = h("select", { hidden: true });
   const status = h("div", { role: "status" });
   const el = h("div", { class: "ccity-episodes" }, filter, status);
-  let report, message, connections = [];
+  let report, message, incident, connections = [];
   const edgeKey = e => e.source == null ? JSON.stringify([e.from, e.to, e.trait, e.label]) : `${e.source}:${e.target}`;
   function select() {
     const selected = filter.selectedIndex - 1;
@@ -16,6 +64,7 @@ function episodeControls(h, read, changed) {
   function refresh() {
     filter.hidden = !report || report.episodes.length < 2;
     status.textContent = "";
+    status.hidden = !!incident && !report?.runs && !report?.episodes.length;
     if (!report) { select(); return; }
     const work = report.episodes.filter(([edge]) => edge.source == null).length;
     status.textContent = report.pending ? message("layers.mining") : report.error ? message("layers.mineFailed") :
@@ -40,7 +89,15 @@ function episodeControls(h, read, changed) {
   filter.onchange = () => { select(); changed(); };
   return {
     el,
-    translate(fn) { message = fn; refresh(); },
+    opened() { incident?.refresh(true); },
+    translate(fn) {
+      message = fn;
+      if (graph?.investigation && !incident) {
+        incident = incidentControls(h, graph, message);
+        el.append(incident.el);
+      }
+      refresh();
+    },
     sync() {
       const next = read();
       if (next === report) return false;
@@ -52,7 +109,7 @@ function episodeControls(h, read, changed) {
   };
 }
 
-export function createCityLayers(h, host, changed, readEpisodes) {
+export function createCityLayers(h, host, changed, readEpisodes, graph = null) {
   const title = h("strong");
   const list = h("div");
   const done = h("button", { type: "submit" });
@@ -60,11 +117,11 @@ export function createCityLayers(h, host, changed, readEpisodes) {
     h("form", { method: "dialog" }, title, done), list);
   host.append(panel);
   let entries = new Map();
-  const episodes = readEpisodes && episodeControls(h, readEpisodes, changed);
+  const episodes = readEpisodes && episodeControls(h, readEpisodes, changed, graph);
   return {
     panel,
     syncEpisodes() { return (panel.open || entries.get(EPISODES)?.input.checked) && episodes?.sync(); },
-    open() { panel.showModal(); changed(); },
+    open() { episodes?.opened(); panel.showModal(); changed(); },
     get active() { return [...entries.values()].some(entry => entry.input.checked); },
     replace(definitions, message) {
       const focused = host.ownerDocument.activeElement?.dataset.layer;

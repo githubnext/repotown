@@ -35,8 +35,8 @@ export function productionHost(host, game, browser) {
     host.sample?.(state, data.usage);
     truth = data.truth;
     if (before && before.version.id !== state.version.id) {
-      const edges = state.version.id === "initial" ? host.initial?.() : artifacts.get(state.version.id);
-      if (edges) host.activated(edges);
+      const artifact = state.version.id === "initial" ? host.initial?.() : artifacts.get(state.version.id);
+      if (artifact) host.activated(artifact);
     }
     if (state.incident && state.incident.id !== before?.incident?.id) host.observed?.();
     waiting = false;
@@ -121,9 +121,9 @@ export function productionHost(host, game, browser) {
     const build = capture(model, `build-${++serial}`, size, host.reliability);
     const exposure = host.exposure;
     if (exposure) build.architecture = exposure;
-    const dependencies = host.dependencies?.(edges);
+    const dependencies = host.dependencies?.(edges, build.id);
     if (dependencies) {
-      artifacts.set(build.id, dependencies.edges);
+      artifacts.set(build.id, dependencies);
       if (artifacts.size > 128) artifacts.delete(artifacts.keys().next().value);
       if (dependencies.regression) build.quality = 0;
     }
@@ -131,6 +131,7 @@ export function productionHost(host, game, browser) {
   }
   function submit(model, success, candidate = build(model)) {
     if (!airport) return;
+    if (success && host.canDeploy && !host.canDeploy()) success = false;
     const artifact = { ...candidate, size: Math.max(0, candidate.size - submitted) };
     if (success) submitted = Math.max(submitted, candidate.size);
     if (worker) commands.push({ artifact, success });
