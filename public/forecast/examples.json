@@ -1,4 +1,39 @@
 {
+  "blind": {
+    "version": 1, "study": "blind-investigator", "arm": "Complete", "kind": "projection",
+    "origin": "Friday 16:00 UTC, before collection", "horizons": [7, 14],
+    "controls": {
+      "coverage": { "value": 80, "min": 0, "max": 100 },
+      "days": { "value": 2, "min": 1, "max": 14, "integer": true },
+      "services": { "value": 2, "min": 1, "max": 3, "integer": true },
+      "delay": { "value": 120, "min": 0, "max": 720, "integer": true },
+      "hours": { "value": 2, "min": 1, "max": 8, "integer": true },
+      "queries": { "value": 10, "min": 1, "max": 20, "integer": true }
+    },
+    "reference": { "coverage": 100, "days": 14, "services": 3, "delay": 0, "hours": 6, "queries": 16 },
+    "factors": {},
+    "outcomes": {
+      "recall": { "metric": "edgeRecall", "op": "terminal", "direction": "max" },
+      "contained": { "metric": "contained", "op": "terminal", "direction": "max" },
+      "exposure": { "metric": "customerMinutes", "op": "terminal", "direction": "min" },
+      "telemetry": { "metric": "telemetryDollars", "op": "terminal", "direction": "min" },
+      "cost": { "metric": "totalCost", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 8, "seed": 517, "maxTrials": 240 },
+    "sensitivities": [
+      { "kind": "delta", "x": "coverage", "steps": [20], "outcome": "recall" },
+      { "kind": "delta", "x": "coverage", "steps": [20], "outcome": "telemetry" },
+      { "kind": "delta", "x": "days", "steps": [1], "outcome": "recall" },
+      { "kind": "delta", "x": "services", "steps": [1], "outcome": "recall" },
+      { "kind": "delta", "x": "hours", "steps": [1], "outcome": "recall" },
+      { "kind": "delta", "x": "queries", "steps": [4], "outcome": "recall" },
+      { "kind": "delta", "x": "delay", "steps": [120], "outcome": "recall" },
+      { "kind": "crossGamma", "x": "coverage", "y": "days", "steps": [1], "outcome": "recall" },
+      { "kind": "crossGamma", "x": "days", "y": "delay", "steps": [1], "outcome": "recall" },
+      { "kind": "crossGamma", "x": "hours", "y": "queries", "steps": [1], "outcome": "contained" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] }
+  },
   "review": {
     "version": 1, "study": "review-gates", "arm": "One approval", "kind": "projection",
     "origin": "Monday 09:00, before review", "horizons": [1, 2, 3, 4],

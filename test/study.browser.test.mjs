@@ -4,6 +4,30 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("blind desk locks a player claim before revealing the graph and clears it on historical replay", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime&arm=Complete&seed=6#blind-investigator` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const main = document.querySelector("main");
+    const button = title => [...main.querySelectorAll("button")].find(b => b.textContent === title);
+    for (let i = 0; i < 300 && !button("Query next"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    button("Query next").click();
+    button("Attribute").click();
+    button("Contain").click();
+    const blind = !button("Reveal ground truth") && !main.textContent.includes("anchor@");
+    button("Commit conclusions").click();
+    const locked = !button("Attribute") && !main.textContent.includes("anchor@");
+    button("Reveal ground truth").click();
+    const revealed = main.textContent.includes("anchor@1.0.1") && main.textContent.includes("Correct attribution");
+    main.querySelector('[aria-label="Historical cutoff"]').value = "0";
+    button("Start fresh at cutoff").click();
+    return { blind, locked, revealed, fresh: !main.textContent.includes("anchor@") && !main.textContent.includes("disclosed") };
+  });
+  assert.deepEqual(result, { blind: true, locked: true, revealed: true, fresh: true });
+});
+
 cityTest("epidemic investigation links a warning tile to an employee and preserves the twin cutoff", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

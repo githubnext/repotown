@@ -1,0 +1,21 @@
+{
+  "model": "./blind-investigator.js",
+  "id": "2026-12-28-blind-investigator",
+  "question": "Does better causal reconstruction reduce customer exposure when investigators can intervene?",
+  "steps": 14,
+  "seeds": [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
+  "reference": "Audit only",
+  "arms": {
+    "Complete": { "policy": "complete" },
+    "Audit only": { "policy": "audit" },
+    "Application only": { "policy": "application" },
+    "Infrastructure only": { "policy": "infrastructure" },
+    "Partial enterprise": { "policy": "partial" },
+    "Short retention": { "policy": "short" },
+    "Delayed ingestion": { "policy": "delayed" },
+    "Correlated outages": { "policy": "outage" },
+    "Restricted organizations": { "policy": "restricted" },
+    "Adaptive": { "policy": "adaptive" }
+  },
+  "evidence": "Synthetic. Each seed replays one immutable history and a downstream intervention twin. Customer-minutes are simulated, not measured."
+}

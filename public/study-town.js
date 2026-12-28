@@ -36,6 +36,10 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "blind-investigator") {
+    const { investigate } = await import("./cracktro/studies/blind-desk.js");
+    return investigate(RepoTown, container, trial);
+  }
   if (id === "friday-release") {
     const params = new URLSearchParams({ seed: String(trial.seed), policy: trial.config.policy, hours: String(trial.steps) });
     location.replace(`./friday-release.html?${params}`);

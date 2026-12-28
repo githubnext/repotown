@@ -25,6 +25,8 @@ node scripts/study.mjs forecast ecosystem > ecosystem.json
 node scripts/study.mjs forecast maintainer > maintainer.json
 node scripts/study.mjs forecast epidemic > epidemic.json
 node scripts/study.mjs forecast friday --checkpoint friday-progress.json > friday.json
+node scripts/study.mjs forecast blind --jobs 2 > blind.json
+node scripts/blind-investigator.mjs blind.json 0.4 0.6
 ```
 
 **Promote an existing study.** Save this as `queue.json`, then run

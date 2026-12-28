@@ -280,7 +280,7 @@ const extensionRates = {
 };
 
 function ratesFor(metrics, experiment) {
-  if (["rollout-policy", "silent-dependency", "trusted-maintainer", "phishing-epidemic"].includes(experiment)) return {};
+  if (["rollout-policy", "silent-dependency", "trusted-maintainer", "phishing-epidemic", "blind-investigator"].includes(experiment)) return {};
   const per100 = (count, exposure) => exposure ? 100 * count / exposure : null;
   if (extensions.includes(experiment)) {
     return Object.fromEntries(Object.entries(extensionRates)

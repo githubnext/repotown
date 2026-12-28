@@ -1,5 +1,24 @@
 # Trace a package through the islands
 
+## The Blind Investigator
+
+Open [seed 6](https://githubnext.github.io/repotown/studies.html?cityTime&arm=Complete&seed=6#blind-investigator)
+or run `/studies run blind-investigator` and **Explore** an attempt.
+Choose +1400 minutes and **Start fresh at cutoff**. Query the next
+batch. Select a hypothesis, compare its origin with the build references
+and use **Layers → Episodes** in the investigation timeline to trace
+linked receipts. Select a town queue to inspect its latest evidence.
+An empty result can mean loss, expiry or insufficient access.
+
+Set your confidence and **Attribute**. A disputed join is not a confirmed
+route. Record or reject a link, ask another team, or inspect an item.
+**Contain** holds only the nominated item; **Remediate** requests a
+replacement on a working shift. Move the slider forward and choose
+**Advance to cutoff** to preserve your notes. Starting fresh discards
+them. **Commit conclusions** locks this notebook. **Reveal ground truth**
+then compares your graph and the downstream outcome with what happened.
+Try **Audit only** on the same seed: did you get the name or the route?
+
 ## The Friday Release
 
 In the [security calendar](https://githubnext.github.io/repotown/friday-release.html),

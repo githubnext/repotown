@@ -1,6 +1,8 @@
 import { availableSeconds, normalizeCalendar } from "../playbooks/calendar.js";
 import { fail } from "../util.js";
 
+export const FRIDAY_START = "2026-12-18T16:00:00Z";
+
 // One shared case file per observable subject. Intake, serviced evidence and
 // an independent inspection are different clocks, even with automatic routing.
 export function responseDesk({ responders, continuous, distributed, automated, threshold, warning,
