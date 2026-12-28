@@ -13,6 +13,7 @@ CracktroSim.simulator({
       continuous: [7, "bool"], distributed: [8, "bool"], automated: [9, "bool"], warning: [10, "string", "optional"],
       threshold: [11, "uint32", "optional"], connectivity: [12, "double", "optional"], topology: [13, "string", "optional"],
       workload: [14, "double", "optional"], turnover: [15, "double", "optional"], automationBias: [16, "double", "optional"],
+      schedule: [17, "string", "optional"], handoffMinutes: [18, "uint32", "optional"],
     },
     State: Object.fromEntries(measures.map((name, i) => [name, [i + 1, "double"]])),
   },

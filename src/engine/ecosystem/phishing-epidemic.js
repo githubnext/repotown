@@ -1,6 +1,7 @@
 import { clamp, fail, oneOf, random } from "../util.js";
 import { fields, whole } from "../playbooks/manifest.js";
 import { advanceDiscussion, communicate, createDiscussion, opinion } from "../playbooks/deliberation.js";
+import { utcToSeconds } from "../playbooks/calendar.js";
 import { createProvenance } from "../provenance.js";
 import { securityReview } from "./policy.js";
 import { revise } from "./security.js";
@@ -12,18 +13,23 @@ const channels = ["issue", "direct", "email", "invitation", "notification"];
 const unit = x => clamp(x, 0, 1);
 const defaults = { training: 0, friction: .35, participation: .72, safety: .7, champions: false,
   responders: 1, continuous: false, distributed: false, automated: false, warning: "verified", threshold: 2,
-  connectivity: .6, topology: "bridged", workload: .25, turnover: .02, automationBias: .4 };
+  connectivity: .6, topology: "bridged", workload: .25, turnover: .02, automationBias: .4,
+  schedule: "legacy", handoffMinutes: 0 };
 
 function settings(input) {
   fields(input, Object.keys(defaults), "epidemic");
   const policy = { ...defaults, ...input };
   whole(policy.responders, 0, 6, "responders");
   whole(policy.threshold, 1, 5, "threshold");
+  whole(policy.handoffMinutes, 0, 1440, "handoffMinutes");
   oneOf(policy.warning, ["none", "early", "verified"], "warning");
   oneOf(policy.topology, ["bridged", "silos", "mesh"], "topology");
+  oneOf(policy.schedule, ["legacy", "workweek", "follow-the-sun"], "desk schedule");
+  if (policy.handoffMinutes % 15 || policy.schedule === "legacy" && policy.handoffMinutes ||
+      policy.schedule !== "legacy" && policy.continuous) fail("Invalid epidemic desk schedule");
   for (const [key, value] of Object.entries(policy)) {
     if (typeof value !== typeof defaults[key] ||
-        typeof value === "number" && !["responders", "threshold"].includes(key) &&
+        typeof value === "number" && !["responders", "threshold", "handoffMinutes"].includes(key) &&
         (!Number.isFinite(value) || unit(value) !== value)) fail(`Invalid epidemic ${key}`);
   }
   return policy;
@@ -125,8 +131,14 @@ function enterprise(seed, draw, policy, { signals, inspect, notice }) {
         witnesses: staff.filter(a => a.team === p.team).map(a => a.id) }), strength: .2 });
     }
   }
-  const desk = responseDesk({ ...policy, responders: Array.from({ length: policy.responders }, (_, i) => `responder-${i + 1}`),
-    record, inspect, notify, feedback });
+  const responders = Array.from({ length: policy.responders }, (_, i) => `responder-${i + 1}`);
+  const staffing = policy.schedule === "legacy" ? undefined : {
+    start: utcToSeconds("2026-12-21T00:00:00Z"), handoffMinutes: policy.handoffMinutes,
+    calendars: Object.fromEntries(responders.map((id, i) => [id, {
+      offsetMinutes: policy.schedule === "follow-the-sun" ? [0, 480, -480][i % 3] : 0,
+    }])),
+  };
+  const desk = responseDesk({ ...policy, responders, staffing, record, inspect, notify, feedback });
 
   function share(p, subject, origin, cause, concern, key) {
     const contacts = staff.filter(a => a !== p && (a.team === p.team || policy.topology === "mesh" ||
@@ -221,6 +233,7 @@ function enterprise(seed, draw, policy, { signals, inspect, notice }) {
       now += 15;
       desk.serve(now);
     }
+    if (staffing) desk.flush();
   }
   return { advance, events: log.events, metrics: () => ({ ...desk.metrics(), employeeMinutes,
     trust: staff.reduce((sum, p) => sum + p.trust, 0) / staff.length }) };

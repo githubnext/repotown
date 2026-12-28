@@ -240,6 +240,28 @@ test("paired traffic and workload draws are independent of policy; labels never 
   }
 });
 
+test("calendar schedules retain matched arrivals while desk service follows the configured roster", async () => {
+  const config = { responders: 2, schedule: "workweek", handoffMinutes: 30 };
+  const scheduled = finish(config), baseline = finish({ responders: 2 });
+  const rows = scheduled.investigation().events;
+  const contacts = events => events.filter(e => e.type === "encounter").map(e => [e.subject, e.at, e.actor, e.channel, e.repo]);
+  assert.deepEqual(contacts(rows), contacts(baseline.investigation().events));
+  const work = rows.filter(e => e.type === "desk-service" || e.type === "desk-handoff");
+  assert.ok(work.length);
+  for (const { temporal: { start, end } } of work) {
+    assert.ok(Math.floor(start / 1440) % 7 < 5);
+    assert.ok(start % 1440 >= 540 && (end - 1) % 1440 < 1020);
+  }
+  const sun = finish({ ...config, schedule: "follow-the-sun" });
+  assert.deepEqual(contacts(sun.investigation().events), contacts(rows));
+  const { runs } = await resolveStudy("phishing-epidemic");
+  const trial = runs.find(r => r.arm === "Shared desk" && r.seed === 7);
+  const { state } = await run({ ...trial, config });
+  assert.deepEqual(state, scheduled.measures());
+  assert.throws(() => epidemicPair(7, { handoffMinutes: 30 }), /desk schedule/);
+  assert.throws(() => epidemicPair(7, { schedule: "workweek", continuous: true }), /desk schedule/);
+});
+
 test("warning actions have a serviced evidence chain; benign corrections carry a recoverable trust cost", () => {
   const { events } = finish().investigation();
   const acted = events.find(e => e.type === "acted");

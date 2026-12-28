@@ -227,6 +227,16 @@ operators. Without it, the
 existing `continuous` or daily 09:00–17:00 schedule remains in effect.
 The Phishing Epidemic uses that existing schedule.
 
+For exploratory desk-only calendar replays, set `schedule` to `workweek`
+or `follow-the-sun` in the worker config. Both start Monday 2026-12-21
+00:00 UTC and give each responder a Monday–Friday 09:00–17:00 local
+shift. Follow-the-sun cycles offsets UTC, UTC+8 and UTC−8 across the same
+number of responders; fewer than three do not cover the full day. The
+optional `handoffMinutes` applies only to these schedules. Do not combine
+them with the legacy `continuous` switch. The signal tape is unchanged,
+but other employees and downstream deployment do not use these calendars;
+these replays are not the Friday Release experiment.
+
 With `staffing`, the desk records contiguous `desk-wait` and `desk-service`
 intervals in the case's causal chain, distinguishing unstaffed queues,
 contention for eligible responders and handoff work. Their `temporal` fields use minutes
