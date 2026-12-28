@@ -1992,9 +1992,11 @@ rain stands still.
 
 ##### Observability Center
 
-Select the production airport and **Build Observability Center**. The
-airport houses the collectors; adding replicas costs the town build
-price. To start with collection enabled, open
+Select the production airport and **Build Observability Center**. A separate
+receiving station with a satellite dish appears in the Telemetry district.
+Select the dish, or use **Buildings → Telemetry → Observability Center**,
+to inspect the collector. The airport still handles deployments. Adding
+replicas costs the town build price. To start with collection enabled, open
 `/?demo&production&observability&dashboard=repotown.otel:overview`.
 **Overview** distinguishes missing readings from successes. Use
 **Hold window**, compare cohorts in **Metrics**, pin an interval and open
@@ -2002,8 +2004,22 @@ its exemplar. Follow the waterfall to related logs or **Show in town**.
 Select a drawn connection to inspect its evidence. In **Incidents**, cite
 your pins when requesting work. In **Collector**, compare dropped signals
 and costs before increasing sampling, capacity or retention.
-[Query the retained signals](contributes.md#dashboards-and-metrics) or save local
-simulated OTLP JSON; nothing is sent to an external collector.
+
+Choose **Layers → OTel feeds** in the camera toolbar to follow signals
+from the airport to the dish, even with the map closed. Run an agent or Actions
+workflow, then follow the street arrows from its building to the Center.
+Moving dots mark recent observations; static routes can represent
+older evidence, including during a collector outage. Click a route to open
+the latest retained trace, log or metric. On a shared street, choose a
+source and **Inspect evidence**. Select the Center label or **Collector**
+to check the queue, losses and policy. The count is sending buildings,
+not requests. Missing routes do not mean the service is healthy.
+
+Type `/otel SELECT service, status, failed FROM otelServices` in
+[Clover](chat-command.md#query-simulated-opentelemetry) to query retained
+evidence. You can also [query the dashboard tables](contributes.md#dashboards-and-metrics)
+or download simulated OTLP JSON locally. External transmission is off by
+default and requires [explicit server forwarding](runtime.md#forward-simulated-opentelemetry).
 
 For a repeatable eight-hour shift, choose **Incident drill**. Start Case 1
 with **Targeted** and **I will investigate**. Advance 15 minutes at a time.

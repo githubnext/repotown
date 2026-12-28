@@ -4,6 +4,7 @@
   "id": "repotown.tiles",
   "contributes": [
     {"id":"planetarium","point":"city.tiles","view":{"kind":"planetarium","prefab":"planetarium"}},
+    {"id":"observatory","point":"city.tiles","view":{"kind":"observatory","prefab":"observatory"}},
     {"id":"hall","point":"city.tiles","view":{"kind":"hall","prefab":"hall"}},
     {"id":"issue","point":"city.tiles","view":{"kind":"issue","prefab":"issue"}},
     {"id":"scan","point":"city.tiles","view":{"kind":"scan","prefab":"scan"}},

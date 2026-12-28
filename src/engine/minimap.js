@@ -232,6 +232,7 @@ export function otelRows(p, model) {
   const o = p?.otel;
   if (!o) return Object.fromEntries(OTEL_TABLES.map(key => [key, []]));
   const airport = model.entities.find(e => e.kind === "deployment")?.id ?? HALL;
+  const station = model.entities.find(e => e.kind === "observatory");
   const services = new Map(o.resources.map(row => [row.service, row.entity]));
   services.set("airport", airport);
   for (const name of Object.keys(o.policy.services)) if (!services.has(name)) services.set(name, name);
@@ -240,9 +241,12 @@ export function otelRows(p, model) {
     if (["run", "agent"].includes(e.kind)) services.set(e.id, e.id);
   }
   const lot = row => [row.entity, services.get(row.service), row.service].find(id => model.byId.has(id)) ?? airport;
-  const project = rows => rows.map(row => ({
+  const project = (rows, location = null) => rows.map(row => ({
     ...Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)),
-    recordId: row.id ?? null, id: lot(row),
+    // SQL identifiers cannot contain the dots in GenAI semantic convention keys.
+    ...(row.scope === "repotown.agents" && row.attributes && Object.fromEntries(Object.entries(row.attributes)
+      .filter(([key]) => key.startsWith("gen_ai.")).map(([key, value]) => [key.replaceAll(".", "_"), value]))),
+    recordId: row.id ?? null, id: location ?? lot(row),
   }));
   const latest = new Map();
   for (const row of o.metrics) {
@@ -264,7 +268,6 @@ export function otelRows(p, model) {
     const covered = ["traces", "logs", "metrics"].some(k => signals[k] ?? o.policy[k]);
     const current = covered && !o.collector.offline && metric?.complete && metric.requests && p.at - metric.at < freshness;
     const status = !covered ? "Uninstrumented" : o.collector.offline ? "Offline" :
-      service === "airport" && o.collector.queued > o.policy.capacity * o.policy.replicas ? "Congested" :
       broken.has(service) ? "Context lost" : !current ? sampled.has(service) ? "Sampled" : "Unknown" :
       metric.failed ? "Errors" : "Observed";
     return { id: lot({ service }), title: service, service, status, at: metric?.at ?? null,
@@ -272,14 +275,16 @@ export function otelRows(p, model) {
   });
   const otelDeployments = p.history.map(({ at, kind, status, version, pulls }) =>
     ({ id: airport, at, kind, status, version, pulls: pulls ?? [] }));
+  const status = o.collector.offline ? "Offline" : o.collector.queued > o.policy.capacity * o.policy.replicas ? "Congested" :
+    o.collector.stale ? "Stale" : "Collecting";
   return {
     otelServices, otelDeployments,
     otelHistograms: project(o.metrics.flatMap(({ id, service, version, cohort, at, start, durationMs, complete }) =>
       Object.entries(durationMs).map(([ms, count]) => ({ id, service, version, cohort, at, start, ms: Number(ms), count, complete }))).slice(-4096)),
     otelResources: project(o.resources), otelMetrics: project(o.metrics), otelSpans: project(o.spans),
     otelLogs: project(o.logs), otelLinks: project(o.links), otelExemplars: project(o.exemplars),
-    otelKnowledge: project(o.knowledge), otelAlerts: project(p.alerts), otelHealth: project(o.healthHistory),
-    otelCollector: project([o.collector]), otelCost: project([o.cost]),
+    otelKnowledge: project(o.knowledge), otelAlerts: project(p.alerts), otelHealth: project(o.healthHistory, station?.id),
+    otelCollector: project([{ ...o.collector, title: station?.label, status }], station?.id), otelCost: project([o.cost], station?.id),
   };
 }
 

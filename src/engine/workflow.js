@@ -831,7 +831,8 @@ function createRunner(host) {
           successRate: failed ? 0 : 100, minutes: run.duration / 60, aic: economy.on ? aic : null,
           execution: Object.freeze({ key: `agent:${run.id}`, trigger: execution.trigger, queued: run.queued,
             started: run.until - run.duration, ended: run.until, pull: run.pull,
-            upstream: run.source ? `agent:${run.source}` : run.upstream, engine: a.engine,
+            upstream: run.source ? `agent:${run.source}` : run.upstream, engine: a.engine, model: a.workflow.model,
+            ...(failed && { errorType: run.cost.capped ? "max_ai_credits" : "agent_failure" }),
             outputs: Object.freeze(outputs.map(o => o.output)) }),
         });
         host.emit("workflow:completed", { id: a.id, ...execution, target: run.target, outputs, aic, failed });

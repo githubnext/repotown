@@ -5,7 +5,7 @@ import { createProduction, restoreProduction } from "../src/engine/production.js
 import { observationTrial, startObservation } from "../src/engine/observability-trial.js";
 import { otlp, summarizeMetrics } from "../src/engine/otel.js";
 import { otelRows } from "../src/engine/minimap.js";
-import { criticalPath, observedLinks } from "../src/engine/ui/observability.js";
+import { collectorFeeds, criticalPath, observedLinks } from "../src/engine/ui/observability.js";
 import { changeTown } from "../public/cracktro/studies/change-town.js";
 
 const initial = { id: "v1", size: 0, debt: 0, quality: 1 };
@@ -241,6 +241,22 @@ test("local OTLP JSON identifies the simulation and joins exemplars, events, spa
   assert.ok(otlp(otel, "logs").resourceLogs.some(r => r.scopeLogs[0].logRecords.some(l => l.traceId === span.traceId)));
 });
 
+test("collector routes require retained evidence and prefer a retained trace, not an unsampled log's trace ID", () => {
+  const o = { links: [], resources: [{ service: "airport", entity: "site" }, { service: "idle" }, { service: "api", entity: "server" }],
+    metrics: [{ service: "airport", at: 4 }, { service: "ci", at: 3 }, { service: "api", at: 2 }],
+    logs: [{ service: "api", at: 2, traceId: "old" }, { service: "ci", at: 2, traceId: "unsampled" }],
+    spans: [{ service: "api", at: 2, traceId: "old" }, { service: "api", at: 2, traceId: "old" }] };
+  assert.deepEqual(collectorFeeds(o, "station").map(f => [f.from, f.to, f.signal, f.trace]),
+    [["site", "station", "Metrics", null], ["ci", "station", "Metrics", null], ["server", "station", "Traces", "old"]]);
+  assert.deepEqual(observedLinks(o), []);
+  assert.ok(!collectorFeeds(o, "site").some(f => f.from === "site"));
+  o.logs.push({ service: "api", at: 3, traceId: "unsampled" });
+  assert.equal(collectorFeeds(o, "station").find(f => f.from === "server").signal, "Logs");
+  assert.deepEqual(collectorFeeds(o, "station", "old").map(f => f.from), ["server"]);
+  assert.deepEqual(collectorFeeds(o, "station", "unsampled"), []);
+  assert.deepEqual(collectorFeeds({ ...o, metrics: [], logs: [], spans: [] }, "station"), []);
+});
+
 test("the Center draws from the town budget, and Pages provenance links rather than parents runtime spans", () => {
   const w = C.createWorld({ ...C.emptyCity("sample/airport"), deployments: [{ id: "site", environment: "github-pages" }],
     runs: [{ id: "docs", status: "success", workflow: { on: ["workflow_dispatch"],
@@ -261,7 +277,9 @@ test("the Center draws from the town budget, and Pages provenance links rather t
   assert.ok(links.every(l => l.traceId !== l.linkedTraceId && !o.spans.find(s => s.spanId === l.spanId).parentSpanId));
   const path = criticalPath(o.spans.filter(s => s.traceId === source.traceId), o.links);
   assert.ok(path.has(source.spanId) && path.has(o.links.find(l => l.reason === "needs").linkedSpanId));
-  assert.ok(observedLinks(o).some(([from, to, trace]) => from === "docs" && to === "site" && trace === source.traceId));
+  const routes = observedLinks(o, null, "station");
+  assert.ok(routes.some(([from, to, trace]) => from === "docs" && to === "station" && trace === source.traceId));
+  assert.ok(routes.some(([from, to]) => from === "site" && to === "station"));
 });
 
 test("uncollected routed faults stay out of the architecture inspector and public SQL projection", () => {

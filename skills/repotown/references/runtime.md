@@ -33,6 +33,48 @@ local GitHub assistant. Open the private `clover:` link rather than the
 plain preview URL and do not share it. The archive does not bundle the
 Copilot SDK.
 
+## Forward simulated OpenTelemetry
+
+Simulation data stays local by default. To try a dedicated OTLP/HTTP JSON
+receiver on loopback, set an endpoint **and** pass `--forward-otel`:
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 \
+  node src/runtime/serve.mjs --port 0 --forward-otel
+```
+
+Open the private `otel:` link, not `preview:`. It starts the synthetic demo
+with the Observability Center enabled. For another synthetic scenario,
+change the query before the `#` and keep the fragment private. The page
+removes the key on load and does not save it. Reload to stop forwarding;
+reopen the private link to start again. Only use synthetic data you intend
+to send: repository, workflow, component and model names can appear in
+attributes. This mode is for local single-player simulations, not hosted
+sessions, real repositories, rooms, multiplayer or Copilot canvas.
+
+The server appends `/v1/traces`, `/v1/metrics` and `/v1/logs` to the base
+endpoint. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `_METRICS_ENDPOINT` and
+`_LOGS_ENDPOINT` (same prefix) override it with complete URLs. Without a
+base URL, only signals with explicit endpoints are sent. Use HTTPS outside
+loopback; URL credentials and redirects are not supported. Collector URLs
+and headers stay on the server.
+
+- `OTEL_EXPORTER_OTLP_PROTOCOL` must be `http/json` if set.
+- `OTEL_EXPORTER_OTLP_HEADERS` accepts comma-separated `name=value`
+  pairs with percent-encoded values. `OTEL_EXPORTER_OTLP_TIMEOUT` is in
+  milliseconds (1–60000, default 10000). Signal-specific settings such as
+  `OTEL_EXPORTER_OTLP_LOGS_HEADERS` take precedence.
+- `OTEL_TRACES_EXPORTER=none` (likewise metrics or logs) excludes that
+  signal. `OTEL_SDK_DISABLED=true` disables forwarding entirely.
+
+The page checks once a second for new retained signals, including simulated
+collector health. Batches are best effort, without retries or backfill of
+expired records. As in the local downloads, resources carry
+`repotown.simulated=true`, service names identify simulated services, and
+timestamps use the simulated epoch, **not** wall time. Use a receiver that
+accepts historical data. This is separate from hosted OTLP/gRPC server
+health and authentication telemetry.
+
 ## Embed in another project
 
 For releases with `public/`, use that directory as the web root.

@@ -1028,12 +1028,15 @@ interval, not the whole trace. Missing measurements are not successes.
 Use `SELECT at, service, version, cohort, requests, failed FROM otelMetrics WHERE service = 'airport' ORDER BY at DESC LIMIT 24`
 for observed interval deltas. Times are in production hours; durations are
 milliseconds. Sum counts before computing rates and merge duration buckets
-before ranking percentiles. Spans are sampled, not a denominator. The map
-and dashboard SQL share `otelResources`, `otelServices`, `otelMetrics`,
+before ranking percentiles. Spans are sampled, not a denominator. The map,
+dashboard and [Clover `/otel`](chat-command.md#query-simulated-opentelemetry)
+share `otelResources`, `otelServices`, `otelMetrics`,
 `otelHistograms` (latest 4,096 exact `ms`, `count` bins by `recordId`),
 `otelSpans`, `otelLogs`, `otelLinks`, `otelExemplars`, `otelDeployments`,
 `otelAlerts`, `otelKnowledge`, `otelCollector`, `otelHealth` (collector
-history) and `otelCost`. `id` locates a lot (airport fallback); `recordId`
+history) and `otelCost`. On agent spans and logs, replace dots in retained
+GenAI attribute names with underscores, e.g. `gen_ai.provider.name` becomes
+`gen_ai_provider_name`. `id` locates a lot (airport fallback); `recordId`
 identifies a signal. Match `metricId` to `recordId`, then `traceId` and
 `spanId` across retained rows. An expired or unsampled target may be absent.
 

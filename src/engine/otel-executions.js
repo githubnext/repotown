@@ -3,6 +3,8 @@ import { otelId } from "./otel-id.js";
 
 const HOUR_MS = 3600000;
 const townMs = seconds => seconds * 24 / DAY * HOUR_MS;
+// A multi-provider harness alone doesn't identify the inference provider.
+const providers = { copilot: "github", claude: "anthropic", codex: "openai", agy: "gcp.gen_ai", "deepseek-harness": "deepseek" };
 
 // Read the world's bounded completion journal, not current workflow definitions:
 // a workflow may have been edited, deleted or dispatched again before sampling.
@@ -42,13 +44,20 @@ export function executionObserver(seed, cursor = 0) {
       { name: "workflow.completed", atMs: ended, attributes: { conclusion } });
     span("queue", "runner.queue", "INTERNAL", queued, started,
       { "repotown.retry.backoff_ms": (run.backoff ?? 0) * 1000 });
+    let invocation;
     if (agent) {
-      const execution = span("agent", "invoke_agent", "INTERNAL", started, ended,
-        { "gen_ai.operation.name": "invoke_agent", "gen_ai.provider.name": run.engine }, error);
+      const provider = providers[run.engine];
+      invocation = span("agent", `invoke_agent ${service}`, "INTERNAL", started, ended, {
+        "gen_ai.operation.name": "invoke_agent", "gen_ai.agent.invocation.root": true,
+        "gen_ai.agent.id": service, "gen_ai.agent.name": service, "gh-aw.engine": run.engine,
+        ...(provider && { "gen_ai.provider.name": provider }),
+        ...(run.model && { "gen_ai.request.model": run.model }),
+        ...(run.errorType && { "error.type": run.errorType }),
+      }, error);
       for (const output of run.outputs) {
         const parcel = span(`output:${output}`, "safe_output.dispatch", "PRODUCER", ended, ended,
-          { "repotown.output": output });
-        parcel.parentSpanId = execution.spanId;
+          { "repotown.output": output, "gen_ai.agent.name": service, "gen_ai.tool.name": output });
+        parcel.parentSpanId = invocation.spanId;
       }
     } else if (run.suites) {
       span("suite", "actions.check_suite", "INTERNAL", started, ended,
@@ -64,10 +73,10 @@ export function executionObserver(seed, cursor = 0) {
         }
       }
     }
-    const failure = spans.find(s => s !== root && s.error);
-    logs.push({ ...common, id: otelId(`${traceId}:log`), spanId: (failure ?? root).spanId,
+    const operation = invocation ?? spans.find(s => s !== root && s.error) ?? root;
+    logs.push({ ...common, id: otelId(`${traceId}:log`), spanId: operation.spanId,
       body: `${agent ? "Agentic workflow" : "Actions workflow"} ${conclusion}`,
-      severityText: error ? "ERROR" : "INFO", count: 1, attributes: { ...root.attributes, ...failure?.attributes } });
+      severityText: error ? "ERROR" : "INFO", count: 1, attributes: { ...root.attributes, ...operation.attributes } });
     return { spans, logs };
   }
   function observe(history, at, startHours = 0) {

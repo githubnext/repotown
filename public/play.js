@@ -2,6 +2,7 @@ import "./landing.js";
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
+import { forwardOtel } from "./engine/modules/otel-forward.js";
 import { parseLabDraft, scenarioConfig } from "./engine/modules/lab.js";
 import { createLab } from "./lab.js";
 import { createSettings } from "./engine/modules/ui/settings.js";
@@ -149,7 +150,7 @@ window.citySim = citySim;
     console.error(error);
   }
   let canvasKeys;
-  function localKey(name) {
+  function localKey(name, persist = true) {
     if (practice) return null;
     const id = `repotown-${name}`;
     if (canvasKeys?.[name]) return canvasKeys[name];
@@ -159,6 +160,7 @@ window.citySim = citySim;
       history.replaceState(history.state, "", location.pathname + location.search + (hash.size ? `#${hash}` : ""));
     }
     if (!document.querySelector(`meta[name="${id}"]`)) return null;
+    if (!persist) return fresh;
     try {
       if (fresh) sessionStorage.setItem(id, fresh);
       return fresh || sessionStorage.getItem(id);
@@ -208,6 +210,8 @@ window.citySim = citySim;
     if (!design && window.RepoTownCanvasLaunch) canvasKeys = await window.RepoTownCanvasLaunch;
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks"), replayKey = !generated && localKey("replay");
+    const otelKey = localKey("otel", false);
+    let stopForwarding;
     const canvasKey = localKey("copilot-canvas");
     if (canvasKey) {
       import("./engine/modules/copilot-canvas.js").then(({ connect }) => connect(canvasKey, params.get("canvas-view"))).catch(error => {
@@ -705,6 +709,8 @@ window.citySim = citySim;
       }
       landing?.ready(null);
       if (viewer.world.game.production) {
+        if (otelKey) stopForwarding = forwardOtel(viewer.world, otelKey,
+          document.querySelector('meta[name="repotown-otel"]').getAttribute("content").split(","));
         const mastery = createMastery();
         let attempt = 0;
         viewer.el.addEventListener("repotown:investigation", event => {
@@ -930,6 +936,7 @@ window.citySim = citySim;
         }),
         playbooks: !!generated || !steps && !shared && !hosted, playbookLibrary,
         onDestroy() {
+          stopForwarding?.();
           for (const lab of labs) lab.destroy();
           labs.clear();
           cards?.destroy();

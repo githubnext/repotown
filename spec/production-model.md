@@ -165,7 +165,9 @@ a freeze. Rollback, fix and freeze never directly set health.
 ### Observability Center
 
 Set `game.production.observability` to `true` or a [collection policy](../src/engine/otel-policy.js),
-or build the Center at the first deployment airport during play. This is a
+or build the Center from the first deployment airport's inspector during play.
+Its dish occupies a separate viewer lot, not a simulated service or a new
+traffic source. The airport sends evidence like any other service. This is a
 local model of the **simulated enterprise**, not RepoTown's operational
 telemetry. It needs neither credentials nor an external collector.
 
@@ -201,6 +203,19 @@ is one attempt. Deployment links relate traffic to the job that shipped its
 version; the release is not the parent of a later request. A link target
 can be unsampled or expired. Waterfalls estimate the critical path by the
 last finishing blocking child and prerequisite, not by summing siblings.
+
+**Agent telemetry.** In the `repotown.agents` scope, `invoke_agent <workflow-id>`
+and its completion log use [GenAI semantic attributes](https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/).
+Each independently queued invocation is a root agent operation, even when a
+workflow link records its trigger. The stable factory key supplies `gen_ai.agent.id`
+and `gen_ai.agent.name`, not the display label. `gh-aw.engine` identifies the
+harness; `gen_ai.provider.name` uses the simulated default for Copilot (`github`),
+Claude (`anthropic`), Codex (`openai`), Antigravity (`gcp.gen_ai`) and DeepSeek
+Harness (`deepseek`), and is absent for an unknown backend. `gen_ai.request.model`
+is the selector at dispatch, including a router alias, or absent for the engine
+default. Actual safe-output parcels carry `gen_ai.tool.name` on dispatch, not
+an assertion of successful delivery. No prompts, tool contents, provider
+responses or token counts are inferred from configuration or AI credits.
 
 **Collection.** The [collector](../src/engine/otel-collector.js) uses
 seeded draws keyed separately from demand, faults, recovery and workflow
@@ -247,7 +262,9 @@ request attributes and events, preserving sampled identities and charges.
 The optional local [OTLP/HTTP JSON](https://opentelemetry.io/docs/specs/otlp/)
 downloads use nanoseconds from the simulated epoch, integer strings, delta
 sums, explicit histograms and gauges. `repotown.simulated=true` identifies
-every resource. There is no network sender.
+every resource. Downloads stay local. External transmission is disabled by
+default; the [optional preview forwarder](../skills/repotown/references/runtime.md#forward-simulated-opentelemetry)
+requires `--forward-otel` and an explicitly configured endpoint.
 
 **Illustrative prices, not calibrated estimates.** A metric dimension,
 sampled span or logged outcome costs one offered unit. Charge $0.0001 per

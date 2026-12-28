@@ -3,6 +3,7 @@ import { hex } from "../render/style.js";
 import { traceProvenance } from "../provenance.js";
 
 const EPISODES = "repotown.hud:layers.episodes";
+const FEEDS = "repotown.otel:feeds";
 
 function incidentControls(h, graph, message) {
   const text = key => message(`layers.${key}`);
@@ -109,7 +110,7 @@ function episodeControls(h, read, changed, graph) {
   };
 }
 
-export function createCityLayers(h, host, changed, readEpisodes, graph = null) {
+export function createCityLayers(h, host, changed, readEpisodes, graph = null, feeds = null) {
   const title = h("strong");
   const list = h("div");
   const done = h("button", { type: "submit" });
@@ -121,6 +122,14 @@ export function createCityLayers(h, host, changed, readEpisodes, graph = null) {
   return {
     panel,
     syncEpisodes() { return (panel.open || entries.get(EPISODES)?.input.checked) && episodes?.sync(); },
+    syncFeeds(model, plan) {
+      const entry = entries.get(FEEDS);
+      return entry && (panel.open || entry.input.checked) && feeds?.sync(model, plan);
+    },
+    get feedPaths() {
+      const entry = entries.get(FEEDS);
+      return entry?.input.checked ? entry.paths : null;
+    },
     open() { episodes?.opened(); panel.showModal(); changed(); },
     get active() { return [...entries.values()].some(entry => entry.input.checked); },
     replace(definitions, message) {
@@ -135,7 +144,7 @@ export function createCityLayers(h, host, changed, readEpisodes, graph = null) {
         input.onchange = changed;
         const count = h("span");
         const row = h("label", {}, input, h("span", {}, layer.name), count);
-        const controls = key === EPISODES ? episodes : null;
+        const controls = key === EPISODES ? episodes : key === FEEDS ? feeds : null;
         next.set(key, { layer, input, count, row, controls });
       }
       entries = next;
@@ -151,14 +160,17 @@ export function createCityLayers(h, host, changed, readEpisodes, graph = null) {
       for (const [key, entry] of entries) {
         if (!entry.input.checked && !panel.open) continue;
         const { paths, limited } = layerPaths(entry.controls ? { connections: entry.controls.connections } : entry.layer, model, plan);
-        if (key === EPISODES) {
-          entry.row.hidden = !entry.controls && !paths.length;
-          if (entry.controls) entry.controls.el.hidden = !entry.input.checked;
-        }
+        if (key === EPISODES) entry.row.hidden = !entry.controls && !paths.length;
+        if (entry.controls) entry.controls.el.hidden = !entry.input.checked;
         entry.count.textContent = `${paths.length}${limited ? "+" : ""}`;
         const tone = entry.layer.tone ?? "accent";
         entry.row.style.setProperty("--wire", hex(ctx.T[tone]));
-        if (entry.input.checked) buildLayer(ctx, paths, tone, selected, signals);
+        if (!entry.input.checked) continue;
+        if (key === FEEDS && feeds) {
+          entry.paths = paths;
+          for (const path of paths) path.moving = feeds.get(path.from).current;
+        }
+        buildLayer(ctx, paths, tone, selected, signals, key === FEEDS);
       }
     },
   };

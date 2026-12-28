@@ -31,18 +31,77 @@ function calls(spans, links) {
   return [...edges.values()];
 }
 
-export function observedLinks(o, traceId) {
+// One route per source, backed by the newest retained record. On a tie
+// prefer a waterfall, then a log. A log's trace ID alone is not a span.
+export function collectorFeeds(o, center, traceId) {
+  if (!o || !center) return [];
+  const lots = new Map(o.resources.map(r => [r.service, r.entity]));
+  const feeds = new Map();
+  for (const [signal, rows] of [["Metrics", o.metrics], ["Logs", o.logs], ["Traces", o.spans]]) {
+    for (const r of rows) {
+      if (traceId && (signal !== "Traces" || traceId !== r.traceId)) continue;
+      const from = r.entity ?? lots.get(r.service) ?? r.service;
+      if (from === center || feeds.get(from)?.at > r.at) continue;
+      feeds.set(from, { from, to: center, service: r.service, at: r.at, signal,
+        trace: signal === "Traces" ? r.traceId : null });
+    }
+  }
+  return [...feeds.values()];
+}
+
+export function observedLinks(o, traceId, center) {
   if (!o) return [];
   const lots = new Map(o.resources.map(r => [r.service, r.entity ?? r.service]));
   const spans = traceId ? o.spans.filter(s => s.traceId === traceId) : o.spans;
   const links = calls(spans, o.links).map(({ from, to, spans }) => [lots.get(from), lots.get(to), spans.at(-1).traceId]);
-  const flows = new Map();
-  for (const r of [...(traceId ? [] : [...o.metrics, ...o.logs]), ...spans]) {
-    if ((flows.get(r.service)?.at ?? -1) <= r.at) flows.set(r.service, r);
-  }
-  for (const [service, row] of flows)
-    links.push([lots.get(service), lots.get("airport"), row.traceId, row.severityText ? "Logs" : "Metrics"]);
+  for (const feed of collectorFeeds(o, center, traceId))
+    links.push([feed.from, feed.to, feed.trace, feed]);
   return links.filter(([a, b]) => a && b && a !== b);
+}
+
+export function feedControls(h, sample, inspect) {
+  const source = h("select", { "aria-label": "OTel source" });
+  const status = h("div"), health = h("div");
+  const open = h("button", { type: "button", onclick: () => inspect(feeds.get(source.value)) }, "Inspect evidence");
+  const collector = h("button", { type: "button", onclick: () => inspect({ signal: "Collector" }) }, "Collector");
+  const el = h("div", { class: "ccity-layer-controls" }, status, health, source, open, collector);
+  let previous, layout, feeds = new Map();
+  return {
+    el,
+    get connections() { return feeds.values(); },
+    get: id => feeds.get(id),
+    choose(ids) {
+      if (!ids.includes(source.value)) source.value = ids[0];
+      source.focus();
+    },
+    sync(model, plan) {
+      const p = sample();
+      if (previous === p && layout === plan) return false;
+      previous = p;
+      layout = plan;
+      const o = p?.otel, center = model.entities.find(e => e.kind === "observatory")?.id;
+      const next = new Map();
+      for (const feed of collectorFeeds(o, center)) {
+        if (!plan.lots.has(feed.from) || !plan.lots.has(center)) continue;
+        const interval = feed.signal === "Metrics" ? o.policy.resolution : 1;
+        const current = !o.collector.offline && p.at - feed.at < (p.config.delay + interval) / 4;
+        next.set(feed.from, { ...feed, current });
+      }
+      // Changes to timestamps or evidence alone must not rebuild the street mesh.
+      const changed = feeds.size !== next.size || [...next].some(([id, f]) =>
+        feeds.get(id)?.to !== f.to || feeds.get(id)?.current !== f.current);
+      feeds = next;
+      status.textContent = !o ? "Build the Observability Center from the production airport." :
+        o.collector.offline ? "Collector offline. Only retained evidence is available." :
+        feeds.size ? "Retained signals → Observability Center" : "No retained signals from other buildings.";
+      health.hidden = !o;
+      if (o) health.textContent = `${number(o.collector.queued)} queued · ${number(o.collector.dropped)} dropped`;
+      source.hidden = open.hidden = !feeds.size;
+      selectChoices(h, source, [...feeds.values()].map(f =>
+        [f.from, `${f.service} · ${f.signal} · ${hour(f.at)}${f.current ? " · Recent" : ""}`]));
+      return changed;
+    },
+  };
 }
 
 // A critical predecessor ends last among blocking children or explicit job
@@ -103,11 +162,21 @@ export function observabilityPanel(h, host) {
   const state = context.view ??= { tab: "Overview", service: "airport", version: "", cohort: "", hours: "6",
     search: "", evidence: [], action: "inspect", hypothesis: "unknown", severity: "", group: "version", limit: 24 };
   if (context.focusService) {
-    Object.assign(state, { service: context.focusService, tab: context.focusTrace ? "Traces" : context.focusSignal ?? "Overview",
+    Object.assign(state, { service: context.focusService, tab: context.focusTrace ? "Traces" : "Overview",
       trace: context.focusTrace, logTrace: null });
     delete context.focusService;
     delete context.focusTrace;
-    delete context.focusSignal;
+  }
+  if (context.focusFeed) {
+    const { service, signal, trace, at } = context.focusFeed;
+    state.tab = signal;
+    if (service) Object.assign(state, { service, trace, span: null, logTrace: null });
+    if (at != null && !trace) {
+      const end = state.end ?? host.sample()?.at;
+      if (at > end || at <= end - Number(state.hours)) state.end = at;
+      Object.assign(state, { version: "", cohort: "", search: "", severity: "" });
+    }
+    delete context.focusFeed;
   }
   if (context.focusVersion) {
     Object.assign(state, { version: context.focusVersion, service: "airport", tab: "Metrics" });
@@ -451,7 +520,7 @@ export function observabilityPanel(h, host) {
     drill.hidden = !editable;
     if (!o) {
       banner.textContent = context.installing ? "Building Observability Center · awaiting simulation" :
-        p ? "Install collection at the production airport to begin observing traffic." : "Waiting for the production airport.";
+        p ? "Build the Observability Center to begin observing traffic." : "Waiting for the production airport.";
       body.replaceChildren(...(p && editable && !context.installing ?
         [button("Build Observability Center", () => act({ action: "install" }))] : []));
       return;

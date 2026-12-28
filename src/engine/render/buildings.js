@@ -314,6 +314,34 @@ const ALWAYS = -1000;
 
 // (ctx, entity, lot, bornAt): ctx is { T: theme, solid, lines, c: colour(rgb, alpha, glow), stateColor }.
 const STRUCTURES = {
+  observatory({ T, solid, c }, _e, { x, z }, t0) {
+    const g = placed(solid, x, z), frame = c(mix(T.roof, STEEL, 0.28)), trim = c(T.info, 1, 0.5);
+    const panels = [c(WHITE), c(mix(WHITE, STEEL, 0.6))];
+    box(g, -0.45, 0, -0.41, 0.45, 0.06, 0.41, frame, t0);
+    box(g, -0.38, 0.06, -0.34, 0.38, 0.3, 0.34, c(T.building), t0);
+    box(g, -0.41, 0.3, -0.37, 0.41, 0.35, 0.37, frame, t0);
+    for (const u of [-0.27, -0.1, 0.07]) box(g, u - 0.06, 0.16, 0.34, u + 0.06, 0.25, 0.35, trim, t0);
+    box(g, 0.2, 0.06, 0.34, 0.32, 0.26, 0.35, frame, t0);
+    ring(g, 0, 0, 0, 0.24, 0.35, 0.41, trim, t0, 12);
+    const antenna = placed(g, 0, 0, -Math.PI / 3);
+    const mount = [0.14, 0.75, 0], hub = [0.06, 0.81, 0], receiver = [-0.34, 1.11, 0];
+    for (const dx of [-0.17, 0.17]) for (const dz of [-0.13, 0.13])
+      beam(antenna, [dx, 0.41, dz], mount, 0.085, frame, t0);
+    beam(antenna, mount, hub, 0.15, frame, t0);
+    // A paraboloid tilted toward the sky, with its feed suspended above the reflector.
+    function dish(i, r) {
+      const a = i * Math.PI / 8, u = r * Math.cos(a), depth = 0.5 * r * r;
+      return [hub[0] + 0.6 * u - 0.8 * depth, hub[1] + 0.8 * u + 0.6 * depth, r * Math.sin(a)];
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = dish(i, 0.24), b = dish(i + 1, 0.24), p = dish(i, 0.48), q = dish(i + 1, 0.48);
+      tri(antenna, hub, a, b, panels[i % 2], t0);
+      quad(antenna, a, p, q, b, panels[i % 2], t0);
+      beam(antenna, p, q, 0.026, trim, t0);
+      if (i % 4 === 0) beam(antenna, p, receiver, 0.022, frame, t0);
+    }
+    beam(antenna, [-0.29, 1.0725, 0], [-0.39, 1.1475, 0], 0.1, trim, t0);
+  },
   planetarium({ T, solid: g, c }, _e, { x, z }, t0) {
     const trim = c(T.accent, 1, 0.4), stone = c(mix(T.building, T.fg, 0.32));
     ring(g, x, z, 0, 0.45, 0, 0.06, c(T.roof), t0);

@@ -69,7 +69,7 @@ export function cityTest(name, run, previewOptions = null, timeout = 60000) {
     await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
     const waitForNavigation = () => new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
     async function navigate(search = "") {
-      const url = new URL(preview?.cloverUrl ?? `http://127.0.0.1:${server.address().port}/`);
+      const url = new URL(preview?.otelUrl ?? preview?.cloverUrl ?? `http://127.0.0.1:${server.address().port}/`);
       url.search = search;
       const loaded = waitForNavigation();
       await send("Page.navigate", { url: url.href });
