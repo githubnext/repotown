@@ -13,7 +13,7 @@ function midnight(value) {
   return ms;
 }
 
-function correlation(rows, x, y) {
+export function correlation(rows, x, y) {
   const pairs = rows.filter(row => row[x] != null && row[y] != null);
   return { n: pairs.length, r: pearson(pairs.map(row => row[x]), pairs.map(row => row[y])) };
 }

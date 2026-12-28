@@ -1549,6 +1549,18 @@ and cost. Never add these two projections together. For heterogeneous pools,
 service times, inference costs and replay see the
 [Actions capacity model](https://github.com/githubnext/repotown/blob/main/spec/empirical/actions.md).
 
+In [The Runner Commons](https://githubnext.github.io/repotown/studies.html#actions-capacity),
+compare grants with occupied seconds, identify the least-served repository,
+then replay a dispatch change, agent limit, GPU reservation or capacity
+purchase. Improve both starts and time fairness to unlock an unseen queue.
+Inspect eligibility and gate waits before committing a diagnosis. Expand
+**Paired policy experiment** for the matched cost, utilization, delivery
+and fairness frontier. These policies are experimental, not GitHub settings.
+To delegate repeated choices in a synthetic town, set `simulation.actions.policy`
+to `service`, `weighted-service` (with repository `weights`) or `dominant`.
+Inspect `world.actions.inspect().pools`, `.classes` and `.resources.waits`
+for missed work. No exercise choice changes your town automatically.
+
 ### Model specifications, tests and code
 
 Opt in per issue with `game.simulation.specifications`. An issue and the

@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { isMain } from "../src/is-main.mjs";
 import { createActionRuntime } from "../src/engine/action-runtime.js";
 import { defineActions } from "../src/engine/actions.js";
-import { mean, percentile } from "../src/engine/experiment-statistics.js";
+import { group, mean, percentile } from "../src/engine/experiment-statistics.js";
 import { random } from "../src/engine/util.js";
 import { createWorld } from "../src/engine/world.js";
 import { emptyCity } from "../src/engine/picker.js";
 import { STARTERS } from "../src/engine/playbooks/manifest.js";
 import { actionsWorkload } from "../public/cracktro/studies/actions-workload.js";
+import { commonsArms, commonsFrontier } from "../public/cracktro/studies/runner-commons.js";
+import { runTrials } from "./study.mjs";
+import { inference } from "../public/forecast/statistics.js";
 
 const exp = (rng, mean) => -mean * Math.log(1 - rng());
 const event = { type: "push", organization: "studio", enterprise: "example", repository: "studio/api" };
@@ -123,7 +126,45 @@ function matrix() {
   return rows;
 }
 
-if (isMain(import.meta.url)) {
+const scenarios = {
+  shared: {}, uniform: { mix: 0, sigma: 0 }, tail: { sigma: 1.4, repos: 12 },
+  dedicated: { shared: false, gpu: 2 }, elastic: { outages: true, burst: 3 },
+  burst: { scheduled: 8, parallel: 5, agentLimit: 2 }, entitlement: { weight: 4 },
+  churn: { cancelRate: .3, failureRate: .2, retries: 2 },
+  limited: { amplification: 1 }, expanded: { capacity: 5 },
+};
+
+export async function commonsPanel(seeds = [41, 42, 43, 44, 45, 46]) {
+  const recipe = new URL("../public/cracktro/studies/actions-capacity.json", import.meta.url);
+  const panels = {};
+  for (const [name, scenario] of Object.entries(scenarios)) {
+    const arms = commonsArms(scenario);
+    const rows = await runTrials({ model: "./actions-capacity.js", steps: 4, arms, seeds }, recipe, 4);
+    const byArm = group(rows, r => r.arm, samples => samples.map(({ state: { allocation, ...metrics } }) =>
+      ({ ...metrics, allocation: JSON.parse(allocation) })));
+    const metrics = Object.keys(byArm.fifo[0]).filter(k => k !== "allocation");
+    const means = group(rows, r => r.arm, samples => Object.fromEntries(metrics.map(key =>
+      [key, mean(samples.map(s => s.state[key]))])));
+    panels[name] = { arms, byArm, means, pareto: commonsFrontier(means) };
+  }
+  const contrast = (a, b, keys) => Object.fromEntries(keys.map(k =>
+    [k, inference(a.map((s, i) => s[k] - b[i][k]))]));
+  const { fifo, fair, service, protected: protectedPool, loans } = panels.shared.byArm;
+  const hypotheses = {
+    grantMinusTime: inference(fair.map(s => s.grantJain - s.jain)),
+    serviceMinusFair: contrast(service, fair, ["shortWait", "jain", "worst", "throughput"]),
+    protectedMinusFifo: contrast(protectedPool, fifo, ["gpuStarved", "utilization"]),
+    fanOutMinusLimited: contrast(fifo, panels.limited.byArm.fifo, ["neighborWait", "inference"]),
+    expandedMinusShared: contrast(panels.expanded.byArm.fifo, fifo, ["reviewQueue", "integrationQueue", "throughput"]),
+    fairMinusFifo: contrast(fair, fifo, ["worst", "throughput", "value"]),
+    loansMinusProtected: contrast(loans, protectedPool, ["utilization", "starvation", "gpuStarved"]),
+  };
+  return { seeds, hypotheses, panels };
+}
+
+if (isMain(import.meta.url) && process.argv.includes("--commons")) {
+  console.log(JSON.stringify(await commonsPanel()));
+} else if (isMain(import.meta.url)) {
   const controls = [queueControl(1, .65), queueControl(3, .65), queueControl(1, 1.25, 1500)];
   console.log(JSON.stringify({ version: 1, node: process.version, controls, seeds: [41, 42, 43],
     mixed: [mixedTown(1), mixedTown(4)], matrix: matrix() }, null, 2));

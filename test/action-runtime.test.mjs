@@ -135,7 +135,12 @@ test("a stranded GPU job never blocks Linux; disconnected assignment requeues wi
   r.advance(4);
   assert.equal(job.startedAt, 3);
   assert.equal(job.pool, "warm");
-  assert.equal(r.inspect().stranded, 1);
+  const report = r.inspect();
+  assert.equal(report.stranded, 1);
+  assert.equal(report.resources.grants, 2);
+  assert.equal(report.pools.old.unacknowledged, 1);
+  assert.equal(report.pools.warm.occupied, 3);
+  assert.equal(report.resources.wasted, 1);
   assert.equal(finish(r, 80).totals.service, 1);
   assert.equal(gpu.jobs[0].reason, "queue expired");
 });
@@ -323,6 +328,102 @@ test("partial seconds count against quota, including cleanup", () => {
   assert.equal(totals.service, 1);
   assert.equal(totals.wasted, 1);
   assert.equal(run.endedAt, 1);
+});
+
+test("unfinished phase seconds, reassignments, failed attempts and cleanup conserve runner time", () => {
+  const r = createActionRuntime({ traceLimit: 2, cleanup: 2, protectedEnvironments: ["prod"], pools: [
+    { id: "scale", min: 0, max: 1, provision: 3, ack: 1, cpu: 4, memory: 8, gpu: 1 },
+  ] });
+  const gated = r.submit({ ...event, approval: true }, "ship", spec({ concurrency: "ship", jobs: [
+    { id: "build", environment: "prod", steps: ["build"], retries: 1, retryDelay: 2 },
+    { id: "test", needs: ["build"], steps: ["test"] },
+  ] }), { failJob: "build" });
+  r.advance(2);
+  r.approve(gated.id);
+  r.advance(3);
+  r.submit(event, "other", spec({ concurrency: "ship" }));
+  r.advance(4);
+  r.approve(gated.id, "prod");
+  r.advance(11.5);
+  const before = r.inspect();
+  assert.deepEqual(before.resources.waits, { approval: 4, environment: 2, provisioning: 3, assigned: 1.5,
+    dependencies: 9.5, retry: 2, concurrency: 8.5 });
+  assert.equal(before.resources.waiting, 30.5);
+  assert.equal(before.resources.failedOccupied, 2);
+  assert.equal(before.resources.retryOccupied, .5);
+  assert.equal(before.resources.grants, 2);
+  assert.equal(before.pools.scale.occupied, 2.5);
+  assert.equal(before.pools.scale.cpu, 10);
+  assert.equal(before.pools.scale.online, 4.5);
+  assert.equal(before.actors.dev.occupied, before.workflows.ship.occupied);
+  assert.equal(before.repositories["org/a"].service, 1);
+  r.advance(12.5);
+  r.cancel(gated.id);
+  r.advance(14.5);
+  const after = r.inspect();
+  assert.equal(after.resources.cancelledExecution, .5);
+  assert.equal(after.resources.cleanup, 2);
+  assert.equal(after.resources.wasted, 3.5);
+  assert.equal(after.totals.wasted, 2.5);
+  assert.equal(after.resources.occupied, after.resources.assigned + after.totals.service);
+});
+
+test("grant fairness and occupied-time fairness differ; weighted and dominant shares use actual resources", () => {
+  function race(policy, weight = 1) {
+    const r = createActionRuntime({ policy, weights: { "org/a": weight }, pools: [
+      { id: "linux", capacity: 1, labels: ["ubuntu-latest"], cpu: 1 },
+      { id: "gpu", capacity: 1, labels: ["gpu"], gpu: 1, cpu: 1 },
+    ] });
+    const b = { ...event, repository: "org/b" };
+    r.submit(event, "long", spec(), { durations: { test: 6 } });
+    r.submit(b, "short", spec({ runsOn: "gpu" }), { durations: { test: 4 } });
+    r.advance(1);
+    const a = r.submit(event, "next", spec());
+    r.advance(2);
+    r.submit(b, "next", spec());
+    r.advance(5);
+    const resumed = createActionRuntime({}, copy(r.snapshot()));
+    for (const sim of [r, resumed]) finish(sim, 10);
+    assert.deepEqual(copy(resumed.snapshot()), copy(r.snapshot()));
+    return a.startedAt;
+  }
+  assert.equal(race("fair"), 6);
+  assert.equal(race("service"), 7);
+  assert.equal(race("weighted-service", 3), 6);
+  assert.equal(race("dominant"), 6);
+});
+
+test("reservations never bypass access; bounded loans cannot displace a waiting specialist", () => {
+  const pools = [{ id: "linux", capacity: 1, labels: ["ubuntu-latest"] },
+    { id: "gpu", capacity: 1, labels: ["ubuntu-latest", "gpu"], reserve: 1, gpu: 1, repositories: ["org/a"] }];
+  const r = createActionRuntime({ pools, backfillSeconds: 60, stepSeconds: 90 });
+  const short = spec({ jobs: [{ id: "test", timeoutMinutes: 1, steps: ["test"] }] });
+  const special = spec({ jobs: [{ id: "test", hardware: { gpu: 1 }, steps: ["test"] }] });
+  r.submit(event, "busy", spec());
+  const long = r.submit(event, "long", spec());
+  const denied = r.submit({ ...event, repository: "org/b" }, "restricted", special);
+  const loan = r.submit(event, "loan", short);
+  r.advance(1);
+  assert.equal(loan.jobs[0].pool, "gpu");
+  const next = r.submit(event, "short", short);
+  const gpu = r.submit(event, "special", special);
+  r.advance(60);
+  assert.equal(loan.conclusion, "failure");
+  assert.equal(gpu.startedAt, 60);
+  assert.ok([long, denied, next].every(run => run.startedAt == null));
+  assert.equal(r.check(), true);
+});
+
+test("aging puts an old eligible job ahead of newer incidents without interrupting running work", () => {
+  const r = createActionRuntime({ policy: "priority", ageSeconds: 4, capacity: 1, stepSeconds: 3, starvationSeconds: 4 });
+  r.submit(event, "busy", spec());
+  const old = r.submit(event, "old", spec());
+  for (let t = 1; t <= 6; t++) {
+    r.advance(t);
+    r.submit({ ...event, incident: true }, "urgent", spec());
+  }
+  assert.equal(old.startedAt, 6);
+  assert.equal(r.inspect().workflows.old.starved, 1);
 });
 
 test("an unrelated dispatch cannot publish the result for the default branch push", () => {

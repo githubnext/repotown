@@ -154,13 +154,15 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
+  const exercise = entry.id === "actions-capacity" ?
+    (await import("./cracktro/studies/commons-exercise.js")).runnerCommons(h, runs[0]) : null;
   main.append(h("small", {}, h("code", {}, spec.id)), h("h1", {}, entry.title), h("p", {}, entry.question),
     h("div", { class: "setup" }, h("p", {}, h("strong", {}, quantity(runs.length, "attempt")),
       ` · ${quantity(Object.keys(design.arms).length, "arm")} · ${quantity(design.seeds.length, "seed")} · ${quantity(design.steps, "step")}`),
       actions, status, progress),
     h("details", {}, h("summary", {}, "Inputs and assumptions"),
       h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
-        " · ", h("a", { href: replay }, "Original interactive example")), h("pre", {}, JSON.stringify(design, null, 2))), output);
+        " · ", h("a", { href: replay }, "Original interactive example")), h("pre", {}, JSON.stringify(design, null, 2))), exercise, output);
   const rows = lastRun(study);
   if (rows) {
     output.append(results(study, rows));

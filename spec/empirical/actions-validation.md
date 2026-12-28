@@ -82,6 +82,76 @@ comparison. Replay reproduced the report byte for byte. The interval
 reflects the chosen model and uncertainty design, not uncertainty in
 GitHub behavior. Do not interpret this local slope as the paired contrast.
 
+## The Runner Commons
+
+```sh
+node scripts/actions-capacity.mjs --commons > panel.json
+node scripts/study.mjs forecast spec/empirical/runner-commons-forecast.json --jobs 3 > forecast.json
+node scripts/study.mjs forecast --replay forecast.json --jobs 2 > replay.json
+cmp forecast.json replay.json
+```
+
+The [capacity worker](../../public/cracktro/studies/actions-capacity.js)
+ran **600 synthetic trials**: ten policies × ten scenarios × six paired
+seeds (41–46), two hours each. `panels[name].byArm[arm]` follows seed
+order and includes pool, repository and class allocations, worst identities,
+wait phases and latency percentiles. `means` gives terminal means;
+`hypotheses` gives within-seed differences with descriptive block-normal
+intervals. Seeds, not attempts, are the independent units. Six seeds are
+not enough for population inference. See the [ODD+D](actions.md) for the
+synthetic downstream queues, service distributions and measurement units.
+
+The shared case has six repositories and six child sessions per automation.
+Against it, `uniform` equalizes service means and removes dispersion; `tail`
+uses 12 repositories and lognormal sigma 1.4; `dedicated` disables GPU sharing
+with two GPU slots; `elastic` combines a Linux outage and three burst slots;
+`burst` combines eight scheduled rows, five test shards and two concurrent
+sessions per matrix; `entitlement` gives the agent repository four shares;
+`churn` increases withdrawals, failures and retries. These are stress
+combinations, not isolated effects. `limited` changes only child count to
+one and `expanded` changes only Linux capacity from two to five.
+
+| Shared case | Jain (time) | Utilization | Merges/h | Value | CI cost | Agent cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FIFO | .224 | 96.36% | 20.7 | 204.3 | 119.54 | 164 |
+| Grant fair | .314 | 96.37% | 31.6 | 320.2 | 119.56 | 134 |
+| Service | .324 | 96.37% | 32.2 | 326.3 | 119.56 | 132 |
+| Dominant | .323 | 96.37% | 32.1 | 324.8 | 119.56 | 131.5 |
+| Protected GPU (FIFO) | .269 | 76.76% | 19.2 | 196.8 | 77.18 | 117 |
+| Protected + bounded loans | .290 | 82.90% | 31.1 | 313.0 | 90.46 | 129 |
+
+Each scenario's `pareto` compares unrounded means: maximize normalized
+time fairness, utilization and delivered value; minimize CI and agent cost
+separately. Ties remain. All ten arms survive in the shared case; only
+service, weighted service, dominant and aged survive in `dedicated`.
+Small differences need not be meaningful. No frontier is an automatic choice.
+
+| Hypothesis | Paired observation at cutoff |
+| --- | --- |
+| Equal grants need not mean equal time | In the exercise each repository got three grants but occupied 30, 330 and 120 seconds. In the panel the grant-fair arm averaged .879 grant Jain versus .314 time Jain. |
+| Service time helps short jobs | Compared with grant fairness, maintenance cumulative eligible wait fell by 1,265 job-seconds. GPU starvation **rose** from .17 to 2 attempts on average. |
+| Reservations protect specialists | Versus FIFO, protected GPU slots reduced attempts waiting at least 900 s for GPU from 11.83 to zero, costing 19.60 utilization points. |
+| Fan-out spills over | Six versus one session under FIFO added 218,821 cumulative eligible job-seconds outside the agent repository and 97.5 inference units. |
+| Capacity moves congestion | Five versus two Linux runners under FIFO left 10.67 more changes in review and 4.67 more in integration, while adding 9.67 merges/h. |
+| Fairness can trade off against throughput | Grant fairness raised the minimum normalized occupancy by 134 s versus FIFO. The proposed throughput loss was **not** observed: +10.92 merges/h. |
+| Bounded backfill recovers capacity | Compared with strict protection, 65 s loans recovered 6.15 utilization points. No seed added a GPU starvation event, and total starvation fell by 75.17 attempts on average. Not a general starvation bound. |
+
+The [separate Monte Carlo sensitivity](runner-commons-forecast.json) varies
+arrival intensity and tail spread with an outage, using 12 blocks and 72
+distinct trials. Service versus grants reduced short-job wait by 807 s
+(block-normal 95% interval −1,275 to −340), but the Jain contrast
+(+.0054, −.0026 to +.0135) was unresolved. Local effects near two runners
+and six sessions under grant fairness were +2.42 review items per runner
+and +447 neighbor wait seconds per session (interval −302 to +1,195).
+This last slope is not the six-versus-one FIFO contrast. Replay with a
+different worker count was byte-identical.
+
+`test/action-runtime.test.mjs` checks access, eligibility gates, grant
+reassignment, quota, aging, nonpreemption, loan limits, consumption and
+JSON replay. `test/study.test.mjs` pairs offers, latent service, failures,
+retries and outages and checks both unseen gates. The [integration model](../CityIntegration.tla)
+checks grant and slot conservation, not an unbounded fairness theorem.
+
 ## Scale and fidelity
 
 The same worker workload with one extra inference run per third event

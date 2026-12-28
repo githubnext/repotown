@@ -1,6 +1,6 @@
 import { fail, hash } from "./util.js";
 import { cronMatches, evaluate, expandMatrix, interpolate, matchEvent, workflowRevision } from "./action-language.js";
-import { actionConfig, compatible, rankJobs, stepDemand } from "./action-resources.js";
+import { actionConfig, compatible, consume, rankJobs, resources, stepDemand, usageRow } from "./action-resources.js";
 import { actionMetrics } from "./action-metrics.js";
 
 const terminal = j => j.phase === "completed";
@@ -8,6 +8,9 @@ const asList = v => Array.isArray(v) ? v : [v];
 const keyOf = (repo, name) => JSON.stringify([repo, name]);
 const failed = j => j.conclusion === "failure" && !j.tolerated;
 const complete = run => run.jobs.every(terminal);
+// A paired study can pin draws to the offered work rather than the order retries were created.
+const drawKey = (run, job) => run.options.sampleKey == null ? job.key :
+  [run.options.sampleKey, run.attempt, job.id, job.matrix, job.attempt];
 const result = jobs => jobs.some(failed) ? "failure" : jobs.some(j => j.conclusion === "cancelled") ?
   "cancelled" : jobs.some(j => j.conclusion === "skipped") ? "skipped" : "success";
 const allowed = (condition, context) => condition == null ? context.status === "success" :
@@ -74,6 +77,8 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   }
   const runners = new Map(saved?.runners), offline = new Set(saved?.offline);
   const usage = new Map(saved?.usage), allocation = new Map(saved?.allocation);
+  const service = new Map(saved?.service), supply = saved?.supply ?? usageRow();
+  const online = new Map(saved?.online ?? config.pools.map(p => [p.id, 0]));
   const cache = new Map(saved?.cache), artifacts = new Map(saved?.artifacts);
   const events = saved?.events ?? [], totals = saved?.totals ?? { events: 0, runs: 0, jobs: 0, completed: 0,
     successful: 0, cancelled: 0, retries: 0, service: 0, wasted: 0, cost: 0, infrastructure: 0,
@@ -410,7 +415,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       const step = job.steps[job.cursor], options = job.stepOptions?.[job.cursor] ?? {};
       const ctx = context(run, job);
       if (!allowed(options.if, ctx)) { job.cursor++; continue; }
-      const ticket = JSON.stringify([config.seed, job.key, job.cursor]);
+      const ticket = JSON.stringify([config.seed, drawKey(run, job), job.cursor]);
       const duration = run.options.durations?.[job.id];
       const seconds = duration == null ? stepDemand(config, run, job, pool, step, options, ticket) :
         duration / job.steps.length / (pool.speed ?? 1);
@@ -433,7 +438,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     let error = job.timedOut ? "timeout" : model.permission && !permits(job.permissions, model.permission) ?
       "permission denied" : run.options.failStep === step || run.options.failSteps?.includes(step) ||
       run.options.failJob === job.id && index + 1 === job.steps.length ||
-      options.outcome === "failure" || draw(job.key, index, "failure") <
+      options.outcome === "failure" || draw(drawKey(run, job), index, "failure") <
         (options.failureRate ?? model.failureRate ?? config.failureRate ?? 0) ? step : null;
     const ctx = context(run, job);
     if (!error && config.fidelity === "detailed") {
@@ -464,6 +469,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   }
   function start(run, job, runner) {
     if (runner.phase !== "draining") runner.phase = "busy";
+    job.grants.at(-1).started = true;
     job.startedAt ??= now;
     job.warm = runner.warm;
     if (run.startedAt == null) {
@@ -549,16 +555,31 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       const p = pools.get(r.pool);
       return p.reserved ? -2 : p.emergency ? -1 : config.policy === "cost" ? (p.price ?? 0) / (p.speed ?? 1) : 0;
     };
-    available.sort((a, b) => score(a) - score(b));
-    waiting.sort((a, b) => rankJobs(config, allocation, last, a, b));
+    const reserved = r => pools.get(r.pool).reserve ?? 0;
+    available.sort((a, b) => reserved(a) - reserved(b) || score(a) - score(b));
+    const rank = (a, b) => rankJobs(config, allocation, last, a, b, now, service, supply);
+    waiting.sort(rank);
+    const flexible = (pool, run, job) => config.pools.some(other =>
+      other !== pool && other.max > 0 && !other.reserve && compatible(other, run, job));
     for (let k = 0; k < waiting.length; k++) {
       const { run, job } = waiting[k];
       const { organization: org, repository } = run.event;
       if (credits.get(org) <= 0) { transition(run, job, "quota", "organization service budget"); continue; }
       const matches = pool => compatible(pool, run, job) && !unavailable(pool) &&
         (!["hosted", "larger"].includes(pool.kind) || (hosted.get(org) ?? 0) < (config.hostedLimit ?? Infinity));
-      let i = available.findIndex(r => job.previousRunner !== r.id && matches(pools.get(r.pool)));
-      if (i === -1) i = available.findIndex(r => matches(pools.get(r.pool)));
+      const canGrant = r => {
+        const pool = pools.get(r.pool);
+        if (!matches(pool)) return false;
+        if (!pool.reserve || !flexible(pool, run, job) ||
+            available.filter(other => other.pool === pool.id).length > pool.reserve) return true;
+        // Only borrow protected slots under an enforced bound, never a predicted duration.
+        const bound = (pool.ack ?? 0) + (job.timeoutMinutes ?? run.spec.timeoutMinutes ?? 360) * 60 + config.cleanup;
+        return bound <= config.backfillSeconds && !waiting.some(other =>
+          ["capacity", "provisioning"].includes(other.job.phase) && compatible(pool, other.run, other.job) &&
+          !flexible(pool, other.run, other.job));
+      };
+      let i = available.findIndex(r => job.previousRunner !== r.id && canGrant(r));
+      if (i === -1) i = available.findIndex(canGrant);
       if (i === -1) {
         const pending = opening.findIndex(r => matches(pools.get(r.pool)));
         const scale = pending < 0 && config.fidelity !== "aggregate" &&
@@ -573,6 +594,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
         continue;
       }
       const [runner] = available.splice(i, 1), pool = pools.get(runner.pool);
+      (job.grants ??= []).push({ pool: pool.id, assigned: 0, execution: 0, cleanup: 0 });
       if (credits.has(org)) credits.set(org, credits.get(org) - 1);
       if (["hosted", "larger"].includes(pool.kind)) hosted.set(org, (hosted.get(org) ?? 0) + 1);
       Object.assign(runner, { phase: "assigned", job: job.key, run: run.id, since: now });
@@ -581,9 +603,9 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       transition(run, job, "assigned", runner.id);
       last = repository;
       allocation.set(repository, (allocation.get(repository) ?? 0) + 1);
-      if (config.policy === "fair" || config.policy === "weighted") {
+      if (["fair", "weighted", "service", "weighted-service", "dominant"].includes(config.policy)) {
         const rest = waiting.splice(k + 1);
-        rest.sort((a, b) => rankJobs(config, allocation, last, a, b));
+        rest.sort(rank);
         waiting.push(...rest);
       }
       if (job.ack === now) start(run, job, runner);
@@ -652,12 +674,26 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   }
   function charge(dt) {
     totals.capacity += runners.size * dt;
+    for (const run of live()) for (const job of run.jobs) {
+      if (terminal(job) || job.phase === "running" || job.phase === "cleanup") continue;
+      const phase = run.phase === "admitted" ? job.phase : run.phase;
+      const waits = job.waits ??= {};
+      waits[phase] = (waits[phase] ?? 0) + dt;
+    }
     for (const runner of runners.values()) {
       const pool = pools.get(runner.pool);
       if (runner.phase === "offline" || runner.phase === "provisioning") totals.offline += dt;
+      else {
+        online.set(pool.id, online.get(pool.id) + dt);
+        consume(supply, pool, dt);
+      }
       totals.infrastructure += dt * (pool.idlePrice ?? 0);
       if (!runner.job) continue;
       const run = runs.get(runner.run), job = run.jobs.find(j => j.key === runner.job);
+      const repo = run.event.repository;
+      if (!service.has(repo)) service.set(repo, usageRow());
+      consume(service.get(repo), pool, dt);
+      job.grants.at(-1)[job.phase === "running" ? "execution" : job.phase] += dt;
       if (job.phase === "assigned") continue;
       const cost = dt * (pool.price ?? config.pricing.perSecond ?? 0);
       totals.service += dt;
@@ -706,6 +742,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       runs: [...runs], active: [...active], definitions: [...definitions].map(([key, def]) =>
         [key, def.revisions ? { ...def, revisions: [...def.revisions] } : def]), schedules: [...schedules], groups: [...groups],
       runners: [...runners], offline: [...offline], usage: [...usage], allocation: [...allocation],
+      service: [...service], supply, online: [...online],
       cache: [...cache], artifacts: [...artifacts] });
   }
   function check() {
@@ -715,11 +752,24 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       for (const job of run.jobs) {
         if (!["running", "cleanup", "assigned"].includes(job.phase)) continue;
         if (assigned.has(job.runner) || runners.get(job.runner)?.job !== job.key ||
+            runners.get(job.runner).pool !== job.pool || !compatible(pools.get(job.pool), run, job) ||
             run.jobs.some(n => job.needs.includes(n.id) && !terminal(n))) fail("Invalid Actions assignment or dependency");
         assigned.add(job.runner);
       }
     }
     for (const r of runners.values()) if (!pools.has(r.pool) || r.job && !assigned.has(r.id)) fail("Leaked Actions runner");
+    const rows = [...service.values()];
+    const occupied = rows.reduce((sum, row) => sum + row.occupied, 0);
+    const tolerance = Math.max(1, totals.capacity) * 1e-8;
+    if (!Number.isFinite(occupied) || Math.abs(supply.occupied + totals.offline - totals.capacity) > tolerance ||
+        occupied > supply.occupied + tolerance || totals.service > occupied + tolerance ||
+        totals.wasted > totals.service + tolerance) fail("Actions runner capacity imbalance");
+    for (const key of resources) {
+      const used = rows.reduce((sum, row) => sum + row[key], 0);
+      const capacity = config.pools.reduce((sum, pool) => sum + online.get(pool.id) * (pool[key] ?? 0), 0);
+      if (!Number.isFinite(used) || !Number.isFinite(capacity) || used > capacity + Math.max(1, capacity) * 1e-8)
+        fail(`Actions ${key} capacity imbalance`);
+    }
     if (!Number.isFinite(now) || serial !== runs.size || totals.runs !== runs.size ||
         active.size + totals.completed !== totals.runs) fail("Lost Actions execution");
     return true;
