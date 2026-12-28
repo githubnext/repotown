@@ -195,7 +195,7 @@ function mapAndMatrix({ h, svg, sites, layer, districts, cycles, zoom, detail, a
 
 // Read a new projection on inspection, explicit refresh or perspective change.
 // Paging and zoom never ask the simulation for another graph.
-export function architectureInspector(h, octicon, board, item) {
+export function architectureInspector(h, octicon, board, item, signals = null) {
   let view = board?.architecture?.(item.id);
   if (!view) return null;
   const launch = h("button", { type: "button", "data-control": "architecture.open", "aria-haspopup": "dialog" });
@@ -203,19 +203,19 @@ export function architectureInspector(h, octicon, board, item) {
   const svg = svgElements(entry.ownerDocument);
   const select = (name, values) => h("select", { "aria-label": name },
     Object.entries(values).map(([value, label]) => h("option", { value }, label)));
-  const actor = select("Architecture perspective", { "": "Actual architecture" });
+  const actor = select("Architecture perspective", { "": signals ? "On-call perspective" : "Actual architecture" });
   const layer = select("Architecture layer", LAYERS);
   const zoom = select("Architecture zoom", { buildings: "All buildings", districts: "Districts" });
   const status = h("span", { role: "status" });
   const impact = h("section", { class: "ccity-arch-impact", "aria-label": "Change impact" });
   const panels = h("div", { class: "ccity-arch-panels" });
   const detail = h("section", { class: "ccity-arch-detail", "aria-label": "Inspection", "aria-live": "polite" });
-  let page = 0, selected;
+  let page = 0, selected = signals?.selected;
   const button = (text, onclick) => h("button", { type: "button", onclick }, text);
   const prev = button("Previous", () => { page--; render(); });
   const next = button("Next", () => { page++; render(); });
   const close = button("Close", () => dialog.close());
-  const title = `${item.kind === "issue" ? "Issue" : "PR"} ${item.ref || item.id}`;
+  const title = item.kind === "deployment" ? "Production" : `${item.kind === "issue" ? "Issue" : "PR"} ${item.ref || item.id}`;
   const dialog = h("dialog", { class: "ccity-arch-dialog", "aria-label": `Architecture · ${title}`, closedby: "any",
     onkeydown(e) {
       e.stopPropagation();
@@ -237,6 +237,10 @@ export function architectureInspector(h, octicon, board, item) {
     const districts = zoom.value === "districts";
     const { ordered, cycles } = neighbourhood(view, layer.value, districts);
     const visible = zoom.value.startsWith("district:") ? ordered.filter(s => district(s.members[0]) === zoom.value.slice(9)) : ordered;
+    if (signals?.selected) {
+      page = Math.max(0, Math.floor(visible.findIndex(s => s.name === signals.selected) / PAGE));
+      signals.selected = null;
+    }
     const start = page * PAGE, sites = visible.slice(start, start + PAGE);
     prev.disabled = !page;
     next.disabled = start + PAGE >= visible.length;
@@ -249,6 +253,11 @@ export function architectureInspector(h, octicon, board, item) {
         page = 0;
         render(true);
       } }));
+    if (signals && !districts && sites.length) panels.append(button("Inspect service signals", () => {
+      dialog.close();
+      entry.closest("dialog")?.close();
+      signals.open(selected);
+    }));
     if (refocus) (panels.querySelector('.ccity-arch-lot[aria-pressed="true"]') ?? actor).focus({ preventScroll: true });
     if (focused === next && next.disabled) prev.focus();
     if (focused === prev && prev.disabled) next.focus();

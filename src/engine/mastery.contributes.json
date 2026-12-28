@@ -49,6 +49,10 @@
       "positive": "Health recovers after mitigation", "negative": "Mitigation worsens the outage",
       "difficulty": "Blast radius", "transfer": "Mitigate in a different service", "automation": "Rollback workflow"
     },
+    { "point": "mastery.evidence", "id": "investigate-service", "skill": "incident-response",
+      "dimension": "knowledge", "actor": "player", "source": "Cited telemetry and revised diagnosis", "quality": "direct" },
+    { "point": "mastery.evidence", "id": "restore-service", "skill": "incident-response",
+      "dimension": "recovery", "actor": "player", "source": "Verified restoration under budget", "quality": "direct" },
     {
       "point": "mastery.skills", "id": "resource-allocation", "domain": "collaboration-management", "requires": [],
       "objective": "Staff constrained work", "opportunity": "An uncovered shift",

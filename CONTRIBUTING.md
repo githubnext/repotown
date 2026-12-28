@@ -170,7 +170,9 @@ allows the presenter to start billable cloud tasks. Keep token URLs private.
 For a hosted simulation behind HTTPS, `--hosted --hosted-url https://town.example`
 requires GitHub App OAuth and an explicit numeric user ID allowlist. Use
 `--hosted-auth device` for device codes instead of the default web flow.
-Optional OTLP/gRPC export is hosted-only. Neither flow exposes local live/room capabilities. See
+Optional OTLP/gRPC server health export is hosted-only. Local simulations
+have a separate [opt-in OTLP/HTTP JSON forwarder](skills/repotown/references/runtime.md#forward-simulated-opentelemetry).
+Neither sign-in flow exposes local live/room capabilities. See
 [hosted setup](skills/repotown/references/city.md#hosted-github-app-sign-in)
 and the [authentication specification](skills/repotown/references/hosted-auth-spec.md).
 

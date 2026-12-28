@@ -195,8 +195,8 @@ const CSS = `
 .ccity-map-scale i{flex:1;height:8px}
 .ccity-layers::backdrop{background:transparent}
 .ccity-layers form,.ccity-layers label:not([hidden]){display:flex;align-items:center;gap:10px;justify-content:space-between}
-.ccity-episodes:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px 4px}
-.ccity-episodes select{min-height:32px;max-width:100%;font:inherit;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
+.ccity-episodes:not([hidden]),.ccity-layer-controls:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px 4px}
+.ccity-layers select{min-height:32px;max-width:100%;font:inherit;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
 .ccity-layers:has(.ccity-episodes:not([hidden]) .ccity-provenance){width:min(390px,92vw)}
 .ccity-provenance{width:100%;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;line-height:1.35}
 .ccity-provenance>strong,.ccity-provenance ol,.ccity-layers .ccity-provenance input{width:100%;margin:0}

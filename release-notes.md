@@ -8,6 +8,15 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Simulated OpenTelemetry.** Build the Observability Center at a production
+airport or set `game.production.observability` to `true` or a policy object.
+Open Observability to investigate retained signals, configure costs and
+practice seven on-call shifts. `world.production` now reports observations,
+not population truth. Handle `unknown` health and null readings; move
+privileged research counters to `world.productionTruth().metrics`. Use
+`world.observe(command)` for collection and investigation requests. Local
+OTLP downloads contain only simulated data.
+
 **Portfolio governance.** Actors marked `kind: "agent"` can still use
 repository grants, but no longer manage organizations or count toward
 required reviews. Assign a human owner and independent reviewers. In the

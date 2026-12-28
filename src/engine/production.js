@@ -3,6 +3,9 @@ import { defineProduction, weatherTypes, decideResponse, staff } from "./playboo
 import { observeTraffic, rolloutTraffic, standardTraffic } from "./telemetry.js";
 import { defineRollout, evaluateStage, startStage } from "./playbooks/rollout.js";
 import { absentDuring, HOUR, normalizeCalendar } from "./playbooks/calendar.js";
+import { createCollector } from "./otel-collector.js";
+import { canInvestigate, observationCommand, defineObservability } from "./otel-policy.js";
+import { alertEvidence, investigationPlan } from "./playbooks/investigation.js";
 
 const dt = .25, week = 168;
 const flightStep = throughput => Math.min(.45, throughput / 4);
@@ -19,7 +22,7 @@ function append(rows, row) {
   rows.push(row);
   return row;
 }
-function artifact({ id, debt, quality, size, product = null, architecture = null }) {
+function artifact({ id, debt, quality, size, product = null, architecture = null, pulls = [] }) {
   if (typeof id !== "string" || !id || ![debt, quality].every(n => Number.isFinite(n) && n >= 0 && n <= 1) ||
       !Number.isSafeInteger(size) || size < 0) fail("Invalid production artifact");
   if (architecture) for (const rows of [architecture.standard, architecture.batch]) {
@@ -27,7 +30,9 @@ function artifact({ id, debt, quality, size, product = null, architecture = null
         !Number.isFinite(r.share) || r.share < 0) || rows.reduce((n, r) => n + r.share, 0) > 1 + 1e-9)
       fail("Invalid production routes");
   }
-  return Object.freeze({ id, debt, quality, size, ...(product && { product: structuredClone(product) }),
+  if (!Array.isArray(pulls) || pulls.some(p => typeof p !== "string")) fail("Invalid build provenance");
+  return Object.freeze({ id, debt, quality, size, ...(pulls.length && { pulls: pulls.slice(-64) }),
+    ...(product && { product: structuredClone(product) }),
     ...(architecture && { architecture: structuredClone(architecture) }) });
 }
 
@@ -61,7 +66,8 @@ export function intensities(v, stress, at, c) {
     c.betaStress * stress + c.betaInteraction * stress * (v.debt + 1 - v.quality) / 2 + c.betaChange * recent);
 }
 
-export function createProduction({ seed, roster, config = {}, initial, startHours = 0, clockOffsetSeconds = 0, calendars = {} }) {
+export function createProduction({ seed, roster, config = {}, initial, startHours = 0, clockOffsetSeconds = 0, calendars = {},
+  repository = "simulation", airport = "airport", journal = true }) {
   const c = defineProduction(config);
   if (!c) fail("Production disabled");
   roster = [...roster];
@@ -81,14 +87,21 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   const stream = name => random(`${seed}:production:${name}`);
   const weatherDraw = stream("weather"), failure = stream("failure"), recover = stream("recovery");
   const responderDraw = stream("responder");
-  const measure = observeTraffic(c, stream("traces"));
+  const traceDraw = stream("traces");
+  let measure = observeTraffic(c, traceDraw);
+  const center = policy => createCollector(seed, c, policy, { repository, airport });
+  let collector = c.observability ? center(c.observability) : null;
+  let executions = [], availableCredits = Infinity, work = null, attention = 0, maintenance = 0;
+  const received = { failed: 0, requests: 0, flight: 0, history: [] };
+  let capacity = c.traffic;
   let r = c.rollout;
   const traffic = r && rolloutTraffic(seed, c);
   let workload = null, overload = 0;
-  function load(requests, capacity) {
+  function load(requests, limit) {
     if (!Number.isSafeInteger(requests) || requests < 0 || requests > 1e9 ||
-        !Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1e9) fail("Invalid production workload");
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 1e9) fail("Invalid production workload");
     workload = requests;
+    capacity = limit;
     overload = Math.min(10, Math.max(0, requests / capacity - 1));
   }
   function configureRelease({ stages, window, rollbackRate }) {
@@ -115,6 +128,28 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   let health = "healthy", fault = null, telemetry = { requests: 0, success: 0, failed: 0, throughput: 0, backlog: 0 };
   let observation = null, flight = 0, incident = null, freeze = null, stable = 0, serial = 0;
   let ordinary = null, emergency = null, lifted = null, relief = 0, held = false;
+  function observe(input) {
+    const command = observationCommand(input, collector?.state.policy);
+    if (command.action === "install") {
+      collector = center(command.policy);
+      // Pre-install batches have no retained signal IDs. Start a new evidence
+      // window without restarting the independent traffic sampler.
+      measure = observeTraffic(c, traceDraw);
+      observation = null;
+      maintenance += 1;
+    } else if (command.action === "configure") {
+      collector.configure(command.policy);
+      maintenance += dt;
+    } else {
+      if (work || !canInvestigate(command, collector.state, incident, history)) return false;
+      work = { ...command, incident: incident?.id };
+    }
+    return true;
+  }
+  function ingest(batches, credits) {
+    executions = batches;
+    availableCredits = credits;
+  }
   function setWeather(value) {
     override = value === null ? null : oneOf(value, weatherTypes, "weather");
   }
@@ -225,7 +260,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       }
     }
     const entry = append(history, { at, kind, requested, size, risk, version: candidate.id,
-      status: success ? "success" : "failure", incident: job.incident ?? null });
+      status: success ? "success" : "failure", incident: job.incident ?? null,
+      ...(candidate.pulls && { pulls: candidate.pulls }) });
     append(decisions, { at, decision: "admitted", kind, incident: job.incident ?? null });
     if (!success) return;
     metrics.deployments++;
@@ -296,12 +332,14 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       if (!alert) {
         if (alerts.length >= 128) alerts.splice(alerts.findIndex(a => a.resolved), 1);
         alert = { name, detected: at, page: symptoms.includes(name), state: "open", acknowledged: null, resolved: null };
+        if (o.evidence) Object.assign(alert, { start: o.start, end: seen.at, evidence: o.evidence });
         alerts.push(alert);
+        if (collector && alert.page) attention++;
       }
       alert.severity = alert.page ? severity : "minor";
     }
     if (symptoms.length && !incident) {
-      if (c.randomResponder) {
+      if (c.randomResponder && !collector?.state.policy.passive) {
         if (stage) delete stage.authorized;
         owner = order[Math.floor(responderDraw() * order.length)];
         append(rotations, { at, owner, incident: serial + 1 });
@@ -370,6 +408,87 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     }
     if (next.stage === "resolved") incident = null;
   }
+  function investigate(now) {
+    const otel = collector.state, p = otel.policy;
+    if (p.passive) return;
+    const person = engineers.find(e => e.id === owner);
+    const responding = person.activity === "responding";
+    const upkeep = (p.replicas + Number(p.metrics) + Number(p.logs) + Number(p.traces) +
+      Object.keys(p.services).length) * .001;
+    if (person.efficiency) {
+      const hours = Math.min(dt * person.efficiency, upkeep + maintenance);
+      maintenance = Math.max(0, maintenance + upkeep - hours);
+      person.efficiency -= hours / dt;
+      person.featureHours -= hours;
+      person.operationalHours += hours;
+      collector.bill(hours);
+    }
+    if (responding) collector.bill(dt);
+    if (absentDuring(calendars[owner], now) || !responding && !person.efficiency) return;
+    if (responding && attention > 1) { attention -= 2; return; }
+    attention = 0;
+    const agent = !work && p.agent && availableCredits >= 1 && otel.cost.inference < p.agentBudget * .01;
+    const plan = work ?? (responding && p.automation && observation?.seen.requests && observation.evaluated !== false &&
+      investigationPlan(otel, incident, history, at, agent));
+    if (!plan) return;
+    const actor = work ? "player" : agent ? "agent" : owner;
+    work = null;
+    if (!responding) {
+      const hours = dt * person.efficiency;
+      person.operationalHours += hours;
+      person.featureHours -= hours;
+      person.efficiency = 0;
+      collector.bill(hours);
+    }
+    if (agent) { collector.bill(0, .01); availableCredits--; }
+    const { action, hypothesis, evidence, confidence = null, service = "airport" } = plan;
+    const note = append(otel.knowledge, { at, incident: incident?.id ?? null, actor, action, hypothesis, evidence, confidence });
+    if (plan.incident && plan.incident !== incident?.id) { note.outcome = "expired"; return; }
+    if (action === "sample") collector.boost(at);
+    if (action === "instrument") {
+      collector.configure(defineObservability({ ...p, services: { ...p.services,
+        [service]: { metrics: true, logs: true, traces: true } } }));
+      maintenance += .5;
+    }
+    if (action === "escalate" && !incident && evidence.length) {
+      const sample = [...otel.metrics, ...otel.logs, ...otel.spans].find(row => evidence.includes(row.id));
+      if (sample) evaluate({ seen: { version: sample.version, at: sample.at, failed: sample.failed ?? 0 },
+        severity: "minor", symptoms: ["operator report"], notices: [], evidence, start: sample.start ?? sample.at });
+    }
+    if (!incident) return;
+    incident.acknowledged ??= at;
+    if (incident.stage === "detected") incident.stage = "acknowledged";
+    append(incident.actions, { at, kind: action, owner, evidence, actor });
+    if (action === "diagnose") {
+      incident.suspect = hypothesis;
+      incident.stage = "investigating";
+      incident.investigating = at;
+    }
+    if (action === "escalate" && order.length > 1) assign(order[(order.indexOf(owner) + 1) % order.length]);
+    if (action === "rollback") {
+      if (stage?.job.candidate.id === incident.version) abort("investigation", owner);
+      else if (!stage && previous && !emergency && c.rollback && (!r || r.compatible) && incident.version === version.id)
+        planRollback(incident.id, owner);
+      else { note.outcome = "not eligible"; return; }
+    }
+    if (action === "mitigate" || action === "rollback") {
+      incident.stage = "mitigating";
+      incident.mitigating = at;
+    }
+    if (action === "declare") {
+      note.outcome = "declared without verification";
+      incident.unverified = true;
+    } else if (action === "verify") {
+      if (!observation?.seen.requests || observation.rate === null || observation.seen.start < (incident.mitigating ?? 0)) {
+        note.outcome = "missing evidence";
+        return;
+      }
+      if (observation.symptoms.length || observation.seen.failed) { note.outcome = "still symptomatic"; return; }
+    } else return;
+    incident.stage = "resolved";
+    incident.resolved = at;
+    incident = null;
+  }
   function review(o) {
     if (o && stage && !stage.advance && !stage.ready) {
       const reason = evaluateStage(stage, o.seen, r);
@@ -416,10 +535,21 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     const n = workload ?? c.traffic;
     const unsplit = !actual && version.architecture && standardTraffic(seed, at, version, health, n);
     const exposure = unsplit ? [unsplit] : actual?.exposure;
-    ({ telemetry, observation } = measure(at, version.id, health, actual, n, unsplit ? unsplit.hits.reduce((a, b) => a + b, 0) : 0));
+    const detections = [];
+    const collect = collector && (batch => collector.collect(batch, actual, [version, stage?.job.candidate],
+      exposure, executions, Math.max(1, Math.ceil(capacity / 900)), detections));
+    ({ telemetry, observation } = measure(at, version.id, health, actual, n,
+      unsplit ? unsplit.hits.reduce((a, b) => a + b, 0) : 0, collect));
+    executions = [];
+    if (collector) {
+      if (observation) observation = alertEvidence(observation, collector.state, c);
+      // Attribution stays private. Never announce a component just because its
+      // hidden fault counter incremented before evidence reached the operator.
+      for (const row of exposure ?? []) row.observed = false;
+    }
     // Review can abort the canary in this same interval. Preserve what was served.
-    const usage = workload == null && !exposure ? null : { at, version, candidate: stage?.job.candidate, telemetry,
-      ...(exposure && { exposure }) };
+    const usage = workload == null && !exposure && !detections.length ? null : { at, version, candidate: stage?.job.candidate, telemetry,
+      ...(exposure && { exposure }), ...(detections.length && { detections }) };
     if (actual) {
       affectedRequests += actual.rows.reduce((s, row) => s + row.affected, 0);
       if (actual.shared) sharedSteps++;
@@ -427,14 +557,25 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     flight += flightStep(telemetry.throughput);
     metrics.failed += telemetry.failed;
     metrics.requests += telemetry.requests;
-    if (observation) {
-      evaluate(observation);
-      policy(observation);
-    }
-    if (incident && workload != null) incident.affected = (incident.affected ?? 0) + telemetry.failed;
-    staff(engineers, owner, incident, now, c, calendars);
-    if (r) review(observation);
-    if (observation) respond(observation);
+    const passive = collector?.state.policy.passive;
+    if (observation?.seen.requests) {
+      const seen = observation.seen;
+      received.requests += seen.requests;
+      received.failed += seen.failed;
+      received.flight += flightStep(seen.throughput ?? (seen.requests - seen.failed) / 900);
+      const status = seen.failed === seen.requests ? "unavailable" : seen.failed ? "degraded" : "healthy";
+      if (status !== received.history.at(-1)?.health) append(received.history, { at: seen.at, health: status, version: seen.version });
+      if (observation.evaluated !== false) {
+        evaluate(observation);
+        if (!passive) policy(observation);
+      } else stable = 0;
+    } else if (!collector || collector.state.collector.stale) stable = 0;
+    // Only a responding team can close an incident and solicit customer reports.
+    if (!passive && incident && workload != null) incident.affected = (incident.affected ?? 0) + telemetry.failed;
+    staff(engineers, owner, passive ? null : incident, now, c, calendars);
+    if (r && !passive) review(observation);
+    if (collector) investigate(now);
+    else if (observation?.seen.requests) respond(observation);
     if (incident?.acknowledged) for (const alert of alerts)
       if (alert.page && !alert.resolved && !alert.acknowledged) {
         alert.acknowledged = at;
@@ -443,13 +584,14 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     return usage;
   }
 
-  function snapshot(copy = true) {
+  function snapshot(copy = true, observed = !!collector) {
     const status = !r && !version.architecture || !telemetry?.failed ? health : telemetry.success ? "degraded" : "unavailable";
     const visibleStage = stage?.job.candidate.architecture ?
       { ...stage, job: { ...stage.job, candidate: publicArtifact(stage.job.candidate) } } : stage;
     const state = { seed, config: r === c.rollout ? c : { ...c, rollout: r }, at, startHours, owner, held, remainingHours: week - at % week, rotations, engineers,
       health: status, healthHistory, version: publicArtifact(version), history, weather, stress, telemetry, observation, flight, incident,
       incidents, alerts, budget: observation?.budget ?? null, freeze, freezes, decisions, metrics,
+      ...(collector && { otel: collector.state }),
       ...(r && { stage: visibleStage, rollout, rollbackAt: emergency?.kind === "rollback" ? rollbackAt : null }),
       delivery: { ...delivery, frequencyPerDay: at ? delivery.ordinary * 24 / at : null,
         changeFailureRate: delivery.ordinary ? delivery.affected / delivery.ordinary : null,
@@ -457,27 +599,58 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
         meanEmergencyHours: metrics.fixes + metrics.rollbacks ? delivery.emergencyHours / (metrics.fixes + metrics.rollbacks) : null },
       pending: { ordinary: ordinary?.count ?? 0, emergency: Number(!!emergency), size: ordinary?.size ?? 0,
         age: ordinary ? at - ordinary.requested : 0, latest: ordinary?.candidate.id ?? null } };
+    if (observed) {
+      const seen = observation?.seen;
+      const unavailable = { at: null, requests: null, failed: null, throughput: null, backlog: null };
+      const safeIncident = raw => {
+        if (!raw) return null;
+        const { affected: _private, ...visible } = raw;
+        return visible;
+      };
+      const { seed: _seed, ...visible } = state;
+      function release(build) {
+        const { quality: _quality, debt: _debt, product: _product, ...publicBuild } = build;
+        return publicBuild;
+      }
+      const projection = { ...visible,
+        ...(collector && { version: release(state.version),
+          history: history.map(row => row.snapshot ? { ...row, snapshot: release(row.snapshot) } : row),
+          ...(visibleStage && { stage: { ...visibleStage, job: { ...visibleStage.job, candidate: release(visibleStage.job.candidate) } } }) }),
+        config: { weatherSteps: c.weatherSteps, slo: c.slo, delay: c.delay, rollback: c.rollback,
+          rollout: r && { gate: r.gate, compatible: r.compatible, alpha: r.alpha } },
+        health: seen?.requests ? received.history.at(-1).health : "unknown",
+        healthHistory: received.history, flight: received.flight,
+        telemetry: seen ? { ...seen, throughput: seen.throughput ?? (seen.requests - seen.failed) / 900 } : unavailable,
+        metrics: { ...metrics, requests: received.requests || null, failed: received.requests ? received.failed : null, changeFailures: null },
+        incident: safeIncident(incident), incidents: incidents.map(safeIncident),
+        ...(collector && { investigating: !!work }) };
+      return copy ? structuredClone(projection) : projection;
+    }
     return copy ? structuredClone(state) : state;
   }
   // Production replay uses the same ordered, external commands as the worker.
   // Reconstruct private RNGs and the undelivered observation queue, not just the public projection.
   function record(name, fn) {
+    if (!journal) return fn;
     return (...args) => {
       const result = fn(...args);
-      if (r) commands.push({ at, name, args: structuredClone(args) });
+      commands.push({ at, name, args: structuredClone(args) });
       return result;
     };
   }
   function save() {
-    if (!r) fail("Enable rollout to journal production commands");
-    return structuredClone({ seed, roster, config: c, initial, startHours, commands, at,
+    if (!journal) fail("Production command journal disabled");
+    if (!r && !collector) fail("Enable rollout or observability to journal production commands");
+    return structuredClone({ seed, roster, config: c, initial, startHours, commands, at, repository, airport,
       ...(clockOffsetSeconds && { clockOffsetSeconds }),
       ...(Object.keys(calendars).length && { calendars }) });
   }
   return { step, snapshot, save, request: record("request", request), load: record("load", load), setWeather: record("setWeather", setWeather),
     hold: record("hold", hold), assign: record("assign", assign), decide: record("decide", decide),
-    configureRelease: record("configureRelease", configureRelease),
-    truth: () => structuredClone({ faults, fault, ...(r && { actual, affectedRequests, sharedSteps,
+    configureRelease: record("configureRelease", configureRelease), observe: record("observe", observe), ingest: record("ingest", ingest),
+    truth: () => structuredClone({ faults, fault, health, metrics, affected: incidents.at(-1)?.affected,
+      population: { at, version: version.id, requests: telemetry.requests,
+      failed: telemetry.failed, durationMs: telemetry.durationMs }, ...(r && { actual, affectedRequests, sharedSteps,
       regressions: [...releases].filter(traffic.regresses) }) }) };
 }
 
@@ -487,7 +660,7 @@ export function advanceProduction(runtime, steps, copy = true) {
     const sample = runtime.step();
     if (sample) usage.push(sample);
   }
-  return { state: runtime.snapshot(copy), truth: runtime.truth(), usage };
+  return { state: runtime.snapshot(copy, true), truth: runtime.truth(), usage };
 }
 
 export function restoreProduction(saved) {
@@ -499,7 +672,7 @@ export function restoreProduction(saved) {
   }
   for (const { at, name, args } of saved.commands) {
     until(at);
-    oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease", "load"], "production command");
+    oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease", "load", "observe", "ingest"], "production command");
     runtime[name](...args);
   }
   until(saved.at);

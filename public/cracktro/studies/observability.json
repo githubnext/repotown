@@ -1,0 +1,16 @@
+{
+  "model": "./observability.js",
+  "question": "Does seeing more errors help the team prevent failed requests?",
+  "assumptions": "Synthetic reduced incident, scenario 0. Passive teams observe; closed-loop teams can act on their evidence.",
+  "schedule": "Observe after each requested 15-minute step. Do not drain at cutoff.",
+  "steps": 32,
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "arms": {
+    "minimal/passive": { "policy": "minimal", "mode": "passive" },
+    "targeted/passive": { "policy": "targeted", "mode": "passive" },
+    "comprehensive/passive": { "policy": "comprehensive", "mode": "passive" },
+    "minimal/closed": { "policy": "minimal", "mode": "closed" },
+    "targeted/closed": { "policy": "targeted", "mode": "closed" },
+    "comprehensive/closed": { "policy": "comprehensive", "mode": "closed" }
+  }
+}

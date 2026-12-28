@@ -9,7 +9,8 @@ import { measure } from "./statistics.js";
 const h = elements(document), svg = svgElements(document);
 const format = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).format;
 const num = x => x == null ? "—" : format(x);
-const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability", ecosystem: "Software ecosystem" };
+const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability",
+  observability: "Incident observability", ecosystem: "Software ecosystem" };
 const heading = text => h("div", { class: "heading" }, h("h2", {}, text));
 const table = (label, headers, rows) => h("div", { class: "scroll" }, h("table", { "aria-label": label },
   h("thead", {}, h("tr", {}, headers.map(t => h("th", { scope: "col" }, t)))),
@@ -94,7 +95,8 @@ function render(result, download, replay) {
           num(g.estimate), num(g.se), g.ci95?.map(num).join(" to ") ?? "—", g.flags.join(", ")])),
       ...matrix("Parameter interactions", result.interactions), ...matrix("Latent correlation sensitivities", result.correlations),
       heading("Matched scenarios"),
-      h("p", { class: "hint" }, "Inspect a case to compare matched paths. Replay opens the synthetic town at the forecast horizon."),
+      h("p", { class: "hint" }, "Inspect a case to compare matched paths. ", spec.study === "observability" ?
+        "Replay shows the worker snapshot at the forecast horizon." : "Replay opens the synthetic town at the forecast horizon."),
       table("Matched scenarios", ["Case", "Block", "Outcome", "Reference", "Inspect"], entries.map(([i, row, x]) => [
         `${i} ${examples.filter(([, index]) => index === i).map(([label]) => label).join(" · ")}`, row.block, num(x),
         result.reference == null ? "—" : num(value(row.arms[result.reference])),

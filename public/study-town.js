@@ -5,7 +5,7 @@ import { advanceSuccessTown, successTown } from "./cracktro/studies/success-town
 import { advanceChangeTown, changeTown } from "./cracktro/studies/change-town.js";
 import { greenStormTown } from "./cracktro/studies/green-storm-town.js";
 import { aiTrustTown, advanceTrust } from "./cracktro/studies/ai-trust-town.js";
-import { runTrial } from "./studies.js";
+import { catalog, runTrial, studyValue } from "./studies.js";
 import { balanceTown, startLearner, startPolicy } from "./cracktro/studies/balance-town.js";
 import { organizationTown, startOrganizationPolicy } from "./cracktro/studies/organization-town.js";
 import { directorTown, startDirectorPolicy } from "./cracktro/studies/director-town.js";
@@ -36,6 +36,19 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "observability") {
+    // Reduced trials return observations, not a restorable city. Show the exact cutoff in the study dashboard.
+    const { state } = await runTrial(trial);
+    const entry = catalog.get(id);
+    const rows = entry.metrics.map(metric => ({ id: metric, kind: "trial", arm: trial.arm,
+      seed: trial.seed, metric, value: studyValue(entry, state[metric]) }));
+    window.RepoTown = RepoTown;
+    window.town = RepoTown.mount(container, { id: "town", data: { name: "demo/observability", host: false },
+      game: { game: "town", seed: trial.seed } });
+    await window.town.viewer.ui.ready;
+    await window.town.viewer.ui.showStudy({ id, metrics: entry.metrics, rows, steps: trial.steps, seeds: 1 });
+    return;
+  }
   if (id === "endless-pull-request") {
     const { startEndless, advanceEndless } = await import("./cracktro/studies/endless-town.js");
     const run = startEndless(RepoTown, trial.seed, trial.config);

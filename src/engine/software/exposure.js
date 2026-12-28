@@ -5,7 +5,7 @@ import { indexOfGraph } from "./graph.js";
 export function exposure(g, config) {
   if (!g || !config.routes?.length) return null;
   const limit = config.limit ?? 512, depth = config.depth ?? 32;
-  const { runtime, components } = indexOfGraph(g);
+  const { runtime, components, calls } = indexOfGraph(g);
   const best = new Map(), queue = [];
   let visits = 0, truncated = false;
   function reach(id, probability, fault, distance) {
@@ -37,13 +37,36 @@ export function exposure(g, config) {
     }
     return [...risks].map(([fault, share]) => ({ fault, share }));
   }
-  return { revision: g.revision, standard: paths("standard"), batch: paths("batch"), truncated };
+  // Freeze the executed route graph alongside the private attribution table.
+  const routes = config.routes.slice(0, 32).map(({ component, share = 1, cohort }) => ({ component, share, cohort }));
+  const reached = new Set(routes.map(r => r.component)), edges = [];
+  for (const from of reached) {
+    for (const { to, kind } of calls.get(from) ?? []) {
+      if (edges.length === 32) break;
+      if (!components.get(to)?.retired && ["request", "flow", "event", "failure"].includes(kind)) {
+        edges.push({ from, to, kind });
+        reached.add(to);
+      }
+    }
+  }
+  const standard = paths("standard"), batch = paths("batch");
+  const sources = Object.fromEntries([...standard, ...batch].map(p => [p.fault, g.faults[p.fault].component]));
+  return { revision: g.revision, standard, batch, truncated, routes, edges, sources };
 }
 
 // Attribution stays on the private usage stream. A rollout may stop or roll
 // back in the very interval in which the candidate first served a request.
 export function observeExposure(ctx, sample) {
   const g = ctx.architecture;
+  function detect(fault, row) {
+    if (fault.detected != null) return;
+    fault.detected = ctx.now;
+    const h = g.history.find(change => change.revision === fault.revision);
+    h?.detections.push({ component: fault.component, source: "production", at: ctx.now, version: row.version });
+    g.totals.discoverySeconds += ctx.now - fault.introduced;
+    g.totals.discoveries++;
+    ctx.emit("architecture:exposed", { target: fault.pull, component: fault.component, cohort: row.cohort, version: row.version });
+  }
   for (const row of sample.exposure ?? []) {
     if (!row.requests) continue;
     const version = sample.candidate?.id === row.version ? sample.candidate : sample.version;
@@ -64,14 +87,8 @@ export function observeExposure(ctx, sample) {
       fault.activated ??= ctx.now;
       fault.exposed += count;
       g.totals.affectedRequests += count;
-      if (row.observed && !fault.detected) {
-        fault.detected = ctx.now;
-        const h = g.history.find(change => change.revision === fault.revision);
-        h?.detections.push({ component: fault.component, source: "production", at: ctx.now, version: row.version });
-        g.totals.discoverySeconds += ctx.now - fault.introduced;
-        g.totals.discoveries++;
-        ctx.emit("architecture:exposed", { target: fault.pull, component: fault.component, cohort: row.cohort, version: row.version });
-      }
+      if (row.observed) detect(fault, row);
     }
   }
+  for (const row of sample.detections ?? []) detect(g.faults[row.fault], row);
 }

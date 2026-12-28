@@ -2,6 +2,7 @@ import "./landing.js";
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
+import { forwardOtel } from "./engine/modules/otel-forward.js";
 import { parseLabDraft, scenarioConfig } from "./engine/modules/lab.js";
 import { createLab } from "./lab.js";
 import { createSettings } from "./engine/modules/ui/settings.js";
@@ -12,6 +13,8 @@ import citySim from "./examples/index.js";
 import { challengeStorageKey, createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
 import { describeMastery, openProfile, profileDashboard } from "./mastery-profile.js";
+import { createMastery } from "./mastery.js";
+import { difficulty } from "./difficulty.js";
 import { organizationReport } from "./organization.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 import { checkRecipeSize } from "./engine/modules/random-recipe.js";
@@ -147,7 +150,7 @@ window.citySim = citySim;
     console.error(error);
   }
   let canvasKeys;
-  function localKey(name) {
+  function localKey(name, persist = true) {
     if (practice) return null;
     const id = `repotown-${name}`;
     if (canvasKeys?.[name]) return canvasKeys[name];
@@ -157,6 +160,7 @@ window.citySim = citySim;
       history.replaceState(history.state, "", location.pathname + location.search + (hash.size ? `#${hash}` : ""));
     }
     if (!document.querySelector(`meta[name="${id}"]`)) return null;
+    if (!persist) return fresh;
     try {
       if (fresh) sessionStorage.setItem(id, fresh);
       return fresh || sessionStorage.getItem(id);
@@ -206,6 +210,8 @@ window.citySim = citySim;
     if (!design && window.RepoTownCanvasLaunch) canvasKeys = await window.RepoTownCanvasLaunch;
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks"), replayKey = !generated && localKey("replay");
+    const otelKey = localKey("otel", false);
+    let stopForwarding;
     const canvasKey = localKey("copilot-canvas");
     if (canvasKey) {
       import("./engine/modules/copilot-canvas.js").then(({ connect }) => connect(canvasKey, params.get("canvas-view"))).catch(error => {
@@ -228,7 +234,8 @@ window.citySim = citySim;
       return !game || typeof game !== "object" || "simulation" in game ? game : { ...game, simulation: { aiTrust: {} } };
     }
     // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
-    const sampleGame = creativeOptions({ ...citySim.game, production: params.has("production"),
+    const sampleGame = creativeOptions({ ...citySim.game, production: params.has("observability") ?
+      { observability: { head: .1, errorsOnly: false, capacity: 1500, queue: 4500 } } : params.has("production"),
       ...(params.has("demo") && !creative && { features: { npcEditor: false } }) });
     const initialView = config.view ?? {};
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
@@ -701,6 +708,22 @@ window.citySim = citySim;
         return;
       }
       landing?.ready(null);
+      if (viewer.world.game.production) {
+        if (otelKey) stopForwarding = forwardOtel(viewer.world, otelKey,
+          document.querySelector('meta[name="repotown-otel"]').getAttribute("content").split(","));
+        const mastery = createMastery();
+        let attempt = 0;
+        viewer.el.addEventListener("repotown:investigation", event => {
+          const result = event.detail;
+          attempt++;
+          for (const [activity, success] of [["investigate-service", result.diagnosed], ["restore-service", result.restored]])
+            mastery.record({ activity, success, target: `case-${result.index}`, attempt, tick: result.tick,
+              domain: `service-${result.index}`, difficulty: result.level, assistance: null, consequence: result.consequence });
+          const progress = mastery.snapshot().estimates["incident-response"].dimensions.knowledge;
+          result.stage = progress.stage;
+          result.next = difficulty({ drill: { diagnosis: Math.min(3, 1 + progress.independentSuccesses) } }, "drill").diagnosis;
+        });
+      }
       const study = fragment().get("study");
       if (study && params.has("demo")) {
         viewer.ui.ready.then(async () => {
@@ -913,6 +936,7 @@ window.citySim = citySim;
         }),
         playbooks: !!generated || !steps && !shared && !hosted, playbookLibrary,
         onDestroy() {
+          stopForwarding?.();
           for (const lab of labs) lab.destroy();
           labs.clear();
           cards?.destroy();

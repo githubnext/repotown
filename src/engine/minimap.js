@@ -20,8 +20,10 @@ export const PIPELINE_TABLES = ["pipeline", "pipelineItems", "decisions"];
 export const AI_TABLES = ["aiResidents", "aiTimeline", "aiEconomy"];
 export const ADOPTION_TABLES = ["adoption", "adoptionHistory", "adoptionCohorts", "adoptionCapabilities", "adoptionReports"];
 export const ARCHITECTURE_TABLES = ["architecture", "architectureHistory"];
+export const OTEL_TABLES = ["otelResources", "otelMetrics", "otelHistograms", "otelSpans", "otelLogs", "otelLinks", "otelExemplars",
+  "otelKnowledge", "otelHealth", "otelCollector", "otelCost", "otelAlerts", "otelDeployments", "otelServices"];
 export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", "ecosystem", "provenance",
-  ...PIPELINE_TABLES, ...AI_TABLES, ...ADOPTION_TABLES, ...ARCHITECTURE_TABLES, ...Object.keys(KIND_TABLES)];
+  ...PIPELINE_TABLES, ...AI_TABLES, ...ADOPTION_TABLES, ...ARCHITECTURE_TABLES, ...OTEL_TABLES, ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
   success: "ok", passing: "ok", healthy: "ok", shipped: "done", merged: "done", completed: "done", closed: "done",
@@ -225,6 +227,67 @@ export function architectureRows(sample) {
   return { architecture: sample ? [{ id: HALL, ...sample.summary }] : [], architectureHistory: sample?.history ?? [] };
 }
 
+// Preserve the signal key separately: RepoTown SQL uses `id` to locate a lot.
+export function otelRows(p, model) {
+  const o = p?.otel;
+  if (!o) return Object.fromEntries(OTEL_TABLES.map(key => [key, []]));
+  const airport = model.entities.find(e => e.kind === "deployment")?.id ?? HALL;
+  const station = model.entities.find(e => e.kind === "observatory");
+  const services = new Map(o.resources.map(row => [row.service, row.entity]));
+  services.set("airport", airport);
+  for (const name of Object.keys(o.policy.services)) if (!services.has(name)) services.set(name, name);
+  for (const e of model.entities) {
+    if (services.size >= 256) break;
+    if (["run", "agent"].includes(e.kind)) services.set(e.id, e.id);
+  }
+  const lot = row => [row.entity, services.get(row.service), row.service].find(id => model.byId.has(id)) ?? airport;
+  const project = (rows, location = null) => rows.map(row => ({
+    ...Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)),
+    // SQL identifiers cannot contain the dots in GenAI semantic convention keys.
+    ...(row.scope === "repotown.agents" && row.attributes && Object.fromEntries(Object.entries(row.attributes)
+      .filter(([key]) => key.startsWith("gen_ai.")).map(([key, value]) => [key.replaceAll(".", "_"), value]))),
+    recordId: row.id ?? null, id: location ?? lot(row),
+  }));
+  const latest = new Map();
+  for (const row of o.metrics) {
+    const last = latest.get(row.service);
+    if (!last || last.at < row.at) latest.set(row.service, { at: row.at, requests: 0, failed: 0, complete: true });
+    const value = latest.get(row.service);
+    if (value.at !== row.at) continue;
+    value.requests += row.requests;
+    value.failed += row.failed;
+    value.complete &&= row.complete;
+  }
+  const freshness = (o.policy.resolution + p.config.delay) / 4;
+  const recent = o.spans.filter(s => p.at - s.at < freshness);
+  const broken = new Set(recent.filter(s => s.broken).map(s => s.service));
+  const sampled = new Set(recent.map(s => s.service));
+  const otelServices = [...services.keys()].map(service => {
+    const metric = latest.get(service);
+    const signals = o.policy.services[service] ?? {};
+    const covered = ["traces", "logs", "metrics"].some(k => signals[k] ?? o.policy[k]);
+    const current = covered && !o.collector.offline && metric?.complete && metric.requests && p.at - metric.at < freshness;
+    const status = !covered ? "Uninstrumented" : o.collector.offline ? "Offline" :
+      broken.has(service) ? "Context lost" : !current ? sampled.has(service) ? "Sampled" : "Unknown" :
+      metric.failed ? "Errors" : "Observed";
+    return { id: lot({ service }), title: service, service, status, at: metric?.at ?? null,
+      complete: metric?.complete ?? false, requests: current ? metric.requests : null, failed: current ? metric.failed : null };
+  });
+  const otelDeployments = p.history.map(({ at, kind, status, version, pulls }) =>
+    ({ id: airport, at, kind, status, version, pulls: pulls ?? [] }));
+  const status = o.collector.offline ? "Offline" : o.collector.queued > o.policy.capacity * o.policy.replicas ? "Congested" :
+    o.collector.stale ? "Stale" : "Collecting";
+  return {
+    otelServices, otelDeployments,
+    otelHistograms: project(o.metrics.flatMap(({ id, service, version, cohort, at, start, durationMs, complete }) =>
+      Object.entries(durationMs).map(([ms, count]) => ({ id, service, version, cohort, at, start, ms: Number(ms), count, complete }))).slice(-4096)),
+    otelResources: project(o.resources), otelMetrics: project(o.metrics), otelSpans: project(o.spans),
+    otelLogs: project(o.logs), otelLinks: project(o.links), otelExemplars: project(o.exemplars),
+    otelKnowledge: project(o.knowledge), otelAlerts: project(p.alerts), otelHealth: project(o.healthHistory, station?.id),
+    otelCollector: project([{ ...o.collector, title: station?.label, status }], station?.id), otelCost: project([o.cost], station?.id),
+  };
+}
+
 export function provenanceRows(graph) {
   const rows = graph?.investigation?.observe() ?? [];
   return rows.slice(-512).map(({ id, at, observedAt, type, repo, actor, subject, parents }) => ({
@@ -258,16 +321,17 @@ export function createCityDatabase(host) {
       ecosystem: args => table(host.ecosystem ? [{ id: HALL, ...host.ecosystem.metrics() }] : [], args),
       provenance: args => table(provenanceRows(host.ecosystem), args),
       engineers: args => table(people.filter(p => engineers.has(p.id)), args),
-      production: args => table(site ? [{ ...site, health: production.health, weather: production.weather,
-        version: production.version.id, quality: production.version.quality, debt: production.version.debt,
+      production: args => table(site ? [{ ...site, health: production.health ?? "unknown", weather: production.weather,
+        version: production.version.id,
         owner: production.owner, remainingHours: production.remainingHours, budget: production.budget,
         frozen: !!production.freeze, pending: production.pending.ordinary, incident: production.incident?.id,
         severity: production.incident?.severity, stage: production.incident?.stage,
+        ...(!production.otel && { quality: production.version.quality, debt: production.version.debt,
         telemetry: production.telemetry, metrics: production.metrics, delivery: production.delivery,
         seed: production.seed, config: production.config, rotations: production.rotations, history: production.history,
         snapshots: production.healthHistory, freezes: production.freezes, decisions: production.decisions,
-        queue: production.pending, deployed: production.version }] : [], args),
-      telemetry: args => table(site ? [{ ...site, ...production.telemetry }] : [], args),
+        queue: production.pending, deployed: production.version }) }] : [], args),
+      telemetry: args => table(site && production.telemetry ? [{ ...site, ...production.telemetry }] : [], args),
       incidents: args => table(site ? production.incidents.map(i => ({ ...i, ...site, incident: i.id })) : [], args),
       alerts: args => table(site ? production.alerts.map(a => ({ ...a, ...site })) : [], args),
     };
@@ -281,6 +345,8 @@ export function createCityDatabase(host) {
     for (const name of ADOPTION_TABLES) root[name] = args => table((adoption ??= adoptionRows(host.adoption?.(), host.model()))[name], args);
     let software;
     for (const name of ARCHITECTURE_TABLES) root[name] = args => table((software ??= architectureRows(host.architecture?.()))[name], args);
+    let signals;
+    for (const name of OTEL_TABLES) root[name] = args => table((signals ??= otelRows(production, host.model()))[name], args);
     return root;
   };
 }
@@ -661,6 +727,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const people = host.people();
     if (result.links?.length) {
       const positions = new Map(people.map(n => [n.id, toMap(f, n.x, n.z)]));
+      if (layer === "observability") for (const { e, p } of marks) positions.set(e.id, p);
       drawNetwork(ctx, result.links, id => hits.has(id) && positions.get(id), id => hits.has(id) && paint(hits.get(id)));
     }
     for (const n of people) {
@@ -756,6 +823,11 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
 
   return {
     el, canvas, draw, contribute, listButton, townLayer, ecosystem,
+    applyToTown(name) {
+      apply.checked = true;
+      this.open = true;
+      setLayer(name);
+    },
     tracePackage(name) {
       this.open = true;
       setLayer("ecosystem");

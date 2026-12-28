@@ -130,7 +130,7 @@ parking to takeoff, landing and parking again. Zero throughput or unavailable
 service grounds the aircraft. Airports without simulated production use
 ambient traffic. Deployment status never controls aircraft movement.
 
-One Bernoulli draw per nonempty batch selects a representative successful
+Without the Observability Center, one Bernoulli draw per nonempty batch selects a representative successful
 request if present, otherwise a timeout. This is **not** an unbiased trace
 sample for error estimation. Logs group actual failures. These local
 records use [OpenTelemetry HTTP attributes](https://opentelemetry.io/docs/specs/semconv/http/http-spans/)
@@ -161,6 +161,125 @@ admission. Any symptom, missing traffic or active gate resets the clean
 counter. Lift after `stableSteps` consecutive clean observations. Under
 `emergencyFirst:false`, older ordinary work may go first only outside
 a freeze. Rollback, fix and freeze never directly set health.
+
+### Observability Center
+
+Set `game.production.observability` to `true` or a [collection policy](../src/engine/otel-policy.js),
+or build the Center from the first deployment airport's inspector during play.
+Its dish occupies a separate viewer lot, not a simulated service or a new
+traffic source. The airport sends evidence like any other service. This is a
+local model of the **simulated enterprise**, not RepoTown's operational
+telemetry. It needs neither credentials nor an external collector.
+
+**Truth, evidence and knowledge.** The kernel owns workload, route draws,
+faults and the population histogram. Only the experiment evaluator or a
+debugger should call `world.productionTruth()`, `architectureReport()` or
+the standalone runtime's `truth()`. These are model boundaries, not access
+control against someone running JavaScript in the same process. Actual
+customer experience still drives adoption. `world.production` reports the
+last delivered measurement on a measurement tick, or unknown health and
+null readings. Its counters accumulate observed batches only. The Center's
+`otel` contains retained signals, collector diagnostics and a separate
+knowledge journal. An error span or log must arrive before a hidden
+component fault can be attributed through instrumentation. The operator
+sees release history and retained evidence, not the fault table. Missing
+traffic, missing windows and telemetry outages cannot verify recovery.
+Rollout noise can contradict logs, and a player may explicitly close an
+incident without verification. That decision does not make service healthy.
+
+**Virtual OTel.** Resource identity uses `service.name`, `service.version`
+and `vcs.repository.name`. Instrumentation scopes separate production,
+Actions, agents and collector health. Production hours start at zero;
+durations are milliseconds. Hex trace/span IDs and W3C `traceparent` are
+deterministic simulation identifiers, not secrets. Runtime roots follow
+the deployed artifact's existing routes and behavioral edges (up to 32
+routes and 32 edges, 16 services per stratum, first path at a join).
+Synchronous work inherits context; an event consumer links to the producer
+in a different trace. Failed propagation starts a disconnected trace.
+Fan-out counts approximate route volumes, not independent calls per edge.
+Workflow spans use actual runner queues, jobs, prerequisites, retries,
+agent invocations and safe-output dispatch. A PR suite occupying one slot
+is one attempt. Deployment links relate traffic to the job that shipped its
+version; the release is not the parent of a later request. A link target
+can be unsampled or expired. Waterfalls estimate the critical path by the
+last finishing blocking child and prerequisite, not by summing siblings.
+
+**Agent telemetry.** In the `repotown.agents` scope, `invoke_agent <workflow-id>`
+and its completion log use [GenAI semantic attributes](https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/).
+Each independently queued invocation is a root agent operation, even when a
+workflow link records its trigger. The stable factory key supplies `gen_ai.agent.id`
+and `gen_ai.agent.name`, not the display label. `gh-aw.engine` identifies the
+harness; `gen_ai.provider.name` uses the simulated default for Copilot (`github`),
+Claude (`anthropic`), Codex (`openai`), Antigravity (`gcp.gen_ai`) and DeepSeek
+Harness (`deepseek`), and is absent for an unknown backend. `gen_ai.request.model`
+is the selector at dispatch, including a router alias, or absent for the engine
+default. Actual safe-output parcels carry `gen_ai.tool.name` on dispatch, not
+an assertion of successful delivery. No prompts, tool contents, provider
+responses or token counts are inferred from configuration or AI credits.
+
+**Collection.** The [collector](../src/engine/otel-collector.js) uses
+seeded draws keyed separately from demand, faults, recovery and workflow
+execution. Service switches override signal defaults. Within each
+version/cohort, stochastically round volume times head probability, then
+the expected sampled error count. Keep bounded success, error and tail
+representatives. The shared per-tick tail allowance favors timeouts and
+failed runs in processing order. This is a biased approximation, not an
+independent Bernoulli trial per request. Logs group outcomes. Modeled load
+uses multiplicity, not the number of representative spans shown.
+
+Sum delivered request and error deltas and merge exact millisecond
+histograms **before** division and nearest-rank quantiles. Never use a
+trace denominator. For cumulative input, difference successive series
+points; flag implicit resets, overlaps and holes. Never prorate an interval
+across a selection boundary. Throughput uses covered seconds. Utilization
+compares mean occupied slots (total duration / interval) with a shared
+service capacity proxy of one slot per 900 requests of tick capacity,
+rounded up. Saturation is peak reported retry backlog. A missing series
+can bias a slice; partial ingress batches do not establish a population rate.
+
+Collection delay and all TTLs are in quarter-hour ticks. Metric resolution
+and alert windows are 1–96 ticks. The alert window rounds up to whole
+metric periods and needs contiguous retained evidence. In addition to
+aggregate symptoms, fine-grained collection can page on a cohort breach
+or a sampled timeout corroborating reported failures. Pages retain their
+triggering interval and evidence IDs even after records expire. Backlog
+delays responder work; maintenance competes with development. A responder
+can ask for instrumentation, sample at 100% for an hour, revise a hypothesis,
+escalate, mitigate, roll back an eligible release or abort a canary, then
+check fresh evidence. Agent assistance can skip the initial inspection,
+not bypass evidence or deployment eligibility. There is no reliability bonus.
+
+**Sensitivity and limits.** Vary head rate, propagation and independent
+replica failure probability over 0–1, tail slots over 0–16, replicas over
+1–4 and per-replica capacity over 1–10,000 units/tick. A FIFO holds at most
+64 batches and 1–50,000 weighted units. Excess arrivals drop; partial work
+does not publish a batch. `offline` disables all replicas. Each metric
+series consumes 1–10,000 synthetic dimensions against 1–256 admitted
+series. Sweep each TTL over 1–2,880 ticks; hard caps can evict sooner:
+512 metrics and spans each, 256 each of logs, links and exemplars, 128
+resources and 128 entries per history. `reduced` omits heavy synthetic
+request attributes and events, preserving sampled identities and charges.
+The optional local [OTLP/HTTP JSON](https://opentelemetry.io/docs/specs/otlp/)
+downloads use nanoseconds from the simulated epoch, integer strings, delta
+sums, explicit histograms and gauges. `repotown.simulated=true` identifies
+every resource. Downloads stay local. External transmission is disabled by
+default; the [optional preview forwarder](../skills/repotown/references/runtime.md#forward-simulated-opentelemetry)
+requires `--forward-otel` and an explicitly configured endpoint.
+
+**Illustrative prices, not calibrated estimates.** A metric dimension,
+sampled span or logged outcome costs one offered unit. Charge $0.0001 per
+offered unit for ingestion and $0.00002 for runtime overhead, even on loss.
+Processing costs $0.0002 per provisioned capacity unit per tick plus
+$0.00004 per processed unit. Storage costs $0.00002 per retained metric
+dimension, span or log per tick. Runtime overhead is monetized, not an
+extra hazard. Labor costs $60/hour: live installation requests one hour,
+policy edits 0.25 h, instrumentation 0.5 h, plus 0.001 h per replica,
+enabled global signal and service override per development tick. Charge
+actual diverted hours and on-call response time. New live replicas also
+cost the town's build price in AIC; each assisted decision uses one AIC
+and $0.01 of modeled inference. Keep wallet units separate from dollars.
+Passive experiments report collection costs but suppress response, labor
+diversion and release intervention. See the [matched study and ODD](empirical/observability.md).
 
 ## Work, sleep and feedback
 

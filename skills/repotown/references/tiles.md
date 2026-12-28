@@ -101,7 +101,7 @@ const handle = viewer.ui.install({ version: 1, id: "team.forest", contributes: [
 
 - `kind` is one of `hall`, `issue`, `scan`, `advisory`, `feature`, `pull`,
   `run`, `deployment`, `release`, `agent`, `memory`, `dependency`, `portal`,
-  `planetarium`, `playbook`, `meeting`, `queue`; the free-lot base `grass`;
+  `planetarium`, `observatory`, `playbook`, `meeting`, `queue`; the free-lot base `grass`;
   scenery `lawn`, `trees`, `meadow`, `garden`, `parking`; or map terrain
   `open`, `park`, `water`, `plaza`. The `open` prefab uses the unzoned
   [lot style](contributes.md#theme-lots) or seeded scenery over grass. The `park` prefab

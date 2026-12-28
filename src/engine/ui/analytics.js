@@ -1,7 +1,7 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
-import { TABLES as CITY_TABLES, KIND_TABLES, PIPELINE_TABLES, AI_TABLES, ADOPTION_TABLES, ARCHITECTURE_TABLES, cityRows, repairRows } from "../minimap.js";
-/** @import { adoptionRows, aiTrustRows, architectureRows, pipelineRows } from "../minimap.js" */
+import { TABLES as CITY_TABLES, KIND_TABLES, PIPELINE_TABLES, AI_TABLES, ADOPTION_TABLES, ARCHITECTURE_TABLES, OTEL_TABLES, cityRows, repairRows } from "../minimap.js";
+/** @import { adoptionRows, aiTrustRows, architectureRows, pipelineRows, otelRows } from "../minimap.js" */
 import { compileDashboard, DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS, DASHBOARD_TABLES } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 import { validatePolicyReport } from "./policy.js";
@@ -117,7 +117,7 @@ function setProp(target, key, value) {
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
  *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]>, sample?: boolean, frame?: number, worldVersion?: number } |
- *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], repairs?: object[], ecosystem?: object[], provenance?: object[], workflowRuns?: readonly object[], attentionRules?: object[], pipeline?: ReturnType<typeof pipelineRows> | null, aiTrust?: ReturnType<typeof aiTrustRows> | null, adoption?: ReturnType<typeof adoptionRows> | null, architecture?: ReturnType<typeof architectureRows> | null, sample?: boolean, frame?: number, worldVersion?: number } |
+ *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], repairs?: object[], ecosystem?: object[], provenance?: object[], workflowRuns?: readonly object[], attentionRules?: object[], pipeline?: ReturnType<typeof pipelineRows> | null, aiTrust?: ReturnType<typeof aiTrustRows> | null, adoption?: ReturnType<typeof adoptionRows> | null, architecture?: ReturnType<typeof architectureRows> | null, otel?: ReturnType<typeof otelRows> | null, sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "loadPolicyReport", report: { version: number, experiment: string, state: string, model: string | null, artifacts: object, rows: object[] } } |
  *   { op: "loadStudy", report: { id: string, metrics: string[], steps: number, seeds: number, rows: object[] } } |
@@ -316,7 +316,7 @@ export function createAnalytics() {
           tables[name] = message.tables[name];
         }
       }
-      for (const name of ["people", "repairs", "ecosystem", "provenance", "workflow_runs", ...PIPELINE_TABLES, ...AI_TABLES, ...ADOPTION_TABLES, ...ARCHITECTURE_TABLES]) {
+      for (const name of ["people", "repairs", "ecosystem", "provenance", "workflow_runs", ...PIPELINE_TABLES, ...AI_TABLES, ...ADOPTION_TABLES, ...ARCHITECTURE_TABLES, ...OTEL_TABLES]) {
         const next = message.tables[name];
         if (next === undefined) continue;
         if (!Object.hasOwn(tables, name) || (!sameRefArray(tables[name], next) && !sameState(tables[name], next))) {
@@ -483,6 +483,7 @@ export function createAnalytics() {
         addGroup(AI_TABLES, message.aiTrust);
         addGroup(ADOPTION_TABLES, message.adoption);
         addGroup(ARCHITECTURE_TABLES, message.architecture);
+        addGroup(OTEL_TABLES, message.otel);
         addGroup(["ecosystem"], { ecosystem: message.ecosystem ?? [] });
         addGroup(["provenance"], { provenance: message.provenance ?? [] });
         for (const [name] of KIND_TABLE_ENTRIES) nextTables[name] = [];

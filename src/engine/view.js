@@ -14,13 +14,16 @@ import { tileExplorer } from "./ui/tile-explorer.js";
 import { architectureInspector } from "./ui/architecture.js";
 import { discussionInspector } from "./ui/discussion.js";
 import { openCanary } from "./ui/canary.js";
+import { openDrill } from "./observability-drill.js";
+import observabilityManifest from "./ui/observability.json" with { type: "json" };
+import { OBSERVABILITY, feedControls, observedLinks } from "./ui/observability.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { PHONE, backBar, bindTabs, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
-import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt } from "./layout.js";
+import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt, withPlaybookLots } from "./layout.js";
 import { createWorld, GAME_SECONDS_PER_SECOND } from "./world.js";
 import { DAY } from "./economy.js";
 import { flightAt } from "./production.js";
@@ -59,7 +62,7 @@ import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./rend
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, drawNetwork, failing, buildingTone as toneOf, pipelineRows, aiTrustRows, adoptionRows,
-  architectureRows, provenanceRows } from "./minimap.js";
+  architectureRows, provenanceRows, otelRows } from "./minimap.js";
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
@@ -323,8 +326,17 @@ function view(container, input, options = {}, surface = {}) {
     const session = board?.room().session;
     return session?.action === "dinner" ? (session.present.length ? CAFETERIA : "idle") : session ? MEETING_ROOM : "idle";
   };
-  let meetingNow = null;
-  function furnish() {
+  let meetingNow = null, centerId = null;
+  function furnish(previous = null) {
+    centerId = null;
+    if (world.production?.otel) {
+      // Keep the receiving station out of repository topology and simulation pathfinding.
+      centerId = "otel:center";
+      while (model.byId.has(centerId) || plan.lots.has(centerId)) centerId += ":";
+      const station = { id: centerId, kind: "observatory", state: "installed", label: KIND_NAMES.observatory, neighborhood: "Telemetry" };
+      model = { ...model, byId: new Map(model.byId).set(centerId, station), entities: model.entities.concat(station) };
+      plan = withPlaybookLots(plan, [station], previous);
+    }
     const portal = world.portal;
     if (portal) {
       const byId = new Map(model.byId).set(portal.id, portal);
@@ -406,7 +418,14 @@ function view(container, input, options = {}, surface = {}) {
   const editingIssues = (filing || !!lotAction) && (writing || typeof world.editIssue === "function");
   const discussion = board && world.game.simulation?.deliberation && !observed && !world.model.host && !world.replicated ?
     discussionInspector(h, octicon, world, localActions) : null;
-  const inspectors = item => [architectureInspector(h, octicon, board, item), discussion?.entry(item)].filter(Boolean);
+  const serviceInspector = (item, selected = null) => architectureInspector(h, octicon, board, item, world.production?.otel ? {
+    selected,
+    open(service) {
+      signalContext.focusService = service;
+      dashboardView.show(OBSERVABILITY);
+    },
+  } : null);
+  const inspectors = item => [serviceInspector(item), discussion?.entry(item)].filter(Boolean);
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   let issueTemplates, navigationGroups, lotActions;
   const permit = filing || lotAction ? createIssueForm({
@@ -435,6 +454,9 @@ function view(container, input, options = {}, surface = {}) {
     }),
     onFile: (id, issue, lot) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
+      // The form just closed behind its opener (a lot menu item or a hidden dialog): keep keyboard players in the town.
+      const here = doc.activeElement;
+      if (!here || here === doc.body || !here.checkVisibility?.()) canvas.focus({ preventScroll: true });
       const district = plan.map.districts[lot?.district || "issue"];
       announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the ${district} district.`);
       if (issue) options.onIssue?.(issue);
@@ -590,6 +612,7 @@ function view(container, input, options = {}, surface = {}) {
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const community = board && world.game.simulation?.organization && !observed && !world.model.host ?
     communityView(world, () => npcEditor && localActions()) : null;
+  const signalContext = { connections: [] };
   const cityData = {
     ecosystem: world.ecosystem,
     economy: () => ledger,
@@ -598,7 +621,8 @@ function view(container, input, options = {}, surface = {}) {
     aiTrust: board && world.game?.simulation?.aiTrust ? () => board.aiTrust?.() : null,
     adoption: community && world.game.simulation.adoption ? () => board.adoption() : null,
     architecture: board && world.game?.simulation?.architecture ? () => board.architectureTelemetry?.() : null,
-    network: community?.network,
+    network: layer => layer === "observability" ? observedLinks(world.production?.otel, signalContext.mapTrace, centerId) :
+      community?.network(layer),
     repairs: () => board?.repairs() ?? [],
     flow: id => {
       const focus = world.npc(id)?.memory?.focus;
@@ -1532,7 +1556,8 @@ function view(container, input, options = {}, surface = {}) {
     for (const entity of model.entities) {
       const lot = plan.lots.get(entity.id), t0 = still ? ALWAYS : (born.get(entity.id) ?? ALWAYS);
       if (!lot) continue;
-      const color = local && townLayer ? townLayer.color(entity.id, T) : c;
+      const color = local && townLayer ? townLayer.color(entity.id, T) :
+        local && entity.id === centerId && cityLayers.feedPaths ? packColor : c;
       const start = staticSolid.count;
       if (track) { mark(staticSolid, entity.id); mark(staticLines, entity.id); mark(staticAlpha, entity.id); }
       tileFor(entity).draw({ T: factionTheme(T, entity.kind), solid: staticSolid, lines: staticLines, alpha: staticAlpha, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
@@ -1824,7 +1849,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!mosaic && now >= idleAt) showIdleCameras(now);
     draw(now, still);
     tickTicker(now, still);
-    if (world.version !== seenVersion || catalog?.dirty) sync();
+    if (needsSync()) sync();
     else if (meetingNow && meetingNow !== meetingState()) { seenVersion = NaN; sync(); }
     if (tooltipTarget && model.byId.get(tooltipItem)?.kind === "person" && developerState(tooltipItem) !== tooltipDevState)
       showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
@@ -1936,6 +1961,7 @@ function view(container, input, options = {}, surface = {}) {
   function draw(now, still) {
     updateSpotlight();
     if (cityLayers.syncEpisodes()) staticDirty = true;
+    if (cityLayers.syncFeeds(model, plan)) staticDirty = true;
     if (!theme) theme = readTheme();
     const layer = minimap?.townLayer() ?? null;
     if (layer !== townLayer) { townLayer = layer; staticDirty = true; }
@@ -2183,6 +2209,8 @@ function view(container, input, options = {}, surface = {}) {
   function drawLabels(b, still, px, py) {
     const ctx = labels.getContext("2d");
     bars = [];
+    signalContext.connections.length = 0;
+    signalContext.center = null;
     if (!ctx) return;
     const filter = id => {
       if (!strength) return;
@@ -2242,9 +2270,17 @@ function view(container, input, options = {}, surface = {}) {
         ATLAS_CELL, ATLAS_CELL, x - size / 2, y - size / 2, size, size);
     };
     const bubbles = [];
-    const tag = (text, x, y, color, strong, icon, avatar) => {
+    const tag = (text, x, y, color, strong, icon, avatar, beside = null) => {
       ctx.font = `${strong ? 700 : 600} ${strong ? 13 : 11}px ${strong ? T.sans : T.mono}`;
       const g = icon || avatar ? 18 : 0, w = ctx.measureText(text).width + 14 + g;
+      if (beside && x >= 0 && x <= width) {
+        const gap = camera.k * 0.6 + 6;
+        const direction = x < width / 2 ? -1 : 1;
+        if (Math.min(x, width - x) >= w + gap + 8) {
+          x += direction * (w / 2 + gap);
+          y = beside.y;
+        } else x = clamp(x, w / 2 + 8, width - w / 2 - 8);
+      }
       if (avatar) {
         // Residents often announce together at the same door.
         while (bubbles.some(b => Math.abs(x - b.x) < (w + b.w) / 2 && Math.abs(y - b.y) < 25)) y -= 26;
@@ -2254,6 +2290,7 @@ function view(container, input, options = {}, surface = {}) {
       ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = strong ? fg : color; ctx.fillText(text, x + g / 2, y + 0.5);
       if (icon) drawIcon(icon, x - w / 2 + 7, y - 7, 14, color);
       if (avatar) drawCell(avatar, x - w / 2 + 14, y, 16);
+      return { x, y, w };
     };
     function speech(n, at, line, hasBar = false) {
       const p = project(b, at.x, 0.5, at.z);
@@ -2310,6 +2347,24 @@ function view(container, input, options = {}, surface = {}) {
       const alpha = growthAlpha(still ? -1000 : (born.get(e.id) ?? -1000));
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
       if (alpha > 0) drawBar(e.id, project(b, lot.x + signShift(e), signHeight(e, lot), lot.z), radius);
+    }
+    if (townLayer?.data.layer === "observability") {
+      ctx.save();
+      const position = id => {
+        const lot = lotOf(id), e = model.byId.get(id);
+        return lot && e && project(b, lot.x + signShift(e), signHeight(e, lot), lot.z);
+      };
+      const links = (townLayer.data.links ?? []).slice(0, camera.k < 35 ? 8 : camera.k < 70 ? 24 : 64);
+      for (const [from, to, trace, feed] of links) {
+        const a = position(from), target = position(to);
+        if (a && target && Math.hypot(target.x - a.x, target.y - a.y) > 2 * signSize)
+          signalContext.connections.push({ a, target, from, trace, feed });
+      }
+      drawNetwork(ctx, links, position, id => {
+        const tone = townLayer.marker(id, T);
+        return tone && hex(readable(tone, INK, 3));
+      }, signSize, true);
+      ctx.restore();
     }
     if (community && townLayer && communityManifest.contributes.some(c => c.point === "minimap.layers" && c.id === townLayer.data.layer)) {
       const color = id => {
@@ -2372,6 +2427,7 @@ function view(container, input, options = {}, surface = {}) {
       tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === highlightedSelection() ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
     const production = world.production, airport = production && airportId();
+    const feedPaths = production?.otel && cityLayers.feedPaths;
     // Name the factory at the other end of each configured dispatch link, so the line reads as a capability, not a run.
     for (const { from, to } of dispatchLinks()) {
       const outgoing = from === selected, id = outgoing ? to : from, e = model.byId.get(id), lot = lotOf(id);
@@ -2382,6 +2438,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     const tagged = new Set(chat ? [...live.tasks.map(t => t.id), hovered, selected] : [hovered, selected]);
     if (airport && (camera.k >= 100 || production.incident || production.freeze)) tagged.add(airport);
+    if (feedPaths && centerId) tagged.add(centerId);
     for (const id of tagged) {
       filter(id);
       const e = id && model.byId.get(id);
@@ -2398,6 +2455,16 @@ function view(container, input, options = {}, surface = {}) {
       const lot = lotOf(id);
       if (!lot) continue;
       const top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
+      if (id === centerId && feedPaths) {
+        const { collector, policy } = production.otel;
+        const congested = collector.queued > policy.capacity * policy.replicas;
+        const status = collector.offline ? "Offline" : congested ? "Congested" :
+          feedPaths.length ? `${feedPaths.length} ${feedPaths.length === 1 ? "feed" : "feeds"}` : "No inbound feeds";
+        signalContext.center = tag(`${e.label} · ${status}`, top.x, top.y - 12,
+          hex(collector.offline ? T.fail : congested ? T.warn : T.info), true, "database", null,
+          project(b, lot.x, heightOf(e) / 2, lot.z));
+        continue;
+      }
       if (id === airport) {
         const state = production.freeze ? message("airport.freeze") : production.incident?.stage ?? production.weather;
         const health = airportHealth(production);
@@ -2511,6 +2578,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
     if (e.id === CAFETERIA) return `Cafeteria: ${e.state === "active" ? "dinner in progress" : "dinner daily at 18:00"}`;
+    if (e.kind === "observatory") return `${e.label}: inspect the OpenTelemetry collector`;
     if (e.neighborhood) return `${e.neighborhood}: ${e.label}`;
     if (e.kind === "meeting") return `Meeting room: ${e.state === "active" ? "briefing in session" : "free"}`;
     if (e.kind === "portal") return "Repository portal: teleport a developer between simulated towns";
@@ -2981,9 +3049,31 @@ function view(container, input, options = {}, surface = {}) {
       .replace("{weather}", message(`weather.${weather}`)).replace("{hours}", numbers.format(Math.round(hours)))).join(" → ") || "—";
   }
   // The tech lead's production decisions: hold ordinary deploys at the airport, or page a developer onto on-call.
-  function productionButtons(item) {
+  function productionButtons(item, status) {
     const p = world.production;
-    if (!p || !localActions() || typeof world.freezeDeploys !== "function") return [];
+    if (!p) return [];
+    const resource = p.otel?.resources.find(r => r.entity === item.id || r.service === item.id);
+    const release = p.otel && item.kind === "pull" && p.history.findLast(r => r.pulls?.includes(item.id));
+    const airport = item.kind === "deployment" && item.id === airportId();
+    const signals = ((airport || resource || release) && p.otel || airport && localActions() && world.observe) ?
+      [h("button", { type: "button", class: "ccity-context-action", "data-control": "airport.observe", onclick() {
+        if (!world.production?.otel && !signalContext.installing) {
+          if (!localActions()) return;
+          try {
+            if (!world.observe({ action: "install" })) {
+              status.textContent = "Production is busy. Try again after the next step.";
+              return;
+            }
+          } catch (error) { status.textContent = error.message; return; }
+          signalContext.installing = true;
+          sync();
+        }
+        details.close();
+        if (resource && !airport) signalContext.focusService = resource.service;
+        if (release) signalContext.focusVersion = release.version;
+        dashboardView.show(OBSERVABILITY);
+      } }, p.otel ? "Open Observability Center" : "Build Observability Center")] : [];
+    if (!localActions() || typeof world.freezeDeploys !== "function") return signals;
     if (item.kind === "deployment" && item.id === airportId()) {
       const buttons = [h("button", { type: "button", "data-control": "airport.hold", class: "ccity-context-action", onclick() {
         const now = world.production;
@@ -2993,7 +3083,7 @@ function view(container, input, options = {}, surface = {}) {
         refreshDetails?.();
       } }, octicon(p.held ? "rocket" : "lock", "currentColor"), message(p.held ? "airport.release" : "airport.hold"))];
       buttons.push(h("button", { type: "button", class: "ccity-context-action", "data-control": "airport.canary",
-        onclick: () => { if (localActions()) openCanary(h, host, p.config.order.length ? p.config.order :
+        onclick: () => { if (localActions()) openCanary(h, host, p.config.order?.length ? p.config.order :
           p.engineers.map(e => e.id)); } }, message("airport.canary")));
       if (p.config?.rollout) {
         const stage = p.stage;
@@ -3006,7 +3096,7 @@ function view(container, input, options = {}, surface = {}) {
               stage?.job.candidate.id ?? p.version.id, stage?.index, p.owner);
           } }, message(`airport.${choice}`)));
       }
-      return buttons;
+      return [...signals, ...buttons];
     }
     if (item.kind === "person" && p.owner !== item.id && p.engineers.some(e => e.id === item.id)) {
       return [h("button", { type: "button", "data-control": "airport.page", class: "ccity-context-action", onclick() {
@@ -3016,10 +3106,10 @@ function view(container, input, options = {}, surface = {}) {
         refreshDetails?.();
       } }, octicon("bell", "currentColor"), message("airport.page"))];
     }
-    return [];
+    return signals;
   }
   function airportHealth(p) {
-    if (!p.config?.rollout) return p.health;
+    if (p.otel || !p.config?.rollout) return p.health ?? "unknown";
     const seen = p.observation?.seen;
     return !seen?.requests ? "—" : !seen.failed ? "healthy" : seen.failed === seen.requests ? "unavailable" : "degraded";
   }
@@ -3029,23 +3119,26 @@ function view(container, input, options = {}, surface = {}) {
     const airport = item.kind === "deployment", engineer = p.engineers.find(row => row.id === (airport ? p.owner : item.id));
     if (!airport && !engineer) return [];
     const rows = [], add = (key, value) => rows.push([message(`airport.${key}`), value]);
-    const percent = n => `${numbers.format(Math.round(n * 100))}%`;
+    const percent = n => n == null ? "—" : `${numbers.format(Math.round(n * 100))}%`;
     const hours = n => `${numbers.format(n)} h`;
     if (airport) {
       const seen = p.observation?.seen;
-      add("health", `${airportHealth(p)} · ${p.config?.rollout ? seen?.version ?? "—" : p.version.id}`);
+      add("health", `${airportHealth(p)} · ${p.config?.rollout && !p.otel ? seen?.version ?? "—" : p.version.id}`);
       if (p.stage) {
         add("candidate", `${p.stage.job.candidate.id} · ${percent(p.stage.fraction)} · ${p.stage.reason}`);
-        add("observed", `${p.stage.failed} / ${p.stage.requests}`);
+        if (!p.otel) add("observed", `${p.stage.failed} / ${p.stage.requests}`);
       }
       add("weather", message("airport.stress").replace("{weather}", message(`weather.${p.weather}`)).replace("{stress}", percent(p.stress)));
-      if (p.config?.rollout) {
+      if (p.otel) {
+        const { offline, stale, queued, dropped } = p.otel.collector;
+        rows.push(["Observability Center", `${offline ? "Offline" : stale ? "Stale" : "Collecting"} · ${queued} queued · ${dropped} dropped`]);
+      } else if (p.config?.rollout) {
         add("traffic", seen ? `${numbers.format((seen.requests - seen.failed) / 900)}/s · ${hours(seen.at)}` : "—");
         for (const row of seen?.rows ?? [])
           rows.push([`${row.version} · ${row.cohort}`, `${row.failed} / ${row.requests} · ${numbers.format(row.latency)} ms`]);
       } else {
-        add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
-        add("backlog", numbers.format(p.telemetry.backlog));
+        add("traffic", p.telemetry?.throughput == null ? "—" : `${numbers.format(p.telemetry.throughput)}/s`);
+        add("backlog", p.telemetry?.backlog == null ? "—" : numbers.format(p.telemetry.backlog));
       }
       add("budget", p.budget == null ? "—" : percent(p.budget));
       add("incident", p.incident ? `#${p.incident.id} · ${p.incident.severity} · ${p.incident.stage}` : "—");
@@ -3155,6 +3248,11 @@ function view(container, input, options = {}, surface = {}) {
   function showDetails(e, origin = null) {
     cameraActivity();
     hideTooltip();
+    if (e.kind === "observatory") {
+      if (details.open) details.close();
+      inspectFeed({ signal: "Collector" });
+      return null;
+    }
     gameEditor?.close();
     simulator?.destroy();
     const target = simulatorTarget(e);
@@ -3315,7 +3413,9 @@ function view(container, input, options = {}, surface = {}) {
       const controls = [];
       if (viewPages && item.state === "success") controls.push(viewPages);
       if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
-      inspectorActions.replaceChildren(...controls, ...productionButtons(item), ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      inspectorActions.replaceChildren(...controls, ...productionButtons(item, title.status), ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      if (focused?.dataset.control === "airport.observe")
+        (inspectorActions.querySelector('[data-control="airport.observe"]') ?? dismiss()).focus({ preventScroll: true });
       if (focused === retry) (focused.isConnected ? focused : dismiss()).focus({ preventScroll: true });
       if (focused?.dataset.advisory) {
         const next = [...inspectorActions.children].find(b => b.dataset.advisory);
@@ -3548,7 +3648,7 @@ function view(container, input, options = {}, surface = {}) {
   // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
   function itemLink(e) {
-    if (!links || !e || e.sessionPrompt || e.kind === "playbook" || e.kind === "meeting" || e.kind === "portal") return null;
+    if (!links || !e || e.sessionPrompt || e.kind === "playbook" || e.kind === "meeting" || e.kind === "portal" || e.kind === "observatory") return null;
     const t = linkOf(model, e);
     if (t && e.kind === "deployment" && t.exact) return { ...t, site: true, hint: shortcutHint("selection.open", `Open ${t.title}`) };
     if (t) return { ...t, site: false, hint: shortcutHint("selection.open", `Open ${t.exact ? e.ref || describe(e) : t.title} on GitHub`) };
@@ -3567,7 +3667,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   function linkTarget() {
     const e = selected && model.byId.get(selected);
-    if (!links || e?.kind === "playbook" || e?.kind === "meeting" || e?.kind === "portal") return null;
+    if (!links || e?.kind === "playbook" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "observatory") return null;
     return itemLink(e) || (model.url ? { url: model.url, text: model.repo, hint: `Open ${model.repo} on GitHub` } : null);
   }
   function refreshLink() {
@@ -3616,7 +3716,7 @@ function view(container, input, options = {}, surface = {}) {
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
     select(item.id);
     hideTooltip();
-    if ((centered || item.kind === "portal" || canEditPlaybooks(item) || simulatorTarget(item) || publishedPages(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    if ((centered || item.kind === "portal" || item.kind === "observatory" || canEditPlaybooks(item) || simulatorTarget(item) || publishedPages(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
     else editor?.close();
     focus(item.id);
   }
@@ -3942,7 +4042,40 @@ function view(container, input, options = {}, surface = {}) {
     e.preventDefault();
     activatePoint(p, item, { x: e.clientX, y: e.clientY });
   });
+  function inspectFeed(feed) {
+    cityLayers.panel.close();
+    signalContext.focusFeed = feed;
+    dashboardView.show(OBSERVABILITY);
+  }
   function activatePoint(p, item, anchor = null) {
+    const center = signalContext.center;
+    if (center && Math.abs(p.x - center.x) <= center.w / 2 && Math.abs(p.y - center.y) <= 11)
+      return inspectFeed({ signal: "Collector" });
+    if (townLayer?.data.layer === "observability") for (const { a, target, from, trace, feed } of signalContext.connections) {
+      const dx = target.x - a.x, dy = target.y - a.y;
+      const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy);
+      if (t < .1 || t > .9 || Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) > 5) continue;
+      if (feed) return inspectFeed(feed);
+      signalContext.focusService = from === airportId() ? "airport" : from;
+      signalContext.focusTrace = trace;
+      dashboardView.show(OBSERVABILITY);
+      return;
+    }
+    if (!item && cityLayers.feedPaths?.length) {
+      const { x, z } = ground(basis(), p.x, p.y);
+      const tolerance = Math.max(.1, 5 / camera.k);
+      const sources = [];
+      for (const { from, path } of cityLayers.feedPaths) {
+        for (let i = 1; i < path.length; i++) {
+          const a = path[i - 1], b = path[i];
+          const px = clamp(x, Math.min(a.x, b.x), Math.max(a.x, b.x));
+          const pz = clamp(z, Math.min(a.z, b.z), Math.max(a.z, b.z));
+          if (Math.hypot(x - px, z - pz) <= tolerance) { sources.push(from); break; }
+        }
+      }
+      if (sources.length === 1) return inspectFeed(feeds.get(sources[0]));
+      if (sources.length) { cityLayers.open(); feeds.choose(sources); return; }
+    }
     if (item) { clickItem(item); return; }
     const lot = freeLot(p.x, p.y);
     if (lot) { hideTooltip(); openBuild(lot, anchor); return; }
@@ -4070,10 +4203,17 @@ function view(container, input, options = {}, surface = {}) {
   function build(kind) {
     const lot = menuLot;
     if (!lot) return false;
-    const about = selected && world.model.byId.get(selected);
+    const about = selected && world.model.byId.get(selected), back = menuReturn;
     closeBuild(kind === "task");
     if (kind === "task") return (chat || simChat)?.open(lot) ?? false;
-    if (kind === "issue") { if (!permit) return false; editor?.close(); return permit.open(about && about.kind !== "hall" ? about : null, lot); }
+    if (kind === "issue") {
+      if (!permit) return false;
+      editor?.close();
+      const opened = permit.open(about && about.kind !== "hall" ? about : null, lot);
+      // The menu item that opened the form is hidden now: hand the permit the control that opened the menu.
+      if (opened !== false) permit.returnTo(back);
+      return opened;
+    }
     if (live) { if (!liveBuild) return false; permit?.close(false); return craftNew(kind); }
     if (kind === "run" && actionsTable) {
       let id;
@@ -4257,7 +4397,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   on(pickFilter, "input", () => renderPick());
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
-  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || e?.kind === "advisory" || (e?.kind === "dependency" && !chat);
+  const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "observatory" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || e?.kind === "advisory" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
     if (options.onItemOpen?.(item)) return;
     if (!edit(item)) showDetails(item);
@@ -4559,7 +4699,8 @@ function view(container, input, options = {}, surface = {}) {
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
   const readEpisodes = options.playlist || live && inRoom() ? null : (live ?? world).episodes;
-  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes, world.ecosystem);
+  const feeds = (world.game?.production || world.production) && feedControls(h, cityData.production, inspectFeed);
+  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes, world.ecosystem, feeds);
   commands.set("layers", { run: cityLayers.open });
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
@@ -4660,7 +4801,7 @@ function view(container, input, options = {}, surface = {}) {
     shownProjects = key;
     dashboardView.setProjects(visible);
   }
-  let analyticsWorkflowRuns;
+  let analyticsWorkflowRuns, analyticsProduction;
   function selectDashboardItem(item) {
     dashboardView.selectItem(item ? { id: item.id, label: item.label,
       kind: item.kind === "agent" ? item.sessionPrompt ? "session" : item.lab ? "lab" : "agent" : item.kind } : null);
@@ -4669,14 +4810,16 @@ function view(container, input, options = {}, surface = {}) {
     if (destroyed || (!force && !analyticsEnabled && !dashboardView?.contextActive)) return Promise.resolve();
     const version = world.version ?? world.revision ?? 0;
     const pipeline = world.pipeline ?? null;
-    if (!force && pipeline === analyticsPipeline && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
+    const production = cityData.production();
+    if (!force && pipeline === analyticsPipeline && production === analyticsProduction && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
     if (analyticsRunning) {
-      if (!force && pipeline === analyticsPipeline) return analyticsRunning;
+      if (!force && pipeline === analyticsPipeline && production === analyticsProduction) return analyticsRunning;
       analyticsQueued ??= analyticsRunning.finally(() => { analyticsQueued = null; }).then(() => feedAnalytics(true));
       return analyticsQueued;
     }
     const time = world.time, previousTime = analyticsLatestTime;
     analyticsPipeline = pipeline;
+    analyticsProduction = production;
     analyticsLatestTime = time;
     if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
     if (!force) { analyticsTime = time; analyticsVersion = version; }
@@ -4689,6 +4832,7 @@ function view(container, input, options = {}, surface = {}) {
       frame: world.frame, worldVersion: version, pipeline: pipelineRows(pipeline),
       ...(trust && { aiTrust: aiTrustRows(trust) }),
       ...(adoption && { adoption: adoptionRows(adoption, world.model) }),
+      ...(production?.otel && { otel: otelRows(production, model) }),
       ...(architecture && { architecture: architectureRows(architecture) }),
       ...(world.ecosystem && { ecosystem: [{ id: HALL, ...world.ecosystem.metrics() }] }),
       ...(world.ecosystem?.investigation && { provenance: provenanceRows(world.ecosystem) }),
@@ -4759,6 +4903,31 @@ function view(container, input, options = {}, surface = {}) {
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
     community,
+    observability: (world.game?.production || world.production) && {
+      sample: cityData.production, context: signalContext, canEdit: () => localActions() && !!world.observe,
+      components: () => board?.architecture?.()?.components.map(c => c.id) ?? [],
+      architecture: service => {
+        const entry = serviceInspector(model.byId.get(airportId()), service);
+        if (!entry) return false;
+        host.append(entry);
+        entry.firstElementChild.hidden = true;
+        entry.firstElementChild.click();
+        entry.querySelector("dialog").addEventListener("close", () => entry.remove(), { once: true });
+        return true;
+      },
+      inspect: id => showDetails(select(id, true)), model: () => world.model,
+      map: minimap && (trace => { signalContext.mapTrace = trace; minimap.applyToTown("observability"); }),
+      observe(input) {
+        if (!localActions()) throw new Error("Observability is read only.");
+        const result = world.observe(input);
+        sync();
+        return result;
+      },
+      drill() {
+        const p = world.production;
+        if (!destroyed && p && localActions()) openDrill(h, host, p.config.order?.length ? p.config.order : p.engineers.map(e => e.id));
+      },
+    },
     cognition: world.cognition && { cognition: world.cognition, inspect: id => showDetails(select(id, true)) },
     adoption: cityData.adoption && {
       sample: cityData.adoption, model: () => world.model, community, production: !!world.game.production,
@@ -4875,14 +5044,17 @@ function view(container, input, options = {}, surface = {}) {
   }
   const planetariums = createPlanetariums(world, hud.ui, sync, options.savedPlanetariums, options.extensionFiles);
   // Redraws after the world's model changed: on update(), or when a client replica merges server state.
+  function needsSync() {
+    return world.version !== seenVersion || catalog?.dirty || !!world.production?.otel !== !!centerId;
+  }
   function sync() {
-    if (destroyed || (world.model === source && seenVersion === world.version && !catalog?.dirty)) return api;
+    if (destroyed || (world.model === source && !needsSync())) return api;
     seenVersion = world.version;
-    const before = model.byId, bounds = plan.bounds;
+    const before = model.byId, previous = plan, bounds = plan.bounds;
     source = world.model;
     if (catalog) ({ model, plan } = catalog.project(plan));
     else { model = source; plan = world.plan; }
-    furnish();
+    furnish(previous);
     planetariums.sync();
     islands?.refresh();
     const addedDock = plan.river?.docks.findIndex(id => before.get(id)?.kind !== "release") ?? -1;
@@ -4931,6 +5103,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   unsync.push(world.on("episodes:changed", refreshEpisodes));
   unsync.push(world.on("pipeline:changed", schedule));
+  if (manual && world.onProductionSettled) unsync.push(world.onProductionSettled(schedule));
   unsync.push(world.on("decisions:changed", () => { if (details.open) refreshWork?.(); schedule(); }));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive(townChanged = false) {
@@ -5054,7 +5227,7 @@ function view(container, input, options = {}, surface = {}) {
       simTime += dt;
       if (manual) wall += dt / gameRate;
       world.advance(dt);
-      if (world.version !== seenVersion || catalog?.dirty) sync();
+      if (needsSync()) sync();
       return model !== before;
     },
     get islandRendering() {
@@ -5301,7 +5474,7 @@ function view(container, input, options = {}, surface = {}) {
   // RepoTown.diagnostics() and query() (debug.js) read this viewer's game state; destroy() drops it. Tracked
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
-    viewer: catalog ? api : null, campaign: options.campaign,
+    viewer: catalog || world.game?.production || world.production ? api : null, campaign: options.campaign,
     active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities, director: api.director,
     guideActions, inspectPull, history, navigate, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
@@ -5334,6 +5507,7 @@ function view(container, input, options = {}, surface = {}) {
     if (community) hud.ui.install(communityManifest);
     if (world.cognition) hud.ui.install(cognitionManifest);
     if (cityData.adoption) hud.ui.install(adoptionManifest);
+    if (world.game?.production || world.production) hud.ui.install(observabilityManifest);
     if (world.ecosystem && minimap) hud.ui.install(ecosystemManifest);
     if (world.ecosystem?.investigation) hud.ui.install(provenanceManifest);
     planetariums.sync();
