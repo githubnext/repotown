@@ -53,7 +53,8 @@ import { SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, AT
 import { program, meshProgram } from "./render/webgl.js";
 import { releaseBoat, drawBoat, dependencyVoyage, drawRain, lightning } from "./render/buildings.js";
 import { terrainContext, tileResolver } from "./render/tiles.js";
-import { tileSample } from "./render/tile-sample.js";
+import { sampleEntity, tileSample } from "./render/tile-sample.js";
+import { tileModel } from "./ui/game-models.js";
 import { physicalGame } from "./ui/physical-game.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
 import { FACTIONS, factionHues, factionOfDistrict, factionTheme } from "./render/factions.js";
@@ -3025,7 +3026,8 @@ function view(container, input, options = {}, surface = {}) {
   }
   const sampleTile = q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
     T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q);
-  const explorer = tileExplorer(h, host, () => localTiles.kinds, sampleTile, navigate);
+  const printTile = ({ kind, state }) => tileModel({ tileFor: localTiles.tileFor, theme: theme ?? readTheme() }, sampleEntity(kind, state));
+  const explorer = tileExplorer(h, host, () => localTiles.kinds, sampleTile, printTile, navigate);
   const browser = actionBrowser(h, host, () => model.byId.get(selected),
     (item, close, query) => actionButtons("clover", item, close, query), () => hud.ui.savedSearches,
     key => openPick(key, host.querySelector(".clover-toggle") ?? canvas), navigate, explorer.open);

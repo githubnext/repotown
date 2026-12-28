@@ -3,6 +3,14 @@ import { tileBounds } from "../render/tiles.js";
 
 export const CELL_MM = 15;
 
+export function printSize(e, lot) {
+  const { width, depth } = tileBounds(e, lot);
+  return {
+    width: lot.wide ? 2 : e.kind === "dependency" ? BERTH : width,
+    depth: e.kind === "dependency" ? 2 : depth,
+  };
+}
+
 // Capture the viewer projection (including local playbook lots), not a save or a camera crop.
 export function physicalGame(viewers, tileSets, theme) {
   let number = 0;
@@ -12,12 +20,7 @@ export function physicalGame(viewers, tileSets, theme) {
     for (const e of model.entities) {
       const lot = layout.lots.get(e.id);
       if (!lot || e.kind === "pull" && e.feature) continue;
-      const { width, depth } = tileBounds(e, lot);
-      const tile = {
-        number: ++number, lot, items: [e],
-        width: lot.wide ? 2 : e.kind === "dependency" ? BERTH : width,
-        depth: e.kind === "dependency" ? 2 : depth,
-      };
+      const tile = { number: ++number, lot, items: [e], ...printSize(e, lot) };
       byId.set(e.id, tile);
       tiles.push(tile);
     }

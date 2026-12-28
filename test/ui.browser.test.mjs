@@ -1376,6 +1376,75 @@ cityTest("tile explorer browses installed tiles and Clover opens a filtered cata
   assert.match(result.restored, /repotown\.tiles:trees/);
 });
 
+cityTest("tile explorer downloads the selected tile and state as a printable STL", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, URL, HTMLAnchorElement }) => {
+    const v = town.viewer;
+    v.exploreTiles();
+    const dialog = v.el.querySelector(".ccity-tile-explorer");
+    const filter = dialog.querySelector("input"), list = dialog.querySelector('[aria-label="Tile"]');
+    const states = dialog.querySelector('[aria-label="Tile state"]');
+    const button = [...dialog.querySelectorAll("button")].find(el => el.textContent.includes("STL"));
+    const status = dialog.querySelector('[aria-label="Download status"]');
+    const createObjectURL = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
+    /** @type {Blob | null} */ let blob = null;
+    let filename;
+    URL.createObjectURL = file => { blob = file; return createObjectURL.call(URL, file); };
+    HTMLAnchorElement.prototype.click = function() { filename = this.download; };
+    const change = (el, value) => { el.value = value; el.dispatchEvent(new Event("change")); };
+    const download = async () => {
+      blob = filename = null;
+      button.click();
+      if (!blob) return { error: status.textContent };
+      const data = new DataView(await /** @type {Blob} */ (blob).arrayBuffer()), count = data.getUint32(80, true);
+      const max = [0, 0, 0];
+      let finite = true, volume = 0;
+      for (let i = 0; i < count; i++) {
+        const p = Array.from({ length: 9 }, (_, j) => data.getFloat32(84 + i * 50 + 12 + j * 4, true));
+        finite &&= p.every(Number.isFinite);
+        p.forEach((n, j) => { max[j % 3] = Math.max(max[j % 3], n); });
+        const [a, b, c, d, e, f, g, h, k] = p;
+        volume += (a * (e * k - f * h) + b * (f * g - d * k) + c * (d * h - e * g)) / 6;
+      }
+      return { filename, valid: finite && volume > 0 && data.byteLength === 84 + count * 50, max, volume };
+    };
+    try {
+      const files = {};
+      for (const kind of [...list.options].map(option => option.value)) {
+        change(list, kind);
+        for (const state of states.options.length ? [...states.options].map(option => option.value) : [""]) {
+          if (state) change(states, state);
+          files[state ? `${kind}-${state}` : kind] = await download();
+        }
+      }
+      change(list, "trees");
+      const cleared = status.textContent;
+      const handle = v.ui.install({ version: 1, id: "print.test", contributes: [{ id: "trees", point: "city.tiles", view: {
+        kind: "trees", draws: [{ mode: "TRIANGLES", vertices: [
+          -0.5, 1, -0.5, 0, 1, 0, 1, 1, 1, 1, 0, 0.5, 1, -0.5, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0.5, 0, 1, 0, 1, 1, 1, 1, 0,
+        ] }] } }] });
+      const custom = await download();
+      handle.dispose();
+      filter.value = "no such tile";
+      filter.dispatchEvent(new Event("input"));
+      return { files, cleared, custom, disabled: button.disabled };
+    } finally {
+      URL.createObjectURL = createObjectURL;
+      HTMLAnchorElement.prototype.click = click;
+    }
+  });
+  for (const [name, file] of Object.entries(result.files)) {
+    assert.ok(file.valid, `${name}: ${JSON.stringify(file)}`);
+    assert.equal(file.filename, `repotown-${name}.stl`);
+  }
+  const size = name => result.files[name].max.slice(0, 2);
+  assert.deepEqual(size("trees"), [14.5, 14.5]);
+  assert.deepEqual(size("water"), [29.5, 29.5]);
+  assert.notEqual(result.files["feature-planned"].volume, result.files["feature-shipped"].volume);
+  assert.notEqual(result.custom.volume, result.files.trees.volume);
+  assert.equal(result.cleared, "");
+  assert.equal(result.disabled, true);
+});
+
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;

@@ -2,7 +2,7 @@ import { buildingTone } from "../minimap.js";
 import { LOT_SCENES } from "../render/lots.js";
 import { buffer, packColor, STRIDE } from "../render/mesh.js";
 import { terrainContext } from "../render/tiles.js";
-import { CELL_MM } from "./physical-game.js";
+import { CELL_MM, printSize } from "./physical-game.js";
 
 // The renderer omits undersides and overlaps solids. Sample the top envelope instead
 // of exporting open triangles, so every roof is supported down to the base.
@@ -96,6 +96,11 @@ function stl(town, piece) {
     if (!x) edge(d, a);
   }
   return new Blob([data.buffer]);
+}
+
+export function tileModel(town, e) {
+  const lot = { slot: 0, kind: e.kind };
+  return stl(town, { lot, items: [e], ...printSize(e, lot) });
 }
 
 function* models(towns) {
