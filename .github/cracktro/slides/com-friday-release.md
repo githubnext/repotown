@@ -47,3 +47,13 @@ code: public/cracktro/studies/friday-release.js
 code: public/cracktro/studies/friday-release-model.js
 code: public/friday-release.html
 code: spec/empirical/friday-release.md
+
+#### Rank
+
+total: 86.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+fingerprint: e6fb6b7f4649
+rubric: 3
+ranked: 2026-12-28
+why: The on-call lane stops at midnight while the other crosses the shaded weekend. The separate monitor competes with the comparison and later verification is visible only in the table.
+fix: Use visual-language.md direct labels for the two containment dates and emphasize the final recovery row. Title: On-call can contain Friday’s incident by midnight, but recovery still takes weeks.
