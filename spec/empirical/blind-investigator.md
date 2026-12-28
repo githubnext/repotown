@@ -164,6 +164,50 @@ Mixed differences use one native unit on each axis. These are local
 sensitivities of a discrete model, not continuous returns or a global optimum.
 Selection and evaluation use the same eight blocks; not a deployment recommendation.
 
+## Recorded results
+
+The [120 trials](../experiments/2026-12-28-blind-investigator.json)
+replayed exactly with one and three worker jobs. Reproduce with
+`node scripts/experiments.mjs replay 2026-12-28-blind-investigator`;
+replace `replay` with `show` for paired differences from Audit only.
+Passive exposure was identical within each seed (mean 3,701,164
+customer-minutes). Passive recall and intervention outcomes below are
+means over the same twelve histories. Dollars include analyst time.
+
+| Instrumentation | Entity recall | Edge recall | Correct hold | Intervention customer-minutes | Unnecessary holds | Dollars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Complete | .820 | .649 | 10/12 | 1,639,381 | 0 | 192.69 |
+| Audit only | .034 | .000 | 10/12 | 1,646,539 | 0 | 186.85 |
+| Application only | .113 | .048 | 0/12 | 3,701,164 | 0 | 157.90 |
+| Infrastructure only | .000 | .000 | 0/12 | 3,701,164 | 0 | 156.77 |
+| Partial enterprise | .104 | .022 | 5/12 | 2,539,136 | .167 | 179.98 |
+| Short retention | .153 | .065 | 8/12 | 2,906,613 | 0 | 182.46 |
+| Delayed ingestion | .694 | .564 | 8/12 | 2,829,166 | .083 | 188.95 |
+| Correlated outages | .112 | .057 | 7/12 | 2,343,724 | 0 | 179.05 |
+| Restricted organizations | .304 | .175 | 10/12 | 1,649,939 | 0 | 191.21 |
+| Adaptive | .145 | .046 | 11/12 | 1,910,630 | 0 | 242.34 |
+
+Complete minus audit gained **64.85 percentage points** of causal recall
+(paired 95% interval +43.05 to +86.72), but the customer-minute difference
+was **−7,158** (−15,392 to 0). On seed 6, both desks held the same release
+at minute 1,234, leaving 98,064 customer-minutes. Audit lacked the build
+records to explain the route. Infrastructure saw builds but not the alert;
+it abstained and exposure reached 453,600. Adaptive spent less on collection
+than uniform complete ($2.49 vs $5.84) but more on investigation (3.62 vs
+2.85 hours). More eventual holds did not guarantee earlier holds. These
+are bundled policies, not an equal-cost estimate of sampling alone.
+
+In the 208-path forecast, estimated local recall gains in percentage
+points were **1.99 per telemetry dollar**, 0 per retained day, 2.65 per
+additional instrumented service and 1.52 per budgeted analyst hour.
+All three mixed differences were zero within these particular finite
+steps; this does not demonstrate independence. Only the full reference
+met both objectives: three services, 100% coverage, 14 days, no delay,
+six hours and 16 queries. It averaged $192.33, .670 causal recall and
+6/8 correct holds. A small local search cannot rule out cheaper portfolios
+elsewhere. Instrumentation completeness refers to the sensor vocabulary,
+not observability of every event or proof of causation.
+
 ## Research foundations
 
 - [W3C PROV-DM](https://www.w3.org/TR/prov-dm/) distinguishes agents,

@@ -6,6 +6,11 @@ Keep one immutable JSON file per paired experiment. Start with
 [study guide](../../skills/repotown/references/playbooks.md#read-a-paired-study)
 for metric definitions.
 
+[The Blind Investigator](../empirical/blind-investigator.md) compares
+ten observation policies over twelve histories. `node scripts/experiments.mjs
+show 2026-12-28-blind-investigator` contrasts each with audit alone. `replay`
+rebuilds both the passive and intervention runs for every seed.
+
 [The Phishing Epidemic](../empirical/phishing-epidemic.md) compares
 16 policies and a separate four-arm overload panel on the same eight
 synthetic enterprises. Use `node scripts/experiments.mjs show
