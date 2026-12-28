@@ -130,6 +130,28 @@ and after weekday 09:00 and 17:00 UTC and Friday 15:00 UTC. These are fixed
 reference boundaries, not all employees' local shifts; the windows can
 overlap other phase groups and are not estimates of a causal discontinuity.
 
+The exploratory forecast adapter runs the same worker and existing forecast
+kernel with matched enterprise seeds:
+
+```sh
+node scripts/friday-release-forecast.mjs --jobs 2 > friday-forecast.json
+```
+
+Its fixed eight-block stress design compares continuous operation with
+on-call, overlapping shifts, faster monitoring, bounded autonomous
+containment and protected capacity.
+Contrasts are whole-policy differences, not smooth per-hour marginal returns:
+the on-call arm adds coverage, while overlap changes desk and portfolio
+calendars under the same scheduled desk hours. Monitoring changes delay and
+protected capacity changes a worker's allocation. Exposure, backlog,
+portfolio human-hours, desk service minutes and unrecovered cases are
+contrasted separately; desk minutes are not included in portfolio human-hours.
+The measurement
+boundary still freezes workforce and backlog outcomes at week 12, whereas
+recovery continues through week 14. Forecast intervals and tail summaries
+from eight synthetic blocks are exploratory, not reliable tail estimates or
+calibrated forecasts; the design is not the final registered experiment.
+
 For an in-process replay, `fridayPair(...).explain(caseId)` flushes the
 current desk and deployment spans and returns observed detection,
 acknowledgment, containment and recovery events where available. Each stage
@@ -197,7 +219,7 @@ The model and [worker](../../public/cracktro/studies/friday-release.js) are
 exploratory and are not yet a registered study. The
 [prospective recipe](../../public/cracktro/studies/friday-release.json) has
 only been run as the exploratory panels above. Critical-path and
-earliest-feasible analysis, forecast, full calendar visualization, Episodes
+earliest-feasible analysis, a calibrated or decision-ready forecast, full calendar visualization, Episodes
 integration and narrative have not yet been implemented.
 Results from this prototype must not be presented as the
 requested complete study.
