@@ -472,7 +472,16 @@ for (const theme of ["night", "day"]) cityTest(`Waypoint plans and places an epi
 
 cityTest("crew demo offers the resident portraits and assigns work through playbooks", async ({ navigate, evaluate }) => {
   await navigate("?demo&crew&cityTime");
-  const { faces, claims } = await evaluate(async ({ town: { viewer } }) => {
+  const { faces, claims } = await evaluate(async window => {
+    // The crew scenario's dynamic import can outlast the page load.
+    const startupError = window.document.getElementById("startup-error");
+    for (;;) {
+      if (!startupError.hidden) throw new Error(startupError.querySelector("pre").textContent);
+      if (window.errors.length) throw new Error(window.errors.join("\n"));
+      if (window.town?.viewer) break;
+      await new Promise(resolve => window.requestAnimationFrame(resolve));
+    }
+    const { viewer } = window.town;
     await viewer.ui.ready;
     viewer.editIssue("crumb");
     const { world } = viewer;
