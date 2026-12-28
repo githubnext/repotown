@@ -202,7 +202,7 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
       next.href = step.link.href;
       next.textContent = step.link.label;
     }
-    actions.hidden = more.hidden && tile.hidden && town.hidden && next.hidden;
+    actions.hidden = town.hidden && next.hidden;
   }
 
   function corner() {
