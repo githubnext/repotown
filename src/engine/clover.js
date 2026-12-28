@@ -407,8 +407,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
         viewer.inspect(id);
       } }, h("span", {}, label));
     }
-    row.append(" ", soc2Sources(h), ...soc2Findings(h, report, viewer.world.model.byId, link, true));
-    if (!report.findings.length) row.append("\n");
+    row.append(soc2Sources(h), ...soc2Findings(h, report, viewer.world.model.byId, link, true));
     if (report.tileId) row.append(link(report.tileId, "Open SOC 2 tile"), " · Checks every 6 town hours · /soc2 off to stop");
     else row.append("Use /soc2 on to add the monitoring tile and see all findings.");
     log.scrollTop = log.scrollHeight;

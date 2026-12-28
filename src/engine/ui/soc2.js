@@ -86,8 +86,10 @@ export function soc2Findings(h, report, byId, link, compact = false) {
 
 export function soc2Panel(h, monitor, model, inspect, refresh) {
   const status = h("strong", { role: "status" }), checked = h("span"), findings = h("div", { class: "ccity-extension" });
-  const panel = h("section", { "aria-label": "SOC 2 checks" }, status, h("p", {}, checked, " · Every 6 town hours"),
-    findings, h("small", {}, scope), soc2Sources(h), h("div", {}, h("button", { type: "button", class: "ccity-session", onclick: refresh }, "Check now")));
+  const check = h("button", { type: "button", class: "ccity-session", onclick: refresh }, "Check now");
+  const panel = h("section", { "aria-label": "SOC 2 checks" },
+    h("div", { class: "soc2-status" }, h("div", {}, status, h("div", {}, checked, " · Every 6 town hours")), check),
+    findings, h("small", {}, scope), soc2Sources(h));
   let previous;
   function render() {
     const { report } = monitor;
@@ -97,9 +99,15 @@ export function soc2Panel(h, monitor, model, inspect, refresh) {
     status.textContent = report.summary;
     const active = panel.ownerDocument.activeElement;
     const focused = findings.contains(active) && (active.dataset.id ?? active.href);
+    const index = focused && [...findings.querySelectorAll("button, a")].indexOf(active);
     findings.replaceChildren(...soc2Findings(h, report, model().byId, (id, label) =>
       h("button", { type: "button", class: "ccity-relation", "data-id": id, onclick: () => inspect(id) }, label)));
-    if (focused) ([...findings.querySelectorAll("button, a")].find(b => (b.dataset.id ?? b.href) === focused) ?? panel.querySelector("button")).focus({ preventScroll: true });
+    if (focused) {
+      const links = [...findings.querySelectorAll("button, a")];
+      const matches = b => (b.dataset.id ?? b.href) === focused;
+      const next = links[index] && matches(links[index]) ? links[index] : links.find(matches);
+      (next ?? check).focus({ preventScroll: true });
+    }
   }
   return { panel, render };
 }

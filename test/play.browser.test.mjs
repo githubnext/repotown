@@ -1243,7 +1243,7 @@ cityTest("Clover checks SOC 2 locally, adds a viewer-only tile and opens finding
     const tile = () => v.model.entities.find(e => e.kind === "soc2");
     const one = send("/soc2"), once = !!tile(), text = one.textContent;
     const sources = root => [...root.querySelectorAll("a.soc2-source")].map(a =>
-      [a.textContent, new URL(a.href).hash, a.target, a.rel, a.closest("button") === null]);
+      [a.textContent, a.href, a.target, a.rel, a.closest("button") === null]);
     const cited = sources(one);
     one.querySelector('[data-id="fix"]').click();
     const selection = () => RepoTown.query("town", "navigation").selected;
@@ -1254,23 +1254,34 @@ cityTest("Clover checks SOC 2 locally, adds a viewer-only tile and opens finding
     on.querySelector(`[data-id="${id}"]`).click();
     const panel = () => document.querySelector('.ccity-details[open] [aria-label="SOC 2 checks"]');
     const tileSources = sources(panel()), live = panel().textContent, literal = !panel().querySelector("b") && !one.querySelector("b");
+    const secondCitation = () => panel().querySelectorAll('a[href$="#page=45"]')[1];
+    secondCitation().focus();
+    RepoTown.advanceTime("town", { game: 5 });
+    const retainedFocus = document.activeElement === secondCitation();
     panel().querySelector('[data-id="ci"]').click();
     const workflow = selection();
     document.querySelector('[data-control="inspector.back"]').click();
     const back = !!panel() && selection() === id;
     v.closeInspector();
     send("/soc2 off");
-    return { text, once, cited, tileSources, pull, state, placed, live, literal, workflow, back, removed: !tile() && !v.layout.lots.has(id),
+    return { text, once, cited, tileSources, retainedFocus, pull, state, placed, live, literal, workflow, back, removed: !tile() && !v.layout.lots.has(id),
       unchanged: v.world.plan === plan && v.world.model === before };
   });
   assert.match(result.text, /2 potential violations · 2 evidence gaps/);
   assert.match(result.live, /contents:write/);
   assert.match(result.live, /<b>Test code<\/b>/);
-  const link = (label, hash = "") => [`${label} \u2197`, hash, "_blank", "noopener noreferrer", true];
-  const aicpa = [link("SOC suite"), link("2017 TSC (2022)"), link("DC 200")];
-  assert.deepStrictEqual(result.cited, [...aicpa, link("CC8.1", "#page=45"), link("CC6.3", "#page=36"),
-    link("CC8.1", "#page=45"), link("CC5.1", "#page=31")]);
-  assert.deepStrictEqual(result.tileSources.slice(-3), aicpa);
+  const link = (label, href) => [`${label} \u2197`, href, "_blank", "noopener noreferrer", true];
+  const tsc = "https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf";
+  const aicpa = [
+    link("SOC suite", "https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services"),
+    link("2017 TSC (2022)", tsc),
+    link("DC 200", "https://assets.ctfassets.net/rb9cdnjh59cm/1vCduR1U2OnhIvFFaDBjMv/836050054707e9afb65adeb30d2e95d8/92317096_dc_section_200_clean_version.pdf"),
+  ];
+  const findings = [link("CC8.1", `${tsc}#page=45`), link("CC6.3", `${tsc}#page=36`),
+    link("CC8.1", `${tsc}#page=45`), link("CC5.1", `${tsc}#page=31`)];
+  assert.deepStrictEqual(result.cited, [...aicpa, ...findings]);
+  assert.deepStrictEqual(result.tileSources, [...findings, ...aicpa]);
+  assert.equal(result.retainedFocus, true);
   assert.partialDeepStrictEqual(result, { once: false, pull: "fix", state: "review", placed: true, literal: true,
     workflow: "ci", back: true, removed: true, unchanged: true });
 });
