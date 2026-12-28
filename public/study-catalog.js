@@ -110,7 +110,7 @@ async function render() {
     document.querySelector("nav").replaceChildren(h("a", { href: studyLink(spec) }, "← Study results"),
       entry.title, h("strong", {}, trial.arm), `Seed ${trial.seed} · Step ${trial.steps}`,
       h("span", {}, entry.id === "dummy" ? "Queue snapshot: closed issues represent reviewed items." :
-        entry.id === "observability" ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
+        ["observability", "actions-capacity"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
     status.textContent = "Loading attempt…";
     const { explore } = await import("./study-town.js");
     await explore(main, entry.id, trial);

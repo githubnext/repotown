@@ -1,0 +1,724 @@
+import { fail, hash } from "./util.js";
+import { cronMatches, evaluate, expandMatrix, interpolate, matchEvent, workflowRevision } from "./action-language.js";
+import { actionConfig, compatible, rankJobs, stepDemand } from "./action-resources.js";
+import { actionMetrics } from "./action-metrics.js";
+
+const terminal = j => j.phase === "completed";
+const asList = v => Array.isArray(v) ? v : [v];
+const keyOf = (repo, name) => JSON.stringify([repo, name]);
+const failed = j => j.conclusion === "failure" && !j.tolerated;
+const complete = run => run.jobs.every(terminal);
+const result = jobs => jobs.some(failed) ? "failure" : jobs.some(j => j.conclusion === "cancelled") ?
+  "cancelled" : jobs.some(j => j.conclusion === "skipped") ? "skipped" : "success";
+const allowed = (condition, context) => condition == null ? context.status === "success" :
+  (context.status === "success" || /\b(always|failure|cancelled|success)\s*\(/.test(condition)) &&
+    !!evaluate(condition, context);
+const flag = (value, ctx) => typeof value === "string" ? !!evaluate(value, ctx) : !!value;
+const permits = (permissions, permission) => permissions.includes(permission) ||
+  permissions.includes(permission.replace(/:read$/, ":write"));
+
+function jobResults(jobs) {
+  return Object.fromEntries(jobs.filter(j => !j.retried).map(j =>
+    [j.id, { result: j.tolerated ? "success" : j.conclusion, outputs: j.outputs }]));
+}
+
+function context(run, job = null) {
+  const { event } = run;
+  const deps = job ? run.jobs.filter(j => !j.retried && job.needs.includes(j.id)) : [];
+  const needs = jobResults(deps);
+  return { github: { event, event_name: event.type, repository: event.repository, actor: event.actor, ref: event.ref,
+    sha: event.sha, workflow: run.workflow, run_id: run.lineage, run_attempt: run.attempt,
+    head_ref: event.head, base_ref: event.base, ref_name: event.ref?.replace(/^refs\/(heads|tags)\//, "") },
+  inputs: event.inputs ?? {}, vars: event.vars ?? {}, matrix: job?.matrix ?? {}, needs, steps: job?.results ?? {},
+  status: run.cancelling ? "cancelled" : job?.error ? "failure" : result(deps) };
+}
+
+function plan(spec, run) {
+  const jobs = [];
+  for (const def of spec.jobs) {
+    for (const matrix of expandMatrix(def.strategy?.matrix)) {
+      if (jobs.length >= 1024) fail("Actions job expansion limit");
+      jobs.push({ ...def, needs: def.needs ?? [], steps: def.steps ?? [], matrix, attempt: 1,
+        permissions: def.permissions ?? spec.permissions ?? [], key: `${run.id}/job/${jobs.length + 1}`,
+        phase: "dependencies", since: run.createdAt, conclusion: null, cursor: 0, results: {}, usage: 0, cost: 0 });
+    }
+  }
+  if (!jobs.length) fail("No Actions jobs");
+  const done = new Set();
+  for (let i = 0; i < spec.jobs.length; i++) {
+    const job = spec.jobs.find(j => !done.has(j.id) && (j.needs ?? []).every(n => done.has(n)));
+    if (!job) fail("Invalid Actions dependencies");
+    done.add(job.id);
+  }
+  return jobs;
+}
+
+// All deadlines, including idle scale-down and cron, are on the caller's simulation clock.
+export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
+  if (snapshot && snapshot.version !== 1) fail("Unsupported Actions checkpoint");
+  const saved = snapshot && structuredClone(snapshot);
+  const config = actionConfig(saved?.config ?? input);
+  const pools = new Map(config.pools.map(p => [p.id, p]));
+  const runs = new Map(saved?.runs), active = new Set(saved?.active), groups = new Map(saved?.groups);
+  const definitions = new Map(saved?.definitions), schedules = new Map(saved?.schedules);
+  const subscriptions = new Map();
+  function index({ repository, id, spec }) {
+    if (!subscriptions.has(repository)) subscriptions.set(repository, new Map());
+    const rows = subscriptions.get(repository);
+    if (spec) rows.set(id, definitions.get(keyOf(repository, id)));
+    else rows.delete(id);
+  }
+  for (const def of definitions.values()) {
+    if (def.revisions) def.revisions = new Map(def.revisions);
+    index(def);
+  }
+  const runners = new Map(saved?.runners), offline = new Set(saved?.offline);
+  const usage = new Map(saved?.usage), allocation = new Map(saved?.allocation);
+  const cache = new Map(saved?.cache), artifacts = new Map(saved?.artifacts);
+  const events = saved?.events ?? [], totals = saved?.totals ?? { events: 0, runs: 0, jobs: 0, completed: 0,
+    successful: 0, cancelled: 0, retries: 0, service: 0, wasted: 0, cost: 0, infrastructure: 0,
+    inference: 0, billable: 0, capacity: 0, offline: 0, hits: 0, misses: 0, slo: 0, merges: 0 };
+  let now = saved?.now ?? config.start, serial = saved?.serial ?? 0, sequence = saved?.sequence ?? 0;
+  let replica = saved?.replica ?? 0, last = saved?.last ?? null, changed = true;
+  const live = () => Array.from(active, id => runs.get(id));
+  const draw = (...parts) => hash(JSON.stringify([config.seed, ...parts]));
+  function log(type, run, job = null, data = {}) {
+    const event = { at: now, type, ...(run && { run: run.id, event: run.event.id, repository: run.event.repository }),
+      ...(job && { job: job.key }), ...data };
+    events.push(event);
+    if (events.length > (config.traceLimit ?? 50000)) events.splice(0, Math.ceil(events.length / 4));
+    hooks?.event?.(event);
+  }
+  function transition(run, job, phase, reason = phase) {
+    const item = job ?? run;
+    if (item.phase === phase) return;
+    Object.assign(item, { phase, reason, since: now });
+    log(phase, run, job, { reason });
+    changed = true;
+  }
+  function addRunner(pool, warm) {
+    const id = `${pool.id}:${++replica}`;
+    const row = { id, pool: pool.id, phase: warm ? "idle" : "provisioning", since: now,
+      available: now + (warm ? 0 : (pool.provision ?? 0) + (pool.prepare ?? 0)), warm: false };
+    runners.set(id, row);
+    if (!warm) log("provisioning", null, null, { pool: pool.id, runner: id, due: row.available });
+    return row;
+  }
+  if (!saved) for (const pool of pools.values()) for (let i = 0; i < pool.capacity; i++) addRunner(pool, true);
+
+  function register(repository, id, spec, metadata = {}) {
+    const key = keyOf(repository, id);
+    if (!spec) { definitions.delete(key); schedules.delete(key); index({ repository, id, spec }); return; }
+    const revisions = metadata.revision ? definitions.get(key)?.revisions ?? new Map() : null;
+    const value = { ...structuredClone({ repository, id, spec, metadata }), ...(revisions && { revisions }) };
+    if (revisions) revisions.set(metadata.revision, { spec: value.spec, metadata: value.metadata });
+    definitions.set(key, value);
+    index(value);
+    if (spec.on?.includes("schedule")) {
+      if (!schedules.has(key)) schedules.set(key, Math.floor(now / 60) * 60 + 60);
+    } else schedules.delete(key);
+  }
+  function trigger(event) {
+    if (!event.repository || !event.type) fail("Expected Actions event repository and type");
+    const id = `event:${++sequence}`;
+    const record = structuredClone({ ...event, actor: event.actor ?? "system", ref: event.ref ?? `refs/heads/${event.defaultBranch ?? "main"}`,
+      sha: event.sha ?? event.defaultSha ?? id, id, at: now });
+    totals.events++;
+    log("trigger", null, null, { event: id, repository: record.repository, trigger: record.type, parent: record.parent });
+    return record;
+  }
+  function publish(input, only = null) {
+    const event = trigger(input), accepted = [];
+    for (const definition of subscriptions.get(event.repository)?.values() ?? []) {
+      const { repository, id } = definition;
+      if (only && !asList(only).includes(id)) continue;
+      const { spec, metadata } = definition.revisions?.get(workflowRevision({ ...definition.metadata, ...event })) ?? definition;
+      const decision = matchEvent(spec, { ...metadata, ...event });
+      log(decision.decision, null, null, { event: event.id, repository, workflow: id, reason: decision.reason });
+      if (decision.decision !== "matched" && !decision.approval) continue;
+      const selected = { ...metadata, ...event, inputs: decision.inputs ?? event.inputs, revision: metadata.revision ?? decision.revision,
+        approval: !!decision.approval };
+      const quote = hooks?.quote?.(selected, id, spec) ?? {};
+      accepted.push(submit(selected, id, spec, quote, true));
+    }
+    if (typeof only === "string" && !definitions.has(keyOf(event.repository, only)))
+      log("rejected", null, null, { event: event.id, workflow: only, reason: "not registered" });
+    return accepted;
+  }
+  function downstream(run, activity) {
+    if (run.event.type === "workflow_call" || activity === "requested" && run.attempt > 1) return;
+    const { repository, organization, enterprise, defaultBranch, defaultSha, branch, depth = 0, actor } = run.event;
+    const targets = [...subscriptions.get(repository)?.values() ?? []].filter(d =>
+      (d.revisions?.get(defaultSha ?? d.metadata.defaultSha) ?? d).spec.on.includes("workflow_run"));
+    if (!targets.length) return;
+    publish({ repository, organization, enterprise, actor, defaultBranch, defaultSha, branch, type: "workflow_run",
+      token: "system", activity, workflow: run.workflow, conclusion: run.conclusion, parent: run.id, depth: depth + 1,
+      workflow_run: { id: run.lineage, run_attempt: run.attempt, head_sha: run.event.sha, conclusion: run.conclusion } },
+    targets.map(d => d.id));
+  }
+  function batch(input, entries) {
+    const event = trigger(input);
+    return entries.map(({ workflow, spec, options, parent }) => {
+      log("matched", null, null, { event: event.id, repository: event.repository, workflow, reason: "producer subscription" });
+      return submit({ ...event, parent }, workflow, spec, options, true);
+    });
+  }
+  function submit(input, workflow, definition, options = {}, recorded = false) {
+    const event = recorded ? structuredClone(input) : trigger(input);
+    const id = `run:${++serial}`, spec = structuredClone(definition);
+    const run = { id, event, workflow, spec, revision: event.revision ?? event.sha, createdAt: now, since: now,
+      phase: "planned", conclusion: null, options: structuredClone(options), lineage: options.lineage ?? id,
+      attempt: options.attempt ?? 1, parent: event.parent ?? null, jobs: [] };
+    run.jobs = plan(spec, run);
+    runs.set(id, run);
+    active.add(id);
+    totals.runs++;
+    totals.jobs += run.jobs.length;
+    log("planned", run, null, { workflow, revision: run.revision, jobs: run.jobs.length });
+    hooks?.submitted?.(run);
+    downstream(run, "requested");
+    changed = true;
+    return run;
+  }
+  function releaseGroup(item) {
+    const group = groups.get(item.lock);
+    if (!group) return;
+    const key = item.key ?? item.id;
+    if (group.owner === key) group.owner = group.pending.shift();
+    else group.pending = group.pending.filter(id => id !== key);
+    if (!group.owner) groups.delete(item.lock);
+    delete item.lock;
+    changed = true;
+  }
+  function stopKey(key, reason) {
+    const run = runs.get(key.split("/")[0]);
+    if (run.id === key) cancel(run.id, reason);
+    else stopJob(run, run.jobs.find(j => j.key === key), reason);
+  }
+  function admit(run, job, def, ctx) {
+    if (!def.concurrency) return true;
+    const item = job ?? run, key = item.key ?? item.id;
+    if (item.lock) return groups.get(item.lock)?.owner === key;
+    const groupName = String(interpolate(def.concurrency, ctx)).toLowerCase();
+    const lock = keyOf(run.event.repository, groupName);
+    if (job && run.lock === lock) { stopJob(run, job, "self-conflicting concurrency"); return false; }
+    const group = groups.get(lock);
+    if (!group) {
+      groups.set(lock, { owner: key, pending: [] });
+      item.lock = lock;
+      return true;
+    }
+    if (def.queue === "max" && group.pending.length >= 100) {
+      stopKey(key, "concurrency queue full");
+      return false;
+    }
+    if (def.queue !== "max") for (const previous of [...group.pending]) stopKey(previous, "pending replacement");
+    item.lock = lock;
+    group.pending.push(key);
+    transition(run, job, "concurrency", groupName);
+    if (flag(def.cancelInProgress, ctx)) stopKey(group.owner, "cancel-in-progress");
+    return false;
+  }
+  function release(run, job) {
+    const runner = runners.get(job.runner);
+    if (!runner || runner.job !== job.key) return;
+    const pool = pools.get(runner.pool);
+    delete runner.job;
+    delete runner.run;
+    if (runner.phase === "draining" || pool.kind === "ephemeral") runners.delete(runner.id);
+    else Object.assign(runner, { phase: "idle", since: now, warm: true });
+    log("released", run, job, { runner: runner.id });
+  }
+  function settleJob(run, job, conclusion, reason = conclusion) {
+    if (terminal(job)) return;
+    release(run, job);
+    releaseGroup(job);
+    const ctx = context(run, job);
+    job.endedAt = now;
+    job.conclusion = conclusion;
+    if (conclusion === "success") for (const id of job.saveCache ?? []) {
+      cache.delete(id);
+      cache.set(id, now + (config.cacheTTL ?? 604800));
+      if (cache.size > (config.cacheEntries ?? 128)) cache.delete(cache.keys().next().value);
+    }
+    job.tolerated = conclusion === "failure" && flag(job.continueOnError, ctx);
+    if (job.startedAt != null) {
+      const quantum = config.pricing.quantum ?? 1;
+      job.billable = Math.ceil(job.usage / quantum) * quantum;
+      totals.billable += job.billable;
+      if (conclusion === "cancelled") totals.wasted += job.usage;
+    }
+    transition(run, job, "completed", reason);
+    log("job.settled", run, job, { conclusion, usage: job.usage, cost: job.cost });
+    if (!failed(job) || run.cancelling) return;
+    if (job.attempt <= (job.retries ?? 0)) {
+      job.retried = true;
+      const def = run.spec.jobs.find(d => d.id === job.id);
+      const retry = { ...def, needs: job.needs, steps: job.steps, matrix: job.matrix, permissions: job.permissions,
+        attempt: job.attempt + 1, previous: job.key, key: `${run.id}/job/${run.jobs.length + 1}`,
+        phase: "retry", since: now, ready: now + (job.retryDelay ?? 0), conclusion: null, cursor: 0, results: {}, usage: 0, cost: 0 };
+      run.jobs.push(retry);
+      totals.jobs++;
+      totals.retries++;
+      log("retry", run, retry, { previous: job.key, ready: retry.ready });
+    } else if (job.strategy?.matrix && job.strategy.failFast !== false)
+      for (const other of run.jobs) if (other.id === job.id) stopJob(run, other, "matrix fail-fast");
+  }
+  function stopJob(run, job, reason) {
+    if (terminal(job) || job.phase === "cleanup") return;
+    if (job.child) cancel(job.child, reason);
+    if (job.phase === "running" && config.cleanup) {
+      job.due = now + config.cleanup;
+      transition(run, job, "cleanup", reason);
+    } else settleJob(run, job, "cancelled", reason);
+  }
+  function settle(run, conclusion, reason = conclusion) {
+    if (!active.delete(run.id)) return;
+    releaseGroup(run);
+    run.conclusion = conclusion;
+    run.endedAt = now;
+    transition(run, null, "completed", reason);
+    totals.completed++;
+    if (conclusion === "success") totals.successful++;
+    if (conclusion === "cancelled") totals.cancelled++;
+    log("settled", run, null, { conclusion, reason });
+    hooks?.settled?.(run);
+    downstream(run, "completed");
+  }
+  function cancel(id, reason = "cancelled") {
+    const run = runs.get(id);
+    if (!active.has(id) || run.cancelling) return false;
+    run.cancelling = reason;
+    log("cancellation", run, null, { reason });
+    for (const job of run.jobs) stopJob(run, job, reason);
+    if (complete(run)) settle(run, "cancelled", reason);
+    return true;
+  }
+  function approve(id, environment = null, by = "You") {
+    const run = runs.get(id);
+    if (!active.has(id)) fail("Unknown pending run");
+    if (!environment) run.approved = true;
+    else (run.approvals ??= []).push(environment);
+    log("approved", run, null, { by, environment });
+    changed = true;
+  }
+  function rerun(id, delay = 0) {
+    const run = runs.get(id);
+    if (!run?.conclusion || !Number.isFinite(delay) || delay < 0) fail("Expected completed run and nonnegative retry delay");
+    totals.retries++;
+    return submit({ ...run.event, parent: id }, run.workflow, run.spec, { ...run.options, lineage: run.lineage,
+      attempt: run.attempt + 1, notBefore: now + delay });
+  }
+  function resolve(id, failure = null) {
+    const run = runs.get(id);
+    if (run?.phase !== "result") fail("Actions run is not awaiting an external result");
+    settle(run, failure || run.jobs.some(j => !j.retried && failed(j)) ? "failure" : "success", failure ?? "checks evaluated");
+  }
+  function ready(run, job) {
+    if (job.phase === "retry" && now < job.ready) return;
+    if (job.phase === "call") {
+      const child = runs.get(job.child);
+      if (child.conclusion) {
+        const ctx = { ...context(child), jobs: jobResults(child.jobs) };
+        job.outputs = Object.fromEntries(Object.entries(child.spec.outputs ?? {}).map(([name, output]) =>
+          [name, interpolate(output?.value ?? output, ctx)]));
+        settleJob(run, job, child.conclusion, "workflow_call");
+      }
+      return;
+    }
+    if (run.jobs.some(other => job.needs.includes(other.id) && !terminal(other))) return;
+    const ctx = context(run, job);
+    if (!allowed(job.if, ctx)) { settleJob(run, job, "skipped", "condition"); return; }
+    if (job.strategy?.maxParallel && run.jobs.filter(j => j.id === job.id && !terminal(j) && j.eligibleAt != null).length >= job.strategy.maxParallel) {
+      transition(run, job, "parallelism", "max-parallel");
+      return;
+    }
+    if (!admit(run, job, job, ctx)) return;
+    const env = job.environment && interpolate(job.environment.name ?? job.environment, ctx);
+    if (env && config.protectedEnvironments?.includes(env) && !run.approvals?.includes(env)) {
+      transition(run, job, "environment", env);
+      return;
+    }
+    if (job.uses) {
+      const current = definitions.get(keyOf(run.event.repository, job.uses));
+      const def = current?.revisions?.get(run.revision) ?? current;
+      const depth = (run.event.callDepth ?? 0) + 1;
+      if (!def?.spec.on.includes("workflow_call") || depth >= 10) {
+        settleJob(run, job, "failure", "unavailable reusable workflow or nesting limit");
+        return;
+      }
+      const inputs = Object.fromEntries(Object.entries(job.with ?? {}).map(([k, v]) => [k, interpolate(v, ctx)]));
+      const event = { ...run.event, type: "workflow_call", callDepth: depth, inputs, parent: run.id,
+        revision: def.metadata.revision ?? run.revision };
+      const match = matchEvent(def.spec, event);
+      if (match.decision !== "matched") { settleJob(run, job, "failure", match.reason); return; }
+      const child = submit({ ...event, inputs: match.inputs }, job.uses, def.spec);
+      for (const nested of child.jobs) nested.permissions = nested.permissions.filter(p => permits(job.permissions, p));
+      job.child = child.id;
+      transition(run, job, "call", "workflow_call");
+      return;
+    }
+    job.labels = asList(job.runsOn ?? (job.group ? [] : run.spec.runsOn ?? "ubuntu-latest")).map(v => interpolate(v, ctx));
+    job.eligibleAt = now;
+    job.expires = now + config.queueTimeout;
+    transition(run, job, "capacity");
+  }
+  function progress(run) {
+    if (!active.has(run.id) || run.phase === "result") return;
+    if (run.phase !== "admitted") {
+      if (run.options.notBefore > now) { transition(run, null, "deferred", run.options.delayReason ?? "retry eligibility"); return; }
+      if (run.event.approval && !run.approved) { transition(run, null, "approval", "workflow approval"); return; }
+      if (!admit(run, null, run.spec, context(run))) return;
+      transition(run, null, "admitted");
+    }
+    for (const job of run.jobs) {
+      if (terminal(job)) continue;
+      if (job.phase === "cleanup") {
+        if (job.due <= now) settleJob(run, job, "cancelled", job.reason);
+      } else if (job.phase === "running") {
+        if (job.due <= now) finishStep(run, job);
+      } else if (job.phase === "assigned") {
+        if (job.due <= now) {
+          if (job.expires <= now) settleJob(run, job, "failure", "queue expired");
+          else if (job.ack > now) requeue(run, job, "acknowledgement expired");
+          else start(run, job, runners.get(job.runner));
+        }
+      } else if (job.eligibleAt != null) {
+        if (job.expires <= now) settleJob(run, job, "failure", "queue expired");
+      } else ready(run, job);
+    }
+    if (!complete(run)) return;
+    const outcome = result(run.jobs.filter(j => !j.retried));
+    if (run.cancelling) settle(run, "cancelled", run.cancelling);
+    else if (run.options.deferResult && outcome !== "cancelled") {
+      // A board can combine findings from workflows sharing this group.
+      // Do not deadlock that barrier after all physical work is complete.
+      releaseGroup(run);
+      transition(run, null, "result", "checks pending");
+    }
+    else settle(run, outcome === "skipped" ? "success" : outcome);
+  }
+
+  function nextStep(run, job) {
+    const pool = pools.get(job.pool);
+    while (job.cursor < job.steps.length) {
+      const step = job.steps[job.cursor], options = job.stepOptions?.[job.cursor] ?? {};
+      const ctx = context(run, job);
+      if (!allowed(options.if, ctx)) { job.cursor++; continue; }
+      const ticket = JSON.stringify([config.seed, job.key, job.cursor]);
+      const duration = run.options.durations?.[job.id];
+      const seconds = duration == null ? stepDemand(config, run, job, pool, step, options, ticket) :
+        duration / job.steps.length / (pool.speed ?? 1);
+      const end = now + seconds + (job.cursor === 0 && duration == null ? config.setupSeconds : 0);
+      if (!Number.isFinite(end) || end <= now) fail("Invalid job duration");
+      job.due = Math.min(end, job.deadline, now + (options.timeoutMinutes ?? Infinity) * 60);
+      job.timedOut = end > job.due;
+      if (config.fidelity === "detailed") log("step", run, job, { step, cursor: job.cursor });
+      return;
+    }
+    const ctx = context(run, job);
+    job.outputs = Object.fromEntries(Object.entries(job.outputs ?? {}).map(([k, v]) => [k, interpolate(v, ctx)]));
+    settleJob(run, job, job.error ? "failure" : "success", job.error ?? "steps completed");
+  }
+  function finishStep(run, job) {
+    const index = job.cursor, step = job.steps[index], options = job.stepOptions?.[index] ?? {};
+    const model = config.models?.[step] ?? {};
+    let error = job.timedOut ? "timeout" : model.permission && !permits(job.permissions, model.permission) ?
+      "permission denied" : run.options.failStep === step || run.options.failSteps?.includes(step) ||
+      run.options.failJob === job.id && index + 1 === job.steps.length ||
+      options.outcome === "failure" || draw(job.key, index, "failure") <
+        (options.failureRate ?? model.failureRate ?? config.failureRate ?? 0) ? step : null;
+    const ctx = context(run, job);
+    if (!error && config.fidelity === "detailed") {
+      const name = interpolate(options.with?.name ?? options.artifact ?? "dist", ctx);
+      const artifact = keyOf(run.lineage, name);
+      if (step === "upload-artifact" || step === "upload-pages") artifacts.set(artifact,
+        { job: job.key, available: now, expires: now + (options.retentionDays ? options.retentionDays * 86400 :
+          config.retention ?? 90 * 86400), bytes: options.bytes ?? 0 });
+      if (step === "download-artifact" && !(artifacts.get(artifact)?.expires > now)) error = "artifact unavailable";
+      if (step === "cache") {
+        const key = interpolate(options.with?.key ?? options.key ?? "default", ctx);
+        const scope = ref => JSON.stringify([run.event.repository, ref, key]);
+        const id = scope(run.event.ref);
+        job.cacheHit = cache.get(id) > now || cache.get(scope(`refs/heads/${run.event.defaultBranch ?? "main"}`)) > now;
+        if (job.cacheHit) totals.hits++;
+        else totals.misses++;
+        (job.saveCache ??= []).push(id);
+      }
+    }
+    const tolerate = flag(options.continueOnError, ctx);
+    if (options.id) job.results[options.id] = { outputs: options.outputs ?? model.outputs ?? {},
+      outcome: error ? "failure" : "success", conclusion: error && !tolerate ? "failure" : "success" };
+    if (error && !tolerate) job.error = error;
+    job.cursor++;
+    if (job.deadline <= now && (job.cursor < job.steps.length || job.timedOut)) settleJob(run, job, "failure", "job timeout");
+    else nextStep(run, job);
+  }
+  function start(run, job, runner) {
+    if (runner.phase !== "draining") runner.phase = "busy";
+    job.startedAt ??= now;
+    job.warm = runner.warm;
+    if (run.startedAt == null) {
+      run.startedAt = now;
+      downstream(run, "in_progress");
+    }
+    const pool = pools.get(job.pool);
+    job.deadline = now + Math.min(pool.limit ?? (["persistent", "ephemeral"].includes(pool.kind) ? 5 * 86400 : 21600),
+      (job.timeoutMinutes ?? run.spec.timeoutMinutes ?? 360) * 60);
+    if (job.remaining == null && now - job.eligibleAt > config.slo) totals.slo++;
+    transition(run, job, "running");
+    if (job.remaining != null) {
+      job.due = now + job.remaining;
+      delete job.remaining;
+    } else {
+      totals.inference += run.options.inference ?? 0;
+      nextStep(run, job);
+    }
+  }
+  function requeue(run, job, reason) {
+    release(run, job);
+    job.previousRunner = job.runner;
+    delete job.runner;
+    delete job.pool;
+    transition(run, job, "capacity", reason);
+  }
+  function unavailable(pool) {
+    return offline.has(pool.id) || pool.outages?.some(o => o.start <= now && now < o.end);
+  }
+  function maintain() {
+    for (const row of runners.values()) {
+      const pool = pools.get(row.pool);
+      if (unavailable(pool) || offline.has(row.id)) {
+        if (row.job) {
+          const run = runs.get(row.run), job = run.jobs.find(j => j.key === row.job);
+          if (job.phase === "assigned") requeue(run, job, "runner disappeared");
+          else settleJob(run, job, job.phase === "cleanup" ? "cancelled" : "failure", "runner lost");
+        }
+        row.phase = "offline";
+      } else if (row.phase === "offline") Object.assign(row, { phase: "idle", since: now });
+      else if (row.phase === "provisioning" && row.available <= now) {
+        if (draw(row.id, now, "startup") < (pool.startupFailure ?? 0)) {
+          row.available = now + Math.max(1, pool.cooldown ?? 60);
+          log("startup failure", null, null, { runner: row.id });
+        } else {
+          Object.assign(row, { phase: "idle", since: now });
+          log("online", null, null, { runner: row.id });
+          changed = true;
+        }
+      }
+    }
+  }
+  function allocate() {
+    const waiting = [];
+    const credits = new Map();
+    for (const run of live()) for (const job of run.jobs) {
+      const org = run.event.organization, quota = config.quotas?.[org];
+      if (quota != null && !credits.has(org)) credits.set(org, quota - (usage.get(org) ?? 0));
+      if (quota != null && job.phase === "assigned") credits.set(org, credits.get(org) - 1);
+      if (quota != null && job.phase === "cleanup" && credits.get(org) <= 0) {
+        settleJob(run, job, "cancelled", "cleanup budget exhausted");
+      } else if (quota != null && job.phase === "running") {
+        if (credits.get(org) <= 0) {
+          job.remaining = job.due - now;
+          release(run, job);
+          transition(run, job, "quota", "organization service budget");
+        } else credits.set(org, credits.get(org) - 1);
+      } else if (quota != null && job.phase === "cleanup") credits.set(org, credits.get(org) - 1);
+      if (["capacity", "provisioning", "quota"].includes(job.phase)) waiting.push({ run, job });
+    }
+    const available = [...runners.values()].filter(r => r.phase === "idle");
+    const opening = [...runners.values()].filter(r => r.phase === "provisioning");
+    const count = new Map(), hosted = new Map();
+    for (const r of runners.values()) {
+      count.set(r.pool, (count.get(r.pool) ?? 0) + 1);
+      if (r.job && ["hosted", "larger"].includes(pools.get(r.pool).kind)) {
+        const org = runs.get(r.run).event.organization;
+        hosted.set(org, (hosted.get(org) ?? 0) + 1);
+      }
+    }
+    const score = r => {
+      const p = pools.get(r.pool);
+      return p.reserved ? -2 : p.emergency ? -1 : config.policy === "cost" ? (p.price ?? 0) / (p.speed ?? 1) : 0;
+    };
+    available.sort((a, b) => score(a) - score(b));
+    waiting.sort((a, b) => rankJobs(config, allocation, last, a, b));
+    for (let k = 0; k < waiting.length; k++) {
+      const { run, job } = waiting[k];
+      const { organization: org, repository } = run.event;
+      if (credits.get(org) <= 0) { transition(run, job, "quota", "organization service budget"); continue; }
+      const matches = pool => compatible(pool, run, job) && !unavailable(pool) &&
+        (!["hosted", "larger"].includes(pool.kind) || (hosted.get(org) ?? 0) < (config.hostedLimit ?? Infinity));
+      let i = available.findIndex(r => job.previousRunner !== r.id && matches(pools.get(r.pool)));
+      if (i === -1) i = available.findIndex(r => matches(pools.get(r.pool)));
+      if (i === -1) {
+        const pending = opening.findIndex(r => matches(pools.get(r.pool)));
+        const scale = pending < 0 && config.fidelity !== "aggregate" &&
+          config.pools.find(p => (count.get(p.id) ?? 0) < p.max && matches(p));
+        if (pending >= 0) opening.splice(pending, 1);
+        else if (scale) {
+          addRunner(scale, false);
+          count.set(scale.id, (count.get(scale.id) ?? 0) + 1);
+          changed = true;
+        }
+        transition(run, job, pending >= 0 || scale ? "provisioning" : "capacity");
+        continue;
+      }
+      const [runner] = available.splice(i, 1), pool = pools.get(runner.pool);
+      if (credits.has(org)) credits.set(org, credits.get(org) - 1);
+      if (["hosted", "larger"].includes(pool.kind)) hosted.set(org, (hosted.get(org) ?? 0) + 1);
+      Object.assign(runner, { phase: "assigned", job: job.key, run: run.id, since: now });
+      Object.assign(job, { runner: runner.id, pool: pool.id, assignedAt: now, ack: now + (pool.ack ?? 0),
+        due: Math.min(job.expires, now + Math.min(pool.ack ?? 0, config.acknowledgementTimeout)) });
+      transition(run, job, "assigned", runner.id);
+      last = repository;
+      allocation.set(repository, (allocation.get(repository) ?? 0) + 1);
+      if (config.policy === "fair" || config.policy === "weighted") {
+        const rest = waiting.splice(k + 1);
+        rest.sort((a, b) => rankJobs(config, allocation, last, a, b));
+        waiting.push(...rest);
+      }
+      if (job.ack === now) start(run, job, runner);
+    }
+    for (const pool of pools.values()) {
+      if (unavailable(pool)) continue;
+      for (let n = count.get(pool.id) ?? 0; n < pool.min; n++) { addRunner(pool, false); changed = true; }
+      for (const r of available) if (r.pool === pool.id && count.get(pool.id) > pool.min &&
+          r.since + (pool.cooldown ?? 60) <= now) {
+        runners.delete(r.id);
+        count.set(pool.id, count.get(pool.id) - 1);
+        log("scale-down", null, null, { runner: r.id });
+      }
+    }
+  }
+  function calendar() {
+    for (const [key, at] of schedules) if (at <= now) {
+      const { repository, id, spec, metadata } = definitions.get(key);
+      schedules.set(key, at + 60);
+      if (!cronMatches(spec.cron || "0 6 * * *", at + (config.epoch ?? 0))) continue;
+      const jitter = Math.floor(draw(key, at) * (config.jitter ?? 0));
+      const delay = jitter + (active.size >= config.overload ? config.overloadDelay ?? 0 : 0);
+      const rows = publish({ ...metadata, repository, type: "schedule", scheduledAt: at }, id);
+      for (const run of rows) if (delay) Object.assign(run.options, { notBefore: at + delay, delayReason: "schedule delivery" });
+    }
+  }
+  function pump() {
+    calendar();
+    do {
+      changed = false;
+      maintain();
+      for (const run of live()) progress(run);
+      allocate();
+    } while (changed);
+  }
+  function nextTime() {
+    let next = Infinity;
+    const consuming = new Map();
+    for (const at of schedules.values()) next = Math.min(next, at);
+    for (const run of live()) {
+      if (run.options.notBefore > now) next = Math.min(next, run.options.notBefore);
+      for (const j of run.jobs) {
+        if (terminal(j)) continue;
+        if (j.phase === "retry" && j.ready > now) next = Math.min(next, j.ready);
+        if (["capacity", "provisioning", "quota"].includes(j.phase)) next = Math.min(next, j.expires);
+        const org = run.event.organization;
+        if ((j.phase === "running" || j.phase === "cleanup") && config.quotas?.[org] != null)
+          consuming.set(org, (consuming.get(org) ?? 0) + 1);
+        if (["running", "cleanup", "assigned"].includes(j.phase)) next = Math.min(next, j.due);
+      }
+    }
+    for (const [org, count] of consuming) {
+      const remaining = config.quotas[org] - (usage.get(org) ?? 0);
+      next = Math.min(next, now + Math.min(1, remaining / count));
+    }
+    for (const pool of pools.values()) for (const { start, end } of pool.outages ?? []) {
+      if (start > now) next = Math.min(next, start);
+      if (end > now) next = Math.min(next, end);
+    }
+    for (const r of runners.values()) {
+      if (r.phase === "provisioning") next = Math.min(next, r.available);
+      const p = pools.get(r.pool), due = r.since + (p.cooldown ?? 60);
+      if (r.phase === "idle" && p.max > p.min && due > now) next = Math.min(next, due);
+    }
+    return next;
+  }
+  function charge(dt) {
+    totals.capacity += runners.size * dt;
+    for (const runner of runners.values()) {
+      const pool = pools.get(runner.pool);
+      if (runner.phase === "offline" || runner.phase === "provisioning") totals.offline += dt;
+      totals.infrastructure += dt * (pool.idlePrice ?? 0);
+      if (!runner.job) continue;
+      const run = runs.get(runner.run), job = run.jobs.find(j => j.key === runner.job);
+      if (job.phase === "assigned") continue;
+      const cost = dt * (pool.price ?? config.pricing.perSecond ?? 0);
+      totals.service += dt;
+      totals.cost += cost;
+      job.usage += dt;
+      job.cost += cost;
+      const org = run.event.organization;
+      if (org != null) {
+        const used = (usage.get(org) ?? 0) + dt, limit = config.quotas?.[org];
+        usage.set(org, Math.abs(limit - used) <= Number.EPSILON * Math.max(1, now, limit) ? limit : used);
+      }
+    }
+  }
+  function advance(until) {
+    if (!Number.isFinite(until) || until < now) fail(`Actions clock cannot move from ${now} to ${until}`);
+    if (changed) pump();
+    while (now < until) {
+      const due = nextTime(), next = Math.min(until, due);
+      if (!(next > now)) fail("Non-advancing Actions clock");
+      charge(next - now);
+      now = next;
+      if (now === due) pump();
+    }
+  }
+  function setOnline(id, online) {
+    if (!pools.has(id) && !runners.has(id)) fail("Unknown runner or pool");
+    if (online) offline.delete(id);
+    else offline.add(id);
+    changed = true;
+    log(online ? "online" : "offline", null, null, { id });
+  }
+  function resize(id, capacity) {
+    const pool = pools.get(id);
+    if (!pool || !Number.isSafeInteger(capacity) || capacity < 0 || capacity > 10000) fail("Invalid runner resize");
+    pool.min = pool.max = pool.capacity = capacity;
+    const rows = [...runners.values()].filter(r => r.pool === id && r.phase !== "draining");
+    for (const r of rows.slice(capacity)) {
+      if (r.job) r.phase = "draining";
+      else runners.delete(r.id);
+    }
+    changed = true;
+  }
+  function checkpoint() {
+    return structuredClone({ version: 1, config, now, serial, sequence, replica, last, totals, events,
+      runs: [...runs], active: [...active], definitions: [...definitions].map(([key, def]) =>
+        [key, def.revisions ? { ...def, revisions: [...def.revisions] } : def]), schedules: [...schedules], groups: [...groups],
+      runners: [...runners], offline: [...offline], usage: [...usage], allocation: [...allocation],
+      cache: [...cache], artifacts: [...artifacts] });
+  }
+  function check() {
+    const assigned = new Set();
+    for (const run of live()) {
+      if (!run || run.conclusion) fail("Invalid active Actions run");
+      for (const job of run.jobs) {
+        if (!["running", "cleanup", "assigned"].includes(job.phase)) continue;
+        if (assigned.has(job.runner) || runners.get(job.runner)?.job !== job.key ||
+            run.jobs.some(n => job.needs.includes(n.id) && !terminal(n))) fail("Invalid Actions assignment or dependency");
+        assigned.add(job.runner);
+      }
+    }
+    for (const r of runners.values()) if (!pools.has(r.pool) || r.job && !assigned.has(r.id)) fail("Leaked Actions runner");
+    if (!Number.isFinite(now) || serial !== runs.size || totals.runs !== runs.size ||
+        active.size + totals.completed !== totals.runs) fail("Lost Actions execution");
+    return true;
+  }
+  if (saved) check();
+  return { submit, batch, publish, register, cancel, rerun, approve, advance, nextTime, resolve, resize, setOnline, check,
+    merged() { totals.merges++; },
+    get service() { return totals.service; },
+    get: id => runs.get(id), get now() { return now; }, get pending() { return active.size; },
+    snapshot: checkpoint, inspect: () => actionMetrics(checkpoint()),
+    branch: () => createActionRuntime(config, checkpoint()) };
+}

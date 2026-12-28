@@ -32,7 +32,10 @@ export function executionObserver(seed, cursor = 0) {
       "github.event_name": run.trigger, "github.run_attempt": run.attempt ?? 1,
       "repotown.queue_ms": started - queued,
       ...(row.aic != null && { "repotown.aic": row.aic }),
-      ...(run.suites && { "repotown.suite.workflows": run.suites }),
+      ...(run.runtime && { "repotown.runtime.id": run.runtime }),
+      ...(run.runner && { "repotown.runner.id": run.runner, "repotown.runner.pool": run.pool }),
+      ...(run.event && { "repotown.event.id": run.event, "vcs.ref.head.revision": run.sha,
+        "repotown.workflow.revision": run.revision, "repotown.runner.cost": row.runnerCost }),
       ...(run.skipped && { "repotown.jobs.skipped": run.skipped }),
     }, error);
     if (run.upstream) {
@@ -59,14 +62,12 @@ export function executionObserver(seed, cursor = 0) {
           { "repotown.output": output, "gen_ai.agent.name": service, "gen_ai.tool.name": output });
         parcel.parentSpanId = invocation.spanId;
       }
-    } else if (run.suites) {
-      span("suite", "actions.check_suite", "INTERNAL", started, ended,
-        { "repotown.suite.workflows": run.suites }, error);
     } else {
       for (const job of run.jobs) {
         const task = span(`job:${job.id}`, "actions.job", "INTERNAL",
           clock(run.started + job.start), clock(run.started + job.end),
-          { "cicd.pipeline.task.name": job.id }, job.failed);
+          { "cicd.pipeline.task.name": job.id, ...(job.runner && { "repotown.runner.id": job.runner,
+            "repotown.runner.pool": job.pool }) }, job.failed);
         for (const need of job.needs) task.links.push({ traceId, spanId: otelId(`${traceId}:job:${need}`), reason: "needs" });
         if (job.deploy && run.version) {
           task.attributes["repotown.deployment.id"] = run.version;

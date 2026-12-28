@@ -1,4 +1,5 @@
 import { fail, isObject, oneOf } from "../util.js";
+import { actionConfig } from "../action-resources.js";
 import { MAX_PEOPLE } from "../catalog.js";
 import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting, validateRoom } from "./manifest.js";
 import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
@@ -149,7 +150,7 @@ export function settings(input = {}) {
   const at = "game.simulation";
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
-    "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
+    "runnerSlots", "actions", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
     "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation",
     "startSecond", "startDate", "calendar", "teamCalendars", "closures"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
@@ -160,7 +161,8 @@ export function settings(input = {}) {
   if (typeof explain !== "boolean") fail(`${at}.explain must be a boolean`);
   if (typeof cafeteria !== "boolean") fail(`${at}.cafeteria must be a boolean`);
   const values = limits(input, bounds, at);
-  const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
+  const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input || "actions" in input;
+  if ("actions" in input) actionConfig(input.actions);
   const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);
   if ("startDate" in input) {
     if ("startSecond" in input) fail(`${at}.startDate cannot be combined with startSecond`);
@@ -173,6 +175,7 @@ export function settings(input = {}) {
     for (const team of Object.keys(input.teamCalendars)) id(team, `${at}.teamCalendars`);
   }
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...("actions" in input && { actions: structuredClone(input.actions) }),
     ...("startSecond" in input && { startSecond: whole(input.startSecond, 0, Number.MAX_SAFE_INTEGER - 604800, `${at}.startSecond`) }),
     ...("startDate" in input && { startDate: input.startDate }),
     ...(("calendar" in input || closures.length) && {

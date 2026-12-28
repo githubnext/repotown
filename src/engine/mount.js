@@ -22,10 +22,10 @@ function mount(container, options = {}) {
   const h = elements(container.ownerDocument);
   const el = h("div", { class: "ccity-root", style: "position:relative;width:100%;height:100%;" });
   let viewer = null, islands = null, player = null, loading = null, failed = null, destroyed = false, waiting = null, note = null;
-  const show = (data, client, lots, playbookState = options.playbookState, ecosystemState = options.ecosystemState) => {
+  const show = (data, client, lots, playbookState = options.playbookState, ecosystemState = options.ecosystemState, actionState = options.actionState) => {
     const surface = {};
     viewer = view(el, client ? null : data, { ...options, live: client, world: client ? undefined : options.world,
-      label: options.title ?? options.label, lots: lots ?? options.lots, playbookState, ecosystemState }, surface);
+      label: options.title ?? options.label, lots: lots ?? options.lots, playbookState, ecosystemState, actionState }, surface);
     const maxRepos = viewer.world.game?.maxRepos ?? (options.islands ? Infinity : 1);
     const allowIslands = !options.mosaic && viewer.world.plan.features?.islands !== false && (options.islands ?? !sharedRoom(options.room));
     if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
@@ -142,7 +142,7 @@ function mount(container, options = {}) {
     const sample = choice.sample ? (typeof options.data === "function" ? options.data() : options.data) : null;
     try {
       if (saved?.format === FORMAT && !state) fail("Invalid town save. Forget the saved town to start fresh.");
-      show(state?.data ?? sample ?? emptyCity(choice.repo), null, state ? lots : undefined, state?.playbooks ?? null, state?.ecosystem);
+      show(state?.data ?? sample ?? emptyCity(choice.repo), null, state ? lots : undefined, state?.playbooks ?? null, state?.ecosystem, state?.actions);
     } catch (error) {
       unpick();
       showPicker(`Could not open ${choice.repo}: ${error.message}`);

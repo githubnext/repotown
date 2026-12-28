@@ -4,7 +4,9 @@ import { runnerPool } from "./playbooks/runners.js";
 import { HOUR, nextAvailabilityChange, onDuty } from "./playbooks/calendar.js";
 import { random, fail } from "./util.js";
 import { sampleRun } from "./economy.js";
-import { defineActions, failedStep, TEST_STEPS, workflowCI } from "./actions.js";
+import { defineActions, TEST_STEPS } from "./actions.js";
+import { portfolioActions, portfolioWorkflow } from "./portfolio-actions.js";
+import { actionConfig } from "./action-resources.js";
 import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
@@ -54,6 +56,11 @@ function compile(config) {
     if (!count(r.reserved ?? 0)) fail("Invalid runner reservation");
     if (r.town) {
       const residents = r.town.residents;
+      const nativeActions = r.town.simulation?.actions;
+      if (nativeActions?.pools) {
+        const { pools } = actionConfig(nativeActions);
+        if (pools.length !== 1 || pools[0].max !== 1) fail("A native town has only one reserved runner");
+      }
       if (r.fidelity !== "detailed" || r.reserved !== 1 || (orgs.get(r.org) ?? r).quota != null ||
           !Array.isArray(residents) || !residents.length || new Set(residents).size !== residents.length)
         fail("A native town requires detailed fidelity, residents and one reserved runner without a lifetime quota");
@@ -126,7 +133,8 @@ function compile(config) {
     if (w.read && (!requireId(channels, w.read.channel).repositories.includes(w.repo) ||
       !channels.get(w.read.channel).repositories.includes(w.read.repo))) fail("Invalid reading scope");
     if (w.transferFrom) requireId(repos, w.transferFrom);
-    if (["passedChecks", "failed", "failure", "suite", "jobs", "writer", "revision", "handoff", "doneAt", "movedFrom", "software", "execution"].some(k => Object.hasOwn(w, k)))
+    if (["passedChecks", "failed", "failure", "suite", "jobs", "ciRun", "lease", "previousRun", "writer", "revision",
+      "handoff", "doneAt", "movedFrom", "software", "execution"].some(k => Object.hasOwn(w, k)))
       fail("Runtime evidence must come from simulation");
     if (w.actions) defineActions(w.actions);
     for (const id of [w.actor, ...w.candidates ?? [], ...w.reviewers ?? []]) requireId(actors, id);
@@ -153,8 +161,11 @@ export function definePortfolio(input) {
 
 const person = ({ id, motivation = .7 }) => ({ id, motivation, repo: null, task: null, spent: 0, switches: 0, lost: 0, recovery: 0,
   focusUntil: 0, fatigue: 0, experience: 0, local: [], interruptions: 0 });
-const poolState = id => ({ id, busy: 0, spent: 0, payroll: 0, wait: 0, service: 0, capacity: 0,
-  runs: runnerPool(), last: null });
+function poolState(id) {
+  const runs = runnerPool();
+  runs.counts.deploy = { ...runs.counts.pr };
+  return { id, busy: 0, spent: 0, payroll: 0, wait: 0, service: 0, capacity: 0, runs };
+}
 function ticket(w, repository) {
   const fidelity = repository.fidelity ?? "operational";
   // Aggregate service estimates replace individual durations, not identities or grants.
@@ -162,12 +173,11 @@ function ticket(w, repository) {
   let ci = fidelity === "aggregate" && w.ci ? repository.meanCI ?? w.ci : w.ci ?? 0;
   let suite;
   if (fidelity === "detailed" && w.actions) {
-    const workflow = defineActions(w.actions);
-    suite = workflowCI({ entities: [{ kind: "run", id: w.id, workflow }] }, "pull_request", w.branch ?? "main");
-    ci = suite ? workflow.jobs.reduce((n, job) => n + job.steps.length, 0) : 0;
+    suite = portfolioWorkflow(w);
+    ci = suite ? suite.jobs.reduce((n, job) => n + job.steps.length, 0) : 0;
   }
   if (!count(effort, 1) || !count(ci)) fail("Invalid aggregate estimates");
-  const jobs = suite?.workflows[0].jobs.map(job => ({ ...job, phase: "queued", cursor: 0 }));
+  const jobs = suite?.jobs.map(job => ({ ...job, phase: "queued", cursor: 0 }));
   return { ...w, ...(suite && { suite, jobs }), fidelity, ci, phase: "scheduled", remaining: effort, approvals: [], blocked: 0,
     waiting: 0, reviewWait: 0, queue: 0, paid: false };
 }
@@ -201,6 +211,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     events.push(event);
     observer?.event(event, index);
   };
+  const actions = portfolioActions(config.seed ?? 1, index, saved?.actions, { pools, poolId, emit });
   const availableActor = id => rosterAvailable(index.actors.get(id), disruptions, time);
   const scheduled = id => availableActor(id) && !people.get(id).compensatoryDue && slotAvailable(index.calendar, id, time);
   const enterprise = enterpriseSimulation(config, saved?.enterprise, {
@@ -224,10 +235,10 @@ export function createPortfolio(input, saved = null, observer = null) {
       }
       if (w.phase === "scheduled" || w.phase === "blocked") continue;
       towns.get(w.repo)?.invalidate(id);
-      if (["queued", "running"].includes(w.phase)) pools.get(poolId(w)).runs.counts.pr.cancelled +=
-        w.jobs?.filter(j => ["queued", "running"].includes(j.phase)).length ?? 1;
+      actions.cancel(w, "revision invalidated");
       const revision = (w.revision ?? 1) + 1;
-      const next = ticket(index.items.get(id), index.repos.get(w.repo));
+      const next = ticket({ ...index.items.get(id), revision }, index.repos.get(w.repo));
+      if (w.ciRun) next.previousRun = w.ciRun;
       if (w.house) next.house = w.house;
       if (graph && w.movedFrom && indexOfGraph(graph).components.get(w.component)?.repo === w.movedFrom) {
         next.movedFrom = w.movedFrom;
@@ -335,6 +346,17 @@ export function createPortfolio(input, saved = null, observer = null) {
         emit("transition", null, { actor, until, org });
       }
     }
+    if (["organization", "repository"].includes(kind) &&
+      ["runners", "burst", "emergency", "quota", "reserved"].some(k => Object.hasOwn(patch, k))) actions.configure(candidate);
+    if (kind === "repository" && patch.archived) for (const key of active) {
+      const w = work.get(key);
+      if (w.repo !== id) continue;
+      actions.cancel(w, "repository archived");
+      if (["queued", "running"].includes(w.phase)) {
+        w.phase = "failed";
+        emit("failed", w, { failure: "repository archived" });
+      }
+    }
     config = next;
     index = candidate;
     if (kind === "actor" && !row) { people.set(id, person(index.actors.get(id))); local.set(id, new Map()); }
@@ -412,7 +434,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       if (r.mode !== "required") return false;
       const check = r.workflow ?? "ci";
       return !w.passedChecks?.includes(check) || w.jobs && !w.jobs.some(j =>
-        (check === "ci" || j.id === check) && j.steps.some(step => TEST_STEPS.includes(step)));
+        j.phase === "success" && (check === "ci" || j.id === check) && j.steps.some(step => TEST_STEPS.includes(step)));
     });
     const blocker = capacityBlocker(graph, plan);
     if (blocker || unchecked || plan.violations.some(v => v.mode === "required" && !v.waivedUntil)) {
@@ -447,7 +469,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     return true;
   }
 
-  function serve(a, state, w, review) {
+  function serve(a, state, w, review, granted = false) {
     const id = poolId(w), p = pools.get(id), limits = resource(id);
     const automated = ["app", "agent"].includes(a.kind);
     const wage = automated ? 0 : a.wage ?? 1;
@@ -463,6 +485,18 @@ export function createPortfolio(input, saved = null, observer = null) {
     if (activity && !recovery && !plan) return false;
     const credits = !review && !w.paid && !recovery ? plan?.credits ?? w.credits ?? 0 : 0;
     if (credits && Math.round(p.spent * 100) + Math.round(credits * 100) > (limits.credits ?? 0) * 100) return false;
+    if (!granted && !review && !native && !recovery && (w.failed != null || w.execution?.stage === "agent")) {
+      // Hold this slot's agent and credit budget until runner assignment.
+      if (automated) p.agents++;
+      p.spent = Math.round((p.spent + credits) * 100) / 100;
+      actions.offer(w, "agent", a.id, served => {
+        if (automated) p.agents--;
+        p.spent = Math.round((p.spent - credits) * 100) / 100;
+        if (served) serve(a, state, w, review, true);
+        else w.waiting++;
+      });
+      return true;
+    }
     if (native && !w.paid && plan?.method === "delegate" && !leaseAgent(w, native)) return false;
     if (!memory.has(w.repo)) {
       const row = { id: w.repo, spent: 0, contributions: 0, reviews: 0, knowledge: 0 };
@@ -542,7 +576,7 @@ export function createPortfolio(input, saved = null, observer = null) {
           w.phase = "queued";
           w.queued = time + 1;
           w.build = w.ci;
-          p.runs.counts.pr.requested += w.jobs?.length ?? 1;
+          actions.request(w);
         } else w.phase = enterprise?.artifact(w) ? "accepted" : "review";
       }
     }
@@ -586,73 +620,6 @@ export function createPortfolio(input, saved = null, observer = null) {
     return assigned;
   }
 
-  function runChecks(id, queue) {
-    const pool = pools.get(id), limits = resource(id), counts = pool.runs.counts.pr;
-    const used = new Map();
-    let shared = (limits.runners ?? 1) + (limits.burst ?? 0) - (index.reservations.get(id) ?? 0) - (limits.emergency ?? 0);
-    let emergency = limits.emergency ?? 0;
-    const entries = [];
-    for (const w of queue) {
-      if (!w.jobs) { entries.push({ w, job: null }); continue; }
-      const passed = new Set(w.jobs.filter(j => j.phase === "success").map(j => j.id));
-      for (const job of w.jobs) if (["queued", "running"].includes(job.phase) && job.needs.every(id => passed.has(id)))
-        entries.push({ w, job });
-    }
-    entries.sort(({ w: a, job: x }, { w: b, job: y }) =>
-      Number((y ?? b).phase === "running") - Number((x ?? a).phase === "running") ||
-      Number(!!b.incident) - Number(!!a.incident) || (b.priority ?? 0) - (a.priority ?? 0) ||
-      a.queued - b.queued || Number(a.repo === pool.last) - Number(b.repo === pool.last) || compare(a, b));
-    for (const { w, job } of entries) {
-      const reserved = index.repos.get(w.repo).reserved ?? 0, n = used.get(w.repo) ?? 0;
-      if (pool.service >= (limits.quota ?? Infinity) || n >= reserved && !(w.incident && emergency) && !shared) {
-        w.queue++; pool.wait++; counts.wait++;
-        continue;
-      }
-      if (n >= reserved) {
-        if (w.incident && emergency) emergency--;
-        else shared--;
-      }
-      used.set(w.repo, n + 1);
-      pool.last = w.repo;
-      pool.busy++; pool.service++; counts.service++;
-      w.phase = "running";
-      w.build--;
-      if (!job) {
-        emit("ci", w, { pool: id });
-        if (!w.build) {
-          counts.completed++;
-          w.passedChecks = [...new Set(["ci", ...w.checks ?? []])];
-          w.phase = "review";
-        }
-        continue;
-      }
-      const step = job.steps[job.cursor++];
-      emit("ci", w, { pool: id, job: job.id, step });
-      const failure = failedStep({ build: step === "build", test: TEST_STEPS.includes(step) }, w.files ?? []);
-      job.phase = failure ? "failure" : job.cursor === job.steps.length ? "success" : "running";
-      if (job.phase !== "running") counts.completed++;
-      if (failure) {
-        counts.failed++;
-        emit("failed", w, { failure, job: job.id });
-        const skipped = new Set([job.id]);
-        for (const id of skipped) for (const next of w.jobs) if (next.phase === "queued" && next.needs.includes(id)) {
-          next.phase = "skipped";
-          counts.cancelled++;
-          skipped.add(next.id);
-        }
-      }
-      if (w.jobs.every(j => !["queued", "running"].includes(j.phase))) {
-        if (w.jobs.some(j => j.phase === "failure")) {
-          w.phase = "failed";
-          community.settle(index, time, w, people.get(w.actor), false, emit);
-        } else {
-          w.passedChecks = ["ci", ...w.jobs.map(j => j.id)];
-          w.phase = "review";
-        }
-      }
-    }
-  }
-
   function resetPools(slots) {
     for (const p of pools.values()) {
       p.busy = p.agents = p.deploying = 0;
@@ -681,7 +648,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       unavailableReviewers.clear();
       for (const p of enterprise.state.profiles) if (enterprise.occupied(p.id)) unavailableReviewers.add(p.id);
     }
-    const offers = new Map(), queues = new Map(), ready = [], finish = [];
+    const offers = new Map(), checks = [], leases = [], ready = [], finish = [];
     const rosters = new Map(), responders = new Map();
     function roster(team) {
       if (!team) return [];
@@ -699,6 +666,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
     for (const id of active) {
       const w = work.get(id), repo = index.repos.get(w.repo);
+      if (w.lease) leases.push(w);
       if (repo.archived || w.phase === "failed") continue;
       if (w.phase === "blocked") {
         if (!complete(w) && !w.speculative) { w.blocked++; continue; }
@@ -734,7 +702,7 @@ export function createPortfolio(input, saved = null, observer = null) {
           if (w.activity || index.access.canWrite(actor, w.repo)) append(offers, actor, w);
       } else if (w.phase === "accepted") {
         if (enterprise.writers(w, [w.actor]).length) finish.push(w);
-      } else if (["queued", "running"].includes(w.phase)) append(queues, poolId(w), w);
+      } else if (["queued", "running"].includes(w.phase)) checks.push(w);
       else if (w.phase === "review") {
         if (index.actors.get(w.actor).employed !== false && index.access.canMerge(w.actor, w, w.approvals)) {
           if (!complete(w)) { w.blocked++; continue; }
@@ -754,7 +722,27 @@ export function createPortfolio(input, saved = null, observer = null) {
       emit("compensatory-rest", null, { actor: a.id, remaining: a.compensatoryDue });
     }
     for (const w of ready) if (!assigned.has(w.id)) w.waiting++;
-    for (const [id, queue] of queues) runChecks(id, queue);
+    const completed = [];
+    for (const w of finish) {
+      const pool = pools.get(poolId(w));
+      if (w.deploy && !releaseAvailable(index.calendar, w.repo, time)) {
+        w.releaseWait = (w.releaseWait ?? 0) + 1;
+        continue;
+      }
+      if (w.software) {
+        settleSoftware(w);
+        if (w.phase === "failed") continue;
+      }
+      if (!w.deploy) { completed.push(w); continue; }
+      if (pool.deploying >= (resource(pool.id).deployments ?? 1)) continue;
+      pool.deploying++;
+      actions.offer(w, "deploy", w.actor, served => {
+        if (!served) { pool.deploying--; return; }
+        emit("deploy", w);
+        if (!--w.deploy) completed.push(w);
+      });
+    }
+    actions.advance(time, checks, leases, w => community.settle(index, time, w, people.get(w.actor), false, emit));
     for (const [repo, town] of towns) {
       if (index.repos.get(repo).archived) continue;
       const w = work.get(town.active);
@@ -767,25 +755,10 @@ export function createPortfolio(input, saved = null, observer = null) {
         const id = index.repos.get(repo).org ?? repo, pool = pools.get(id);
         pool.busy++;
         pool.service++;
-        emit("ci", w, { repo, pool: id, seconds });
+        emit("ci", w, { repo, pool: id, kind: "native", lane: `reserved:${repo}`, seconds });
       }
     }
-    for (const w of finish) {
-      const pool = pools.get(poolId(w));
-      if (w.deploy && !releaseAvailable(index.calendar, w.repo, time)) {
-        w.releaseWait = (w.releaseWait ?? 0) + 1;
-        continue;
-      }
-      if (w.software) {
-        settleSoftware(w);
-        if (w.phase === "failed") continue;
-      }
-      if (w.deploy) {
-        if (pool.deploying >= (resource(pool.id).deployments ?? 1)) continue;
-        pool.deploying++;
-        emit("deploy", w);
-        if (--w.deploy) continue;
-      }
+    for (const w of completed) {
       w.phase = "done";
       w.doneAt = time + 1;
       active.delete(w.id);
@@ -810,6 +783,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     const counters = [];
     for (const id of active) {
       const w = work.get(id);
+      if (w.lease) return false;
       if (index.repos.get(w.repo).archived || w.phase === "failed") continue;
       if (w.phase === "blocked" && !w.speculative && !complete(w)) counters.push([w, "blocked"]);
       else if (w.phase === "ready" && !w.incident && index.calendar?.calendars.size === people.size)
@@ -837,6 +811,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
     for (const [w, field] of counters) w[field] += slots;
     resetPools(slots);
+    actions.idle(end);
     time = end;
     return true;
   }
@@ -853,7 +828,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     return structuredClone({ version: 1, time, initial, config, commands, events, active: [...active],
       ...(enterprise && { enterprise: JSON.parse(JSON.stringify(enterprise.state)) }),
       ...(graph && { architecture: graph }),
-      community: community.snapshot(), towns: [...towns.values()].map(town => town.save()),
+      actions: actions.snapshot(), community: community.snapshot(), towns: [...towns.values()].map(town => town.save()),
       disruptions: [...disruptions], pending: [...arrivals], delivered: [...delivered],
       work: [...work.values()], pools: [...pools.values()], actors: [...people.values()] });
   }
@@ -908,6 +883,8 @@ export function createPortfolio(input, saved = null, observer = null) {
 
 export function restorePortfolio(snapshot) {
   if (snapshot.version !== 1 || !count(snapshot.time)) fail("Invalid portfolio checkpoint");
+  // Pre-kernel saves journal every external command, but not physical assignments.
+  if (!snapshot.actions) return replayPortfolio(snapshot);
   return createPortfolio(snapshot.config, snapshot);
 }
 

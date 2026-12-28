@@ -309,7 +309,7 @@ export function startBuild(ctx, owner = null, checks = ctx.ci, kind = "pr", ref 
 export function finishAttempt(ctx, ci, key, files, evaluate = null) {
   // Count time beyond one four-minute run, including the full cost of retries.
   ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
-  let failure = failedStep(ci, files);
+  let failure = failedStep(ci, files) ?? (ci.infrastructureFailure ? "flake" : null);
   const behavioral = evaluate?.();
   if (ci.test && failure !== "build") {
     const prefix = ci.kind === "branch" ? "branch" : ci.kind === "group" ? "group" : ci.target != null ? "main" : "pr";
@@ -446,7 +446,7 @@ export function idle(ctx, end) {
 }
 
 export function interval(ctx, end, host) {
-  const deadline = Math.min(calendarDeadline(ctx), ctx.wake);
+  const deadline = Math.min(calendarDeadline(ctx), ctx.wake, Math.ceil(ctx.actions?.nextTime() ?? Infinity));
   let dt = Math.min(end, deadline) - ctx.now;
   if (!ctx.jobs.size && !ctx.meeting && !ctx.org?.projects.length && dt > 0) {
     idle(ctx, ctx.now + dt);

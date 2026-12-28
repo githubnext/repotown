@@ -276,19 +276,33 @@ function createEconomy(host, settings, rng) {
   const saveAdoptions = () => pending.filter(p => p.output === "create-pull-request")
     .map(({ agent, target, adopted, due, authorized }) => ({ agent, target, adopted, remaining: Math.max(0, due - host.time),
       ...(authorized && { authorized: [...authorized] }) }));
-  function restoreAdoptions(entries) {
+  function restoreAdoptions(entries, saved = null) {
+    if (saved) {
+      if (![saved.wallet, saved.spent, saved.value, saved.runs, saved.failures, saved.month, saved.day].every(v =>
+        Number.isFinite(v) && v >= 0) || saved.wallet > (settings?.budget ?? 0)) fail("Invalid saved Actions economy");
+      ({ wallet, spent, value, runs, failures, month, day, broken, stalledDays, lastStall, exhaustedDay } = saved);
+      Object.assign(totals, saved.totals);
+      for (const [id, state] of saved.factories) factories.set(id, state);
+      for (const [id, amount] of saved.targetValue) targetValue.set(id, amount);
+    }
     for (const { agent, target, adopted, remaining, authorized } of entries) {
       if (typeof target !== "string" || typeof agent !== "string" || typeof adopted !== "boolean" ||
           authorized && (!adopted || remaining || !Array.isArray(authorized) || authorized.length !== 2 ||
             authorized.some(part => typeof part !== "string")) ||
           !Number.isFinite(remaining) || remaining < 0 || remaining > MAX_LAG || awaitsAdoption(target)) fail("Invalid saved adoption");
-      const output = "create-pull-request";
-      pending.push({ agent, target, adopted, authorized, output, local: recordDelivery(agent), due: host.time + remaining });
+      const local = saved && factories.has(agent) ? factories.get(agent).counts : recordDelivery(agent);
+      pending.push({ agent, target, adopted, authorized, output: "create-pull-request", local, due: host.time + remaining });
     }
+    for (const { agent, target, adopted, remaining } of saved?.issues ?? [])
+      pending.push({ agent, target, adopted, output: "create-issue", local: factory(agent).counts, due: host.time + remaining });
   }
+  const save = () => ({ wallet, spent, value, runs, failures, month, day, broken, stalledDays, lastStall, exhaustedDay,
+    totals, factories: [...factories], targetValue: [...targetValue],
+    issues: pending.filter(p => p.output === "create-issue").map(({ agent, target, adopted, due }) =>
+      ({ agent, target, adopted, remaining: Math.max(0, due - host.time) })) });
   return { get on() { return !!settings; }, get broken() { return broken; }, get pending() { return pending.length; },
     settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot,
-    awaitsAdoption, saveAdoptions, restoreAdoptions, revoke };
+    awaitsAdoption, saveAdoptions, restoreAdoptions, save, revoke };
 }
 
 export { COST, VALUE, DAY, DAYS, DEFAULTS, credits, defineEconomy, guardrail, sampleRun, sampleAdoption, createEconomy };

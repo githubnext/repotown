@@ -1,4 +1,6 @@
 import { fail } from "../util.js";
+import { createActionRuntime } from "../action-runtime.js";
+import { TEST_STEPS } from "../actions.js";
 import { whole } from "./manifest.js";
 import { queueAttempt, settleAttempt } from "./recovery.js";
 
@@ -29,35 +31,107 @@ export function requestRun(ctx, quote, kind, ref) {
   delete run.due;
   delete run.incident;
   delete run.operationFailure;
+  delete run.executions;
+  delete run.infrastructureFailure;
+  delete run.legacyElapsed;
   queueAttempt(ctx, run);
   ctx.pool.nextRun++;
   ctx.pool.counts[kind].requested++;
-  if (!ctx.config.runnerSlots) {
+  if (ctx.preview) {
     run.start = ctx.now;
     run.due = ctx.now + run.seconds;
+  } else if (!ctx.config.runnerSlots) {
+    submit(ctx, run, quote.executions);
+    synchronize(ctx, [run]);
+  } else if (quote.executions) {
+    run.previous = quote.executions;
   }
   return run;
 }
 
-export function grant(ctx, granted) {
-  if (!ctx.config.runnerSlots) return;
-  const active = runs(ctx);
-  let free = ctx.config.runnerSlots - active.filter(r => r.start != null).length;
+// The board owns findings and recovery decisions, not physical capacity.
+// A check request fans out to distinct immutable workflow/job attempts.
+function submit(ctx, run, previous = run.previous) {
+  const runtime = ctx.actions ??= createActionRuntime({ start: ctx.now, capacity: ctx.config.runnerSlots });
+  runtime.advance(ctx.now);
+  const repository = ctx.model?.name ?? "local";
+  const pull = run.kind === "pr" && [...ctx.items.values()].find(p => same(p.key, run.ref[0]));
+  const branch = run.branch || (pull && ctx.model.byId.get(pull.id)?.base) || ctx.model?.branch.label || "main";
+  // Legacy saves only identify a single occupied suite slot. Resume its
+  // remainder, never invent completed jobs or replay the elapsed portion.
+  if (run.start != null) run.legacyElapsed = ctx.now - run.start;
+  const workflows = run.legacyElapsed != null ? [{ id: `legacy:${run.serial}`, jobs: [{ id: "ci", steps: ["ci"] }] }] :
+    run.workflows ?? [{ id: run.kind, jobs: [{ id: "ci", steps: ["ci"] }] }];
+  const event = { repository, organization: repository.split("/")[0], type: run.event ?? run.kind, branch, base: branch,
+    enterprise: ctx.config.actions?.enterprise,
+    activity: run.activity ?? (run.kind === "group" ? "checks_requested" : undefined),
+    actor: run.owner ?? pull?.author ?? "system", pull: pull?.id ?? null, defaultBranch: ctx.model?.branch.label,
+    changedFiles: run.changedFiles ?? pull?.files?.map(f => f.path),
+    ref: pull ? `refs/pull/${pull.id}/merge` : run.kind === "group" ? `refs/heads/gh-readonly-queue/${branch}/${run.ref[2]}` : `refs/heads/${branch}`,
+    sha: run.head ?? (run.kind === "push" ? `push:${run.ref[1]}` : run.kind === "group" ?
+      `group:${JSON.stringify(run.ref)}` : String(run.ref?.[1] || JSON.stringify(run.ref))) };
+  run.executions = runtime.batch(event, workflows.map(({ id, jobs, spec }, i) => {
+    const total = jobs.reduce((n, j) => n + Math.max(1, j.steps.length), 0);
+    const seconds = Math.max(1, run.seconds - (run.legacyElapsed ?? 0));
+    const durations = Object.fromEntries(jobs.map(j => [j.id, seconds * Math.max(1, j.steps.length) / total]));
+    const parent = previous?.[i] ?? null;
+    return { workflow: id, spec: spec ?? { jobs }, parent, options: {
+      owner: "board", deferResult: true, notBefore: run.notBefore, attempt: run.attempt + 1,
+      lineage: parent && runtime.get(parent)?.lineage, ...(ctx.config.actions ? {} : { durations }),
+      ...(pull && { failSteps: [...(pull.files.some(f => !f.build) ? ["build"] : []),
+        ...(pull.files.some(f => !f.test) ? TEST_STEPS : [])] }),
+      history: { backoff: Math.max(0, (run.notBefore ?? run.queuedAt) - run.queuedAt) },
+    } };
+  })).map(r => r.id);
+}
+
+function synchronize(ctx, active, granted = null) {
+  const runtime = ctx.actions;
+  runtime.advance(ctx.now);
   for (const run of active) {
-    if (!free) break;
-    if (run.start != null || run.notBefore > ctx.now || run.deadline <= ctx.now) continue;
-    run.start = ctx.now;
-    run.due = ctx.now + run.seconds;
-    free--;
-    if (run.kind === "group") granted(ctx, run);
-    ctx.pool.counts[run.kind].wait += run.start - (run.notBefore ?? run.queuedAt);
-    ctx.note?.("ci", "started", { ref: ["run", run.serial], cause: run.cause });
+    if (!run.executions) continue;
+    const jobs = run.executions.map(id => runtime.get(id));
+    const settled = jobs.every(r => r.phase === "result" || r.conclusion);
+    const starts = jobs.map(r => r.startedAt).filter(t => t != null);
+    if (run.start == null && (starts.length || settled)) {
+      run.start = starts.length ? Math.max(run.queuedAt, Math.floor(Math.min(...starts))) : ctx.now;
+      if (run.kind === "group") granted(ctx, run);
+      ctx.pool.counts[run.kind].wait += run.start - (run.notBefore ?? run.queuedAt);
+      ctx.note?.("ci", "started", { ref: ["run", run.serial], cause: run.cause });
+    }
+    if (run.start == null) continue;
+    if (settled) {
+      run.due = ctx.now;
+      run.infrastructureFailure = jobs.some(r => r.conclusion && r.conclusion !== "success" ||
+        r.jobs.some(j => !j.retried && !j.tolerated && j.conclusion === "failure" && !r.options.failSteps?.includes(j.error)));
+      ctx.dirty = true;
+    } else run.due = Math.max(ctx.now + 1, run.start + run.seconds);
+  }
+}
+
+export function grant(ctx, granted) {
+  const active = runs(ctx);
+  for (const run of active) if (!run.executions && !(run.deadline <= ctx.now)) submit(ctx, run);
+  if (active.length && ctx.actions) synchronize(ctx, active, granted);
+}
+
+export function resolveChecks(ctx, run, failure) {
+  if (ctx.preview) return;
+  for (const id of run.executions ?? []) {
+    const attempt = ctx.actions.get(id);
+    if (attempt.phase !== "result") continue;
+    const relevant = failure && attempt.jobs.some(j => j.steps.some(s =>
+      failure === "build" ? s === "build" : TEST_STEPS.includes(s)));
+    ctx.actions.resolve(id, relevant || !run.workflows || run.legacyElapsed != null ? failure : null);
+    if (run.kind === "pr") ctx.emit?.("actions:checked", { id: attempt.workflow, target: attempt.event.pull,
+      run: run.serial, execution: id, conclusion: attempt.conclusion });
   }
 }
 
 export function cancelRun(ctx, run, superseded = true) {
   if (!run?.serial) return;
   settleAttempt(ctx, run, null, true);
+  if (!ctx.preview) for (const id of run.executions ?? []) ctx.actions.cancel(id, superseded ? "superseded" : "deadline");
   if (ctx.config.recovery && superseded) ctx.pool.recovery.episodes[run.episodeId].superseded = true;
   const counts = ctx.pool.counts[run.kind];
   counts.cancelled++;
@@ -68,9 +142,14 @@ export function cancelRun(ctx, run, superseded = true) {
 export function completeRun(ctx, run, failure) {
   if (!run.serial) return;
   settleAttempt(ctx, run, failure);
+  if (!ctx.preview && (run.kind !== "pr" || !ctx.model)) {
+    ctx.actions?.advance(ctx.now);
+    resolveChecks(ctx, run, failure);
+  }
   const counts = ctx.pool.counts[run.kind];
   counts.completed++;
-  counts.service += run.seconds;
+  counts.service += run.executions && !ctx.preview ? Math.round(run.executions.reduce((s, id) =>
+    s + ctx.actions.get(id).jobs.reduce((n, j) => n + j.usage, 0), run.legacyElapsed ?? 0)) : run.seconds;
   if (failure) counts.failed++;
 }
 
@@ -93,8 +172,8 @@ export function validatePool(ctx) {
     whole(r.serial, 1, pool.nextRun - 1, "saved run");
     whole(r.queuedAt, 0, ctx.now, "saved request time");
     if (serials.has(r.serial) || r.kind !== kind || !same(r.ref, ref) ||
-        (r.start == null ? finished || !ctx.config.runnerSlots || "due" in r || "start" in r :
-          r.start < r.queuedAt || r.start > ctx.now || r.due !== r.start + r.seconds ||
+        (r.start == null ? finished || "due" in r || "start" in r :
+          r.start < r.queuedAt || r.start > ctx.now || (!r.executions && r.due !== r.start + r.seconds) ||
           (finished ? r.due > ctx.now : r.due < ctx.now))) fail("Invalid saved run owner or clock");
     serials.add(r.serial);
   }
@@ -117,7 +196,13 @@ export function validatePool(ctx) {
   for (const job of ctx.jobs.values()) if (job.ci && !job.pushRun) check(job.ci, "agent", job.key, job.phase === "verify");
   for (const group of ctx.integration?.groups ?? []) check(group.run, "group", group.id, group.phase === "green");
   const active = runs(ctx);
-  if (ctx.config.runnerSlots && active.filter(r => r.start != null).length > ctx.config.runnerSlots) fail("Invalid runner capacity");
+  for (const run of active) if (run.executions) {
+    const attempts = run.executions.map(id => ctx.actions.get(id));
+    if (attempts.some(r => !r || r.options.owner !== "board") ||
+        run.start != null && Math.floor(Math.min(...attempts.map(r => r.startedAt ?? Infinity))) !== run.start + (run.legacyElapsed ?? 0) ||
+        run.start != null && run.due !== Math.max(ctx.actions.now + 1, run.start + run.seconds) &&
+          run.due !== run.start + run.seconds) fail("Invalid saved run owner or clock");
+  }
   let requested = 0;
   for (const [kind, template] of Object.entries(runnerPool().counts)) {
     const row = pool.counts?.[kind];

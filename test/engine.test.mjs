@@ -687,6 +687,8 @@ test("imported draft files get opening checks, not ready checks until the transi
   ] }));
   assert.equal(world.resolve("draft").checks, "success");
   assert.ok(world.markReady("draft"));
+  assert.equal(world.resolve("draft").checks, "pending");
+  run(world, 5);
   assert.equal(world.resolve("draft").checks, "failure");
   assert.equal(world.resolve("direct").checks, "success");
 });
@@ -705,14 +707,14 @@ test("ready for review targets the transitioned PR once, separately from opening
   const a = world.code("i1"), b = world.code("i2");
   run(world, 1);
   assert.deepEqual(agents, [["pull_request", a], ["pull_request", b]]);
-  assert.deepEqual(actions, []);
+  assert.deepEqual(actions, [["ordinary", "pull_request", a], ["ordinary", "pull_request", b]]);
   assert.ok(world.markReady(a));
   assert.equal(world.markReady(a), false);
   assert.ok(world.markReady(b));
   world.comment(a, "Ready now");
   run(world, 20);
   assert.deepEqual(agents.slice(2), [["ready_for_review", a], ["ready_for_review", b]]);
-  assert.deepEqual(actions, [["check", "ready_for_review", a], ["check", "ready_for_review", b]]);
+  assert.deepEqual(actions.slice(2), [["check", "ready_for_review", a], ["check", "ready_for_review", b]]);
   assert.equal(world.resolve("check").for, b);
   assert.deepEqual(world.errors, []);
 });
@@ -732,7 +734,7 @@ test("ready Actions dispatch respects the pull request base branch filter", () =
   assert.deepEqual(targets, ["release"]);
 });
 
-test("ready events wait for busy Actions runs and dispatch again after completion", () => {
+test("ready events are admitted independently of the building's imported busy status", () => {
   const world = C.createWorld(state({ people: [], pulls: [{ id: "a", state: "draft" }, { id: "b", state: "draft" }],
     runs: [{ id: "ci", status: "running", workflow: { on: "ready_for_review", jobs: ["test"] } }],
   }));
@@ -740,7 +742,7 @@ test("ready events wait for busy Actions runs and dispatch again after completio
   world.on("actions:dispatched", e => targets.push(e.target));
   world.markReady("a");
   run(world, 1);
-  assert.deepEqual(targets, []);
+  assert.deepEqual(targets, ["a"]);
   const next = C.toState(world.model);
   next.runs[0].status = "success";
   world.update(next);

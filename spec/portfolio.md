@@ -77,9 +77,11 @@ console.log(town.portfolioMetrics(resumed.snapshot()));
 
 Checkpoints are trusted local state, not authenticated saves. Store the
 complete JSON, including pending arrival buckets, revision counters, active
-order, clock, commands and event log. `restorePortfolio` resumes the stored
+order, clock, commands, event log and `actions` runtime. `restorePortfolio` resumes the stored
 state; `replayPortfolio` reconstructs it from initial conditions and ordered
-interventions. `run(n, signal)` checks cancellation between slots and accepts
+interventions. Checkpoints predating `actions` use command replay on
+restore, so old outcomes can change under the new scheduling rules.
+`run(n, signal)` checks cancellation between slots and accepts
 0–100,000 slots per call. Use small batches in workers to yield to messages.
 
 ## Friday to Monday
@@ -203,13 +205,23 @@ telemetry or a calibrated multi-week experiment.
   mentoring in the relationship model. Each participant spends real work
   or review time. Motivation responds to delay and outcomes but does not
   automatically change a contributor's calendar.
-- **Pools.** `runners` plus `burst` limit service; per-repo `reserved`
+- **Pools.** The Actions runtime owns job dependencies, execution and
+  runner grants. `runners` plus `burst` limit service; per-repo `reserved`
   and pool `emergency` slots are isolated. Running jobs precede new ones,
-  then incidents, priority, queue age, rotation away from the last served
-  repo and ID. `quota` caps lifetime runner-slots, `agents` and
+  then incidents, priority, eligibility time, rotation away from the last
+  served repo and stable submission order. These are portfolio policy choices,
+  not GitHub ordering guarantees. `quota` caps lifetime runner-slots, `agents` and
   `deployments` limit concurrent service. Human `wage` consumes `payroll`
   per slot, including recovery. AI credits are separate and billed once
   on first productive service. Quota exhaustion leaves work pending.
+- **Runner-backed work.** Installed `work.workflow` service, enterprise
+  delegated agent work and post-approval `deploy` service compete with CI
+  for the same runners. The staffing and release policies admit one hour
+  at a time. A queued hour keeps its place while the same actor or release
+  is eligible; withdrawal cancels the request, not earlier progress.
+  Waiting for a runner does not spend a new credit or deploy the change.
+  Direct app staffing without a workflow, reviewer time, context switches
+  and enterprise planning or verification are not Actions jobs.
 - **Policies and rollout.** An owner issues `command({by,org,kind,id,patch})`
   for `organization`, `team`, `repository`, `actor`, `work`, `channel` or `workflow`.
   A new ID creates a team, repository, hire, intake item, channel or workflow.
@@ -217,7 +229,8 @@ telemetry or a calibrated multi-week experiment.
   that many elapsed slots for affected staff (old and new team roster).
   Overlapping transitions extend the existing disruption.
   Change team grants, `archived`, `employed`, staffing or future work at
-  a slot boundary. A `work.workflow` references `{id,org,actor,at,effort,
+  a slot boundary. Archiving cancels active operational checks; an owner
+  must explicitly retry after unarchiving. A `work.workflow` references `{id,org,actor,at,effort,
   repositories,suspended}` in `workflows`. The cohort defaults to the org.
   Widen it progressively or suspend at intake. The installed actor still
   needs write permission. Existing AW run sampling uses seed, task and
@@ -292,9 +305,13 @@ After eviction an owner can explicitly try the current head again with
 No failure is cleared by the coordinator.
 
 One reserved organization runner belongs to each native board. It cannot
-also serve other towns. A slot with any native CI service counts once in
-the pool; the `ci` event also records native `seconds`. The board's own
-run counters in `snapshot().towns` use seconds, not additional pool slots.
+also serve other towns. The board runs the Actions kernel on its own
+seconds clock, outside the coordinator's shared lanes. A slot with any
+native runner service counts once in the pool; the `ci` event records
+`kind:"native"`, the reservation and native `seconds`. The board's own
+runtime under `snapshot().towns[].playbooks.work.actions` uses seconds,
+not additional pool slots. A portfolio deployment after a native merge
+requires capacity outside the board's reserved slot.
 Pools with lifetime compute quotas cannot host these boards. Native
 checkpoints include the repository data, lot positions, playbook jobs,
 blocked residents and Git history. The portfolio does not start a separate
@@ -346,8 +363,9 @@ arrivals or optimizes the eventual value score.
 `report()` is the compact multiplayer summary. `portfolioMetrics(snapshot)`
 returns the seed, event cutoff, unique workforce, overlapping team cohorts,
 resource pools, repositories and deduplicated realized value. Lead time
-includes unfinished items capped at observation. Queue and review waiting
-are item-slots, not effort. Fairness is Jain's index over repository
+includes unfinished items capped at observation. Review waiting counts
+item-slots. Runner waiting counts eligible job-slots; an unresolved `needs`
+dependency does not consume a runner or accrue capacity wait. Fairness is Jain's index over repository
 completion fractions. Congruence is the fraction of directed technical
 edges with a shared productive contributor, reviewer or explicit transfer;
 it is a proxy, not evidence of effective communication. Concentration is
@@ -360,14 +378,25 @@ activation from 33 to 36. Reassigning the outage to Bea instead raises
 schema CI wait from 5 to 7. These are counterfactuals of this intake and
 policy, not calibrated estimates. See [The Coordination Tax](empirical/coordination-tax.md).
 
-Without a native `town`, `detailed` uses
-`work.actions` pull-request triggers and build/test file evidence. Each
-eligible job competes for one runner per step. Independent jobs can run
-concurrently; a failed step skips downstream jobs, not siblings. A green
-suite supplies check names from the jobs that ran. `operational` uses supplied
-estimates. `aggregate` substitutes repository `meanEffort` and `meanCI`
-for positive service durations while retaining individual identities,
-queues and lineage. The map projects work, not editable live GitHub rows.
+Without a native `town`, `detailed` uses `work.actions` pull-request
+triggers and build/test file evidence. Each eligible job occupies one
+runner across its steps. Independent jobs can run concurrently; a failed
+step skips ordinary dependents, not siblings. A green suite supplies check
+names only from successful jobs. `operational` submits one estimated `ci`
+job. `aggregate` substitutes repository `meanEffort` and `meanCI` for
+positive durations while retaining individual identities, queues and lineage.
+
+For these three modes, one runtime time unit represents one portfolio
+slot, not a literal second. Detailed steps each cost one slot, with no
+setup delay, even when a standalone simulation specifies other timings.
+The shared lanes accept all labels; they do not model a hardware catalog
+or provision new machines on demand. `snapshot().actions` stores the
+coordinator's runtime checkpoint. Look up `work[].ciRun` in
+`new Map(snapshot.actions.runs)` for job outcomes. Each `ci` event for
+non-native work identifies the run, job attempt, step, runner and lane;
+`kind` distinguishes `pr`, `agent` and `deploy`. `pools[].runs.counts`
+projects these attempts, while the top-level pool service also includes
+occupied native reservations. The map projects work, not editable live GitHub rows.
 The social and staffing parameters are hypotheses, not fitted estimates.
 Restructuring follows explicit choices or configured demand responses;
 the simulator does not infer a reporting structure from source code.

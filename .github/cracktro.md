@@ -57,7 +57,7 @@ Check the split with
 slides by hand, run `node .agents/skills/cracktro/scaffold.mjs --sync-scripts`.
 Then restore `type="module"` instead of `defer` on `com-review-gates`,
 `com-ai-trust`, `com-community-resilience`, `com-npc-cognition`, `com-price-of-success`,
-`com-cost-of-change`, `com-endless-pull-request`, `com-green-storm`, `com-observability`, `com-fragile-ecosystem`, `com-gameplay-balance`, `com-player-mastery`,
+`com-cost-of-change`, `com-endless-pull-request`, `com-green-storm`, `com-actions-capacity`, `com-observability`, `com-fragile-ecosystem`, `com-gameplay-balance`, `com-player-mastery`,
 `com-organizational-leverage`, `com-adaptive-director` and `com-adaptive-players`;
 those slides use static imports.
 To reorder visually, preview with `serve.mjs --edit`, press **G**, and use

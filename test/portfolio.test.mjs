@@ -335,6 +335,95 @@ test("credits, dedicated capacity and emergency reservations are not fungible", 
   conserved(state);
 });
 
+test("Actions attempts share one quota across reserved, emergency and burst lanes and resume after a budget change", () => {
+  const members = ["a", "b", "c", "d"];
+  const sim = town.createPortfolio({
+    organizations: [{ id: "org", runners: 2, emergency: 1, burst: 1, quota: 3,
+      members, owners: ["a"], baseRole: "write" }],
+    actors: members.map(id => ({ id })),
+    repositories: [{ id: "lib", org: "org", reserved: 1 }, { id: "app", org: "org", fidelity: "aggregate", meanCI: 1 }],
+    work: [
+      { id: "library", repo: "lib", actor: "a", effort: 1, ci: 1 },
+      { id: "routine", repo: "app", actor: "b", effort: 1, ci: 5 },
+      { id: "urgent", repo: "app", actor: "c", effort: 1, ci: 5, priority: 10 },
+      { id: "incident", repo: "app", actor: "d", effort: 1, ci: 5, incident: true },
+    ],
+  });
+  sim.run(4);
+  const checkpoint = sim.snapshot();
+  const grants = checkpoint.events.filter(e => e.type === "ci");
+  assert.deepEqual(Object.fromEntries(grants.map(e => [e.work, e.lane])),
+    { library: "reserved:lib", incident: "emergency:org", urgent: "burst:org" });
+  assert.equal(item(checkpoint, "routine").queue, 3);
+  const restored = town.restorePortfolio(JSON.parse(JSON.stringify(checkpoint)));
+  for (const s of [sim, restored]) {
+    s.command({ kind: "organization", id: "org", org: "org", by: "a", patch: { quota: 4, burst: 0, runners: 3 } });
+    s.run(2);
+  }
+  const state = sim.snapshot();
+  assert.equal(item(state, "routine").phase, "done");
+  assert.equal(state.actions.totals.service, 4);
+  assert.equal(state.events.find(e => e.type === "ci" && e.work === "routine").lane, "shared:org");
+  assert.deepEqual(restored.snapshot(), state);
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  conserved(state);
+});
+
+test("an incident takes the next free runner and invalidating a revision cancels its in-flight attempt", () => {
+  const members = ["a", "b", "c"];
+  const sim = town.createPortfolio({
+    organizations: [{ id: "org", members, owners: ["a"], baseRole: "write", runners: 1 }],
+    actors: members.map(id => ({ id })),
+    repositories: [{ id: "app", org: "org" }],
+    work: [
+      { id: "first", repo: "app", actor: "a", effort: 1, ci: 1, priority: 3 },
+      { id: "waiting", repo: "app", actor: "b", effort: 1, ci: 4, needs: ["first"], speculative: true },
+      { id: "outage", repo: "app", actor: "c", effort: 2, ci: 1, incident: true },
+    ],
+  });
+  sim.run(4);
+  const before = sim.snapshot(), prior = item(before, "waiting").ciRun;
+  assert.deepEqual(before.events.filter(e => e.type === "ci").map(e => e.work), ["first", "outage", "waiting"]);
+  sim.command({ by: "a", org: "org", kind: "rollback", id: "first" });
+  sim.run(10);
+  const state = sim.snapshot(), runs = new Map(state.actions.runs);
+  assert.equal(runs.get(prior).conclusion, "cancelled");
+  assert.equal(runs.get(item(state, "waiting").ciRun).event.parent, prior);
+  assert.equal(state.pools[0].runs.counts.pr.wasted, 1);
+  assert.equal(item(state, "waiting").phase, "done");
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  conserved(state);
+});
+
+test("agentic workflow hours and approved deployments wait for CI without phantom charges or lost failures", () => {
+  const sim = town.createPortfolio({
+    seed: 1, organizations: [{ id: "org", runners: 1, members: ["a", "b"], owners: ["a"], baseRole: "write", credits: 100 }],
+    actors: [{ id: "a" }, { id: "b" }, { id: "bot", kind: "app", installations: { app: "write" } }],
+    repositories: [{ id: "app", org: "org" }],
+    workflows: [{ id: "maintenance", org: "org", actor: "bot", failure: true }],
+    work: [
+      { id: "build", repo: "app", actor: "a", effort: 1, ci: 2, priority: 20 },
+      { id: "release", repo: "app", actor: "b", effort: 1, deploy: 1, priority: 10 },
+      { id: "patch", repo: "app", actor: "a", at: 1, effort: 1, workflow: "maintenance" },
+    ],
+  });
+  sim.run(2);
+  const checkpoint = sim.snapshot();
+  assert.equal(checkpoint.pools[0].spent, 0);
+  assert.equal(item(checkpoint, "patch").remaining, 1);
+  assert.equal(item(checkpoint, "release").deploy, 1);
+  const restored = town.restorePortfolio(JSON.parse(JSON.stringify(checkpoint)));
+  sim.run(4);
+  restored.run(4);
+  const state = sim.snapshot();
+  assert.deepEqual(state.events.filter(e => e.type === "ci").map(e => e.kind), ["pr", "pr", "deploy", "agent"]);
+  assert.equal(item(state, "patch").phase, "failed");
+  assert.equal(state.pools[0].runs.counts.agent.failed, 1);
+  assert.equal(state.pools[0].spent, state.events.find(e => e.type === "work" && e.actor === "bot").credits);
+  assert.deepEqual(restored.snapshot(), state);
+  conserved(state);
+});
+
 test("native towns share one developer and release operational consumers only after native merges", () => {
   const members = ["ada", "bob"];
   const sim = town.createPortfolio({
@@ -355,6 +444,8 @@ test("native towns share one developer and release operational consumers only af
   const state = sim.snapshot();
   conserved(state);
   assert.equal(sim.report().value, 7);
+  assert.equal(state.actions.totals.service, 0, "the board's reservation is not charged again to the shared scheduler");
+  assert.ok(state.events.some(e => e.type === "ci" && e.kind === "native" && e.lane === `reserved:${e.repo}` && e.seconds > 0));
   for (const repo of state.towns) {
     assert.equal(repo.data.pulls[0].state, "merged");
     assert.equal(repo.data.issues[0].state, "closed");
@@ -405,6 +496,9 @@ test("native residents reject conflicting clocks and calendars unless an actor p
   differentClock.repositories[0].town.simulation.startSecond = 4 * 86400;
   differentClock.repositories[1].town.simulation.startSecond = 5 * 86400;
   assert.throws(() => town.createPortfolio(differentClock), /different portfolio clock/);
+  const extraRunner = structuredClone(base);
+  extraRunner.repositories[0].town.simulation.actions = { pools: [{ id: "town", capacity: 1, burst: 1 }] };
+  assert.throws(() => town.createPortfolio(extraRunner), /one reserved runner/);
   const differentCalendar = structuredClone(base);
   differentCalendar.repositories[0].town.simulation.calendar = { offsetMinutes: 60 };
   assert.throws(() => town.createPortfolio(differentCalendar), /Conflicting calendars/);
@@ -576,6 +670,10 @@ test("a detailed Actions DAG uses one global runner per active job and skips onl
   assert.deepEqual(restored.snapshot(), state);
   assert.deepEqual(state.work[0].jobs.map(j => j.phase), ["failure", "success", "skipped"]);
   assert.equal(state.pools[0].service, 3);
+  assert.equal(state.pools[0].wait, 0, "pending needs are not waiting for a runner");
+  const [run] = new Map(state.actions.runs).values();
+  assert.deepEqual(state.work[0].jobs.map(j => j.key), run.jobs.map(j => j.key));
+  assert.deepEqual(state.events.filter(e => e.type === "ci").map(e => e.step), ["build", "checkout", "lint"]);
   assert.equal(state.work[0].phase, "failed");
 });
 

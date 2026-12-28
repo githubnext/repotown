@@ -73,9 +73,9 @@ export function commitAndPush(ctx, job) {
   job.pushedHead = head;
   job.pushedBranch = branch;
   ctx.branches.set(branch, record);
-  const suite = !ctx.history && workflowCI(ctx.model, "push", branch);
+  const suite = !ctx.history && workflowCI(ctx.model, "push", branch, { changedFiles: record.files.map(f => f.path) });
   if (suite) {
-    const run = startBuild(ctx, job.owner, suite, "branch", [branch, head]);
+    const run = startBuild(ctx, job.owner, { ...suite, branch, head }, "branch", [branch, head]);
     if (ctx.config.recovery) {
       const episode = ctx.pool.recovery.episodes[run.episodeId];
       episode.session = job.key;

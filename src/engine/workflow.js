@@ -9,7 +9,7 @@ import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
 import { agentLoop, linesForRegions } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
-import { checkedSuite, createActions, defineActions, DEFAULT_ACTIONS, deploysPages, matchesBranches, workflowCI } from "./actions.js";
+import { ACTION_SCALE, createActions, defineActions, DEFAULT_ACTIONS, deploysPages, matchesBranches } from "./actions.js";
 import { validReleaseTag } from "./refs.js";
 import { isPages } from "./deployments.js";
 import { EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes } from "./related.js";
@@ -307,7 +307,10 @@ function createRunner(host) {
 
   function trigger(agent, target, depth = 0, manual = false, source = null, upstream = null) {
     const s = slot(agent.id);
-    if (s.queue.length >= MAX_QUEUE || economy.broken) return false;
+    if (s.queue.length >= MAX_QUEUE || economy.broken) {
+      host.emit("workflow:rejected", { id: agent.id, target, reason: economy.broken ? "budget exhausted" : "factory queue full" });
+      return false;
+    }
     const trigger = manual ? "workflow_dispatch" : agent.workflow.on;
     const execution = Object.freeze({ runId: ++runId, trigger, configured: agent.workflow.outputs });
     const job = { id: execution.runId, execution, agent, target: target || "", depth, manual, source, upstream, queued: host.time,
@@ -317,6 +320,7 @@ function createRunner(host) {
     return execution;
   }
   function drop(job) {
+    if (job.executionId) actions.runtime.cancel(job.executionId, "factory removed");
     host.emit("workflow:cancelled", { agent: job.agent.id, target: job.target, ...job.execution });
   }
   const fire = (on, target, detail = {}) => {
@@ -328,8 +332,18 @@ function createRunner(host) {
   };
   host.on("entity:added", e => {
     const source = createdBy.get(e.id)?.runId;
-    if (e.kind === "issue") { fire("issues", e.id, { source }); summon(e.id); }
-    else if (e.kind === "pull") fire("pull_request", e.id, { source });
+    if (e.kind === "issue") {
+      fire("issues", e.id, { source });
+      pendingEvents.push({ type: "issues", activity: "opened", target: e.id, ...(source && { parent: `agent:${source}` }) });
+      summon(e.id);
+    } else if (e.kind === "pull") {
+      fire("pull_request", e.id, { source });
+      if (host.board?.()) {
+        const pull = host.model.byId.get(e.id);
+        pendingEvents.push({ type: "pull_request_target", activity: "opened", pull: e.id, actor: pull.author,
+          base: pull.base || host.model.branch.label, sha: pull.work?.head ?? e.id, changedFiles: pull.work?.files?.map(f => f.path) });
+      }
+    } else if (e.kind === "deployment") pendingEvents.push({ type: "deployment", target: e.id });
   });
   host.on("entity:removed", e => {
     const slot = runs.get(e.id);
@@ -345,44 +359,38 @@ function createRunner(host) {
   });
   // A merge into the default branch is a push: drain it on tick, after merge listeners may have installed workflows.
   // Unless playbooks own the branch status, main follows its push checks, and a red check stays red until a later run passes.
-  let pushed = false, playbookMain = false;
+  const pushes = [], pendingEvents = [];
   const mainChecks = new Map();
-  host.on("actions:checked", event => {
-    if (event[checkedSuite]) host.recordWorkflowRun?.(event[checkedSuite]);
-  });
-  host.on("actions:completed", ({ id, conclusion }) => {
-    const run = host.model.byId.get(id);
-    if (playbookMain || run?.kind !== "run" || run.for || !run.workflow.on.includes("push") ||
-        !matchesBranches(run.workflow.branches?.push, host.model.branch.label)) return;
-    if (!mainChecks.size || mainChecks.has(id)) mainChecks.set(id, conclusion);
-    const results = [...mainChecks.values()];
+  host.on("actions:completed", ({ id, execution, conclusion, current, trigger }) => {
+    if (host.board?.()) return;
+    const check = mainChecks.get(id);
+    if (trigger === "workflow_dispatch") {
+      const run = actions.runtime.get(execution), branch = host.model.branch;
+      if (!current || !check?.conclusion || run.event.ref !== `refs/heads/${branch.label}` ||
+          branch.sourceRevision && run.event.sha !== branch.sourceRevision || !run.spec.on.includes("push") ||
+          !matchesBranches(run.spec.branches?.push, branch.label)) return;
+    } else if (trigger !== "push" || check?.execution !== execution) return;
+    mainChecks.set(id, { execution, conclusion });
+    const results = [...mainChecks.values()].map(c => c.conclusion);
     if (results.includes(null)) return;
-    edit(state => { state.branch.status = results.includes("failure") ? "failure" : "success"; });
+    edit(state => { state.branch.status = results.every(r => r === "success") ? "success" : "failure"; });
   });
-  function pushToMain(model = host.model) {
-    const suite = [];
-    pushed = false;
+  function pushToMain(model = host.model, detail = {}) {
+    const targets = [];
     for (const run of model.entities) {
-      if (run.kind !== "run" || !matchesBranches(run.workflow.branches?.push, model.branch.label)) continue;
+      if (run.kind !== "run") continue;
       const pages = deploysPages(run.workflow);
-      if (pages ? !model.branch.townbyte || !enabled("deployments") : !run.workflow.on.includes("push")) continue;
-      if (actions.dispatch(run.id, "push") && run.workflow.on.includes("push")) suite.push(run.id);
+      if (!pages || model.branch.townbyte && enabled("deployments")) targets.push(run.id);
     }
-    if (!playbookMain && suite.length) {
+    const suite = actions.publish({ type: "push", ...detail }, targets);
+    if (!host.board?.()) {
       mainChecks.clear();
-      for (const id of suite) mainChecks.set(id, null);
-      edit(state => { state.branch.status = "running"; });
+      for (const execution of suite) mainChecks.set(actions.runtime.get(execution).workflow, { execution, conclusion: null });
+      if (suite.length) edit(state => { state.branch.status = "running"; });
     }
   }
-  const readyRuns = new Map();
-  // Capture subscriptions at the state transition. Dispatching Actions edits the town, so drain on tick.
   function readyForReview(target) {
     fire("ready_for_review", target, { source: createdBy.get(target)?.runId });
-    const suite = workflowCI(host.model, "ready_for_review", host.model.byId.get(target)?.base || host.model.branch.label);
-    for (const run of suite?.workflows ?? []) {
-      if (!readyRuns.has(run.id)) readyRuns.set(run.id, []);
-      readyRuns.get(run.id).push(target);
-    }
   }
   host.on("entity:changed", e => {
     const now = host.model.byId.get(e.id);
@@ -391,15 +399,23 @@ function createRunner(host) {
       fire("push", e.id);
       const base = now.base || host.model.branch.label;
       if (base === host.model.branch.label) {
-        pushed = true;
-        playbookMain = host.pushStatus?.(e.id) !== undefined;
+        if (!host.board?.()) actions.runtime.merged();
+        if (host.pushStatus?.(e.id) === undefined) pushes.push({ sha: host.model.branch.sourceRevision ?? `merge:${e.id}`,
+          actor: now.author, changedFiles: now.work?.files?.map(f => f.path) });
       }
     }
-    if (e.kind === "pull" && e.changed.includes("review") && now?.review && now.review !== "pending") fire("pull_request_review", e.id);
-    if (e.kind === "run" && e.changed.includes("state") && ["success", "failure", "cancelled"].includes(now?.state))
-      fire("workflow_run", now.for && host.model.byId.has(now.for) ? now.for : e.id, { upstream: actions.completed(e.id) });
+    if (e.kind === "pull" && e.changed.includes("review") && now?.review && now.review !== "pending") {
+      fire("pull_request_review", e.id);
+      pendingEvents.push({ type: "pull_request_review", activity: "submitted", pull: e.id, sha: now.work?.head ?? e.id });
+    }
+    if (e.kind === "deployment" && e.changed.includes("state"))
+      pendingEvents.push({ type: "deployment_status", state: now.state, target: e.id });
+    if (e.kind === "run" && e.changed.includes("state") && ["success", "failure", "cancelled"].includes(now?.state) && !actions.completed(e.id))
+      fire("workflow_run", now.for && host.model.byId.has(now.for) ? now.for : e.id);
   });
   host.on("comment:added", e => {
+    pendingEvents.push({ type: "issue_comment", activity: "created", target: e.target, actor: e.by,
+      ...(e.agent && { token: "app", parent: `agent:${e[commentRun]}` }) });
     if ((e.depth ?? 0) < MAX_DEPTH) fire("issue_comment", e.target, { agent: e.agent, depth: (e.depth ?? 0) + 1, source: e[commentRun] });
   });
   // Like GitHub, a coding agent picks up feedback on its own pull request only when someone mentions it.
@@ -429,7 +445,10 @@ function createRunner(host) {
   // A resumed playbook must issue the same next PR id and cannot bypass a factory's pending adoption.
   let timelineOffset = 0;
   function saveWork() {
-    return { serial, timeline: timelineOffset + host.frame, active: [...active.values()], pulls: [...owned].filter(([, o]) => o.kind === "pull").map(([id]) => id), adoptions: economy.saveAdoptions() };
+    return { serial, timeline: timelineOffset + host.frame, active: [...active.values()], pulls: [...owned].filter(([, o]) => o.kind === "pull").map(([id]) => id), adoptions: economy.saveAdoptions(),
+      actions: actions.save(), factories: [...runs], runId, recent: [...recent], createdBy: [...createdBy],
+      streams: host.streams(), wallet: economy.save(), broken,
+      pendingEvents, pushes, mainChecks: [...mainChecks] };
   }
   function resumeWork(saved) {
     if (!Number.isSafeInteger(saved?.serial) || saved.serial < 0 || !Array.isArray(saved.active) || saved.active.length > MAX_CREATED ||
@@ -439,11 +458,21 @@ function createRunner(host) {
     serial = saved.serial;
     if (saved.timeline != null && (!Number.isSafeInteger(saved.timeline) || saved.timeline < 0)) fail("Invalid saved timeline");
     timelineOffset = saved.timeline ?? 0;
+    if (saved.actions) {
+      runId = saved.runId;
+      broken = saved.broken;
+      for (const [key, value] of saved.factories) runs.set(key, value);
+      for (const [key, value] of saved.recent) recent.set(key, value);
+      for (const [key, value] of saved.createdBy) createdBy.set(key, value);
+      for (const [key, value] of saved.mainChecks) mainChecks.set(key, value);
+      pendingEvents.push(...saved.pendingEvents);
+      pushes.push(...saved.pushes);
+    }
     active.clear();
     for (const o of saved.active) track(o.id, o.queue);
     const state = toState(host.model, false);
     for (const id of saved.pulls) if (host.model.byId.get(id)?.kind === "pull") own(id, "pull", state);
-    economy.restoreAdoptions(saved.adoptions);
+    economy.restoreAdoptions(saved.adoptions, saved.wallet);
   }
   // Adds the simulation's own buildings back into raw state from a data update that left them out.
   function carry(state) {
@@ -532,7 +561,13 @@ function createRunner(host) {
     state.deployments.push({ id, environment: "github-pages", status, ...(status === "success" && snapshot) });
     own(id, "deployment", state);
   }
-  const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture,
+  const actionTime = () => (timelineOffset + host.frame) * host.step;
+  const actions = createActions({ get model() { return host.model; }, get time() { return actionTime(); }, edit, deployPages, capture: host.capture,
+    seed: host.seed, simulation: host.simulation, saved: host.actionState, board: host.board, start: host.actionStart,
+    completed(run) {
+      const target = run.event.pull || run.event.target || host.model.byId.get(run.workflow)?.for;
+      fire("workflow_run", host.model.byId.has(target) ? target : run.workflow, { upstream: run.id });
+    },
     emit: host.emit, random: host.actionsRandom, recordWorkflowRun: host.recordWorkflowRun });
 
   function issueScope(issue) {
@@ -772,31 +807,39 @@ function createRunner(host) {
     });
   }
 
+  function started(s, attempt, now) {
+    if (attempt?.startedAt == null || s.run.until != null) return;
+    const { agent: a, id, target, source, trait, execution, manual } = s.run;
+    s.run.until = now + (attempt.jobs[0].due - actions.runtime.now) / ACTION_SCALE;
+    recent.set(id, { agent: a.id, source, trait, episode: recent.get(source)?.episode ?? id });
+    dirty = true;
+    if (recent.size > EPISODE_RUN_LIMIT) recent.delete(recent.keys().next().value);
+    host.emit("workflow:started", { id: a.id, ...execution, target });
+    edit(state => {
+      const o = state.agents.find(x => x.id === a.id);
+      if (!o) return;
+      o.status = "running";
+      delete o.threat;
+      if (["issue", "pull"].includes(host.model.byId.get(target)?.kind)) o.for = target;
+      say(state, `${a.label}: started (${manual ? "manual run" : TRIGGERS[a.workflow.on][0].toLowerCase()})`);
+    });
+  }
   let clockOnly = null;
   function tick(now, model) {
     if (live) return;
-    for (const [id, targets] of readyRuns) {
-      const run = host.model.byId.get(id);
-      if (run?.kind !== "run" || !run.workflow.on.includes("ready_for_review")) {
-        readyRuns.delete(id);
-        continue;
-      }
-      const target = targets[0];
-      if (host.model.byId.get(target)?.kind !== "pull" || actions.dispatch(id, "ready_for_review", target)) targets.shift();
-      if (!targets.length) readyRuns.delete(id);
-    }
     // A merge can install the Pages workflow itself. Read it after merge listeners finish.
-    if (pushed) pushToMain(model);
+    for (const detail of pushes.splice(0)) pushToMain(model, detail);
+    for (const event of pendingEvents.splice(0)) actions.publish(event);
     if (mine && now >= nextSample && (dirty || sampled !== model)) sampleEpisodes(now, model);
     // Only a new model can add a factory, session or Actions run. Adoptions can outlive their factory.
     if (clockOnly === model && !economy.pending) {
-      economy.clock(now);
+      economy.clock(actionTime());
       return;
     }
     clockOnly = null;
     actions.tick();
     tickSessions(now);
-    if (economy.clock(now) && broken) { broken = false; refill(); }
+    if (economy.clock(actionTime()) && broken) { broken = false; refill(); }
     if (economy.pending) adopt();
     const { factories, sessions } = agents();
     reviewCves(now, model);
@@ -808,13 +851,19 @@ function createRunner(host) {
       if (s.schedule !== schedule) { s.schedule = schedule; s.next = null; }
       if (schedule) {
         const every = SCHEDULES[schedule].seconds;
-        if (s.next == null) s.next = now + every * (0.25 + hash(`${host.seed}:schedule:${factory.id}`) * 0.75);
-        if (now >= s.next) { s.next = now + every; trigger(factory, factory.for); }
+        if (s.next == null) s.next = actionTime() + every * (0.25 + hash(`${host.seed}:schedule:${factory.id}`) * 0.75);
+        if (actionTime() >= s.next) { s.next = actionTime() + every; trigger(factory, factory.for); }
       }
-      if (s.run && now >= s.run.until) {
+      const attempt = s.run && actions.runtime.get(s.run.executionId);
+      started(s, attempt, now);
+      if (attempt?.conclusion || attempt?.phase === "result") {
         const run = s.run; s.run = null;
         const { agent: a, execution } = run;
-        const { aic, failed } = economy.charge(a, run.cost);
+        const charged = attempt.startedAt == null ? { aic: 0, failed: true } : economy.charge(a, run.cost);
+        const { aic } = charged, failed = charged.failed || attempt.jobs.some(j => j.conclusion !== "success");
+        if (!attempt.conclusion) actions.runtime.resolve(attempt.id, failed ? "agent failure" : null);
+        run.until = now - (actions.runtime.now - attempt.endedAt) / ACTION_SCALE;
+        run.duration = attempt.jobs[0].usage / ACTION_SCALE;
         let results = [];
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);
@@ -829,7 +878,10 @@ function createRunner(host) {
         host.recordWorkflowRun?.({
           workflow: a.id, runId: run.id, kind: "agent", conclusion: failed ? "failure" : "success",
           successRate: failed ? 0 : 100, minutes: run.duration / 60, aic: economy.on ? aic : null,
+          runnerCost: attempt.jobs[0].cost, queueSeconds: (attempt.startedAt ?? attempt.endedAt) - attempt.createdAt,
           execution: Object.freeze({ key: `agent:${run.id}`, trigger: execution.trigger, queued: run.queued,
+            event: attempt.event.id, sha: attempt.event.sha, revision: attempt.revision, attempt: attempt.attempt,
+            runtime: attempt.id, runner: attempt.jobs[0].runner, pool: attempt.jobs[0].pool,
             started: run.until - run.duration, ended: run.until, pull: run.pull,
             upstream: run.source ? `agent:${run.source}` : run.upstream, engine: a.engine, model: a.workflow.model,
             ...(failed && { errorType: run.cost.capped ? "max_ai_credits" : "agent_failure" }),
@@ -844,29 +896,26 @@ function createRunner(host) {
         // A stalled factory still takes manual runs: they skip the event runs waiting for tomorrow.
         if (gate === "stalled") { next = s.queue.findIndex(j => j.manual); if (next < 0) continue; }
         const job = s.queue.splice(next, 1)[0], target = host.model.byId.get(job.target);
-        const { agent: a, id } = job;
+        const { agent: a } = job;
         const { debt } = host.model, source = target ?? host.model.byId.get(a.for) ?? a;
         const createsPull = a.workflow.outputs.includes("create-pull-request");
         const regions = debt && createsPull ? regionsOf(debt.seed, source, model.name) : undefined;
         const software = createsPull && source.kind === "issue" ? host.factoryQuote?.(source.id, a.id, regions) : null;
         const debtPlan = regions ? quoteDebt(debt, source, regions, 60, { implementation: software?.plan.cost.implementation }) : null;
         const factor = (software?.minutes ?? 60) / 60 + (debtPlan?.extra ?? 0) / 60;
-        // Only started executions enter the episode graph, even though queued jobs already have IDs.
-        recent.set(id, { agent: a.id, source: job.source, trait: job.trait, episode: recent.get(job.source)?.episode ?? id });
-        dirty = true;
-        if (recent.size > EPISODE_RUN_LIMIT) recent.delete(recent.keys().next().value);
         const duration = (2 + 1.2 * a.workflow.tools.length) * factor;
-        s.run = { ...job, debtPlan, software, duration, until: now + duration, pull: source.kind === "pull" ? source.id : null,
-          cost: economy.quote(a, job.execution.trigger, factor) };
-        host.emit("workflow:started", { id: a.id, ...job.execution, target: job.target });
-        edit(state => {
-          const o = state.agents.find(x => x.id === a.id);
-          if (!o) return;
-          o.status = "running";
-          delete o.threat;
-          if (target && (target.kind === "issue" || target.kind === "pull")) o.for = target.id;
-          say(state, `${a.label}: started (${job.manual ? "manual run" : TRIGGERS[a.workflow.on][0].toLowerCase()})`);
-        });
+        const cost = economy.quote(a, job.execution.trigger, factor);
+        const profile = host.simulation?.actions;
+        const runner = actions.runtime.submit({ type: job.execution.trigger, actor: a.id, repository: host.model.name,
+          enterprise: profile?.enterprise,
+          organization: host.model.name.split("/")[0], target: job.target, defaultBranch: host.model.branch.label,
+          parent: job.source ? `agent:${job.source}` : job.upstream, sha: source.work?.head ?? host.model.branch.sourceRevision ?? source.id },
+        a.id, { jobs: [{ id: "agent", steps: ["inference"], timeoutMinutes: a.workflow.timeoutMinutes ?? (profile ? 360 : 7200) }] },
+        { owner: "agent", ...(!profile?.service && { durations: { agent: duration * ACTION_SCALE } }),
+          inference: cost.aic, deferResult: true });
+        s.run = { ...job, debtPlan, software, duration, executionId: runner.id, pull: source.kind === "pull" ? source.id : null, cost };
+        actions.runtime.advance(actions.runtime.now);
+        started(s, runner, now);
       }
     }
   }
@@ -933,7 +982,6 @@ function createRunner(host) {
       say(state, `${options.by || "Someone"} added the ${name} workflow`);
       host.want?.(id, options.lot);
     });
-    playbookMain = host.pushStatus?.(id) !== undefined;
     host.emit("workflow:changed", { id, by: options.by ?? "You" });
     pushToMain();
     return id;
@@ -965,7 +1013,7 @@ function createRunner(host) {
       say(state, `${by || "Someone"} published release ${tag}`);
     });
     host.shipRelease?.(tag, by);
-    for (const run of host.model.entities) if (run.kind === "run") actions.dispatch(run.id, "release");
+    actions.publish({ type: "release", activity: "published", ref: `refs/tags/${tag}`, actor: by });
     host.emit("release:published", { id, tag, by });
     return id;
   }
@@ -993,7 +1041,9 @@ function createRunner(host) {
     const s = runs.get(String(id));
     const e = host.model.byId.get(String(id));
     const f = !live && e?.kind === "agent" && !e.lab ? economy.factoryStatus(e) : null;
-    return { running: !!s?.run, queued: s?.queue.length || 0, until: s?.run?.until ?? null, target: s?.run?.target ?? "",
+    const attempt = s?.run && actions.runtime.get(s.run.executionId);
+    return { running: attempt?.startedAt != null, queued: (s?.queue.length ?? 0) + Number(!!attempt && attempt.startedAt == null),
+      until: s?.run?.until ?? null, target: s?.run?.target ?? "",
       stalled: !!f?.stalled, broken: economy.broken, today: f?.today ?? 0, lastAic: f?.lastAic ?? null, maxDailyAic: f?.maxDailyAic ?? null, maxAic: f?.maxAic ?? null };
   };
   const snapshot = () => economy.snapshot(agents().factories);
@@ -1557,7 +1607,7 @@ function createRunner(host) {
     return { tick, ...(host.replay && { perform }), set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), addActions: real("addActions"), release: real("release"), star: no, runStatus,
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, proposeTownByte: real("proposeTownByte"), resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
-  return { tick, set, add, dispatch: (id, target) => !!enqueueDispatch(id, target), status, episodes: () => graph,
+  return { tick, actions, set, add, dispatch: (id, target) => !!enqueueDispatch(id, target), status, episodes: () => graph,
     syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan, dependencyPull, dependencyDocks,
     land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),
     readyForReview,

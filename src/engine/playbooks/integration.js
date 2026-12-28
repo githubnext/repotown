@@ -158,7 +158,7 @@ export function granted(ctx, run) {
 export function settleGroups(ctx) {
   const s = ctx.integration, results = new Map();
   // Charge all simultaneous finishes before consuming any evidence, even if a predecessor fails.
-  for (const g of s.groups) if (g.phase === "running" && g.run.due <= ctx.now) {
+  for (const g of s.groups) if (g.phase === "running" && g.run.due != null && g.run.due <= ctx.now) {
     const candidate = new Map(ctx.main);
     for (const e of s.queue.slice(0, g.prefix.length)) mergeFiles(candidate, ctx.items.get(e.id).files);
     const files = [...candidate.values()];
