@@ -1,0 +1,39 @@
+{
+  "version": 1, "grader": "cost-of-automation",
+  "inputs": {
+    "populations": { "pilot": { "trust": 65 }, "validation": { "trust": 50 }, "fresh": { "trust": 40 } },
+    "scenarios": { "ordinary": { "reviewers": 3 }, "backlog": { "backlog": 4 }, "strained": { "reviewers": 2 } }
+  },
+  "parameters": {
+    "fix": { "distribution": "choice", "initial": 5, "values": [5, 9, 2] },
+    "pressure": { "distribution": "choice", "initial": 0, "values": [0, 5, 12] },
+    "triage": { "distribution": "choice", "initial": 4, "values": [4, 1, 8] },
+    "debtWeight": { "distribution": "choice", "initial": 3, "values": [3, 7, 1] },
+    "threshold": { "distribution": "choice", "initial": 55, "values": [55, 35, 90] },
+    "cooldown": { "distribution": "choice", "initial": 0, "values": [0, 12, 24] },
+    "outstanding": { "distribution": "choice", "initial": 2, "values": [2, 1] },
+    "every": { "distribution": "choice", "initial": 6, "values": [6, 12, 3] },
+    "dispatches": { "distribution": "choice", "initial": 8, "values": [8, 4, 12] },
+    "allocation": { "distribution": "choice", "initial": 120, "values": [120, 80] },
+    "rollout": { "distribution": "choice", "initial": 100, "values": [100, 2, 5] },
+    "pauseAt": { "distribution": "choice", "initial": 100, "values": [100, 30] },
+    "resumeAt": { "distribution": "choice", "initial": 12, "values": [12, 20] }
+  },
+  "constraints": [{ "left": "resumeAt", "op": "<", "right": { "parameter": "pauseAt" } }],
+  "objectives": [
+    { "metric": "value", "direction": "max", "weight": 1, "maxRegression": 0 },
+    { "metric": "escaped", "direction": "min", "weight": 0, "maxRegression": 0 },
+    { "metric": "credits", "direction": "min", "weight": 0, "maxRegression": 0 },
+    { "metric": "worstDecile", "direction": "max", "weight": 0, "maxRegression": 0 },
+    { "metric": "peak", "direction": "min", "weight": 0, "maxRegression": 2 },
+    { "metric": "runnerHours", "direction": "min", "weight": 0, "maxRegression": 4 }
+  ],
+  "panels": {
+    "development": { "populations": ["pilot"], "scenarios": ["ordinary"], "replications": 3 },
+    "validation": { "populations": ["validation"], "scenarios": ["backlog"], "replications": 3 },
+    "heldOut": { "populations": ["fresh"], "scenarios": ["strained"], "replications": 4 }
+  },
+  "seeds": { "search": 301, "population": 302, "environment": 303, "analysis": 304 },
+  "draws": 1000, "maxTrials": 42,
+  "search": { "algorithm": "hill", "evaluations": 7, "probes": 4, "restarts": 1 }
+}

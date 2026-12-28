@@ -1,5 +1,14 @@
 [
   {
+    "id": "cost-of-automation",
+    "title": "The Cost of Automation",
+    "question": "With the same AI Credits and runners, does central Repo Assist deliver more than local automation?",
+    "odd": "cost-of-automation.md",
+    "interpretation": "Synthetic four-team screen. Each seed is one enterprise. Automation runs from hour 12 to 72, then recovery through hour 96. Value counts clean demand deliveries less observed incidents. Optimized is a frozen challenger that failed validation, not a recommendation.",
+    "metrics": ["value", "merges", "humanMerges", "unfinished", "covered", "dispatched", "proposals", "accepted", "reviewHours", "peak", "recovery", "credits", "runnerHours", "escaped", "incidents", "worstDecile"],
+    "assets": ["automation-results.js", "optimize-automation.json"]
+  },
+  {
     "id": "review-gates",
     "title": "Pull request approvals",
     "question": "What changes when a pull request needs two approvals instead of one?",

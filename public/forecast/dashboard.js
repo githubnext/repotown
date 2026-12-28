@@ -11,7 +11,7 @@ const format = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).form
 const num = x => x == null ? "—" : format(x);
 const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability", friday: "The Friday Release",
   observability: "Incident observability", ecosystem: "Software ecosystem", maintainer: "The Trusted Maintainer",
-  epidemic: "The Phishing Epidemic", market: "The Security Marketplace" };
+  epidemic: "The Phishing Epidemic", market: "The Security Marketplace", automation: "The Cost of Automation" };
 const heading = text => h("div", { class: "heading" }, h("h2", {}, text));
 const table = (label, headers, rows) => h("div", { class: "scroll" }, h("table", { "aria-label": label },
   h("thead", {}, h("tr", {}, headers.map(t => h("th", { scope: "col" }, t)))),
@@ -97,7 +97,8 @@ function render(result, download, replay) {
           num(g.estimate), num(g.se), g.ci95?.map(num).join(" to ") ?? "—", g.flags.join(", ")])),
       ...matrix("Parameter interactions", result.interactions), ...matrix("Latent correlation sensitivities", result.correlations),
       heading("Matched scenarios"),
-      h("p", { class: "hint" }, "Inspect a case to compare matched paths. ", spec.study === "observability" ?
+      h("p", { class: "hint" }, "Inspect a case to compare matched paths. ", spec.study === "cost-of-automation" ?
+        "Replay opens the enterprise decision history." : spec.study === "observability" ?
         "Replay shows the worker snapshot at the forecast horizon." : "Replay opens the synthetic town at the forecast horizon."),
       table("Matched scenarios", ["Case", "Block", "Outcome", "Reference", "Inspect"], entries.map(([i, row, x]) => [
         `${i} ${examples.filter(([, index]) => index === i).map(([label]) => label).join(" · ")}`, row.block, num(x),
@@ -147,12 +148,18 @@ export function forecastDashboard(main, status, download) {
           const trial = runs.find(r => r.arm === spec.arm);
           const { explore } = await import("../study-town.js");
           const config = { ...trial.config, ...row.arms[j].config };
-          document.body.className = "town";
           document.querySelector("nav").append(h("button", { onclick: () => location.reload() }, "Back to forecasts"),
             `Block ${row.block} · Arm ${j} · Seed ${row.seeds.exogenous}`);
           status.remove();
           main.replaceChildren();
-          await explore(main, entry.id, { ...trial, config, steps: spec.horizons.at(-1), seed: row.seeds.exogenous });
+          const replay = { ...trial, config, steps: spec.horizons.at(-1), seed: row.seeds.exogenous };
+          if (entry.id === "cost-of-automation") {
+            const { inspectAutomation } = await import("../cracktro/studies/automation-results.js");
+            await inspectAutomation(main, replay, download);
+          } else {
+            document.body.className = "town";
+            await explore(main, entry.id, replay);
+          }
         } catch (error) { main.replaceChildren(h("p", { role: "alert" }, error.message)); }
       }));
       status.textContent = "Forecast complete.";

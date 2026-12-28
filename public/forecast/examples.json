@@ -1,4 +1,32 @@
 {
+  "automation": {
+    "version": 1, "study": "cost-of-automation", "arm": "Evidence", "kind": "projection",
+    "origin": "Before intake and enrollment; synthetic enterprise", "horizons": [6, 12, 16],
+    "controls": {
+      "budget": { "value": 120, "min": 0, "max": 240, "integer": true },
+      "capability": { "value": 75, "min": 0, "max": 100, "integer": true },
+      "reviewers": { "value": 3, "min": 0, "max": 5, "integer": true },
+      "every": { "value": 6, "min": 1, "max": 24, "integer": true }
+    },
+    "factors": {
+      "maintenance": { "uncertainty": "parameter", "kind": "uniform", "mean": 45, "scale": 15, "integer": true },
+      "heterogeneity": { "uncertainty": "parameter", "kind": "uniform", "mean": 70, "scale": 20, "integer": true }
+    },
+    "outcomes": {
+      "value": { "metric": "value", "op": "terminal", "direction": "max" },
+      "queue": { "metric": "reviewQueue", "op": "terminal", "direction": "min" },
+      "spend": { "metric": "credits", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 4, "seed": 396, "maxTrials": 32 },
+    "sensitivities": [
+      { "kind": "delta", "x": "budget", "steps": [60], "outcome": "value" },
+      { "kind": "gamma", "x": "budget", "steps": [60], "outcome": "value" },
+      { "kind": "contrast", "x": "capability", "to": 85, "outcome": "value" },
+      { "kind": "contrast", "x": "reviewers", "to": 4, "outcome": "value" },
+      { "kind": "contrast", "x": "every", "to": 3, "outcome": "value" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.5, 0.9] }
+  },
   "market": {
     "version": 1, "study": "security-marketplace", "arm": "Shared", "kind": "projection",
     "origin": "Before committing the shared security appropriation", "horizons": [15, 30],

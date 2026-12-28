@@ -10,6 +10,9 @@ import { HALL, MEETING_ROOM, CAFETERIA, ENGINES, AVATARS, TRIGGERS, TOOLS, OUTPU
 import { defineWorkflow, toMarkdown, toState } from "./workflow.js";
 import { defineActions, toYaml, ACTION_TRIGGERS, ACTION_JOBS, ACTION_STEPS, ACTION_PERMISSIONS, RUNNERS } from "./actions.js";
 import { createActionRuntime } from "./action-runtime.js";
+import { createCAO, inventoryBatch } from "./cao.js";
+import { repoAssist, repoAssistAdapter, repoSignals } from "./repo-assist.js";
+import { createAutomation, campaignFactorial } from "./automation-study.js";
 import { calibration as calibrateActions } from "./action-resources.js";
 import { COST, VALUE, DEFAULTS, DAY, DAYS, defineEconomy, sampleRun } from "./economy.js";
 import { normalize, summarize } from "./model.js";
@@ -77,6 +80,7 @@ const api = {
   createTrace, createTraceReplay, replayTrace,
   definePortfolio, createPortfolio, restorePortfolio, replayPortfolio, generatePortfolio, importPortfolio, migrationPortfolio,
   portfolioMetrics, portfolioManager,
+  createCAO, inventoryBatch, repoAssist, repoAssistAdapter, repoSignals, createAutomation, campaignFactorial,
   enterprisePortfolio, weekendPortfolio, portfolioStaffing, enterprise: { activities, archetypes, competencies, neighborhoods },
   HALL, MEETING_ROOM, CAFETERIA, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),
