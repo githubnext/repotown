@@ -117,7 +117,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const pagesGuide = "/pages for the local Pages workshop: learn HTML, CSS and JavaScript.";
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.${pagesUrl ? `\n${pagesGuide}` : ""}`;
-  const commandHelp = "/cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
+  const commandHelp = "/tiles [filter] explores the tile catalog · /cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const workshopHelp = "Ask /pages for a hint about this challenge. Ask again for a stronger hint. Try /pages checks or /pages publish for status. Chat stays in this browser.";
   const builtins = new Map(workshop ? [["/help", workshopHelp], ["/skills", workshopHelp]] : [
     ["/help", key
@@ -133,6 +133,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
       "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
       "Local Lab: /lab opens the control center · /lab draft JSON reviews a swarm or scenario",
       "Keyboard cursor: /cursor · /cursor tile · /cursor move <direction> [steps]",
+      "Tile catalog: /tiles [filter]",
       "Chat maintenance: /clear",
       sdk.length && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
       extraSkills.length && `Additional local skills: ${extraSkills.join(" ")}`,
@@ -149,6 +150,11 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
   localCommands.set("/list", { level: PLAYER, run: () => {
     const names = viewer.model.people.filter(p => AVATARS.includes(p.avatar)).map(residentName);
     return `Residents (${names.length}): ${names.join(", ") || "none"}`;
+  } });
+  localCommands.set("/tiles", { level: LOCAL_OP, run: value => {
+    hide();
+    viewer.exploreTiles(value);
+    return "";
   } });
   localCommands.set("/cursor", { level: LOCAL_OP, run: value => {
     const move = /^(?:move )?(left|right|up|down)(?: ([1-9]\d{0,2}))?$/i.exec(value);
@@ -192,6 +198,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     "/controls": "Show keyboard shortcuts.",
     "/skills": "List enabled commands and skills.",
     "/list": "Show the residents in town.",
+    "/tiles": "Explore available tiles, optionally filtered by name.",
     "/cursor": "Read the keyboard cursor, inspect its tile, or move it. Try /cursor move right 3.",
     "/clear": "Clear the conversation.",
     "/weather": `Override the town weather (operator): ${[...weatherTypes, "auto"].join(", ")}.`,

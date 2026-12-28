@@ -36,6 +36,7 @@ function surface(doc) {
 function sampleEntity(kind, state) {
   const id = "sample";
   if (kind === "pull") return normalize({ pulls: [{ id, state, size: 10 }] }).byId.get(id);
+  if (kind === "bank") return { kind, id, state, secrets: state === "stored" ? ["sample"] : [], variables: [] };
   return { kind, id, state, count: state === "empty" ? 0 : 3, assets: 2, files: state === "empty" ? [] : ["sample"],
     stack: { floors: state === "planned" ? [] : ["sample"], top: state === "planned" ? LOBBY : 0.9 } };
 }

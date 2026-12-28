@@ -5,7 +5,7 @@ export function matchesSearch(search, query) {
   });
 }
 
-export function actionBrowser(h, host, selection, buttons, searches, openSearch, navigate) {
+export function actionBrowser(h, host, selection, buttons, searches, openSearch, navigate, openTiles) {
   const filter = h("input", { type: "search", class: "ccity-pick-filter", placeholder: "Filter actions and saved searches", "aria-label": "Filter actions and saved searches" });
   const close = h("button", { type: "button", onclick: dismiss }, "Close");
   const results = h("div", { class: "ccity-catalog-results" });
@@ -48,7 +48,12 @@ export function actionBrowser(h, host, selection, buttons, searches, openSearch,
       } }, duplicate ? `${search.heading} (${search.id})` : search.heading,
       h("small", {}, `${count} ${count === 1 ? "match" : "matches"}`));
     });
+    const tiles = "tile explorer".includes(query) ? [h("button", { type: "button", "data-control": "tileExplorer", onclick() {
+      choose();
+      openTiles();
+    } }, "Tile explorer")] : [];
     results.replaceChildren(
+      h("h3", {}, "Explore"), ...tiles,
       h("h3", {}, item ? `Actions for ${item.ref || item.label}` : "Select a town item to see actions"),
       ...actions, ...(item && !actions.length ? [h("p", {}, "No matching actions")] : []),
       h("h3", {}, "Saved searches"), ...(views.length ? views : [h("p", {}, "No matching searches")]));

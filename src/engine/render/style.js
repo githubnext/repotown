@@ -886,6 +886,10 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-catalog-results h3{font-size:14px;margin:8px 0}
 .ccity-catalog-results button{width:100%;margin-bottom:4px;justify-content:space-between}
 .ccity-catalog-results small{white-space:nowrap;font-size:12px;color:var(--_cc-muted)}
+.ccity-tile-content{display:grid;grid-template-columns:minmax(120px,1fr) minmax(160px,2fr);gap:12px}
+.ccity-tile-content select{width:100%;color:var(--_cc-fg);background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:8px;padding:5px;font:inherit}
+.ccity-tile-preview{min-width:0}.ccity-tile-preview img{display:block;width:min(100%,240px);aspect-ratio:1;object-fit:contain;border:1px solid var(--_cc-line);border-radius:8px}.ccity-tile-preview img[hidden]{display:none}
+.ccity-tile-preview label{display:flex;align-items:center;gap:8px;margin-top:8px}.ccity-tile-preview label[hidden]{display:none}.ccity-tile-preview p{overflow-wrap:anywhere}
 .ccity-pick .ccity-pick-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccity-pick .ccity-build-item small{font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:.06em;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity-pick-filter,.ccity-camera-delay select{flex:none;font:13px var(--sans,system-ui,sans-serif);color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:8px;padding:5px 8px;min-height:30px}.ccity-pick-filter[hidden]{display:none}.ccity-pick-empty{margin:4px;font-size:12px;color:var(--_cc-muted)}
 .ccity-crafting .ccity-hud,.ccity-crafting .ccity-foot{visibility:hidden}
