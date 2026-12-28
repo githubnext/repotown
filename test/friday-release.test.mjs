@@ -243,3 +243,22 @@ test("Friday strata retain source, severity, calendar phase and censoring", () =
   assert.equal(result["onset:friday-after-cutoff"].cases, 1);
   assert.equal(result["discovery:friday-after-cutoff"].meanObservedRecoveryMinutes, null);
 });
+
+test("Friday strata distinguish the hour before and after UTC boundaries", () => {
+  const design = { ...recipe, seeds: [7], arms: { Continuous: recipe.arms.Continuous } };
+  const state = pair({ release: "continuous", staffing: "local" }).read();
+  const incidents = [
+    { id: "before", kind: "release", severity: 1, onset: 7 * 1440 - 120, detection: 7 * 1440 - 60, recovery: -1 },
+    { id: "after", kind: "release", severity: 1, onset: 7 * 1440 - 60, detection: 7 * 1440, recovery: -1 },
+    { id: "monday", kind: "infrastructure", severity: 2, onset: 3 * 1440 - 480, detection: 3 * 1440 - 420, recovery: -1 },
+  ];
+  const rows = [{ arm: "Continuous", seed: 7, config: design.arms.Continuous, position: { step: design.steps },
+    state: { ...state, triggered: incidents.length, incidents } }];
+  const result = summarizeFriday(rows, design).arms.Continuous.strata;
+  assert.equal(result["onset-boundary:friday-15-before"].cases, 1);
+  assert.equal(result["onset-boundary:friday-15-after"].cases, 1);
+  assert.equal(result["discovery-boundary:friday-15-after"].cases, 1);
+  assert.equal(result["onset-boundary:utc-09-before"].cases, 1);
+  assert.equal(result["discovery-boundary:utc-09-after"].cases, 1);
+  assert.equal(result["onset-boundary:friday-15-before"].censored, 1);
+});

@@ -125,6 +125,10 @@ p95 and CVaR95 below 100 independent enterprise blocks and p99 below 1,000.
 It also groups incidents by source, severity, and onset and discovery phase
 in UTC, retaining censored recoveries. These groupings are descriptive, not
 causal estimates; incidents within one enterprise are not independent blocks.
+It additionally groups onset and discovery in the hour immediately before
+and after weekday 09:00 and 17:00 UTC and Friday 15:00 UTC. These are fixed
+reference boundaries, not all employees' local shifts; the windows can
+overlap other phase groups and are not estimates of a causal discontinuity.
 
 For an in-process replay, `fridayPair(...).explain(caseId)` flushes the
 current desk and deployment spans and returns observed detection,

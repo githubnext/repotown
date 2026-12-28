@@ -26,11 +26,27 @@ function phase(minute) {
   return time >= 540 && time < 1020 ? "weekday-working" : "weekday-off-hours";
 }
 
+function boundaries(minute) {
+  const local = 16 * 60 + minute;
+  const day = (4 + Math.floor(local / 1440)) % 7, time = local % 1440;
+  if (day >= 5) return [];
+  /** @type {[string, number][]} */
+  const anchors = [["utc-09", 540], ["utc-17", 1020]];
+  if (day === 4) anchors.push(["friday-15", 900]);
+  return anchors.flatMap(([label, at]) => {
+    const delta = time - at;
+    return delta >= -60 && delta < 60 ? [`${label}-${delta < 0 ? "before" : "after"}`] : [];
+  });
+}
+
 function strata(sample) {
   const groups = new Map();
   for (const state of sample) for (const incident of state.incidents) {
     const keys = [`source:${incident.kind}`, `severity:${incident.severity}`, `onset:${phase(incident.onset)}`,
       `discovery:${incident.detection < 0 ? "censored" : phase(incident.detection)}`];
+    keys.push(...boundaries(incident.onset).map(boundary => `onset-boundary:${boundary}`));
+    if (incident.detection >= 0)
+      keys.push(...boundaries(incident.detection).map(boundary => `discovery-boundary:${boundary}`));
     for (const key of keys) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(incident);
