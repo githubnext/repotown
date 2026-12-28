@@ -10,6 +10,7 @@ import { gameBoard } from "./cards/board.js";
 import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
+import { tileExplorer } from "./ui/tile-explorer.js";
 import { architectureInspector } from "./ui/architecture.js";
 import { discussionInspector } from "./ui/discussion.js";
 import { openCanary } from "./ui/canary.js";
@@ -606,7 +607,7 @@ function view(container, input, options = {}, surface = {}) {
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
   // Islands share the canvas, but each viewer owns its contributions.
   const tileSets = surface.tileSets ??= new WeakMap();
-  const localTiles = { lotStyles: new Map(), tileFor: null };
+  const localTiles = { lotStyles: new Map(), tileFor: null, kinds: [] };
   tileSets.set(host, localTiles);
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const community = board && world.game.simulation?.organization && !observed && !world.model.host ?
@@ -3022,9 +3023,12 @@ function view(container, input, options = {}, surface = {}) {
     if (pickKey) renderPick();
     browser.refresh();
   }
+  const sampleTile = q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
+    T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q);
+  const explorer = tileExplorer(h, host, () => localTiles.kinds, sampleTile, navigate);
   const browser = actionBrowser(h, host, () => model.byId.get(selected),
     (item, close, query) => actionButtons("clover", item, close, query), () => hud.ui.savedSearches,
-    key => openPick(key, host.querySelector(".clover-toggle") ?? canvas), navigate);
+    key => openPick(key, host.querySelector(".clover-toggle") ?? canvas), navigate, explorer.open);
   on(detailFields, "click", event => {
     const button = event.target.closest("button.ccity-relation");
     if (!button || !details.open) return;
@@ -4885,7 +4889,11 @@ function view(container, input, options = {}, surface = {}) {
       if (list.childElementCount) refreshBuildings();
     },
     lotsChanged(styles) { localTiles.lotStyles = styles; surface.invalidateTiles?.(); refreshCardArt(); },
-    tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); refreshCardArt(); },
+    tilesChanged(tiles) {
+      localTiles.tileFor = tileResolver(tiles);
+      localTiles.kinds = [...new Set(tiles.filter(tile => tile.ref == null).map(tile => tile.kind))].sort();
+      surface.invalidateTiles?.(); refreshCardArt(); explorer.refresh();
+    },
     cardsChanged: cards.replace,
     gamesChanged: cardGames.replace,
     cutScenesChanged(scenes) {
@@ -5174,7 +5182,7 @@ function view(container, input, options = {}, surface = {}) {
       }
     }));
   const api = {
-    el: host, ui: hud.ui, setCommand: hud.command, browseActions: browser.open,
+    el: host, ui: hud.ui, setCommand: hud.command, browseActions: browser.open, exploreTiles: explorer.open,
     planetariums,
     get debugId() { return debugId; },
     portalArrival(id) {
@@ -5452,7 +5460,7 @@ function view(container, input, options = {}, surface = {}) {
       ...(promptByte && !focus.hasAttribute("data-control") ? { id: focus.dataset.block ?? null, label: null } : describeControl(focus)),
     } : null;
     const lab = host.querySelector("dialog.lab[open]");
-    const panel = promptByte ?? lab ?? (browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null);
+    const panel = promptByte ?? lab ?? (explorer.dialog.open ? explorer.dialog : browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null);
     const selector = promptByte ? "button[data-control^='promptbyte.']" : panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
     const describedBy = el => el.getAttribute("aria-describedby")?.split(/\s+/).map(id => doc.getElementById(id)).filter(note => note && !note.hidden)
       .map(note => note.textContent.trim()).filter(Boolean).join(" ");
@@ -5473,8 +5481,7 @@ function view(container, input, options = {}, surface = {}) {
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
     cardGames: cardGames.api.inspect,
     mosaic: () => currentMosaic() && { timeline: mosaic.analysis, graphics: broadcast.inspect() },
-    tile: q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
-      T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q),
+    tile: sampleTile,
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?
       hud.settleAnalytics().then(() => feedAnalytics(true)).then(() => hud.analytics(message)) : hud.analytics(message) });
   let players = null;

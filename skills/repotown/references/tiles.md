@@ -1,5 +1,10 @@
 # Design a tile
 
+Open **Tile explorer** from Clover's actions and saved searches browser, or
+enter `/tiles` in Clover. Use `/tiles trees` to start with a name filter.
+Select a tile and, for buildings, a state to preview the currently installed
+geometry and its dimensions. This is read-only and works without the SDK.
+
 Use `city.tiles` to replace geometry, not to add an entity, reserve space,
 change routing or start work. For example, save this **view** as `pine.json`
 to replace each group of trees with one four-sided evergreen:

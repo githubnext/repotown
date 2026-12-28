@@ -1317,6 +1317,65 @@ cityTest("startup scenery geometry applies inside open and park tiles until the 
   assert.deepEqual(result, { replaced: [0, 1], changed: true, open: [2, 1], park: [2, 1], restored: true });
 });
 
+cityTest("tile explorer browses installed tiles and Clover opens a filtered catalog", async ({ evaluate }) => {
+  const result = await evaluate(({ town, document }) => {
+    const v = town.viewer;
+    v.browseActions();
+    v.el.querySelector('[data-control="tileExplorer"]').click();
+    const dialog = v.el.querySelector(".ccity-tile-explorer");
+    const filter = dialog.querySelector("input"), list = dialog.querySelector('[aria-label="Tile"]');
+    const states = dialog.querySelector('[aria-label="Tile state"]');
+    const kinds = [...list.options].map(option => option.value);
+    const failures = [];
+    for (const kind of kinds) {
+      list.value = kind;
+      list.dispatchEvent(new Event("change"));
+      for (const state of [...states.options].map(option => option.value).concat(states.options.length ? [] : [""])) {
+        states.value = state;
+        states.dispatchEvent(new Event("change"));
+        if (dialog.querySelector('[role="status"]').textContent.includes("Preview unavailable")) failures.push(`${kind}:${state}`);
+      }
+    }
+    list.value = "pull";
+    list.dispatchEvent(new Event("change"));
+    const pullStates = [...states.options].map(option => option.value);
+    states.value = pullStates.at(-1);
+    states.dispatchEvent(new Event("change"));
+    const statePreview = dialog.querySelector("img").alt;
+    filter.value = "no such tile";
+    filter.dispatchEvent(new Event("input"));
+    const empty = dialog.querySelector('[role="status"]').textContent;
+    dialog.close();
+    v.el.querySelector(".clover-toggle").click();
+    const input = v.el.querySelector(".clover-line input");
+    input.value = "/tiles trees";
+    input.form.requestSubmit();
+    const handle = v.ui.install({ version: 1, id: "explorer.test", contributes: [{
+      id: "trees", point: "city.tiles", view: { kind: "trees", draws: [{ mode: "LINES", vertices: [
+        0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0,
+      ] }] },
+    }] });
+    const installed = dialog.querySelector('[role="status"]').textContent;
+    handle.dispose();
+    const restored = dialog.querySelector('[role="status"]').textContent;
+    return { kinds, failures, pullStates, statePreview, empty, open: dialog.open,
+      filtered: [...list.options].map(option => option.value), selected: list.value,
+      chatPreview: dialog.querySelector("img").alt, focused: document.activeElement === filter, installed, restored };
+  });
+  assert.ok(result.kinds.includes("hall") && result.kinds.includes("trees") && result.kinds.includes("water"));
+  assert.deepEqual(result.failures, []);
+  assert.ok(result.pullStates.length > 1);
+  assert.ok(result.statePreview.includes(result.pullStates.at(-1)));
+  assert.equal(result.empty, "No matching tiles.");
+  assert.equal(result.open, true);
+  assert.deepEqual(result.filtered, ["trees"]);
+  assert.equal(result.selected, "trees");
+  assert.match(result.chatPreview, /trees/);
+  assert.equal(result.focused, true);
+  assert.match(result.installed, /explorer\.test:trees/);
+  assert.match(result.restored, /repotown\.tiles:trees/);
+});
+
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
