@@ -4087,7 +4087,8 @@ cityTest("Clover moves and inspects the keyboard cursor locally without selectin
   assert.match(result.off, /off.*Settings/);
   assert.equal(result.moved, result.position);
   assert.match(result.invalid, /Usage:/);
-  assert.ok(result.end.x > result.start.x && result.end.y === result.start.y);
+  assert.ok(result.end.x > result.start.x && result.end.y === result.start.y,
+    `Expected horizontal cursor movement; ${JSON.stringify({ start: result.start, end: result.end, reply: result.moved })}`);
   assert.ok(result.end.tile.id && result.tile.includes(result.end.tile.id) && result.tile.includes(result.end.tile.description));
   assert.ok(result.immediate && result.halo && result.cleared && result.focus);
   assert.equal(result.selected, null);
