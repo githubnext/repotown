@@ -11,15 +11,14 @@ on [eight matched seeds](../../../public/cracktro/studies/observability.json)
 at step 32. No workflows or user data. See the
 [ODD](../../../spec/empirical/observability.md) for assumptions, synthetic
 service and paired uncertainty. The worker rerun reveals only seed 101.
-Source fingerprint at capture: `RepoTown 6ffd1e97ac9e48e87412c2eb636758c1b6fee705 · v26.15.1 · sha256:34bae23c5bddeff2a3d14851283153274d1932f5fd292d6527942ee8ae9979c6`
-(working tree, not an assertion that the base commit contains the model).
+Source fingerprint at capture: `RepoTown ff9795e2141230adf0c9a8027902b422e11ca5f4 · v26.15.1 · sha256:081b9a27e826767bdbd80d402a5f15243753585071397ac695ea378c664e5605`.
 
 ## Reproduce
 
 Run `npm run build` and then:
 
 ```sh
-node --input-type=module <<'JS'
+node <<'JS'
 import assert from "node:assert/strict";
 import { study } from "./scripts/study.mjs";
 import { resolveStudy, dashboard } from "./public/studies.js";
