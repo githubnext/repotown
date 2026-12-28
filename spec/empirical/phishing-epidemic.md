@@ -213,7 +213,15 @@ not confidential case labels. Call `submit` after reporting work, then
 `serve` once per elapsed quarter-hour. Only a completed request calls
 `inspect`, which returns `concern`, `clear` or `uncertain`. Use `hold`
 at the relevant boundary, and route `notify` and `feedback` through the
-host's visibility rules. Friday Release can vary the duty calendar,
+host's visibility rules. Optionally supply `staffing` with a `start` in
+simulation seconds and `calendars` keyed by responder ID using the same
+calendar format as portfolio staff. A responder serves a quarter-hour only
+when their entire slot is available; holidays, absences and time-zone
+transitions apply. Assigned work remains with its original responder while
+they are off duty: handoffs are not modeled. Staffing applies only to the
+desk, not maintainers, approvers or deployment operators. Without it, the
+existing `continuous` or daily 09:00–17:00 schedule remains in effect.
+The Phishing Epidemic uses that existing schedule. Friday Release can vary the duty calendar,
 Blind Investigator can project the same log with `observeProvenance`,
 and Agent Arms Race can submit agent observations retaining their shared
 origin. No study-specific ground truth is needed in the queue.

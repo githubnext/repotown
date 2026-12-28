@@ -1,9 +1,23 @@
+import { availableSeconds, normalizeCalendar } from "../playbooks/calendar.js";
+import { fail } from "../util.js";
+
 // One shared case file per observable subject. Intake, serviced evidence and
 // an independent inspection are different clocks, even with automatic routing.
 export function responseDesk({ responders, continuous, distributed, automated, threshold, warning,
-  record, inspect, notify, feedback }) {
+  record, inspect, notify, feedback, staffing = undefined }) {
   const cases = new Map(), queue = [];
   let busy = 0, available = 0;
+  let calendars, start;
+  if (staffing != null) {
+    if (!Number.isSafeInteger(staffing.start) || staffing.start < 0 ||
+        !staffing.calendars || typeof staffing.calendars !== "object" || Array.isArray(staffing.calendars))
+      fail("Invalid response desk staffing");
+    start = staffing.start;
+    calendars = new Map(responders.map(id => {
+      if (!Object.hasOwn(staffing.calendars, id)) fail(`Missing response desk calendar for ${id}`);
+      return [id, normalizeCalendar(staffing.calendars[id], `responseDesk.${id}`)];
+    }));
+  }
 
   function corroborate(file, stage, { actor, origin, independent }, id) {
     if (!independent) return [];
@@ -73,11 +87,17 @@ export function responseDesk({ responders, continuous, distributed, automated, t
   // Charge one completed quarter-hour. A local desk may only take reports
   // from its own partition; evidence, once reviewed, is shared across desks.
   function serve(at) {
+    if (calendars && (!Number.isSafeInteger(at) || at < 15 || at % 15 ||
+        !Number.isSafeInteger(start + at * 60))) fail("Invalid response desk time");
     const minute = (at - 15) % 1440;
-    if (!continuous && (minute < 540 || minute >= 1020)) return;
-    available += responders.length * 15;
+    if (!calendars && !continuous && (minute < 540 || minute >= 1020)) return;
     const completed = [];
     for (const [i, responder] of responders.entries()) {
+      if (calendars) {
+        const end = start + at * 60, profile = calendars.get(responder);
+        if (availableSeconds(end, profile) - availableSeconds(end - 900, profile) !== 900) continue;
+      }
+      available += 15;
       const index = queue.findIndex(job => (!job.owner || job.owner === responder) &&
         (!distributed || !job.report || job.report.team % responders.length === i));
       if (index < 0) continue;

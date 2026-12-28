@@ -71,6 +71,8 @@ then inspect the encounter for a suspicious cue.
 Switch to **Benign twin** for the same contact schedule with benign signals.
 The replay is a read-only projection, not live GitHub activity. For the
 model and its limits see `spec/empirical/phishing-epidemic.md` in a checkout.
+Studies reusing the desk can opt into per-responder work calendars; this does
+not change the Phishing Epidemic's existing schedule or model shift handoffs.
 
 ## The Trusted Maintainer
 

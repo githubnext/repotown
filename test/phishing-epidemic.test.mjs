@@ -4,6 +4,7 @@ import RepoTown from "../src/engine/index.js";
 import { epidemicPair } from "../src/engine/ecosystem/phishing-epidemic.js";
 import { responseDesk } from "../src/engine/ecosystem/response.js";
 import { createProvenance, observeProvenance, traceProvenance } from "../src/engine/provenance.js";
+import { utcToSeconds } from "../src/engine/playbooks/calendar.js";
 import { district } from "../public/cracktro/studies/epidemic-investigation.js";
 import { resolveStudy } from "../public/studies.js";
 import { run } from "../scripts/study.mjs";
@@ -14,6 +15,40 @@ function finish(input = {}) {
   for (let i = 0; i < 14; i++) pair.advance();
   return pair;
 }
+
+test("desk investigations pause across weekends and holidays on the responder's calendar", () => {
+  const events = [];
+  const desk = responseDesk({ responders: ["r"], continuous: true, distributed: false, automated: false, threshold: 2,
+    warning: "none", staffing: { start: utcToSeconds("2026-12-18T16:45:00Z"),
+      calendars: { r: { holidays: ["2026-12-21"] } } },
+    record: (type, subject, actor, data) => events.push({ type, subject, actor, ...data }),
+    inspect: () => "uncertain", feedback() {}, notify() {} });
+  desk.submit({ actor: "a", subject: "case", origin: "o", independent: true, team: 0 });
+  const until = end => { for (let at = 15; at <= end; at += 15) desk.serve(at); };
+  until(15);
+  assert.equal(desk.metrics().investigatorMinutes, 15);
+  for (let at = 30; at <= 3 * 1440 + 975; at += 15) desk.serve(at);
+  assert.equal(desk.metrics().investigatorMinutes, 15);
+  assert.equal(events.filter(e => e.type === "triage").length, 0);
+  desk.serve(3 * 1440 + 990);
+  desk.serve(3 * 1440 + 1005);
+  assert.equal(desk.metrics().investigatorMinutes, 45);
+  assert.equal(events.find(e => e.type === "triage").actor, "r");
+});
+
+test("desk staffing uses each responder's local shift and rejects missing calendars", () => {
+  const options = { responders: ["r", "s"], continuous: true, distributed: false, automated: true, threshold: 2,
+    warning: "none", record: () => 1, inspect: () => "uncertain", feedback() {}, notify() {} };
+  const start = utcToSeconds("2026-12-21T08:00:00Z");
+  assert.throws(() => responseDesk({ ...options, staffing: { start, calendars: { r: {} } } }), /Missing response desk calendar/);
+  const desk = responseDesk({ ...options, staffing: { start, calendars: { r: {}, s: { offsetMinutes: 60 } } } });
+  desk.submit({ actor: "a", subject: "case", origin: "o", independent: true, team: 0 });
+  desk.serve(15);
+  assert.deepEqual(desk.metrics(), { pending: 0, investigatorMinutes: 15, utilization: 1, unresolved: 1 });
+  desk.serve(60);
+  desk.serve(75);
+  assert.equal(desk.metrics().utilization, .25);
+});
 
 test("the desk rematches witnesses to independent origins and charges every report but teaches once", () => {
   let at = 0;
