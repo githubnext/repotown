@@ -130,6 +130,10 @@ test("a configured production operator gates deployment across the weekend", () 
   sim.run(65);
   assert.equal(item(sim.snapshot(), "release").phase, "review");
   assert.equal(sim.snapshot().events.filter(e => e.type === "deploy").length, 0);
+  const active = sim.activeWork();
+  assert.deepEqual(active, [{ id: "release", repo: "app", phase: "review", deploy: 1 }]);
+  active[0].phase = "done";
+  assert.equal(item(sim.snapshot(), "release").phase, "review");
   const restored = town.restorePortfolio(JSON.parse(JSON.stringify(sim.snapshot())));
   sim.run(1);
   restored.run(1);

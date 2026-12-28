@@ -184,6 +184,9 @@ telemetry or a calibrated multi-week experiment.
   Emergency exemptions do not bypass the operator. Research replay records
   operator waits as `missing-authority`, `unstaffed`, `contention` or
   `handoff`; an absent setting preserves unattended deployment.
+  `portfolio.activeWork()` returns detached `id`, `repo`, `phase` and
+  remaining `deploy` fields for active, non-failed items without copying
+  the full event journal.
 - **Automation windows.** Apps and agents run continuously by default.
   `automationSchedule: {mode: "window"}` limits service to complete hours
   inside the default Monday–Friday 09:00–17:00 UTC calendar. `"outside"`

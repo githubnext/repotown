@@ -909,6 +909,10 @@ export function createPortfolio(input, saved = null, observer = null) {
       disruptions: [...disruptions], pending: [...arrivals], delivered: [...delivered],
       work: [...work.values()], pools: [...pools.values()], actors: [...people.values()] });
   }
+  function activeWork() {
+    return [...active].map(id => work.get(id)).filter(w => w.phase !== "failed")
+      .map(({ id, repo, phase, deploy }) => ({ id, repo, phase, deploy }));
+  }
   function report() {
     let awaitingReview = 0;
     const rows = new Map(config.repositories.map(r => [r.id, { id: r.id, done: 0, blocked: 0, waiting: 0, queue: 0, reviewWait: 0 }]));
@@ -954,7 +958,7 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
     return { time, by, org, tasks, ...(proposals && { proposals }), busy: pools.get(org).busy, runners: resource(org).runners ?? 1 };
   }
-  return { step, run, snapshot, report, command, management, get time() { return time; },
+  return { step, run, snapshot, activeWork, report, command, management, get time() { return time; },
     get eventCount() { return events.length; } };
 }
 

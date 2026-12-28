@@ -1,0 +1,39 @@
+@scope (body) {
+  main.friday { display: block; margin-top: 1rem }
+  .friday h2 { font-size: 1.15rem; margin-top: 1.25rem }
+  .friday h3 { margin-top: 1rem }
+  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0 }
+  .controls label, .scrubber { display: grid; gap: .25rem; font-weight: 600 }
+  .controls input { width: 7rem }
+  .controls button:disabled { opacity: .55; cursor: not-allowed }
+  .friday #results { max-height: none; min-height: 0; overflow: visible }
+  .scrubber { max-width: 46rem; margin: .8rem 0 }
+  .scrubber input { width: 100%; padding: 0; accent-color: var(--ui-accent) }
+  .arms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
+  .arms article { margin: 0; min-width: 0; background: var(--ui-inset) }
+  .arms dl { display: grid; grid-template-columns: minmax(9rem, 1fr) 2fr; gap: .3rem .8rem; margin: .8rem 0 }
+  .arms dt { color: var(--ui-muted) }
+  .arms dd { margin: 0; font-variant-numeric: tabular-nums }
+  .timeline { max-height: 28rem; overflow: auto; margin-top: .6rem; padding: .9rem;
+    border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-bg) }
+  .timeline:focus-visible, .timeline summary:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px }
+  .timeline-list { margin: 0; padding: 0; list-style: none }
+  .timeline-event { position: relative; margin: 0 0 0 .55rem; padding: 0 0 .9rem 1.4rem;
+    border: 0; border-left: 2px solid var(--ui-line) }
+  .timeline-event:last-child { padding-bottom: 0; border-left-color: transparent }
+  .timeline-event::before { content: ""; position: absolute; top: .75rem; left: -.43rem;
+    width: .75rem; height: .75rem; border: 2px solid var(--ui-line); border-radius: 50%;
+    background: var(--ui-inset) }
+  .timeline-card { min-width: 0; padding: .65rem .75rem; border: 1px solid var(--ui-line);
+    border-radius: 6px; background: var(--ui-bg) }
+  .timeline-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem }
+  .timeline-type { color: var(--ui-fg) }
+  .timeline-time { color: var(--ui-muted); font: 12px/1.5 var(--mono); font-variant-numeric: tabular-nums }
+  .timeline-cutoff { color: var(--ui-muted); font-size: 12px }
+  .timeline-meta { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem; color: var(--ui-muted) }
+  .timeline-category { color: var(--ui-fg); font-weight: 600 }
+  .timeline-details { margin-top: .35rem; color: var(--ui-muted); font-size: 12px }
+  .timeline-details summary { width: fit-content; cursor: pointer }
+  .timeline-details p { margin: .3rem 0 0 }
+  @media (max-width: 850px) { .arms { grid-template-columns: minmax(0, 1fr) } }
+}

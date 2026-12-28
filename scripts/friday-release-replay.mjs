@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { fridayPair, fridayPolicies } from "../public/cracktro/studies/friday-release-model.js";
+import { fridayInvestigation, fridayPair, fridayPolicies } from "../public/cracktro/studies/friday-release-model.js";
 import { scenario } from "../public/cracktro/studies/monday-morning-model.js";
 import { createPortfolio } from "../src/engine/portfolio.js";
 import { portfolioObserver } from "../src/engine/portfolio-provenance.js";
@@ -28,16 +28,7 @@ export function replayFriday({ seed, subject, policies, hours, capture = false }
   }
   return { seed, subject, hours, arms: runs.map(({ policy, run, frames }) => {
     const calendar = capture ? { calendar: frames } : {};
-    const started = run.events().some(event => event.type === "signal" && event.subject === subject);
-    if (!started) return { policy, status: "not-observed", outcome: run.read(), ...calendar };
-    const explanation = run.explain(subject);
-    const subjects = new Set([subject, ...["authorize", "repair", "verify"].map(stage => `${stage}:${subject}`)]);
-    const timeline = run.events().filter(event => subjects.has(event.subject)).map(event => {
-      const { id, at, type, subject: target, actor, repo, stage, temporal } = event;
-      return { id, at, type, subject: target, ...(actor && { actor }), ...(repo && { repo }),
-        ...(stage && { stage }), ...(temporal && { temporal }) };
-    });
-    return { policy, status: "observed", outcome: run.read(), explanation, timeline, ...calendar };
+    return { policy, ...fridayInvestigation(run, subject), ...calendar };
   }) };
 }
 

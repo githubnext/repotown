@@ -1,6 +1,7 @@
 // Illustrative research model; private labels are used only by inspection and grading.
 const HOUR = 60, DAY = 24 * HOUR, WEEK = 7 * DAY;
 const WARM = 2 * WEEK, MEASURE = 12 * WEEK, END = 14 * WEEK;
+export const FRIDAY_START = "2026-12-18T16:00:00Z";
 const shifts = (days, start, end) => days.map(day => ({ day, start, end }));
 const allDays = [0, 1, 2, 3, 4, 5, 6];
 const schedules = {
@@ -26,6 +27,7 @@ export const fridayPolicies = {
 
 function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
   const input = scenario(seed, "continuous", { weekendPortfolio, random });
+  if (input.startDate !== FRIDAY_START) throw new Error("Friday Release requires the expected portfolio clock");
   input.organizations[0].credits = 12 * 35;
   for (const actor of input.actors) {
     const offset = policy.staffing === "sun" ? 480 : policy.staffing === "overlap" ? 240 : 0;
@@ -144,6 +146,7 @@ function enterprise(seed, policy, clean, tools) {
     },
   };
   world = createPortfolio(input, null, watching);
+  const operatorClock = tools.portfolioCalendars(input);
   const responders = ["desk-1", "desk-2", "desk-3"];
   const offset = policy.staffing === "sun" ? 480 : policy.staffing === "overlap" ? 240 : 0;
   /** @type {Record<string, { offsetMinutes?: number, holidays?: string[], shifts?: { day: number, start: number, end: number }[], absences?: { start: string, end: string }[] }>} */
@@ -341,18 +344,16 @@ function enterprise(seed, policy, clean, tools) {
       activity: temporalBetween([...rows, cutoff], signal.id, cutoff.id) };
   }
   function frame() {
-    const state = world.snapshot(), slot = Math.max(0, state.time - 1);
-    const clock = tools.portfolioCalendars(state.config);
-    const at = clock.start + slot * 3600;
+    const slot = Math.max(0, world.time - 1), at = operatorClock.start + slot * 3600;
     const operators = ["sam", "bea"].map(id => ({
-      id, weekday: tools.localWeekday(at, clock.calendars.get(id)),
-      minute: Math.floor(tools.localSecond(at, clock.calendars.get(id)) / 60),
-      scheduled: tools.slotAvailable(clock, id, slot),
+      id, weekday: tools.localWeekday(at, operatorClock.calendars.get(id)),
+      minute: Math.floor(tools.localSecond(at, operatorClock.calendars.get(id)) / 60),
+      scheduled: tools.slotAvailable(operatorClock, id, slot),
     }));
     const deskMinutes = profiles.reduce((sum, profile) => sum +
       (tools.availableSeconds(start + now * 60, profile) -
         tools.availableSeconds(start + Math.max(0, now - HOUR) * 60, profile)) / 60, 0);
-    const open = state.work.filter(w => !["scheduled", "done", "failed"].includes(w.phase));
+    const open = world.activeWork();
     const metrics = desk.metrics();
     return { at: now, operators, deskMinutes, deskPending: metrics.pending,
       authorizationPending: metrics.pendingAuthorization ?? 0, open: open.length,
@@ -378,4 +379,17 @@ export function fridayPair(seed, policy, tools) {
     explain(subject, twin = "incident") { return (twin === "benign" ? benign : incident).explain(subject); },
     events(twin = "incident") { return (twin === "benign" ? benign : incident).events(); },
   };
+}
+
+export function fridayInvestigation(run, subject) {
+  const started = run.events().some(event => event.type === "signal" && event.subject === subject);
+  if (!started) return { status: "not-observed", outcome: run.read() };
+  const explanation = run.explain(subject);
+  const subjects = new Set([subject, ...["authorize", "repair", "verify"].map(stage => `${stage}:${subject}`)]);
+  const timeline = run.events().filter(event => subjects.has(event.subject)).map(event => {
+    const { id, at, type, subject: target, actor, repo, stage, temporal } = event;
+    return { id, at, type, subject: target, ...(actor && { actor }), ...(repo && { repo }),
+      ...(stage && { stage }), ...(temporal && { temporal }) };
+  });
+  return { status: "observed", outcome: run.read(), explanation, timeline };
 }

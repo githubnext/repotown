@@ -138,6 +138,15 @@ Reading an explanation does not itself advance the simulation. These
 records are a foundation for investigation, not a critical path or an
 earliest-feasible response.
 
+Open `/friday-release.html` from the portfolio's **Security calendar**
+link to compare two policies at a synchronized hourly cutoff. The worker
+runs the paired model locally; the slider shows the preceding hour's
+scheduled coverage, queues, deployments and exposure alongside the case's
+observed timeline. Its UTC week grid summarizes six-hour blocks up to the
+selected cutoff; selecting a block rewinds both arms. Ongoing recorded spans
+are clipped at the selected cutoff. The view does not yet integrate Episodes
+or reconstruct critical paths and earliest feasible responses.
+
 Replay a synthetic incident under two policies at the same cutoff with:
 
 ```sh
@@ -149,8 +158,8 @@ The JSON contains each arm's stage explanation and case-related event
 timeline. `not-observed` means the case had not started by the cutoff;
 release-triggered cases can start at different times or not start in an arm.
 The `-1` case in each week is an independently scheduled infrastructure
-incident, while `-0` follows a release candidate. This is a headless
-investigation aid, not the interactive calendar or Episodes integration.
+incident, while `-0` follows a release candidate. This is the headless
+counterpart to the exploratory calendar, not Episodes integration.
 Add `--calendar` to include one hourly frame per arm: scheduled local
 operator hours, desk coverage in person-minutes, queue counts at the end of
 the hour, deployments during the hour and customer-minutes exposed during
@@ -183,8 +192,9 @@ The sample is too small to report credible p95, p99 or CVaR.
 The model and [worker](../../public/cracktro/studies/friday-release.js) are
 exploratory and are not yet a registered study. The
 [prospective recipe](../../public/cracktro/studies/friday-release.json) has
-only been run as the exploratory panels above. Critical-path and earliest-feasible analysis, forecast, interactive
-calendar, Episodes integration and narrative have not yet been implemented.
+only been run as the exploratory panels above. Critical-path and
+earliest-feasible analysis, forecast, full calendar visualization, Episodes
+integration and narrative have not yet been implemented.
 Results from this prototype must not be presented as the
 requested complete study.
 This document is a design constraint, not a result or a completed study.
