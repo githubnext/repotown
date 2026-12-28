@@ -46,3 +46,13 @@ code: public/cracktro/studies/trusted-maintainer.js
 code: public/cracktro/studies/trusted-maintainer.json
 code: src/engine/ecosystem/trusted-maintainer.js
 docs: spec/empirical/trusted-maintainer.md
+
+#### Rank
+
+total: 92.4
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 2b14f46316b6
+rubric: 3
+ranked: 2026-12-28
+why: The branching package routes make exposure versus interception immediately visible. The synthetic comparison and clean twin establish the tradeoff, although the fixed town competes for space.
+fix: Retain the progressive-reveal flow diagram and give it more prominence. Alternative title: “Independent review catches what release checks miss.”
