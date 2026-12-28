@@ -119,6 +119,28 @@ cityTest("a disabled Merge pull request control reports the visible reason in di
   assert.deepEqual(result.merge, { enabled: false, reason: "Review required" });
 });
 
+cityTest("an approved pull request with a simulator shows its merge box on every tab", async ({ evaluate, navigate }) => {
+  const data = { name: "sample/ship", host: false, branch: { files: [{ path: "main.tb", content: "clear(0)\nflip()" }] }, issues: [],
+    pulls: [{ id: "p0", number: 1, review: "approved", checks: "success" }] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, game: { seed: "ship" } }))}`);
+  const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {
+    await town.viewer.ui.ready;
+    town.viewer.inspect("p0");
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const details = document.querySelector("dialog.ccity-details[open]");
+    const merge = details.querySelector('[data-control="pull.merge"]');
+    const tabs = [...details.querySelectorAll("[role=tab]")];
+    const seen = tabs.map(tab => {
+      tab.click();
+      return [tab.textContent, tab.getAttribute("aria-selected"), !!merge.offsetParent, merge.closest(".ccity-merge").innerText.includes("Ready to merge")];
+    });
+    return { names: tabs.map(tab => tab.textContent), seen };
+  });
+  assert.ok(result.names.includes("Simulator"), result.names.join());
+  assert.deepEqual(result.seen.map(([name, selected, visible, ready]) => [name, selected, visible, ready]),
+    result.names.map(name => [name, "true", true, true]));
+});
+
 cityTest("Alt+Enter on the city canvas opens details for the selected building", async ({ evaluate, navigate }) => {
   const data = { name: "sample/clock", host: false, issues: [{ id: "bug", number: 1, title: "Fix the station clock" }], pulls: [] };
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, game: { seed: "clock" } }))}`);

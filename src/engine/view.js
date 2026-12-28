@@ -3574,14 +3574,15 @@ function view(container, input, options = {}, surface = {}) {
       } }, `Trace ${e.label} in the ecosystem`));
     }
     if (islands) content.append(...islands.links(e, () => details.close()));
-    if (review?.merge && e.kind === "pull") content.append(review.merge);
+    if (review?.merge && e.kind === "pull" && content === details) content.append(review.merge);
     content.append(inspectorActions, actions);
     if (content !== details) {
       hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable && !readOnly, editPlaybooks, sync, pickIcon, who },
         content, e.kind === "hall", features.people !== false, simulator, files);
       details.append(hall.tabs, ...hall.panels);
     }
-    if (review && e.kind === "pull") details.append(review.form);
+    // Tabbed inspectors (Simulator, Files) keep the review and merge controls outside the tab panels so every tab shows them.
+    if (review && e.kind === "pull") details.append(review.form, ...(content !== details && review.merge ? [review.merge] : []));
     detailsBack.el.replaceChildren(detailsBack.button);
     details.prepend(detailsBack.el);
     placeInspectorCamera();
