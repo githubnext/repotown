@@ -61,7 +61,7 @@ function configuration(seed, policy, { scenario, weekendPortfolio, random }) {
     const naturalDelay = (1 + Math.floor(draw(id, "detect") * 32)) * 15;
     const corroboration = (1 + Math.floor(draw(id, "corroborate") * 8)) * 15;
     cases.push({ id, repo, services, severity, source, at: hour * HOUR, naturalDelay, corroboration,
-      finding: draw(id, "finding") });
+      findings: [draw(id, "finding"), draw(id, "finding", 1), draw(id, "finding", 2)] });
     if (source) input.work.push({ id: source, at: hour, repo, actor: "maintenance", reviewers: ["sam", "bea"],
       effort: 2, ci: 1, deploy: 1, credits: 1, releaseRisk: severity === 2 ? .8 : .2 });
   }
@@ -74,6 +74,7 @@ function enterprise(seed, policy, clean, tools) {
   const log = createProvenance(), causes = new Map(), pending = [], mature = [], timed = new Map();
   const cases = new Map(tape.map(row => [row.id, {
     ...row, started: false, recovered: false, onset: null, acknowledged: null, contained: null, recoveredAt: null,
+    lastFinding: null, inspections: 0, activeRound: 0,
   }]));
   const sources = new Map(tape.filter(row => row.source).map(row => [row.source, row.id]));
   const stages = new Map();
@@ -83,7 +84,7 @@ function enterprise(seed, policy, clean, tools) {
   let customerMinutes = 0, unattended = 0, followExposure = 0, deployments = 0, releaseDays = new Set();
   const observations = { detected: 0, detectionMinutes: 0, acknowledged: 0, acknowledgementMinutes: 0,
     contained: 0, containmentMinutes: 0, recovered: 0, recoveryMinutes: 0, falseHolds: 0,
-    authorizationMinutes: 0 };
+    authorizationMinutes: 0, reopened: 0 };
   const at = (time, action) => {
     if (!timed.has(time)) timed.set(time, []);
     timed.get(time).push(action);
@@ -100,6 +101,11 @@ function enterprise(seed, policy, clean, tools) {
     if (type === "containment-request") pending.push({ kind: "authorize", subject, cause: id });
     if (type === "authorization-wait" && measured(c))
       observations.authorizationMinutes += data.temporal.end - data.temporal.start;
+    if (type === "inspection") c.lastFinding = data.finding;
+    if (type === "reopen") {
+      c.lastFinding = null;
+      if (measured(c)) observations.reopened++;
+    }
     if (type === "contain") {
       c.contained = now;
       if (measured(c)) {
@@ -157,7 +163,17 @@ function enterprise(seed, policy, clean, tools) {
       return ["sam", "bea"].includes(actor) && event?.type === "authorization-decision" && event.subject === subject &&
         authorityAt(log.events(), actor, "security", "write", now).allowed;
     },
-    record, inspect(subject) { return cases.get(subject).finding < (clean ? .1 : .9) ? "concern" : "clear"; },
+    canReopen(actor, subject, cause) {
+      const rows = log.events();
+      const evidence = rows.find(e => e.id === cause);
+      const previous = rows.findLast(e => e.type === "inspection" && e.subject === subject);
+      return actor === "monitor" && evidence?.type === "observation" && evidence.subject === subject &&
+        previous?.finding === "clear" && evidence.at > previous.at;
+    },
+    record, inspect(subject) {
+      const c = cases.get(subject);
+      return c.findings[c.inspections++] < (clean ? .1 : .9) ? "concern" : "clear";
+    },
     notify() {}, feedback() {} });
 
   function begin(subject, cause = undefined) {
@@ -169,12 +185,17 @@ function enterprise(seed, policy, clean, tools) {
       repo: c.repo, services: c.services, severity: c.severity, ...(cause && { parents: [cause] }),
     });
     const delay = policy.monitoring ? Math.min(c.naturalDelay, 30) : c.naturalDelay;
-    for (let i = 0; i < 2; i++) at(now + delay + i * c.corroboration, () => {
+    for (let round = 0; round < 3; round++) for (let i = 0; i < 2; i++) at(now + delay + round * WEEK + i * c.corroboration, () => {
       const actor = `witness-${i + 1}`;
       const origin = record("observation-origin", subject, actor, { repo: c.repo, parents: [source] });
       const cause = record("observation", subject, actor, { repo: c.repo, parents: [origin] });
-      desk.submit({ actor, subject, cause, origin, repo: c.repo, team: 0, independent: true, confidence: .7 });
-      if (i === 0 && measured(c)) { observations.detected++; observations.detectionMinutes += now - c.onset; }
+      if (round && !i && c.lastFinding === "clear") {
+        desk.reopen(subject, "monitor", cause);
+        c.activeRound = round;
+      }
+      if (c.activeRound === round)
+        desk.submit({ actor, subject, cause, origin, repo: c.repo, team: 0, independent: true, confidence: .7 });
+      if (!round && !i && measured(c)) { observations.detected++; observations.detectionMinutes += now - c.onset; }
     });
   }
   for (const c of cases.values()) if (!c.source) at(c.at, () => begin(c.id));

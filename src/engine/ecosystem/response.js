@@ -5,11 +5,12 @@ import { fail } from "../util.js";
 // an independent inspection are different clocks, even with automatic routing.
 export function responseDesk({ responders, continuous, distributed, automated, threshold, warning,
   record, inspect, notify, feedback, staffing = undefined, requireAuthorization = false, canAuthorize = undefined,
-  traceEvidence = false, autonomousContainment = false }) {
+  traceEvidence = false, autonomousContainment = false, canReopen = undefined }) {
   const cases = new Map(), queue = [];
   let busy = 0, available = 0, last = 0;
   let calendars, start, handoffMinutes = 0;
   if (typeof traceEvidence !== "boolean") fail("Invalid evidence tracing policy");
+  if (canReopen != null && typeof canReopen !== "function") fail("Invalid investigation reopening policy");
   if (typeof autonomousContainment !== "boolean" || autonomousContainment && requireAuthorization)
     fail("Invalid autonomous containment policy");
   if (typeof requireAuthorization !== "boolean" ||
@@ -49,9 +50,10 @@ export function responseDesk({ responders, continuous, distributed, automated, t
     if (!cases.has(subject)) cases.set(subject, { subject, received: new Map(), reviewed: new Map(), reporters: new Map(), origins: new Set() });
     const file = cases.get(subject);
     const duplicate = file.origins.has(origin);
+    if (file.previousOrigins?.has(origin)) fail("Reopened investigation requires new evidence");
     file.origins.add(origin);
     const id = record("report", subject, actor, { repo, independent, duplicate, confidence,
-      parents: [cause], correlated: [origin], witnesses: ["desk"] });
+      parents: [cause, ...(file.reopening ? [file.reopening] : [])], correlated: [origin], witnesses: ["desk"] });
     corroborate(file, "received", report, id);
     if (traceEvidence && !file.evidenceReady) {
       if (file.evidenceWaitAt == null) {
@@ -108,9 +110,37 @@ export function responseDesk({ responders, continuous, distributed, automated, t
       } else queue.push({ file, id: result, contain: true, remaining: 60 });
     } else if (file.warning && finding === "clear") {
       const correction = record("correction", subject, responder, { parents: [result, file.warning] });
+      file.correction = correction;
       notify(subject, correction, true);
     }
     for (const [actor, triage] of file.reporters) feedback(subject, actor, file.result, triage);
+  }
+
+  function reopen(subject, actor, cause) {
+    const file = cases.get(subject);
+    if (!file || file.result?.finding !== "clear" || queue.some(job => job.file === file) ||
+        typeof actor !== "string" || !actor || !Number.isSafeInteger(cause) || cause < 1 ||
+        typeof canReopen !== "function" || !canReopen(actor, subject, cause))
+      fail("Investigation reopen denied");
+    const id = record("reopen", subject, actor, {
+      parents: [file.result.id, cause, ...(file.correction ? [file.correction] : [])],
+    });
+    file.previousOrigins = new Set(file.origins);
+    file.received = new Map();
+    file.reviewed = new Map();
+    file.reporters = new Map();
+    delete file.result;
+    delete file.request;
+    delete file.sufficient;
+    delete file.recognized;
+    delete file.warning;
+    delete file.correction;
+    delete file.evidenceReady;
+    delete file.evidenceWaitAt;
+    delete file.evidenceStart;
+    delete file.evidenceWait;
+    file.reopening = id;
+    return id;
   }
 
   function authorizeContainment(subject, actor, cause) {
@@ -211,7 +241,7 @@ export function responseDesk({ responders, continuous, distributed, automated, t
     }
   }
 
-  return { submit, serve, authorizeContainment, hold: subject => cases.get(subject)?.hold,
+  return { submit, serve, authorizeContainment, reopen, hold: subject => cases.get(subject)?.hold,
     flush: () => {
       for (const job of queue) flush(job);
       for (const file of cases.values()) { flushAuthorization(file); flushEvidence(file); }

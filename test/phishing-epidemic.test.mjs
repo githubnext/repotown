@@ -210,6 +210,39 @@ test("configured autonomous containment is limited to the inspected subject", ()
   assert.equal(desk.metrics().investigatorMinutes, 90);
 });
 
+test("cleared investigations reopen only after an authorized new-evidence decision", () => {
+  let at = 0, inspections = 0;
+  const log = createProvenance();
+  const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+  const desk = responseDesk({ responders: ["r"], continuous: true, distributed: false, automated: true, threshold: 2,
+    warning: "none", record, inspect: () => ++inspections === 1 ? "clear" : "concern", feedback() {}, notify() {},
+    autonomousContainment: true, canReopen: (actor, subject, cause) => actor === "lead" &&
+      log.events().some(event => event.id === cause && event.type === "new-evidence" && event.subject === subject) });
+  function report(actor) {
+    const origin = record("interaction", "case", actor, {});
+    const cause = record("encounter", "case", actor, { parents: [origin] });
+    desk.submit({ actor, subject: "case", cause, origin, independent: true, team: 0 });
+    return { origin, cause };
+  }
+  const first = report("a");
+  report("b");
+  while (at < 90) desk.serve(at += 15);
+  assert.equal(inspections, 1);
+  const evidence = record("new-evidence", "case", "monitor", {});
+  assert.throws(() => desk.reopen("case", "other", evidence), /reopen/i);
+  const reopen = desk.reopen("case", "lead", evidence);
+  assert.throws(() => desk.submit({ actor: "a", subject: "case", ...first, independent: true, team: 0 }),
+    /requires new evidence/);
+  report("c");
+  report("d");
+  while (at < 180) desk.serve(at += 15);
+  assert.equal(inspections, 2);
+  const chain = traceProvenance(log.events(), desk.hold("case"));
+  assert.ok(chain.some(event => event.id === reopen));
+  assert.equal(chain.filter(event => event.type === "inspection").length, 2);
+  assert.throws(() => desk.reopen("case", "lead", evidence), /reopen/i);
+});
+
 test("desk evidence waiting ends when independent reports arrive, not when triage completes", () => {
   let at = 0;
   const log = createProvenance();

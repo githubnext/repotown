@@ -17,7 +17,7 @@ CracktroSim.simulator({
       batchSize: [28, "double"], activeIncidents: [29, "double"], followPending: [30, "double"],
       triggered: [31, "double"], cleanHumanHours: [32, "double"], cleanPending: [33, "double"],
       cleanDeskMinutes: [34, "double"], authorizationMinutes: [35, "double"],
-      uncontained: [36, "double"], unrecovered: [37, "double"],
+      uncontained: [36, "double"], unrecovered: [37, "double"], reopened: [38, "double"],
     },
   },
   config: "Config", state: "State",

@@ -269,6 +269,11 @@ missing throughout it. The Phishing Epidemic does not enable this option.
 Alternatively, an explicit `autonomousContainment: true` policy permits an
 automated hold on the inspected subject after a concerning result. It cannot
 be combined with `requireAuthorization`; it does not repair or deploy.
+An optional host-validated `reopen(subject, actor, cause)` decision can
+restart a cleared investigation after new evidence. It requires the previous
+queue to be empty, rejects reused evidence origins and retains the earlier
+inspection in the causal chain. The host must provide `canReopen` and validate
+the decision and evidence; the desk does not decide to reopen by itself.
 
 Friday Release can vary the duty calendar,
 Blind Investigator can project the same log with `observeProvenance`,

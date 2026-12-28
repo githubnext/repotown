@@ -26,6 +26,7 @@ test("Friday response preserves causal order, exposure union and the measurement
   assert.equal(result.humanHours, end.humanHours);
   assert.equal(result.pending, end.pending);
   assert.ok(result.triggered > 0 && result.contained > 0 && result.recovered > 0);
+  assert.ok(result.reopened > 0);
   assert.ok(result.contained <= result.acknowledged && result.recovered <= result.contained);
 
   const signals = rows.filter(e => e.type === "signal");
@@ -52,6 +53,9 @@ test("Friday response preserves causal order, exposure union and the measurement
   assert.ok(chain.some(e => e.type === "containment-authorized"));
   assert.ok(chain.some(e => e.type === "authorization-decision"));
   assert.ok(chain.some(e => e.type === "inspection"));
+  const reopened = rows.find(e => e.type === "reopen");
+  const verified = rows.find(e => e.type === "verified-recovery" && e.subject === reopened.subject);
+  assert.ok(verified && traceProvenance(rows, verified.id).some(e => e.id === reopened.id));
   const cleanRows = run.events("benign");
   assert.ok(cleanRows.every(e => !Object.hasOwn(e, "clean")));
   const observations = events => events.filter(e => e.type === "observation" && e.subject.endsWith("-1"))

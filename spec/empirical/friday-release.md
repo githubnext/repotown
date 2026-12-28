@@ -47,10 +47,16 @@ application and platform populations until the shared incident is contained.
 Reports and inspection
 draws are keyed by seed and case, not by policy or execution order.
 
-The paired clean enterprise uses the identical work and report tape. The
+The paired clean enterprise uses the identical work and observation tape;
+reports actually submitted after a reopening can differ. The
 inspection is concerning with assumed probability .9 for an incident and .1
 for its benign twin. These are pedagogical signal rates, not calibrated
-detector performance. Three desk responders work 40 scheduled hours each
+detector performance. Additional independent observations are scheduled
+one and two weeks after the first report under either label. The configured
+monitor reopens a cleared case only when fresh evidence arrives; every
+inspection uses its own seed-addressed finding. Evidence arriving before an
+inspection clears or after containment is recorded but not submitted again.
+Three desk responders work 40 scheduled hours each
 per week in the equal-budget local and follow-the-sun comparisons; a
 continuous desk is incremental coverage. On-call responses incur the
 portfolio's existing compensatory-rest accounting.
@@ -88,10 +94,10 @@ incremental coverage. Do not treat desk availability as maintainer,
 approver or deployment-operator availability.
 
 Exposure is the union of affected customer populations per service, counted
-until containment or verified recovery. A clear inspection can leave an
-incident unresolved at the horizon: the model does not yet reopen cleared
-cases when new evidence arrives. Long-lived false negatives can saturate
-service-level exposure and mask policy differences. Detection is the first
+until containment or verified recovery. A clear inspection can leave an incident unresolved at the horizon if later
+evidence is exhausted, arrives while the desk is still investigating, or is
+itself cleared. Long-lived false negatives can saturate service-level exposure
+and mask policy differences. Detection is the first
 synthetic report, not independent proof of compromise. Incident stage durations use the
 measured-onset cohort and may complete during follow-up; unfinished cases
 remain censored. Workforce flow and queue counts are captured at the end of
