@@ -87,7 +87,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   const stream = name => random(`${seed}:production:${name}`);
   const weatherDraw = stream("weather"), failure = stream("failure"), recover = stream("recovery");
   const responderDraw = stream("responder");
-  const measure = observeTraffic(c, stream("traces"));
+  const traceDraw = stream("traces");
+  let measure = observeTraffic(c, traceDraw);
   const center = policy => createCollector(seed, c, policy, { repository, airport });
   let collector = c.observability ? center(c.observability) : null;
   let executions = [], availableCredits = Infinity, work = null, attention = 0, maintenance = 0;
@@ -131,6 +132,10 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     const command = observationCommand(input, collector?.state.policy);
     if (command.action === "install") {
       collector = center(command.policy);
+      // Pre-install batches have no retained signal IDs. Start a new evidence
+      // window without restarting the independent traffic sampler.
+      measure = observeTraffic(c, traceDraw);
+      observation = null;
       maintenance += 1;
     } else if (command.action === "configure") {
       collector.configure(command.policy);
@@ -474,7 +479,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       note.outcome = "declared without verification";
       incident.unverified = true;
     } else if (action === "verify") {
-      if (!observation?.seen.requests || observation.rate === null || observation.seen.at < (incident.mitigating ?? 0)) {
+      if (!observation?.seen.requests || observation.rate === null || observation.seen.start < (incident.mitigating ?? 0)) {
         note.outcome = "missing evidence";
         return;
       }

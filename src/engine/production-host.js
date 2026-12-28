@@ -29,6 +29,7 @@ export function productionHost(host, game, browser) {
   let unbuilt = [], builds = [];
   const credit = new Map();
   const artifacts = new Map();
+  const startExecutionObserver = () => executionObserver(host.seed, host.workflowRuns?.at(-1)?.id);
   function receive(data) {
     const before = state;
     const inference = data.state.otel?.cost.inference ?? 0;
@@ -93,7 +94,7 @@ export function productionHost(host, game, browser) {
       if (game.production.order.some(id => !roster.includes(id))) fail("Ineligible on-call developer");
       airport = site.id;
       planned = game.production.observability;
-      execution = executionObserver(host.seed);
+      if (planned) execution = startExecutionObserver();
       const init = { seed: host.seed, config: game.production, roster, startHours: host.time * 24 / DAY,
         airport, repository: model.name, journal: false,
         initial: capture(model, "initial", 0, host.reliability),
@@ -202,6 +203,7 @@ export function productionHost(host, game, browser) {
       if (command.policy) {
         const added = Math.max(0, command.policy.replicas - (planned?.replicas ?? 0));
         if (added) host.economy.pay(airport, added * (host.economy.settings?.build ?? 0), "Observability Center");
+        if (command.action === "install") execution = startExecutionObserver();
         planned = command.policy;
       }
       if (worker) commands.push({ observe: input });

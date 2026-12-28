@@ -6,8 +6,7 @@ const townMs = seconds => seconds * 24 / DAY * HOUR_MS;
 
 // Read the world's bounded completion journal, not current workflow definitions:
 // a workflow may have been edited, deleted or dispatched again before sampling.
-export function executionObserver(seed) {
-  let cursor = 0;
+export function executionObserver(seed, cursor = 0) {
   const trace = key => otelId(`${seed}:execution:${key}`, 32);
   const rootId = traceId => otelId(`${traceId}:root`);
   function batch(row, at, startHours) {

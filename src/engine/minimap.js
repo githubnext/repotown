@@ -234,6 +234,7 @@ export function otelRows(p, model) {
   const airport = model.entities.find(e => e.kind === "deployment")?.id ?? HALL;
   const services = new Map(o.resources.map(row => [row.service, row.entity]));
   services.set("airport", airport);
+  for (const name of Object.keys(o.policy.services)) if (!services.has(name)) services.set(name, name);
   for (const e of model.entities) {
     if (services.size >= 256) break;
     if (["run", "agent"].includes(e.kind)) services.set(e.id, e.id);
@@ -253,19 +254,21 @@ export function otelRows(p, model) {
     value.failed += row.failed;
     value.complete &&= row.complete;
   }
-  const broken = new Set(o.spans.filter(s => s.broken).map(s => s.service));
-  const latestSpan = new Map(o.spans.map(s => [s.service, s.at]));
+  const freshness = (o.policy.resolution + p.config.delay) / 4;
+  const recent = o.spans.filter(s => p.at - s.at < freshness);
+  const broken = new Set(recent.filter(s => s.broken).map(s => s.service));
+  const sampled = new Set(recent.map(s => s.service));
   const otelServices = [...services.keys()].map(service => {
     const metric = latest.get(service);
     const signals = o.policy.services[service] ?? {};
     const covered = ["traces", "logs", "metrics"].some(k => signals[k] ?? o.policy[k]);
+    const current = covered && !o.collector.offline && metric?.complete && metric.requests && p.at - metric.at < freshness;
     const status = !covered ? "Uninstrumented" : o.collector.offline ? "Offline" :
       service === "airport" && o.collector.queued > o.policy.capacity * o.policy.replicas ? "Congested" :
-      p.at - latestSpan.get(service) < (o.policy.resolution + p.config.delay) / 4 && broken.has(service) ? "Context lost" :
-      !metric && p.at - latestSpan.get(service) < (o.policy.resolution + p.config.delay) / 4 ? "Sampled" :
-      !metric || !metric.requests || !metric.complete ||
-      p.at - metric.at >= (o.policy.resolution + p.config.delay) / 4 ? "Unknown" : metric.failed ? "Errors" : "Observed";
-    return { id: lot({ service }), title: service, service, status, ...metric };
+      broken.has(service) ? "Context lost" : !current ? sampled.has(service) ? "Sampled" : "Unknown" :
+      metric.failed ? "Errors" : "Observed";
+    return { id: lot({ service }), title: service, service, status, at: metric?.at ?? null,
+      complete: metric?.complete ?? false, requests: current ? metric.requests : null, failed: current ? metric.failed : null };
   });
   const otelDeployments = p.history.map(({ at, kind, status, version, pulls }) =>
     ({ id: airport, at, kind, status, version, pulls: pulls ?? [] }));

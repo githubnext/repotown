@@ -1850,9 +1850,7 @@ function view(container, input, options = {}, surface = {}) {
       if (discussion?.open) discussion.refresh();
     }
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
-    // A manual clock can stop before the worker has delivered the last observation.
-    if (manual && world.productionPending || fading || active && pads.size ||
-        !manual && (motion || cursorMotion || growing || active || flash.size || (beacon && !still))) schedule();
+    if (fading || active && pads.size || !manual && (motion || cursorMotion || growing || active || flash.size || (beacon && !still))) schedule();
   }
   function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
@@ -5020,6 +5018,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   unsync.push(world.on("episodes:changed", refreshEpisodes));
   unsync.push(world.on("pipeline:changed", schedule));
+  if (manual && world.onProductionSettled) unsync.push(world.onProductionSettled(schedule));
   unsync.push(world.on("decisions:changed", () => { if (details.open) refreshWork?.(); schedule(); }));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive(townChanged = false) {

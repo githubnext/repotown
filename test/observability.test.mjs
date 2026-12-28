@@ -4,6 +4,7 @@ import C from "../src/engine/index.js";
 import { createProduction, restoreProduction } from "../src/engine/production.js";
 import { observationTrial, startObservation } from "../src/engine/observability-trial.js";
 import { otlp, summarizeMetrics } from "../src/engine/otel.js";
+import { otelRows } from "../src/engine/minimap.js";
 import { criticalPath, observedLinks } from "../src/engine/ui/observability.js";
 import { changeTown } from "../public/cracktro/studies/change-town.js";
 
@@ -68,6 +69,7 @@ test("matched closed-loop improvement follows cited decisions, not a sampling bo
 });
 
 test("missing, expired, disabled, partial and empty windows are not zero failures or recovery", () => {
+  const model = { entities: [], byId: new Map() };
   for (const overrides of [{ offline: true }, { failureChance: 1 }, { metrics: false }, { metricTTL: 1 },
     { queue: 1 }, { cardinality: 1 }]) {
     const trial = startObservation({ mode: "manual", overrides });
@@ -76,6 +78,7 @@ test("missing, expired, disabled, partial and empty windows are not zero failure
     assert.equal(s.health, "unknown");
     assert.equal(s.telemetry.failed, null);
     assert.equal(trial.grade().observedError, null);
+    assert.equal(otelRows(s, model).otelServices.find(row => row.service === "airport").failed, null);
     assert.equal(summarizeMetrics(s.otel.metrics, 0, s.at).rate, null);
     assert.equal(s.version.quality, undefined);
     assert.equal(s.history.at(-1).snapshot.debt, undefined);
@@ -88,6 +91,8 @@ test("missing, expired, disabled, partial and empty windows are not zero failure
   const outage = startObservation({ scenario: 4, mode: "manual" });
   const s = advance(outage, 10);
   assert.ok(s.otel.collector.offline && s.otel.collector.stale && s.incident);
+  assert.ok(s.otel.metrics.length);
+  assert.equal(otelRows(s, model).otelServices[0].failed, null);
   assert.ok(outage.observe({ action: "verify" }));
   const next = outage.step();
   assert.equal(next.otel.knowledge.at(-1).outcome, "missing evidence");
@@ -99,6 +104,31 @@ test("missing, expired, disabled, partial and empty windows are not zero failure
   assert.equal(closed.health, "unknown");
   assert.ok(outage.grade().incorrectCost > 0);
   assert.ok(advance(outage, 16).incident.id > s.incident.id);
+});
+
+test("installing mid-window starts observation with only the new Center's evidence", () => {
+  const sim = production(false, { delay: 0, aggregate: 4 });
+  advance(sim, 2);
+  sim.observe({ action: "install" });
+  assert.equal(sim.snapshot().health, "unknown");
+  const s = advance(sim, 1);
+  assert.equal(s.observation.start, .5);
+  assert.equal(s.observation.requests, 900);
+  assert.deepEqual(s.observation.evidence, s.otel.metrics.map(row => row.id));
+});
+
+test("a clean interval ending at mitigation cannot verify the result of that action", () => {
+  const trial = startObservation({ mode: "manual" });
+  const s = advance(trial, 2);
+  assert.ok(trial.observe({ action: "escalate", evidence: [s.otel.metrics[0].id] }));
+  trial.step();
+  assert.ok(trial.observe({ action: "mitigate" }));
+  trial.step();
+  assert.ok(trial.observe({ action: "verify" }));
+  const next = trial.step();
+  assert.equal(next.observation.seen.at, next.incident.mitigating);
+  assert.equal(next.observation.seen.failed, 0);
+  assert.equal(next.otel.knowledge.at(-1).outcome, "missing evidence");
 });
 
 test("the seven lab cases have observable mechanisms and permit changing the response", () => {

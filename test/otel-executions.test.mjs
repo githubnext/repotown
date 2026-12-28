@@ -5,6 +5,21 @@ import { emptyCity } from "../src/engine/picker.js";
 import { STARTERS } from "../src/engine/playbooks/manifest.js";
 import { executionObserver } from "../src/engine/otel-executions.js";
 
+test("installing the Center does not backfill completed runs from the town journal", () => {
+  const world = createWorld({ ...emptyCity("sample/workflows"), deployments: [{ id: "site" }],
+    runs: [{ id: "ci", status: "success", workflow: { on: ["workflow_dispatch"], jobs: ["build"] } }] },
+  { production: { baseline: 0 }, seed: 10 });
+  world.dispatchRun("ci");
+  for (let i = 0; i < 180; i++) world.step();
+  assert.equal(world.workflowRuns.length, 1);
+  assert.ok(world.observe({ action: "install" }));
+  world.dispatchRun("ci");
+  for (let i = 0; i < 180; i++) world.step();
+  assert.equal(world.workflowRuns.length, 2);
+  const observed = world.production.otel.metrics.filter(row => row.cohort === "workflow");
+  assert.equal(observed.reduce((sum, row) => sum + row.requests, 0), 1);
+});
+
 test("dispatched jobs fan out, skip failed dependencies and link the downstream agent", () => {
   const world = createWorld({
     runs: [{ id: "ci", status: "success", workflow: { jobs: ["build", { id: "test", needs: ["build"] }, "lint"] } }],
