@@ -36,6 +36,10 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "shared-build") {
+    const { investigate } = await import("./cracktro/studies/shared-investigation.js");
+    return investigate(container, trial);
+  }
   if (id === "blind-investigator") {
     const { investigate } = await import("./cracktro/studies/blind-desk.js");
     return investigate(RepoTown, container, trial);

@@ -93,6 +93,11 @@
   .casebook .district { height:360px; margin-top:1rem }
   .casebook ol { padding-left:1.6rem }
   .casebook button[aria-pressed=true] { border-color:var(--ui-accent); box-shadow:inset 3px 0 var(--ui-accent) }
+  .build-paths { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:1rem }
+  .build-paths button { display:block; width:100%; text-align:left; margin:.4rem 0 }
+  .build-paths button[aria-pressed=true] { background:var(--ui-inset) }
+  .build-paths article { max-height:25rem }
+  .build-paths small { display:block; font-weight:400 }
   .evidence { text-align:left; white-space:normal; table-layout:fixed; min-width:770px }
   .evidence th:first-child { width:112px }
   .evidence td { padding:.5rem; vertical-align:top }

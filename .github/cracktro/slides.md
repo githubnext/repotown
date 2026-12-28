@@ -85,6 +85,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-friday-release](slides/com-friday-release.md)
 - [com-friday-followup](slides/com-friday-followup.md)
 - [com-blind-investigator](slides/com-blind-investigator.md)
+- [com-shared-build](slides/com-shared-build.md)
 - [com-adaptive-director](slides/com-adaptive-director.md)
 - [com-adaptive-players](slides/com-adaptive-players.md)
 - [band-automation](slides/band-automation.md)

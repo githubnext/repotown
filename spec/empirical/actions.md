@@ -14,6 +14,16 @@ same [worker](../../public/cracktro/studies/actions-capacity.js) in the CLI,
 and [interactive comparison](https://githubnext.github.io/repotown/cracktro/#com-actions-capacity).
 The slide's town illustrates contention; the worker measures the comparison.
 
+For synthetic material integrity, pass `{ lineage: buildLineage(conditions) }`
+as the runtime's third argument and supply `event.build` with `resources`,
+`store`, `signer` and optional `dependencies`, `caches`, prior artifact
+`inputs` and `verify` subject. Each condition names a `resource`, `origin`,
+`start` and optional exclusive `end` in integer study seconds. This opt-in
+[research observer](../../src/engine/build-lineage.js) follows physical starts
+and outcomes, not assignment offers. It lives beside the scheduler, not in
+its checkpoint. Replay the workload from the beginning to restore both.
+See [The Shared Build](shared-build.md) for the production bridge and limits.
+
 **Entities and scales.** One [kernel](../../src/engine/action-runtime.js)
 is the authority for a clock domain. An event names an enterprise,
 organization, repository, actor, ref and SHA. A subscription identifies a
