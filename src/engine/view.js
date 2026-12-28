@@ -3026,7 +3026,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   const sampleTile = q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
     T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q);
-  const printTile = ({ kind, state }) => tileModel({ tileFor: localTiles.tileFor, theme: theme ?? readTheme() }, sampleEntity(kind, state));
+  const printTile = ({ kind, state }) => tileModel({ tileFor: localTiles.tileFor, theme: factionTheme(theme ?? readTheme(), kind) }, sampleEntity(kind, state));
   const explorer = tileExplorer(h, host, () => localTiles.kinds, sampleTile, printTile, navigate);
   const browser = actionBrowser(h, host, () => model.byId.get(selected),
     (item, close, query) => actionButtons("clover", item, close, query), () => hud.ui.savedSearches,
