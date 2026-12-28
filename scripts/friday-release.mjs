@@ -87,8 +87,15 @@ export function summarizeFriday(rows, design = recipe) {
 }
 
 if (isMain(import.meta.url)) {
-  if (process.argv.length !== 3) throw new Error("Usage: node scripts/friday-release.mjs observations.jsonl");
+  if (process.argv.length !== 3) throw new Error("Usage: node scripts/friday-release.mjs observations.jsonl|pilot.json");
   const text = await readFile(process.argv[2], "utf8");
-  const rows = text.trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
+  let rows;
+  if (process.argv[2].endsWith(".json")) {
+    const archive = JSON.parse(text);
+    if (archive.version !== 1 || archive.kind !== "exploratory-prototype-not-registered" ||
+        !/^[0-9a-f]{40}$/.test(archive.commit) || !Array.isArray(archive.observations))
+      throw new Error("Invalid exploratory Friday archive");
+    rows = archive.observations;
+  } else rows = text.trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
   console.log(JSON.stringify(summarizeFriday(rows), null, 2));
 }

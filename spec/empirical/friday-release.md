@@ -47,7 +47,8 @@ application and platform populations until the shared incident is contained.
 Reports and inspection
 draws are keyed by seed and case, not by policy or execution order.
 
-The paired clean enterprise uses the identical work and observation tape;
+The paired clean enterprise uses the same exogenous work and observation
+draws; release-triggered observations move with the actual deployment, and
 reports actually submitted after a reopening can differ. The
 inspection is concerning with assumed probability .9 for an incident and .1
 for its benign twin. These are pedagogical signal rates, not calibrated
@@ -114,12 +115,22 @@ It also groups incidents by source, severity, and onset and discovery phase
 in UTC, retaining censored recoveries. These groupings are descriptive, not
 causal estimates; incidents within one enterprise are not independent blocks.
 
+## Exploratory prototype check
+
+The [pilot archive](friday-release-pilot.json) contains 96 synthetic
+observations: twelve proposed arms and eight matched seeds at revision
+`66ee98dba9415c0764d258e24556836410009b86`. This is a model check, not the
+requested registered study or evidence about actual organizations. Inspect it
+with `node scripts/friday-release.mjs spec/empirical/friday-release-pilot.json`.
+Rerun the worker with `node scripts/study.mjs public/cracktro/studies/friday-release.json --jobs 3`.
+The sample is too small to report credible p95, p99 or CVaR.
+
 ## Implementation status
 
 The model and [worker](../../public/cracktro/studies/friday-release.js) are
 exploratory and are not yet a registered study. The
 [prospective recipe](../../public/cracktro/studies/friday-release.json) has
-not been run as a matched panel. Critical-path and earliest-feasible analysis,
+only been run as the exploratory panel above. Critical-path and earliest-feasible analysis,
 explicit production-operator scheduling, forecast, interactive calendar,
 Episodes integration and narrative have not yet been implemented. Deployment
 uses the portfolio's pooled deployment capacity, not a separately staffed
