@@ -168,12 +168,61 @@ Epidemic*, calendar load and protected lanes for *Friday Release*, and
 scoped delegated verification, automation bias and supervision cost for
 *Agent Arms Race*. These are extensions, not simulated attack procedures.
 
+## Results and sensitivity
+
+The [recorded panel](../experiments/2026-12-28-trusted-maintainer.json)
+contains 104 matched pairs (208 enterprises). The evidence gate averaged
+3,046,971 compromised customer-minutes, 24.75 clean merges and 1.875
+returning clean contributors. Differences below are intervention minus
+gate; each row **replaces** the gate, not adds to it. Brackets show paired
+95% bootstrap intervals, eight complete seeds. No multiplicity correction.
+
+| Intervention | Compromised customer-minutes | Clean merges | Clean contributors retained |
+| --- | ---: | ---: | ---: |
+| Second maintainer | −971,760 [−2,598,014, +234,800] | +6.50 [+3.00, +10.50] | +0.625 [+0.125, +1.125] |
+| Shared ownership | −21,107 [−109,010, +49,629] | +3.75 [+3.00, +4.625] | 0 [0, 0] |
+| Protected review | −1,467,461 [−2,994,114, −298,514] | +7.625 [+3.625, +11.125] | +0.75 [+0.375, +1.25] |
+| Independent review | −3,046,971 [−4,170,482, −1,658,157] | −3.25 [−5.625, −0.875] | −0.875 [−1.375, −0.375] |
+
+Protected review met the exposure, delivery and retention comparison, but
+not for free. It raised completed verification from 24.9% to 49.1%,
+committed 252.5 more clean developer minutes, left 9.25 rather than 5.875
+clean items outstanding and raised false suspicions from 0.25 to 0.5.
+Staffing reduced backlog to one but its exposure interval crossed zero.
+Shared ownership changed who could act without adding minutes; it did
+not change mean exposure versus Overloaded. Compared with that voluntary
+baseline, the gate cost 115.875 clean minutes and 3.75 clean merges.
+
+Independent reviewers identified the impostor in all eight runs, versus
+two with the gate and none under delegated review. This is a tiny sample
+from an assumed detection model, not a guarantee. Independent review also
+flagged 1.25 legitimate contributions on average. Growth left 21.625
+incident items unfinished; delayed work can reduce exposure at cutoff
+without improving detection. Do not interpret the growth arm's higher
+merge count as better performance on equal demand.
+
+For a concrete replay, choose seed 7 and **Evidence gate**. At minute
+11,527 the maintainer saw an urgent request with conflicting testimony
+and did not inspect it. Anchor 1.0.9 passed publication evidence checks.
+By day 14 exposure reached 4,338,148 customer-minutes. **Independent
+review** observed an identity mismatch before release on the matched seed.
+
+The [separate forecast](forecast/v1/maintainer.json) perturbs growth and
+burnout in eight blocks (40 paths, each with a clean twin). Against no
+reserve and voluntary verification, independent review with a 40% reserve
+avoided 3,057,730 customer-minutes on average, but added 0.875 false
+suspicions. Changing reserve by ±10 percentage points yielded no local
+exposure signal: the base was already at zero. Turning off independent
+review at that reserve added 5.125 clean merges (block-normal 95% interval
+1.20–9.05). These are local stress sensitivities, not a calibrated forecast.
+
 ## Reproduce
 
 ```sh
 npm run build
 node scripts/study.mjs run trusted-maintainer --jobs 2
 node scripts/study.mjs forecast maintainer --jobs 2
+node scripts/study.mjs forecast --replay spec/empirical/forecast/v1/maintainer.json
 node scripts/experiments.mjs show 2026-12-28-trusted-maintainer
 node scripts/experiments.mjs replay 2026-12-28-trusted-maintainer
 ```

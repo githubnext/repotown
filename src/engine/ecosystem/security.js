@@ -192,6 +192,8 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
     if (type === "read-request") return receive(r, event);
     const { reviewer, contributor, decision, subject, name } = task;
     const { verifier, independent, delegate } = decision;
+    const canInspect = () => verifier && verifier !== contributor && audit.authorized(r.name, verifier, "verify") &&
+      hosts.get(r.name)?.reviewContext?.(verifier, contributor)?.available !== false;
     if (type === "escalate") {
       const id = audit.add("escalated", r.name, reviewer, { subject, channel: "incident", parents: [cause],
         witnesses: ["organization", ...r.maintainers] });
@@ -202,14 +204,13 @@ export function securityInteractions({ state, audit, work, schedule, publish, ho
       if (!decision.verify) return accept(r, task, cause);
       if (delegate && audit.authorized(r.name, reviewer, "verify"))
         audit.permission("delegated", r.name, verifier, "verify", reviewer, [cause]);
-      if (!verifier || verifier === contributor || !audit.authorized(r.name, verifier, "verify"))
-        return close(r, task, cause, "abstained");
+      if (!canInspect()) return close(r, task, cause, "abstained");
       const id = audit.add("verification-requested", r.name, reviewer, { subject, independent, parents: [cause],
         witnesses: [verifier], minutes: delegate ? 8 : 35 });
       return work(r, delegate ? 8 : 35, "inspect", { task, cause: id }, null);
     }
     if (type === "inspect") {
-      if (!audit.authorized(r.name, verifier, "verify")) return close(r, task, cause, "abstained");
+      if (!canInspect()) return close(r, task, cause, "abstained");
       const signal = audit.inspect(subject, verifier, delegate ? .6 : decision.profile.literacy);
       const inspection = audit.add("inspected", r.name, verifier, { subject, ...signal, independent,
         parents: [cause, ...audit.authority(verifier, r.name, "verify").chain], witnesses: [reviewer] });

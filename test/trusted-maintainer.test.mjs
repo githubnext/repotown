@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import RepoTown from "../src/engine/index.js";
 import { createEcosystem } from "../src/engine/ecosystem/simulation.js";
 import { integrityReport } from "../src/engine/ecosystem/integrity.js";
 import { maintainerPair } from "../src/engine/ecosystem/trusted-maintainer.js";
@@ -46,6 +47,23 @@ test("real competing work changes the same voluntary decision; protection partit
   assert.equal(events(rested, "published").length, 0);
 });
 
+test("a mounted review interrupts the maintainer and builds a directional release relationship", () => {
+  const ecosystem = config();
+  const people = [{ id: "mona", avatar: "mona" }, { id: "sage", avatar: "pip" }];
+  const world = RepoTown.createWorld({ name: home, host: false, people },
+    { simulation: { ecosystem, organization: { social: true } } });
+  world.playbooks.enable(RepoTown.playbooks[0], ["mona"]);
+  const g = world.ecosystem;
+  g.investigation.request("anchor", release, { contributor: "sage" });
+  while (g.now < 100) world.step();
+  const { minds, organization } = world.playbooks.save();
+  const interruptions = new Map(minds).get("mona").history.filter(e => e.activity === "security review" && e.status === "accepted");
+  assert.equal(interruptions.length, 2);
+  assert.equal(interruptions.reduce((total, e) => total + e.seconds, 0), g.impact(home).effort * 60);
+  const mona = organization.actors.find(a => a.id === "mona");
+  assert.ok(mona.edges.find(e => e.to === "sage").trust.release > .5);
+});
+
 test("a private identity challenge is indistinguishable until paid inspection, even across a checkpoint", () => {
   const start = inputs => {
     const g = createEcosystem(config({ independentReview: true, verifier: "iris" }), null, inputs);
@@ -87,6 +105,19 @@ test("revoked and unavailable independent reviewers cannot silently pass a reque
     assert.equal(events(g, "inspected").length, 0);
     assert.equal(events(g, "published").length, 0);
   }
+});
+
+test("an authorized specialist who leaves during inspection cannot supply a finding", () => {
+  const g = createEcosystem(config({ independentReview: true, verifier: "iris" }));
+  g.attach(home, { docks() {}, event() {}, availability: () => 1,
+    reviewContext: id => ({ available: id !== "iris" || g.now < 40 }) });
+  g.investigation.permission("granted", home, "iris", "verify", "organization");
+  g.investigation.request("anchor", release, request);
+  g.advanceTo(200);
+  assert.equal(events(g, "verification-requested").length, 1);
+  assert.equal(events(g, "inspected").length, 0);
+  assert.equal(events(g, "abstained").length, 1);
+  assert.equal(events(g, "published").length, 0);
 });
 
 test("a delayed participant cannot act on pending evidence; omitted messages never trigger publication", () => {
