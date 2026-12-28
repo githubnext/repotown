@@ -43,6 +43,12 @@ export function createProvenance(saved = []) {
         event.correlated.some(p => event.parents.includes(p))) fail("Ambiguous provenance link");
     if ("public" in event && typeof event.public !== "boolean") fail("Invalid disclosure");
     if ("witnesses" in event && (!Array.isArray(event.witnesses) || !event.witnesses.every(name))) fail("Invalid witnesses");
+    if ("temporal" in event) {
+      const { start, end, category } = event.temporal ?? {};
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end ||
+          end > event.at || !name(category) || ["overlap", "unattributed"].includes(category))
+        fail("Invalid temporal evidence");
+    }
     rows.push(freeze(event));
     return id;
   }
@@ -90,6 +96,33 @@ export function traceProvenance(rows, id, direction = "backward", field = "paren
       if (seen.has(rows[i].id)) for (const parent of rows[i][field]) seen.add(parent);
   }
   return rows.filter(row => seen.has(row.id));
+}
+
+// Attribute only intervals actually present in the selected causal graph.
+// Simultaneous explanations remain an overlap, never additive elapsed time.
+export function temporalEvidence(rows, id) {
+  const points = [];
+  for (const row of traceProvenance(rows, id)) {
+    if (!row.temporal) continue;
+    points.push({ at: row.temporal.start, id: row.id, category: row.temporal.category, add: true },
+      { at: row.temporal.end, id: row.id, category: row.temporal.category, add: false });
+  }
+  points.sort((a, b) => a.at - b.at);
+  const active = new Map(), intervals = [], totals = new Map();
+  for (let i = 0; i < points.length;) {
+    const at = points[i].at;
+    while (i < points.length && points[i].at === at) {
+      const point = points[i++];
+      if (point.add) active.set(point.id, point.category);
+      else active.delete(point.id);
+    }
+    if (i === points.length) break;
+    const end = points[i].at, categories = [...new Set(active.values())].sort();
+    const key = categories.length === 0 ? "unattributed" : categories.length === 1 ? categories[0] : "overlap";
+    totals.set(key, (totals.get(key) ?? 0) + end - at);
+    intervals.push({ start: at, end, categories, events: [...active.keys()].sort((a, b) => a - b) });
+  }
+  return { intervals, totals: Object.fromEntries(totals) };
 }
 
 // Identity events bind a stable subject to a display name. Grants are scoped

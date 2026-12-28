@@ -221,7 +221,20 @@ transitions apply. Assigned work remains with its original responder while
 they are off duty: handoffs are not modeled. Staffing applies only to the
 desk, not maintainers, approvers or deployment operators. Without it, the
 existing `continuous` or daily 09:00–17:00 schedule remains in effect.
-The Phishing Epidemic uses that existing schedule. Friday Release can vary the duty calendar,
+The Phishing Epidemic uses that existing schedule.
+
+With `staffing`, the desk records contiguous `desk-wait` and `desk-service`
+intervals in the case's causal chain, distinguishing unstaffed queues from
+contention for eligible responders. Their `temporal` fields use minutes
+relative to `start`, matching the desk event clock. Call `flush()` at the
+current clock time before inspecting unfinished jobs; completed jobs flush
+automatically. Continue calling `serve` every quarter-hour, even when the
+desk is closed. `temporalEvidence` in the provenance module combines only
+observed ancestral intervals, reports simultaneous categories as overlap,
+and leaves gaps unattributed. It is not a critical-path reconstruction or
+an earliest-feasible counterfactual.
+
+Friday Release can vary the duty calendar,
 Blind Investigator can project the same log with `observeProvenance`,
 and Agent Arms Race can submit agent observations retaining their shared
 origin. No study-specific ground truth is needed in the queue.

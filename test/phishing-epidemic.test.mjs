@@ -3,7 +3,7 @@ import test from "node:test";
 import RepoTown from "../src/engine/index.js";
 import { epidemicPair } from "../src/engine/ecosystem/phishing-epidemic.js";
 import { responseDesk } from "../src/engine/ecosystem/response.js";
-import { createProvenance, observeProvenance, traceProvenance } from "../src/engine/provenance.js";
+import { createProvenance, observeProvenance, temporalEvidence, traceProvenance } from "../src/engine/provenance.js";
 import { utcToSeconds } from "../src/engine/playbooks/calendar.js";
 import { district } from "../public/cracktro/studies/epidemic-investigation.js";
 import { resolveStudy } from "../public/studies.js";
@@ -45,9 +45,58 @@ test("desk staffing uses each responder's local shift and rejects missing calend
   desk.submit({ actor: "a", subject: "case", origin: "o", independent: true, team: 0 });
   desk.serve(15);
   assert.deepEqual(desk.metrics(), { pending: 0, investigatorMinutes: 15, utilization: 1, unresolved: 1 });
-  desk.serve(60);
-  desk.serve(75);
-  assert.equal(desk.metrics().utilization, .25);
+  for (let at = 30; at <= 75; at += 15) desk.serve(at);
+  assert.equal(desk.metrics().utilization, 1 / 6);
+  assert.throws(() => desk.serve(75), /Invalid response desk time/);
+  assert.throws(() => desk.serve(105), /Invalid response desk time/);
+});
+
+test("calendar-aware desk records contention, off-duty waiting and service as causal intervals", () => {
+  let at = 0;
+  const log = createProvenance();
+  const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+  const desk = responseDesk({ responders: ["r"], continuous: true, distributed: false, automated: true, threshold: 2,
+    warning: "none", staffing: { start: utcToSeconds("2026-12-18T16:45:00Z"), calendars: { r: {} } },
+    record, inspect: () => "uncertain", feedback() {}, notify() {} });
+  for (const subject of ["first", "second"]) {
+    const origin = record("interaction", subject, "source", {});
+    const cause = record("encounter", subject, "a", { parents: [origin] });
+    desk.submit({ actor: "a", subject, cause, origin, independent: true, team: 0 });
+  }
+  desk.serve(at = 15);
+  desk.serve(at = 30);
+  while (at < 2 * 1440 + 990) desk.serve(at += 15);
+  const triage = log.events().find(e => e.type === "triage" && e.subject === "second");
+  const intervals = traceProvenance(log.events(), triage.id)
+    .filter(e => e.type === "desk-wait" || e.type === "desk-service");
+  assert.deepEqual(intervals.map(e => [e.type, e.temporal.category, e.temporal.end - e.temporal.start]), [
+    ["desk-wait", "contention", 15], ["desk-wait", "unstaffed", 3840], ["desk-service", "service", 15],
+  ]);
+  assert.deepEqual(temporalEvidence(log.events(), triage.id).totals,
+    { contention: 15, unstaffed: 3840, service: 15 });
+});
+
+test("desk flush exposes unfinished work without duplicating intervals", () => {
+  let at = 0;
+  const log = createProvenance();
+  const record = (type, subject, actor, data) => log.append({ type, subject, actor, at, ...data });
+  const desk = responseDesk({ responders: ["r"], continuous: true, distributed: false, automated: false, threshold: 2,
+    warning: "none", staffing: { start: utcToSeconds("2026-12-21T09:00:00Z"), calendars: { r: {} } },
+    record, inspect: () => "uncertain", feedback() {}, notify() {} });
+  const origin = record("interaction", "case", "source", {});
+  const cause = record("encounter", "case", "a", { parents: [origin] });
+  desk.submit({ actor: "a", subject: "case", cause, origin, independent: true, team: 0 });
+  desk.serve(at = 15);
+  desk.flush();
+  const partial = log.events().at(-1);
+  assert.deepEqual(temporalEvidence(log.events(), partial.id).totals, { service: 15 });
+  desk.flush();
+  assert.equal(log.events().at(-1).id, partial.id);
+  desk.serve(at = 30);
+  desk.serve(at = 45);
+  const triage = log.events().at(-1);
+  assert.equal(triage.type, "triage");
+  assert.deepEqual(temporalEvidence(log.events(), triage.id).totals, { service: 45 });
 });
 
 test("the desk rematches witnesses to independent origins and charges every report but teaches once", () => {

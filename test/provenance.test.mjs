@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { authorityAt, createProvenance, observeProvenance, traceProvenance } from "../src/engine/provenance.js";
+import { authorityAt, createProvenance, observeProvenance, temporalEvidence, traceProvenance } from "../src/engine/provenance.js";
 import { createPortfolio, portfolioProvenance } from "../src/engine/portfolio.js";
 import { migrationPortfolio } from "../src/engine/portfolio-migration.js";
 import { createEcosystem } from "../src/engine/ecosystem/simulation.js";
@@ -46,6 +46,24 @@ test("projection latency, retention, redaction and private recipients constrain 
   assert.deepEqual(traceProvenance(rows, b, "forward").map(e => e.id), [b, d]);
   assert.deepEqual(traceProvenance(rows, a, "forward"), []);
   assert.throws(() => read("truth", 6));
+});
+
+test("temporal evidence keeps overlapping causes and unobserved gaps distinct", () => {
+  const log = createProvenance();
+  const first = log.append({ at: 5, type: "wait", temporal: { start: 0, end: 5, category: "unstaffed" } });
+  const second = log.append({ at: 7, type: "wait", temporal: { start: 3, end: 7, category: "authority" } });
+  const last = log.append({ at: 10, type: "work", parents: [first, second],
+    temporal: { start: 9, end: 10, category: "service" } });
+  const result = temporalEvidence(log.events(), last);
+  assert.deepEqual(result.totals, { unstaffed: 3, overlap: 2, authority: 2, unattributed: 2, service: 1 });
+  assert.deepEqual(result.intervals.map(({ start, end, categories }) => [start, end, categories]), [
+    [0, 3, ["unstaffed"]], [3, 5, ["authority", "unstaffed"]], [5, 7, ["authority"]],
+    [7, 9, []], [9, 10, ["service"]],
+  ]);
+  assert.deepEqual(temporalEvidence(log.events().filter(e => e.id !== second), last).totals,
+    { unstaffed: 5, unattributed: 4, service: 1 });
+  assert.throws(() => log.append({ at: 10, type: "bad", temporal: { start: 9, end: 11, category: "service" } }),
+    /Invalid temporal evidence/);
 });
 
 test("portfolio replay follows actual work gates, not inferred channel reads or today's roles", () => {

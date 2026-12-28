@@ -6,10 +6,13 @@ import { fail } from "../util.js";
 export function responseDesk({ responders, continuous, distributed, automated, threshold, warning,
   record, inspect, notify, feedback, staffing = undefined }) {
   const cases = new Map(), queue = [];
-  let busy = 0, available = 0;
+  let busy = 0, available = 0, last = 0;
   let calendars, start;
   if (staffing != null) {
-    if (!Number.isSafeInteger(staffing.start) || staffing.start < 0 ||
+    if (typeof staffing !== "object" || Array.isArray(staffing) ||
+        !Array.isArray(responders) || new Set(responders).size !== responders.length ||
+        responders.some(id => typeof id !== "string" || !id) ||
+        !Number.isSafeInteger(staffing.start) || staffing.start < 0 ||
         !staffing.calendars || typeof staffing.calendars !== "object" || Array.isArray(staffing.calendars))
       fail("Invalid response desk staffing");
     start = staffing.start;
@@ -84,33 +87,62 @@ export function responseDesk({ responders, continuous, distributed, automated, t
     for (const [actor, triage] of file.reporters) feedback(subject, actor, file.result, triage);
   }
 
+  function flush(job) {
+    if (!job.span) return;
+    const { type, actor, start, end, reason } = job.span;
+    job.id = record(type, job.file.subject, actor, { temporal: {
+      start, end, category: reason ?? "service",
+    },
+      stage: job.contain ? "containment" : job.report ? "triage" : "inspection", parents: [job.id] });
+    delete job.span;
+  }
+
   // Charge one completed quarter-hour. A local desk may only take reports
   // from its own partition; evidence, once reviewed, is shared across desks.
   function serve(at) {
-    if (calendars && (!Number.isSafeInteger(at) || at < 15 || at % 15 ||
+    if (calendars && (!Number.isSafeInteger(at) || at !== last + 15 ||
         !Number.isSafeInteger(start + at * 60))) fail("Invalid response desk time");
+    if (calendars) last = at;
     const minute = (at - 15) % 1440;
     if (!calendars && !continuous && (minute < 540 || minute >= 1020)) return;
-    const completed = [];
+    const completed = [], active = new Set(), staffed = new Set(), waiting = calendars ? [...queue] : [];
     for (const [i, responder] of responders.entries()) {
       if (calendars) {
         const end = start + at * 60, profile = calendars.get(responder);
         if (availableSeconds(end, profile) - availableSeconds(end - 900, profile) !== 900) continue;
       }
+      staffed.add(responder);
       available += 15;
       const index = queue.findIndex(job => (!job.owner || job.owner === responder) &&
         (!distributed || !job.report || job.report.team % responders.length === i));
       if (index < 0) continue;
       const job = queue[index];
       job.owner = responder;
+      active.add(job);
       busy += 15;
       job.remaining -= 15;
       if (!job.remaining) completed.push([queue.splice(index, 1)[0], responder]);
     }
-    for (const [job, responder] of completed) finish(job, responder);
+    if (calendars) for (const job of waiting) {
+      const eligible = responders.some((responder, i) => staffed.has(responder) &&
+        (!job.owner || job.owner === responder) &&
+        (!distributed || !job.report || job.report.team % responders.length === i));
+      const serving = active.has(job);
+      const type = serving ? "desk-service" : "desk-wait", actor = serving ? job.owner : "desk";
+      const reason = serving ? undefined : eligible ? "contention" : "unstaffed";
+      if (job.span && (job.span.type !== type || job.span.actor !== actor ||
+          job.span.reason !== reason || job.span.end !== at - 15)) flush(job);
+      if (!job.span) job.span = { type, actor, start: at - 15, end: at, ...(reason && { reason }) };
+      else job.span.end = at;
+    }
+    for (const [job, responder] of completed) {
+      flush(job);
+      finish(job, responder);
+    }
   }
 
   return { submit, serve, hold: subject => cases.get(subject)?.hold,
+    flush: () => { for (const job of queue) flush(job); },
     metrics: () => ({ pending: queue.length, investigatorMinutes: busy, utilization: available ? busy / available : 0,
       unresolved: [...cases.values()].filter(f => !f.result || f.result.finding === "uncertain").length }) };
 }
