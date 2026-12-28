@@ -43,9 +43,12 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
     publicView.dispatchEvent(new Event("change"));
     const publicTrace = panel.querySelector("ol").textContent;
     const hour = document.querySelector("#hour");
-    hour.value = "674";
-    hour.dispatchEvent(new Event("input", { bubbles: true }));
-    return { status, comparison, trace, publicTrace, clock: document.querySelector("#clock").textContent,
+    const handoff = document.querySelector('[title="desk-handoff"]').closest("li");
+    const transfer = handoff.textContent;
+    handoff.querySelector(".timeline-time").click();
+    const handoffHour = hour.value;
+    const clocks = [...document.querySelectorAll(".timeline-event:last-child time")].map(node => node.textContent);
+    return { status, comparison, trace, publicTrace, transfer, handoffHour, clocks, clock: document.querySelector("#clock").textContent,
       cards: [...document.querySelectorAll("#arms article")].map(node => node.textContent) };
   });
   assert.match(result.status, /Replay complete/);
@@ -53,6 +56,10 @@ test("security calendar replays matched hourly evidence and can stop", { skip: !
   assert.match(result.trace, /authorization-decision/);
   assert.match(result.trace, /granted/);
   assert.doesNotMatch(result.publicTrace, /authorization-decision/);
+  assert.match(result.transfer, /desk-1 → oncall-2/);
+  assert.equal(result.handoffHour, "674");
+  assert.equal(result.clocks.length, 2);
+  assert.ok(result.clocks.every(text => text.includes("2027-01-15 18:00 UTC")));
   assert.match(result.clock, /2027-01-15 18:00 UTC/);
   const expected = replayFriday({ seed: 42, subject: "case-3-1", policies: ["continuous", "oncall"],
     hours: 674, capture: true });

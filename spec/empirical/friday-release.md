@@ -361,7 +361,9 @@ link to compare two policies at a synchronized hourly cutoff. The worker
 runs the paired model locally; the slider shows the preceding hour's
 scheduled coverage, queues, deployments and exposure alongside the case's
 observed timeline. Its rolling seven-day UTC grid summarizes six-hour blocks up to the
-selected cutoff; selecting a block rewinds both arms. Ongoing recorded spans
+selected cutoff. Select a block or a timeline timestamp to rewind both arms
+to the end of the corresponding hour. Handoff entries show both responders.
+Ongoing recorded spans
 are clipped at the selected cutoff. **Episodes** uses the Layers investigation
 controls and audience-filtered causal graph, including grant and release
 ancestors. Rewinding limits both columns and their evidence selectors.

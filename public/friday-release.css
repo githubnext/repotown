@@ -27,17 +27,21 @@
     border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-bg) }
   .timeline:focus-visible, .timeline summary:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px }
   .timeline-list { margin: 0; padding: 0; list-style: none }
-  .timeline-event { position: relative; margin: 0 0 0 .55rem; padding: 0 0 .9rem 1.4rem;
+  .timeline-event { position: relative; margin: 0 0 0 .9rem; padding: 0 0 .8rem 1.5rem;
     border: 0; border-left: 2px solid var(--ui-line) }
   .timeline-event:last-child { padding-bottom: 0; border-left-color: transparent }
-  .timeline-event::before { content: ""; position: absolute; top: .75rem; left: -.43rem;
-    width: .75rem; height: .75rem; border: 2px solid var(--ui-line); border-radius: 50%;
-    background: var(--ui-inset) }
+  .timeline-badge { position: absolute; top: .45rem; left: calc(-.875rem - 1px); display: grid; place-items: center;
+    width: 1.75rem; height: 1.75rem; border-radius: 50%; color: var(--ui-muted); background: var(--ui-inset);
+    outline: 2px solid var(--ui-bg) }
+  .timeline-badge.waiting { color: var(--ui-warning) }
+  .timeline-badge.resolved { color: var(--ui-accent) }
   .timeline-card { min-width: 0; padding: .65rem .75rem; border: 1px solid var(--ui-line);
     border-radius: 6px; background: var(--ui-bg) }
   .timeline-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem }
   .timeline-type { color: var(--ui-fg) }
-  .timeline-time { color: var(--ui-muted); font: 12px/1.5 var(--mono); font-variant-numeric: tabular-nums }
+  .timeline-type::first-letter { text-transform: uppercase }
+  .timeline .timeline-time { color: var(--ui-muted); font: 12px/1.5 var(--mono); font-variant-numeric: tabular-nums;
+    text-decoration: underline; text-underline-offset: .15em }
   .timeline-cutoff { color: var(--ui-muted); font-size: 12px }
   .timeline-meta { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem; color: var(--ui-muted) }
   .timeline-category { color: var(--ui-fg); font-weight: 600 }
