@@ -1242,6 +1242,9 @@ cityTest("Clover checks SOC 2 locally, adds a viewer-only tile and opens finding
     };
     const tile = () => v.model.entities.find(e => e.kind === "soc2");
     const one = send("/soc2"), once = !!tile(), text = one.textContent;
+    const sources = root => [...root.querySelectorAll("a.soc2-source")].map(a =>
+      [a.textContent, new URL(a.href).hash, a.target, a.rel, a.closest("button") === null]);
+    const cited = sources(one);
     one.querySelector('[data-id="fix"]').click();
     const selection = () => RepoTown.query("town", "navigation").selected;
     const pull = selection();
@@ -1250,19 +1253,24 @@ cityTest("Clover checks SOC 2 locally, adds a viewer-only tile and opens finding
     const placed = v.layout.lots.has(id) && !plan.lots.has(id) && v.model.byId.get("soc2:center").kind === "issue";
     on.querySelector(`[data-id="${id}"]`).click();
     const panel = () => document.querySelector('.ccity-details[open] [aria-label="SOC 2 checks"]');
-    const live = panel().textContent, literal = !panel().querySelector("b") && !one.querySelector("b");
+    const tileSources = sources(panel()), live = panel().textContent, literal = !panel().querySelector("b") && !one.querySelector("b");
     panel().querySelector('[data-id="ci"]').click();
     const workflow = selection();
     document.querySelector('[data-control="inspector.back"]').click();
     const back = !!panel() && selection() === id;
     v.closeInspector();
     send("/soc2 off");
-    return { text, once, pull, state, placed, live, literal, workflow, back, removed: !tile() && !v.layout.lots.has(id),
+    return { text, once, cited, tileSources, pull, state, placed, live, literal, workflow, back, removed: !tile() && !v.layout.lots.has(id),
       unchanged: v.world.plan === plan && v.world.model === before };
   });
   assert.match(result.text, /2 potential violations · 2 evidence gaps/);
   assert.match(result.live, /contents:write/);
   assert.match(result.live, /<b>Test code<\/b>/);
+  const link = (label, hash = "") => [`${label} \u2197`, hash, "_blank", "noopener noreferrer", true];
+  const aicpa = [link("SOC suite"), link("2017 TSC (2022)"), link("DC 200")];
+  assert.deepStrictEqual(result.cited, [...aicpa, link("CC8.1", "#page=45"), link("CC6.3", "#page=36"),
+    link("CC8.1", "#page=45"), link("CC5.1", "#page=31")]);
+  assert.deepStrictEqual(result.tileSources.slice(-3), aicpa);
   assert.partialDeepStrictEqual(result, { once: false, pull: "fix", state: "review", placed: true, literal: true,
     workflow: "ci", back: true, removed: true, unchanged: true });
 });

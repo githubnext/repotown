@@ -10,7 +10,7 @@ import { parseLabDraft, readLabReply } from "./lab.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { matchesSearch } from "./ui/action-browser.js";
 import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
-import { scope as soc2Scope, soc2Findings } from "./ui/soc2.js";
+import { scope as soc2Scope, soc2Findings, soc2Sources } from "./ui/soc2.js";
 import { OTEL_TABLES, otelRows } from "./minimap.js";
 import { compile, rows, table } from "./query.js";
 
@@ -407,7 +407,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
         viewer.inspect(id);
       } }, h("span", {}, label));
     }
-    row.append(...soc2Findings(h, report, viewer.world.model.byId, link, true));
+    row.append(" ", soc2Sources(h), ...soc2Findings(h, report, viewer.world.model.byId, link, true));
     if (!report.findings.length) row.append("\n");
     if (report.tileId) row.append(link(report.tileId, "Open SOC 2 tile"), " · Checks every 6 town hours · /soc2 off to stop");
     else row.append("Use /soc2 on to add the monitoring tile and see all findings.");

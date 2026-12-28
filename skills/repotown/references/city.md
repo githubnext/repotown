@@ -1177,6 +1177,8 @@ The tile checks on activation, every six town hours while time advances,
 and when new episode evidence arrives. Open **Buildings → Compliance**
 or select the tile. Choose **Check now** after a change, follow a link to
 inspect a pull request or workflow, then choose **Back to SOC 2**.
+Each criterion (↗) and the **AICPA** sources open the official documents
+in a new browser tab. They are not town links and send no town evidence.
 
 **Review** means a selected control has a potential violation. **Unknown**
 means evidence is missing or the check failed. **Clear** means no exception

@@ -119,6 +119,9 @@ contains actor, repository and workflow identifiers. Treat it as sensitive.
    processing integrity, confidentiality and privacy have additional criteria
    where in scope. Points of focus help design/evaluate controls; they are not
    a mandatory implementation checklist (TSP 100, introduction, points of focus).
+   The checker cites [CC2.1], [CC5.1], [CC6.3] and [CC8.1]. Clover and the
+   SOC 2 tile link each finding's criterion and these AICPA sources.
+   The links open only on click, without a referrer, and carry no evidence.
 3. [DC 200, 2018 description criteria with revised guidance (2022)](https://assets.ctfassets.net/rb9cdnjh59cm/1vCduR1U2OnhIvFFaDBjMv/836050054707e9afb65adeb30d2e95d8/92317096_dc_section_200_clean_version.pdf)
    is a different lens. Establish the service, commitments, system boundaries,
    components and data flows, relevant incidents, complementary user and
@@ -217,3 +220,8 @@ adapter, the sources nor the mapping to the criteria are proved correct.
   subsequent uses are therefore unknown. Empty observation sets, incomplete
   traces, trace errors, bounded diagnostics and flagged episode captures
   report coverage gaps. Unmarked truncation is not detectable in general.
+
+[CC2.1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=19
+[CC5.1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=31
+[CC6.3]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=36
+[CC8.1]: https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf#page=45

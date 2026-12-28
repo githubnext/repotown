@@ -42,6 +42,26 @@ function observation({ rule, evidence: row, path }) {
 
 export const scope = "Town snapshot and retained episodes only. Not an audit opinion.";
 
+// Public AICPA PDFs. Pages index the 75-page TSP 100 (2017 TSC, revised points of focus 2022).
+const tsc = "https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf";
+const criteria = { "CC2.1": 19, "CC5.1": 31, "CC6.3": 36, "CC8.1": 45 };
+const sources = [
+  ["SOC suite", "https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services"],
+  ["2017 TSC (2022)", tsc],
+  ["DC 200", "https://assets.ctfassets.net/rb9cdnjh59cm/1vCduR1U2OnhIvFFaDBjMv/836050054707e9afb65adeb30d2e95d8/92317096_dc_section_200_clean_version.pdf"],
+];
+const external = (h, href, title, label) =>
+  h("a", { class: "soc2-source", href, target: "_blank", rel: "noopener noreferrer", title }, `${label} \u2197`);
+
+function criterion(h, id) {
+  return criteria[id] ? external(h, `${tsc}#page=${criteria[id]}`, `Read ${id} in the AICPA Trust Services Criteria`, id) : id;
+}
+
+export function soc2Sources(h) {
+  return h("small", { class: "soc2-sources" }, "AICPA: ",
+    sources.flatMap(([label, href], i) => [i ? " · " : "", external(h, href, `Open ${label} from the AICPA`, label)]));
+}
+
 export function soc2Findings(h, report, byId, link, compact = false) {
   const groups = [];
   for (const [outcome, heading] of [["violation", "Potential violations"], ["gap", "Evidence gaps"]]) {
@@ -54,7 +74,7 @@ export function soc2Findings(h, report, byId, link, compact = false) {
         const item = byId.get(id);
         return [i ? " → " : "", item ? link(id, item.ref || item.label || id) : id];
       });
-      return h("li", {}, targets, targets.length ? " · " : "", observation(f), ` (${f.criterion})`,
+      return h("li", {}, targets, targets.length ? " · " : "", observation(f), " (", criterion(h, f.criterion), ")",
         compact ? null : h("div", {}, f.action));
     });
     if (items.length > rows.length) rows.push(h("li", {}, `${items.length - rows.length} more`));
@@ -67,7 +87,7 @@ export function soc2Findings(h, report, byId, link, compact = false) {
 export function soc2Panel(h, monitor, model, inspect, refresh) {
   const status = h("strong", { role: "status" }), checked = h("span"), findings = h("div", { class: "ccity-extension" });
   const panel = h("section", { "aria-label": "SOC 2 checks" }, status, h("p", {}, checked, " · Every 6 town hours"),
-    findings, h("small", {}, scope), h("div", {}, h("button", { type: "button", class: "ccity-session", onclick: refresh }, "Check now")));
+    findings, h("small", {}, scope), soc2Sources(h), h("div", {}, h("button", { type: "button", class: "ccity-session", onclick: refresh }, "Check now")));
   let previous;
   function render() {
     const { report } = monitor;
@@ -75,10 +95,11 @@ export function soc2Panel(h, monitor, model, inspect, refresh) {
     previous = report;
     checked.textContent = `Checked: ${activityClock(report.at * 86400 / DAY + 1e-6)}`;
     status.textContent = report.summary;
-    const focused = findings.contains(panel.ownerDocument.activeElement) && panel.ownerDocument.activeElement.dataset.id;
+    const active = panel.ownerDocument.activeElement;
+    const focused = findings.contains(active) && (active.dataset.id ?? active.href);
     findings.replaceChildren(...soc2Findings(h, report, model().byId, (id, label) =>
       h("button", { type: "button", class: "ccity-relation", "data-id": id, onclick: () => inspect(id) }, label)));
-    if (focused) ([...findings.querySelectorAll("button")].find(b => b.dataset.id === focused) ?? panel.querySelector("button")).focus({ preventScroll: true });
+    if (focused) ([...findings.querySelectorAll("button, a")].find(b => (b.dataset.id ?? b.href) === focused) ?? panel.querySelector("button")).focus({ preventScroll: true });
   }
   return { panel, render };
 }
