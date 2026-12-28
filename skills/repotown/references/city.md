@@ -4491,8 +4491,10 @@ goal's 10 real seconds (2 movie seconds). The town keeps running during
 that wait. Await the response before sending the next input.
 Only the WebM plays at 5×. The trace's `movie` records `rate`, `offsetMs`
 from trace start to capture start, `elapsedMs` from capture start through
-trace-stop, and `broadcasts` with `text` and trace-relative `ms`. Convert
-an input or broadcast to movie seconds with `(ms - offsetMs) / (1000 * rate)`.
+trace-stop, and `broadcasts` with `text` and trace-relative `ms`. Capture
+continues until `record-stop`, so the WebM also includes any time spent
+exporting the trace or waiting between the two commands. Convert an input
+or broadcast to movie seconds with `(ms - offsetMs) / (1000 * rate)`.
 
 #### Paired playtests
 
