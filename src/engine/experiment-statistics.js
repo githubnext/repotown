@@ -4,6 +4,26 @@ export const sum = xs => xs.reduce((s, x) => s + x, 0);
 export const mean = xs => xs.length ? sum(xs) / xs.length : null;
 export const ratio = (a, b) => b ? a / b : null;
 
+// The first factor varies fastest. Reuse the same order when computing
+// a within-block main effect or a difference of differences.
+export function binaryDesign(names, levels = {}) {
+  if (!names.length || names.length > 16 || new Set(names).size !== names.length ||
+      names.some(k => Object.hasOwn(levels, k) && levels[k].length !== 2)) throw new Error("Invalid binary design");
+  return Array.from({ length: 2 ** names.length }, (_, mask) =>
+    Object.fromEntries(names.map((name, i) => [name, (levels[name] ?? [false, true])[(mask >> i) & 1]])));
+}
+
+export function binaryContrast(rows, names, a, b, read) {
+  if (rows.length !== 2 ** names.length || !names.includes(a) || !names.includes(b))
+    throw new Error("Incomplete factorial or unknown factor");
+  const x = 1 << names.indexOf(a), y = 1 << names.indexOf(b);
+  return mean(rows.flatMap((row, index) => {
+    if (index & (x | y)) return [];
+    const d = read(rows[index + x]) - read(row);
+    return [a === b ? d : read(rows[index + x + y]) - read(rows[index + y]) - d];
+  }));
+}
+
 export function group(rows, key, fn) {
   const groups = new Map();
   rows.forEach((row, i) => {

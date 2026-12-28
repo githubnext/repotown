@@ -186,7 +186,10 @@ $("controls").addEventListener("submit", event => {
 });
 
 const params = new URLSearchParams(location.search);
-if (params.has("policy")) {
+if (params.has("extension")) {
+  const { followup } = await import("./friday-followup-page.js");
+  followup(params);
+} else if (params.has("policy")) {
   const policy = params.get("policy");
   const seed = params.get("seed"), hours = params.get("hours");
   if (!Object.values(recipe.arms).some(config => config.policy === policy) ||

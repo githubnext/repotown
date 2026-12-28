@@ -1,5 +1,18 @@
 @scope (body) {
-  main.friday { display: block; margin-top: 1rem }
+  main.friday:not([hidden]) { display: block; margin-top: 1rem }
+  main.friday[hidden] { display: none }
+  #followup table { font-variant-numeric: tabular-nums }
+  #followup th { font-weight: 500 }
+  #followup td { text-align: right }
+  #followup .milestones tbody tr + tr { border-top: 1px solid var(--ui-line) }
+  #followup .milestones { border-collapse: collapse }
+  #followup .milestones caption { font-weight: 700; color: var(--ui-fg) }
+  #followup .bar { gap: .4rem }
+  #impact { margin: 1rem 0; font-weight: 600; color: var(--ui-fg) }
+  #followup .track { display: block; height: .45rem; margin: .3rem 0; background: var(--ui-line) }
+  #followup .track span { display: block; height: 100%; background: var(--ui-accent) }
+  #followup #twins article:last-child .track span { background: var(--ui-warning) }
+  #spillover { overflow-x: auto }
   .friday h2 { font-size: 1.15rem; margin-top: 1.25rem }
   .friday h3 { margin-top: 1rem }
   .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0 }

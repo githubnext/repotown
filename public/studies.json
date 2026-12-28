@@ -80,6 +80,15 @@
     "assets": ["friday-release-model.js", "monday-morning-model.js"]
   },
   {
+    "id": "friday-followup",
+    "title": "The Friday Release: after the cutoff",
+    "question": "Did Friday's cutoff resolve the risk or move it past the observation window?",
+    "interpretation": "Synthetic customer-minutes from week 2. Fixed and cohort exposure close intake at week 12. Check cohort pending before interpreting lifetime totals. Other metrics continue arrivals for 26 weeks.",
+    "odd": "friday-followup.md",
+    "metrics": ["fixedExposure", "cohortExposure", "cohortPending", "cohortWeek", "exposure", "observed", "outstanding", "unresolved", "unreleased", "dormant", "deferred", "debt", "fatigue", "delivered", "cost", "severe", "saturated"],
+    "assets": ["friday-followup-model.js"]
+  },
+  {
     "id": "coordination-tax",
     "title": "The Coordination Tax",
     "question": "When does sharing staff help a migration, and what gets left behind?",
