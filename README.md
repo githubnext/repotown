@@ -152,6 +152,12 @@ See [GitHub backlog import](skills/repotown/references/city.md#import-a-github-b
 for local work classification and optional Copilot enrichment. `--decisions`
 falls back to GPT-6 Luna chat at Copilot chat rates when Decisions is disabled.
 
+To check a saved town, trace or episode report against selected SOC 2–related
+controls, run `npm run --silent soc2 -- town.json`. The [research and checker
+guide](spec/Soc2.md) explains how to investigate exceptions, distinguish missing
+evidence and replay the exported observations in Lean. A scan recipe alone
+contains no operating evidence.
+
 To offer a recipe under **Random town → Built-in recipes**, save it in
 [`recipes/`](recipes/) and run `npm run build`. The filename without `.json`
 becomes the public menu label. Use a synthetic name, for example

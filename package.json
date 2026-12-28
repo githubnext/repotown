@@ -9,6 +9,7 @@
     "build": "node scripts/build.mjs",
     "package": "npm run build && node .github/scripts/runtime-bundle.mjs",
     "scan": "node scripts/scan-town.mjs",
+    "soc2": "node scripts/soc2.mjs",
     "replay": "node scripts/replay.mjs",
     "workflows:compile": "gh aw compile --no-check-update",
     "social-preview": "npm run build && node scripts/social-preview.mjs",
