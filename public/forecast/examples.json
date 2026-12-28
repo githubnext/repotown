@@ -1,4 +1,29 @@
 {
+  "market": {
+    "version": 1, "study": "security-marketplace", "arm": "Shared", "kind": "projection",
+    "origin": "Before committing the shared security appropriation", "horizons": [15, 30],
+    "controls": {
+      "researchers": { "value": 0, "min": 0, "max": 1, "integer": true, "cost": 30 },
+      "engineers": { "value": 0, "min": 0, "max": 1, "integer": true, "cost": 30 },
+      "agents": { "value": 0, "min": 0, "max": 1, "integer": true, "cost": 30 },
+      "maintainers": { "value": 0, "min": 0, "max": 1, "integer": true, "cost": 30 }
+    },
+    "factors": { "changes": { "uncertainty": "parameter", "kind": "uniform", "mean": 2, "scale": 1, "integer": true } },
+    "outcomes": {
+      "exposure": { "metric": "customerDays", "op": "terminal", "direction": "min" },
+      "unfinished": { "metric": "backlog", "op": "terminal", "direction": "min" },
+      "cost": { "metric": "cost", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 16, "seed": 8419, "maxTrials": 80 },
+    "sensitivities": [
+      { "kind": "contrast", "x": "researchers", "to": 1, "outcome": "exposure" },
+      { "kind": "contrast", "x": "engineers", "to": 1, "outcome": "exposure" },
+      { "kind": "contrast", "x": "agents", "to": 1, "outcome": "exposure" },
+      { "kind": "contrast", "x": "maintainers", "to": 1, "outcome": "exposure" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.5, 0.9] },
+    "optimization": { "outcome": "exposure", "replications": 12, "maxTrials": 108, "downside": 0, "proposals": 4 }
+  },
   "shared": {
     "version": 1, "study": "shared-build", "arm": "Shared", "kind": "projection",
     "origin": "Before the first enterprise build, conditional on a pool incident", "horizons": [14],

@@ -11,7 +11,7 @@ const format = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).form
 const num = x => x == null ? "—" : format(x);
 const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability", friday: "The Friday Release",
   observability: "Incident observability", ecosystem: "Software ecosystem", maintainer: "The Trusted Maintainer",
-  epidemic: "The Phishing Epidemic" };
+  epidemic: "The Phishing Epidemic", market: "The Security Marketplace" };
 const heading = text => h("div", { class: "heading" }, h("h2", {}, text));
 const table = (label, headers, rows) => h("div", { class: "scroll" }, h("table", { "aria-label": label },
   h("thead", {}, h("tr", {}, headers.map(t => h("th", { scope: "col" }, t)))),

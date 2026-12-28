@@ -4,6 +4,38 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("enterprise procurement seals the answer key until cutoff and resets it on replay", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/security-marketplace.html` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    el("policy").elements.sponsors.value = "2";
+    el("policy").requestSubmit();
+    el("step").click();
+    const first = el("counts").textContent;
+    const sealed = el("reveal").disabled && !el("evaluation").textContent;
+    el("finish").click();
+    const participants = el("people").textContent;
+    const ledger = el("ledger").textContent;
+    el("reveal").click();
+    const evaluation = el("evaluation").textContent;
+    el("evaluation").querySelector("button").click();
+    const trace = el("trace").textContent;
+    el("reset").click();
+    el("step").click();
+    return { first, sealed, participants, ledger, evaluation, trace, replay: el("counts").textContent,
+      hidden: el("evaluation").hidden && !el("evaluation").textContent };
+  });
+  assert.ok(result.sealed && result.hidden);
+  assert.equal(result.first, result.replay);
+  assert.match(result.participants, /[1-9]\d* participants/);
+  assert.match(result.ledger, /Port 30\/30/);
+  assert.match(result.evaluation, /non-sponsors/);
+  assert.match(result.trace, /report/);
+});
+
 cityTest("shared build selection follows the receipt across views and commitment unlocks comparison", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

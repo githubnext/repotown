@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Security Marketplace · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="security-marketplace.css">
+<header class="bar">
+  <a href="portfolio.html?enterprise"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Enterprise</a>
+  <h1>The Security Marketplace</h1>
+  <a class="link" href="studies.html#security-marketplace">Study</a>
+  <a class="link" href="studies.html?preset=market#forecast">Forecast</a>
+  <div class="bar">
+    <output id="clock"></output>
+    <button id="step">Step a day</button>
+    <button id="finish" class="primary">Finish run</button>
+    <button id="reset">Restart</button>
+  </div>
+</header>
+<p id="error" role="alert"></p>
+<main>
+  <section aria-label="Live enterprise desk">
+    <div class="bar"><h2>Harbor · Response desk</h2><small id="seed"></small></div>
+    <p>Synthetic study. Reports need review, repairs need a retest, and customers need the release.</p>
+    <div id="counts" aria-live="polite"></div>
+    <article>
+      <h2>Research effort</h2>
+      <p id="people"></p>
+      <div id="projects"></div>
+      <details>
+        <summary>Participation by role</summary>
+        <ul id="roles"></ul>
+      </details>
+    </article>
+    <article>
+      <div class="bar"><h2>Funding flows</h2><small id="paid"></small></div>
+      <div id="ledger"></div>
+    </article>
+    <article>
+      <div class="bar"><h2>Private disclosures</h2><select id="subject" aria-label="Investigate report"></select></div>
+      <p id="queue"></p>
+      <p id="summary"></p>
+      <ol id="trace" aria-label="Case timeline"></ol>
+    </article>
+    <button id="reveal" disabled>Reveal post-run evaluation</button>
+    <p id="hint">Hidden conditions stay sealed until the run ends.</p>
+    <section id="evaluation" hidden aria-label="Post-run evaluation" tabindex="-1"></section>
+  </section>
+  <section aria-labelledby="plan">
+    <h2 id="plan">Commission a program</h2>
+    <p>Choose the next run’s terms. Keep the seed to compare the same starting conditions.</p>
+    <form id="policy">
+      <div class="filters">
+        <label>Portfolio
+          <select name="program">
+            <option value="none">No dedicated program</option>
+            <option value="internal">Internal engineers</option>
+            <option value="periodic">Periodic assessment</option>
+            <option value="continuous">Continuous automation</option>
+            <option value="fixed">Fixed bounty</option>
+            <option value="weighted">Severity bounty</option>
+            <option value="hybrid">Hybrid</option>
+          </select>
+        </label>
+        <label>Scope
+          <select name="scope">
+            <option value="local">Harbor</option>
+            <option value="application">Application only</option>
+            <option value="platform">Platform only</option>
+            <option value="all">Harbor + Anchor</option>
+          </select>
+        </label>
+        <label>Budget · credits<input name="budget" type="number" min="0" max="600" required></label>
+        <label>Base bounty<input name="reward" type="number" min="0" max="30" required></label>
+        <label class="wide">Sponsor Anchor upstream
+          <select name="sponsors">
+            <option value="0">No pooled funding</option>
+            <option value="1">Harbor · 60 credits</option>
+            <option value="2">Harbor + Port · 30 each</option>
+          </select>
+        </label>
+        <p class="wide">Sponsorship adds Anchor to scope. Half funds maintenance, half buys assessments and rewards. Market also uses Anchor but never pays.</p>
+        <label>Extra researchers<input name="researchers" type="number" min="0" max="3" required></label>
+        <label>Extra triage staff<input name="engineers" type="number" min="0" max="3" required></label>
+        <label>Repair agents<input name="agents" type="number" min="0" max="3" required></label>
+        <label>Extra maintainers<input name="maintainers" type="number" min="0" max="3" required></label>
+        <p class="wide">Each extra post adds 30 credits above the program budget. Maintainers work upstream.</p>
+      </div>
+      <details>
+        <summary>Disclosure terms and workload</summary>
+        <div class="filters">
+          <label>Min. reputation (%)<input name="eligibility" type="number" min="0" max="100" required></label>
+          <label>Respond in days<input name="commitment" type="number" min="0" max="14" required></label>
+          <label>Pay after days<input name="delay" type="number" min="0" max="30" required></label>
+          <label>Disclosure<select name="disclosure"><option value="coordinated">At release</option><option value="private">Private only</option></select></label>
+          <label>Change slots/day<input name="changes" type="number" min="0" max="5" required></label>
+          <label>Base turnover (%)<input name="turnover" type="number" min="0" max="100" required></label>
+        </div>
+      </details>
+      <button class="primary">Apply and restart</button>
+    </form>
+    <p role="status" id="terms"></p>
+  </section>
+</main>
+<script type="module" src="security-marketplace.js"></script>
+</html>

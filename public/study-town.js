@@ -36,6 +36,12 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
+  if (id === "security-marketplace") {
+    const params = new URLSearchParams({ seed: String(trial.seed), days: String(trial.steps),
+      policy: JSON.stringify(trial.config) });
+    location.replace(`./security-marketplace.html?${params}`);
+    return;
+  }
   if (id === "shared-build") {
     const { investigate } = await import("./cracktro/studies/shared-investigation.js");
     return investigate(container, trial);

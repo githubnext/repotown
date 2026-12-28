@@ -1,0 +1,21 @@
+{
+  "model": "./security-marketplace.js",
+  "id": "2026-12-28-security-marketplace",
+  "question": "Does pooling a fixed security budget upstream reduce customer exposure, or just move the queue?",
+  "steps": 30,
+  "seeds": [7, 19, 23, 31, 43, 53, 67, 79, 83, 97, 101, 113],
+  "reference": "None",
+  "arms": {
+    "None": { "program": "none" },
+    "Internal": { "program": "internal" },
+    "Periodic": { "program": "periodic" },
+    "Continuous": { "program": "continuous" },
+    "Fixed": { "program": "fixed" },
+    "Weighted": { "program": "weighted" },
+    "Hybrid": { "program": "hybrid" },
+    "Shared": { "program": "hybrid", "sponsors": 2 },
+    "Double": { "program": "fixed", "reward": 12 },
+    "Sole": { "program": "hybrid", "sponsors": 1 }
+  },
+  "evidence": "Illustrative 30-day panels, matched intake, fixed 120-credit ceilings. All worker aggregates are research observations. Unfinished cases contribute through cutoff."
+}

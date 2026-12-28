@@ -16,6 +16,13 @@ const round = n => Math.round(n * 100) / 100;
 const ai = method => method === "delegate" || method === "assisted";
 const human = method => ["consult", "collaborate", "escalate"].includes(method);
 
+export function chargeCenter(c, key, cost) {
+  c.costs[key] = round((c.costs[key] ?? 0) + cost);
+  c.actual = round(c.actual + cost);
+}
+
+export const remainingFunding = c => round(c.funding - c.actual - c.committed);
+
 export function validateEnterprise(config, index) {
   const e = config.enterprise;
   if (!e) {
@@ -114,10 +121,7 @@ export function enterpriseSimulation(config, saved, host) {
     houses.get(p.home).rights?.includes(right) && houses.get(p.home).lead === p.id ||
     e.delegations?.some(d => d.to === p.id && d.right === right && employed(d.by));
   const informed = (p, key) => !key || p.access.includes(key) || houses.get(p.home).access?.includes(key);
-  function charge(c, key, cost) {
-    c.costs[key] = round((c.costs[key] ?? 0) + cost);
-    c.actual = round(c.actual + cost);
-  }
+  const charge = chargeCenter;
   function capacity() {
     for (const c of state.centers) c.staff = c.available = c.recurring = 0;
     for (const h of state.houses) {
@@ -144,7 +148,7 @@ export function enterpriseSimulation(config, saved, host) {
     for (const c of state.centers) {
       c.recurring += (c.infrastructure ?? 0) + (c.tooling ?? 0) + (c.github ?? 0);
       if (c.staff > c.headcount) fail(`Headcount exceeded: ${c.id}`);
-      c.remaining = round(c.funding - c.actual - c.committed);
+      c.remaining = remainingFunding(c);
     }
   }
   capacity();

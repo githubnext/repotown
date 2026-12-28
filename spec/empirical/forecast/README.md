@@ -234,6 +234,7 @@ paths before returning worker states.
 
 | Conditional pilot | Mechanism, units and result |
 |---|---|
+| [The Security Marketplace](v1/market.json) | [Shared funding](../security-marketplace.md), 30 synthetic days. Four marginal staffing choices at 30 credits each. An additional triage engineer avoided 9,967 customer-days on average in 12 held-out pairs. |
 | [Observability](v1/observability.json) | [Incident observability](../observability.md), quarter-hours. Eight independent blocks: mean 81.125 failed requests at hour four, 90% band 8–303.7. The held-out head-sampling proposal violated both limits in half the trials, versus a 25% allowance. **Not safe.** |
 | [Review](v1/review.json) | [Review gates](../review-gates.md), eight-hour steps. Random initial PR count, staffed review and repair. First-review latency is averaged over all PRs, capped at cutoff. Eight blocks: final mean backlog 4, 90% band 1–7. One-person Delta −1.25 PRs; throughput Gamma −0.25 and demand Vega −0.313 are unresolved. Five vs three staff: held-out benefit 2, bootstrap interval 0–4. **Not established.** |
 | [AI](v1/ai.json) | [AI trust](../ai-trust-odd.md), days. Give more authors the delegate playbook, not compulsory adoption. Productivity scales elapsed agent edit time inversely, not checks; verification minutes and defect density vary. Day-four net cross-Gamma −1.49 (SE 3.65). In case 3, with 15 verification minutes, two reviewers and 124% speed, adding a second eligible author lost 46.27 net units. Case 1 gained 24.46; one case is not a regime rule. |

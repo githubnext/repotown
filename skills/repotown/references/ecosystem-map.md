@@ -1,5 +1,17 @@
 # Trace a package through the islands
 
+## The Security Marketplace
+
+From the [enterprise](https://githubnext.github.io/repotown/portfolio.html?enterprise),
+open **Security marketplace**. Try Hybrid, step a day and inspect a private
+report. Who is waiting for whom? Finish, then reveal the evaluation. Apply
+**Harbor + Port** to rerun the same workload with pooled upstream funding.
+Compare the cost centers, verified recoveries and benefits for Market, which
+did not contribute. Follow **Study → Attempts → Explore** for a specific
+seed. **Forecast** compares the next hire without changing the program.
+This is an isolated synthetic budget, not a purchase or an assessment of
+any repository.
+
 ## The Blind Investigator
 
 Open [seed 6](https://githubnext.github.io/repotown/studies.html?cityTime&arm=Complete&seed=6#blind-investigator)
