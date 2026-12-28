@@ -434,6 +434,9 @@ function view(container, input, options = {}, surface = {}) {
     }),
     onFile: (id, issue, lot) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
+      // The form just closed behind its opener (a lot menu item or a hidden dialog): keep keyboard players in the town.
+      const here = doc.activeElement;
+      if (!here || here === doc.body || !here.checkVisibility?.()) canvas.focus({ preventScroll: true });
       const district = plan.map.districts[lot?.district || "issue"];
       announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the ${district} district.`);
       if (issue) options.onIssue?.(issue);
@@ -4066,10 +4069,17 @@ function view(container, input, options = {}, surface = {}) {
   function build(kind) {
     const lot = menuLot;
     if (!lot) return false;
-    const about = selected && world.model.byId.get(selected);
+    const about = selected && world.model.byId.get(selected), back = menuReturn;
     closeBuild(kind === "task");
     if (kind === "task") return (chat || simChat)?.open(lot) ?? false;
-    if (kind === "issue") { if (!permit) return false; editor?.close(); return permit.open(about && about.kind !== "hall" ? about : null, lot); }
+    if (kind === "issue") {
+      if (!permit) return false;
+      editor?.close();
+      const opened = permit.open(about && about.kind !== "hall" ? about : null, lot);
+      // The menu item that opened the form is hidden now: hand the permit the control that opened the menu.
+      if (opened !== false) permit.returnTo(back);
+      return opened;
+    }
     if (live) { if (!liveBuild) return false; permit?.close(false); return craftNew(kind); }
     if (kind === "run" && actionsTable) {
       let id;

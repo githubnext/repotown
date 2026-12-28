@@ -25,6 +25,28 @@ cityTest("starting a simulated session from the inspector keeps keyboard focus i
   assert.deepEqual(result, { opened: true, closed: true, canvas: true });
 });
 
+cityTest("filing or cancelling an issue from the lot menu returns keyboard focus to the town", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl");
+    const out = {};
+    for (const finish of ["cancel", "submit"]) {
+      canvas.focus();
+      if (!v.buildMenu()) throw new Error("no free lot");
+      const item = v.el.querySelector('.ccity-build-item[data-kind="issue"]');
+      const menuFocus = document.activeElement === v.el.querySelector(".ccity-build-item");
+      item.click();
+      const form = v.el.querySelector(".ccity-is");
+      form.querySelector(".ccity-is-name").value = `Scaffold ${finish}`;
+      form.querySelector(`[data-control="issue.${finish}"]`).click();
+      out[finish] = { menuFocus, canvas: document.activeElement === canvas };
+    }
+    return out;
+  });
+  assert.deepEqual(result, { cancel: { menuFocus: true, canvas: true }, submit: { menuFocus: true, canvas: true } });
+});
+
 cityTest("a disabled personal Apply button says why and clears once the player changes a playbook", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ town, RepoTown, document, MouseEvent }) => {
