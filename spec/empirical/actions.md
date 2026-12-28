@@ -13,6 +13,9 @@ same [worker](../../public/cracktro/studies/actions-capacity.js) in the CLI,
 [Studies](https://githubnext.github.io/repotown/studies.html#actions-capacity)
 and [interactive comparison](https://githubnext.github.io/repotown/cracktro/#com-actions-capacity).
 The slide's town illustrates contention; the worker measures the comparison.
+For **The Runner Commons**, open the same study's exercise or expand **Paired
+policy experiment**. The [matched panel and results](actions-validation.md#the-runner-commons)
+extend this worker without changing its default two-versus-four control.
 
 For synthetic material integrity, pass `{ lineage: buildLineage(conditions) }`
 as the runtime's third argument and supply `event.build` with `resources`,
@@ -73,6 +76,37 @@ queue can increase wasted service by starting work that will be superseded.
 Higher throughput can create additional push and downstream builds. A flat
 or increasing backlog with extra Linux capacity counts against the hypothesis
 that this is the binding constraint; inspect GPU waits and admission first.
+
+### ODD+D: who gets the next runner?
+
+The decision maker is the existing dispatch loop, not a second scheduler.
+It orders waiting attempts, then scans for an idle compatible runner. A
+blocked job does not block unrelated labels. [GitHub's self-hosted runner
+rules](https://docs.github.com/en/actions/reference/runners/self-hosted-runners)
+motivate online matching, assignment expiry and requeue. **None of the
+ranking, reservation or borrowing rules below describes a GitHub guarantee.**
+The default remains `github`, with no aging, loans or protected slots.
+Changing priority never preempts a grant. Existing explicit cancellation,
+timeouts, outages and organization service budgets still apply.
+
+The dispatcher sees past and current occupancy (including acknowledgement
+and cleanup), not sampled durations, future failures, incidents, arrivals
+or downstream value. It recomputes order at dispatch; simultaneous grants
+break equal resource shares by cumulative grants then eligibility time.
+History starts empty and does not decay. There is no learned forecast.
+
+| Experimental control | Decision and rationale |
+| --- | --- |
+| `fair`, `weighted` | Equalize grant counts, optionally divided by positive `weights[repository]` (default 1). A long session counts the same as a lint run. |
+| `service`, `weighted-service` | Rank least cumulative occupied seconds first, raw or divided by entitlement. A cancelled job does not refund runner time. |
+| `dominant` | Rank the smallest maximum of cumulative CPU-, memory- and GPU-seconds divided by corresponding online supply-seconds, then divided by entitlement. Omit dimensions without supply; fall back to normalized occupancy if none are declared. Whole-runner, historical analogue of [Ghodsi et al.](https://www.usenix.org/conference/nsdi11/dominant-resource-fairness-fair-allocation-multiple-resource-types), not a divisible-resource DRF guarantee. |
+| `pools[].reserve` | Prefer ordinary pools. Leave this many idle slots for jobs without a compatible non-reservation pool of positive maximum size, even when ordinary runners are busy or down. This is not the `reserved` repository ACL. |
+| `backfillSeconds` | Borrow a protected idle slot only without a waiting specialist and if acknowledgement + enforced job timeout + cleanup fits the bound. No prediction or eviction. This trades delay against idle capacity in the spirit of [delay scheduling](https://doi.org/10.1145/1755913.1755940), not a reproduction of that algorithm. |
+| `ageSeconds` | At the threshold, oldest eligible first outranks fresh priority and service claims. With one continuously available compatible slot, no admission barriers, finite service bounded by B including cleanup, and n older or tied jobs ahead, start within (n + 1) B after promotion, provided the queue deadline permits. No unconditional bound during outages, repeated failed acknowledgements, quotas, reservations or absent matching capacity. |
+
+All policies retain label, group, hardware, enterprise, organization,
+repository, emergency, hosted-limit and quota checks. Weights change
+ordering, not access. Reservations and aging compose with the chosen rank.
 
 ## Details: initialization and experiments
 
@@ -159,6 +193,59 @@ returns completed positive service samples, observed queue times and
 separate censored/missing counts from REST-style timestamps. Stratify
 histories before fitting. Completed-only samples can be selection biased;
 this is not survival analysis or an estimate of GitHub's prices.
+For job-attempt exports and authorized UAS/CAO records, follow the
+[offline adapter and blocked validation protocol](runner-commons-calibration.md).
+REST creation-to-start is **observed queue time**, not proof of when a job
+became eligible. The experiments below use no organization data.
+
+### Runner Commons: offered work and delivery
+
+Set `commons: true` on the [capacity worker](../../public/cracktro/studies/actions-capacity.js).
+The [panel](../../scripts/actions-capacity.mjs) starts with six repositories,
+two four-CPU Linux runners and one eight-CPU GPU runner also accepting Linux
+jobs. `shared: false` removes that overlap. `gpu`, `capacity`, `burst`,
+`reserve` and optional `outages` vary supply; the incident disables Linux
+for 480 s at a seeded time between minutes 20 and 50. Elastic runners take
+60 s to provision and cool down after 90 s. The original two-hour cutoff
+and half-hour observations apply; no arm drains its backlog.
+
+Exponential arrivals average 36 per half hour. Each chooses a repository
+uniformly. Every fifth arrival is a human dispatch superseding the same
+repository's previous preview. Other arrivals are independent PRs: the
+repository index cycles through CPU build plus `parallel` test shards,
+maintenance, GPU verification and maintenance. At `studio/r0` an additional
+issue event links an agent run to the triggering CI run. Its `amplification`
+matrix rows are child sessions with per-run `agentLimit` parallelism and
+independent retry histories. They consume capacity and three inference units
+per start, not additional deliveries. At minute 15 every hour each repository
+fires `scheduled` simultaneous sweep rows. This is a synthetic workload,
+not execution of user code or a claim that GitHub creates those children.
+
+At `mix: 1` mean service multipliers are .25 (maintenance), .5 (interactive),
+2 (CPU build), 1 (shard), 4 (GPU), 9 (session) and .4 (sweep). `mix: 0`
+equalizes means. Lognormal steps use `service` (35 s) and `sigma` (.7).
+Short jobs have a one-minute timeout. Default failure probability is .06;
+one configured retry follows after 15 s. `cancelRate` (.08) schedules a
+withdrawal 10–129 s after the offer. Supersession and cleanup (5 s) are
+separate. Retries happen only on failure under the configured policy.
+
+Arrival, offer and outage streams are independent of dispatch. Each offer
+fixes quality, value and withdrawal before observing success. `sampleKey`
+uses repository, workflow and offered SHA or cron time; step draws also
+include run attempt, job ID, matrix, job attempt and step. Thus an extra
+retry cannot renumber another job's latent demand or failure. Realized
+retries, cancellations and failures due to outages can legitimately differ.
+
+**Downstream decisions.** In the reduced study only, one reviewer takes
+green PRs in finish order (45–119 s). Findings (15%) count as open rework,
+not automatic repairs. Accepted heads enter one serial integration lane
+(60–149 s). Only completed integrations earn one merge and 1–9 value units.
+Each carries 30 minutes of debt with probability .25 and an incident with
+probability .06. These independent offer-level marks are not a production
+model. Review load counts consumed seconds; queue counts include in-service
+items. Throughput is merges per simulated hour. The observer never writes
+to a town, and neither lane feeds back into CI. Use `mixedTown` for a live
+playbook and merge-queue check instead.
 
 ## Observation, replay and migration
 
@@ -172,6 +259,40 @@ replica time, `billable` rounds consumption to the profile quantum and
 `inference` is a separate quote. `wasted` measures cancelled job service,
 not counterfactual lost productivity. Cost per success/merge divides total
 runner and infrastructure spending by the respective observed count.
+
+`inspect().resources` is the attempt ledger. `repositories`, `workflows`
+(workflow IDs across repositories), `actors` and `classes` (event
+`workflowClass`, default workflow ID) are alternative groupings, not
+additive. Every grant retains a pool slice, including an expired assignment
+before a requeue. `pools` reports grants, online seconds, occupied seconds,
+utilization and full hardware-unit seconds, not measured instruction use.
+Occupied = assigned + execution + cleanup. Online excludes provisioning
+and outages. The original top-level utilization and cost price **service**
+only; the Commons reports occupied / online. `resources.wasted` is the
+union of cancelled/cleaning occupancy and lost acknowledgements.
+`cancelledExecution` excludes cleanup; `failedOccupied` and `retryOccupied`
+are separate, potentially overlapping diagnostics, not extra charges.
+
+Each interval records exactly one non-executing phase per unfinished job:
+run approval, concurrency or deferred delivery first; otherwise dependencies,
+environment approval, job concurrency, parallelism, reusable call, retry,
+quota, capacity, provisioning or assigned. A gate covering a matrix accrues
+one job-second per row per second. `waiting` sums those phases through the
+cutoff. `eligibleWait` measures eligibility to first start, withdrawal,
+expiry or cutoff. It includes provisioning and acknowledgement but never
+pre-eligibility gates. `latency` percentiles include starters only. Commons
+`violations` counts delays over 300 s; `starvation` counts delays of at
+least 900 s, including unfinished attempts. These are service targets, not
+proofs of permanent starvation.
+
+[Jain's index](https://arxiv.org/abs/cs/9809099) is the square of the sum
+of occupied seconds per entitlement divided by the number of submitting
+repositories times the sum of squared normalized values. Include zero-service
+submitters. The runtime returns null without positive service. Compare the
+analogous `grantJain` in the study. `worstRepository` minimizes normalized
+seconds; `worstClass` minimizes the fraction of eligible attempts started,
+excluding classes with no eligible attempt. Neither statistic adjusts for
+offered demand. Inspect the per-trial `allocation` before inferring exclusion.
 
 Follow `actions:lifecycle` (`phase`) or retained `events` (`type`) by
 event, run and job key on the simulation host. Detailed lifecycle events

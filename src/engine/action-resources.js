@@ -12,7 +12,11 @@ export function actionConfig(input) {
   if (config.version !== 1 || !config.pricing?.version || !Number.isFinite(config.start) ||
       !positive(config.queueTimeout) || !positive(config.acknowledgementTimeout)) fail("Invalid Actions runtime configuration");
   oneOf(config.fidelity, ["aggregate", "job", "detailed"], "Actions fidelity");
-  oneOf(config.policy, ["github", "fifo", "priority", "fair", "weighted", "cost", "portfolio"], "Actions policy");
+  oneOf(config.policy, ["github", "fifo", "priority", "fair", "weighted", "cost", "portfolio",
+    "service", "weighted-service", "dominant"], "Actions policy");
+  for (const key of ["ageSeconds", "backfillSeconds", "starvationSeconds"]) {
+    if (config[key] != null && !positive(config[key])) fail(`Invalid Actions ${key}`);
+  }
   for (const k of ["setupSeconds", "cleanup", "jitter", "overloadDelay", "failureRate", "slo", "cacheTTL", "retention"]) {
     if (config[k] != null && (!Number.isFinite(config[k]) || config[k] < 0)) fail(`Invalid Actions ${k}`);
   }
@@ -33,7 +37,8 @@ export function actionConfig(input) {
     p.capacity ??= p.min ?? 0;
     p.min ??= p.capacity;
     p.max ??= p.capacity + (p.burst ?? 0);
-    if (![p.capacity, p.min, p.max].every(count) || p.capacity < p.min || p.max < p.capacity || !positive(p.speed ?? 1))
+    if (![p.capacity, p.min, p.max, p.reserve ?? 0].every(count) ||
+        p.capacity < p.min || p.max < p.capacity || !positive(p.speed ?? 1))
       fail(`Invalid runner capacity or speed: ${p.id}`);
     for (const k of ["provision", "prepare", "ack", "cooldown", "price", "startupFailure", "idlePrice", "coldStart", "cpu", "memory", "gpu"]) {
       if (p[k] != null && (!Number.isFinite(p[k]) || p[k] < 0)) fail(`Invalid runner ${k}`);
@@ -63,13 +68,37 @@ export function compatible(pool, run, job) {
   return labels.includes("*") || job.labels.every(l => labels.includes(lower(l)));
 }
 
+export const resources = ["cpu", "memory", "gpu"];
+
+// Whole runners, not fractions of the hardware requested by a job, are unavailable to others.
+export function consume(row, pool, dt) {
+  row.occupied += dt;
+  for (const key of resources) row[key] += dt * (pool[key] ?? 0);
+}
+
+export const usageRow = () => ({ occupied: 0, cpu: 0, memory: 0, gpu: 0 });
+
 // The stable tie break is a simulation convention, not a GitHub fairness guarantee.
-export function rankJobs(config, allocation, last, a, b) {
+export function rankJobs(config, allocation, last, a, b, now, service, supply) {
   const { policy } = config, x = a.run.event, y = b.run.event;
-  if (policy === "github") return a.run.createdAt - b.run.createdAt;
   const age = a.job.eligibleAt - b.job.eligibleAt;
+  if (config.ageSeconds && now - Math.min(a.job.eligibleAt, b.job.eligibleAt) >= config.ageSeconds) return age;
+  if (policy === "github") return a.run.createdAt - b.run.createdAt;
+  const weight = e => Object.hasOwn(config.weights ?? {}, e.repository) ? config.weights[e.repository] : 1;
   const share = e => (allocation.get(e.repository) ?? 0) /
-    (policy === "weighted" ? config.weights?.[e.repository] ?? 1 : 1);
+    (policy === "weighted" ? weight(e) : 1);
+  if (["service", "weighted-service", "dominant"].includes(policy)) {
+    const used = e => {
+      const row = service.get(e.repository);
+      if (!row) return 0;
+      if (policy === "dominant") {
+        const shares = resources.filter(k => supply[k]).map(k => row[k] / supply[k]);
+        if (shares.length) return Math.max(...shares) / weight(e);
+      }
+      return row.occupied / (policy === "service" ? 1 : weight(e));
+    };
+    return used(x) - used(y) || share(x) - share(y) || age;
+  }
   if (policy === "weighted" || policy === "fair") return share(x) - share(y) || age;
   if (policy === "priority" || policy === "portfolio") return Number(!!y.incident) - Number(!!x.incident) ||
     (y.priority ?? 0) - (x.priority ?? 0) || age || Number(x.repository === last) - Number(y.repository === last);

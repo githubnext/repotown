@@ -9,8 +9,51 @@ import { run, runTrials, study } from "../scripts/study.mjs";
 import { analyze, balanceWarnings, grade } from "../scripts/gameplay-balance.mjs";
 import { analyzeOrganizations, gradeOrganization, panel, strategyGrades } from "../scripts/organizational-leverage.mjs";
 import { catalog, dashboard, resolveStudy, shareLink } from "../public/studies.js";
+import { actionsWorkload } from "../public/cracktro/studies/actions-workload.js";
+import { commonsArms } from "../public/cracktro/studies/runner-commons.js";
+import { exerciseTrial } from "../public/cracktro/studies/commons-exercise.js";
 
 const recipe = fileURLToPath(new URL("../public/cracktro/studies/dummy.json", import.meta.url));
+
+test("Runner Commons pairs offers, incidents and latent job requirements across policy and retry order", async () => {
+  const arms = commonsArms({ outages: true, failureRate: .2, retries: 2 });
+  const fifo = actionsWorkload(arms.fifo, 41), service = actionsWorkload(arms.service, 41);
+  for (const sim of [fifo, service]) for (let step = 1; step <= 4; step++) sim.advance(step * 1800);
+  assert.deepEqual(fifo.offers, service.offers);
+  assert.deepEqual(fifo.outages, service.outages);
+  const jobs = sim => new Map(sim.runtime.inspect().runs.flatMap(r => r.jobs
+    .filter(j => j.conclusion === "success" || j.reason === j.steps[0])
+    .map(j => [JSON.stringify([r.options.sampleKey, j.id, j.matrix, j.attempt]), j])));
+  const a = jobs(fifo), b = jobs(service);
+  const common = [...a.keys()].filter(k => b.has(k));
+  assert.ok(common.some(k => a.get(k).attempt > 1));
+  for (const key of common) {
+    assert.equal(a.get(key).conclusion, b.get(key).conclusion);
+    assert.ok(Math.abs(a.get(key).usage - b.get(key).usage) < 1e-8);
+  }
+  const state = service.observe();
+  assert.notEqual(state.eligibleWait, fifo.observe().eligibleWait);
+  assert.ok(state.waiting > state.eligibleWait && state.retries > 0);
+  assert.equal(state.accepted, state.merged + state.integrationQueue);
+  const { runs: [trial] } = await resolveStudy("actions-capacity");
+  const replay = await run({ ...trial, config: arms.service, trajectory: true });
+  assert.deepEqual(replay.state, state);
+});
+
+test("the exercise measures equal grants, unequal service and an unseen admission gate", () => {
+  const before = exerciseTrial(), after = exerciseTrial("service");
+  const rows = Object.values(before.repositories);
+  assert.equal(new Set(rows.map(r => r.grants)).size, 1);
+  assert.ok(before.repositories["studio/agents"].occupied >= 10 * before.repositories["studio/docs"].occupied);
+  assert.ok(after.fairness.jain > before.fairness.jain);
+  assert.equal(after.resources.occupied, before.resources.occupied);
+  for (const [gate, phase] of [["approval", "environment"], ["concurrency", "concurrency"]]) {
+    const trial = exerciseTrial("baseline", gate);
+    assert.ok(trial.resources.waits[phase] > 0);
+    assert.equal(trial.resources.eligibleWait, 0);
+    assert.equal(exerciseTrial("capacity", gate).totals.successful, trial.totals.successful);
+  }
+});
 
 test("registered study IDs list and run the same ordered trials as local recipes", async () => {
   const cli = (...args) => execFileSync(process.execPath, ["scripts/study.mjs", ...args], { encoding: "utf8" });

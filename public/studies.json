@@ -214,7 +214,7 @@
     "question": "Can two more Linux runners clear a shared queue of builds and automation?",
     "odd": "actions.md",
     "metrics": ["backlog", "p95", "success", "cancellations", "wasted", "cost", "inference", "utilization", "violations"],
-    "assets": ["actions-workload.js"]
+    "assets": ["actions-workload.js", "runner-commons.js", "commons-exercise.js"]
   },
   {
     "id": "trusted-maintainer",

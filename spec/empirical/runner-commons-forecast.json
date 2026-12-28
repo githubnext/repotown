@@ -1,0 +1,33 @@
+{
+  "version": 1, "study": "actions-capacity", "arm": "Two runners", "kind": "projection",
+  "origin": "Empty synthetic Runner Commons at midnight UTC", "horizons": [1, 2, 4],
+  "fixed": { "commons": true, "repos": 6, "agentLimit": 4, "outages": true, "failureRate": 0.06 },
+  "controls": {
+    "policy": { "value": "fair", "values": ["fair", "service"] },
+    "capacity": { "value": 2, "min": 1, "max": 6, "integer": true },
+    "amplification": { "value": 6, "min": 0, "max": 12, "integer": true }
+  },
+  "reference": { "policy": "service" },
+  "factors": {
+    "demand": { "uncertainty": "parameter", "kind": "uniform", "mean": 36, "scale": 8 },
+    "sigma": { "uncertainty": "parameter", "kind": "uniform", "mean": 0.8, "scale": 0.5 }
+  },
+  "outcomes": {
+    "fairness": { "metric": "jain", "op": "terminal", "direction": "max" },
+    "neighbors": { "metric": "neighborWait", "op": "terminal", "direction": "min" },
+    "short": { "metric": "shortWait", "op": "terminal", "direction": "min" },
+    "review": { "metric": "reviewQueue", "op": "terminal", "direction": "min" },
+    "delivery": { "metric": "value", "op": "terminal", "direction": "max" },
+    "utilization": { "metric": "utilization", "op": "terminal", "direction": "max" },
+    "ci": { "metric": "cost", "op": "terminal", "direction": "min" },
+    "agent": { "metric": "inference", "op": "terminal", "direction": "min" }
+  },
+  "sampling": { "method": "mc", "blocks": 12, "seed": 2718, "maxTrials": 84 },
+  "sensitivities": [
+    { "kind": "contrast", "x": "policy", "to": "service", "outcome": "fairness" },
+    { "kind": "contrast", "x": "policy", "to": "service", "outcome": "short" },
+    { "kind": "delta", "x": "capacity", "steps": [1], "outcome": "review" },
+    { "kind": "delta", "x": "amplification", "steps": [2], "outcome": "neighbors" }
+  ],
+  "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] }
+}

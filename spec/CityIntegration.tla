@@ -3,9 +3,9 @@ EXTENDS Naturals, Sequences, FiniteSets
 CONSTANTS Entries, Credits, Slots, MinMerge, MaxMerge, Fill, Timeout, Horizon, Closed
 Ids == 1..Entries
 VARIABLES todo, waiting, queue, heads, groups, issued, slots, clock, fill,
-          base, wrote, landed, charged, cost
+          base, wrote, landed, charged, cost, meter
 vars == <<todo, waiting, queue, heads, groups, issued, slots, clock, fill,
-          base, wrote, landed, charged, cost>>
+          base, wrote, landed, charged, cost, meter>>
 Take(s, n) == SubSeq(s, 1, n)
 Drop(s, n) == SubSeq(s, n + 1, Len(s))
 RemoveAt(s, i) == Take(s, i - 1) \o Drop(s, i)
@@ -36,9 +36,11 @@ Init ==
     /\ groups = <<>> /\ issued = 0 /\ slots = {[id |-> 0, due |-> 1]}
     /\ clock = 0 /\ fill = 0 /\ base = 0 /\ wrote = FALSE
     /\ landed = <<>> /\ charged = {} /\ cost = 0
+    /\ meter = [grants |-> 1, revoked |-> 0, occupied |-> 0, idle |-> 0]
+Retire == meter' = [meter EXCEPT !.revoked = @ + Cardinality((Running \ Due) \ {r.id : r \in slots'})]
 Request ==
     /\ todo # <<>> /\ waiting' = Append(waiting, Head(todo)) /\ todo' = Tail(todo)
-    /\ UNCHANGED <<queue, heads, groups, issued, slots, clock, fill, base, wrote, landed, charged, cost>>
+    /\ UNCHANGED <<queue, heads, groups, issued, slots, clock, fill, base, wrote, landed, charged, cost, meter>>
 Dispatch ==
     /\ Settled /\ CanBuild /\ ~CanLand
     /\ IF Len(groups) = Len(queue)
@@ -49,9 +51,10 @@ Dispatch ==
         groups' = Append(groups, [id |-> issued', base |-> base, phase |-> phase,
                                  prefix |-> [j \in 1..(Len(groups)+1) |-> H(queue'[j])],
                                  expires |-> clock + Timeout])
-    /\ UNCHANGED <<todo, heads, slots, clock, fill, base, wrote, landed, charged, cost>>
+    /\ UNCHANGED <<todo, heads, slots, clock, fill, base, wrote, landed, charged, cost, meter>>
 Grant ==
     /\ Settled /\ CanGrant /\ ~CanLand
+    /\ meter' = [meter EXCEPT !.grants = @ + 1]
     /\ LET i == CHOOSE j \in Queued : \A k \in Queued : j <= k
        IN /\ groups' = [groups EXCEPT ![i].phase = "running"]
           /\ \E ticks \in 1..2 :
@@ -71,6 +74,7 @@ Finish ==
           /\ groups' = Take(Passes, cut - 1)
           /\ queue' = IF cut \in DOMAIN groups THEN RemoveAt(queue, cut) ELSE queue
     /\ slots' = {r \in Keep(groups') : r.id \notin Due}
+    /\ Retire
     /\ fill' = IF ~Green(groups', 1) THEN 0
                ELSE IF Green(groups, 1) THEN fill ELSE clock + Fill
     /\ UNCHANGED <<todo, waiting, heads, issued, clock, base, wrote, landed>>
@@ -87,11 +91,13 @@ Remove(i, replace) ==
     /\ groups' = IF i <= Len(groups) THEN Take(groups, i-1) ELSE groups
     /\ fill' = IF i = 1 THEN 0 ELSE fill
     /\ slots' = Keep(groups')
+    /\ Retire
     /\ UNCHANGED <<waiting, issued, clock, base, wrote, landed, charged, cost>>
 Invalidate ==
     /\ ~Closed /\ Settled /\ ~wrote /\ groups # <<>>
     /\ wrote' = TRUE /\ base' = base + 1
     /\ groups' = <<>> /\ slots' = Keep(<<>>) /\ fill' = 0
+    /\ Retire
     /\ UNCHANGED <<todo, waiting, queue, heads, issued, clock, landed, charged, cost>>
 
 \* Promotion is atomic with landing: preserve the run id and strip exactly
@@ -102,10 +108,11 @@ Commit ==
     /\ landed' = landed \o Prefix(K) /\ queue' = Drop(queue, K)
     /\ groups' = [i \in 1..(Len(groups)-K) |-> Promote(groups[i+K], K)]
     /\ base' = base + 1 /\ fill' = IF Green(groups', 1) THEN clock + Fill ELSE 0
-    /\ UNCHANGED <<todo, waiting, heads, issued, slots, clock, wrote, charged, cost>>
+    /\ UNCHANGED <<todo, waiting, heads, issued, slots, clock, wrote, charged, cost, meter>>
 Tick ==
     /\ Settled /\ ~CanLand /\ ~CanBuild /\ ~CanGrant /\ clock < Horizon
     /\ clock' = clock + 1
+    /\ meter' = [meter EXCEPT !.occupied = @ + Cardinality(slots), !.idle = @ + (Slots - Cardinality(slots))]
     /\ UNCHANGED <<todo, waiting, queue, heads, groups, issued, slots, fill, base, wrote, landed, charged, cost>>
 \* Late delivery for an invalidated generation is discarded, never applied
 \* to the same tail's new run.
@@ -124,6 +131,8 @@ Drains == <>(Len(landed) = Entries)
 
 Capacity ==
     /\ clock \in 0..Horizon /\ Cardinality(Building) <= Credits
+    /\ meter.occupied + meter.idle = clock * Slots
+    /\ meter.grants = cost + meter.revoked + Cardinality(slots)
     /\ Cardinality(slots) <= Slots /\ Cardinality(Running) = Cardinality(slots)
     /\ Running \ {0} = {groups[i].id : i \in {j \in Building : groups[j].phase = "running"}}
     /\ IF Green(groups, 1) THEN fill \in 1..(clock + Fill) ELSE fill = 0

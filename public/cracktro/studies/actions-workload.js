@@ -1,6 +1,7 @@
 import { createActionRuntime } from "../../engine/modules/action-runtime.js";
 import { defineActions } from "../../engine/modules/actions.js";
 import { random } from "../../engine/modules/util.js";
+import { commonsWorkload } from "./runner-commons.js";
 
 const event = { organization: "studio", enterprise: "example" };
 
@@ -12,6 +13,7 @@ export function actionsWorkload(config, seed) {
       parallel < 1 || parallel > 256 || amplification < 0 || amplification > 100 ||
       !Number.isFinite(demand) || demand <= 0 || demand > 25000)
     throw new Error("Invalid capacity forecast workload");
+  if (config.commons) return commonsWorkload(config, seed);
   const runtime = createActionRuntime({ seed, policy, fidelity, failureRate, traceLimit: 1000,
     stepSeconds: { distribution: "lognormal", mean: service, sigma: .5 }, slo: 300,
     pools: [{ id: "linux", organization: "studio", capacity, burst, provision: 60, cooldown: 90,
