@@ -4,6 +4,33 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("control room scrubs and compares policies on one enterprise with session evidence", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/agent-arms-race.html?seed=7` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    const initial = el("tracks").textContent;
+    el("earlier").click();
+    const earlier = el("clock").textContent;
+    el("later").click();
+    const replay = el("tracks").textContent;
+    el("preset").value = "Independent";
+    el("preset").onchange();
+    el("policy").requestSubmit();
+    return { initial, earlier, replay, error: el("error").textContent, active: el("active").textContent,
+      baseline: el("baseline").textContent, trace: el("trace").textContent, bom: el("bom").textContent };
+  });
+  assert.equal(result.error, "");
+  assert.equal(result.initial, result.replay);
+  assert.match(result.earlier, /Day 77/);
+  assert.equal(result.active, "Independent");
+  assert.equal(result.baseline, "Symmetric");
+  assert.match(result.trace, /inspection/);
+  assert.match(result.bom, /parentSession/);
+});
+
 cityTest("enterprise procurement seals the answer key until cutoff and resets it on replay", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

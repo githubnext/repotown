@@ -62,6 +62,15 @@
     "assets": ["monday-morning-model.js"]
   },
   {
+    "id": "agent-arms-race",
+    "title": "The Agent Arms Race",
+    "question": "Can independently verified repairs keep pace with automated delivery?",
+    "odd": "agent-arms-race.md",
+    "interpretation": "Synthetic 84-day panels. Compare condition-days, independent recoveries and delivered changes. Stock includes undiscovered conditions. −1 denotes an undefined rate.",
+    "metrics": ["day", "delivered", "value", "introduced", "eliminated", "verified", "stock", "unseen", "perceived", "conditionDays", "exposure", "queue", "scans", "repairs", "repairWait", "repairCompute", "repairReviews", "repairDeployments", "checks", "shared", "sharedPool", "correlated", "falsePositive", "unnecessary", "incomplete", "repeated", "precision", "recall", "human", "oversight", "compute", "inference", "inferenceUnits", "spent", "securitySpend", "costPerRecovery", "saturation", "blocked", "young", "middle", "old", "incoming", "capacity", "balance"],
+    "assets": []
+  },
+  {
     "id": "security-marketplace",
     "title": "The Security Marketplace",
     "question": "Does pooling a fixed security budget upstream reduce customer exposure, or just move the queue?",

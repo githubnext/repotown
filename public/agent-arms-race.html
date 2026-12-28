@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Agent Arms Race · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="agent-arms-race.css">
+<header class="bar">
+  <a href="portfolio.html?enterprise"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Enterprise</a>
+  <h1>Automation control room</h1>
+  <div class="bar"><a class="link" href="studies.html#agent-arms-race">The Agent Arms Race</a>
+    <a href="cracktro/#com-agent-arms-race">Play the story ↗</a></div>
+</header>
+<p role="alert" id="error"></p>
+<main>
+  <section aria-label="Matched replay">
+    <div class="bar"><h2 id="title"></h2><output id="clock" for="day"></output></div>
+    <p>Research replay · Synthetic enterprise. Scrub to compare the same day in both runs.</p>
+    <div class="bar"><button id="earlier" aria-label="Previous week">−7 days</button>
+      <input id="day" aria-label="Day" type="range" min="1" value="84" max="84">
+      <button id="later" aria-label="Next week">+7 days</button></div>
+    <article>
+      <div class="bar"><h2>Delivery and defense</h2><small><b id="active"></b> / <span id="baseline"></span></small></div>
+      <p>Each row has its own scale. Solid bars show this replay; orange marks show the comparison.</p>
+      <div id="tracks"></div>
+      <p id="balance"></p>
+    </article>
+    <article>
+      <div class="bar"><h2>Session lineage</h2><select id="session" aria-label="Agent session"></select></div>
+      <p id="dependencies"></p>
+      <ol id="trace"></ol>
+      <details><summary>Agent bill of materials and evidence</summary><pre id="bom"></pre></details>
+    </article>
+  </section>
+  <section aria-label="Automation strategy">
+    <h2>Replay a strategy</h2>
+    <p>Change a policy, then replay from day one. The previous run stays on the chart.</p>
+    <form id="policy">
+      <label>Starting strategy<select id="preset"></select></label>
+      <label>External pressure<select name="pressure">
+        <option value="continuous">Continuous</option><option value="increasing">Increasing</option>
+        <option value="bursty">Burst · days 22–56</option><option value="correlated">Correlated</option>
+      </select></label>
+      <label>Development adoption (%)<input type="number" name="development" min="0" max="100" required></label>
+      <label>Defense adoption (%)<input type="number" name="defense" min="0" max="100" required></label>
+      <label>Credits per day<input type="number" name="budget" min="0" max="200" required></label>
+      <label>Scan allowance (%)<input type="number" name="allocation" min="0" max="100" required></label>
+      <label class="wide">Defensive authority<select name="autonomy">
+        <option value="0">Observe and report</option><option value="1">Investigate and recommend</option>
+        <option value="2">Bounded containment</option><option value="3">Propose a repair</option>
+        <option value="4">Supervised remediation</option><option value="5">Autonomous with independent verification</option>
+      </select></label>
+      <label>Verification<select name="diverse"><option value="0">Shared</option><option value="1">Diversified</option></select></label>
+      <label>Reviewers<input type="number" name="reviewers" min="0" max="12" required></label>
+      <label>Reserved accelerators<input type="number" name="reserve" min="0" max="2" required></label>
+      <label>Credits per inference<input type="number" name="price" min="1" max="10" required></label>
+      <button type="submit" class="primary wide">Replay enterprise</button>
+    </form>
+    <article><h2>Where is work waiting?</h2><p id="waiting"></p><p id="spend"></p></article>
+    <p>Actual stock is visible only in this research replay. Decision makers see reports, not the answer key.</p>
+  </section>
+</main>
+<script type="module" src="agent-arms-race.js"></script>
+</html>
