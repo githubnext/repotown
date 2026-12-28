@@ -1,10 +1,13 @@
 import { fail, hash } from "./util.js";
 import { cronMatches, evaluate, expandMatrix, interpolate, matchEvent, workflowRevision } from "./action-language.js";
-import { actionConfig, compatible, consume, rankJobs, resources, stepDemand, usageRow } from "./action-resources.js";
+import { actionConfig, compatible, consume, rankJobs, resources, sampleService, stepDemand, usageRow } from "./action-resources.js";
+import { demandModel, fleetController, provisionConfig } from "./action-provisioning.js";
 import { actionMetrics } from "./action-metrics.js";
 
 const terminal = j => j.phase === "completed";
 const asList = v => Array.isArray(v) ? v : [v];
+const labels = (run, job) => asList(job.runsOn ?? (job.group ? [] : run.spec.runsOn ?? "ubuntu-latest"))
+  .map(v => interpolate(v, context(run, job)));
 const keyOf = (repo, name) => JSON.stringify([repo, name]);
 const failed = j => j.conclusion === "failure" && !j.tolerated;
 const complete = run => run.jobs.every(terminal);
@@ -61,6 +64,11 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   if (snapshot && snapshot.version !== 1) fail("Unsupported Actions checkpoint");
   const saved = snapshot && structuredClone(snapshot);
   const config = actionConfig(saved?.config ?? input);
+  const control = config.provisioning;
+  if (control) provisionConfig(config);
+  const demand = control && demandModel(config, labels);
+  const fleet = control && fleetController(config, saved?.fleet, demand, plan);
+  const idle = control ? "ready" : "idle";
   const pools = new Map(config.pools.map(p => [p.id, p]));
   const runs = new Map(saved?.runs), active = new Set(saved?.active), groups = new Map(saved?.groups);
   const definitions = new Map(saved?.definitions), schedules = new Map(saved?.schedules);
@@ -85,6 +93,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     inference: 0, billable: 0, capacity: 0, offline: 0, hits: 0, misses: 0, slo: 0, merges: 0 };
   let now = saved?.now ?? config.start, serial = saved?.serial ?? 0, sequence = saved?.sequence ?? 0;
   let replica = saved?.replica ?? 0, last = saved?.last ?? null, changed = true, version = 0;
+  if (fleet && saved) changed = saved.changed;
   const live = () => Array.from(active, id => runs.get(id));
   const draw = (...parts) => hash(JSON.stringify([config.seed, ...parts]));
   function log(type, run, job = null, data = {}) {
@@ -104,15 +113,36 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   }
   function addRunner(pool, warm) {
     const id = `${pool.id}:${++replica}`;
-    const row = { id, pool: pool.id, phase: warm ? "idle" : "provisioning", since: now,
+    const row = { id, pool: pool.id, phase: warm ? idle : "provisioning", since: now,
       available: now + (warm ? 0 : (pool.provision ?? 0) + (pool.prepare ?? 0)), warm: false };
     runners.set(id, row);
+    if (fleet && !warm) {
+      const stats = fleet.stats.get(pool.id);
+      const ticket = JSON.stringify([config.seed, pool.id, ++stats.requests, "startup"]);
+      row.phase = "requested";
+      row.request = stats.requests;
+      row.requested = now;
+      row.available = now + (pool.startup ? sampleService(pool.startup, ticket) : pool.provision ?? 0) + (pool.prepare ?? 0);
+      totals.infrastructure += pool.startupCost;
+      log("requested", null, null, { pool: pool.id, runner: id, cost: pool.startupCost });
+      row.phase = "provisioning";
+    }
     if (!warm) log("provisioning", null, null, { pool: pool.id, runner: id, due: row.available });
     return row;
+  }
+  function terminate(row, phase = "terminated") {
+    runners.delete(row.id);
+    if (!fleet) return;
+    row.phase = phase;
+    const stats = fleet.stats.get(row.pool);
+    if (phase === "failed") stats.failed++;
+    else if (row.requested != null && !row.used) stats.unused++;
+    log(phase, null, null, { pool: row.pool, runner: row.id });
   }
   if (!saved) for (const pool of pools.values()) for (let i = 0; i < pool.capacity; i++) addRunner(pool, true);
 
   function register(repository, id, spec, metadata = {}) {
+    if (fleet) changed = true;
     const key = keyOf(repository, id);
     if (!spec) { definitions.delete(key); schedules.delete(key); index({ repository, id, spec }); return; }
     const revisions = metadata.revision ? definitions.get(key)?.revisions ?? new Map() : null;
@@ -176,6 +206,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       phase: "planned", conclusion: null, options: structuredClone(options), lineage: options.lineage ?? id,
       attempt: options.attempt ?? 1, parent: event.parent ?? null, jobs: [] };
     run.jobs = plan(spec, run);
+    fleet?.offer(run);
     runs.set(id, run);
     active.add(id);
     totals.runs++;
@@ -231,8 +262,8 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     const pool = pools.get(runner.pool);
     delete runner.job;
     delete runner.run;
-    if (runner.phase === "draining" || pool.kind === "ephemeral") runners.delete(runner.id);
-    else Object.assign(runner, { phase: "idle", since: now, warm: true });
+    if (runner.phase === "draining" || pool.kind === "ephemeral") terminate(runner);
+    else Object.assign(runner, { phase: idle, since: now, warm: true });
     log("released", run, job, { runner: runner.id });
   }
   function settleJob(run, job, conclusion, reason = conclusion) {
@@ -368,7 +399,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       transition(run, job, "call", "workflow_call");
       return;
     }
-    job.labels = asList(job.runsOn ?? (job.group ? [] : run.spec.runsOn ?? "ubuntu-latest")).map(v => interpolate(v, ctx));
+    job.labels = labels(run, job);
     job.eligibleAt = now;
     job.expires = now + config.queueTimeout;
     transition(run, job, "capacity");
@@ -468,6 +499,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     else nextStep(run, job);
   }
   function start(run, job, runner) {
+    if (fleet) runner.used = true;
     if (runner.phase !== "draining") runner.phase = "busy";
     job.grants.at(-1).started = true;
     job.startedAt ??= now;
@@ -503,14 +535,28 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   function maintain() {
     for (const row of runners.values()) {
       const pool = pools.get(row.pool);
+      if (fleet && row.phase === "provisioning" && row.available <= now) {
+        const stats = fleet.stats.get(row.pool);
+        if (draw(row.pool, row.request, "failure") < (pool.startupFailure ?? 0)) {
+          terminate(row, "failed");
+          stats.retryAt = now + Math.max(1, pool.cooldown ?? control.interval);
+          continue;
+        }
+        stats.latency += now - row.requested;
+        stats.ready++;
+        Object.assign(row, { phase: idle, since: now });
+        log("ready", null, null, { pool: row.pool, runner: row.id });
+        changed = true;
+      }
       if (unavailable(pool) || offline.has(row.id)) {
+        if (fleet && row.phase === "provisioning") continue;
         if (row.job) {
           const run = runs.get(row.run), job = run.jobs.find(j => j.key === row.job);
           if (job.phase === "assigned") requeue(run, job, "runner disappeared");
           else settleJob(run, job, job.phase === "cleanup" ? "cancelled" : "failure", "runner lost");
         }
         row.phase = "offline";
-      } else if (row.phase === "offline") Object.assign(row, { phase: "idle", since: now });
+      } else if (row.phase === "offline") Object.assign(row, { phase: idle, since: now });
       else if (row.phase === "provisioning" && row.available <= now) {
         if (draw(row.id, now, "startup") < (pool.startupFailure ?? 0)) {
           row.available = now + Math.max(1, pool.cooldown ?? 60);
@@ -541,7 +587,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       } else if (quota != null && job.phase === "cleanup") credits.set(org, credits.get(org) - 1);
       if (["capacity", "provisioning", "quota"].includes(job.phase)) waiting.push({ run, job });
     }
-    const available = [...runners.values()].filter(r => r.phase === "idle");
+    const available = [...runners.values()].filter(r => r.phase === idle);
     const opening = [...runners.values()].filter(r => r.phase === "provisioning");
     const count = new Map(), hosted = new Map();
     for (const r of runners.values()) {
@@ -582,7 +628,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       if (i === -1) i = available.findIndex(canGrant);
       if (i === -1) {
         const pending = opening.findIndex(r => matches(pools.get(r.pool)));
-        const scale = pending < 0 && config.fidelity !== "aggregate" &&
+        const scale = !fleet && pending < 0 && config.fidelity !== "aggregate" &&
           config.pools.find(p => (count.get(p.id) ?? 0) < p.max && matches(p));
         if (pending >= 0) opening.splice(pending, 1);
         else if (scale) {
@@ -610,6 +656,10 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       }
       if (job.ack === now) start(run, job, runner);
     }
+    if (fleet) {
+      if (!changed) reconcile(waiting, hosted);
+      return;
+    }
     for (const pool of pools.values()) {
       if (unavailable(pool)) continue;
       for (let n = count.get(pool.id) ?? 0; n < pool.min; n++) { addRunner(pool, false); changed = true; }
@@ -619,6 +669,86 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
         count.set(pool.id, count.get(pool.id) - 1);
         log("scale-down", null, null, { runner: r.id });
       }
+    }
+  }
+  function reconcile(waiting, hosted) {
+    const { state, stats } = fleet;
+    if (state.next <= now) state.next = now + control.interval;
+    const remaining = () => (control.budget ?? Infinity) - totals.infrastructure;
+    const rent = pool => pool.quantum * (pool.idlePrice ?? 0);
+    const queue = new Map(), load = new Map(), counts = new Map(), busy = new Map();
+    for (const row of runners.values()) {
+      const pool = pools.get(row.pool);
+      if (row.phase === idle && !(row.paidUntil > now) && rent(pool)) {
+        if (rent(pool) > remaining()) { terminate(row); continue; }
+        totals.infrastructure += rent(pool);
+        row.paidUntil = now + pool.quantum;
+      }
+      counts.set(pool.organization, (counts.get(pool.organization) ?? 0) + 1);
+      if (row.job) busy.set(row.pool, (busy.get(row.pool) ?? 0) + 1);
+    }
+    const slots = new Map();
+    for (const { run, job } of waiting) {
+      if (!["capacity", "provisioning"].includes(job.phase)) continue;
+      const org = run.event.organization;
+      const pool = config.pools.find(p => (busy.get(p.id) ?? 0) + (queue.get(p.id) ?? 0) < p.max &&
+        compatible(p, run, job) && !unavailable(p) &&
+        (!["hosted", "larger"].includes(p.kind) || (slots.get(org) ?? hosted.get(org) ?? 0) < (config.hostedLimit ?? Infinity)));
+      if (!pool) continue;
+      if (["hosted", "larger"].includes(pool.kind)) slots.set(org, (slots.get(org) ?? hosted.get(org) ?? 0) + 1);
+      queue.set(pool.id, (queue.get(pool.id) ?? 0) + 1);
+    }
+    for (const run of live()) if (run.phase === "admitted") for (const job of run.jobs) {
+      if (terminal(job) || ["environment", "quota", "group", "call"].includes(job.phase)) continue;
+      const estimate = demand(run, job);
+      if (!estimate) continue;
+      const id = job.runner ? job.pool : estimate.pool.id;
+      const seconds = Math.min(stats.get(id).horizon, Math.max(1, estimate.seconds - job.usage));
+      load.set(id, (load.get(id) ?? 0) + seconds);
+    }
+    const order = [...pools.values()];
+    if (control.policy === "budget-constrained") {
+      const benefit = p => ((queue.get(p.id) ?? 0) + 1) / (p.startupCost + rent(p) || 1e-9);
+      order.sort((a, b) => benefit(b) - benefit(a));
+    }
+    for (const pool of order) {
+      const { id, organization } = pool, s = stats.get(id);
+      const rows = [...runners.values()].filter(r => r.pool === id);
+      const d = fleet.decide(now, pool, rows, queue.get(id) ?? 0, load.get(id) ?? 0, definitions, schedules);
+      const quota = (control.quotas?.[organization] ?? 10000) - (counts.get(organization) ?? 0);
+      const limit = Math.min(quota, pool.pendingLimit - d.pending);
+      // Pace discretionary starts; keep a reserve for later arrivals and idle leases.
+      const allowance = control.policy === "budget-constrained" ?
+        control.budget * Math.min(1, .2 + .8 * (now - config.start + d.horizon) / control.budgetHorizon) : control.budget;
+      let applied = 0, reason = "hold";
+      if (unavailable(pool)) reason = "offline";
+      else if (d.change > 0) {
+        reason = "request";
+        while (applied < d.change) {
+          if (s.retryAt > now) { reason = "failure backoff"; break; }
+          if (applied >= limit) { reason = applied >= quota ? "quota" : "pending limit"; break; }
+          if (totals.infrastructure + pool.startupCost + rent(pool) > allowance) { reason = "budget"; break; }
+          addRunner(pool, false);
+          applied++;
+        }
+      } else if (d.change < 0) {
+        reason = "idle expiry";
+        for (const row of rows) {
+          if (applied <= d.change) break;
+          if (row.phase !== idle || row.since + pool.idleExpiry > now) continue;
+          terminate(row);
+          applied--;
+        }
+      }
+      if (applied) {
+        if (s.direction && Math.sign(applied) !== s.direction) s.reversals++;
+        s.direction = Math.sign(applied);
+        s.coolUntil = now + (pool.cooldown ?? 60);
+        counts.set(organization, (counts.get(organization) ?? 0) + applied);
+        changed = true;
+      }
+      log("fleet decision", null, null, { ...d, quota, limit, applied, reason, spent: totals.infrastructure,
+        allowance: allowance ?? null });
     }
   }
   function calendar() {
@@ -642,7 +772,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     } while (changed);
   }
   function nextTime() {
-    let next = Infinity;
+    let next = fleet ? fleet.state.next : Infinity;
     const consuming = new Map();
     for (const at of schedules.values()) next = Math.min(next, at);
     for (const run of live()) {
@@ -668,7 +798,8 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     for (const r of runners.values()) {
       if (r.phase === "provisioning") next = Math.min(next, r.available);
       const p = pools.get(r.pool), due = r.since + (p.cooldown ?? 60);
-      if (r.phase === "idle" && p.max > p.min && due > now) next = Math.min(next, due);
+      if (fleet && r.phase === idle && r.paidUntil > now) next = Math.min(next, r.paidUntil);
+      if (!fleet && r.phase === "idle" && p.max > p.min && due > now) next = Math.min(next, due);
     }
     return next;
   }
@@ -679,6 +810,10 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       const phase = run.phase === "admitted" ? job.phase : run.phase;
       const waits = job.waits ??= {};
       waits[phase] = (waits[phase] ?? 0) + dt;
+      if (fleet && ["capacity", "provisioning"].includes(phase)) {
+        const pool = config.pools.find(p => p.max && compatible(p, run, job));
+        if (pool) fleet.stats.get(pool.id).shortfall += dt;
+      }
     }
     for (const runner of runners.values()) {
       const pool = pools.get(runner.pool);
@@ -687,7 +822,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
         online.set(pool.id, online.get(pool.id) + dt);
         consume(supply, pool, dt);
       }
-      totals.infrastructure += dt * (pool.idlePrice ?? 0);
+      if (!fleet) totals.infrastructure += dt * (pool.idlePrice ?? 0);
       if (!runner.job) continue;
       const run = runs.get(runner.run), job = run.jobs.find(j => j.key === runner.job);
       const repo = run.event.repository;
@@ -728,17 +863,21 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   function resize(id, capacity) {
     const pool = pools.get(id);
     if (!pool || !Number.isSafeInteger(capacity) || capacity < 0 || capacity > 10000) fail("Invalid runner resize");
+    if (fleet && (capacity > pool.max || capacity < pool.warm)) fail("Resize outside fleet limits");
     pool.min = pool.max = pool.capacity = capacity;
     const rows = [...runners.values()].filter(r => r.pool === id && r.phase !== "draining");
     for (const r of rows.slice(capacity)) {
-      if (r.job) r.phase = "draining";
-      else runners.delete(r.id);
+      if (r.job) {
+        r.phase = "draining";
+        if (fleet) log("draining", null, null, { runner: r.id, pool: id });
+      } else terminate(r);
     }
     changed = true;
     log("resized", null, null, { pool: id, capacity });
   }
   function checkpoint() {
     return structuredClone({ version: 1, config, now, serial, sequence, replica, last, totals, events,
+      ...(fleet && { fleet: fleet.state, changed }),
       runs: [...runs], active: [...active], definitions: [...definitions].map(([key, def]) =>
         [key, def.revisions ? { ...def, revisions: [...def.revisions] } : def]), schedules: [...schedules], groups: [...groups],
       runners: [...runners], offline: [...offline], usage: [...usage], allocation: [...allocation],
@@ -746,6 +885,17 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       cache: [...cache], artifacts: [...artifacts] });
   }
   function check() {
+    if (fleet) {
+      if (totals.infrastructure > control.budget) fail("Provisioning budget exceeded");
+      const counts = new Map();
+      for (const pool of pools.values()) {
+        const rows = [...runners.values()].filter(r => r.pool === pool.id);
+        const count = (counts.get(pool.organization) ?? 0) + rows.length;
+        counts.set(pool.organization, count);
+        if (count > control.quotas?.[pool.organization] || rows.filter(r => r.phase !== "draining").length > pool.max ||
+            rows.filter(r => r.phase === "provisioning").length > pool.pendingLimit) fail("Runner fleet limit exceeded");
+      }
+    }
     const assigned = new Set();
     for (const run of live()) {
       if (!run || run.conclusion) fail("Invalid active Actions run");

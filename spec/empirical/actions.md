@@ -16,6 +16,9 @@ The slide's town illustrates contention; the worker measures the comparison.
 For **The Runner Commons**, open the same study's exercise or expand **Paired
 policy experiment**. The [matched panel and results](actions-validation.md#the-runner-commons)
 extend this worker without changing its default two-versus-four control.
+For opt-in elastic pools, see [runner provisioning and The Monday Morning
+Surge](runner-provisioning.md). Fleet decisions change physical supply;
+the existing job scheduler still decides every grant.
 
 For synthetic material integrity, pass `{ lineage: buildLineage(conditions) }`
 as the runtime's third argument and supply `event.build` with `resources`,

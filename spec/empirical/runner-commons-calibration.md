@@ -57,6 +57,72 @@ console.log(report.fit.ci);
   prompts, actor names and secrets. Keep reports local: even without IDs,
   rare class labels and sample values may identify a workload.
 
+## Optional offline evidence
+
+Add any of these arrays beside `attempts`. `design.sources` can specify a
+public-safe export/version label per array or lineage stream (`attempts`,
+`uas`, `cao`, `arcMetrics`, `runnerEvents`, `schedules`, `durations`).
+Otherwise the panel provenance applies. `sources` reports input record
+counts before exclusions (`null` for an absent optional array, zero for an
+empty export; lineage counts attempts carrying that stream). Keep a separate
+manifest for collection windows, clock resolution, scrape gaps, retention,
+selection rules and permission scope. Never include raw logs or secrets.
+
+- `arcMetrics`: normalize Actions Runner Controller scrapes to one snapshot
+  per `runner_pool` and UTC `timestamp`, for example
+  `{runner_pool:"alpha", timestamp:"2026-01-02T10:00:00Z", gha_busy_runners:0}`.
+  Also accepts `gha_desired_runners`, `gha_registered_runners`,
+  `gha_min_runners`, `gha_max_runners`, `gha_assigned_jobs` and
+  `gha_running_jobs`. Use nonnegative integer gauges, not cumulative counters.
+  Aggregate replicas and map scale sets to inventory **before** export.
+  Supply a null gauge for a known missed scrape; absent and null fields
+  are missing, never zero. These are snapshot-weighted samples, not
+  time-weighted utilization or proof that a job was eligible.
+- `runnerEvents`: one `{runner_pool, lifecycle_id, timestamp, event}` per
+  observed transition. Supply a globally unique ID per runner incarnation.
+  Events may arrive out of order. `requested` → `ready` measures provisioning,
+  `termination_requested` → `terminated` measures shutdown and `requested`
+  → `terminated` measures lifetime. Missing endpoints do not imply zero
+  latency or continued service. Duplicate phases, pool changes and reversed
+  clocks fail validation.
+- `schedules` and `durations`: each row needs a unique `id` within repository
+  and source, `repository`, `runner_pool` and `workflowClass`. Supply one
+  `scheduled_at` per known expected firing, with `created_at` only when
+  dispatch was observed. `utcSecondOfWeek` starts Sunday at midnight;
+  distances are linear across that fixed week, not circular. Dispatch delay
+  is not queue time. A missing dispatch alone cannot establish a dropped run.
+  For a historical service record provide `started_at`, `duration_seconds`
+  and `conclusion`. Use start-to-end elapsed seconds, including any observed
+  partial time for censored jobs. Only positive completed success, failure
+  or neutral samples enter the service distribution; `censored` is an
+  indicator whose mean is the censored fraction. Missing duration samples
+  include censored records.
+
+`evidence[source]` reports independent fits and validation by workflow class
+or `fleet` for ARC and lifecycle data. These samples are **not appended**
+to Actions attempts or joined by timestamp. Do not treat overlapping exports
+as independent replications. Use the same pool inventory and cutoff across
+exports. Whole lifecycles and historical intervals spanning the cutoff are
+excluded, as are records without known pools. Supply only information known
+at each observation boundary: freeze partial histories as of the cutoff,
+not retroactively after observing outcomes. Repository holdouts apply to
+repository-tagged history, not fleet-wide telemetry. Empty optional cohorts
+remain empty; no comparison is supported without observations on both sides.
+
+## Uncertainty
+
+`fit[class].uncertainty` and the corresponding validation summaries give
+observed counts, missing counts, means and deterministic percentile 95%
+bootstrap intervals for duration, observed queue, eligibility wait (seconds)
+and cancellation (binary). Missing means unavailable for that statistic,
+including censoring for service. Resample whole run chains or authorized
+linked objectives, retaining job weights. Optional evidence uses the same
+summary with whole pools as blocks and retains training samples. Each
+interval uses 1,000 draws, seed `runner-commons`; fewer than two contributing
+blocks gives `null`. These describe sampling variation conditional on the
+observed blocks, not missing-data bias, measurement error, identification
+of policy effects or statistical independence of pools sharing infrastructure.
+
 ## Estimands and validation
 
 `fit[class].durationSeconds.samples` contains positive job start-to-completion

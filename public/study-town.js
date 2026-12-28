@@ -76,7 +76,7 @@ export async function explore(container, id, trial) {
     await window.town.viewer.ui.ready;
     return;
   }
-  if (id === "observability" || id === "actions-capacity") {
+  if (["observability", "actions-capacity", "runner-provisioning"].includes(id)) {
     // Reduced trials return observations, not a restorable city. Show the exact cutoff in the study dashboard.
     const { state } = await runTrial(trial);
     const entry = catalog.get(id);
