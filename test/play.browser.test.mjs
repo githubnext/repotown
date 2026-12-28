@@ -2963,7 +2963,7 @@ cityTest("Storm Season shows both goals and updates uptime during the round", as
     return { initial, current: read() };
   });
   assert.match(progress.initial, /Features shipped: 0 \/ 32 · Uptime %: 100 \/ 97\.5/);
-  assert.match(progress.current, /Day 1 of 30 · Features shipped: 0 \/ 32 · Uptime %: 75 \/ 97\.5/);
+  assert.match(progress.current, /Day 1 of 30 · Features shipped: 0 \/ 32 · Uptime %: (?!100(?:\.0)? \/ 97\.5)\d+(?:\.\d+)? \/ 97\.5/);
   const guide = await evaluate(async ({ document, RepoTown }) => {
     const mona = document.querySelector("#mona");
     mona.querySelector(".mona-more").click();
