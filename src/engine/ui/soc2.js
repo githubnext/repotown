@@ -15,12 +15,12 @@ export function soc2Monitor(world, readEpisodes) {
     repo = world.model.name;
     episodes = readEpisodes?.();
     try {
-      const { counts, findings } = checkTown(world.model, episodes);
+      const { counts, findings, population } = checkTown(world.model, episodes);
       const count = (n, name) => `${n} ${name}${n === 1 ? "" : "s"}`;
-      const summary = `${count(counts.violation, "potential violation")} · ${count(counts.gap, "evidence gap")} · ${counts.supported} supported`;
-      report = { at, summary, findings, state: counts.violation ? "review" : counts.gap ? "unknown" : "clear" };
+      const summary = `${count(counts.violation, "policy exception")} · ${count(counts.gap, "evidence gap")} · ${counts.supported} supported`;
+      report = { at, summary, findings, population, state: counts.violation ? "review" : counts.gap ? "unknown" : "clear" };
     } catch (error) {
-      report = { at, state: "unknown", summary: `Check failed: ${error.message}`, findings: [] };
+      report = { at, state: "unknown", summary: `Check failed: ${error.message}`, findings: [], population: [] };
     }
     return report;
   }
@@ -29,18 +29,20 @@ export function soc2Monitor(world, readEpisodes) {
 
 function observation({ rule, evidence: row, path }) {
   switch (rule) {
-    case "checks": return `Merged PR · checks: ${row.checks || "not recorded"}`;
-    case "approval": return row.review === "approved" ? "Approved revision unknown" :
-      `Merged PR · review: ${row.review === "changes" ? "changes requested" : row.review || "not recorded"}`;
+    case "checks": return `Checks at merge unknown · snapshot: ${row.checks || "not recorded"}`;
+    case "approval": return `Approval at merge unknown · snapshot: ${row.review === "changes" ? "changes requested" : row.review || "not recorded"}`;
     case "separation": return "Independent reviewer not established";
-    case "privilege": return `${row.job} · ${row.permissions?.join(", ") ?? "permissions unknown"}`;
+    case "privilege": return row.job === null ? "Job permissions not collected" : `${row.job} · ${row.permissions?.join(", ") ?? "permissions unknown"}`;
     case "reentry": return path[0].source === null ? "Declared dispatch loop" : "Observed return path";
     case "coverage": return row.ref === "no-observations" ? "No in-scope observations" : row.ref.replace("episodes:", "Episodes: ");
     default: return rule;
   }
 }
 
-export const scope = "Town snapshot and retained episodes only. Not an audit opinion.";
+export function scope({ population }) {
+  const basis = population.length ? `${population.join(", ")} only` : "no in-scope evidence";
+  return `RepoTown rule evaluations: ${basis}. Not an audit opinion.`;
+}
 
 // Public AICPA PDFs. Pages index the 75-page TSP 100 (2017 TSC, revised points of focus 2022).
 const tsc = "https://assets.ctfassets.net/rb9cdnjh59cm/5jT1narHNQNzt4JGlkd1gr/248661d08e42531329d147782a6f8854/Trust-services-criteria.pdf";
@@ -64,7 +66,7 @@ export function soc2Sources(h) {
 
 export function soc2Findings(h, report, byId, link, compact = false) {
   const groups = [];
-  for (const [outcome, heading] of [["violation", "Potential violations"], ["gap", "Evidence gaps"]]) {
+  for (const [outcome, heading] of [["violation", "RepoTown policy exceptions"], ["gap", "Evidence gaps"]]) {
     const items = report.findings.filter(f => f.outcome === outcome);
     if (!items.length) continue;
     const rows = (compact ? items.slice(0, 3) : items).map(f => {
@@ -74,7 +76,8 @@ export function soc2Findings(h, report, byId, link, compact = false) {
         const item = byId.get(id);
         return [i ? " → " : "", item ? link(id, item.ref || item.label || id) : id];
       });
-      return h("li", {}, targets, targets.length ? " · " : "", observation(f), " (", criterion(h, f.criterion), ")",
+      return h("li", {}, targets, targets.length ? " · " : "", observation(f),
+        f.relatedCriterion && [" (related: ", criterion(h, f.relatedCriterion), ")"],
         compact ? null : h("div", {}, f.action));
     });
     if (items.length > rows.length) rows.push(h("li", {}, `${items.length - rows.length} more`));
@@ -86,10 +89,11 @@ export function soc2Findings(h, report, byId, link, compact = false) {
 
 export function soc2Panel(h, monitor, model, inspect, refresh) {
   const status = h("strong", { role: "status" }), checked = h("span"), findings = h("div", { class: "ccity-extension" });
+  const note = h("small");
   const check = h("button", { type: "button", class: "ccity-session", onclick: refresh }, "Check now");
   const panel = h("section", { "aria-label": "SOC 2 checks" },
     h("div", { class: "soc2-status" }, h("div", {}, status, h("div", {}, checked, " · Every 6 town hours")), check),
-    findings, h("small", {}, scope), soc2Sources(h));
+    findings, note, soc2Sources(h));
   let previous;
   function render() {
     const { report } = monitor;
@@ -97,6 +101,7 @@ export function soc2Panel(h, monitor, model, inspect, refresh) {
     previous = report;
     checked.textContent = `Checked: ${activityClock(report.at * 86400 / DAY + 1e-6)}`;
     status.textContent = report.summary;
+    note.textContent = scope(report);
     const active = panel.ownerDocument.activeElement;
     const focused = findings.contains(active) && (active.dataset.id ?? active.href);
     const index = focused && [...findings.querySelectorAll("button, a")].indexOf(active);

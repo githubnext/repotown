@@ -3,16 +3,16 @@ import { authorityAt } from "./provenance.js";
 import { grantEvents, toEvidence, validateEvidence } from "./soc2-evidence.js";
 
 const controls = {
-  checks: ["CC8.1", "Inspect validation for this revision; require success at the change gate."],
-  approval: ["CC8.1", "Obtain approval for the merged revision, not an earlier head."],
-  separation: ["CC5.1", "Compare identifiable author and approving reviewer; verify independent approval."],
+  checks: ["CC8.1", "Find the validation result for this revision at the change gate."],
+  approval: ["CC8.1", "Find the approval recorded for the exact revision before it merged."],
+  separation: ["CC5.1", "Compare the author with the approving reviewer at merge time."],
   access: ["CC6.3", "Verify the pusher's authorization at the time of this change."],
   authority: ["CC6.3", "Trace effective grants and delegations for this actor, repository and right at the event."],
-  signature: ["CC6.3", "Check the verified signature record for this commit."],
+  signature: [null, "Check the verified signature record for this commit."],
   gate: ["CC8.1", "Verify the approved automated promotion decision for this commit."],
   record: ["CC2.1", "Link the change decision, commit, validation and delivery records."],
   output: ["CC6.3", "Reconcile this delivery with the trigger-time safe outputs."],
-  completion: ["CC8.1", "Match the delivered output and destination to a successful completed run."],
+  completion: [null, "Match the delivered output and destination to a successful completed run."],
   privilege: ["CC6.3", "Restrict PR job permissions; isolate publishing from validation."],
   reentry: ["CC5.1", "Inspect the return path for feedback and independent stop conditions."],
   route: ["CC6.3", "Reconcile the directed factory pair with the approved handoff list."],
@@ -50,6 +50,10 @@ export function evaluate(a) {
     results.push({ row, rule, outcome, path });
   }
   for (const m of a.merges) {
+    if (!m.atMerge) {
+      for (const rule of ["checks", "approval", "separation"]) test(m, rule, "gap");
+      continue;
+    }
     test(m, "checks", matches(m.checks, "success"));
     const revision = m.pin && m.reviewedPin ? same(m.pin, m.reviewedPin) : null;
     test(m, "approval", both(matches(m.review, "approved"), verdict(revision)));
@@ -92,11 +96,16 @@ export function check(a) {
   for (const { row, rule, outcome, path } of evaluate(a)) {
     counts[outcome]++;
     if (outcome === "supported") continue;
-    const [criterion, action] = controls[rule];
-    findings.push({ criterion, rule, outcome, action, evidence: row, ...(path && { path }) });
+    const [relatedCriterion, action] = controls[rule];
+    findings.push({ relatedCriterion, rule, outcome, action, evidence: row, ...(path && { path }) });
   }
+  const population = [];
+  if (a.jobs.length || a.graphs.some(g => g[0].source === null)) population.push("configuration");
+  if (a.merges.some(m => !m.atMerge)) population.push("snapshot");
+  if (a.merges.some(m => m.atMerge) || a.pushes.length || a.deliveries.length ||
+    a.access.some(e => !grantEvents.includes(e.type)) || a.graphs.some(g => g[0].source !== null)) population.push("observed activity");
   const status = counts.violation ? "violations" : counts.gap ? "inconclusive" : "no-exceptions-observed";
-  return { profile: a.schema, source: a.source, status, counts, findings };
+  return { profile: a.schema, source: a.source, population, status, counts, findings };
 }
 
 export function checkTown(model, episodes) {

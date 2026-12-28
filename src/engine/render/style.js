@@ -524,7 +524,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .soc2-status>div{flex:1 1 280px}
 .soc2-status button.ccity-session{margin:0;padding:8px}
 .soc2-status+.ccity-extension:not(:empty){margin-bottom:12px}
-.soc2-sources{display:block}
+.soc2-sources{display:block}.ccity a.soc2-source{white-space:nowrap}
 .ccity-details p{white-space:pre-wrap;margin:0 0 18px}
 .ccity-details dl{margin:0;padding-top:16px;border-top:1px solid var(--_cc-line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px 16px}
 .ccity-details dl>div{display:contents}.ccity-details dt{color:var(--_cc-muted)}.ccity-details dd{margin:0;font-weight:500}

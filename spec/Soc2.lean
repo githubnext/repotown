@@ -29,6 +29,7 @@ theorem missing_never_masks (a : Verdict) : both a violation = violation := by
 
 structure Merge where
   ref : String
+  atMerge : Bool
   checks : Option String
   review : Option String
   author : Option String
@@ -43,6 +44,11 @@ def approval (m : Merge) :=
 
 def separation (m : Merge) :=
   requireEvidence (do return (← m.author) != (← m.reviewer))
+
+def atGate (m : Merge) (v : Verdict) := if m.atMerge then v else gap
+
+theorem snapshot_is_unknown (m : Merge) (h : m.atMerge = false) (v : Verdict) :
+    atGate m v = gap := by simp [atGate, h]
 
 theorem stale (m : Merge) (p q : List String) (hp : m.pin = some p)
     (hq : m.reviewedPin = some q) (hne : p ≠ q) : approval m = violation := by
@@ -184,8 +190,8 @@ def accessResults (events : List Access) :=
 def evaluate (a : Artifact) : List (List String) :=
   let rows :=
     (a.merges.flatMap fun m =>
-      [result m.ref "checks" (green m.checks), result m.ref "approval" (approval m),
-       result m.ref "separation" (separation m)]) ++
+      [result m.ref "checks" (atGate m (green m.checks)), result m.ref "approval" (atGate m (approval m)),
+       result m.ref "separation" (atGate m (separation m))]) ++
     (a.pushes.flatMap fun p =>
       [result p.ref "checks" (green p.checks), result p.ref "access" (requireEvidence p.authorized),
        result p.ref "signature" (requireEvidence p.verified), result p.ref "gate" (requireEvidence p.approved),

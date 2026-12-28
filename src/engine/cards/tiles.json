@@ -84,7 +84,7 @@
     } },
     { "id": "soc2", "point": "city.cards", "view": {
       "tile": "soc2", "title": "Audit archive", "subtitle": "SOC 2 evidence check", "icon": "shield",
-      "body": "Compares recorded evidence with selected SOC 2 controls. An open drawer marks a potential violation, an empty bay an evidence gap. Clear is not a certification.",
+      "body": "Checks local RepoTown rules related to SOC 2. An open drawer marks a policy exception, an empty bay an evidence gap. Clear is not a certification.",
       "fields": [{ "label": "RepoTown", "value": "Evidence check" }, { "label": "States", "value": "review, unknown, clear" }]
     } },
     { "id": "playbook", "point": "city.cards", "view": {

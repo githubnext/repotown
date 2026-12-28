@@ -8,6 +8,7 @@ import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
 import { agentLoop, linesForRegions } from "./playbooks/coding.js";
+import { mergeFacts } from "./playbooks/review-path.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { ACTION_SCALE, createActions, defineActions, DEFAULT_ACTIONS, deploysPages, matchesBranches } from "./actions.js";
 import { validReleaseTag } from "./refs.js";
@@ -197,7 +198,7 @@ function toState(model, includeDebt = true) {
     else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason", "agentWorkflow"]), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body", "agentWorkflow"]),
       ...(e.files && { files: e.files.map(f => ({ ...f })) }), ...(e.health != null ? { health: e.health } : {}), ...base });
-    else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
+    else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for", "jobsUnknown"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...pick(e, ["sourceRevision", "run"]), ...base });
     else if (e.kind === "release") out.releases.push({ id: e.id, tag: e.tag, name: e.label, state: e.state, assets: e.assets, ...pick(e, ["publishedAt", "notes"]), ...base });
     else if (e.kind === "agent") out.agents.push({ id: e.id, name: e.label, engine: e.engine, status: e.state, workflow: e.workflow, ...pick(e, ["for", "memory", "lab", "sessionPrompt", "sessionAic", "queuePosition", "dispatchRole", "threat"]),
@@ -1240,6 +1241,7 @@ function createRunner(host) {
     }
   }
   function land(batch) {
+    const events = batch.map(pin => ({ ...pin, by: "Merge queue", gate: mergeFacts(host.model, pullOf(pin.id, "land")) }));
     edit(state => {
       for (const { id } of batch) {
         const row = state.pulls.find(x => x.id === id);
@@ -1248,7 +1250,7 @@ function createRunner(host) {
         say(state, `Merge queue merged ${row.title}`);
       }
     }, batch.map(p => p.id));
-    for (const pin of batch) host.emit("pull:merged", { ...pin, by: "Merge queue" });
+    for (const event of events) host.emit("pull:merged", event);
   }
   /** Merges an approved pull with all required checks passing and every floor below it merged. */
   function merge(id, by = "", expected = null) {
@@ -1256,14 +1258,14 @@ function createRunner(host) {
     if (expected && !sameRefs(pull.sourceMerge, expected)) return false;
     if (host.protected?.(pull) || !pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
         host.manages?.(pull.id) && economy.awaitsAdoption(pull.id)) return false;
-    const pin = host.pin?.(pull.id);
+    const pin = host.pin?.(pull.id), gate = mergeFacts(host.model, pull);
     edit(state => {
       const row = state.pulls.find(x => x.id === pull.id);
       mergePull(state, row);
       recordActivity(row, `${by || "Someone"} merged this pull request`);
       say(state, `${by ? `${by} ` : ""}merged ${pull.label}`);
     });
-    host.emit("pull:merged", { id: pull.id, by, ...pin });
+    host.emit("pull:merged", { id: pull.id, by, ...pin, gate });
     return true;
   }
   function resolveTownByte(id, expected, choices) {

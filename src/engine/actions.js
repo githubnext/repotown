@@ -649,7 +649,9 @@ function createActions(host) {
       const workflow = overrides.get(e.id), state = tracked.get(latest.get(e.id))?.phase;
       if (!workflow && !state) return e;
       touched = true;
-      return { ...e, ...(workflow ? { workflow } : {}), ...(state ? { state } : {}) };
+      const next = { ...e, ...(workflow ? { workflow } : {}), ...(state ? { state } : {}) };
+      if (workflow) delete next.jobsUnknown;
+      return next;
     });
     if (!touched) return model;
     const byId = new Map(model.byId);

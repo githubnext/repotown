@@ -386,7 +386,7 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     const path = (raw.workflows || []).find(w => w.id === r.workflowDatabaseId)?.path;
     dispatch.set(id, { workflow: r.workflowDatabaseId, name: r.workflowName, ...(on ? { dispatchable: on.includes("workflow_dispatch") } : {}), ...(SOURCE.test(path || "") ? { source: path } : {}) });
     timeline.push({ time: r.updatedAt || r.createdAt, text: `${clip(r.workflowName, 60)} on ${clip(r.headBranch, 40)}: ${status}` });
-    return { id, number: r.databaseId, name: clip(r.workflowName, 80) || id, status, ...(target ? { for: target } : {}), ...(on ? { workflow: { on } } : {}), url: r.url };
+    return { id, number: r.databaseId, name: clip(r.workflowName, 80) || id, status, jobsUnknown: true, ...(target ? { for: target } : {}), ...(on ? { workflow: { on } } : {}), url: r.url };
   });
   const hall = branchStatus(raw.runs, branch, agentIds);
 

@@ -394,7 +394,7 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     if (arg && arg !== "on" && arg !== "off") return message("Clover", soc2Help);
     const report = viewer.soc2(arg ? arg === "on" : undefined);
     if (!report) return message("Clover", "SOC 2 monitoring is off for this town.");
-    const row = message("Clover", `SOC 2 · ${report.summary}\n${soc2Scope}`, true, { literal: true });
+    const row = message("Clover", `SOC 2 · ${report.summary}\n${soc2Scope(report)}`, true, { literal: true });
     function link(id, label) {
       return h("button", { type: "button", class: "clover-ref", "data-id": id, onclick() {
         if (!viewer.model.byId.has(id)) {
@@ -835,7 +835,8 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     updateSend();
     try {
       const { name, entities, people } = viewer.model;
-      const items = [...entities, ...people].map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
+      const items = [...entities, ...people].filter(e => e.kind !== "soc2")
+        .map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
       const { response, result } = await ask({ chat: chatId, prompt: text, town: { name, live: !!viewer.world.live, items } },
         thought => reasoning(thought, waiting));
       if (response.status === 410 || response.status === 503) chatId = undefined;

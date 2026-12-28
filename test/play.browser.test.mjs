@@ -1267,7 +1267,9 @@ cityTest("Clover checks SOC 2 locally, adds a viewer-only tile and opens finding
     return { text, once, cited, tileSources, retainedFocus, pull, state, placed, live, literal, workflow, back, removed: !tile() && !v.layout.lots.has(id),
       unchanged: v.world.plan === plan && v.world.model === before };
   });
-  assert.match(result.text, /2 potential violations · 2 evidence gaps/);
+  assert.match(result.text, /1 policy exception · 3 evidence gaps/);
+  assert.match(result.text, /RepoTown rule evaluations: configuration, snapshot only/);
+  assert.match(result.live, /Checks at merge unknown · snapshot: failure/);
   assert.match(result.live, /contents:write/);
   assert.match(result.live, /<b>Test code<\/b>/);
   const link = (label, href) => [`${label} \u2197`, href, "_blank", "noopener noreferrer", true];
@@ -1277,7 +1279,7 @@ cityTest("Clover checks SOC 2 locally, adds a viewer-only tile and opens finding
     link("2017 TSC (2022)", tsc),
     link("DC 200", "https://assets.ctfassets.net/rb9cdnjh59cm/1vCduR1U2OnhIvFFaDBjMv/836050054707e9afb65adeb30d2e95d8/92317096_dc_section_200_clean_version.pdf"),
   ];
-  const findings = [link("CC8.1", `${tsc}#page=45`), link("CC6.3", `${tsc}#page=36`),
+  const findings = [link("CC6.3", `${tsc}#page=36`), link("CC8.1", `${tsc}#page=45`),
     link("CC8.1", `${tsc}#page=45`), link("CC5.1", `${tsc}#page=31`)];
   assert.deepStrictEqual(result.cited, [...aicpa, ...findings]);
   assert.deepStrictEqual(result.tileSources, [...findings, ...aicpa]);
@@ -1316,6 +1318,7 @@ cityTest("the SOC 2 goal checks on the town clock with the inspector closed and 
   }, data);
   assert.partialDeepStrictEqual(states, { initial: "clear", beforeDue: "clear", flagged: "review", missing: "unknown", refreshed: "clear" });
   assert.match(states.findings, /contents:write/);
+  assert.match(states.findings, /configuration only/);
   assert.match(states.gap, /permissions unknown/);
   assert.doesNotMatch(states.gap, /contents:write/);
 });
@@ -1428,7 +1431,9 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
     window.cloverRequests = [];
     window.fetch = async (url, options) => {
       if (url === "/.repotown/clover") {
-        window.cloverRequests.push(JSON.parse(options.body).prompt);
+        const { prompt, town } = JSON.parse(options.body);
+        window.cloverRequests.push(prompt);
+        window.sentSoc2 = town.items.some(e => e.kind === "soc2");
         await new Promise(resolve => { window.releaseClover = resolve; });
       }
       return request(url, options);
@@ -1443,7 +1448,7 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   assert.ok(localSkills.includes("/research") && localSkills.includes("/triage"));
   assert.ok(skills.includes("/pages for the local Pages workshop: learn HTML, CSS and JavaScript."));
   assert.match(await command("otel SELECT service FROM otelMetrics"), /require a town with simulated production/);
-  assert.match(await command("soc2"), /Not an audit opinion/);
+  assert.match(await command("soc2 on"), /Open SOC 2 tile/);
   assert.match(await command("soc2 invalid"), /\/soc2 on/);
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("Escape", "Escape", 27);
@@ -1498,6 +1503,7 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   }
   assert.equal(await evaluate(({ document }) => document.querySelector('.ccity-minimap summary').title), "Minimap (N)");
   assert.deepEqual(await evaluate(window => window.cloverRequests), ["/triage p"]);
+  assert.equal(await evaluate(window => window.sentSoc2), false);
   const conversation = () => evaluate(({ RepoTown }) => RepoTown.query("town", { what: "chat", match: "/triage p" }));
   assert.partialDeepStrictEqual(await conversation(), { busy: true, total: 1, items: [{ who: "You", text: "/triage p" }] });
   await send("Input.insertText", { text: "draft" });
@@ -1505,7 +1511,8 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   const answer = await evaluate(async ({ document, frames2 }) => {
     const log = document.querySelector(".clover-log");
     for (let i=0; i<60 && !log.textContent.includes("Reply:"); i++) await frames2();
-    return [log.textContent, log.querySelector("b") === null, log.querySelector("a")?.href];
+    const reply = log.lastElementChild;
+    return [reply.textContent, reply.querySelector("b") === null, reply.querySelector("a")?.href];
   });
   assert.match(answer[0], /Reply: <b>\/triage p<\/b> deployment/);
   const replied = await conversation();

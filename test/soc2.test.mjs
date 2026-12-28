@@ -7,12 +7,14 @@ import { test } from "node:test";
 import { toEvidence } from "../src/engine/soc2-evidence.js";
 import { check, checkTown, evaluate } from "../src/engine/soc2.js";
 import { createEcosystem } from "../src/engine/ecosystem/simulation.js";
+import { fromRest } from "../src/engine/github.js";
 import { emptyCity } from "../src/engine/picker.js";
 import { STARTERS } from "../src/engine/playbooks/manifest.js";
 import { groupEpisodes } from "../src/engine/related.js";
 import { createTrace } from "../src/engine/trace.js";
 import { toState } from "../src/engine/workflow.js";
 import { createWorld } from "../src/engine/world.js";
+import { toCityData } from "../src/server/real.mjs";
 
 const violations = a => check(a).findings.filter(f => f.outcome === "violation").map(f => f.rule);
 const repo = "demo/city";
@@ -30,18 +32,43 @@ test("town exposure uses job overrides, not a blanket workflow ban or open PRs",
     flows: [{ from: "ci", to: "release", label: "dispatch-workflow", active: false },
       { from: "release", to: "ci", label: "about" }],
   } });
-  assert.deepEqual(violations(a), ["approval", "privilege"]);
+  assert.deepEqual(violations(a), ["privilege"]);
   assert.deepEqual(a.jobs.map(j => j.permissions), [["contents:write"], ["contents:read"]]);
   assert.equal(a.merges[0].ref, "/data/pulls/1");
   assert.equal(a.graphs[0].length, 1);
   assert.equal(a.graphs[0][0].source, null);
-  assert.deepEqual(check(a).findings.filter(f => f.outcome === "gap").map(f => f.rule), ["checks", "separation"]);
+  assert.deepEqual(check(a).findings.filter(f => f.outcome === "gap").map(f => f.rule), ["checks", "approval", "separation"]);
+  assert.deepEqual(check(a).population, ["configuration", "snapshot"]);
   assert.equal(check(toEvidence({ name: repo })).status, "inconclusive");
   const named = toEvidence({ runs: [{ id: "ci", workflow: { on: ["pull_request_target"], jobs: { test: {} } } }] });
   assert.equal(named.jobs[0].ref, "/runs/0/workflow/jobs/test");
   assert.equal(check(named).status, "inconclusive");
   assert.throws(() => check({ ...a, routes: [["ci"]] }), /routes/);
   assert.throws(() => toEvidence({ unrelated: true }), /expected a repository/);
+});
+
+test("saved synthetic runs retain the default jobs; imported GitHub runs do not attest to their placeholders", () => {
+  const w = fixture({ runs: [{ id: "ci" }] });
+  const saved = toEvidence({ data: toState(w.model) });
+  assert.deepEqual(saved.jobs.map(j => [j.ref, j.job, j.permissions]),
+    [["/data/runs/0", "build", ["contents:read"]], ["/data/runs/0", "test", ["contents:read"]]]);
+  assert.deepEqual(check(saved).counts, check(toEvidence(w.model)).counts);
+  assert.throws(() => check({ ...saved, jobs: [...saved.jobs, saved.jobs[0]] }), /duplicate/);
+  const publicData = fromRest({ repo: { full_name: repo }, pulls: [{ number: 1, merged_at: "2026-01-01" }],
+    runs: [{ id: 4, workflow_id: 2 }] });
+  const authenticated = toCityData({ repo: { nameWithOwner: repo, url: `https://github.com/${repo}` },
+    pulls: [{ number: 1, state: "MERGED" }], runs: [{ databaseId: 4, workflowDatabaseId: 2 }], triggers: { 2: ["pull_request"] } }).data;
+  for (const data of [publicData, authenticated]) {
+    const world = createWorld(data, { seed: 7 }, { live: true });
+    for (const input of [data, world.model, toState(world.model), snapshot(world, createTrace(world))]) {
+      const a = toEvidence(input);
+      assert.deepEqual(check(a).counts, { supported: 0, violation: 0, gap: 4 });
+      assert.equal(a.jobs[0].job, null);
+    }
+  }
+  const simulation = fixture(publicData);
+  simulation.setActions("run-4", { on: ["pull_request"], permissions: ["contents:write"] });
+  assert.deepEqual(violations(toEvidence(simulation.model)), ["privilege"]);
 });
 
 test("a later green check in the same tick does not repair a red, self-approved merge", () => {
@@ -62,12 +89,34 @@ test("a later green check in the same tick does not repair a red, self-approved 
   assert.match(a.merges[0].reviewRef, /^\/replay\/frames\/1\/events\//);
   assert.doesNotMatch(JSON.stringify(a), /not exported/);
   assert.equal(w.model.byId.get("p").checks, "success");
+  assert.deepEqual(check(toEvidence(w.model)).counts, { supported: 0, violation: 0, gap: 3 });
   const events = replay.frames[1].events;
   events.find(e => e.type === "pull:reviewed").H = ["first", ""];
   events.find(e => e.type === "pull:merged").H = ["second", ""];
   assert.ok(violations(toEvidence(replay)).includes("approval"));
   replay.frames[1].time = -1;
   assert.throws(() => toEvidence(replay), /frames\/1/);
+});
+
+test("a merge gate survives a listener changing the PR on the last recorded tick", () => {
+  const w = fixture({ branch: { requireCI: false }, pulls: [{ id: "p", checks: "failure", review: "approved" }] });
+  const t = createTrace(w);
+  w.on("pull:merged", () => {
+    const next = toState(w.model);
+    Object.assign(next.pulls[0], { checks: "success", review: "changes" });
+    w.update(next);
+  });
+  assert.ok(w.merge("p", "dev"));
+  const trace = snapshot(w, t);
+  const items = trace.frames.at(-1).events.toReversed();
+  assert.equal(w.resolve("p").checks, "success");
+  for (const input of [trace, { state: { repo, id: "town" }, events: { city: "town", items } }]) {
+    const a = toEvidence(input);
+    assert.deepEqual(violations(a), ["checks"]);
+    assert.equal(a.merges[0].review, "approved");
+  }
+  delete items.find(e => e.type === "pull:merged").gate;
+  assert.deepEqual(check(toEvidence(trace)).counts, { supported: 0, violation: 0, gap: 3 });
 });
 
 test("buffered playbook events substantiate the exact revision once, before a listener changes the checks", () => {
@@ -83,6 +132,10 @@ test("buffered playbook events substantiate the exact revision once, before a li
   for (let i = 0; i < 550 && w.resolve("p").checks !== "failure"; i++) w.step();
   const trace = snapshot(w, t);
   assert.equal(w.resolve("p").checks, "failure");
+  const retained = checkTown(w.model, w.episodes());
+  assert.deepEqual(retained.counts, { supported: 0, violation: 0, gap: 3 });
+  assert.equal(retained.findings[0].evidence.checks, "failure");
+  assert.equal(retained.findings[0].evidence.atMerge, false);
   const evidence = toEvidence(trace);
   assert.deepEqual(check(evidence).counts, { supported: 3, violation: 0, gap: 0 });
   assert.equal(evidence.merges[0].reviewer, "ducky");
@@ -102,6 +155,7 @@ test("a direct push has its own controls; receipts cannot cross revisions, actor
   assert.equal(check(toEvidence(trace)).counts.gap, 5);
   assert.equal(check(project(receipt)).status, "no-exceptions-observed");
   assert.deepEqual(violations(project({ ...receipt, authorized: false, approved: false })), ["access", "gate"]);
+  assert.equal(check(project({ ...receipt, verified: false })).findings[0].relatedCriterion, null);
   for (const key of ["repo", "by", "head"]) assert.throws(() => project({ ...receipt, [key]: "other" }), /does not match/);
   assert.throws(() => toEvidence(trace, { receipts: [receipt, receipt] }), /duplicate/);
 });
@@ -118,11 +172,14 @@ test("actual deliveries use the trigger's frozen scope and an earlier completion
   const start = events.find(e => e.type === "workflow:triggered");
   const end = events.find(e => e.type === "workflow:completed");
   const delivery = events.find(e => e.type === "workflow:delivered");
-  const diagnostic = items => toEvidence({ state: { repo }, events: { items } });
+  const diagnostic = items => toEvidence({ state: { repo, id: "town" }, events: { city: "town", items } });
   assert.deepEqual(violations(diagnostic([delivery, end, start])), []);
   assert.deepEqual(violations(diagnostic([delivery, { ...end, failed: true }, { ...start, configured: [] }])),
     ["output", "completion"]);
   assert.deepEqual(violations(diagnostic([{ ...delivery, target: "another" }, end, start])), ["completion"]);
+  assert.equal(check(diagnostic([{ ...delivery, target: "another" }, end, start])).findings[0].relatedCriterion, null);
+  assert.throws(() => toEvidence({ state: { repo, id: "one" }, events: { city: "two", items: [delivery] } }), /same city/);
+  assert.throws(() => toEvidence({ state: { repo }, events: { items: [delivery] } }), /same city/);
   assert.equal(diagnostic([end, delivery, start]).deliveries[0].completionRef, null);
   assert.equal(diagnostic([delivery, { ...end, runId: 2 }, start]).deliveries[0].completionRef, null);
   assert.equal(diagnostic([{ ...delivery, type: "workflow:cancelled" }, end, start]).deliveries.length, 0);
@@ -138,6 +195,8 @@ test("the town check combines observed calls with declared routes once and marks
   const episodes = groupEpisodes(4, chain().episodes[0], world.model);
   const report = checkTown(world.model, episodes);
   assert.deepEqual(report.counts, { supported: 2, violation: 1, gap: 0 });
+  assert.deepEqual(report.population, ["configuration", "observed activity"]);
+  assert.deepEqual(checkTown(world.model, world.episodes()).population, ["configuration"]);
   assert.deepEqual(report.findings[0].path.map(edge => edge.from), ["report", "triage"]);
   assert.equal(checkTown(world.model, null).findings[0].evidence.ref, "episodes:unavailable");
   assert.equal(checkTown(world.model, { ...episodes, limited: true }).counts.gap, 1);
@@ -195,12 +254,16 @@ test("CLI exports replayable JSON and distinguishes gaps, violations and malform
   const report = run();
   assert.equal(report.status, 1);
   assert.deepEqual(JSON.parse(report.stdout), check(artifact));
-  writeFileSync(file, JSON.stringify({ ...artifact, schema: "unknown" }));
-  assert.equal(run().status, 2);
   const routes = join(dir, "routes.json");
   writeFileSync(routes, "[]");
+  assert.equal(run("--routes", routes).status, 2);
+  assert.equal(run("--receipts", routes).status, 2);
+  writeFileSync(file, JSON.stringify({ ...artifact, schema: "unknown" }));
+  assert.equal(run().status, 2);
   writeFileSync(file, JSON.stringify(chain(3)));
   assert.equal(run("--routes", routes).status, 1);
+  writeFileSync(routes, "null");
+  assert.equal(run("--routes", routes).status, 2);
 });
 
 test("Lean independently evaluates the exported decisions in order", t => {
@@ -209,9 +272,13 @@ test("Lean independently evaluates the exported decisions in order", t => {
   const dir = mkdtempSync(join(tmpdir(), "repotown-soc2-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "evidence.json");
-  const w = fixture({ pulls: [{ id: "unbound", state: "merged", checks: "pending", review: "approved" }],
+  const w = fixture({ branch: { requireCI: false }, pulls: [
+    { id: "unbound", state: "merged", checks: "pending", review: "approved" },
+    { id: "observed", checks: "failure", review: "approved" },
+  ],
     runs: [{ id: "ci", workflow: { on: ["pull_request"], permissions: ["packages:write"] } }] });
   const trace = createTrace(w);
+  assert.ok(w.merge("observed", "dev"));
   const receipt = { repo, by: "dev", head: "git:1", authorized: true, verified: false, checks: "success", approved: null, linked: true };
   w.emit("git:commit-push", { branch: "main", by: receipt.by, head: receipt.head });
   w.emit("workflow:triggered", { id: "agent", runId: 1, configured: ["create-issue"] });

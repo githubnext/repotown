@@ -18,10 +18,12 @@ if (import.meta.main) {
     else {
       if (positionals.length !== 1) throw new Error(usage);
       const input = await read(positionals[0]);
-      if (input?.schema && (values.routes || values.receipts)) throw new Error("Re-export the original input to change routes or receipts");
-      const a = input?.schema ? validateEvidence(input) : toEvidence(input, {
-        routes: values.routes ? await read(values.routes) : null, receipts: values.receipts ? await read(values.receipts) : [],
-      });
+      const exported = input != null && Object.hasOwn(input, "schema");
+      if (exported && (values.routes !== undefined || values.receipts !== undefined)) throw new Error("Re-export the original input to change routes or receipts");
+      const routes = values.routes === undefined ? null : await read(values.routes);
+      if (values.routes !== undefined && !Array.isArray(routes)) throw new Error("--routes requires a JSON array of directed pairs");
+      const receipts = values.receipts === undefined ? [] : await read(values.receipts);
+      const a = exported ? validateEvidence(input) : toEvidence(input, { routes, receipts });
       if (values.export) console.log(JSON.stringify(a, null, 2));
       else {
         const report = check(a);

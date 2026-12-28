@@ -255,6 +255,7 @@ function normalize(input, previous = null) {
   list("runs").forEach((o, i) => {
     const id = idOf(o, `runs[${i}]`), where = `run ${id}`;
     add({ id, kind: "run", label: text(o.name, `${where} name`) || id, state: oneOf(o.status ?? "queued", STATES.run, `${where} status`),
+      ...(o.jobsUnknown === true && { jobsUnknown: true }),
       for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`), workflow: defineActions(o.workflow, `${where} workflow`), ...github(o, where) });
   });
   list("deployments").forEach((o, i) => {

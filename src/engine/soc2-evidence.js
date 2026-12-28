@@ -2,7 +2,7 @@ import { ACTION_PERMISSIONS } from "./actions.js";
 import { CHECKS, REVIEWS, MAX_FLOWS } from "./catalog.js";
 import { normalize } from "./model.js";
 import { fields, whole } from "./playbooks/manifest.js";
-import { identity } from "./playbooks/review-path.js";
+import { mergeFacts } from "./playbooks/review-path.js";
 import { isObject } from "./util.js";
 
 export const schema = "repotown.soc2/v1";
@@ -40,19 +40,22 @@ export function validateEvidence(a) {
     expect(Array.isArray(items), "expected evidence array");
     for (const row of items) {
       fields(row, ["ref", ...keys], "observation");
-      expect(text(row.ref) && !refs.has(row.ref), "missing or duplicate reference");
-      refs.add(row.ref);
+      // Both implicit Actions jobs point to the same saved run.
+      const key = JSON.stringify([row.ref, row.job]);
+      expect(text(row.ref) && !refs.has(key), "missing or duplicate reference");
+      refs.add(key);
       check(row);
     }
   }
-  rows(a.merges, ["repo", "id", "checks", "review", "author", "reviewer", "pin", "reviewedPin", "reviewRef"], m => {
-    expect(text(m.repo) && text(m.id) && optional(m.checks, checks) && optional(m.review, r => REVIEWS.includes(r)) &&
+  rows(a.merges, ["repo", "id", "atMerge", "checks", "review", "author", "reviewer", "pin", "reviewedPin", "reviewRef"], m => {
+    expect(text(m.repo) && text(m.id) && bool(m.atMerge) && (!m.atMerge || a.source === "trace" || a.source === "diagnostic") &&
+      optional(m.checks, checks) && optional(m.review, r => REVIEWS.includes(r)) &&
       optional(m.author, text) && optional(m.reviewer, text) && optional(m.reviewRef, text) &&
       optional(m.pin, pin) && optional(m.reviewedPin, pin), "merge");
   });
   rows(a.pushes, pushFields, validatePush);
   rows(a.jobs, ["workflow", "job", "permissions"], j => {
-    expect(text(j.workflow) && text(j.job) &&
+    expect(text(j.workflow) && (text(j.job) || j.job === null && j.permissions === null) &&
       optional(j.permissions, ps => list(ps, p => text(p) && Object.hasOwn(ACTION_PERMISSIONS, p))), "job");
   });
   rows(a.deliveries, ["agent", "runId", "output", "target", "configured", "failed", "outputs", "triggerRef", "completionRef"], d => {
@@ -144,17 +147,25 @@ function design(a, model, path, previous, raw = null) {
     if (e.kind !== "run") continue;
     run++;
     if (!e.workflow || e.workflow.enabled === false) continue;
-    const workflow = raw ? raw.runs[run].workflow : e.workflow;
-    if (!workflow) continue;
     const { on, permissions, jobs: definitions } = e.workflow;
     expect(Array.isArray(on) && Array.isArray(definitions), "Actions definition");
     if (!on.some(t => ["pull_request", "pull_request_target", "ready_for_review"].includes(t))) continue;
-    const base = `${path}/${raw ? `runs/${run}` : `entities/${i}`}/workflow`;
+    const base = `${path}/${raw ? `runs/${run}` : `entities/${i}`}`;
+    // GitHub's run list reports no job definitions. The simulator's defaults
+    // are evidence for synthetic runs only, not the imported workflow.
+    if (e.jobsUnknown) {
+      const key = JSON.stringify([e.id, null]);
+      jobs.set(key, null);
+      if (!previous.jobs?.has(key)) a.jobs.push({ ref: base, workflow: e.id, job: null, permissions: null });
+      continue;
+    }
+    const workflow = raw ? raw.runs[run].workflow : e.workflow;
     for (const [j, job] of definitions.entries()) {
       const scopes = job.permissions ?? (permissions?.length ? permissions : null);
       const key = JSON.stringify([e.id, job.id]), value = JSON.stringify(scopes);
       jobs.set(key, value);
-      const ref = workflow.jobs == null ? base : `${base}/jobs/${Array.isArray(workflow.jobs) ? j : job.id}`;
+      const ref = !workflow ? base : workflow.jobs == null ? `${base}/workflow` :
+        `${base}/workflow/jobs/${Array.isArray(workflow.jobs) ? j : job.id}`;
       if (previous.jobs?.get(key) !== value) a.jobs.push({
         ref, workflow: e.id, job: job.id, permissions: scopes,
       });
@@ -163,14 +174,14 @@ function design(a, model, path, previous, raw = null) {
   previous.jobs = jobs;
 }
 
-function merge(a, ref, repo, id, pull, head, approval, people) {
-  const author = pull?.author === "You" ? "You" : pull && identity({ people }, pull).human;
+function merge(a, ref, repo, id, gate, people = [], event = null, approval = null) {
+  const author = gate?.author ?? null;
   const reviewer = approval?.by;
   a.merges.push({
-    ref, repo: pull?.repo || repo, id, checks: pull?.checks === "" ? null : pull?.checks ?? null,
-    review: pull?.review === "" ? null : pull?.review ?? null, author: author || null,
+    ref, repo: gate?.repo ?? repo, id, atMerge: event !== null, checks: gate?.checks ?? null,
+    review: gate?.review ?? null, author,
     reviewer: reviewer && (reviewer === "You" || reviewer === author || people.some(p => p.id === reviewer)) ? reviewer : null,
-    reviewRef: approval?.ref ?? null, pin: head ?? null, reviewedPin: approval?.pin ?? null,
+    reviewRef: approval?.ref ?? null, pin: event?.H ?? null, reviewedPin: approval?.pin ?? null,
   });
 }
 
@@ -183,7 +194,7 @@ function town(a, data, path) {
   design(a, model, path, {}, raw ? data : null);
   const pulls = raw ? model.entities.filter(e => e.kind === "pull") : model.entities;
   for (const [i, e] of pulls.entries()) if (e.kind === "pull" && e.state === "merged")
-    merge(a, `${path}/${raw ? "pulls" : "entities"}/${i}`, model.name, e.id, e, null, null, model.people ?? []);
+    merge(a, `${path}/${raw ? "pulls" : "entities"}/${i}`, model.name, e.id, mergeFacts(model, e));
 }
 
 const pushKey = ({ repo, head, by }) => JSON.stringify([repo, head, by]);
@@ -197,7 +208,7 @@ function monitor(a, receipts) {
     expect(text(row.by) && !proofs.has(pushKey(row)), "anonymous or duplicate receipt");
     proofs.set(pushKey(row), row);
   }
-  function event(e, ref, repo, branch, pull, people) {
+  function event(e, ref, repo, branch, people = []) {
     expect(text(e?.type), ref);
     const id = e.id;
     if (e.type === "pull:reviewed") {
@@ -205,7 +216,7 @@ function monitor(a, receipts) {
       if (e.verdict === "approved") approvals.set(id, { ref, by: e.by, pin: e.H });
       else approvals.delete(id);
     } else if (e.type === "pull:merged") {
-      merge(a, ref, repo, id, pull, e.H, approvals.get(id), people);
+      merge(a, ref, repo, id, e.gate, people, e, approvals.get(id));
       approvals.delete(id);
     } else if (["pull:repaired", "pull:edited", "pull:closed", "pull:built", "pull:revised", "pull:specification",
       "entity:removed", "entity:added"].includes(e.type) ||
@@ -259,26 +270,18 @@ function trace(a, input, watcher) {
     if (cut.errors?.length && !a.gaps.includes("trace:errors")) a.gaps.push("trace:errors");
     design(a, model, `${path}/model`, designState);
     const pulls = new Map(model.entities.filter(e => e.kind === "pull").map(e => [e.id, e]));
-    // Events are dispatched at the start of a tick but cuts are taken at its
-    // end. Undo changes queued for the next tick, then later writes in this
-    // batch. A merge already visible in the model may still be in the queue.
+    // A merge visible at the end of this tick may be dispatched next tick.
+    // Only the event carries gate-time facts; don't also count its snapshot.
     const next = recording.frames[i + 1];
-    const batch = next?.frame === cut.frame + 1 ? events.concat(next.events) : events;
-    const atMerge = new Map(), state = new Map(pulls), merged = new Set();
-    for (let j = batch.length - 1; j >= 0; j--) {
-      const e = batch[j];
-      if (e.type === "pull:merged") {
-        if (j < events.length) atMerge.set(j, state.get(e.id));
-        merged.add(e.id);
-      } else if (e.kind === "pull" && e.type === "entity:changed" && state.has(e.id)) {
-        state.set(e.id, { ...state.get(e.id), ...e.previous });
-      } else if (e.type === "entity:added" || j < events.length && e.type === "entity:removed") state.delete(e.id);
+    const merged = new Set();
+    if (next?.frame === cut.frame + 1) for (const e of next.events) if (e.type === "pull:merged") merged.add(e.id);
+    for (const [j, e] of events.entries()) {
+      watcher.event(e, `${path}/events/${j}`, repo, model.branch?.label, model.people);
+      if (e.type === "pull:merged") merged.add(e.id);
     }
-    for (const [j, e] of events.entries())
-      watcher.event(e, `${path}/events/${j}`, repo, model.branch?.label, atMerge.get(j), model.people ?? []);
     for (const [j, e] of model.entities.entries()) {
       if (e.kind !== "pull" || e.state !== "merged" || merged.has(e.id) || prior.get(e.id)?.state === "merged") continue;
-      merge(a, `${path}/model/entities/${j}`, repo, e.id, e, null, null, model.people ?? []);
+      merge(a, `${path}/model/entities/${j}`, repo, e.id, mergeFacts(model, e));
     }
     prior = pulls;
   }
@@ -300,9 +303,10 @@ export function toEvidence(input, { routes = null, receipts = [] } = {}) {
   } else if (isObject(input.events) && "items" in input.events) {
     a.source = "diagnostic";
     expect(text(input.state?.repo) && Array.isArray(input.events.items), "City diagnostic");
+    expect(text(input.state.id) && input.state.id === input.events.city, "diagnostic state and events must describe the same city");
     a.gaps.push("diagnostic:bounded-history");
     const items = input.events.items;
-    for (let i = items.length - 1; i >= 0; i--) watcher.event(items[i], `/events/items/${i}`, input.state.repo, null, null, []);
+    for (let i = items.length - 1; i >= 0; i--) watcher.event(items[i], `/events/items/${i}`, input.state.repo, null);
   } else town(a, input.data ?? input, input.data ? "/data" : "");
   expect(!watcher.proofs.size, "receipt does not match a default-branch push");
   return validateEvidence(a);

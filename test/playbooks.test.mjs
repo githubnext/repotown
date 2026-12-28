@@ -185,9 +185,9 @@ test("fill collects more greens than build credits and lands once in request ord
   const w = queueTown(pulls, { mergeQueue: { buildConcurrency: 1, minMerge: 2, maxMerge: 2, fillMinutes: 10 } },
     { issues: pulls.map(p => ({ id: p.closes })) });
   const events = [];
-  w.on("pull:merged", e => events.push(e.id));
+  w.on("pull:merged", e => events.push([e.id, e.gate?.checks, e.gate?.review]));
   ticks(w, 10);
-  assert.deepEqual(events, ["b", "a"]);
+  assert.deepEqual(events, [["b", "success", "approved"], ["a", "success", "approved"]]);
   assert.deepEqual(pulls.map(p => w.resolve(p.closes).state), ["closed", "closed"]);
   const { integration, runners, stats, mainCI } = w.playbooks.snapshot();
   assert.equal(integration.stats.pushes, 1);

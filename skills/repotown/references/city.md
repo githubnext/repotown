@@ -1181,10 +1181,17 @@ Each criterion (↗) and the **AICPA** sources open the official documents
 in a new browser tab. They are not town links and send no town evidence.
 See [authoritative SOC 2 documentation](soc2.md) for all sources.
 
-**Review** means a selected control has a potential violation. **Unknown**
+**Review** means a RepoTown policy exception was observed. **Unknown**
 means evidence is missing or the check failed. **Clear** means no exception
 was observed for the rules evaluated, not that the town is SOC 2 compliant.
-The snapshot and retained workflow episodes are not an audit history.
+Counts are rule evaluations. Check whether they cover configuration, a
+snapshot or observed activity. A configured route need never have run.
+
+Current PR fields cannot establish checks, approval or reviewer independence
+at merge time. A GitHub run list cannot establish job permissions. These
+are evidence gaps, not passes or failures. The tile keeps only the latest
+report; it does not scan live GitHub settings or retain an audit history.
+In a source checkout, see `spec/Soc2.md` for checking a recorded trace.
 
 ### Pages workshop
 
@@ -2768,7 +2775,9 @@ The world adds:
   closing its linked issue), `markReady(id, by)` (draft to open) and
   `build(feature, producer, by)` (a new draft floor, at most 12 per feature;
   returns its id). Each emits `pull:reviewed`, `pull:repaired`,
-  `pull:merged`, `pull:closed`, `pull:ready` or `pull:built`. Scripts call the same actions on their NPC API, as that
+  `pull:merged`, `pull:closed`, `pull:ready` or `pull:built`. Direct and queued
+  `pull:merged` events include `gate` (repository, identifiable author, checks
+  and review at merge time). Scripts call the same actions on their NPC API, as that
   person. On a draft, `api.edit(id, files)` replaces the proposed files;
   `api.edit(id)` adds simulated changed lines to a branch without source.
   Both emit `pull:edited` on success.
