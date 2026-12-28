@@ -764,8 +764,11 @@ test("WebMCP shares tools across viewers, respects opt-outs and retires tools on
   assert.deepEqual((await js(state)).cities.map(c => c.id), ["first", "second"]);
   assert.ok((await js(state)).queries.includes("ui"));
   assert.ok(await js(({ query }) => query.inputSchema.properties.what.enum.includes('ui')));
-  const ui = await js(({ query }) => query.execute({ city: "first", what: "ui", limit: 1 }));
-  assert.deepEqual(ui, await js(({ RepoTown }) => RepoTown.query("first", { what: "ui", limit: 1 })));
+  const [ui, directUI] = await js(({ query, RepoTown }) => Promise.all([
+    query.execute({ city: "first", what: "ui", limit: 1 }),
+    RepoTown.query("first", { what: "ui", limit: 1 }),
+  ]));
+  assert.deepEqual(ui, directUI);
   assert.equal(ui.contributions.items.length, 1);
   assert.equal(ui.contributions.more, ui.contributions.total - 1);
   await assert.rejects(js(({ query }) => query.execute({ city: "private", what: "ui" })), /unknown city private/);
