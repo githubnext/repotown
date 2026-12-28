@@ -31,6 +31,9 @@ window.CracktroDeck.slide({
     .rt-table tbody tr:last-child th { color: var(--rt-fg); }
     .rt-side progress { width: 100%; accent-color: var(--rt-green); }
     .rt-side button:disabled { cursor: default; color: var(--rt-muted); }
+    .handoff { display: none; }
+    :scope[data-cr-reframe] .handoff { display: block; position: absolute; width: 240px; height: 240px; color: var(--rt-green); }
+    .handoff b { position: absolute; inset: 50% 0 auto; text-align: center; color: var(--rt-fg); font: 700 70px/1 var(--mono); }
   `,
   build({ h, slide, town, table, button }) {
     const t = town({
@@ -123,6 +126,9 @@ window.CracktroDeck.slide({
 Why: An alert is not approval. Containing an incident is not the same as deploying and verifying a repair.
 When: Ask for a prediction, then step to Friday evening, midnight, Monday and the end of follow-up. Compare the two columns, not the town counters.`,
     });
+    const calendar = h("div", { class: "handoff", role: "img", "aria-label": "Friday release calendar" },
+      window.CracktroDeck.aw.iconSvg("calendar", "currentColor"), h("b", {}, "FRI"));
+    out.el.append(window.CracktroDeck.preview(calendar, "visual"));
     return window.CracktroSim.attach(out, {
       sims: Object.fromEntries(pair.map(({ model, config }) => [config.policy, { model, config, seed }])),
       sync: true, autostart: false, onError: failed,
