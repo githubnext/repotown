@@ -230,6 +230,10 @@ test("every registered Friday arm reproduces the first archived seed through fol
   assert.deepEqual(registered.recipe, recipe);
   const summary = summarizeFriday(registered.observations);
   assert.equal(summary.blocks, recipe.seeds.length);
+  const sentinel = summary.arms["On-call desk"].matchedTiming.fridaySentinel;
+  assert.equal(sentinel.containment.pairs, recipe.seeds.length);
+  assert.equal(sentinel.detection.minutes, 0);
+  assert.ok(sentinel.containment.minutes < 0);
   const url = new URL("../public/cracktro/studies/friday-release.json", import.meta.url);
   const rows = await runTrials({ ...recipe, seeds: [recipe.seeds[0]] }, url, 4);
   assert.deepEqual(rows, registered.observations.filter(row => row.seed === recipe.seeds[0]));

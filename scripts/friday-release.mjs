@@ -69,7 +69,7 @@ function strata(sample) {
 
 // Calendar policies can move release-triggered cases in or out of the
 // measurement window. Never silently pair two different onset cohorts.
-function matchedTiming(sample, reference) {
+function matchedTiming(sample, reference, pilot) {
   const pairs = [], counts = { onlyHere: 0, onlyReference: 0 };
   for (const [i, state] of sample.entries()) {
     const baseline = new Map(reference[i].incidents.map(c => [c.id, c]));
@@ -88,7 +88,10 @@ function matchedTiming(sample, reference) {
     return { pairs: observed.length,
       minutes: mean(observed.map(([c, b]) => (c[to] - c[from]) - (b[to] - b[from]))) };
   }
+  const sentinel = pairs.filter(([c]) => c.id === "case-3-1");
   return { ...counts, common: pairs.length,
+    ...(!pilot && { fridaySentinel: Object.fromEntries(["detection", "acknowledgement", "containment", "recovery"]
+      .map(stage => [stage, difference("onset", stage, sentinel)])) }),
     releaseDelay: difference("scheduled", "onset", pairs.filter(([c]) => c.kind === "release")),
     discoveryDelay: difference("onset", "detection"), responseDelay: difference("detection", "containment"),
     repairAndVerification: difference("containment", "recovery") };
@@ -143,7 +146,7 @@ export function summarizeFriday(rows, design = recipe, pilot = false) {
           observedMean: count ? sample.reduce((n, s) => n + s[`${stage}Minutes`], 0) / count : null }];
       }));
       return [arm, Object.assign(outcomes, { reference: comparator, stageMinutes, strata: strata(sample),
-        matchedTiming: matchedTiming(sample, reference) })];
+        matchedTiming: matchedTiming(sample, reference, pilot) })];
     })),
   };
 }

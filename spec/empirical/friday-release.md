@@ -187,6 +187,25 @@ minutes on average under cutoff. For the 100 matched infrastructure cases
 the two arms differed in mean time to containment by just 1.8 minutes.
 Lower aggregate exposure is not evidence of uniformly faster response.
 
+The fixed Friday incident gives a clearer comparison than pooling all
+Friday reports. For `case-3-1` all ten pairs reached verification. The
+mean time saved relative to continuous releases depended on the stage:
+
+| Change | Detection | Acknowledgment | Containment | Verified recovery |
+| --- | ---: | ---: | ---: | ---: |
+| Friday cutoff | 0 h | 0 h | 0 h | -195.4 h |
+| Faster monitor | 2 h | 66 h | 1.3 h | -22.4 h |
+| Follow-the-sun | 0 h | 63.5 h | 10.1 h | 197.5 h |
+| Rotating on-call | 0 h | 63.5 h | 62.7 h | 197.4 h |
+
+Positive values here mean **earlier** (the negative of the analyzer's
+`matchedTiming.fridaySentinel` differences, converted to hours). Moving
+the first report from 16:30 to 14:30 let the desk acknowledge it before
+closing, but did not move the authorization and deployment shifts. The
+two staffing changes saved the same time at acknowledgment but not at
+containment. These are conditional results for one scheduled incident
+per enterprise, not an average over incident times.
+
 The continuous arm had only one discovery in the hour before Friday 15:00
 UTC and five in the hour after. Around weekday 17:00 UTC there were 15
 before and nine after, with mean onset-to-containment times of 5,544 and
