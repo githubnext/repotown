@@ -4255,6 +4255,7 @@ function view(container, input, options = {}, surface = {}) {
   on(doc, "pointerdown", e => { if (!pickMenu.hidden && !pickMenu.contains(e.target) && !e.target.closest?.("[data-pick]")) closePick(false); }, true);
   const opensDetails = e => e?.kind === "hall" || e?.kind === "meeting" || e?.kind === "portal" || e?.kind === "deployment" || e?.kind === "release" || e?.kind === "scan" || e?.kind === "advisory" || (e?.kind === "dependency" && !chat);
   function openDialog(item) {
+    if (options.onItemOpen?.(item)) return;
     if (!edit(item)) showDetails(item);
   }
   // Opens an entity's editor: the crafting table for an agent factory or an Actions run, the permit for an issue, the
