@@ -21,17 +21,18 @@ window.CracktroDeck.slide({
   scope: true,
   css: `
     .rt-body { grid-template-columns: 1060px 1fr; gap: 28px; }
-    .rt-side { padding: 18px; gap: 12px; font-size: 24px; background: var(--rt-panel-2); border-radius: 18px; }
+    .rt-side { padding: 14px 18px; gap: 9px; font-size: 24px; background: var(--rt-panel-2); border-radius: 18px; }
     .rt-frame .cr-live { width: max-content; height: auto; }
     .rt-side .rt-note { font-size: 22px; }
     .rt-side .rt-tags { gap: 14px; align-items: center; }
     .rt-side [role=status] { margin-left: auto; font-size: 21px; }
-    .weekend { display: grid; grid-template-columns: 190px 10fr 24fr 24fr 16fr; grid-template-rows: 44px 66px 66px; align-items: center; }
+    .weekend { display: grid; grid-template-columns: 190px 10fr 24fr 24fr 16fr; grid-template-rows: 40px 58px 58px; align-items: center; }
     .weekend > span { text-align: center; font: 600 20px/1.3 var(--mono); }
     .weekend > span:first-child { text-align: left; }
-    .weekend::before { content: ""; background: var(--rt-panel); align-self: stretch; grid-row: 1 / 4; grid-column: 3 / 5; }
+    .shade { background: var(--rt-panel); align-self: stretch; grid-row: 1 / 4; grid-column: 3 / 5; }
     .weekend .sat { grid-area: 1 / 3; z-index: 1; }
     .weekend .sun { grid-area: 1 / 4; z-index: 1; }
+    .weekend > b { grid-column: 1; }
     .track { grid-column: 2 / -1; position: relative; height: 6px; background: var(--rt-line); }
     .elapsed { position: absolute; height: 100%; background: var(--rt-green); transition: right .3s; }
     .mark { display: inline-block; width: 15px; height: 15px; background: var(--rt-fg); box-shadow: 0 0 0 3px var(--rt-panel-2); }
@@ -63,18 +64,23 @@ window.CracktroDeck.slide({
     });
     t.resetButton.remove();
     const marker = stage => h("i", { class: `mark ${stage}`, "aria-hidden": "true" });
-    const lanes = pair.map(({ arm }) => {
-      const elapsed = h("div", { class: "elapsed cr-motion" });
+    const lanes = pair.map(({ arm }, i) => {
+      const elapsed = h("div", { class: "elapsed cr-motion", "data-cr-chart-mark": "" });
       const marks = ["detection", "acknowledgement", "containment"].map(marker);
-      const track = h("div", { class: "track" }, elapsed, marks);
-      return { arm, elapsed, marks, track };
+      const style = `grid-row:${i + 2}`;
+      const track = h("div", { class: "track", style }, elapsed, marks);
+      return { label: h("b", { style }, arm), elapsed, marks, track };
     });
-    const weekend = h("div", { class: "weekend", "aria-hidden": "true" },
+    const shade = h("div", { class: "shade cr-motion", "data-cr-chart-mark": "" });
+    const weekend = h("div", { class: "weekend", "aria-hidden": "true", "data-cr-chart": "weekend" },
       h("span", {}, "Week 4 · UTC"), h("span", {}, "Fri 14:00"),
+      shade,
       h("span", { class: "sat" }, "Saturday"), h("span", { class: "sun" }, "Sunday"), h("span", {}, "Mon 16:00"),
-      lanes.flatMap(({ arm, track }) => [h("b", {}, arm), track]));
+      lanes.flatMap(({ label, track }) => [label, track]));
     const results = table(["Stage (UTC)", ...pair.map(run => run.arm)],
-      Object.entries(stages).map(([stage, label]) => [h("span", {}, stage !== "recovery" && marker(stage), label), "Pending", "Pending"]));
+      Object.entries(stages).map(([stage, label]) => [
+        stage === "recovery" ? label : h("span", {}, marker(stage), label), "Pending", "Pending",
+      ]));
     results.setAttribute("aria-label", "Week 4 shared infrastructure incident by response policy");
     const status = h("p", { role: "status" });
     const progress = h("progress", { max: recipe.steps, value: 0, "aria-label": "Worker hours" });
@@ -169,7 +175,13 @@ window.CracktroDeck.slide({
         h("div", { class: "rt-tags" }, link("Investigate the handoff", "../friday-release.html"),
           link("Compare more seeds", "../studies.html#friday-release")),
       ],
-      enter: clear, leave: clear,
+      enter() {
+        clear();
+        if (!window.CracktroDeck.reducedMotion() && !weekend.closest(".still, .motion-off")) {
+          shade.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }], 1200);
+        }
+      },
+      leave: clear,
       notes: `What: Two workers replay one synthetic Friday report. The live town illustrates monitoring on a separate clock.
 Why: An alert is not approval. Containing an incident is not the same as deploying and verifying a repair.
 When: Ask for a prediction, then step to Friday evening, midnight, Monday and the end of follow-up. Compare the two columns, not the town counters.`,
