@@ -24,7 +24,7 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
       if (!task || (task.execution?.method === "delegate" ? p.sponsor : p.author) !== task.actor) return false;
       const pull = world.model.byId.get(p.id);
       if (pull.closes !== current.issue || pull.checks !== "success") return false;
-      const evidence = { ...task, passedChecks: ["ci", "build", "test"] };
+      const evidence = { ...task, passedChecks: passedChecks() };
       if (!access.canMerge(task.actor, evidence, p.votes)) return false;
       current.votes = [...p.votes];
       return true;
@@ -39,6 +39,8 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
     seed: JSON.stringify([seed, repo.id]), defaultScript: "idle", closedIssueRetentionDays: 0,
     simulation: { ...simulation, runnerSlots: 1 },
   }, { portfolioLease: lease, lots: saved?.lots, playbookState: saved?.playbooks });
+  let usage = world.actions.service;
+  const passedChecks = () => ["ci", ...world.model.byId.get("portfolio-ci").workflow.jobs.map(j => j.id)];
   if (!saved) for (const action of ["code", "repair", "review", ...enterprise ? ["delegate"] : []])
     world.playbooks.enable(STARTERS.find(book => book.id === `town.${action}`), residents);
 
@@ -94,9 +96,7 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
     if (current) delete current.agentLease;
     if (world.errors.length) fail(world.errors[0].message);
     const after = world.playbooks.snapshot().runners;
-    let seconds = 0;
     for (const [kind, row] of Object.entries(after)) {
-      seconds += row.seconds - prior[kind].seconds;
       if (row.completed !== prior[kind].completed)
         emit("town-check", w, { kind, completed: row.completed - prior[kind].completed, failed: row.failed - prior[kind].failed });
     }
@@ -109,7 +109,7 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
       }
       if (pull?.state === "merged") {
         w.approvals = current.votes;
-        w.passedChecks = ["ci", "build", "test"];
+        w.passedChecks = passedChecks();
         w.remaining = 0;
         w.phase = "review";
         emit("town-merge", w, { pull: pull.id, reviewers: [...current.votes] });
@@ -117,6 +117,9 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
       }
     }
     task = null;
+    const total = world.actions.service;
+    const seconds = total - usage;
+    usage = total;
     return seconds;
   }
   return {

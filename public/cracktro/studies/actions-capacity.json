@@ -1,0 +1,9 @@
+{
+  "model": "./actions-capacity.js",
+  "steps": 4,
+  "seeds": [41, 42, 43],
+  "arms": {
+    "Two runners": { "capacity": 2, "repos": 8, "demand": 31, "amplification": 2, "fidelity": "job", "policy": "fifo" },
+    "Four runners": { "capacity": 4, "repos": 8, "demand": 31, "amplification": 2, "fidelity": "job", "policy": "fifo" }
+  }
+}

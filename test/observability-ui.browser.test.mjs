@@ -22,12 +22,13 @@ cityTest("OTel feeds follow delivered workflow evidence without airport metrics 
     if (!original || v.model.byId.get("otel:center").kind !== "issue") throw new Error("Station replaced a repository lot");
     const show = () => v.el.querySelector('[title="Layers"]').click();
     show();
-    const toggle = layers.querySelector('[data-layer="repotown.otel:feeds"]');
-    const count = () => toggle.parentElement.lastChild.textContent;
-    const source = layers.querySelector('[aria-label="OTel source"]');
+    // The collector lot can appear before the analytics worker activates its layer.
+    const toggle = () => layers.querySelector('[data-layer="repotown.otel:feeds"]');
+    const count = () => toggle()?.parentElement.lastChild.textContent;
     await wait(() => count() === "0");
-    const initial = toggle.checked;
-    toggle.click();
+    const source = layers.querySelector('[aria-label="OTel source"]');
+    const initial = toggle().checked;
+    toggle().click();
     await wait(() => layers.innerText.includes("No retained signals"));
     v.world.dispatch("silent");
     v.world.dispatch("writer");
@@ -39,9 +40,9 @@ cityTest("OTel feeds follow delivered workflow evidence without airport metrics 
     if (!lot || original.x !== lot.x || original.z !== lot.z || v.model.entities.filter(e => e.kind === "observatory").length !== 1)
       throw new Error("Dispatch moved or duplicated the station");
     const drawn = v.snapshot();
-    toggle.click();
+    toggle().click();
     const changed = drawn !== v.snapshot();
-    toggle.click();
+    toggle().click();
     await wait(() => source.clientWidth);
     layers.querySelector(".ccity-layer-controls button").click();
     const dock = () => v.el.querySelector(".ccity-otel-view");

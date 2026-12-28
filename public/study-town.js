@@ -52,14 +52,14 @@ export async function explore(container, id, trial) {
     await window.town.viewer.ui.ready;
     return;
   }
-  if (id === "observability") {
+  if (id === "observability" || id === "actions-capacity") {
     // Reduced trials return observations, not a restorable city. Show the exact cutoff in the study dashboard.
     const { state } = await runTrial(trial);
     const entry = catalog.get(id);
     const rows = entry.metrics.map(metric => ({ id: metric, kind: "trial", arm: trial.arm,
       seed: trial.seed, metric, value: studyValue(entry, state[metric]) }));
     window.RepoTown = RepoTown;
-    window.town = RepoTown.mount(container, { id: "town", data: { name: "demo/observability", host: false },
+    window.town = RepoTown.mount(container, { id: "town", data: { name: `demo/${id}`, host: false },
       game: { game: "town", seed: trial.seed } });
     await window.town.viewer.ui.ready;
     await window.town.viewer.ui.showStudy({ id, metrics: entry.metrics, rows, steps: trial.steps, seeds: 1 });

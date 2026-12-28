@@ -473,6 +473,40 @@ cityTest("observability slide switches to matched response workers and clears th
   assert.deepEqual(result.reset, ["–", "–", "–"]);
 }, null, 120000);
 
+cityTest("Actions capacity replays the matched CLI arms and keeps the two-runner town independent", async ({ evaluate, send, waitForNavigation }) => {
+  const { design, url } = await resolveStudy({ id: "sample", template: "actions-capacity", seeds: [41] });
+  const expected = await runTrials(design, url, 2);
+  const slideURL = await evaluate(w => w.location.origin + "/cracktro/#com-actions-capacity");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: slideURL });
+  await loaded;
+  const read = (action, step) => evaluate(async ({ document }, action, step) => {
+    const slide = document.querySelector('[data-slide-scope="com-actions-capacity"]');
+    const button = text => [...slide.querySelectorAll("button")].find(b => b.textContent === text);
+    if (action) button(action).click();
+    for (let i = 0; i < 500; i++) {
+      const status = slide.querySelector(".rt-side [role=status]").textContent;
+      const world = slide.querySelector("iframe")?.contentWindow.town?.viewer?.world;
+      if (status.includes(`Step ${step}/`) && world && (action !== "Dispatch CI" || button("Step jobs"))) {
+        const rows = Array.from(slide.querySelectorAll(".rt-side tbody tr"), tr =>
+          Array.from(tr.querySelectorAll("td"), td => Number(td.textContent)));
+        return { counts: rows.slice(0, 3), jobs: world.runStatus("ci").jobs.map(j => j.state) };
+      }
+      if (/failed|unavailable/i.test(status)) throw new Error(status);
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw new Error(slide.innerText);
+  }, action, step);
+  const start = await read("", 0);
+  const first = await read("Step 30 min", 1);
+  const live = await read("Dispatch CI", 1);
+  assert.deepEqual(live.jobs.sort(), ["queued", "running", "running"]);
+  assert.deepEqual(live.counts, first.counts);
+  const end = await read("Finish", design.steps);
+  assert.deepEqual(end.counts, ["backlog", "success", "cancellations"].map(key => expected.map(r => r.state[key])));
+  assert.deepEqual(await read("Reset study", 0), start);
+});
+
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");
   const loaded = waitForNavigation();

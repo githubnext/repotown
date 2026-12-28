@@ -356,7 +356,7 @@ export function observeOrganization(world, tape, options = {}) {
     const economy = world.economy();
     const stalled = Number(economy.broken || Object.values(economy.factories).some(factory => factory.stalled));
     const bottlenecks = { red, reviews: c.open - red, labels: c.missingLabels, replies: c.missingReplies,
-      runners: board?.runners.pr.queued ?? 0, stalled };
+      runners: board?.runners.pr.capacityWait ?? 0, stalled };
     const bottleneck = Object.entries(bottlenecks).filter(([, n]) => n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "none";
     const obligations = c.missingLabels + c.missingReplies + c.open;
     return { ...c, roles: responsibilities(board), autonomousDays, streak, obligations, red, bottleneck, bottlenecks,

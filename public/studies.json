@@ -164,6 +164,14 @@
     "assets": ["epidemic-investigation.js"]
   },
   {
+    "id": "actions-capacity",
+    "title": "Shared Actions runners",
+    "question": "Can two more Linux runners clear a shared queue of builds and automation?",
+    "odd": "actions.md",
+    "metrics": ["backlog", "p95", "success", "cancellations", "wasted", "cost", "inference", "utilization", "violations"],
+    "assets": ["actions-workload.js"]
+  },
+  {
     "id": "trusted-maintainer",
     "title": "The Trusted Maintainer",
     "question": "Can organizational changes reduce customer exposure more than requiring release evidence, without excluding legitimate contributors?",
