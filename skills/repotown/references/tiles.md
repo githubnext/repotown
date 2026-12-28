@@ -10,8 +10,8 @@ and state. The 3MF file stores a color for each surface, reduced to at most
 four so it fits one Bambu Lab AMS. In Bambu Studio, import the file and match
 its colors to your filaments in the dialog that opens. Colors follow the
 current theme. One grid cell measures 15 mm, matching the
-[physical game](city.md). Scale the model up if small details are thinner than
-your nozzle. Each color change purges filament, so print several copies on one plate
+[physical game](city.md). Thin details such as masts are widened to about 0.7 mm so
+a 0.4 mm nozzle can print them; scale the model up for a larger nozzle. Each color change purges filament, so print several copies on one plate
 to share the waste. The file is a solid relief of the installed tile's surfaces, so
 lines and hidden undersides aren't included, and walls take the roof's color.
 

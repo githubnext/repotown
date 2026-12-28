@@ -46,6 +46,25 @@ function relief(town, tile, grid) {
   }
 }
 
+// Slicers silently drop anything narrower than the nozzle, such as masts and stakes. Widen
+// features less than three samples across, about 0.7 mm, so a 0.4 mm nozzle can print them.
+function thicken({ nx, ny, heights, colors }, margin) {
+  const w = nx + 1, around = [-w - 1, -w, -w + 1, -1, 0, 1, w - 1, w, w + 1];
+  const inside = visit => { for (let y = margin + 1; y < ny; y++) for (let x = 1; x < nx; x++) visit(y * w + x); };
+  const eroded = new Float32Array(heights.length), source = heights.slice(), paint = colors?.slice();
+  inside(k => { eroded[k] = Math.min(...around.map(d => source[k + d])); });
+  inside(k => {
+    const wide = Math.max(...around.map(d => eroded[k + d]));
+    if (source[k] - wide < 0.4) return;
+    for (const d of around) {
+      const to = k + d, x = to % w, y = (to - x) / w;
+      if (x < 1 || x >= nx || y <= margin || y >= ny || heights[to] >= source[k]) continue;
+      heights[to] = source[k];
+      if (colors) for (let j = 0; j < 3; j++) colors[to * 3 + j] = paint[k * 3 + j];
+    }
+  });
+}
+
 // A broad, tapered pawn above the number plate fits on a single road cell.
 function pawn({ nx, ny, heights }) {
   for (let y = 13; y < ny; y++) for (let x = 1; x < nx; x++) {
@@ -73,7 +92,10 @@ function pieceGrid(town, piece, base) {
   if (piece.person) pawn(grid);
   else if (piece.lot.kind === "road") {
     for (let y = 4; y < ny; y++) if (y % 20 < 12) heights.fill(0.5, y * (nx + 1) + 18, y * (nx + 1) + 23);
-  } else relief(town, piece, grid);
+  } else {
+    relief(town, piece, grid);
+    thicken(grid, piece.number ? 12 : 0);
+  }
   if (piece.number) label(grid, piece.number);
   return grid;
 }

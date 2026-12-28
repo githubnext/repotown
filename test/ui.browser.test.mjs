@@ -1424,7 +1424,9 @@ cityTest("tile explorer downloads the selected tile and state as a multicolor 3M
       for (const p of points) p.forEach((n, i) => { max[i] = Math.max(max[i], n); });
       const closed = !duplicates && [...edges].every(edge => edges.has(edge.split(">").reverse().join(">")));
       const colored = edges.size === 3 * model.split("<triangle ").slice(1).length;
-      return { filename, parts: Object.keys(parts), palette, used: [...used].sort(), closed, colored, max, volume };
+      const top = points.filter(p => p[2] === max[2]);
+      const tip = [0, 1].map(i => Math.max(...top.map(p => p[i])) - Math.min(...top.map(p => p[i])));
+      return { filename, parts: Object.keys(parts), palette, used: [...used].sort(), closed, colored, max, volume, tip };
     }
     try {
       const files = {};
@@ -1442,6 +1444,11 @@ cityTest("tile explorer downloads the selected tile and state as a multicolor 3M
           [-0.5, -0.5], [0.5, -0.5], [0, 0.5],
         ].flatMap(([x, z]) => [x, 1, z, 0, 1, 0, 1, 0, 0, 1, 0]) }] } }] });
       const custom = await download();
+      handle.reload({ version: 1, id: "print.test", contributes: [{ id: "trees", point: "city.tiles", view: {
+        kind: "trees", draws: [{ mode: "TRIANGLES", vertices: [
+          [-0.02, -0.02], [0.02, -0.02], [0.02, 0.02], [-0.02, -0.02], [0.02, 0.02], [-0.02, 0.02],
+        ].flatMap(([x, z]) => [x, 1, z, 0, 1, 0, 1, 0, 0, 1, 0]) }] } }] });
+      const mast = await download();
       handle.dispose();
       blob = null;
       button.click();
@@ -1450,7 +1457,7 @@ cityTest("tile explorer downloads the selected tile and state as a multicolor 3M
       const stale = [blob, status.textContent];
       filter.value = "no such tile";
       filter.dispatchEvent(new Event("input"));
-      return { files, cleared, custom, stale, disabled: button.disabled };
+      return { files, cleared, custom, mast, stale, disabled: button.disabled };
     } finally {
       URL.createObjectURL = createObjectURL;
       HTMLAnchorElement.prototype.click = click;
@@ -1471,6 +1478,7 @@ cityTest("tile explorer downloads the selected tile and state as a multicolor 3M
   assert.notDeepEqual(files["issue-open"].palette, files["issue-closed"].palette);
   assert.notEqual(files["feature-planned"].volume, files["feature-shipped"].volume);
   assert.equal(result.custom.palette.at(-1), "#FF0000FF");
+  assert.ok(result.mast.closed && Math.min(...result.mast.tip) >= 0.7, `a mast is wide enough to print: ${result.mast.tip}`);
   assert.equal(result.cleared, "");
   assert.deepEqual(result.stale, [null, ""]);
   assert.equal(result.disabled, true);
