@@ -2,7 +2,7 @@
 export async function zip(entries, type) {
   const files = [], directory = [];
   let offset = 0, size = 0;
-  for (const { name: filename, file } of entries) {
+  for await (const { name: filename, file } of entries) {
     const name = new TextEncoder().encode(filename);
     const gzip = await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
     const view = new DataView(gzip);

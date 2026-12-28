@@ -7,8 +7,8 @@ const SIMILAR = 12;
 
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** Reduce vertex colors to at most four. Index 0 is always the base color, used for the sides and underside. */
-export function printPalette(colors, base) {
+/** Reduce vertex colors to at most four. The `fixed` colors come first and never merge with each other. */
+export function printPalette(colors, fixed) {
   const rgb8 = (source, i = 0) => [0, 1, 2].map(j => Math.round(Math.min(1, Math.max(0, source[i + j])) * 255));
   const groups = new Map(), keys = [];
   const add = rgb => {
@@ -17,7 +17,8 @@ export function printPalette(colors, base) {
     groups.get(key).count++;
     return key;
   };
-  add(rgb8(base));
+  for (const color of fixed) add(rgb8(color));
+  const pinned = groups.size;
   for (let i = 0; i < colors.length; i += 3) keys.push(add(rgb8(colors, i)));
   const clusters = [...groups.values()];
   // Square-root area keeps small accents, such as a state light, from vanishing into large roofs.
@@ -27,7 +28,7 @@ export function printPalette(colors, base) {
   };
   while (clusters.length > 1) {
     let best = Infinity, from = 0, to = 0;
-    for (let i = 0; i < clusters.length; i++) for (let j = i + 1; j < clusters.length; j++) {
+    for (let i = 0; i < clusters.length; i++) for (let j = Math.max(i + 1, pinned); j < clusters.length; j++) {
       const similar = distance(clusters[i].rgb, clusters[j].rgb) < SIMILAR;
       if (!similar && clusters.length <= FILAMENTS) continue;
       const price = similar ? -1 / (1 + cost(clusters[i], clusters[j])) : cost(clusters[i], clusters[j]);
@@ -35,8 +36,8 @@ export function printPalette(colors, base) {
     }
     if (best === Infinity) break;
     const [a, b] = [clusters[to], clusters[from]];
-    // Keep a color the tile really uses rather than an average. The base stays first.
-    clusters[to] = { rgb: to && b.count > a.count ? b.rgb : a.rgb, count: a.count + b.count, members: [...a.members, ...b.members] };
+    // Keep a color the tile really uses rather than an average. Fixed colors stay first.
+    clusters[to] = { rgb: to >= pinned && b.count > a.count ? b.rgb : a.rgb, count: a.count + b.count, members: [...a.members, ...b.members] };
     clusters.splice(from, 1);
   }
   const index = new Map(clusters.flatMap(({ members }, i) => members.map(key => [key, i])));

@@ -3724,6 +3724,17 @@ cityTest("menu theme icons switch palettes and carry the choice to levels and Cr
   assert.deepEqual(await evaluate(selection), ["night", "dark", "#level=poem-generator&theme=night", "?creative"]);
 });
 
+// A 3MF is itself a ZIP archive.
+function modelXml(file) {
+  let pos = 0, xml = "";
+  while (file.readUInt32LE(pos) === 0x04034b50) {
+    const start = pos + 30 + file.readUInt16LE(pos + 26), end = start + file.readUInt32LE(pos + 18);
+    if (file.toString("utf8", pos + 30, start) === "3D/3dmodel.model") xml = inflateRawSync(file.subarray(start, end)).toString();
+    pos = end;
+  }
+  return xml;
+}
+
 cityTest("Physical game downloads share one snapshot, with cards for PR floors but one solid per lot", async ({ evaluate, navigate, send }) => {
   const data = { name: "octo/test", features: [{ id: "f", title: "Search" }],
     pulls: [{ id: "pr", feature: "f", title: "Find cafés" }], people: [{ id: "m", avatar: "mona", label: "Creator" }],
@@ -3761,27 +3772,34 @@ cityTest("Physical game downloads share one snapshot, with cards for PR floors b
     while (zip.readUInt32LE(pos) === 0x04034b50) {
       const start = pos + 30 + zip.readUInt16LE(pos + 26);
       const end = start + zip.readUInt32LE(pos + 18);
-      const stl = inflateRawSync(zip.subarray(start, end));
-      assert.equal(crc32(stl), zip.readUInt32LE(pos + 14));
-      assert.equal(stl.length, 84 + stl.readUInt32LE(80) * 50);
-      models.set(zip.toString("utf8", pos + 30, start), stl);
+      const file = inflateRawSync(zip.subarray(start, end));
+      assert.equal(crc32(file), zip.readUInt32LE(pos + 14));
+      models.set(zip.toString("utf8", pos + 30, start), modelXml(file));
       pos = end;
     }
     assert.equal(zip.readUInt32LE(zip.length - 6), pos, "central directory offset");
     const kinds = [...models.keys()].filter(name => !name.startsWith("terrain-")).map(name => name.split("-")[1]);
-    assert.deepEqual(kinds, ["hall.stl", "feature.stl", ...Array(4).fill("issue.stl"), "meeting.stl", "meeting.stl", "npc.stl"]);
-    // Each oriented edge must meet exactly one opposite edge, including along the flat base.
-    const solid = models.get("2-feature.stl"), edges = new Set();
-    for (let i = 84; i < solid.length; i += 50) {
-      const points = [12, 24, 36].map(k => solid.toString("hex", i + k, i + k + 12));
-      for (let j = 0; j < 3; j++) {
-        const a = points[j], b = points[(j + 1) % 3];
-        assert.notEqual(a, b);
-        assert.ok(!edges.has(a + b));
-        edges.add(a + b);
+    assert.deepEqual(kinds, ["hall.3mf", "feature.3mf", ...Array(4).fill("issue.3mf"), "meeting.3mf", "meeting.3mf", "npc.3mf"]);
+    for (const [name, model] of models) {
+      const palette = [...model.matchAll(/<m:color color="(.+?)"/g)].map(m => m[1]);
+      const heights = [...model.matchAll(/<vertex .+? z="(.+?)"/g)].map(m => Number(m[1]));
+      // Each oriented edge must meet exactly one opposite edge, including along the flat base.
+      const edges = new Set(), used = new Set(), numbers = new Set();
+      for (const m of model.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="(\d+)"/g)) {
+        const ids = m.slice(1, 4), color = Number(m[4]);
+        used.add(color);
+        if (ids.every(id => heights[id] === 2.3)) numbers.add(color);
+        ids.forEach((a, j) => {
+          const edge = `${a}>${ids[(j + 1) % 3]}`;
+          assert.ok(!edges.has(edge), name);
+          edges.add(edge);
+        });
       }
+      for (const edge of edges) assert.ok(edges.has(edge.split(">").reverse().join(">")), name);
+      assert.ok(palette.length > (name === "terrain-lawn.3mf" ? 0 : 1) && palette.length <= 4, `${name}: ${palette}`);
+      assert.equal(used.size, palette.length, name);
+      if (!name.startsWith("terrain-")) assert.ok(numbers.has(1), `${name} has a separately colored number`);
     }
-    for (const edge of edges) assert.ok(edges.has(edge.slice(24) + edge.slice(0, 24)));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

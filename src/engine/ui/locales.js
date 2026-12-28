@@ -202,7 +202,7 @@ const controls = {
   "settings.cards": "Print cards",
   "settings.cardsHint": "Cut out nine cards per PDF page. Match each building and NPC to its piece number.",
   "settings.models": "Download 3D models",
-  "settings.modelsHint": "STL files for tiles, NPCs and reusable terrain. Print in millimeters on a 15 mm grid.",
+  "settings.modelsHint": "Multicolor 3MF files for tiles, NPCs and reusable terrain. Print in millimeters on a 15 mm grid.",
   "settings.preparing": "Preparing download…",
   "settings.snapshot": "Reopen Settings to capture a new snapshot.",
   "settings.exportFailed": "Export failed.",
