@@ -95,7 +95,7 @@ async function report(result, reference, cells, curve, download) {
   } }, "Reveal hidden demand");
   const truth = h("div", {}, reveal);
   const outcomes = ["value", "clean", "alerts", "incidents", "worstDecile", "credits", "coverage", "unused"];
-  return h("section", {}, h("div", { class: "heading" }, h("h3", {}, "Selected vs independent"),
+  return h("section", {}, h("div", { class: "heading" }, h("h3", {}, `Selected vs ${reference.arm}`),
     download("Download evidence", "campaign-portfolio.json", { result, reference, cells, curve })),
   table("Matched policies", ["Allocation", ...outcomes], [reference, result].map(r => [r.arm, ...outcomes.map(k => r.state[k])])),
   h("div", { class: "grid" }, bars("AI credits spent", campaigns.map(c => [c.id, c.credits])),
@@ -105,7 +105,7 @@ async function report(result, reference, cells, curve, download) {
   h("details", {}, h("summary", {}, "Trace a decision or common failure"), await propagation(events), control(filter), list),
   h("details", {}, h("summary", {}, "Team inequality and evidence gaps"), bars("Team product hours", teams.map(t => [t.id, t.product])), truth),
   h("h3", {}, "What if we removed a campaign?"),
-  h("p", { class: "hint" }, "All eight subsets under the selected policy and schedule, including campaigns switched off above. Signs show changes, not whether they are desirable."),
+  h("p", { class: "hint" }, "All eight subsets under the selected policy and schedule. Switched-off campaigns rejoin without reserved credits. Signs show changes, not whether they are desirable."),
   control(metric), matrix,
   h("h3", {}, "Counterfactuals and Pareto frontier"),
   table("Coalitions", ["Portfolio", "Value", "Clean", "Alerts", "Incidents", "Bottom decile", "Credits", "Frontier"],
@@ -132,7 +132,12 @@ export async function campaignLab(trial, download, replay = false) {
   const status = h("p", { role: "status" }), output = h("div");
   const run = h("button", { class: "primary", onclick: compare }, "Compare portfolios");
   const inputs = [...controls, ...campaigns.flatMap(c => Object.values(c))];
+  function updateReservations() {
+    for (const c of campaigns) c.reserve.disabled = c.enabled.value === "Off";
+  }
+  updateReservations();
   for (const input of inputs) input.onchange = () => {
+    updateReservations();
     output.replaceChildren();
     status.textContent = "";
     if (input === stress) {
@@ -148,7 +153,7 @@ export async function campaignLab(trial, download, replay = false) {
   };
   async function compare() {
     const mask = campaigns.reduce((n, c, i) => c.enabled.value === "Off" ? n : n + 2 ** i, 0);
-    const definitions = campaigns.map((c, i) => ({ model: campaignModels[i], reserve: Number(c.reserve.value),
+    const definitions = campaigns.map((c, i) => ({ model: campaignModels[i], reserve: c.reserve.disabled ? 0 : Number(c.reserve.value),
       schedule: { every: Number(c.every.value), offset: Number(c.offset.value) },
       ...(c.enabled.value.startsWith("Suspend") && { suspend: 2, resume: 6 }),
       ...(c.target.value !== "Default" && { [c.target.value === "First team" ? "include" : "exclude"]: [1, 2, 3, 4, 5] }) }));
@@ -162,7 +167,7 @@ export async function campaignLab(trial, download, replay = false) {
     output.replaceChildren();
     try {
       const result = await attempt(mask, policy.value, settings.budget, true);
-      const reference = await attempt(mask, "independent");
+      const reference = await attempt(mask, policy.value === "coordinated-local" ? "local" : "independent");
       const cells = [];
       for (let i = 0; i < 8; i++) {
         status.textContent = `Comparing subset ${i + 1} of 8…`;
@@ -177,7 +182,10 @@ export async function campaignLab(trial, download, replay = false) {
       output.append(await report(result, reference, cells, curve, download));
       status.textContent = "Matched replay complete. One synthetic enterprise, not a policy recommendation.";
     } catch (error) { status.textContent = error.message; }
-    finally { for (const input of [...inputs, run]) input.disabled = false; }
+    finally {
+      for (const input of [...inputs, run]) input.disabled = false;
+      updateReservations();
+    }
   }
   if (replay) await compare();
   return h("section", {}, h("h2", {}, "Campaign operations center"),

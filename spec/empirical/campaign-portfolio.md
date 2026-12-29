@@ -208,9 +208,11 @@ incremental cells, paired comparisons and both factorial analyses.
 
 In Studies, predict whether holding back two hours for human work will shrink
 the review pipeline **and** improve delivery. Select `review`, set the hours,
-choose a stress and compare. The second run uses independent scheduling with
-the same selected campaigns. The decomposition separately varies all three
-switches. An **Explore** link replays a single seed, not an estimate. Try
+choose a stress and compare. The reference uses independent scheduling with
+the same selected campaigns. For `coordinated-local` it uses `local` so both
+runs retain local ownership. The decomposition varies all three switches;
+campaigns switched off in the selected portfolio rejoin without reserved
+credits. An **Explore** link replays a single seed, not an estimate. Try
 Independent and Review on seed 7, then reveal the measured comparison on
 the slide. The live town illustrates a queue; it does not generate the results.
 

@@ -80,6 +80,26 @@ cityTest("security economy grades the combined non-insurer loss, not just operat
   assert.match(result.retained, /operators, customers and suppliers\s*1,?358/);
 });
 
+cityTest("campaign comparisons keep local ownership and release disabled reservations", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#campaign-portfolio` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const find = label => document.querySelector(`[aria-label="${label}"]`);
+    for (let i = 0; i < 400 && !find("Allocation"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    for (const [label, value] of [["Allocation", "coordinated-local"], ["Credits per period", "30"],
+      ["Repo Assist reserved credits", "20"], ["Dependabot reserved credits", "20"], ["Dependabot status", "Off"]]) {
+      find(label).value = value;
+      find(label).dispatchEvent(new Event("change"));
+    }
+    await [...document.querySelectorAll("button")].find(b => b.textContent === "Compare portfolios").onclick();
+    return { arms: Array.from(find("Matched policies").tBodies[0].rows, row => row.cells[0].textContent),
+      subsets: find("Coalitions").tBodies[0].rows.length, disabled: find("Dependabot reserved credits").disabled };
+  });
+  assert.deepEqual(result, { arms: ["local", "coordinated-local"], subsets: 8, disabled: true });
+});
+
 cityTest("learning lab traces a use to its source and discards evidence when changing the intervention", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();
