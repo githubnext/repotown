@@ -167,7 +167,47 @@ The interactive, blinded measurement challenge is
 The observable game challenge is deterministic for its seed and withholds its
 ground-truth counts until a diagnosis is committed.
 
-**Limitations.** The synthetic prevalence, reporting, cost and severity
+## Control-room investigation
+
+Open **Automation control room → [The Invisible Enterprise](https://githubnext.github.io/repotown/invisible-enterprise.html?seed=7)**.
+In **Episodes**, pick a report to follow its delivery, daily collection,
+assessment and escalation. A direct report → repair edge identifies which
+receipt earned a queue slot; the separate decision → repair edge records
+authorization. Attempts consume credits but imply neither success nor recovery.
+Collection separates receipts by source and delivery day. A point decision
+traces only the chosen estimator's inputs: for example, weighted audits use
+only today's audit findings, capture-recapture uses static and runtime, and
+particles trace the last completed update. Upper-bound and alert policies
+trace the retained counts used by those rules instead. A receipt used only
+to choose a repair has no path to the assessment. The estimate and range on
+the dashboard are context, not additional decision inputs. Duplicates can
+appear in collection without inflating the distinct backlog.
+Static and runtime checks share an outage path; changing audit ancestry also
+changes verification independence in this model.
+
+Commit a diagnosis at the latest observed day, or abstain. The reveal scores
+that day's **pre-repair** severity debt against the governor's 26-point limit,
+including prior unverified residuals once. Its estimate is the one used for
+the decision, before the study's end-of-day filter update. Scrubbing backward
+does not allow a new prediction with hindsight. Replay with no audits or
+shorter retention to compare the same seed and cutoff against the previous
+policy; changed actions can change later evidence.
+
+[`invisibleReplay`](../../src/engine/ecosystem/invisible-enterprise.js)
+advances the same synthetic model on demand. `view(day)` returns a detached
+prefix, `commit(day, claim)` binds `above`, `below` or `uncertain`, and
+`telemetry(day)` exports the observed prefix for the enterprise
+[`observe` and `replay`](../../scripts/empirical/telemetry.mjs) pipeline.
+The download uses v1 hours (`[0, day × 24)`), with daily review objects and
+case aliases assigned only at delivery. Raw reports expire by delivery day;
+historical decision summaries and charges remain. The export is incomplete
+by design: it never includes pending reports, latent condition IDs, repair
+outcomes or grades, even after reveal. This is simulated telemetry, not a
+connection to production systems or a refit of earlier studies.
+
+## Limitations
+
+The synthetic prevalence, reporting, cost and severity
 parameters are not calibrated to production repositories. Interval coverage
 and posterior scores are measured over small seed blocks and are not
 probabilities about an actual organization. The state-space filter is an
@@ -175,8 +215,8 @@ approximation; the partial-identification envelope is assumption-based, not a
 formal Manski bound; SMC is not simulation-based calibration of a correct
 posterior; and the risk-weighted policy is only corrected for its recorded
 same-day sampling probabilities. Deliberate structural stress is not an
-exhaustive misspecification analysis. The interactive observatory is a
-research challenge, not a connection to live automation-control-room events.
+exhaustive misspecification analysis. The separate paired-dashboard challenge
+does not supply evidence to the control-room replay.
 If an observation contradicts the sensitivity/specificity envelope, the study
 marks it infeasible and reports the full population range rather than collapsing
 inconsistent bounds to a falsely precise endpoint. Probability metrics are emitted only for the Gaussian approximation to the
