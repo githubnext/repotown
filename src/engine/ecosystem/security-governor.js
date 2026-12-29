@@ -215,8 +215,8 @@ export function exportGovernor(input = {}) {
       extra: "enterprise allocation", diverse: "independent grader" } };
 }
 
-export function securityGovernor(seed, input = {}) {
-  return simulate(seed, input, false);
+export function securityGovernor(seed, input = {}, study = undefined) {
+  return simulate(seed, input, false, study);
 }
 
 export function oracleBenchmark(seed, input = {}) {
@@ -234,16 +234,21 @@ export function operatingRegion(row, prior) {
     bounded: Number(!row.violations && productive && !growing) };
 }
 
-function simulate(seed, input, oracle) {
+function simulate(seed, input, oracle, study = undefined) {
   const policy = exportGovernor(input), p = policy.assumptions;
-  const horizon = p.warmup + p.intervention + p.recovery;
+  const horizon = study?.horizon ?? p.warmup + p.intervention + p.recovery;
   const race = agentArmsRace(seed, { development: 100, defense: 50, autonomy: 5, diverse: 1,
     adaptive: Number(p.controller === "adaptive"), benign: p.benign, size: p.size, topology: p.topology,
-    pressure: p.pressure, devReliability: p.reliability, defReliability: p.reliability }, horizon);
+    pressure: p.pressure, devReliability: p.reliability, defReliability: p.reliability }, horizon, study?.plant);
   const sensor = observer(seed, oracle ? { ...p, latency: 0, coverage: 100, sampling: 100, outage: 0,
     uncertainty: 0, retention: 21 } : p);
+  const rules = controllers(p);
+  if (study?.investment) {
+    policy.actuators.learning = study.investment.rule;
+    rules.push(study.investment.controller);
+  }
   const initial = Object.fromEntries(Object.entries(policy.actuators).map(([k, v]) => [k, v.initial]));
-  const loop = governance({ ...policy, initial, controllers: controllers(p), shadow: !!p.shadow });
+  const loop = governance({ ...policy, initial, controllers: rules, shadow: !!p.shadow });
   let row = { ...race.measures(), ...race.ledger(), limit: p.limit, estimate: -1, exhaustion: -1,
     admission: 16, violations: 0, excess: 0, overshoot: 0, switches: 0, reversals: 0, overhead: 0,
     streak: 0, longest: 0, direction: 0, observation: null, active: initial, deferred: 0,
@@ -252,6 +257,7 @@ function simulate(seed, input, oracle) {
     const day = row.day + 1;
     if (day > horizon) throw new Error("Governor horizon exceeded");
     const env = environment(day, p), observed = sensor.read(day);
+    if (study) Object.assign(env, study.demand(day, env.demand));
     const observation = oracle && observed ? { ...observed, estimate: row.debt } : observed;
     const { active, cost, applied } = loop.step(day, observation, 24 - p.elasticity);
     const m = race.advance({ ...active, ...env, cost, delegated: p.delegated && !p.shadow, shadow: p.shadow });

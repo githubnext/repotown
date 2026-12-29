@@ -71,3 +71,24 @@ for the registered [worker](../../public/cracktro/studies/digital-immune-system.
 `node scripts/digital-immune-system.mjs` for observations, calibration and
 forecast. [Interactive replay](https://githubnext.github.io/repotown/cracktro/#com-digital-immune-system)
 and [institutional memory](../../public/digital-immune-system.html).
+
+## Audit addendum · 29 December 2026 UTC
+
+The protocol and seeds above were committed in `87556cd1`. The recipe is
+authoritative: the seven *nonbaseline* scenarios are six single changes
+and their combination. During implementation the first forecast attempt
+failed at the sampler interface. After inspecting a preliminary run we
+restricted recognition to local records, separated informal messages from
+postmortems, isolated external control ownership, charged acceptance as a
+separate task and metered completed runner service. The registered panels
+were rerun, not pooled. The original test population is separate from
+training but was seen during development. Neither the score nor any
+registration threshold changed.
+
+**Additional confirmation, fixed before drawing it.** Freeze Adaptive,
+one slot, and the calibrated mixture. Use another 12 distributed enterprises
+from generator seed 7104 with the same factor distributions. Evaluate once
+against both fixed None and hybrid Governed, using the same paired endpoints,
+offset and boundedness tests. No search on this panel. Also report exploratory
+paired hazard intervals by half-year. These additions do not replace the
+registered forecast.
