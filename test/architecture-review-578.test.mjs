@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { resolveStudy } from "../public/studies.js";
 import { campaignPortfolio } from "../src/engine/campaign-portfolio.js";
 import { securityGovernor } from "../src/engine/ecosystem/security-governor.js";
 import { traceProvenance } from "../src/engine/provenance.js";
+import { compareStudyArms } from "../src/engine/study-semantics.js";
 import { createStudiesMcpServer } from "../src/mcp/server.mjs";
 import { createStudiesService } from "../src/studies/api.mjs";
 import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
@@ -78,6 +80,27 @@ test("a complete tie arm cannot lend evidence to a selectively observed candidat
     assert.equal(outcome.bestCandidateArm, null);
   }
   assert.equal(compare(10).bestCandidateArm, "candidate");
+});
+
+test("campaign value alone cannot establish support when alerts are missing or worse", async () => {
+  const seeds = [1, 2, 3, 4, 5, 6];
+  const armNames = ["Human", "Repo Assist"];
+  const study = await resolveStudy({ id: "alert-panel", template: "campaign-portfolio", seeds, arms: armNames });
+  const { entry, design } = study;
+  const control = Object.fromEntries(entry.metrics.map(name => [name, 1]));
+  for (const [alerts, expected] of [[null, "abstain"], [10, "inconclusive"], [1, "supported"]]) {
+    const trials = armNames.flatMap(arm => seeds.map(seed => ({
+      arm, seed, position: { step: design.steps },
+      state: arm === "Human" ? control : { ...control, value: 10, alerts },
+    })));
+    const result = reduceStudyResults({
+      studyId: study.spec.id, templateId: entry.id, title: entry.title, question: entry.question,
+      executionStatus: "completed", armNames, referenceArm: "Human", seeds, trials,
+      metricsMeta: buildMetricsMetadata(entry),
+    });
+    assert.equal(result.scientificOutcome.decision, expected);
+    assert.equal(compareStudyArms(study, trials).decision.status, expected);
+  }
 });
 
 test("MCP resumes a budget-paused study after stale accounting and CLI reads the same ordered panel", async t => {
