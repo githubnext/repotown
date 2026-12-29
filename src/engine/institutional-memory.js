@@ -5,12 +5,70 @@ import { connect, relationship } from "./playbooks/relationships.js";
 import { DAY, settings } from "./playbooks/settings.js";
 import { revise } from "./ecosystem/security.js";
 
+// Both domains use the same residents, component skills, retention and
+// evidence updates. Maintenance pulls a lesson on demand instead of sending
+// one discussion to every repository for every incident.
+function board(halfLife) {
+  const ctx = { now: 0, config: settings({ organization: { halfLifeDays: halfLife } }),
+    org: { actors: new Map(), components: new Map(), projects: [] } };
+  function resident(id, agent = false) {
+    if (!ctx.org.actors.has(id)) ctx.org.actors.set(id, { id, origin: agent ? "agent" : "resident",
+      access: "write", learning: 1, skills: [], edges: [] });
+    return ctx.org.actors.get(id);
+  }
+  function acquire(path, actor, entry, source, exposure) {
+    if (exposure) studyPath(ctx, resident(actor), path, exposure);
+    if (!entry.personal) remember(ctx, path, source, actor, entry.confidence);
+  }
+  return { ctx, resident, acquire };
+}
+
+const confidence = (value, change) => revise({ reputation: value }, { reputation: change }).reputation;
+
+export function maintenanceMemory(halfLife, competing) {
+  const { ctx, resident, acquire } = board(Math.max(1, halfLife * 7));
+  const index = new Map(), active = new Set();
+  function strength(entry) {
+    if (entry.lost || !halfLife) return 0;
+    return entry.confidence * (halfLife === -1 ? 1 : 2 ** ((entry.at - ctx.now) / (DAY * 7 * halfLife)));
+  }
+  function retire(entry) {
+    if (!active.delete(entry)) return;
+    entry.lost = true;
+    const rows = index.get(entry.key);
+    rows.splice(rows.indexOf(entry), 1);
+    if (!rows.length) index.delete(entry.key);
+  }
+  function install(entry) {
+    const rows = index.get(entry.key) ?? [];
+    const old = rows.find(e => e.practice === entry.practice) ?? (rows.length >= competing ? rows[0] : undefined);
+    if (old) retire(old);
+    entry.at = ctx.now;
+    active.add(entry);
+    rows.push(entry);
+    index.set(entry.key, rows);
+    const path = JSON.stringify([entry.scope, "ci", `automation-maintenance:${entry.cue}`]);
+    acquire(path, entry.owner, entry, entry.source, entry.personal ? 1 : 0);
+    return old;
+  }
+  function evaluate(entry, actor, success) {
+    entry.confidence = confidence(entry.confidence, success ? .45 : -.7);
+    if (success) entry.at = ctx.now;
+    connect(ctx, actor, entry.owner, "ci", success ? "assist" : "broken");
+  }
+  function trust(reader, author) {
+    const a = resident(reader), edge = a.edges.find(e => e.to === author);
+    return edge ? relationship(ctx, a, edge).trust.ci : .5;
+  }
+  return { active, resident, strength, install, retire, evaluate, trust,
+    start: week => { ctx.now = week * 7 * DAY; }, select: key => index.get(key) ?? [] };
+}
+
 // The host supplies observable cases, a paid replication procedure and a work
 // budget. No answer key, success label or simulator state enters the board.
 export function institutionalMemory({ domain, sites, policy, halfLife, turnover, transfer, restructure,
   draw, replicate, alternatives }) {
-  const ctx = { now: 0, config: settings({ organization: { halfLifeDays: halfLife } }),
-    org: { actors: new Map(), components: new Map(), projects: [] } };
+  const { ctx, resident, acquire } = board(halfLife);
   const timeline = [], jobs = [], practices = [], controls = new Map(), recent = new Map();
   const measures = { observed: 0, recognized: 0, lessons: 0, documented: 0, validated: 0, disputed: 0,
     received: 0, understood: 0, adopted: 0, lost: 0, departed: 0, acquisitionDays: 0, diffusionDays: 0,
@@ -23,11 +81,6 @@ export function institutionalMemory({ domain, sites, policy, halfLife, turnover,
   const local = ["personal", "repository", "independent"].includes(policy);
   const scope = policy === "personal" ? "individual" : policy === "peer" ? "team" : local ? "repository" :
     policy === "champion" ? "organization" : policy === "disclosure" ? "ecosystem" : "enterprise";
-  function resident(id, agent = false) {
-    if (!ctx.org.actors.has(id)) ctx.org.actors.set(id, { id, origin: agent ? "agent" : "resident",
-      access: "write", learning: 1, skills: [], edges: [] });
-    return ctx.org.actors.get(id);
-  }
   for (const site of sites) {
     resident(site.lead);
     resident(site.agent, true);
@@ -143,8 +196,7 @@ export function institutionalMemory({ domain, sites, policy, halfLife, turnover,
         emit("contradiction", entry, { alternative: old.practice }, [old.id, parent]);
       } else lose(old, "replaced");
     }
-    studyPath(ctx, resident(actor), path, 2);
-    if (!lesson.personal) remember(ctx, path, control ? "tests" : "documentation", actor, lesson.confidence);
+    acquire(path, actor, lesson, control ? "tests" : "documentation", 2);
     measures.adopted++;
     measures.adoptionDays += day - lesson.day;
     if (lesson.origin !== target.repo) measures.transfers++;
@@ -292,7 +344,7 @@ export function institutionalMemory({ domain, sites, policy, halfLife, turnover,
               { procedure: independent ? "independent replay" : "author replay" }, [extracted]);
             if (!result) { measures.disputed++; return; }
             measures.validated++;
-            lesson.confidence = revise({ reputation: lesson.confidence }, { reputation: .45 }).reputation;
+            lesson.confidence = confidence(lesson.confidence, .45);
             schedule("documentation", () => publish(lesson, site, validation));
           }, independent ? 3 : 1, independent ? 3 : 1);
         });
@@ -307,7 +359,7 @@ export function institutionalMemory({ domain, sites, policy, halfLife, turnover,
       if (p.lost) return;
       p.challenges++;
       const before = p.confidence;
-      p.confidence = revise({ reputation: before }, { reputation: -.25 }).reputation;
+      p.confidence = confidence(before, -.25);
       p.value = p.confidence;
       const review = emit("evaluated", p, { before, confidence: p.confidence, applications: p.applications,
         challenges: p.challenges }, [p.id, evidence]);

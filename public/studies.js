@@ -39,7 +39,10 @@ export async function resolveStudy(input) {
 }
 
 export function studyValue(entry, value, metric = "") {
-  if (entry.id === "centralization-dividend" && value === -1 &&
+  if (entry.id === "learning-dividend" && value === -1 &&
+      ["firstDiagnosis", "subsequentDiagnosis", "survival", "reuseRate", "transferRate", "costPerLesson",
+        "applicationsPerLesson", "duplicateRatio", "expertSaturation"].includes(metric)) return null;
+  if (["centralization-dividend", "learning-dividend"].includes(entry.id) && value === -1 &&
       ["detection", "recovery", "saturation", "onboarding", "first", "sustained", "costPerRepo", "perOutcome", "perInstall",
         "adoptionHours", "upgradeLatency", "repairEffort"].includes(metric)) return null;
   if (entry.id === "digital-immune-system" && value === -1 && metric !== "lateGrowth") return null;

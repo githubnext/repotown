@@ -42,6 +42,11 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   shock, then trace versions, backlog and team costs. Use equivalent
   execution to isolate ownership; switch to native to include targeting.
   Run `/studies run centralization-dividend` for the matched greenfield year.
+- **Share a repair:** in [The Learning Dividend](https://githubnext.github.io/repotown/studies.html#learning-dividend),
+  choose who remembers fixes separately from who owns the workflows. Trace
+  a validated use or a contradiction back to its source, then compare the
+  product hours left after teaching and checking the fix. Run
+  `/studies run learning-dividend` for a matched synthetic year.
 - **Govern enterprise automation:** open **Automation control room → The Security Governor**
   or run `/studies run security-governor`. Compare the estimate with actual debt,
   inspect a delayed decision, then try the two-quarter challenge. Use **Shadow only**

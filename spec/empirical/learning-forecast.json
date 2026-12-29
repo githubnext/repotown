@@ -1,0 +1,43 @@
+{
+  "version": 1, "study": "learning-dividend", "arm": "CAO federated",
+  "kind": "projection", "origin": "Synthetic migration decision, month zero", "horizons": [3, 6, 12],
+  "fixed": { "repositories": 30, "start": "migration", "estimand": "native", "frequency": 12 },
+  "streamBindings": { "populationSeed": "population" },
+  "controls": {
+    "policy": { "value": "federated", "values": ["none", "enterprise", "federated", "continuous"] },
+    "validation": { "value": 1, "integer": true, "min": 0, "max": 3 },
+    "refresh": { "value": 8, "integer": true, "min": 0, "max": 52 },
+    "staff": { "value": 1, "integer": true, "min": 1, "max": 3 }
+  },
+  "reference": { "policy": "none" },
+  "factors": {
+    "recurrence": { "kind": "uniform", "uncertainty": "parameter", "mean": 55, "scale": 35, "integer": true },
+    "transfer": { "kind": "uniform", "uncertainty": "parameter", "mean": 60, "scale": 30, "integer": true },
+    "quality": { "kind": "uniform", "uncertainty": "parameter", "mean": 75, "scale": 20, "integer": true },
+    "turnover": { "kind": "empirical", "uncertainty": "aleatory", "values": [0, 10, 30] },
+    "evolution": { "kind": "empirical", "uncertainty": "structural", "values": [5, 25] },
+    "misleading": { "kind": "empirical", "uncertainty": "structural", "values": [0, 20] }
+  },
+  "stress": [
+    { "id": "stale-advice", "seed": 1893, "config": { "recurrence": 70, "transfer": 15, "quality": 35, "turnover": 50, "evolution": 60, "misleading": 60, "shock": 5, "sharedFailure": 50 } }
+  ],
+  "outcomes": {
+    "benefit": { "metric": "benefit", "op": "terminal", "direction": "max", "unacceptable": 0 },
+    "downtime": { "metric": "repoHours", "op": "terminal", "direction": "min" },
+    "product": { "metric": "product", "op": "terminal", "direction": "max" },
+    "clean": { "metric": "clean", "op": "terminal", "direction": "max" },
+    "incorrect": { "metric": "incorrect", "op": "terminal", "direction": "min", "unacceptable": 3 },
+    "expertQueue": { "metric": "expertQueue", "op": "max", "direction": "min" },
+    "investment": { "metric": "investment", "op": "terminal", "direction": "min" }
+  },
+  "sampling": { "method": "lhs", "seed": 1894, "blocks": 6, "points": 2, "inner": 2, "draws": 500, "maxTrials": 200 },
+  "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] },
+  "sensitivities": [
+    { "kind": "contrast", "x": "policy", "to": "continuous", "outcome": "benefit" },
+    { "kind": "contrast", "x": "staff", "to": 2, "outcome": "benefit" },
+    { "kind": "delta", "x": "validation", "steps": [1], "outcome": "benefit" },
+    { "kind": "delta", "x": "refresh", "steps": [4], "outcome": "incorrect" }
+  ],
+  "constraints": [{ "outcome": "incorrect", "maxProbability": 0.25 }],
+  "optimization": { "outcome": "benefit", "proposals": 3, "replications": 4, "downside": 0.5, "maxTrials": 128 }
+}

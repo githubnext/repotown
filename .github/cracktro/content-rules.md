@@ -5,6 +5,9 @@ results from simulated towns separate from observations of real projects.
 
 ## Measured-data exceptions
 
+- **Can the next team skip the investigation?** (`com-learning-dividend`):
+  [four paired synthetic enterprises](refresh/matched-studies.md#workflow-learning).
+  The interactive rerun uses one seed. The town is a separate example.
 - [Matched study comparisons](refresh/matched-studies.md): conflicts,
   approvals, mentoring, growth, dependency recovery and investigation use
   synthetic runs. Replaying an earlier design does not revise its archive.

@@ -1,0 +1,52 @@
+{
+  "version": 1, "grader": "learning-dividend",
+  "inputs": {
+    "populations": {
+      "pilot": { "repositories": 30, "heterogeneity": 40 },
+      "fresh": { "repositories": 40, "heterogeneity": 65 },
+      "unseen": { "repositories": 50, "heterogeneity": 85 }
+    },
+    "scenarios": {
+      "routine": { "frequency": 12, "recurrence": 65 },
+      "churn": { "frequency": 15, "recurrence": 40, "turnover": 25 },
+      "expert-loss": { "frequency": 15, "turnover": 70, "transfer": 15, "recurrence": 10 },
+      "stale-guidance": { "frequency": 20, "quality": 40, "evolution": 70, "misleading": 65 },
+      "outage": { "frequency": 25, "shock": 5, "sharedFailure": 70, "turnover": 25 }
+    }
+  },
+  "parameters": {
+    "policy": { "distribution": "choice", "initial": "federated", "values": ["none", "personal", "repository", "team", "peer", "enterprise", "platform", "federated", "continuous"] },
+    "staff": { "distribution": "choice", "initial": 1, "values": [1, 2] },
+    "documentAfter": { "distribution": "choice", "initial": 2, "values": [1, 2, 4] },
+    "trainAfter": { "distribution": "choice", "initial": 3, "values": [1, 3, 6] },
+    "automateAfter": { "distribution": "choice", "initial": 4, "values": [2, 4, 8] },
+    "validation": { "distribution": "choice", "initial": 1, "values": [0, 1, 2, 3] },
+    "refresh": { "distribution": "choice", "initial": 8, "values": [0, 4, 8, 26] },
+    "specialists": { "distribution": "choice", "initial": 1, "values": [0, 1] },
+    "automate": { "distribution": "choice", "initial": 1, "values": [0, 1] },
+    "improvement": { "distribution": "choice", "initial": 1, "values": [0, 1] },
+    "competing": { "distribution": "choice", "initial": 2, "values": [1, 2, 3] },
+    "retireAfter": { "distribution": "choice", "initial": 26, "values": [8, 26, 52] },
+    "trust": { "distribution": "choice", "initial": 60, "values": [30, 60, 90] }
+  },
+  "constraints": [],
+  "objectives": [
+    { "metric": "benefit", "direction": "max", "weight": 1, "maxRegression": 0 },
+    { "metric": "liability", "direction": "min", "weight": 1 },
+    { "metric": "repoHours", "direction": "min", "weight": 0, "maxRegression": 0 },
+    { "metric": "product", "direction": "max", "weight": 0, "maxRegression": 0 },
+    { "metric": "useful", "direction": "max", "weight": 0, "maxRegression": 0 },
+    { "metric": "clean", "direction": "max", "weight": 0, "maxRegression": 0 },
+    { "metric": "incorrect", "direction": "min", "weight": 0, "maxRegression": 0 },
+    { "metric": "expertQueue", "direction": "min", "weight": 0 },
+    { "metric": "investment", "direction": "min", "weight": 0 }
+  ],
+  "panels": {
+    "development": { "populations": ["pilot"], "scenarios": ["routine"], "replications": 4 },
+    "validation": { "populations": ["fresh"], "scenarios": ["churn"], "replications": 6 },
+    "heldOut": { "populations": ["unseen"], "scenarios": ["expert-loss", "stale-guidance", "outage"], "replications": 8 }
+  },
+  "seeds": { "search": 1911, "population": 1912, "environment": 1913, "analysis": 1914 },
+  "draws": 1000, "maxTrials": 192,
+  "search": { "algorithm": "hill", "evaluations": 32, "restarts": 2, "probes": 13 }
+}
