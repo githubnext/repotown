@@ -13,6 +13,7 @@ import { partitions } from "../scripts/empirical/enterprise-validation.mjs";
 import { abc, historyMatch, objectives, parameterSpace, propose, shard, simulationCalibration } from "../scripts/empirical/inference.mjs";
 import { compareEffects, estimate } from "../scripts/empirical/interventions.mjs";
 import { conformance, demand, fingerprint, mine, observe, replay } from "../scripts/empirical/telemetry.mjs";
+import { compareWeeklyEffects, rolloutPair, scoreForecasts } from "../scripts/empirical/weekly-rollout.mjs";
 
 const lens = { resolution: 1, sample: 1, identity: 1 };
 const event = (id, at, type, issue) => ({ id, at, type, repo: "api", actor: "private",
@@ -255,6 +256,36 @@ test("intervention estimators recover a known shift and flag spillovers and unsu
   assert.throws(() => compareEffects(did, [], 4, 7), /leaked/);
   assert.equal(estimate({ ...did, units: [study.units[0]] }, 7).status, "unsupported");
   assert.equal(estimate({ ...did, risks: { ...study.risks, spillovers: ["shared pool"] } }, 7).status, "inconclusive");
+});
+
+test("weekly rollout changes owned capacity only after two continuous weeks and scores the third", () => {
+  const config = { base: 1, borrowed: 0, service: 4, automate: false };
+  const seed = 90210;
+  const pair = rolloutPair(config, seed);
+  function deliveries(point) {
+    const log = observe(simulate(point, seed, 504), recipe.calibration.lens, seed);
+    assert.ok("events" in log);
+    return [0, 168, 336].map(from => log.events.filter(e =>
+      e.type === "complete" && e.at >= from && e.at < from + 168).length);
+  }
+  assert.deepEqual([...pair.before, pair.without], deliveries(config));
+  assert.deepEqual([...pair.before, pair.with], deliveries({ ...config, changeAt: 336, increaseTo: 5 }));
+});
+
+test("weekly losses pair on rollout blocks, retain stalls and never substitute an unavailable fit", async () => {
+  const row = (without, treated) => ({ without, with: treated });
+  const observed = [row(0, 0), row(2, 4)];
+  const result = compareWeeklyEffects({ one: [row(1, 1)], two: observed }, observed, 7);
+  assert.equal(result.methods["one"].crps, 1);
+  assert.equal(result.methods["two"].crps, .5);
+  assert.equal(result.methods["two"].brier, .25);
+  assert.equal(result.methods["two"].bothZero, 1);
+  assert.deepEqual(result.comparisons["one-two"], { reduction: .5, interval95: [-.5, 1.5] });
+  assert.deepEqual(result.comparisons["two-twoUpkeep"], { status: "unsupported" });
+  assert.throws(() => scoreForecasts({ plan: { version: 1 }, fingerprint: "changed" }, "test"), /incompatible/);
+  await assert.rejects(calibrateCLI(["weekly-rollout", "--aggregate"]), /--score/);
+  await assert.rejects(calibrateCLI(["weekly-rollout", "--score", "frozen.json", "--out", "./frozen.json"]), /--score/);
+  await assert.rejects(calibrateCLI(["calibrated-enterprise", "--score", "frozen.json"]), /requires weekly-rollout/);
 });
 
 test("The Calibrated Enterprise recovers service but retains alternatives and separates held-out evidence", async () => {

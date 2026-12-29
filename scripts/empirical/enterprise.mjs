@@ -30,7 +30,7 @@ function revision() {
     "scripts/empirical/forecast.mjs", "scripts/empirical/validation.mjs", "public/forecast/correlation.js",
     "public/cracktro/studies/calibrated-enterprise.json",
     ...["enterprise", "enterprise-model", "enterprise-validation", "enterprise-recovery", "telemetry", "inference", "interventions",
-      "discrepancies"].map(name => `scripts/empirical/${name}.mjs`)];
+      "discrepancies", "weekly-rollout"].map(name => `scripts/empirical/${name}.mjs`)];
   for (const file of files) hash.update(file).update(readFileSync(new URL(`../../${file}`, import.meta.url)));
   return hash.digest("hex");
 }
@@ -290,7 +290,7 @@ function writePrivate(file, value) {
 export async function calibrateCLI(args) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     out: { type: "string" }, checkpoint: { type: "string" }, resume: { type: "boolean" }, aggregate: { type: "boolean" },
-    used: { type: "string" }, forecast: { type: "boolean" },
+    used: { type: "string" }, forecast: { type: "boolean" }, score: { type: "string" },
     shard: { type: "string" }, reuse: { type: "string", multiple: true },
     sbc: { type: "string" }, jobs: { type: "string" }, grower: { type: "boolean" },
   } });
@@ -301,6 +301,15 @@ export async function calibrateCLI(args) {
     if (values.out) writePrivate(values.out, json + "\n");
     else console.log(json);
   };
+  if (name === "weekly-rollout") {
+    if (positionals.length !== 1 || Object.keys(values).some(k => !["out", "score", "aggregate"].includes(k)) ||
+        !values.score && values.aggregate || values.score && values.out && resolve(values.score) === resolve(values.out))
+      throw new Error("Use weekly-rollout --out forecasts.json, then weekly-rollout --score forecasts.json [--aggregate] [--out results.json]");
+    const { freezeForecasts, scoreForecasts } = await import("./weekly-rollout.mjs");
+    const code = revision();
+    return emit(values.score ? scoreForecasts(read(values.score), code, values.aggregate) : await freezeForecasts(code));
+  }
+  if (values.score != null) throw new Error("--score requires weekly-rollout");
   // An inference audit must not construct or score the reference holdouts.
   if (values.sbc != null) {
     if (!synthetic || positionals.length !== 1 || !/^\d+$/.test(values.sbc) ||
@@ -315,7 +324,7 @@ export async function calibrateCLI(args) {
       values.shard != null && (!/^\d+\/\d+$/.test(values.shard) || values.reuse) ||
       [values.aggregate, values.grower, values.forecast, values.shard].filter(Boolean).length > 1 ||
       name === "benchmark" && Object.keys(values).some(k => k !== "out"))
-    throw new Error("study calibrate calibrated-enterprise|benchmark|input.json [--out FILE] [--checkpoint FILE --resume] [--aggregate|--grower|--forecast|--sbc N|--shard I/N] [--reuse shard.json] [--used artifact.json]");
+    throw new Error("study calibrate calibrated-enterprise|benchmark|weekly-rollout|input.json [--out FILE] [--checkpoint FILE --resume] [--aggregate|--forecast|--grower|--sbc N [--jobs N]|--shard I/N] [--reuse shard.json] [--used artifact.json]");
   const paths = [values.out, values.checkpoint, values.used, ...(values.reuse ?? []), ...(synthetic || name === "benchmark" ? [] : [name])]
     .filter(Boolean).map(file => resolve(file));
   if (paths.length !== new Set(paths).size) throw new Error("Input, confirmation, output and checkpoint paths must differ");
