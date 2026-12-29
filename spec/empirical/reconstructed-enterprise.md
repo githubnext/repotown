@@ -5,6 +5,36 @@
 [Study recipe](../../public/cracktro/studies/reconstructed-enterprise.json) ·
 [Phase 1](calibrated-enterprise.md)
 
+## Phase 3 · prospective protocol (before reveal)
+
+Keep the Phase 2 recipe and both reference reports fixed. The primary comparison
+is **combined**, not whichever variant wins. Use independent synthetic enterprises
+(seeds 8121, 8122, 8123, 8124), each observed at weeks 4 and 16 through week 28.
+Use 24, 168, 672 and 2016 hours, forecasting once through the maximum horizon.
+Average within enterprise first. Neither nested horizons nor Monte Carlo draws
+are replications. Report the old synthetic panel as development only, and the
+public opening cohort separately. No empirical extrapolation beyond coverage.
+
+Before scoring, seal the design, training targets, histories, conditional intake,
+announced environment, initial draws, posterior and all predictive draws. Never
+inject upkeep. Do not refit on reveal or select an arm using these results.
+Require **both** conditional and generated demand to pass:
+
+* Reproduce nonzero maintenance arrivals at four and twelve weeks within 25%
+  of the observed total, with no injection of maintenance or remediation.
+* Beat Phase 2 and each supported persistence, intact-week, stock-constrained
+  and historical daily bootstrap baseline on mean throughput CRPS at 1, 4 and
+  12 weeks. Improve joint throughput/stock energy over Phase 2. Require the
+  four-week improvement in every independent enterprise and supported empirical
+  cohort. Missing empirical four-week evidence prevents a transfer claim.
+* One-day CRPS may increase by at most 0.5 deliveries versus Phase 2.
+  Require 80–100% empirical coverage of nominal 90% intervals at each horizon
+  and mean width no greater than twice the seasonal width plus two deliveries.
+  Small panels are falsification checks, not proof of nominal calibration.
+* Report unresolved discrepancies and insufficient/empty fits. Withhold policy
+  rankings unless every gate passes and posterior support exists. Even then
+  require agreement across structural alternatives and draws; never install.
+
 ## Overview
 
 **Purpose and patterns.** Given information available just before T and subsequent
