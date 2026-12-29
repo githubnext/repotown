@@ -41,6 +41,16 @@ through the cutoff separately to expose right censoring.
 not incident resolution. The reference mean among 125 runs with completed
 episodes was 2.02 h [1.91, 2.14], median 1.94 h and p95 3.17 h.
 
+## Current-engine replay (2026-12-28)
+
+The full run at `84e69f2c` (Node 26.15.1) reproduced all six pooled
+severity and deployment rows below. The 128 reference weeks recorded
+1,865,880 failed requests and 567 incidents. Daily batching still added
+2,692 failed requests per week relative to two-hour releases (paired 95%
+interval 822 to 4,563). No weekly arm triggered the invalid-accounting
+check. This is the original release model, not a new sample or a test of
+the [observability policies](empirical/observability.md).
+
 ## Reference week
 
 Across 128 runs, mean availability was 97.59% (14,577 failed of 604,800

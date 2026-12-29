@@ -69,7 +69,28 @@ immediate scheduling, and stronger repair effects under standard minus
 low detection. A follow-up compares agent-only repair with an explicit
 `agentEligible: false` deferred human fallback at 40% coverage over 19 days.
 
-## Provisional development results
+## Development replay (2026-12-28)
+
+The [current measurements](repair-study/2026-12-28-development.json)
+use the same 42 arms and 32 development seeds at `84e69f2c` on Node
+26.15.1. All seven structural checks held, but the measurements changed.
+These paired differences describe the updated simulator, not a validation
+panel or an attribution of drift to any one feature.
+
+| Treatment vs reference | Current mean difference [95% bootstrap interval] |
+| --- | ---: |
+| 400 vs 100 lines | +260.2 [168.4, 350.2] active repair minutes |
+| Quality 35 vs 70 | −1.25 [−1.72, −0.75] merges |
+| Four daily interruptions vs none | −1.72 [−2.44, −1.03] merges |
+| Four vs one at equal scheduled time | −0.44 [−1.00, 0.16] merges |
+| Agent vs human repair in mixed work | +0.50 [−0.13, 1.09] clean merges |
+
+Interruptions still reduced delivery compared with no interruptions, but
+the equal-time contrast does not isolate a clear frequency effect. Agent
+repair cost an additional 149,381 tokens per town on average without a
+clear clean-merge gain.
+
+## Historical development results
 
 [Paired primary measurements](repair-study/2026-12-16-task-flow.json)
 come from 42 arms × 32 seeds (`repair-development-0` through `-31`, Node
@@ -77,7 +98,7 @@ come from 42 arms × 32 seeds (`repair-development-0` through `-31`, Node
 not holdout results. The [earlier run](repair-study/2026-12-16-development.json)
 predates task-specific flow and uses a different recovery ablation. Do not
 pool the two runs. The JSON contains arm overrides, panels
-and one array per retained metric in seed order. Compare against a fresh
+and one array per retained metric in seed order. Compare the **2026-12-28** record against a fresh
 `repair-development.json` from the command above without replacing the record:
 
 ```sh
@@ -85,7 +106,7 @@ node --input-type=module <<'JS'
 import assert from "node:assert/strict";
 import { observations } from "./scripts/repair-study.mjs";
 import run from "./repair-development.json" with { type: "json" };
-import saved from "./spec/repair-study/2026-12-16-task-flow.json" with { type: "json" };
+import saved from "./spec/repair-study/2026-12-28-development.json" with { type: "json" };
 for (const key of ["seeds", "arms", "panels", "measurements"])
   assert.deepEqual(observations(run)[key], saved[key]);
 JS

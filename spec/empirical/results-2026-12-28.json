@@ -1,0 +1,1151 @@
+{
+  "version": 1,
+  "design": {
+    "bounds": {
+      "issuesPerWeek": [
+        0,
+        50
+      ],
+      "pullsPerWeek": [
+        0,
+        40
+      ],
+      "reviewers": [
+        1,
+        10
+      ]
+    },
+    "seed": "town-v1",
+    "trials": 16,
+    "fitSeeds": [
+      "fit-a",
+      "fit-b"
+    ],
+    "testSeeds": [
+      "test-a",
+      "test-b",
+      "test-c"
+    ]
+  },
+  "calibration": {
+    "parameters": {
+      "issuesPerWeek": 6,
+      "pullsPerWeek": 0,
+      "reviewers": 7
+    },
+    "loss": 1.2025615099427032,
+    "objectives": {
+      "issues": 0.5348837209302327,
+      "pulls": 0.6086956521739131,
+      "merges": 0.3333333333333333,
+      "backlog": 3.333333333333334
+    },
+    "evaluations": 16,
+    "randomTrials": 8,
+    "sensitivity": {
+      "issuesPerWeek": {
+        "pairs": 3,
+        "meanAbsoluteSlope": 0.012069347781276198
+      },
+      "pullsPerWeek": {
+        "pairs": 3,
+        "meanAbsoluteSlope": 0.028491687887752838
+      },
+      "reviewers": {
+        "pairs": 2,
+        "meanAbsoluteSlope": 0.004541566022544408
+      }
+    },
+    "identifiability": {
+      "issuesPerWeek": 0.88,
+      "pullsPerWeek": 0.975,
+      "reviewers": 0.7777777777777778
+    },
+    "uncertainty": {
+      "cutoff": 1.2744735493203012,
+      "count": 4,
+      "ranges": {
+        "issuesPerWeek": [
+          0,
+          6
+        ],
+        "pullsPerWeek": [
+          0,
+          1
+        ],
+        "reviewers": [
+          5,
+          7
+        ]
+      }
+    }
+  },
+  "validation": [
+    {
+      "repo": "sindresorhus/got",
+      "start": "2026-11-09",
+      "meanLoss": {
+        "default": 1.189210950080515,
+        "calibrated": 1.4030851714538939,
+        "constant": 0.7370496760663596,
+        "weekday": 0.7370496760663596
+      },
+      "pairedChange95": [
+        0.17182058195708372,
+        0.23522637905853272
+      ],
+      "scores": [
+        {
+          "arm": "default",
+          "seed": "test-a",
+          "loss": 1.1472423510466987,
+          "objectives": {
+            "issues": 0,
+            "pulls": 0.9130434782608695,
+            "merges": 0.41666666666666663,
+            "backlog": 3.2592592592592586
+          },
+          "failures": [
+            "pulls.wasserstein: 4.199999999999999 exceeds 0.25",
+            "pulls.ks: 0.6 exceeds 0.2",
+            "merges.wasserstein: 0.9999999999999999 exceeds 0.25",
+            "merges.ks: 0.6 exceeds 0.2",
+            "backlog.wasserstein: 17.599999999999998 exceeds 0.25",
+            "backlog.ks: 1 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "pulls.lag1",
+            "pulls.burstiness",
+            "merges.lag1",
+            "merges.burstiness",
+            "backlog.lag1",
+            "backlog.burstiness",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-a",
+          "loss": 1.3190629330037824,
+          "objectives": {
+            "issues": 0.27906976744186046,
+            "pulls": 1.043478260869565,
+            "merges": 0.5833333333333334,
+            "backlog": 3.3703703703703702
+          },
+          "failures": [
+            "issues.wasserstein: 1.2 exceeds 0.25",
+            "issues.ks: 0.6 exceeds 0.2",
+            "pulls.wasserstein: 4.799999999999999 exceeds 0.25",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "merges.wasserstein: 1.4000000000000001 exceeds 0.25",
+            "merges.ks: 0.8 exceeds 0.2",
+            "backlog.wasserstein: 18.2 exceeds 0.25",
+            "backlog.ks: 1 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "pulls.lag1",
+            "pulls.burstiness",
+            "merges.lag1",
+            "merges.burstiness",
+            "backlog.lag1",
+            "backlog.burstiness",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "default",
+          "seed": "test-b",
+          "loss": 1.2090378421900159,
+          "objectives": {
+            "issues": 0,
+            "pulls": 0.9565217391304346,
+            "merges": 0.5833333333333334,
+            "backlog": 3.2962962962962954
+          },
+          "failures": [
+            "pulls.wasserstein: 4.399999999999999 exceeds 0.25",
+            "pulls.ks: 0.6 exceeds 0.2",
+            "merges.wasserstein: 1.4 exceeds 0.25",
+            "merges.ks: 0.6 exceeds 0.2",
+            "backlog.wasserstein: 17.799999999999997 exceeds 0.25",
+            "backlog.ks: 1 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "pulls.lag1",
+            "pulls.burstiness",
+            "merges.lag1",
+            "merges.burstiness",
+            "backlog.lag1",
+            "backlog.burstiness",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-b",
+          "loss": 1.443613545294536,
+          "objectives": {
+            "issues": 0.3255813953488372,
+            "pulls": 1.2173913043478262,
+            "merges": 0.4166666666666667,
+            "backlog": 3.814814814814814
+          },
+          "failures": [
+            "issues.wasserstein: 1.4 exceeds 0.25",
+            "issues.ks: 0.6 exceeds 0.2",
+            "pulls.wasserstein: 5.6 exceeds 0.25",
+            "pulls.ks: 1 exceeds 0.2",
+            "merges.wasserstein: 1 exceeds 0.25",
+            "merges.ks: 0.8 exceeds 0.2",
+            "backlog.wasserstein: 20.599999999999998 exceeds 0.25",
+            "backlog.ks: 1 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "pulls.lag1",
+            "pulls.burstiness",
+            "merges.lag1",
+            "merges.burstiness",
+            "backlog.lag1",
+            "backlog.burstiness",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "default",
+          "seed": "test-c",
+          "loss": 1.2113526570048307,
+          "objectives": {
+            "issues": 0,
+            "pulls": 0.9565217391304347,
+            "merges": 0.3333333333333333,
+            "backlog": 3.5555555555555554
+          },
+          "failures": [
+            "pulls.wasserstein: 4.3999999999999995 exceeds 0.25",
+            "pulls.ks: 0.4 exceeds 0.2",
+            "merges.wasserstein: 0.7999999999999999 exceeds 0.25",
+            "merges.ks: 0.4 exceeds 0.2",
+            "backlog.wasserstein: 19.2 exceeds 0.25",
+            "backlog.ks: 1 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "pulls.lag1",
+            "pulls.burstiness",
+            "merges.lag1",
+            "merges.burstiness",
+            "backlog.lag1",
+            "backlog.burstiness",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-c",
+          "loss": 1.4465790360633635,
+          "objectives": {
+            "issues": 0.2790697674418604,
+            "pulls": 1.1739130434782608,
+            "merges": 0.3333333333333333,
+            "backlog": 3.9999999999999996
+          },
+          "failures": [
+            "issues.wasserstein: 1.1999999999999997 exceeds 0.25",
+            "issues.ks: 0.6 exceeds 0.2",
+            "pulls.wasserstein: 5.3999999999999995 exceeds 0.25",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "merges.wasserstein: 0.7999999999999999 exceeds 0.25",
+            "merges.ks: 0.6 exceeds 0.2",
+            "backlog.wasserstein: 21.599999999999998 exceeds 0.25",
+            "backlog.ks: 1 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "pulls.lag1",
+            "pulls.burstiness",
+            "merges.lag1",
+            "merges.burstiness",
+            "backlog.lag1",
+            "backlog.burstiness",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "constant",
+          "seed": null,
+          "loss": 0.7370496760663596,
+          "objectives": {
+            "issues": 0.7674418604651163,
+            "pulls": 0.782608695652174,
+            "merges": 0.5833333333333334,
+            "backlog": 0.8148148148148149
+          },
+          "failures": [
+            "issues.wasserstein: 3.3 exceeds 0.25",
+            "issues.ks: 1 exceeds 0.2",
+            "pulls.wasserstein: 3.6 exceeds 0.25",
+            "pulls.ks: 1 exceeds 0.2",
+            "merges.wasserstein: 1.4 exceeds 0.25",
+            "merges.ks: 1 exceeds 0.2",
+            "backlog.wasserstein: 4.4 exceeds 0.25",
+            "backlog.ks: 1 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "pulls.lag1",
+            "pulls.burstiness",
+            "merges.lag1",
+            "merges.burstiness",
+            "backlog.lag1",
+            "backlog.burstiness",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "weekday",
+          "seed": null,
+          "loss": 0.7370496760663596,
+          "objectives": {
+            "issues": 0.7674418604651163,
+            "pulls": 0.782608695652174,
+            "merges": 0.5833333333333334,
+            "backlog": 0.8148148148148149
+          },
+          "failures": [
+            "issues.wasserstein: 3.3 exceeds 0.25",
+            "issues.ks: 1 exceeds 0.2",
+            "pulls.wasserstein: 3.6 exceeds 0.25",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "merges.wasserstein: 1.4 exceeds 0.25",
+            "merges.ks: 0.6 exceeds 0.2",
+            "backlog.wasserstein: 4.4 exceeds 0.25",
+            "backlog.ks: 1 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "pulls.lag1",
+            "pulls.burstiness",
+            "merges.lag1",
+            "merges.burstiness",
+            "backlog.lag1",
+            "backlog.burstiness",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "actions/runner-images",
+      "start": "2026-11-09",
+      "meanLoss": {
+        "default": 1.3698437441485976,
+        "calibrated": 1.3204891148310427,
+        "constant": 0.8414475901584091,
+        "weekday": 0.5856458075871624
+      },
+      "pairedChange95": [
+        -0.13800415683631062,
+        0.02468355615473894
+      ],
+      "scores": [
+        {
+          "arm": "default",
+          "seed": "test-a",
+          "loss": 1.3345176571920758,
+          "objectives": {
+            "issues": 1.0232558139534884,
+            "pulls": 1.0000000000000002,
+            "merges": 1.1666666666666667,
+            "backlog": 2.148148148148148
+          },
+          "failures": [
+            "issues.wasserstein: 4.4 exceeds 1.1",
+            "issues.ks: 1 exceeds 0.2",
+            "pulls.wasserstein: 4.6000000000000005 exceeds 1.5",
+            "pulls.ks: 0.6000000000000001 exceeds 0.2",
+            "pulls.lag1: 0.5763961054479622 exceeds 0.3",
+            "pulls.burstiness: 0.47947064281563023 exceeds 0.2",
+            "merges.wasserstein: 2.8 exceeds 0.95",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.lag1: 0.6269886724114297 exceeds 0.3",
+            "backlog.wasserstein: 11.6 exceeds 1.5",
+            "backlog.ks: 1 exceeds 0.2",
+            "backlog.burstiness: 0.7454183317768652 exceeds 0.2",
+            "latency.wasserstein: 68.88855555555556 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 4.739130434782609 exceeds 0.5652173913043478",
+            "contributions.ks: 0.33333333333333337 exceeds 0.2",
+            "collaboration.wasserstein: 1.5142857142857142 exceeds 0.45",
+            "collaboration.ks: 0.7142857142857143 exceeds 0.2",
+            "correlation.merges.pulls: 0.5345218144025232 exceeds 0.3",
+            "correlation.backlog.merges: 0.9552332514077345 exceeds 0.3",
+            "contributions.hhi: 0.6774191925290829 exceeds 0.1"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.backlog.issues"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-a",
+          "loss": 1.1965135003557652,
+          "objectives": {
+            "issues": 0.7441860465116278,
+            "pulls": 0.782608695652174,
+            "merges": 1,
+            "backlog": 2.2592592592592595
+          },
+          "failures": [
+            "issues.wasserstein: 3.1999999999999993 exceeds 1.1",
+            "issues.ks: 0.6 exceeds 0.2",
+            "issues.burstiness: 0.3544794953294344 exceeds 0.2",
+            "pulls.wasserstein: 3.6 exceeds 1.5",
+            "pulls.ks: 0.6000000000000001 exceeds 0.2",
+            "pulls.lag1: 0.341454898088236 exceeds 0.3",
+            "pulls.burstiness: 0.36925978920374386 exceeds 0.2",
+            "merges.wasserstein: 2.4 exceeds 0.95",
+            "merges.ks: 0.4 exceeds 0.2",
+            "merges.lag1: 0.7855287420281283 exceeds 0.3",
+            "backlog.wasserstein: 12.200000000000001 exceeds 1.5",
+            "backlog.ks: 1 exceeds 0.2",
+            "backlog.lag1: 0.8251935851341484 exceeds 0.3",
+            "backlog.burstiness: 0.8161844388967079 exceeds 0.2",
+            "latency.wasserstein: 48.195698412698405 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 2.024844720496895 exceeds 0.5652173913043478",
+            "collaboration.wasserstein: 1.5083333333333333 exceeds 0.45",
+            "collaboration.ks: 0.7083333333333334 exceeds 0.2",
+            "correlation.merges.issues: 0.6407947375246691 exceeds 0.3",
+            "correlation.merges.pulls: 0.7504503201532738 exceeds 0.3",
+            "correlation.backlog.pulls: 0.6096297303265471 exceeds 0.3",
+            "contributions.hhi: 0.40762327416173555 exceeds 0.1"
+          ],
+          "unavailable": []
+        },
+        {
+          "arm": "default",
+          "seed": "test-b",
+          "loss": 1.3129798150020597,
+          "objectives": {
+            "issues": 1.0232558139534884,
+            "pulls": 1.0434782608695654,
+            "merges": 1,
+            "backlog": 2.185185185185185
+          },
+          "failures": [
+            "issues.wasserstein: 4.4 exceeds 1.1",
+            "issues.ks: 1 exceeds 0.2",
+            "pulls.wasserstein: 4.800000000000001 exceeds 1.5",
+            "pulls.ks: 0.6000000000000001 exceeds 0.2",
+            "pulls.lag1: 0.6361597188974816 exceeds 0.3",
+            "pulls.burstiness: 0.48212056039009493 exceeds 0.2",
+            "merges.wasserstein: 2.4 exceeds 0.95",
+            "merges.ks: 0.4 exceeds 0.2",
+            "merges.lag1: 0.37851030808672725 exceeds 0.3",
+            "backlog.wasserstein: 11.8 exceeds 1.5",
+            "backlog.ks: 1 exceeds 0.2",
+            "backlog.burstiness: 0.7350616842657486 exceeds 0.2",
+            "latency.wasserstein: 62.80998412698415 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 5.072463768115943 exceeds 0.5652173913043478",
+            "contributions.ks: 0.33333333333333337 exceeds 0.2",
+            "collaboration.wasserstein: 1.4818181818181817 exceeds 0.45",
+            "collaboration.ks: 0.6818181818181818 exceeds 0.2",
+            "correlation.backlog.merges: 1.0205319592644557 exceeds 0.3",
+            "contributions.hhi: 0.6848684532250968 exceeds 0.1"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.backlog.issues"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-b",
+          "loss": 1.3376633711567987,
+          "objectives": {
+            "issues": 0.6976744186046512,
+            "pulls": 0.782608695652174,
+            "merges": 1.1666666666666667,
+            "backlog": 2.7037037037037033
+          },
+          "failures": [
+            "issues.wasserstein: 3 exceeds 1.1",
+            "issues.ks: 0.6 exceeds 0.2",
+            "issues.lag1: 0.5164982294449305 exceeds 0.3",
+            "issues.burstiness: 0.3529768694829017 exceeds 0.2",
+            "pulls.wasserstein: 3.5999999999999996 exceeds 1.5",
+            "pulls.ks: 0.6000000000000001 exceeds 0.2",
+            "pulls.lag1: 0.9275462493132417 exceeds 0.3",
+            "pulls.burstiness: 0.29950568046833825 exceeds 0.2",
+            "merges.wasserstein: 2.8 exceeds 0.95",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.lag1: 0.439671510095091 exceeds 0.3",
+            "backlog.wasserstein: 14.6 exceeds 1.5",
+            "backlog.ks: 1 exceeds 0.2",
+            "backlog.lag1: 0.4384582303283431 exceeds 0.3",
+            "backlog.burstiness: 0.7211720203776086 exceeds 0.2",
+            "latency.wasserstein: 52.98855555555556 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 1.6666666666666674 exceeds 0.5652173913043478",
+            "collaboration.wasserstein: 1.5857142857142856 exceeds 0.45",
+            "collaboration.ks: 0.7857142857142857 exceeds 0.2",
+            "correlation.pulls.issues: 0.34618092489827434 exceeds 0.3",
+            "correlation.merges.issues: 1.5756088216036137 exceeds 0.3",
+            "correlation.backlog.issues: 0.7790546759173943 exceeds 0.3",
+            "correlation.backlog.pulls: 1.2543076026921058 exceeds 0.3",
+            "correlation.backlog.merges: 0.5343339411499872 exceeds 0.3",
+            "contributions.hhi: 0.3759225938896272 exceeds 0.1"
+          ],
+          "unavailable": []
+        },
+        {
+          "arm": "default",
+          "seed": "test-c",
+          "loss": 1.462033760251657,
+          "objectives": {
+            "issues": 1.0232558139534884,
+            "pulls": 1.1304347826086958,
+            "merges": 1.25,
+            "backlog": 2.444444444444444
+          },
+          "failures": [
+            "issues.wasserstein: 4.4 exceeds 1.1",
+            "issues.ks: 1 exceeds 0.2",
+            "pulls.wasserstein: 5.2 exceeds 1.5",
+            "pulls.ks: 0.6000000000000001 exceeds 0.2",
+            "pulls.lag1: 0.35370758188760154 exceeds 0.3",
+            "pulls.burstiness: 0.509271628987359 exceeds 0.2",
+            "merges.wasserstein: 3 exceeds 0.95",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.burstiness: 0.29204092319320707 exceeds 0.2",
+            "backlog.wasserstein: 13.2 exceeds 1.5",
+            "backlog.ks: 1 exceeds 0.2",
+            "backlog.burstiness: 0.7464146458885378 exceeds 0.2",
+            "latency.wasserstein: 49.67855555555555 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 8.73913043478261 exceeds 0.5652173913043478",
+            "contributions.ks: 0.5 exceeds 0.2",
+            "collaboration.wasserstein: 1.5727272727272725 exceeds 0.45",
+            "collaboration.ks: 0.7727272727272727 exceeds 0.2",
+            "correlation.merges.pulls: 0.479122858567043 exceeds 0.3",
+            "correlation.backlog.merges: 0.8244624389340244 exceeds 0.3",
+            "contributions.hhi: 0.7675130813242705 exceeds 0.1"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.backlog.issues"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-c",
+          "loss": 1.427290472980564,
+          "objectives": {
+            "issues": 0.744186046511628,
+            "pulls": 0.8260869565217391,
+            "merges": 1.25,
+            "backlog": 2.888888888888889
+          },
+          "failures": [
+            "issues.wasserstein: 3.2 exceeds 1.1",
+            "issues.ks: 0.8 exceeds 0.2",
+            "issues.burstiness: 0.4688781125971113 exceeds 0.2",
+            "pulls.wasserstein: 3.8 exceeds 1.5",
+            "pulls.ks: 0.6000000000000001 exceeds 0.2",
+            "pulls.lag1: 0.9868072378505693 exceeds 0.3",
+            "pulls.burstiness: 0.35995404276542287 exceeds 0.2",
+            "merges.wasserstein: 3 exceeds 0.95",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.lag1: 1.1467782912816384 exceeds 0.3",
+            "backlog.wasserstein: 15.6 exceeds 1.5",
+            "backlog.ks: 1 exceeds 0.2",
+            "backlog.burstiness: 0.7728732609551673 exceeds 0.2",
+            "latency.wasserstein: 69.98855555555555 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 1.8641304347826084 exceeds 0.5652173913043478",
+            "collaboration.wasserstein: 1.5777777777777777 exceeds 0.45",
+            "collaboration.ks: 0.7777777777777778 exceeds 0.2",
+            "correlation.pulls.issues: 0.32164410534541377 exceeds 0.3",
+            "correlation.merges.issues: 1.6399928312493515 exceeds 0.3",
+            "correlation.merges.pulls: 0.5731010774867351 exceeds 0.3",
+            "correlation.backlog.issues: 0.4414147946478205 exceeds 0.3",
+            "correlation.backlog.pulls: 1.122137877861289 exceeds 0.3",
+            "correlation.backlog.merges: 0.7586665688544794 exceeds 0.3",
+            "contributions.hhi: 0.3565856249422685 exceeds 0.1"
+          ],
+          "unavailable": []
+        },
+        {
+          "arm": "constant",
+          "seed": null,
+          "loss": 0.8414475901584091,
+          "objectives": {
+            "issues": 0.4976744186046511,
+            "pulls": 0.8347826086956522,
+            "merges": 1.2333333333333334,
+            "backlog": 0.7999999999999998
+          },
+          "failures": [
+            "issues.wasserstein: 2.1399999999999997 exceeds 1.1",
+            "issues.ks: 0.6 exceeds 0.2",
+            "issues.burstiness: 0.686992987373368 exceeds 0.2",
+            "pulls.wasserstein: 3.84 exceeds 1.5",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "pulls.burstiness: 0.8479130423010353 exceeds 0.2",
+            "merges.wasserstein: 2.96 exceeds 0.95",
+            "merges.ks: 0.8 exceeds 0.2",
+            "merges.burstiness: 0.9474451431607103 exceeds 0.2",
+            "backlog.wasserstein: 4.319999999999999 exceeds 1.5",
+            "backlog.ks: 0.6 exceeds 0.2",
+            "backlog.burstiness: 0.9040843147539124 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "pulls.lag1",
+            "merges.lag1",
+            "backlog.lag1",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "weekday",
+          "seed": null,
+          "loss": 0.5856458075871624,
+          "objectives": {
+            "issues": 0.3023255813953489,
+            "pulls": 0.5217391304347825,
+            "merges": 1,
+            "backlog": 0.5185185185185185
+          },
+          "failures": [
+            "issues.wasserstein: 1.3 exceeds 1.1",
+            "issues.ks: 0.4 exceeds 0.2",
+            "pulls.wasserstein: 2.3999999999999995 exceeds 1.5",
+            "pulls.ks: 0.6 exceeds 0.2",
+            "pulls.lag1: 0.34316437448360754 exceeds 0.3",
+            "merges.wasserstein: 2.4 exceeds 0.95",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "backlog.wasserstein: 2.8 exceeds 1.5",
+            "backlog.ks: 0.4 exceeds 0.2",
+            "backlog.lag1: 0.33176304863719286 exceeds 0.3",
+            "correlation.merges.issues: 1.1370043796315936 exceeds 0.3",
+            "correlation.backlog.issues: 0.7190587281616534 exceeds 0.3",
+            "correlation.backlog.pulls: 0.8226301203485463 exceeds 0.3"
+          ],
+          "unavailable": [
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "contributions.hhi"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "dependabot/dependabot-core",
+      "start": "2026-11-09",
+      "meanLoss": {
+        "default": 1.2504127189204708,
+        "calibrated": 1.0950462806925565,
+        "constant": 1.3330356139759578,
+        "weekday": 1.3279968542860354
+      },
+      "pairedChange95": [
+        -0.18224075946522866,
+        -0.1380041568363104
+      ],
+      "scores": [
+        {
+          "arm": "default",
+          "seed": "test-a",
+          "loss": 1.2459508294948132,
+          "objectives": {
+            "issues": 1.0232558139534884,
+            "pulls": 1.6086956521739133,
+            "merges": 0.8333333333333333,
+            "backlog": 1.5185185185185184
+          },
+          "failures": [
+            "issues.wasserstein: 4.4 exceeds 1.1",
+            "issues.ks: 1 exceeds 0.2",
+            "pulls.wasserstein: 7.4 exceeds 2.7",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "pulls.burstiness: 0.7396615176100803 exceeds 0.2",
+            "merges.wasserstein: 1.9999999999999998 exceeds 0.75",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.lag1: 0.7873171623163387 exceeds 0.3",
+            "merges.burstiness: 0.4107385174328533 exceeds 0.2",
+            "backlog.wasserstein: 8.2 exceeds 4.85",
+            "backlog.ks: 0.6 exceeds 0.2",
+            "backlog.burstiness: 0.6061566821036241 exceeds 0.2",
+            "latency.wasserstein: 68.84866666666667 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 5.233333333333333 exceeds 0.475",
+            "contributions.ks: 0.33333333333333337 exceeds 0.2",
+            "collaboration.wasserstein: 1.5142857142857142 exceeds 0.45",
+            "collaboration.ks: 0.7142857142857143 exceeds 0.2",
+            "correlation.merges.pulls: 1.2981602691467902 exceeds 0.3",
+            "correlation.backlog.merges: 1.4525330580407525 exceeds 0.3",
+            "contributions.hhi: 0.7812317447754726 exceeds 0.1"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.backlog.issues"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-a",
+          "loss": 1.1079466726585028,
+          "objectives": {
+            "issues": 0.7441860465116279,
+            "pulls": 1.3913043478260874,
+            "merges": 0.6666666666666666,
+            "backlog": 1.6296296296296298
+          },
+          "failures": [
+            "issues.wasserstein: 3.1999999999999997 exceeds 1.1",
+            "issues.ks: 1 exceeds 0.2",
+            "issues.burstiness: 0.8200685736762828 exceeds 0.2",
+            "pulls.wasserstein: 6.400000000000001 exceeds 2.7",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "pulls.lag1: 0.4454725341003597 exceeds 0.3",
+            "pulls.burstiness: 0.6294506639981939 exceeds 0.2",
+            "merges.wasserstein: 1.5999999999999999 exceeds 0.75",
+            "merges.ks: 0.4 exceeds 0.2",
+            "merges.lag1: 0.9458572319330374 exceeds 0.3",
+            "merges.burstiness: 0.20743192766221913 exceeds 0.2",
+            "backlog.wasserstein: 8.8 exceeds 4.85",
+            "backlog.ks: 0.6 exceeds 0.2",
+            "backlog.lag1: 1.2241153094796415 exceeds 0.3",
+            "backlog.burstiness: 0.6769227892234667 exceeds 0.2",
+            "latency.wasserstein: 48.15580952380952 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 2.614285714285715 exceeds 0.475",
+            "collaboration.wasserstein: 1.5083333333333333 exceeds 0.45",
+            "collaboration.ks: 0.7083333333333334 exceeds 0.2",
+            "correlation.pulls.issues: 0.9763854578569685 exceeds 0.3",
+            "correlation.merges.issues: 0.8127857470883352 exceeds 0.3",
+            "correlation.merges.pulls: 1.514088774897541 exceeds 0.3",
+            "correlation.backlog.issues: 0.7373753996091997 exceeds 0.3",
+            "correlation.backlog.pulls: 0.6282280559381895 exceeds 0.3",
+            "correlation.backlog.merges: 0.4877174794452164 exceeds 0.3",
+            "contributions.hhi: 0.5114358264081253 exceeds 0.1"
+          ],
+          "unavailable": []
+        },
+        {
+          "arm": "default",
+          "seed": "test-b",
+          "loss": 1.2244129873047973,
+          "objectives": {
+            "issues": 1.0232558139534884,
+            "pulls": 1.6521739130434783,
+            "merges": 0.6666666666666669,
+            "backlog": 1.5555555555555556
+          },
+          "failures": [
+            "issues.wasserstein: 4.4 exceeds 1.1",
+            "issues.ks: 1 exceeds 0.2",
+            "pulls.wasserstein: 7.6 exceeds 2.7",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "pulls.burstiness: 0.742311435184545 exceeds 0.2",
+            "merges.wasserstein: 1.6000000000000003 exceeds 0.75",
+            "merges.ks: 0.4 exceeds 0.2",
+            "merges.burstiness: 0.3986511594387059 exceeds 0.2",
+            "backlog.wasserstein: 8.4 exceeds 4.85",
+            "backlog.ks: 0.6 exceeds 0.2",
+            "backlog.burstiness: 0.5958000345925074 exceeds 0.2",
+            "latency.wasserstein: 62.77009523809525 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 5.566666666666667 exceeds 0.475",
+            "contributions.ks: 0.33333333333333337 exceeds 0.2",
+            "collaboration.wasserstein: 1.4818181818181817 exceeds 0.45",
+            "collaboration.ks: 0.6818181818181818 exceeds 0.2",
+            "correlation.merges.pulls: 0.9615963267889636 exceeds 0.3",
+            "correlation.backlog.merges: 1.5178317658974736 exceeds 0.3",
+            "contributions.hhi: 0.7886810054714866 exceeds 0.1"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.backlog.issues"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-b",
+          "loss": 1.0421722278395686,
+          "objectives": {
+            "issues": 0.6976744186046512,
+            "pulls": 1.304347826086957,
+            "merges": 0.8333333333333333,
+            "backlog": 1.3333333333333333
+          },
+          "failures": [
+            "issues.wasserstein: 3 exceeds 1.1",
+            "issues.ks: 1 exceeds 0.2",
+            "issues.lag1: 0.4202154289259485 exceeds 0.3",
+            "issues.burstiness: 0.8185659478297501 exceeds 0.2",
+            "pulls.wasserstein: 6.000000000000002 exceeds 2.7",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "pulls.burstiness: 0.5596965552627884 exceeds 0.2",
+            "merges.wasserstein: 1.9999999999999998 exceeds 0.75",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.lag1: 0.6 exceeds 0.3",
+            "backlog.wasserstein: 7.2 exceeds 4.85",
+            "backlog.ks: 0.4 exceeds 0.2",
+            "backlog.burstiness: 0.5819103707043675 exceeds 0.2",
+            "latency.wasserstein: 52.94866666666667 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 2.2777777777777786 exceeds 0.475",
+            "collaboration.wasserstein: 1.5857142857142856 exceeds 0.45",
+            "collaboration.ks: 0.7857142857142857 exceeds 0.2",
+            "correlation.pulls.issues: 1.273022068998357 exceeds 0.3",
+            "correlation.merges.pulls: 0.7856736027827647 exceeds 0.3",
+            "correlation.backlog.pulls: 1.2729059283037483 exceeds 0.3",
+            "contributions.hhi: 0.4797351461360169 exceeds 0.1"
+          ],
+          "unavailable": []
+        },
+        {
+          "arm": "default",
+          "seed": "test-c",
+          "loss": 1.280874339961802,
+          "objectives": {
+            "issues": 1.0232558139534884,
+            "pulls": 1.7391304347826086,
+            "merges": 0.9166666666666667,
+            "backlog": 1.4444444444444444
+          },
+          "failures": [
+            "issues.wasserstein: 4.4 exceeds 1.1",
+            "issues.ks: 1 exceeds 0.2",
+            "pulls.wasserstein: 7.999999999999999 exceeds 2.7",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "pulls.lag1: 0.43321985030099414 exceeds 0.3",
+            "pulls.burstiness: 0.769462503781809 exceeds 0.2",
+            "merges.wasserstein: 2.2 exceeds 0.75",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.burstiness: 0.5492040693531268 exceeds 0.2",
+            "backlog.wasserstein: 7.800000000000001 exceeds 4.85",
+            "backlog.ks: 0.4 exceeds 0.2",
+            "backlog.lag1: 0.47355375553216894 exceeds 0.3",
+            "backlog.burstiness: 0.6071529962152966 exceeds 0.2",
+            "latency.wasserstein: 49.638666666666666 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 9.1 exceeds 0.475",
+            "contributions.ks: 0.5 exceeds 0.2",
+            "collaboration.wasserstein: 1.5727272727272725 exceeds 0.45",
+            "collaboration.ks: 0.7727272727272727 exceeds 0.2",
+            "correlation.merges.pulls: 1.24276131331131 exceeds 0.3",
+            "correlation.backlog.merges: 1.3217622455670424 exceeds 0.3",
+            "contributions.hhi: 0.8713256335706603 exceeds 0.1"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "issues.burstiness",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.backlog.issues"
+          ]
+        },
+        {
+          "arm": "calibrated",
+          "seed": "test-c",
+          "loss": 1.1350199415795978,
+          "objectives": {
+            "issues": 0.744186046511628,
+            "pulls": 1.434782608695652,
+            "merges": 0.9166666666666667,
+            "backlog": 1.4444444444444444
+          },
+          "failures": [
+            "issues.wasserstein: 3.2 exceeds 1.1",
+            "issues.ks: 0.8 exceeds 0.2",
+            "issues.burstiness: 0.9344671909439598 exceeds 0.2",
+            "pulls.wasserstein: 6.6 exceeds 2.7",
+            "pulls.ks: 0.8 exceeds 0.2",
+            "pulls.burstiness: 0.620144917559873 exceeds 0.2",
+            "merges.wasserstein: 2.2 exceeds 0.75",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.lag1: 1.3071067811865476 exceeds 0.3",
+            "merges.burstiness: 0.33211729542386154 exceeds 0.2",
+            "backlog.wasserstein: 7.800000000000001 exceeds 4.85",
+            "backlog.ks: 0.4 exceeds 0.2",
+            "backlog.burstiness: 0.6336116112819261 exceeds 0.2",
+            "latency.wasserstein: 69.94866666666667 exceeds 0.25",
+            "latency.ks: 1 exceeds 0.2",
+            "contributions.wasserstein: 2.275 exceeds 0.475",
+            "collaboration.wasserstein: 1.5777777777777777 exceeds 0.45",
+            "collaboration.ks: 0.7777777777777778 exceeds 0.2",
+            "correlation.pulls.issues: 1.2484852494454963 exceeds 0.3",
+            "correlation.merges.pulls: 1.336739532231002 exceeds 0.3",
+            "correlation.backlog.pulls: 1.1407362034729314 exceeds 0.3",
+            "contributions.hhi: 0.4603981771886582 exceeds 0.1"
+          ],
+          "unavailable": []
+        },
+        {
+          "arm": "constant",
+          "seed": null,
+          "loss": 1.3330356139759578,
+          "objectives": {
+            "issues": 0.2558139534883721,
+            "pulls": 1.565217391304348,
+            "merges": 0.7333333333333334,
+            "backlog": 2.7777777777777777
+          },
+          "failures": [
+            "issues.ks: 1 exceeds 0.2",
+            "issues.burstiness: 0.22140390902651952 exceeds 0.2",
+            "pulls.wasserstein: 7.199999999999999 exceeds 2.7",
+            "pulls.ks: 1 exceeds 0.2",
+            "pulls.burstiness: 0.5877221675065851 exceeds 0.2",
+            "merges.wasserstein: 1.76 exceeds 0.75",
+            "merges.ks: 0.8 exceeds 0.2",
+            "merges.burstiness: 0.6902819970007905 exceeds 0.2",
+            "backlog.wasserstein: 15 exceeds 4.85",
+            "backlog.ks: 1 exceeds 0.2",
+            "backlog.burstiness: 0.7648226650806712 exceeds 0.2"
+          ],
+          "unavailable": [
+            "issues.lag1",
+            "pulls.lag1",
+            "merges.lag1",
+            "backlog.lag1",
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "correlation.pulls.issues",
+            "correlation.merges.issues",
+            "correlation.merges.pulls",
+            "correlation.backlog.issues",
+            "correlation.backlog.pulls",
+            "correlation.backlog.merges",
+            "contributions.hhi"
+          ]
+        },
+        {
+          "arm": "weekday",
+          "seed": null,
+          "loss": 1.3279968542860354,
+          "objectives": {
+            "issues": 0.30232558139534893,
+            "pulls": 1.565217391304348,
+            "merges": 0.6666666666666667,
+            "backlog": 2.7777777777777777
+          },
+          "failures": [
+            "issues.wasserstein: 1.3000000000000003 exceeds 1.1",
+            "issues.ks: 0.4 exceeds 0.2",
+            "issues.lag1: 0.37828669594536746 exceeds 0.3",
+            "issues.burstiness: 0.5071077061183561 exceeds 0.2",
+            "pulls.wasserstein: 7.199999999999999 exceeds 2.7",
+            "pulls.ks: 1 exceeds 0.2",
+            "pulls.lag1: 0.44376305770498814 exceeds 0.3",
+            "merges.wasserstein: 1.6 exceeds 0.75",
+            "merges.ks: 0.6000000000000001 exceeds 0.2",
+            "merges.burstiness: 0.44835858557252745 exceeds 0.2",
+            "backlog.wasserstein: 15 exceeds 4.85",
+            "backlog.ks: 0.8 exceeds 0.2",
+            "backlog.lag1: 0.730684772982686 exceeds 0.3",
+            "correlation.pulls.issues: 0.6482072450795391 exceeds 0.3",
+            "correlation.merges.issues: 0.31657610498141064 exceeds 0.3",
+            "correlation.merges.pulls: 0.6420850166494219 exceeds 0.3",
+            "correlation.backlog.pulls: 0.8412284459601888 exceeds 0.3",
+            "correlation.backlog.merges: 0.7014706522790589 exceeds 0.3"
+          ],
+          "unavailable": [
+            "latency.wasserstein",
+            "latency.ks",
+            "latency.mean95",
+            "contributions.wasserstein",
+            "contributions.ks",
+            "contributions.mean95",
+            "collaboration.wasserstein",
+            "collaboration.ks",
+            "collaboration.mean95",
+            "contributions.hhi"
+          ]
+        }
+      ]
+    }
+  ]
+}
