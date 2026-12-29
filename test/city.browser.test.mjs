@@ -394,6 +394,46 @@ cityTest("camera toolbar reflows at 320px and stays on one row at desktop widths
   }
 });
 
+cityTest("embedded camera toolbar controls stay reachable inside a desktop page", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+  const layouts = await evaluate(async ({ document, RepoTown, frames2 }) => {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:0;top:0;width:400px;height:300px;z-index:2147483647";
+    document.body.append(box);
+    const viewer = RepoTown.view(box, { name: "octo-org/linked", pulls: [{ id: "p", title: "Update", number: 13, size: 42 }] });
+    try {
+      await viewer.ui.ready;
+      const bar = viewer.el.querySelector(".ccity-bar");
+      const layouts = [];
+      for (const width of [400, 641, 768, 1024]) {
+        box.style.width = `${width}px`;
+        await frames2();
+        const controls = [...bar.querySelectorAll("button,a[href]")].filter(control => control.getClientRects().length)
+          .map(control => {
+            const { left, right, top, bottom } = control.getBoundingClientRect();
+            const label = control.getAttribute("aria-label") || control.title || control.textContent;
+            return { label, reachable: left >= 0 && right <= width && right > left &&
+              control.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) };
+          });
+        layouts.push({ width, controls, overflows: bar.scrollWidth > bar.clientWidth });
+      }
+      return layouts;
+    } finally {
+      viewer.destroy();
+      box.remove();
+    }
+  });
+  for (const { width, controls, overflows } of layouts) {
+    assert.deepEqual(controls.filter(control => !control.reachable).map(control => control.label), [],
+      `all toolbar controls are reachable in the ${width}px embed`);
+    assert.equal(overflows, false, `the toolbar does not overflow in the ${width}px embed`);
+    for (const label of ["Rotate left", "Rotate right", "Zoom out", "Zoom in", "Fit the city", "Full screen",
+      "Sound", "Switch to episode graph", "Layers", "Open octo-org/linked on GitHub", "Trace slice"]) {
+      assert.ok(controls.some(control => control.label.startsWith(label)), `${label} is visible in the ${width}px embed`);
+    }
+  }
+});
+
 cityTest("trend counter pickers read as one label in diagnostics", async ({ navigate, evaluate }) => {
   await navigate("?cityTime&config=%7B%7D");
   const { count, label } = await evaluate(({ document, RepoTown }) => {
