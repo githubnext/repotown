@@ -2,7 +2,8 @@
 
 [Dashboard](../../public/studies.html#calibration-predictive) ·
 [Prospective decision rules](predictive-protocol.json) ·
-[Previous study](reconstructed-enterprise.md)
+[Previous study](reconstructed-enterprise.md) ·
+[Phase 5: intervention validation](prospective-interventions.md)
 
 **Question.** Given a dated, incomplete enterprise history, what is the
 distribution of accepted product work, maintenance demand and service, and

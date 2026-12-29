@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "protocol": "prospective-intervention-v1",
+  "seed": 514019,
+  "resamples": 1000,
+  "minimumBlocks": 6,
+  "minimumFirstStage": 0.2,
+  "minimumCoverage90": 0.8,
+  "minimumDirection": 0.8,
+  "minimumRankAgreement": 0.8,
+  "maximumViolationProbability": 0.05,
+  "minimumIndependentReplications": 2,
+  "criteria": [
+    "Replay the registered seal before reveal. Require exact generated-demand Phase 4 support for all decision metrics and strata.",
+    "Recover independent known-truth assignment effects within 0.5 units and reject contaminated, confounded, carryover and pre-trend failures.",
+    "No worse absolute error than zero effect or baseline trend, no greater regret than retaining control. Score uncertainty over independent blocks.",
+    "Require calibrated intervals, stable rankings, practical benefit across stress cells, adequate power and no safety stop.",
+    "Require independent authorized prospective experimental replication before claiming real-world causal predictive validity. No automatic deployment."
+  ]
+}

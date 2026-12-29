@@ -360,7 +360,106 @@ function predictiveReport(r) {
     h("p", {}, r.failures.join(". ")), h("code", {}, `Development ${r.development} · Forecasts ${r.fingerprint}`)));
 }
 
+function interventionReport(r) {
+  const { comparisons, decision, compliance, ranking, power } = r;
+  const primary = comparisons.filter(c => c.metric === r.primary);
+  const distribution = d => `${value(d.mean)} [${value(d.interval)}]`;
+  return h("div", {},
+    h("div", { class: "heading" }, h("h2", {}, "Treatment effects"), h("strong", {}, `${r.evidence} · ${r.mode} · Abstain`)),
+    h("p", {}, `${r.design} · ${r.estimand} · ${r.status}. ${r.reasons.join(". ")}.`),
+    h("p", {}, `Identification assumes: ${r.assumptions.join("; ")}.`),
+    h("p", {}, `${power.blocks} independent blocks · ${power.required} planned minimum · detectable effect ${value(power.mde)}. `,
+      `Assigned uptake ${value(compliance.assigned)} · control uptake ${value(compliance.controls)}. `,
+      `${compliance.violations.length} safety violations. ${compliance.action}.`),
+    section("Prediction versus independent estimate", ["Policy", "Outcome", "Forecast [90%]", "Observed [95%]", "Bias", "Mean absolute error"],
+      comparisons.map(c => [c.id, c.metric, distribution(c.predicted),
+        c.observed ? `${value(c.observed.effect)} [${value(c.observed.interval)}]` : null, c.bias, c.mae])),
+    h("p", {}, "Changes per period relative to control. Positive means more, not necessarily better. ",
+      "Error, sign agreement and coverage integrate uncertainty in the observed effect."),
+    section("Counterfactual outcomes", ["Policy", "Metric", "Control [90%]", "Assigned [90%]", "Same sign", "Covered", "Complier effect"],
+      comparisons.map(c => [c.id, c.metric, ...c.levels.map(distribution), c.direction, c.coverage, c.observed?.complier?.effect])),
+    section("Who benefits?", ["Policy", "Population", `Predicted ${r.primary}`, `Observed ${r.primary}`],
+      primary.flatMap(c => (c.strata ?? []).map(x => [c.id, x.name, x.predicted, x.actual]))),
+    section("Bottleneck migration", ["Policy", "Outcome", "Observed effect by lag from adoption"],
+      comparisons.filter(c => c.observed && [r.primary, "effort", "reviews", "runnerHours", "reviewQueue"].includes(c.metric))
+        .map(c => [c.id, c.metric, pairs(c.observed.lags)])),
+    h("p", {}, `Cross-unit links: ${pairs(r.interference)}. `,
+      "Shared reviewers, runners, dependencies or communication can expose the control group."),
+    section("Ranking under stress", ["Policy", "Best share (ties included)", "Worst group", "Worst 10% mean", "Safety risk", "Regret", "Pareto"],
+      ranking.policies.map(p => [p.id, p.top, p.means.worst, p.means.cvar, p.means.violation, p.means.regret,
+        ranking.frontier.includes(p.id) ? "Yes" : "No"])),
+    h("p", {}, `Robust winner: ${ranking.stable ? "Candidate only" : "None"}. Rank agreement ${value(decision?.agreement)}. `,
+      `Observed regret ${value(decision?.regret)} · retain control ${value(decision?.retain)} · trend ${value(decision?.trend)}.`),
+    h("details", {}, h("summary", {}, "Forecast gate and registration"),
+      section("Applicability", ["Population", "Metric", "Hours", "Coverage", "Gate", "Reasons"],
+        r.assessments.map(a => [a.stratum, a.target, a.h, a.coverage, a.status, a.reasons.join("; ")])),
+      h("code", {}, `Forecast ${r.fingerprint} · Calibration ${r.calibration} · Model ${r.model}`)));
+}
+
+function laboratory(cases) {
+  const root = h("div");
+  const clues = [
+    ["The repair queue", "Four installed workflows share two owners. Repeated updates are delaying product work.", "Maintenance"],
+    ["The last approval", "Automation opens work faster than the shared reviewers can clear it.", "Review"],
+    ["Uneven demand", "Some groups have spare time. Others have long queues and the same dispatch schedule.", "Capacity"],
+    ["Waiting for a first draft", "Reviewers are available but developers have no time for implementation.", "Capacity"],
+    ["A shared pool", "A runner fleet serves several clusters, including the intended controls.", "Interference"],
+  ];
+  const select = (label, options) => h("select", { "aria-label": label }, options.map(t => h("option", {}, t)));
+  const scenario = select("Case", clues.map(c => c[0]));
+  const start = () => {
+    const i = scenario.selectedIndex, r = cases[i];
+    const diagnosis = select("Bottleneck", ["Capacity", "Review", "Maintenance", "Interference"]);
+    const policy = select("Policy", r.ranking.policies.slice(1).map(p => p.id));
+    const prediction = select("Forecast", ["Increase", "No practical change", "Decrease"]);
+    const design = select("Comparison", ["Before and after", "Randomized blocks"]);
+    const unit = select("Experimental unit", ["Repository", "Resource cluster"]);
+    const feedback = h("p", { role: "status" });
+    const reveal = h("div");
+    const commit = h("button", { class: "primary", onclick() {
+      if (!design.selectedIndex || !unit.selectedIndex) {
+        feedback.textContent = "A time trend can mimic a win. Randomize against concurrent controls and keep shared resources in one unit.";
+        return;
+      }
+      for (const el of [diagnosis, policy, prediction, design, unit, commit]) el.disabled = true;
+      const find = metric => r.comparisons.find(c => c.id === policy.value && c.metric === metric);
+      const c = find(r.primary);
+      feedback.textContent = `Your forecast: ${prediction.value}. Frozen simulation: ${value(c.predicted.mean)} daily deliveries ` +
+        `relative to manual [${value(c.predicted.interval)}]. Exploratory only.`;
+      reveal.append(h("button", { onclick() {
+        const actual = c.observed?.effect;
+        const effect = actual == null ? "Unidentified" : actual >= 1 ? "Increase" : actual <= -1 ? "Decrease" : "No practical change";
+        const verdict = h("p", { role: "status" });
+        const revise = choice => {
+          const expected = actual == null ? "Redesign" : effect === prediction.value ? "Retain for another test" : "Reject";
+          verdict.textContent = `${choice === expected ? "Sound reasoning." : `Consider: ${expected}.`} ` +
+            `${actual == null ? "Exposed controls cannot identify the effect." : `Observed: ${effect}.`} ` +
+            "A safety stop overrides any gain. Synthetic evidence cannot authorize rollout.";
+        };
+        reveal.replaceChildren(h("article", {}, h("h2", {}, `${policy.value} · ${effect}`),
+          h("p", {}, `Diagnosis: ${diagnosis.value}. Investigate: ${clues[i][2]}. `,
+            `Automation events ${value(find("automated").observed?.effect)} · delivery ${value(actual)} · `,
+            `upkeep ${value(find("effort").observed?.effect)} · approvals ${value(find("reviews").observed?.effect)}. `,
+            `${r.compliance.action}.`),
+          h("div", { class: "actions" }, ["Retain for another test", "Reject", "Redesign"].map(text =>
+            h("button", { onclick: () => revise(text) }, text))), verdict), interventionReport(r));
+      } }, "Reveal pilot outcomes"));
+    } }, "Freeze hypothesis");
+    root.replaceChildren(h("div", { class: "heading" }, h("h2", {}, "Design a controlled pilot"), scenario),
+      h("p", {}, clues[i][1], " Manual work is the control. Route new work to installed workflows, with one or two approvals. ",
+        "Aim for one extra delivery per day without exceeding 10 upkeep slots or 14 approvals."),
+      h("article", {}, h("h3", {}, "1. Diagnose and predict"), h("div", { class: "actions" },
+        h("label", {}, "Bottleneck ", diagnosis), h("label", {}, "Policy ", policy), h("label", {}, "Delivery ", prediction)),
+      h("div", { class: "heading" }, h("h3", {}, "2. Choose a comparison and unit")),
+      h("div", { class: "actions" }, design, unit, commit, h("button", { onclick: start }, "Restart")), feedback), reveal);
+  };
+  scenario.onchange = start;
+  start();
+  return root;
+}
+
 function report(r) {
+  if (r?.version === 1 && r.kind === "intervention-aggregate") return interventionReport(r);
   if (r?.version === 1 && r.kind === "predictive-aggregate") return predictiveReport(r);
   if (r?.version === 1 && r.kind === "adequacy-aggregate") return adequacyReport(r);
   if (r?.version === 1 && r.kind === "reconstruction-aggregate") return continuationReport(r);
@@ -442,12 +541,13 @@ function report(r) {
 
 export async function calibrationDashboard(main, status, download, hash = "calibration") {
   const output = h("div");
+  const lab = hash === "policy-laboratory";
   let adequacy;
-  if (hash === "calibration-adequacy" || hash === "calibration-predictive") {
+  if (lab || hash === "calibration-adequacy" || hash === "calibration-predictive") {
     const response = await fetch(`./${hash}.json`);
     if (!response.ok) throw Error("Could not load the forecast report");
     adequacy = await response.json();
-    output.append(report(adequacy));
+    output.append(lab ? laboratory(adequacy) : report(adequacy));
   } else output.append(report(hash === "calibration-reconstruction" ? reconstruction :
     hash === "calibration-reviews" ? reviews : example));
   const input = h("input", { type: "file", accept: ".json,application/json", async onchange() {
@@ -467,10 +567,14 @@ export async function calibrationDashboard(main, status, download, hash = "calib
     output.replaceChildren(report(data));
     status.textContent = `Showing the ${data.source === "public" ? "public" : "synthetic"} ${name}.`;
   } }, label);
-  main.append(h("h1", {}, "The Calibrated Enterprise"),
-    h("p", {}, "Compare simulated review rules and runner capacity with withheld outcomes. ", h("a", { href: "#calibrated-enterprise" }, "Replay the runner example")),
-    h("div", { class: "setup" }, h("p", {}, "Inspect a local ", h("code", {}, "--aggregate"), " report. Files stay in this tab."),
+  main.append(h("h1", {}, lab ? "The Policy Laboratory" : "The Calibrated Enterprise"),
+    lab ? h("p", {}, "Synthetic enterprise · 10 independent blocks · 7 baseline days · 7 pilot days. No real deployments.") :
+      h("p", {}, "Compare simulated review rules and runner capacity with withheld outcomes. ", h("a", { href: "#calibrated-enterprise" }, "Replay the runner example")),
+    ...lab ? [output] : [],
+    h("div", { class: "setup" }, h("p", {}, "Inspect a local calibration or intervention report. Files stay in this tab."),
       h("div", { class: "actions" }, h("label", {}, "Open report ", input),
+        lab ? h("button", { onclick: () => output.replaceChildren(laboratory(adequacy)) }, "Restore laboratory") :
+          h("a", { href: "#policy-laboratory" }, "The Policy Laboratory"),
         hash === "calibration-predictive" ? show("Predictive calibration", adequacy, "predictive study") :
           h("a", { href: "#calibration-predictive" }, "Predictive calibration"),
         hash === "calibration-adequacy" ? show("Model adequacy", adequacy, "model adequacy study") :
@@ -478,5 +582,6 @@ export async function calibrationDashboard(main, status, download, hash = "calib
         show("Reconstruct enterprise", reconstruction, "continuation study"), show("Show GitHub cohort", github, "GitHub study"),
         show("Show PR reviews", reviews, "PR review study"),
         show("Show recovery study", recovery, "recovery study"), show("Show weekly rollout", rollout, "weekly rollout"),
-        show("Restore example", example, "example"), download("Download example", "calibration.json", example)), status), output);
+        show("Restore example", example, "example"), download("Download example", "calibration.json", example)), status));
+  if (!lab) main.append(output);
 }

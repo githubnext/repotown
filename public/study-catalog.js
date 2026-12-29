@@ -78,7 +78,7 @@ function results(study, rows, summary = dashboard(study, rows)) {
 
 async function render() {
   const hash = decodeURIComponent(location.hash.slice(1));
-  if (["calibration", "calibration-reviews", "calibration-reconstruction", "calibration-adequacy", "calibration-predictive"].includes(hash)) {
+  if (["calibration", "calibration-reviews", "calibration-reconstruction", "calibration-adequacy", "calibration-predictive", "policy-laboratory"].includes(hash)) {
     const { calibrationDashboard } = await import("./calibration-dashboard.js");
     return calibrationDashboard(main, status, download, hash);
   }
@@ -96,6 +96,7 @@ async function render() {
       h("p", {}, "Create a study in Clover chat: ", h("code", {}, "/studies create my-review review-gates 7,19")),
       h("p", {}, h("a", { href: "?cityTime#forecast" }, "Forecast study outcomes"), " · Prediction bands, risk and matched sensitivities"),
       h("p", {}, h("a", { href: "#calibration" }, "Inspect enterprise calibration"), " · Compare plausible towns and withheld outcomes"),
+      h("p", {}, h("a", { href: "#policy-laboratory" }, "The Policy Laboratory"), " · Predict, register and challenge an automation policy"),
       h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director, progressive deployments and software architecture"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);
