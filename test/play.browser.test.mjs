@@ -1197,6 +1197,30 @@ cityTest("Clover inspects campaign designs and current attempts offline without 
     criteria: 2, step: "review", count: 0, source: true, other: null });
 });
 
+cityTest("a lesson brief offers its practice as a new-tab link instead of a bare query string", async ({ evaluate, navigate }) => {
+  await navigate("?practice&level=agent-context&cityTime");
+  const result = await evaluate(async ({ town, document }) => {
+    await town.viewer.ui.ready;
+    const chat = text => {
+      const input = document.querySelector(".clover-line input");
+      if (input.form.hidden) document.querySelector(".clover-toggle").click();
+      input.value = text;
+      input.form.requestSubmit();
+      return document.querySelector(".clover-log").lastElementChild;
+    };
+    const link = row => {
+      const a = row.querySelector("a");
+      return a && { href: a.getAttribute("href"), target: a.target, rel: a.rel, text: a.textContent };
+    };
+    const lesson = chat("/level agent-review");
+    const list = chat("/levels agent-");
+    return { link: link(lesson), text: lesson.textContent, list: link(list) };
+  });
+  assert.deepEqual(result.link, { href: "?practice&level=agent-review", target: "_blank", rel: "noopener noreferrer", text: "Practice this lesson" });
+  assert.doesNotMatch(result.text, /\?practice&level/);
+  assert.equal(result.list, null);
+});
+
 cityTest("Clover can request a filtered level list and inspect the matching design from the tab", async ({ evaluate }) => {
   assert.match(await evaluate(async ({ document, frames2 }) => {
     document.querySelector(".clover-toggle").click();
