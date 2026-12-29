@@ -48,7 +48,7 @@ export function governance({ initial, actuators, controllers, objective, shadow 
         const rule = actuators[key], previous = pending.get(key);
         const authority = claimed.get(key) ?? previous?.id ?? id;
         const decision = { day, id, scope, authority, ...proposal, from: active[key],
-          objective, observation, state: { ...state }, outcome: "allow" };
+          ...structuredClone({ objective, observation, state }), outcome: "allow" };
         if (!rights.includes(key) || !Number.isInteger(value) || value < rule.min || value > rule.max ||
             claimed.has(key)) decision.outcome = "deny";
         else if (rule.needsEvidence && (!observation || observation.stale)) decision.outcome = "unknown";
