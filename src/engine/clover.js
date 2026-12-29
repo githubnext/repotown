@@ -831,7 +831,8 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     }
     if (!key) {
       message("You", text);
-      message("Clover", `Chat about GitHub needs the local preview with the Copilot SDK. ${guideHelp}`);
+      const command = text.startsWith("/") && /^\/\S*/.exec(text)[0];
+      message("Clover", command ? `${command} is not a command. Press / to list the commands. ${guideHelp}` : `Chat about GitHub needs the local preview with the Copilot SDK. ${guideHelp}`);
       return;
     }
     message("You", text);

@@ -3648,6 +3648,9 @@ function view(container, input, options = {}, surface = {}) {
     review?.render(null);
     hud.inspect(null);
     hud.command("session.create", null);
+    // The opener (a picker row that closed behind the inspector) may be gone: keep keyboard players in the town.
+    const here = doc.activeElement;
+    if (active && (!here || here === doc.body || !here.checkVisibility?.())) canvas.focus({ preventScroll: true });
   });
   function agentWork(n) {
     if (!n?.lot || n.lot === HALL) return null;
