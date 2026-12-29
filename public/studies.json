@@ -1,5 +1,14 @@
 [
   {
+    "id": "calibrated-enterprise",
+    "title": "The Calibrated Enterprise",
+    "question": "Can two towns match the same history but disagree about adding runners?",
+    "odd": "calibrated-enterprise.md",
+    "interpretation": "Synthetic illustration, not a fitted enterprise. At hour 24 the Owned and Borrowed arms set owned runners to five and keep any borrowed capacity.",
+    "metrics": ["completed", "unfinished", "wait", "runnerHours", "reviews", "arrived"],
+    "assets": ["calibrated-enterprise-model.js"]
+  },
+  {
     "id": "cost-of-automation",
     "title": "The Cost of Automation",
     "question": "With the same AI Credits and runners, does central Repo Assist deliver more than local automation?",

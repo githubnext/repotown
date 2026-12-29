@@ -12,6 +12,13 @@ const REFERENCES = `${SKILL}/references`;
 export const RUNTIME_FILES = [
   ...PUBLIC_FILES.map(file => `public/${file}`),
   "scripts/study.mjs", "scripts/study-worker.mjs", "scripts/optimize.mjs", "scripts/forecast.mjs",
+  ...["enterprise", "enterprise-model", "enterprise-validation", "interventions", "inference", "discrepancies",
+    "telemetry", "benchmark", "calibration", "forecast", "validation"].map(name => `scripts/empirical/${name}.mjs`),
+  "scripts/scan-town.mjs", "scripts/playbook-study.mjs", "scripts/extension-design.mjs", "scripts/extension-study.mjs",
+  "scripts/extension-capacity-study.mjs", "scripts/extension-decomposition-study.mjs", "scripts/extension-recipe-study.mjs",
+  "scripts/check-approvals.mjs", "scripts/policy/statistics.mjs",
+  "spec/empirical/cohort.json", "spec/empirical/results.json", "spec/empirical/calibrated-enterprise.md",
+  "spec/empirical/enterprise-calibration.md",
   ...engineFiles.filter(file => file.endsWith(".json")).map(file => `src/engine/${file}`),
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),

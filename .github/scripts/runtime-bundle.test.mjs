@@ -124,6 +124,9 @@ test("the released game runs from its archive, matching sources and the manifest
   const help = command => execFileSync("npm", ["run", "--silent", command, "--", "--help"], { cwd: dir, encoding: "utf8" });
   assert.match(help("serve"), /^Usage: node src\/runtime\/serve\.mjs /);
   assert.match(help("diagnose"), /^Usage: node src\/runtime\/diagnose\.mjs .*city .*query/);
+  const benchmark = JSON.parse(execFileSync(process.execPath, ["scripts/study.mjs", "calibrate", "benchmark"],
+    { cwd: dir, encoding: "utf8" }));
+  assert.ok(benchmark.validation.length > 0);
   const checked = execFileSync(process.execPath, ["skills/repotown/scripts/statebyte.mjs", "skills/repotown/references/statebyte.md"],
     { cwd: dir, encoding: "utf8" });
   assert.match(checked, /configurations/);
