@@ -12,6 +12,12 @@ Keep four claims separate: **fit** means the optimizer produced weights;
 requires all registered gates. Lower loss, agreement with a log, more merges
 or a promising shadow observation cannot substitute for any later gate.
 
+For the opt-in [composable skills study](../../../spec/empirical/npc-skills.md),
+run `node scripts/npc-skills.mjs pilot` or `node scripts/npc-skills.mjs freeze FILE`
+in a source checkout. The latter writes a new research artifact and prints
+its SHA-256 address. Never enable an untrusted library or treat the synthetic
+use gate as permission to install it.
+
 ## Fit a playbook to repository history
 
 Use `fit PLAYBOOK ... --file HISTORY.json [--options CONFIG.json]` for

@@ -13,6 +13,7 @@ import { freeze } from "./playbooks/manifest.js";
 import { decideTarget, offerTrigger } from "./playbooks/townbyte.js";
 import { portfolioCommunity } from "./portfolio-community.js";
 import { portfolioTown } from "./portfolio-town.js";
+import { portfolioDecision } from "./playbooks/skills.js";
 import { calendarTown, emergencyAvailable, portfolioCalendars, releaseAvailable, rosterAvailable, slotAvailable } from "./portfolio-calendars.js";
 import { enterpriseSimulation, validateEnterprise } from "./enterprise.js";
 import { portfolioObserver } from "./portfolio-provenance.js";
@@ -229,7 +230,7 @@ function ticket(w, repository) {
 
 // Time is integer service slots. Only arrived, unfinished items compete. Dependency
 // notifications are delivered at the boundary, never during another town's turn.
-export function createPortfolio(input, saved = null, observer = null) {
+export function createPortfolio(input, saved = null, observer = null, experimentalSkills = null) {
   let config = structuredClone(saved?.config ?? input), index = compile(config);
   const initial = structuredClone(saved?.initial ?? config);
   let time = saved?.time ?? 0;
@@ -650,6 +651,7 @@ export function createPortfolio(input, saved = null, observer = null) {
   }
 
   function dispatch(offers, responders) {
+    experimentalSkills?.advance(time * 3600);
     const assigned = new Set(), actors = new Set();
     for (const id of [...offers.keys()].sort()) {
       const a = index.actors.get(id), state = people.get(id);
@@ -669,11 +671,17 @@ export function createPortfolio(input, saved = null, observer = null) {
       });
       const utility = w => priorities.get(w) ?? score(a, state, w) + (enterprise?.score(w, id) ?? 0);
       const focus = w => Number(state.repo === w.repo && (state.recovery || time < state.focusUntil));
+      const proposal = experimentalSkills && !a.kind && choices.length ?
+        portfolioDecision(experimentalSkills, time, a, choices, utility, local.get(id), config.switchCost ?? 1) : null;
+      const value = proposal ? w => utility(w) + proposal.bonus(w.id) : utility;
       choices.sort((x, y) => Number(!!y.incident) - Number(!!x.incident) || focus(y) - focus(x) ||
-        utility(y) - utility(x) || (y.priority ?? 0) - (x.priority ?? 0) || compare(x, y));
+        value(y) - value(x) || (y.priority ?? 0) - (x.priority ?? 0) || compare(x, y));
       for (const w of choices) {
         const review = w.phase === "review";
+        const remaining = w.remaining;
         if (!serve(a, state, w, review)) continue;
+        if (proposal && (review && w.approvals.includes(id) || !review && w.remaining < remaining))
+          proposal.served(w.id, review || !w.remaining);
         if (w.automationId && !["app", "agent"].includes(a.kind)) {
           const alternative = choices.find(other => other.product && !assigned.has(other.id));
           if (alternative) emit("displaced", w, { actor: id, alternative: alternative.id });
@@ -896,6 +904,9 @@ export function createPortfolio(input, saved = null, observer = null) {
       });
     }
     actions.advance(time, checks, leases, w => community.settle(index, time, w, people.get(w.actor), false, emit));
+    if (experimentalSkills) for (const w of checks) if (w.phase === "review" || w.phase === "failed")
+      experimentalSkills.event("checks", { time: (time + 1) * 3600, target: w.id,
+        head: w.id, checks: w.phase === "review" ? "success" : "failure" });
     for (const [repo, town] of towns) {
       if (index.repos.get(repo).archived) continue;
       const w = work.get(town.active);

@@ -2,16 +2,11 @@ import { createHash } from "node:crypto";
 import { actions, index, QUANTUM, rank, schema } from "../../src/engine/playbooks/decision.js";
 import { seat } from "../../src/engine/playbooks/board.js";
 import { freeze } from "../../src/engine/playbooks/manifest.js";
+import { canonical } from "../../src/engine/util.js";
 import { predict } from "./metrics.mjs";
 import { counts, describe, distance, frequency, group, mean, pearson, shuffled, spearman, sum } from "./statistics.mjs";
 
-export function canonical(value) {
-  return JSON.stringify(value, (_, v) => {
-    if (typeof v === "number" && !Number.isFinite(v) || v === undefined) throw new TypeError("Not finite JSON data");
-    return v && typeof v === "object" && !Array.isArray(v) ?
-      Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v;
-  });
-}
+export { canonical };
 export const digest = value => createHash("sha256").update(canonical(value)).digest("hex");
 export const miningSample = (source = "targeted") => ({ source, weight: source === "targeted" ? .5 : 1 });
 const id = s => typeof s === "string" && s.trim().length > 0;
