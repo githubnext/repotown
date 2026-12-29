@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.6.0
+
 **SOC 2 evidence.** Re-export original inputs with
 `npm run --silent soc2 -- --export trace.json` for `repotown.soc2/v2`.
 The [checker](spec/Soc2.md)
