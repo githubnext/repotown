@@ -61,14 +61,14 @@ The model families are fragmented in consequential ways:
 
 | Family | Time/work representation | Important comparability gap |
 |---|---|---|
-| `campaign-portfolio.js` | campaign/month and week-level progression; embeds Action runtime and CAO behavior | workload, schedule and accounting are tied to the campaign portfolio |
-| `enterprise-twin.js` | hourly plant ticks aggregated to daily continuation state | separate continuation/queue assumptions from the portfolio family |
-| `portfolio.js` | work slots, actors, calendars, runner pools and handoffs | resource ownership and schedule are independent of twin continuation |
+| `campaign-portfolio.js` | campaign/month and week-level progression; embeds Action runtime and CAO behavior | resets team review capacity weekly (`review.set(repo.team, p.review)`), and `admit()` increments `reviewQueue` before specialist, repair, CI and deployment stages—so `reviewQueue` spans implementation through deployment and is not directly comparable to `enterprise-twin.js`'s review-only queue |
+| `enterprise-twin.js` | hourly plant ticks aggregated to daily continuation state | pools six hours per reviewer at day end (or per-team partitioned six-hour blocks in calendar mode) FIFO over ready review items; its existing empirical benchmark (`spec/empirical/enterprise-digital-twin.md`) cleared no planning baseline (day-14 30-day worker-credit CRPS 87.52 vs 84 historical mean; verdict `Abstain`) |
+| `portfolio.js` | work slots, individual actors, shift calendars, runner pools and handoffs | schedules individual actors via shift calendars (`slotAvailable`, `rosterAvailable`, `compensatoryDue`) and approval authority (`canApprove`, `enterprise.reviewer`) rather than pooled day-end reviewer hours |
 | `action-runtime.js` | workflow execution, waits, retries and runner occupancy | a wait may hold or release a resource depending on the runtime path |
 | `enterprise.js` | organization, roles, demand and decision processes | organizational processes are not a shared queue ledger |
 | calibration/reconstruction | histories, checkpoints, inferred initial conditions and pattern fitting | evidence can identify aggregate behavior without identifying private scheduler internals |
 
-Consequently, a comparable cross-family experiment must first normalize offered work, event timestamps, initial backlog, team calendars, reviewer-hours, runner grants, retry semantics, costs and cancellation rules. This surge panel does not claim that normalization; its cross-family equivalence is unidentifiable.
+Consequently, a comparable cross-family experiment must first instrument stage entry, service, exit and censored work and normalize offered work, event timestamps, initial backlog, team calendars, reviewer-hours, runner grants, retry semantics, costs and cancellation rules. This surge panel does not claim that normalization; its cross-family equivalence is unidentifiable.
 
 ## TRACE
 
@@ -130,12 +130,13 @@ These are methods to adapt, not domain laws to copy:
 
 ## Prioritized research roadmap
 
-1. **Empirical demand and queue envelopes:** obtain authorized, privacy-reviewed event aggregates; fit time-of-day/day-of-week distributions and hold out organizations and periods.
-2. **Resource ownership and cross-model bridge:** define one authoritative runner/reviewer/work ledger, normalize clocks and event semantics, and cross-check detailed portfolio/runtime paths against the twin on matched inputs.
-3. **Process discovery:** estimate handoffs, rework, wait/release behavior and backlog survival from event logs; represent unknown mechanisms explicitly.
-4. **Behavioral response:** compare fixed, heterogeneous and adaptive policies on the same exogenous offers; hold out response curves and group-level effects.
-5. **Predictive credibility:** predeclare acceptance thresholds and abstention regimes; score time-varying intervals, queue saturation/recovery and intervention rankings against simple baselines and untouched data.
-6. **Causal evidence:** separately design independent intervention studies; observational fit or synthetic counterfactuals alone cannot support causal recommendations.
+1. **Stage instrumentation and matched reviewer-capacity benchmark:** instrument stage entry, service, exit and right-censored work first, then run a matched-workload reviewer-capacity comparison across `enterprise-twin.js`, `campaign-portfolio.js` and `portfolio.js` before adding any new simulator.
+2. **Empirical demand and queue envelopes:** obtain authorized, privacy-reviewed event aggregates; fit time-of-day/day-of-week distributions and hold out organizations and periods.
+3. **Resource ownership and cross-model bridge:** define one authoritative runner/reviewer/work ledger, normalize clocks and event semantics, and cross-check detailed portfolio/runtime paths against the twin on matched inputs.
+4. **Process discovery:** estimate handoffs, rework, wait/release behavior and backlog survival from event logs; represent unknown mechanisms explicitly.
+5. **Behavioral response:** compare fixed, heterogeneous and adaptive policies on the same exogenous offers; hold out response curves and group-level effects.
+6. **Predictive credibility:** predeclare acceptance thresholds and abstention regimes; score time-varying intervals, queue saturation/recovery and intervention rankings against simple baselines and untouched data.
+7. **Causal evidence:** separately design independent intervention studies; observational fit or synthetic counterfactuals alone cannot support causal recommendations.
 
 ## References
 
