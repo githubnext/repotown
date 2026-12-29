@@ -28,6 +28,8 @@ steps:
       script: |
         const fs = require('node:fs/promises');
         const { execFileSync } = require('node:child_process');
+        const { summarizeFactoryOutcomes } = await import(
+          `${process.env.GITHUB_WORKSPACE}/.github/scripts/factory-outcomes.mjs`);
         let sample = null;
         if (context.payload.repository?.private !== false)
           throw new Error('Dreamer requires verified public repository metadata');
@@ -51,14 +53,18 @@ steps:
         } catch (error) {
           core.warning(`Public outcome sample unavailable: ${error.message}`);
         }
-        await fs.writeFile('/tmp/gh-aw/agent/factory-outcomes.json', JSON.stringify(sample));
+        await fs.writeFile('/tmp/gh-aw/agent/factory-outcomes.json',
+          JSON.stringify(summarizeFactoryOutcomes(sample)));
 ---
 
 # Observe and improve, not self-modify
 
 Read the bounded public outcome file
-`/tmp/gh-aw/agent/factory-outcomes.json`. Null means report_incomplete; empty
-or fewer than five terminal outcomes means noop: insufficient history.
+`/tmp/gh-aw/agent/factory-outcomes.json`. Null means report_incomplete;
+`sufficient_history: false` means noop: insufficient history. The snapshot
+contains only terminal outcomes and precomputes this threshold; do not recalculate
+it with shell commands. Bash is intentionally disabled; do not request it or
+inspect the local Git revision.
 Use only this anonymous public evidence and approved public issue searches.
 Never read authenticated Actions/log APIs, traces, secrets or private metadata
 to feed a public issue. Missing cost/token/review/adoption evidence is unknown.
