@@ -17,7 +17,7 @@ import {
 } from "../src/studies/legacy-archive.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const baselinePath = "/root/.copilot/session-state/9ebc47fbad2646c0838714408933dd79/files/archive-baseline.json";
+const baselinePath = process.env.REPOTOWN_ARCHIVE_BASELINE_PATH ?? "";
 
 const migratedIds = [
   "playbook-policies", "playbook-settings", "playbook-search", "playbook-holdout", "playbook-followup",
@@ -307,7 +307,7 @@ test("migrated studies preserve bit-for-bit trial parity and reject unknown poli
     const [trial] = sample.runs;
     await assert.rejects(run({ ...trial, config: { ...trial.config, policy: "missing" } }), /Unknown .* arm/i);
   }
-  if (existsSync(baselinePath)) {
+  if (baselinePath && existsSync(baselinePath)) {
     const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
     for (const [template, expected] of Object.entries(baseline)) {
       if (Object.hasOwn(frozenSnapshots, template)) continue;
