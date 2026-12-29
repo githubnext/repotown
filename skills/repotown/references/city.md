@@ -2470,7 +2470,7 @@ layers can be overlaid in either graph.
 Both graphs group tiles by repository and keep the town's HUD. The grid
 expands first, the 3D buildings move from their lots, then arrows draw
 from source to target. Reduced motion skips the animation. Drag to pan,
-scroll to zoom, or use the usual rotate, zoom, fit and full-screen
+scroll or pinch to zoom, or use the usual rotate, zoom, fit and full-screen
 controls. Live updates keep your pan and zoom. Changed links reroute
 around settled tiles, and new tiles use free space before moving nearby
 repositories. Use **Fit** to see the whole town again. Select a local
