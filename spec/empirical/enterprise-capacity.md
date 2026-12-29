@@ -166,7 +166,8 @@ is `true`.
 [recipe](../../public/cracktro/studies/enterprise-capacity.json) ·
 [worker](../../public/cracktro/studies/enterprise-capacity.js) ·
 [panel](../../scripts/enterprise-capacity.mjs) ·
-[results](enterprise-capacity-results.json)
+[results](enterprise-capacity-results.json) ·
+[interactive comparison](https://githubnext.github.io/repotown/cracktro/#com-enterprise-capacity)
 
 Each organization has three repositories with CI (build then a two-shard
 test, cancel-in-progress concurrency), lint, GPU verification and AW agent
@@ -217,6 +218,13 @@ Pareto frontier over cost per accepted objective, value, worst-organization
 ratio (fairness) and critical misses (resilience).
 
 ## Results (synthetic, 6 paired seeds)
+
+The 2026-12-28 replay after merging `c8f8a611` (Node 26.15.1,
+Cracktro 0.16.0) reproduced all seven regimes, 12 policies and six seeds
+to the precision shown here. The separate catalog run (seeds 41–43)
+averaged 15 late Payments runs with shared capacity and 3 with dedicated
+groups. The slide replays only seed 41 (13 vs 4). Both fleet size and
+access change, so this does not isolate the effect of dedicated access.
 
 `node scripts/enterprise-capacity.mjs` (12 arms × 7 regimes × seeds 151–156)
 writes [`enterprise-capacity-results.json`](enterprise-capacity-results.json).

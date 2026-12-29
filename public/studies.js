@@ -84,22 +84,8 @@ export async function registerStudy(spec) {
   return study;
 }
 
-let loading;
 export async function simulator() {
-  if (!globalThis.CracktroSim) {
-    loading ??= new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = new URL("./cracktro/sim.js", import.meta.url).href;
-      script.onload = resolve;
-      script.onerror = () => {
-        loading = undefined;
-        reject(new Error("Cannot load the study simulator."));
-      };
-      document.head.append(script);
-    });
-    await loading;
-  }
-  return globalThis.CracktroSim;
+  return (await import("./cracktro/sim.js")).default;
 }
 
 export async function runTrial({ arm, seed, model, config, steps, batchSteps = steps, trajectory = false }) {

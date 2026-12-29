@@ -18,7 +18,6 @@
   th:first-child { text-align: left }
   @media (max-width: 30rem) { table { font-size: .85rem } }
 </style>
-<script src="../sim.js"></script>
 <main>
   <strong>RepoTown · Dummy study</strong>
   <h1>Can two reviews a day keep up?</h1>
@@ -37,6 +36,7 @@
   <p>Illustrative only. Reviews count work completed, not approvals or merges.</p>
 </main>
 <script type="module">
+  import CracktroSim from "../sim.js";
   import { trials, advance } from "./study.js";
 
   const controls = document.querySelector("fieldset"), seed = document.querySelector("select");

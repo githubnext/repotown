@@ -29,37 +29,13 @@ window.CracktroDeck.slide({
     .rt-side button:disabled { color: var(--rt-muted); border-color: var(--rt-line); cursor: default; }
     .rt-side [role=status] { font-weight: 700; }
   `,
-  build({ h, slide, town, table, button }) {
+  build({ h, slide, runnerTown, table, button }) {
     const { seed, steps } = pair[0];
-    const jobs = h("span", { role: "status" });
-    const t = town({
-      title: "Live town · separate example · 2 runners", edit: true, flags: ["cityTime"],
-      hint: jobs,
-      config: {
-        data: {
-          name: "demo/pinball", host: false,
-          pulls: [{ id: "bonus", number: 1, title: "Add a bonus round", checks: "success" }],
-          runs: [{ id: "ci", name: "Pinball CI", for: "bonus", status: "success", workflow: {
-            on: ["pull_request", "workflow_dispatch"], jobs: ["lint", "build", "test"].map(id => ({ id, steps: [id] })),
-          } }],
-        },
-        game: { game: "town", seed: "pinball", simulation: { runnerSlots: 2, meetings: [] } },
-        view: { motion: false, select: "ci" },
-      },
+    const { t, resetTown } = runnerTown({
+      name: "demo/pinball", seed: "pinball", pull: "bonus", title: "Add a bonus round",
+      workflow: "Pinball CI", jobs: ["lint", "build", "test"], slots: 2,
+      hint: "Dispatch Pinball CI. Which of the three jobs waits?",
     });
-    const dispatch = button("Dispatch CI", null, { onclick: () => t.run(({ world }, w) => {
-      if (world.runStatus("ci")?.dispatchable) world.dispatchRun("ci");
-      w.RepoTown.advanceTime("town", { game: 1.5 });
-      const run = world.runStatus("ci");
-      dispatch.textContent = run?.running || run?.queued ? "Step jobs" : "Dispatch CI";
-      jobs.textContent = run?.jobs.map(job => `${job.id}: ${job.state}`).join(" · ") || "Reset the town to restore Pinball CI.";
-    }) });
-    function resetTown() {
-      dispatch.textContent = "Dispatch CI";
-      jobs.textContent = "Dispatch Pinball CI. Which of the three jobs waits? Play enters the town. Shift+Esc returns.";
-    }
-    t.resetButton.before(dispatch);
-    t.resetButton.addEventListener("click", resetTown);
 
     const results = table(["Worker rerun · Linux", ...pair.map(run => run.arm)],
       fields.map(([, label]) => [label, "–", "–"]));

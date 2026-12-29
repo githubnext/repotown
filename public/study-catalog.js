@@ -177,8 +177,9 @@ async function render() {
       h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
         " · ", entry.archive ? h("a", { href: `https://github.com/githubnext/repotown/tree/main/spec/${entry.archive}` }, "Original study") :
           entry.id === "runner-provisioning" ? h("a", { href: "#actions-capacity" }, "The Runner Commons") :
-          entry.id === "enterprise-capacity" ? h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge") :
-          h("a", { href: replay }, "Original interactive example")), h("pre", {}, JSON.stringify(design, null, 2))), exercise, output);
+          h("a", { href: replay }, "Original interactive example"),
+        entry.id === "enterprise-capacity" ? h("span", {}, " · ", h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge")) : null),
+      h("pre", {}, JSON.stringify(design, null, 2))), exercise, output);
   const rows = lastRun(study);
   if (rows) {
     output.append(results(study, rows));

@@ -66,8 +66,8 @@ window.CracktroDeck.slide({
     const t = town({ title: "Live town", flags: ["cityTime"], config: configure(), delay: 0,
       hint: "Play to inspect the queue. Shift+Esc returns to the study." });
     t.resetButton.remove();
-    const charts = [0, 1].map(() => h("div", { class: "trend", role: "img" },
-      Array.from({ length: steps + 1 }, () => h("span"))));
+    const charts = [0, 1].map(() => h("div", { class: "trend", role: "img", "data-cr-chart": "daily-active-users" },
+      Array.from({ length: steps + 1 }, () => h("span", { "data-cr-chart-mark": "" }))));
     const results = table(["Worker rerun", "", ""], [
       ["Active by day · 0 to 10,000", ...charts], ...fields.map(([, label]) => [label, "–", "–"]),
     ]);
@@ -75,7 +75,7 @@ window.CracktroDeck.slide({
     const prompt = h("p");
     const recorded = h("p", { class: "rt-note" },
       h("a", { href: "https://github.com/githubnext/repotown/blob/main/spec/empirical/price-of-success.md",
-        target: "_blank", rel: "noopener" }, "Recorded study"), " · Viral vs Growth, 8 paired seeds at day 28: 5.25 more open items on average (95% bootstrap interval: 1.25 to 9.63).");
+        target: "_blank", rel: "noopener" }, "Recorded study"), " · Day 28, 8 pairs: Viral averaged 4.38 more open items than Growth (95% bootstrap interval: 0.88 to 8.13 more).");
     let day, running, stopping, loading;
     const next = button("Step 1 day", null, { class: "rt-btn rt-primary", onclick: () => advance(out.sims.clock) });
     const run = button("Run", null, { onclick: () => {

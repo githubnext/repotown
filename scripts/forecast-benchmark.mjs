@@ -1,4 +1,4 @@
-import "../public/cracktro/sim.js";
+import CracktroSim from "../public/cracktro/sim.js";
 import { gaussianRoot } from "../public/forecast/correlation.js";
 import { inference } from "../public/forecast/statistics.js";
 import { random } from "../src/engine/util.js";
@@ -15,7 +15,7 @@ export function benchmark(dimension = 16, count = 8192) {
     Array.from({ length: dimension }, (_, j) => i === j ? 1 : rho));
   const root = gaussianRoot(matrix);
   const rng = random("correlation benchmark v1");
-  const normal = () => globalThis.CracktroSim.statistics.normalQuantile(rng() || Number.EPSILON);
+  const normal = () => CracktroSim.statistics.normalQuantile(rng() || Number.EPSILON);
   const paths = Array.from({ length: count }, () => {
     const z = Array.from({ length: dimension }, normal);
     return { z, base: root.sample(z) };

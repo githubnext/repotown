@@ -26,6 +26,7 @@ Green Storm, GitHub Actions, flaky tests, shared failures, retries, runner queue
 [
   {"type":"text","text":"Predict whether retrying once improves first-pass reliability. Step one hour or finish six simulated hours. Compare green checks, attempts, runner minutes, wait and human investigation time. The live town shows the second policy. Reset starts over."},
   {"type":"text","text":"Choose a response to the most common first failure. A flake can pass unchanged. A shared incident calls for backoff. A deterministic defect needs repair. Raise the load, apply a shared retry budget, then diagnose an unseen town with a different failure mix."},
+  {"type":"text","text":"A separate test replayed the same two seeds with just one runner slot instead of two. Retrying still turned more checks green than stopping, but jobs waited longer on average. Two seeds illustrate the bottleneck, not its likely size."},
   {"type":"text","text":"These synthetic examples illustrate trade-offs, not estimates for real repositories. A green retry leaves the first failure and its cost in the record. Quarantined work is not green."}
 ]
 
@@ -40,7 +41,8 @@ animation: progressive-reveal
 
 #### Evidence
 
-verified: c30c526345e4c62b7faf17f62a67355ee21dffe2 2026-12-21
+verified: 84e69f2cb2f0c4764ba1825af7bb616c5176c70e 2026-12-28
+docs: spec/empirical/recovery-policy.md
 code: public/cracktro/studies/green-storm-town.js
 code: public/cracktro/studies/green-storm.js
 code: public/cracktro/studies/green-storm.json

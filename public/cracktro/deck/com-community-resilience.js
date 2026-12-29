@@ -75,15 +75,15 @@ window.CracktroDeck.slide({
       hint: "Play to inspect contributors and their pull requests. Shift+Esc returns to the study.",
     });
     t.resetButton.remove();
-    const bars = [first, second].map(() => h("div", { class: "daily", role: "img" },
-      Array.from({ length: steps }, () => h("span"))));
+    const bars = [first, second].map(() => h("div", { class: "daily", role: "img", "data-cr-chart": "daily-backups" },
+      Array.from({ length: steps }, () => h("span", { "data-cr-chart-mark": "" }))));
     const results = table(["Worker rerun", "", ""], [
       ["Backups by day · 0–100%", ...bars],
       ...fields.map(([, label]) => [label, "–", "–"]),
     ]);
     const status = h("span", { role: "status" });
     const guide = h("p", {}, "A backup means at least two available experts. In Departure and Succession, a maintainer leaves on day 15.");
-    const estimate = h("span", {}, " · 8 paired seeds, day 28. Mentoring averaged 2.4 fewer merges than Delivery (95% bootstrap interval: 7.1 fewer to 2.8 more).");
+    const estimate = h("span", {}, " · Day 28, 8 pairs: Mentoring averaged 0.38 fewer merges than Delivery (95% bootstrap interval: 4.38 fewer to 5.38 more).");
     const next = button("Step 1 day", null, { class: "rt-btn rt-primary", onclick: () => step(out.sims.clock) });
     const run = button("Run", null, { onclick: () => {
       if (running) {

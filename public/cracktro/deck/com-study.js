@@ -11,6 +11,7 @@ window.CracktroDeck.slide({
     .s-com-study .rt-table td:last-child { color: var(--rt-accent, var(--rt-fg)); }
     .s-com-study [role=status] { padding: 12px 16px; background: var(--rt-panel); border-radius: 12px; }
     .s-com-study .rt-side .rt-note { font-size: 21px; }
+    .s-com-study .rt-side a { color: var(--rt-fg); text-underline-offset: 4px; }
   `,
   build: ({ h, slide, town, data, button, tag, table }) => {
     const seeds = [1, 2, 3];
@@ -33,7 +34,7 @@ window.CracktroDeck.slide({
       view: { minimap: false },
     });
     const t = town({
-      title: "demo/shared-form", flags: ["cityTime"], config: config(seeds[0], 0),
+      title: "demo/shared-form", flags: ["cityTime"], delay: 0, config: config(seeds[0], 0),
       hint: "Each run starts fresh. Inspect the last town after the study, or choose Open to revisit its starting scenario.",
     });
     const results = table(["Seed", "Conflicts", "Open", "Merged", "Δ merged"],
@@ -104,9 +105,11 @@ window.CracktroDeck.slide({
         h("div", { class: "rt-tags" }, run, tag("simulated")),
         h("p", {}, "Run Monday 09:00 to Tuesday 17:00. Only the conflict probability per shared region changes within a pair."),
         results, status,
-        h("p", { class: "rt-note" }, h("b", {}, "Replicate. "), "Replay these seeds, then try more. Keep reviewer skills fixed or they could explain the difference."),
-        h("p", { class: "rt-note" }, h("b", {}, "Keep open PRs. "), "Their merge times are censored at the cutoff. A PR can face more than one conflict."),
-        h("p", { class: "rt-note" }, tag("proposed"), " Calibrate risk with real conflict rates for overlapping changes. Validate on other repositories."),
+        h("p", { class: "rt-note" }, h("b", {}, "Count unfinished work. "), "A PR can hit several conflicts. If it’s still open on Tuesday, we don’t know when it will merge."),
+        h("p", { class: "rt-note" }, h("b", {}, "Try an earlier experiment. "),
+          h("a", { href: "../studies.html#waypoint-placement", target: "_blank", rel: "noopener" }, "Run Waypoint placement"),
+          " in the study catalog. Today’s engine can give different results. ",
+          h("a", { href: "https://github.com/githubnext/repotown/blob/main/spec/empirical/older-experiments.md", target: "_blank", rel: "noopener" }, "Find the original records"), "."),
       ],
       enter() {
         clear();
@@ -117,7 +120,9 @@ window.CracktroDeck.slide({
         stop("");
         t.setVariant({ config: config(seeds[0], 0) });
       },
-      notes: "These are simulated observations, not estimates of team productivity. Each merge can trigger rework on other open PRs touching the same region. Count conflicts, open PRs and merges at the same cutoff. Subtract control merges from trial merges within each seed. Three pairs illustrate sensitivity, not statistical confidence. Reproduce with the same version and settings, then try more seeds and a disjoint-region control. Calibration and validation on held-out repositories are proposed research.",
+      notes: `What: Replay three synthetic pairs. Each merge can trigger rework on other PRs touching the same region.
+Why: Count open PRs as well as merges. More conflicts need not change the merge count by Tuesday. Three seeds cannot establish an effect on real teams.
+When: Compare each pair before looking at the mean. Then try a different design in the catalog. Rerunning it does not update its historical record.`,
     });
     out.el.classList.add("s-com-study");
     return out;

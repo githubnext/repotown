@@ -73,6 +73,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-endless-pull-request](slides/com-endless-pull-request.md)
 - [com-green-storm](slides/com-green-storm.md)
 - [com-actions-capacity](slides/com-actions-capacity.md)
+- [com-enterprise-capacity](slides/com-enterprise-capacity.md)
 - [com-observability](slides/com-observability.md)
 - [com-fragile-ecosystem](slides/com-fragile-ecosystem.md)
 - [com-trusted-maintainer](slides/com-trusted-maintainer.md)
