@@ -5,6 +5,9 @@ results from simulated towns separate from observations of real projects.
 
 ## Measured-data exceptions
 
+- **Can we spend less without shipping less?** (`com-enterprise-digital-twin`):
+  [eight matched synthetic futures](refresh/matched-studies.md#dispatch-caps).
+  The interactive pair is one of the eight, not independent validation.
 - **Can the next team skip the investigation?** (`com-learning-dividend`):
   [four paired synthetic enterprises](refresh/matched-studies.md#workflow-learning).
   The interactive rerun uses one seed. The town is a separate example.

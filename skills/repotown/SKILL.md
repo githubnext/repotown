@@ -53,6 +53,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   Inspect one suspended campaign and reveal hidden demand. Compare clean
   deliveries and alerts before accepting a smaller queue as an improvement.
   Run `/studies run campaign-portfolio` for the matched six-month comparison.
+- **Test a campaign cap:** in [The Enterprise Digital Twin](https://githubnext.github.io/repotown/studies.html#enterprise-digital-twin)
+  compare the same seed across both caps. Check clean deliveries as well as
+  credits and unfinished reviews. For offline reconstruction, the synthetic
+  benchmark and local dashboard, see `spec/empirical/enterprise-digital-twin.md`.
 - **Run security operations:** in **Enterprise → Security operations** or
   [the portfolio challenge](https://githubnext.github.io/repotown/studies.html#security-campaigns),
   assign ten slots under the weekly credit cap. Trace a finding through

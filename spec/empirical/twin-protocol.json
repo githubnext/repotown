@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "title": "Predict the Next 30 Days",
+  "seed": 572571,
+  "horizons": [1, 7, 14, 30, 90],
+  "draws": 16,
+  "trainingDays": 7,
+  "baselines": ["mean", "seasonal", "bootstrap"],
+  "families": ["cold", "reconstructed", "calibrated", "feedback", "random"],
+  "primary": "feedback",
+  "minimumEnterprises": 3,
+  "minimumCoverage90": 0.8,
+  "maximumRelativeError": { "1": 0.5, "7": 0.3, "14": 0.25, "30": 0.2, "90": 0.2 },
+  "decisions": { "credits": "Worker credit planning", "executions": "Worker capacity", "runnerHours": "Runner planning" },
+  "inference": {
+    "study": "twin", "waves": [8], "budget": 48, "particles": 5, "generations": 2,
+    "replicates": 2, "trajectories": 3, "cutoff": 3, "tolerance": 1.5,
+    "parameters": {
+      "exposure": { "scope": "enterprise", "distribution": "choice", "initial": 1, "values": [0.75, 0.9, 1] },
+      "price": { "scope": "technology", "distribution": "choice", "initial": 1, "values": [0.8, 1, 1.2] }
+    }
+  }
+}

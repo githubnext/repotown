@@ -1,0 +1,14 @@
+{
+  "id": "enterprise-digital-twin",
+  "model": "./enterprise-digital-twin.js",
+  "question": "Can we lower the dispatch cap from six to two and spend fewer credits without losing clean deliveries?",
+  "steps": 30,
+  "batchSteps": 5,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "Cap 6",
+  "arms": {
+    "Cap 6": { "limit": 6 },
+    "Cap 2": { "limit": 2 }
+  },
+  "evidence": "Synthetic daily observations. Compare the two caps within each seed at day 30, including unfinished work and incidents. No live repository data."
+}

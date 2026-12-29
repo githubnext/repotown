@@ -103,12 +103,16 @@ export const continuationObjectives = ["upkeepArrivals", "upkeepPairs", "upkeepS
   "workflowFaults", "upkeepEffort", "productEffort", "activeAssets", "jointStockFlow", "runnerLoad", "reviewStock",
   "weeklyThroughput", "monthlyThroughput"];
 
+export const twinObjectives = ["executions", "credits", "runnerHours", "proposals", "accepted", "maintenance",
+  "recurrent", "attention", "rejected", "concentration", "service", "interarrival", "overlap", "sequence"];
+
 export function objectives(spec, observed) {
   const keys = Object.keys(spec.observables);
   if (!keys.length) throw new Error("No observables");
   for (const k of keys) {
     const { observation, structural, scale } = spec.observables[k];
-    if (patterns[k]?.role !== "calibration" && !(spec.study === "adequacy" && continuationObjectives.includes(k)))
+    if (patterns[k]?.role !== "calibration" && !(spec.study === "adequacy" && continuationObjectives.includes(k)) &&
+        !(spec.study === "twin" && twinObjectives.includes(k)))
       throw new Error(`Protected or unknown pattern: ${k}`);
     if (!observed[k]?.length || !observed[k].every(Number.isFinite)) throw new Error(`Missing observed support: ${k}`);
     if (![observation, structural].every(x => Number.isFinite(x) && x >= 0) ||

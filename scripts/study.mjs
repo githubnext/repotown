@@ -84,6 +84,10 @@ async function lookup(id) {
 }
 
 async function main() {
+  if (process.argv[2] === "twin") {
+    const { twinCLI } = await import("./empirical/twin-cli.mjs");
+    return twinCLI(process.argv.slice(3));
+  }
   if (process.argv[2] === "research") {
     const { researchCLI } = await import("./empirical/research.mjs");
     return researchCLI(process.argv.slice(3), run);

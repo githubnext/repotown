@@ -159,7 +159,7 @@ async function render() {
       entry.title, h("strong", {}, trial.arm), `Seed ${trial.seed} · Step ${trial.steps}`,
       h("span", {}, entry.id === "shared-build" ? "Investigation · commit before reveal" :
         entry.id === "dummy" ? "Queue snapshot: closed issues represent reviewed items." :
-        entry.archive || ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity", "calibrated-enterprise"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
+        entry.archive || ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity", "calibrated-enterprise", "enterprise-digital-twin"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
     status.textContent = "Loading attempt…";
     const { explore } = await import("./study-town.js");
     await explore(main, entry.id, trial);

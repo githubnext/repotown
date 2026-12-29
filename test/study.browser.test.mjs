@@ -180,6 +180,40 @@ cityTest("learning lab traces a use to its source and discards evidence when cha
   assert.ok(result.months.slice(6).includes(false));
 });
 
+cityTest("enterprise digital twin gates predictions and reruns the same dispatch caps as the CLI", async ({ evaluate, send, waitForNavigation }) => {
+  const { design, url } = await resolveStudy({ id: "twin", template: "enterprise-digital-twin", seeds: [7] });
+  const [base, cap] = await runTrials(design, url, 2);
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/cracktro/#com-enterprise-digital-twin` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const slide = document.querySelector('[data-slide-scope="com-enterprise-digital-twin"]');
+    const panel = slide.querySelector(".rt-side");
+    const button = name => [...panel.querySelectorAll("button")].find(b => b.textContent === name && !b.disabled);
+    const wait = async check => {
+      for (let i = 0; i < 1200 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 25));
+      if (!check()) throw new Error(panel.innerText);
+    };
+    await wait(() => panel.innerText.includes("day 0/"));
+    const gated = !button("Step") && !button("Run");
+    button("Yes").click();
+    button("Step").click();
+    await wait(() => panel.innerText.includes("day 1/"));
+    button("Run").click();
+    button("Stop").click();
+    button("Rerun").click();
+    await wait(() => button("Rerun") && slide.querySelector("iframe")?.contentWindow.town?.viewer);
+    const rows = [...panel.querySelectorAll("tbody tr")].map(row => [...row.querySelectorAll("td")].map(td => Number(td.textContent)));
+    const complete = panel.innerText.includes("day 30/30") && panel.innerText.includes("Recorded study") && panel.scrollHeight <= panel.clientHeight;
+    button("Reset").click();
+    return { gated, rows, complete, cleared: [...panel.querySelectorAll("td")].every(td => td.textContent === "—") };
+  });
+  assert.deepEqual(result, { gated: true, complete: true, cleared: true,
+    rows: ["credits", "clean", "reviewQueue", "debt", "incidents"].map(key =>
+      [base.state[key], cap.state[key], cap.state[key] - base.state[key]]) });
+}, null, 120000);
+
 cityTest("learning slide waits for a prediction, stops and reruns the matched CLI pair", async ({ evaluate, send, waitForNavigation }) => {
   const { design, url } = await resolveStudy({ id: "lesson", template: "learning-dividend", seeds: [7],
     arms: ["Local none", "Local enterprise"] });
