@@ -608,3 +608,55 @@ console.log({ mean: mean(differences), interval: bootstrap(differences, 1729),
   ties: differences.filter(d => d === 0).length, reversals: differences.filter(d => d < 0).length });
 NODE
 ```
+
+All 64 [matched comparisons](https://github.com/githubnext/repotown/commit/6d793520912d7810798c35c5ba30a43d80ff9be3)
+had identical histories, demand and unchanged outcomes. Day-eight deliveries
+averaged 12.125 without a change, 26.016 after the change for two owned slots
+and 30.406 for one owned plus one borrowed. The difference in gains averaged
+4.391 deliveries (4.125 to 4.625), range 2–7, no ties or reversals. The
+borrowed slot survives the change. This counterexample does not contradict
+the null delivery difference in the automated reference panel.
+
+### Required PR approvals · review-gates-v1 protocol
+
+**Question.** If a PR needs two distinct approving reviewers instead of
+one, how many fewer PRs merge over the following week? As a separate
+feasibility check, require three. Predict fewer merges with two, and no
+merges with three when the author has just two eligible peers. A merge
+under that last condition would refute the proposed mechanism. Do not
+infer a quality or safety benefit from a larger review count.
+
+**Design fixed before fitting.** In each of two staffing regimes, train on
+four independent, continuous 168-hour histories with one required approval.
+One regime uses the three local team members; the other shares authors
+and reviewers between two three-person teams. These are separate contexts,
+not an isolated intervention on reviewer eligibility. Keep six runners,
+no borrowed capacity, manual routine work, no upkeep, the priority scheduler
+and existing repository owner requirements. Complete event capture lets us
+audit distinct reviewers. Infer CI service hours (uniform 1, 2, 3, 4) and
+on-duty hours per 12 (uniform 4, 6, 8, 10), not the policy. Hidden values
+are two and six. Use the reference daily throughput, execution and queue
+objectives, screening waves, two replicates, 24 particles, tolerances and
+600-proposal cap. Do not fit approval counts or review delays.
+
+Use `seedFor(1729, "review-gates-v1", stream, index)` with `training` 0–3,
+`fit` 0, `prediction` 0 (32 stratified draws), and `rollout` 0–63. Match
+workloads across regimes, posterior draws, and a default of one-hour CI
+and eight hours on duty, keeping known inputs fixed. Freeze predictions
+and record their fingerprint before generating the 64 new workloads. Retain
+failed fits without replacement. Each workload runs three times from empty,
+with the same history and intake. At hour 168 leave one approval in place
+or set an organization minimum of two or three, including on open PRs.
+Keep existing votes, backlog and calendars. Stop at hour 336 without
+draining. Check each completed PR against recorded votes and author, not
+the simulator's internal approval state.
+
+**Primary outcome:** paired change from one to two in week-two merges,
+separately by regime. Count `complete` after CI as the portfolio merge
+proxy. Report the mean and 95% percentile bootstrap interval across whole
+workloads, plus the frozen predictive mean and central 90% range. Compare
+effect CRPS against the default and zero change. Also report three versus
+one, daily merge trajectories, approval actions and the number of PRs
+with observed CI completion but insufficient votes at cutoff, including
+carryover. Never compute queue size from completed PRs alone. Results are
+synthetic, conditional on this model and staffing, not enterprise advice.
