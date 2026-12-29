@@ -1,4 +1,5 @@
-import { campaignModels, campaignSpec } from "./campaign-adapters.js";
+import { campaignModels, campaignSpec, portfolioModels } from "./campaign-adapters.js";
+import { securityContract } from "./security-campaigns.js";
 import { draw, fields, whole } from "./playbooks/manifest.js";
 import { fail, oneOf } from "./util.js";
 import { sum } from "./experiment-statistics.js";
@@ -24,7 +25,7 @@ const limits = { repositories: [1, 10000], budget: [0, 1e9], concurrency: [0, 10
   stop: [0, 260], outage: [0, 260], avalanche: [0, 260], diverse: [0, 1], detailed: [0, 1], trace: [0, 1], oracle: [0, 1] };
 
 export function portfolioContract(input) {
-  fields(input, ["version", "campaigns", "policy", "learning", "stress", "ownership", ...Object.keys(defaults)], "portfolio");
+  fields(input, ["version", "campaigns", "policy", "learning", "stress", "ownership", "security", ...Object.keys(defaults)], "portfolio");
   if (input.version !== 1 || !Array.isArray(input.campaigns)) fail("Expected version 1 portfolio and campaign list");
   if (input.stress) oneOf(input.stress, Object.keys(stresses), "stress");
   const p = { ...defaults, policy: "independent", learning: "enterprise", ...stresses[input.stress], ...input };
@@ -38,7 +39,10 @@ export function portfolioContract(input) {
   whole(p.reservedReview, 0, p.review, "reserved review");
   whole(p.campaigns.length, 0, 16, "campaign count");
   const ids = new Set(), slots = new Set();
-  let extra = campaignModels.length;
+  const models = p.campaigns.some(c => !campaignModels.includes(typeof c === "string" ? c : c.model)) ?
+    portfolioModels : campaignModels;
+  if (models === portfolioModels || p.security !== undefined) p.security = securityContract(p.security);
+  let extra = models.length;
   p.campaigns = p.campaigns.map(entry => {
     const c = typeof entry === "string" ? { model: entry } : structuredClone(entry);
     fields(c, ["model", "id", "policy", "include", "exclude", "requires", "excludes", "priority", "weight", "minimum",
@@ -47,7 +51,7 @@ export function portfolioContract(input) {
     c.id ??= c.model;
     if (typeof c.id !== "string" || ids.has(c.id) || !/^[a-z][\w-]*$/.test(c.id)) fail("Invalid or duplicate campaign instance");
     ids.add(c.id);
-    oneOf(c.model, campaignModels, "model");
+    oneOf(c.model, models, "model");
     for (const k of ["include", "exclude", "requires", "excludes"]) if (c[k] !== undefined) {
       if (!Array.isArray(c[k]) || new Set(c[k]).size !== c[k].length) fail(`Invalid ${k} list`);
       if (k === "include" || k === "exclude") for (const id of c[k]) whole(id, 1, p.repositories, k);
@@ -67,7 +71,7 @@ export function portfolioContract(input) {
     if (c.pauseAt != null) whole(c.resumeAt ?? 0, 0, whole(c.pauseAt, 1, 100000, "pause") - 1, "resume");
     fields(c.workerPriority ?? {}, Object.keys(campaignSpec(c.model).workers), "priority");
     for (const n of Object.values(c.workerPriority ?? {})) whole(n, 0, 100, "worker priority");
-    const index = slots.has(c.model) ? extra++ : campaignModels.indexOf(c.model);
+    const index = slots.has(c.model) ? extra++ : models.indexOf(c.model);
     slots.add(c.model);
     return { ...c, index, enabled: c.policy?.enabled !== false };
   });

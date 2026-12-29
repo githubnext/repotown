@@ -1,0 +1,31 @@
+{
+  "id": "2026-12-29-security-campaigns",
+  "model": "./security-campaigns.js",
+  "question": "When does continuous assessment reduce customer exposure rather than just increase reports?",
+  "steps": 12,
+  "batchSteps": 2,
+  "seeds": [7, 19, 41, 73, 101, 137],
+  "reference": "Continuous",
+  "arms": {
+    "Continuous": {},
+    "The Annual Pen Test": { "interval": 52 },
+    "The Findings Avalanche": { "agents": 10, "engineers": 1, "pressure": "accelerating" },
+    "Repair capacity": { "agents": 10, "engineers": 3, "pressure": "accelerating" },
+    "The Campaign Collision": { "policy": "independent", "budget": 100 },
+    "Reserved": { "policy": "equal", "budget": 100, "reserve": 16 },
+    "The False Assurance": { "agents": 10, "sources": 1 },
+    "Independent sources": { "agents": 10, "sources": 10 },
+    "The Always-On Enterprise": { "pressure": "bursty", "calendar": 1 },
+    "Full shifts": { "pressure": "bursty" },
+    "The Security Dividend": { "ownership": "Local" },
+    "Hybrid": { "ownership": "Hybrid" },
+    "The Invisible Campaign": { "telemetry": 45, "overlap": 60, "lag": 2 },
+    "Benign": { "pressure": "benign" },
+    "Benign annual": { "pressure": "benign", "interval": 52 },
+    "Human": { "provider": "human" },
+    "Supervised": { "provider": "supervised" },
+    "No engagement": { "authorization": 0 },
+    "Systemic": { "pressure": "systemic" }
+  },
+  "evidence": "Matched synthetic enterprises. Compare within pressure, calendar and budget blocks only. No empirical calibration or deployment recommendation."
+}

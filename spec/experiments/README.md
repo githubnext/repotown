@@ -1,5 +1,11 @@
 # NPC experiment memory
 
+[Continuous Agentic Security Campaigns](../empirical/security-campaigns.md)
+compares matched assessment, repair, ownership and reporting regimes.
+`node scripts/experiments.mjs show 2026-12-29-security-campaigns` reports
+paired contrasts. `replay` checks the worker panel, full inventory scale
+pair, synthetic calibration and unsupported prospective cells.
+
 [The Campaign Portfolio](../empirical/campaign-portfolio.md) records eight
 fixed-budget subsets, their incremental-budget counterparts and policy
 comparators. `node scripts/experiments.mjs show 2026-12-29-campaign-portfolio-corrected`

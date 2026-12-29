@@ -114,6 +114,12 @@ async function render() {
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
+    if (entry.id === "security-campaigns") {
+      const { securityOperations } = await import("./cracktro/studies/security-operations.js");
+      main.append(h("a", { href: studyLink(spec) }, "← Study results"), await securityOperations(trial, download, true));
+      status.remove();
+      return;
+    }
     if (entry.id === "campaign-portfolio") {
       const { campaignLab } = await import("./cracktro/studies/campaign-lab.js");
       main.append(h("a", { href: studyLink(spec) }, "← Study results"), await campaignLab(trial, download, true));
@@ -193,7 +199,9 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
-  const exercise = entry.id === "campaign-portfolio" ?
+  const exercise = entry.id === "security-campaigns" ?
+    await (await import("./cracktro/studies/security-operations.js")).securityOperations(runs[0], download) :
+    entry.id === "campaign-portfolio" ?
     await (await import("./cracktro/studies/campaign-lab.js")).campaignLab(runs.find(r => r.arm === "Independent") ?? runs[0], download) :
     entry.id === "learning-dividend" ?
     await (await import("./cracktro/studies/learning-lab.js")).learningLab(runs.find(r => r.arm === "Local enterprise") ?? runs[0], download) :
