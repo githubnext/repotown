@@ -36,14 +36,24 @@ function inspect(reveal = false) {
 function procurement() {
   const f = run.firms.find(row => row.id === firm.value);
   const bid = f.history.at(-1), contract = f.signed;
+  if (!bid) {
+    el("quotes").textContent = "No contract signed.";
+    el("evidence").textContent = "";
+    el("costs").replaceChildren();
+    return;
+  }
   const quotes = bid.quotes.map(q => `${q.carrier} ${q.premium} (risk ${fmt(q.risk)})`);
-  el("quotes").textContent = `Q${bid.at} · ${bid.supplier} · ${quotes.join(" / ") || "No offers"}. ` +
-    `Finance ceiling ${fmt(bid.willingness)} → ${bid.carrier ?? "self-insured"}${f.exited ? " · exited" : ""}.`;
+  const expired = quarter.valueAsNumber >= bid.at + 4;
+  const status = expired ? "Exited · not renewed · last allocation " : f.exited ? "Exited · last allocation " : "";
+  el("quotes").textContent = `${status}Q${bid.at} · ${bid.supplier} · ${quotes.join(" / ") || "No offers"}. ` +
+    `Finance ceiling ${fmt(bid.willingness)} → ${bid.carrier ?? "self-insured"}.`;
   el("evidence").textContent = `Finance risk ${fmt(bid.risk)} · ${f.certificate?.mode ?? "no audit"} · ` +
-    `${bid.certified ? "current credential" : "no current credential"} · ${f.plan.product} for product out of ${f.center.funding}.`;
+    `${bid.certified ? "certified at signing" : "no credential at signing"} · ${f.plan.product} for product out of ${f.center.funding}.`;
   const cover = contract.policy;
-  el("costs").replaceChildren(item(cover ? `Deductible ${cover.deductible} · ${cover.remaining} of ${cover.limit} still available` :
-    "No insurance in this period"), ...Object.entries(f.center.costs).map(([k, v]) => item(`${k} · ${v}`)));
+  const coverage = !cover ? "No insurance in this period" : quarter.valueAsNumber >= cover.end ?
+    `Coverage expired Q${cover.end} · ${cover.remaining} of ${cover.limit} unused` :
+    `Deductible ${cover.deductible} · ${cover.remaining} of ${cover.limit} still available`;
+  el("costs").replaceChildren(item(coverage), ...Object.entries(f.center.costs).map(([k, v]) => item(`${k} · ${v}`)));
 }
 function replay(config, at) {
   const model = securityEconomy(seed, config);

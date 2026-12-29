@@ -1,3 +1,4 @@
+import { group } from "../experiment-statistics.js";
 import { whole } from "../playbooks/manifest.js";
 import { createProvenance, traceProvenance } from "../provenance.js";
 import { groupEpisodes } from "../related.js";
@@ -8,26 +9,28 @@ const coverage = ["audit", "report", "intake", "assessment", "decision", "repair
 // gets a sequence number, an alias or an edge in the investigator's graph.
 export function invisibleEvidence(policy) {
   const graph = createProvenance(), aliases = new Map(), deliveries = new WeakMap(), days = [], grades = new Map();
+  const intakes = new WeakMap();
   let debt;
   function record({ day, available, estimates, decision, actualDebt, affordable, attempts, remaining }) {
     debt = actualDebt;
     const add = (type, source, details) => graph.append({ at: day, type, source, ...details });
     const audit = affordable && add("audit", "investigators", { workload: affordable, cost: 2 * affordable });
-    const reports = [];
     for (const receipt of available) {
       const { key, source, repo, discovered } = receipt;
       if (!aliases.has(key)) aliases.set(key, `case-${aliases.size + 1}`);
       const id = add("report", source, { subject: aliases.get(key), repo: `repo-${repo + 1}`,
         latency: day - discovered, parents: source === "audit" ? [audit] : [] });
       deliveries.set(receipt, id);
-      reports.push(id);
     }
-    const intake = reports.length && add("intake", "collector", { materials: reports, workload: reports.length });
-    const inputs = days.slice(Math.max(0, day - policy.retention)).map(row => row.intake);
-    if (policy.retention) inputs.push(intake);
-    const assessment = add("assessment", policy.estimator, {
-      materials: inputs.filter(Boolean), backlog: estimates.observed, estimate: estimates.selected,
-      lower: estimates.lower, upper: estimates.upper, feasible: !!estimates.boundsFeasible,
+    const batches = group(available, r => r.source, receipts =>
+      add("intake", receipts[0].source, { materials: receipts.map(r => deliveries.get(r)), workload: receipts.length }));
+    for (const receipt of available) intakes.set(receipt, batches[receipt.source]);
+    const point = policy.governance === "mean";
+    const count = ["alerts", "backlog"].includes(policy.governance);
+    const inputs = (point ? estimates.pointRecords : estimates.records).filter(r => r.delivered > day - policy.retention);
+    const assessment = add("assessment", point ? policy.estimator : count ? "observed" : "bounds", {
+      materials: [...new Set(inputs.map(r => intakes.get(r)))],
+      estimate: point ? estimates.selected : count ? estimates.observed : estimates.upper,
     });
     const order = add("decision", policy.governance, { materials: [assessment],
       backlog: estimates.observed, accepted: decision, actorType: "governor" });
@@ -35,7 +38,8 @@ export function invisibleEvidence(policy) {
       parents: [order], materials: [deliveries.get(receipt)],
       subject: aliases.get(receipt.key), repo: `repo-${receipt.repo + 1}`, cost: 3,
     }));
-    days.push({ day, intake, assessment, order, repairs, audits: affordable,
+    days.push({ day, order, repairs, audits: affordable,
+      summary: { estimate: estimates.selected, lower: estimates.lower, upper: estimates.upper, feasible: !!estimates.boundsFeasible },
       spent: policy.budget - remaining + 3 * attempts.length, decision, alerts: estimates.observed });
   }
 
@@ -47,13 +51,15 @@ export function invisibleEvidence(policy) {
 
   function view(day) {
     const rows = retained(day), frame = days[day - 1];
-    const events = traceProvenance(rows, frame.order).concat(rows.filter(e => frame.repairs.includes(e.id)));
+    const targets = frame.repairs.length ? frame.repairs : [frame.order];
+    const ids = new Set(targets.flatMap(id => traceProvenance(rows, id).map(e => e.id)));
+    const events = rows.filter(e => ids.has(e.id));
     const byId = new Map(events.map(e => [e.id, e]));
-    const edges = events.flatMap(e => e.parents.map(id => ({
+    const edges = events.flatMap(e => e.parents.filter(id => byId.has(id)).map(id => ({
       episode: day, source: id, target: e.id, from: byId.get(id).type, to: e.type,
       trait: e.materials.includes(id) ? "evidence" : "action",
     })));
-    return structuredClone({ day, events, episodes: groupEpisodes(1, edges).episodes,
+    return structuredClone({ day, summary: frame.summary, events, episodes: groupEpisodes(1, edges).episodes,
       history: days.slice(0, day).map(({ alerts, spent, decision, audits, repairs }) =>
         ({ alerts, spent, decision, audits, attempts: repairs.length })),
       canCommit: day === days.length && !grades.has(day), grade: grades.get(day) });

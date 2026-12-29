@@ -35,6 +35,51 @@ cityTest("security finance links distinct suppliers to the same root and replays
   assert.equal(result.hidden, "");
 });
 
+cityTest("failed renewal preserves the signed allocation and retires unused insurance", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/security-economy.html?seed=23` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    document.querySelector("[name=supplier]").value = "1";
+    el("firm").value = "Pier";
+    el("terms").requestSubmit();
+    const allocation = () => Array.from(el("costs").children, row => row.textContent).slice(1);
+    const before = allocation();
+    el("quarter").value = "13";
+    el("quarter").dispatchEvent(new Event("input"));
+    return { before, after: allocation(), cover: el("costs").firstChild.textContent, quotes: el("quotes").textContent };
+  });
+  assert.ok(result.before.length > 0);
+  assert.deepEqual(result.after, result.before);
+  assert.match(result.quotes, /not renewed · last allocation Q9/);
+  assert.match(result.cover, /expired Q13/);
+  assert.doesNotMatch(result.cover, /still available/);
+});
+
+cityTest("security economy grades the combined non-insurer loss, not just operator losses", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/cracktro/index.html#com-security-economy` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const slide = document.querySelector('[data-slide-scope="com-security-economy"]');
+    const button = name => [...slide.querySelectorAll(".rt-side button")].find(b => b.textContent === name);
+    const choice = button("Everyone else");
+    if (!choice) throw new Error("Missing non-insurer prediction");
+    const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+    for (let i = 0; i < 300 && choice.disabled; i++) await wait();
+    choice.click();
+    button("Run").click();
+    for (let i = 0; i < 400 && !button("Rerun"); i++) await wait();
+    return { verdict: slide.querySelector(".rt-side [role=status]").textContent,
+      retained: slide.querySelector(".bill .left").textContent };
+  });
+  assert.match(result.verdict, /You called it! Everyone else bears more/);
+  assert.match(result.retained, /operators, customers and suppliers\s*1,?358/);
+});
+
 cityTest("learning lab traces a use to its source and discards evidence when changing the intervention", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

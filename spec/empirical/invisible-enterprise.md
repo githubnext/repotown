@@ -174,7 +174,14 @@ In **Episodes**, pick a report to follow its delivery, daily collection,
 assessment and escalation. A direct report → repair edge identifies which
 receipt earned a queue slot; the separate decision → repair edge records
 authorization. Attempts consume credits but imply neither success nor recovery.
-Duplicates can appear in collection without inflating the distinct backlog.
+Collection separates receipts by source and delivery day. A point decision
+traces only the chosen estimator's inputs: for example, weighted audits use
+only today's audit findings, capture-recapture uses static and runtime, and
+particles trace the last completed update. Upper-bound and alert policies
+trace the retained counts used by those rules instead. A receipt used only
+to choose a repair has no path to the assessment. The estimate and range on
+the dashboard are context, not additional decision inputs. Duplicates can
+appear in collection without inflating the distinct backlog.
 Static and runtime checks share an outage path; changing audit ancestry also
 changes verification independence in this model.
 

@@ -87,7 +87,9 @@ private repositories, insurance filings or earlier study results.
 or [investigate the shared root](https://githubnext.github.io/repotown/security-economy.html).
 The live receipt shop illustrates the mechanism, not the worker's events.
 On Flat, seed 7, Q20, predict the split before stepping: damage 2,209,
-paid 851, retained 1,358, outstanding 168. In **Enterprise → Security finance**
+paid 851, retained by everyone else 1,358, outstanding 168. Of the retained
+amount, customers bear 767, upstream suppliers 89 and operators 502.
+In **Enterprise → Security finance**
 the separate stress illustration uses seed 23, one root and a Q9 shock.
 Trace Pier: Oak and Elm share Core-1. Of 88 damaged, 53 falls downstream.
 At Q11 Oak pays 31 to Pier, Pier pays its customer 27, Beacon pays Pier
@@ -105,7 +107,7 @@ following reduced-form counterparts to earlier experiments:
 | Role | Information and rule |
 |---|---|
 | Producer/operator, finance | Opening capital 160 and annual ceiling 100 per size unit. Size 1–3 times the population scale. No borrowing to plan below 60. Fixed annual outlays precede four quarters of sales. The cheapest affordable quote must fit willingness to pay, coverage and a 35% remaining-budget limit. |
-| Customer, procurement | The customer observes public counts; a current credential commands a price premium. Procurement compares input prices 6–8, observed reliability, perceived risk, four credits of migration and any maintenance requirement. An unavailable supplier cannot win. |
+| Customer, procurement | The customer observes public counts; a current credential commands a price premium. Procurement compares input prices 6–8, observed reliability, perceived risk, four credits of migration and any maintenance requirement. Opaque histories withhold report counts from both the filter and the price penalty. An unavailable supplier cannot win. Failed renewals preserve the last signed allocation, not unused cover beyond expiry. |
 | Legal, compliance | Legal estimates exposure under the hypothetical rule and decides whether to disclose when not forced. Compliance can buy a signal rather than increase prevention. Mandatory audit requires independent evidence for coverage, not automatic acceptance. |
 | Assurance | Registry and Verifier have separate outage paths shared by their clients. Assessment informs finance without certifying. Certification lasts eight quarters, other evidence four; continuous monitoring extends internal sampling and provenance changes reviewer independence. Fees 2–8 per size unit, plus compliance work. A credential with ≥4 of 8 defective controls at issue is scored as false reassurance, not disclosed to bidders. |
 | Carriers and treaty | Each starts with 90. Underwriters can pay for separate samples. Experience loading uses cumulative paid claims divided by elapsed years plus four prior years. Premiums can reward prior prevention; discounts are not proof that a control works. Insurers decline for evidence, default or insufficient surplus over reserves. A common excess treaty receives 15% rounded up and pays half the excess over 12, limited by its balance. First due, then stable firm order; no bailout or pro-rata bankruptcy court. |
@@ -196,32 +198,32 @@ operators consumed capital. An exit may lower loss by stopping delivery.
 | Policy | Damage | Paid | Prevention | Delivered | Operator profit | Welfare |
 |---|---:|---:|---:|---:|---:|---:|
 | Self | 1,963 | 0 | 890 | 4,479 | −247 | 90 |
-| Flat | 2,422 | 759 | 754 | 4,028 | −632 | −743 |
-| Risk | 2,307 | 580 | 764 | 4,096 | −521 | −577 |
+| Flat | 2,422 | 758 | 754 | 4,028 | −632 | −743 |
+| Risk | 2,307 | 580 | 764 | 4,097 | −519 | −575 |
 | Incentives | 2,122 | 479 | 956 | 4,356 | −197 | −226 |
 | Consumer | 3,249 | 602 | 624 | 4,174 | −449 | −1,269 |
-| Strict | 1,726 | 562 | 899 | 4,018 | −476 | −177 |
+| Strict | 1,726 | 562 | 899 | 4,014 | −480 | −182 |
 | Combined | 1,340 | 84 | 879 | 3,393 | −1,159 | −681 |
 
-1. **Insurance transferred more than it prevented.** Flat paid 759 yet added
+1. **Insurance transferred more than it prevented.** Flat paid 758 yet added
    459 damage versus Self (paired 95% interval +308 to +619). Retained
    fell to 1,663. Mean incurred loss and combined ratios were 1.53 and 1.58.
    Risk cut the excess but still added 344. Self damage was 308, 730 and
    924 across small, medium and large firms; those are totals, not per-firm rates.
 2. **Strict had the highest mean welfare among the tested risk-priced liability
    rules**, not an identified optimum. Its downstream uncompensated loss was
-   95 versus 1,967 under Consumer. Negligence delivered 4,030 at welfare −266;
+   95 versus 1,967 under Consumer. Negligence delivered 4,037 at welfare −262;
    the low strict cap left 2,524 damage. Strict still delivered less than Self
    and averaged 2.38 exits versus 1.5.
 3. **Selection was possible, not inevitable.** Bound flat-rate firms averaged
    0.35 more defective controls than applicants. Risk's difference was −0.23.
-   In the opaque low-quality scenario Risk was near zero (−0.05). A follow-up
-   flat comparison at the same quality found +0.27 [+0.06,+0.50]. This
+   In the opaque low-quality scenario Risk was near zero (−0.01). A follow-up
+   flat comparison at the same quality found +0.32 [+0.10,+0.56]. This
    composition statistic mixes take-up and rationing; measurement alone
    cannot be assigned the effect.
 4. **Signals can pay without protection.** In an exploratory opaque, low-quality
-   comparison, certificates versus no assurance raised mean profit 73
-   [−9,+150], changed damage by −2 [−108,+119], and cost 284 welfare.
+   comparison, certificates versus no assurance raised mean profit 151
+   [−20,+301], changed damage by −22 [−128,+102], and cost 198 welfare.
    Over half of credentials were falsely reassuring. The private gain is
    uncertain. Independent mandates reduced recorded losses but left only
    5.9 bound firm-years per market and 3.5 exits.
@@ -239,9 +241,9 @@ operators consumed capital. An exit may lower loss by stopping delivery.
    consistently increase defaults (Risk 89% versus 92% for three).
    Premium response, coverage refusal and exposure all changed.
 7. **No package cleared all guardrails.** Against Risk, prevention incentives
-   improved mean private profit by 324, welfare by 350 and damage by 185,
+   improved mean private profit by 323, welfare by 349 and damage by 185,
    but carriers defaulted in every market. Against Self, mean private gain
-   was only 50 [−108,+225], welfare fell 316 [−510,−125]. Combined cut
+   was only 50 [−107,+225], welfare fell 316 [−510,−125]. Combined cut
    damage by 623 [484,765] but delivered 1,085 fewer units. Lower losses
    through exit and loss of coverage are not collective resilience.
 
@@ -263,8 +265,8 @@ Quality changes measurement and audit reliability together.
 | Quality | 25 → 95% | −243 [−326,−136] | −11 |
 | Prevention subsidy | 0 → 5 | −13 [−32,0] | −47 |
 
-The four-objective frontier retained 14 of 16 arms, excluding Pool and
-Proportional. This is a weak discriminator. Maximizing weighted training
+The four-objective frontier retained 10 of 16 arms, excluding Flat, Risk,
+Pool, Proportional and both portfolio pricing variants. Maximizing weighted training
 welfare selected **Self**, so its paired gain over Self is identically zero,
 not independent evidence of superiority. Twelve Monte Carlo markets per
 stratum predict 513 annual damage (pooled central 90%: 287–987). The

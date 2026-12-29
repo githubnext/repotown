@@ -94,7 +94,9 @@ export function securityEconomy(seed, input = {}) {
     benchmark: 0, disclosures: 0, maintenance: 0, small: 0, medium: 0, large: 0, claimsFiled: 0 };
 
   function settle() {
-    for (const c of claims) if (c.due === quarter) {
+    const due = claims.filter(c => c.due === quarter);
+    due.sort((a, b) => names.indexOf(a.firm) - names.indexOf(b.firm));
+    for (const c of due) {
       post(quarter, "transfer", "recourse", c.upstream, c.owner, c.firm, c.id);
       post(quarter, "transfer", "compensation", c.compensation, c.firm, c.customer, c.id);
       m.compensation += c.compensation;
@@ -103,16 +105,18 @@ export function securityEconomy(seed, input = {}) {
       c.status = c.paid < c.amount ? "short payment" : "closed";
     }
   }
-  function procure(f) {
+  function procure(f, funding) {
     const bids = suppliers.filter(s => account(s.owner).balance > 0).map(s => {
-      const risk = f.procurement.observe(s.id, p.transparent ? s.reports : null, .7);
+      const reports = p.transparent ? s.reports : null;
+      const risk = f.procurement.observe(s.id, reports, .7);
       const migration = f.supplier === s ? 0 : 4;
-      const price = s.price + risk + 2 * s.reports + migration + Number(p.funding === "required" && s.effort < 3) * 5;
+      const price = s.price + risk + 2 * (reports ?? 0) + migration + Number(p.funding === "required" && s.effort < 3) * 5;
       return { s, price };
     });
     const winner = p.supplier ? bids.find(b => b.s === suppliers[p.supplier - 1]) :
       bids.sort((a, b) => a.price - b.price)[0];
     if (!winner) return false;
+    f.center = { funding, committed: 0, actual: 0, costs: {} };
     const s = winner.s;
     if (f.supplier !== s) {
       post(quarter, "expense", "diversification", 4 * f.size, f.id, null, s.id, f.center);
@@ -182,8 +186,7 @@ export function securityEconomy(seed, input = {}) {
     const { id, size } = f;
     const cash = account(id).balance;
     if (cash < 60 * size) return false;
-    f.center = { funding: Math.min(cash, f.finance.budget), committed: 0, actual: 0, costs: {} };
-    if (!procure(f)) return false;
+    if (!procure(f, Math.min(cash, f.finance.budget))) return false;
     const prior = f.finance.observe(id, f.alert, .8);
     const legal = f.legal.observe(id, f.publicCount, .6);
     audit(f, prior);

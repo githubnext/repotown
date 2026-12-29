@@ -41,6 +41,30 @@ test("observers disagree without sharing private measurements; silence is not ze
   assert.deepEqual(b.records.get("producer").history, [0]);
 });
 
+test("opaque supplier reports cannot change procurement bids or switching decisions", () => {
+  function renew(transparent, reports) {
+    const market = securityEconomy(19, { transparent });
+    for (let i = 0; i < 4; i++) market.advance();
+    for (const s of market.suppliers) s.reports = s.id === "Elm" ? reports : 0;
+    market.advance();
+    return market.firms[0].supplier.id;
+  }
+  assert.equal(renew(0, 10), renew(0, 0));
+  assert.notEqual(renew(1, 10), renew(1, 0));
+});
+
+test("simultaneous settlements prioritize firm order over the occurrence date", () => {
+  const model = securityEconomy(23);
+  for (let i = 0; i < 9; i++) model.advance();
+  const due = model.claims.filter(c => c.due === 9 && c.carrier === "Harbor");
+  const mill = due.find(c => c.firm === "Mill");
+  const lighthouse = due.find(c => c.firm === "Lighthouse");
+  assert.ok(lighthouse.at < mill.at);
+  assert.equal(mill.paid, mill.amount);
+  assert.ok(lighthouse.paid < lighthouse.amount);
+  assert.equal(model.ledger.account("Harbor").balance, 0);
+});
+
 test("historical seller and policy survive acquisition, version changes, renewal and insurer failure", () => {
   const model = securityEconomy(23, { roots: 1, shock: 4, delay: 6, merge: 5, insurance: "flat" });
   for (let i = 0; i < 4; i++) model.advance();

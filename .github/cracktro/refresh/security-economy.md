@@ -9,10 +9,13 @@ run `node scripts/study.mjs run security-economy --jobs 2` and
 and [recipe](../../../public/cracktro/studies/security-economy.json) from the same revision.
 Match the worker to Flat, seed 7, quarter 20: check `loss`, `transferred`,
 `retained` and `pending` separately. Never add pending claims to payouts.
+Grade Insurers against Everyone else, or Tie if the amounts match.
+`retained` is total damage minus paid primary indemnity. It covers operators,
+customers and suppliers together, not just the operators who filed claims.
 For the 2026-12-29 snapshot use all eight paired markets. Average the
 five-year `loss` differences (Flat minus Self), not annual rates. The
 mean was +458.875 credits (descriptive 95% paired bootstrap +308 to +619,
-2,000 draws, seed 9213). Flat mean `transferred` was 758.5 credits.
+2,000 draws, seed 9213). Flat mean `transferred` was 758.375 credits.
 Round to whole credits for the slide. Do not substitute the town or a
 single run for the panel.
 
@@ -37,7 +40,7 @@ single run for the panel.
     "source": "prompt",
     "provenance": ["spec/empirical/security-economy.md", "public/cracktro/studies/security-economy.json"],
     "problem": "A developer sees claims filed together and mistakes reimbursement for prevention.",
-    "outcome": "Read the remaining loss separately from payments and pending claims.",
+    "outcome": "Distinguish the combined remaining loss of operators, customers and suppliers from operators’ own losses, insurance payments and pending claims.",
     "mechanism": "Split cumulative damage by payments actually made at each quarterly cutoff.",
     "beneficiaries": "GitHub and Copilot users tracing a shared dependency for the first time.",
     "success": ["Readers can name the larger share and explain why pending claims are not cash."],
@@ -46,9 +49,9 @@ single run for the panel.
   },
   "evidence": [
     {"id":"shared","level":"context","claim":"Three fictional shops depend on one receipt library.","source":"public/cracktro/deck/com-security-economy.js"},
-    {"id":"split","level":"mechanism","claim":"Payments split the loss; pending claims are separate at the cutoff.","source":"spec/empirical/security-economy.md"},
+    {"id":"split","level":"mechanism","claim":"Everyone else includes operators, customers and suppliers. Their combined retained loss is damage minus primary payouts. Pending claims are separate at the cutoff.","source":"spec/empirical/security-economy.md"},
     {"id":"run","level":"activity","claim":"Flat seed 7 is a registered 20-quarter illustration.","source":"public/cracktro/studies/security-economy.json"},
-    {"id":"panel","level":"outcome","claim":"Across eight paired synthetic markets, Flat paid 759 credits on average while damage was 459 credits higher than Self over five years.","source":"scripts/security-economy.mjs","value":"Flat minus Self +458.875 credits (95% paired bootstrap +308 to +619), Flat payments 758.5 credits","window":"20 quarters","snapshot":"2026-12-29"}
+    {"id":"panel","level":"outcome","claim":"Across eight paired synthetic markets, Flat paid 758 credits on average while damage was 459 credits higher than Self over five years.","source":"scripts/security-economy.mjs","value":"Flat minus Self +458.875 credits (95% paired bootstrap +308 to +619), Flat payments 758.375 credits","window":"20 quarters","snapshot":"2026-12-29"}
   ],
   "narrative": {
     "patterns":["discovery","accumulation"],
@@ -85,7 +88,7 @@ single run for the panel.
   ],
   "metaphor":{
     "world":"shop receipt",
-    "mapping":[{"source":"bill total","target":"physical damage"},{"source":"paid amount","target":"insurance payouts"},{"source":"balance","target":"retained loss"}],
+    "mapping":[{"source":"bill total","target":"physical damage"},{"source":"paid amount","target":"insurance payouts"},{"source":"balance","target":"retained loss across operators, customers and suppliers"}],
     "mechanics":["composition: one split underneath the total","revelation: advance one quarter to read the bill","interaction: predict which share will be larger"]
   },
   "layout":"Scenario console: split bill beside a shared library issue",

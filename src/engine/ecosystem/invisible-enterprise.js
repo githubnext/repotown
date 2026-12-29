@@ -69,6 +69,7 @@ function simulate(seed, input, horizon, recordEvidence = null) {
     falsePositives: 0, duplicates: 0, delayed: 0, debtDays: 0, escalations: 0, falseReassurance: 0,
     unnecessaryEscalations: 0, decisionLoss: 0 };
   const dailyDetections = [];
+  let particleRecords = [];
   let day = 0, last = null, smc = { mean: -1, ess: 0 }, decision = 0;
 
   function addCondition(component, when, recurring = false) {
@@ -146,14 +147,15 @@ function simulate(seed, input, horizon, recordEvidence = null) {
   }
 
   function estimate(atDay) {
-    const records = currentRecords(atDay).map(({ key, source }) => ({ key, source }));
+    const current = currentRecords(atDay);
+    const records = current.map(({ key, source }) => ({ key, source }));
     const raw = estimateObservedCount(records, sources);
     const bySource = sources.map(source => new Set(records.filter(record => record.source === source).map(record => record.key)));
     const capture = estimateCaptureRecapture(bySource[0], bySource[1]);
     const logSources = p.audit && ["uniform", "random"].includes(p.sampling) ? sources : sources.slice(0, 2);
     const loglinear = estimateLogLinear(records.filter(record => logSources.includes(record.source)), logSources);
-    const weighted = estimateWeightedCount(currentRecords(atDay).filter(record =>
-      record.source === "audit" && record.discovered === atDay), "audit", { population: components.length,
+    const audits = current.filter(record => record.source === "audit" && record.discovered === atDay);
+    const weighted = estimateWeightedCount(audits, "audit", { population: components.length,
       sensitivity: .95, falsePositiveRate: .005 });
     const daily = dailyDetections.slice(-28);
     const filtered = filterLatentCounts(daily, { sensitivity: p.detection / 100,
@@ -167,10 +169,13 @@ function simulate(seed, input, horizon, recordEvidence = null) {
         return () => draw("particle", atDay, i++);
       })(), particles: 64, initialMean: Math.max(1, raw.estimate), sensitivity: p.detection / 100,
       arrivals: p.prevalence / 100, remediation: .05 });
-      smc = particle.history.at(-1) ?? smc;
+      if (particle.history.length) {
+        smc = particle.history.at(-1);
+        if (recordEvidence) particleRecords = current;
+      }
     }
     const repoCounts = Array.from({ length: repositoryCount }, (_, repo) =>
-      new Set(currentRecords(atDay).filter(record => record.repo === repo).map(record => record.key)).size);
+      new Set(current.filter(record => record.repo === repo).map(record => record.key)).size);
     const hierarchical = hierarchicalEstimate(repoCounts.map((count, repo) =>
       ({ group: `repo-${repo}`, count, exposure: componentCount })), 8)
       .reduce((sum, row) => sum + row.estimate, 0);
@@ -187,7 +192,14 @@ function simulate(seed, input, horizon, recordEvidence = null) {
       p.estimator === "particles" ? smc.variance : null;
     const riskProbability = selected >= 0 && posteriorVariance !== undefined && posteriorVariance !== null ?
       1 - normalCdf((p.limit - selected) / Math.max(1e-6, Math.sqrt(posteriorVariance) * 3)) : -1;
-    return { records: currentRecords(atDay), observed: raw.estimate, capture, loglinear, weighted, bayes,
+    // Only retained receipts can be traced. Filter histories also contain
+    // earlier aggregate counts, not a license to recover expired reports.
+    const pointRecords = recordEvidence && {
+      weighted: audits, capture: current.filter(r => r.source !== "audit"),
+      loglinear: current.filter(r => logSources.includes(r.source)),
+      bayes: daily.length ? current : [], particles: particleRecords, bounds: [],
+    }[p.estimator];
+    return { records: current, pointRecords: pointRecords ?? current, observed: raw.estimate, capture, loglinear, weighted, bayes,
       particles: smc.mean, ess: smc.ess, hierarchical, bounds, selected,
       smooth: historicalSmooth * 3, forecast: (filtered.forecast.at(-1)?.mean ?? bayes) * 3,
       lower: bounds.lower * 3, upper: bounds.upper * 3,

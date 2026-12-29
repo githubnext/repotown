@@ -21,17 +21,18 @@ function trace() {
     audit: e => `Buy ${e.workload} audit draws`,
     report: e => `${e.source} · ${e.subject}`,
     intake: e => `Collect ${e.workload} reports`,
-    assessment: e => `Assess ${e.backlog} distinct cases`,
+    assessment: e => e.estimate < 0 ? `${e.source}: no point estimate` :
+      `${e.source === "bounds" ? "Upper bound" : e.source}: ${fmt(e.estimate)}`,
     decision: e => e.accepted ? "Escalate" : "Hold",
     repair: e => `Attempt repair of ${e.subject}`,
   };
   $("context").textContent = item ?
-    `${item.repo} · ${item.source} · Delivery lag: ${item.latency} d · ${count} retained report${count === 1 ? "" : "s"} for this case.` :
-    "No reports retained. Missing evidence does not rule out debt.";
+    `${item.repo} · ${item.source} · Delivery lag: ${item.latency} d · ${count} linked report${count === 1 ? "" : "s"} for this case.` :
+    "No retained report contributed to this decision. Missing evidence does not rule out debt.";
   const edges = episodes.flat().filter(edge => {
     if (edge.to === "report") return edge.target === chosen;
     if (edge.from === "report") return edge.source === chosen;
-    if (edge.from === "intake") return byId.get(edge.source).at === item?.at;
+    if (edge.from === "intake") return byId.get(edge.source).materials.includes(chosen);
     return true;
   });
   $("trace").replaceChildren(...edges.map(({ source, target }) => {
@@ -66,7 +67,7 @@ function tracks(history) {
 function render() {
   frame = run.view(day.valueAsNumber);
   const { events, history, grade } = frame, today = history.at(-1);
-  const assessment = events.find(e => e.type === "assessment");
+  const assessment = frame.summary;
   const reports = events.filter(e => e.type === "report").reverse();
   $("clock").textContent = `Day ${frame.day} / ${horizon}`;
   $("title").textContent = `Enterprise telemetry · Seed ${seed}`;
@@ -76,7 +77,7 @@ function render() {
   $("estimate").textContent = `${estimate} · ${assessment.feasible ? "Assumption range" : "Inconsistent assumptions; full range"}: ${fmt(assessment.lower)}–${fmt(assessment.upper)}.`;
   tracks(history);
   $("budget").textContent = `${today.spent} of ${policy.budget} credits spent to date. Repair attempts are not proof of recovery.`;
-  $("retained").textContent = `${reports.length} reports · ${policy.retention}-day retention`;
+  $("retained").textContent = `${reports.length} linked reports · ${policy.retention}-day retention`;
   $("ancestry").textContent = `Static and runtime checks share an outage path. Audits ${policy.independence ? "use an independent path" : "share that path"}.`;
   report.replaceChildren(...reports.map(e => new Option(`Day ${e.at} · ${e.source} · ${e.repo} · ${e.subject}`, e.id)));
   report.disabled = !reports.length;

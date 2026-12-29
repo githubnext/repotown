@@ -56,11 +56,15 @@ window.CracktroDeck.slide({
     const clock = h("p", { class: "clock" });
     const status = h("p", { role: "status", "aria-live": "polite", "aria-atomic": "true" });
     const recorded = h("p", { class: "rt-note" }, h("b", {}, "Recorded study · 8 paired markets. "),
-      "Flat-rate insurers paid 759 credits on average. Over five years, damage averaged 459 credits more with Flat than with self-insurance (95% paired bootstrap interval: 308 to 619 more).");
+      "Flat-rate insurers paid 758 credits on average. Over five years, damage averaged 459 credits more with Flat than with self-insurance (95% paired bootstrap interval: 308 to 619 more).");
     const question = `Who bears more of the damage after ${steps} quarters?`;
-    const options = ["Insurers", "Companies", "Tie"];
+    const outcomes = {
+      Insurers: "Insurers bear more.",
+      "Everyone else": "Everyone else bears more.",
+      Tie: "It’s a tie.",
+    };
     let prediction, running, timer;
-    const choices = options.map(label => button(label, null, { onclick() {
+    const choices = Object.keys(outcomes).map(label => button(label, null, { onclick() {
       prediction = label;
       choices.forEach(b => b.setAttribute("aria-pressed", String(b.textContent === label)));
       step.disabled = run.disabled = false;
@@ -80,7 +84,7 @@ window.CracktroDeck.slide({
       h("p", { class: "total" }, "Total damage in credits", values.loss),
       h("div", { class: "split", "aria-hidden": "true" }, bars),
       h("p", { class: "paid" }, "Insurers paid", values.transferred),
-      h("p", { class: "left" }, "Companies still bear", values.retained),
+      h("p", { class: "left" }, "Everyone else: operators, customers and suppliers", values.retained),
       h("p", { class: "pending rt-note" }, "Pending claims · not a payout", values.pending));
     const link = (text, href) => h("a", { class: "rt-btn", href, target: "_blank", rel: "noopener" }, text);
 
@@ -142,13 +146,14 @@ window.CracktroDeck.slide({
         bars[1].style.flexGrow = String(retained);
         if (quarter === steps) {
           recorded.hidden = false;
-          const answer = transferred === retained ? "Tie" : transferred > retained ? "Insurers" : "Companies";
-          stop(`${answer === prediction ? "You called it!" : `You picked ${prediction}.`} ${answer === "Tie" ? "It’s a tie." : `${answer} bear more.`} Payouts shift the cost, not the damage.`);
+          const answer = transferred === retained ? "Tie" : transferred > retained ? "Insurers" : "Everyone else";
+          const verdict = answer === prediction ? "You called it!" : `You picked ${prediction}.`;
+          stop(`${verdict} ${outcomes[answer]} Payouts shift the cost, not the damage.`);
         } else if (running) {
           timer = setTimeout(() => next(study), 300);
         } else {
           step.disabled = run.disabled = false;
-          status.textContent = `Quarter ${quarter}: insurers paid ${transferred} credits so far. Companies still bear ${retained}.`;
+          status.textContent = `Quarter ${quarter}: insurers have paid ${transferred} credits. Everyone else still bears ${retained}.`;
         }
       } catch (error) {
         if (study === out.sims.sims?.study) failed(error);
@@ -157,7 +162,7 @@ window.CracktroDeck.slide({
     const out = slide({
       group: "communities", kicker: "The Security Economy · Synthetic study",
       title: "One library breaks. Who pays?",
-      lede: "The companies using it file claims at once. Who’s still out of pocket?",
+      lede: "Several shops using the library file claims at once. Who’s still out of pocket?",
       towns: [t],
       side: [
         h("b", {}, question),
@@ -170,7 +175,7 @@ window.CracktroDeck.slide({
       ],
       enter: () => clear(),
       leave: () => clearTimeout(timer),
-      notes: `What: A prediction challenge splits synthetic damage between insurance payouts and losses still borne by companies. The town illustrates a shared dependency on its own clock.
+      notes: `What: A prediction challenge splits synthetic damage between insurance payouts and what operators, customers and suppliers bear together. The remaining loss is not the operators’ loss alone. The town illustrates a shared dependency on its own clock.
 Why: One update can hurt several users at once. A pending claim isn’t cash, and even a paid claim doesn’t undo the damage.
 When: Inspect the issue, predict which side bears more and step through the flat-rate market. Compare that one seed with eight synthetic pairs, not with real insurers.`,
     });
