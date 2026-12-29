@@ -270,6 +270,240 @@
     "assets": []
   },
   {
+    "id": "playbook-policies",
+    "title": "Developer playbooks",
+    "question": "How do review rewards, staffing and agent access change delivery and waiting?",
+    "odd": "older-experiments.md",
+    "archive": "review-simulation.md",
+    "metrics": ["merges", "open", "unsubmitted", "escaped", "paid", "cappedHours", "reviews"],
+    "assets": []
+  },
+  {
+    "id": "playbook-settings",
+    "title": "One setting at a time",
+    "question": "Which incentives, working habits and coordination settings change delivery relative to their own control?",
+    "odd": "older-experiments.md",
+    "archive": "experiments",
+    "metrics": ["merges", "open", "unsubmitted", "escaped", "paid", "cappedHours", "reviews", "collisions"],
+    "assets": []
+  },
+  {
+    "id": "playbook-search",
+    "title": "Review reward candidates",
+    "question": "How do the original training candidates trade delivery against spending and waiting?",
+    "odd": "older-experiments.md",
+    "archive": "npc-tuning.md",
+    "metrics": ["merges", "open", "unsubmitted", "escaped", "paid", "cappedHours", "reviews"],
+    "assets": []
+  },
+  {
+    "id": "playbook-holdout",
+    "title": "Review reward holdouts",
+    "question": "Do the frozen finalists behave differently with manual coding, delayed reviewers or slow CI?",
+    "odd": "older-experiments.md",
+    "archive": "npc-tuning.md",
+    "metrics": ["merges", "open", "unsubmitted", "escaped", "paid", "cappedHours", "reviews"],
+    "assets": []
+  },
+  {
+    "id": "playbook-followup",
+    "title": "Review policy follow-ups",
+    "question": "What changes when priority, payroll and coverage increase in sequence?",
+    "odd": "older-experiments.md",
+    "archive": "experiments",
+    "metrics": ["merges", "open", "unsubmitted", "escaped", "collisions"],
+    "assets": []
+  },
+  {
+    "id": "agent-delegation",
+    "title": "Optional delegation",
+    "question": "How does optional agent delegation compare with developer-only coding under ten workloads?",
+    "odd": "older-experiments.md",
+    "archive": "experiments",
+    "metrics": ["merges", "open", "unsubmitted", "escaped", "paid", "cappedHours", "reviews", "submissions"],
+    "assets": []
+  },
+  {
+    "id": "review-bonus",
+    "title": "Earlier review bonuses",
+    "question": "Does paying the bonus earlier change the effect of delegation under two required reviews?",
+    "odd": "older-experiments.md",
+    "archive": "experiments",
+    "metrics": ["merges", "open", "unsubmitted", "escaped", "paid", "cappedHours", "reviews"],
+    "assets": []
+  },
+  {
+    "id": "waypoint-placement",
+    "title": "Waypoint placement",
+    "question": "How does waiting for Waypoint to place issues affect first-day submissions and delivery?",
+    "odd": "older-experiments.md",
+    "archive": "experiments",
+    "metrics": ["merges", "open", "unsubmitted", "escaped", "paid", "cappedHours", "reviews", "firstDaySubmissions"],
+    "assets": []
+  },
+  {
+    "id": "change-bursts",
+    "title": "Change bursts",
+    "question": "How do burst strength, distributed regions and stronger tests affect scheduled and live merges?",
+    "odd": "older-experiments.md",
+    "archive": "change-risk.md",
+    "metrics": ["initialRisk", "initial", "merges", "managedMerges", "defectiveMerges", "escaped", "open"],
+    "assets": []
+  },
+  {
+    "id": "quality-path",
+    "title": "Quality and test coverage",
+    "question": "What survives testing and human review under different quality and debt policies?",
+    "odd": "older-experiments.md",
+    "archive": "review-simulation.md",
+    "metrics": ["merges", "initial", "test", "removed", "escaped", "pending", "prTests", "retries", "principal"],
+    "assets": []
+  },
+  {
+    "id": "developer-flow",
+    "title": "Developer flow",
+    "question": "How do interruptions, ownership and review batching change focus and delivery?",
+    "odd": "older-experiments.md",
+    "archive": "developer-flow.md",
+    "metrics": ["merges", "clean", "escaped", "submissions", "cappedHours", "flowPct", "interruptions", "recoveryHours"],
+    "assets": []
+  },
+  {
+    "id": "recovery-policy",
+    "title": "Recovery after failed checks",
+    "question": "How does retry policy affect CI work, unresolved failures and clean delivery?",
+    "odd": "older-experiments.md",
+    "archive": "empirical/recovery-policy.md",
+    "metrics": ["merges", "clean", "escaped", "attempts", "retries", "execution", "unresolved"],
+    "assets": []
+  },
+  {
+    "id": "decomposition",
+    "title": "Splitting the work",
+    "question": "When does splitting objectives improve delivered value under deadline or compute limits?",
+    "odd": "older-experiments.md",
+    "archive": "empirical/decomposition.md",
+    "metrics": ["delivered", "value", "children", "handoffs", "compute", "merges", "escaped"],
+    "assets": []
+  },
+  {
+    "id": "rollout-policy",
+    "title": "Progressive rollouts",
+    "question": "Which release gates reduce affected deployments without losing value across five services?",
+    "odd": "older-experiments.md",
+    "archive": "empirical/rollout-policy.md",
+    "metrics": ["objectives", "value", "exposed", "affected", "failed", "backlog", "cost"],
+    "assets": []
+  },
+  {
+    "id": "repair",
+    "title": "Repair effort",
+    "question": "How do change size, quality, experience, interruptions and agent coverage affect rework?",
+    "odd": "older-experiments.md",
+    "archive": "repair-study.md",
+    "metrics": ["merges", "cleanMerges", "escaped", "open", "activeMinutes", "humanMinutes", "agentMinutes"],
+    "assets": []
+  },
+  {
+    "id": "production",
+    "title": "Production reliability",
+    "question": "How do debt, quality, weather and response policy affect a week on call?",
+    "odd": "older-experiments.md",
+    "archive": "production-study.md",
+    "metrics": ["deployments", "failed", "incidents", "unresolved", "frozenHours", "operationalHours", "featureHours", "nightPages"],
+    "assets": []
+  },
+  {
+    "id": "production-feedback",
+    "title": "Maintenance and delivery",
+    "question": "How does debt repayment change delivery and on-call work at each team size?",
+    "odd": "older-experiments.md",
+    "archive": "production-study.md",
+    "metrics": ["delivered", "debt", "maintenance", "output", "failed", "frozenHours", "nightPages"],
+    "assets": []
+  },
+  {
+    "id": "review-integration",
+    "title": "Merge queue capacity",
+    "question": "How does queue concurrency compare with direct integration?",
+    "odd": "older-experiments.md",
+    "archive": "simulation-extensions.md",
+    "metrics": ["merges", "clean", "escaped", "open", "reviews"],
+    "assets": []
+  },
+  {
+    "id": "review-overlap",
+    "title": "Overlapping changes",
+    "question": "Does coordination or a different conflict model reduce collisions?",
+    "odd": "older-experiments.md",
+    "archive": "simulation-extensions.md",
+    "metrics": ["merges", "clean", "escaped", "open", "collisions"],
+    "assets": []
+  },
+  {
+    "id": "review-routing",
+    "title": "Routing agent reviews",
+    "question": "How does agent review routing affect human effort with one required reviewer?",
+    "odd": "older-experiments.md",
+    "archive": "simulation-extensions.md",
+    "metrics": ["merges", "clean", "escaped", "open", "botPosts", "botReadSeconds", "reviewSeconds"],
+    "assets": []
+  },
+  {
+    "id": "review-assignment",
+    "title": "Choosing a reviewer",
+    "question": "Does assignment by expertise or load change review outcomes?",
+    "odd": "older-experiments.md",
+    "archive": "simulation-extensions.md",
+    "metrics": ["merges", "clean", "escaped", "open", "reviews"],
+    "assets": []
+  },
+  {
+    "id": "review-recipe",
+    "title": "Synthetic review timing",
+    "question": "What changes when a synthetic scan uses human, pooled or mixture response times?",
+    "odd": "older-experiments.md",
+    "archive": "simulation-extensions.md",
+    "metrics": ["merges", "clean", "escaped", "open", "reviews"],
+    "assets": []
+  },
+  {
+    "id": "review-explanation",
+    "title": "Explaining decisions",
+    "question": "What evidence is retained when an observer falls behind?",
+    "odd": "older-experiments.md",
+    "archive": "simulation-extensions.md",
+    "metrics": ["merges", "clean", "escaped", "open", "samples", "bytes"],
+    "assets": []
+  },
+  {
+    "id": "review-capacity",
+    "title": "Review demand and dispatch",
+    "question": "How does limiting dispatch affect a team at baseline demand and two runner slots?",
+    "odd": "older-experiments.md",
+    "archive": "simulation-extensions.md",
+    "metrics": ["merges", "clean", "escaped", "open", "arrivals", "reviewSeconds"],
+    "assets": []
+  },
+  {
+    "id": "silent-dependency",
+    "title": "The Silent Dependency",
+    "question": "How do admission evidence, deployment holds and observation gaps change exposure and reconstruction?",
+    "odd": "silent-dependency.md",
+    "archive": "empirical/silent-dependency.json",
+    "metrics": ["exposureMinutes", "customerMinutes", "breadth", "observedBreadth", "residual", "merged", "deployments"],
+    "assets": []
+  },
+  {
+    "id": "phishing-overload",
+    "title": "Investigation desk capacity",
+    "question": "With high participation and no reporting friction, how much response capacity is enough?",
+    "odd": "phishing-epidemic.md",
+    "archive": "experiments/2026-12-28-phishing-overload-corrected.json",
+    "metrics": ["reports", "recognized", "contained", "pending", "investigatorMinutes", "customerMinutes", "falseSuspicion"],
+    "assets": []
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

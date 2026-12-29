@@ -119,7 +119,9 @@ Retention can erase evidence of an earlier reconstruction.
 
 ## Matched experiment
 
-Run the [recipe](silent-dependency.json) from a clean committed checkout:
+Run `node scripts/study.mjs run silent-dependency` from a built checkout
+for all 40 attempts without writing a record. To archive the
+[recipe](silent-dependency.json) from a clean committed checkout:
 
 ```sh
 node scripts/experiments.mjs record spec/empirical/silent-dependency.json

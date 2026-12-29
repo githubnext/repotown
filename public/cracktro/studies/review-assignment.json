@@ -1,0 +1,11 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "board": { "panel": "assignment", "policy": "board" },
+    "expert": { "panel": "assignment", "policy": "expert" },
+    "load": { "panel": "assignment", "policy": "load" },
+    "balanced": { "panel": "assignment", "policy": "balanced" }
+  }
+}

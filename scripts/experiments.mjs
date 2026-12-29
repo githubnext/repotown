@@ -10,12 +10,11 @@ import { bootstrap, counts, describe, mean } from "./policy/statistics.mjs";
 import { pareto, rolloutRecipe, runRollout, selector as rollout } from "./rollout-policy.mjs";
 import { checkEcosystem, ecosystem, ecosystemReport, replayEcosystem } from "./fragile-ecosystem.mjs";
 import { endless, endlessReport, replayEndless } from "./endless-pull-request.mjs";
-import { silentDependency } from "../src/engine/ecosystem/silent-dependency.js";
+import { dependencyTrial } from "../src/engine/ecosystem/silent-dependency.js";
 import { maintainerPair } from "../src/engine/ecosystem/trusted-maintainer.js";
 import { epidemicPair } from "../src/engine/ecosystem/phishing-epidemic.js";
 import { blindPair } from "../src/engine/ecosystem/blind-investigator.js";
 import { sharedBuild } from "../src/engine/ecosystem/shared-build.js";
-import { integrityReport } from "../src/engine/ecosystem/integrity.js";
 import { frontier } from "../src/engine/experiment-statistics.js";
 import { automationReport } from "../src/engine/automation-analysis.js";
 
@@ -141,13 +140,7 @@ export function simulate({ policies, seeds }) {
       for (let day = 0; day < 14; day++) pair.advance();
       return { seed, experiment, metrics: map(pair.measures(), n => n === -1 ? null : n) };
     }
-    if (experiment === "silent-dependency") {
-      const graph = silentDependency(seed, options);
-      const { metrics } = integrityReport(graph.save());
-      const { developerMinutes, ciMinutes, merged, deployments, backlog, cost } = graph.metrics();
-      return { seed, experiment, metrics: { ...metrics, developerMinutes, ciMinutes, merged, deployments, backlog,
-        loss: cost + metrics.customerMinutes / 1000 } };
-    }
+    if (experiment === "silent-dependency") return { seed, experiment, metrics: dependencyTrial(seed, options) };
     if (experiment === rollout) return { seed, metrics: runRollout(seed, options), experiment };
     const trace = experiment === "explanation" ? [] : null;
     const { metrics } = experiment === "flow" ? runFlow(seed, options) : run(seed, options, trace);

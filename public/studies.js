@@ -25,7 +25,7 @@ export async function resolveStudy(input) {
   const url = new URL(`./cracktro/studies/${template}.json`, import.meta.url);
   const { default: recipe } = await import(url.href, { with: { type: "json" } });
   const { seeds = recipe.seeds, steps = recipe.steps, arms = Object.keys(recipe.arms) } = spec;
-  if (recipe.model !== `./${template}.js`) throw new Error(`Unexpected model for ${template}`);
+  if (recipe.model !== `./${entry.archive ? "experiment" : template}.js`) throw new Error(`Unexpected model for ${template}`);
   if (!Array.isArray(seeds) || seeds.length > 64 || new Set(seeds).size !== seeds.length)
     throw new Error("Choose up to 64 distinct seeds.");
   if (steps > recipe.steps) throw new Error(`Maximum horizon: ${recipe.steps} steps.`);

@@ -1,0 +1,19 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "live / control": { "panel": "2026-12-14-burst-live", "policy": "control" },
+    "live / half": { "panel": "2026-12-14-burst-live", "policy": "half" },
+    "live / full": { "panel": "2026-12-14-burst-live", "policy": "full" },
+    "live / distributedControl": { "panel": "2026-12-14-burst-live", "policy": "distributedControl" },
+    "live / distributed": { "panel": "2026-12-14-burst-live", "policy": "distributed" },
+    "live / strongerTests": { "panel": "2026-12-14-burst-live", "policy": "strongerTests" },
+    "scheduled / control": { "panel": "2026-12-14-burst-scheduled", "policy": "control" },
+    "scheduled / half": { "panel": "2026-12-14-burst-scheduled", "policy": "half" },
+    "scheduled / full": { "panel": "2026-12-14-burst-scheduled", "policy": "full" },
+    "scheduled / distributedControl": { "panel": "2026-12-14-burst-scheduled", "policy": "distributedControl" },
+    "scheduled / distributed": { "panel": "2026-12-14-burst-scheduled", "policy": "distributed" },
+    "scheduled / strongerTests": { "panel": "2026-12-14-burst-scheduled", "policy": "strongerTests" }
+  }
+}

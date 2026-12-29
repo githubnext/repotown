@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -14,6 +14,28 @@ import { commonsArms } from "../public/cracktro/studies/runner-commons.js";
 import { exerciseTrial } from "../public/cracktro/studies/commons-exercise.js";
 
 const recipe = fileURLToPath(new URL("../public/cracktro/studies/dummy.json", import.meta.url));
+
+test("archived selections map indices to the original seeds and recompute with the current runner", async () => {
+  const record = JSON.parse(await readFile(new URL("../spec/experiments/2026-12-16-flow-policies.json", import.meta.url), "utf8"));
+  const { runFlow } = await import("../scripts/flow-study.mjs");
+  const sample = await resolveStudy({ id: "flow-check", template: "developer-flow", arms: ["quiet"], seeds: [1] });
+  const [trial] = sample.runs;
+  const { state } = await run(trial);
+  assert.equal(state.townSeed, record.seeds[1]);
+  const { metrics } = runFlow(record.seeds[1], record.policies.quiet);
+  for (const key of sample.entry.metrics) assert.equal(state[key], metrics[key]);
+  await assert.rejects(run({ ...trial, config: { ...trial.config, policy: "missing" } }), /Unknown experiment arm/);
+});
+
+test("the dependency dashboard uses the integrity grader's exposure, not the operational counter", async () => {
+  const { silentDependency } = await import("../src/engine/ecosystem/silent-dependency.js");
+  const { integrityReport } = await import("../src/engine/ecosystem/integrity.js");
+  const { runs: [trial] } = await resolveStudy("silent-dependency");
+  const { state } = await run(trial);
+  const graph = silentDependency("port-1");
+  assert.equal(state.exposureMinutes, integrityReport(graph.save()).metrics.exposureMinutes);
+  assert.equal(state.deployments, graph.metrics().deployments);
+});
 
 test("Runner Commons pairs offers, incidents and latent job requirements across policy and retry order", async () => {
   const arms = commonsArms({ outages: true, failureRate: .2, retries: 2 });

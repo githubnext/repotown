@@ -1,0 +1,25 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "aging / reference": { "panel": "2026-12-14-aging", "policy": "reference" },
+    "aging / treatment": { "panel": "2026-12-14-aging", "policy": "treatment" },
+    "briefing / reference": { "panel": "2026-12-14-briefing", "policy": "reference" },
+    "briefing / treatment": { "panel": "2026-12-14-briefing", "policy": "treatment" },
+    "conflicts / reference": { "panel": "2026-12-14-conflicts", "policy": "reference" },
+    "conflicts / treatment": { "panel": "2026-12-14-conflicts", "policy": "treatment" },
+    "flakes / reference": { "panel": "2026-12-14-flakes", "policy": "reference" },
+    "flakes / treatment": { "panel": "2026-12-14-flakes", "policy": "treatment" },
+    "meetings / reference": { "panel": "2026-12-14-meetings", "policy": "reference" },
+    "meetings / treatment": { "panel": "2026-12-14-meetings", "policy": "treatment" },
+    "priority / reference": { "panel": "2026-12-14-priority", "policy": "reference" },
+    "priority / treatment": { "panel": "2026-12-14-priority", "policy": "treatment" },
+    "retention / reference": { "panel": "2026-12-14-retention", "policy": "reference" },
+    "retention / treatment": { "panel": "2026-12-14-retention", "policy": "treatment" },
+    "setup / reference": { "panel": "2026-12-14-setup", "policy": "reference" },
+    "setup / treatment": { "panel": "2026-12-14-setup", "policy": "treatment" },
+    "sharing / reference": { "panel": "2026-12-14-sharing", "policy": "reference" },
+    "sharing / treatment": { "panel": "2026-12-14-sharing", "policy": "treatment" }
+  }
+}

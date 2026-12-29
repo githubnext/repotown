@@ -351,6 +351,31 @@ cityTest("Clover registers and runs a study locally; the dashboard shares inputs
   }), [13, 5]);
 });
 
+cityTest("an archived experiment runs in the browser and opens its worker snapshot", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const open = async url => {
+    const loaded = waitForNavigation();
+    await send("Page.navigate", { url });
+    await loaded;
+  };
+  const spec = { id: "placement", template: "waypoint-placement", seeds: [0], arms: ["waypointBacklog"] };
+  await open(`${origin}/studies.html#${encodeURIComponent(JSON.stringify(spec))}`);
+  const link = await evaluate(async ({ document }) => {
+    for (let i = 0; i < 100 && !document.querySelector(".primary"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    document.querySelector(".primary").click();
+    for (let i = 0; i < 750 && !document.querySelector(".explore"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    if (!document.querySelector(".explore")) throw new Error(document.querySelector("[role=status]").textContent);
+    return document.querySelector(".explore").href;
+  });
+  await open(link);
+  const replay = await evaluate(async w => {
+    for (let i = 0; i < 750 && w.document.querySelector("body > [role=status]"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    return [w.town?.viewer.world.model.name, w.document.querySelector("nav").textContent];
+  });
+  assert.equal(replay[0], "demo/waypoint-placement");
+  assert.match(replay[1], /waypointBacklog.*Worker snapshot/);
+});
+
 cityTest("study filters open the selected arm and seed at the recorded step", async ({ evaluate, send, waitForNavigation }) => {
   const spec = { id: "short", template: "review-gates", steps: 2, seeds: [101, 103] };
   const origin = await evaluate(w => w.location.origin);

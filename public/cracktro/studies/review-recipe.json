@@ -1,0 +1,11 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "referencePooled": { "panel": "recipe", "policy": "referencePooled" },
+    "referenceMedian": { "panel": "recipe", "policy": "referenceMedian" },
+    "referenceHuman": { "panel": "recipe", "policy": "referenceHuman" },
+    "referenceMix2": { "panel": "recipe", "policy": "referenceMix2" }
+  }
+}

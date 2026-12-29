@@ -1,6 +1,7 @@
 import { random } from "../util.js";
 import { fields } from "../playbooks/manifest.js";
 import { createEcosystem } from "./simulation.js";
+import { integrityReport } from "./integrity.js";
 
 const supplier = "port/anchor", library = "harbor/ferry", service = "market/tickets";
 const dependency = (name, range) => ({ name, range });
@@ -49,4 +50,12 @@ export function silentDependency(seed, policy = {}) {
   if (notified("ducky")) verify(library, "ducky");
   graph.advanceTo(2880);
   return graph;
+}
+
+export function dependencyTrial(seed, options) {
+  const graph = silentDependency(seed, options);
+  const { metrics } = integrityReport(graph.save());
+  const { developerMinutes, ciMinutes, merged, deployments, backlog, cost } = graph.metrics();
+  return { ...metrics, developerMinutes, ciMinutes, merged, deployments, backlog,
+    loss: cost + metrics.customerMinutes / 1000 };
 }

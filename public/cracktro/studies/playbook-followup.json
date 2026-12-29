@@ -1,0 +1,19 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "bursts / baseline": { "panel": "2026-12-14-followup-bursts", "policy": "baseline" },
+    "bursts / priority": { "panel": "2026-12-14-followup-bursts", "policy": "priority" },
+    "bursts / expanded": { "panel": "2026-12-14-followup-bursts", "policy": "expanded" },
+    "bursts / stronger": { "panel": "2026-12-14-followup-bursts", "policy": "stronger" },
+    "delayed-slow / baseline": { "panel": "2026-12-14-followup-delayed-slow", "policy": "baseline" },
+    "delayed-slow / priority": { "panel": "2026-12-14-followup-delayed-slow", "policy": "priority" },
+    "delayed-slow / expanded": { "panel": "2026-12-14-followup-delayed-slow", "policy": "expanded" },
+    "delayed-slow / stronger": { "panel": "2026-12-14-followup-delayed-slow", "policy": "stronger" },
+    "standard / baseline": { "panel": "2026-12-14-followup-standard", "policy": "baseline" },
+    "standard / priority": { "panel": "2026-12-14-followup-standard", "policy": "priority" },
+    "standard / expanded": { "panel": "2026-12-14-followup-standard", "policy": "expanded" },
+    "standard / stronger": { "panel": "2026-12-14-followup-standard", "policy": "stronger" }
+  }
+}

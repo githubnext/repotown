@@ -38,6 +38,9 @@ out-of-cohort evaluation see the [robust optimization ODD and archive](robust-op
 
 ## Register, run and share
 
+For earlier playbook, repair, production and incident experiments, see
+[catalog coverage, seed mapping and historical replay](older-experiments.md).
+
 Choose a built-in or locally saved study under **Studies** on the landing page,
 [browse the catalog](https://githubnext.github.io/repotown/studies.html)
 or use [Clover chat](../../skills/repotown/references/chat-command.md#studies).
@@ -84,6 +87,10 @@ numeric terminal metrics and supporting asset filenames to the
 [registry](../../public/studies.json). The recipe and worker must be named
 `<id>.json` and `<id>.js`, and the replay slide `com-<id>`. The runtime
 packages the registered files. Check `list`, `show`, a run and its dashboard.
+
+The `archive` entries are selections of existing experiments, not new
+models. They share `experiment.js`, link to the original study instead of
+a slide and use the worker snapshot for **Explore**.
 
 ## Required outputs for a new study
 
