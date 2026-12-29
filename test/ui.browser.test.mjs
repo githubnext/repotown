@@ -2502,6 +2502,32 @@ cityTest("players merge an approved PR once its required checks pass", async ({ 
   });
 });
 
+cityTest("submitting a review announces the verdict instead of leaving the old pull request status", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
+    const v = town.viewer;
+    v.update({ name: "town/review-status", pulls: [
+      { id: "fix", number: 3, title: "Fix it", review: "pending", checks: "success" },
+      { id: "alt", number: 4, title: "Alt", review: "pending", checks: "success" }] });
+    const info = v.el.querySelector(".ccity-info");
+    const control = name => v.el.querySelector(`.ccity-review [data-control="pull.${name}"]`);
+    const out = {};
+    async function review(id, verdict, body) {
+      v.inspect(id);
+      info.textContent = "stale";
+      control("reviewChanges").click();
+      control(verdict).click();
+      control("review").value = body;
+      control("submit").click();
+      v.world.step(); await frames2();
+      return info.textContent;
+    }
+    out.approved = await review("fix", "approve", "");
+    out.commented = await review("alt", "comment", "Looks odd.");
+    out.changes = await review("alt", "requestChanges", "Try again.");
+    return out;
+  }), { approved: "Approved #3.", commented: "Commented on #4.", changes: "Requested changes on #4." });
+});
+
 cityTest("an issue's Development links open the pull requests that will close it", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(({ town }) => {
     const v = town.viewer;
