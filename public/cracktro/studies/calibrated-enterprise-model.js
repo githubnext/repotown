@@ -2,9 +2,12 @@ import { createPortfolio } from "../../engine/modules/portfolio.js";
 import { random } from "../../engine/modules/util.js";
 import { assign, population } from "./coordination-tax-model.js";
 
-export function enterprise(seed, options, intake = undefined) {
+export const DAY = 24;
+export const WEEK = 7 * DAY;
+
+export function enterprise(seed, options, intake = undefined, horizon = WEEK + DAY) {
   const { base = 2, borrowed = 0, service = 1, staff = "local", approvals = 1, upkeep = false,
-    changeAt = 24, increaseTo, requireReviews, strategy = "priority", shift = 8, automate = true } = options;
+    changeAt = WEEK, increaseTo, requireReviews, strategy = "priority", shift = 8, automate = true } = options;
   const people = population(seed, random);
   if (intake) {
     const repos = ["platform", "api", "web", "mobile"];
@@ -14,16 +17,18 @@ export function enterprise(seed, options, intake = undefined) {
       return { id, repo, at, actor: `${repo}-${i % 3}`, effort: 2, priority: 1, skill: repo };
     });
   } else {
-    const next = population(`${seed}:second-shift`, random);
-    for (const task of next.work.filter(w => w.id.includes("-task-")))
-      people.work.push({ ...task, id: `next-${task.id}`, at: 24 + task.at });
-  }
-  if (!intake && upkeep) {
-    // Workflow upkeep competes for the same author, reviews and runners as delivery.
-    for (const repo of ["api", "platform"]) {
-      const task = { id: `upkeep-${repo}`, at: 2, repo, ci: service,
-        actor: `${repo}-0`, effort: 2, priority: 10, skill: repo, maintenance: true };
-      people.work.push(task);
+    // Only routine intake repeats. Never reset the portfolio or drain its backlog at midnight.
+    for (let day = 0; day * DAY < horizon; day++) {
+      if (day) {
+        const next = population(`${seed}:day:${day}`, random);
+        for (const task of next.work.filter(w => w.id.includes("-task-")))
+          people.work.push({ ...task, id: `day-${day}-${task.id}`, at: day * DAY + task.at });
+      }
+      if (upkeep) for (const repo of ["api", "platform"]) {
+        const task = { id: `upkeep-${repo}-${day}`, at: day * DAY + 2, repo, ci: service,
+          actor: `${repo}-0`, effort: 2, priority: 10, skill: repo, maintenance: true };
+        people.work.push(task);
+      }
     }
   }
   const config = assign(people, { staff, strategy, approvals, runners: base + borrowed, automate });
@@ -34,7 +39,15 @@ export function enterprise(seed, options, intake = undefined) {
     const hours = scoped("shift", actor.skills[0]) ?? shift;
     actor.calendar = Array.from({ length: 12 }, (_, t) => (t + i % 4) % 12 < hours);
   }
-  const world = createPortfolio(config);
+  let arrived = 0, completed = 0, reviews = 0;
+  const world = createPortfolio(config, null, {
+    access() {},
+    event({ type }) {
+      if (type === "arrive") arrived++;
+      if (type === "complete") completed++;
+      if (type === "approve") reviews++;
+    },
+  });
   function step() {
     if (world.time === changeAt && increaseTo != null) world.command({ kind: "organization", id: "studio",
       org: "studio", by: "platform-0", patch: { runners: increaseTo + borrowed } });
@@ -43,10 +56,8 @@ export function enterprise(seed, options, intake = undefined) {
     world.step();
   }
   function read() {
-    const { events, pools } = world.snapshot();
-    const count = type => events.filter(e => e.type === type).length;
-    return { completed: count("complete"), arrived: count("arrive"), reviews: count("approve"),
-      runnerHours: pools[0].service, wait: pools[0].wait, unfinished: count("arrive") - count("complete") };
+    const [pool] = world.report().pools;
+    return { completed, arrived, reviews, runnerHours: pool.service, wait: pool.wait, unfinished: arrived - completed };
   }
   return { world, step, read };
 }

@@ -6,7 +6,7 @@ import { canonical, random } from "../../src/engine/util.js";
 import { bootstrap, group, mean, quantile, sum, variance } from "../policy/statistics.mjs";
 import { scores } from "./forecast.mjs";
 import { observe, patterns } from "./telemetry.mjs";
-import { simulate } from "./enterprise-model.mjs";
+import { DAY, simulate, WEEK } from "./enterprise-model.mjs";
 import { compareEffects } from "./interventions.mjs";
 
 export const digest = data => createHash("sha256").update(canonical(data)).digest("hex");
@@ -81,27 +81,25 @@ export function scorecard(rows, seed) {
 }
 
 export function forecasts(training, holdouts, panel, spec) {
-  const rows = [], unsupported = [], step = 6;
+  const rows = [], unsupported = [];
   for (const [cluster, { role, log, population, groupId }] of holdouts.entries()) {
-    const width = role === "future" ? step : log.end - log.start;
-    if (log.start < 0 || log.end > 96 || width % spec.lens.resolution || (log.end - log.start) % width ||
+    const width = role === "future" ? 6 : Math.min(DAY, log.end - log.start);
+    if (log.start < 0 || width % spec.lens.resolution || (log.end - log.start) % width ||
         ![log, ...training].every(l => l.events && l.coverage.includes("complete")) ||
         panel.some(p => p.simulated.end < log.end || p.baseline.end < log.end)) {
       unsupported.push({ role, cluster, reason: "Insufficient delivery coverage, resolution or simulation horizon" });
       continue;
     }
-    const origins = role === "future" ? Array.from({ length: (log.end - log.start) / step },
-      (_, i) => log.start + step * i) : [log.start];
     const selected = run => population ? { ...run, events: run.events.filter(e => e[splitFields[role]] === population) } : run;
-    for (const origin of origins) {
-      const stop = role === "future" ? origin + step : log.end;
+    for (let origin = log.start; origin < log.end; origin += width) {
+      const stop = origin + width;
       const history = [...training, ...(role === "future" ? [{ ...log, end: origin }] : [])];
-      const blocks = history.flatMap(l => Array.from({ length: Math.floor((l.end - l.start) / (stop - origin)) }, (_, i) => {
-        const at = l.start + i * (stop - origin);
-          const scale = spec.excludeTeam && training.includes(l) ? population ? 1 / 3 : 4 / 3 : 1;
-        return { at, completed: scale * count(l, at, at + stop - origin), arrivals: scale * count(l, at, at + stop - origin, "arrive") };
+      const blocks = history.flatMap(l => Array.from({ length: Math.floor((l.end - l.start) / width) }, (_, i) => {
+        const at = l.start + i * width;
+        const scale = spec.excludeTeam && training.includes(l) ? population ? 1 / 3 : 4 / 3 : 1;
+        return { at, completed: scale * count(l, at, at + width), arrivals: scale * count(l, at, at + width, "arrive") };
       }));
-      const seasonal = blocks.filter(b => b.at % 24 === origin % 24);
+      const seasonal = blocks.filter(b => b.at % DAY === origin % DAY);
       if (!seasonal.length) {
         unsupported.push({ role, cluster, origin, reason: "No matched pre-origin baseline window" });
         continue;
@@ -137,16 +135,19 @@ export function predictionPanel(mixture, spec, end) {
 export function predictIntervention(mixture, spec, study, cutoff) {
   const capacity = study.kind === "runners";
   const level = capacity ? study.increaseTo : study.requireReviews;
-  if (!["runners", "review", "merge"].includes(study.kind) || study.outcome !== "deliveries" || study.period !== 24 ||
-      study.origin !== 0 || cutoff !== 24 || study.units.some(u => u.values.length !== 2 || u.exposure != null && u.exposure !== 1) ||
+  const end = cutoff + DAY;
+  if (!["runners", "review", "merge"].includes(study.kind) || study.outcome !== "deliveries" || study.period !== DAY ||
+      study.origin !== 0 || cutoff < WEEK || cutoff % DAY ||
+      study.units.some(u => u.values.length !== end / DAY || u.exposure != null && u.exposure !== cutoff / DAY) ||
       !Number.isSafeInteger(level) || level < 1 || level > (capacity ? 100 : 12) ||
-      spec.lens.omit?.includes("complete") || spec.lens.sample === 0 || 24 % spec.lens.resolution)
+      spec.lens.omit?.includes("complete") || spec.lens.sample === 0 || DAY % spec.lens.resolution)
     throw new Error("Unsupported portfolio intervention design or outcome");
   const predictions = draws(mixture, 32, seedFor(spec.seed, "intervention")).map(({ config, seed }) => {
-    const model = point => observe(simulate(point, seed, 48), spec.lens, seed);
-    const a = model(config), b = model({ ...config, ...capacity ? { increaseTo: level } : { requireReviews: level } });
-    return { without: count(a, 24, 48), with: count(b, 24, 48),
-      extraRunnerHours: a.coverage.includes("ci") ? count(b, 24, 48, "ci") - count(a, 24, 48, "ci") : null };
+    const model = point => observe(simulate(point, seed, end), spec.lens, seed);
+    const a = model(config), b = model({ ...config, changeAt: cutoff,
+      ...capacity ? { increaseTo: level } : { requireReviews: level } });
+    return { without: count(a, cutoff, end), with: count(b, cutoff, end),
+      extraRunnerHours: a.coverage.includes("ci") ? count(b, cutoff, end, "ci") - count(a, cutoff, end, "ci") : null };
   });
   return { ...compareEffects(study, predictions, cutoff, spec.seed), predictions,
     extraRunnerHours: mean(predictions.map(p => p.extraRunnerHours).filter(Number.isFinite)) };
@@ -159,8 +160,8 @@ export async function policySearch(mixture, spec) {
     constraints: [], search });
   const evaluate = (parameters, { id }) => {
     const values = panel.map(({ config, seed }) => {
-      const log = simulate({ ...config, ...parameters }, seed, 48);
-      return count(log, 24, 48) - .5 * (parameters.increaseTo + config.borrowed);
+      const log = simulate({ ...config, ...parameters }, seed, WEEK + DAY);
+      return count(log, WEEK, WEEK + DAY) - .5 * (parameters.increaseTo + config.borrowed);
     });
     return { parameters, id, score: mean(values), values };
   };
@@ -173,9 +174,9 @@ export function equivalence(mixture, seed) {
   const witnesses = [];
   const panel = Array.from({ length: 100 }, (_, i) => seedFor(seed, "equivalence", i));
   const outcomes = alternatives.map(config => panel.map(scenario => {
-    const run = simulate({ ...config, increaseTo: 5 }, scenario, 48);
-    return { before: digest(run.events.filter(e => e.at < 24)), deliveries: count(run, 24, 48),
-      runnerHoursAvailable: 24 * (5 + config.borrowed) };
+    const run = simulate({ ...config, increaseTo: 5 }, scenario, WEEK + DAY);
+    return { before: digest(run.events.filter(e => e.at < WEEK)), deliveries: count(run, WEEK, WEEK + DAY),
+      runnerHoursAvailable: DAY * (5 + config.borrowed) };
   }));
   for (const [i, a] of alternatives.entries()) for (const b of alternatives.slice(i + 1)) {
     if (a.service !== b.service || a.base + a.borrowed !== b.base + b.borrowed) continue;
@@ -193,8 +194,8 @@ export function uncertainty(mixture, spec) {
   const scenarios = Array.from({ length: 4 }, (_, i) => seedFor(spec.seed, "scenario", i));
   const rows = draws(mixture, 8, seedFor(spec.seed, "uncertainty")).map(({ config }) =>
     scenarios.map(seed => {
-      const log = simulate(config, seed, 48);
-      const values = [0, 1].map(j => count(observe(log, spec.lens, seedFor(seed, "measurement", j)), 24, 48));
+      const log = simulate(config, seed, WEEK + DAY);
+      const values = [0, 1].map(j => count(observe(log, spec.lens, seedFor(seed, "measurement", j)), WEEK, WEEK + DAY));
       return { value: mean(values), observation: variance(values) };
     }));
   const means = rows.map(row => mean(row.map(x => x.value)));

@@ -9,9 +9,10 @@ import { freeze } from "../../src/engine/playbooks/manifest.js";
 import { bootstrap, counts, mean, quantile, sum } from "../policy/statistics.mjs";
 import { partition } from "./benchmark.mjs";
 import { temporal } from "./discrepancies.mjs";
-import { alphabet, simulate, simulator, validateControls } from "./enterprise-model.mjs";
+import { alphabet, DAY, simulate, simulator, validateControls, WEEK } from "./enterprise-model.mjs";
+import { recoveryPanel } from "./enterprise-recovery.mjs";
 import { digest, draws, equivalence, forecasts, partitions, policySearch, predictionPanel, predictIntervention, uncertainty } from "./enterprise-validation.mjs";
-import { abc, globalSensitivity, historyMatch, objectives, posterior, screen, simulationCalibration, validateDesign } from "./inference.mjs";
+import { abc, globalSensitivity, historyMatch, objectives, posterior, screen, validateDesign } from "./inference.mjs";
 import { conformance, demand, fingerprint, mine, observe, patterns, responses } from "./telemetry.mjs";
 import { wasserstein } from "./validation.mjs";
 
@@ -28,36 +29,40 @@ function revision() {
     "public/forecast/sampling.js", "public/forecast/statistics.js", "public/optimization-search.js", "scripts/policy/statistics.mjs",
     "scripts/empirical/forecast.mjs", "scripts/empirical/validation.mjs", "public/forecast/correlation.js",
     "public/cracktro/studies/calibrated-enterprise.json",
-    ...["enterprise", "enterprise-model", "enterprise-validation", "telemetry", "inference", "interventions",
+    ...["enterprise", "enterprise-model", "enterprise-validation", "enterprise-recovery", "telemetry", "inference", "interventions",
       "discrepancies"].map(name => `scripts/empirical/${name}.mjs`)];
   for (const file of files) hash.update(file).update(readFileSync(new URL(`../../${file}`, import.meta.url)));
   return hash.digest("hex");
 }
 
 function window(log, start, end, select = _event => true) {
-  return { ...log, start, end, events: log.events.filter(e => e.at >= start && e.at < end && select(e)) };
+  return { ...log, start, end, events: log.events.filter(e => e.at >= start && e.at < end && select(e)),
+    availability: log.availability?.filter(r => r.from < end && r.to > start) };
 }
 
 export function reference() {
   const calibration = [], holdouts = [];
-  for (const id of [101, 103, 107, 109]) {
-    const log = simulate(truth, id, 48);
-    calibration.push(window(log, 0, 24, e => e.team !== team));
-    holdouts.push({ role: "team", groupId: id, population: team, log: window(log, 0, 24, e => e.team === team) },
-      { role: "future", groupId: id, log: window(log, 24, 48) });
+  for (let i = 0; i < 4; i++) {
+    const id = seedFor(defaultSpec.seed, "week", i);
+    const log = simulate(truth, id, WEEK + DAY);
+    const training = window(log, 0, WEEK, e => e.team !== team);
+    training.availability = training.availability.filter(r => !r.resource.startsWith("mobile-"));
+    calibration.push(training);
+    holdouts.push({ role: "team", groupId: id, population: team, log: window(log, 0, WEEK, e => e.team === team) },
+      { role: "future", groupId: id, log: window(log, WEEK, WEEK + DAY) });
   }
   const units = [];
   for (let block = 1; block <= 8; block++) {
-    const seed = seedFor(defaultSpec.seed, "withheld", block);
+    const seed = seedFor(defaultSpec.seed, "week-rollout", block);
     for (const adoption of [0, 1]) {
-      const raw = simulate(adoption ? { ...truth, increaseTo: 5 } : truth, seed, 48);
+      const raw = simulate(adoption ? { ...truth, increaseTo: 5 } : truth, seed, WEEK + DAY);
       const log = observe(raw, defaultSpec.lens, seed);
       if (!("events" in log)) throw new Error("Synthetic rollout requires event telemetry");
-      units.push({ id: `${block}:${adoption}`, block, exposure: adoption ? 1 : null, adoption,
-        values: [0, 24].map(start => log.events.filter(e => e.type === "complete" && e.at >= start && e.at < start + 24).length) });
+      units.push({ id: `${block}:${adoption}`, block, exposure: adoption ? WEEK / DAY : null, adoption,
+        values: fingerprint(log, ["dailyThroughput"]).dailyThroughput });
     }
   }
-  const intervention = { version: 1, kind: "runners", design: "randomized", origin: 0, period: 24,
+  const intervention = { version: 1, kind: "runners", design: "randomized", origin: 0, period: DAY,
     increaseTo: 5, outcome: "deliveries", units,
     risks: { sharedInfrastructure: [], spillovers: [], anticipation: [], concurrentChanges: [], confounders: [] } };
   return { version: 1, design: { ...defaultSpec, excludeTeam: team }, calibration, holdouts, intervention };
@@ -136,7 +141,7 @@ function ablation(mixture, spec) {
   const panel = draws(mixture, 12, seedFor(spec.seed, "fresh-ablation"));
   const pairs = panel.map(({ seed, config }) => {
     const measure = point => {
-      const log = observe(simulate(point, seed, 24), spec.lens, seed);
+      const log = observe(simulate(point, seed, WEEK), spec.lens, seed);
       const fp = fingerprint(log, ["throughput", "maintenance"]);
       return { throughput: fp.throughput[0], upkeep: sum(fp.maintenance) };
     };
@@ -187,8 +192,8 @@ export async function calibrateEnterprise(data, options = {}) {
   for (const k of Object.keys(spec.observables))
     if (patterns[k]?.role !== "calibration") throw new Error(`Protected or unknown pattern: ${k}`);
   validateControls(spec);
-  if (plan.start !== 0 || plan.end !== 24 || spec.boundary.mode === "conditional" && training.length !== 1)
-    throw new Error("Portfolio fitting requires 24 hours from zero and a single conditional intake");
+  if (spec.boundary.mode === "conditional" && training.length !== 1)
+    throw new Error("Portfolio fitting requires a single conditional intake");
   const keys = Object.keys(spec.observables);
   const model = simulator(spec, training[0]);
   const fitLogs = spec.boundary.mode === "conditional" ?
@@ -225,7 +230,7 @@ export async function calibrateEnterprise(data, options = {}) {
   const generative = spec.boundary.mode === "generative";
   const holdouts = (data.holdouts ?? []).map(({ role, population, log, groupId }, i) =>
     ({ role, population, groupId, log: observe(log, lens, seedFor(seed, "test", i)) }));
-  const horizon = Math.max(24, ...holdouts.map(h => h.log.end).filter(t => t <= 96));
+  const horizon = Math.max(plan.end, ...holdouts.map(h => h.log.end).filter(t => t <= plan.end + 4 * DAY));
   const panel = generative && holdouts.length ? predictionPanel(mixture, spec, horizon) : [];
   const validation = panel.length ? forecasts(training, holdouts, panel, spec) : { status: "unsupported" };
   const intervention = generative && data.intervention ? predictIntervention(mixture, spec, data.intervention, plan.end) : null;
@@ -247,6 +252,8 @@ export function aggregate(result) {
   const transitions = result.process?.transitions.evidence.filter(e => JSON.parse(e.key).slice(1).every(t => known.has(t)));
   const effect = result.intervention;
   return { version, study, status, source, dataset, revision, limitations, sensitivity, predictive, evidence, recovery,
+    trainingHours: result.partitions.end - (result.design.boundary.mode === "conditional" ?
+      result.design.boundary.origin : result.partitions.start), windows: result.partitions.training.length,
     globalSensitivity: result.globalSensitivity,
     equivalent: result.equivalence?.map(w => ({ availableHourDifference: w.availableHourDifference,
       minDeliveries: Math.min(...w.deliveryDifferences), maxDeliveries: Math.max(...w.deliveryDifferences) })),
@@ -268,7 +275,7 @@ export function forecastInput(result) {
     throw new Error("Forecast export requires a complete generative fit");
   return { version: 1, study: "calibrated-enterprise", arm: "Unchanged", origin: "empty portfolio, hour 0",
     calibration: digest([result.revision, result.design, result.partitions.training]), kind: "calibrated",
-    horizons: [24, 48], controls: {}, factors: {}, mixture: result.posterior.mixture,
+    horizons: [WEEK, WEEK + DAY], controls: {}, factors: {}, mixture: result.posterior.mixture,
     sampling: { blocks: 4, points: 6, seed: seedFor(result.design.seed, "export"), method: "stratified", maxTrials: 24 },
     outcomes: { completed: { op: "terminal", metric: "completed", direction: "max" } },
     risk: { level: .9, quantiles: [.05, .5, .95] } };
@@ -285,15 +292,30 @@ export async function calibrateCLI(args) {
     out: { type: "string" }, checkpoint: { type: "string" }, resume: { type: "boolean" }, aggregate: { type: "boolean" },
     used: { type: "string" }, forecast: { type: "boolean" },
     shard: { type: "string" }, reuse: { type: "string", multiple: true },
-    sbc: { type: "string" }, grower: { type: "boolean" },
+    sbc: { type: "string" }, jobs: { type: "string" }, grower: { type: "boolean" },
   } });
   const [name] = positionals;
-  if (positionals.length !== 1 || values.resume && !values.checkpoint ||
+  const synthetic = name === "calibrated-enterprise";
+  const emit = output => {
+    const json = JSON.stringify(output, null, 2);
+    if (values.out) writePrivate(values.out, json + "\n");
+    else console.log(json);
+  };
+  // An inference audit must not construct or score the reference holdouts.
+  if (values.sbc != null) {
+    if (!synthetic || positionals.length !== 1 || !/^\d+$/.test(values.sbc) ||
+        Object.keys(values).some(k => !["sbc", "out", "aggregate", "jobs"].includes(k)))
+      throw new Error("SBC requires calibrated-enterprise --sbc N [--jobs N] [--aggregate] [--out FILE]");
+    const code = revision();
+    const panel = await recoveryPanel({ ...defaultSpec, excludeTeam: team }, Number(values.sbc),
+      values.aggregate, Number(values.jobs ?? 1));
+    return emit({ ...panel, node: process.version, revision: code });
+  }
+  if (positionals.length !== 1 || values.jobs != null || values.resume && !values.checkpoint ||
       values.shard != null && (!/^\d+\/\d+$/.test(values.shard) || values.reuse) ||
-      [values.aggregate, values.grower, values.sbc, values.forecast, values.shard].filter(Boolean).length > 1 ||
+      [values.aggregate, values.grower, values.forecast, values.shard].filter(Boolean).length > 1 ||
       name === "benchmark" && Object.keys(values).some(k => k !== "out"))
     throw new Error("study calibrate calibrated-enterprise|benchmark|input.json [--out FILE] [--checkpoint FILE --resume] [--aggregate|--grower|--forecast|--sbc N|--shard I/N] [--reuse shard.json] [--used artifact.json]");
-  const synthetic = name === "calibrated-enterprise";
   const paths = [values.out, values.checkpoint, values.used, ...(values.reuse ?? []), ...(synthetic || name === "benchmark" ? [] : [name])]
     .filter(Boolean).map(file => resolve(file));
   if (paths.length !== new Set(paths).size) throw new Error("Input, confirmation, output and checkpoint paths must differ");
@@ -312,15 +334,5 @@ export async function calibrateCLI(args) {
   if (values.grower && !("inventory" in result)) throw new Error("No development inventory for this study");
   const output = values.forecast ? forecastInput(result) : values.grower && "inventory" in result ? result.inventory :
     values.aggregate && name !== "benchmark" ? aggregate(result) : result;
-  let sbc;
-  if (values.sbc) {
-    if (!synthetic || values.aggregate) throw new Error("SBC requires the full synthetic study");
-    const spec = { ...defaultSpec, excludeTeam: team };
-    const model = simulator(spec, { start: 0, end: 24 });
-    sbc = simulationCalibration(spec, (point, seed) =>
-      fingerprint(model(point, seed), Object.keys(spec.observables)), Number(values.sbc));
-  }
-  const json = JSON.stringify(sbc ? { ...result, sbc } : output, null, 2);
-  if (values.out) writePrivate(values.out, json + "\n");
-  else console.log(json);
+  emit(output);
 }

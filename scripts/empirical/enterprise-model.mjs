@@ -1,5 +1,6 @@
-import { enterprise } from "../../public/cracktro/studies/calibrated-enterprise-model.js";
+import { enterprise, WEEK } from "../../public/cracktro/studies/calibrated-enterprise-model.js";
 import { demand, observe } from "./telemetry.mjs";
+export { DAY, WEEK } from "../../public/cracktro/studies/calibrated-enterprise-model.js";
 
 export const alphabet = ["arrive", "ready", "work", "automate", "start", "finish", "ci", "switch", "handoff",
   "reconstruct", "approve", "complete", "notify", "failed", "recover"];
@@ -85,19 +86,22 @@ export function project({ time, events, actions, config }) {
 }
 
 export function simulate(point, seed, end, intake = undefined) {
-  const run = enterprise(seed, point, intake);
+  const run = enterprise(seed, point, intake, end);
   for (let i = 0; i < end; i++) run.step();
   return project(run.world.snapshot());
 }
 
 export function simulator(spec, training) {
   const { boundary } = spec;
+  const start = boundary.mode === "conditional" ? boundary.origin : training.start;
+  if (training.start !== 0 || !Number.isSafeInteger(training.end) || !Number.isSafeInteger(start) ||
+      start < 0 || training.end - start < WEEK)
+    throw new Error(`Portfolio calibration requires a log from hour zero and at least ${WEEK} consecutive hours after initialization`);
   if (boundary.exogenous.length !== 1 || boundary.exogenous[0] !== "arrive" ||
       !["work", "ci", "approve", "complete"].every(t => boundary.endogenous.includes(t)))
     throw new Error("Unexpected portfolio boundary");
   if (boundary.mode === "generative") demand(null, boundary, () => true);
-  else if (boundary.mode !== "conditional" || !Number.isSafeInteger(boundary.origin) || boundary.origin >= training.end ||
-      boundary.origin % spec.lens.resolution)
+  else if (boundary.mode !== "conditional" || boundary.origin % spec.lens.resolution)
     throw new Error("Invalid simulation boundary");
   let intake, injected;
   if (boundary.mode === "conditional") {
@@ -116,7 +120,10 @@ export function simulator(spec, training) {
     const log = simulate(point, seed, training.end, intake);
     log.start = intake ? boundary.origin : training.start;
     if (intake) log.events = log.events.filter(e => e.type !== "arrive");
-    if (spec.excludeTeam) log.events = log.events.filter(e => e.team !== spec.excludeTeam);
+    if (spec.excludeTeam) {
+      log.events = log.events.filter(e => e.team !== spec.excludeTeam);
+      log.availability = log.availability.filter(r => !r.resource.startsWith(`${spec.excludeTeam.slice(5)}-`));
+    }
     const projected = observe(log, spec.lens, seed);
     if (!("events" in projected)) throw new Error("Expected portfolio event stream");
     // Injected records have already passed through the lens once.

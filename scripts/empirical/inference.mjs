@@ -349,29 +349,43 @@ export function validateSurrogate(fittedOn, independent, predict, key) {
   return { n: errors.length, bias: mean(errors), rmse: Math.sqrt(mean(errors.map(x => x ** 2))) };
 }
 
-export function simulationCalibration(spec, simulate, trials) {
+export function randomizedRanks(particles, truth, parameters, draws, seed) {
+  const rng = random(seed);
+  const sample = Array.from({ length: draws }, () => choose(particles, rng()).point);
+  return record(Object.keys(parameters), k => {
+    const order = parameters[k].values;
+    const value = x => order ? order.indexOf(x) : x;
+    const below = sample.filter(p => value(p[k]) < value(truth[k])).length;
+    const tied = sample.filter(p => p[k] === truth[k]).length;
+    return below + Math.floor(rng() * (tied + 1));
+  });
+}
+
+export function simulationCalibration(spec, simulate, trials, windows = 1, offset = 0) {
   validateDesign(spec);
-  const space = parameterSpace(spec);
-  if (!Number.isSafeInteger(trials) || trials < 1 || trials > 1000) throw new Error("Invalid recovery trial count");
+  const space = parameterSpace(spec), keys = Object.keys(spec.observables);
+  if (!Number.isSafeInteger(trials) || trials < 1 || !Number.isSafeInteger(offset) || offset < 0 || offset + trials > 1000)
+    throw new Error("Invalid recovery trial count");
+  if (!Number.isSafeInteger(windows) || windows < 1 || windows > 1000) throw new Error("Invalid recovery window count");
   return Array.from({ length: trials }, (_, i) => {
-    const seed = seedFor(spec.seed, "sbc", i), rng = random(seed);
+    const seed = seedFor(spec.seed, "sbc-panel-v1", offset + i), rng = random(seed);
     let truth;
     for (let n = 0; n < spec.budget && !truth; n++) {
       const candidate = space.decode(space.keys.map(() => rng()));
       if (candidate.valid) truth = candidate.point;
     }
-    if (!truth) return { seed, status: "no feasible prior draw" };
-    const observed = simulate(truth, seedFor(seed, "observation"));
+    if (!truth) return { seed, status: "no feasible prior draw", ranks: null };
+    const seeds = Array.from({ length: windows }, (_, j) => seedFor(seed, "observation", j));
+    const logs = seeds.map(s => simulate(truth, s));
+    const observed = record(keys, k => logs.flatMap(log => log[k]));
+    const missing = keys.filter(k => !observed[k].length);
+    if (missing.length) return { seed, seeds, truth, status: "unsupported", missing, ranks: null };
     const design = { ...spec, seed };
     const fit = abc(design, observed, historyMatch(design, observed, simulate), simulate);
-    if (fit.status !== "complete") return { seed, truth, status: fit.status };
-    const sample = Array.from({ length: spec.particles }, () => choose(fit.particles, rng()).point);
-    return { seed, truth, status: fit.status, ranks: record(space.keys, k => {
-      const order = spec.parameters[k].values;
-      const value = x => order ? order.indexOf(x) : x;
-      const below = sample.filter(p => value(p[k]) < value(truth[k])).length;
-      const tied = sample.filter(p => p[k] === truth[k]).length;
-      return below + Math.floor(rng() * (tied + 1));
-    }) };
+    const trial = { seed, seeds, truth, status: fit.status, attempts: fit.attempts };
+    if (fit.status !== "complete") return { ...trial, ranks: null };
+    const particles = fit.particles.map(({ point, weight }) => ({ point, weight }));
+    return { ...trial, particles, ess: fit.populations.at(-1).ess,
+      ranks: randomizedRanks(particles, truth, spec.parameters, spec.particles, seedFor(seed, "rank")) };
   });
 }

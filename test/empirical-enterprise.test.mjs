@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import recipe from "../public/cracktro/studies/calibrated-enterprise.json" with { type: "json" };
 import { forecastDesign } from "../public/forecast/design.js";
 import { studyEvaluator } from "../public/forecast/study.js";
 import { run } from "../scripts/study.mjs";
 import { classifier, joint, survival, temporal } from "../scripts/empirical/discrepancies.mjs";
-import { aggregate, calibrateEnterprise, forecastInput, historicalBenchmark, reference } from "../scripts/empirical/enterprise.mjs";
-import { simulator } from "../scripts/empirical/enterprise-model.mjs";
+import { aggregate, calibrateCLI, calibrateEnterprise, forecastInput, historicalBenchmark, reference } from "../scripts/empirical/enterprise.mjs";
+import { simulate, simulator } from "../scripts/empirical/enterprise-model.mjs";
+import { averageOwnership, recoveryPanel, recoverySummary } from "../scripts/empirical/enterprise-recovery.mjs";
 import { partitions } from "../scripts/empirical/enterprise-validation.mjs";
 import { abc, historyMatch, objectives, parameterSpace, propose, shard, simulationCalibration } from "../scripts/empirical/inference.mjs";
 import { compareEffects, estimate } from "../scripts/empirical/interventions.mjs";
@@ -35,10 +37,42 @@ test("a common lens preserves order, missing support and censoring but not privi
   assert.throws(() => observe(binned, lens, 1), /previously sampled/);
 });
 
-test("conditional intake carries open work once and does not inject observed outcomes or generate new tasks", () => {
+test("a continuous week admits daily demand, retains unfinished work and is blind to day eight", () => {
+  const point = { base: 2, borrowed: 1, service: 2, upkeep: true };
+  const week = simulate(point, 90210, 168);
+  const changed = simulate({ ...point, base: 3, borrowed: 0, increaseTo: 5 }, 90210, 192);
+  assert.deepEqual(changed.events.filter(e => e.at < 168), week.events);
+  const arrivals = new Map(week.events.filter(e => e.type === "arrive").map(e => [e.objects[0].id, e.at]));
+  const deliveries = week.events.filter(e => e.type === "complete");
+  assert.ok(deliveries.some(e => arrivals.get(e.objects[0].id) < 24 && e.at >= 24));
+  const counts = fingerprint(week, ["dailyThroughput"]).dailyThroughput;
+  assert.equal(counts.length, 7);
+  for (let i = 0; i < 7; i++) {
+    const onDay = at => Math.floor(at / 24) === i;
+    const ids = [...arrivals].filter(([, at]) => onDay(at)).map(([id]) => id);
+    assert.ok(ids.some(id => id.includes("-task-")));
+    assert.equal(ids.filter(id => id.startsWith("upkeep-")).length, 2);
+    assert.equal(counts[i], deliveries.filter(e => onDay(e.at)).length);
+  }
+  assert.ok(changed.events.some(e => e.type === "arrive" && e.at >= 168));
+});
+
+test("daily deliveries preserve zero days and exclude a partial final day, not missing coverage", () => {
+  const log = { ...raw, end: 169, events: [...raw.events, event("e", 24, "complete", "one"), event("f", 168, "complete", "three")] };
+  const read = data => fingerprint(observe(data, lens, 1), ["dailyThroughput"]).dailyThroughput;
+  assert.deepEqual(read(log), [1, 1, 0, 0, 0, 0, 0]);
+  assert.deepEqual(read({ ...log, events: [], coverage: [] }), []);
+  const summary = { ...log, events: undefined, lens, fingerprint: { dailyThroughput: [2] } };
+  assert.throws(() => read(summary), /aggregate pattern/);
+  assert.deepEqual(read({ ...summary, fingerprint: { dailyThroughput: read(log) } }), read(log));
+});
+
+test("conditional intake carries open work once and requires a week after initialization", () => {
   const boundary = { mode: "conditional", exogenous: ["arrive"], endogenous: ["work", "ci", "approve", "complete"], origin: 4 };
-  const log = observe(raw, lens, 7);
-  const model = simulator({ boundary, lens, observables: { throughput: {} } }, log);
+  const log = observe({ ...raw, end: 172 }, lens, 7);
+  const design = { boundary, lens, observables: { throughput: {} } };
+  assert.throws(() => simulator(design, { ...log, end: 171 }), /168 consecutive hours/);
+  const model = simulator(design, log);
   const result = model({}, 7);
   assert.ok("events" in result);
   assert.deepEqual(result.events.filter(e => e.type === "arrive").map(e => e.objects[0].id), ["two"]);
@@ -132,7 +166,37 @@ test("ABC resumes exactly, distinguishes cancellation and budget exhaustion, and
   assert.throws(() => abc(spec, { execution: [2] }, history, evaluate, { resume }), /Checkpoint/);
   assert.throws(() => abc(spec, target, history, evaluate, { signal: AbortSignal.abort() }), /abort/i);
   assert.equal(abc({ ...spec, budget: 1 }, target, history, evaluate).status, "budget exhausted");
-  assert.ok(simulationCalibration(spec, evaluate, 3).every(row => row.ranks.service >= 0 && row.ranks.service <= 12));
+  assert.ok(simulationCalibration(spec, evaluate, 3).every(row =>
+    row.status === "complete" && row.ranks && row.ranks.service >= 0 && row.ranks.service <= 12));
+});
+
+test("weekly recovery is independent of worker count, retains failures and excludes confirmation data", async () => {
+  const design = { ...recipe.calibration, seed: 90210, excludeTeam: "team-mobile",
+    waves: [6], particles: 2, budget: 4, generations: 1 };
+  const run = await recoveryPanel(design, 2);
+  assert.deepEqual(await recoveryPanel(design, 2, false, 2), run);
+  assert.equal(run.trainingHours, 168);
+  assert.equal(new Set(run.rows.flatMap(r => r.seeds)).size, 8);
+  assert.equal(run.summary.completed, 2);
+  const summary = recoverySummary([...run.rows, { status: "empty", truth: { base: 1, borrowed: 1 } }], design);
+  assert.equal(summary.status, "conditional on completion");
+  assert.equal(summary.byCapacity[2].empty, 1);
+  assert.ok("measures" in summary);
+  assert.equal(summary.measures.total.ranks.histogram.reduce((a, b) => a + b), 2);
+  const failed = await recoveryPanel({ ...design, budget: 1 }, 1, true);
+  assert.equal(failed.summary.completed, 0);
+  assert.equal(failed.summary.outcomes["budget exhausted"], 1);
+  assert.ok(!("rows" in failed) && !("intervention" in failed));
+  await assert.rejects(calibrateCLI(["calibrated-enterprise", "--sbc", "1", "--used", "protected.json"]), /SBC requires/);
+  await assert.rejects(calibrateCLI(["calibrated-enterprise", "--sbc", "0"]), /trial count/);
+});
+
+test("averaging ownership preserves fitted total and service mass with nonuniform prior splits", () => {
+  const row = (base, borrowed, service, weight) => ({ point: { base, borrowed, service }, weight });
+  const prior = [row(2, 1, 1, .1), row(3, 0, 1, .3), row(3, 0, 2, .4), row(1, 1, 1, .2)];
+  const averaged = averageOwnership([row(3, 0, 1, .8), row(3, 0, 2, .2)], prior);
+  assert.deepEqual(averaged.map(r => r.point), prior.slice(0, 3).map(r => r.point));
+  assert.ok(averaged.every((r, i) => Math.abs(r.weight - [.2, .6, .2][i]) < 1e-12));
 });
 
 test("immutable partitions fail closed on reused data, pre-period overlap and protected populations", () => {
@@ -149,7 +213,13 @@ test("aggregate-only studies distinguish empty support, rejected designs and bud
   const design = { ...spec, version: 1, lens, parameters: { service: spec.parameters.service },
     boundary: { mode: "generative", exogenous: ["arrive"], endogenous: ["work", "ci", "approve", "complete"] } };
   const input = execution => ({ version: 1, design, calibration: [{ version: 1, source: "private", coverage: ["finish"],
-    start: 0, end: 24, lens, fingerprint: { execution } }] });
+    start: 0, end: 168, lens, fingerprint: { execution } }] });
+  const short = input([1]);
+  short.calibration[0].end = 167;
+  await assert.rejects(calibrateEnterprise(short), /168 consecutive hours/);
+  const longer = input([]);
+  longer.calibration[0].end = 336;
+  assert.equal((await calibrateEnterprise(longer)).status, "unsupported");
   assert.equal((await calibrateEnterprise(input([]))).status, "unsupported");
   const result = await calibrateEnterprise(input([10]));
   assert.ok("failure" in result);
@@ -181,7 +251,10 @@ test("intervention estimators recover a known shift and flag spillovers and unsu
 });
 
 test("The Calibrated Enterprise recovers service but retains alternatives and separates held-out evidence", async () => {
-  const result = await calibrateEnterprise(reference(), { synthetic: true, revision: "test" });
+  const data = reference();
+  assert.ok(data.calibration.every(log => log.end === 168 && log.events.every(e => e.at < 168 && e.team !== "team-mobile")));
+  assert.ok(data.intervention.units.every(u => u.values.length === 8 && (u.exposure == null || u.exposure === 7)));
+  const result = await calibrateEnterprise(data, { synthetic: true, revision: "test" });
   assert.ok("recovery" in result);
   assert.equal(result.status, "complete");
   assert.ok(result.recovery.service.posteriorMass > .9);
@@ -190,18 +263,21 @@ test("The Calibrated Enterprise recovers service but retains alternatives and se
   assert.ok(result.inventory.mechanisms.some(m => m.transition.includes("maintain")));
   assert.doesNotMatch(JSON.stringify(result.inventory), /intervention|withheld|team-mobile/);
   assert.ok("rows" in result.validation);
-  assert.equal(result.validation.rows.length, 20);
-  assert.ok(result.intervention.observed.interval[0] <= 0 && result.intervention.observed.interval[1] >= 0);
+  assert.equal(result.validation.rows.length, 44);
+  assert.equal(result.validation.rows.filter(row => row.role === "future" && row.origin >= 168 && row.stop <= 192).length, 16);
+  assert.equal(result.intervention.observed.exposureAt, 168);
+  assert.ok(result.intervention.observed.diagnostics.every(d => d.prePeriods === 7 && d.preRms === 0));
   assert.ok(result.policy.history.length > 1);
   const report = aggregate(result);
+  assert.equal(report.trainingHours, 168);
   assert.doesNotMatch(JSON.stringify(report), /platform-0|upkeep-api|team-mobile|"events"|"particles"/);
   assert.ok(report.process.transitions.some(e => e.status === "impossible"));
   const forecast = forecastInput(result);
   const draw = forecastDesign(forecast).generator.block(0)[0];
   assert.equal(draw.model.config.service, 2);
   const worker = await studyEvaluator(forecast, run);
-  const trajectory = await worker({ config: draw.model.config, seeds: draw.seeds, steps: 48 });
-  assert.equal(trajectory.length, 48);
-  assert.ok(trajectory.at(-1).completed > 0);
+  const trajectory = await worker({ config: draw.model.config, seeds: draw.seeds, steps: forecast.horizons.at(-1) });
+  assert.equal(trajectory.length, 192);
+  assert.ok(trajectory.at(-1).completed > trajectory[167].completed);
   assert.ok(historicalBenchmark().validation.every(row => row.pairedChange95[0] <= 0 && row.pairedChange95[1] >= 0));
 });

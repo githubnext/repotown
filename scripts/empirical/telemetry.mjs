@@ -25,6 +25,8 @@ export function observe(log, lens, seed) {
     if (log.events || !log.lens || canonical(log.lens) !== canonical(lens)) throw new Error("Unmatched aggregate lens");
     for (const [key, xs] of Object.entries(log.fingerprint))
       if (!Object.hasOwn(patterns, key) || !Array.isArray(xs) || !xs.every(Number.isFinite) ||
+          key === "dailyThroughput" && xs.length && (24 % resolution || xs.length !== Math.floor((end - start) / 24) ||
+            xs.some(x => !Number.isSafeInteger(x) || x < 0)) ||
           xs.length && !patterns[key].requires.every(t => base.coverage.includes(t)))
         throw new Error("Invalid aggregate pattern");
     return { ...base, fingerprint: structuredClone(log.fingerprint) };
@@ -126,6 +128,16 @@ export const patterns = Object.freeze({
     es => Object.values(group(es.filter(e => e.actor && e.team), e => e.team, a => concentration(a.map(e => e.actor))))),
   arrivals: count("repository", "arrive", "Demand", "calibration"),
   throughput: count("repository", "complete", "Deliveries", "calibration"),
+  dailyThroughput: pattern("repository", "Deliveries per complete day", ["complete"], "daily counts",
+    (es, { start, end, lens }) => {
+      if (24 % (lens?.resolution ?? 1)) return [];
+      const days = Array(Math.floor((end - start) / 24)).fill(0);
+      for (const e of es) {
+        const day = Math.floor((e.at - start) / 24);
+        if (day >= 0 && day < days.length) days[day]++;
+      }
+      return days;
+    }, "calibration"),
   backlogAge: pattern("repository", "Open age at cutoff", ["arrive", "complete"], "right-censored age",
     (_es, log) => replay({ ...log, events: log.events.filter(e => e.type === "arrive" || terminal.has(e.type)) })
       .filter(o => o.kind === "issue" && !o.leftCensored && o.rightCensored)
