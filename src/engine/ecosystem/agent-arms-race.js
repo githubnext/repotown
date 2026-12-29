@@ -157,7 +157,7 @@ export function agentArmsRace(seed, input = {}, horizon = 84) {
   }
   function intervene(item) {
     const automatic = item.auto && p.autonomy >= 2;
-    const propose = automatic && permitted;
+    const propose = automatic && p.autonomy >= 3 && permitted;
     const autonomous = propose && p.autonomy === 5 && p.diverse && trust >= (control?.approval ?? 50) / 100;
     const cost = (automatic ? 0 : 1) + (propose ? 0 : 2) + (autonomous ? 0 : p.autonomy >= 4 && propose ? 1 : 2);
     if (!review(cost)) return false;
@@ -337,8 +337,9 @@ export function agentArmsRace(seed, input = {}, horizon = 84) {
       staffing += p.reviewers + p.investigators;
     }
     const staffed = onDuty(start + (day - 1) * 86400, null) && !control?.holiday;
-    const reviewers = Math.max(0, p.reviewers - (control?.absent ?? 0) - (control?.responders ?? 0));
-    attention = staffed ? reviewers * 3 : 0;
+    const present = staffed ? Math.max(0, p.reviewers - (control?.absent ?? 0)) : 0;
+    const transferred = Math.min(present, control?.responders ?? 0);
+    attention = (present - transferred) * 3;
     const initialAttention = attention;
     available += attention;
     supply += ((control ? online : p.runners) + p.gpu) * shift;
@@ -353,14 +354,15 @@ export function agentArmsRace(seed, input = {}, horizon = 84) {
       (1 + p[`${role}Capability`] / 100) * Math.sqrt(2 / p.price));
     const dev = control?.demand ?? Math.floor(throughput("dev") * p.development * p.devAutonomy / 10000);
     m.development = p.development;
-    for (let i = 0; i < (staffed ? 2 * p.size : 0) + dev * p.size; i++) {
-      const id = `${day}.${i}`, auto = !staffed || i >= 2 * p.size;
+    const humanOffers = staffed ? 2 * p.size : 0;
+    for (let i = 0; i < humanOffers + dev * p.size; i++) {
+      const id = `${day}.${i}`, auto = i >= humanOffers;
       if (auto && i >= 2 * p.size + 12) break;
       const team = Number(draw(id, "team") < (p.topology === "hub" ? .25 : .5));
       if (auto) {
         requested[team]++;
         flow.offered++;
-        if (control && (i % 3 > control.fanout || draw(id, "campaign") * 100 >= control.pace)) {
+        if (control && ((i - humanOffers) % 3 > control.fanout || draw(id, "campaign") * 100 >= control.pace)) {
           flow.rejected++;
           continue;
         }
@@ -368,7 +370,7 @@ export function agentArmsRace(seed, input = {}, horizon = 84) {
       ready.push({ id, auto, team, batch: day, complexity: 1 + Math.floor(3 * draw(id, "complexity")),
         parent: record("requested", id, "maintainer", { repo }) });
     }
-    const turns = (p.autonomy && defense ? 24 : 12) + (staffed ? (control?.responders ?? 0) * 3 : 0);
+    const turns = (p.autonomy && defense ? 24 : 12) + transferred * 3;
     for (let i = 0; i < turns; i++) desk.serve(deskMinutes += 15);
     while (retries.length && review(1)) {
       const item = retries.shift();

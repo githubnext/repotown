@@ -75,7 +75,9 @@ on its first ten days. Seed 7 has 604 automated offers, irrespective of policy.
 The two product accounts are logical partitions of one shared repository and
 runner fleet, not two independent towns. Hub demand splits 75:25 in expectation;
 distributed splits 50:50 and also changes the common-error domain and growth
-law inherited from the race. Team, complexity, price, pressure, incidents
+law inherited from the race. Each day's automated offers form groups of one
+root and up to two children. The fan-out cap applies only to children;
+human offers do not shift the groups. Team, complexity, price, pressure, incidents
 and automation offers never depend on a controller's random draw count.
 
 1. At the start of day *d*, mature prior orders. Read the latest 14 retained
@@ -95,7 +97,9 @@ and automation offers never depend on a controller's random draw count.
    account; a reservation blocks development spending, not other defense.
    One extra general runner costs one credit per day after provisioning plus
    the normal capacity and service charges. A desk transfer removes three
-   review units and adds three desk turns on staffed days. Resizing drains
+   review units and adds three desk turns per reviewer actually present and
+   transferred. Level 2 allows holds but not new agent repair proposals,
+   even if the agent initially had a higher grant. Resizing drains
    existing work. Dispatch and verification ceilings cannot create workers.
    Release holds retain queued changes and repairs. The legacy Adaptive rule
    still pays four to invest every 14 days after a seven-day lag, can hire
@@ -243,7 +247,7 @@ is stricter than being under budget at cutoff.
 | Backpressure | 542.8 | 238.0 | 34.9 | 19.5 | 1.65 |
 | Forecast | 443.1 | 155.3 | 12.3 | 12 | 0.049 |
 | Hybrid | 442.9 | 156.8 | 12.3 | 17.5 | 0.040 |
-| Delegated | 447.4 | 156.9 | 5.6 | 21.3 | 0.071 |
+| Delegated | 447.4 | 156.6 | 5.6 | 21.3 | 0.071 |
 
 The backpressure rule reverses admission 14.75 times on average and meets
 the oscillation flag on all eight seeds. The forecast and hybrid rules
@@ -269,13 +273,13 @@ Small differences in fairness and switch cost matter to that result.
    seven beforehand versus three for queue depth. Five have quiet late
    growth. This does not establish specificity: in matched benign enterprises
    the introduction prior penalizes safe work and Hybrid ships 379.9 versus
-   751.1 for Open. The complete-receipt, true-debt benchmark gains 22.1
-   deliveries over Hybrid (paired 95% interval −14.9 to 59.1); the sign is
+   751.1 for Open. The complete-receipt, true-debt benchmark gains 19.8
+   deliveries over Hybrid (paired 95% interval −18.7 to 58.2); the sign is
    unresolved. Better calibration and evidence of absence matter.
 3. **Throttle or defend.** Under independent compound stress, reducing
-   quota 3→2 changes excess by −678 point-days; reducing two verification
+   quota 3→2 changes excess by −716 point-days; reducing two verification
    slots to one, scan allocation 45→25%, or elasticity 1→0 changes it by
-   +306, +297, +322 respectively. All intervals span zero; no reliable
+   +496, +746, +101 respectively. All intervals span zero; no reliable
    ranking of these marginal moves or their interactions. The impulse to
    buy more defense when queues grow is not enough: original Adaptive
    delivers more but spends 8,146 vs 6,339 and increases mean debt. In the
@@ -304,11 +308,11 @@ Small differences in fairness and switch cost matter to that result.
    trade-offs, not dollars or a guarantee of compliance. Even the simpler
    Threshold ships more at lower cost than Hybrid on this panel.
 7. **Transfer.** Hill climbing selects quota 5, target 75%, scan allocation
-   45%, cooldown 4. Validation utility −8.8 trails Threshold's 131.3; both
+   45%, cooldown 7. Validation utility −37.6 trails Threshold's 131.3; both
    stay inside the budget on 5/8 seeds. On larger distributed enterprises
    neither they nor untuned Hybrid stay inside on any seed. Multiple inputs
    shift together. Independent stress has three breaches in six blocks;
-   mean excess 1,249 vs median 119 shows why the tail should be inspected
+   mean excess 1,286 vs median 119 shows why the tail should be inspected
    before translating any policy. As a follow-up, cap 1 (not part of
    selection) keeps all eight validation runs inside budget, seven productive,
    but all eight adverse runs breach. Those larger towns also have twice

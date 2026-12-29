@@ -32,6 +32,22 @@ test("authority is deterministic; missing evidence, delay and commitments cannot
   assert.equal(loop.step(8, {}, 2).cost, 2);
 });
 
+test("decision history snapshots reused observations and nested controller memory", () => {
+  const loop = governance({ initial: { capacity: 1 }, objective: { limit: 2 },
+    actuators: { capacity: { min: 1, max: 2, delay: 1, minimum: 0, cost: 1 } },
+    controllers: [{ id: "planner", scope: "workflow", interval: 1, rights: ["capacity"],
+      propose({ observation }, state) {
+        (state.samples ??= []).push(observation.queue);
+        return [{ key: "capacity", value: 2 }];
+      } }] });
+  const receipt = { queue: 3 };
+  loop.step(1, receipt, 1);
+  receipt.queue = 5;
+  loop.step(2, receipt, 1);
+  assert.equal(loop.history[0].observation.queue, 3);
+  assert.deepEqual(loop.history[0].state.samples, [3]);
+});
+
 test("operational observation is delayed, censored and independent of ground truth", () => {
   const config = { coverage: 100, sampling: 100, uncertainty: 0, latency: 5 };
   const { path, log } = trial(config);
@@ -78,6 +94,33 @@ test("bounded interventions conserve debt, campaign offers, runner leases and da
     assert.ok(m.inference + m.overhead + m.leased <= 24 * m.day);
     assert.ok(m.verified <= m.eliminated && m.signoffs >= m.verified);
   }
+});
+
+test("a hold-only agent cannot propose new repairs after the autonomy cap takes effect", () => {
+  const model = securityGovernor(7, { controller: "fixed", fixed: { autonomy: 2 } });
+  for (let day = 1; day <= 56; day++) model.advance();
+  const start = model.decisions.find(d => d.key === "autonomy").applied;
+  const events = model.events().filter(e => e.day >= start);
+  const holds = new Set(events.filter(e => e.type === "hold-approved" && e.actor === "agent").map(e => e.subject));
+  const repairs = events.filter(e => e.type === "repair" && holds.has(e.subject));
+  assert.ok(repairs.length > 0);
+  assert.ok(repairs.every(e => e.actor === "maintainer"));
+});
+
+test("fan-out limits count child sessions, not staffed-day human requests", () => {
+  const config = { controller: "fixed", scenario: "steady", fixed: { fanout: 0 } };
+  assert.equal(trial({ ...config, demand: 1 }, 8).last.rejected, 0);
+  const { path } = trial({ ...config, demand: 2 }, 8);
+  for (const m of path) assert.equal(m.rejected, m.day - 1);
+});
+
+test("transferring a second reviewer cannot add desk time when only one is present", () => {
+  function deskClock(responders) {
+    const model = securityGovernor(7, { controller: "fixed", scenario: "shortage", warmup: 14, fixed: { responders } });
+    for (let day = 1; day <= 28; day++) model.advance();
+    return model.events().filter(e => e.type === "requested").map(e => e.at);
+  }
+  assert.deepEqual(deskClock(2), deskClock(1));
 });
 
 test("registered worker agrees with control-room replay through the recovery window", async () => {
