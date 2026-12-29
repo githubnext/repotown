@@ -2611,6 +2611,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${sessionStatus(e)}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
+    if (e.kind === "issue" && e.assignee && who(e.assignee)) s += `, assigned to ${who(e.assignee)}`;
     if (e.kind === "pull" && e.checks) s += `, checks ${e.checks}`;
     if (e.kind === "pull") s += `, ${architectureOf(e).label}`;
     if (e.kind === "pull" && e.stack?.conflict) s += `, merge conflict: ${e.sourceMerge?.problem || "merge the constructions below first"}`;

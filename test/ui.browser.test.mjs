@@ -2214,6 +2214,21 @@ cityTest("town views reorder eligible lot actions and make repo memory keyboard 
   assert.equal(result.open, true);
 });
 
+cityTest("an issue's Buildings row names its assignee and drops it when the issue is unassigned", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer;
+    const rows = () => ["i", "j"].map(id => v.el.querySelector(`[aria-label="Buildings"] [data-id="${id}"]`).textContent);
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "Clock", assignee: "copilot" }, { id: "j", title: "Gears" }] });
+    const assigned = rows();
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "Clock" }, { id: "j", title: "Gears", assignee: "copilot" }] });
+    return { assigned, swapped: rows() };
+  });
+  assert.ok(result.assigned[0].includes("Clock: open, assigned to Copilot"), result.assigned[0]);
+  assert.ok(!result.assigned[1].includes("assigned"), result.assigned[1]);
+  assert.ok(!result.swapped[0].includes("assigned"), result.swapped[0]);
+  assert.ok(result.swapped[1].includes("Gears: open, assigned to Copilot"), result.swapped[1]);
+});
+
 cityTest("startup locale packs are viewer-local and preserve camera shortcuts", async ({ evaluate, navigate }) => {
   const config = { locale: "fr-CA", extensions: [{ version: 1, id: "french", contributes: [
     { id: "fr", point: "ui.locales", view: { locale: "fr", messages: { "legend.label": "Légende" } } },
