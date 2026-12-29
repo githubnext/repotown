@@ -134,7 +134,7 @@ cityTest("slice replay scrubs an isolated WebGL city and updates filters and lay
       const query = el.querySelector('input[aria-label="Trace query"]');
       query.value = "not SQL";
       el.querySelector("form.ccity-trace").requestSubmit();
-      const error = el.querySelector('[role="alert"]').textContent;
+      const error = el.querySelector('form.ccity-trace [role="alert"]').textContent;
       player.configure({ query: "SELECT id FROM issues WHERE id = 'other'", derived: false });
       const filtered = status();
       const visible = player.viewer.model.entities.map(e => e.id);
