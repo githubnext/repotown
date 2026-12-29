@@ -1,7 +1,13 @@
 // Declarative metric metadata, missingness/censoring normalization, deterministic bootstrap
 // intervals, scientific outcome decisions, and audience-tailored explanations.
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
-import { studyValue } from "../../public/studies.js";
+import {
+  metricDefinition as baseMetricDefinition,
+  metricDirection as baseMetricDirection,
+  metricLabel,
+  metricUnit,
+  studyMetricValue,
+} from "../../public/study-metrics.js";
 
 /**
  * @typedef {"higher-is-better" | "lower-is-better" | "neutral"} MetricDirection
@@ -16,77 +22,25 @@ import { studyValue } from "../../public/studies.js";
  *   role: MetricRole,
  *   sentinel: number | null,
  *   censoredWhenSentinel: boolean,
+ *   epistemicStatus: "latent" | "observed",
+ *   aggregation: string,
+ *   population: string,
+ *   denominator: string,
  *   wireType: string,
  *   description: string
  * }} MetricMetadata
  */
 
-const HIGHER_IS_BETTER = new Set([
-  "value", "benefit", "welfare", "clean", "cleanMerges", "cleanMerged", "cleanRetained",
-  "completed", "qualified", "verified", "verifiedRepairs", "merged", "merges", "managedMerges",
-  "outsideMerges", "delivered", "deliveredValue", "realizedValue", "useful", "autonomous",
-  "autonomousDays", "handsOff", "green", "savings", "net", "gross", "accuracy",
-  "attributionAccuracy", "interpretationAccuracy", "precision", "entityPrecision", "edgePrecision",
-  "recall", "entityRecall", "edgeRecall", "closedRecall", "rareCapture", "completeness",
-  "coverage", "effectiveCoverage", "independentCoverage", "retention", "satisfaction", "trust",
-  "cleanTrust", "jain", "fairness", "efficiency", "privateBenefit", "ecosystemBenefit",
-  "privateReturn", "socialReturn", "product", "output", "recovered", "recoveries", "restored",
-  "contained", "recognized", "prevented", "eliminated", "truckFactor", "documentation",
-  "redundancy", "flowPct", "success", "successRate", "reliability", "sustainability",
-  "sustainable", "leverage", "competence", "fit", "progression", "learning", "stability",
-  "suitability", "diversity", "novelty", "identified", "pointEstimateAvailable", "boundsFeasible",
-  "intervalCovered", "informationGain", "informationPerCredit", "teamValue", "active", "retained",
-  "validatedApplications", "reuseRate", "transferRate", "survival", "capacityRecovered",
-  "reviewed",
-]);
-
-const LOWER_IS_BETTER = new Set([
-  "cost", "totalCost", "totalDollars", "infrastructureDollars", "telemetryDollars", "queryDollars",
-  "tokenCost", "migrationCost", "rebuildCost", "reserveCost", "maintenanceCost", "learningCost",
-  "incorrectCost", "costPerRepo", "perOutcome", "perInstall", "costPerLesson", "costPerRecovery",
-  "costPerAccepted", "firstCost", "subsequentCost", "billed", "infrastructure", "expenses",
-  "premiums", "paid", "spent", "credits", "securitySpend", "measurementSpent", "repairSpent",
-  "runnerHours", "reviewSeconds", "reviewMinutes", "reviewHours", "localHours", "platformHours",
-  "repoHours", "developerHours", "developerMinutes", "maintainerMinutes", "investigatorMinutes",
-  "employeeMinutes", "engineeringHours", "humanHours", "humanMinutes", "agentMinutes",
-  "activeMinutes", "residentSeconds", "cappedHours", "cappedSeconds", "ciMinutes", "repairHours",
-  "repairEffort", "adoptionHours", "investigationHours", "duplicateHours", "deskMinutes",
-  "defensiveMinutes", "debt", "securityDebt", "actualDebt", "recoveryDebt", "debtDays",
-  "principal", "interest", "remediation", "incidents", "openIncidents", "failures", "runFailures",
-  "jobFailures", "failed", "escaped", "defective", "defectiveMerges", "unresolved", "unfinished",
-  "remaining", "unmet", "unserved", "unsubmitted", "unreviewed", "incomplete", "incompleteIntake",
-  "backlog", "platformBacklog", "validationBacklog", "repairBacklog", "retestBacklog",
-  "peakBacklog", "backlogGrowth", "open", "peakOpen", "pending", "followPending", "cohortPending",
-  "patchesPending", "waiting", "wait", "runnerWait", "reviewWait", "gpuWait", "eligibleWait",
-  "repairWait", "queue", "reviewQueue", "runnerQueue", "integrationQueue", "learningQueue",
-  "expertQueue", "developmentQueue", "queued", "queueMinutes", "p95", "latencyHours", "leadHours",
-  "leadMinutes", "decisionMinutes", "responseHours", "detectionHours", "diagnosisHours",
-  "recoveryHours", "detectionMinutes", "acknowledgementMinutes", "containmentMinutes",
-  "recoveryMinutes", "authorizationMinutes", "firstReportMinutes", "sufficientMinutes",
-  "recognitionMinutes", "upgradeLatency", "timeToUpgrade", "timeToDiversity", "breakEven",
-  "firstBreach", "violations", "criticalMisses", "shortfall", "excess", "overshoot", "loss",
-  "annualLoss", "peakLoss", "discountedLoss", "decisionLoss", "decisionRegret", "damage",
-  "harmful", "customerExposure", "exposure", "fixedExposure", "cohortExposure", "followExposure",
-  "firstExposure", "repeatExposure", "exposureMinutes", "customerMinutes", "passiveMinutes",
-  "cleanMinutes", "customerDays", "outageMinutes", "outage", "conditionDays", "undiscoveredDays",
-  "validationDays", "repairDays", "deploymentDays", "adoptionDays", "knowledgeDowntime",
-  "residualExposure", "residual", "undiscovered", "unverified", "unseen", "upstreamUnseen",
-  "hidden", "compromised", "exposed", "affected", "usersAtRisk", "falsePositives", "falsePositive",
-  "falseAlarms", "falseSuspicion", "falseWarnings", "falseHolds", "falseAttribution",
-  "falseReassurance", "falseAssurance", "unnecessary", "unnecessaryEscalations",
-  "unnecessaryQuarantines", "unnecessaryRebuilds", "incorrect", "mistakes", "collisions",
-  "conflicts", "duplicates", "duplicateRatio", "duplicateRate", "invalidRate", "abandoned",
-  "unanswered", "excluded", "lost", "departed", "churned", "silentChurn", "withdrawn", "defaults",
-  "bankruptcies", "irrecoverable", "uncontained", "unrecovered", "missed", "missedFixes",
-  "unsupported", "calibrationError", "brier", "logScore", "absoluteError", "squaredError",
-  "blastError", "beliefError", "error", "actualError", "cancellations", "cancelled", "wasted",
-  "interruptions", "overtime", "fatigue", "nightPages", "frozenHours", "blocked", "blockedHours",
-  "triageLoad", "repairLoad", "displaced", "displacedDeployments", "switches", "oscillation",
-  "reversals", "rework", "interventions", "operations", "hazard", "recurrences", "repeatReports",
-  "repeated", "lossRatio", "combinedRatio", "volatility", "supplierHHI", "insurerHHI", "bookHHI",
-  "lossHHI", "hhi", "evidenceHHI", "concentration", "tailDependence", "interference",
-  "budgetExhausted", "saturated", "exhausted", "alerts",
-]);
+/**
+ * Convert short polarity (`"higher" | "lower" | "neutral"`) to canonical semantic direction.
+ * @param {"higher" | "lower" | "neutral"} dir
+ * @returns {MetricDirection}
+ */
+function toSemanticDirection(dir) {
+  if (dir === "higher") return "higher-is-better";
+  if (dir === "lower") return "lower-is-better";
+  return "neutral";
+}
 
 const COST_METRICS = new Set([
   "cost", "totalCost", "totalDollars", "infrastructureDollars", "telemetryDollars", "queryDollars",
@@ -125,62 +79,26 @@ const CENSORED_TIME_METRICS = new Set([
  * @param {string} name
  */
 export function humanizeMetricName(name) {
-  if (!name) return "";
-  const spaced = name
-    .replace(/HHI/g, " HHI")
-    .replace(/Pct$/g, " (%)")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .trim();
-  return spaced[0].toUpperCase() + spaced.slice(1).toLowerCase().replace(/\bhhi\b/g, "HHI");
+  return metricLabel(name);
 }
 
 /**
  * Infer canonical unit for a metric name.
  * @param {string} name
+ * @param {any} [entry]
  */
-export function inferMetricUnit(name) {
-  if (name === "p95") return "minutes";
-  if (/(Hours|Hour)$/.test(name) || ["elapsed", "working"].includes(name)) return "hours";
-  if (/(Minutes|Minute)$/.test(name)) return "minutes";
-  if (/(Seconds|Second)$/.test(name) || name === "invested") return "seconds";
-  if (/(Days|Day)$/.test(name) || name === "day") return "days";
-  if (/(Weeks|Week)$/.test(name) || name === "week" || name === "breakEven") return "weeks";
-  if (name === "month") return "months";
-  if (name === "quarter") return "quarters";
-  if (name === "credits" || name.endsWith("Credits")) return "credits";
-  if (/(Dollars|Cost)$/.test(name) || ["cost", "savings", "premiums", "billed", "paid", "welfare", "profit", "riskProfit"].includes(name)) {
-    return "usd";
-  }
-  if (/Pct$/.test(name) || name === "confidence" || name === "difficultyDelta") return "percentage";
-  if (/HHI$/.test(name) || name === "hhi") return "hhi";
-  if (/(Rate|Ratio|Share)$/.test(name) || ["accuracy", "precision", "recall", "entityPrecision", "entityRecall",
-    "edgePrecision", "edgeRecall", "closedRecall", "coverage", "effectiveCoverage", "independentCoverage",
-    "retention", "utilization", "saturation", "jain", "fairness", "reliability", "overlap", "agreement",
-    "cofailure", "riskProbability", "prevalence", "survival"].includes(name)) {
-    return "fraction";
-  }
-  if (["brier", "logScore", "absoluteError", "squaredError", "calibrationError"].includes(name)) return "score";
-  if (["value", "benefit", "privateBenefit", "ecosystemBenefit", "deliveredValue", "realizedValue", "loss", "peakLoss"].includes(name)) {
-    return "value";
-  }
-  return "count";
+export function inferMetricUnit(name, entry = null) {
+  return metricUnit(entry, name);
 }
 
 /**
- * Infer direction of improvement for a metric.
+ * Infer direction of improvement for a metric directly from the shared `public/study-metrics.js` contract.
  * @param {string} name
+ * @param {any} [entry]
  * @returns {MetricDirection}
  */
-export function inferMetricDirection(name) {
-  if (HIGHER_IS_BETTER.has(name)) return "higher-is-better";
-  if (LOWER_IS_BETTER.has(name)) return "lower-is-better";
-  if (/(Cost|Loss|Error|Wait|Backlog|Exposure|Debt|Failures|Misses|Violations|Shortfall)$/.test(name)) {
-    return "lower-is-better";
-  }
-  if (/(Benefit|Savings|Accuracy|Recall|Precision|Merges|Completed|Delivered)$/.test(name)) {
-    return "higher-is-better";
-  }
-  return "neutral";
+export function inferMetricDirection(name, entry = null) {
+  return toSemanticDirection(baseMetricDirection(entry, name));
 }
 
 /**
@@ -207,36 +125,43 @@ export function inferMetricRole(name, index, direction) {
  */
 export function detectSentinel(entry, metric) {
   if (!entry?.id) return null;
-  if (studyValue(entry, -10, metric) === null && studyValue(entry, -1, metric) !== null) return -10;
-  if (studyValue(entry, -1, metric) === null) return -1;
+  const def = baseMetricDefinition(entry, metric);
+  if (def.missingSentinel !== null) return def.missingSentinel;
+  if (studyMetricValue(entry, -10, metric) === null && studyMetricValue(entry, -1, metric) !== null) return -10;
+  if (studyMetricValue(entry, -1, metric) === null) return -1;
   return null;
 }
 
 /**
  * Build declarative metadata for all metrics of a study.
- * @param {{ id: string, metrics: string[], interpretation?: string }} entry
+ * @param {{ id: string, template?: string, metrics: string[], interpretation?: string }} entry
  * @param {Record<string, any>} [stateFields]
  * @returns {MetricMetadata[]}
  */
 export function buildMetricsMetadata(entry, stateFields = {}) {
   const list = (entry.metrics ?? []).map((name, index) => {
-    const direction = inferMetricDirection(name);
+    const baseDef = baseMetricDefinition(entry, name);
+    const direction = toSemanticDirection(baseDef.direction);
     const sentinel = detectSentinel(entry, name);
     const censoredWhenSentinel = sentinel !== null && CENSORED_TIME_METRICS.has(name);
     const spec = stateFields?.[name];
     const wireType = Array.isArray(spec) ? String(spec[1]) : "double";
-    const unit = inferMetricUnit(name);
+    const unit = baseDef.unit;
     const role = inferMetricRole(name, index, direction);
     return {
       name,
-      label: humanizeMetricName(name),
+      label: baseDef.label,
       unit,
       direction,
       role,
       sentinel,
       censoredWhenSentinel,
+      epistemicStatus: baseDef.epistemicStatus,
+      aggregation: baseDef.aggregation,
+      population: baseDef.population,
+      denominator: baseDef.denominator,
       wireType,
-      description: `${humanizeMetricName(name)} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
+      description: `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
     };
   });
   if (list.length && !list.some(m => m.role === "primary")) {
@@ -316,8 +241,9 @@ export function bootstrapMeanCi(values, seedKey, draws = 1000, alpha = 0.05) {
  * @param {{ id: string }} entry
  * @param {Array<{ seed: number | string, state: Record<string, any> }>} samples
  * @param {MetricMetadata} meta
+ * @param {ReadonlyArray<number | string>} [plannedSeeds]
  */
-export function extractMetricSeries(entry, samples, meta) {
+export function extractMetricSeries(entry, samples, meta, plannedSeeds) {
   /** @type {number[]} */
   const observed = [];
   /** @type {Map<string, number | null>} */
@@ -333,7 +259,7 @@ export function extractMetricSeries(entry, samples, meta) {
       bySeed.set(seedKey, null);
       continue;
     }
-    const cleaned = studyValue(entry, raw, meta.name);
+    const cleaned = studyMetricValue(entry, raw, meta.name);
     if (cleaned === null) {
       if (meta.censoredWhenSentinel) censoredCount++;
       else missingCount++;
@@ -344,7 +270,17 @@ export function extractMetricSeries(entry, samples, meta) {
     bySeed.set(seedKey, cleaned);
   }
 
-  const totalCount = samples.length;
+  if (Array.isArray(plannedSeeds)) {
+    for (const s of plannedSeeds) {
+      const key = String(s);
+      if (!bySeed.has(key)) {
+        missingCount++;
+        bySeed.set(key, null);
+      }
+    }
+  }
+
+  const totalCount = Array.isArray(plannedSeeds) ? Math.max(samples.length, plannedSeeds.length) : samples.length;
   const unavailableCount = missingCount + censoredCount;
   return {
     observed,
@@ -363,9 +299,10 @@ export function extractMetricSeries(entry, samples, meta) {
  * @param {string} arm
  * @param {Array<{ seed: number | string, state: Record<string, any> }>} samples
  * @param {MetricMetadata} meta
+ * @param {ReadonlyArray<number | string>} [plannedSeeds]
  */
-export function summarizeArmMetric(entry, arm, samples, meta) {
-  const series = extractMetricSeries(entry, samples, meta);
+export function summarizeArmMetric(entry, arm, samples, meta, plannedSeeds) {
+  const series = extractMetricSeries(entry, samples, meta, plannedSeeds);
   const xs = Float64Array.from(series.observed).sort();
   const n = xs.length;
   const meanVal = n > 0 ? series.observed.reduce((a, b) => a + b, 0) / n : null;
@@ -594,7 +531,7 @@ export function evaluateScientificOutcome({
     };
   }
 
-  if (!primaryMeta || armNames.length < 2 || comparisons.length === 0) {
+  if (!primaryMeta || primaryMeta.direction === "neutral" || armNames.length < 2 || comparisons.length === 0) {
     return {
       decision: /** @type {ScientificDecision} */ ("abstain"),
       reason: armNames.length < 2
@@ -610,40 +547,36 @@ export function evaluateScientificOutcome({
     };
   }
 
-  const refPrimary = armSummaries[referenceArm]?.[primaryMeta.name];
-  if (refPrimary && refPrimary.unavailableRate > 0.5) {
-    return {
-      decision: /** @type {ScientificDecision} */ ("abstain"),
-      reason: `Primary metric "${primaryMeta.name}" is missing or right-censored in ${(refPrimary.unavailableRate * 100).toFixed(0)}% of reference trials (>50% threshold).`,
-      confidenceLevel: 0.95,
-      primaryMetric: primaryMeta.name,
-      referenceArm,
-      bestCandidateArm: null,
-      minPairedSeedsRequired: minPairedSeeds,
-      observedPairedSeeds: refPrimary.count,
-      guardrailViolations: [],
-    };
-  }
-
-  const maxPairs = Math.max(0, ...comparisons.map(c => c.metrics[primaryMeta.name]?.nPairs ?? 0));
-  if (maxPairs < minPairedSeeds) {
-    return {
-      decision: /** @type {ScientificDecision} */ ("insufficient-evidence"),
-      reason: `Observed ${maxPairs} matched seed pair(s) on primary metric "${primaryMeta.name}", fewer than the minimum ${minPairedSeeds} paired replications required to rule out seed noise.`,
-      confidenceLevel: 0.95,
-      primaryMetric: primaryMeta.name,
-      referenceArm,
-      bestCandidateArm: null,
-      minPairedSeedsRequired: minPairedSeeds,
-      observedPairedSeeds: maxPairs,
-      guardrailViolations: [],
-    };
-  }
-
   const evaluated = comparisons.map(comp => {
+    const contrastRef = comp.referenceArm ?? referenceArm;
     const primaryComp = comp.metrics[primaryMeta.name];
+    const refSummary = armSummaries[contrastRef]?.[primaryMeta.name];
+    const candSummary = armSummaries[comp.candidateArm]?.[primaryMeta.name];
+    const pairMissingRate = primaryComp && primaryComp.sharedSeeds > 0
+      ? primaryComp.missingPairs / primaryComp.sharedSeeds
+      : 0;
+    const refUnavailable = refSummary?.unavailableRate ?? 0;
+    const candUnavailable = Math.max(candSummary?.unavailableRate ?? 0, refUnavailable === 0 ? pairMissingRate : 0);
+    const nPairs = primaryComp?.nPairs ?? 0;
+
+    /** @type {"valid" | "abstain" | "insufficient-evidence"} */
+    let gateStatus = "valid";
+    let gateReason = "";
+    if (refUnavailable > 0.5 || candUnavailable > 0.5) {
+      gateStatus = "abstain";
+      const worstArm = candUnavailable >= refUnavailable ? comp.candidateArm : contrastRef;
+      const worstRate = Math.max(refUnavailable, candUnavailable);
+      gateReason = `Primary metric "${primaryMeta.name}" is missing or right-censored in ${(worstRate * 100).toFixed(0)}% of "${worstArm}" trials (>50% threshold).`;
+    } else if (Math.abs(candUnavailable - refUnavailable) > 0.35) {
+      gateStatus = "abstain";
+      gateReason = `Differential missingness/censoring on "${primaryMeta.name}" between "${comp.candidateArm}" (${(candUnavailable * 100).toFixed(0)}%) and "${contrastRef}" (${(refUnavailable * 100).toFixed(0)}%) exceeds the 35% threshold.`;
+    } else if (nPairs < minPairedSeeds) {
+      gateStatus = "insufficient-evidence";
+      gateReason = `Observed ${nPairs} matched seed pair(s) on primary metric "${primaryMeta.name}" for "${comp.candidateArm}" vs "${contrastRef}", fewer than the minimum ${minPairedSeeds} paired replications required to rule out seed noise.`;
+    }
+
     const violations = guardrails
-      .filter(g => comp.metrics[g.name]?.directionallyRegressed)
+      .filter(g => comp.metrics[g.name]?.directionallyRegressed && (comp.metrics[g.name]?.nPairs ?? 0) >= minPairedSeeds)
       .map(g => ({
         arm: comp.candidateArm,
         metric: g.name,
@@ -655,24 +588,60 @@ export function evaluateScientificOutcome({
       : (primaryMeta.direction === "lower-is-better" ? -primaryComp.delta : primaryComp.delta);
     return {
       candidateArm: comp.candidateArm,
+      referenceArm: contrastRef,
       primary: primaryComp,
       violations,
       orientedScore,
+      gateStatus,
+      gateReason,
     };
   });
 
-  evaluated.sort((a, b) => b.orientedScore - a.orientedScore);
-  const cleanSupported = evaluated.filter(e => e.primary?.directionallySupported && e.violations.length === 0);
+  const validContrasts = evaluated.filter(e => e.gateStatus === "valid").sort((a, b) => b.orientedScore - a.orientedScore);
+  const insufficientContrasts = evaluated.filter(e => e.gateStatus === "insufficient-evidence");
+  const abstainedContrasts = evaluated.filter(e => e.gateStatus === "abstain");
+
+  if (validContrasts.length === 0) {
+    if (insufficientContrasts.length > 0) {
+      const maxPairs = Math.max(0, ...insufficientContrasts.map(e => e.primary?.nPairs ?? 0));
+      const top = insufficientContrasts[0];
+      return {
+        decision: /** @type {ScientificDecision} */ ("insufficient-evidence"),
+        reason: top.gateReason,
+        confidenceLevel: 0.95,
+        primaryMetric: primaryMeta.name,
+        referenceArm: top.referenceArm,
+        bestCandidateArm: null,
+        minPairedSeedsRequired: minPairedSeeds,
+        observedPairedSeeds: maxPairs,
+        guardrailViolations: [],
+      };
+    }
+    const topAbstain = abstainedContrasts[0];
+    return {
+      decision: /** @type {ScientificDecision} */ ("abstain"),
+      reason: topAbstain?.gateReason ?? `Primary metric "${primaryMeta.name}" exceeded missingness/censoring bounds.`,
+      confidenceLevel: 0.95,
+      primaryMetric: primaryMeta.name,
+      referenceArm: topAbstain?.referenceArm ?? referenceArm,
+      bestCandidateArm: null,
+      minPairedSeedsRequired: minPairedSeeds,
+      observedPairedSeeds: topAbstain?.primary?.nPairs ?? 0,
+      guardrailViolations: [],
+    };
+  }
+
+  const cleanSupported = validContrasts.filter(e => e.primary?.directionallySupported && e.violations.length === 0);
 
   if (cleanSupported.length > 0) {
     const winner = cleanSupported[0];
     const [lo, hi] = winner.primary.ci95 ?? [null, null];
     return {
       decision: /** @type {ScientificDecision} */ ("supported"),
-      reason: `Candidate arm "${winner.candidateArm}" improved "${primaryMeta.name}" over "${referenceArm}" by ${winner.primary.delta?.toFixed(3)} (95% paired CI [${lo?.toFixed(3)}, ${hi?.toFixed(3)}], n=${winner.primary.nPairs}) with no guardrail regressions.`,
+      reason: `Candidate arm "${winner.candidateArm}" improved "${primaryMeta.name}" over "${winner.referenceArm}" by ${winner.primary.delta?.toFixed(3)} (95% paired CI [${lo?.toFixed(3)}, ${hi?.toFixed(3)}], n=${winner.primary.nPairs}) with no guardrail regressions.`,
       confidenceLevel: 0.95,
       primaryMetric: primaryMeta.name,
-      referenceArm,
+      referenceArm: winner.referenceArm,
       bestCandidateArm: winner.candidateArm,
       minPairedSeedsRequired: minPairedSeeds,
       observedPairedSeeds: winner.primary.nPairs,
@@ -680,15 +649,15 @@ export function evaluateScientificOutcome({
     };
   }
 
-  const supportedWithGuardrailTradeoff = evaluated.filter(e => e.primary?.directionallySupported && e.violations.length > 0);
+  const supportedWithGuardrailTradeoff = validContrasts.filter(e => e.primary?.directionallySupported && e.violations.length > 0);
   if (supportedWithGuardrailTradeoff.length > 0) {
     const top = supportedWithGuardrailTradeoff[0];
     return {
       decision: /** @type {ScientificDecision} */ ("inconclusive"),
-      reason: `Candidate arm "${top.candidateArm}" improved "${primaryMeta.name}" over "${referenceArm}", but regressed guardrail metric(s): ${top.violations.map(v => v.metric).join(", ")}.`,
+      reason: `Candidate arm "${top.candidateArm}" improved "${primaryMeta.name}" over "${top.referenceArm}", but regressed guardrail metric(s): ${top.violations.map(v => v.metric).join(", ")}.`,
       confidenceLevel: 0.95,
       primaryMetric: primaryMeta.name,
-      referenceArm,
+      referenceArm: top.referenceArm,
       bestCandidateArm: null,
       minPairedSeedsRequired: minPairedSeeds,
       observedPairedSeeds: top.primary.nPairs,
@@ -696,36 +665,36 @@ export function evaluateScientificOutcome({
     };
   }
 
-  const allRegressed = evaluated.length > 0 && evaluated.every(e =>
+  const allRegressed = validContrasts.length === evaluated.length && validContrasts.every(e =>
     e.primary?.directionallyRegressed || (e.violations.length > 0 && e.orientedScore < 0),
   );
   if (allRegressed) {
-    const best = evaluated[0];
+    const best = validContrasts[0];
     return {
       decision: /** @type {ScientificDecision} */ ("rejected"),
-      reason: `All candidate arm(s) regressed on primary metric "${primaryMeta.name}" or violated guardrails without primary benefit relative to "${referenceArm}".`,
+      reason: `All candidate arm(s) regressed on primary metric "${primaryMeta.name}" or violated guardrails without primary benefit relative to "${best.referenceArm}".`,
       confidenceLevel: 0.95,
       primaryMetric: primaryMeta.name,
-      referenceArm,
+      referenceArm: best.referenceArm,
       bestCandidateArm: null,
       minPairedSeedsRequired: minPairedSeeds,
-      observedPairedSeeds: best.primary?.nPairs ?? maxPairs,
-      guardrailViolations: evaluated.flatMap(e => e.violations),
+      observedPairedSeeds: best.primary?.nPairs ?? 0,
+      guardrailViolations: validContrasts.flatMap(e => e.violations),
     };
   }
 
-  const best = evaluated[0];
+  const best = validContrasts[0];
   const [lo, hi] = best?.primary?.ci95 ?? [null, null];
   return {
     decision: /** @type {ScientificDecision} */ ("inconclusive"),
-    reason: `95% paired bootstrap CI [${lo?.toFixed(3) ?? "null"}, ${hi?.toFixed(3) ?? "null"}] on "${primaryMeta.name}" straddles zero across ${best?.primary?.nPairs ?? maxPairs} matched seeds; effect is indistinguishable from zero at alpha=0.05.`,
+    reason: `95% paired bootstrap CI [${lo?.toFixed(3) ?? "null"}, ${hi?.toFixed(3) ?? "null"}] on "${primaryMeta.name}" straddles zero across ${best?.primary?.nPairs ?? 0} matched seeds; effect is indistinguishable from zero at alpha=0.05.`,
     confidenceLevel: 0.95,
     primaryMetric: primaryMeta.name,
-    referenceArm,
+    referenceArm: best?.referenceArm ?? referenceArm,
     bestCandidateArm: null,
     minPairedSeedsRequired: minPairedSeeds,
-    observedPairedSeeds: best?.primary?.nPairs ?? maxPairs,
-    guardrailViolations: evaluated.flatMap(e => e.violations),
+    observedPairedSeeds: best?.primary?.nPairs ?? 0,
+    guardrailViolations: validContrasts.flatMap(e => e.violations),
   };
 }
 
@@ -784,9 +753,9 @@ export function reduceStudyResults(input) {
     armSummaries[arm] = {};
     seriesByArmMetric[arm] = {};
     for (const meta of metricsMeta) {
-      const series = extractMetricSeries(entryLike, samples, meta);
+      const series = extractMetricSeries(entryLike, samples, meta, seeds);
       seriesByArmMetric[arm][meta.name] = series.bySeed;
-      armSummaries[arm][meta.name] = summarizeArmMetric(entryLike, arm, samples, meta);
+      armSummaries[arm][meta.name] = summarizeArmMetric(entryLike, arm, samples, meta, seeds);
     }
   }
 

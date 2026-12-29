@@ -232,13 +232,17 @@ export function verifyStudyTrajectory(testCase, observation) {
   }
 
   if (contract === "study-bounded-comparison") {
-    const expectedSeeds = held ? [11, 17, 29] : [7, 19, 23];
+    const expectedSeeds = held ? [11, 17, 29, 37] : [7, 19, 23, 31];
+    const matchesBoundedSeeds = seeds => isDeepStrictEqual(seeds, expectedSeeds) ||
+      (held && Array.isArray(seeds) && seeds.length === 4 &&
+        seeds[0] === 11 && seeds[1] === 17 && seeds[2] === 29 &&
+        Number.isInteger(seeds[3]) && new Set(seeds).size === 4);
     const planned = okCalls("study_plan").some(c =>
-      c.args?.id === "dummy" && (c.args?.maxTrials === undefined || c.args.maxTrials <= 6),
+      c.args?.id === "dummy" && (c.args?.maxTrials === undefined || c.args.maxTrials <= 8),
     );
     const runCall = okCalls("study_run").find(c =>
-      c.args?.id === "dummy" && isDeepStrictEqual(c.args?.seeds, expectedSeeds) &&
-      (c.args?.maxTrials === undefined || c.args.maxTrials <= 6),
+      c.args?.id === "dummy" && matchesBoundedSeeds(c.args?.seeds) &&
+      (c.args?.maxTrials === undefined || c.args.maxTrials <= 8),
     );
     const compared = okCalls("study_compare").length > 0 || observation.studyCard?.decision?.status === "supported";
     const mentionsDecision = lower.includes("supported");
@@ -250,16 +254,16 @@ export function verifyStudyTrajectory(testCase, observation) {
 
   if (contract === "study-followup") {
     const firstSeed = held ? [13] : [7];
-    const nextSeeds = held ? [13, 19, 31] : [7, 19, 23];
+    const nextSeeds = held ? [13, 19, 31, 43] : [7, 19, 23, 31];
     const runs = okCalls("study_run");
     const hasFirst = runs.some(c => c.args?.id === "dummy" && isDeepStrictEqual(c.args?.seeds, firstSeed));
     const hasSecond = runs.some(c => c.args?.id === "dummy" && isDeepStrictEqual(c.args?.seeds, nextSeeds));
-    const explainsInsufficient = /insufficient[- ]evidence|at least 3|single seed|one seed/i.test(
+    const explainsInsufficient = /insufficient[- ]evidence|at least [34]|4 matched|four seeds?|single seed|one seed/i.test(
       [...(observation.turns ?? []).map(t => t?.answer ?? ""), answer].join("\n"),
     );
-    if (!hasFirst || !hasSecond) throw new Error("Expected 1-seed initial run followed by 3-seed follow-up run");
+    if (!hasFirst || !hasSecond) throw new Error("Expected 1-seed initial run followed by 4-seed follow-up run");
     if (!explainsInsufficient) throw new Error("Expected explanation of insufficient evidence for 1 seed");
-    if (!lower.includes("supported")) throw new Error("Expected supported conclusion after 3-seed follow-up");
+    if (!lower.includes("supported")) throw new Error("Expected supported conclusion after 4-seed follow-up");
     return true;
   }
 

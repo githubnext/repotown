@@ -5,7 +5,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { catalog, shareLink, studyId as STUDY_ID_PATTERN, studyLink } from "../../public/studies.js";
+import {
+  catalog, isSnapshotExplore, shareLink, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
+} from "../../public/studies.js";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
 
 const DEFAULT_REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -201,6 +203,9 @@ export function extractParametersMetadata(simDef, recipe) {
           : jsonType === "array"
             ? []
             : null;
+    const presentInAllArms = armEntries.length > 0 && armEntries.every(([, cfg]) =>
+      cfg && Object.hasOwn(cfg, name) && cfg[name] !== undefined);
+    const isRequired = !optional && presentInAllArms;
     const defaultValue = Object.hasOwn(refArmConfig, name) ? refArmConfig[name] : (optional ? null : protoDefault);
     const unit = inferParameterUnit(name);
 
@@ -210,7 +215,7 @@ export function extractParametersMetadata(simDef, recipe) {
       fieldNumber,
       protoType: protoType ?? jsonType,
       jsonType,
-      required: !optional,
+      required: isRequired,
       repeated,
       unit,
       default: defaultValue,
@@ -223,7 +228,7 @@ export function extractParametersMetadata(simDef, recipe) {
       },
       observedValues,
       nestedFields: protoType && messages[protoType] ? messages[protoType] : null,
-      description: `${humanizeMetricName(name)} (${protoType ?? jsonType}${!optional ? ", required" : ", optional"}${observedValues.length ? `; template values: ${observedValues.slice(0, 6).map(v => JSON.stringify(v)).join(", ")}` : ""})`,
+      description: `${humanizeMetricName(name)} (${protoType ?? jsonType}${isRequired ? ", required" : ", optional"}${observedValues.length ? `; template values: ${observedValues.slice(0, 6).map(v => JSON.stringify(v)).join(", ")}` : ""})`,
     });
   }
 
@@ -374,6 +379,7 @@ export async function listStudyCatalog(options = {}) {
   const items = [];
   if (sourceFilter === "all" || sourceFilter === "builtin") {
     for (const entry of catalog.values()) {
+      const historicalDoc = studyHistoricalDoc(entry);
       items.push({
         id: entry.id,
         template: entry.id,
@@ -381,9 +387,10 @@ export async function listStudyCatalog(options = {}) {
         question: entry.question,
         odd: entry.odd,
         oddPath: `spec/empirical/${entry.odd.split("#")[0]}`,
+        historicalDoc,
+        exploreMode: isSnapshotExplore(entry) ? "worker-snapshot" : "live-town-replay",
         metrics: [...entry.metrics],
         measurementVersion: entry.measurementVersion ?? 1,
-        archive: entry.archive ?? null,
         source: "builtin",
       });
     }
@@ -400,6 +407,7 @@ export async function listStudyCatalog(options = {}) {
         const raw = JSON.parse(await readFile(join(localDir, `${name}.json`), "utf8"));
         const templateId = raw.template ?? raw.from ?? raw.id;
         const templateEntry = catalog.get(templateId);
+        const historicalDoc = studyHistoricalDoc(templateEntry);
         items.push({
           id: raw.id ?? name,
           template: templateId,
@@ -407,9 +415,10 @@ export async function listStudyCatalog(options = {}) {
           question: raw.question ?? templateEntry?.question ?? "",
           odd: templateEntry?.odd ?? "",
           oddPath: templateEntry?.odd ? `spec/empirical/${templateEntry.odd.split("#")[0]}` : null,
+          historicalDoc,
+          exploreMode: templateEntry && !isSnapshotExplore(templateEntry) ? "live-town-replay" : "worker-snapshot",
           metrics: templateEntry ? [...templateEntry.metrics] : [],
           measurementVersion: templateEntry?.measurementVersion ?? 1,
-          archive: templateEntry?.archive ?? null,
           source: "local",
         });
       }
@@ -633,7 +642,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const recipeFilePath = join(repoRoot, "public/cracktro/studies", `${templateId}.json`);
   const recipeUrl = pathToFileURL(recipeFilePath);
   const recipe = JSON.parse(await readFile(recipeFilePath, "utf8"));
-  const expectedModel = `./${entry.archive ? "experiment" : templateId}.js`;
+  const expectedModel = `./${templateId}.js`;
   if (recipe.model !== expectedModel) {
     errors.push({ path: "$.model", message: `Unexpected model "${recipe.model}" in template ${templateId}.` });
   }
@@ -642,14 +651,23 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const parameterSpecs = extractParametersMetadata(simDef, recipe);
 
   const overrides = context.overrides ?? {};
+  const effectiveBudget = {
+    ...(spec.budget && typeof spec.budget === "object" ? spec.budget : {}),
+    ...(overrides.budget && typeof overrides.budget === "object" ? overrides.budget : {}),
+  };
+  const explicitMaxTrials = typeof effectiveBudget.maxTrials === "number" && Number.isFinite(effectiveBudget.maxTrials) && effectiveBudget.maxTrials > 128
+    ? Math.min(512, Math.floor(effectiveBudget.maxTrials))
+    : 128;
+  const maxSeedsLimit = explicitMaxTrials > 128 ? 256 : 64;
+
   const effectiveSeeds = overrides.seeds
     ?? (overrides.seed !== undefined ? [overrides.seed] : undefined)
     ?? spec.seeds
     ?? recipe.seeds;
 
   const isUint32 = (/** @type {any} */ n) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
-  if (!Array.isArray(effectiveSeeds) || effectiveSeeds.length === 0 || effectiveSeeds.length > 64) {
-    errors.push({ path: "$.seeds", message: "Choose between 1 and 64 distinct uint32 seeds." });
+  if (!Array.isArray(effectiveSeeds) || effectiveSeeds.length === 0 || effectiveSeeds.length > maxSeedsLimit) {
+    errors.push({ path: "$.seeds", message: `Choose between 1 and ${maxSeedsLimit} distinct uint32 seeds.` });
   } else {
     if (!effectiveSeeds.every(isUint32)) {
       errors.push({ path: "$.seeds", message: "Every seed must be a non-negative uint32 integer (0..4294967295)." });
@@ -726,17 +744,13 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
 
   const armCount = Object.keys(resolvedArms).length;
   const seedCount = Array.isArray(effectiveSeeds) ? effectiveSeeds.length : 0;
-  if (armCount * seedCount > 128) {
+  if (armCount * seedCount > explicitMaxTrials) {
     errors.push({
       path: "$",
-      message: `Study design requests ${armCount * seedCount} trials (${armCount} arms × ${seedCount} seeds), exceeding the 128-trial safety ceiling.`,
+      message: `Study design requests ${armCount * seedCount} trials (${armCount} arms × ${seedCount} seeds), exceeding the ${explicitMaxTrials}-trial safety ceiling.`,
     });
   }
 
-  const effectiveBudget = {
-    ...(spec.budget && typeof spec.budget === "object" ? spec.budget : {}),
-    ...(overrides.budget && typeof overrides.budget === "object" ? overrides.budget : {}),
-  };
   for (const [bKey, bVal] of Object.entries(effectiveBudget)) {
     if (bVal === undefined || bVal === null) continue;
     if (!["budgetSeconds", "maxTrials", "maxWorkers", "maxIterations", "researchBudget", "maxInferenceCalls", "maxAiCredits"].includes(bKey)) {
@@ -825,6 +839,10 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     },
   ];
 
+  const historicalDoc = studyHistoricalDoc(entry);
+  const exploreMode = isSnapshotExplore(entry) ? "worker-snapshot" : "live-town-replay";
+  const hasInteractiveSlide = !historicalDoc && entry.exploreMode !== "snapshot";
+
   const definition = {
     id,
     template: templateId,
@@ -834,6 +852,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     title: spec.title ?? entry.title,
     question: spec.question ?? entry.question,
     interpretation: entry.interpretation ?? recipe.evidence ?? null,
+    historicalDoc,
+    exploreMode,
     hypotheses,
     odd: {
       file: odd.file,
@@ -848,9 +868,9 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       service: simDef?.service ?? `repotown.study.v1.${templateId}`,
       executionModel: simDef?.model ?? "fixed-step",
       dt: simDef?.dt ?? 1,
-      fidelity: entry.archive ? "archived-experiment-runner" : "cracktro-worker-simulator",
+      fidelity: historicalDoc ? "panel-trial-worker-simulator" : "cracktro-worker-simulator",
       deterministic: Boolean(simDef?.capabilities?.deterministic ?? true),
-      archive: entry.archive ?? null,
+      historicalDoc,
     },
     population: {
       unitOfReplication: "seed",
@@ -922,10 +942,9 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       ...(templateId === "enterprise-digital-twin" ? ["twin"] : []),
     ],
     visualization: {
-      slide: entry.archive ? null : (entry.id === "dummy" ? "public/cracktro/studies/dummy.html" : `com-${entry.id}`),
-      exploreMode: entry.archive || ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity", "calibrated-enterprise", "enterprise-digital-twin"].includes(entry.id)
-        ? "worker-snapshot"
-        : "live-town-replay",
+      slide: hasInteractiveSlide ? (entry.id === "dummy" ? "public/cracktro/studies/dummy.html" : `com-${entry.id}`) : null,
+      exploreMode,
+      historicalDoc,
       dashboardUrl: `studies.html#${id}`,
       shareUrl: isPortableArms ? shareLink({ id, ...(id !== templateId ? { template: templateId } : {}), ...(normalized.seeds ? { seeds: normalized.seeds } : {}), ...(normalized.steps ? { steps: normalized.steps } : {}), ...(Array.isArray(normalized.arms) ? { arms: normalized.arms } : {}) }) : null,
       localHref: isPortableArms ? studyLink({ id, ...(id !== templateId ? { template: templateId } : {}) }) : null,

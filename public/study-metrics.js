@@ -80,74 +80,89 @@ export const STUDY_MISSING_RULES = Object.freeze({
 
 const HIGHER_METRICS = new Set([
   "accepted", "accuracy", "acquired", "activated", "active", "adopted", "adoptions", "applications",
-  "attribution", "attributionAccuracy", "autonomous", "autonomousDays", "benefit", "bounded", "caught",
+  "attribution", "attributionAccuracy", "autonomous", "autonomousDays", "benefit", "bounded",
+  "boundsFeasible", "capacityRecovered", "caught",
   "certified", "clean", "cleanMerged", "cleanMerges", "cleanRetained", "cleanTrust", "closedRecall",
   "competence", "completeness", "completed", "contained", "coverage", "dau", "delivered", "deliveredValue",
   "deployments", "detected", "diagnosed", "discovered", "discoveryRate", "diversity", "documentation",
   "ecosystemBenefit", "edgePrecision", "edgeRecall", "effective", "effectiveCoverage", "efficiency",
   "eliminated", "entityPrecision", "entityRecall", "ess", "fairness", "featureHours", "fit", "flowPct",
-  "green", "gross", "growthRatio", "handsOff", "identified", "independent", "independentCoverage",
+  "green", "gross", "growthRatio", "handsOff", "humanMerges", "identified", "independent", "independentCoverage",
   "informationGain", "informationPerCredit", "interpretationAccuracy", "intervalCovered", "jain",
-  "learning", "leverage", "managedMerges", "mau", "merged", "merges", "net", "objectives", "ordinaryDeployments",
-  "output", "outsideMerges", "postDeparture", "precision", "prevented", "privateBenefit", "privateReturn",
-  "product", "progression", "qualified", "rareCapture", "reactivated", "realizedValue", "recall",
+  "learning", "leverage", "managedMerges", "mau", "merged", "merges", "net", "novelty", "objectives", "ordinaryDeployments",
+  "output", "outsideMerges", "pointEstimateAvailable", "postDeparture", "precision", "prevented", "privateBenefit", "privateReturn",
+  "product", "profit", "progression", "qualified", "rareCapture", "reactivated", "realizedValue", "recall",
   "recognized", "recovered", "recoveries", "redundancy", "releases", "reliability", "remediated",
-  "remediationRate", "removed", "reputation", "restored", "retained", "retention", "reuseRate",
-  "reviewed", "satisfaction", "savings", "socialReturn", "stability", "stars", "success", "successRate",
-  "sufficient", "suitability", "survival", "sustainability", "sustainable", "transfer", "truckFactor",
-  "trust", "understood", "useful", "validatedApplications", "value", "verified", "verifiedRepairs",
-  "wau", "welfare", "won", "worst",
+  "remediationRate", "removed", "repaired", "reputation", "restored", "retained", "retention", "reuseRate",
+  "reviewed", "riskProfit", "satisfaction", "savings", "socialReturn", "stability", "stars", "success", "successRate",
+  "sufficient", "suitability", "survival", "sustainability", "sustainable", "teamValue", "transfer", "transferRate", "truckFactor",
+  "trust", "understood", "useful", "validatedApplications", "value", "verificationRate", "verified", "verifiedRepairs",
+  "wau", "welfare", "won", "workflowCompleted", "worst",
 ]);
 
 const LOWER_METRICS = new Set([
-  "abandoned", "absoluteError", "actualDebt", "actualError", "affected", "amplification", "annualLoss",
-  "backlog", "backlogGrowth", "bankruptcies", "billed", "blastError", "blocked", "bookHHI", "brier",
-  "budgetExhausted", "calibrationError", "cancellations", "censored", "churned", "cleanBacklog",
+  "abandoned", "absoluteError", "acknowledgementMinutes", "activeMinutes", "actualDebt", "actualError",
+  "adoptionDays", "adoptionHours", "affected", "agentMinutes", "alerts", "amplification", "annualLoss",
+  "authorizationMinutes", "backlog", "backlogGrowth", "bankruptcies", "beliefError", "billed", "blastError",
+  "blocked", "blockedHours", "bookHHI", "breakEven", "brier",
+  "budgetExhausted", "calibrationError", "cancellations", "cancelled", "cappedHours", "cappedSeconds",
+  "censored", "churned", "ciMinutes", "cleanBacklog",
   "cleanHeld", "cleanMinutes", "cofailure", "cohortExposure", "cohortPending", "collisions",
   "combinedRatio", "compromised", "concentration", "conditionDays", "conflicts", "containmentMinutes",
   "cost", "costPerAccepted", "costPerLesson", "costPerRecovery", "costPerRepo", "credits",
   "criticalMisses", "customerDays", "customerExposure", "customerMinutes", "damage", "debt",
   "debtDays", "decisionLoss", "decisionMinutes", "decisionRegret", "defaults", "defective",
-  "defectiveMerges", "deferred", "deferredFixes", "delayed", "dependence", "deploymentDays",
-  "detectionHours", "detectionMinutes", "developmentQueue", "diagnosisHours", "displaced",
+  "defectiveMerges", "defensiveMinutes", "deferred", "deferredFixes", "delayed", "departed", "dependence",
+  "deploymentDays", "deskMinutes", "detectionHours", "detectionMinutes", "developerHours", "developerMinutes",
+  "developmentQueue", "diagnosisHours", "discountedLoss", "displaced",
   "displacedDeployments", "distrust", "dormant", "duplicateHours", "duplicateRate", "duplicateRatio",
-  "duplicates", "elapsed", "error", "escaped", "evidenceHHI", "excess", "excluded", "exhausted",
+  "duplicates", "effort", "elapsed", "eligibleWait", "employeeMinutes", "engineeringHours", "error", "escaped",
+  "evidenceHHI", "excess", "excluded", "exhausted", "expenses",
   "expertQueue", "expertSaturation", "exposed", "exposure", "exposureMinutes", "externality",
   "failed", "failures", "falseAlarms", "falseAssurance", "falseAttribution", "falseHolds",
   "falsePositive", "falsePositives", "falseReassurance", "falseSuspicion", "falseWarnings",
-  "fatigue", "firstCost", "firstReportMinutes", "fixedExposure", "followExposure", "followPending",
-  "fragmentation", "frozenHours", "gap", "gpuWait", "harmful", "hazard", "hhi", "hidden",
+  "fatigue", "firstBreach", "firstCost", "firstDiagnosis", "firstExposure", "firstReportMinutes", "fixedExposure",
+  "followExposure", "followPending", "fragmentation", "frozenHours", "gap", "gpuWait", "harmful", "hazard",
+  "hhi", "hidden", "humanHours", "humanMinutes",
   "impactBeforeDetection", "incomplete", "incompleteIntake", "incorrect", "incorrectCost",
-  "infrastructure", "infrastructureDollars", "insurerHHI", "integrationQueue", "interest",
-  "interference", "interruptions", "introduced", "invalidRate", "irrecoverable", "knowledgeDowntime",
-  "lag", "lagMinutes", "leadMinutes", "learningCost", "learningQueue", "loss", "lossHHI",
-  "lossRatio", "lost", "maintenance", "maintenanceCost", "maintenancePerConsumer", "measurementSpent",
+  "incidents", "infrastructure", "infrastructureDollars", "insurerHHI", "integrationQueue", "interest",
+  "interference", "interruptions", "interventions", "introduced", "invalidRate", "investigationHours",
+  "investigatorMinutes", "irrecoverable", "jobFailures", "knowledgeDowntime",
+  "lag", "lagMinutes", "latencyHours", "leadHours", "leadMinutes", "learningCost", "learningQueue",
+  "localHours", "logScore", "loss", "lossHHI",
+  "lossRatio", "lost", "maintainerMinutes", "maintenance", "maintenanceCost", "maintenancePerConsumer", "measurementSpent",
   "migrationCost", "missed", "missedFixes", "mistakes", "monday", "mondayDrift", "nightPages",
-  "open", "operating", "oscillation", "outage", "outageMinutes", "outstanding", "overshoot",
-  "overtime", "p95", "paid", "passiveMinutes", "patchesPending", "patchMinutes", "peak",
+  "observedError", "open", "openIncidents", "operating", "operationalHours", "operations", "oscillation", "outage", "outageMinutes",
+  "outstanding", "overshoot", "overtime", "p95", "paid", "passiveMinutes", "patchesPending", "patchMinutes", "peak",
   "peakBacklog", "peakLoss", "peakOpen", "peakRecovery", "pending", "perInstall", "perOutcome",
-  "perWorkflow", "principal", "propagationCost", "queryDollars", "queue", "queued", "queueMinutes",
-  "rebuildCost", "recoveryDays", "recoveryDebt", "recoveryHours", "recoveryMinutes", "recurrences",
-  "regression", "remediation", "remaining", "repairBacklog", "repairDays", "repairEffort",
-  "repairLoad", "repairSpent", "repairWait", "repeated", "repeatExposure", "repeatReports",
-  "replacementCost", "reserveCost", "residual", "residualExposure", "retestBacklog", "reversals",
+  "perWorkflow", "platformBacklog", "platformHours", "premiums", "principal", "propagationCost", "queryDollars",
+  "queue", "queued", "queueMinutes", "rebuildCost", "recognitionMinutes", "recoveryDays", "recoveryDebt",
+  "recoveryHours", "recoveryMinutes", "recurrences", "regression", "remediation", "remaining", "repairBacklog",
+  "repairDays", "repairEffort", "repairHours", "repairLoad", "repairSpent", "repairWait", "repeated",
+  "repeatExposure", "repeatReports", "replacementCost", "repoHours", "reserveCost", "residentSeconds",
+  "residual", "residualExposure", "responseHours", "retestBacklog", "reversals",
   "reviewHours", "reviewMinutes", "reviewQueue", "reviewSeconds", "reviewWait", "rework",
-  "rollbacks", "runFailures", "runnerHours", "runnerWait", "saturated", "securityDebt",
+  "rollbacks", "runFailures", "runnerHours", "runnerQueue", "runnerWait", "saturated", "securityDebt",
   "securitySpend", "severe", "sharedAncestry", "shortfall", "silentChurn", "spend", "spent",
-  "squaredError", "startup", "stock", "subsequentCost", "supplierHHI", "tailDependence",
-  "telemetryDollars", "timeToDiversity", "timeToUpgrade", "tokenCost", "totalCost", "totalDollars",
-  "triageLoad", "unanswered", "unattended", "uncompensated", "uncontained", "undiscovered",
-  "undiscoveredDays", "unfinished", "uninsured", "unmet", "unnecessary", "unnecessaryEscalations",
-  "unnecessaryQuarantines", "unnecessaryRebuilds", "unrecovered", "unreleased", "unresolved",
-  "unseen", "unsubmitted", "unsupported", "unverified", "upgradeLatency", "upstreamUnseen",
-  "usersAtRisk", "validationBacklog", "validationDays", "violations", "volatility", "wait",
-  "waiting", "wasted",
+  "squaredError", "startup", "stock", "subsequentCost", "subsequentDiagnosis", "sufficientMinutes",
+  "supplierHHI", "switches", "tailDependence", "telemetryDollars", "timeToDiversity", "timeToUpgrade",
+  "tokenCost", "totalCost", "totalDollars", "triageLoad", "unanswered", "unattended", "uncompensated",
+  "uncontained", "undiscovered", "undiscoveredDays", "unfinished", "uninsured", "unmet", "unnecessary",
+  "unnecessaryEscalations", "unnecessaryQuarantines", "unnecessaryRebuilds", "unrecovered", "unreleased",
+  "unresolved", "unreviewed", "unseen", "unserved", "unsubmitted", "unsupported", "unverified", "upgradeLatency",
+  "upstreamUnseen", "usersAtRisk", "validationBacklog", "validationDays", "violations", "volatility", "wait",
+  "waiting", "wasted", "withdrawn",
 ]);
 
 /** @type {Readonly<Record<string, Readonly<Record<string, MetricDirection>>>>} */
-const STUDY_DIRECTION_OVERRIDES = Object.freeze({
+export const STUDY_DIRECTION_OVERRIDES = Object.freeze({
   "security-economy": Object.freeze({ retained: "lower" }),
-  "invisible-enterprise": Object.freeze({ logScore: "higher" }),
+  "invisible-enterprise": Object.freeze({ logScore: "lower" }),
+});
+
+/** @type {Readonly<Record<string, ReadonlySet<string>>>} */
+const STUDY_LATENT_METRICS = Object.freeze({
+  "silent-dependency": new Set(["breadth"]),
 });
 
 /**
@@ -156,7 +171,95 @@ const STUDY_DIRECTION_OVERRIDES = Object.freeze({
  */
 export function metricLabel(name) {
   if (!name) return "";
-  return name[0].toUpperCase() + name.slice(1).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`);
+  const spaced = name
+    .replace(/HHI/g, " HHI")
+    .replace(/Pct$/g, " (%)")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .trim();
+  return spaced[0].toUpperCase() + spaced.slice(1).toLowerCase().replace(/\bhhi\b/g, "HHI");
+}
+
+/**
+ * Infer canonical unit for a metric identifier.
+ * @param {any} entry
+ * @param {string} name
+ */
+export function metricUnit(entry, name) {
+  const declared = entry?.metricDefinitions?.[name] ?? entry?.metricDefs?.[name] ?? entry?.semantics?.metrics?.[name];
+  if (typeof declared?.unit === "string" && declared.unit.trim()) return declared.unit.trim();
+  if (name === "p95") return "minutes";
+  if (/(Hours|Hour)$/.test(name) || ["elapsed", "working"].includes(name)) return "hours";
+  if (/(Minutes|Minute)$/.test(name)) return "minutes";
+  if (/(Seconds|Second)$/.test(name) || name === "invested") return "seconds";
+  if (/(Days|Day)$/.test(name) || name === "day") return "days";
+  if (/(Weeks|Week)$/.test(name) || name === "week" || name === "breakEven") return "weeks";
+  if (name === "month") return "months";
+  if (name === "quarter") return "quarters";
+  if (name === "credits" || name.endsWith("Credits")) return "credits";
+  if (/(Dollars|Cost)$/.test(name) || ["cost", "savings", "premiums", "billed", "paid", "welfare", "profit", "riskProfit"].includes(name)) {
+    return "usd";
+  }
+  if (/Pct$/.test(name) || name === "confidence" || name === "difficultyDelta") return "percentage";
+  if (/HHI$/.test(name) || name === "hhi") return "hhi";
+  if (/(Rate|Ratio|Share)$/.test(name) || ["accuracy", "precision", "recall", "entityPrecision", "entityRecall",
+    "edgePrecision", "edgeRecall", "closedRecall", "coverage", "effectiveCoverage", "independentCoverage",
+    "retention", "utilization", "saturation", "jain", "fairness", "reliability", "overlap", "agreement",
+    "cofailure", "riskProbability", "prevalence", "survival"].includes(name)) {
+    return "fraction";
+  }
+  if (["brier", "logScore", "absoluteError", "squaredError", "calibrationError"].includes(name)) return "score";
+  if (["value", "benefit", "privateBenefit", "ecosystemBenefit", "deliveredValue", "realizedValue", "loss", "peakLoss"].includes(name)) {
+    return "value";
+  }
+  return "count";
+}
+
+/**
+ * Resolve declarative epistemic status (`"latent" | "observed"`) for a study metric.
+ * @param {any} entry
+ * @param {string} metric
+ * @returns {"latent" | "observed"}
+ */
+export function metricEpistemicStatus(entry, metric) {
+  const declared = entry?.metricDefinitions?.[metric] ?? entry?.metricDefs?.[metric] ?? entry?.semantics?.metrics?.[metric];
+  if (declared?.epistemicStatus === "latent" || declared?.epistemicStatus === "observed") {
+    return declared.epistemicStatus;
+  }
+  const studyId = entry?.template ?? entry?.id ?? "";
+  if (STUDY_LATENT_METRICS[studyId]?.has(metric) || (entry?.id && STUDY_LATENT_METRICS[entry.id]?.has(metric))) {
+    return "latent";
+  }
+  if (/^(actual|hidden|latent|true|unobserved)([A-Z]|$)/.test(metric)) {
+    return "latent";
+  }
+  return "observed";
+}
+
+/**
+ * Resolve declarative denominator metadata for a metric.
+ * @param {any} entry
+ * @param {string} metric
+ * @param {number | null} [sentinel]
+ * @returns {string}
+ */
+export function metricDenominator(entry, metric, sentinel = null) {
+  const declared = entry?.metricDefinitions?.[metric] ?? entry?.metricDefs?.[metric] ?? entry?.semantics?.metrics?.[metric];
+  if (typeof declared?.denominator === "string" && declared.denominator.trim()) return declared.denominator.trim();
+  if (metric === "costPerRepo") return "repositories";
+  if (metric === "perInstall") return "installations";
+  if (metric === "perOutcome") return "outcomes";
+  if (metric === "perWorkflow") return "workflows";
+  if (metric === "costPerLesson" || metric === "applicationsPerLesson") return "lessons";
+  if (metric === "costPerRecovery") return "recoveries";
+  if (metric === "costPerAccepted") return "accepted-submissions";
+  if (metric === "maintenancePerConsumer") return "consumers";
+  if (metric === "lossRatio" || metric === "combinedRatio") return "earned-premium";
+  if (metric === "reuseRate" || metric === "transferRate") return "eligible-cases";
+  if (metric === "discoveryRate" || metric === "remediationRate" || metric === "verificationRate") return "opportunities";
+  if (metric === "successRate") return "attempts";
+  if (metric === "duplicateRate" || metric === "duplicateRatio" || metric === "invalidRate") return "submissions";
+  if (sentinel !== null && sentinel !== undefined) return "uncensored-trials";
+  return "all-trials";
 }
 
 /**
@@ -165,8 +268,8 @@ export function metricLabel(name) {
  * @returns {MetricDirection | null}
  */
 export function normalizeDirection(raw) {
-  if (raw === "higher" || raw === "max" || raw === "increase" || raw === "up") return "higher";
-  if (raw === "lower" || raw === "min" || raw === "decrease" || raw === "down") return "lower";
+  if (raw === "higher" || raw === "higher-is-better" || raw === "max" || raw === "increase" || raw === "up") return "higher";
+  if (raw === "lower" || raw === "lower-is-better" || raw === "min" || raw === "decrease" || raw === "down") return "lower";
   if (raw === "neutral" || raw === "none") return "neutral";
   return null;
 }
@@ -189,6 +292,8 @@ export function metricDirection(entry, metric) {
   if (override) return override;
   if (HIGHER_METRICS.has(metric)) return "higher";
   if (LOWER_METRICS.has(metric)) return "lower";
+  if (/(Cost|Loss|Error|Wait|Backlog|Exposure|Debt|Failures|Misses|Violations|Shortfall)$/.test(metric)) return "lower";
+  if (/(Benefit|Savings|Accuracy|Recall|Precision|Merges|Completed|Delivered)$/.test(metric)) return "higher";
   return "neutral";
 }
 
@@ -201,17 +306,35 @@ export function metricDefinition(entry, metric) {
   const studyId = entry?.template ?? entry?.id ?? "";
   const declared = entry?.metricDefinitions?.[metric] ?? entry?.metricDefs?.[metric] ?? entry?.semantics?.metrics?.[metric] ?? null;
   const rule = STUDY_MISSING_RULES[entry?.id ?? ""] ?? STUDY_MISSING_RULES[studyId];
-  const sentinel = declared?.missingSentinel ??
-    (Array.isArray(declared?.missingValues) ? declared.missingValues[0] : undefined) ??
-    (rule?.metrics && Object.hasOwn(rule.metrics, metric) ? rule.metrics[metric]
-      : rule?.all !== undefined && !(rule.except && rule.except.includes(metric)) ? rule.all : null);
+  let sentinel = declared?.missingSentinel ??
+    (Array.isArray(declared?.missingValues) ? declared.missingValues[0] : undefined);
+  if (sentinel === undefined && typeof entry?.missingSentinel === "number") {
+    const keep = Array.isArray(entry.allowNegativeMetrics) && entry.allowNegativeMetrics.includes(metric);
+    if (!keep) sentinel = entry.missingSentinel;
+  }
+  if (sentinel === undefined) {
+    sentinel = rule?.metrics && Object.hasOwn(rule.metrics, metric)
+      ? rule.metrics[metric]
+      : rule?.all !== undefined && !(rule.except && rule.except.includes(metric))
+        ? rule.all
+        : null;
+  }
+  const resolvedSentinel = sentinel ?? null;
   return {
     name: metric,
     label: typeof declared?.label === "string" && declared.label.trim() ? declared.label.trim() : metricLabel(metric),
     direction: metricDirection(entry, metric),
-    unit: typeof declared?.unit === "string" ? declared.unit : "",
-    missingSentinel: sentinel ?? null,
-    censored: sentinel !== null && sentinel !== undefined,
+    unit: metricUnit(entry, metric),
+    missingSentinel: resolvedSentinel,
+    censored: resolvedSentinel !== null,
+    epistemicStatus: metricEpistemicStatus(entry, metric),
+    aggregation: typeof declared?.aggregation === "string" && declared.aggregation.trim()
+      ? declared.aggregation.trim()
+      : "terminal-trial-mean",
+    population: typeof declared?.population === "string" && declared.population.trim()
+      ? declared.population.trim()
+      : "synthetic-town-seed",
+    denominator: metricDenominator(entry, metric, resolvedSentinel),
   };
 }
 

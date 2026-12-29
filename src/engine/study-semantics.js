@@ -1,13 +1,15 @@
 // Browser-portable declarative metric semantics, paired/arm bootstrap CIs, and scientific decision evaluation.
 import { bootstrap, mean, percentile } from "./experiment-statistics.js";
 import {
-  metricDefinition, metricDirection, metricLabel, normalizeDirection,
-  STUDY_MISSING_RULES, studyMetricValue,
+  metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus,
+  metricLabel, metricUnit, normalizeDirection,
+  STUDY_DIRECTION_OVERRIDES, STUDY_MISSING_RULES, studyMetricValue,
 } from "../../public/study-metrics.js";
 
 export {
-  metricDefinition, metricDirection, metricLabel, normalizeDirection,
-  STUDY_MISSING_RULES, studyMetricValue,
+  metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus,
+  metricLabel, metricUnit, normalizeDirection,
+  STUDY_DIRECTION_OVERRIDES, STUDY_MISSING_RULES, studyMetricValue,
 };
 
 /** @typedef {"supported" | "rejected" | "inconclusive" | "insufficient-evidence" | "abstain"} StudyDecisionStatus */
@@ -140,7 +142,7 @@ export function summarizeStudyRun(study, rows, { allowPartial = false, draws = 1
  * }} [options]
  */
 export function evaluateStudyDecision(comparison, {
-  minSeeds = 3,
+  minSeeds = 4,
   maxMissingRate = 0.5,
   maxDifferentialMissing = 0.35,
   minEffect = 0,
@@ -276,9 +278,13 @@ export function compareStudyArms(study, rows, options = {}) {
       const pairedRef = [];
       /** @type {number[]} */
       const pairedArm = [];
-      for (const seed of sharedSeeds) {
-        const rv = studyMetricValue(entry, refRows.get(seed).state?.[metric], metric);
-        const av = studyMetricValue(entry, candRows.get(seed).state?.[metric], metric);
+      for (const seed of design.seeds) {
+        const refRow = refRows.get(seed);
+        const candRow = candRows.get(seed);
+        const rawRef = refRow?.state?.[metric];
+        const rawArm = candRow?.state?.[metric];
+        const rv = typeof rawRef === "number" && Number.isFinite(rawRef) ? studyMetricValue(entry, rawRef, metric) : null;
+        const av = typeof rawArm === "number" && Number.isFinite(rawArm) ? studyMetricValue(entry, rawArm, metric) : null;
         if (rv === null) missingRef++;
         if (av === null) missingArm++;
         if (rv !== null && av !== null) {
@@ -308,7 +314,7 @@ export function compareStudyArms(study, rows, options = {}) {
         pairedCi95: deltaStats.ci95,
         extrapolated: options.extrapolated ?? false,
       }, {
-        minSeeds: options.minSeeds ?? 3,
+        minSeeds: options.minSeeds ?? 4,
         maxMissingRate: options.maxMissingRate ?? 0.5,
         maxDifferentialMissing: options.maxDifferentialMissing ?? 0.35,
         minEffect: options.minEffect ?? 0,
@@ -369,22 +375,61 @@ export function compareStudyArms(study, rows, options = {}) {
     };
   });
 
-  const headline = comparisons[0]?.decision ?? {
-    ...DECISION_META["insufficient-evidence"],
-    metric: metrics[0],
-    metricLabel: metricLabel(metrics[0]),
-    direction: metricDirection(entry, metrics[0]),
-    nSeeds: design.seeds.length,
-    nPaired: 0,
-    missingRate: 0,
-    differentialMissingness: 0,
-    meanDelta: null,
-    pairedCi95: null,
-    rationale: allArms.length < 2
-      ? "Single-arm study run; add a second arm to evaluate a comparative claim."
-      : "No completed comparison pairs available yet.",
-    caveats: [],
-  };
+  const scored = comparisons.map(comp => {
+    const primary = comp.metrics.find(m => m.metric === comp.primaryMetric) ?? comp.metrics[0];
+    const orientedScore = primary?.meanDelta == null
+      ? -Infinity
+      : (primary.direction === "lower" ? -primary.meanDelta : primary.meanDelta);
+    return { comp, orientedScore };
+  }).sort((a, b) => b.orientedScore - a.orientedScore);
+
+  const supportedComps = scored.filter(s => s.comp.decision.status === "supported");
+  const validEvaluated = scored.filter(s => s.comp.decision.status === "inconclusive" || s.comp.decision.status === "rejected");
+  const insufficientComps = scored.filter(s => s.comp.decision.status === "insufficient-evidence");
+
+  let bestCandidateArm = null;
+  let headline;
+  if (supportedComps.length > 0) {
+    bestCandidateArm = supportedComps[0].comp.candidateArm;
+    headline = supportedComps[0].comp.decision;
+  } else if (validEvaluated.length > 0) {
+    if (validEvaluated.length === scored.length && validEvaluated.every(s => s.comp.decision.status === "rejected")) {
+      headline = validEvaluated[0].comp.decision;
+    } else {
+      const topInconclusive = validEvaluated.find(s => s.comp.decision.status === "inconclusive");
+      if (topInconclusive) {
+        headline = topInconclusive.comp.decision;
+      } else {
+        const fallback = validEvaluated[0].comp.decision;
+        headline = {
+          ...fallback,
+          ...DECISION_META.inconclusive,
+          rationale: `${fallback.rationale} At least one other candidate contrast was gated out due to missingness or insufficient paired seeds.`,
+        };
+      }
+    }
+  } else if (insufficientComps.length > 0) {
+    headline = insufficientComps[0].comp.decision;
+  } else if (comparisons[0]) {
+    headline = comparisons[0].decision;
+  } else {
+    headline = {
+      ...DECISION_META["insufficient-evidence"],
+      metric: metrics[0],
+      metricLabel: metricLabel(metrics[0]),
+      direction: metricDirection(entry, metrics[0]),
+      nSeeds: design.seeds.length,
+      nPaired: 0,
+      missingRate: 0,
+      differentialMissingness: 0,
+      meanDelta: null,
+      pairedCi95: null,
+      rationale: allArms.length < 2
+        ? "Single-arm study run; add a second arm to evaluate a comparative claim."
+        : "No completed comparison pairs available yet.",
+      caveats: [],
+    };
+  }
 
   return {
     studyId: study.spec?.id ?? entry.id,
@@ -394,6 +439,7 @@ export function compareStudyArms(study, rows, options = {}) {
     steps: design.steps,
     seeds: design.seeds,
     referenceArm,
+    bestCandidateArm,
     selectedMetrics: metrics,
     arms: armSummaries,
     comparisons,

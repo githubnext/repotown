@@ -2,42 +2,15 @@ import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { Worker } from "node:worker_threads";
-import CracktroSim from "../public/cracktro/sim.js";
-import { observeTrial, trials } from "../public/cracktro/studies/study.js";
+import { trials } from "../public/cracktro/studies/study.js";
 import { catalog, resolveStudy, shareLink, studyId } from "../public/studies.js";
 import { isMain } from "../src/is-main.mjs";
 import { serve } from "../src/runtime/browser.mjs";
+import { executeTrialInWorker } from "../src/studies/store.mjs";
 
-function nodeWorker(model) {
-  const thread = new Worker(new URL("./study-worker.mjs", import.meta.url), { workerData: model, execArgv: [] });
-  const events = new EventTarget();
-  const exited = new Promise(resolve => thread.once("exit", resolve));
-  thread.on("message", data => events.dispatchEvent(new MessageEvent("message", { data })));
-  thread.on("error", error => events.dispatchEvent(Object.assign(new Event("error"), { error })));
-  thread.on("messageerror", () => events.dispatchEvent(new Event("messageerror")));
-  return Object.assign(events, {
-    exited,
-    postMessage: message => thread.postMessage(message),
-    terminate: () => thread.terminate(),
-  });
-}
-
-export async function run({ model, arm, seed, config, steps, batchSteps = steps, trajectory = false }) {
+export async function run({ model, arm, seed, config, steps, batchSteps = steps, trajectory = false }, opts = {}) {
   if (!model.startsWith("file:")) throw new Error("Study models must be local files");
-  const worker = nodeWorker(model);
-  const sim = CracktroSim.create({ worker: () => worker, config, seed, timeout: 60000 });
-  try {
-    await sim.ready;
-    const { position, state, states } = await observeTrial(sim, steps, batchSteps, trajectory);
-    return { arm, seed, config, position, state, ...(trajectory && { states }) };
-  } catch (error) {
-    throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
-  } finally {
-    await sim.close();
-    // Browser terminate() is synchronous; Node must finish exiting before reusing this slot.
-    await worker.exited;
-  }
+  return executeTrialInWorker({ model, arm, seed, config, steps, batchSteps, trajectory }, opts);
 }
 
 export async function study(file, jobs = availableParallelism()) {

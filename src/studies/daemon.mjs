@@ -49,5 +49,5 @@ export async function runStudyDaemon(argv = process.argv.slice(2)) {
 
 if (isMain(import.meta.url)) {
   const code = await runStudyDaemon(process.argv.slice(2));
-  if (code !== 0) process.exitCode = code;
+  process.exit(code);
 }

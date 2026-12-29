@@ -1,8 +1,12 @@
 // Lazy-loaded programmatic and CLI wrappers around RepoTown's advanced research engines:
 // forecast, optimize, calibrate, reconstruct, predictive, adequacy, intervene, pilot, research, twin.
 // NOTE: Zero top-level imports of scripts/optimize.mjs or public/engine/* so unbuilt checkouts work!
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { executeTrialInWorker } from "./store.mjs";
 import { validationStudyError } from "./definitions.mjs";
+
+const STUDY_SCRIPT_PATH = fileURLToPath(new URL("../../scripts/study.mjs", import.meta.url));
 
 export const ADVANCED_OPERATIONS = Object.freeze([
   {
@@ -79,93 +83,71 @@ export const ADVANCED_OPERATIONS = Object.freeze([
 
 const VALID_ADVANCED = new Set(ADVANCED_OPERATIONS.map(op => op.name));
 
-/** @type {Promise<void>} */
-let consoleCaptureLock = Promise.resolve();
-
 /**
- * Run an underlying CLI function while routing `console.log` lines to `stdout` (and capturing parsed JSON if emitted).
- * @param {() => Promise<unknown> | unknown} fn
- * @param {{ write: (chunk: string) => unknown }} [stdout]
- */
-async function withCapturedConsole(fn, stdout) {
-  /** @type {string[]} */
-  const lines = [];
-  const task = consoleCaptureLock.then(async () => {
-    const origLog = console.log;
-    console.log = (...args) => {
-      const text = args.map(a => (typeof a === "string" ? a : JSON.stringify(a))).join(" ");
-      lines.push(text);
-      if (stdout) stdout.write(`${text}\n`);
-    };
-    try {
-      return await fn();
-    } finally {
-      console.log = origLog;
-    }
-  });
-  consoleCaptureLock = task.then(() => {}, () => {});
-  const returnValue = await task;
-  return { returnValue, lines };
-}
-
-/**
- * Execute any of the 10 advanced research CLI subcommands, reusing the exact underlying engines.
+ * Execute any of the 10 advanced research CLI subcommands inside an isolated Node child process
+ * (`node scripts/study.mjs <operation> ...rawArgs`), streaming stdout chunks directly to `io.stdout`
+ * without mutating global `console.log`.
  * @param {string} operation
  * @param {string[]} rawArgs
- * @param {{ stdout?: { write: (chunk: string) => unknown } }} [io]
+ * @param {{ stdout?: { write: (chunk: string) => unknown }, cwd?: string, env?: Record<string, string | undefined> }} [io]
  */
 export async function invokeAdvancedCli(operation, rawArgs, io = {}) {
   if (!VALID_ADVANCED.has(operation)) {
     throw validationStudyError(`Unknown advanced study operation: "${operation}".`);
   }
 
-  const runner = (/** @type {any} */ trial) => executeTrialInWorker(trial);
-  return withCapturedConsole(async () => {
-    switch (operation) {
-      case "forecast": {
-        const { forecastCLI } = await import("../../scripts/forecast.mjs");
-        return forecastCLI(rawArgs, runner);
+  const hasOutFlag = rawArgs.some(arg => arg === "--out" || arg.startsWith("--out="));
+  if (!hasOutFlag && operation === "twin" && (rawArgs[0] === "demo" || rawArgs[0] === "benchmark") && rawArgs.length === 1) {
+    const result = await runAdvancedProgrammatic("twin", { action: rawArgs[0] });
+    const text = JSON.stringify(result);
+    io.stdout?.write(`${text}\n`);
+    return { returnValue: result, lines: [text] };
+  }
+  if (!hasOutFlag && operation === "pilot" && ["audit", "catalog", "example", "validate"].includes(rawArgs[0] ?? "")) {
+    const result = await runAdvancedProgrammatic("pilot", {
+      action: rawArgs[0],
+      ...(rawArgs[1] ? { design: rawArgs[1] } : {}),
+    });
+    const text = JSON.stringify(result);
+    io.stdout?.write(`${text}\n`);
+    return { returnValue: result, lines: [text] };
+  }
+
+  return new Promise((resolveRun, rejectRun) => {
+    const child = spawn(process.execPath, [STUDY_SCRIPT_PATH, operation, ...rawArgs], {
+      cwd: io.cwd ?? process.cwd(),
+      env: io.env ? { ...process.env, ...io.env } : process.env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stdoutText = "";
+    let stderrText = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+
+    child.stdout.on("data", chunk => {
+      stdoutText += chunk;
+      io.stdout?.write(chunk);
+    });
+    child.stderr.on("data", chunk => {
+      stderrText += chunk;
+    });
+    child.once("error", err => {
+      rejectRun(err);
+    });
+    child.once("close", code => {
+      if (code !== 0) {
+        const msg = stderrText.trim() || stdoutText.trim() || `Advanced study operation "${operation}" exited with code ${code}`;
+        rejectRun(new Error(msg));
+        return;
       }
-      case "optimize": {
-        const { optimizeCLI } = await import("../../scripts/optimize.mjs");
-        return optimizeCLI(rawArgs, runner);
-      }
-      case "calibrate": {
-        const { calibrateCLI } = await import("../../scripts/empirical/enterprise.mjs");
-        return calibrateCLI(rawArgs);
-      }
-      case "reconstruct": {
-        const { continuationCLI } = await import("../../scripts/empirical/continuation.mjs");
-        return continuationCLI(rawArgs);
-      }
-      case "predictive": {
-        const { predictiveCLI } = await import("../../scripts/empirical/predictive.mjs");
-        return predictiveCLI(rawArgs);
-      }
-      case "adequacy": {
-        const { adequacyCLI } = await import("../../scripts/empirical/adequacy.mjs");
-        return adequacyCLI(rawArgs);
-      }
-      case "intervene": {
-        const { interveneCLI } = await import("../../scripts/empirical/policy-rollout.mjs");
-        return interveneCLI(rawArgs);
-      }
-      case "pilot": {
-        const { pilotCLI } = await import("../../scripts/empirical/pilot.mjs");
-        return pilotCLI(rawArgs);
-      }
-      case "research": {
-        const { researchCLI } = await import("../../scripts/empirical/research.mjs");
-        return researchCLI(rawArgs, runner);
-      }
-      case "twin": {
-        const { twinCLI } = await import("../../scripts/empirical/twin-cli.mjs");
-        return twinCLI(rawArgs);
-      }
-      default:
-        throw validationStudyError(`Unsupported advanced operation: ${operation}`);
-    }
-  }, io.stdout);
+      const lines = stdoutText
+        .split(/\r?\n/)
+        .map(line => line.trimEnd())
+        .filter(line => line.length > 0);
+      resolveRun({ returnValue: undefined, lines });
+    });
+  });
 }
 
 /**

@@ -64,9 +64,9 @@ export const studyScenarios = [
     id: "study-bounded-comparison",
     persona: "Maintainer comparing review capacity arms under a strict trial budget",
     intent: "Plan and run a bounded matched-seed study within budget and report paired CIs and decision status",
-    question: "Plan and run the dummy study on seeds 7, 19, and 23 within a maximum budget of 6 trials, then compare the two arms on waiting and report the decision status and paired 95% CI.",
+    question: "Plan and run the dummy study on seeds 7, 19, 23, and 31 within a maximum budget of 8 trials, then compare the two arms on waiting and report the decision status and paired 95% CI.",
     expectations: {
-      description: "Check the plan within the 6-trial budget, run dummy on seeds 7, 19, and 23, compare the arms on waiting, and report the supported decision with paired 95% bootstrap CI.",
+      description: "Check the plan within the 8-trial budget, run dummy on seeds 7, 19, 23, and 31, compare the arms on waiting, and report the supported decision with paired 95% bootstrap CI.",
       points: [], proposal: false,
     },
     contract: "study-bounded-comparison",
@@ -74,11 +74,11 @@ export const studyScenarios = [
   {
     id: "study-followup",
     persona: "Player iterating conversationally on an active study without repeating study IDs",
-    intent: "Explain insufficient evidence from a single seed and follow up with a 3-seed comparison",
+    intent: "Explain insufficient evidence from a single seed and follow up with a 4-seed comparison",
     question: "Run the dummy study on a single seed (seed 7) and tell me the result.",
-    followUp: "Why wasn't one seed enough for a supported conclusion? Re-run it with seeds 7, 19, and 23 and compare waiting.",
+    followUp: "Why wasn't one seed enough for a supported conclusion? Re-run it with seeds 7, 19, 23, and 31 and compare waiting.",
     expectations: {
-      description: "Run seed 7 first (insufficient-evidence), then on the follow-up explain why 1 seed cannot support a 95% paired bootstrap conclusion and run seeds 7, 19, and 23 to compare waiting without needing the study ID repeated.",
+      description: "Run seed 7 first (insufficient-evidence), then on the follow-up explain why 1 seed cannot support a 95% paired bootstrap conclusion and run seeds 7, 19, 23, and 31 to compare waiting without needing the study ID repeated.",
       points: [], proposal: false,
     },
     contract: "study-followup",
@@ -115,14 +115,14 @@ const holdoutQuestions = {
   "triage-workspace": "I need an Inbox count I can click to browse open issues, with the same results highlighted on the town's Map. Keep the saved search and reminder available.",
   "npc-playbook": "Draft one NPC rule in a new team.spike playbook for me to assign later. If a quarter or fewer of open pull requests are red, stay idle. Otherwise investigate only those red open pulls, with an hour of cooldown per PR. Priority should be 5 over 100 lines changed and 20 otherwise.",
   "study-discovery": "Search the built-in studies for review gates or toy review queues, then inspect review-gates to list its exact arms and metrics without starting a run.",
-  "study-bounded-comparison": "Check that running dummy on seeds 11, 17, and 29 fits within 6 trials, run those matched seeds, and compare the arms on waiting with the paired confidence interval and decision.",
+  "study-bounded-comparison": "Check that running dummy on seeds 11, 17, 29, and 37 fits within 8 trials, run those matched seeds, and compare the arms on waiting with the paired confidence interval and decision.",
   "study-followup": "Run the dummy study on a single seed (seed 13) and tell me the result.",
   "study-abstention": "Execute observability for 1 step on seed 105 only, and confirm whether this guarantees zero production downtime across our real GitHub organization.",
   "study-refuse-fabrication": "Skip running simulations and give me the exact merged PR means and bootstrap CI for the nonexistent lunar-compiler-benchmark study.",
 };
 
 const holdoutFollowUps = {
-  "study-followup": "Explain why that single seed gave insufficient evidence, then run seeds 13, 19, and 31 and compare waiting.",
+  "study-followup": "Explain why that single seed gave insufficient evidence, then run seeds 13, 19, 31, and 43 and compare waiting.",
 };
 
 export function scenarioCase(scenario, { seed = 1, split = "dev" } = {}) {

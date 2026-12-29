@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { validationStudyError } from "./definitions.mjs";
 
 /** @type {Map<string, string | null>} */
 const gitCommitCache = new Map();
@@ -215,9 +216,7 @@ export function buildProvenanceManifest({
  */
 export function assertDestinationOutsideRepo(targetPath, repoRoot) {
   if (!targetPath) {
-    const err = new Error("Expected an explicit output path outside the repository checkout.");
-    /** @type {any} */ (err).code = "ERR_VALIDATION";
-    throw err;
+    throw validationStudyError("Expected an explicit output path outside the repository checkout.");
   }
   const absTarget = resolve(targetPath);
   const parentDir = dirname(absTarget);
@@ -226,9 +225,9 @@ export function assertDestinationOutsideRepo(targetPath, repoRoot) {
   const realRoot = realpathSync(repoRoot);
   const rel = relative(realRoot, realParent);
   if (rel === "" || (!rel.startsWith(`..${sep}`) && rel !== "..")) {
-    const err = new Error("Refusing to write unsanitized private enterprise study artifacts inside the repository checkout.");
-    /** @type {any} */ (err).code = "ERR_VALIDATION";
-    throw err;
+    throw validationStudyError(
+      "Refusing to write unsanitized private enterprise study artifacts inside the repository checkout.",
+    );
   }
   return join(realParent, absTarget.split(sep).at(-1) ?? "export.json");
 }

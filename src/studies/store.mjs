@@ -19,6 +19,7 @@ import {
 import { availableParallelism } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { Worker } from "node:worker_threads";
 import {
   budgetStudyError,
@@ -213,21 +214,35 @@ export async function executeTrialInWorker(trial, opts = {}) {
   });
 
   let aborted = false;
-  const onAbort = () => {
-    aborted = true;
-    thread.terminate().catch(() => {});
-  };
-  opts.signal?.addEventListener("abort", onAbort, { once: true });
+  /** @type {(() => void) | null} */
+  let onAbort = null;
+  const abortPromise = opts.signal
+    ? new Promise((_, reject) => {
+      onAbort = () => {
+        if (aborted) return;
+        aborted = true;
+        const abortErr = new Error("Trial cancelled");
+        abortErr.name = "AbortError";
+        events.dispatchEvent(Object.assign(new Event("error"), { error: abortErr }));
+        thread.terminate().catch(() => {});
+        reject(abortErr);
+      };
+      if (opts.signal.aborted) onAbort();
+      else opts.signal.addEventListener("abort", onAbort, { once: true });
+    })
+    : null;
+  abortPromise?.catch(() => {});
 
   const sim = CracktroSim.create({ worker: () => workerAdapter, config, seed, timeout: 60000 });
   try {
-    await sim.ready;
+    await (abortPromise ? Promise.race([sim.ready, abortPromise]) : sim.ready);
     if (aborted || opts.signal?.aborted) {
       const abortErr = new Error("Trial cancelled");
       abortErr.name = "AbortError";
       throw abortErr;
     }
-    const { position, state, states } = await observeTrial(sim, steps, batchSteps, trajectory);
+    const observed = observeTrial(sim, steps, batchSteps, trajectory);
+    const { position, state, states } = await (abortPromise ? Promise.race([observed, abortPromise]) : observed);
     opts.onProgress?.(position.step, steps);
     return {
       arm,
@@ -245,8 +260,10 @@ export async function executeTrialInWorker(trial, opts = {}) {
     }
     throw new Error(`${arm} (seed ${seed}): ${/** @type {any} */ (err).message}`, { cause: err });
   } finally {
-    opts.signal?.removeEventListener("abort", onAbort);
-    try { await sim.close(); } catch {}
+    if (opts.signal && onAbort) opts.signal.removeEventListener("abort", onAbort);
+    if (!aborted && !opts.signal?.aborted) {
+      try { await sim.close(); } catch {}
+    }
     await exited;
   }
 }
@@ -490,6 +507,16 @@ export async function executePersistedRun({
   const trialsPlan = manifest.trialsPlan;
   const totalTrials = trialsPlan.length;
 
+  // Reconstruct consumed trial and step counters from verified checkpoints so an interrupted
+  // crash between writing a checkpoint and updating state.json never undercharges on resume().
+  let sumCheckpointSteps = 0;
+  for (const [trialIdx, cp] of checkpoints.entries()) {
+    const plannedSteps = trialsPlan[trialIdx]?.steps ?? cp.trial?.position?.step ?? manifest.design.steps ?? 0;
+    sumCheckpointSteps += Number(plannedSteps) || 0;
+  }
+  state.budget.consumed.trialsExecuted = Math.max(state.budget.consumed.trialsExecuted ?? 0, checkpoints.size);
+  state.budget.consumed.stepIterations = Math.max(state.budget.consumed.stepIterations ?? 0, sumCheckpointSteps);
+
   // Determine pending trial indices in deterministic order
   const pendingTrials = trialsPlan.filter(t => {
     if (checkpoints.has(t.trialIndex)) return false;
@@ -644,36 +671,41 @@ export async function executePersistedRun({
   const startedArms = new Set();
   const queue = pendingTrials.values();
   let activeWorkers = 0;
+  let inFlightTrials = 0;
+  let inFlightStepIterations = 0;
   /** @type {Array<{ trialId: string, arm: string, seed: number, message: string }>} */
   const trialFailures = [];
 
   /**
-   * Check pre-dispatch quantitative budgets (`maxTrials`, `maxIterations`, `researchBudget`, `maxInferenceCalls`, `maxAiCredits`).
+   * Check pre-dispatch quantitative budgets (`maxTrials`, `maxIterations`, `researchBudget`, `maxAiCredits`)
+   * accounting synchronously for in-flight reservations.
    * @param {Record<string, any>} nextTrial
    */
   function checkPreTrialBudget(nextTrial) {
     const limits = state.budget.limits;
-    if (typeof limits.maxTrials === "number" && state.budget.consumed.trialsExecuted >= limits.maxTrials) {
+    const projectedTrials = state.budget.consumed.trialsExecuted + inFlightTrials;
+    const projectedSteps = state.budget.consumed.stepIterations + inFlightStepIterations + nextTrial.steps;
+    if (typeof limits.maxTrials === "number" && projectedTrials >= limits.maxTrials) {
       return {
         limitName: "maxTrials",
         limitValue: limits.maxTrials,
-        observedValue: state.budget.consumed.trialsExecuted,
+        observedValue: projectedTrials,
         reason: `Reached maxTrials budget (${limits.maxTrials}).`,
       };
     }
-    if (typeof limits.maxIterations === "number" && (state.budget.consumed.stepIterations + nextTrial.steps) > limits.maxIterations) {
+    if (typeof limits.maxIterations === "number" && projectedSteps > limits.maxIterations) {
       return {
         limitName: "maxIterations",
         limitValue: limits.maxIterations,
-        observedValue: state.budget.consumed.stepIterations + nextTrial.steps,
+        observedValue: projectedSteps,
         reason: `Next trial (${nextTrial.steps} steps) would exceed maxIterations (${limits.maxIterations}).`,
       };
     }
-    if (typeof limits.researchBudget === "number" && state.budget.consumed.trialsExecuted >= limits.researchBudget) {
+    if (typeof limits.researchBudget === "number" && projectedTrials >= limits.researchBudget) {
       return {
         limitName: "researchBudget",
         limitValue: limits.researchBudget,
-        observedValue: state.budget.consumed.trialsExecuted,
+        observedValue: projectedTrials,
         reason: `Reached researchBudget (${limits.researchBudget}).`,
       };
     }
@@ -695,10 +727,17 @@ export async function executePersistedRun({
       const preBudget = checkPreTrialBudget(planItem);
       if (preBudget) {
         stopKind = "budget";
-        budgetExhaustion = preBudget;
-        internalAbort.abort();
+        budgetExhaustion ??= preBudget;
+        if (preBudget.limitName === "maxAiCredits") {
+          internalAbort.abort();
+        }
         return;
       }
+
+      // Reserve trial & step budget synchronously before any await so concurrent workers never overshoot
+      inFlightTrials += 1;
+      inFlightStepIterations += planItem.steps;
+      let reservationSettled = false;
 
       if (!startedArms.has(planItem.arm)) {
         startedArms.add(planItem.arm);
@@ -770,6 +809,10 @@ export async function executePersistedRun({
 
         state.budget.consumed.trialsExecuted += 1;
         state.budget.consumed.stepIterations += planItem.steps;
+        inFlightTrials -= 1;
+        inFlightStepIterations -= planItem.steps;
+        reservationSettled = true;
+
         const simCredits = Number(trialResult?.state?.credits ?? trialResult?.state?.spent ?? 0);
         if (Number.isFinite(simCredits) && simCredits > 0) {
           state.budget.simulatedTown.totalAiCredits += simCredits;
@@ -818,8 +861,7 @@ export async function executePersistedRun({
 
         // Post-trial simulated credit guardrail check
         if (typeof state.budget.limits.maxAiCredits === "number" &&
-            state.budget.simulatedTown.totalAiCredits > state.budget.limits.maxAiCredits &&
-            checkpoints.size < totalTrials) {
+            state.budget.simulatedTown.totalAiCredits > state.budget.limits.maxAiCredits) {
           stopKind = "budget";
           budgetExhaustion = {
             limitName: "maxAiCredits",
@@ -833,7 +875,7 @@ export async function executePersistedRun({
       } catch (err) {
         const durationMs = Date.now() - t0;
         activeWorkers--;
-        if (internalAbort.signal.aborted || stopKind || /** @type {any} */ (err)?.name === "AbortError") {
+        if (internalAbort.signal.aborted || state.cancelRequested || /** @type {any} */ (err)?.name === "AbortError") {
           state.trialStatuses[planItem.trialIndex] = {
             status: "cancelled",
             attempts: prevAttempts + 1,
@@ -866,6 +908,11 @@ export async function executePersistedRun({
           progress: state.progress,
           data: { trialIndex: planItem.trialIndex, durationMs, error: errMessage },
         });
+      } finally {
+        if (!reservationSettled) {
+          inFlightTrials -= 1;
+          inFlightStepIterations -= planItem.steps;
+        }
       }
     }
   }
@@ -909,6 +956,9 @@ export async function executePersistedRun({
 
   // Handle budget pause/stop
   if (stopKind === "budget" && budgetExhaustion) {
+    if (budgetExhaustion.limitName === "maxTrials" || budgetExhaustion.limitName === "researchBudget") {
+      budgetExhaustion.observedValue = state.budget.consumed.trialsExecuted;
+    }
     state.status = "paused";
     state.phase = "paused";
     state.pid = null;
@@ -1431,6 +1481,11 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
       while (isProcessAlive(activePid) && Date.now() < deadline) {
         await sleep(30);
       }
+      if (isProcessAlive(activePid)) {
+        try {
+          process.kill(activePid, "SIGKILL");
+        } catch {}
+      }
     }
 
     state = reconcileRunState(runDir);
@@ -1610,7 +1665,9 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
   }
 
   /**
-   * Read full persisted run bundle (`manifest`, `state`, `trials`, `results`).
+   * Read full persisted run bundle (`manifest`, `state`, `trials`, `results`, `onDiskResults`).
+   * Re-reduces `results` deterministically from verified `checkpoints` + `manifest` when completed
+   * so tampered `results.json` files are never served directly.
    * @param {string} runId
    */
   function loadRunRecord(runId) {
@@ -1624,9 +1681,10 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
       if (cp?.trial) trials.push(cp.trial);
     }
     const resultsPath = join(runDir, "results.json");
-    let results = existsSync(resultsPath) ? readJsonFile(resultsPath) : null;
-    if (!results && trials.length > 0) {
-      results = reduceStudyResults({
+    const onDiskResults = existsSync(resultsPath) ? readJsonFile(resultsPath) : null;
+    let results = onDiskResults;
+    if ((state.status === "completed" || !results) && trials.length > 0) {
+      const recomputed = reduceStudyResults({
         studyId: manifest.studyId,
         templateId: manifest.templateId,
         title: manifest.title,
@@ -1641,8 +1699,14 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
         metricsMeta: manifest.studyMetadata?.metricsMeta ?? [],
         trials,
       });
+      if (onDiskResults && typeof onDiskResults === "object" && "generatedAt" in onDiskResults) {
+        const { generatedAt, ...restDisk } = onDiskResults;
+        results = isDeepStrictEqual(restDisk, recomputed) ? { ...recomputed, generatedAt } : recomputed;
+      } else {
+        results = recomputed;
+      }
     }
-    return { runDir, manifest, state, trials, results, checkpoints };
+    return { runDir, manifest, state, trials, results, onDiskResults, checkpoints };
   }
 
   /**
