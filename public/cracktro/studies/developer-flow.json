@@ -25,6 +25,11 @@
     "fastFocus": { "panel": "2026-12-16-flow-policies", "policy": "fastFocus" },
     "slowFocus": { "panel": "2026-12-16-flow-policies", "policy": "slowFocus" },
     "shortRetention": { "panel": "2026-12-16-flow-policies", "policy": "shortRetention" },
-    "lowThreshold": { "panel": "2026-12-16-flow-policies", "policy": "lowThreshold" }
+    "lowThreshold": { "panel": "2026-12-16-flow-policies", "policy": "lowThreshold" },
+    "protectedClover": { "panel": "2026-12-28-flow-claims", "policy": "protectedClover" },
+    "immediateClover": { "panel": "2026-12-28-flow-claims", "policy": "immediateClover" },
+    "batchedClover": { "panel": "2026-12-28-flow-claims", "policy": "batchedClover" },
+    "lowWipClover": { "panel": "2026-12-28-flow-claims", "policy": "lowWipClover" },
+    "frequentClover": { "panel": "2026-12-28-flow-claims", "policy": "frequentClover" }
   }
 }

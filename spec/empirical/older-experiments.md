@@ -58,9 +58,9 @@ seeds within the catalog limits (64 seeds, 128 trials). For example:
 
 ## Coverage
 
-The migration adds 26 selections. Of the 57 dated records at migration,
-38 provide inputs, 16 belong to existing catalog families or their earlier
-versions, and three remain archive-only. A family link is not a claim that
+The migration adds 26 selections. Of the 59 dated records at refresh,
+39 provide inputs, 18 belong to existing catalog families or their earlier
+versions, and two remain archive-only. A family link is not a claim that
 its interactive recipe contains every arm in a research panel.
 
 | Catalog ID | Source and comparison |
@@ -72,7 +72,7 @@ its interactive recipe contains every arm in a research panel.
 | `agent-delegation`, `review-bonus` | [Ten delegation records and one bonus interaction](../experiments/README.md#delegation-results). Compare developers vs mixed within each workload. |
 | `waypoint-placement` | [Preplaced vs backlog](../experiments/2026-12-14-waypoint-placement.json). |
 | `change-bursts`, `quality-path` | [Scheduled and live bursts](../change-risk.md) and the [quality path](../experiments/README.md#quality-debt-and-test-failures). |
-| `developer-flow` | [23 policies](../developer-flow.md); rotation and random responder run 12 days. Clover defaults off. |
+| `developer-flow` | [23 policies plus five Clover variants](../developer-flow.md); rotation and random responder run 12 days. Compare Clover pairs on the shared 16 seeds only. |
 | `recovery-policy`, `decomposition`, `rollout-policy` | [Recovery](recovery-policy.md) within runner/profile, [splitting](decomposition.md) within deadline or compute, [rollout](rollout-policy.md) within service. |
 | `repair` | [42 current arms](../repair-study.md), matching the task-flow panel. Use its planned contrasts, not five-day vs 19-day totals. The older `noRecovery` arm and validation panel are not substituted. |
 | `production`, `production-feedback` | [34 one-week scenarios and eight longer arms](../production-study.md). Compare repayment within team size over eight weeks. |
@@ -91,7 +91,5 @@ for revision-specific differences.
 bonus, which [settings](../../src/engine/playbooks/settings.js) accepts
 but no longer applies. It is not the later developer-flow study.
 `2026-12-23-enterprise-aw` verifies frozen ranking and input hashes on
-500 matched groups; it is not `cost-of-automation`. `2026-12-28-npc-skills`
-constructs and checks a trained skill library and transfer traces; it is
-not `npc-cognition`. Use the [enterprise](enterprise-aw.md) and
-[skills](npc-skills.md) runners for those protocols.
+500 matched groups; it is not `cost-of-automation`. Use the
+[enterprise runner](enterprise-aw.md) for that protocol.
