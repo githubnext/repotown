@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveStudy } from "../public/studies.js";
-import { analyzeSuccess } from "../scripts/price-of-success.mjs";
+import { analyzeSuccess, pagingPanel } from "../scripts/price-of-success.mjs";
 import { runTrials } from "../scripts/study.mjs";
 
 test("Price of Success matches the roadmap, not user demand, across worker counts", async () => {
@@ -40,4 +40,14 @@ test("documentation and recovery spend time, without altering the pre-interventi
   assert.deepEqual(JSON.parse(recovery.history).slice(0, 7), JSON.parse(decline.history).slice(0, 7));
   assert.ok(recovery.invested > decline.invested);
   assert.equal(analyzeSuccess(rows, design).contrasts[0].differences.invested.ci95, null);
+});
+
+test("a paging contrast pairs incident hours and unfinished incidents on the same storm", async () => {
+  const { url } = await resolveStudy("price-of-success");
+  const panel = { ...pagingPanel(), seeds: [101], steps: 7 };
+  const rows = await runTrials(panel, url, 1);
+  const { contrasts: [{ differences }] } = analyzeSuccess(rows, panel);
+  assert.ok(rows[0].state.recoveryHours > 0);
+  for (const key of ["recoveryHours", "unresolved"])
+    assert.equal(differences[key].delta, rows[1].state[key] - rows[0].state[key]);
 });

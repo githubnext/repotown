@@ -85,6 +85,8 @@ const contrasts = {
   topology: ["pool", "monorepo"],
   lateHire: ["growth", "hire"],
   onboarding: ["hire", "train"],
+  deployment: ["unattended", "operated"],
+  operatorCoverage: ["operated", "backups"],
 };
 
 function treatment(initial, mode) {
@@ -97,6 +99,13 @@ function treatment(initial, mode) {
   });
   const [org] = config.organizations;
   const repos = config.repositories;
+  if (["unattended", "operated", "backups"].includes(mode)) {
+    for (const w of config.work) if (w.incident || w.id.includes("-migration-")) w.deploy = 1;
+    if (mode !== "unattended") config.repositories = repos.map((repo, i) => {
+      const members = config.teams[i].members;
+      return { ...repo, deploymentOperators: mode === "operated" ? members.slice(0, 1) : members };
+    });
+  }
   if (mode === "reserved") for (const r of repos) r.reserved = 1;
   if (mode === "mandatory") org.approvals = 2;
   if (mode === "templates") {
@@ -153,7 +162,7 @@ export function pairedContrasts(panel) {
     return { seed, states: Object.fromEntries([...modes].map(mode => [mode, treatment(initial, mode)])) };
   });
   const effects = Object.fromEntries(Object.entries(contrasts).map(([key, [left, right]]) => {
-    const metrics = ["value", "completed", "lost", "outage", "wait", "reviewWait", "credits"];
+    const metrics = ["value", "completed", "lost", "outage", "wait", "reviewWait", "credits", "spent"];
     return [key, Object.fromEntries(metrics.map(k => {
       const delta = pairs.map(({ states }) => states[right][k] - states[left][k]);
       return [k, { delta: mean(delta), ci95: bootstrap(delta, recipe.bootstrap.seed, recipe.bootstrap.draws) }];

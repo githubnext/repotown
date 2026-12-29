@@ -53,7 +53,7 @@ test("matched shocks have distinct causes and upstream capacity changes time to 
 
 test("shared workers reproduce the daily replay and paired inference rejects damaged panels", async () => {
   const study = await resolveStudy({ id: "small", template: "fragile-ecosystem",
-    arms: ["Manual", "Automated"], seeds: [7, 19], steps: 2 });
+    arms: ["Manual", "Automated", "Grouped"], seeds: [7, 19], steps: 4 });
   const { design, url } = study;
   const rows = await runTrials(design, url, 2);
   assert.deepEqual(rows, await runTrials(design, url, 1));
@@ -62,13 +62,15 @@ test("shared workers reproduce the daily replay and paired inference rejects dam
   const world = RepoTown.createWorld({ name: graph.repositories[0].name, host: false },
     { game: "town", seed: 7, simulation: { ecosystem: graph } });
   const trial = bindTrial(world.ecosystem, graph);
-  advanceDay(trial, 1);
-  advanceDay(trial, 2);
+  for (let day = 1; day <= design.steps; day++) advanceDay(trial, day);
   assert.deepEqual(world.errors, []);
   assert.deepEqual(rows[2].state, observation(trial));
   const { runs } = ecosystemRuns(rows.toReversed(), design);
   assert.deepEqual(runs.Automated.map(row => row.seed), ["7", "19"]);
   const { comparisons } = ecosystemReport(runs);
+  const grouped = runs.Grouped.map(({ metrics }, i) => metrics.peakOpen - runs.Automated[i].metrics.peakOpen);
+  assert.ok(grouped.some(delta => delta < 0));
+  assert.equal(comparisons.Grouped.differences.peakOpen.delta, (grouped[0] + grouped[1]) / 2);
   const incidents = comparisons.Automated.differences.incidents;
   const deltas = runs.Automated.map(({ metrics }, i) => metrics.incidents - runs.Manual[i].metrics.incidents);
   assert.equal(incidents.delta, (deltas[0] + deltas[1]) / 2);

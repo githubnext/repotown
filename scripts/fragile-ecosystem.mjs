@@ -125,9 +125,9 @@ async function analyze(values) {
   const sensitivity = {};
   if (values.sensitivity) {
     for (const topology of ["random", "modular", "star"]) {
-      const arms = map(["Manual", "Automated"], arm => ({ ...recipe.arms[arm], topology }));
+      const arms = map(["Manual", "Automated", "Grouped"], arm => ({ ...recipe.arms[arm], topology }));
       const sample = await panel({ ...recipe, arms }, jobs);
-      sensitivity[topology] = ecosystemReport(sample.runs);
+      sensitivity[topology] = { ...sample, ...ecosystemReport(sample.runs) };
     }
   }
   return { ...recipe, workloads, ...ecosystemReport(runs), sensitivity };

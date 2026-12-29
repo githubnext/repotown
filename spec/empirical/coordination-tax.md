@@ -126,6 +126,32 @@ conservation, replay and worker parity before interpreting differences. The
 [interactive slide](https://githubnext.github.io/repotown/cracktro/#com-coordination-tax)
 illustrates a separate three-town incident, not a measured trial.
 
+## Replay and deployment staffing: 2026-12-28
+
+`node scripts/coordination-tax.mjs` (Node 26.15.1, engine `84e69f2c`,
+serial) reproduced all seven shared-pool value contrasts below, including
+the chain floor. The original workload has no deployment step. In a **new
+matched probe**, each migration item and the outage require one deployment
+slot after approval, sharing four runners and one deployment lane. `unattended`
+needs no operator, `operated` requires the first local team member, and
+`backups` allows any of the same three local members, in roster order. No
+extra staff, permission changes or release windows. Operators compete with
+writing and review. Compare `paired.effects.deployment` and `operatorCoverage`
+at slot 24 (eight pairs per graph; same bootstrap as above).
+
+| Graph | Value: one operator − unattended [95%] | Value: backups − one [95%] | Restorations out of 8: unattended / one / backups |
+| --- | ---: | ---: | ---: |
+| Fan | −16.875 [−21.25, −11.875] | +1.875 [−1.25, 5] | 6 / 5 / 6 |
+| Chain | −1.875 [−3.75, −0.625] | +1.25 [0, 3.125] | 8 / 5 / 7 |
+| Diamond | −6.25 [−10, −2.5] | +2.5 [0.625, 5] | 7 / 5 / 7 |
+
+On the fan, backups shortened observed outage time by 1.625 slots
+[−2.375, −0.75], yet their value interval includes zero. Unrestored
+incidents count only through cutoff. The one-operator arm averaged 3.125
+points on each graph, entirely from restorations; blocked migrations can
+reduce both delivery and labor spent. This is a scheduling constraint,
+not a test of whether operator oversight prevents bad releases.
+
 ## Synthetic results
 
 At seed 7, dedicated teams completed 32 of 38 items; the shared pool completed

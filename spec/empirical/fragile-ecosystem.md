@@ -150,13 +150,14 @@ From a built checkout:
 ```sh
 node scripts/study.mjs run fragile-ecosystem --jobs 2
 node scripts/fragile-ecosystem.mjs --jobs 2
-node scripts/fragile-ecosystem.mjs --jobs 2 --sensitivity
+node scripts/fragile-ecosystem.mjs --jobs 1 --sensitivity > ecosystem.json
 node scripts/fragile-ecosystem.mjs --optimize
 node --test test/fragile-ecosystem.test.mjs
 ```
 
-`--sensitivity` repeats the primary pair on random, modular and star graphs
-using the same seeds, not additional independent observations. From a clean
+`--sensitivity` repeats the primary pair and Grouped on random, modular and
+star graphs using the same seeds, not additional independent observations.
+Each topology now includes its raw `runs` and `workloads`. From a clean
 revision use `node scripts/fragile-ecosystem.mjs --record YYYY-MM-DD-fragile-ecosystem`
 with a fresh dated ID to archive the main panel. Use `node scripts/experiments.mjs
 show ID` to recompute the report or `replay ID` to check inputs and outcomes.
@@ -176,9 +177,40 @@ environment and inference seeds are 117–120 respectively. This intentionally
 changes topology **and** scenario across panels: it probes generalization,
 not the isolated effect of either factor. There is no deployment step.
 
+## Replay and grouping across networks: 2026-12-28
+
+Engine `84e69f2c`, Node 26.15.1, one worker. `--sensitivity` reproduced
+the grouped archive's workload fingerprints, arm means and paired summaries
+for all 192 primary and sensitivity-arm trials, and the three original
+topology exposure contrasts below. We compared summaries, not individual
+archived rows. The existing engine already reconsiders displaced group
+members; the new question is whether grouping helps beyond preferential
+networks. `--optimize` independently repeated the 40-trial search below:
+same grouping proposal, held-out score gain +3.09 [1.16, 5.67] and both
+overfitting warnings.
+
+**New exploratory extension:** 24 Grouped trials share the existing 48
+Manual and Automated topology trials' inputs. Read `comparisons.Grouped`
+within each `sensitivity` entry of `ecosystem.json`. Each row is Grouped
+minus Automated across eight networks at day 14 [paired 95% interval].
+The preferential row is the original comparison, not another replication.
+
+| Network | Peak open PRs | Developer minutes | Deployed exposure (repo-minutes) |
+| --- | ---: | ---: | ---: |
+| Preferential | −36.1 [−51.8, −22.4] | −2,191 [−3,829, −901] | −14,384 [−32,093, −3,282] |
+| Random | −70.8 [−110.9, −37.4] | −5,600 [−10,186, −2,426] | −30,485 [−67,028, −5,399] |
+| Modular | −31.1 [−69.4, −9.6] | −1,197 [−2,624, −355] | −1,035 [−2,725, 0] |
+| Star | 0 [0, 0] | 0 [0, 0] | 0 [0, 0] |
+
+All star endpoints matched seed by seed: every downstream repository
+has just one direct dependency, so there is nothing to group. On modular
+graphs, fewer PRs did not clearly translate into less exposure. Incident
+differences were zero except on random graphs (−0.125 [−0.375, 0]).
+The graphs reuse seeds and differ in reachability; do not pool rows.
+
 ## Corrected run: 2026-12-27
 
-The [current observations](../experiments/2026-12-27-fragile-ecosystem-grouped.json)
+The [archived observations](../experiments/2026-12-27-fragile-ecosystem-grouped.json)
 identify the engine revision, Node version, seed order, policies and common
 workloads. `node scripts/experiments.mjs replay 2026-12-27-fragile-ecosystem-grouped`
 reproduced all 192 outcomes at `4c1a255`. Only the Grouped arm changed

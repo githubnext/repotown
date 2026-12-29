@@ -92,7 +92,7 @@ revision. The full analysis includes arm inputs, daily means and contrasts.
 ```sh
 npm run build
 node scripts/study.mjs run price-of-success --jobs 2 > primary.jsonl
-node scripts/price-of-success.mjs --jobs 2 > success.json
+node scripts/price-of-success.mjs --jobs 1 > success.json
 node --test test/price-of-success.test.mjs
 ```
 
@@ -125,7 +125,45 @@ town; the other is a separate run. Reset or change the comparison to start
 fresh. The [catalog](https://githubnext.github.io/repotown/studies.html#price-of-success)
 can replay individual attempts. A single replay is not the sample.
 
-## Recorded synthetic results
+## Replay and night paging: 2026-12-28
+
+Engine `84e69f2c`, Node 26.15.1, one worker. The analysis command above
+replays 128 primary, 64 sensitivity and 64 shifted trials. These are the
+same designs and seeds as below, not independent replications. Day-28
+paired means [95% intervals] count users and unfinished issues plus PRs.
+
+| Treatment − control | Active users | Open work | Shifted active users |
+| --- | ---: | ---: | ---: |
+| Viral − Growth | 802 [670, 953] | 4.38 [0.88, 8.13] | 1711 [1490, 1933] |
+| Growth − External | -219 [-292, -129] | -25.50 [-31.88, -18.00] | -214 [-303, -125] |
+| Reliability − Features | 15 [-78, 133] | 2.50 [-0.63, 5.63] | 95 [-14, 233] |
+| Docs − Features | 554 [437, 676] | -0.75 [-3.38, 2.25] | 562 [480, 712] |
+| Rapid − Conservative | 1260 [1126, 1378] | 3.88 [0.25, 8.50] | 1171 [1061, 1259] |
+| Leaky − Viral | -3727 [-3925, -3527] | 5.38 [2.63, 8.50] | -3678 [-3868, -3488] |
+| Early storm − Clear | -293 [-394, -154] | 6.25 [3.50, 9.38] | -128 [-267, 35] |
+| Late storm − Clear | -113 [-173, -63] | 5.00 [3.37, 6.88] | -43 [-164, 78] |
+| Late storm − Early storm | 180 [53, 286] | -1.25 [-4.50, 2.13] | 85 [-119, 237] |
+| Copilot − Viral | 603 [478, 693] | 9.75 [2.38, 17.50] | 637 [473, 800] |
+| Community − Viral | 28 [-20, 81] | -0.63 [-2.75, 1.75] | 149 [52, 246] |
+| Recovery − Decline | 242 [161, 332] | -1.38 [-4.88, 1.75] | 126 [56, 198] |
+
+The Rapid and Copilot backlog intervals now exclude zero; the shifted
+early-storm user interval no longer does. This does not isolate the cause
+of the revision differences. Viral's extra open work was 0.38 [−1.88, 2.50]
+at reporting 5 and 6.13 [3, 9.13] at 20; both capacity probes gave 4.38.
+
+**New exploratory panel** (`paging`, 16 trials): repeat Early storm on
+101–108 with `nightPaging` explicitly on or off. Off defers newly
+detected pages from 22:00 to 07:00 local time; it does not suspend an
+ongoing response. The paged arm reproduced the original daily means.
+Deferred minus Paged added **10.53 incident-hours** [6.59, 15.06]
+(31.09 vs 20.56), counting detection through resolution or cutoff,
+not staff labor. Neither arm ended with an unresolved incident. Active
+users changed by −57.88 [−110.65, 2.77] and merges by 0 [−1.75, 1.50].
+Longer incident exposure did not establish a user loss in this small
+panel; the incident sequence itself can change with response policy.
+
+## Recorded synthetic results (historical)
 
 The full run used Node 26.15.1 and two workers. Below are day-28 mean
 paired differences with 95% bootstrap intervals, rounded after reduction.

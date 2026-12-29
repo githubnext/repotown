@@ -29,8 +29,13 @@ test("repository consolidation preserves logical demand and shared resources ind
     assert.deepEqual(demand(states.growth), demand(states.restructure));
     assert.deepEqual(demand(states.growth), demand(states.hire));
     assert.deepEqual(demand(states.hire), demand(states.train));
+    assert.deepEqual(demand(states.local), demand(states.unattended));
+    assert.deepEqual(demand(states.unattended), demand(states.operated));
+    assert.deepEqual(demand(states.operated), demand(states.backups));
     assert.ok(states.monorepo.switches === 0);
   }
+  assert.ok(pairs.some(({ states }) => states.operated.spent !== states.unattended.spent));
+  assert.ok(pairs.some(({ states }) => states.backups.completed !== states.operated.completed));
   for (const result of Object.values(effects)) assert.ok(result.value.ci95.every(Number.isFinite));
 });
 

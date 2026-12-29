@@ -118,7 +118,7 @@ shock; inactivity is ten days. The study boundary excludes production traffic.
 ```sh
 npm run --silent build
 node scripts/study.mjs run community-resilience --jobs 2
-node scripts/community-resilience.mjs --jobs 2
+node scripts/community-resilience.mjs --jobs 1 > resilience.json
 ```
 
 Observe at the end of each 24 h interval; retain all open work at day 28.
@@ -167,7 +167,46 @@ cannot establish power laws, causal effects, stable cliques or long-term
 survival. Preferential selection of returning authors is an **input**.
 Use the long-run probe with nonzero hazard for burnout, exits and revival.
 
-## Synthetic results and limits
+## Replay and mentoring after a departure: 2026-12-28
+
+Engine `84e69f2c`, Node 26.15.1, one worker. The analysis command above
+repeated 120 primary, 32 half-life, 60 shifted-load and 16 longitudinal
+trials. At day 28 the largest merge loss was still Departure versus Expert:
+−7.625 [−11.25, −4.125], or −6.5 [−16, −0.5] at higher load on 901–904.
+The smaller coverage estimate (−4.59 percentage points [−12.04, +1.56])
+does not separate lost knowledge from lost labor.
+
+| Day 28, treatment − control (8 pairs) | Merges [95% interval] | Open | Investment hours |
+| --- | ---: | ---: | ---: |
+| Mentoring − Delivery | −0.375 [−4.375, 5.375] | +2.875 | +6 |
+| Distribute − Expert | −0.125 [−3, 2.75] | +2.25 | 0 |
+| Document − Delivery | +1.125 [−2.5, 4.75] | −2.75 | +15.375 |
+| Departure − Expert | −7.625 [−11.25, −4.125] | +14.25 | 0 |
+| Fast response − Delivery | +0.5 [−3.25, 5.878] | +4.25 | 0 |
+| Reputation − Lottery | +1.625 [−0.5, 4.003] | −2.125 | 0 |
+| Succession − Departure | +0.5 [−2.5, 3.625] | −0.625 | 0 |
+| AI guide − Human guide | +3.625 [0.247, 7.5] | −5.25 | −1.5 |
+| Growth − Delivery | −0.5 [−6.375, 5.625] | +55.875 | 0 |
+| Remediation − Incident | +2.875 [0.5, 5.375] | −6.25 | 0 |
+
+Fast response reduced unanswered abandonments by 3.875 [1.875, 6] despite
+more open work on average. Succession's backup coverage changed by −1.85,
+−0.66 and −0.04 percentage points at 30, 90 and 180 days; **all three**
+intervals now include zero. At day 91, Mentoring raised backup coverage
+by 4.59 points [1.87, 7.07] but retention by only 0.60 [−2.88, 4.29].
+Both arms retained two maintainers and averaged a truck factor of one.
+
+**New exploratory panel** (`succession`, distinct from the review-routing
+arm `primary.contrasts.Succession`): apply the day-15 departure rule to
+both Delivery and Mentoring, with board routing, ordinary load and the
+original eight seeds. Mentoring runs throughout, not just after the shock.
+At day 28 each arm had one maintainer. An extra 5.25 person-hours reached
+2.625 learners on average. Mentoring minus Delivery changed merges by
++0.375 [−3.5, 4] and backup coverage by +1.23 points [−2.54, 5.08].
+This short panel does not show that mentoring offsets a departure. The
+removed maintainer is selected by current skill, not a fixed identity.
+
+## Synthetic results and limits (historical)
 
 Day 28, eight paired seeds. Changes are **treatment minus control**. The
 first two columns of numbers count PRs and unfinished issues plus PRs.
