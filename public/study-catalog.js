@@ -111,7 +111,7 @@ async function render() {
       entry.title, h("strong", {}, trial.arm), `Seed ${trial.seed} · Step ${trial.steps}`,
       h("span", {}, entry.id === "shared-build" ? "Investigation · commit before reveal" :
         entry.id === "dummy" ? "Queue snapshot: closed issues represent reviewed items." :
-        ["observability", "actions-capacity", "runner-provisioning"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
+        ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
     status.textContent = "Loading attempt…";
     const { explore } = await import("./study-town.js");
     await explore(main, entry.id, trial);
@@ -156,7 +156,8 @@ async function render() {
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
   const exercise = entry.id === "runner-provisioning" ?
     (await import("./cracktro/studies/surge-exercise.js")).surgeExercise(h, runs[0].seed) : entry.id === "actions-capacity" ?
-    (await import("./cracktro/studies/commons-exercise.js")).runnerCommons(h, runs[0]) : null;
+    (await import("./cracktro/studies/commons-exercise.js")).runnerCommons(h, runs[0]) : entry.id === "enterprise-capacity" ?
+    (await import("./cracktro/studies/enterprise-exercise.js")).enterpriseCommons(h, runs[0].seed) : null;
   main.append(h("small", {}, h("code", {}, spec.id)), h("h1", {}, entry.title), h("p", {}, entry.question),
     h("div", { class: "setup" }, h("p", {}, h("strong", {}, quantity(runs.length, "attempt")),
       ` · ${quantity(Object.keys(design.arms).length, "arm")} · ${quantity(design.seeds.length, "seed")} · ${quantity(design.steps, "step")}`),
@@ -164,6 +165,7 @@ async function render() {
     h("details", {}, h("summary", {}, "Inputs and assumptions"),
       h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
         " · ", entry.id === "runner-provisioning" ? h("a", { href: "#actions-capacity" }, "The Runner Commons") :
+          entry.id === "enterprise-capacity" ? h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge") :
           h("a", { href: replay }, "Original interactive example")), h("pre", {}, JSON.stringify(design, null, 2))), exercise, output);
   const rows = lastRun(study);
   if (rows) {

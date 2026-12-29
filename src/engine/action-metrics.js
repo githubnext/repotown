@@ -1,5 +1,6 @@
 import { group, percentile, ratio, sum } from "./experiment-statistics.js";
 import { compatible, consume, usageRow } from "./action-resources.js";
+import { enterpriseLedger } from "./action-enterprise.js";
 
 function distribution(xs) {
   xs.sort((a, b) => a - b);
@@ -96,7 +97,8 @@ export function actionMetrics(state) {
     run.parallelism = ratio(sum(run.jobs.map(j => j.usage)), elapsed);
     if (!run.conclusion && run.phase !== "admitted") waits.push(run);
     for (const job of run.jobs) {
-      attempts.push({ ...job, repository: run.event.repository, actor: run.event.actor, workflow: run.workflow,
+      attempts.push({ ...job, repository: run.event.repository, organization: run.event.organization,
+        team: run.event.team, session: run.event.session, actor: run.event.actor, workflow: run.workflow,
         workflowClass: run.event.workflowClass ?? run.workflow, retry: run.attempt > 1 || job.attempt > 1 });
       if (run.phase === "admitted" && !job.conclusion && !["running", "cleanup"].includes(job.phase)) waits.push(job);
       if (["capacity", "provisioning"].includes(job.phase)) queue.push({ run, job });
@@ -110,6 +112,7 @@ export function actionMetrics(state) {
   return { version: 1, now, fidelity: config.fidelity, pricing: config.pricing.version, policy: config.policy, totals,
     runs, events, runners, cache: state.cache, artifacts: state.artifacts,
     ...(state.fleet && { fleet: state.fleet }),
+    ...(config.enterprise && { ledger: enterpriseLedger(state, pools, attempts) }),
     queue: group(waits, w => w.phase, rows => ({ depth: rows.length, age: distribution(rows.map(w => now - w.since)) })),
     queueLatency: distribution(started.map(j => j.startedAt - j.eligibleAt)),
     executionLatency: distribution(started.filter(j => j.conclusion).map(j => j.usage)),

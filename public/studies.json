@@ -235,6 +235,15 @@
     "assets": ["runner-commons.js", "provisioning-workload.js", "surge-exercise.js"]
   },
   {
+    "id": "enterprise-capacity",
+    "title": "The Enterprise Commons",
+    "question": "Which runner, budget and governance policies protect a critical organization during enterprise-wide agentic workflow adoption without quietly harming another organization?",
+    "interpretation": "Paired synthetic enterprise. Billing counts GitHub-hosted minutes at scenario prices, never current list prices. Infrastructure is internal showback of self-hosted runner-minutes. Reservations, organization fair share, hardware caps and chargeback are hypothetical policies, not GitHub features. Worst and growth ratios are delivered over offered value per organization.",
+    "odd": "enterprise-capacity.md",
+    "metrics": ["value", "costPerAccepted", "cost", "billed", "infrastructure", "utilization", "p95", "criticalMisses", "worst", "growthRatio", "jain", "interference", "budgetExhausted", "gpuWait", "reviewQueue", "rework"],
+    "assets": ["enterprise-workload.js", "runner-commons.js", "enterprise-exercise.js"]
+  },
+  {
     "id": "actions-capacity",
     "title": "Shared Actions runners",
     "question": "Can two more Linux runners clear a shared queue of builds and automation?",

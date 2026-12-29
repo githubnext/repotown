@@ -3,8 +3,12 @@ import { cronMatches, evaluate, expandMatrix, interpolate, matchEvent, workflowR
 import { actionConfig, compatible, consume, rankJobs, resources, sampleService, stepDemand, usageRow } from "./action-resources.js";
 import { demandModel, fleetController, provisionConfig } from "./action-provisioning.js";
 import { actionMetrics } from "./action-metrics.js";
+import { accrue, admits, applyCommand, billingRate, budgetGate, capGate, chargeRate, disabled, enterpriseConfig,
+  enterpriseState, held, scopes, spent, unitOf } from "./action-enterprise.js";
 
 const terminal = j => j.phase === "completed";
+const WAITING = ["capacity", "provisioning", "quota", "budget", "policy"];
+const bump = (map, key, n = 1) => map.set(key, (map.get(key) ?? 0) + n);
 const asList = v => Array.isArray(v) ? v : [v];
 const labels = (run, job) => asList(job.runsOn ?? (job.group ? [] : run.spec.runsOn ?? "ubuntu-latest"))
   .map(v => interpolate(v, context(run, job)));
@@ -91,6 +95,9 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   const events = saved?.events ?? [], totals = saved?.totals ?? { events: 0, runs: 0, jobs: 0, completed: 0,
     successful: 0, cancelled: 0, retries: 0, service: 0, wasted: 0, cost: 0, infrastructure: 0,
     inference: 0, billable: 0, capacity: 0, offline: 0, hits: 0, misses: 0, slo: 0, merges: 0 };
+  // Enterprise spend, contention and audit counters exist only when an enterprise is configured.
+  const ent = config.enterprise ? enterpriseState(saved?.enterprise) : null;
+  if (ent) { totals.billed ??= 0; totals.charged ??= 0; }
   let now = saved?.now ?? config.start, serial = saved?.serial ?? 0, sequence = saved?.sequence ?? 0;
   let replica = saved?.replica ?? 0, last = saved?.last ?? null, changed = true, version = 0;
   if (fleet && saved) changed = saved.changed;
@@ -163,8 +170,15 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     log("trigger", null, null, { event: id, repository: record.repository, trigger: record.type, parent: record.parent });
     return record;
   }
+  function refuse(event) {
+    if (!ent || !disabled(config.enterprise, event)) return false;
+    ent.rejected++;
+    log("rejected", null, null, { event: event.id, repository: event.repository, reason: "Actions disabled by policy" });
+    return true;
+  }
   function publish(input, only = null) {
     const event = trigger(input), accepted = [];
+    if (refuse(event)) return accepted;
     for (const definition of subscriptions.get(event.repository)?.values() ?? []) {
       const { repository, id } = definition;
       if (only && !asList(only).includes(id)) continue;
@@ -194,6 +208,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   }
   function batch(input, entries) {
     const event = trigger(input);
+    if (refuse(event)) return [];
     return entries.map(({ workflow, spec, options, parent }) => {
       log("matched", null, null, { event: event.id, repository: event.repository, workflow, reason: "producer subscription" });
       return submit({ ...event, parent }, workflow, spec, options, true);
@@ -206,6 +221,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       phase: "planned", conclusion: null, options: structuredClone(options), lineage: options.lineage ?? id,
       attempt: options.attempt ?? 1, parent: event.parent ?? null, jobs: [] };
     run.jobs = plan(spec, run);
+    if (ent) ent.units[event.repository] = event.organization;
     fleet?.offer(run);
     runs.set(id, run);
     active.add(id);
@@ -285,6 +301,13 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       job.billable = Math.ceil(job.usage / quantum) * quantum;
       totals.billable += job.billable;
       if (conclusion === "cancelled") totals.wasted += job.usage;
+      if (ent) {
+        // GitHub rounds each job up to whole billing units; only the final grant carries the remainder.
+        const q = config.enterprise.billing.quantum, grant = job.grants.at(-1);
+        grant.rounding = Math.max(0, Math.ceil(job.usage / q) * q - job.usage);
+        const { billed } = accrue(config.enterprise, ent, pools.get(grant.pool), run.event, grant, grant.rounding, 0);
+        totals.billed += billed;
+      }
     }
     transition(run, job, "completed", reason);
     hooks?.lineage?.finish(run, job, now);
@@ -402,6 +425,10 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     job.labels = labels(run, job);
     job.eligibleAt = now;
     job.expires = now + config.queueTimeout;
+    if (ent && !config.pools.some(p => compatible(p, run, job)) && config.pools.some(p => compatible(p, run, job, false))) {
+      ent.violations++;
+      log("violation", run, job, { reason: "runner group access" });
+    }
     transition(run, job, "capacity");
   }
   function progress(run) {
@@ -529,8 +556,10 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     delete job.pool;
     transition(run, job, "capacity", reason);
   }
+  const down = o => o.start <= now && now < o.end;
   function unavailable(pool) {
-    return offline.has(pool.id) || pool.outages?.some(o => o.start <= now && now < o.end);
+    return offline.has(pool.id) || pool.outages?.some(down) || !!pool.dependencies?.some(id => offline.has(id) ||
+      config.enterprise.infrastructure.find(d => d.id === id).outages?.some(down));
   }
   function maintain() {
     for (const row of runners.values()) {
@@ -585,8 +614,25 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
           transition(run, job, "quota", "organization service budget");
         } else credits.set(org, credits.get(org) - 1);
       } else if (quota != null && job.phase === "cleanup") credits.set(org, credits.get(org) - 1);
-      if (["capacity", "provisioning", "quota"].includes(job.phase)) waiting.push({ run, job });
+      if (WAITING.includes(job.phase)) waiting.push({ run, job });
     }
+    // Enterprise gates: stop budgets, hypothetical hardware caps and reservations.
+    const occupancy = new Map(), classes = new Map();
+    if (ent) {
+      audit();
+      for (const r of runners.values()) if (r.job) {
+        const org = runs.get(r.run).event.organization, p = pools.get(r.pool);
+        bump(occupancy, `${p.id}|${org}`);
+        bump(classes, `${p.hardwareClass}|${org}`);
+      }
+    }
+    const gate = (pool, run) => {
+      if (!ent) return null;
+      const budget = budgetGate(config.enterprise, ent, pool, run.event);
+      if (budget) return ["budget", budget];
+      const cap = capGate(config.enterprise, classes, pool, run.event);
+      return cap ? ["policy", cap] : null;
+    };
     const available = [...runners.values()].filter(r => r.phase === idle);
     const opening = [...runners.values()].filter(r => r.phase === "provisioning");
     const count = new Map(), hosted = new Map();
@@ -603,7 +649,21 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     };
     const reserved = r => pools.get(r.pool).reserve ?? 0;
     available.sort((a, b) => reserved(a) - reserved(b) || score(a) - score(b));
-    const rank = (a, b) => rankJobs(config, allocation, last, a, b, now, service, supply);
+    let shares = allocation, used = service;
+    const by = config.enterprise?.policies.shareBy;
+    if (by && by !== "repository") {
+      // Hypothetical fair share across organizations or teams, aggregated from per-repository service.
+      shares = new Map();
+      used = new Map();
+      const unit = repo => unitOf(config, { repository: repo, organization: ent.units[repo] });
+      for (const [repo, n] of allocation) bump(shares, unit(repo), n);
+      for (const [repo, row] of service) {
+        const total = used.get(unit(repo)) ?? usageRow();
+        for (const key of Object.keys(total)) total[key] += row[key];
+        used.set(unit(repo), total);
+      }
+    }
+    const rank = (a, b) => rankJobs(config, shares, last, a, b, now, used, supply);
     waiting.sort(rank);
     const flexible = (pool, run, job) => config.pools.some(other =>
       other !== pool && other.max > 0 && !other.reserve && compatible(other, run, job));
@@ -612,10 +672,13 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       const { organization: org, repository } = run.event;
       if (credits.get(org) <= 0) { transition(run, job, "quota", "organization service budget"); continue; }
       const matches = pool => compatible(pool, run, job) && !unavailable(pool) &&
-        (!["hosted", "larger"].includes(pool.kind) || (hosted.get(org) ?? 0) < (config.hostedLimit ?? Infinity));
+        (!["hosted", "larger"].includes(pool.kind) || (hosted.get(org) ?? 0) < (config.hostedLimit ?? Infinity)) &&
+        !gate(pool, run);
       const canGrant = r => {
         const pool = pools.get(r.pool);
         if (!matches(pool)) return false;
+        const reserved = ent ? held(config.enterprise, occupancy, pool, org) : 0;
+        if (reserved && available.filter(other => other.pool === pool.id).length <= reserved) return false;
         if (!pool.reserve || !flexible(pool, run, job) ||
             available.filter(other => other.pool === pool.id).length > pool.reserve) return true;
         // Only borrow protected slots under an enforced bound, never a predicted duration.
@@ -636,13 +699,25 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
           count.set(scale.id, (count.get(scale.id) ?? 0) + 1);
           changed = true;
         }
-        transition(run, job, pending >= 0 || scale ? "provisioning" : "capacity");
+        let blocked = null;
+        if (ent && pending < 0 && !scale) {
+          const gates = config.pools.filter(p => compatible(p, run, job) && !unavailable(p)).map(p => gate(p, run));
+          if (gates.length && gates.every(Boolean)) blocked = gates[0];
+        }
+        if (pending >= 0 || scale) transition(run, job, "provisioning");
+        else if (blocked) transition(run, job, ...blocked);
+        else transition(run, job, "capacity");
         continue;
       }
       const [runner] = available.splice(i, 1), pool = pools.get(runner.pool);
       (job.grants ??= []).push({ pool: pool.id, assigned: 0, execution: 0, cleanup: 0 });
       if (credits.has(org)) credits.set(org, credits.get(org) - 1);
       if (["hosted", "larger"].includes(pool.kind)) hosted.set(org, (hosted.get(org) ?? 0) + 1);
+      if (ent) {
+        bump(occupancy, `${pool.id}|${org}`);
+        bump(classes, `${pool.hardwareClass}|${org}`);
+        if (shares !== allocation) bump(shares, unitOf(config, run.event));
+      }
       Object.assign(runner, { phase: "assigned", job: job.key, run: run.id, since: now });
       Object.assign(job, { runner: runner.id, pool: pool.id, assignedAt: now, ack: now + (pool.ack ?? 0),
         due: Math.min(job.expires, now + Math.min(pool.ack ?? 0, config.acknowledgementTimeout)) });
@@ -699,7 +774,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       queue.set(pool.id, (queue.get(pool.id) ?? 0) + 1);
     }
     for (const run of live()) if (run.phase === "admitted") for (const job of run.jobs) {
-      if (terminal(job) || ["environment", "quota", "group", "call"].includes(job.phase)) continue;
+      if (terminal(job) || ["environment", "quota", "budget", "policy", "group", "call"].includes(job.phase)) continue;
       const estimate = demand(run, job);
       if (!estimate) continue;
       const id = job.runner ? job.pool : estimate.pool.id;
@@ -780,7 +855,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       for (const j of run.jobs) {
         if (terminal(j)) continue;
         if (j.phase === "retry" && j.ready > now) next = Math.min(next, j.ready);
-        if (["capacity", "provisioning", "quota"].includes(j.phase)) next = Math.min(next, j.expires);
+        if (WAITING.includes(j.phase)) next = Math.min(next, j.expires);
         const org = run.event.organization;
         if ((j.phase === "running" || j.phase === "cleanup") && config.quotas?.[org] != null)
           consuming.set(org, (consuming.get(org) ?? 0) + 1);
@@ -791,7 +866,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       const remaining = config.quotas[org] - (usage.get(org) ?? 0);
       next = Math.min(next, now + Math.min(1, remaining / count));
     }
-    for (const pool of pools.values()) for (const { start, end } of pool.outages ?? []) {
+    for (const { start, end } of [...config.pools, ...config.enterprise?.infrastructure ?? []].flatMap(p => p.outages ?? [])) {
       if (start > now) next = Math.min(next, start);
       if (end > now) next = Math.min(next, end);
     }
@@ -803,8 +878,51 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     }
     return next;
   }
+  // Interference: waiting while a runner this job may use serves another organization.
+  // Opportunity: waiting while an idle runner exists that runner-group access withholds.
+  function contend(dt) {
+    const busy = new Map(), idlePools = new Set();
+    for (const r of runners.values()) {
+      if (r.job) {
+        if (!busy.has(r.pool)) busy.set(r.pool, new Set());
+        busy.get(r.pool).add(runs.get(r.run).event.organization);
+      } else if (r.phase === idle) idlePools.add(r.pool);
+    }
+    const { interference, contention, opportunity } = ent;
+    for (const run of live()) for (const job of run.jobs) {
+      if (!["capacity", "provisioning", "budget", "policy"].includes(job.phase) || !job.labels) continue;
+      const org = run.event.organization, culprits = new Set();
+      let withheld = false;
+      for (const pool of config.pools) {
+        if (!compatible(pool, run, job, false)) continue;
+        if (!pool.access || admits(pool.access, run.event, run.workflow)) {
+          for (const other of busy.get(pool.id) ?? []) if (other !== org) culprits.add(other);
+        } else if (idlePools.has(pool.id)) withheld = true;
+      }
+      if (withheld) opportunity[org] = (opportunity[org] ?? 0) + dt;
+      if (!culprits.size) continue;
+      interference[org] = (interference[org] ?? 0) + dt;
+      const row = contention[org] ??= {};
+      for (const other of culprits) row[other] = (row[other] ?? 0) + dt / culprits.size;
+    }
+  }
+  function audit() {
+    for (const b of config.enterprise.budgets) {
+      const amount = spent(ent, b), fraction = b.limit ? amount / b.limit : amount > 0 || b.stop ? 1 : 0;
+      const level = Math.max(0, ...b.alerts.filter(a => fraction >= a));
+      if (level > (ent.alerts[b.id] ?? 0)) {
+        ent.alerts[b.id] = level;
+        log("budget alert", null, null, { budget: b.id, threshold: level, spent: amount, limit: b.limit });
+      }
+      if (b.stop && amount >= b.limit && ent.exhausted[b.id] == null) {
+        ent.exhausted[b.id] = now;
+        log("budget exhausted", null, null, { budget: b.id, spent: amount, limit: b.limit });
+      }
+    }
+  }
   function charge(dt) {
     totals.capacity += runners.size * dt;
+    if (ent) contend(dt);
     for (const run of live()) for (const job of run.jobs) {
       if (terminal(job) || job.phase === "running" || job.phase === "cleanup") continue;
       const phase = run.phase === "admitted" ? job.phase : run.phase;
@@ -835,6 +953,11 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       totals.cost += cost;
       job.usage += dt;
       job.cost += cost;
+      if (ent) {
+        const { billed, charged } = accrue(config.enterprise, ent, pool, run.event, job.grants.at(-1), dt);
+        totals.billed += billed;
+        totals.charged += charged;
+      }
       const org = run.event.organization;
       if (org != null) {
         const used = (usage.get(org) ?? 0) + dt, limit = config.quotas?.[org];
@@ -854,7 +977,8 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     }
   }
   function setOnline(id, online) {
-    if (!pools.has(id) && !runners.has(id)) fail("Unknown runner or pool");
+    if (!pools.has(id) && !runners.has(id) && !config.enterprise?.infrastructure.some(d => d.id === id))
+      fail("Unknown runner, pool or shared dependency");
     if (online) offline.delete(id);
     else offline.add(id);
     changed = true;
@@ -875,9 +999,46 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     changed = true;
     log("resized", null, null, { pool: id, capacity });
   }
+  // Self-hosted fleet settings. Authorization belongs to the caller's control plane.
+  function tune(id, settings) {
+    const pool = pools.get(id), keys = ["min", "max", "warm", "idleExpiry", "cooldown"];
+    const next = { ...pool, ...settings };
+    if (!pool || Object.keys(settings).some(k => !keys.includes(k)) ||
+        !keys.every(k => next[k] == null || Number.isSafeInteger(next[k]) && next[k] >= 0 && next[k] <= 10000) ||
+        next.min > next.max || fleet && next.warm > next.max) fail("Invalid runner fleet settings");
+    Object.assign(pool, settings);
+    changed = true;
+    log("tuned", null, null, { pool: id, ...settings });
+  }
+  // Runner groups, budgets and policies. Authorization belongs to the caller's control plane.
+  function administer(command) {
+    if (!ent) fail("No enterprise configuration");
+    const candidate = structuredClone({ ...config, enterprise: applyCommand(structuredClone(config.enterprise), command) });
+    if (command.type === "assign") {
+      const pool = candidate.pools.find(p => p.id === command.pool) ?? fail("Unknown runner pool");
+      if (command.group == null) delete pool.group;
+      else pool.group = command.group;
+    }
+    enterpriseConfig(candidate);
+    config.enterprise = candidate.enterprise;
+    for (const pool of config.pools) {
+      const group = candidate.pools.find(p => p.id === pool.id).group;
+      if (group == null) delete pool.group;
+      else pool.group = group;
+    }
+    enterpriseConfig(config);
+    for (const id of Object.keys(ent.exhausted)) {
+      const b = config.enterprise.budgets.find(x => x.id === id);
+      if (!b || spent(ent, b) < b.limit) delete ent.exhausted[id];
+    }
+    for (const id of Object.keys(ent.alerts)) if (!config.enterprise.budgets.some(b => b.id === id)) delete ent.alerts[id];
+    ent.commands++;
+    changed = true;
+    log("administration", null, null, { command: command.type, target: command.group ?? command.pool ?? command.id ?? command.target ?? null });
+  }
   function checkpoint() {
     return structuredClone({ version: 1, config, now, serial, sequence, replica, last, totals, events,
-      ...(fleet && { fleet: fleet.state, changed }),
+      ...(fleet && { fleet: fleet.state, changed }), ...(ent && { enterprise: ent }),
       runs: [...runs], active: [...active], definitions: [...definitions].map(([key, def]) =>
         [key, def.revisions ? { ...def, revisions: [...def.revisions] } : def]), schedules: [...schedules], groups: [...groups],
       runners: [...runners], offline: [...offline], usage: [...usage], allocation: [...allocation],
@@ -902,7 +1063,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       for (const job of run.jobs) {
         if (!["running", "cleanup", "assigned"].includes(job.phase)) continue;
         if (assigned.has(job.runner) || runners.get(job.runner)?.job !== job.key ||
-            runners.get(job.runner).pool !== job.pool || !compatible(pools.get(job.pool), run, job) ||
+            runners.get(job.runner).pool !== job.pool || !compatible(pools.get(job.pool), run, job, false) ||
             run.jobs.some(n => job.needs.includes(n.id) && !terminal(n))) fail("Invalid Actions assignment or dependency");
         assigned.add(job.runner);
       }
@@ -922,12 +1083,41 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     }
     if (!Number.isFinite(now) || serial !== runs.size || totals.runs !== runs.size ||
         active.size + totals.completed !== totals.runs) fail("Lost Actions execution");
+    if (ent) checkEnterprise();
     return true;
+  }
+  function checkEnterprise() {
+    const e = config.enterprise, close = (a, b) => Math.abs(a - b) <= 1e-8 * Math.max(1, Math.abs(a), Math.abs(b));
+    let billed = 0, charged = 0;
+    for (const run of runs.values()) for (const job of run.jobs) for (const g of job.grants ?? []) {
+      billed += g.billed ?? 0;
+      charged += g.charged ?? 0;
+    }
+    if (!close(billed, totals.billed) || !close(charged, totals.charged)) fail("Enterprise billing is not conserved");
+    for (const [rows, total] of [[ent.spend, totals.billed], [ent.charged, totals.charged]]) {
+      for (const kind of ["enterprise", "organization", "team", "repository"]) {
+        const amount = Object.entries(rows).reduce((n, [key, x]) => key.startsWith(`${kind}:`) ? n + x : n, 0);
+        if (!close(amount, total)) fail(`Enterprise ${kind} spend is not conserved`);
+      }
+    }
+    // A stop budget never admits a billable grant after it is exhausted.
+    for (const run of live()) for (const job of run.jobs) {
+      if (!["assigned", "running", "cleanup"].includes(job.phase)) continue;
+      const pool = pools.get(job.pool), keys = scopes(e, run.event);
+      for (const b of e.budgets) {
+        const rate = b.basis === "chargeback" ? chargeRate(e, pool) : billingRate(e, pool);
+        if (b.stop && rate > 0 && keys.includes(`${b.scope}:${b.target}`) && ent.exhausted[b.id] <= job.assignedAt)
+          fail(`Budget ${b.id} admitted work after exhaustion`);
+      }
+    }
   }
   if (saved) check();
   return { submit, batch, publish, register, cancel, rerun, approve, advance, nextTime, resolve, resize, setOnline, check,
+    tune, administer,
     merged() { totals.merges++; },
     get version() { return version; },
+    // Read-only view for control planes; mutate only through administer, tune, resize and setOnline.
+    get config() { return config; },
     get service() { return totals.service; },
     get: id => runs.get(id), get now() { return now; }, get pending() { return active.size; },
     snapshot: checkpoint, inspect: () => actionMetrics(checkpoint()),

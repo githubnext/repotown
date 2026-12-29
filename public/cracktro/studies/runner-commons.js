@@ -27,7 +27,7 @@ export function commonsFrontier(rows) {
 
 // A downstream observation model, not permission to merge in a town. A reviewer
 // and an integrator each handle one change at a time, in order of readiness.
-function delivery(runs, now, config) {
+export function delivery(runs, now, config) {
   let reviewer = 0, integrator = 0;
   let lead = 0;
   const out = { accepted: 0, merged: 0, value: 0, reviewLoad: 0, reviewQueue: 0, integrationQueue: 0,
@@ -85,7 +85,7 @@ export function commonsWorkload(config, seed) {
     pools: [
       { id: "linux", organization: "studio", capacity, burst, provision: 60, cooldown: 90,
         cpu: 4, memory: 16, price: .003, idlePrice: .0001, labels: ["ubuntu-latest"], outages,
-        ...elastic, ...(scaling && { warm, max: capacity + burst, idlePrice, startupCost: .12 }) },
+        ...elastic, ...(scaling && { kind: "persistent", warm, max: capacity + burst, idlePrice, startupCost: .12 }) },
       { id: "accelerated", enterprise: "example", kind: "persistent", capacity: gpu, reserve,
         labels: shared ? ["ubuntu-latest", "gpu"] : ["gpu"], cpu: 8, gpu: 1, memory: 32, price: .01, idlePrice: .001,
         ...elastic, ...(scaling && { max: config.gpuMax ?? gpu, idlePrice: idlePrice * 4, startupCost: .6 }) },
