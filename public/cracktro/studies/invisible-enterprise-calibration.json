@@ -1,0 +1,15 @@
+{
+  "id": "invisible-enterprise-calibration",
+  "template": "invisible-enterprise",
+  "steps": 182,
+  "seeds": [89, 97, 103, 107, 109],
+  "arms": [
+    "Observed count",
+    "Capture-recapture",
+    "Multiple-source log-linear",
+    "Bayesian filter",
+    "Particle filter",
+    "Repository hierarchy",
+    "Partial identification"
+  ]
+}

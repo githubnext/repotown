@@ -49,6 +49,9 @@ export function studyValue(entry, value, metric = "") {
   if (entry.id === "digital-immune-system" && value === -1 && metric !== "lateGrowth") return null;
   if (entry.id === "automation-economics" && value === -1 &&
       ["breakEven", "perOutcome", "reliability", "perWorkflow", "frequency", "share", "sustainability"].includes(metric)) return null;
+  if (entry.id === "invisible-enterprise" && value === -1 &&
+      ["capture", "loglinear", "weightedAudit", "estimate", "particles", "riskProbability", "brier", "logScore",
+        "absoluteError", "squaredError"].includes(metric)) return null;
   return value === -1 && ["adaptive-director", "adaptive-players", "community-resilience", "npc-cognition", "observability", "trusted-maintainer", "phishing-epidemic", "blind-investigator", "shared-build", "security-marketplace", "agent-arms-race", "security-governor"].includes(entry.id) ? null : value;
 }
 

@@ -1,0 +1,18 @@
+{
+  "id": "invisible-enterprise-stress",
+  "template": "invisible-enterprise",
+  "steps": 182,
+  "seeds": [211, 223, 227, 229],
+  "arms": [
+    "Correlated blind spot",
+    "Gradual deterioration",
+    "Abrupt coverage loss",
+    "Suppressed reporting",
+    "Previously unseen family",
+    "Turnover and automation",
+    "Measurement instead of repair",
+    "Repair instead of measurement",
+    "Low prevalence, visible",
+    "High prevalence, quiet"
+  ]
+}
