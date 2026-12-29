@@ -5,17 +5,18 @@ import recipe from "../public/cracktro/studies/fragile-ecosystem.json" with { ty
 import { catalog } from "../public/studies.js";
 import { bootstrap, describe, mean, permutation } from "./policy/statistics.mjs";
 import { pack, saveExperiment } from "./experiments.mjs";
-import { optimize } from "../public/optimization.js";
-import { advanceDay, createTrial } from "../public/cracktro/studies/fragile-town.js";
 
 export const ecosystem = "fragile-ecosystem";
-export function gradeEcosystem({ policy }, { population, scenario, populationSeed, environmentSeed }) {
-  const trial = createTrial(populationSeed, { policy, topology: population, shock: scenario, seed: environmentSeed });
-  for (let i = 1; i <= recipe.steps; i++) advanceDay(trial, i);
-  return trial.metrics();
-}
 
-function search() {
+async function search() {
+  // Archive validation also loads this module, but only the search needs built browser modules.
+  const { optimize } = await import("../public/optimization.js");
+  const { advanceDay, createTrial } = await import("../public/cracktro/studies/fragile-town.js");
+  function gradeEcosystem({ policy }, { population, scenario, populationSeed, environmentSeed }) {
+    const trial = createTrial(populationSeed, { policy, topology: population, shock: scenario, seed: environmentSeed });
+    for (let i = 1; i <= recipe.steps; i++) advanceDay(trial, i);
+    return trial.metrics();
+  }
   return optimize({
     version: 1, grader: ecosystem, parameters: {
       policy: { distribution: "choice", values: ["automated", "grouped", "cooldown", "contribute"], initial: "automated" },

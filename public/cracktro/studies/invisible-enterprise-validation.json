@@ -1,0 +1,14 @@
+{
+  "id": "invisible-enterprise-validation",
+  "template": "invisible-enterprise",
+  "steps": 182,
+  "seeds": [101, 113, 127, 131, 137],
+  "arms": [
+    "Observed count",
+    "Bayesian filter",
+    "Inverse-probability audits",
+    "Upper-bound governor",
+    "Robust governor",
+    "Omniscient benchmark"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "study": "reconstructed-enterprise",
+  "primary": "lifecycle",
+  "reference": "combined",
+  "targets": ["product", "arrivals", "effort", "resolved", "productStock", "maintenanceStock"],
+  "horizons": [24, 168, 672, 2016],
+  "modes": ["conditional", "generated"],
+  "development": { "generator": "daily", "firstSeed": 42041, "historyWeeks": 8 },
+  "confirmation": { "generator": "weekly", "firstSeed": 90331, "historyWeeks": 10 },
+  "scenarios": ["stable", "aging", "dependencies", "incidents", "staffing", "adoption", "misspecified"],
+  "origins": "One per synthetic enterprise. Separate local origins by the longest scored horizon. Average within enterprise before resampling enterprises.",
+  "selection": "Minimum development CRPS by target, horizon and mode. Freeze reference and inverse CRPS family weights before confirmation. No reselection; report hybrids separately.",
+  "minEnterprises": 6,
+  "maxRelativeBias": 0.25,
+  "minCoverage90": 0.8,
+  "maxWidthRatio": 2,
+  "widthAllowance": 2,
+  "shortRegression": 0.5,
+  "criteria": [
+    "All horizons and modes: primary product CRPS and WIS no worse than the locked baseline, joint energy no worse, and adequate central 90% coverage and width.",
+    "At one day and one week product CRPS must not exceed combined by more than 0.5.",
+    "At four and twelve weeks arrivals and effort must each improve absolute bias and CRPS over combined, be within 25% of nonzero observations and competitive with their locked baseline.",
+    "Detect the unsupported stress regime from prefix evidence. Include it in the all-enterprise results. Report incomplete fits and unsupported horizons.",
+    "Require independent synthetic and complete empirical transfer, calibrated intervals and robust family comparisons in the requested cell. No recommendation without separate intervention validation and existing gates."
+  ],
+  "draws": { "initial": 2, "parameters": 2, "streams": 2, "demand": 2, "baseline": 32, "maxStreams": 4 },
+  "adaptive": "Double paired streams once if the prefix pilot's primary versus combined arrival difference is within two Monte Carlo standard errors of zero.",
+  "seed": 41719
+}

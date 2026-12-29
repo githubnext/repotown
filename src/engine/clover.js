@@ -74,19 +74,19 @@ function mergeEvidence(model, pull) {
 function describeLesson(city, command, argument) {
   if (command === "levels") {
     const result = query(city, { what: "levels", match: argument });
-    if (!("items" in result) || !result.items.length) return "No matching levels. Try /levels.";
-    return result.items.map(row => {
+    if (!("items" in result) || !result.items.length) return { text: "No matching levels. Try /levels." };
+    return { text: result.items.map(row => {
       const status = row.progress?.blockedBy ? ` · needs ${row.progress.blockedBy}` : row.progress?.complete ? " · complete" : "";
       return `${row.number}. ${row.goal} (${row.id}${status})`;
-    }).join("\n");
+    }).join("\n") };
   }
   const result = query(city, { what: "level", ref: argument });
   if (!("level" in result)) throw new Error("Level details unavailable.");
   const { level, attempt } = result;
-  return [level.goal, level.brief, attempt && `Now: ${attempt.action ?? "Complete"}`,
+  return { text: [level.goal, level.brief, attempt && `Now: ${attempt.action ?? "Complete"}`,
     level.townbyte && `TownByte: ${level.townbyte.base} → ${level.townbyte.head}`,
-    ...(level.reviewCriteria ?? []).map(text => `- ${text}`),
-    `Practice: ?practice&level=${result.id}`].filter(Boolean).join("\n");
+    ...(level.reviewCriteria ?? []).map(text => `- ${text}`)].filter(Boolean).join("\n"),
+  practice: `?practice&level=${result.id}` };
 }
 
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
@@ -798,7 +798,12 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     const lesson = levelCommand.exec(text);
     if (lesson) {
       message("You", text);
-      try { message("Clover", describeLesson(viewer.debugId, lesson[1], lesson[2])); }
+      try {
+        const { text: brief, practice } = describeLesson(viewer.debugId, lesson[1], lesson[2]);
+        const row = message("Clover", brief);
+        // A bare query string cannot be followed from chat; open the lesson beside this town like /studies does.
+        if (practice) row.append("\n", h("a", { href: practice, target: "_blank", rel: "noopener noreferrer" }, "Practice this lesson"));
+      }
       catch (error) { message("Clover", `${error.message}. Try /levels.`); }
       return;
     }
