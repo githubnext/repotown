@@ -1,6 +1,7 @@
 import { elements } from "./engine/modules/dom.js";
 import example from "./calibration-example.json" with { type: "json" };
 import recovery from "./calibration-recovery.json" with { type: "json" };
+import rollout from "./calibration-rollout.json" with { type: "json" };
 
 const h = elements(document);
 const format = new Intl.NumberFormat("en", { maximumFractionDigits: 3 }).format;
@@ -45,7 +46,51 @@ function recoveryReport(r) {
     h("code", {}, `Simulator ${r.revision}`));
 }
 
+function rolloutReport(r) {
+  if (r.source !== "synthetic" || !r.results?.length || r.results.some(row => row.study) ||
+      r.cutoff !== 336 || r.end !== 504 || r.blocks !== 64)
+    throw new Error("Choose a synthetic weekly rollout exported with --score and --aggregate.");
+  const labels = { zero: "No change", default: "Default town", one: "7 days", two: "14 days",
+    oneUpkeep: "7 days + upkeep", twoUpkeep: "14 days + upkeep" };
+  const arms = m => m && `${value(m.without)} → ${value(m.with)}`;
+  return h("div", {},
+    h("div", { class: "heading" }, h("h2", {}, "Week three · synthetic runner rollout")),
+    h("p", {}, `At hour ${r.cutoff}, set owned runners to ${r.increaseTo} or leave capacity unchanged. `,
+      `Each case compares deliveries over the next seven days on ${r.blocks} independent pairs. `,
+      "Both forecasts were frozen before the rollout."),
+    section("Does a second week of history help?",
+      ["Case", "Observed effect (95%)", "7-day forecast", "14-day forecast", "CRPS gain (95%)"],
+      r.results.map(({ id, observed, methods, fits, comparisons }) => {
+        const gain = comparisons["one-two"];
+        return [id, `${value(observed.effect)} (${value(observed.interval)})`,
+          methods.one?.predicted ?? fits.one.status, methods.two?.predicted ?? fits.two.status,
+          gain.status ?? `${value(gain.reduction)} (${value(gain.interval95)})`];
+      })),
+    h("p", { class: "hint" }, "Positive CRPS gain favors 14 days. Intervals resample whole rollout pairs, not fitted models. ",
+      "A correct effect can hide incorrect delivery counts."),
+    section("Weekly deliveries", ["Case", "Observed", "7-day fit", "14-day fit", "Default town"],
+      r.results.map(({ id, observed, methods }) => [id, arms(observed), arms(methods.one), arms(methods.two), arms(methods.default)])),
+    h("p", { class: "hint" }, "Mean deliveries with unchanged capacity → with five owned runners. ",
+      "Slow cases start with one runner and four-hour jobs. Mixed cases start with three runners and two-hour jobs. ",
+      "Auto cases automate routine tasks."),
+    h("details", {}, h("summary", {}, "Forecasts, baselines and upkeep comparisons"),
+      section("Effect scores", ["Case", "Method", "Predicted", "90% range", "Coverage", "CRPS", "Brier"],
+        r.results.flatMap(({ id, methods }) => entries(methods).map(([k, m]) =>
+          [id, labels[k], m.predicted, m.interval, m.coverage, m.crps, m.brier]))),
+      h("p", { class: "hint" }, "Lower scores are better. Brier scores concern at least one extra delivery. ",
+        "Upkeep adds maintenance work to the frozen draws without refitting."),
+      section("Pairs with no deliveries in either arm", ["Case", "Observed", "7-day fit", "14-day fit", "Default town"],
+        r.results.map(({ id, observed, methods }) =>
+          [id, observed.bothZero, methods.one?.bothZero, methods.two?.bothZero, methods.default.bothZero])),
+      section("Paired differences", ["Case", "Baseline", "Alternative", "CRPS gain", "95% interval"],
+        r.results.flatMap(({ id, comparisons }) => entries(comparisons).map(([key, c]) =>
+          [id, ...key.split("-").map(k => labels[k]), c.status ?? c.reduction, c.interval95])))),
+    h("details", {}, h("summary", {}, "Provenance and limitations"), h("p", {}, r.limitations.join(". ")),
+      h("code", {}, `Frozen forecasts ${r.fingerprint} · Simulator ${r.revision}`)));
+}
+
 function report(r) {
+  if (r?.version === 1 && r.protocol === "week-three-v1") return rolloutReport(r);
   if (r?.version === 1 && r.study === "The Calibrated Enterprise" && r.status !== "historical" &&
       (!Number.isSafeInteger(r.trainingHours) || r.trainingHours < 168 || !Number.isSafeInteger(r.windows) || r.windows < 1))
     throw new Error("Each calibration window must cover at least 168 consecutive hours.");
@@ -134,12 +179,15 @@ export function calibrationDashboard(main, status, download) {
       status.textContent = `Cannot display report: ${error.message}`;
     }
   } });
+  const show = (label, data, name) => h("button", { onclick() {
+    input.value = "";
+    output.replaceChildren(report(data));
+    status.textContent = `Showing the synthetic ${name}.`;
+  } }, label);
   main.append(h("h1", {}, "The Calibrated Enterprise"),
     h("p", {}, "What does a matching queue tell us about adding runners? ", h("a", { href: "#calibrated-enterprise" }, "Replay the example")),
     h("div", { class: "setup" }, h("p", {}, "Inspect a local ", h("code", {}, "study calibrate --aggregate"), " report. Files stay in this tab."),
       h("div", { class: "actions" }, h("label", {}, "Open report ", input),
-        h("button", { onclick() { input.value = ""; output.replaceChildren(report(recovery)); status.textContent = "Showing the synthetic recovery study."; } },
-          "Show recovery study"),
-        h("button", { onclick() { input.value = ""; output.replaceChildren(report(example)); status.textContent = "Showing the synthetic example."; } },
-          "Restore example"), download("Download example", "calibration.json", example)), status), output);
+        show("Show recovery study", recovery, "recovery study"), show("Show weekly rollout", rollout, "weekly rollout"),
+        show("Restore example", example, "example"), download("Download example", "calibration.json", example)), status), output);
 }

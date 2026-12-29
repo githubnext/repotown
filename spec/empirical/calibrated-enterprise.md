@@ -82,6 +82,8 @@ node scripts/study.mjs run calibrated-enterprise
 node scripts/study.mjs calibrate calibrated-enterprise --out "$out/fit.json" --checkpoint "$out/abc.json"
 node scripts/study.mjs calibrate calibrated-enterprise --aggregate --out "$out/report.json"
 node scripts/study.mjs calibrate calibrated-enterprise --sbc 200 --jobs 8 --aggregate --out "$out/recovery.json"
+node scripts/study.mjs calibrate weekly-rollout --out "$out/frozen.json"
+node scripts/study.mjs calibrate weekly-rollout --score "$out/frozen.json" --aggregate --out "$out/rollout.json"
 node scripts/study.mjs calibrate calibrated-enterprise --forecast --out "$out/forecast.json"
 node scripts/study.mjs forecast "$out/forecast.json" --jobs 2
 node scripts/study.mjs calibrate calibrated-enterprise --grower
@@ -93,12 +95,23 @@ writes JSON to stdout unless given `--out`. Load only the `--aggregate`
 report in **Studies → Inspect enterprise calibration**. This projection
 omits actor, object, cluster and file names, raw events, seeds and particles.
 It is not a formal privacy guarantee: review small cells before sharing.
-The committed [weekly example](../../public/calibration-example.json) and
-[recovery study](../../public/calibration-recovery.json) are the outputs of
-the two aggregate commands above. **Show recovery study** switches to the
-known-truth experiment; **Restore example** returns to the separate fit with
+The committed [weekly example](../../public/calibration-example.json),
+[recovery study](../../public/calibration-recovery.json) and
+[weekly rollout](../../public/calibration-rollout.json) are the outputs of
+the three aggregate commands above. **Show recovery study** switches to the
+known-truth experiment. **Show weekly rollout** compares two fitting windows
+on new interventions. **Restore example** returns to the separate fit with
 omitted upkeep. Never replace these files with local data. Use `--grower`
 for the narrower development inventory.
+
+`weekly-rollout` is a two-stage, synthetic-only study. Run the first command
+without `--score` and record the resulting `fingerprint` independently
+before running the second. The file contains the fits and matched forecasts,
+not the rollout outcomes. Scoring checks the digest, source revision, Node
+version and workload addresses before generating the independent pairs.
+This detects accidental changes, not deliberate refitting and recomputation
+of the digest. Omit `--aggregate` when scoring to retain the observed weekly
+series for each arm and block. Keep the forecast file alongside the results.
 
 The full report includes the input digest, observation provenance, ODD and
 design, code digest, training and confirmation fingerprints, per-wave draws
@@ -163,6 +176,16 @@ For raw logs, replace `lens` and `fingerprint` **on each log** with
  "objects":[{"kind":"issue","id":"i1"},{"kind":"pull","id":"p3"},
             {"kind":"job","id":"j4"},{"kind":"actor","id":"p1"}]}
 ```
+
+**Failure controls.** In the aggregate example, all fitted particles have
+two-hour service. Replacing `execution` with `[]` gives `unsupported`:
+there is nothing to estimate. Replacing it with `[42]` gives `empty`:
+all 24 first-wave draws are excluded on execution, with no posterior.
+Inspect `failure`, `history.waves[].results[].evidence` and `inventory`
+in the full artifact. Check units, censoring and population mapping before
+proposing a missing mechanism. A `budget exhausted` run is different
+again: it lacks a complete final population, not evidence that the
+plausible region is empty.
 
 Use unique, opaque event IDs and stable object IDs within each window.
 Ties preserve input order. Time is in hours, windows half open. `coverage`
@@ -286,8 +309,12 @@ Adding the omitted upkeep tasks on 12 fresh paired weeks reduces
 absolute upkeep error by 26.42 hours after a 0.5-hour complexity penalty.
 The change in absolute weekly delivery error is negative (95% interval −9 to −2).
 The policy search uses separate common scenarios and charges half a
-delivery per provisioned slot. It is an illustrative utility, not a
-recommendation. The uncertainty panel separates parameter draws, demand,
+delivery per provisioned slot. On the same 12 posterior workloads,
+setting owned capacity to two, three or four scored 7, 6.5 or 6 on
+average. Every paired difference was exactly the price difference:
+the preference came from the assumed cost, not better delivery.
+It is an illustrative utility, not a recommendation.
+The uncertainty panel separates parameter draws, demand,
 measurement and interaction. The scheduler is deterministic conditional on
 the draw; this study does not identify separate intrinsic decision noise.
 
@@ -427,3 +454,41 @@ changes against the baselines and upkeep variants. Preserve arm totals:
 correctly forecasting no effect when both arms have stalled does not
 demonstrate accurate levels. This is a synthetic stress test, not a
 causal claim about a real organization.
+
+### Week-three results
+
+**More history did not improve the intervention forecasts.** The
+[protocol](https://github.com/githubnext/repotown/commit/7c52bf72477029a874878e9a300f60d18a1114f2)
+preceded simulation. The [frozen plan digest](https://github.com/githubnext/repotown/commit/847c05eb32ea25bf2a46eeac90ee2dec1c1a4a45)
+preceded scoring and matches `fingerprint` in the
+[aggregate](../../public/calibration-rollout.json). No thresholds, cases
+or workloads were changed after scoring. All 256 synthetic pairs matched
+through hour 335. The effects below are additional observed deliveries
+in week three, not changes in runner utilization. Positive CRPS gain
+would favor the longer fit.
+
+| Case | Observed effect (95% block interval) | 7-day prediction | 14-day prediction | CRPS gain (95% paired interval) |
+| --- | ---: | ---: | ---: | ---: |
+| Slow, manual | 154.641 (153.844 to 155.344) | Budget exhausted | Empty region | Unsupported |
+| Slow, automated | 32.281 (30.984 to 33.625) | 2.797 | 0.359 | −3.912 (−3.912 to −3.912) |
+| Mixed, manual | 2.688 (1.875 to 3.360) | 1.938 | 1.266 | −0.229 (−0.331 to −0.100) |
+| Mixed, automated | 0 (0 to 0) | 0 | 0 | 0 (0 to 0) |
+
+The **largest effect had no fitted prediction**. For slow manual work,
+the seven-day fit used all 600 proposals without completing ABC. With
+fourteen days, all 48 first-wave draws were rejected. Queue wait ruled
+out 47, daily deliveries 44 and service duration 36; reasons overlap.
+Neither the default town nor zero change is a substitute posterior.
+
+For slow automated work every observed gain (21–42) exceeded every
+prediction from either unmodified fit (at most 14). The paired CRPS
+difference is therefore constant across observations: its zero-width
+bootstrap interval does **not** mean the fitted population is known
+precisely. Enabling upkeep without refitting reduced the seven-day fit's
+CRPS from 27.065 to 3.090 here, but increased it from 1.682 to 1.745
+for mixed manual work. This is not a general endorsement of the change.
+
+Both unmodified fits predicted the correct zero effect for mixed automated
+work while predicting **zero deliveries in both arms on all 64 draws**.
+The observed arms each averaged 13.422 deliveries, and none of the pairs
+had two zero counts. Scoring effects alone would have hidden this failure.

@@ -1,0 +1,656 @@
+{
+  "version": 1,
+  "protocol": "week-three-v1",
+  "source": "synthetic",
+  "revision": "f38e73b1eb4c463802cf1dd6bc72f7232e875e9dd5de34290758ee8ea6a2b523",
+  "fingerprint": "f566591a9b25ab1ea0514b63d4dbfe5848e5f86bb532c67db400ca2e688a7011",
+  "cutoff": 336,
+  "end": 504,
+  "blocks": 64,
+  "increaseTo": 5,
+  "results": [
+    {
+      "id": "slow-manual",
+      "fits": {
+        "one": {
+          "status": "budget exhausted",
+          "hours": 168,
+          "dataset": "bc73091ad699e8cb42f4b759bae2a386320cd4d13164de50dd8075e98fb4329b",
+          "attempts": 600,
+          "waves": [
+            3,
+            3
+          ],
+          "exclusions": {
+            "execution": 46,
+            "dailyThroughput": 62,
+            "contention": 73
+          }
+        },
+        "two": {
+          "status": "empty",
+          "hours": 336,
+          "dataset": "b14027330a7d279ca85986c02f6eb9754e1a23d23539901952478bb2f0fedf9f",
+          "attempts": 0,
+          "waves": [
+            0
+          ],
+          "exclusions": {
+            "execution": 36,
+            "dailyThroughput": 44,
+            "contention": 47
+          }
+        }
+      },
+      "observed": {
+        "without": 39.921875,
+        "with": 194.5625,
+        "bothZero": 0,
+        "status": "estimated",
+        "effect": 154.640625,
+        "interval": [
+          153.84375,
+          155.34375
+        ],
+        "blocks": 64,
+        "maxPreRms": 0
+      },
+      "methods": {
+        "zero": {
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 154.640625,
+          "coverage": 0,
+          "brier": 1
+        },
+        "default": {
+          "without": 173.40625,
+          "with": 173.3125,
+          "bothZero": 0,
+          "predicted": -0.09375,
+          "interval": [
+            -3,
+            2.8499999999999943
+          ],
+          "width": 5.849999999999994,
+          "crps": 153.7314453125,
+          "coverage": 0,
+          "brier": 0.31640625
+        }
+      },
+      "comparisons": {
+        "one-two": {
+          "status": "unsupported"
+        },
+        "zero-one": {
+          "status": "unsupported"
+        },
+        "zero-two": {
+          "status": "unsupported"
+        },
+        "default-one": {
+          "status": "unsupported"
+        },
+        "default-two": {
+          "status": "unsupported"
+        },
+        "one-oneUpkeep": {
+          "status": "unsupported"
+        },
+        "two-twoUpkeep": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "id": "slow-auto",
+      "fits": {
+        "one": {
+          "status": "complete",
+          "hours": 168,
+          "dataset": "962817d68604a8c14fef062897c4fbfc8b8954bc3c683464b53629a7f5830925",
+          "attempts": 408,
+          "waves": [
+            1,
+            11
+          ],
+          "exclusions": {
+            "contention": 68,
+            "execution": 47
+          }
+        },
+        "two": {
+          "status": "complete",
+          "hours": 336,
+          "dataset": "fd125e6230b6f0443cadf292e45cf141a7598cf1a9d03aa3d08e168314eaaeb2",
+          "attempts": 299,
+          "waves": [
+            1,
+            11
+          ],
+          "exclusions": {
+            "contention": 64,
+            "execution": 47
+          }
+        }
+      },
+      "observed": {
+        "without": 33.625,
+        "with": 65.90625,
+        "bothZero": 0,
+        "status": "estimated",
+        "effect": 32.28125,
+        "interval": [
+          30.984375,
+          33.625
+        ],
+        "blocks": 64,
+        "maxPreRms": 0
+      },
+      "methods": {
+        "zero": {
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 32.28125,
+          "coverage": 0,
+          "brier": 1
+        },
+        "default": {
+          "without": 0,
+          "with": 0,
+          "bothZero": 64,
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 32.28125,
+          "coverage": 0,
+          "brier": 1
+        },
+        "one": {
+          "without": 28.796875,
+          "with": 31.59375,
+          "bothZero": 0,
+          "predicted": 2.796875,
+          "interval": [
+            -3.8499999999999996,
+            10.699999999999989
+          ],
+          "width": 14.549999999999988,
+          "crps": 27.065185546875,
+          "coverage": 0,
+          "brier": 0.09765625
+        },
+        "oneUpkeep": {
+          "without": 33.578125,
+          "with": 64.71875,
+          "bothZero": 0,
+          "predicted": 31.140625,
+          "interval": [
+            22,
+            40.69999999999999
+          ],
+          "width": 18.69999999999999,
+          "crps": 3.089599609375,
+          "coverage": 0.921875,
+          "brier": 0
+        },
+        "two": {
+          "without": 8.9375,
+          "with": 9.296875,
+          "bothZero": 44,
+          "predicted": 0.359375,
+          "interval": [
+            -2.8499999999999996,
+            3.8499999999999943
+          ],
+          "width": 6.699999999999994,
+          "crps": 30.976806640625,
+          "coverage": 0,
+          "brier": 0.685791015625
+        },
+        "twoUpkeep": {
+          "without": 20.59375,
+          "with": 30.046875,
+          "bothZero": 0,
+          "predicted": 9.453125,
+          "interval": [
+            0,
+            36.54999999999998
+          ],
+          "width": 36.54999999999998,
+          "crps": 17.390869140625,
+          "coverage": 0.765625,
+          "brier": 0.410400390625
+        }
+      },
+      "comparisons": {
+        "one-two": {
+          "reduction": -3.91162109375,
+          "interval95": [
+            -3.91162109375,
+            -3.91162109375
+          ]
+        },
+        "zero-one": {
+          "reduction": 5.216064453125,
+          "interval95": [
+            5.216064453125,
+            5.216064453125
+          ]
+        },
+        "zero-two": {
+          "reduction": 1.304443359375,
+          "interval95": [
+            1.304443359375,
+            1.304443359375
+          ]
+        },
+        "default-one": {
+          "reduction": 5.216064453125,
+          "interval95": [
+            5.216064453125,
+            5.216064453125
+          ]
+        },
+        "default-two": {
+          "reduction": 1.304443359375,
+          "interval95": [
+            1.304443359375,
+            1.304443359375
+          ]
+        },
+        "one-oneUpkeep": {
+          "reduction": 23.9755859375,
+          "interval95": [
+            22.72633056640625,
+            25.18072509765625
+          ]
+        },
+        "two-twoUpkeep": {
+          "reduction": 13.5859375,
+          "interval95": [
+            13.2636474609375,
+            13.906884765625
+          ]
+        }
+      }
+    },
+    {
+      "id": "mixed-manual",
+      "fits": {
+        "one": {
+          "status": "complete",
+          "hours": 168,
+          "dataset": "2f4320e073892612ad9d10db0dd3a34299ed86761080072b28391b19069dd1b4",
+          "attempts": 270,
+          "waves": [
+            7,
+            22
+          ],
+          "exclusions": {
+            "execution": 46,
+            "dailyThroughput": 16,
+            "contention": 15
+          }
+        },
+        "two": {
+          "status": "complete",
+          "hours": 336,
+          "dataset": "ea815fd5479a39bd066f4c3dc991c94eef0fc83c42023fcc801283ffc8f00de0",
+          "attempts": 288,
+          "waves": [
+            7,
+            22
+          ],
+          "exclusions": {
+            "execution": 46,
+            "dailyThroughput": 16,
+            "contention": 23
+          }
+        }
+      },
+      "observed": {
+        "without": 186.65625,
+        "with": 189.34375,
+        "bothZero": 0,
+        "status": "estimated",
+        "effect": 2.6875,
+        "interval": [
+          1.874609375,
+          3.3597656249999996
+        ],
+        "blocks": 64,
+        "maxPreRms": 0
+      },
+      "methods": {
+        "zero": {
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 3.25,
+          "coverage": 0.0625,
+          "brier": 0.78125
+        },
+        "default": {
+          "without": 172.53125,
+          "with": 172.90625,
+          "bothZero": 0,
+          "predicted": 0.375,
+          "interval": [
+            -3,
+            4
+          ],
+          "width": 7,
+          "crps": 2.21435546875,
+          "coverage": 0.78125,
+          "brier": 0.259033203125
+        },
+        "one": {
+          "without": 173.4375,
+          "with": 175.375,
+          "bothZero": 0,
+          "predicted": 1.9375,
+          "interval": [
+            -1.8499999999999996,
+            6
+          ],
+          "width": 7.85,
+          "crps": 1.68212890625,
+          "coverage": 0.84375,
+          "brier": 0.200439453125
+        },
+        "oneUpkeep": {
+          "without": 186.59375,
+          "with": 188.609375,
+          "bothZero": 0,
+          "predicted": 2.015625,
+          "interval": [
+            -2,
+            9.699999999999989
+          ],
+          "width": 11.699999999999989,
+          "crps": 1.744873046875,
+          "coverage": 0.953125,
+          "brier": 0.190673828125
+        },
+        "two": {
+          "without": 173.921875,
+          "with": 175.1875,
+          "bothZero": 0,
+          "predicted": 1.265625,
+          "interval": [
+            -1,
+            5
+          ],
+          "width": 6,
+          "crps": 1.911376953125,
+          "coverage": 0.765625,
+          "brier": 0.241455078125
+        },
+        "twoUpkeep": {
+          "without": 186.78125,
+          "with": 188.4375,
+          "bothZero": 0,
+          "predicted": 1.65625,
+          "interval": [
+            -2,
+            6
+          ],
+          "width": 8,
+          "crps": 1.78515625,
+          "coverage": 0.859375,
+          "brier": 0.182861328125
+        }
+      },
+      "comparisons": {
+        "one-two": {
+          "reduction": -0.229248046875,
+          "interval95": [
+            -0.33082275390625,
+            -0.09984130859375001
+          ]
+        },
+        "zero-one": {
+          "reduction": 1.56787109375,
+          "interval95": [
+            1.1639404296875,
+            1.8961303710937498
+          ]
+        },
+        "zero-two": {
+          "reduction": 1.338623046875,
+          "interval95": [
+            1.0626953125,
+            1.5618530273437499
+          ]
+        },
+        "default-one": {
+          "reduction": 0.5322265625,
+          "interval95": [
+            0.27193603515625,
+            0.7368896484374999
+          ]
+        },
+        "default-two": {
+          "reduction": 0.302978515625,
+          "interval95": [
+            0.16622314453125,
+            0.4114013671875
+          ]
+        },
+        "one-oneUpkeep": {
+          "reduction": -0.062744140625,
+          "interval95": [
+            -0.1047607421875,
+            -0.018798828125
+          ]
+        },
+        "two-twoUpkeep": {
+          "reduction": 0.126220703125,
+          "interval95": [
+            0.0597900390625,
+            0.17945556640625
+          ]
+        }
+      }
+    },
+    {
+      "id": "mixed-auto",
+      "fits": {
+        "one": {
+          "status": "complete",
+          "hours": 168,
+          "dataset": "6ebeb7015b90aaac1afb4114e5ed705f4f1a0dff9d0f409c89c567cdd469b65a",
+          "attempts": 135,
+          "waves": [
+            12,
+            21
+          ],
+          "exclusions": {
+            "execution": 47,
+            "dailyThroughput": 3,
+            "contention": 1
+          }
+        },
+        "two": {
+          "status": "complete",
+          "hours": 336,
+          "dataset": "d175bf2e83cd6ab04beecfef1f47113392fa5082a039950d3f698415d98f90c2",
+          "attempts": 309,
+          "waves": [
+            12,
+            21
+          ],
+          "exclusions": {
+            "execution": 47
+          }
+        }
+      },
+      "observed": {
+        "without": 13.421875,
+        "with": 13.421875,
+        "bothZero": 0,
+        "status": "estimated",
+        "effect": 0,
+        "interval": [
+          0,
+          0
+        ],
+        "blocks": 64,
+        "maxPreRms": 0
+      },
+      "methods": {
+        "zero": {
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 0,
+          "coverage": 1,
+          "brier": 0
+        },
+        "default": {
+          "without": 0,
+          "with": 0,
+          "bothZero": 64,
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 0,
+          "coverage": 1,
+          "brier": 0
+        },
+        "one": {
+          "without": 0,
+          "with": 0,
+          "bothZero": 64,
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 0,
+          "coverage": 1,
+          "brier": 0
+        },
+        "oneUpkeep": {
+          "without": 13.390625,
+          "with": 13.390625,
+          "bothZero": 0,
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 0,
+          "coverage": 1,
+          "brier": 0
+        },
+        "two": {
+          "without": 0,
+          "with": 0,
+          "bothZero": 64,
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 0,
+          "coverage": 1,
+          "brier": 0
+        },
+        "twoUpkeep": {
+          "without": 13.390625,
+          "with": 13.390625,
+          "bothZero": 0,
+          "predicted": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "width": 0,
+          "crps": 0,
+          "coverage": 1,
+          "brier": 0
+        }
+      },
+      "comparisons": {
+        "one-two": {
+          "reduction": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "zero-one": {
+          "reduction": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "zero-two": {
+          "reduction": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "default-one": {
+          "reduction": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "default-two": {
+          "reduction": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "one-oneUpkeep": {
+          "reduction": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "two-twoUpkeep": {
+          "reduction": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Conditional on frozen fits and predictions; intervals resample independent rollout pairs only",
+    "Synthetic matched potential outcomes, not empirical evidence of causality"
+  ]
+}
