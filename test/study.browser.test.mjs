@@ -61,6 +61,13 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
     gate.dispatchEvent(new Event("change"));
     const three = [...main.querySelectorAll("article")].map(a => a.textContent);
     const contrasts = main.querySelectorAll('table[aria-label="Forecast versus observed change in weekly merges"] tbody tr').length;
+    button("Reconstruct enterprise").click();
+    const window = main.querySelector('[aria-label="Forecast window"]');
+    window.value = "2";
+    window.dispatchEvent(new Event("change"));
+    const days = main.querySelectorAll('table[aria-label="Continuation by day"] tbody tr').length;
+    button("Show GitHub cohort").click();
+    const publicStudy = main.textContent;
     const input = main.querySelector('input[type="file"]');
     const transfer = new DataTransfer();
     transfer.items.add(new File(['{"version":1,"design":{}}'], "private.json"));
@@ -69,7 +76,7 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
     const invalid = status.textContent;
     const stale = !!main.querySelector("table");
     button("Restore example").click();
-    return { example, recovery, rollout, cases, two, three, contrasts, invalid, stale,
+    return { example, recovery, rollout, cases, two, three, contrasts, days, publicStudy, invalid, stale,
       restored: !!main.querySelector('table[aria-label="Independent predictions"]') };
   });
   assert.match(result.example, /4 training windows of 168 hours each/);
@@ -86,6 +93,9 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
   assert.match(result.three[0], /author cannot approve/);
   assert.match(result.three[1], /→ 90\.203 merges/);
   assert.equal(result.contrasts, 4);
+  assert.equal(result.days, 28);
+  assert.match(result.publicStudy, /Opening cohort only/);
+  assert.doesNotMatch(result.publicStudy, /Synthetic truth|nullnull/);
   assert.match(result.example, /Missing transitions/);
   assert.match(result.invalid, /Cannot display report/);
   assert.equal(result.stale, false);

@@ -562,6 +562,7 @@
     { "id": "merge", "point": "hud.widgets", "widget": { "type": "button", "command": "github.merge" }},
     { "id": "run", "point": "hud.widgets", "widget": { "type": "button", "command": "github.run" }},
     { "id": "link", "point": "hud.widgets", "widget": { "type": "button", "command": "selection.open" }},
+    { "id": "view", "point": "hud.widgets", "widget": { "type": "button", "command": "camera.view" }},
     { "id": "layers", "point": "hud.widgets", "widget": { "type": "button", "icon": "stack", "title": "Layers", "command": "layers" }},
     { "id": "layers.closes", "point": "city.layers", "layer": { "name": "Closing PRs", "relations": ["closes"], "tone": "accent" }},
     { "id": "layers.blocks", "point": "city.layers", "layer": { "name": "Blockers", "relations": ["blocks"], "tone": "fail" }},

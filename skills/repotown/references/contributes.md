@@ -1764,6 +1764,11 @@ application never dispatch work. Live and read-only tables omit recipes.
 
 ## Connect buildings with city layers
 
+Use `"command": "camera.view"` on a `hud.widgets` button to cycle the
+map through Episode graph, Town graph and the isometric town. The host
+supplies the next view's icon and accessible label. Use `"command": "layers"`
+to open the layer controls instead.
+
 Each `city.layers` contribution adds an independent checkbox to **Layers**
 in the camera toolbar, even without a minimap. For example, connect the
 release checklist to its build, plus all flows labelled `publishes`:

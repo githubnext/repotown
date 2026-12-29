@@ -14,7 +14,10 @@ function configuration(seed, { orgs, repos, reservations }) {
     const organization = p.id, emergency = p.emergency ?? 0;
     const capacity = (p.runners ?? 1) - (reservations.get(organization) ?? 0) - emergency;
     if (emergency) pools.push({ id: `emergency:${organization}`, organization, emergency: true, capacity: emergency });
-    pools.push({ id: `shared:${organization}`, organization, capacity });
+    if (p.runnerPools) {
+      for (const lane of p.runnerPools) pools.push({ id: `shared:${organization}:${lane.id}`, organization,
+        capacity: lane.capacity, labels: lane.labels });
+    } else pools.push({ id: `shared:${organization}`, organization, capacity });
     if (p.burst) pools.push({ id: `burst:${organization}`, organization, capacity: p.burst });
     if (p.quota != null) quotas.push([organization, p.quota]);
   }
@@ -72,7 +75,9 @@ export function portfolioActions(seed, index, saved, { pools, poolId, emit }) {
     const durations = jobs ? Object.fromEntries(jobs.map(j => [j.id, j.steps.length])) : { ci: w.ci };
     const failSteps = jobs?.flatMap(j => j.steps).filter(step =>
       failedStep({ build: step === "build", test: TEST_STEPS.includes(step) }, w.files ?? []));
-    const run = submit(w, "pr", w.actor, w.suite ?? estimate("ci"), { durations, notBefore: w.queued,
+    const spec = w.suite ?? estimate("ci");
+    if (w.checkOnly && w.admissionLabels?.length) spec.runsOn = w.admissionLabels;
+    const run = submit(w, "pr", w.actor, spec, { durations, notBefore: w.queued,
       ...(failSteps?.length && { failStep: failSteps[0], failSteps }) });
     w.ciRun = run.id;
     if (jobs) w.build = run.jobs.reduce((n, job) => n + job.steps.length, 0);
@@ -163,6 +168,7 @@ export function portfolioActions(seed, index, saved, { pools, poolId, emit }) {
       const state = runtime.snapshot(), config = configuration(seed, next);
       const before = new Map(state.config.pools.map(p => [p.id, p.capacity]));
       const after = new Map(config.pools.map(p => [p.id, p.capacity]));
+      for (const id of after.keys()) if (!before.has(id)) state.online.push([id, 0]);
       // Retired lanes drain their current attempt; no new jobs can claim them.
       config.pools.push(...state.config.pools.filter(p => !after.has(p.id)));
       state.config = config;

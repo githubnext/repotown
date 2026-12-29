@@ -19,6 +19,10 @@ For a separate, opt-in enterprise calibration workflow, see
 `node scripts/study.mjs calibrate benchmark` to inspect the frozen results
 and compare weekday distributions without refitting or replacing this fixture.
 
+[The Reconstructed Enterprise](reconstructed-enterprise.md) uses a separate
+object history to resume work at historical origins and compare conditional
+and generated forecasts. Its one-day improvement did not persist at a week.
+
 ## Current-engine replay (2026-12-28)
 
 Repeating the 16-candidate search on Node 26.15.1 at `110a3194` selected

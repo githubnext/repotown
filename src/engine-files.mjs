@@ -26,6 +26,7 @@ export const PUBLIC_FILES = Object.freeze([
   "forecast/correlation.js", "forecast/sampling.js", "forecast/design.js", "forecast/statistics.js", "forecast/engine.js",
   "forecast/study.js", "forecast/decision.js", "forecast/examples.json", "forecast/dashboard.js",
   "calibration-dashboard.js", "calibration-example.json", "calibration-recovery.json", "calibration-rollout.json", "calibration-reviews.json",
+  "calibration-reconstruction.json", "calibration-public.json",
   "optimization.js", "optimization-search.js", "optimization-benchmarks.js", "optimization-dashboard.js", "optimization-robust.js",
   "cracktro/studies/optimize-director.json", "cracktro/studies/optimize-rollout.json", "cracktro/studies/optimize-change.json",
   "cracktro/studies/optimize-deliberation.json",
@@ -35,6 +36,9 @@ export const PUBLIC_FILES = Object.freeze([
   ...new Set([...catalog.values()].flatMap(({ id, assets, archive }) =>
     [`${archive ? "experiment" : id}.js`, `${id}.json`, ...assets].map(file => `cracktro/studies/${file}`))),
   ...engineFiles.map(file => `engine/modules/${file}`),
+  // Unmodified githubnext/cracktro@0cf80845d225e21447b0a477dc1987d879a47456 (skills/cracktro/engine and root license).
+  "engine/vendor/cracktro/graph.js", "engine/vendor/cracktro/msagl.js",
+  "engine/vendor/cracktro/LICENSE", "engine/vendor/cracktro/msagl-LICENSE.txt",
   "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "engine/assets/avatars/clover.jpg",
   "engine/assets/avatars/waypoint.jpg", "engine/assets/avatars/tusk.jpg",
   "engine/assets/avatars/pip.jpg", "engine/assets/avatars/patch.jpg",

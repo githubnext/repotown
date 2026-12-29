@@ -2449,6 +2449,42 @@ from source to destination along streets and between floors. Reduced
 motion leaves the arrows in place without moving dots. See
 [city layers](contributes.md#connect-buildings-with-city-layers) to add your own.
 
+Use the **view icon** beside **Layers** to cycle from the isometric town
+to **Episode graph**, **Town graph**, then back to the town. Its icon
+and tooltip show the next view. You can also open either graph directly
+from **Layers**.
+
+**Episode graph** rearranges the town's map to show enabled
+connections. With no layers selected it temporarily turns on **Episodes**.
+Open **Layers** to change connections or choose a work group. The same pair
+of buildings can have a separate arrow for each enabled layer.
+
+**Town graph** shows the town's structure instead of episodes
+or collector traces. **Repository tiles** connects each repository's
+town hall to its placed tiles. **Upstream repositories** connects a
+dependency to its declared upstream. An upstream without a loaded island
+appears by name only; opening the graph does not fetch it. Turn both
+off to see the placed tiles without structural arrows. Other work
+layers can be overlaid in either graph.
+
+Both graphs group tiles by repository and keep the town's HUD. The grid
+expands first, the 3D buildings move from their lots, then arrows draw
+from source to target. Reduced motion skips the animation. Drag to pan,
+scroll to zoom, or use the usual rotate, zoom, fit and full-screen
+controls. Live updates keep your pan and zoom. Changed links reroute
+around settled tiles, and new tiles use free space before moving nearby
+repositories. Use **Fit** to see the whole town again. Select a local
+building to center it, then select it again to open it.
+
+In **Layers**, change **Graph layout** from **Isometric** to a directional
+or force layout, or use the **Tour** arrows to step through connections.
+**Done** closes Layers without leaving the graph. With the map focused,
+Left and Right step through connections, Home fits the graph, and Escape
+returns to the town layout. To visit a selected tile on its own island,
+choose **Layers → Show in town**. Layout, bundled paths and tour frames
+use the vendored Cracktro graph and MSAGL.js modules, loaded in a worker
+on demand.
+
 Turn on **Layers → Episodes** to explore connected work and factory
 handoffs. The graph updates even when the layer is off. Each arrow
 represents a distinct pair of buildings. Use the filter to isolate one
@@ -3852,6 +3888,8 @@ availability, selection, disabled/pressed state, links and write confirmation
 remain authoritative; GitHub write button labels are not customizable.
 The one `minimap` widget is already installed. Its summary, **N** and any
 `button` with `"command": "minimap.toggle"` share the same host action.
+The `camera.view` button cycles through the episode graph, town graph and
+isometric view without opening `layers`.
 
 **Ticker widgets.** Extensions can add a top-level `hud.widgets` contribution
 with `"type": "ticker"`. For example:

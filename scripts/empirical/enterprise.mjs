@@ -22,7 +22,7 @@ const truth = { base: 2, borrowed: 1, service: 2, upkeep: true };
 const team = "team-mobile";
 const defaultSpec = recipe.calibration;
 
-function revision() {
+export function revision() {
   const hash = createHash("sha256");
   const files = [...engineFiles.map(f => `public/engine/modules/${f}`),
     "public/cracktro/studies/coordination-tax-model.js", "public/cracktro/studies/calibrated-enterprise-model.js",
@@ -281,7 +281,7 @@ export function forecastInput(result) {
     risk: { level: .9, quantiles: [.05, .5, .95] } };
 }
 
-function writePrivate(file, value) {
+export function writePrivate(file, value) {
   const temp = `${file}.${randomUUID()}.tmp`;
   writeFileSync(temp, value, { flag: "wx", mode: 0o600 });
   renameSync(temp, file);

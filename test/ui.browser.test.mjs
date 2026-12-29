@@ -2946,6 +2946,286 @@ cityTest("city layers draw independent street circuits and track extensions and 
   }), [true, false, "Closing PRs", "1", true, true, true, "2", true, true, true, true, "1", true, true, true, true]);
 });
 
+cityTest("Episode graph loads on demand, follows enabled layers and tours back to a tile", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(async ({ town, frames2, performance }) => {
+    const v = town.viewer, panel = v.el.querySelector(".ccity-layers");
+    const get = selector => v.el.querySelector(selector);
+    const wait = async predicate => {
+      for (let i = 0; i < 240; i++) {
+        if (predicate()) return;
+        await frames2();
+      }
+      throw new Error(panel.innerText);
+    };
+    const update = withRun => v.update({ name: "octo/home", issues: [{ id: "bug", title: "Bug" }],
+      pulls: [{ id: "fix", title: "Fix", closes: "bug" }], runs: withRun ? [{ id: "ci", name: "Checks", for: "fix" }] : [] });
+    update(true);
+    performance.clearResourceTimings();
+    v.el.querySelector('[title="Layers"]').click();
+    await frames2();
+    const loaded = () => performance.getEntriesByType("resource").some(entry => entry.name.endsWith("/ui/episode-graph.js"));
+    const out = [loaded()];
+    get('[data-graph="graph"]').click();
+    const count = () => get(".ccity-graph-caption")?.textContent;
+    await wait(() => count() === "Tiles: 3 · Connections: 2");
+    const canvas = get(".ccity-graph-stage canvas");
+    out.push(loaded(), !canvas.getContext("webgl").isContextLost(), get('[data-layer$="episodes"]').checked);
+    get('[title="Layers"]').click();
+    get('[data-layer$="closes"]').click();
+    await wait(() => count() === "Tiles: 3 · Connections: 3");
+    get('[data-layer$="episodes"]').click();
+    await wait(() => count() === "Tiles: 2 · Connections: 1");
+    out.push(!get('[data-tile="0:ci"]'));
+    get('[data-layer$="closes"]').click();
+    await wait(() => !get("[data-tile]") && get(".ccity-graph-notice").textContent.startsWith("No connections"));
+    get('[data-layer$="episodes"]').click();
+    await wait(() => count() === "Tiles: 3 · Connections: 2");
+    update(false);
+    await wait(() => count() === "Tiles: 2 · Connections: 1");
+    get('[title="Next connection"]').click();
+    out.push(count(), get('[data-tile][aria-pressed="true"]').dataset.tile);
+    get('[title="Show in town"]').click();
+    await frames2();
+    return [...out, panel.open, v.glowing()];
+  }), [false, true, true, true, true, "Fix → Bug · Episodes · closes", "0:bug", false, "bug"]);
+});
+
+cityTest("The map view icon cycles through both graphs and back without opening Layers", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, frames2, document }) => {
+    const v = town.viewer, get = selector => v.el.querySelector(selector);
+    v.update({ name: "octo/home", issues: [{ id: "bug", title: "Bug" }],
+      pulls: [{ id: "fix", title: "Fix", closes: "bug" }] });
+    const cycle = get('.ccity-bar [aria-label="Switch to episode graph"]');
+    const panel = get(".ccity-layers"), townCanvas = get(".ccity-gl");
+    const icons = new Set(), views = [];
+    const click = async ready => {
+      icons.add(cycle.querySelector("svg").innerHTML);
+      cycle.click();
+      for (let i = 0; i < 240 && !ready(); i++) await frames2();
+      if (!ready()) throw Error(get(".ccity-graph-notice")?.textContent || cycle.title);
+      views.push([cycle.getAttribute("aria-label"), panel.open, document.activeElement === cycle]);
+    };
+    cycle.focus();
+    await click(() => get('[data-tile="0:bug"]'));
+    const graphCanvas = get(".ccity-graph-stage canvas");
+    const episode = !get('[data-tile="0:branch"]') && get('[data-layer$="episodes"]').checked;
+    await click(() => get('[data-tile="0:branch"]'));
+    const townGraph = get(".ccity-graph-stage canvas") === graphCanvas && !!get('[data-layer="membership"]');
+    await click(() => !get(".ccity-graph-stage"));
+    const restored = get(".ccity-gl") === townCanvas && !get('[data-layer$="episodes"]').checked;
+    return { views, icons: icons.size, episode, townGraph, restored };
+  });
+  assert.deepEqual(result, { views: [["Switch to town graph", false, true], ["Switch to isometric view", false, true],
+    ["Switch to episode graph", false, true]], icons: 3, episode: true, townGraph: true, restored: true });
+});
+
+cityTest("Graph views share the town map, HUD, camera controls and selected building", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, RepoTown, document, frames2, KeyboardEvent }) => {
+    const v = town.viewer, get = selector => v.el.querySelector(selector);
+    const map = get(".ccity-map"), hud = get(".ccity-hud"), foot = get(".ccity-foot"), canvas = get(".ccity-gl");
+    const layers = get('[title="Layers"]'), panel = get(".ccity-layers");
+    const control = key => hud.querySelector(`[aria-keyshortcuts="${key}"]`);
+    const hit = el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    };
+    v.update({ name: "octo/home", issues: [{ id: "bug", title: "Bug" }],
+      pulls: [{ id: "fix", title: "Fix", closes: "bug" }] });
+    v.select("bug");
+    layers.click();
+    await frames2();
+    panel.querySelector('[data-graph="towngraph"]').click();
+    const tile = () => get('[data-tile="0:bug"]');
+    for (let i = 0; i < 240 && !tile(); i++) await frames2();
+    const stage = get(".ccity-graph-stage"), hall = get('[data-tile="0:branch"]');
+    const shared = !panel.open && stage.parentElement === map && stage.clientWidth === map.clientWidth &&
+      stage.clientHeight === map.clientHeight && document.activeElement === stage &&
+      get(".ccity-hud") === hud && get(".ccity-foot") === foot && hit(layers) && hit(control("Plus"));
+    const selected = tile().getAttribute("aria-pressed");
+    const size = tile().offsetWidth;
+    control("Plus").click();
+    const zoomed = tile().offsetWidth > size;
+    control("0").click();
+    const fitted = tile().offsetWidth === size, before = tile().style.transform;
+    control("R").click();
+    for (let i = 0; i < 240 && tile().style.transform === before; i++) await frames2();
+    const rotated = tile().style.transform !== before;
+    layers.click();
+    const options = panel.open && panel.querySelector("select").checkVisibility();
+    panel.querySelector("form button").click();
+    await frames2();
+    const resumed = !panel.open && stage.isConnected && hit(hall);
+    hall.click();
+    const selection = () => RepoTown.query(v.debugId, "state").selected;
+    const centered = selection() === "branch" && hall.getAttribute("aria-pressed") === "true";
+    stage.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await frames2();
+    const restored = !stage.isConnected && get(".ccity-gl") === canvas && document.activeElement === canvas &&
+      get(".ccity-hud") === hud && selection() === "branch" && v.camera().yaw === 135;
+    return { shared, selected, zoomed, fitted, rotated, options, resumed, centered, restored };
+  });
+  assert.deepEqual(result, { shared: true, selected: "true", zoomed: true, fitted: true, rotated: true,
+    options: true, resumed: true, centered: true, restored: true });
+});
+
+cityTest("Live graph updates keep settled tiles and the player's zoom while routing new links", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, frames2, document }) => {
+    const v = town.viewer, get = selector => v.el.querySelector(selector);
+    const update = (ids, closes) => v.update({ name: "octo/home", issues: ids.map(id => ({ id, title: id })),
+      pulls: [{ id: "fix", title: "Fix", closes }] });
+    const wait = async text => {
+      for (let i = 0; i < 240; i++) {
+        await frames2();
+        if (get(".ccity-graph-caption")?.textContent === text) return;
+      }
+      throw Error(get(".ccity-graph-notice")?.textContent || get(".ccity-graph-caption")?.textContent);
+    };
+    update(["a", "b"], "a");
+    get('[title="Layers"]').click();
+    get('[data-layer$="closes"]').click();
+    get('[data-graph="towngraph"]').click();
+    await wait("Tiles: 6 · Connections: 6");
+    const tile = id => get(`[data-tile="0:${id}"]`);
+    v.zoom(1.4);
+    tile("b").focus();
+    const pose = () => ["branch", "b", "fix"].map(id => [tile(id).style.transform, tile(id).style.width]);
+    const initial = pose();
+    update(["b", "a"], null);
+    await wait("Tiles: 6 · Connections: 5");
+    const rewired = pose();
+    update(["b", "c", "d"], "c");
+    await wait("Tiles: 7 · Connections: 7");
+    const positions = [...v.el.querySelectorAll("[data-tile]")].map(el => el.style.transform);
+    return { initial, rewired, grown: pose(), distinct: new Set(positions).size, focused: document.activeElement === tile("b"),
+      removed: !tile("a"), added: !!tile("c") && !!tile("d") };
+  });
+  assert.deepEqual(result.rewired, result.initial);
+  assert.deepEqual(result.grown, result.initial);
+  assert.equal(result.distinct, 7);
+  assert.ok(result.focused && result.removed && result.added);
+});
+
+cityTest("Episode graph extends the grid, moves tiles, then draws the routes and keeps a tour across layouts", async ({ evaluate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 720, deviceScaleFactor: 1, mobile: false });
+  const result = await evaluate(async window => {
+    const { town, frames2 } = window, v = town.viewer, get = selector => v.el.querySelector(selector);
+    v.update({ name: "octo/home", issues: [{ id: "bug", title: "Bug" }],
+      pulls: [{ id: "fix", title: "Fix", closes: "bug" }], runs: [{ id: "ci", name: "Checks", for: "fix" }] });
+    get('[title="Layers"]').click();
+    await frames2();
+    // Step the animation independently of the time spent in the layout worker.
+    const raf = window.requestAnimationFrame.bind(window), frames = new Map();
+    let now = 0, id = 0;
+    window.performance.now = () => now;
+    window.requestAnimationFrame = callback => { frames.set(++id, callback); return id; };
+    window.cancelAnimationFrame = key => frames.delete(key);
+    const at = ms => {
+      now = ms;
+      const batch = [...frames.values()];
+      frames.clear();
+      for (const draw of batch) draw(now);
+    };
+    const wait = async ready => {
+      for (let i = 0; i < 240; i++) {
+        at(now);
+        if (ready()) return;
+        await new Promise(raf);
+      }
+      throw new Error(get(".ccity-layers").innerText);
+    };
+    get('[data-graph="graph"]').click();
+    const tile = () => get('[data-tile="0:bug"]');
+    await wait(tile);
+    const position = () => tile().style.transform;
+    const grid = get(".ccity-graph-grid"), lot = position(), initial = grid.style.clipPath;
+    at(200);
+    const extending = grid.style.clipPath !== initial && grid.style.clipPath !== "none" && position() === lot;
+    at(700);
+    const moving = position(), extended = grid.style.clipPath === "none";
+    const canvas = get(".ccity-graph-stage canvas"), gl = canvas.getContext("webgl");
+    const pixels = new Uint32Array(canvas.width * canvas.height);
+    const ink = ms => {
+      at(ms);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pixels.buffer));
+      return pixels.reduce((count, pixel) => count + Number(pixel !== 0), 0);
+    };
+    const houses = ink(1022), settled = position();
+    const partial = ink(1200), finished = ink(1400);
+    const still = position() === settled;
+    get('[title="Layers"]').click();
+    const closes = get('[data-layer$="closes"]');
+    closes.click();
+    await wait(() => get(".ccity-graph-caption").textContent.endsWith("Connections: 3"));
+    const stable = position() === settled && get(".ccity-graph-overlay").style.opacity === "1";
+    closes.click();
+    await wait(() => get(".ccity-graph-caption").textContent.endsWith("Connections: 2"));
+    get('[title="Next connection"]').click();
+    at(1900);
+    const selected = () => get("[data-tile][aria-pressed=true]")?.dataset.tile;
+    const before = position(), mode = get(".ccity-graph-options select");
+    mode.value = "LR";
+    mode.dispatchEvent(new Event("change"));
+    await wait(() => !get(".ccity-graph-notice").textContent);
+    const anchored = position() === before;
+    at(2900);
+    return { extending, extended, moved: moving !== lot && moving !== settled, still, stable, houses, partial, finished,
+      anchored, reflowed: position() !== before, selected: selected(), stop: get(".ccity-graph-caption").textContent };
+  });
+  const { houses, partial, finished, ...motion } = result;
+  assert.ok(houses > 0 && houses < partial && partial < finished, JSON.stringify(result));
+  assert.deepEqual(motion, { extending: true, extended: true, moved: true, still: true, stable: true, anchored: true, reflowed: true,
+    selected: "0:bug", stop: "Fix → Bug · Episodes · closes" });
+});
+
+cityTest("Town graph scopes tiles by island and connects upstream repositories independently of episodes", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(async ({ town, RepoTown, document, frames2 }) => {
+    town.destroy();
+    const data = name => ({ name, host: false, issues: [{ id: "same", title: name }] });
+    const city = RepoTown.mount(document.querySelector("main"), {
+      data: { ...data("octo/home"), dependencies: [{ id: "pkg", upstream: "OCTO/away" }, { id: "lib", upstream: "octo/lib" }] },
+      game: RepoTown.defineGame({ maxRepos: 2 }), islands: true, neighbors: [{ data: data("octo/away") }], motion: false,
+    });
+    try {
+      const v = city.viewer, panel = v.el.querySelector(".ccity-layers"), get = selector => v.el.querySelector(selector);
+      await v.ui.ready;
+      v.el.querySelector('[title="Layers"]').click();
+      await frames2();
+      const episodes = get('[data-layer$="episodes"]');
+      episodes.click();
+      get('[data-graph="towngraph"]').click();
+      const wait = async predicate => {
+        for (let i = 0; i < 240; i++) {
+          if (predicate()) return;
+          await frames2();
+        }
+        throw new Error(panel.innerText);
+      };
+      const repos = () => [...v.el.querySelectorAll(".ccity-graph-repo")].map(el => el.textContent).sort();
+      await wait(() => repos().length === 3);
+      get('[title="Layers"]').click();
+      const out = [repos(), episodes.checkVisibility(), get('[data-layer="upstream"]').parentElement.lastChild.textContent,
+        get('[data-tile="0:same"]').title, get('[data-tile="1:same"]').title];
+      get('[data-layer="membership"]').click();
+      await wait(() => get(".ccity-graph-caption").textContent.endsWith("Connections: 2"));
+      get('[title="Next connection"]').click();
+      out.push(get('[data-tile][aria-pressed="true"]').dataset.tile);
+      get('[title="Next connection"]').click();
+      out.push(get('[title="Show in town"]').hidden);
+      get('[data-layer="upstream"]').click();
+      await wait(() => repos().length === 2);
+      out.push(get('[title="Next connection"]').disabled);
+      panel.close();
+      get('[data-tile="1:same"]').click();
+      get('[title="Layers"]').click();
+      get('[title="Show in town"]').click();
+      await frames2();
+      return [...out, city.viewer.model.name, city.viewer.glowing()];
+    } finally { city.destroy(); }
+  }), [["octo/away", "octo/home", "octo/lib"], false, "2", "octo/home · Issue · octo/home · open",
+    "octo/away · Issue · octo/away · open", "1:branch", true, true, "octo/away", "same"]);
+});
+
 cityTest("Episodes filters synthetic work components without inventing workflow runs", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;

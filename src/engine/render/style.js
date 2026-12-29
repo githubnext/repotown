@@ -197,7 +197,7 @@ const CSS = `
 .ccity-layers form,.ccity-layers label:not([hidden]){display:flex;align-items:center;gap:10px;justify-content:space-between}
 .ccity-episodes:not([hidden]),.ccity-layer-controls:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px 4px}
 .ccity-layers select{min-height:32px;max-width:100%;font:inherit;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
-.ccity-layers:has(.ccity-episodes:not([hidden]) .ccity-provenance){width:min(390px,92vw)}
+.ccity-layers:not([data-graph=towngraph]):has(.ccity-episodes:not([hidden]) .ccity-provenance){width:min(390px,92vw)}
 .ccity-provenance{width:100%;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;line-height:1.35}
 .ccity-provenance>strong,.ccity-provenance ol,.ccity-layers .ccity-provenance input{width:100%;margin:0}
 .ccity-layers .ccity-provenance input[type=text]{height:32px;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
@@ -219,6 +219,29 @@ const CSS = `
 .ccity-layers label{min-height:40px;cursor:pointer;overflow-wrap:anywhere}
 .ccity-layers input{accent-color:var(--_cc-accent);width:16px;height:16px;flex:none}
 .ccity-layers label span:last-child{margin-left:auto;border-left:5px solid var(--wire);padding-left:8px;font:12px var(--mono,monospace)}
+.ccity-graph-launch:not([hidden]){display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.ccity-graph-launch button{flex:auto}
+.ccity-layers[data-graph=towngraph] .ccity-graph-evidence,.ccity-graph-stage~.ccity-islands{display:none}
+.ccity-graph-options{padding:8px 0;border-bottom:1px solid var(--_cc-line)}
+.ccity-graph-options>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.ccity-graph-caption{margin-top:6px;font-size:12px;line-height:1.4}
+.ccity-graph-stage{position:absolute;inset:0;isolation:isolate;overflow:clip;touch-action:none;cursor:grab;user-select:none}
+.ccity-graph-stage::before{content:"";position:absolute;inset:0;background:var(--_cc-bg);opacity:var(--graph-opacity,0)}
+.ccity-graph-grid{position:absolute;inset:0;opacity:0;pointer-events:none;background-image:linear-gradient(26.565deg,transparent calc(50% - 1px),var(--_cc-line) 50%,transparent calc(50% + 1px)),linear-gradient(-26.565deg,transparent calc(50% - 1px),var(--_cc-line) 50%,transparent calc(50% + 1px))}
+.ccity-graph-stage:active{cursor:grabbing}
+.ccity-graph-stage canvas[hidden]{display:none}
+.ccity-graph-stage canvas,.ccity-graph-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ccity-graph-repo{position:absolute;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ccity-graph-repo strong{overflow:hidden;text-overflow:ellipsis;background:var(--_cc-bg);font:600 12px var(--mono,monospace)}
+.ccity-graph-repo::after{content:"";flex:1;border-top:1px solid var(--_cc-line)}
+.ccity .ccity-graph-overlay button{position:absolute;display:flex;align-items:end;justify-content:center;pointer-events:auto;color:var(--_cc-fg);background:transparent;padding:0;min-height:0;min-width:0;border:0;outline:none;box-shadow:none}
+.ccity .ccity-graph-overlay button span{position:absolute;top:79%;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--_cc-bg);padding:0 3px;line-height:1.15}
+.ccity .ccity-graph-overlay.compact button:not(:hover,:focus-visible,[aria-pressed=true]) span{display:none}
+.ccity .ccity-graph-overlay button:is(:hover,:focus-visible,[aria-pressed=true]){z-index:1}
+.ccity .ccity-graph-overlay button:is(:hover,:focus-visible,[aria-pressed=true]) span{display:block;max-width:min(36ch,60vw)}
+.ccity .ccity-graph-overlay button:is(:hover,:focus-visible,.source,[aria-pressed=true])::before{content:"";position:absolute;left:18%;top:21.6%;width:64%;height:64%;box-sizing:border-box;transform:scaleY(.5) rotate(45deg);border:3px solid var(--_cc-accent);pointer-events:none}
+.ccity .ccity-graph-overlay button.source::before{border-style:dashed}
+.ccity-graph-notice:not(:empty){position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:90%;width:max-content;background:var(--_cc-bg);padding:4px 8px;pointer-events:none}
 .ccity[hidden],.ccity-overview .ccity-head{display:none}
 .ccity-overview .ccity-foot:not(:has(.ccity-dashboard-dock:not(:empty),.ccity-minimap .ccity-ecosystem)){display:none}
 .ccity-overview .ccity-foot .ccity-daylight{display:none}

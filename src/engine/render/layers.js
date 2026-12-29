@@ -33,12 +33,28 @@ function terminal(lot, toward) {
   return { x: lot.x + Math.sign(toward.x - lot.x) * radius, z: lot.z + Math.sign(toward.z - lot.z) * radius };
 }
 
-export function layerPaths(layer, model, plan) {
+// Both views use the same resolved, directed pairs and the same per-layer limit.
+export function layerLinks(layer, model, plan) {
   const paths = new Map();
   function connect(from, to) {
     if (!from || !to || from === to || !plan.lots.has(from) || !plan.lots.has(to)) return;
     const key = JSON.stringify([from, to]);
     if (paths.has(key) || paths.size > MAX_FLOWS) return;
+    paths.set(key, { from, to });
+  }
+  for (const { from, to } of layer.connections ?? []) connect(resolveRef(model, from)?.id, resolveRef(model, to)?.id);
+  if (layer.flow) for (const flow of model.flows) if (flow.label === layer.flow) connect(flow.from, flow.to);
+  if (layer.relations) for (const item of model.entities) {
+    if (layer.relations.includes("for")) connect(item.id, item.for);
+    for (const link of item.related ?? []) if (layer.relations.includes(link.relation)) connect(item.id, link.id);
+    if (paths.size > MAX_FLOWS) break;
+  }
+  return { paths: [...paths.values()].slice(0, MAX_FLOWS), limited: paths.size > MAX_FLOWS };
+}
+
+export function layerPaths(layer, model, plan) {
+  const { paths, limited } = layerLinks(layer, model, plan);
+  return { limited, paths: paths.map(({ from, to }) => {
     const a = plan.lots.get(from), b = plan.lots.get(to);
     let path;
     if (a.x === b.x && a.z === b.z) {
@@ -50,16 +66,8 @@ export function layerPaths(layer, model, plan) {
       path[0] = start;
       path[path.length - 1] = end;
     }
-    paths.set(key, { from, to, path, length: lengthOf(path) });
-  }
-  for (const { from, to } of layer.connections ?? []) connect(resolveRef(model, from)?.id, resolveRef(model, to)?.id);
-  if (layer.flow) for (const flow of model.flows) if (flow.label === layer.flow) connect(flow.from, flow.to);
-  if (layer.relations) for (const item of model.entities) {
-    if (layer.relations.includes("for")) connect(item.id, item.for);
-    for (const link of item.related ?? []) if (layer.relations.includes(link.relation)) connect(item.id, link.id);
-    if (paths.size > MAX_FLOWS) break;
-  }
-  return { paths: [...paths.values()].slice(0, MAX_FLOWS), limited: paths.size > MAX_FLOWS };
+    return { from, to, path, length: lengthOf(path) };
+  }) };
 }
 
 export function buildLayer({ solid, T, c }, paths, tone, selected, signals, directed = false) {
