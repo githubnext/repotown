@@ -270,12 +270,17 @@ answer different questions. Small panels and shared infrastructure limit
 generalization. Neither this synthetic recovery nor the unchanged historical
 public benchmark validates causal effects in a real enterprise.
 
-### Independent recovery protocol · panel 1
+### Independent recovery protocol · weekly panel 1
 
-Freeze the design before inspecting this panel. Use 200 prior draws from
+The one-day proposal is superseded **before running the panel** by a
+minimum of seven consecutive days per training window. Use 200 prior draws from
 the reference recipe, addressed by `seedFor(1729, "sbc-panel-v1", i)` for
-`i` from 0 through 199. Each draw generates four independent 24-hour
+`i` from 0 through 199. Each draw generates four independent 168-hour
 workloads, excluding mobile through the same observation lens as the fit.
+Generate daily routine tasks independently but never restart the scheduler
+or clear the backlog at midnight. Fit the distribution of daily deliveries
+in each week, retaining the original daily scale and variance settings.
+Pool job durations and queue waits over the entire week.
 Use the fitted family on **both** sides (no omitted upkeep), the original
 two simulator replicates per proposal, waves, tolerances, 24 particles and
 600-proposal budget. Never read the original team's outcomes, future
@@ -306,3 +311,10 @@ A deviation can reflect ABC tolerance, finite particles or the simulator
 replication design. No detected deviation does not establish calibration;
 any incomplete fits preclude an unconditional conclusion. This checks
 inference under a known model, not external or causal validity.
+
+For the separate misspecification study, seed fresh training and team/future
+blocks with `seedFor(1729, "week", i)` for `i` from 0 through 3. Use eight
+new independent rollout pairs (`"week-rollout"`, indices 1–8). Start the
+capacity change at hour 168 and score deliveries in the following 24 hours.
+The two upkeep tasks recur daily only in the synthetic data generator and
+the explicit ablation. Do not reuse the earlier day-long study as validation.
