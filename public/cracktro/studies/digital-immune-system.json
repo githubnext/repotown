@@ -1,0 +1,60 @@
+{
+  "id": "2026-12-29-digital-immune-system",
+  "model": "./digital-immune-system.js",
+  "question": "Can an enterprise prevent repeat incidents without slowing delivery?",
+  "steps": 730,
+  "batchSteps": 90,
+  "seeds": [7, 19, 23, 31, 43, 53, 67, 79],
+  "reference": "None",
+  "arms": {
+    "None": {"policy": "none"},
+    "Personal": {"policy": "personal"},
+    "Peers": {"policy": "peer"},
+    "Repository": {"policy": "repository"},
+    "Champions": {"policy": "champion"},
+    "Enterprise": {"policy": "enterprise"},
+    "Mandatory": {"policy": "mandatory"},
+    "Policy": {"policy": "policy"},
+    "Shared": {"policy": "shared"},
+    "Copies": {"policy": "copies"},
+    "Independent": {"policy": "independent"},
+    "Validated": {"policy": "validated"},
+    "Disclosure": {"policy": "disclosure"},
+    "Governed": {"policy": "none", "controller": "hybrid"},
+    "Adaptive": {"policy": "adaptive", "controller": "hybrid"}
+  },
+  "evidence": "Synthetic. Continuous daily Governor clock; no drain. Fixed one-slot unless specified. Indicators are noisy. Only aggregate research outcomes include latent risk.",
+  "calibration": {
+    "version": 1, "seed": 10331, "windows": [1021, 1022, 1023, 1024], "days": 182,
+    "lens": {"resolution": 24, "sample": 0.95, "identity": 0.85},
+    "parameters": {
+      "turnover": {"scope":"enterprise", "distribution":"choice", "values":[5, 15, 35], "initial":15},
+      "transfer": {"scope":"team", "distribution":"choice", "values":[45, 75, 95], "initial":75},
+      "halfLife": {"scope":"organization", "distribution":"choice", "values":[60, 180, 360], "initial":180},
+      "accuracy": {"scope":"repository", "distribution":"choice", "values":[60, 80, 95], "initial":80}
+    },
+    "observables": {
+      "repeatReports": {"observation": 16, "structural": 81, "scale": 30},
+      "postmortemUse": {"observation": 4, "structural": 25, "scale": 15},
+      "closureTime": {"observation": 1, "structural": 9, "scale": 6},
+      "lessonTransit": {"observation": 4, "structural": 16, "scale": 12},
+      "departures": {"observation": 1, "structural": 2, "scale": 4},
+      "controlUpkeep": {"observation": 4, "structural": 16, "scale": 12}
+    },
+    "cutoff": 3, "waves": [24], "trajectories": 4, "replicates": 2,
+    "particles": 16, "generations": 2, "tolerance": 2, "budget": 180
+  },
+  "experiment": {
+    "crossSeeds": [7, 19, 23, 31],
+    "crossArms": ["None", "Repository", "Shared", "Validated", "Adaptive"],
+    "scenarios": {
+      "stable": {}, "departures": {"turnover": 60}, "growth": {"growth": 60},
+      "novelty": {"novelty": 65}, "restructure": {"restructure": 1},
+      "common": {"dependencies": 90}, "adoption": {"adoption": 100},
+      "combined": {"turnover": 60, "growth": 60, "novelty": 65, "restructure": 1, "dependencies": 90, "adoption": 100}
+    },
+    "quotas": [0, 1, 2, 3], "frontierArms": ["None", "Shared", "Validated"],
+    "candidates": ["None", "Repository", "Shared", "Copies", "Validated", "Adaptive"],
+    "train": 7101, "test": 7102, "points": 12, "bootstrap": 7103, "draws": 2000
+  }
+}
