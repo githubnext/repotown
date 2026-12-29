@@ -39,6 +39,8 @@ export async function resolveStudy(input) {
 }
 
 export function studyValue(entry, value, metric = "") {
+  if (entry.id === "security-economy" && (metric === "selection" && value === -10 || value === -1 &&
+      ["lossRatio", "combinedRatio", "volatility", "insurerHHI", "bookHHI", "supplierHHI", "tailDependence"].includes(metric))) return null;
   if (entry.id === "monoculture" && value === -1) return null;
   if (entry.id === "learning-dividend" && value === -1 &&
       ["firstDiagnosis", "subsequentDiagnosis", "survival", "reuseRate", "transferRate", "costPerLesson",

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security finance · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="security-economy.css">
+<header class="bar">
+  <a href="portfolio.html?enterprise"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Enterprise</a>
+  <h1>Security finance</h1>
+  <nav class="bar"><a class="link" href="invisible-enterprise.html">Enterprise telemetry</a>
+    <a class="link" href="agent-arms-race.html">Automation control room</a>
+    <a class="link" href="studies.html#security-economy">Run study</a>
+    <a href="cracktro/#com-security-economy">Play the story ↗</a></nav>
+</header>
+<p role="alert" id="error"></p>
+<main>
+  <section aria-label="Risk and money flows">
+    <h2>Different suppliers, one bad quarter</h2>
+    <p>Why did several customers lose service together? Investigate a claim before changing the contracts.</p>
+    <div class="bar">
+      <button id="shock">Shared shock</button>
+      <input type="range" min="1" max="20" value="9" id="quarter" aria-label="Quarter">
+      <output id="clock" for="quarter"></output>
+      <button id="next">Next quarter</button>
+    </div>
+    <article>
+      <div class="bar"><h2>Who bears the damage?</h2><strong id="loss"></strong></div>
+      <div class="split" aria-hidden="true"><span id="paid"></span></div>
+      <div class="bar"><b id="transfer"></b><b id="retained"></b></div>
+      <p id="flow"></p>
+      <p id="solvency"></p>
+      <p id="comparison" role="status"></p>
+    </article>
+    <article>
+      <div class="bar"><h2>Investigate claims</h2><small id="cluster"></small></div>
+      <div class="bar"><select id="claim" aria-label="Incident"></select>
+        <button id="trace" class="primary">Trace dependency</button><button id="settle">Go to settlement</button></div>
+      <p id="exposure"></p>
+      <p id="root" role="status"></p>
+      <ol id="payments"></ol>
+    </article>
+    <article>
+      <div class="bar"><h2>Procurement and underwriting</h2><select id="firm" aria-label="Enterprise"></select></div>
+      <p id="quotes"></p><p id="evidence"></p>
+      <details><summary>Annual allocation and coverage terms</summary><ul id="costs"></ul></details>
+    </article>
+  </section>
+  <section aria-label="Replay contracts">
+    <h2>Negotiate the next replay</h2>
+    <p id="seed"></p>
+    <form id="terms">
+      <div class="filters">
+        <label>Coverage<select name="insurance">
+          <option value="risk">Risk adjusted</option><option value="self">Self-insure</option>
+          <option value="flat">Flat rate</option><option value="incentive">Prevention discount</option>
+        </select></label>
+        <label>Liability<select name="liability">
+          <option value="shared">Shared</option><option value="consumer">Consumer</option>
+          <option value="supplier">Supplier</option><option value="strict">Strict</option>
+          <option value="negligence">Negligence</option>
+        </select></label>
+        <label>Deductible<input name="deductible" type="number" min="0" max="40" value="6" required></label>
+        <label>Annual limit<input name="limit" type="number" min="1" max="100" value="60" required></label>
+        <label>Liability cap<input name="cap" type="number" min="0" max="100" value="40" required></label>
+        <label>Common losses<select name="exclude"><option value="0">Include</option><option value="1">Exclude</option></select></label>
+        <label>Prevention budget<select name="prevention"><option value="0">Governor</option>
+          <option value="5">5 credits</option><option value="15">15 credits</option><option value="25">25 credits</option></select></label>
+        <label>Commission audit<select name="assurance">
+          <option value="adaptive">Compliance team</option><option value="none">None</option>
+          <option value="assessment">Assessment</option><option value="certificate">Certification</option>
+          <option value="independent">Independent</option><option value="continuous">Continuous</option>
+          <option value="provenance">Provenance</option></select></label>
+        <label>Supplier<select name="supplier"><option value="0">Procurement team</option>
+          <option value="1">Elm</option><option value="2">Ash</option><option value="3">Oak</option></select></label>
+        <label>Library funding<select name="funding"><option value="voluntary">Voluntary</option>
+          <option value="collective">Collective</option><option value="proportional">By size</option>
+          <option value="required">Required</option><option value="subsidy">Insurer subsidy</option></select></label>
+        <label>Insurer book<select name="book"><option value="competitive">Competitive</option>
+          <option value="concentrated">Concentrated</option><option value="balanced">Diversified</option></select></label>
+        <label>Technology<select name="roots"><option value="1">Shared</option><option value="3">Separate roots</option></select></label>
+      </div>
+      <div class="bar"><button type="reset">Original terms</button><button type="submit" class="primary">Replay five years</button></div>
+    </form>
+    <p>Terms apply to every enterprise from quarter 1. Amounts are credits per size unit. Each finance team accepts the cheapest affordable offer or goes without cover.</p>
+    <p>Scenario only: the first library fails in quarter 9. The registered experiment does not force this event.</p>
+  </section>
+</main>
+<script type="module" src="security-economy.js"></script>
+</html>

@@ -1,0 +1,15 @@
+header nav, #retained { margin-left: auto }
+#quarter { flex: 1; min-width: 6rem; accent-color: var(--ui-accent) }
+.split { display: flex; height: 1rem; border-radius: 4px; overflow: hidden; margin: .7rem 0; background: var(--ui-warning) }
+#paid { background: var(--ui-accent) }
+#transfer { color: var(--ui-accent) }
+#retained { color: var(--ui-warning) }
+#root, #comparison { color: var(--ui-fg); font-weight: 600 }
+#root:not(:empty) { border-left: 3px solid var(--ui-accent); padding-left: .6rem }
+#terms { margin: 1rem 0 }
+#terms .filters { margin: 0 }
+summary { cursor: pointer; font-weight: 600 }
+@media (max-width: 850px) {
+  header nav { margin-left: 0 }
+  #terms .filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)) }
+}

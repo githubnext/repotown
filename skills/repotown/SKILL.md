@@ -30,6 +30,12 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   See [the investigation guide](references/ecosystem-map.md#the-phishing-epidemic).
 - **Fund security work:** open **Enterprise → Security marketplace** or run
   `/studies run security-marketplace` to [trace a private report and compare funding](references/ecosystem-map.md#the-security-marketplace).
+- **Follow an insurance claim:** open **Enterprise → Security finance**.
+  Investigate the simultaneous claims in quarter 9, advance to settlement,
+  then change the deductible or liability terms and replay. Compare payouts
+  with physical damage. Run `/studies run security-economy` for five matched years.
+- **Estimate unseen debt:** open **Automation control room → The Invisible Enterprise**.
+  Trace delivered evidence in Episodes and commit a diagnosis before revealing debt.
 - **Investigate automation overload:** open **Enterprise → Automation control room** or run
   `/studies run agent-arms-race`. Compare the first and last two weeks, then replay
   with independent verification and inspect a verification session's evidence.
