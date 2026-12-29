@@ -42,10 +42,23 @@ export async function resolveStudy(input) {
   if (!Array.isArray(seeds) || seeds.length > 64 || new Set(seeds).size !== seeds.length)
     throw new Error("Choose up to 64 distinct seeds.");
   if (steps > recipe.steps) throw new Error(`Maximum horizon: ${recipe.steps} steps.`);
-  if (!Array.isArray(arms) || !arms.every(name => typeof name === "string" && Object.hasOwn(recipe.arms, name)) ||
-      new Set(arms).size !== arms.length || arms.length * seeds.length > 128)
+  /** @type {any} */
+  let selected;
+  if (Array.isArray(arms)) {
+    if (!arms.length || !arms.every(name => typeof name === "string" && Object.hasOwn(recipe.arms, name)) ||
+        new Set(arms).size !== arms.length || arms.length * seeds.length > 128)
+      throw new Error("Choose distinct template arms and at most 128 trials.");
+    selected = Object.fromEntries(arms.map(name => [name, recipe.arms[name]]));
+  } else if (arms && typeof arms === "object") {
+    const armEntries = Object.entries(arms);
+    const isPlainArmObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+    if (!armEntries.length || !armEntries.every(([name, cfg]) => typeof name === "string" && name.trim().length > 0 && isPlainArmObj(cfg)) ||
+        armEntries.length * seeds.length > 128)
+      throw new Error("Choose distinct arm configurations and at most 128 trials.");
+    selected = Object.fromEntries(armEntries.map(([name, cfg]) => [name, { ...cfg }]));
+  } else {
     throw new Error("Choose distinct template arms and at most 128 trials.");
-  const selected = Object.fromEntries(arms.map(name => [name, recipe.arms[name]]));
+  }
   const design = { model: recipe.model, seeds, steps, arms: selected, batchSteps: recipe.batchSteps };
   const runs = trials(design, url);
   return { entry, spec, design, runs, url };
@@ -79,6 +92,9 @@ export function studyLink(spec) {
 }
 
 export function shareLink(spec) {
+  if (spec && typeof spec === "object" && spec.arms !== undefined && !Array.isArray(spec.arms)) {
+    throw new Error("Custom arm parameter configurations cannot be encoded as a template-only share hash; export results JSON instead.");
+  }
   return `https://githubnext.github.io/repotown/studies.html${new URL(studyLink(spec)).hash}`;
 }
 

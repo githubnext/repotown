@@ -991,3 +991,130 @@ test("bidirectional equivalence across CLI, MCP, studies-http backend, and servi
   assert.equal(mcpReplies[0].result.isError, false);
   assert.equal(mcpReplies[0].result.structuredContent.verified, true);
 });
+
+test("Polish Wave B: paused 10/12 Study Card abstains, compare() CIs are deterministic across random runIds, and custom parameters preserve arm configs while refusing lossy hash share", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-polish-b-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const backend = createStudiesBackend({ cwd, repoRoot: REPO_ROOT });
+  t.after(() => backend.close());
+  const { resolveStudy, shareLink } = await import("../public/studies.js");
+
+  // PB1: Paused 10/12 run (`maxTrials: 10`) -> `getStatus`, `compareRun`, and `explainRun` MUST abstain (never `"supported"`)!
+  let paused10RunId = "";
+  try {
+    const out = await service.run("dummy", {
+      seeds: [7, 19, 42, 101, 53, 63],
+      jobs: 2,
+      budget: { maxTrials: 10 },
+    });
+    paused10RunId = out.runId;
+  } catch (err) {
+    assert.equal(/** @type {any} */ (err).code, "ERR_BUDGET");
+    paused10RunId = /** @type {any} */ (err).details.runId;
+  }
+  const pausedApiRes = await service.results(paused10RunId);
+  assert.equal(pausedApiRes.executionStatus, "paused");
+  assert.equal(pausedApiRes.scientificOutcome.decision, "abstain");
+
+  const pausedHttpStatus = await backend.getStatus(paused10RunId);
+  assert.equal(pausedHttpStatus.run.status, "paused");
+  assert.equal(pausedHttpStatus.studyCard.completedTrials, 10);
+  assert.equal(pausedHttpStatus.studyCard.totalTrials, 12);
+  assert.equal(pausedHttpStatus.studyCard.decision.status, "abstain");
+  assert.match(pausedHttpStatus.studyCard.decision.rationale, /10 of 12 trials complete \(status: paused\)/);
+  assert.ok(pausedHttpStatus.studyCard.comparisons.every((/** @type {any} */ c) => c.decision.status === "abstain"));
+  assert.ok(
+    pausedHttpStatus.studyCard.comparisons.every((/** @type {any} */ c) =>
+      c.metrics.every((/** @type {any} */ m) => m.decisionStatus === "abstain"),
+    ),
+  );
+
+  const pausedHttpCompare = await backend.compareRun({ runId: paused10RunId });
+  assert.equal(pausedHttpCompare.comparison.decision.status, "abstain");
+  assert.equal(pausedHttpCompare.studyCard.decision.status, "abstain");
+
+  const pausedHttpExplain = await backend.explainRun({ runId: paused10RunId });
+  assert.equal(pausedHttpExplain.decision.status, "abstain");
+  assert.match(pausedHttpExplain.explanation, /^Abstain \(paused, 10\/12 trials complete\)/);
+
+  // PB2: Five repeated runs of `dummy` (`steps: 1, seeds: [1,2,3,7,8,9,12,14]`) produce identical `results()` and `compare()` decisions & CIs across random `runId`s!
+  /** @type {Array<{ runId: string, resultsDecision: string, compareDecision: string, resultsCi: [number, number] | null, compareCi: [number, number] | null }>} */
+  const fiveRuns = [];
+  for (let i = 0; i < 5; i++) {
+    const r = await service.run("dummy", {
+      steps: 1,
+      jobs: 2,
+      seeds: [1, 2, 3, 7, 8, 9, 12, 14],
+    });
+    const res = await service.results(r.runId);
+    const cmp = await service.compare(r.runId);
+    fiveRuns.push({
+      runId: r.runId,
+      resultsDecision: res.scientificOutcome.decision,
+      compareDecision: cmp.scientificOutcome.decision,
+      resultsCi: res.comparisons[0].metrics.reviewed.ci95,
+      compareCi: cmp.comparisons[0].metrics.reviewed.ci95,
+    });
+  }
+  assert.equal(new Set(fiveRuns.map(x => x.runId)).size, 5, "Each run receives a distinct random runId");
+  for (const item of fiveRuns) {
+    assert.equal(item.resultsDecision, "supported");
+    assert.equal(item.compareDecision, "supported");
+    assert.deepEqual(item.compareCi, item.resultsCi);
+    assert.deepEqual(item.compareCi, fiveRuns[0].compareCi);
+  }
+
+  // Also check custom-reference intra-run and cross-run `compare()` determinism across distinct `runId`s
+  const revCmp0 = await service.compare(fiveRuns[0].runId, undefined, { referenceArm: "Two reviews per day" });
+  const revCmp1 = await service.compare(fiveRuns[1].runId, undefined, { referenceArm: "Two reviews per day" });
+  assert.deepEqual(revCmp0.comparisons[0].metrics.reviewed.ci95, revCmp1.comparisons[0].metrics.reviewed.ci95);
+
+  const cross01 = await service.compare(fiveRuns[0].runId, fiveRuns[1].runId);
+  const cross23 = await service.compare(fiveRuns[2].runId, fiveRuns[3].runId);
+  assert.deepEqual(cross01.comparisons[0].metrics.reviewed.ci95, cross23.comparisons[0].metrics.reviewed.ci95);
+
+  // PB3: Custom `parameters: { capacity: 3 }` refuses lossy hash `share(runId)` with ERR_VALIDATION,
+  // preserves `{ capacity: 3 }` through `resolveStudy((await backend.getRawRun(runId)).spec)`, and serves HTTP 200 on `open(runId)`!
+  const customParamRun = await service.run("dummy", {
+    seeds: [7],
+    parameters: { capacity: 3 },
+  });
+  await assert.rejects(
+    () => service.share(customParamRun.runId),
+    (/** @type {any} */ err) => {
+      assert.equal(err.code, "ERR_VALIDATION");
+      assert.match(err.message, /export.*--sanitized/i);
+      return true;
+    },
+  );
+
+  const rawCustom = await backend.getRawRun(customParamRun.runId);
+  assert.deepEqual(rawCustom.design.arms, {
+    "One review per day": { capacity: 3 },
+    "Two reviews per day": { capacity: 3 },
+  });
+  assert.throws(() => shareLink(rawCustom.spec), /Custom arm parameter configurations/);
+  const roundTripped = await resolveStudy(rawCustom.spec);
+  assert.deepEqual(roundTripped.design.arms, {
+    "One review per day": { capacity: 3 },
+    "Two reviews per day": { capacity: 3 },
+  });
+
+  const openedCustom = await service.open(customParamRun.runId, { port: 0 });
+  t.after(() => openedCustom.close());
+  const customUrl = new URL(openedCustom.url);
+  const customToken = /(?:^|&)studies=([a-z0-9-]+)/i.exec(customUrl.hash.slice(1))?.[1];
+  assert.ok(customToken);
+  const customHttpRes = await fetch(
+    `http://127.0.0.1:${openedCustom.port}/.repotown/studies/runs/${encodeURIComponent(customParamRun.runId)}`,
+    { headers: { Authorization: `Bearer ${customToken}` } },
+  );
+  assert.equal(customHttpRes.status, 200);
+  const customHttpBody = await customHttpRes.json();
+  const browserResolved = await resolveStudy(customHttpBody.spec);
+  assert.deepEqual(browserResolved.design.arms, {
+    "One review per day": { capacity: 3 },
+    "Two reviews per day": { capacity: 3 },
+  });
+});

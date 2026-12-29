@@ -8,6 +8,7 @@ import {
 import {
   buildPortableSpecFromManifest,
   createStudiesService,
+  manifestHasCustomArmConfigs,
   recomputeResultsFromRecord,
   StudyError,
 } from "../studies/api.mjs";
@@ -135,6 +136,9 @@ export function buildStudyCardPayload(study, {
     ?? effectiveResults?.trialCount
     ?? rows.length;
 
+  const isIncompleteRun = hasRunEvidence && (status !== "completed" || completedTrials < totalTrials);
+  const incompleteRationale = `${completedTrials} of ${totalTrials} trials complete (status: ${status}); scientific claims require a completed matched panel.`;
+
   const comp = comparison ?? (rows.length > 0 ? compareStudyArms(study, rows, {
     referenceArm: referenceArm ?? effectiveResults?.referenceArm,
     metrics,
@@ -202,7 +206,7 @@ export function buildStudyCardPayload(study, {
     }));
   }
 
-  const formattedComparisons = comp
+  const rawFormattedComparisons = comp
     ? (comp.comparisons ?? []).map(c => ({
       referenceArm: c.referenceArm,
       candidateArm: c.candidateArm,
@@ -234,27 +238,33 @@ export function buildStudyCardPayload(study, {
       ? mapCanonicalComparisonsToCard(effectiveResults, entry, metrics)
       : [];
 
+  const formattedComparisons = isIncompleteRun
+    ? rawFormattedComparisons.map((/** @type {any} */ c) => ({
+      ...c,
+      decision: {
+        status: DECISION_META.abstain.status,
+        label: DECISION_META.abstain.label,
+        tone: DECISION_META.abstain.tone,
+        icon: DECISION_META.abstain.icon,
+        rationale: incompleteRationale,
+      },
+      metrics: c.metrics.map((/** @type {any} */ m) => ({
+        ...m,
+        decisionStatus: DECISION_META.abstain.status,
+        decisionLabel: DECISION_META.abstain.label,
+      })),
+    }))
+    : rawFormattedComparisons;
+
   let decision;
-  if (comparison?.decision) {
-    decision = comparison.decision;
-  } else if (status === "running" || status === "queued" || status === "planned") {
-    decision = comp?.decision ?? {
-      ...DECISION_META["insufficient-evidence"],
-      rationale: `Running synthetic trials (${completedTrials} of ${totalTrials} complete)…`,
-      caveats: [],
-    };
-  } else if (status === "cancelled" || status === "paused" || status === "interrupted") {
-    decision = comp?.decision ?? {
-      ...DECISION_META["insufficient-evidence"],
-      rationale: `Stopped at ${completedTrials} of ${totalTrials} trials (${status}). Resume to finish all matched seeds.`,
-      caveats: [],
-    };
-  } else if (status === "failed") {
+  if (isIncompleteRun) {
     decision = {
       ...DECISION_META.abstain,
-      rationale: `Study run failed after ${completedTrials} of ${totalTrials} trials.`,
-      caveats: [],
+      rationale: incompleteRationale,
+      caveats: comparison?.decision?.caveats ?? comp?.decision?.caveats ?? [],
     };
+  } else if (comparison?.decision) {
+    decision = comparison.decision;
   } else if (effectiveResults?.scientificOutcome && !referenceArm && !selectedMetrics?.length) {
     const sci = effectiveResults.scientificOutcome;
     const sciKey = /** @type {keyof typeof DECISION_META} */ (
@@ -279,6 +289,13 @@ export function buildStudyCardPayload(study, {
       rationale: "Planned design; run the study to observe synthetic outcomes across matched seeds.",
       caveats: [],
     };
+  }
+
+  let safeShareUrl = null;
+  try {
+    safeShareUrl = shareLink(spec);
+  } catch {
+    safeShareUrl = null;
   }
 
   return {
@@ -309,7 +326,7 @@ export function buildStudyCardPayload(study, {
       rationale: decision.rationale,
       caveats: decision.caveats ?? [],
     },
-    shareUrl: shareLink(spec),
+    shareUrl: safeShareUrl,
     studyUrl: studyLink(spec),
   };
 }
@@ -893,11 +910,29 @@ export function createStudiesBackend({
 
   /**
    * Return the full persisted run record (`{ run, spec, design, rows, results, decision, studyCard }`)
-   * for `studies.html?run=<runId>` and programmatic callers.
+   * for `studies.html?run=<runId>` and programmatic callers, preserving custom arm config objects.
    * @param {string} runId
    */
   async function getRawRun(runId) {
-    return getResults({ runId, includeRows: true });
+    const rec = inspectCanonicalRun(runId);
+    const m = rec.manifest;
+    const hasCustomArmConfigs = manifestHasCustomArmConfigs(m, service.repoRoot);
+    const base = await getResults({ runId, includeRows: true });
+    const rawSpec = {
+      ...base.spec,
+      id: catalog.has(base.spec.id) && (hasCustomArmConfigs || Object.keys(base.spec).length > 1)
+        ? `${String(m.templateId ?? m.studyId).slice(0, 43)}-run`
+        : base.spec.id,
+      ...(hasCustomArmConfigs || base.spec.template ? { template: m.templateId ?? m.studyId } : {}),
+      seeds: [...m.design.seeds],
+      steps: m.design.steps,
+      arms: hasCustomArmConfigs ? structuredClone(m.design.arms) : Object.keys(m.design.arms),
+    };
+    return {
+      ...base,
+      spec: rawSpec,
+      design: structuredClone(m.design),
+    };
   }
 
   /** @param {Record<string, any>} [options] */
@@ -1034,9 +1069,14 @@ export function createStudiesBackend({
       referenceArm: report.referenceArm,
     });
 
+    const isIncomplete = compactRun.status !== "completed" || compactRun.completedTrials < compactRun.totalTrials;
+    const finalExplanation = isIncomplete
+      ? `Abstain (${compactRun.status}, ${compactRun.completedTrials}/${compactRun.totalTrials} trials complete): scientific claims require a completed matched panel.\n\n${text}`
+      : text;
+
     return {
       run: compactRun,
-      explanation: text,
+      explanation: finalExplanation,
       canonicalExplanation: canonicalExplain,
       decision: studyCard.decision,
       scopeNote: report.scopeNote,

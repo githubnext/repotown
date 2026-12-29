@@ -815,6 +815,48 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   assert.equal(fetchedRun.rows.length, 8);
   assert.equal(fetchedRun.studyCard.decision.status, "supported");
 
+  // Paused server run (`maxTrials: 10` on 6 seeds = 10/12 trials) abstains on both status and compare over HTTP!
+  const pausedHttpStart = await (await fetch(endpoint.href, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      action: "run",
+      id: "dummy",
+      seeds: [7, 19, 42, 101, 53, 63],
+      jobs: 2,
+      wait: true,
+      budget: { maxTrials: 10 },
+    }),
+  })).json();
+  assert.equal(pausedHttpStart.run.status, "paused");
+  assert.equal(pausedHttpStart.studyCard.decision.status, "abstain");
+  const pausedHttpCmp = await (await fetch(endpoint.href, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({ action: "compare", runId: pausedHttpStart.run.runId }),
+  })).json();
+  assert.equal(pausedHttpCmp.comparison.decision.status, "abstain");
+  assert.equal(pausedHttpCmp.studyCard.decision.status, "abstain");
+
+  // Custom parameter run preserves arm configs through GET /runs/:runId -> resolveStudy(spec)!
+  const customHttpRun = await (await fetch(endpoint.href, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      action: "run",
+      id: "dummy",
+      seeds: [7],
+      parameters: { capacity: 3 },
+      wait: true,
+    }),
+  })).json();
+  const fetchedCustomRun = await (await fetch(`${endpoint.href}/runs/${customHttpRun.run.runId}`, { headers: authHeaders })).json();
+  const resolvedCustomFromHttp = await resolveStudy(fetchedCustomRun.spec);
+  assert.deepEqual(resolvedCustomFromHttp.design.arms, {
+    "One review per day": { capacity: 3 },
+    "Two reviews per day": { capacity: 3 },
+  });
+
   // Standalone clover-plan.mjs stdio MCP also exposes and executes study tools
   const rpcInput = [
     { jsonrpc: "2.0", id: 1, method: "tools/list" },

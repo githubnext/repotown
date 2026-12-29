@@ -8,7 +8,7 @@ import { availableParallelism } from "node:os";
 import { extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { catalog, shareLink, studyRunLink } from "../../public/studies.js";
+import { catalog, shareLink } from "../../public/studies.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
 import {
   buildStudyJsonSchema,
@@ -178,7 +178,29 @@ export function recomputeResultsFromRecord(rec) {
 }
 
 /**
+ * Check whether every arm in `manifest.design.arms` matches a built-in arm config in `public/cracktro/studies/<templateId>.json`.
+ * @param {Record<string, any>} manifest
+ * @param {string} [repoRoot]
+ */
+export function manifestHasCustomArmConfigs(manifest, repoRoot = DEFAULT_REPO_ROOT) {
+  const templateId = manifest.templateId ?? manifest.studyId;
+  const designArms = manifest.design?.arms ?? {};
+  const armNames = Object.keys(designArms);
+  try {
+    const recipePath = join(repoRoot, "public/cracktro/studies", `${templateId}.json`);
+    if (!existsSync(recipePath)) return true;
+    const recipe = JSON.parse(readFileSync(recipePath, "utf8"));
+    if (!recipe?.arms || typeof recipe.arms !== "object") return true;
+    return !armNames.every(name => Object.hasOwn(recipe.arms, name) && isDeepStrictEqual(designArms[name], recipe.arms[name]));
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Build a browser-portable study spec (`public/studies.js` `resolveStudy`-compatible) from a run manifest.
+ * Preserves custom arm config objects (`spec.arms = structuredClone(manifest.design.arms)`) when parameter
+ * or arm overrides differ from template defaults!
  * @param {Record<string, any>} manifest
  * @param {string} repoRoot
  */
@@ -194,14 +216,12 @@ export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_
   } catch {}
 
   const templateArmNames = recipe?.arms ? Object.keys(recipe.arms) : [];
-  const isTemplateArms = recipe?.arms
-    ? armNames.every(name => Object.hasOwn(recipe.arms, name) && isDeepStrictEqual(manifest.design.arms[name], recipe.arms[name]))
-    : true;
+  const hasCustomArmConfigs = manifestHasCustomArmConfigs(manifest, repoRoot);
   const sameSeeds = recipe ? isDeepStrictEqual(seeds, recipe.seeds) : false;
   const sameSteps = recipe ? steps === recipe.steps : false;
   const sameArms = recipe ? isDeepStrictEqual(armNames, templateArmNames) : false;
 
-  if (manifest.studyId === templateId && isTemplateArms && sameSeeds && sameSteps && sameArms) {
+  if (manifest.studyId === templateId && !hasCustomArmConfigs && sameSeeds && sameSteps && sameArms) {
     return { id: templateId };
   }
 
@@ -209,25 +229,12 @@ export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_
     ? `${String(templateId).slice(0, 43)}-run`
     : manifest.studyId;
 
-  if (!isTemplateArms && recipe?.arms && armNames.every(name => Object.hasOwn(recipe.arms, name))) {
-    // Parameter overrides on template arms: preserve seeds/steps/arms for browser viewing
-    return {
-      id: safeCustomId,
-      template: templateId,
-      seeds,
-      steps,
-      arms: armNames,
-    };
-  }
-  if (!isTemplateArms) {
-    return { id: templateId };
-  }
   return {
     id: safeCustomId,
     template: templateId,
-    seeds,
+    seeds: [...seeds],
     steps,
-    arms: armNames,
+    arms: hasCustomArmConfigs ? structuredClone(manifest.design.arms) : armNames,
   };
 }
 
@@ -1220,23 +1227,31 @@ export function createStudiesService(config = {}) {
       if (!sumA.armNames.includes(refArm)) {
         throw notFoundStudyError(`Reference arm "${refArm}" not found in ${runIdOrStr(runA)}.`);
       }
+      const templateId = sumA.templateId || sumA.studyId;
       const metricsList = sumA.metrics.filter((/** @type {any} */ m) => !metricSubset || metricSubset.has(m.name));
-      const entryLike = { id: sumA.templateId || sumA.studyId, metrics: metricsList.map((/** @type {any} */ m) => m.name) };
+      const entryLike = { id: templateId, metrics: metricsList.map((/** @type {any} */ m) => m.name) };
       const refTrials = trialsListA.filter((/** @type {any} */ t) => t.arm === refArm);
 
       const comparisons = targetArms.map((/** @type {string} */ candArm) => {
         if (!sumA.armNames.includes(candArm)) {
           throw notFoundStudyError(`Candidate arm "${candArm}" not found in ${runA}.`);
         }
+        const precomputed = sumA.comparisons?.find(
+          (/** @type {any} */ c) => c.referenceArm === refArm && c.candidateArm === candArm,
+        );
         const candTrials = trialsListA.filter((/** @type {any} */ t) => t.arm === candArm);
         /** @type {Record<string, any>} */
         const mComp = {};
         for (const meta of metricsList) {
-          const refSeries = extractMetricSeries(entryLike, refTrials, meta);
-          const candSeries = extractMetricSeries(entryLike, candTrials, meta);
-          mComp[meta.name] = compareMetricSeries(refSeries.bySeed, candSeries.bySeed, meta, {
-            seedKey: `intra:${runA}:${refArm}:${candArm}:${meta.name}`,
-          });
+          if (precomputed?.metrics?.[meta.name]) {
+            mComp[meta.name] = precomputed.metrics[meta.name];
+          } else {
+            const refSeries = extractMetricSeries(entryLike, refTrials, meta);
+            const candSeries = extractMetricSeries(entryLike, candTrials, meta);
+            mComp[meta.name] = compareMetricSeries(refSeries.bySeed, candSeries.bySeed, meta, {
+              seedKey: `pair:${templateId}:${refArm}:${candArm}:${meta.name}`,
+            });
+          }
         }
         return {
           referenceArm: refArm,
@@ -1356,6 +1371,8 @@ export function createStudiesService(config = {}) {
       armPairs.push([options.referenceArm ?? sumA.referenceArm, sumB.referenceArm]);
     }
 
+    const seedNamespaceA = sumA.templateId || sumA.studyId;
+    const seedNamespaceB = sumB.templateId || sumB.studyId;
     const comparisons = armPairs.map(([armInA, armInB]) => {
       if (!sumA.armNames.includes(armInA)) {
         throw notFoundStudyError(`Arm "${armInA}" not found in ${runA}.`);
@@ -1371,7 +1388,7 @@ export function createStudiesService(config = {}) {
         const sA = extractMetricSeries(entryLike, trialsA, meta);
         const sB = extractMetricSeries(entryLike, trialsB, meta);
         mComp[meta.name] = compareMetricSeries(sA.bySeed, sB.bySeed, meta, {
-          seedKey: `cross:${runA}:${armInA}:${runB}:${armInB}:${meta.name}`,
+          seedKey: `cross:${seedNamespaceA}:${armInA}:${seedNamespaceB}:${armInB}:${meta.name}`,
         });
       }
       return {
@@ -1993,6 +2010,7 @@ export function createStudiesService(config = {}) {
 
   /**
    * Produce shareable GitHub Pages link for a study ID, spec, or run ID.
+   * Refuses lossy URL hash sharing when a run or spec uses custom parameter/arm configurations.
    * @param {string | Record<string, any>} idOrRunId
    */
   async function share(idOrRunId) {
@@ -2000,6 +2018,11 @@ export function createStudiesService(config = {}) {
       try {
         const rec = store.loadRunRecord(idOrRunId);
         const m = rec.manifest;
+        if (manifestHasCustomArmConfigs(m, repoRoot)) {
+          throw validationStudyError(
+            `Run "${idOrRunId}" (study "${m.studyId}") uses custom parameter or arm configurations that cannot be encoded as a lossless template URL hash; use 'repotown studies export ${idOrRunId} --sanitized' instead.`,
+          );
+        }
         const portableSpec = buildPortableSpecFromManifest(m, repoRoot);
         const url = shareLink(portableSpec);
         return { id: m.studyId, runId: idOrRunId, shareUrl: url, spec: portableSpec };
@@ -2014,13 +2037,16 @@ export function createStudiesService(config = {}) {
     }
     const spec = check.normalized;
     const templateEntry = check.resolved.recipe;
-    const armNames = Array.isArray(spec.arms) ? spec.arms : Object.keys(spec.arms ?? templateEntry.arms);
-    const canUsePortableHash = !spec.parameters && armNames.every(name => Object.hasOwn(templateEntry.arms, name));
-    if (!canUsePortableHash) {
+    const resolvedArms = check.resolved.design.arms;
+    const matchesTemplateArms = Object.keys(resolvedArms).every(
+      name => Object.hasOwn(templateEntry.arms, name) && isDeepStrictEqual(resolvedArms[name], templateEntry.arms[name]),
+    );
+    if (!matchesTemplateArms) {
       throw validationStudyError(
         `Study "${spec.id}" uses custom parameter overrides that cannot be encoded as a template-only share hash; use 'repotown studies export <RUN_ID> --sanitized' instead.`,
       );
     }
+    const armNames = Object.keys(resolvedArms);
     const portable = {
       id: spec.id,
       ...(spec.template ? { template: spec.template } : {}),
@@ -2063,12 +2089,10 @@ export function createStudiesService(config = {}) {
       const baseOrigin = `http://127.0.0.1:${displayPort}/`;
       let fullUrl = `${baseOrigin}studies.html`;
       if (persistedRun) {
-        const portableSpec = buildPortableSpecFromManifest(persistedRun.manifest, repoRoot);
-        fullUrl = studyRunLink(persistedRun.state.runId, {
-          spec: portableSpec,
-          token: null,
-          baseUrl: baseOrigin,
-        });
+        const m = persistedRun.manifest;
+        const runIdEnc = encodeURIComponent(persistedRun.state.runId);
+        const tplEnc = encodeURIComponent(m.templateId ?? m.studyId);
+        fullUrl = `${baseOrigin}studies.html?run=${runIdEnc}#${tplEnc}`;
       } else if (studyShareHash) {
         fullUrl = `${baseOrigin}studies.html${studyShareHash}`;
       }
@@ -2087,17 +2111,16 @@ export function createStudiesService(config = {}) {
       studiesHttp,
     });
     const baseOrigin = `http://127.0.0.1:${port}/`;
-    let fullUrl = `${baseOrigin}studies.html#studies=${studiesHttp.token}`;
+    let fullUrl = `${baseOrigin}studies.html#studies=${encodeURIComponent(studiesHttp.token)}`;
     if (persistedRun) {
-      const portableSpec = buildPortableSpecFromManifest(persistedRun.manifest, repoRoot);
-      fullUrl = studyRunLink(persistedRun.state.runId, {
-        spec: portableSpec,
-        token: studiesHttp.token,
-        baseUrl: baseOrigin,
-      });
+      const m = persistedRun.manifest;
+      const runIdEnc = encodeURIComponent(persistedRun.state.runId);
+      const tplEnc = encodeURIComponent(m.templateId ?? m.studyId);
+      const tokEnc = encodeURIComponent(studiesHttp.token);
+      fullUrl = `${baseOrigin}studies.html?run=${runIdEnc}#${tplEnc}&studies=${tokEnc}`;
     } else if (studyShareHash) {
       const cleanHash = studyShareHash.replace(/^#/, "");
-      fullUrl = `${baseOrigin}studies.html#${cleanHash ? `${cleanHash}&` : ""}studies=${studiesHttp.token}`;
+      fullUrl = `${baseOrigin}studies.html#${cleanHash ? `${cleanHash}&` : ""}studies=${encodeURIComponent(studiesHttp.token)}`;
     }
     const relativeUrl = fullUrl.slice(baseOrigin.length);
 
