@@ -4,6 +4,34 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("research laboratory spends a paired budget and separates screening from evidence", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#research-laboratory` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const button = name => [...document.querySelectorAll("button")].find(b => b.textContent === name);
+    const pause = () => new Promise(resolve => setTimeout(resolve, 40));
+    for (let i = 0; i < 200 && !button("Run experiment"); i++) await pause();
+    button("Queue estimate · 1").click();
+    button("Simulated controlled pilot · 4").click();
+    const screen = document.body.innerText;
+    button("Run experiment").click();
+    for (let i = 0; i < 500 && !document.body.innerText.includes("76 / 96"); i++) await pause();
+    const after = document.body.innerText;
+    document.querySelector('[aria-label="Evidence to cite"]').value = "paired";
+    button("Commit decision").click();
+    return { screen, after, result: document.body.innerText, closed: !button("Run experiment") };
+  });
+  assert.match(result.screen, /selection by expected backlog/);
+  assert.match(result.screen, /Development bias .* changes \(SE/);
+  assert.match(result.screen, /96 \/ 96/);
+  assert.match(result.after, /76 \/ 96/);
+  assert.doesNotMatch(result.after, /nullnull/);
+  assert.match(result.result, /Reproducible full-scale comparison/);
+  assert.ok(result.closed);
+});
+
 cityTest("policy laboratory freezes the hypothesis, shows harm and clears the reveal on case change", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

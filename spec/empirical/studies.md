@@ -5,6 +5,8 @@ tests, see the [forecast contract, examples and ODD](forecast/README.md).
 `node scripts/study.mjs forecast review` uses the same Review Gates worker.
 For event logs, history matching, ABC-SMC populations and independent
 validation, see [The Calibrated Enterprise](calibrated-enterprise.md).
+For evidence-driven selection, bounded campaigns and independent synthetic
+replication, see [The Research Laboratory](sequential-research.md).
 
 For full examples with the RepoTown engine, see [The Price of Success](price-of-success.md)
 on [software adoption and demand](adoption.md),

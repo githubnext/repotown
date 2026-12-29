@@ -84,6 +84,10 @@ async function lookup(id) {
 }
 
 async function main() {
+  if (process.argv[2] === "research") {
+    const { researchCLI } = await import("./empirical/research.mjs");
+    return researchCLI(process.argv.slice(3), run);
+  }
   if (process.argv[2] === "pilot") {
     const { pilotCLI } = await import("./empirical/pilot.mjs");
     return pilotCLI(process.argv.slice(3));
