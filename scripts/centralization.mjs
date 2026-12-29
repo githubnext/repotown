@@ -226,7 +226,7 @@ if (import.meta.main) {
     if (command === "verify") assert.equal(readFileSync(file, "utf8"), output);
     else writeFileSync(file, output);
   } else if (command === "record") {
-    const { pack, saveExperiment } = await import("./experiments.mjs");
+    const { pack, saveExperiment } = await import("../src/studies/legacy-archive.mjs");
     assert(!execFileSync("git", ["status", "--porcelain", "--", "src/engine", "scripts", "public"],
       { encoding: "utf8" }).trim(), "Commit the study before recording");
     const record = { id: recipe.id, question: recipe.question, node: process.version, steps: recipe.steps,

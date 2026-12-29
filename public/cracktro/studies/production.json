@@ -1,41 +1,146 @@
 {
-  "model": "./experiment.js",
+  "model": "./production.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "baseline": { "panel": "production", "policy": "baseline" },
-    "lowDebt": { "panel": "production", "policy": "lowDebt" },
-    "highDebt": { "panel": "production", "policy": "highDebt" },
-    "lowQuality": { "panel": "production", "policy": "lowQuality" },
-    "highQuality": { "panel": "production", "policy": "highQuality" },
-    "clear": { "panel": "production", "policy": "clear" },
-    "storm": { "panel": "production", "policy": "storm" },
-    "clearLow": { "panel": "production", "policy": "clearLow" },
-    "clearHigh": { "panel": "production", "policy": "clearHigh" },
-    "stormLow": { "panel": "production", "policy": "stormLow" },
-    "stormHigh": { "panel": "production", "policy": "stormHigh" },
-    "frequent": { "panel": "production", "policy": "frequent" },
-    "batched": { "panel": "production", "policy": "batched" },
-    "noResponse": { "panel": "production", "policy": "noResponse" },
-    "noFreeze": { "panel": "production", "policy": "noFreeze" },
-    "budgetFreeze": { "panel": "production", "policy": "budgetFreeze" },
-    "delayed": { "panel": "production", "policy": "delayed" },
-    "noRollback": { "panel": "production", "policy": "noRollback" },
-    "fifo": { "panel": "production", "policy": "fifo" },
-    "noNight": { "panel": "production", "policy": "noNight" },
-    "doubleFatigue": { "panel": "production", "policy": "doubleFatigue" },
-    "slowRest": { "panel": "production", "policy": "slowRest" },
-    "baselineLow": { "panel": "production", "policy": "baselineLow" },
-    "baselineHigh": { "panel": "production", "policy": "baselineHigh" },
-    "betaDebtLow": { "panel": "production", "policy": "betaDebtLow" },
-    "betaDebtHigh": { "panel": "production", "policy": "betaDebtHigh" },
-    "betaQualityLow": { "panel": "production", "policy": "betaQualityLow" },
-    "betaQualityHigh": { "panel": "production", "policy": "betaQualityHigh" },
-    "betaStressLow": { "panel": "production", "policy": "betaStressLow" },
-    "betaStressHigh": { "panel": "production", "policy": "betaStressHigh" },
-    "betaInteractionLow": { "panel": "production", "policy": "betaInteractionLow" },
-    "betaInteractionHigh": { "panel": "production", "policy": "betaInteractionHigh" },
-    "betaChangeLow": { "panel": "production", "policy": "betaChangeLow" },
-    "betaChangeHigh": { "panel": "production", "policy": "betaChangeHigh" }
+    "baseline": {
+      "panel": "production",
+      "policy": "baseline"
+    },
+    "lowDebt": {
+      "panel": "production",
+      "policy": "lowDebt"
+    },
+    "highDebt": {
+      "panel": "production",
+      "policy": "highDebt"
+    },
+    "lowQuality": {
+      "panel": "production",
+      "policy": "lowQuality"
+    },
+    "highQuality": {
+      "panel": "production",
+      "policy": "highQuality"
+    },
+    "clear": {
+      "panel": "production",
+      "policy": "clear"
+    },
+    "storm": {
+      "panel": "production",
+      "policy": "storm"
+    },
+    "clearLow": {
+      "panel": "production",
+      "policy": "clearLow"
+    },
+    "clearHigh": {
+      "panel": "production",
+      "policy": "clearHigh"
+    },
+    "stormLow": {
+      "panel": "production",
+      "policy": "stormLow"
+    },
+    "stormHigh": {
+      "panel": "production",
+      "policy": "stormHigh"
+    },
+    "frequent": {
+      "panel": "production",
+      "policy": "frequent"
+    },
+    "batched": {
+      "panel": "production",
+      "policy": "batched"
+    },
+    "noResponse": {
+      "panel": "production",
+      "policy": "noResponse"
+    },
+    "noFreeze": {
+      "panel": "production",
+      "policy": "noFreeze"
+    },
+    "budgetFreeze": {
+      "panel": "production",
+      "policy": "budgetFreeze"
+    },
+    "delayed": {
+      "panel": "production",
+      "policy": "delayed"
+    },
+    "noRollback": {
+      "panel": "production",
+      "policy": "noRollback"
+    },
+    "fifo": {
+      "panel": "production",
+      "policy": "fifo"
+    },
+    "noNight": {
+      "panel": "production",
+      "policy": "noNight"
+    },
+    "doubleFatigue": {
+      "panel": "production",
+      "policy": "doubleFatigue"
+    },
+    "slowRest": {
+      "panel": "production",
+      "policy": "slowRest"
+    },
+    "baselineLow": {
+      "panel": "production",
+      "policy": "baselineLow"
+    },
+    "baselineHigh": {
+      "panel": "production",
+      "policy": "baselineHigh"
+    },
+    "betaDebtLow": {
+      "panel": "production",
+      "policy": "betaDebtLow"
+    },
+    "betaDebtHigh": {
+      "panel": "production",
+      "policy": "betaDebtHigh"
+    },
+    "betaQualityLow": {
+      "panel": "production",
+      "policy": "betaQualityLow"
+    },
+    "betaQualityHigh": {
+      "panel": "production",
+      "policy": "betaQualityHigh"
+    },
+    "betaStressLow": {
+      "panel": "production",
+      "policy": "betaStressLow"
+    },
+    "betaStressHigh": {
+      "panel": "production",
+      "policy": "betaStressHigh"
+    },
+    "betaInteractionLow": {
+      "panel": "production",
+      "policy": "betaInteractionLow"
+    },
+    "betaInteractionHigh": {
+      "panel": "production",
+      "policy": "betaInteractionHigh"
+    },
+    "betaChangeLow": {
+      "panel": "production",
+      "policy": "betaChangeLow"
+    },
+    "betaChangeHigh": {
+      "panel": "production",
+      "policy": "betaChangeHigh"
+    }
   }
 }

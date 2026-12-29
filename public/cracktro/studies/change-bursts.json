@@ -1,19 +1,212 @@
 {
-  "model": "./experiment.js",
+  "model": "./change-bursts.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "live / control": { "panel": "2026-12-14-burst-live", "policy": "control" },
-    "live / half": { "panel": "2026-12-14-burst-live", "policy": "half" },
-    "live / full": { "panel": "2026-12-14-burst-live", "policy": "full" },
-    "live / distributedControl": { "panel": "2026-12-14-burst-live", "policy": "distributedControl" },
-    "live / distributed": { "panel": "2026-12-14-burst-live", "policy": "distributed" },
-    "live / strongerTests": { "panel": "2026-12-14-burst-live", "policy": "strongerTests" },
-    "scheduled / control": { "panel": "2026-12-14-burst-scheduled", "policy": "control" },
-    "scheduled / half": { "panel": "2026-12-14-burst-scheduled", "policy": "half" },
-    "scheduled / full": { "panel": "2026-12-14-burst-scheduled", "policy": "full" },
-    "scheduled / distributedControl": { "panel": "2026-12-14-burst-scheduled", "policy": "distributedControl" },
-    "scheduled / distributed": { "panel": "2026-12-14-burst-scheduled", "policy": "distributed" },
-    "scheduled / strongerTests": { "panel": "2026-12-14-burst-scheduled", "policy": "strongerTests" }
+    "live / control": {
+      "panel": "2026-12-14-burst-live",
+      "policy": "control"
+    },
+    "live / half": {
+      "panel": "2026-12-14-burst-live",
+      "policy": "half"
+    },
+    "live / full": {
+      "panel": "2026-12-14-burst-live",
+      "policy": "full"
+    },
+    "live / distributedControl": {
+      "panel": "2026-12-14-burst-live",
+      "policy": "distributedControl"
+    },
+    "live / distributed": {
+      "panel": "2026-12-14-burst-live",
+      "policy": "distributed"
+    },
+    "live / strongerTests": {
+      "panel": "2026-12-14-burst-live",
+      "policy": "strongerTests"
+    },
+    "scheduled / control": {
+      "panel": "2026-12-14-burst-scheduled",
+      "policy": "control"
+    },
+    "scheduled / half": {
+      "panel": "2026-12-14-burst-scheduled",
+      "policy": "half"
+    },
+    "scheduled / full": {
+      "panel": "2026-12-14-burst-scheduled",
+      "policy": "full"
+    },
+    "scheduled / distributedControl": {
+      "panel": "2026-12-14-burst-scheduled",
+      "policy": "distributedControl"
+    },
+    "scheduled / distributed": {
+      "panel": "2026-12-14-burst-scheduled",
+      "policy": "distributed"
+    },
+    "scheduled / strongerTests": {
+      "panel": "2026-12-14-burst-scheduled",
+      "policy": "strongerTests"
+    }
+  },
+  "panels": {
+    "2026-12-14-burst-live": {
+      "seeds": [
+        "review-0",
+        "review-1",
+        "review-2",
+        "review-3",
+        "review-4",
+        "review-5",
+        "review-6",
+        "review-7",
+        "review-8",
+        "review-9",
+        "review-10",
+        "review-11",
+        "review-12",
+        "review-13",
+        "review-14",
+        "review-15"
+      ],
+      "policies": {
+        "control": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 0
+        },
+        "half": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 50
+        },
+        "full": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 100
+        },
+        "distributedControl": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 0,
+          "distributed": true
+        },
+        "distributed": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 100,
+          "distributed": true
+        },
+        "strongerTests": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 100,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          }
+        }
+      }
+    },
+    "2026-12-14-burst-scheduled": {
+      "seeds": [
+        "review-0",
+        "review-1",
+        "review-2",
+        "review-3",
+        "review-4",
+        "review-5",
+        "review-6",
+        "review-7",
+        "review-8",
+        "review-9",
+        "review-10",
+        "review-11",
+        "review-12",
+        "review-13",
+        "review-14",
+        "review-15"
+      ],
+      "policies": {
+        "control": {
+          "experiment": "scheduled",
+          "fixed": true,
+          "burstStrengthPercent": 0
+        },
+        "half": {
+          "experiment": "scheduled",
+          "fixed": true,
+          "burstStrengthPercent": 50
+        },
+        "full": {
+          "experiment": "scheduled",
+          "fixed": true,
+          "burstStrengthPercent": 100
+        },
+        "distributedControl": {
+          "experiment": "scheduled",
+          "fixed": true,
+          "burstStrengthPercent": 0,
+          "distributed": true
+        },
+        "distributed": {
+          "experiment": "scheduled",
+          "fixed": true,
+          "burstStrengthPercent": 100,
+          "distributed": true
+        },
+        "strongerTests": {
+          "experiment": "scheduled",
+          "fixed": true,
+          "burstStrengthPercent": 100,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          }
+        }
+      }
+    }
   }
 }

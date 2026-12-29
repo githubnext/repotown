@@ -1,45 +1,606 @@
 {
-  "model": "./experiment.js",
+  "model": "./decomposition.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "deadline-monolith": { "panel": "2026-12-22-decomposition", "policy": "deadline-monolith" },
-    "deadline-module": { "panel": "2026-12-22-decomposition", "policy": "deadline-module" },
-    "deadline-tiny": { "panel": "2026-12-22-decomposition", "policy": "deadline-tiny" },
-    "deadline-critical-path": { "panel": "2026-12-22-decomposition", "policy": "deadline-critical-path" },
-    "deadline-ownership": { "panel": "2026-12-22-decomposition", "policy": "deadline-ownership" },
-    "deadline-review-aware": { "panel": "2026-12-22-decomposition", "policy": "deadline-review-aware" },
-    "deadline-dynamic": { "panel": "2026-12-22-decomposition", "policy": "deadline-dynamic" },
-    "deadline-redundant": { "panel": "2026-12-22-decomposition", "policy": "deadline-redundant" },
-    "deadline-g2": { "panel": "2026-12-22-decomposition", "policy": "deadline-g2" },
-    "deadline-g3": { "panel": "2026-12-22-decomposition", "policy": "deadline-g3" },
-    "deadline-g4": { "panel": "2026-12-22-decomposition", "policy": "deadline-g4" },
-    "deadline-g5": { "panel": "2026-12-22-decomposition", "policy": "deadline-g5" },
-    "deadline-sequential": { "panel": "2026-12-22-decomposition", "policy": "deadline-sequential" },
-    "deadline-specialist": { "panel": "2026-12-22-decomposition", "policy": "deadline-specialist" },
-    "deadline-routed": { "panel": "2026-12-22-decomposition", "policy": "deadline-routed" },
-    "deadline-validated": { "panel": "2026-12-22-decomposition", "policy": "deadline-validated" },
-    "deadline-equal": { "panel": "2026-12-22-decomposition", "policy": "deadline-equal" },
-    "deadline-finisher": { "panel": "2026-12-22-decomposition", "policy": "deadline-finisher" },
-    "deadline-expertise": { "panel": "2026-12-22-decomposition", "policy": "deadline-expertise" },
-    "compute-monolith": { "panel": "2026-12-22-decomposition", "policy": "compute-monolith" },
-    "compute-module": { "panel": "2026-12-22-decomposition", "policy": "compute-module" },
-    "compute-tiny": { "panel": "2026-12-22-decomposition", "policy": "compute-tiny" },
-    "compute-critical-path": { "panel": "2026-12-22-decomposition", "policy": "compute-critical-path" },
-    "compute-ownership": { "panel": "2026-12-22-decomposition", "policy": "compute-ownership" },
-    "compute-review-aware": { "panel": "2026-12-22-decomposition", "policy": "compute-review-aware" },
-    "compute-dynamic": { "panel": "2026-12-22-decomposition", "policy": "compute-dynamic" },
-    "compute-redundant": { "panel": "2026-12-22-decomposition", "policy": "compute-redundant" },
-    "compute-g2": { "panel": "2026-12-22-decomposition", "policy": "compute-g2" },
-    "compute-g3": { "panel": "2026-12-22-decomposition", "policy": "compute-g3" },
-    "compute-g4": { "panel": "2026-12-22-decomposition", "policy": "compute-g4" },
-    "compute-g5": { "panel": "2026-12-22-decomposition", "policy": "compute-g5" },
-    "compute-sequential": { "panel": "2026-12-22-decomposition", "policy": "compute-sequential" },
-    "compute-specialist": { "panel": "2026-12-22-decomposition", "policy": "compute-specialist" },
-    "compute-routed": { "panel": "2026-12-22-decomposition", "policy": "compute-routed" },
-    "compute-validated": { "panel": "2026-12-22-decomposition", "policy": "compute-validated" },
-    "compute-equal": { "panel": "2026-12-22-decomposition", "policy": "compute-equal" },
-    "compute-finisher": { "panel": "2026-12-22-decomposition", "policy": "compute-finisher" },
-    "compute-expertise": { "panel": "2026-12-22-decomposition", "policy": "compute-expertise" }
+    "deadline-monolith": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-monolith"
+    },
+    "deadline-module": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-module"
+    },
+    "deadline-tiny": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-tiny"
+    },
+    "deadline-critical-path": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-critical-path"
+    },
+    "deadline-ownership": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-ownership"
+    },
+    "deadline-review-aware": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-review-aware"
+    },
+    "deadline-dynamic": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-dynamic"
+    },
+    "deadline-redundant": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-redundant"
+    },
+    "deadline-g2": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-g2"
+    },
+    "deadline-g3": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-g3"
+    },
+    "deadline-g4": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-g4"
+    },
+    "deadline-g5": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-g5"
+    },
+    "deadline-sequential": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-sequential"
+    },
+    "deadline-specialist": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-specialist"
+    },
+    "deadline-routed": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-routed"
+    },
+    "deadline-validated": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-validated"
+    },
+    "deadline-equal": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-equal"
+    },
+    "deadline-finisher": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-finisher"
+    },
+    "deadline-expertise": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "deadline-expertise"
+    },
+    "compute-monolith": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-monolith"
+    },
+    "compute-module": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-module"
+    },
+    "compute-tiny": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-tiny"
+    },
+    "compute-critical-path": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-critical-path"
+    },
+    "compute-ownership": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-ownership"
+    },
+    "compute-review-aware": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-review-aware"
+    },
+    "compute-dynamic": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-dynamic"
+    },
+    "compute-redundant": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-redundant"
+    },
+    "compute-g2": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-g2"
+    },
+    "compute-g3": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-g3"
+    },
+    "compute-g4": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-g4"
+    },
+    "compute-g5": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-g5"
+    },
+    "compute-sequential": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-sequential"
+    },
+    "compute-specialist": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-specialist"
+    },
+    "compute-routed": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-routed"
+    },
+    "compute-validated": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-validated"
+    },
+    "compute-equal": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-equal"
+    },
+    "compute-finisher": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-finisher"
+    },
+    "compute-expertise": {
+      "panel": "2026-12-22-decomposition",
+      "policy": "compute-expertise"
+    }
+  },
+  "panels": {
+    "2026-12-22-decomposition": {
+      "seeds": [
+        "extensions-v1-decomposition-0",
+        "extensions-v1-decomposition-1",
+        "extensions-v1-decomposition-2",
+        "extensions-v1-decomposition-3",
+        "extensions-v1-decomposition-4",
+        "extensions-v1-decomposition-5",
+        "extensions-v1-decomposition-6",
+        "extensions-v1-decomposition-7",
+        "extensions-v1-decomposition-8",
+        "extensions-v1-decomposition-9",
+        "extensions-v1-decomposition-10",
+        "extensions-v1-decomposition-11",
+        "extensions-v1-decomposition-12",
+        "extensions-v1-decomposition-13",
+        "extensions-v1-decomposition-14",
+        "extensions-v1-decomposition-15",
+        "extensions-v1-decomposition-16",
+        "extensions-v1-decomposition-17",
+        "extensions-v1-decomposition-18",
+        "extensions-v1-decomposition-19",
+        "extensions-v1-decomposition-20",
+        "extensions-v1-decomposition-21",
+        "extensions-v1-decomposition-22",
+        "extensions-v1-decomposition-23",
+        "extensions-v1-decomposition-24",
+        "extensions-v1-decomposition-25",
+        "extensions-v1-decomposition-26",
+        "extensions-v1-decomposition-27",
+        "extensions-v1-decomposition-28",
+        "extensions-v1-decomposition-29",
+        "extensions-v1-decomposition-30",
+        "extensions-v1-decomposition-31"
+      ],
+      "policies": {
+        "deadline-monolith": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "monolith"
+        },
+        "deadline-module": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module"
+        },
+        "deadline-tiny": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "tiny"
+        },
+        "deadline-critical-path": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "critical-path"
+        },
+        "deadline-ownership": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "ownership"
+        },
+        "deadline-review-aware": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "review-aware"
+        },
+        "deadline-dynamic": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "dynamic"
+        },
+        "deadline-redundant": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "redundant"
+        },
+        "deadline-g2": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "granularity": 2
+        },
+        "deadline-g3": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "granularity": 3
+        },
+        "deadline-g4": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "granularity": 4
+        },
+        "deadline-g5": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "granularity": 5
+        },
+        "deadline-sequential": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "concurrency": 1
+        },
+        "deadline-specialist": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "concurrency": 1,
+          "specialist": true
+        },
+        "deadline-routed": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "routing": true
+        },
+        "deadline-validated": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "validate": true
+        },
+        "deadline-equal": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "equal": true
+        },
+        "deadline-finisher": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "finisher": true
+        },
+        "deadline-expertise": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "deadline",
+          "policy": "module",
+          "expertise": true
+        },
+        "compute-monolith": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "monolith"
+        },
+        "compute-module": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module"
+        },
+        "compute-tiny": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "tiny"
+        },
+        "compute-critical-path": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "critical-path"
+        },
+        "compute-ownership": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "ownership"
+        },
+        "compute-review-aware": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "review-aware"
+        },
+        "compute-dynamic": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "dynamic"
+        },
+        "compute-redundant": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "redundant"
+        },
+        "compute-g2": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "granularity": 2
+        },
+        "compute-g3": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "granularity": 3
+        },
+        "compute-g4": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "granularity": 4
+        },
+        "compute-g5": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "granularity": 5
+        },
+        "compute-sequential": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "concurrency": 1
+        },
+        "compute-specialist": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "concurrency": 1,
+          "specialist": true
+        },
+        "compute-routed": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "routing": true
+        },
+        "compute-validated": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "validate": true
+        },
+        "compute-equal": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "equal": true
+        },
+        "compute-finisher": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "finisher": true
+        },
+        "compute-expertise": {
+          "experiment": "decomposition",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "design": "compute",
+          "policy": "module",
+          "expertise": true
+        }
+      }
+    }
   }
 }

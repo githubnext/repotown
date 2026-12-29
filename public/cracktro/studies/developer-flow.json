@@ -1,35 +1,289 @@
 {
-  "model": "./experiment.js",
+  "model": "./developer-flow.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "protected": { "panel": "2026-12-16-flow-policies", "policy": "protected" },
-    "quiet": { "panel": "2026-12-16-flow-policies", "policy": "quiet" },
-    "frequent": { "panel": "2026-12-16-flow-policies", "policy": "frequent" },
-    "immediate": { "panel": "2026-12-16-flow-policies", "policy": "immediate" },
-    "batched": { "panel": "2026-12-16-flow-policies", "policy": "batched" },
-    "dedicated": { "panel": "2026-12-16-flow-policies", "policy": "dedicated" },
-    "noCheckpoint": { "panel": "2026-12-16-flow-policies", "policy": "noCheckpoint" },
-    "lowWip": { "panel": "2026-12-16-flow-policies", "policy": "lowWip" },
-    "slowCI": { "panel": "2026-12-16-flow-policies", "policy": "slowCI" },
-    "related": { "panel": "2026-12-16-flow-policies", "policy": "related" },
-    "rotation": { "panel": "2026-12-16-flow-policies", "policy": "rotation" },
-    "randomResponder": { "panel": "2026-12-16-flow-policies", "policy": "randomResponder" },
-    "load": { "panel": "2026-12-16-flow-policies", "policy": "load" },
-    "unassisted": { "panel": "2026-12-16-flow-policies", "policy": "unassisted" },
-    "fewAgentNotices": { "panel": "2026-12-16-flow-policies", "policy": "fewAgentNotices" },
-    "manyAgentNotices": { "panel": "2026-12-16-flow-policies", "policy": "manyAgentNotices" },
-    "six": { "panel": "2026-12-16-flow-policies", "policy": "six" },
-    "small": { "panel": "2026-12-16-flow-policies", "policy": "small" },
-    "large": { "panel": "2026-12-16-flow-policies", "policy": "large" },
-    "fastFocus": { "panel": "2026-12-16-flow-policies", "policy": "fastFocus" },
-    "slowFocus": { "panel": "2026-12-16-flow-policies", "policy": "slowFocus" },
-    "shortRetention": { "panel": "2026-12-16-flow-policies", "policy": "shortRetention" },
-    "lowThreshold": { "panel": "2026-12-16-flow-policies", "policy": "lowThreshold" },
-    "protectedClover": { "panel": "2026-12-28-flow-claims", "policy": "protectedClover" },
-    "immediateClover": { "panel": "2026-12-28-flow-claims", "policy": "immediateClover" },
-    "batchedClover": { "panel": "2026-12-28-flow-claims", "policy": "batchedClover" },
-    "lowWipClover": { "panel": "2026-12-28-flow-claims", "policy": "lowWipClover" },
-    "frequentClover": { "panel": "2026-12-28-flow-claims", "policy": "frequentClover" }
+    "protected": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "protected"
+    },
+    "quiet": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "quiet"
+    },
+    "frequent": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "frequent"
+    },
+    "immediate": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "immediate"
+    },
+    "batched": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "batched"
+    },
+    "dedicated": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "dedicated"
+    },
+    "noCheckpoint": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "noCheckpoint"
+    },
+    "lowWip": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "lowWip"
+    },
+    "slowCI": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "slowCI"
+    },
+    "related": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "related"
+    },
+    "rotation": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "rotation"
+    },
+    "randomResponder": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "randomResponder"
+    },
+    "load": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "load"
+    },
+    "unassisted": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "unassisted"
+    },
+    "fewAgentNotices": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "fewAgentNotices"
+    },
+    "manyAgentNotices": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "manyAgentNotices"
+    },
+    "six": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "six"
+    },
+    "small": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "small"
+    },
+    "large": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "large"
+    },
+    "fastFocus": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "fastFocus"
+    },
+    "slowFocus": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "slowFocus"
+    },
+    "shortRetention": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "shortRetention"
+    },
+    "lowThreshold": {
+      "panel": "2026-12-16-flow-policies",
+      "policy": "lowThreshold"
+    },
+    "protectedClover": {
+      "panel": "2026-12-28-flow-claims",
+      "policy": "protectedClover"
+    },
+    "immediateClover": {
+      "panel": "2026-12-28-flow-claims",
+      "policy": "immediateClover"
+    },
+    "batchedClover": {
+      "panel": "2026-12-28-flow-claims",
+      "policy": "batchedClover"
+    },
+    "lowWipClover": {
+      "panel": "2026-12-28-flow-claims",
+      "policy": "lowWipClover"
+    },
+    "frequentClover": {
+      "panel": "2026-12-28-flow-claims",
+      "policy": "frequentClover"
+    }
+  },
+  "panels": {
+    "2026-12-16-flow-policies": {
+      "seeds": [
+        "flow-panel-01",
+        "flow-panel-02",
+        "flow-panel-03",
+        "flow-panel-04",
+        "flow-panel-05",
+        "flow-panel-06",
+        "flow-panel-07",
+        "flow-panel-08",
+        "flow-panel-09",
+        "flow-panel-10",
+        "flow-panel-11",
+        "flow-panel-12",
+        "flow-panel-13",
+        "flow-panel-14",
+        "flow-panel-15",
+        "flow-panel-16"
+      ],
+      "policies": {
+        "protected": {
+          "experiment": "flow"
+        },
+        "quiet": {
+          "experiment": "flow",
+          "requests": 0
+        },
+        "frequent": {
+          "experiment": "flow",
+          "requests": 24
+        },
+        "immediate": {
+          "experiment": "flow",
+          "reviews": "immediate"
+        },
+        "batched": {
+          "experiment": "flow",
+          "reviews": "batched"
+        },
+        "dedicated": {
+          "experiment": "flow",
+          "dedicated": true
+        },
+        "noCheckpoint": {
+          "experiment": "flow",
+          "checkpoint": false
+        },
+        "lowWip": {
+          "experiment": "flow",
+          "wipLimit": 1
+        },
+        "slowCI": {
+          "experiment": "flow",
+          "buildMinutes": 20
+        },
+        "related": {
+          "experiment": "flow",
+          "requests": 24,
+          "related": true
+        },
+        "rotation": {
+          "experiment": "flow",
+          "days": 12
+        },
+        "randomResponder": {
+          "experiment": "flow",
+          "days": 12,
+          "randomResponder": true
+        },
+        "load": {
+          "experiment": "flow",
+          "assignment": "load"
+        },
+        "unassisted": {
+          "experiment": "flow",
+          "agents": false,
+          "requests": 0
+        },
+        "fewAgentNotices": {
+          "experiment": "flow",
+          "requests": 4,
+          "source": "agent"
+        },
+        "manyAgentNotices": {
+          "experiment": "flow",
+          "requests": 24,
+          "source": "agent"
+        },
+        "six": {
+          "experiment": "flow",
+          "population": 6
+        },
+        "small": {
+          "experiment": "flow",
+          "complexity": "small"
+        },
+        "large": {
+          "experiment": "flow",
+          "complexity": "large"
+        },
+        "fastFocus": {
+          "experiment": "flow",
+          "focusMinutes": 6
+        },
+        "slowFocus": {
+          "experiment": "flow",
+          "focusMinutes": 24
+        },
+        "shortRetention": {
+          "experiment": "flow",
+          "contextHalfLife": 30
+        },
+        "lowThreshold": {
+          "experiment": "flow",
+          "reviewThreshold": 35,
+          "codingThreshold": 50
+        }
+      }
+    },
+    "2026-12-28-flow-claims": {
+      "seeds": [
+        "flow-panel-01",
+        "flow-panel-02",
+        "flow-panel-03",
+        "flow-panel-04",
+        "flow-panel-05",
+        "flow-panel-06",
+        "flow-panel-07",
+        "flow-panel-08",
+        "flow-panel-09",
+        "flow-panel-10",
+        "flow-panel-11",
+        "flow-panel-12",
+        "flow-panel-13",
+        "flow-panel-14",
+        "flow-panel-15",
+        "flow-panel-16"
+      ],
+      "policies": {
+        "protectedClover": {
+          "experiment": "flow",
+          "clover": true
+        },
+        "immediateClover": {
+          "experiment": "flow",
+          "reviews": "immediate",
+          "clover": true
+        },
+        "batchedClover": {
+          "experiment": "flow",
+          "reviews": "batched",
+          "clover": true
+        },
+        "lowWipClover": {
+          "experiment": "flow",
+          "wipLimit": 1,
+          "clover": true
+        },
+        "frequentClover": {
+          "experiment": "flow",
+          "requests": 24,
+          "clover": true
+        }
+      }
+    }
   }
 }

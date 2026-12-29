@@ -1,39 +1,396 @@
 {
-  "model": "./experiment.js",
+  "model": "./playbook-holdout.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "delayed / 140-1-5": { "panel": "2026-12-14-holdout-delayed", "policy": "140-1-5" },
-    "delayed / 350-1-12": { "panel": "2026-12-14-holdout-delayed", "policy": "350-1-12" },
-    "delayed / 140-5-12": { "panel": "2026-12-14-holdout-delayed", "policy": "140-5-12" },
-    "delayed / 350-3-10": { "panel": "2026-12-14-holdout-delayed", "policy": "350-3-10" },
-    "delayed / 350-3-12": { "panel": "2026-12-14-holdout-delayed", "policy": "350-3-12" },
-    "delayed / 350-5-5": { "panel": "2026-12-14-holdout-delayed", "policy": "350-5-5" },
-    "delayed / 210-5-10": { "panel": "2026-12-14-holdout-delayed", "policy": "210-5-10" },
-    "delayed / 210-3-10": { "panel": "2026-12-14-holdout-delayed", "policy": "210-3-10" },
-    "manual / 140-1-5": { "panel": "2026-12-14-holdout-manual", "policy": "140-1-5" },
-    "manual / 350-1-12": { "panel": "2026-12-14-holdout-manual", "policy": "350-1-12" },
-    "manual / 140-5-12": { "panel": "2026-12-14-holdout-manual", "policy": "140-5-12" },
-    "manual / 350-3-10": { "panel": "2026-12-14-holdout-manual", "policy": "350-3-10" },
-    "manual / 350-3-12": { "panel": "2026-12-14-holdout-manual", "policy": "350-3-12" },
-    "manual / 350-5-5": { "panel": "2026-12-14-holdout-manual", "policy": "350-5-5" },
-    "manual / 210-5-10": { "panel": "2026-12-14-holdout-manual", "policy": "210-5-10" },
-    "manual / 210-3-10": { "panel": "2026-12-14-holdout-manual", "policy": "210-3-10" },
-    "slow-ci / 140-1-5": { "panel": "2026-12-14-holdout-slow-ci", "policy": "140-1-5" },
-    "slow-ci / 350-1-12": { "panel": "2026-12-14-holdout-slow-ci", "policy": "350-1-12" },
-    "slow-ci / 140-5-12": { "panel": "2026-12-14-holdout-slow-ci", "policy": "140-5-12" },
-    "slow-ci / 350-3-10": { "panel": "2026-12-14-holdout-slow-ci", "policy": "350-3-10" },
-    "slow-ci / 350-3-12": { "panel": "2026-12-14-holdout-slow-ci", "policy": "350-3-12" },
-    "slow-ci / 350-5-5": { "panel": "2026-12-14-holdout-slow-ci", "policy": "350-5-5" },
-    "slow-ci / 210-5-10": { "panel": "2026-12-14-holdout-slow-ci", "policy": "210-5-10" },
-    "slow-ci / 210-3-10": { "panel": "2026-12-14-holdout-slow-ci", "policy": "210-3-10" },
-    "standard / 140-1-5": { "panel": "2026-12-14-holdout-standard", "policy": "140-1-5" },
-    "standard / 350-1-12": { "panel": "2026-12-14-holdout-standard", "policy": "350-1-12" },
-    "standard / 140-5-12": { "panel": "2026-12-14-holdout-standard", "policy": "140-5-12" },
-    "standard / 350-3-10": { "panel": "2026-12-14-holdout-standard", "policy": "350-3-10" },
-    "standard / 350-3-12": { "panel": "2026-12-14-holdout-standard", "policy": "350-3-12" },
-    "standard / 350-5-5": { "panel": "2026-12-14-holdout-standard", "policy": "350-5-5" },
-    "standard / 210-5-10": { "panel": "2026-12-14-holdout-standard", "policy": "210-5-10" },
-    "standard / 210-3-10": { "panel": "2026-12-14-holdout-standard", "policy": "210-3-10" }
+    "delayed / 140-1-5": {
+      "panel": "2026-12-14-holdout-delayed",
+      "policy": "140-1-5"
+    },
+    "delayed / 350-1-12": {
+      "panel": "2026-12-14-holdout-delayed",
+      "policy": "350-1-12"
+    },
+    "delayed / 140-5-12": {
+      "panel": "2026-12-14-holdout-delayed",
+      "policy": "140-5-12"
+    },
+    "delayed / 350-3-10": {
+      "panel": "2026-12-14-holdout-delayed",
+      "policy": "350-3-10"
+    },
+    "delayed / 350-3-12": {
+      "panel": "2026-12-14-holdout-delayed",
+      "policy": "350-3-12"
+    },
+    "delayed / 350-5-5": {
+      "panel": "2026-12-14-holdout-delayed",
+      "policy": "350-5-5"
+    },
+    "delayed / 210-5-10": {
+      "panel": "2026-12-14-holdout-delayed",
+      "policy": "210-5-10"
+    },
+    "delayed / 210-3-10": {
+      "panel": "2026-12-14-holdout-delayed",
+      "policy": "210-3-10"
+    },
+    "manual / 140-1-5": {
+      "panel": "2026-12-14-holdout-manual",
+      "policy": "140-1-5"
+    },
+    "manual / 350-1-12": {
+      "panel": "2026-12-14-holdout-manual",
+      "policy": "350-1-12"
+    },
+    "manual / 140-5-12": {
+      "panel": "2026-12-14-holdout-manual",
+      "policy": "140-5-12"
+    },
+    "manual / 350-3-10": {
+      "panel": "2026-12-14-holdout-manual",
+      "policy": "350-3-10"
+    },
+    "manual / 350-3-12": {
+      "panel": "2026-12-14-holdout-manual",
+      "policy": "350-3-12"
+    },
+    "manual / 350-5-5": {
+      "panel": "2026-12-14-holdout-manual",
+      "policy": "350-5-5"
+    },
+    "manual / 210-5-10": {
+      "panel": "2026-12-14-holdout-manual",
+      "policy": "210-5-10"
+    },
+    "manual / 210-3-10": {
+      "panel": "2026-12-14-holdout-manual",
+      "policy": "210-3-10"
+    },
+    "slow-ci / 140-1-5": {
+      "panel": "2026-12-14-holdout-slow-ci",
+      "policy": "140-1-5"
+    },
+    "slow-ci / 350-1-12": {
+      "panel": "2026-12-14-holdout-slow-ci",
+      "policy": "350-1-12"
+    },
+    "slow-ci / 140-5-12": {
+      "panel": "2026-12-14-holdout-slow-ci",
+      "policy": "140-5-12"
+    },
+    "slow-ci / 350-3-10": {
+      "panel": "2026-12-14-holdout-slow-ci",
+      "policy": "350-3-10"
+    },
+    "slow-ci / 350-3-12": {
+      "panel": "2026-12-14-holdout-slow-ci",
+      "policy": "350-3-12"
+    },
+    "slow-ci / 350-5-5": {
+      "panel": "2026-12-14-holdout-slow-ci",
+      "policy": "350-5-5"
+    },
+    "slow-ci / 210-5-10": {
+      "panel": "2026-12-14-holdout-slow-ci",
+      "policy": "210-5-10"
+    },
+    "slow-ci / 210-3-10": {
+      "panel": "2026-12-14-holdout-slow-ci",
+      "policy": "210-3-10"
+    },
+    "standard / 140-1-5": {
+      "panel": "2026-12-14-holdout-standard",
+      "policy": "140-1-5"
+    },
+    "standard / 350-1-12": {
+      "panel": "2026-12-14-holdout-standard",
+      "policy": "350-1-12"
+    },
+    "standard / 140-5-12": {
+      "panel": "2026-12-14-holdout-standard",
+      "policy": "140-5-12"
+    },
+    "standard / 350-3-10": {
+      "panel": "2026-12-14-holdout-standard",
+      "policy": "350-3-10"
+    },
+    "standard / 350-3-12": {
+      "panel": "2026-12-14-holdout-standard",
+      "policy": "350-3-12"
+    },
+    "standard / 350-5-5": {
+      "panel": "2026-12-14-holdout-standard",
+      "policy": "350-5-5"
+    },
+    "standard / 210-5-10": {
+      "panel": "2026-12-14-holdout-standard",
+      "policy": "210-5-10"
+    },
+    "standard / 210-3-10": {
+      "panel": "2026-12-14-holdout-standard",
+      "policy": "210-3-10"
+    }
+  },
+  "panels": {
+    "2026-12-14-holdout-delayed": {
+      "seeds": [
+        "holdout-0",
+        "holdout-1",
+        "holdout-2",
+        "holdout-3",
+        "holdout-4",
+        "holdout-5",
+        "holdout-6",
+        "holdout-7"
+      ],
+      "policies": {
+        "140-1-5": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 5,
+          "delayedReviewers": true
+        },
+        "350-1-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "delayedReviewers": true
+        },
+        "140-5-12": {
+          "weeklyCoins": 140,
+          "reviewCoins": 5,
+          "reviewPriority": 12,
+          "delayedReviewers": true
+        },
+        "350-3-10": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 10,
+          "delayedReviewers": true
+        },
+        "350-3-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 12,
+          "delayedReviewers": true
+        },
+        "350-5-5": {
+          "weeklyCoins": 350,
+          "reviewCoins": 5,
+          "reviewPriority": 5,
+          "delayedReviewers": true
+        },
+        "210-5-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 5,
+          "reviewPriority": 10,
+          "delayedReviewers": true
+        },
+        "210-3-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 3,
+          "reviewPriority": 10,
+          "delayedReviewers": true
+        }
+      }
+    },
+    "2026-12-14-holdout-manual": {
+      "seeds": [
+        "holdout-0",
+        "holdout-1",
+        "holdout-2",
+        "holdout-3",
+        "holdout-4",
+        "holdout-5",
+        "holdout-6",
+        "holdout-7"
+      ],
+      "policies": {
+        "140-1-5": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 5,
+          "agents": false
+        },
+        "350-1-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "agents": false
+        },
+        "140-5-12": {
+          "weeklyCoins": 140,
+          "reviewCoins": 5,
+          "reviewPriority": 12,
+          "agents": false
+        },
+        "350-3-10": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 10,
+          "agents": false
+        },
+        "350-3-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 12,
+          "agents": false
+        },
+        "350-5-5": {
+          "weeklyCoins": 350,
+          "reviewCoins": 5,
+          "reviewPriority": 5,
+          "agents": false
+        },
+        "210-5-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 5,
+          "reviewPriority": 10,
+          "agents": false
+        },
+        "210-3-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 3,
+          "reviewPriority": 10,
+          "agents": false
+        }
+      }
+    },
+    "2026-12-14-holdout-slow-ci": {
+      "seeds": [
+        "holdout-0",
+        "holdout-1",
+        "holdout-2",
+        "holdout-3",
+        "holdout-4",
+        "holdout-5",
+        "holdout-6",
+        "holdout-7"
+      ],
+      "policies": {
+        "140-1-5": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 5,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60
+        },
+        "350-1-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60
+        },
+        "140-5-12": {
+          "weeklyCoins": 140,
+          "reviewCoins": 5,
+          "reviewPriority": 12,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60
+        },
+        "350-3-10": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 10,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60
+        },
+        "350-3-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 12,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60
+        },
+        "350-5-5": {
+          "weeklyCoins": 350,
+          "reviewCoins": 5,
+          "reviewPriority": 5,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60
+        },
+        "210-5-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 5,
+          "reviewPriority": 10,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60
+        },
+        "210-3-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 3,
+          "reviewPriority": 10,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60
+        }
+      }
+    },
+    "2026-12-14-holdout-standard": {
+      "seeds": [
+        "holdout-0",
+        "holdout-1",
+        "holdout-2",
+        "holdout-3",
+        "holdout-4",
+        "holdout-5",
+        "holdout-6",
+        "holdout-7"
+      ],
+      "policies": {
+        "140-1-5": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 5
+        },
+        "350-1-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 1,
+          "reviewPriority": 12
+        },
+        "140-5-12": {
+          "weeklyCoins": 140,
+          "reviewCoins": 5,
+          "reviewPriority": 12
+        },
+        "350-3-10": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 10
+        },
+        "350-3-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 12
+        },
+        "350-5-5": {
+          "weeklyCoins": 350,
+          "reviewCoins": 5,
+          "reviewPriority": 5
+        },
+        "210-5-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 5,
+          "reviewPriority": 10
+        },
+        "210-3-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 3,
+          "reviewPriority": 10
+        }
+      }
+    }
   }
 }

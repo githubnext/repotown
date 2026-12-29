@@ -7,7 +7,7 @@ import { maintainerPair } from "../src/engine/ecosystem/trusted-maintainer.js";
 import { authorityAt, traceProvenance } from "../src/engine/provenance.js";
 import { resolveStudy } from "../public/studies.js";
 import { run } from "../scripts/study.mjs";
-import { simulate } from "../scripts/experiments.mjs";
+import { simulate } from "../src/studies/legacy-archive.mjs";
 
 const home = "port/anchor", app = "market/tickets";
 const profile = { verification: 1, literacy: 1, vigilance: 1, authoritySensitivity: 0, automationBias: 0,

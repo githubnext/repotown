@@ -26,7 +26,7 @@ function policies() {
 }
 
 if (import.meta.main) {
-  const { pack, saveExperiment } = await import("./experiments.mjs");
+  const { pack, saveExperiment } = await import("../src/studies/legacy-archive.mjs");
   const [, , flag, id] = process.argv;
   assert(flag === "--record" && id, "Use --record YYYY-MM-DD-slug");
   const git = (...args) => execFileSync("git", args, { cwd: import.meta.dirname, encoding: "utf8" }).trim();

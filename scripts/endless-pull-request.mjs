@@ -4,10 +4,10 @@ import { availableParallelism } from "node:os";
 import { parseArgs } from "node:util";
 import recipe from "../public/cracktro/studies/endless-pull-request.json" with { type: "json" };
 import { catalog } from "../public/studies.js";
-import { frontier } from "../src/engine/experiment-statistics.js";
-import { bootstrap, describe, holm, mean, permutation } from "./policy/statistics.mjs";
-import { pack, saveExperiment } from "./experiments.mjs";
+import { bootstrap, describe, permutation } from "./policy/statistics.mjs";
+import { endlessReport, pack, saveExperiment } from "../src/studies/legacy-archive.mjs";
 
+export { endlessReport };
 export const endless = "endless-pull-request";
 const url = new URL("../public/cracktro/studies/endless-pull-request.json", import.meta.url);
 const { metrics } = catalog.get(endless);
@@ -47,39 +47,6 @@ export function endlessRuns(rows, design = recipe) {
 function estimate(values, { seed, draws }) {
   const { count, mean, median, q1, q3, p95 } = describe(values);
   return { n: count, delta: mean, median, q1, q3, p95, ci95: bootstrap(values, seed, draws), p: permutation(values, seed) };
-}
-
-export function endlessReport(runs, { reference, analysis } = recipe) {
-  const arms = Object.keys(runs), alternatives = arms.filter(arm => arm !== reference);
-  const means = map(arms, arm => map(metrics, k => mean(runs[arm].map(r => r.metrics[k]))));
-  const comparisons = map(alternatives, arm => {
-    assert.deepEqual(runs[arm].map(r => r.seed), runs[reference].map(r => r.seed), `Unmatched seeds ${arm}`);
-    return map(metrics, k => estimate(runs[arm].map((r, i) => r.metrics[k] - runs[reference][i].metrics[k]), analysis));
-  });
-  const adjusted = holm(alternatives.map(arm => comparisons[arm].totalCost.p));
-  alternatives.forEach((arm, i) => { comparisons[arm].totalCost.holm = adjusted[i]; });
-  const completed = arms.filter(arm => runs[arm].every(({ metrics: m }) => m.open === 0 && !m.unresolved));
-  const pareto = frontier(completed, arm => losses.map(k => means[arm][k]));
-  // Compare only observed, matched policies. Never use a cheaper stalled run
-  // or one with more failures as the counterfactual for a delivered decision.
-  const tradeoffs = map(completed, arm => {
-    const m = means[arm], discussion = m.effort / 60;
-    const regret = runs[arm].map(({ metrics: row }, i) => {
-      const peers = completed.map(key => runs[key][i].metrics).filter(p =>
-        p.escaped <= row.escaped && p.failed <= row.failed && p.delivered >= row.delivered);
-      return row.totalCost - Math.min(...peers.map(p => p.totalCost));
-    });
-    return {
-      initialDiscussionShare: discussion / (discussion + m.firstCost),
-      lifetimeDiscussionShare: discussion / m.totalCost,
-      servedRequests: m.requests - m.failed,
-      costRegret: mean(regret),
-      engineeringAvoided: means[reference].cost - m.cost,
-      maintenanceAvoided: means[reference].maintenance - m.maintenance,
-      netMinutesSaved: means[reference].totalCost - m.totalCost,
-    };
-  });
-  return { reference, analysis, means, comparisons, losses, completed, pareto, tradeoffs };
 }
 
 async function collect(design, jobs) {

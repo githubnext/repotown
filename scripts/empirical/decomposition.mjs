@@ -3,7 +3,7 @@ import { calibrate } from "./calibration.mjs";
 import { distance, group, mean, spearman } from "../policy/statistics.mjs";
 import { run } from "../playbook-study.mjs";
 import { extensionDesign } from "../extension-design.mjs";
-import { load, unpack } from "../experiments.mjs";
+import { load, unpack } from "../../src/studies/legacy-archive.mjs";
 
 // Local, de-identified projections only. Unknown arrays are not empty arrays.
 function project(source, repo, root, fields) {

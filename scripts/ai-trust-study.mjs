@@ -62,7 +62,7 @@ export async function replayAI(record, expected, jobs = 2) {
 }
 
 if (import.meta.main) {
-  const { pack, saveExperiment, unpack } = await import("./experiments.mjs");
+  const { pack, saveExperiment, unpack } = await import("../src/studies/legacy-archive.mjs");
   const { values } = parseArgs({ options: { jobs: { type: "string", default: "2" }, pilot: { type: "boolean" },
     record: { type: "string" }, read: { type: "string" } } });
   const jobs = Number(values.jobs);

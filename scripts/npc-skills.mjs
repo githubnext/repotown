@@ -156,7 +156,7 @@ if (isMain(import.meta.url)) {
     console.log({ address, milliseconds, qualified });
     if (command === "pilot") console.table(Object.fromEntries(Object.entries(runs).map(([a, rows]) => [a, rows[0].metrics])));
     else {
-      const { pack, saveExperiment } = await import("./experiments.mjs");
+      const { pack, saveExperiment } = await import("../src/studies/legacy-archive.mjs");
       const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
       assert(!git("status", "--porcelain", "--", "scripts", "src/engine", "public/cracktro/studies"), "Commit code before recording");
       saveExperiment(pack({ id: "2026-12-28-npc-skills", question: "Do projected options transfer to disrupted towns and Friday releases?",

@@ -4,7 +4,7 @@ import test from "node:test";
 import RepoTown from "../src/engine/index.js";
 import { contrast, run, scorecard, studyWorkload } from "../scripts/playbook-study.mjs";
 import { frontier } from "../scripts/tune-playbooks.mjs";
-import { load, pack, replay, show, simulate, unpack } from "../scripts/experiments.mjs";
+import { load, pack, replay, show, simulate, unpack } from "../src/studies/legacy-archive.mjs";
 import { enterpriseComparisons, enterprisePairs } from "../scripts/enterprise-aw-study.mjs";
 import { checkApprovals } from "../scripts/check-approvals.mjs";
 import { deliveryScreen, extensionDesign, extensions, horizon } from "../scripts/extension-design.mjs";

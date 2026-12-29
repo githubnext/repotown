@@ -22,10 +22,10 @@ export const PUBLIC_FILES = Object.freeze([
   "friday-release.html", "friday-release.css", "friday-week.css", "friday-release-page.js",
   "friday-release-worker.js", "friday-release-timeline.js", "friday-week.js",
   "friday-followup-page.js", "friday-followup-worker.js",
-  "engine/recipes.json", "engine/experiment-inputs.json", "ecosystem-example.json",
+  "engine/recipes.json", "ecosystem-example.json",
   "pages.html", "pages-preview.html", "engine/pages/workshop.js", "engine/pages/checks.js", "engine/pages/git.js", "engine/pages/libs.json", "engine/pages/notices.json",
   "stickers.html", "repotown-characters.png", "repotown-logos.png", "repotown-mark.3mf",
-  "studies.html", "studies.js", "studies.json", "study-catalog.js", "study-town.js", "cracktro/sim.js", "cracktro/studies/study.js",
+  "studies.html", "studies.js", "studies.json", "study-catalog.js", "study-town.js", "cracktro/sim.js", "cracktro/studies/study.js", "cracktro/studies/panel-trial.js",
   "forecast/correlation.js", "forecast/sampling.js", "forecast/design.js", "forecast/statistics.js", "forecast/engine.js",
   "forecast/study.js", "forecast/decision.js", "forecast/examples.json", "forecast/dashboard.js",
   "calibration-dashboard.js", "calibration-example.json", "calibration-recovery.json", "calibration-rollout.json", "calibration-reviews.json",
@@ -39,8 +39,8 @@ export const PUBLIC_FILES = Object.freeze([
   "cracktro/studies/rollout.js",
   "cracktro/studies/robust.json",
   "online-benchmarks.js", "optimization-online.js", "cracktro/studies/online.json",
-  ...new Set([...catalog.values()].flatMap(({ id, assets, archive }) =>
-    [`${archive ? "experiment" : id}.js`, `${id}.json`, ...assets].map(file => `cracktro/studies/${file}`))),
+  ...new Set([...catalog.values()].flatMap(({ id, assets }) =>
+    [`${id}.js`, `${id}.json`, ...assets].map(file => `cracktro/studies/${file}`))),
   ...engineFiles.map(file => `engine/modules/${file}`),
   // Unmodified githubnext/cracktro@0cf80845d225e21447b0a477dc1987d879a47456 (skills/cracktro/engine and root license).
   "engine/vendor/cracktro/graph.js", "engine/vendor/cracktro/msagl.js",

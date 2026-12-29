@@ -1,11 +1,280 @@
 {
-  "model": "./experiment.js",
+  "model": "./review-bonus.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "developers": { "panel": "2026-12-14-behavior-two-reviewers-bonus4", "policy": "developers" },
-    "mixed": { "panel": "2026-12-14-behavior-two-reviewers-bonus4", "policy": "mixed" },
-    "changedDevelopers": { "panel": "2026-12-14-behavior-two-reviewers-bonus4", "policy": "changedDevelopers" },
-    "changedMixed": { "panel": "2026-12-14-behavior-two-reviewers-bonus4", "policy": "changedMixed" }
+    "developers": {
+      "panel": "2026-12-14-behavior-two-reviewers-bonus4",
+      "policy": "developers"
+    },
+    "mixed": {
+      "panel": "2026-12-14-behavior-two-reviewers-bonus4",
+      "policy": "mixed"
+    },
+    "changedDevelopers": {
+      "panel": "2026-12-14-behavior-two-reviewers-bonus4",
+      "policy": "changedDevelopers"
+    },
+    "changedMixed": {
+      "panel": "2026-12-14-behavior-two-reviewers-bonus4",
+      "policy": "changedMixed"
+    }
+  },
+  "panels": {
+    "2026-12-14-behavior-two-reviewers-bonus4": {
+      "seeds": [
+        "2026-12-14-behavior-two-reviewers-bonus4-0",
+        "2026-12-14-behavior-two-reviewers-bonus4-1",
+        "2026-12-14-behavior-two-reviewers-bonus4-2",
+        "2026-12-14-behavior-two-reviewers-bonus4-3",
+        "2026-12-14-behavior-two-reviewers-bonus4-4",
+        "2026-12-14-behavior-two-reviewers-bonus4-5",
+        "2026-12-14-behavior-two-reviewers-bonus4-6",
+        "2026-12-14-behavior-two-reviewers-bonus4-7",
+        "2026-12-14-behavior-two-reviewers-bonus4-8",
+        "2026-12-14-behavior-two-reviewers-bonus4-9",
+        "2026-12-14-behavior-two-reviewers-bonus4-10",
+        "2026-12-14-behavior-two-reviewers-bonus4-11",
+        "2026-12-14-behavior-two-reviewers-bonus4-12",
+        "2026-12-14-behavior-two-reviewers-bonus4-13",
+        "2026-12-14-behavior-two-reviewers-bonus4-14",
+        "2026-12-14-behavior-two-reviewers-bonus4-15",
+        "2026-12-14-behavior-two-reviewers-bonus4-16",
+        "2026-12-14-behavior-two-reviewers-bonus4-17",
+        "2026-12-14-behavior-two-reviewers-bonus4-18",
+        "2026-12-14-behavior-two-reviewers-bonus4-19",
+        "2026-12-14-behavior-two-reviewers-bonus4-20",
+        "2026-12-14-behavior-two-reviewers-bonus4-21",
+        "2026-12-14-behavior-two-reviewers-bonus4-22",
+        "2026-12-14-behavior-two-reviewers-bonus4-23",
+        "2026-12-14-behavior-two-reviewers-bonus4-24",
+        "2026-12-14-behavior-two-reviewers-bonus4-25",
+        "2026-12-14-behavior-two-reviewers-bonus4-26",
+        "2026-12-14-behavior-two-reviewers-bonus4-27",
+        "2026-12-14-behavior-two-reviewers-bonus4-28",
+        "2026-12-14-behavior-two-reviewers-bonus4-29",
+        "2026-12-14-behavior-two-reviewers-bonus4-30",
+        "2026-12-14-behavior-two-reviewers-bonus4-31",
+        "2026-12-14-behavior-two-reviewers-bonus4-32",
+        "2026-12-14-behavior-two-reviewers-bonus4-33",
+        "2026-12-14-behavior-two-reviewers-bonus4-34",
+        "2026-12-14-behavior-two-reviewers-bonus4-35",
+        "2026-12-14-behavior-two-reviewers-bonus4-36",
+        "2026-12-14-behavior-two-reviewers-bonus4-37",
+        "2026-12-14-behavior-two-reviewers-bonus4-38",
+        "2026-12-14-behavior-two-reviewers-bonus4-39",
+        "2026-12-14-behavior-two-reviewers-bonus4-40",
+        "2026-12-14-behavior-two-reviewers-bonus4-41",
+        "2026-12-14-behavior-two-reviewers-bonus4-42",
+        "2026-12-14-behavior-two-reviewers-bonus4-43",
+        "2026-12-14-behavior-two-reviewers-bonus4-44",
+        "2026-12-14-behavior-two-reviewers-bonus4-45",
+        "2026-12-14-behavior-two-reviewers-bonus4-46",
+        "2026-12-14-behavior-two-reviewers-bonus4-47",
+        "2026-12-14-behavior-two-reviewers-bonus4-48",
+        "2026-12-14-behavior-two-reviewers-bonus4-49",
+        "2026-12-14-behavior-two-reviewers-bonus4-50",
+        "2026-12-14-behavior-two-reviewers-bonus4-51",
+        "2026-12-14-behavior-two-reviewers-bonus4-52",
+        "2026-12-14-behavior-two-reviewers-bonus4-53",
+        "2026-12-14-behavior-two-reviewers-bonus4-54",
+        "2026-12-14-behavior-two-reviewers-bonus4-55",
+        "2026-12-14-behavior-two-reviewers-bonus4-56",
+        "2026-12-14-behavior-two-reviewers-bonus4-57",
+        "2026-12-14-behavior-two-reviewers-bonus4-58",
+        "2026-12-14-behavior-two-reviewers-bonus4-59",
+        "2026-12-14-behavior-two-reviewers-bonus4-60",
+        "2026-12-14-behavior-two-reviewers-bonus4-61",
+        "2026-12-14-behavior-two-reviewers-bonus4-62",
+        "2026-12-14-behavior-two-reviewers-bonus4-63",
+        "2026-12-14-behavior-two-reviewers-bonus4-64",
+        "2026-12-14-behavior-two-reviewers-bonus4-65",
+        "2026-12-14-behavior-two-reviewers-bonus4-66",
+        "2026-12-14-behavior-two-reviewers-bonus4-67",
+        "2026-12-14-behavior-two-reviewers-bonus4-68",
+        "2026-12-14-behavior-two-reviewers-bonus4-69",
+        "2026-12-14-behavior-two-reviewers-bonus4-70",
+        "2026-12-14-behavior-two-reviewers-bonus4-71",
+        "2026-12-14-behavior-two-reviewers-bonus4-72",
+        "2026-12-14-behavior-two-reviewers-bonus4-73",
+        "2026-12-14-behavior-two-reviewers-bonus4-74",
+        "2026-12-14-behavior-two-reviewers-bonus4-75",
+        "2026-12-14-behavior-two-reviewers-bonus4-76",
+        "2026-12-14-behavior-two-reviewers-bonus4-77",
+        "2026-12-14-behavior-two-reviewers-bonus4-78",
+        "2026-12-14-behavior-two-reviewers-bonus4-79",
+        "2026-12-14-behavior-two-reviewers-bonus4-80",
+        "2026-12-14-behavior-two-reviewers-bonus4-81",
+        "2026-12-14-behavior-two-reviewers-bonus4-82",
+        "2026-12-14-behavior-two-reviewers-bonus4-83",
+        "2026-12-14-behavior-two-reviewers-bonus4-84",
+        "2026-12-14-behavior-two-reviewers-bonus4-85",
+        "2026-12-14-behavior-two-reviewers-bonus4-86",
+        "2026-12-14-behavior-two-reviewers-bonus4-87",
+        "2026-12-14-behavior-two-reviewers-bonus4-88",
+        "2026-12-14-behavior-two-reviewers-bonus4-89",
+        "2026-12-14-behavior-two-reviewers-bonus4-90",
+        "2026-12-14-behavior-two-reviewers-bonus4-91",
+        "2026-12-14-behavior-two-reviewers-bonus4-92",
+        "2026-12-14-behavior-two-reviewers-bonus4-93",
+        "2026-12-14-behavior-two-reviewers-bonus4-94",
+        "2026-12-14-behavior-two-reviewers-bonus4-95",
+        "2026-12-14-behavior-two-reviewers-bonus4-96",
+        "2026-12-14-behavior-two-reviewers-bonus4-97",
+        "2026-12-14-behavior-two-reviewers-bonus4-98",
+        "2026-12-14-behavior-two-reviewers-bonus4-99",
+        "2026-12-14-behavior-two-reviewers-bonus4-100",
+        "2026-12-14-behavior-two-reviewers-bonus4-101",
+        "2026-12-14-behavior-two-reviewers-bonus4-102",
+        "2026-12-14-behavior-two-reviewers-bonus4-103",
+        "2026-12-14-behavior-two-reviewers-bonus4-104",
+        "2026-12-14-behavior-two-reviewers-bonus4-105",
+        "2026-12-14-behavior-two-reviewers-bonus4-106",
+        "2026-12-14-behavior-two-reviewers-bonus4-107",
+        "2026-12-14-behavior-two-reviewers-bonus4-108",
+        "2026-12-14-behavior-two-reviewers-bonus4-109",
+        "2026-12-14-behavior-two-reviewers-bonus4-110",
+        "2026-12-14-behavior-two-reviewers-bonus4-111",
+        "2026-12-14-behavior-two-reviewers-bonus4-112",
+        "2026-12-14-behavior-two-reviewers-bonus4-113",
+        "2026-12-14-behavior-two-reviewers-bonus4-114",
+        "2026-12-14-behavior-two-reviewers-bonus4-115",
+        "2026-12-14-behavior-two-reviewers-bonus4-116",
+        "2026-12-14-behavior-two-reviewers-bonus4-117",
+        "2026-12-14-behavior-two-reviewers-bonus4-118",
+        "2026-12-14-behavior-two-reviewers-bonus4-119",
+        "2026-12-14-behavior-two-reviewers-bonus4-120",
+        "2026-12-14-behavior-two-reviewers-bonus4-121",
+        "2026-12-14-behavior-two-reviewers-bonus4-122",
+        "2026-12-14-behavior-two-reviewers-bonus4-123",
+        "2026-12-14-behavior-two-reviewers-bonus4-124",
+        "2026-12-14-behavior-two-reviewers-bonus4-125",
+        "2026-12-14-behavior-two-reviewers-bonus4-126",
+        "2026-12-14-behavior-two-reviewers-bonus4-127"
+      ],
+      "policies": {
+        "developers": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "requiredReviewers": 2,
+          "agents": false
+        },
+        "mixed": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "requiredReviewers": 2,
+          "agents": true
+        },
+        "changedDevelopers": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "requiredReviewers": 2,
+          "agents": false,
+          "bonusAfterHours": 4
+        },
+        "changedMixed": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "requiredReviewers": 2,
+          "agents": true,
+          "bonusAfterHours": 4
+        }
+      }
+    }
   }
 }

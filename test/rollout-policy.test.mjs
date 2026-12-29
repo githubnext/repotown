@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createProduction, restoreProduction } from "../src/engine/production.js";
 import { defineProduction } from "../src/engine/playbooks/on-call.js";
 import { canaryTrial } from "../src/engine/ui/canary.js";
-import { pack, replay, show, simulate } from "../scripts/experiments.mjs";
+import { pack, replay, show, simulate } from "../src/studies/legacy-archive.mjs";
 import { releaseEvidence, rolloutRecipe, validateRollouts } from "../scripts/rollout-policy.mjs";
 import recipe from "../spec/empirical/rollout-policy.json" with { type: "json" };
 

@@ -1,11 +1,107 @@
 {
-  "model": "./experiment.js",
+  "model": "./review-recipe.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "referencePooled": { "panel": "recipe", "policy": "referencePooled" },
-    "referenceMedian": { "panel": "recipe", "policy": "referenceMedian" },
-    "referenceHuman": { "panel": "recipe", "policy": "referenceHuman" },
-    "referenceMix2": { "panel": "recipe", "policy": "referenceMix2" }
+    "referencePooled": {
+      "panel": "recipe",
+      "policy": "referencePooled"
+    },
+    "referenceMedian": {
+      "panel": "recipe",
+      "policy": "referenceMedian"
+    },
+    "referenceHuman": {
+      "panel": "recipe",
+      "policy": "referenceHuman"
+    },
+    "referenceMix2": {
+      "panel": "recipe",
+      "policy": "referenceMix2"
+    }
+  },
+  "panels": {
+    "recipe": {
+      "seeds": [
+        "extensions-v1-recipe-0",
+        "extensions-v1-recipe-1",
+        "extensions-v1-recipe-2",
+        "extensions-v1-recipe-3",
+        "extensions-v1-recipe-4",
+        "extensions-v1-recipe-5",
+        "extensions-v1-recipe-6",
+        "extensions-v1-recipe-7",
+        "extensions-v1-recipe-8",
+        "extensions-v1-recipe-9",
+        "extensions-v1-recipe-10",
+        "extensions-v1-recipe-11",
+        "extensions-v1-recipe-12",
+        "extensions-v1-recipe-13",
+        "extensions-v1-recipe-14",
+        "extensions-v1-recipe-15",
+        "extensions-v1-recipe-16",
+        "extensions-v1-recipe-17",
+        "extensions-v1-recipe-18",
+        "extensions-v1-recipe-19",
+        "extensions-v1-recipe-20",
+        "extensions-v1-recipe-21",
+        "extensions-v1-recipe-22",
+        "extensions-v1-recipe-23",
+        "extensions-v1-recipe-24",
+        "extensions-v1-recipe-25",
+        "extensions-v1-recipe-26",
+        "extensions-v1-recipe-27",
+        "extensions-v1-recipe-28",
+        "extensions-v1-recipe-29",
+        "extensions-v1-recipe-30",
+        "extensions-v1-recipe-31"
+      ],
+      "policies": {
+        "referencePooled": {
+          "experiment": "recipe",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "timing": "reference",
+          "mapping": "pooled",
+          "distribution": "median"
+        },
+        "referenceMedian": {
+          "experiment": "recipe",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "timing": "reference",
+          "distribution": "median"
+        },
+        "referenceHuman": {
+          "experiment": "recipe",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "timing": "reference",
+          "distribution": "human"
+        },
+        "referenceMix2": {
+          "experiment": "recipe",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "timing": "reference",
+          "tailCap": 2
+        }
+      }
+    }
   }
 }

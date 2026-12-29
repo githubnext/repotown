@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
-import { measure, saveExperiment, unpack } from "./experiments.mjs";
+import { measure, saveExperiment, unpack } from "../src/studies/legacy-archive.mjs";
 import { contrast, scorecard } from "./playbook-study.mjs";
 import { summarize } from "./production-study.mjs";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };

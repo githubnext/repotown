@@ -1,43 +1,1130 @@
 {
-  "model": "./experiment.js",
+  "model": "./recovery-policy.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "normal-1-fail-fast": { "panel": "2026-12-21-recovery-policy", "policy": "normal-1-fail-fast" },
-    "normal-1-one-immediate": { "panel": "2026-12-21-recovery-policy", "policy": "normal-1-one-immediate" },
-    "normal-1-backoff": { "panel": "2026-12-21-recovery-policy", "policy": "normal-1-backoff" },
-    "normal-1-classified": { "panel": "2026-12-21-recovery-policy", "policy": "normal-1-classified" },
-    "normal-1-budgeted": { "panel": "2026-12-21-recovery-policy", "policy": "normal-1-budgeted" },
-    "normal-1-adaptive": { "panel": "2026-12-21-recovery-policy", "policy": "normal-1-adaptive" },
-    "normal-2-fail-fast": { "panel": "2026-12-21-recovery-policy", "policy": "normal-2-fail-fast" },
-    "normal-2-one-immediate": { "panel": "2026-12-21-recovery-policy", "policy": "normal-2-one-immediate" },
-    "normal-2-backoff": { "panel": "2026-12-21-recovery-policy", "policy": "normal-2-backoff" },
-    "normal-2-classified": { "panel": "2026-12-21-recovery-policy", "policy": "normal-2-classified" },
-    "normal-2-budgeted": { "panel": "2026-12-21-recovery-policy", "policy": "normal-2-budgeted" },
-    "normal-2-adaptive": { "panel": "2026-12-21-recovery-policy", "policy": "normal-2-adaptive" },
-    "normal-4-fail-fast": { "panel": "2026-12-21-recovery-policy", "policy": "normal-4-fail-fast" },
-    "normal-4-one-immediate": { "panel": "2026-12-21-recovery-policy", "policy": "normal-4-one-immediate" },
-    "normal-4-backoff": { "panel": "2026-12-21-recovery-policy", "policy": "normal-4-backoff" },
-    "normal-4-classified": { "panel": "2026-12-21-recovery-policy", "policy": "normal-4-classified" },
-    "normal-4-budgeted": { "panel": "2026-12-21-recovery-policy", "policy": "normal-4-budgeted" },
-    "normal-4-adaptive": { "panel": "2026-12-21-recovery-policy", "policy": "normal-4-adaptive" },
-    "storm-1-fail-fast": { "panel": "2026-12-21-recovery-policy", "policy": "storm-1-fail-fast" },
-    "storm-1-one-immediate": { "panel": "2026-12-21-recovery-policy", "policy": "storm-1-one-immediate" },
-    "storm-1-backoff": { "panel": "2026-12-21-recovery-policy", "policy": "storm-1-backoff" },
-    "storm-1-classified": { "panel": "2026-12-21-recovery-policy", "policy": "storm-1-classified" },
-    "storm-1-budgeted": { "panel": "2026-12-21-recovery-policy", "policy": "storm-1-budgeted" },
-    "storm-1-adaptive": { "panel": "2026-12-21-recovery-policy", "policy": "storm-1-adaptive" },
-    "storm-2-fail-fast": { "panel": "2026-12-21-recovery-policy", "policy": "storm-2-fail-fast" },
-    "storm-2-one-immediate": { "panel": "2026-12-21-recovery-policy", "policy": "storm-2-one-immediate" },
-    "storm-2-backoff": { "panel": "2026-12-21-recovery-policy", "policy": "storm-2-backoff" },
-    "storm-2-classified": { "panel": "2026-12-21-recovery-policy", "policy": "storm-2-classified" },
-    "storm-2-budgeted": { "panel": "2026-12-21-recovery-policy", "policy": "storm-2-budgeted" },
-    "storm-2-adaptive": { "panel": "2026-12-21-recovery-policy", "policy": "storm-2-adaptive" },
-    "storm-4-fail-fast": { "panel": "2026-12-21-recovery-policy", "policy": "storm-4-fail-fast" },
-    "storm-4-one-immediate": { "panel": "2026-12-21-recovery-policy", "policy": "storm-4-one-immediate" },
-    "storm-4-backoff": { "panel": "2026-12-21-recovery-policy", "policy": "storm-4-backoff" },
-    "storm-4-classified": { "panel": "2026-12-21-recovery-policy", "policy": "storm-4-classified" },
-    "storm-4-budgeted": { "panel": "2026-12-21-recovery-policy", "policy": "storm-4-budgeted" },
-    "storm-4-adaptive": { "panel": "2026-12-21-recovery-policy", "policy": "storm-4-adaptive" }
+    "normal-1-fail-fast": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-1-fail-fast"
+    },
+    "normal-1-one-immediate": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-1-one-immediate"
+    },
+    "normal-1-backoff": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-1-backoff"
+    },
+    "normal-1-classified": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-1-classified"
+    },
+    "normal-1-budgeted": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-1-budgeted"
+    },
+    "normal-1-adaptive": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-1-adaptive"
+    },
+    "normal-2-fail-fast": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-2-fail-fast"
+    },
+    "normal-2-one-immediate": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-2-one-immediate"
+    },
+    "normal-2-backoff": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-2-backoff"
+    },
+    "normal-2-classified": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-2-classified"
+    },
+    "normal-2-budgeted": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-2-budgeted"
+    },
+    "normal-2-adaptive": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-2-adaptive"
+    },
+    "normal-4-fail-fast": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-4-fail-fast"
+    },
+    "normal-4-one-immediate": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-4-one-immediate"
+    },
+    "normal-4-backoff": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-4-backoff"
+    },
+    "normal-4-classified": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-4-classified"
+    },
+    "normal-4-budgeted": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-4-budgeted"
+    },
+    "normal-4-adaptive": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "normal-4-adaptive"
+    },
+    "storm-1-fail-fast": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-1-fail-fast"
+    },
+    "storm-1-one-immediate": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-1-one-immediate"
+    },
+    "storm-1-backoff": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-1-backoff"
+    },
+    "storm-1-classified": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-1-classified"
+    },
+    "storm-1-budgeted": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-1-budgeted"
+    },
+    "storm-1-adaptive": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-1-adaptive"
+    },
+    "storm-2-fail-fast": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-2-fail-fast"
+    },
+    "storm-2-one-immediate": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-2-one-immediate"
+    },
+    "storm-2-backoff": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-2-backoff"
+    },
+    "storm-2-classified": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-2-classified"
+    },
+    "storm-2-budgeted": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-2-budgeted"
+    },
+    "storm-2-adaptive": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-2-adaptive"
+    },
+    "storm-4-fail-fast": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-4-fail-fast"
+    },
+    "storm-4-one-immediate": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-4-one-immediate"
+    },
+    "storm-4-backoff": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-4-backoff"
+    },
+    "storm-4-classified": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-4-classified"
+    },
+    "storm-4-budgeted": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-4-budgeted"
+    },
+    "storm-4-adaptive": {
+      "panel": "2026-12-21-recovery-policy",
+      "policy": "storm-4-adaptive"
+    }
+  },
+  "panels": {
+    "2026-12-21-recovery-policy": {
+      "seeds": [
+        "extensions-v1-recovery-policy-0",
+        "extensions-v1-recovery-policy-1",
+        "extensions-v1-recovery-policy-2",
+        "extensions-v1-recovery-policy-3",
+        "extensions-v1-recovery-policy-4",
+        "extensions-v1-recovery-policy-5",
+        "extensions-v1-recovery-policy-6",
+        "extensions-v1-recovery-policy-7",
+        "extensions-v1-recovery-policy-8",
+        "extensions-v1-recovery-policy-9",
+        "extensions-v1-recovery-policy-10",
+        "extensions-v1-recovery-policy-11",
+        "extensions-v1-recovery-policy-12",
+        "extensions-v1-recovery-policy-13",
+        "extensions-v1-recovery-policy-14",
+        "extensions-v1-recovery-policy-15",
+        "extensions-v1-recovery-policy-16",
+        "extensions-v1-recovery-policy-17",
+        "extensions-v1-recovery-policy-18",
+        "extensions-v1-recovery-policy-19",
+        "extensions-v1-recovery-policy-20",
+        "extensions-v1-recovery-policy-21",
+        "extensions-v1-recovery-policy-22",
+        "extensions-v1-recovery-policy-23",
+        "extensions-v1-recovery-policy-24",
+        "extensions-v1-recovery-policy-25",
+        "extensions-v1-recovery-policy-26",
+        "extensions-v1-recovery-policy-27",
+        "extensions-v1-recovery-policy-28",
+        "extensions-v1-recovery-policy-29",
+        "extensions-v1-recovery-policy-30",
+        "extensions-v1-recovery-policy-31"
+      ],
+      "policies": {
+        "normal-1-fail-fast": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "fail-fast",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-1-one-immediate": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "one-immediate",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-1-backoff": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "backoff",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-1-classified": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "classified",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-1-budgeted": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "budgeted",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-1-adaptive": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "adaptive",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-2-fail-fast": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "fail-fast",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-2-one-immediate": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "one-immediate",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-2-backoff": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "backoff",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-2-classified": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "classified",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-2-budgeted": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "budgeted",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-2-adaptive": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "adaptive",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-4-fail-fast": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "fail-fast",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-4-one-immediate": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "one-immediate",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-4-backoff": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "backoff",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-4-classified": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "classified",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-4-budgeted": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "budgeted",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "normal-4-adaptive": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "normal",
+          "sessions": 1,
+          "humans": 10,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 15,
+          "recovery": {
+            "policy": "adaptive",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 10,
+            "classifierPercent": 95,
+            "unsafePercent": 0,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-1-fail-fast": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "fail-fast",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-1-one-immediate": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "one-immediate",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-1-backoff": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "backoff",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-1-classified": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "classified",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-1-budgeted": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "budgeted",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-1-adaptive": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 1,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "adaptive",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-2-fail-fast": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "fail-fast",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-2-one-immediate": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "one-immediate",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-2-backoff": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "backoff",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-2-classified": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "classified",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-2-budgeted": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "budgeted",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-2-adaptive": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 2,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "adaptive",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-4-fail-fast": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "fail-fast",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-4-one-immediate": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "one-immediate",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-4-backoff": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "backoff",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-4-classified": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "classified",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-4-budgeted": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "budgeted",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        },
+        "storm-4-adaptive": {
+          "experiment": "recovery-policy",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "profile": "storm",
+          "sessions": 4,
+          "humans": 5,
+          "triage": true,
+          "runnerSlots": 4,
+          "buildMinutes": 20,
+          "flakePercent": 35,
+          "recovery": {
+            "policy": "adaptive",
+            "provenance": "synthetic:recovery-policy-v1",
+            "incidentPercent": 60,
+            "classifierPercent": 65,
+            "unsafePercent": 30,
+            "duplicatePercent": 50,
+            "durationSeconds": 1800,
+            "backoffSeconds": 1200,
+            "budget": 5
+          }
+        }
+      }
+    }
   }
 }
