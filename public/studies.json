@@ -1,6 +1,7 @@
 [
   {
     "id": "reconstructed-enterprise",
+    "forecastSteps": 2016,
     "title": "The Reconstructed Enterprise",
     "question": "What changes if we keep the work already in progress?",
     "odd": "reconstructed-enterprise.md",

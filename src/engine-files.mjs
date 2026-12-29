@@ -27,7 +27,7 @@ export const PUBLIC_FILES = Object.freeze([
   "forecast/correlation.js", "forecast/sampling.js", "forecast/design.js", "forecast/statistics.js", "forecast/engine.js",
   "forecast/study.js", "forecast/decision.js", "forecast/examples.json", "forecast/dashboard.js",
   "calibration-dashboard.js", "calibration-example.json", "calibration-recovery.json", "calibration-rollout.json", "calibration-reviews.json",
-  "calibration-reconstruction.json", "calibration-public.json",
+  "calibration-reconstruction.json", "calibration-public.json", "adequacy-demo.json", "calibration-adequacy.json",
   "optimization.js", "optimization-search.js", "optimization-benchmarks.js", "optimization-dashboard.js", "optimization-robust.js",
   "cracktro/studies/optimize-director.json", "cracktro/studies/optimize-rollout.json", "cracktro/studies/optimize-change.json",
   "cracktro/studies/optimize-deliberation.json",

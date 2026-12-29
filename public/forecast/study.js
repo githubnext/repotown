@@ -5,7 +5,8 @@ export async function studyEvaluator(spec, run) {
   const { entry, runs, design } = await resolveStudy(spec.study);
   const trial = runs.find(r => r.arm === spec.arm);
   if (!trial) throw new Error(`Unknown study arm: ${spec.arm}`);
-  if (forecastDesign(spec).steps > design.steps) throw new Error(`Maximum study horizon: ${design.steps}`);
+  const limit = entry.forecastSteps ?? design.steps;
+  if (forecastDesign(spec).steps > limit) throw new Error(`Maximum study horizon: ${limit}`);
   async function evaluate({ config, steps, seeds }) {
     const result = await run({ ...trial, config: { ...trial.config, ...config }, seed: seeds.exogenous, steps, trajectory: true });
     if (result.position.step !== steps || result.states.length !== steps) throw new Error("Incomplete study trajectory");

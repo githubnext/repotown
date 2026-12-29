@@ -80,8 +80,28 @@ function reduce(state, e) {
   if (type === "capacity") state.resources[id] = { id, at, capacity: e.capacity,
     labels: e.labels ?? state.resources[id]?.labels ?? [], busy: e.busy ?? null };
   if (type === "policy") state.policies[repo] = { at, approvals: e.approvals };
+  const assetId = objects.find(o => o.kind === "automation")?.id;
+  if (assetId) {
+    const asset = state.inventory[assetId] ??= { id: assetId, repo, runs: [], maintenance: [], installed: null };
+    asset.history ??= [];
+    if (kind === "automation") {
+      if (type === "install") asset.created ??= at;
+      for (const k of ["owner", "pins", "assetKind", "debt", "documentation", "maintenanceHours", "configuration", "implementation"])
+        if (e[k] != null) asset[k] = e[k];
+      if (e.runs != null) asset.usage = e.runs;
+      if (e.failures != null) asset.failures = e.failures;
+      asset.history.push({ at, type, debt: e.debt ?? null, pins: e.pins ?? null });
+    }
+    if (type === "finish" && kind === "workflow" || type === "automate" && kind === "automation") {
+      if (type === "finish") asset.runs.push(at);
+      asset.usage = (asset.usage ?? 0) + 1;
+      if (["failure", "timed_out"].includes(e.result)) asset.failures = (asset.failures ?? 0) + 1;
+      if (kind === "workflow") asset.history.push({ at, type, result: e.result ?? null });
+    }
+    if (e.cost != null) asset.cost = (asset.cost ?? 0) + e.cost;
+  }
   if (["install", "remove", "automate", "maintain"].includes(type)) {
-    const key = objects.find(o => o.kind === "automation")?.id ?? id;
+    const key = assetId ?? id;
     const asset = state.inventory[key] ??= { id: key, repo, runs: [], maintenance: [], installed: null };
     if (type === "automate") asset.runs.push(at);
     else if (type === "maintain") asset.maintenance.push({ at, cost: e.cost ?? null });
@@ -136,6 +156,7 @@ function reduce(state, e) {
   }
   if (type === "invalidate") { item.approvals = []; item.phase = "ready"; }
   if (type === "commit") item.commit = objects.find(o => o.kind === "commit")?.id ?? null;
+  if (type === "automate") item.automated = true;
   if (type === "work") { item.phase = "ready"; item.service++; append(item.assignees, actor); }
   if (["depend", "unlink"].includes(type)) for (const link of objects.slice(1).filter(o => o.kind !== "actor")) {
     if (type === "depend") append(item.needs, link.id);
