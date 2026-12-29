@@ -108,7 +108,37 @@ return travel, saved claims and migration. No eventual-service guarantee
 applies to a perpetually closed gate, sustained overload, absent skills,
 exhausted payroll, permanent red CI or an unfair custom policy.
 
-## Paired experiment
+## Current-engine replay and Clover claims (2026-12-28)
+
+The [new record](experiments/2026-12-28-flow-claims.json) repeats all 23
+original arms on the same 16 seeds at `110a3194` (Node 26.15.1). Five
+additional arms enable `clover: true` for protected, immediate, batched,
+WIP 1 and frequent requests. Nearby developers can hear a claim and
+temporarily avoid its target. This is a feature toggle, not an estimate
+of the effect of hearing any particular message.
+
+| Five-day comparison | Mean paired merges [95% bootstrap interval] | Capped wait change (hours) |
+| --- | ---: | ---: |
+| Immediate vs batched | +3.94 [2.63, 5.25] | −4.59 |
+| Immediate vs batched, Clover on | +4.00 [2.69, 5.31] | −4.63 |
+| WIP 1 vs 9 | −4.06 [−5.38, −2.81] | +11.26 |
+| WIP 1 vs 9, Clover on | −4.06 [−5.25, −2.88] | +11.13 |
+| Clover on vs off, protected | 0.00 [−0.19, 0.19] | +0.13 |
+
+The protected reference fell from 18.75 to 11.06 merges even with Clover
+off. Immediate review still drained more backlog than batching, but the
+human submission difference narrowed from −2.50 to −0.25. Turning Clover
+on changed at least one recorded outcome in 12 of 16 protected towns
+without changing mean merges. Do not attribute cross-version drift to
+Clover or count reused seeds as independent validation.
+
+```sh
+npm run build
+node scripts/experiments.mjs show 2026-12-28-flow-claims
+node scripts/experiments.mjs replay 2026-12-28-flow-claims
+```
+
+## Historical paired experiment
 
 The [record](experiments/2026-12-16-flow-policies.json) contains every
 setting override, ordered seed, measurement, source commit and Node version.
@@ -116,6 +146,7 @@ From the checkout root on Node 26.15.1+:
 
 ```sh
 node scripts/experiments.mjs show 2026-12-16-flow-policies
+# Replay only at the source revision recorded in that archive.
 node scripts/experiments.mjs replay 2026-12-16-flow-policies
 ```
 
