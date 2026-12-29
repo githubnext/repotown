@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>The Enterprise Digital Twin</title>
+<style>
+  :root { color-scheme: light dark; --canvas:light-dark(#fff,#0d1117); --fg:light-dark(#1f2328,#f0f6fc);
+    --card:light-dark(#f6f8fa,#151b23); --line:light-dark(#d1d9e0,#3d444d); --accent:light-dark(#0969da,#79c0ff);
+    --warning:light-dark(#9a4600,#ffa657); --sans:"Mona Sans",system-ui,sans-serif; --mono:"Monaspace Neon",monospace }
+  body { margin: 0 auto; max-width: 1100px; padding: 3vw; font: 16px/1.55 var(--sans); color:var(--fg);
+    font-variant-ligatures:none; background:var(--canvas) }
+  h1,h2,p { margin:.3em 0 } h2 { font-size:1.2em } h1 { font-size:clamp(1.7rem,4vw,2.6rem) }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr)); gap:16px; margin-top:20px }
+  section,details { min-width:0; border:1px solid var(--line); padding:16px; border-radius:10px; background:var(--card) }
+  .wide { grid-column:1/-1 } summary,select { cursor:pointer } select { padding:6px; font:inherit; max-width:100% }
+  summary,b { font-weight:700 } summary, #label { color:var(--accent) } #verdict { color:var(--warning) }
+  code,pre,output { font:14px/1.6 var(--mono); overflow-wrap:anywhere; white-space:pre-wrap }
+  table { width:100%; text-align:left; border-collapse:collapse; font-variant-numeric:tabular-nums }
+  td,th { border-bottom:1px solid var(--line); padding:4px; overflow-wrap:anywhere }
+  td:not(:first-child),th:not(:first-child) { text-align:right }
+  .scroll { overflow:auto; max-height:335px } .chart { display:flex; align-items:end; height:160px; gap:4px;
+    margin:12px 0; border-bottom:1px solid var(--line) }
+  .chart span { flex:1; background:var(--accent); min-height:1px }
+  .chart .observed { background:var(--warning) }
+</style>
+<header>
+  <b id="label"></b>
+  <h1>The Enterprise Digital Twin</h1>
+  <p id="verdict"></p>
+  <p id="origin"></p>
+</header>
+<main>
+  <section class="wide">
+    <h2>Predict the next <select id="horizon" aria-label="Forecast days"></select> days</h2>
+    <p id="status"></p>
+    <p>Daily worker executions · Observed (left) and simulated (right)</p>
+    <div id="plot" class="chart" aria-hidden="true"></div>
+    <details><summary>Daily values and 90% predictive intervals</summary><div id="timeline" class="scroll"></div></details>
+  </section>
+  <section>
+    <h2>Which repositories explain the difference?</h2>
+    <select id="repo" aria-label="Repository residual"></select>
+    <div id="receipts" class="scroll"></div>
+  </section>
+  <section>
+    <h2>Matched change · proposed minus current</h2>
+    <p id="support"></p>
+    <select id="metric" aria-label="Incremental outcome"></select>
+    <p id="interval"></p>
+    <output id="samples"></output>
+    <details><summary>Configuration differences</summary><pre id="diff" class="scroll"></pre></details>
+  </section>
+  <section><h2>Selection funnel</h2><div id="funnel"></div></section>
+  <section>
+    <h2>Unseen work and calibration</h2>
+    <p id="hidden"></p><div id="fit"></div>
+    <p id="intervention"></p>
+    <details><summary>Assumptions and limits</summary><ul id="limits"></ul></details>
+  </section>
+  <section class="wide"><h2>Predictive adequacy · enterprise</h2><div class="scroll" id="scores"></div></section>
+</main>
+<script type="application/json" id="data">TWIN_DATA</script>
+<script>
+  const el = id => document.getElementById(id);
+  const text = (id, v) => { el(id).textContent = v; };
+  const fmt = x => typeof x === "number" ? Number(x.toFixed(2)).toString() : x ?? "Unknown";
+  const add = (parent, tag, value = "") => {
+    const node = document.createElement(tag);
+    node.textContent = fmt(value);
+    parent.append(node);
+    return node;
+  };
+  function table(id, headings, rows) {
+    el(id).replaceChildren();
+    const table = add(el(id), "table");
+    for (const [i, cells] of [headings, ...rows].entries()) {
+      const row = add(table, "tr");
+      for (const cell of cells) add(row, i ? "td" : "th", cell);
+    }
+  }
+  function choose(id, values, label, select) {
+    const node = el(id);
+    node.replaceChildren();
+    for (const value of values) add(node, "option", label(value));
+    node.disabled = !values.length;
+    if (values.length) {
+      node.onchange = () => select(values[node.selectedIndex]);
+      node.onchange();
+    }
+  }
+  const { twin, validation, comparison, synthetic, intervention, failure } = JSON.parse(el("data").textContent);
+  text("label", synthetic ? "Synthetic benchmark · offline" : "Private evidence · offline");
+  text("verdict", `Decision: abstain · Behavioral fit: ${twin.calibration?.status ?? "not fitted"} · Predictive: ${validation?.predictive ?? "not scored"} · Intervention: ${intervention?.status ?? "unvalidated"}`);
+  text("origin", `Cutoff ${twin.origin} UTC hours · ${twin.inventory.length} repositories · ${twin.rows.length} decision observations · ${twin.conflicts.length} conflicts`);
+  table("funnel", ["Stage","Yes","No","Missing"], Object.entries(twin.funnel.stages).map(([k,r]) => [k,r.yes,r.no,r.missing]));
+  const hidden = twin.initial.map(r => r.hidden);
+  text("hidden", `Hidden opportunities: ${Math.min(...hidden)} to ${Math.max(...hidden)} across ${hidden.length} draws (assumed).`);
+  table("fit", ["Generation","Tolerance","Accepted fraction","Effective size"], (twin.calibration?.convergence ?? []).map((r,i) => [i+1,r.tolerance,r.acceptance,r.ess]));
+  for (const reason of [...twin.assumptions,...twin.limitations]) add(el("limits"), "li", reason);
+  if (intervention) text("intervention", `Synthetic pilot: predicted ${fmt(intervention.predicted)} extra credits per day; measured ${fmt(intervention.observed)}. Misspecified model: ${failure} population.`);
+  if (!validation?.diagnostics.length) text("status", "No complete withheld window. Missing evidence is not zero activity.");
+  choose("horizon", [...validation?.diagnostics ?? []].reverse(), d => d.h, d => {
+    const rows = validation.metrics.filter(m => m.scope === "enterprise" && m.h === d.h);
+    text("status", `${validation.mode} · ${rows.some(m => m.changed) ? "Configuration changed after freeze" : "No recorded change"} · Rank correlation ${fmt(d.rank)}`);
+    const max = Math.max(1,...d.timeline.flatMap(t => [t.observed,t.simulated]));
+    el("plot").replaceChildren();
+    for (const t of d.timeline) for (const k of ["observed","simulated"]) {
+      const bar = add(el("plot"),"span");
+      bar.className = k;
+      bar.style.height = `${100*t[k]/max}%`;
+      bar.title = `Day ${t.day}: ${k} ${fmt(t[k])}`;
+    }
+    table("timeline", ["Day","Observed","Simulated","5%","95%"], d.timeline.map(t => [t.day,t.observed,t.simulated,...t.interval]));
+    table("scores", ["Target","Model","Observed","Predicted","CRPS","90% width","Covered"], rows.flatMap(m =>
+      Object.entries(m.scores).map(([k,s]) => [m.k,k,s.observed,s.predicted,s.crps,s.sharpness,s.coverage ? "Yes" : "No"])));
+    choose("repo", d.residuals.toSorted((a,b) => Math.abs(b.residual)-Math.abs(a.residual)),
+      r => `${r.repo.slice(0,10)} · residual ${fmt(r.residual)}`, r => {
+        el("receipts").replaceChildren();
+        add(el("receipts"),"p",`Observed ${r.observed} · Predicted ${fmt(r.predicted)}`);
+        for (const e of r.evidence) {
+          const item = add(el("receipts"),"details");
+          add(item,"summary",`Campaign ${e.campaign.slice(0,9)} · ${e.execution ? "Attempt" : "Candidate"}`);
+          add(item,"pre",JSON.stringify(e,null,2));
+        }
+      });
+  });
+  if (!comparison) text("support","Run compare to inspect a proposed policy.");
+  else {
+    text("support",`${comparison.days} days · ${comparison.interpretation} · ${comparison.unsupported.join(", ")}`);
+    const changes = [];
+    function diff(a,b,path) {
+      if (a === b) return;
+      if (a && b && typeof a === "object" && typeof b === "object") {
+        for (const k of new Set([...Object.keys(a),...Object.keys(b)])) diff(a[k],b[k],`${path}/${k}`);
+      } else changes.push(`${path}: ${JSON.stringify(a)} → ${JSON.stringify(b)}`);
+    }
+    diff(...comparison.configurations,"");
+    text("diff",changes.join("\n") || "Identical");
+    choose("metric",Object.keys(comparison.effects),k => k,k => {
+      const s = comparison.effects[k];
+      text("interval",`Mean ${fmt(s.mean)} · 90% interval ${s.interval.map(fmt).join(" to ")}`);
+      text("samples",`Paired draws: ${s.delta.map(fmt).join(", ")}`);
+    });
+  }
+</script>
+</html>

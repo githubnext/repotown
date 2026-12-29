@@ -5,6 +5,7 @@ simulated horizon separately from the date the measurements were taken.
 
 | Slide | Refresh skill |
 | --- | --- |
+| [The Enterprise Digital Twin](slides/com-enterprise-digital-twin.md) | [Check the dispatch caps](refresh/matched-studies.md#dispatch-caps) |
 | [The Enterprise Commons](slides/com-enterprise-capacity.md) | [Compare late Payments runs and organization shares](refresh/matched-studies.md) |
 | [The Digital Immune System](slides/com-digital-immune-system.md) | [Check the two-year learning curve and separate confirmation](refresh/matched-studies.md#institutional-memory) |
 | [The Monoculture](slides/com-monoculture.md) | [Reproduce the matched weekly loss contrast](refresh/monoculture.md) |

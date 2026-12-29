@@ -7,6 +7,18 @@ Data delivery: snapshot. These comparisons use synthetic towns, not GitHub
 activity. Do not copy an estimate into a live worker. For a new snapshot,
 record the date, engine and Node version. Run `npm run build` first.
 
+## Dispatch caps
+
+Data delivery: snapshot and live. For the 2026-12-29 synthetic snapshot
+(Node 26.13.1), build and run `node scripts/study.mjs run enterprise-digital-twin --jobs 2`.
+At day 30, match Cap 6 and Cap 2 by each of the eight recipe seeds. Subtract
+Cap 2 from Cap 6 for credits saved and clean deliveries lost. Report each
+mean to one decimal place and the minimum and maximum paired differences,
+not confidence intervals. Update the recorded note and Reading together.
+Run `#com-enterprise-digital-twin` on seed 7 and compare each column to its
+CLI row. The live Change column shows Cap 2 minus Cap 6, so savings and
+lost deliveries both have negative signs. The checkout town is independent.
+
 ## Workflow learning
 
 Data delivery: snapshot and live. After building, run `node scripts/study.mjs run learning-dividend --jobs 2`.

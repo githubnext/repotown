@@ -100,7 +100,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
   const bank = createEconomy({ emit, get time() { return time; } }, defineEconomy({ budget: budget || 1 }), random(seed));
   function record(c, stage, data) {
     const event = freeze({ hour: time, campaign: c.id, stage, ...data });
-    history.push(event);
+    if (host.retainHistory !== false) history.push(event);
     emit("cao:decision", event);
   }
   function suspend(id, value = true) {
@@ -216,7 +216,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     if (!result?.effect) return;
     if (mode === "review" || c.resolve(repo, worker) === "review") {
       const bundle = freeze({ ...trace, destination: control, evidence: result.evidence });
-      bundles.push(bundle);
+      if (host.retainHistory !== false) bundles.push(bundle);
       record(c, "review", bundle);
     } else {
       const applied = c.adapter.apply(host.context(repo, c.spec), task, result, trace);

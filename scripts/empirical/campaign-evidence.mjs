@@ -6,6 +6,8 @@ import { asOf, hour, ingest } from "./receipts.mjs";
 import { caoAttempt, uasAttempt } from "./recovery.mjs";
 import { calibrate } from "./calibration.mjs";
 import { performance } from "./adequacy-metrics.mjs";
+import { campaignPrefix, projectBatch } from "./twin-evidence.mjs";
+import { abc, globalSensitivity, historyMatch, posterior } from "./inference.mjs";
 
 const identities = ["campaign", "operation", "workflow", "worker", "target", "evidence", "outcome", "opportunity"];
 const rates = ["discovered", "selected", "dispatched", "executed", "noop", "accepted", "recurrent", "remediated"];
@@ -14,6 +16,10 @@ const measures = ["credits", "reviewHours", "maintenanceHours"];
 // Join only explicit attempt keys. Neither session shutdown nor an issue
 // number is evidence of engineering adoption. Never copy arbitrary payloads.
 export function campaignEvidence(input, secret) {
+  if (input.version === 2) {
+    if (input.authorized !== true) throw Error("Expected authorized twin export v2");
+    return campaignPrefix(input.exports.map(batch => projectBatch(batch, secret)), input.until);
+  }
   if (input.version !== 1 || input.authorized !== true) throw Error("Expected authorized offline export v1");
   const until = hour(input.until);
   const store = ingest(input.batches, secret);
@@ -89,6 +95,16 @@ export function campaignEvidence(input, secret) {
 }
 
 export function calibrateCampaigns(evidence, design, simulate, validation) {
+  if (design.study === "twin") {
+    const history = historyMatch(design, evidence, simulate);
+    const result = abc(design, evidence, history, simulate);
+    const population = result.status === "complete" ? posterior(result.particles, design.parameters) : null;
+    return { status: result.status, population, attempts: result.attempts,
+      waves: history.waves.map(({ retained, priorVolume }) => ({ retained, priorVolume })),
+      convergence: result.populations.map(({ particles, ...summary }) => ({ ...summary,
+        discrepancies: particles.toSorted((a, b) => a.distance - b.distance)[0].evidence })),
+      sensitivity: globalSensitivity(design, history), decision: "abstain" };
+  }
   const observed = Object.entries(evidence.summaries).filter(([, r]) => r.observed > 0);
   const fit = calibrate({ ...design, evaluate(parameters) {
     const prediction = simulate(parameters);

@@ -23,6 +23,10 @@ and compare weekday distributions without refitting or replacing this fixture.
 object history to resume work at historical origins and compare conditional
 and generated forecasts. Its one-day improvement did not persist at a week.
 
+[The Enterprise Digital Twin](enterprise-digital-twin.md) applies this boundary
+to historical CAO configurations. The synthetic benchmark recovered the sign of
+a dispatch-cap change but did not establish predictive or decision fidelity.
+
 ## Current-engine replay (2026-12-28)
 
 Repeating the 16-candidate search on Node 26.15.1 at `110a3194` selected

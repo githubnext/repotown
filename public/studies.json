@@ -1,5 +1,14 @@
 [
   {
+    "id": "enterprise-digital-twin",
+    "title": "The Enterprise Digital Twin",
+    "question": "Can we lower the dispatch cap from six to two and spend fewer credits without losing clean deliveries?",
+    "odd": "enterprise-digital-twin.md",
+    "interpretation": "Each seed gives both caps the same synthetic future. Compare clean deliveries, the review queue, debt and incidents alongside credits. These runs do not change a repository or predict production outcomes.",
+    "metrics": ["credits", "clean", "reviewQueue", "debt", "incidents", "executions", "proposals", "coverage", "hidden"],
+    "assets": []
+  },
+  {
     "id": "reconstructed-enterprise",
     "forecastSteps": 2016,
     "title": "The Reconstructed Enterprise",
