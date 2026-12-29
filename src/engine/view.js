@@ -2621,7 +2621,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.neighborhood) return `${e.neighborhood}: ${e.label}`;
     if (e.kind === "meeting") return `Meeting room: ${e.state === "active" ? "briefing in session" : "free"}`;
     if (e.kind === "portal") return "Repository portal: teleport a developer between simulated towns";
-    if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${sessionStatus(e)}`;
+    if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}${/[.!?\u2026]$/.test(e.label) ? "" : ","} ${sessionStatus(e)}`;
     if (e.lab) return `Copilot cloud ${e.label}`;
     let s = `${KIND_NAMES[e.kind]}${ref} ${e.label}: ${stateText(e)}`;
     if (e.kind === "issue" && e.assignee && who(e.assignee)) s += `, assigned to ${who(e.assignee)}`;
@@ -2764,6 +2764,7 @@ function view(container, input, options = {}, surface = {}) {
     hud.update(eventState(events[tickerIndex]));
   }
   function announceText(text) { info.textContent = text; }
+  const townSummary = () => `${model.name}: ${plan.lots.size - 1} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`;
   function hideTooltip() {
     tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
     tooltipPreview?.remove(); tooltipPreview = null;
@@ -3810,7 +3811,7 @@ function view(container, input, options = {}, surface = {}) {
       firstDock = plan.river?.docks.indexOf(id) ?? -1;
       launchAt = simTime;
     }
-    announceText(e ? describe(e) : `${model.name}: ${plan.lots.size - 1} buildings.`);
+    announceText(e ? describe(e) : townSummary());
     if (e) sound?.ui("select", { id: e.id, kind: e.kind });
     if (e && center) focus(id);
     schedule(); options.onSelect?.(e || null);
@@ -4663,14 +4664,16 @@ function view(container, input, options = {}, surface = {}) {
       }
       return;
     }
+    // Any other open modal dialog (the Lab, for example) owns Escape: let it close natively.
+    const inDialog = !!e.target.closest?.("dialog[open]");
     if (e.key === "Escape" && cityLayers.graphView) { e.preventDefault(); cityLayers.graphView.back(); return; }
     if (islands && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.isComposing && (e.key !== "Enter" || e.target === canvas) &&
-        !editor?.id && !permit?.isOpen && pickMenu.hidden && buildMenu.hidden &&
+        !editor?.id && !permit?.isOpen && pickMenu.hidden && buildMenu.hidden && !(inDialog && e.key === "Escape") &&
         !e.target.closest("input,textarea,select,[contenteditable]")) {
       const key = e.key === "Escape" ? e.key : e.key.toLowerCase();
       if (!e.repeat && islands.key(key)) { e.preventDefault(); hideTooltip(); return; }
     }
-    if (e.key === "Escape") { e.preventDefault(); if (!tooltip.hidden) hideTooltip(); else if (selected) select(null); else fullscreen(false); return; }
+    if (e.key === "Escape" && !inDialog) { e.preventDefault(); if (!tooltip.hidden) hideTooltip(); else if (selected) select(null); else fullscreen(false); return; }
     if (overlay && e.key === "Tab") {
       const all = [...host.querySelectorAll("a[href],button,summary,canvas[tabindex],.ccity-graph-stage")]
         .filter(el => !el.closest("[inert]") && (el.offsetParent !== null || el === canvas));
@@ -4791,7 +4794,7 @@ function view(container, input, options = {}, surface = {}) {
         cover.inert = false;
         if (destroyed) return;
         const e = model.byId.get(selected);
-        announceText(e ? describe(e) : `${model.name}: ${plan.lots.size - 1} buildings.`);
+        announceText(e ? describe(e) : townSummary());
         if (!bar.contains(doc.activeElement)) canvas.focus({ preventScroll: true });
       };
     },
@@ -5161,7 +5164,7 @@ function view(container, input, options = {}, surface = {}) {
     }
   }
   seenVersion = world.version; seedBirths(null); syncOwnerPhotos(); rebuildDistricts(); refreshHud();
-  announceText(`${model.name}: ${plan.lots.size - 1} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`);
+  announceText(townSummary());
   resize(); Object.assign(camera, fitCamera());
 
   function update(state) {

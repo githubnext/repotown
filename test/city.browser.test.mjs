@@ -5,6 +5,92 @@ import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest, pageEvaluator } from "./city-browser.mjs";
 import { MOTION_TRAIL, MOTION_TRAIL_SPEED, MOTION_TRAIL_STILL } from "../src/engine/render/materials.js";
 
+cityTest("A rejected repository name marks the Add repository field invalid until the player edits it", async ({ evaluate }) => {
+  const result = await evaluate(async window => {
+    const { RepoTown, document } = window;
+    const example = await (await window.fetch("/ecosystem-example.json")).json();
+    const city = RepoTown.mount(document.body, { ...example, neighbors: [], motion: false });
+    try {
+      await city.viewer.ui.ready;
+      city.el.querySelector(".ccity-empty-island").click();
+      const dialog = city.el.querySelector(".ccity-island-form");
+      const input = dialog.querySelector("input");
+      const state = () => [input.getAttribute("aria-invalid"), dialog.querySelector("[role=status]").textContent];
+      const fresh = state();
+      input.value = "not a repo";
+      dialog.querySelector("form").requestSubmit();
+      await window.frames2();
+      const rejected = state(), focused = document.activeElement === input;
+      input.value = "org/lib";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return { fresh, rejected, focused, edited: state() };
+    } finally {
+      city.destroy();
+    }
+  });
+  assert.deepEqual(result.fresh, [null, ""]);
+  assert.equal(result.rejected[0], "true");
+  assert.match(result.rejected[1], /not a GitHub repository/);
+  assert.equal(result.focused, true);
+  assert.equal(result.edited[0], null);
+  assert.equal(result.edited[1], "");
+});
+
+cityTest("Clearing the selection announces the town's people as well as its buildings", async ({ evaluate }) => {
+  const result = await evaluate(async window => {
+    const { RepoTown, document } = window;
+    const city = RepoTown.mount(document.body, { data: { name: "sample/summary", host: false, people: [{ id: "mona", avatar: "mona" }] },
+      game: { game: "town", seed: "summary" }, motion: false });
+    try {
+      await city.viewer.ui.ready;
+      const info = city.el.querySelector(".ccity-info");
+      const first = info.textContent;
+      city.viewer.select("mona");
+      city.viewer.select(null);
+      return { first, cleared: info.textContent };
+    } finally {
+      city.destroy();
+    }
+  });
+  assert.match(result.first, /buildings, 1 person\./);
+  assert.equal(result.cleared, result.first);
+});
+
+cityTest("Escape inside the Lab dialog is left to the dialog so it can close", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ document, requestAnimationFrame }) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    document.querySelector(".lab-toggle").click();
+    const dialog = document.querySelector("dialog.lab-panel[open], dialog[open]");
+    const escape = () => dialog.querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    return { open: dialog.open, modal: dialog.matches(":modal"), notPrevented: escape() };
+  });
+  assert.deepEqual(result, { open: true, modal: true, notPrevented: true });
+});
+
+cityTest("A simulated session announces its status as a separate sentence from its prompt", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const v = town.viewer;
+    document.querySelector('button[data-pick="issues"]').click();
+    const row = [...document.querySelectorAll("button")].find(button => button.textContent.startsWith("#1 Fix the station clock"));
+    row.dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+    const start = document.querySelector("dialog[open] .ccity-session");
+    start.focus();
+    start.click();
+    const chat = v.el.querySelector(".ccity-chat");
+    const prompt = chat.querySelector("textarea").value;
+    chat.querySelector("form").requestSubmit();
+    const session = v.model.entities.find(e => e.sessionPrompt);
+    v.select(session.id);
+    return { prompt, text: v.el.querySelector(".ccity-info").textContent };
+  });
+  assert.match(result.prompt, /\.$/);
+  assert.match(result.text, /^Simulated Copilot session: .*\. Pending/);
+  assert.doesNotMatch(result.text, /[.!?],/);
+});
+
 cityTest("starting a simulated session from the inspector keeps keyboard focus in the town", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {
