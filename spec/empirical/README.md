@@ -1,6 +1,6 @@
 # Empirical calibration: first public benchmark
 
-**The fit did not reliably beat the default town.** It lowered average error
+**The fit did not reliably beat the default town.** In the first benchmark it lowered average error
 on two active repositories and increased it on a quiet one. A weekday average
 beat both simulators on two of three holdouts. Every paired interval spans
 zero. This is an exploratory stress test, not evidence of predictive or
@@ -19,6 +19,25 @@ For a separate, opt-in enterprise calibration workflow, see
 `node scripts/study.mjs calibrate benchmark` to inspect the frozen results
 and compare weekday distributions without refitting or replacing this fixture.
 
+## Current-engine replay (2026-12-28)
+
+Repeating the 16-candidate search on Node 26.15.1 at `110a3194` selected
+[six outside issues per week](recipe-2026-12-28.json) rather than zero,
+still with zero outside PRs and seven reviewers. The direction of the
+changes held, but two intervals no longer span zero. The weekday baseline
+still beat both simulated policies on two repositories.
+
+| Reused window | Default loss | Fitted loss | Weekday loss | Fitted minus default, paired 95% interval |
+|---|---:|---:|---:|---:|
+| got | 1.189 | 1.403 | 0.737 | +0.172 to +0.235 |
+| runner-images | 1.370 | 1.320 | 0.586 | −0.138 to +0.025 |
+| dependabot-core | 1.250 | 1.095 | 1.328 | −0.182 to −0.138 |
+
+These [scores](results-2026-12-28.json) use the same training data,
+windows and three paired test seeds, **not independent validation**.
+The intervals quantify seed variation only. The undated files and
+discussion below describe the first benchmark.
+
 ## Reproduce offline
 
 Run from the checkout on Node 26.15.1+. Historical results were recorded
@@ -29,18 +48,18 @@ The small synthetic tests do not fetch data or repeat the search.
 node --test test/empirical*.test.mjs test/replay.test.mjs
 out=$(mktemp -d)
 node scripts/empirical/benchmark.mjs spec/empirical/cohort.json "$out" 16
-diff -u spec/empirical/recipe.json "$out/recipe.json"
-diff -u spec/empirical/results.json "$out/results.json"
+diff -u spec/empirical/recipe-2026-12-28.json "$out/recipe.json"
+diff -u spec/empirical/results-2026-12-28.json "$out/results.json"
 ```
 
 The third argument is the number of distinct candidate towns. Append
 `--full` after the budget to include every histogram, interval, matrix and
 time-series diagnostic in the output. To replay just the versioned
-[study recipe](recipe.json), pass its policy to the same runner:
+[study recipe](recipe-2026-12-28.json), pass its policy to the same runner:
 
 ```sh
 node --input-type=module -e '
-  import recipe from "./spec/empirical/recipe.json" with { type: "json" };
+  import recipe from "./spec/empirical/recipe-2026-12-28.json" with { type: "json" };
   import { simulate } from "./scripts/empirical/benchmark.mjs";
   console.log(simulate("test-a", recipe.policy));'
 ```

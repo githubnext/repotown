@@ -86,7 +86,7 @@ machine screen, not a simulation of semantic code review.
 ## Recorded comparison
 
 The [paired panel](../experiments/2026-12-27-monday-morning.json) contains
-eight seeds per arm. Reproduce with `node scripts/experiments.mjs replay
+eight seeds per arm. Inspect the archive with `node scripts/experiments.mjs show
 2026-12-27-monday-morning`. Counts below are organization means over ten
 measured weeks; Monday is a weekly mean. Hours per approval pool all
 observed approvals, including planned work.
@@ -108,6 +108,32 @@ human-only review queue hides increasing upstream work. The holiday spike
 cleared by cutoff. With Sunday incidents, compensatory rest took 28.38
 staff-hours on average and elapsed time per approval rose from 31.83 to
 34.94 hours. No inference about worker wellbeing follows from these counts.
+
+## Current-engine replay and exploratory operator constraint
+
+```sh
+npm run build
+node scripts/study.mjs run monday-morning --jobs 1 > monday-replay.jsonl
+node scripts/incident-sensitivity.mjs monday-morning monday-replay.jsonl
+```
+
+The 112 trials at `84e69f2c` (Node 26.15.1) reproduced every archived
+Monday stock, stock change and completion count. Continuous still averaged
+12.91 requests versus 2.09 with business hours. **Timing did not replay
+exactly.** Weekend-only elapsed time changed, and the two incident arms
+also differed in labor and review timing. Pooled elapsed hours per approval
+were 31.39 without rest and 34.84 with rest, which took 28.50 staff-hours
+per organization. Use the table above as historical evidence, not a
+bit-for-bit expectation for the current scheduler.
+
+**Exploratory, 16 additional trials.** Require Sam or Bea to operate
+each Sunday repair deployment on their shared calendars. Only incidents
+have a deployment step. Compared with the same seeds without that
+requirement, human hours including switching rose in every pair: 857.50
+to 877.13 without rest and 856.13 to 880.00 with rest. Both schedules
+still averaged 13.91 Monday reviews waiting, 230.38 completions and zero
+open-stock growth. The queue alone misses the added work; these trials
+do not model operator time on every maintenance change.
 
 ## Research basis and calibration limits
 

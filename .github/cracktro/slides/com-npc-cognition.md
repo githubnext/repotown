@@ -28,7 +28,7 @@ NPC cognition, playbooks, decisions, hybrid, recorded assessments, maintainer de
   {"type":"text","text":"Without review skips the model’s advice about verification, mentoring, risk and interruptions. Without delegation skips advice about handing work to an agent. These choices remove advice, not the developers’ ability to review or delegate."},
   {"type":"text","text":"Step 1 day advances both workers. The daily totals show issues completed so far. Compare the increase from day three to day six for each team, then check the estimated cost and the defects that slipped through. Reset or change a selection to start both workers over."},
   {"type":"text","text":"The live town runs the playbooks independently. Select a developer to inspect their work. Its clock and counters do not track the worker rerun."},
-  {"type":"text","text":"The choice model runs locally and the prices are illustrative, not Copilot rates. Recorded counts only the replay cost, not the cost of making the recording. One pair of runs cannot predict what will happen in a real repository."}
+  {"type":"text","text":"The six-day rerun on eight matched seeds found the same average delivery for Decisions and Hybrid. Decisions asked many more questions. The model runs locally and prices are illustrative, not Copilot rates. Recorded counts only replay cost, not the cost of making the recording."}
 ]
 
 #### Visualization
@@ -47,3 +47,4 @@ continuity: After losing a maintainer, try changing how developers choose work i
 code: public/cracktro/studies/npc-cognition.json
 code: public/cracktro/studies/npc-cognition.js
 code: public/cracktro/studies/cognition-town.js
+docs: spec/empirical/npc-cognition.md

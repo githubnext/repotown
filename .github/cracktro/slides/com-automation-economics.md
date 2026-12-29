@@ -25,6 +25,7 @@ The Automation Tax, ownership, lifecycle, Actions, review, automation economics,
   {"type":"text","text":"Predict whether Local will ship more product changes than Manual. Local builds workflows. Manual keeps performing the same duties by hand."},
   {"type":"text","text":"Step advances both workers one week. Run continues to week 52. Stop freezes the comparison, Rerun repeats seed 7 and Reset starts over."},
   {"type":"text","text":"Saved counts hours of manual work replaced by accepted outcomes. Spent includes development, review and repairs. Shipped counts completed product changes. This one synthetic year cannot predict your team’s savings."},
+  {"type":"text","text":"In a separate test, Local could start one automation task a week instead of two. It spent less time on maintenance but left more upkeep unfinished, and its average net savings turned negative. The number of runner slots stayed the same."},
   {"type":"text","text":"Play the separate live town to inspect the workflow proposal. A green check alone cannot publish it to a protected branch. Shift+Esc returns to the comparison."}
 ]
 
@@ -43,4 +44,4 @@ continuity: After governing the security queue, count the time the same team spe
 
 code: public/cracktro/studies/automation-economics.json
 code: public/cracktro/studies/automation-economics.js
-code: spec/empirical/automation-economics.md
+docs: spec/empirical/automation-economics.md

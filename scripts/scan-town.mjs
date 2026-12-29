@@ -5,6 +5,8 @@ import { ghResponse, ghRunner } from "../src/server/real.mjs";
 import { compare, draw, whole } from "../src/engine/playbooks/manifest.js";
 import { sizeOf } from "../src/engine/playbooks/settings.js";
 import { BANDS, CLASSES, METRICS, checkRecipeSize, mapProfile, recipe } from "../src/engine/random-recipe.js";
+import { series } from "../src/engine/experiment-statistics.js";
+export { series };
 
 const usage = "node scripts/scan-town.mjs [--days 1..30] [--seed N] [--output town.json] OWNER/REPO ...";
 const user = "user: (.user | {id,type,login})";
@@ -116,11 +118,6 @@ async function observe(client, repo, { number, created, author }, now) {
     firstHuman: human && elapsed(human.time), firstReview: review && elapsed(review.time) };
 }
 
-export function series(values) {
-  const sorted = [...values].sort((a, b) => a - b), n = sorted.length;
-  const quantile = q => n ? sorted[Math.ceil(q * n / 100) - 1] : null;
-  return { n, p50: quantile(50), p75: quantile(75), p90: quantile(90) };
-}
 
 function summarize(rows) {
   const band = { n: rows.length };

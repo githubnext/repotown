@@ -1,0 +1,10 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "off": { "panel": "explanation", "policy": "off" },
+    "on": { "panel": "explanation", "policy": "on" },
+    "slow": { "panel": "explanation", "policy": "slow" }
+  }
+}

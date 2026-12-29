@@ -9,7 +9,7 @@ social-description: A playable tour of RepoTown, the game where repositories bec
 people: mascots
 engines: workflow
 visualization: editorial
-release: v0.14.0
+release: v0.16.0
 ---
 
 # Cracktro deck layout
@@ -35,7 +35,7 @@ The committed `cracktro-setup` skill installs the pinned `release` on demand
 if the full Cracktro skill is missing or out of date. The full skill stays
 gitignored. To install it manually:
 
-    gh skill install githubnext/cracktro skills/cracktro@v0.14.0 --agent universal --force </dev/null
+    gh skill install githubnext/cracktro skills/cracktro@v0.16.0 --agent universal --force </dev/null
 
 CI does not reinstall the skill: the committed deck (including `runtime.js`) is copied
 as-is. To upgrade, change `release` here, reinstall, rerun the scaffold and commit
@@ -43,8 +43,7 @@ refreshed core engine files. Do not commit the optional RepoTown adapter or room
 runtime: the deck already embeds this checkout's game directly.
 
 RepoTown's no-emit typecheck uses `module: Preserve` for the runtime's mixed
-module formats: the Node study runner imports `sim.js`, whose declarations
-reference CracktroViz's CommonJS `export =` declaration. Keep the vendored
+module formats. Keep the vendored
 declarations intact and check them alongside RepoTown's JavaScript. The
 `node` resolution condition keeps the check on Node's dependency exports.
 
@@ -56,18 +55,13 @@ Keep one authored slide per `public/cracktro/deck/<id>.js` file. `deck.js`
 contains only shared setup and helpers. `CracktroDeck.load` uses the generated
 reading metadata to order the registered slides; Cracktro inserts the band
 headers itself. A saved organizer layout uses its script order instead. Keep
-the deferred script tags in sync so each slide registers.
+the module script tags in sync so each slide registers.
 Check the split with
 `node .agents/skills/cracktro/split-deck.mjs --check` and
 `node .agents/skills/cracktro/build/cli.mjs --check --lint`. After reordering
 slides by hand, run `node .agents/skills/cracktro/scaffold.mjs --sync-scripts`.
-Then restore `type="module"` instead of `defer` on `com-review-gates`,
-`com-ai-trust`, `com-community-resilience`, `com-npc-cognition`, `com-price-of-success`,
-`com-cost-of-change`, `com-endless-pull-request`, `com-green-storm`, `com-actions-capacity`,
-`com-observability`, `com-fragile-ecosystem`, `com-trusted-maintainer`, `com-phishing-epidemic`,
-`com-gameplay-balance`, `com-player-mastery`,
-`com-organizational-leverage`, `com-adaptive-director` and `com-adaptive-players`;
-those slides use static imports.
+Keep custom scripts in dependency order. Cracktro 0.16 uses ES modules
+for the runtime, workers and slide registrations.
 To reorder visually, preview with `serve.mjs --edit`, press **G**, and use
 **Organize slides** → **Save**. Refresh the static metadata before publishing.
 

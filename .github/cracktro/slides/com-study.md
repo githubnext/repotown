@@ -6,11 +6,11 @@ illustrative
 
 #### Summary
 
-Paired simulations vary only conflict risk within each seed to compare merges and unfinished work, without treating simulated results as evidence about real teams.
+Replay the same pull requests with and without conflict risk. More conflicts need not mean fewer merges by the cutoff. Try an earlier design in the study catalog and distinguish a new run from a historical record.
 
 #### Keywords
 
-sensitivity study, replication, paired seeds, conflictPercent, shared regions, reconciliation, control group, confounding, right censoring, calibration, held-out validation, playbooks, pull requests
+sensitivity study, replication, paired seeds, conflictPercent, shared regions, reconciliation, control group, confounding, right censoring, calibration, held-out validation, playbooks, pull requests, earlier experiments, Waypoint placement, study catalog
 
 #### Captions
 
@@ -25,14 +25,17 @@ sensitivity study, replication, paired seeds, conflictPercent, shared regions, r
 
 [
   {"type":"text","text":"Run 3 pairs starts six fresh synthetic towns. For each seed, four reviewers with UI skill 85 review the same eight pull requests touching one form. Meetings are off. From Monday 09:00 to Tuesday 17:00, the only difference within each pair is the chance of conflict per shared region at merge: 0% in the control and 30% in the trial."},
-  {"type":"table","caption":"Observed simulation at Tuesday 17:00. Each pair lists control then trial; change is trial minus control.","columns":["Seed","Conflicts","Open PRs","Merged PRs","Change in merges"],"rows":[["1","0 then 9","1 then 3","7 then 5","-2"],["2","0 then 5","2 then 3","6 then 5","-1"],["3","0 then 4","1 then 2","7 then 6","-1"]]},
-  {"type":"text","text":"The mean paired change was −1.33 merges. A PR can encounter multiple conflicts. Open PRs have right-censored merge times: only the time up to the cutoff is observed. Replay the same version, seeds and inputs to check reproducibility. Try additional seeds to test the pattern without also changing reviewer skills, which would confound the comparison."},
+  {"type":"table","caption":"Synthetic run at Tuesday 17:00, engine 121bb1fe. Each pair lists control then trial; change is trial minus control.","columns":["Seed","Conflicts","Open PRs","Merged PRs","Change in merges"],"rows":[["1","0 then 9","1 then 3","7 then 5","-2"],["2","0 then 5","3 then 3","5 then 5","0"],["3","0 then 2","4 then 4","4 then 4","0"]]},
+  {"type":"text","text":"Only the first pair lost merges by Tuesday. The mean change was −0.67 merges per pair. A PR can encounter multiple conflicts, and we don’t yet know when the open ones will merge. Try more seeds without changing reviewer skills."},
+  {"type":"text","text":"For a different experiment, open Waypoint placement in the catalog and choose Run study. Explore reruns a single trial on the current engine. The original records preserve the old results; a rerun is not a new independent sample."},
   {"type":"text","text":"These three pairs cannot establish a real-world effect. Proposed research: calibrate with observed conflict rates among overlapping changes and validate predictions on separate repositories."}
 ]
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 121bb1fe7c271eabd7492898fb4f43aa1e6fa8b9 2026-12-29
+code: public/studies.json
+docs: spec/empirical/older-experiments.md
 code: public/play.js
 code: src/engine/playbooks/settings.js
 code: src/engine/playbooks/simulation.js

@@ -28,6 +28,7 @@ The Trusted Maintainer, release evidence, provenance, impersonation, independent
   {"type":"text","text":"On day 9 an impostor submits an urgent patch. A release can have valid evidence about its workflow and still contain faulty source code. Independent review assigns a second person to inspect the source. Compare source inspections with customer-minutes exposed."},
   {"type":"text","text":"The map follows anchor 1.0.9. A solid path means the worker recorded exposure. A cross marks an inspection that detected the impersonation without recorded exposure. A dashed path alone does not establish what happened. One customer exposed for one minute adds one customer-minute."},
   {"type":"text","text":"Each policy also runs on a clean twin with a legitimate request. Compare merged update PRs, contributions excluded by suspicion or abstention, and returning contributors. These simulated cases do not estimate real incident rates. Open the full study to try the other policies and seeds."},
+  {"type":"text","text":"A separate staffing test kept the evidence gate. Splitting the same review time between two owners did not improve clean merges. Giving both owners a full time budget did, but the change in customer exposure remained uncertain."},
   {"type":"text","text":"The separate live town shows the Evidence gate incident at the end of day 14 on seed 7. Select Play, then Layers → Episodes. The worker controls do not advance that town. Shift+Esc returns to the slide."}
 ]
 

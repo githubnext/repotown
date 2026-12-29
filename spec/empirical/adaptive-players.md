@@ -71,7 +71,7 @@ Dependence is exposure, not a causal outage estimate.
 
 ```sh
 npm run build
-node scripts/study.mjs run adaptive-players --jobs 4 > /tmp/players.jsonl
+node scripts/study.mjs run adaptive-players --jobs 1 > /tmp/players.jsonl
 node scripts/adaptive-players.mjs /tmp/players.jsonl
 ```
 
@@ -87,13 +87,14 @@ Short Studies selections use the normal campaign boundary: the trajectory
 shows closed days, while the current snapshot includes next-day arrivals
 if sampled before the final cutoff.
 
-For another frozen panel, import `evaluatePopulation` from
-[`scripts/adaptive-players.mjs`](../../scripts/adaptive-players.mjs):
+For the separate sensitivity panel below, run:
 
-```js
-const { design, rows, objectives, contrasts } = await evaluatePopulation({
-  playerSeeds: [71, 72], seeds: [201, 202, 203], jobs: 4,
-});
+```sh
+node -e 'import { evaluatePopulation } from "./scripts/adaptive-players.mjs";
+console.log(JSON.stringify(await evaluatePopulation({
+  playerSeeds: [71, 72], seeds: [201, 202, 203], jobs: 1
+})))' > /tmp/population.json
+node scripts/adaptive-players.mjs /tmp/population.json
 ```
 
 Each player seed draws all three profiles. `objectives` preserves one
@@ -104,17 +105,19 @@ unavailable contrast is null. The interface does not rank, search or fit.
 
 ### Development panel
 
-One and four jobs produced byte-identical ordered records. Full-world replay
-reproduced all 48 trials. Mean differences across the four environments
+Rerun on engine `84e69f2cb2f0`, Node 26.15.1, one worker. Full-world replay
+reproduced all 48 trials. In the [historical panel](https://github.com/githubnext/repotown/blob/84e69f2cb2f0/spec/empirical/adaptive-players.md),
+learning added 0.50 verified deliveries under Fixed and 0.92 under Adaptive.
+Current mean differences across the four environments
 (95% environment bootstrap intervals for verified deliveries; analysis
 seed `player-environments-v1`):
 
 | Treatment minus control | Verified | Unfinished | AI Credits | Operations |
 |---|---:|---:|---:|---:|
-| Learning − static, fixed | +0.50 [−0.33, 1.17] | −0.50 | +9.91 | −0.50 |
-| Learning − static, adaptive | +0.92 [0.33, 1.50] | −0.92 | +10.43 | +1.42 |
+| Learning − static, fixed | +0.42 [−0.33, 1.08] | −0.42 | +9.91 | −0.75 |
+| Learning − static, adaptive | +0.83 [0.33, 1.33] | −0.67 | +10.56 | +1.50 |
 | Adaptive − fixed, static | +0.25 [0.08, 0.33] | +0.42 | +0.10 | +3.25 |
-| Adaptive − fixed, learning | +0.67 [0.33, 1.00] | 0.00 | +0.62 | +5.17 |
+| Adaptive − fixed, learning | +0.67 [0.25, 1.00] | +0.17 | +0.75 | +5.50 |
 
 The seed-101 Explorer illustrates why the averages are insufficient:
 learning produced four hands-off deliveries instead of zero but verified
@@ -124,6 +127,25 @@ practice opportunities and calibration coverage therefore differ by player.
 Only four environments were sampled; intervals are descriptive and do not
 establish transfer, causal benefits of individual learning channels or a
 preferred policy.
+
+### Separate sensitivity panel
+
+The previously documented example draws (71 and 72) crossed with three
+different environments (201–203) gave 72 additional replayed trials.
+Each contrast has 18 pairs but only three resampling units. Do not pool
+with the development panel or treat the draws as independent people.
+
+| Treatment minus control | Verified | Unfinished | AI Credits | Operations |
+|---|---:|---:|---:|---:|
+| Learning − static, fixed | +0.44 [0.33, 0.67] | −0.50 | +12.97 | +0.33 |
+| Learning − static, adaptive | +0.44 [0.17, 0.67] | −0.50 | +14.35 | +0.39 |
+| Adaptive − fixed, static | +0.56 [0.33, 0.83] | 0.00 | +1.13 | +1.17 |
+| Adaptive − fixed, learning | +0.56 [0.33, 0.83] | 0.00 | +2.51 | +1.22 |
+
+Learning increased hands-off output by 1.56 (fixed) and 1.72 (adaptive),
+but the larger verified gain with an adaptive director did not repeat.
+Adaptive admitted 0.72 extra arrivals for either player strategy. More
+verified output therefore need not mean better service on the fixed work.
 
 **Research basis.** [Corbett & Anderson (1994)](https://doi.org/10.1007/BF01099821)
 motivate separating skill state from evidence; the bounded gap rule is not

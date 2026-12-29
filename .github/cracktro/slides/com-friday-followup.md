@@ -27,6 +27,7 @@ Friday Release, Friday cutoff, deployment hold, customer-minutes, detection, ver
   {"type":"text","text":"Does a Friday deployment cutoff reduce exposure or postpone it? Local uses local shifts. Friday cutoff also blocks deployments from Friday 15:00 to Monday 00:00 UTC. Both workers replay the same synthetic arrivals on seed 42. This hourly extension is separate from the previous incident and from the registered study seeds."},
   {"type":"text","text":"Step to weeks 12, 14 and 26, or Run and Stop between them. One customer exposed for one minute adds one customer-minute. Measurement starts after two warm-up weeks."},
   {"type":"text","text":"In the first table, intake stops at week 12. Compare exposure by then with the cumulative total for those same arrivals as the teams finish the work. At the last step each team follows its own queue until it clears or hits the safety limit. Read the actual follow-up week beside each count of open or dormant cases. Pending cases mean exposure may still grow."},
+  {"type":"text","text":"The matched extension replayed the same twelve organizations. Neither policy left incidents from the first twelve weeks pending after follow-up. A separate test of rotating shifts with fatigue and rest found that structured handoffs reduced average exposure but cost more."},
   {"type":"text","text":"In the second table, arrivals continue through week 26. Compare actual customer exposure with detected exposure, not with the first table’s final totals. A hold delays deployment. Monitoring can reveal harm, but recovery takes a verified repair. Inspect the separate live town’s monitor, then open the investigation or compare more seeds in the study. One example cannot settle which policy works better."}
 ]
 
@@ -46,5 +47,6 @@ continuity: After Friday’s incident desk, change the release calendar and foll
 code: public/cracktro/studies/friday-followup.json
 code: public/cracktro/studies/friday-followup.js
 code: public/cracktro/studies/friday-followup-model.js
-code: spec/empirical/friday-followup-protocol.md
+docs: spec/empirical/friday-followup-protocol.md
+docs: spec/empirical/friday-followup.md
 code: public/friday-release.html

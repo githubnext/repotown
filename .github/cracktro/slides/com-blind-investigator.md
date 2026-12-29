@@ -28,6 +28,7 @@ The Blind Investigator, Silent Dependency, audit log, attribution, causal edge r
   {"type":"text","text":"Two workers replay the same frozen history of The Silent Dependency, seed 6. The passive investigators cannot change delivery. Check the release verdict, then compare causal edge recall: the share of real, directed links each investigator recovered. A missing receipt does not prove that nothing happened."},
   {"type":"text","text":"Only the separate closed-loop investigators can halt delivery to a downstream subscriber and order repairs. Compare their customer-minutes of exposure, not their link counts. The live town is an independent illustration, not a third result."},
   {"type":"text","text":"Recorded study: 10 policies on 12 matched synthetic histories. Complete minus Audit only averaged +64.85 percentage points of passive causal edge recall (95% interval: +43.05 to +86.72). In the separate closed-loop runs, exposure changed by −7,158 customer-minutes (95% interval: −15,392 to 0). That interval includes no change."},
+  {"type":"text","text":"The rerun used those same twelve histories. Both investigators contained ten cases each. Reconstructing more of the path did not mean containing more cases."},
   {"type":"text","text":"Both intervals use a paired bootstrap with 1,000 draws of whole histories. Evidence costs, errors and subscriber timing are assumptions, not production measurements. Source: spec/experiments/2026-12-28-blind-investigator.json."}
 ]
 
@@ -47,4 +48,4 @@ continuity: After Friday’s response desk, switch from asking who can act to as
 code: public/cracktro/studies/blind-investigator.json
 code: public/cracktro/studies/blind-investigator.js
 code: src/engine/ecosystem/blind-investigator.js
-code: spec/empirical/blind-investigator.md
+docs: spec/empirical/blind-investigator.md

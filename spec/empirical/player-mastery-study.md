@@ -50,7 +50,7 @@ no assignments, no warm-up. One independent arrival stream per seed, one
 decision stream keyed by seed. Fixed panel, no early stopping or exclusions.
 Reject incomplete/duplicate arms, different tapes or missed cutoffs. Report
 paired mean differences with observed min–max across seeds, not a population
-confidence interval. Compare serial and parallel output before reduction.
+confidence interval. Use a serial run for the refresh.
 
 **Inputs.** All choices and weights are illustrative. No empirical traces,
 saved profiles or intervention. `estimate` and `earlyEstimate` are rounded
@@ -69,16 +69,19 @@ transfer is to new domains of a similar task, not semantic understanding.
 No retention, independent diagnosis test or individual differences are modeled.
 
 ```sh
-node scripts/study.mjs run player-mastery --jobs 4 > mastery.jsonl
-node scripts/study.mjs run player-mastery --jobs 1 | cmp - mastery.jsonl
+npm run build
+node scripts/study.mjs run player-mastery --jobs 1 > mastery.jsonl
+node scripts/player-mastery.mjs mastery.jsonl
 node scripts/study.mjs --preview player-mastery
 ```
 
 ## Recorded comparison
 
-All 48 trials reached day 14 under [measurement v2](gameplay-balance.md).
-Workload tapes matched within seed; one and
-four jobs produced byte-identical ordered JSONL. Means of worker observations
+All 48 trials reached day 14 under [measurement v2](gameplay-balance.md)
+on engine `84e69f2cb2f0`, Node 26.15.1. Workload tapes matched within seed.
+Adding two ledger observations preserved every original field in the serial
+rerun. The [earlier comparison](https://github.com/githubnext/repotown/blob/84e69f2cb2f0/spec/empirical/player-mastery-study.md)
+checked one versus four workers. Means of worker observations
 are rounded to two decimals. No observation is not a zero estimate.
 
 | Learner | Intake estimate %, day 1 → 14 | Confidence % | Unaided / hinted wins | Transfers | System observations | Unfinished | AI Credits |
@@ -103,7 +106,15 @@ manual transfer. Expert minus dependent unfinished work was −0.75 (−1 to 0)
 at −0.27 credits (−11.29 to 6.84). These ranges do not establish dominance.
 On seed 101 the expert town finished with one manual classification, 28
 system observations, two unfinished contributions and 51.83 credits spent.
-Freezing the workflow at trigger changed the two automated arms' system
-outcomes, not the manual intake estimates or profile format.
+
+**New ledger observations, same design.** Automation-dependent averaged
+9.63 qualified deliveries (complete with a tested head) despite no observed
+personal intake skill. Expert averaged 9.38: paired difference −0.25
+(−1 to 0). The expert's manual opening counts as complete but untested.
+Pairs lacking required intake (`incompleteIntake`, including open PRs)
+averaged 3.88 and 3.00 respectively. The three successful manual strategies
+all completed 14 with zero qualified: none installs testing. This distinguishes
+test coverage from classification success, not correct from defective code.
+
 The browser test checks all six displayed worker rows against Node and the
 live town's clock and spend, then resets without touching a sentinel profile.

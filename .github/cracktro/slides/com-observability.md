@@ -25,7 +25,8 @@ observability, production, traces, sampling, telemetry, incident, alerts, recove
 
 [
   {"type":"text","text":"Predict which collection policy will produce the most alerts. Step the workers forward or run eight simulated hours. In passive mode, the team observes but cannot act. Switch to closed loop to replay the same seed with a response policy."},
-  {"type":"text","text":"Compare the observed error rate with the service's actual error rate. Check pages, failed requests and collection spend. The separate live town illustrates the dashboard, not the worker trial."}
+  {"type":"text","text":"Compare the observed error rate with the service's actual error rate. Check pages, failed requests and collection spend. The separate live town illustrates the dashboard, not the worker trial."},
+  {"type":"text","text":"Across eight matched synthetic incidents with response enabled, targeted collection averaged 693.5 fewer failed requests than minimal collection in eight hours (95% paired interval: 683 to 704 fewer). In a separate dependency fault test, the service recovered under minimal collection even though the team never identified the cause correctly."}
 ]
 
 #### Visualization
@@ -42,3 +43,4 @@ animation: progressive-reveal
 code: public/cracktro/studies/observability.js
 code: public/cracktro/studies/observability.json
 code: src/engine/observability-trial.js
+docs: spec/empirical/observability.md

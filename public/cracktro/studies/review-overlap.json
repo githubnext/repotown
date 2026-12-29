@@ -1,0 +1,13 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "isolated": { "panel": "overlap", "policy": "isolated" },
+    "coordinated": { "panel": "overlap", "policy": "coordinated" },
+    "liveRegion": { "panel": "overlap", "policy": "liveRegion" },
+    "liveAge0": { "panel": "overlap", "policy": "liveAge0" },
+    "liveAge50": { "panel": "overlap", "policy": "liveAge50" },
+    "livePair50": { "panel": "overlap", "policy": "livePair50" }
+  }
+}

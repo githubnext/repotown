@@ -26,7 +26,7 @@ pull request reviews, approvals, open work, throughput, matched seeds, review ef
 [
   {"type":"text","text":"Four reviewers start Monday at 09:00 with twelve synthetic PRs. Step 8 hours advances both policies. Finish runs to Tuesday 17:00. Reset study starts over. The town shows the two-approval policy."},
   {"type":"table","caption":"Recorded means across 40 paired seeds, not just the live example.","columns":["Approvals required","Reviews","Merged","Open"],"rows":[["One","7.275","5.575","6.425"],["Two","7.65","1.1","10.9"]]},
-  {"type":"text","text":"The second approval reduced merges by 4.475 on average, with a paired 95% bootstrap interval of 4.05 to 4.90 fewer. More work remained open. This measures a synthetic queue, not software quality or release speed."}
+  {"type":"text","text":"The matched rerun reproduced the original gap: 4.475 fewer merges with two approvals (95% paired bootstrap interval: 4.05 to 4.90 fewer). In a separate test with six reviewers, both policies merged more, but the gap grew to 6.025 (5.475 to 6.575 fewer). More reviewers didn’t remove the need for two votes on the same revision. This measures a synthetic queue, not release speed or software quality."}
 ]
 
 #### Evidence

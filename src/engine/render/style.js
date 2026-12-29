@@ -750,6 +750,22 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-work-card>div{padding:16px;font-size:15px}
 .ccity-work-card :is(p,ul){margin:0}.ccity-work-card ul{padding-left:24px}
 .ccity-work-card :is(p,ul)+:is(p,ul){margin-top:12px}
+.ccity-checks summary,.ccity-checks li{display:flex;align-items:center;gap:10px;padding:8px 16px;font-size:13px;line-height:1.5}
+.ccity-checks summary{padding-block:12px;cursor:pointer;font-size:15px}
+.ccity-checks summary::-webkit-details-marker{display:none}
+.ccity-checks summary:focus-visible{outline:2px solid var(--_work-info);outline-offset:-3px}
+.ccity-checks svg{flex:none;width:16px;height:16px}
+.ccity-checks summary>svg:first-child{width:22px;height:22px}
+.ccity-checks summary>svg:last-child{transform:rotate(-90deg);color:var(--_cc-muted)}
+.ccity-checks[open] summary>svg:last-child{transform:rotate(90deg)}
+.ccity-checks span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}
+.ccity-checks small{font-size:13px;color:var(--_cc-muted)}
+.ccity-checks summary small{display:block}
+.ccity-checks header,.ccity-checks li+li,.ccity-checks p{border-top:1px solid var(--_cc-line)}
+.ccity-checks header,.ccity-checks p{padding:6px 16px;font-size:12px;overflow-wrap:anywhere}
+.ccity-checks ul{padding:0;list-style:none}
+.ccity-checks summary:hover,.ccity-checks li:hover,.ccity-checks p{background:var(--_work-subtle)}
+.ccity-check-badge{border:1px solid var(--_cc-line);border-radius:999px;padding:0 7px;color:var(--_cc-muted);font-size:12px;font-weight:600}
 .ccity-related ul{list-style:none;padding:0}
 .ccity-related li{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:9px 16px;overflow-wrap:anywhere}
 .ccity-related li+li{border-top:1px solid var(--_cc-line)}

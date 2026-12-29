@@ -7,7 +7,7 @@ import { mean, paired } from "./policy/statistics.mjs";
 import { runTrials } from "./study.mjs";
 
 const url = new URL("../public/cracktro/studies/price-of-success.json", import.meta.url);
-const { metrics } = catalog.get("price-of-success");
+const metrics = [...catalog.get("price-of-success").metrics, "recoveryHours", "unresolved"];
 const analysisSeed = "price-of-success-v1";
 
 function trajectory(days) {
@@ -24,7 +24,7 @@ function trajectory(days) {
   };
 }
 
-/** @param {{steps: number, seeds: number[], arms: Record<string, object>}} [design] */
+/** @param {{steps: number, seeds: number[], arms: Record<string, object>, comparisons?: string[][]}} [design] */
 export function analyzeSuccess(rows, design = recipe) {
   const samples = new Map(), schedules = new Map();
   for (const { seed, arm, config, position, state } of rows) {
@@ -53,7 +53,7 @@ export function analyzeSuccess(rows, design = recipe) {
     daily: group[0].days.map((day, i) => Object.fromEntries(Object.keys(day).map(k => [k, mean(group.map(r => r.days[i][k]))]))),
   }]));
   const contrasts = [];
-  for (const [arm, control] of recipe.comparisons) {
+  for (const [arm, control] of design.comparisons ?? recipe.comparisons) {
     if (!groups[arm] || !groups[control]) continue;
     const differences = Object.fromEntries(keys.map(k => {
       const { n, delta, interval } = paired(groups[control], groups[arm], k, { seed: analysisSeed });
@@ -62,6 +62,14 @@ export function analyzeSuccess(rows, design = recipe) {
     contrasts.push({ arm, control, differences });
   }
   return { seeds: design.seeds, steps: design.steps, arms: design.arms, means, contrasts };
+}
+
+export function pagingPanel() {
+  const storm = recipe.arms["Early storm"];
+  return { ...recipe, arms: {
+    Paged: { ...storm, nightPaging: true },
+    Deferred: { ...storm, nightPaging: false },
+  }, comparisons: [["Deferred", "Paged"]] };
 }
 
 async function study(jobs) {
@@ -75,7 +83,9 @@ async function study(jobs) {
   for (const options of [{ reporting: 5 }, { reporting: 20 }, { capacity: 5000 }, { capacity: 20000 }])
     sensitivity.push(await panel(recipe.seeds, options, ["Growth", "Viral"]));
   const heldOut = await panel([901, 902, 903, 904], { competition: 40, capacity: 6500 });
-  return { analysisSeed, primary, sensitivity, heldOut };
+  const design = pagingPanel();
+  const paging = analyzeSuccess(await runTrials(design, url, jobs), design);
+  return { analysisSeed, primary, sensitivity, heldOut, paging };
 }
 
 if (isMain(import.meta.url)) {

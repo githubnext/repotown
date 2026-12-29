@@ -1,0 +1,11 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [7, 19, 42, 73, 101, 113, 127, 149],
+  "arms": {
+    "One desk": { "panel": "2026-12-28-phishing-overload-corrected", "policy": "One desk" },
+    "Two desks": { "panel": "2026-12-28-phishing-overload-corrected", "policy": "Two desks" },
+    "Three desks": { "panel": "2026-12-28-phishing-overload-corrected", "policy": "Three desks" },
+    "Continuous": { "panel": "2026-12-28-phishing-overload-corrected", "policy": "Continuous" }
+  }
+}

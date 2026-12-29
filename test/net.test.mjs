@@ -27,6 +27,25 @@ async function until(ok, what = "condition") {
 const frame = env => JSON.stringify({ cs: 1, ...env });
 const ids = c => c.data().issues.map(i => i.id);
 
+test("replicas receive current check receipts but cannot write receipts or requirements", () => {
+  const server = C.createServer(state({ requiredChecks: [{ context: "integration", provider: "azure-pipelines" }],
+    pulls: [{ id: "p1", review: "approved", work: { head: "rev" } }] }));
+  try {
+    const { checks } = server.world;
+    assert.equal(C.normalize(server.data()).byId.get("p1").stack.ready, false);
+    checks.publish({ ...checks.target("p1"), context: "integration", provider: "azure-pipelines", execution: "e",
+      status: "completed", conclusion: "success", requestedAt: 1, startedAt: 2, completedAt: 3 });
+    const replica = C.normalize(server.data()).byId.get("p1");
+    assert.equal(replica.stack.ready, true);
+    assert.deepEqual(replica.checkObservations, checks.observations("p1"));
+    let seq = 0;
+    for (const [key, value] of [["repo", { requiredChecks: [] }], ["pulls/p1", { checkObservations: [] }],
+      ["pulls/p1", { state: "merged", work: { head: "other" } }]])
+      assert.throws(() => server.transact({ clientId: "replica", seq: ++seq, ops: [{ op: "merge", key, value }] }),
+        { status: "PERMISSION_DENIED" });
+  } finally { server.close(); }
+});
+
 function benchmark(...args) {
   const runner = fileURLToPath(new URL("./random-town.bench.mjs", import.meta.url));
   return JSON.parse(execFileSync(process.execPath, [runner, ...args], { encoding: "utf8" }));

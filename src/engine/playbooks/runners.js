@@ -1,6 +1,7 @@
 import { fail } from "../util.js";
 import { createActionRuntime } from "../action-runtime.js";
 import { TEST_STEPS } from "../actions.js";
+import { commitTarget, groupTarget, pullTarget } from "../checks.js";
 import { whole } from "./manifest.js";
 import { queueAttempt, settleAttempt } from "./recovery.js";
 
@@ -21,7 +22,7 @@ export function runs(ctx) {
   for (const p of ctx.items.values()) if (p.ci) active.push(p.ci);
   for (const p of ctx.items.values()) if (p.readyRun) active.push(p.readyRun);
   for (const job of ctx.jobs.values()) if (job.phase === "ci" && !job.pushRun) active.push(job.ci);
-  for (const group of ctx.integration?.groups ?? []) if (group.run && group.phase !== "green") active.push(group.run);
+  for (const group of ctx.integration?.groups ?? []) if (group.run && !group.settled && group.phase !== "green") active.push(group.run);
   return active.sort((a, b) => (a.notBefore ?? a.queuedAt) - (b.notBefore ?? b.queuedAt) || a.serial - b.serial);
 }
 
@@ -59,18 +60,26 @@ function submit(ctx, run, previous = run.previous) {
   const repository = ctx.model?.name ?? "local";
   const pull = run.kind === "pr" && [...ctx.items.values()].find(p => same(p.key, run.ref[0]));
   const branch = run.branch || (pull && ctx.model.byId.get(pull.id)?.base) || ctx.model?.branch.label || "main";
+  const entity = pull && ctx.model.byId.get(pull.id);
+  const target = entity ? pullTarget(repository, pull.head && pull.head !== (entity.work?.head ?? entity.branch) ?
+    { ...entity, work: { ...entity.work, head: pull.head } } : entity) :
+    run.kind === "group" ? groupTarget(run.ref) :
+    run.kind === "push" || run.kind === "branch" ? commitTarget(repository, run.head ?? `push:${run.ref[1]}`) : null;
+  if (target?.subject === "commit") ctx.checkService?.trigger(target, "push", run.changedFiles ?? []);
   // Legacy saves only identify a single occupied suite slot. Resume its
   // remainder, never invent completed jobs or replay the elapsed portion.
   if (run.start != null) run.legacyElapsed = ctx.now - run.start;
   const workflows = run.legacyElapsed != null ? [{ id: `legacy:${run.serial}`, jobs: [{ id: "ci", steps: ["ci"] }] }] :
     run.workflows ?? [{ id: run.kind, jobs: [{ id: "ci", steps: ["ci"] }] }];
   const event = { repository, organization: repository.split("/")[0], type: run.event ?? run.kind, branch, base: branch,
+    ...(target && { checkTarget: target, checkRequestedAt: run.queuedAt, checkTrigger: run.trigger ?? run.event,
+      unknownJobs: workflows.filter(w => ctx.model.byId.get(w.id)?.jobsUnknown).map(w => w.id) }),
     enterprise: ctx.config.actions?.enterprise,
     activity: run.activity ?? (run.kind === "group" ? "checks_requested" : undefined),
     actor: run.owner ?? pull?.author ?? "system", pull: pull?.id ?? null, defaultBranch: ctx.model?.branch.label,
     changedFiles: run.changedFiles ?? pull?.files?.map(f => f.path),
     ref: pull ? `refs/pull/${pull.id}/merge` : run.kind === "group" ? `refs/heads/gh-readonly-queue/${branch}/${run.ref[2]}` : `refs/heads/${branch}`,
-    sha: run.head ?? (run.kind === "push" ? `push:${run.ref[1]}` : run.kind === "group" ?
+    sha: entity?.mergeSha ?? run.head ?? (run.kind === "push" ? `push:${run.ref[1]}` : run.kind === "group" ?
       `group:${JSON.stringify(run.ref)}` : String(run.ref?.[1] || JSON.stringify(run.ref))) };
   run.executions = runtime.batch(event, workflows.map(({ id, jobs, spec }, i) => {
     const total = jobs.reduce((n, j) => n + Math.max(1, j.steps.length), 0);
@@ -234,7 +243,7 @@ export function validatePool(ctx) {
     }
   }
   for (const job of ctx.jobs.values()) if (job.ci && !job.pushRun) check(job.ci, "agent", job.key, job.phase === "verify");
-  for (const group of ctx.integration?.groups ?? []) check(group.run, "group", group.id, group.phase === "green");
+  for (const group of ctx.integration?.groups ?? []) check(group.run, "group", group.id, group.phase === "green" || group.settled);
   const active = runs(ctx);
   for (const run of active) if (run.executions) {
     const attempts = run.executions.map(id => ctx.actions.get(id));

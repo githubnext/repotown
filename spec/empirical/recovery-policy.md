@@ -168,6 +168,33 @@ green count. This is a practice task, not evidence of learning efficacy.
 The live town illustrates the mechanism; the worker is the scored cutoff.
 One- and two-worker runs produced identical ordered observations.
 
+### Green Storm refresh: one shared runner
+
+On engine `84e69f2` with Node 26.15.1, the default two-slot replay
+reproduced the seed 16 example above. The **new** comparison changes only
+`runnerSlots` to one, keeping the people, incident process and six-hour
+cutoff. Run from the checkout:
+
+```sh
+node scripts/build.mjs
+node scripts/study.mjs run green-storm --jobs 1
+node scripts/automation-sensitivity.mjs green-storm
+```
+
+Means over seeds 16 and 11 (two slots → one; raw `runnerWait` is seconds):
+
+| Rush policy | Green | Attempts | Aggregate wait (min) | Reviews |
+|---|---:|---:|---:|---:|
+| Stop | 7 → 6.5 | 16 → 16 | 672 → 1,440 | 2 → 1.5 |
+| Retry | 9.5 → 8.5 | 23 → 23.5 | 683 → 1,885 | 2 → 1.5 |
+| Guarded | 8.5 → 7.5 | 19 → 18.5 | 672 → 1,440 | 2 → 1.5 |
+
+With one slot, immediate retry gained one green over guarded on average
+but added 445 runner-minutes and no reviews. On transfer seed 11 it
+yielded 11 greens versus 10 guarded; both got two reviews. Matching seeds
+does not freeze diagnoses: changed start times can move attempts into
+different incident windows. Two examples cannot establish a best policy.
+
 ## Validation and predictive abstention
 
 The [offline adapter](../../scripts/empirical/recovery.mjs) accepts an

@@ -8,7 +8,7 @@ export function surgeExercise(h, seed) {
     const select = (label, values) => h("select", { "aria-label": label },
       h("option", { value: "" }, label), values.map(value => h("option", { value: String(value) }, String(value))));
     const policy = select("Provisioning", ["reactive", "scheduled", "predictive", "hybrid", "budget-constrained"]);
-    const warm = select("Warm Linux runners", [0, 1, 2, 3]);
+    const warm = select("Warm self-hosted Linux runners", [0, 1, 2, 3]);
     const up = select("Scale up by at least", [1, 2, 3]);
     const down = select("Scale down by at least", [1, 2, 3]);
     const controls = [policy, warm, up, down];
@@ -59,7 +59,8 @@ export function surgeExercise(h, seed) {
     } }, "Run Monday");
     desk.replaceChildren(h("div", { class: "heading" }, h("h2", {}, transfer ? "Transfer · A different Monday" : "The Monday Morning Surge"),
       h("button", { onclick: () => start(transfer) }, "Restart")),
-    h("p", {}, `09:00 UTC · ${budget} infrastructure credits. Four repositories each schedule ${scheduled} agent ${scheduled === 1 ? "job" : "jobs"} at 09:15. ` +
+    h("p", {}, `You operate the self-hosted Linux and GPU fleets (for example Actions Runner Controller scale sets). ` +
+      `09:00 UTC · ${budget} infrastructure credits. Four repositories each schedule ${scheduled} agent ${scheduled === 1 ? "job" : "jobs"} at 09:15. ` +
       `Mean startup ${latency} s; idle Linux costs ${idlePrice} credits/s. Protect delivery without exhausting the budget.`),
     h("div", { class: "setup actions" }, controls.map(input => h("label", {}, input.getAttribute("aria-label"), " ", input)), run),
     result, status);

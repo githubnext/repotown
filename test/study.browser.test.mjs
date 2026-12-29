@@ -376,6 +376,31 @@ cityTest("Clover registers and runs a study locally; the dashboard shares inputs
   }), [13, 5]);
 });
 
+cityTest("an archived experiment runs in the browser and opens its worker snapshot", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const open = async url => {
+    const loaded = waitForNavigation();
+    await send("Page.navigate", { url });
+    await loaded;
+  };
+  const spec = { id: "placement", template: "waypoint-placement", seeds: [0], arms: ["waypointBacklog"] };
+  await open(`${origin}/studies.html#${encodeURIComponent(JSON.stringify(spec))}`);
+  const link = await evaluate(async ({ document }) => {
+    for (let i = 0; i < 100 && !document.querySelector(".primary"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    document.querySelector(".primary").click();
+    for (let i = 0; i < 750 && !document.querySelector(".explore"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    if (!document.querySelector(".explore")) throw new Error(document.querySelector("[role=status]").textContent);
+    return document.querySelector(".explore").href;
+  });
+  await open(link);
+  const replay = await evaluate(async w => {
+    for (let i = 0; i < 750 && w.document.querySelector("body > [role=status]"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    return [w.town?.viewer.world.model.name, w.document.querySelector("nav").textContent];
+  });
+  assert.equal(replay[0], "demo/waypoint-placement");
+  assert.match(replay[1], /waypointBacklog.*Worker snapshot/);
+});
+
 cityTest("study filters open the selected arm and seed at the recorded step", async ({ evaluate, send, waitForNavigation }) => {
   const spec = { id: "short", template: "review-gates", steps: 2, seeds: [101, 103] };
   const origin = await evaluate(w => w.location.origin);
@@ -708,15 +733,18 @@ cityTest("observability slide switches to matched response workers and clears th
   assert.deepEqual(result.reset, ["–", "–", "–"]);
 }, null, 120000);
 
-cityTest("Actions capacity replays the matched CLI arms and keeps the two-runner town independent", async ({ evaluate, send, waitForNavigation }) => {
-  const { design, url } = await resolveStudy({ id: "sample", template: "actions-capacity", seeds: [41] });
+for (const { template, arms, metrics, jobs } of [
+  { template: "actions-capacity", metrics: ["backlog", "success", "cancellations"], jobs: ["queued", "running", "running"] },
+  { template: "enterprise-capacity", arms: ["shared", "dedicated"], metrics: ["criticalMisses", "infrastructure", "value"], jobs: ["queued", "running"] },
+]) cityTest(`${template} replays the matched CLI arms and keeps the runner town independent`, async ({ evaluate, send, waitForNavigation }) => {
+  const { design, url } = await resolveStudy({ id: "sample", template, seeds: [41], ...(arms && { arms }) });
   const expected = await runTrials(design, url, 2);
-  const slideURL = await evaluate(w => w.location.origin + "/cracktro/#com-actions-capacity");
+  const slideURL = await evaluate(w => w.location.origin) + `/cracktro/#com-${template}`;
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: slideURL });
   await loaded;
-  const read = (action, step) => evaluate(async ({ document }, action, step) => {
-    const slide = document.querySelector('[data-slide-scope="com-actions-capacity"]');
+  const read = (action, step) => evaluate(async ({ document }, action, step, template) => {
+    const slide = document.querySelector(`[data-slide-scope="com-${template}"]`);
     const button = text => [...slide.querySelectorAll("button")].find(b => b.textContent === text);
     if (action) button(action).click();
     for (let i = 0; i < 500; i++) {
@@ -725,20 +753,26 @@ cityTest("Actions capacity replays the matched CLI arms and keeps the two-runner
       if (status.includes(`Step ${step}/`) && world && (action !== "Dispatch CI" || button("Step jobs"))) {
         const rows = Array.from(slide.querySelectorAll(".rt-side tbody tr"), tr =>
           Array.from(tr.querySelectorAll("td"), td => Number(td.textContent)));
-        return { counts: rows.slice(0, 3), jobs: world.runStatus("ci").jobs.map(j => j.state) };
+        return { counts: rows.slice(0, 3), jobs: world.runStatus("ci").jobs.map(j => j.state),
+          shares: [...slide.querySelectorAll(".rt-side tbody tr")].slice(3).map(row => [...row.querySelectorAll("td")].map(td => td.textContent)) };
       }
       if (/failed|unavailable/i.test(status)) throw new Error(status);
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     throw new Error(slide.innerText);
-  }, action, step);
+  }, action, step, template);
   const start = await read("", 0);
   const first = await read("Step 30 min", 1);
   const live = await read("Dispatch CI", 1);
-  assert.deepEqual(live.jobs.sort(), ["queued", "running", "running"]);
+  assert.deepEqual(live.jobs.sort(), jobs);
   assert.deepEqual(live.counts, first.counts);
   const end = await read("Finish", design.steps);
-  assert.deepEqual(end.counts, ["backlog", "success", "cancellations"].map(key => expected.map(r => r.state[key])));
+  assert.deepEqual(end.counts, metrics.map(key => expected.map(r => Math.round(r.state[key]))));
+  if (template === "enterprise-capacity") {
+    const organizations = expected.map(r => JSON.parse(r.state.organizations));
+    assert.deepEqual(end.shares, ["payments", "platform", "mobile", "research"].map(id =>
+      organizations.map(orgs => `${(100 * orgs.find(org => org.id === id).ratio).toFixed(1)}%`)));
+  }
   assert.deepEqual(await read("Reset study", 0), start);
 });
 

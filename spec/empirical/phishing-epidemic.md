@@ -1,5 +1,25 @@
 # The Phishing Epidemic · ODD+D
 
+## Capacity refresh · 2026-12-28
+
+The [128-trial corrected rerun](defensive-policy/phishing-epidemic.json)
+reproduced 14.875M customer-minutes for Shared desk and 14.125M for
+More responders. With those same three responders, replacing daily shifts
+with local weekdays and 30-minute handoffs raised exposure by 0.739M
+(95% interval 0.223–1.376M) and pending jobs from 0.5 to 5.875.
+Staggering weekday shifts across UTC and UTC±8 with the same handoffs
+gave 13.977M (change from daily −0.148M, interval −1.018 to +0.919M)
+and 4.375 pending. Pinning unfinished jobs to their owner instead gave
+14.811M. Mean benign holds stayed at 0.625 throughout. Only the desk
+uses calendars; weekdays remove weekend hours, so the daily comparison
+does not isolate shift placement.
+
+After `npm run build` ([paired methods](defensive-policy/README.md)):
+
+```sh
+node scripts/study.mjs run phishing-epidemic --jobs 1 | node scripts/defensive-policy.mjs phishing-epidemic
+```
+
 ## Purpose and patterns
 
 Can a group protect customers even when some individuals repeatedly miss a

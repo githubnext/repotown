@@ -1,0 +1,15 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "standard": { "panel": "2026-12-14-quality-path", "policy": "standard" },
+    "investigate": { "panel": "2026-12-14-quality-path", "policy": "investigate" },
+    "noActions": { "panel": "2026-12-14-quality-path", "policy": "noActions" },
+    "strongerTests": { "panel": "2026-12-14-quality-path", "policy": "strongerTests" },
+    "rapid": { "panel": "2026-12-14-quality-path", "policy": "rapid" },
+    "higherQuality": { "panel": "2026-12-14-quality-path", "policy": "higherQuality" },
+    "zeroBaseline": { "panel": "2026-12-14-quality-path", "policy": "zeroBaseline" },
+    "noDebt": { "panel": "2026-12-14-quality-path", "policy": "noDebt" }
+  }
+}

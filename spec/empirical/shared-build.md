@@ -1,5 +1,24 @@
 # The Shared Build — ODD+D
 
+## Capacity refresh · 2026-12-28
+
+The [128-trial rerun](defensive-policy/shared-build.json) reproduced
+457,266 customer-minutes for Shared versus 75,941 for Isolated. Within
+one pool, how should six slots be split between builds and verification?
+At the same $98 infrastructure cost, changing Witness from 5+1 to 4+2
+cut exposure by 103,326 customer-minutes (95% interval 61,873–132,820),
+but started-job queue minutes rose from 1,288 to 2,498 and services
+without verified recovery from zero to 0.25. At 3+3 those means rose to
+5,544 and 0.875, with only 61,189 customer-minutes saved versus Witness.
+The 14-hour cutoff excludes future loss and waits for unstarted jobs;
+lower observed exposure need not mean completed recovery.
+
+After `npm run build` ([paired methods](defensive-policy/README.md)):
+
+```sh
+node scripts/study.mjs run shared-build --jobs 1 | node scripts/defensive-policy.mjs shared-build
+```
+
 ## Overview
 
 **Purpose and patterns.** Does splitting a common build fleet cut correlated

@@ -35,6 +35,7 @@ The Endless Pull Request, design review, objections, independent evidence, disag
   {"type":"text","text":"Choose a design to exercise maintainer authority, or step forward to follow the team’s decision. Changing the design starts a fresh replay with the same seed. If you requested a test, the replay includes that work."},
   {"type":"text","text":"Step 1 month advances the worker. Run to month 24 continues automatically. Stop keeps the last completed month. Rerun starts the same trial again. Reset clears your intervention."},
   {"type":"text","text":"Compare cumulative simulated minutes on merged changes, including upkeep, with the number of requests delivered and the faults that escaped. A smaller bill can mean less work shipped. Discussion effort is separate. This worker rerun is one synthetic seed, not an estimate for real projects."},
+  {"type":"text","text":"The rerun matched the original four workloads. Testing the design first saved time on average compared with letting the maintainer decide, but the interval included no saving. With an ambiguous requirement, the experiment added work instead."},
   {"type":"text","text":"The live town shows the scenario on its own clock. Play moves focus into town and Shift+Esc returns to the slide. The worker, not the town counters, supplies the results. See spec/empirical/endless-pull-request.md for the study design."}
 ]
 

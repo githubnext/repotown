@@ -4,6 +4,7 @@ import { createMastery, masteryRegistry } from "../public/mastery.js";
 import { openProfile, profileKey } from "../public/mastery-profile.js";
 import { resolveStudy } from "../public/studies.js";
 import { runTrials } from "../scripts/study.mjs";
+import { analyzeMastery } from "../scripts/player-mastery.mjs";
 
 const example = { activity: "intake", target: "guide", domain: "docs", tick: 1, attempt: 0,
   assistance: null, difficulty: 2, success: true, consequence: "classified" };
@@ -89,6 +90,17 @@ test("matched learners separate system performance, hints, recovery and repeated
   const { design, url } = await resolveStudy({ id: "matched", template: "player-mastery", seeds: [101, 102] });
   const rows = await runTrials(design, url, 3);
   assert.deepEqual(rows, await runTrials(design, url, 1));
+  const { arms, contrasts } = analyzeMastery(rows.toReversed(), design);
+  const dependent = arms["Automation-dependent player"];
+  assert.equal(dependent.estimate.mean, null);
+  assert.ok(dependent.qualified.min > 0 && dependent.incompleteIntake.min > 0);
+  assert.equal(contrasts["Expert orchestrator - Automation-dependent player"].estimate.missing, 2);
+  assert.equal(contrasts["Experienced player - Improving learner"].earlyEstimate.mean, 8);
+  assert.throws(() => analyzeMastery(rows.slice(1), design), /Missing trial/);
+  assert.throws(() => analyzeMastery([...rows, rows[0]], design), /Duplicate trial/);
+  const changed = structuredClone(rows);
+  changed.at(-1).state.workload = "different";
+  assert.throws(() => analyzeMastery(changed, design), /Unmatched demand/);
   for (const seed of design.seeds) {
     const states = rows.filter(row => row.seed === seed).map(row => row.state);
     assert.equal(new Set(states.map(s => s.workload)).size, 1);

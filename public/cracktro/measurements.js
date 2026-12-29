@@ -1,9 +1,5 @@
 /* Stage labels and reading tables from the same metrics. See data-stories.md. */
-(function (root, factory) {
-  const api = factory(root);
-  if (typeof module === "object" && module.exports) module.exports = api;
-  else root.CracktroMeasurements = api;
-})(globalThis, function (root) {
+const CracktroMeasurements = (function (root) {
   "use strict";
 
   const fail = message => { throw new TypeError(`CracktroMeasurements: ${message}`); };
@@ -40,4 +36,7 @@
   }
 
   return { create, format };
-});
+})(globalThis);
+
+globalThis.CracktroMeasurements = CracktroMeasurements;
+export default CracktroMeasurements;

@@ -1,5 +1,5 @@
 // Synthetic burst of PRs. Both hosts use the same people for reviews and investigations.
-export function greenStormTown(seed, { town, policy }) {
+export function greenStormTown(seed, { town, policy, runnerSlots = 2 }) {
   const transfer = town === "transfer";
   const count = town === "quiet" ? 4 : 16;
   const developers = ["ada", "bea", "cam", "dev", "eve"];
@@ -33,7 +33,7 @@ export function greenStormTown(seed, { town, policy }) {
     game: {
       game: "town", seed, step: 1 / 12,
       simulation: {
-        runnerSlots: 2, buildMinutes: 12, flakePercent: transfer ? 10 : 35,
+        runnerSlots, buildMinutes: 12, flakePercent: transfer ? 10 : 35,
         meetings: [], setupMinutes: 1, manualMinutes: 5, reviewStart: 660, reviewMinutes: 240,
         recovery: {
           policy, provenance: "synthetic:green-storm", incidentPercent: transfer ? 15 : 65,

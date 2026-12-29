@@ -1,0 +1,27 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "constrained / developers": { "panel": "2026-12-14-delegation-constrained-p12-confirm", "policy": "developers" },
+    "constrained / mixed": { "panel": "2026-12-14-delegation-constrained-p12-confirm", "policy": "mixed" },
+    "delayed / developers": { "panel": "2026-12-14-delegation-delayed-p12-confirm", "policy": "developers" },
+    "delayed / mixed": { "panel": "2026-12-14-delegation-delayed-p12-confirm", "policy": "mixed" },
+    "expanded / developers": { "panel": "2026-12-14-delegation-expanded-p12-confirm", "policy": "developers" },
+    "expanded / mixed": { "panel": "2026-12-14-delegation-expanded-p12-confirm", "policy": "mixed" },
+    "fixed-scope / developers": { "panel": "2026-12-14-delegation-fixed-scope-p12-confirm", "policy": "developers" },
+    "fixed-scope / mixed": { "panel": "2026-12-14-delegation-fixed-scope-p12-confirm", "policy": "mixed" },
+    "high-conflict / developers": { "panel": "2026-12-14-delegation-high-conflict-p12-confirm", "policy": "developers" },
+    "high-conflict / mixed": { "panel": "2026-12-14-delegation-high-conflict-p12-confirm", "policy": "mixed" },
+    "no-briefing / developers": { "panel": "2026-12-14-delegation-no-briefing-p12-confirm", "policy": "developers" },
+    "no-briefing / mixed": { "panel": "2026-12-14-delegation-no-briefing-p12-confirm", "policy": "mixed" },
+    "no-meetings / developers": { "panel": "2026-12-14-delegation-no-meetings-p12-confirm", "policy": "developers" },
+    "no-meetings / mixed": { "panel": "2026-12-14-delegation-no-meetings-p12-confirm", "policy": "mixed" },
+    "slow-ci / developers": { "panel": "2026-12-14-delegation-slow-ci-p12-confirm", "policy": "developers" },
+    "slow-ci / mixed": { "panel": "2026-12-14-delegation-slow-ci-p12-confirm", "policy": "mixed" },
+    "standard / developers": { "panel": "2026-12-14-delegation-standard-p12-confirm", "policy": "developers" },
+    "standard / mixed": { "panel": "2026-12-14-delegation-standard-p12-confirm", "policy": "mixed" },
+    "two-reviewers / developers": { "panel": "2026-12-14-delegation-two-reviewers-p12-confirm", "policy": "developers" },
+    "two-reviewers / mixed": { "panel": "2026-12-14-delegation-two-reviewers-p12-confirm", "policy": "mixed" }
+  }
+}

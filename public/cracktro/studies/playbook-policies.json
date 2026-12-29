@@ -1,0 +1,20 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "baseline": { "panel": "2026-12-14-paired", "policy": "baseline" },
+    "higherPay": { "panel": "2026-12-14-paired", "policy": "higherPay" },
+    "higherPriority": { "panel": "2026-12-14-paired", "policy": "higherPriority" },
+    "largerBudget": { "panel": "2026-12-14-paired", "policy": "largerBudget" },
+    "bothHigher": { "panel": "2026-12-14-paired", "policy": "bothHigher" },
+    "twoReviewers": { "panel": "2026-12-14-paired", "policy": "twoReviewers" },
+    "strongerTests": { "panel": "2026-12-14-paired", "policy": "strongerTests" },
+    "noDelegation": { "panel": "2026-12-14-paired", "policy": "noDelegation" },
+    "noSharing": { "panel": "2026-12-14-paired", "policy": "noSharing" },
+    "fixedScope": { "panel": "2026-12-14-paired", "policy": "fixedScope" },
+    "fixedNoAgentBriefing": { "panel": "2026-12-14-paired", "policy": "fixedNoAgentBriefing" },
+    "noBudget": { "panel": "2026-12-14-paired", "policy": "noBudget" },
+    "delayedReviewers": { "panel": "2026-12-14-paired", "policy": "delayedReviewers" }
+  }
+}

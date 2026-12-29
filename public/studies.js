@@ -25,7 +25,7 @@ export async function resolveStudy(input) {
   const url = new URL(`./cracktro/studies/${template}.json`, import.meta.url);
   const { default: recipe } = await import(url.href, { with: { type: "json" } });
   const { seeds = recipe.seeds, steps = recipe.steps, arms = Object.keys(recipe.arms) } = spec;
-  if (recipe.model !== `./${template}.js`) throw new Error(`Unexpected model for ${template}`);
+  if (recipe.model !== `./${entry.archive ? "experiment" : template}.js`) throw new Error(`Unexpected model for ${template}`);
   if (!Array.isArray(seeds) || seeds.length > 64 || new Set(seeds).size !== seeds.length)
     throw new Error("Choose up to 64 distinct seeds.");
   if (steps > recipe.steps) throw new Error(`Maximum horizon: ${recipe.steps} steps.`);
@@ -84,22 +84,8 @@ export async function registerStudy(spec) {
   return study;
 }
 
-let loading;
 export async function simulator() {
-  if (!globalThis.CracktroSim) {
-    loading ??= new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = new URL("./cracktro/sim.js", import.meta.url).href;
-      script.onload = resolve;
-      script.onerror = () => {
-        loading = undefined;
-        reject(new Error("Cannot load the study simulator."));
-      };
-      document.head.append(script);
-    });
-    await loading;
-  }
-  return globalThis.CracktroSim;
+  return (await import("./cracktro/sim.js")).default;
 }
 
 export async function runTrial({ arm, seed, model, config, steps, batchSteps = steps, trajectory = false }) {

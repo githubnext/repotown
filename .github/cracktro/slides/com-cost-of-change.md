@@ -35,7 +35,8 @@ The Cost of Change, user IDs, propagation, dependencies, serializer, private imp
   {"type":"text","text":"Step 1 month advances the worker rerun by 30 simulated days. Run continues through month 24. Stop keeps the last completed month. Use View month to inspect earlier bills without changing the run. Rerun starts fresh. Reset or change the seed to make another prediction."},
   {"type":"text","text":"Total minutes measure simulated effort on merged changes, not elapsed time or money. The chart starts at zero and uses a common scale. Direct is solid and the other approach is dashed. Compare delivered and open feature or maintenance requests, escaped faults and failed production requests before calling a lower cost a saving."},
   {"type":"text","text":"The live town illustrates only the first issue on a separate clock. Choose Play to inspect it and Shift+Esc to return. The worker results come from the shared simulation, not from the town counters."},
-  {"type":"text","text":"Recorded synthetic study · Snapshot 2026-12-27 UTC · Simulated months 1–24. On every matched seed from 101 to 108, the first change required six consumer edits with Direct and one with either Encapsulate or Adapter. That one was the CLI. Each approach delivered all 47 external requests by month 24, leaving none open."},
+  {"type":"text","text":"Recorded synthetic study · Replay 2026-12-28 · Simulated months 1–24. On every matched seed from 101 to 108, the first change required six consumer edits with Direct and one with either Encapsulate or Adapter. That one was the CLI. Each approach delivered all 47 external requests by month 24, leaving none open."},
+  {"type":"text","text":"The same runs showed a trade-off: Adapter took less time overall than Direct but more time to maintain. Encapsulate needed fewer cross-team changes, but the study could not tell whether it reduced failed requests."},
   {"type":"text","text":"The ODD+D study design in spec/empirical/cost-of-change.md describes the monthly schedule, assumptions and comparisons. A worker rerun here shows one seed, not an estimate for real repositories."}
 ]
 
@@ -52,7 +53,7 @@ continuity: After a growing user base stretches the maintainers, follow one new 
 
 #### Evidence
 
-verified: 49c37fb4633a7f53f34db39d4fddd02efb781bab 2026-12-27
+verified: 84e69f2cb2f0c4764ba1825af7bb616c5176c70e 2026-12-28
 code: public/cracktro/studies/change-town.js
 code: public/cracktro/studies/cost-of-change.js
 code: public/cracktro/studies/cost-of-change.json

@@ -1,0 +1,43 @@
+{
+  "id": "trusted-maintainer",
+  "seeds": [7,19,42,73,101,113,127,149],
+  "metrics": [
+    "customerMinutes",
+    "cleanMerged",
+    "cleanRetained",
+    "cleanBacklog"
+  ],
+  "original": {
+    "Overloaded": [3004032.5,28.125,1.75,6],
+    "Evidence gate": [3022967.75,24.375,1.75,6],
+    "Second maintainer": [2074976.75,30.875,2.375,0.625],
+    "Shared ownership": [3004032.5,28.125,1.75,6],
+    "Handoff": [2761751.75,24.625,1.25,5],
+    "Protected review": [1557197.375,30.25,2.375,9.375],
+    "Independent review": [0,21.5,1,6],
+    "Speak up": [3004032.5,28.125,1.75,6],
+    "Delegated": [4021306.5,33.375,2,6.25],
+    "Newcomer": [3004032.5,28.125,1.75,6],
+    "Rested": [2083914,31.5,2.5,1.375],
+    "Growth": [2687765.5,34.25,0.875,20.625],
+    "Combined": [0,26.25,1.875,2.75]
+  },
+  "base": "Evidence gate",
+  "extension": {
+    "Split": [2948231.75,23.625,1.5,6.125],
+    "Added": [2082290,27,2.375,0.625]
+  },
+  "primary": "customerMinutes",
+  "effects": {
+    "Split": {
+      "differences": [-597888,0,0,0,0,0,0,0],
+      "delta": -74736,
+      "ci95": [-224208,0]
+    },
+    "Added": {
+      "differences": [-560520,312686,0,-4172888,1033824,0,289476,-4428000],
+      "delta": -940677.75,
+      "ci95": [-2503591.78125,282087.4312499999]
+    }
+  }
+}

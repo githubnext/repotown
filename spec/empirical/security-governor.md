@@ -7,6 +7,23 @@ staffed day kept all eight productive and within budget, **while debt continued
 to grow**. Extending those same runs to 365 days, every one breached the
 budget. This is a finite operating envelope, not a sustainable rate guarantee.
 
+## Capacity refresh · 2026-12-28
+
+The [96-trial rerun](defensive-policy/security-governor.json) reproduced
+12.25 days over budget for Hybrid versus 79.75 for Open. Does the delay
+before leased runners arrive explain Hybrid's remaining breaches?
+Changing only provisioning from seven days to one or fourteen gave 11.125
+and 11.625 days over budget, respectively. **Only seed 53 changed** on
+this measure. Mean deliveries were 442.125 and 445.125 versus 442.875;
+neither timing change establishes reliable budget compliance. This varies
+the lease delay, not the interval between organizational decisions.
+
+After `npm run build` ([paired methods](defensive-policy/README.md)):
+
+```sh
+node scripts/study.mjs run security-governor --jobs 1 | node scripts/defensive-policy.mjs security-governor
+```
+
 ## Overview
 
 **Purpose and falsification.** Can delayed receipts guide admission more

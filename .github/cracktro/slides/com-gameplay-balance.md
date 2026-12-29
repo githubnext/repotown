@@ -26,6 +26,7 @@ gameplay balance, pull requests, player decisions, delegation, automation, AI Cr
 [
   {"type":"text","text":"Which approach will merge the most pull requests with the fewest player decisions? Compare doing the work manually, delegating to teammates and automating the work. All three start with the same synthetic workload."},
   {"type":"text","text":"Step 1 day advances all three workers. Finish runs the remaining days. Reset study starts over with the same seed. The live town lets you inspect the automated approach. The table reports the worker results."},
+  {"type":"text","text":"The matched study replayed two player speeds. When the player acted more slowly, automation merged more pull requests than manual play on average, but it didn’t finish more issue and pull request pairs. Check whether the team also handled the incoming request."},
   {"type":"text","text":"Each successful direct player action or setup operation counts as one decision. Compare incoming and merged PRs, then check the team’s merges with verified CI checks, delivered issue triage and AI Credits spent. A single simulated run does not measure human time or enjoyment."}
 ]
 
@@ -45,3 +46,4 @@ continuity: Compare the work players hand to a team before exploring how to prog
 code: public/cracktro/studies/gameplay-balance.json
 code: public/cracktro/studies/gameplay-balance.js
 code: public/cracktro/studies/balance-town.js
+docs: spec/empirical/gameplay-balance.md

@@ -26,6 +26,7 @@ Friday Release, on-call desk, shift handoff, monitoring, authorization, containm
 [
   {"type":"text","text":"Both policies allow continuous releases. Continuous uses local desk shifts. On-call desk adds coverage and rotates authorization and verification duties, but deployment still needs an available operator."},
   {"type":"text","text":"Predict which team can contain the incident by midnight. Step through Friday evening, midnight, Monday and the end of follow-up. The two workers replay seed 42, week 4, shared infrastructure. This demo seed is outside the registered study. The timelines span Friday 14:00 to Monday 16:00 UTC and shade Saturday and Sunday. Compare the exact times below, including later recovery. Pending means the worker has not observed that stage by the cutoff."},
+  {"type":"text","text":"The rerun reproduced the original incident milestones. In a separate test on the continuous schedule, adding another verification step under the same staffing increased authorization waits in every pair. Extra checks can compete for the same people."},
   {"type":"text","text":"The live town is a separate monitoring example. Its dashboard cannot tell you who approved containment or verified a repair in the workers. Open the investigation to trace the handoffs, then compare more seeds in the study. One synthetic incident cannot establish which policy is better."}
 ]
 
@@ -46,7 +47,7 @@ code: public/cracktro/studies/friday-release.json
 code: public/cracktro/studies/friday-release.js
 code: public/cracktro/studies/friday-release-model.js
 code: public/friday-release.html
-code: spec/empirical/friday-release.md
+docs: spec/empirical/friday-release.md
 
 #### Rank
 

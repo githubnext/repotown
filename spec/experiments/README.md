@@ -6,6 +6,10 @@ Keep one immutable JSON file per paired experiment. Start with
 [study guide](../../skills/repotown/references/playbooks.md#read-a-paired-study)
 for metric definitions.
 
+To run a smaller selection on the current engine, see the
+[study catalog crosswalk](../empirical/older-experiments.md). The catalog
+uses the original inputs, not the stored measurements.
+
 [The Cost of Automation](../empirical/cost-of-automation.md) compares seven
 matched routing policies. `node scripts/experiments.mjs show
 2026-12-28-cost-of-automation` reports enterprise-paired differences against
@@ -133,8 +137,10 @@ for the seed-level analysis, transfer task and limits on prediction.
 
 For [The Silent Dependency](../empirical/silent-dependency.md), compare
 disclosure, actual and reconstructed impact, verification costs and remaining
-compromise with `node scripts/experiments.mjs show 2026-12-27-silent-dependency`.
-Use `replay` with the same ID to check every paired observation.
+compromise with `node scripts/study.mjs run silent-dependency`. Its
+[standalone recipe](../empirical/silent-dependency.json) has no dated
+measurement record here.
+
 `node scripts/experiments.mjs show 2026-12-21-recovery-policy` also returns
 quantiles, four-arm interactions and exploratory crossing intervals.
 

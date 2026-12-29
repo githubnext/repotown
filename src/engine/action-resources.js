@@ -1,4 +1,5 @@
 import { fail, hash, isObject, oneOf } from "./util.js";
+import { admits, enterpriseConfig, unitOf } from "./action-enterprise.js";
 
 const positive = value => Number.isFinite(value) && value > 0;
 const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 10000;
@@ -53,11 +54,14 @@ export function actionConfig(input) {
     for (const interval of p.outages ?? []) if (!(Number.isFinite(interval.start) && Number.isFinite(interval.end) &&
         interval.end > interval.start)) fail("Invalid runner outage");
   }
+  if (config.enterprise != null) enterpriseConfig(config);
   return config;
 }
 
-export function compatible(pool, run, job) {
+// Pass access = false to ask whether only runner-group access stands in the way.
+export function compatible(pool, run, job, access = true) {
   const { organization, enterprise, repository, incident } = run.event;
+  if (access && pool.access && !admits(pool.access, run.event, run.workflow)) return false;
   if (pool.organization && pool.organization !== organization || pool.enterprise && pool.enterprise !== enterprise ||
       pool.reserved && pool.reserved !== repository || pool.emergency && !incident ||
       pool.repositories && !pool.repositories.includes(repository) || job.group && job.group !== pool.group) return false;
@@ -84,12 +88,13 @@ export function rankJobs(config, allocation, last, a, b, now, service, supply) {
   const age = a.job.eligibleAt - b.job.eligibleAt;
   if (config.ageSeconds && now - Math.min(a.job.eligibleAt, b.job.eligibleAt) >= config.ageSeconds) return age;
   if (policy === "github") return a.run.createdAt - b.run.createdAt;
-  const weight = e => Object.hasOwn(config.weights ?? {}, e.repository) ? config.weights[e.repository] : 1;
-  const share = e => (allocation.get(e.repository) ?? 0) /
+  const unit = e => unitOf(config, e);
+  const weight = e => Object.hasOwn(config.weights ?? {}, unit(e)) ? config.weights[unit(e)] : 1;
+  const share = e => (allocation.get(unit(e)) ?? 0) /
     (policy === "weighted" ? weight(e) : 1);
   if (["service", "weighted-service", "dominant"].includes(policy)) {
     const used = e => {
-      const row = service.get(e.repository);
+      const row = service.get(unit(e));
       if (!row) return 0;
       if (policy === "dominant") {
         const shares = resources.filter(k => supply[k]).map(k => row[k] / supply[k]);

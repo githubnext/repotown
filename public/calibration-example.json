@@ -4,7 +4,7 @@
   "status": "complete",
   "source": "synthetic",
   "dataset": "190cca2495ee448f42f8bd2961ff6657fb89e5deba798ddddc24ba6e62317fdd",
-  "revision": "97389f97ce7e8707bd981bed50e5068cf080736d334120786f70e895faefb5cc",
+  "revision": "b62f80501cd09af6817ce777378c603e09bed11bff6d8782faea102270e669cd",
   "limitations": [
     "No empirical causal claim",
     "Finite screening cannot prove absence of plausible parameters",

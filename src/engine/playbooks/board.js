@@ -13,7 +13,7 @@ import { architectureEvidence, architectureGate, reviewEffort } from "./architec
 import { activities } from "../software/graph.js";
 import { isEpic, planningBlocker } from "./planning.js";
 import { agentJob, coding, inCoding, localMinutes } from "./coding.js";
-import { checksAllowMerge } from "../actions.js";
+import { blockingFailure, checksAllowMerge } from "../checks.js";
 import { observeDecision, compareUtility, QUANTUM, reviewerScores, reviewPaths } from "./decision.js";
 import { requestFor, response, sufficient, taskKey } from "./flow.js";
 import { SPEC_ACTIONS, specificationBlocked, specificationBlocker, specificationFindings } from "./specification.js";
@@ -57,8 +57,13 @@ export function overflow(ctx) {
 // Switched-off features and targets of the wrong shape (epics to implement, plain issues to close as epics) are never
 // claimable; never let them hide a blocker on actual work.
 const DISABLED = new Set(["Clover chat disabled", "Agent sessions disabled", "Implement the child issues", "Assign the child issues", "Not an epic"]);
-export const needsRepair = (p, e, findings = known(p)) => !!p.staleContract || !!p.architecture?.stale || specificationBlocked(p.specification, e.requireCI !== false) || findings.some(b => b.blocking && (b.found === "review" || e.requireCI !== false)) ||
-  !!((p.failedCheck || e.checks === "failure") && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= (p.humanGoal ?? p.required));
+export function needsRepair(p, e, findings = known(p)) {
+  const required = e.requiredChecks ? blockingFailure(e) : e.requireCI !== false;
+  return !!p.staleContract || !!p.architecture?.stale || specificationBlocked(p.specification, required) ||
+    findings.some(b => b.blocking && (b.found === "review" || required)) || blockingFailure(e) ||
+    !!(!e.requiredChecks && p.failedCheck && !checksAllowMerge(e) || e.review === "changes" ||
+      p.extra > 0 && p.votes.length >= (p.humanGoal ?? p.required));
+}
 
 export function pruneReceipts(ctx) {
   const { receipts } = ctx;
@@ -163,7 +168,7 @@ export function eligible(ctx, d, p, action, options = {}) {
     if (action === "delegate" && !ctx.canDelegate) return "Agent sessions disabled";
     return specificationBlocker(p.workingSpecification ?? p.specification, action, d.id, options.development);
   }
-  if ((p.ci || p.readyRun) && (action === "repair" || e.requireCI !== false)) return "Waiting for CI";
+  if ((p.ci || p.readyRun) && (action === "repair" || !checksAllowMerge(e))) return "Waiting for CI";
   if (p.architecture && !p.architecture.stale) {
     const gate = architectureGate(ctx, p);
     if (gate && (action !== "repair" || p.architecture.check?.head === p.head && !known(p).length)) return gate;

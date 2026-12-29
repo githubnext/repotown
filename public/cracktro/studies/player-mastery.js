@@ -14,7 +14,7 @@ CracktroSim.simulator({
       completed: [10, "uint32"], remaining: [11, "uint32"], spent: [12, "double"],
       workload: [13, "string"], difficultyDelta: [14, "double"], governance: [15, "uint32"],
       earlyEstimate: [16, "int32"], delegation: [17, "uint32"], automation: [18, "uint32"],
-      measurementVersion: [19, "uint32"],
+      measurementVersion: [19, "uint32"], qualified: [20, "uint32"], incompleteIntake: [21, "uint32"],
     },
   },
   config: "Config",
@@ -49,6 +49,7 @@ CracktroSim.simulator({
       difficultyDelta: easy === null ? 0 : (intake.estimate - easy) * 100,
       measurementVersion: metrics.measurementVersion, interventions: metrics.interventions,
       completed: metrics.completed, remaining: metrics.arrived - metrics.completed,
+      qualified: metrics.qualified, incompleteIntake: metrics.incompleteIntake,
       spent: world.economy().spent, workload: round.workload,
     };
   },

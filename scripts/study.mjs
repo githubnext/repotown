@@ -3,7 +3,7 @@ import { availableParallelism } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
-import "../public/cracktro/sim.js";
+import CracktroSim from "../public/cracktro/sim.js";
 import { observeTrial, trials } from "../public/cracktro/studies/study.js";
 import { catalog, resolveStudy, shareLink, studyId } from "../public/studies.js";
 import { isMain } from "../src/is-main.mjs";
@@ -26,7 +26,7 @@ function nodeWorker(model) {
 export async function run({ model, arm, seed, config, steps, batchSteps = steps, trajectory = false }) {
   if (!model.startsWith("file:")) throw new Error("Study models must be local files");
   const worker = nodeWorker(model);
-  const sim = globalThis.CracktroSim.create({ worker: () => worker, config, seed });
+  const sim = CracktroSim.create({ worker: () => worker, config, seed });
   try {
     await sim.ready;
     const { position, state, states } = await observeTrial(sim, steps, batchSteps, trajectory);

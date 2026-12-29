@@ -531,6 +531,7 @@ function createWorld(state, gameInput, options = {}) {
     if (queue.length) dispatchQueued();
     try { workflows.tick(time, model); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
     playbooks?.tick();
+    if (simulateChanges && playbooks?.active) workflows.actions.checks.flush();
     if (runtime.size) {
       for (const r of runtime.values()) {
         const n = r.api.self, scripted = !r.player && !playbooks?.holds(n.id);
@@ -608,19 +609,19 @@ function createWorld(state, gameInput, options = {}) {
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
     if (queued) validateTree(next);
-    if (simulateChanges && !playbooks?.active && next.name === model.name && next.host === model.host) {
+    if (simulateChanges) {
       const checks = workflows.actions.pullChanges(model, next);
       if (checks.size) {
         const entities = next.entities.map(e => {
           if (!checks.has(e.id)) return e;
-          const pull = { ...e, checks: checks.get(e.id) };
+          const pull = checks.get(e.id);
           pull.stack = { ...e.stack, ...pullStatus(pull, e.stack.conflict) };
           return pull;
         });
         next = { ...next, entities, byId: new Map(next.byId) };
         for (const e of entities) if (checks.has(e.id)) next.byId.set(e.id, e);
       }
-    } else if (simulateChanges) workflows.actions.invalidateChecks(next);
+    }
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
     if (simulateDebt) next = withDebt(next, game, model, playbooks?.consequences);
@@ -899,6 +900,7 @@ function createWorld(state, gameInput, options = {}) {
       return workflows.actions.publish(event);
     },
     get actions() { return workflows.actions?.runtime; },
+    get checks() { return simulateChanges ? workflows.actions.checks.api : undefined; },
     saveActions: () => structuredClone(workflows.saveWork()),
     addActions: (spec, options) => workflows.addActions(spec, options),
     release: (input, by = "You") => workflows.release(input, by),
@@ -1008,6 +1010,7 @@ function createWorld(state, gameInput, options = {}) {
     const campaign = options.campaign && !options.history && !options.replicated && !model.host && simulateChanges;
     playbooks = createPlaybooks({
       actions: workflows.actions?.runtime,
+      checkService: workflows.actions?.checks,
       reviewEffort: campaign ? options.campaign.reviewEffort : null,
       cognition: options.cognition,
       skills: options.experimentalSkills,

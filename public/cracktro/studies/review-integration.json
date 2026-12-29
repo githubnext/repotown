@@ -1,0 +1,12 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "direct": { "panel": "integration", "policy": "direct" },
+    "direct2": { "panel": "integration", "policy": "direct2" },
+    "fifo1": { "panel": "integration", "policy": "fifo1" },
+    "fifo4": { "panel": "integration", "policy": "fifo4" },
+    "batch": { "panel": "integration", "policy": "batch" }
+  }
+}

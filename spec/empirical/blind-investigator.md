@@ -208,6 +208,30 @@ six hours and 16 queries. It averaged $192.33, .670 causal recall and
 elsewhere. Instrumentation completeness refers to the sensor vocabulary,
 not observability of every event or proof of causation.
 
+## Current-engine replay and exploratory analyst constraint
+
+```sh
+npm run build
+node scripts/study.mjs run blind-investigator --jobs 1 > blind-replay.jsonl
+node scripts/incident-sensitivity.mjs blind-investigator blind-replay.jsonl
+```
+
+All 120 terminal observations at `84e69f2c` (Node 26.15.1) matched the
+archive after converting missing worker scores (`-1`) to archive `null`.
+Complete and Audit only each contained 10/12 cases. Complete gained 64.85
+percentage points of edge recall but saved only 7,158 customer-minutes
+on average. These are the original twelve histories, not new validation
+blocks or a rerun of the forecast.
+
+**Exploratory, 24 additional trials.** Cut each desk's six-hour allowance
+to two hours, which also cuts attention from 480 to 160 units. Keep the
+16-query limit and all fourteen rounds. Complete still reconstructed
+39.0% of edges versus zero for Audit only, but both contained only 6/12
+cases. Mean customer-minutes rose to 3,411,742 and 3,417,442 respectively;
+four histories worsened per arm and eight tied their six-hour counterpart.
+Neither arm made an unnecessary hold. The result concerns a joint time
+and attention constraint, not a change in collection quality.
+
 ## Research foundations
 
 - [W3C PROV-DM](https://www.w3.org/TR/prov-dm/) distinguishes agents,

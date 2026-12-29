@@ -1,0 +1,12 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1, 2, 3, 4, 5, 6, 7],
+  "arms": {
+    "ordinary": { "panel": "silent-dependency", "policy": "ordinary" },
+    "attestation": { "panel": "silent-dependency", "policy": "attestation" },
+    "held": { "panel": "silent-dependency", "policy": "held" },
+    "partial": { "panel": "silent-dependency", "policy": "partial" },
+    "delayed": { "panel": "silent-dependency", "policy": "delayed" }
+  }
+}
