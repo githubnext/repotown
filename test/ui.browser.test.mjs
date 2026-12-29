@@ -3068,6 +3068,70 @@ cityTest("Graph views share the town map, HUD, camera controls and selected buil
     options: true, resumed: true, centered: true, restored: true });
 });
 
+cityTest("Graph views support pinch zoom, touch panning and tile taps", async ({ evaluate, send }) => {
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await evaluate(async ({ town, frames2 }) => {
+    const v = town.viewer;
+    v.update({ name: "octo/home", issues: [{ id: "bug", title: "Bug" }],
+      pulls: [{ id: "fix", title: "Fix", closes: "bug" }] });
+    v.el.querySelector('[aria-label="Switch to episode graph"]').click();
+    for (let i = 0; i < 240 && !v.el.querySelector('[data-tile="0:bug"]'); i++) await frames2();
+  });
+  const touch = (type, touchPoints) => send("Input.dispatchTouchEvent", { type, touchPoints });
+  const measure = () => evaluate(({ town, document }) => {
+    const tile = town.viewer.el.querySelector('[data-tile="0:bug"]');
+    const r = tile.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width,
+      selected: tile.getAttribute("aria-pressed"), hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.dataset.tile };
+  });
+  for (const kind of ["episode", "town"]) {
+    if (kind === "town") {
+      await evaluate(async ({ town, frames2 }) => {
+        town.viewer.el.querySelector('[aria-label="Switch to town graph"]').click();
+        for (let i = 0; i < 240 && !town.viewer.el.querySelector('[data-tile="0:branch"]'); i++) await frames2();
+      });
+    }
+    if (kind === "episode") {
+      const tile = await measure();
+      await touch("touchStart", [{ x: tile.x, y: tile.y, id: 4 }]);
+      await touch("touchEnd", []);
+      assert.equal((await measure()).selected, "true", "tapping a tile selects it");
+    }
+    const before = await measure();
+    const x = before.x, y = before.y;
+    assert.equal(before.hit, "0:bug", `${kind}: pinch starts on a tile`);
+    await touch("touchStart", [{ x, y, id: 1 }]);
+    await touch("touchStart", [{ x, y, id: 1 }, { x: x + 80, y, id: 2 }]);
+    await touch("touchMove", [{ x: x - 30, y, id: 1 }, { x: x + 110, y, id: 2 }]);
+    await evaluate(async ({ frames2 }) => { await frames2(); });
+    const zoomed = await measure();
+    assert.ok(Math.abs(zoomed.width / before.width - 1.75) < 0.02, `${kind}: pinch zoom`);
+    assert.ok(Math.abs(zoomed.x - (x - 30)) < 2, `${kind}: pinch anchor`);
+    await touch("touchMove", [{ x: x - 10, y, id: 1 }, { x: x + 90, y, id: 2 }]);
+    await evaluate(async ({ frames2 }) => { await frames2(); });
+    const zoomedOut = await measure();
+    assert.ok(zoomedOut.width < zoomed.width && zoomedOut.width > before.width, `${kind}: pinch zooms out`);
+    await touch("touchEnd", [{ x: x - 10, y, id: 1 }]);
+    const liftedOne = await measure();
+    await touch("touchMove", [{ x: x + 110, y: y + 15, id: 2 }]);
+    await evaluate(async ({ frames2 }) => { await frames2(); });
+    const continued = await measure();
+    assert.ok(Math.abs(continued.x - liftedOne.x - 20) < 2 && Math.abs(continued.y - liftedOne.y - 15) < 2,
+      `${kind}: remaining finger pans without jumping`);
+    await touch("touchEnd", [{ x: x + 110, y: y + 15, id: 2 }]);
+    assert.equal((await measure()).selected, before.selected, `${kind}: pinch does not select a tile`);
+    const lifted = await measure();
+    await touch("touchStart", [{ x: lifted.x, y: lifted.y, id: 3 }]);
+    await touch("touchMove", [{ x: lifted.x + 20, y: lifted.y + 15, id: 3 }]);
+    await evaluate(async ({ frames2 }) => { await frames2(); });
+    const panned = await measure();
+    assert.ok(Math.abs(panned.x - lifted.x - 20) < 2 && Math.abs(panned.y - lifted.y - 15) < 2,
+      `${kind}: one finger pans without jumping`);
+    await touch("touchEnd", [{ x: lifted.x + 20, y: lifted.y + 15, id: 3 }]);
+    assert.equal((await measure()).selected, before.selected, `${kind}: drag does not select a tile`);
+  }
+});
+
 cityTest("Live graph updates keep settled tiles and the player's zoom while routing new links", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, frames2, document }) => {
     const v = town.viewer, get = selector => v.el.querySelector(selector);

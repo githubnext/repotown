@@ -114,7 +114,8 @@ export function episodeGraph(h, panel, scene, message, leave) {
   }
   const observer = new win.ResizeObserver(reframe);
   let layout, worker, busy = false, queued = false, key, pending, items = new Map(), edges = [], step = -1, selected;
-  let camera, picture, frame, drag, morphing = false, closing = false;
+  let camera, picture, frame, gesture, morphing = false, closing = false;
+  const pointers = new Map();
 
   function describe() {
     const edge = edges[step], item = items.get(selected);
@@ -409,17 +410,44 @@ export function episodeGraph(h, panel, scene, message, leave) {
     zoom(Math.exp(-event.deltaY * 0.002), event.clientX - rect.left, event.clientY - rect.top);
   };
   stage.onpointerdown = event => {
-    if (!layout || closing || event.button || event.target.closest("button")) return;
+    if (!layout || closing || event.button || (event.pointerType !== "touch" && event.target.closest("button"))) return;
     if (!morphing) win.cancelAnimationFrame(frame);
-    stage.setPointerCapture(event.pointerId);
-    drag = { x: event.clientX - camera.x, y: event.clientY - camera.y };
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size > 1) {
+      for (const id of pointers.keys()) if (!stage.hasPointerCapture(id)) stage.setPointerCapture(id);
+    } else if (!event.target.closest("button")) stage.setPointerCapture(event.pointerId);
+    rebaseGesture();
   };
+  function rebaseGesture() {
+    const points = [...pointers.values()];
+    if (!points.length) { gesture = null; return; }
+    const [a, b] = points;
+    gesture = { center: b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : a,
+      distance: b ? Math.hypot(b.x - a.x, b.y - a.y) : 0 };
+  }
   stage.onpointermove = event => {
-    if (!drag || !layout || closing) return;
-    camera = { ...camera, x: event.clientX - drag.x, y: event.clientY - drag.y };
+    if (!pointers.has(event.pointerId) || !layout || closing) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const [a, b] = pointers.values();
+    const center = b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : a;
+    const distance = b ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
+    if (!b && !stage.hasPointerCapture(event.pointerId) &&
+      Math.hypot(center.x - gesture.center.x, center.y - gesture.center.y) < 4) return;
+    for (const id of pointers.keys()) if (!stage.hasPointerCapture(id)) stage.setPointerCapture(id);
+    if (b && gesture.distance > 0) {
+      const rect = stage.getBoundingClientRect();
+      zoom(distance / gesture.distance, gesture.center.x - rect.left, gesture.center.y - rect.top);
+    }
+    camera = { ...camera, x: camera.x + center.x - gesture.center.x, y: camera.y + center.y - gesture.center.y };
+    gesture = { center, distance };
     if (!morphing) paint();
   };
-  stage.onlostpointercapture = () => { drag = null; };
+  function endPointer(event) {
+    if (pointers.delete(event.pointerId)) rebaseGesture();
+  }
+  stage.onpointerup = endPointer;
+  stage.onpointercancel = endPointer;
+  stage.onlostpointercapture = event => { if (event.target === stage) endPointer(event); };
   stage.onkeydown = event => {
     if (event.key === "ArrowRight" && !next.disabled) next.click();
     else if (event.key === "ArrowLeft" && !previous.disabled) previous.click();

@@ -24,8 +24,8 @@ const opaqueKey = (seed, ...parts) => random(["invisible-enterprise", seed, ...p
 function config(input = {}) {
   fields(input, Object.keys(defaults), "invisible enterprise");
   const p = { ...defaults, ...input };
-  for (const [key, values] of [["scenario", scenarios], ["estimator", estimators], ["governance", governors],
-    ["mechanism", mechanisms], ["sampling", samplers]]) {
+  for (const [key, values] of Object.entries({ scenario: scenarios, estimator: estimators, governance: governors,
+    mechanism: mechanisms, sampling: samplers })) {
     if (!values.includes(p[key])) throw new RangeError(`Unknown ${key}: ${p[key]}`);
   }
   for (const [key, max] of Object.entries({ prevalence: 12, detection: 100, reporting: 100, coverage: 100,
@@ -34,14 +34,6 @@ function config(input = {}) {
     whole(p[key], 0, max, key);
   }
   return p;
-}
-
-function poisson(mean, draw) {
-  if (mean <= 0) return 0;
-  const threshold = Math.exp(-mean);
-  let product = 1, count = 0;
-  do { count++; product *= draw(); } while (product > threshold && count < 100);
-  return count - 1;
 }
 
 export function invisibleEnterprise(seed, input = {}, horizon = 182) {
@@ -452,7 +444,7 @@ export function invisibleChallenge(seed) {
     } else if (name === "retention") {
       a = Math.max(0, Math.round(enterprises.A.count * .18 + draw(name, "A") * 3));
       b = Math.max(0, Math.round(enterprises.B.count * .18 + draw(name, "B") * 3));
-      for (const [id, reports] of [["A", a], ["B", b]]) {
+      for (const [id, reports] of Object.entries({ A: a, B: b })) {
         const enterprise = enterprises[id], estimate = reports / .18;
         const variance = Math.max(16, reports / (.18 ** 2));
         const priorPrecision = 1 / enterprise.variance, samplePrecision = 1 / variance;
@@ -466,7 +458,7 @@ export function invisibleChallenge(seed) {
         .filter(i => enterprises[id].unverified.has(i) && draw(name, "verify", id, i) < .85).length;
       a = verifiedSample("A");
       b = verifiedSample("B");
-      for (const [id, reports] of [["A", a], ["B", b]]) {
+      for (const [id, reports] of Object.entries({ A: a, B: b })) {
         const enterprise = enterprises[id], estimate = reports / 6 / .85 * 24;
         const priorPrecision = 1 / enterprise.variance, samplePrecision = 1 / 64;
         enterprise.estimate = (enterprise.estimate * priorPrecision + estimate * samplePrecision) /
