@@ -131,6 +131,11 @@ like the linked examples. A specification is data, never a worker URL.
 - `objectives` list distinct finite graded `metric` names, `direction`
   (`min` or `max`) and nonnegative `weight`. Zero weight still participates
   in dominance and regression reporting. A weight is per unit, not a rank.
+  For a fixed-panel search, optional `maxRegression` gives an adverse change
+  limit in that metric's own units. With limits, require the entire paired
+  interval in every validation and held-out cohort to satisfy each bound and
+  both aggregate lower score bounds to exceed zero, or mark the frozen
+  proposal `rejected`. See [The Cost of Automation](cost-of-automation.md).
 - `panels` specifies disjoint `populations` and `scenarios` and at least two
   `replications` per split. `seeds` supplies uint32 `population`, `environment`,
   `search` and `analysis` roots. `draws` controls bootstrap precision.

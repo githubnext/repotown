@@ -24,7 +24,9 @@ export function design(spec) {
   if (!Array.isArray(objectives) || !objectives.length || !objectives.some(o => o.weight > 0) ||
       new Set(objectives.map(o => o.metric)).size !== objectives.length) fail("Expected distinct weighted objectives");
   for (const o of objectives) {
-    fields(o, ["metric", "direction", "weight"], "objective");
+    fields(o, ["metric", "direction", "weight", "maxRegression"], "objective");
+    if ("maxRegression" in o && (!Number.isFinite(o.maxRegression) || o.maxRegression < 0)) fail("Invalid regression limit");
+    if ("maxRegression" in o && (spec.robust || spec.learning)) fail("Regression limits require a fixed-panel search");
     oneOf(o.direction, ["min", "max"], "direction");
     if (!named(o.metric) || o.metric === "score" || !Number.isFinite(o.weight) || o.weight < 0) fail("Invalid objective");
   }
@@ -188,6 +190,20 @@ export async function optimize(input, grade, options) {
     for (const c of comparison.cohorts) if (c.regressions.length)
       warnings.push(`${split} ${c.population}/${c.scenario}: regression in ${c.regressions.join(", ")}`);
   }
+  let status = "review only";
+  const limits = spec.objectives.filter(o => o.maxRegression != null);
+  if (limits.length) for (const split of ["validation", "heldOut"]) {
+    const { metrics, cohorts } = comparisons[split];
+    const failed = limits.filter(o => cohorts.some(c => {
+      const interval = c.metrics[o.metric].ci95;
+      return !interval || interval.some(delta => direction(o) * delta < -o.maxRegression);
+    }));
+    if (failed.length || !(metrics.score.ci95?.[0] > 0)) {
+      status = "rejected";
+      warnings.push(`${split}: failed paired bounds on ${failed.map(o => o.metric).concat(
+        metrics.score.ci95?.[0] > 0 ? [] : ["improvement"]).join(", ")}`);
+    }
+  }
   return { ...identity, history, paths, stops, trials, sensitivity, pareto: pareto(history, spec.objectives).map(r => r.id),
-    proposal: { status: "review only", id: finalist.id, diff: diff(finalist.parameters), comparisons, warnings } };
+    proposal: { status, id: finalist.id, diff: diff(finalist.parameters), comparisons, warnings } };
 }

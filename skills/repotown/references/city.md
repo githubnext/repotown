@@ -3513,6 +3513,13 @@ click, tap or key press (its `gestures` option sets where to listen).
   `RepoTown.economy` holds the cost and value models and the defaults.
   `RepoTown.games` lists the built-in game ids and
   `RepoTown.scripts` lists the built-in script names.
+- `RepoTown.createAutomation(seed, { policy: "evidence", teams: 4 })` creates
+  a local synthetic enterprise, not a live GitHub connection. Call `step()`
+  for six hours, `read()` for measurements and `trace()` for decisions and
+  separately attributed outcomes. `repoAssist()` creates a review-only
+  campaign by default. `createCAO` binds definitions to a simulation host;
+  `campaignFactorial` compares two campaigns alone and together. See
+  [The Cost of Automation](https://github.com/githubnext/repotown/blob/main/spec/empirical/cost-of-automation.md).
 
 Keyboard, once the map has focus:
 

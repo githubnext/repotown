@@ -221,7 +221,7 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
 
 export function revise(ctx, p, fixer, job) {
   const c = ctx.config.repair;
-  const ability = job.assisted ? c.agentQuality : c.repairQuality ?? expertise(ctx, fixer, p);
+  const ability = job.assisted ? job.agentQuality ?? c.agentQuality : c.repairQuality ?? expertise(ctx, fixer, p);
   const key = [ctx.seed, p.key, ++p.revision];
   p.lastSize = job.changedLines;
   p.bugs = p.bugs.filter(b => {

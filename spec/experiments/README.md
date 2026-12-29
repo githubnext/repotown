@@ -6,6 +6,15 @@ Keep one immutable JSON file per paired experiment. Start with
 [study guide](../../skills/repotown/references/playbooks.md#read-a-paired-study)
 for metric definitions.
 
+[The Cost of Automation](../empirical/cost-of-automation.md) compares seven
+matched routing policies. `node scripts/experiments.mjs show
+2026-12-28-cost-of-automation` reports enterprise-paired differences against
+Local. `replay` re-runs each arm through the study worker. The
+[full-scale pair](../empirical/cost-of-automation-601.jsonl) is separate:
+`node scripts/cost-of-automation.mjs compare spec/empirical/cost-of-automation-601.jsonl`.
+Keep the
+[historical AW sprint](../empirical/enterprise-aw.md) separate.
+
 [The Blind Investigator](../empirical/blind-investigator.md) compares
 ten observation policies over twelve histories. `node scripts/experiments.mjs
 show 2026-12-28-blind-investigator` contrasts each with audit alone. `replay`

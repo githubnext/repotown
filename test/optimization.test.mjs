@@ -28,6 +28,19 @@ const fixture = {
 };
 const grade = ({ load, cost }, cell) => ({ gain: load * (cell.split === "development" ? 1 : -1) + cost, cost });
 
+test("a held-out resource regression rejects a positive frozen score without changing the selected vector", async () => {
+  const spec = structuredClone(fixture);
+  spec.objectives[1].maxRegression = 0;
+  const compare = adverse => optimize(spec, ({ load, cost }, { split }) =>
+    ({ gain: 2 * load + cost, cost: split === adverse ? cost : 0 }), { source });
+  const control = await compare(null), rejected = await compare("heldOut");
+  assert.equal(control.proposal.status, "review only");
+  assert.equal(rejected.proposal.id, control.proposal.id);
+  assert(rejected.proposal.comparisons.heldOut.metrics.score.ci95[0] > 0);
+  assert.equal(rejected.proposal.status, "rejected");
+  assert(rejected.proposal.warnings.some(w => w.includes("heldOut: failed paired bounds on cost")));
+});
+
 const robust = {
   ...fixture, parameters: { choice: { distribution: "choice", values: [0, 1, 2], initial: 0 } },
   constraints: [], search: { algorithm: "grid", evaluations: 2, restarts: 1 },
