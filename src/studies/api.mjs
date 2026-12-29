@@ -1228,11 +1228,20 @@ export function createStudiesService(config = {}) {
         throw notFoundStudyError(`Reference arm "${refArm}" not found in ${runIdOrStr(runA)}.`);
       }
       const templateId = sumA.templateId || sumA.studyId;
-      const metricsList = sumA.metrics.filter((/** @type {any} */ m) => !metricSubset || metricSubset.has(m.name));
-      const entryLike = { id: templateId, metrics: metricsList.map((/** @type {any} */ m) => m.name) };
+      const displayMetricsList = sumA.metrics.filter((/** @type {any} */ m) => !metricSubset || metricSubset.has(m.name));
+      if (displayMetricsList.length === 0) {
+        throw validationStudyError(`No matching metrics in ${runA}.`);
+      }
+      const displayNames = new Set(displayMetricsList.map((/** @type {any} */ m) => m.name));
+      // Always evaluate all study guardrail metrics alongside requested metrics so metric projection
+      // (e.g. `metrics: ["value"]`) can never suppress a guardrail regression or unassessable guardrail!
+      const evalMetricsList = sumA.metrics.filter(
+        (/** @type {any} */ m) => displayNames.has(m.name) || m.role === "guardrail",
+      );
+      const entryLike = { id: templateId, metrics: evalMetricsList.map((/** @type {any} */ m) => m.name) };
       const refTrials = trialsListA.filter((/** @type {any} */ t) => t.arm === refArm);
 
-      const comparisons = targetArms.map((/** @type {string} */ candArm) => {
+      const fullComparisons = targetArms.map((/** @type {string} */ candArm) => {
         if (!sumA.armNames.includes(candArm)) {
           throw notFoundStudyError(`Candidate arm "${candArm}" not found in ${runA}.`);
         }
@@ -1242,7 +1251,7 @@ export function createStudiesService(config = {}) {
         const candTrials = trialsListA.filter((/** @type {any} */ t) => t.arm === candArm);
         /** @type {Record<string, any>} */
         const mComp = {};
-        for (const meta of metricsList) {
+        for (const meta of evalMetricsList) {
           if (precomputed?.metrics?.[meta.name]) {
             mComp[meta.name] = precomputed.metrics[meta.name];
           } else {
@@ -1269,10 +1278,17 @@ export function createStudiesService(config = {}) {
           executionStatus: recA.state.status,
           armNames: [refArm, ...targetArms],
           referenceArm: refArm,
-          metricsMeta: metricsList,
+          metricsMeta: evalMetricsList,
           armSummaries: sumA.arms,
-          comparisons,
+          comparisons: fullComparisons,
         });
+
+      const comparisons = fullComparisons.map(c => ({
+        ...c,
+        metrics: Object.fromEntries(
+          Object.entries(c.metrics).filter(([mName]) => displayNames.has(mName)),
+        ),
+      }));
 
       return {
         mode: "intra-run",
@@ -1283,7 +1299,7 @@ export function createStudiesService(config = {}) {
         candidateArms: targetArms,
         comparability: { comparable: true, reasons: [] },
         comparisons,
-        regressions: comparisons.flatMap((/** @type {any} */ c) =>
+        regressions: fullComparisons.flatMap((/** @type {any} */ c) =>
           Object.values(c.metrics)
             .filter((/** @type {any} */ m) => m.directionallyRegressed)
             .map((/** @type {any} */ m) => ({ arm: c.candidateArm, metric: m.metric, delta: m.delta, ci95: m.ci95 })),
@@ -1295,14 +1311,19 @@ export function createStudiesService(config = {}) {
     // Cross-run comparison: compare shared arms (or explicit armA vs armB) between runA (baseline) and runB (candidate)
     const sumB = recB.historical ? recB.results : recomputeResultsFromRecord(recB);
     const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
-    const sharedMetrics = sumA.metrics.filter(
-      (/** @type {any} */ m) =>
-        sumB.metrics.some((/** @type {any} */ mb) => mb.name === m.name) &&
-        (!metricSubset || metricSubset.has(m.name)),
+    const allSharedMetrics = sumA.metrics.filter(
+      (/** @type {any} */ m) => sumB.metrics.some((/** @type {any} */ mb) => mb.name === m.name),
     );
-    if (sharedMetrics.length === 0) {
+    const displaySharedMetrics = allSharedMetrics.filter(
+      (/** @type {any} */ m) => !metricSubset || metricSubset.has(m.name),
+    );
+    if (displaySharedMetrics.length === 0) {
       throw validationStudyError(`Runs ${runA} and ${runB} share no common metrics to compare.`);
     }
+    const displaySharedSet = new Set(displaySharedMetrics.map((/** @type {any} */ m) => m.name));
+    const sharedMetrics = allSharedMetrics.filter(
+      (/** @type {any} */ m) => displaySharedSet.has(m.name) || m.role === "guardrail",
+    );
 
     // Evaluate scientific comparability across templates, measurementVersions, step horizons (steps & dt), and metric semantics
     /** @type {string[]} */
@@ -1477,7 +1498,12 @@ export function createStudiesService(config = {}) {
       studyA: sumA.studyId,
       studyB: sumB.studyId,
       comparability,
-      comparisons,
+      comparisons: comparisons.map(c => ({
+        ...c,
+        metrics: Object.fromEntries(
+          Object.entries(c.metrics).filter(([mName]) => displaySharedSet.has(mName)),
+        ),
+      })),
       regressions: comparisons.flatMap(c =>
         Object.values(c.metrics)
           .filter((/** @type {any} */ m) => m.directionallyRegressed)
@@ -2023,8 +2049,20 @@ export function createStudiesService(config = {}) {
             `Run "${idOrRunId}" (study "${m.studyId}") uses custom parameter or arm configurations that cannot be encoded as a lossless template URL hash; use 'repotown studies export ${idOrRunId} --sanitized' instead.`,
           );
         }
+        const seedCount = Array.isArray(m.design?.seeds) ? m.design.seeds.length : 0;
+        const armCount = m.design?.arms ? Object.keys(m.design.arms).length : 0;
+        if (seedCount > 64 || armCount * seedCount > 128) {
+          throw validationStudyError(
+            `Run "${idOrRunId}" (${seedCount} seeds, ${armCount * seedCount} trials) exceeds the 64-seed / 128-trial portable browser share-link limit; use 'repotown studies export ${idOrRunId} --sanitized' instead.`,
+          );
+        }
         const portableSpec = buildPortableSpecFromManifest(m, repoRoot);
-        const url = shareLink(portableSpec);
+        let url;
+        try {
+          url = shareLink(portableSpec);
+        } catch (linkErr) {
+          throw validationStudyError(/** @type {any} */ (linkErr)?.message || "Cannot encode study share link.");
+        }
         return { id: m.studyId, runId: idOrRunId, shareUrl: url, spec: portableSpec };
       } catch (err) {
         if (!(err instanceof StudyError && err.code === "ERR_NOT_FOUND")) throw err;
@@ -2046,7 +2084,13 @@ export function createStudiesService(config = {}) {
         `Study "${spec.id}" uses custom parameter overrides that cannot be encoded as a template-only share hash; use 'repotown studies export <RUN_ID> --sanitized' instead.`,
       );
     }
+    const resolvedSeedCount = check.resolved.design.seeds.length;
     const armNames = Object.keys(resolvedArms);
+    if (resolvedSeedCount > 64 || armNames.length * resolvedSeedCount > 128) {
+      throw validationStudyError(
+        `Study "${spec.id}" (${resolvedSeedCount} seeds, ${armNames.length * resolvedSeedCount} trials) exceeds the 64-seed / 128-trial portable browser share-link limit; use 'repotown studies export <RUN_ID> --sanitized' instead.`,
+      );
+    }
     const portable = {
       id: spec.id,
       ...(spec.template ? { template: spec.template } : {}),
@@ -2054,9 +2098,15 @@ export function createStudiesService(config = {}) {
       ...(spec.steps ? { steps: spec.steps } : {}),
       ...(spec.arms ? { arms: armNames } : {}),
     };
+    let url;
+    try {
+      url = shareLink(portable);
+    } catch (linkErr) {
+      throw validationStudyError(/** @type {any} */ (linkErr)?.message || "Cannot encode study share link.");
+    }
     return {
       id: spec.id,
-      shareUrl: shareLink(portable),
+      shareUrl: url,
       spec: portable,
     };
   }

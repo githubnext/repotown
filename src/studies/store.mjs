@@ -515,20 +515,25 @@ export async function executePersistedRun({
     const plannedSteps = trialsPlan[trialIdx]?.steps ?? cp.trial?.position?.step ?? manifest.design.steps ?? 0;
     sumCheckpointSteps += Number(plannedSteps) || 0;
   }
-  const priorFailedEntries = Object.entries(state.trialStatuses ?? {})
-    .filter(([idx, st]) => !checkpoints.has(Number(idx)) && /** @type {any} */ (st)?.status === "failed");
-  const priorFailedAttempts = failedOnly
-    ? 0
-    : priorFailedEntries.reduce((acc, [, st]) => acc + Math.max(1, Number(/** @type {any} */ (st)?.attempts ?? 1)), 0);
-  if (failedOnly && priorFailedEntries.length > 0 && !(budgetOverrides && "maxTrials" in budgetOverrides)) {
-    state.budget.consumed.trialsExecuted = checkpoints.size;
-  } else {
-    state.budget.consumed.trialsExecuted = Math.max(
-      state.budget.consumed.trialsExecuted ?? 0,
-      checkpoints.size + priorFailedAttempts,
-    );
-  }
-  state.budget.consumed.trialsFailed = priorFailedEntries.length;
+  const allFailedAttemptUnits = Object.entries(state.trialStatuses ?? {})
+    .reduce((acc, [idx, st]) => {
+      const attempts = Math.max(0, Number(/** @type {any} */ (st)?.attempts ?? 0));
+      if (checkpoints.has(Number(idx))) {
+        return acc + Math.max(0, attempts - 1);
+      }
+      if (/** @type {any} */ (st)?.status === "failed") {
+        return acc + Math.max(1, attempts);
+      }
+      return acc;
+    }, 0);
+  state.budget.consumed.trialsExecuted = Math.max(
+    state.budget.consumed.trialsExecuted ?? 0,
+    checkpoints.size + allFailedAttemptUnits,
+  );
+  state.budget.consumed.trialsFailed = Math.max(
+    state.budget.consumed.trialsFailed ?? 0,
+    allFailedAttemptUnits,
+  );
   state.budget.consumed.stepIterations = Math.max(state.budget.consumed.stepIterations ?? 0, sumCheckpointSteps);
 
   // Determine pending trial indices in deterministic order

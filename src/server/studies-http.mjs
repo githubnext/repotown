@@ -1045,6 +1045,7 @@ export function createStudiesBackend({
     const rec = inspectCanonicalRun(targetRunId);
     const { study, compactRun, rows, verifiedResults } = buildViewFromRunRecord(rec);
 
+    const isIncomplete = compactRun.status !== "completed" || compactRun.completedTrials < compactRun.totalTrials;
     const { report, text } = explainStudyResult(study, rows, {
       referenceArm: referenceArm ?? verifiedResults?.referenceArm,
       candidateArm,
@@ -1052,10 +1053,15 @@ export function createStudiesBackend({
       direction,
       extrapolated,
       allowPartial: true,
+      incomplete: isIncomplete ? {
+        status: compactRun.status,
+        completedTrials: compactRun.completedTrials,
+        totalTrials: compactRun.totalTrials,
+      } : undefined,
     });
 
     let canonicalExplain = null;
-    if (rows.length > 0) {
+    if (rows.length > 0 && !isIncomplete) {
       try {
         canonicalExplain = await service.explain(targetRunId, { audience: "researcher" });
       } catch {}
@@ -1064,19 +1070,14 @@ export function createStudiesBackend({
     const studyCard = buildStudyCardPayload(study, {
       run: rec,
       results: verifiedResults,
-      comparison: extrapolated || direction || referenceArm || candidateArm || metrics?.length ? report : null,
+      comparison: report,
       selectedMetrics: metrics,
       referenceArm: report.referenceArm,
     });
 
-    const isIncomplete = compactRun.status !== "completed" || compactRun.completedTrials < compactRun.totalTrials;
-    const finalExplanation = isIncomplete
-      ? `Abstain (${compactRun.status}, ${compactRun.completedTrials}/${compactRun.totalTrials} trials complete): scientific claims require a completed matched panel.\n\n${text}`
-      : text;
-
     return {
       run: compactRun,
-      explanation: finalExplanation,
+      explanation: text,
       canonicalExplanation: canonicalExplain,
       decision: studyCard.decision,
       scopeNote: report.scopeNote,

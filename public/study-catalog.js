@@ -187,7 +187,8 @@ async function render() {
   const cancelBtn = h("button", { hidden: true, onclick() {
     controller?.abort(new DOMException("Cancelled by user.", "AbortError"));
   } }, "Cancel");
-  const run = h("button", { class: "primary", async onclick() {
+  const browserRunnable = study.browserRunnable !== false;
+  const run = h("button", { class: "primary", disabled: !browserRunnable, title: browserRunnable ? "" : "Host study exceeds the 64-seed / 128-trial browser worker cap; run or resume via repotown CLI or MCP.", async onclick() {
     run.disabled = true;
     cancelBtn.hidden = false;
     controller = new AbortController();
@@ -207,16 +208,21 @@ async function render() {
     } finally {
       controller = null;
       cancelBtn.hidden = true;
-      run.disabled = false;
+      run.disabled = !browserRunnable;
       progress.hidden = true;
     }
-  } }, "Run study");
-  actions.append(run, cancelBtn, h("button", { async onclick() {
+  } }, browserRunnable ? "Run study" : "Host-scale run (CLI / MCP)");
+  let canShareLink = false;
+  try {
+    shareLink(spec);
+    canShareLink = true;
+  } catch { canShareLink = false; }
+  actions.append(run, cancelBtn, ...(canShareLink ? [h("button", { async onclick() {
     try {
       await navigator.clipboard.writeText(shareLink(spec));
       status.textContent = "Study link copied. Results stay in this browser.";
     } catch { status.textContent = `Copy this link: ${shareLink(spec)}`; }
-  } }, "Copy study link"), download("Download entry", `${spec.id}.json`, spec));
+  } }, "Copy study link")] : []), download("Download entry", `${spec.id}.json`, spec));
   if (entry.id === "calibrated-enterprise") actions.append(h("a", { href: "#calibration" }, "Inspect calibration evidence"));
   if (entry.id === "reconstructed-enterprise") actions.append(h("a", { href: "#calibration-reconstruction" }, "Inspect rolling forecasts"));
   if (!catalog.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {

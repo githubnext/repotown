@@ -24,8 +24,13 @@ export function isSnapshotExplore(entry) {
     ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity", "calibrated-enterprise", "enterprise-digital-twin"].includes(entry?.id ?? "");
 }
 
+export const MAX_BROWSER_SEEDS = 64;
+export const MAX_BROWSER_TRIALS = 128;
+export const MAX_HOST_SEEDS = 512;
+export const MAX_HOST_TRIALS = 4096;
+
 // Shared entries can select trials, never supply a worker URL or executable code.
-export async function resolveStudy(input) {
+export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials = MAX_HOST_TRIALS } = {}) {
   const spec = typeof input === "string" ? { id: input } : input;
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new Error("Expected a study entry.");
   const { id, template = id } = spec;
@@ -39,29 +44,31 @@ export async function resolveStudy(input) {
   const { default: recipe } = await import(url.href, { with: { type: "json" } });
   const { seeds = recipe.seeds, steps = recipe.steps, arms = Object.keys(recipe.arms) } = spec;
   if (recipe.model !== `./${template}.js`) throw new Error(`Unexpected model for ${template}`);
-  if (!Array.isArray(seeds) || seeds.length > 64 || new Set(seeds).size !== seeds.length)
-    throw new Error("Choose up to 64 distinct seeds.");
+  if (!Array.isArray(seeds) || seeds.length > maxSeeds || new Set(seeds).size !== seeds.length)
+    throw new Error(`Choose up to ${maxSeeds} distinct seeds.`);
   if (steps > recipe.steps) throw new Error(`Maximum horizon: ${recipe.steps} steps.`);
   /** @type {any} */
   let selected;
   if (Array.isArray(arms)) {
     if (!arms.length || !arms.every(name => typeof name === "string" && Object.hasOwn(recipe.arms, name)) ||
-        new Set(arms).size !== arms.length || arms.length * seeds.length > 128)
-      throw new Error("Choose distinct template arms and at most 128 trials.");
+        new Set(arms).size !== arms.length || arms.length * seeds.length > maxTrials)
+      throw new Error(`Choose distinct template arms and at most ${maxTrials} trials.`);
     selected = Object.fromEntries(arms.map(name => [name, recipe.arms[name]]));
   } else if (arms && typeof arms === "object") {
     const armEntries = Object.entries(arms);
     const isPlainArmObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
     if (!armEntries.length || !armEntries.every(([name, cfg]) => typeof name === "string" && name.trim().length > 0 && isPlainArmObj(cfg)) ||
-        armEntries.length * seeds.length > 128)
-      throw new Error("Choose distinct arm configurations and at most 128 trials.");
+        armEntries.length * seeds.length > maxTrials)
+      throw new Error(`Choose distinct arm configurations and at most ${maxTrials} trials.`);
     selected = Object.fromEntries(armEntries.map(([name, cfg]) => [name, { ...cfg }]));
   } else {
-    throw new Error("Choose distinct template arms and at most 128 trials.");
+    throw new Error(`Choose distinct template arms and at most ${maxTrials} trials.`);
   }
+  const browserRunnable = seeds.length <= MAX_BROWSER_SEEDS &&
+    Object.keys(selected).length * seeds.length <= MAX_BROWSER_TRIALS;
   const design = { model: recipe.model, seeds, steps, arms: selected, batchSteps: recipe.batchSteps };
   const runs = trials(design, url);
-  return { entry, spec, design, runs, url };
+  return { entry, spec, design, runs, url, browserRunnable };
 }
 
 export function studyValue(entry, value, metric = "") {
@@ -92,8 +99,16 @@ export function studyLink(spec) {
 }
 
 export function shareLink(spec) {
-  if (spec && typeof spec === "object" && spec.arms !== undefined && !Array.isArray(spec.arms)) {
-    throw new Error("Custom arm parameter configurations cannot be encoded as a template-only share hash; export results JSON instead.");
+  if (spec && typeof spec === "object") {
+    if (spec.arms !== undefined && !Array.isArray(spec.arms)) {
+      throw new Error("Custom arm parameter configurations cannot be encoded as a template-only share hash; export results JSON instead.");
+    }
+    if (Array.isArray(spec.seeds) && spec.seeds.length > MAX_BROWSER_SEEDS) {
+      throw new Error(`Portable browser share links support up to ${MAX_BROWSER_SEEDS} seeds; use sanitized JSON export instead.`);
+    }
+    if (Array.isArray(spec.seeds) && Array.isArray(spec.arms) && spec.arms.length * spec.seeds.length > MAX_BROWSER_TRIALS) {
+      throw new Error(`Portable browser share links support up to ${MAX_BROWSER_TRIALS} trials; use sanitized JSON export instead.`);
+    }
   }
   return `https://githubnext.github.io/repotown/studies.html${new URL(studyLink(spec)).hash}`;
 }
@@ -104,7 +119,7 @@ export function savedStudies() {
 }
 
 export async function registerStudy(spec) {
-  const study = await resolveStudy(spec);
+  const study = await resolveStudy(spec, { maxSeeds: MAX_BROWSER_SEEDS, maxTrials: MAX_BROWSER_TRIALS });
   const saved = savedStudies();
   if (catalog.has(study.spec.id) || saved.some(item => item.id === study.spec.id)) throw new Error(`Study already registered: ${study.spec.id}`);
   localStorage.setItem(storageKey, JSON.stringify([...saved, spec]));

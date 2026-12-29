@@ -1036,7 +1036,8 @@ test("Polish Wave B: paused 10/12 Study Card abstains, compare() CIs are determi
 
   const pausedHttpExplain = await backend.explainRun({ runId: paused10RunId });
   assert.equal(pausedHttpExplain.decision.status, "abstain");
-  assert.match(pausedHttpExplain.explanation, /^Abstain \(paused, 10\/12 trials complete\)/);
+  assert.match(pausedHttpExplain.explanation, /Abstain: 10 of 12 trials complete \(status: paused\)/);
+  assert.doesNotMatch(pausedHttpExplain.explanation, /\bsupported\b/i);
 
   // PB2: Five repeated runs of `dummy` (`steps: 1, seeds: [1,2,3,7,8,9,12,14]`) produce identical `results()` and `compare()` decisions & CIs across random `runId`s!
   /** @type {Array<{ runId: string, resultsDecision: string, compareDecision: string, resultsCi: [number, number] | null, compareCi: [number, number] | null }>} */
@@ -1117,4 +1118,122 @@ test("Polish Wave B: paused 10/12 Study Card abstains, compare() CIs are determi
     "One review per day": { capacity: 3 },
     "Two reviews per day": { capacity: 3 },
   });
+});
+
+test("Polish Wave C: guardrail projection invariance, non-contradictory study_explain, lifetime retry accounting, and 65-seed host portability", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-polish-c-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const { resolveStudy, shareLink, registerStudy } = await import("../public/studies.js");
+  const { executeStudyTool } = await import("../src/server/studies-http.mjs");
+
+  // 1. Guardrail policy holds under metric projection (`metrics: ["value"]`, Study Card 6-metric slice, and `study_explain` LLM tool)
+  const { catalog } = await import("../public/studies.js");
+  const campaignEntry = catalog.get("campaign-portfolio");
+  const baseControl = Object.fromEntries(campaignEntry.metrics.map((/** @type {string} */ m) => [m, 1]));
+  for (const [alertsVal, expectedDecision] of /** @type {const} */ ([[null, "abstain"], [10, "inconclusive"], [1, "supported"]])) {
+    const customSvc = createStudiesService({
+      cwd,
+      repoRoot: REPO_ROOT,
+      trialRunner: async (/** @type {any} */ item) => ({
+        arm: item.arm,
+        seed: item.seed,
+        config: item.config,
+        position: { step: item.steps, time: item.steps },
+        state: item.arm === "Human"
+          ? { ...baseControl }
+          : { ...baseControl, value: 10, alerts: alertsVal },
+      }),
+    });
+    const customBackend = createStudiesBackend({ cwd, repoRoot: REPO_ROOT, service: customSvc });
+    t.after(() => customBackend.close());
+
+    const runRes = await customSvc.run("campaign-portfolio", {
+      arms: ["Human", "Repo Assist"],
+      seeds: [1, 2, 3, 4, 5, 6],
+      jobs: 2,
+    });
+    const projectedCompare = await customSvc.compare(runRes.runId, undefined, { metrics: ["value"] });
+    assert.equal(projectedCompare.scientificOutcome.decision, expectedDecision);
+    assert.deepEqual(Object.keys(projectedCompare.comparisons[0].metrics), ["value"]);
+
+    const statusCard = (await customBackend.getStatus(runRes.runId)).studyCard;
+    assert.equal(statusCard.decision.status, expectedDecision);
+
+    const explainTool = await executeStudyTool(customBackend, "study_explain", { runId: runRes.runId });
+    assert.equal(explainTool.summaryForLlm.decision.status, expectedDecision);
+    assert.equal(explainTool.studyCard?.decision.status, expectedDecision);
+    if (expectedDecision !== "supported") {
+      assert.doesNotMatch(explainTool.summaryForLlm.explanation, /· Supported:/);
+    }
+  }
+
+  // 2. Lifetime attempt accounting across `retry --failed-only` (`maxTrials: 1` and `researchBudget: 1` never refund failed attempts)
+  const svc = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  for (const budgetSpec of [{ maxTrials: 1 }, { researchBudget: 1 }]) {
+    /** @type {any} */
+    let failErr = null;
+    try {
+      await svc.run("dummy", { seeds: [7, 19], jobs: 1, parameters: { capacity: 0 }, budget: budgetSpec });
+    } catch (err) {
+      failErr = err;
+    }
+    assert.equal(failErr?.code, "ERR_TRIAL_FAILED");
+    const failedRunId = failErr.details.runId;
+    assert.equal(svc.status(failedRunId).budget.consumed.trialsExecuted, 1);
+    assert.equal(svc.status(failedRunId).budget.consumed.trialsFailed, 1);
+
+    // Retry without raising cap must fail with ERR_BUDGET and launch 0 additional attempts
+    await assert.rejects(
+      () => svc.retry(failedRunId, { failedOnly: true, jobs: 2 }),
+      (/** @type {any} */ err) => {
+        assert.equal(err.code, "ERR_BUDGET");
+        return true;
+      },
+    );
+    assert.equal(svc.status(failedRunId).budget.consumed.trialsExecuted, 1);
+    assert.equal(svc.status(failedRunId).budget.consumed.trialsFailed, 1);
+    assert.equal(svc.events(failedRunId, { limit: 100 }).events.filter((/** @type {any} */ e) => e.type === "trial.started").length, 1);
+
+    // Raising budget cap to 2 allows exactly 1 retry attempt (which fails again -> trialsExecuted: 2, trialsFailed: 2)
+    const raisedBudget = "maxTrials" in budgetSpec ? { maxTrials: 2 } : { researchBudget: 2 };
+    await assert.rejects(
+      () => svc.retry(failedRunId, { failedOnly: true, jobs: 2, budget: raisedBudget }),
+      (/** @type {any} */ err) => {
+        assert.equal(err.code, "ERR_TRIAL_FAILED");
+        return true;
+      },
+    );
+    assert.equal(svc.status(failedRunId).budget.consumed.trialsExecuted, 2);
+    assert.equal(svc.status(failedRunId).budget.consumed.trialsFailed, 2);
+  }
+
+  // 3. 65-seed host panel fails closed on `share()` / `shareLink()` / `registerStudy()`, while `getRawRun()` + `resolveStudy()` inspect cleanly
+  const seeds65 = Array.from({ length: 65 }, (_, i) => i);
+  const hostSpec = {
+    id: "host-panel",
+    template: "dummy",
+    seeds: seeds65,
+    arms: ["One review per day"],
+    budget: { maxTrials: 129, researchBudget: 1 },
+  };
+  /** @type {string} */
+  let hostRunId = "";
+  try {
+    const out = await svc.run(hostSpec, { jobs: 1 });
+    hostRunId = out.runId;
+  } catch (err) {
+    assert.equal(/** @type {any} */ (err).code, "ERR_BUDGET");
+    hostRunId = /** @type {any} */ (err).details.runId;
+  }
+  await assert.rejects(() => svc.share(hostRunId), { code: "ERR_VALIDATION" });
+  await assert.rejects(() => svc.share(hostSpec), { code: "ERR_VALIDATION" });
+
+  const backend = createStudiesBackend({ cwd, repoRoot: REPO_ROOT, service: svc });
+  t.after(() => backend.close());
+  const raw65 = await backend.getRawRun(hostRunId);
+  assert.throws(() => shareLink(raw65.spec), /up to 64 seeds/);
+  await assert.rejects(() => registerStudy(raw65.spec), /Choose up to 64 distinct seeds/);
+  const hydrated65 = await resolveStudy(raw65.spec);
+  assert.equal(hydrated65.design.seeds.length, 65);
+  assert.equal(hydrated65.browserRunnable, false);
 });

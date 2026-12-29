@@ -245,15 +245,26 @@ export function compareStudyArms(study, rows, options = {}) {
   if (!Object.hasOwn(design.arms, referenceArm)) {
     throw new Error(`Unknown reference arm "${referenceArm}". Available arms: ${allArms.join(", ")}.`);
   }
-  const metrics = (options.metrics?.length ? [...options.metrics] : [...entry.metrics]).filter(m => entry.metrics.includes(m));
-  if (!metrics.length) throw new Error(`No matching metrics in ${entry.id}. Available: ${entry.metrics.join(", ")}.`);
+  const requestedMetrics = (options.metrics?.length ? [...options.metrics] : [...entry.metrics]).filter(m => entry.metrics.includes(m));
+  if (!requestedMetrics.length) throw new Error(`No matching metrics in ${entry.id}. Available: ${entry.metrics.join(", ")}.`);
+  const requestedSet = new Set(requestedMetrics);
+  // Always include all study guardrail metrics during decision evaluation so projecting/slicing
+  // metrics (e.g., Study Card `.slice(0, 6)` or `{ metrics: ["value"] }`) never drops a guardrail!
+  const evalMetrics = [
+    ...requestedMetrics,
+    ...entry.metrics.filter(m => !requestedSet.has(m) && isGuardrailMetric(m, false)),
+  ];
 
-  const armSummaries = summarizeStudyRun(study, rows, {
+  const fullArmSummaries = summarizeStudyRun(study, rows, {
     allowPartial: options.allowPartial ?? true,
     draws: options.draws ?? 1000,
-    metrics,
+    metrics: evalMetrics,
   });
-  const byArm = new Map(armSummaries.map(s => [s.arm, s]));
+  const byArm = new Map(fullArmSummaries.map(s => [s.arm, s]));
+  const armSummaries = fullArmSummaries.map(s => ({
+    ...s,
+    metrics: Object.fromEntries(requestedMetrics.map(m => [m, s.metrics[m]])),
+  }));
   const refRows = new Map(rows.filter(r => r.arm === referenceArm).map(r => [r.seed, r]));
 
   const candidates = options.candidateArm
@@ -273,7 +284,7 @@ export function compareStudyArms(study, rows, options = {}) {
   const comparisons = candidates.map(arm => {
     const candRows = new Map(rows.filter(r => r.arm === arm).map(r => [r.seed, r]));
     const sharedSeeds = design.seeds.filter(seed => refRows.has(seed) && candRows.has(seed));
-    const metricResults = metrics.map((metric, idx) => {
+    const allMetricResults = evalMetrics.map((metric, idx) => {
       const def = metricDefinition(entry, metric);
       const effectiveDirection = idx === 0 && options.direction ? options.direction : def.direction;
       let missingRef = 0, missingArm = 0;
@@ -347,10 +358,15 @@ export function compareStudyArms(study, rows, options = {}) {
       };
     });
 
-    // Primary metric is the first directional metric if available, otherwise metrics[0].
-    const primary = metricResults.find(m => m.direction !== "neutral") ?? metricResults[0];
-    const regressions = metricResults.filter(m => m !== primary && m.decision.status === "rejected");
-    const unassessableGuardrails = metricResults.filter(m => {
+    // Primary metric is the first directional requested metric if available, otherwise requestedMetrics[0].
+    const requestedResults = allMetricResults.filter(m => requestedSet.has(m.metric));
+    const primary = requestedResults.find(m => m.direction !== "neutral") ?? requestedResults[0];
+    const regressions = allMetricResults.filter(m =>
+      m !== primary &&
+      (requestedSet.has(m.metric) || isGuardrailMetric(m.metric, false)) &&
+      m.decision.status === "rejected",
+    );
+    const unassessableGuardrails = allMetricResults.filter(m => {
       if (!isGuardrailMetric(m.metric, m === primary)) return false;
       const refMiss = m.nSeeds > 0 ? m.missingRef / m.nSeeds : 1;
       const candMiss = m.nSeeds > 0 ? m.missingArm / m.nSeeds : 1;
@@ -427,7 +443,7 @@ export function compareStudyArms(study, rows, options = {}) {
       primaryMetric: primary.metric,
       decision: overallDecision,
       guardrailViolations,
-      metrics: metricResults,
+      metrics: requestedResults,
     };
   });
 
@@ -476,9 +492,9 @@ export function compareStudyArms(study, rows, options = {}) {
   } else {
     headline = {
       ...DECISION_META["insufficient-evidence"],
-      metric: metrics[0],
-      metricLabel: metricLabel(metrics[0]),
-      direction: metricDirection(entry, metrics[0]),
+      metric: requestedMetrics[0],
+      metricLabel: metricLabel(requestedMetrics[0]),
+      direction: metricDirection(entry, requestedMetrics[0]),
       nSeeds: design.seeds.length,
       nPaired: 0,
       missingRate: 0,
@@ -501,7 +517,7 @@ export function compareStudyArms(study, rows, options = {}) {
     seeds: design.seeds,
     referenceArm,
     bestCandidateArm,
-    selectedMetrics: metrics,
+    selectedMetrics: requestedMetrics,
     arms: armSummaries,
     comparisons,
     guardrailViolations: comparisons.flatMap(c => c.guardrailViolations ?? []),
@@ -514,10 +530,39 @@ export function compareStudyArms(study, rows, options = {}) {
  * Produce a concise, scientifically faithful explanation of a study's results and decision status.
  * @param {{ entry: any, design: { arms: Record<string, any>, seeds: number[], steps: number }, spec?: { id?: string } }} study
  * @param {readonly any[]} rows
- * @param {Parameters<typeof compareStudyArms>[2]} [options]
+ * @param {Parameters<typeof compareStudyArms>[2] & { incomplete?: { status: string, completedTrials: number, totalTrials: number } }} [options]
  */
 export function explainStudyResult(study, rows, options = {}) {
   const report = compareStudyArms(study, rows, options);
+  const inc = options.incomplete;
+  const isIncomplete = Boolean(inc && (inc.status !== "completed" || inc.completedTrials < inc.totalTrials));
+  if (isIncomplete && inc) {
+    const abstainRationale = `${inc.completedTrials} of ${inc.totalTrials} trials complete (status: ${inc.status}); scientific claims require a completed matched panel.`;
+    const abstainDecision = {
+      ...report.decision,
+      ...DECISION_META.abstain,
+      rationale: abstainRationale,
+    };
+    const lines = [
+      `${report.title} (${report.studyId}) · Abstain: ${abstainRationale}`,
+      `Partial scope: ${inc.completedTrials}/${inc.totalTrials} trial(s) observed across ${Object.keys(study.design.arms).length} arm(s) × ${study.design.seeds.length} planned seed(s), ${study.design.steps} step(s) against reference "${report.referenceArm}".`,
+    ];
+    for (const comp of report.comparisons.slice(0, 3)) {
+      const top = comp.metrics.slice(0, 3).map(m => {
+        if (m.meanDelta === null) return `${m.label}: unobserved/censored`;
+        const ci = m.pairedCi95 ? ` [${formatNum(m.pairedCi95[0])}, ${formatNum(m.pairedCi95[1])}]` : "";
+        return `${m.label} ${formatSigned(m.meanDelta)}${ci} (partial, n=${m.nPaired}/${m.nSeeds} — abstain)`;
+      });
+      lines.push(`- ${comp.candidateArm} vs ${comp.referenceArm}: ${top.join(" · ")}`);
+    }
+    if (study.entry.interpretation) lines.push(`ODD note: ${study.entry.interpretation}`);
+    lines.push(report.scopeNote);
+    return {
+      report: { ...report, decision: abstainDecision },
+      text: lines.join("\n"),
+    };
+  }
+
   const { decision } = report;
   const lines = [
     `${report.title} (${report.studyId}) · ${decision.label}: ${decision.rationale}`,

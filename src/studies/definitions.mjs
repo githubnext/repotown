@@ -955,7 +955,20 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       exploreMode,
       historicalDoc,
       dashboardUrl: `studies.html#${id}`,
-      shareUrl: isPortableArms ? shareLink({ id, ...(id !== templateId ? { template: templateId } : {}), ...(normalized.seeds ? { seeds: normalized.seeds } : {}), ...(normalized.steps ? { steps: normalized.steps } : {}), ...(Array.isArray(normalized.arms) ? { arms: normalized.arms } : {}) }) : null,
+      shareUrl: (() => {
+        if (!isPortableArms) return null;
+        try {
+          return shareLink({
+            id,
+            ...(id !== templateId ? { template: templateId } : {}),
+            ...(normalized.seeds ? { seeds: normalized.seeds } : {}),
+            ...(normalized.steps ? { steps: normalized.steps } : {}),
+            ...(Array.isArray(normalized.arms) ? { arms: normalized.arms } : {}),
+          });
+        } catch {
+          return null;
+        }
+      })(),
       localHref: isPortableArms ? studyLink({ id, ...(id !== templateId ? { template: templateId } : {}) }) : null,
     },
   };
