@@ -1,4 +1,4 @@
-# The Calibrated Enterprise · ODD and TRACE v1
+# The Calibrated Enterprise · ODD and TRACE v2
 
 [Research specification](enterprise-calibration.md) · [Recipe](../../public/cracktro/studies/calibrated-enterprise.json) ·
 [Worker](../../public/cracktro/studies/calibrated-enterprise.js) ·
@@ -7,7 +7,7 @@
 
 ## Overview
 
-**Purpose and patterns.** Does matching throughput, queue wait and completed
+**Purpose and patterns.** Does matching daily throughput, queue wait and completed
 job duration identify the response to a change in **owned** runner capacity?
 An observationally equivalent pair with different effects refutes unique
 identification. An empty screen is evidence against this design, not proof
@@ -24,9 +24,11 @@ are pedagogical, not GitHub defaults.
 admits demand, schedules work and runner leases, collects non-author
 approvals and commits deliveries. A successful change can still wait for
 review. An unmet dependency or failed workflow can leave work unfinished.
-There is no drain. At hour 24 change owned capacity to five, retaining
+Routine tasks arrive every day. The initial migration and incident are
+not repeated. Open tasks, dependencies, credits, calendars and queues carry
+across midnight. There is no drain. At hour 168 change owned capacity to five, retaining
 borrowed capacity, or leave the pool untouched. The interactive illustration
-compares three example configurations on the same demand (seed 7, hour 48);
+compares three example configurations on the same demand (seed 7, hour 192);
 it is not a posterior sample.
 
 ## Design concepts
@@ -34,7 +36,7 @@ it is not a posterior sample.
 **Decisions and emergence.** [Coordination Tax](coordination-tax.md) draws
 work independently of service decisions. Local reviewers and authors choose
 eligible work by priority; queueing and completion are outcomes. The
-synthetic data generator schedules two extra maintenance tasks consuming
+synthetic data generator schedules two extra maintenance tasks per day consuming
 real effort. The fitted family omits this mechanism. Detection uses the
 observable work category, never hidden task state. Determine whether changing
 a resource is justified across alternative configurations, not just the
@@ -42,9 +44,10 @@ best fit. No policy is automatically installed.
 
 ## Details
 
-**Initialization.** Start empty at hour zero. Use only hours [0,24) outside
-mobile for fitting and screening. Protect that team's outcomes, the next
-24 hours and independent intervention replicates. Shared capacity means
+**Initialization.** Start empty at hour zero. Use four independently seeded
+weeks, each [0,168), outside mobile for fitting and screening. Protect that
+team's outcomes, the next 24 hours and independent intervention replicates.
+The seven days in a week are **not** seven independent simulations. Shared capacity means
 team transfer is not independent enterprise replication. Pair policies
 within enterprise seed. Missing event and actor identities are sampled
 separately and timestamps binned equally in both streams.
@@ -78,6 +81,7 @@ out=$(mktemp -d)
 node scripts/study.mjs run calibrated-enterprise
 node scripts/study.mjs calibrate calibrated-enterprise --out "$out/fit.json" --checkpoint "$out/abc.json"
 node scripts/study.mjs calibrate calibrated-enterprise --aggregate --out "$out/report.json"
+node scripts/study.mjs calibrate calibrated-enterprise --sbc 200 --jobs 8 --aggregate --out "$out/recovery.json"
 node scripts/study.mjs calibrate calibrated-enterprise --forecast --out "$out/forecast.json"
 node scripts/study.mjs forecast "$out/forecast.json" --jobs 2
 node scripts/study.mjs calibrate calibrated-enterprise --grower
@@ -89,9 +93,12 @@ writes JSON to stdout unless given `--out`. Load only the `--aggregate`
 report in **Studies → Inspect enterprise calibration**. This projection
 omits actor, object, cluster and file names, raw events, seeds and particles.
 It is not a formal privacy guarantee: review small cells before sharing.
-The committed [example](../../public/calibration-example.json) is produced
-by the aggregate command above with that output path. Never replace it
-with local data. Use `--grower` for the narrower development inventory.
+The committed [weekly example](../../public/calibration-example.json) and
+[recovery study](../../public/calibration-recovery.json) are the outputs of
+the two aggregate commands above. **Show recovery study** switches to the
+known-truth experiment; **Restore example** returns to the separate fit with
+omitted upkeep. Never replace these files with local data. Use `--grower`
+for the narrower development inventory.
 
 The full report includes the input digest, observation provenance, ODD and
 design, code digest, training and confirmation fingerprints, per-wave draws
@@ -111,8 +118,12 @@ next acceptance barrier are distributed. Each worker repeats screening;
 the coordinator recomputes proposal densities and scores, fills missing
 indices locally and continues in serial order. Shards are private, trusted
 simulation outputs. `--sbc N` instead repeats prior draws, simulation,
-screening and inference with randomized tie ranks. Report failed trials
-alongside ranks; a few runs do not establish uniform ranks or calibration.
+screening and inference with randomized tie ranks. This synthetic-only
+command never constructs the reference holdouts. It accepts 1–1,000 trials
+and 1–32 `--jobs` (default one). Trial indices, not worker count, determine
+seeds and reduction order. Omit `--aggregate` to retain trial-level truths,
+seeds, attempts, scores and ranks. Report failed trials alongside ranks;
+a few runs do not establish uniform ranks or calibration.
 
 ## Local study contract v1
 
@@ -125,7 +136,7 @@ fits only job service times from an aggregate observation:
 {
   "version": 1,
   "design": {
-    "version": 1, "odd": "calibrated-enterprise/1", "seed": 1729,
+    "version": 1, "odd": "calibrated-enterprise/2", "seed": 1729,
     "boundary": {"mode":"generative","exogenous":["arrive"],"endogenous":["work","ci","approve","complete"]},
     "lens": {"resolution":1,"sample":1,"identity":1},
     "parameters": {"service":{"scope":"repository","distribution":"choice","values":[1,2,3,4],"initial":1}},
@@ -135,7 +146,7 @@ fits only job service times from an aggregate observation:
     "particles":12,"generations":2,"budget":150,"tolerance":2
   },
   "calibration": [{
-    "version":1,"source":"aggregate","start":0,"end":24,"coverage":["finish"],
+    "version":1,"source":"aggregate","start":0,"end":168,"coverage":["finish"],
     "lens":{"resolution":1,"sample":1,"identity":1},
     "fingerprint":{"execution":[2,2,2,2]}
   }]
@@ -166,15 +177,25 @@ Conditional curves use observed fields only: absent decision records do
 not imply a zero automation acceptance rate. Simultaneous CI activity is
 a load proxy, not a direct measurement of unmet demand.
 
-The portfolio adapter fits [0,24). `historical` reconstructs last observed
-states without fitting. `conditional` takes one event stream and an integer
-`boundary.origin` aligned to the lens. Carry open issue IDs forward once,
+The portfolio adapter requires **at least 168 consecutive hours per fit
+window** from hour zero, or after the initialization prefix for `conditional`.
+Multiple shorter windows cannot be pooled to reach the minimum. Use a
+longer `end` for longer series. `dailyThroughput` counts deliveries in each
+complete 24-hour bin anchored at the fit origin, including zeros. Omit a
+partial final day from this pattern only. The lens resolution must divide
+24; aggregate counts must be nonnegative integers, one per complete day.
+`throughput` remains the total over the whole window. `historical`
+reconstructs last observed states without fitting or a duration minimum.
+`conditional` takes one event stream and an integer `boundary.origin`
+aligned to the lens. Carry open issue IDs forward once,
 then admit only observed arrivals; never fit arrival counts. Map `repo` to
 `platform`, `api`, `web` or `mobile`. Remaining effort and assignments are
 not observed: restart carried tasks at the origin with assumed two-hour
 effort, round-robin authors and no inferred dependency graph. This is not
 an exact restoration of partly executed work. `generative` draws demand
-and schedules actions internally; only this mode exports forecasts.
+and schedules actions internally; only this mode exports forecasts. The
+export is a new run from empty at fixed horizons 168 and 192, not a
+continuation of the observed queue.
 
 The generic prior registry accepts `uniform`, `logUniform` and weighted
 `choice`, optimizer constraints, and conditional choice weights keyed by
@@ -186,7 +207,8 @@ or `approvalsPlatform`; a child prior can depend on the pooled value.
 Use `fixed` for known inputs. Intervention settings are never fitted.
 
 Optional `holdouts` entries contain `role`, `log`, and `groupId` for the
-shared independent block. `future` starts at or after 24; `team` and
+shared independent block. `future` starts at or after the training cutoff;
+the built-in validation panel supports up to four days beyond it. `team` and
 `repository` use `population` matching the one-to-one portfolio mapping
 and a predeclared `design.excludeTeam`, e.g. `team-mobile`. For `enterprise`
 and `regime`, supply disjoint labels on every row and map the workload
@@ -219,7 +241,8 @@ pairs of empirical windows, not independently resampled events.
 
 Predictive checks compare the initial design against fresh simulations of
 the weighted mixture. The reference scores sixteen six-hour future windows
-and four held-team days across four blocks. Only the expanding-window
+and 28 held-team days across four blocks. Interpret the two roles separately:
+they count deliveries over different durations. Only the expanding-window
 baselines consume previously completed holdout periods; the simulator is
 frozen. Compare against default scheduling, persistence, matched time-of-day
 bootstrap, a constant mean and a backlog-plus-intake estimate capped by
@@ -236,35 +259,46 @@ unit declares `id`, `block`, zero-based first treated period `exposure`
 and limitations for randomized, staggered, event-time, interrupted-trend
 and synthetic-control contrasts. Nonempty risk lists or a single block
 make conclusions inconclusive. Missing comparison support is unsupported.
-The built-in simulator predicts two-day delivery contrasts at hour 24 for
+The built-in simulator predicts deliveries over the **first day following
+the fit** for
 `runners` (`increaseTo`) or `review`/`merge` (`requireReviews`, organization
-minimum). Other horizons, dependency maintenance, agent adoption and
+minimum). Use `origin: 0`, `period: 24` and one value for each pre-treatment
+day plus one post-treatment day. Exposure is at the training cutoff, which
+must be a whole number of days. The reference changes capacity at hour 168
+and scores [168,192). Other horizons, dependency maintenance, agent adoption and
 centralization require separate matched forecast adapters; use
 `compareEffects` with independent paired predictions, not a proxy toggle.
 
 ### Reference findings and limits
 
-On seed 1729, 10/48 and 23/32 proposals survived screening. The last
-24 particles put all sampled service-time mass at two hours but retain
-nine configurations. Five ownership pairs match the first day across
-100 exploratory paired workloads. Only two workloads distinguish deliveries
-for a pair; available capacity can differ by 48 runner hours. These are
-counterexamples to unique identification, not a frequency estimate.
+The [one-day v1 example](https://github.com/githubnext/repotown/blob/7cdd20c8803aa8e8ea2f80b1f459eef4379bf4ed/public/calibration-example.json)
+is superseded, not pooled with these weekly results. On seed 1729, 12/48
+and 23/32 proposals survived screening. The last 24 particles put all
+sampled service-time mass at two hours but retain eight configurations
+(effective size 13.24). Only 14.8% of the weight is on the true owned
+count and 12.1% on the true borrowed count. Five ownership pairs match
+the entire pre-intervention event stream on 100 exploratory paired workloads.
+Available capacity differs by up to 48 runner hours on day eight, but **no
+pair differed in deliveries** on this panel. Ownership is not identified;
+an effect on delivery from changing the split was not demonstrated.
 
-Adding the omitted upkeep tasks on 12 fresh paired workloads reduces
-absolute upkeep error by 3.08 hours after a 0.5-hour complexity penalty.
-The change in absolute delivery error spans zero (95% interval −1 to 0.5).
+Adding the omitted upkeep tasks on 12 fresh paired weeks reduces
+absolute upkeep error by 26.42 hours after a 0.5-hour complexity penalty.
+The change in absolute weekly delivery error is negative (95% interval −9 to −2).
 The policy search uses separate common scenarios and charges half a
 delivery per provisioned slot. It is an illustrative utility, not a
 recommendation. The uncertainty panel separates parameter draws, demand,
 measurement and interaction. The scheduler is deterministic conditional on
 the draw; this study does not identify separate intrinsic decision noise.
 
-**Predictive superiority was not demonstrated.** Posterior CRPS was 0.804
-versus 0.762 by default (default minus posterior 95% block interval
-−0.088 to 0.008). Brier scores were 0.192 versus 0.155. The predicted runner
-effect was +0.313 deliveries (95% predictive range 0 to 3); eight independent
-synthetic rollout pairs gave +0.25 (95% block interval −0.125 to 0.625).
+**Predictive superiority was not demonstrated.** On the held-out team,
+posterior CRPS was 0.658 versus 0.670 for the default town (default minus
+posterior 95% block interval −0.036 to 0.060). On future windows the
+posterior was worse: 0.891 versus 0.857 (−0.060 to −0.003). The combined
+scores were 0.743 versus 0.738 (−0.041 to 0.031), with Brier scores of
+0.261 versus 0.245. All 32 posterior contrasts predicted zero additional
+deliveries on day eight. Eight independent synthetic rollout pairs gave
++0.25 (95% block interval 0 to 0.5). The model missed nonzero responses.
 An interval for the mean and a predictive range for individual contrasts
 answer different questions. Small panels and shared infrastructure limit
 generalization. Neither this synthetic recovery nor the unchanged historical
@@ -318,3 +352,27 @@ new independent rollout pairs (`"week-rollout"`, indices 1–8). Start the
 capacity change at hour 168 and score deliveries in the following 24 hours.
 The two upkeep tasks recur daily only in the synthetic data generator and
 the explicit ablation. Do not reuse the earlier day-long study as validation.
+
+### Weekly panel 1 results
+
+[All 200 fits](../../public/calibration-recovery.json) completed on 800
+synthetic weeks, with 45,702 ABC proposals (144–461 per fit). There were
+no replacement trials. The data-generating family directly sets the recorded
+job duration, so service is an easy positive control, not a test of the
+harder ownership question. All 200 fits put all sampled mass on its true value.
+
+| Parameter | Prior CRPS | ABC CRPS | Prior minus ABC (paired 95%) | Mean mass on truth | 90% coverage | Mean width |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Service hours | 0.648 | 0 | 0.648 (0.610 to 0.680) | 1.000 | 100% | 0 |
+| Total runners | 0.710 | 0.501 | 0.209 (0.158 to 0.263) | 0.328 | 98% | 2.980 |
+| Owned runners | 0.598 | 0.514 | 0.084 (0.044 to 0.126) | 0.306 | 97.5% | 2.655 |
+| Borrowed runners | 0.452 | 0.414 | 0.038 (0.008 to 0.067) | 0.382 | 99.5% | 1.940 |
+
+The split average improved owned-runner CRPS by 0.023 (0.007 to 0.040).
+For borrowed runners the improvement was inconclusive: 0.006 (−0.012 to
+0.024). Neither split is separately observed. Learning the total can
+constrain either marginal through the finite prior without identifying
+ownership. The broad inclusive intervals also reflect the discrete support.
+The largest rank CDF deviation was 0.095, inside the simultaneous 0.117
+band. This does not establish uniformity or rescue the missed day-eight
+responses in the separate misspecification study.

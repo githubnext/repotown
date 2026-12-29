@@ -12,6 +12,8 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
   const result = await evaluate(async ({ document, DataTransfer, File }) => {
     const main = document.querySelector("main"), status = document.querySelector('[role="status"]');
     const example = main.textContent;
+    [...main.querySelectorAll("button")].find(b => b.textContent === "Show recovery study").click();
+    const recovery = main.textContent;
     const input = main.querySelector('input[type="file"]');
     const transfer = new DataTransfer();
     transfer.items.add(new File(['{"version":1,"design":{}}'], "private.json"));
@@ -20,9 +22,13 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
     const invalid = status.textContent;
     const stale = !!main.querySelector("table");
     [...main.querySelectorAll("button")].find(b => b.textContent === "Restore example").click();
-    return { example, invalid, stale, restored: !!main.querySelector('table[aria-label="Independent predictions"]') };
+    return { example, recovery, invalid, stale, restored: !!main.querySelector('table[aria-label="Independent predictions"]') };
   });
-  assert.match(result.example, /interval includes no change/);
+  assert.match(result.example, /4 training windows of 168 hours each/);
+  assert.match(result.example, /following 24 hours/);
+  assert.match(result.recovery, /of 200 fits completed/);
+  assert.match(result.recovery, /Split average/);
+  assert.doesNotMatch(result.recovery, /Withheld change in deliveries/);
   assert.match(result.example, /Missing transitions/);
   assert.match(result.invalid, /Cannot display report/);
   assert.equal(result.stale, false);

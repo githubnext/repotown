@@ -1,0 +1,426 @@
+{
+  "version": 1,
+  "study": "The Calibrated Enterprise",
+  "source": "synthetic",
+  "protocol": "sbc-panel-v1",
+  "design": {
+    "version": 1,
+    "odd": "calibrated-enterprise/2",
+    "seed": 1729,
+    "boundary": {
+      "mode": "generative",
+      "exogenous": [
+        "arrive"
+      ],
+      "endogenous": [
+        "work",
+        "ci",
+        "approve",
+        "complete"
+      ]
+    },
+    "lens": {
+      "resolution": 1,
+      "sample": 0.95,
+      "identity": 0.85
+    },
+    "parameters": {
+      "base": {
+        "scope": "organization",
+        "distribution": "choice",
+        "values": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "initial": 2
+      },
+      "borrowed": {
+        "scope": "organization",
+        "distribution": "choice",
+        "values": [
+          0,
+          1,
+          2
+        ],
+        "initial": 0
+      },
+      "service": {
+        "scope": "repository",
+        "distribution": "choice",
+        "values": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "initial": 1
+      }
+    },
+    "observables": {
+      "execution": {
+        "observation": 0.01,
+        "structural": 0.01,
+        "scale": 0.25
+      },
+      "dailyThroughput": {
+        "observation": 2,
+        "structural": 2,
+        "scale": 4
+      },
+      "contention": {
+        "observation": 1,
+        "structural": 1,
+        "scale": 3
+      }
+    },
+    "cutoff": 3,
+    "waves": [
+      48,
+      32
+    ],
+    "trajectories": 6,
+    "replicates": 2,
+    "particles": 24,
+    "generations": 3,
+    "tolerance": 2,
+    "budget": 600,
+    "excludeTeam": "team-mobile"
+  },
+  "windows": 4,
+  "trainingHours": 168,
+  "summary": {
+    "trials": 200,
+    "completed": 200,
+    "outcomes": {
+      "complete": 200
+    },
+    "byCapacity": {
+      "1": {
+        "complete": 11
+      },
+      "2": {
+        "complete": 31
+      },
+      "3": {
+        "complete": 47
+      },
+      "4": {
+        "complete": 63
+      },
+      "5": {
+        "complete": 36
+      },
+      "6": {
+        "complete": 12
+      }
+    },
+    "status": "scored",
+    "simultaneous95Radius": 0.11705382227144476,
+    "measures": {
+      "base": {
+        "prior": {
+          "crps": 0.5975,
+          "truthMass": 0.25,
+          "coverage": 1,
+          "width": 3
+        },
+        "raw": {
+          "crps": 0.5137883006606824,
+          "truthMass": 0.30596219717429274,
+          "coverage": 0.975,
+          "width": 2.655
+        },
+        "ranks": {
+          "histogram": [
+            7,
+            11,
+            7,
+            5,
+            8,
+            12,
+            11,
+            11,
+            14,
+            7,
+            7,
+            9,
+            4,
+            11,
+            9,
+            9,
+            4,
+            8,
+            9,
+            4,
+            4,
+            4,
+            3,
+            11,
+            11
+          ],
+          "deviation": 0.07,
+          "outsideBand": false
+        },
+        "priorMinusRaw": {
+          "reduction": 0.08371169933931774,
+          "interval95": [
+            0.0435329971653644,
+            0.1260314058672109
+          ]
+        },
+        "averaged": {
+          "crps": 0.49042366468772136,
+          "truthMass": 0.3135658923473068,
+          "coverage": 1,
+          "width": 2.79
+        },
+        "splitRanks": {
+          "histogram": [
+            7,
+            10,
+            10,
+            7,
+            9,
+            12,
+            4,
+            14,
+            12,
+            10,
+            11,
+            9,
+            6,
+            8,
+            4,
+            7,
+            13,
+            9,
+            4,
+            8,
+            6,
+            7,
+            2,
+            6,
+            5
+          ],
+          "deviation": 0.09499999999999997,
+          "outsideBand": false
+        },
+        "rawMinusAveraged": {
+          "reduction": 0.023364635972960887,
+          "interval95": [
+            0.00670495408335373,
+            0.04034163079661928
+          ]
+        }
+      },
+      "borrowed": {
+        "prior": {
+          "crps": 0.4522222222222236,
+          "truthMass": 0.333333333333334,
+          "coverage": 1,
+          "width": 2
+        },
+        "raw": {
+          "crps": 0.41423810918104187,
+          "truthMass": 0.382059447150848,
+          "coverage": 0.995,
+          "width": 1.94
+        },
+        "ranks": {
+          "histogram": [
+            10,
+            13,
+            7,
+            7,
+            9,
+            8,
+            7,
+            5,
+            5,
+            7,
+            11,
+            5,
+            9,
+            6,
+            5,
+            5,
+            9,
+            10,
+            12,
+            7,
+            12,
+            5,
+            9,
+            6,
+            11
+          ],
+          "deviation": 0.04500000000000004,
+          "outsideBand": false
+        },
+        "priorMinusRaw": {
+          "reduction": 0.03798411304118065,
+          "interval95": [
+            0.007959238028496005,
+            0.06667871644337817
+          ]
+        },
+        "averaged": {
+          "crps": 0.4083170836811083,
+          "truthMass": 0.37321033650091673,
+          "coverage": 1,
+          "width": 1.95
+        },
+        "splitRanks": {
+          "histogram": [
+            8,
+            8,
+            9,
+            5,
+            8,
+            12,
+            13,
+            7,
+            5,
+            4,
+            10,
+            6,
+            6,
+            9,
+            9,
+            7,
+            13,
+            6,
+            11,
+            7,
+            12,
+            6,
+            11,
+            2,
+            6
+          ],
+          "deviation": 0.039999999999999925,
+          "outsideBand": false
+        },
+        "rawMinusAveraged": {
+          "reduction": 0.00592102549993325,
+          "interval95": [
+            -0.012382031743440873,
+            0.023670304012581328
+          ]
+        }
+      },
+      "service": {
+        "prior": {
+          "crps": 0.6475,
+          "truthMass": 0.25,
+          "coverage": 1,
+          "width": 3
+        },
+        "raw": {
+          "crps": 0,
+          "truthMass": 1,
+          "coverage": 1,
+          "width": 0
+        },
+        "ranks": {
+          "histogram": [
+            11,
+            7,
+            6,
+            9,
+            7,
+            8,
+            9,
+            7,
+            5,
+            11,
+            7,
+            7,
+            12,
+            6,
+            8,
+            4,
+            12,
+            9,
+            9,
+            10,
+            8,
+            10,
+            6,
+            8,
+            4
+          ],
+          "deviation": 0.030000000000000027,
+          "outsideBand": false
+        },
+        "priorMinusRaw": {
+          "reduction": 0.6475,
+          "interval95": [
+            0.61,
+            0.68
+          ]
+        }
+      },
+      "total": {
+        "prior": {
+          "crps": 0.7097222222222205,
+          "truthMass": 0.2029166666666666,
+          "coverage": 1,
+          "width": 5
+        },
+        "raw": {
+          "crps": 0.5006031567886422,
+          "truthMass": 0.32785458867568706,
+          "coverage": 0.98,
+          "width": 2.98
+        },
+        "ranks": {
+          "histogram": [
+            9,
+            12,
+            8,
+            7,
+            8,
+            14,
+            8,
+            7,
+            6,
+            7,
+            8,
+            10,
+            11,
+            12,
+            7,
+            4,
+            8,
+            4,
+            7,
+            9,
+            5,
+            10,
+            4,
+            8,
+            7
+          ],
+          "deviation": 0.07499999999999996,
+          "outsideBand": false
+        },
+        "priorMinusRaw": {
+          "reduction": 0.2091190654335802,
+          "interval95": [
+            0.15779381002912368,
+            0.26342727756974477
+          ]
+        }
+      }
+    }
+  },
+  "limitations": [
+    "Within-model parameter recovery only; no protected outcomes used",
+    "Ranks test the finite ABC algorithm, not exact inference. No detected deviation is not proof of calibration."
+  ],
+  "node": "v26.15.1",
+  "revision": "1d9d256cf72b65d4262bced02e10617abe06adeec0a653f93e1c9848d29adb1b"
+}

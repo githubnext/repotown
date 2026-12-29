@@ -1,5 +1,6 @@
 import { elements } from "./engine/modules/dom.js";
 import example from "./calibration-example.json" with { type: "json" };
+import recovery from "./calibration-recovery.json" with { type: "json" };
 
 const h = elements(document);
 const format = new Intl.NumberFormat("en", { maximumFractionDigits: 3 }).format;
@@ -16,7 +17,40 @@ function section(title, headings, rows) {
       h("p", { class: "hint" }, "No supported observations."));
 }
 
+function recoveryReport(r) {
+  const s = r.summary;
+  if (r.rows || r.source !== "synthetic" || !s?.trials ||
+      !["scored", "conditional on completion", "unsupported"].includes(s.status))
+    throw new Error("Choose a synthetic recovery summary exported with --sbc N --aggregate.");
+  const rows = entries(s.measures).flatMap(([name, m]) => {
+    const result = (method, score, ranks, gain) => [name, method, score.crps, score.truthMass,
+      score.coverage, score.width, gain?.interval95, ranks.outsideBand ? "Outside" : "Inside"];
+    return [result("ABC", m.raw, m.ranks, m.priorMinusRaw),
+      ...(m.averaged ? [result("Split average", m.averaged, m.splitRanks, m.rawMinusAveraged)] : [])];
+  });
+  return h("div", {},
+    h("div", { class: "heading" }, h("h2", {}, "Synthetic parameter recovery")),
+    h("p", {}, `${s.completed} of ${s.trials} fits completed. Each simulated enterprise supplied ${r.windows} independent `,
+      `${r.trainingHours}-hour windows. No held-out outcomes were used.`),
+    h("p", {}, `Outcomes: ${pairs(s.outcomes)}. `,
+      s.completed !== s.trials ? "Scores describe completed fits only. Failures prevent an unconditional conclusion." : ""),
+    section("Recovery on known configurations",
+      ["Parameter", "Method", "CRPS", "Mass on truth", "90% coverage", "Width", "CRPS gain (95%)", "Rank band"], rows),
+    s.completed ? h("p", { class: "hint" }, "Positive gains favor ABC over the prior, or split averaging over ABC. ",
+      "Split averaging preserves total capacity and service time while weighting ownership by its prior. ",
+      `The simultaneous 95% rank band has radius ${value(s.simultaneous95Radius)}. Staying inside does not prove calibration.`) : null,
+    section("Fit outcomes by runner capacity", ["Total runners", "Outcomes"],
+      entries(s.byCapacity).map(([capacity, outcomes]) => [capacity, pairs(outcomes)])),
+    h("p", { class: "hint" }, "This tests inference under a known simulator, not predictive or causal validity."),
+    h("code", {}, `Simulator ${r.revision}`));
+}
+
 function report(r) {
+  if (r?.version === 1 && r.study === "The Calibrated Enterprise" && r.status !== "historical" &&
+      (!Number.isSafeInteger(r.trainingHours) || r.trainingHours < 168 || !Number.isSafeInteger(r.windows) || r.windows < 1))
+    throw new Error("Each calibration window must cover at least 168 consecutive hours.");
+  if (r?.version === 1 && r.study === "The Calibrated Enterprise" && r.protocol === "sbc-panel-v1")
+    return recoveryReport(r);
   if (r?.version !== 1 || r.study !== "The Calibrated Enterprise" || r.fit || r.design ||
       !["historical", "unsupported", "complete", "empty", "budget exhausted"].includes(r.status))
     throw new Error("Choose a version 1 calibration report exported with --aggregate.");
@@ -28,7 +62,7 @@ function report(r) {
       r.status === "budget exhausted" ? "The last population is incomplete. No independent predictions were made." :
       r.status === "unsupported" ? `Missing support: ${r.missing.join(", ")}` :
       r.status === "historical" ? "Final observed states, not simulated outcomes." :
-      "Each particle is a possible enterprise. Intervals describe uncertainty, not a recommendation."),
+      `${r.windows} training windows of ${r.trainingHours} hours each. Each particle is a possible enterprise, not a recommendation.`),
     r.states ? section("Historical replay", ["Window", "Object states"], r.states.map((s, i) => [i + 1, pairs(s)])) : null,
     effect ? h("div", { class: "grid" },
       h("article", {}, h("h3", {}, "Predicted change in deliveries"), h("h2", {}, value(effect.predicted)),
@@ -39,7 +73,7 @@ function report(r) {
         h("p", {}, "Mean across paired simulated policies."))) : null,
     effect ? h("p", { class: "hint" }, `${effect.kind === "runners" ? "Runner capacity" : "Required approvals"} · ${effect.status}. `,
       effect.interval && effect.interval[0] <= 0 && effect.interval[1] >= 0 ? "The interval includes no change. " : "",
-      "Synthetic recovery cannot establish real-world causal validity.") : null,
+      "The outcome covers the following 24 hours. Synthetic recovery cannot establish real-world causal validity.") : null,
     r.waves ? section("History matching", ["Wave", "Retained", "Estimated prior share", "Exclusions by pattern"],
       r.waves.map(w => [w.wave + 1, w.retained, w.priorVolume, pairs(w.reasons)])) : null,
     r.diagnostics?.length ? section("ABC populations", ["Round", "Tolerance", "Acceptance", "Effective size", "Distinct towns"],
@@ -54,7 +88,7 @@ function report(r) {
         m.mass.map(x => `${x.value}: ${value(x.weight)}`).join(", ")])) : null,
     r.posterior ? section("Identifiability", ["Parameter", "Paired with", "Weighted correlation"],
       r.posterior.correlations.map(p => [p.a, p.b, p.rho])) : null,
-    r.equivalent?.length ? h("p", { class: "hint" }, `${r.equivalent.length} pairs matched the same first-day events. `,
+    r.equivalent?.length ? h("p", { class: "hint" }, `${r.equivalent.length} pairs matched the same pre-intervention week. `,
       "On fresh workloads, changing owned capacity exposed differences of up to ",
       `${Math.max(...r.equivalent.map(e => Math.abs(e.availableHourDifference)))} available runner hours and `,
       `${Math.max(...r.equivalent.flatMap(e => [Math.abs(e.minDeliveries), Math.abs(e.maxDeliveries)]))} deliveries.`) : null,
@@ -104,6 +138,8 @@ export function calibrationDashboard(main, status, download) {
     h("p", {}, "What does a matching queue tell us about adding runners? ", h("a", { href: "#calibrated-enterprise" }, "Replay the example")),
     h("div", { class: "setup" }, h("p", {}, "Inspect a local ", h("code", {}, "study calibrate --aggregate"), " report. Files stay in this tab."),
       h("div", { class: "actions" }, h("label", {}, "Open report ", input),
+        h("button", { onclick() { input.value = ""; output.replaceChildren(report(recovery)); status.textContent = "Showing the synthetic recovery study."; } },
+          "Show recovery study"),
         h("button", { onclick() { input.value = ""; output.replaceChildren(report(example)); status.textContent = "Showing the synthetic example."; } },
           "Restore example"), download("Download example", "calibration.json", example)), status), output);
 }
