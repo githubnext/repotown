@@ -4,6 +4,33 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("policy laboratory freezes the hypothesis, shows harm and clears the reveal on case change", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#policy-laboratory` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const button = name => [...document.querySelectorAll("button")].find(b => b.textContent === name);
+    const find = name => document.querySelector(`[aria-label="${name}"]`);
+    for (let i = 0; i < 300 && !button("Freeze hypothesis"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    button("Freeze hypothesis").click();
+    const blocked = !button("Reveal pilot outcomes");
+    find("Comparison").selectedIndex = find("Experimental unit").selectedIndex = 1;
+    button("Freeze hypothesis").click();
+    const frozen = find("Policy").disabled && !find("Who benefits?");
+    button("Reveal pilot outcomes").click();
+    button("Reject").click();
+    const revealed = document.body.innerText;
+    find("Case").selectedIndex = 1;
+    find("Case").dispatchEvent(new Event("change"));
+    return { blocked, frozen, revealed, cleared: !find("Who benefits?") && !find("Policy").disabled };
+  });
+  assert.ok(result.blocked && result.frozen && result.cleared);
+  assert.match(result.revealed, /Route · Decrease/);
+  assert.match(result.revealed, /Sound reasoning/);
+  assert.match(result.revealed, /Abstain/);
+});
+
 cityTest("security finance links distinct suppliers to the same root and replays the settlement", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

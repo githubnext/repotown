@@ -84,6 +84,10 @@ async function lookup(id) {
 }
 
 async function main() {
+  if (process.argv[2] === "pilot") {
+    const { pilotCLI } = await import("./empirical/pilot.mjs");
+    return pilotCLI(process.argv.slice(3));
+  }
   if (process.argv[2] === "predictive") {
     const { predictiveCLI } = await import("./empirical/predictive.mjs");
     return predictiveCLI(process.argv.slice(3));
