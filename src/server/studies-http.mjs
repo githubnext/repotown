@@ -1,147 +1,150 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { glob, lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { availableParallelism } from "node:os";
-import { join, resolve } from "node:path";
-import { Worker } from "node:worker_threads";
-import CracktroSim from "../../public/cracktro/sim.js";
-import { observeTrial } from "../../public/cracktro/studies/study.js";
 import {
-  catalog, dashboard, resolveStudy, shareLink, studyHistoricalDoc, studyId, studyLink, studyValue,
+  catalog, shareLink, studyHistoricalDoc, studyId, studyLink, studyValue,
 } from "../../public/studies.js";
 import {
   compareStudyArms, DECISION_META, explainStudyResult, metricDefinition, summarizeStudyRun,
 } from "../engine/study-semantics.js";
+import {
+  buildPortableSpecFromManifest,
+  createStudiesService,
+  recomputeResultsFromRecord,
+  StudyError,
+} from "../studies/api.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { readBody } from "./real.mjs";
 
 export const STUDIES_PATH = "/.repotown/studies";
-const MAX_STORED_RUNS = 64;
 const MAX_BODY_BYTES = 512 * 1024;
 const RUN_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$/;
 
-function nodeWorker(model) {
-  const thread = new Worker(new URL("../../scripts/study-worker.mjs", import.meta.url), { workerData: model });
-  const events = new EventTarget();
-  const exited = new Promise(resolveExit => thread.once("exit", resolveExit));
-  thread.on("message", data => events.dispatchEvent(new MessageEvent("message", { data })));
-  thread.on("error", error => events.dispatchEvent(Object.assign(new Event("error"), { error })));
-  thread.on("messageerror", () => events.dispatchEvent(new Event("messageerror")));
-  return Object.assign(events, {
-    exited,
-    postMessage: message => thread.postMessage(message),
-    terminate: () => thread.terminate(),
-  });
-}
-
-async function runNodeTrial({ model, arm, seed, config, steps, batchSteps = steps, trajectory = false }, signal) {
-  if (!model.startsWith("file:")) throw new Error("Study models must be local files");
-  if (signal?.aborted) throw signal.reason ?? Object.assign(new Error("Study cancelled."), { name: "AbortError" });
-  const worker = nodeWorker(model);
-  const sim = CracktroSim.create({ worker: () => worker, config, seed });
-  let onAbort;
-  try {
-    const aborted = signal ? new Promise((_, reject) => {
-      if (signal.aborted) {
-        reject(signal.reason ?? Object.assign(new Error("Study cancelled."), { name: "AbortError" }));
-        return;
-      }
-      onAbort = () => {
-        void worker.terminate();
-        reject(signal.reason ?? Object.assign(new Error("Study cancelled."), { name: "AbortError" }));
-      };
-      signal.addEventListener("abort", onAbort, { once: true });
-    }) : null;
-    await (aborted ? Promise.race([sim.ready, aborted]) : sim.ready);
-    const observed = observeTrial(sim, steps, batchSteps, trajectory);
-    const { position, state, states } = await (aborted ? Promise.race([observed, aborted]) : observed);
-    return { arm, seed, config, position, state, ...(trajectory && { states }) };
-  } catch (error) {
-    if (signal?.aborted || error?.name === "AbortError") {
-      throw Object.assign(new Error("Study cancelled."), { name: "AbortError" });
-    }
-    throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
-  } finally {
-    if (signal && onAbort) signal.removeEventListener("abort", onAbort);
-    await sim.close().catch(() => {});
-    await worker.exited;
-  }
-}
-
-async function safeJsonFile(path, maxBytes = 8 * 1024 * 1024) {
-  const stat = await lstat(path);
-  if (!stat.isFile() || stat.size > maxBytes) throw new Error("Invalid study file");
-  return JSON.parse(await readFile(path, "utf8"));
+/**
+ * Normalize canonical `semantics.mjs` direction strings (`higher-is-better` / `lower-is-better`)
+ * into Study Card polarity strings (`higher` / `lower` / `neutral`).
+ * @param {string | undefined} dir
+ * @returns {"higher" | "lower" | "neutral"}
+ */
+function toCardDirection(dir) {
+  if (dir === "higher-is-better" || dir === "higher") return "higher";
+  if (dir === "lower-is-better" || dir === "lower") return "lower";
+  return "neutral";
 }
 
 /**
- * Build a compact, LLM-safe and UI-ready Study Card payload from a study + run/comparison state.
+ * Build Study Card comparisons directly from canonical `reduceStudyResults` output when raw trial rows
+ * are not loaded in memory.
+ * @param {Record<string, any>} canonicalResults
+ * @param {any} entry
+ * @param {readonly string[]} metrics
+ */
+function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
+  const sci = canonicalResults.scientificOutcome ?? { decision: "abstain", reason: "" };
+  const sciStatus = /** @type {keyof typeof DECISION_META} */ (
+    Object.hasOwn(DECISION_META, sci.decision) ? sci.decision : "abstain"
+  );
+  const overallDecisionMeta = DECISION_META[sciStatus];
+
+  return (canonicalResults.comparisons ?? []).map((/** @type {any} */ comp) => {
+    const metricEntries = metrics.map(mName => {
+      const m = comp.metrics?.[mName];
+      const def = metricDefinition(entry, mName);
+      const direction = m?.direction ? toCardDirection(m.direction) : def.direction;
+      const nPaired = m?.nPairs ?? 0;
+      const missingPairs = m?.missingPairs ?? 0;
+      /** @type {keyof typeof DECISION_META} */
+      let mStatus = "inconclusive";
+      if (direction === "neutral") mStatus = "abstain";
+      else if (nPaired < 4 || !m?.ci95) mStatus = "insufficient-evidence";
+      else if (m.directionallySupported) mStatus = "supported";
+      else if (m.directionallyRegressed) mStatus = "rejected";
+      const mMeta = DECISION_META[mStatus];
+      return {
+        metric: mName,
+        label: m?.label ?? def.label,
+        direction,
+        nPaired,
+        missingRef: missingPairs,
+        missingArm: 0,
+        referenceMean: m?.referenceMean ?? null,
+        candidateMean: m?.candidateMean ?? null,
+        meanDelta: m?.delta ?? null,
+        pairedCi95: m?.ci95 ?? null,
+        decisionStatus: mMeta.status,
+        decisionLabel: mMeta.label,
+      };
+    });
+
+    const primaryMetric = sci.primaryMetric && metrics.includes(sci.primaryMetric)
+      ? sci.primaryMetric
+      : (metrics[0] ?? null);
+    const primaryEntry = metricEntries.find(x => x.metric === primaryMetric) ?? metricEntries[0];
+    const armDecisionMeta = comp.candidateArm === sci.bestCandidateArm
+      ? overallDecisionMeta
+      : (DECISION_META[/** @type {keyof typeof DECISION_META} */ (primaryEntry?.decisionStatus ?? "abstain")] ?? overallDecisionMeta);
+
+    return {
+      referenceArm: comp.referenceArm,
+      candidateArm: comp.candidateArm,
+      sharedSeeds: primaryEntry?.nPaired ?? 0,
+      primaryMetric,
+      decision: {
+        status: armDecisionMeta.status,
+        label: armDecisionMeta.label,
+        tone: armDecisionMeta.tone,
+        icon: armDecisionMeta.icon,
+        rationale: sci.reason || "",
+      },
+      metrics: metricEntries,
+    };
+  });
+}
+
+/**
+ * Build a compact, LLM-safe and UI-ready Study Card payload from a study + live/partial run
+ * OR completed canonical `results` (`arms`, `comparisons`, `scientificOutcome`).
  * Never includes raw trial arrays or large histories.
  */
 export function buildStudyCardPayload(study, {
   run = null,
+  results: canonicalResults = null,
   comparison = null,
   selectedMetrics = undefined,
   referenceArm = undefined,
 } = {}) {
   const { entry, spec, design, runs } = study;
   const metrics = (selectedMetrics?.length ? selectedMetrics : entry.metrics).slice(0, 6);
-  const rows = run?.rows ?? [];
-  const totalTrials = run?.totalTrials ?? runs.length;
-  const completedTrials = run?.completedTrials ?? rows.length;
-  const status = run?.status ?? "ready";
+
+  const runState = run?.state ?? run;
+  const rows = Array.isArray(run?.rows)
+    ? run.rows
+    : Array.isArray(run?.trials)
+      ? run.trials
+      : [];
+  const effectiveResults = canonicalResults
+    ?? (run?.manifest && run?.checkpoints ? recomputeResultsFromRecord(run) : (run?.results ?? null));
+
+  const hasRunEvidence = Boolean(runState || effectiveResults || rows.length > 0);
+  const status = runState?.status ?? effectiveResults?.executionStatus ?? "ready";
+  const defaultTotal = runs?.length ?? (Object.keys(design.arms).length * design.seeds.length);
+  const totalTrials = runState?.totalTrials
+    ?? runState?.progress?.totalTrials
+    ?? effectiveResults?.expectedTrials
+    ?? (rows.length > 0 ? Math.max(rows.length, defaultTotal) : defaultTotal);
+  const completedTrials = runState?.completedTrials
+    ?? runState?.progress?.completedTrials
+    ?? effectiveResults?.trialCount
+    ?? rows.length;
+
   const comp = comparison ?? (rows.length > 0 ? compareStudyArms(study, rows, {
-    referenceArm,
+    referenceArm: referenceArm ?? effectiveResults?.referenceArm,
     metrics,
     allowPartial: true,
   }) : null);
 
-  const armSummaries = rows.length > 0
-    ? summarizeStudyRun(study, rows, { allowPartial: true, metrics })
-    : Object.keys(design.arms).map(arm => ({
-      arm,
-      completedSeeds: 0,
-      expectedSeeds: design.seeds.length,
-      metrics: Object.fromEntries(metrics.map(m => [m, {
-        ...metricDefinition(entry, m),
-        nTotal: 0, nObserved: 0, nMissing: 0, missingRate: 0,
-        count: 0, mean: null, median: null, sd: null, min: null, max: null, ci95: null,
-      }])),
-    }));
-
-  const decision = comp?.decision ?? (status === "running" ? {
-    ...DECISION_META["insufficient-evidence"],
-    rationale: `Running synthetic trials (${completedTrials} of ${totalTrials} complete)…`,
-    caveats: [],
-  } : status === "cancelled" ? {
-    ...DECISION_META["insufficient-evidence"],
-    rationale: `Stopped at ${completedTrials} of ${totalTrials} trials. Resume to finish all matched seeds.`,
-    caveats: [],
-  } : {
-    ...DECISION_META.abstain,
-    rationale: "Planned design; run the study to observe synthetic outcomes across matched seeds.",
-    caveats: [],
-  });
-
-  return {
-    kind: "study-card",
-    studyId: run?.studyId ?? spec.id,
-    template: entry.id,
-    title: entry.title,
-    question: entry.question,
-    odd: entry.odd,
-    historicalDoc: studyHistoricalDoc(entry),
-    interpretation: entry.interpretation ?? null,
-    runId: run?.runId ?? null,
-    status,
-    completedTrials,
-    totalTrials,
-    steps: design.steps,
-    seeds: design.seeds,
-    arms: Object.keys(design.arms),
-    referenceArm: comp?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
-    selectedMetrics: metrics,
-    armSummaries: armSummaries.map(a => ({
+  let formattedArmSummaries;
+  if (rows.length > 0) {
+    const summarized = summarizeStudyRun(study, rows, { allowPartial: true, metrics });
+    formattedArmSummaries = summarized.map(a => ({
       arm: a.arm,
       completedSeeds: a.completedSeeds,
       expectedSeeds: a.expectedSeeds,
@@ -156,8 +159,51 @@ export function buildStudyCardPayload(study, {
           ci95: stat.ci95,
         }];
       })),
-    })),
-    comparisons: (comp?.comparisons ?? []).map(c => ({
+    }));
+  } else if (effectiveResults?.arms) {
+    formattedArmSummaries = Object.keys(design.arms).map(arm => {
+      const armStats = effectiveResults.arms[arm] ?? {};
+      const firstStat = /** @type {any} */ (Object.values(armStats)[0]);
+      return {
+        arm,
+        completedSeeds: firstStat?.totalTrials ?? (status === "completed" ? design.seeds.length : 0),
+        expectedSeeds: design.seeds.length,
+        metrics: Object.fromEntries(metrics.map(m => {
+          const stat = armStats[m];
+          const def = metricDefinition(entry, m);
+          const nMissing = (stat?.missingCount ?? 0) + (stat?.censoredCount ?? 0);
+          return [m, {
+            label: stat?.label ?? def.label,
+            direction: stat?.direction ? toCardDirection(stat.direction) : def.direction,
+            nObserved: stat?.count ?? 0,
+            nMissing,
+            mean: stat?.mean ?? null,
+            ci95: stat?.ci95 ?? null,
+          }];
+        })),
+      };
+    });
+  } else {
+    formattedArmSummaries = Object.keys(design.arms).map(arm => ({
+      arm,
+      completedSeeds: 0,
+      expectedSeeds: design.seeds.length,
+      metrics: Object.fromEntries(metrics.map(m => {
+        const def = metricDefinition(entry, m);
+        return [m, {
+          label: def.label,
+          direction: def.direction,
+          nObserved: 0,
+          nMissing: 0,
+          mean: null,
+          ci95: null,
+        }];
+      })),
+    }));
+  }
+
+  const formattedComparisons = comp
+    ? (comp.comparisons ?? []).map(c => ({
       referenceArm: c.referenceArm,
       candidateArm: c.candidateArm,
       sharedSeeds: c.sharedSeeds,
@@ -183,7 +229,78 @@ export function buildStudyCardPayload(study, {
         decisionStatus: m.decision.status,
         decisionLabel: m.decision.label,
       })),
-    })),
+    }))
+    : effectiveResults?.comparisons
+      ? mapCanonicalComparisonsToCard(effectiveResults, entry, metrics)
+      : [];
+
+  let decision;
+  if (comparison?.decision) {
+    decision = comparison.decision;
+  } else if (status === "running" || status === "queued" || status === "planned") {
+    decision = comp?.decision ?? {
+      ...DECISION_META["insufficient-evidence"],
+      rationale: `Running synthetic trials (${completedTrials} of ${totalTrials} complete)…`,
+      caveats: [],
+    };
+  } else if (status === "cancelled" || status === "paused" || status === "interrupted") {
+    decision = comp?.decision ?? {
+      ...DECISION_META["insufficient-evidence"],
+      rationale: `Stopped at ${completedTrials} of ${totalTrials} trials (${status}). Resume to finish all matched seeds.`,
+      caveats: [],
+    };
+  } else if (status === "failed") {
+    decision = {
+      ...DECISION_META.abstain,
+      rationale: `Study run failed after ${completedTrials} of ${totalTrials} trials.`,
+      caveats: [],
+    };
+  } else if (effectiveResults?.scientificOutcome && !referenceArm && !selectedMetrics?.length) {
+    const sci = effectiveResults.scientificOutcome;
+    const sciKey = /** @type {keyof typeof DECISION_META} */ (
+      Object.hasOwn(DECISION_META, sci.decision) ? sci.decision : "abstain"
+    );
+    decision = {
+      ...DECISION_META[sciKey],
+      rationale: sci.reason,
+      caveats: comp?.decision?.caveats ?? [],
+    };
+  } else if (comp?.decision) {
+    decision = comp.decision;
+  } else if (hasRunEvidence && status === "completed") {
+    decision = {
+      ...DECISION_META["insufficient-evidence"],
+      rationale: `Completed ${completedTrials} of ${totalTrials} synthetic trial(s); insufficient paired observations for comparative inference.`,
+      caveats: [],
+    };
+  } else {
+    decision = {
+      ...DECISION_META.abstain,
+      rationale: "Planned design; run the study to observe synthetic outcomes across matched seeds.",
+      caveats: [],
+    };
+  }
+
+  return {
+    kind: "study-card",
+    studyId: runState?.studyId ?? effectiveResults?.studyId ?? spec.id,
+    template: entry.id,
+    title: entry.title,
+    question: entry.question,
+    odd: entry.odd,
+    historicalDoc: studyHistoricalDoc(entry),
+    interpretation: entry.interpretation ?? effectiveResults?.interpretation ?? null,
+    runId: runState?.runId ?? effectiveResults?.runId ?? null,
+    status,
+    completedTrials,
+    totalTrials,
+    steps: design.steps,
+    seeds: design.seeds,
+    arms: Object.keys(design.arms),
+    referenceArm: comp?.referenceArm ?? effectiveResults?.referenceArm ?? referenceArm ?? Object.keys(design.arms)[0] ?? null,
+    selectedMetrics: metrics,
+    armSummaries: formattedArmSummaries,
+    comparisons: formattedComparisons,
     decision: {
       status: decision.status,
       label: decision.label,
@@ -198,524 +315,643 @@ export function buildStudyCardPayload(study, {
 }
 
 /**
- * Create a unified Studies service that dynamically delegates to `../studies/api.mjs` when available
- * and falls back cleanly to `public/studies.js` + `study-worker.mjs` + `study-semantics.js`.
- *
- * @param {{ cwd?: string, env?: NodeJS.ProcessEnv }} [options]
+ * Map a StudyError into an HTTP-friendly Error carrying `.status`.
+ * @param {any} err
  */
-export function createStudiesBackend({ cwd = process.cwd(), env = process.env } = {}) {
-  const customDir = env.REPOTOWN_STUDIES_DIR ? resolve(cwd, env.REPOTOWN_STUDIES_DIR) : null;
-  const defaultStudiesDir = customDir ?? resolve(cwd, ".repotown/studies");
-  const defaultRunsDir = join(defaultStudiesDir, "runs");
+function toHttpStudyError(err) {
+  if (err instanceof StudyError) {
+    const status = err.code === "ERR_NOT_FOUND" ? 404 : err.code === "ERR_CONFLICT" ? 409 : 400;
+    return Object.assign(new Error(err.message, { cause: err }), { status, code: err.code });
+  }
+  return err;
+}
 
-  /** @type {Map<string, any>} */
+/**
+ * Create a unified Studies backend that delegates directly to canonical `createStudiesService` (`../studies/api.mjs`),
+ * sharing the exact `.repotown/runs/` (or `$REPOTOWN_STUDIES_DIR/runs/`) store across CLI, MCP, HTTP, and Clover.
+ *
+ * @param {{
+ *   cwd?: string,
+ *   repoRoot?: string,
+ *   env?: NodeJS.ProcessEnv,
+ *   service?: ReturnType<typeof createStudiesService>
+ * }} [options]
+ */
+export function createStudiesBackend({
+  cwd = process.cwd(),
+  repoRoot = undefined,
+  env = process.env,
+  service: providedService = undefined,
+} = {}) {
+  const service = providedService ?? createStudiesService({ cwd, repoRoot, env });
+  const hasExplicitStudiesDir = Boolean(env?.REPOTOWN_STUDIES_DIR);
+
+  /**
+   * Ephemeral spec overlay used ONLY when `createCustomStudy(spec, { persist: false })` is invoked
+   * without `REPOTOWN_STUDIES_DIR` so read-only tests never dirty the repository checkout with spec files.
+   * All runs execute and persist through canonical `service`!
+   * @type {Map<string, Record<string, any>>}
+   */
   const memorySpecs = new Map();
-  /** @type {Map<string, any>} */
-  const runs = new Map();
-  /** @type {Map<string, { controller: AbortController, promise: Promise<any> }>} */
-  const activeControllers = new Map();
 
-  let canonicalPromise = null;
-  async function loadCanonicalService() {
-    if (canonicalPromise !== null) return canonicalPromise;
-    canonicalPromise = import(new URL("../studies/api.mjs", import.meta.url).href)
-      .then(mod => typeof mod.createStudiesService === "function" ? mod.createStudiesService({ cwd, env }) : null)
-      .catch(() => null);
-    return canonicalPromise;
-  }
+  /**
+   * Active in-process AbortControllers for HTTP/Clover `wait: false` runs so `cancelRun` and `close()`
+   * terminate worker threads deterministically without leaving orphan processes.
+   * @type {Map<string, { controller: AbortController, promise: Promise<any> }>}
+   */
+  const inFlight = new Map();
 
-  function shouldPersistToDisk() {
-    if (customDir) return true;
-    return existsSync(defaultRunsDir);
-  }
-
-  async function persistRunRecord(record) {
-    if (!shouldPersistToDisk()) return;
-    try {
-      await mkdir(defaultRunsDir, { recursive: true });
-      const file = join(defaultRunsDir, `${record.runId}.json`);
-      const tmp = `${file}.${process.pid}.tmp`;
-      await writeFile(tmp, `${JSON.stringify(record, null, 2)}\n`, "utf8");
-      await rename(tmp, file);
-    } catch { /* non-fatal if directory is read-only */ }
-  }
-
-  async function readDiskRun(runId) {
-    if (!RUN_ID_RE.test(runId)) return null;
-    for (const dir of [defaultRunsDir, resolve(cwd, ".repotown/research/runs")]) {
-      const path = join(dir, `${runId}.json`);
-      try {
-        const data = await safeJsonFile(path);
-        if (data && typeof data === "object") {
-          const normalized = normalizeExternalRun(runId, data);
-          if (normalized) return normalized;
-        }
-      } catch { /* try next */ }
+  function resolveInputWithMemory(idOrSpec) {
+    if (typeof idOrSpec === "string") {
+      const trimmed = idOrSpec.trim();
+      if (!trimmed) throw new Error("Expected a study ID or specification.");
+      if (memorySpecs.has(trimmed)) return memorySpecs.get(trimmed);
+      return trimmed;
     }
-    const canonical = await loadCanonicalService();
-    if (canonical) {
-      for (const method of ["getRun", "status", "results"]) {
-        if (typeof canonical[method] === "function") {
-          try {
-            const found = await canonical[method](runId);
-            if (found) return normalizeExternalRun(runId, found);
-          } catch { /* ignore */ }
-        }
+    if (idOrSpec && typeof idOrSpec === "object" && !Array.isArray(idOrSpec)) {
+      if (typeof idOrSpec.id === "string" && !idOrSpec.template && memorySpecs.has(idOrSpec.id)) {
+        return { ...memorySpecs.get(idOrSpec.id), ...idOrSpec };
       }
+      if (typeof idOrSpec.id === "string" && catalog.has(idOrSpec.id) && Object.keys(idOrSpec).length > 1 && !idOrSpec.template) {
+        return { ...idOrSpec, id: `${idOrSpec.id.slice(0, 40)}-custom`, template: idOrSpec.id };
+      }
+      return idOrSpec;
     }
-    return null;
+    throw new Error("Expected a study ID or specification.");
   }
 
-  function normalizeExternalRun(runId, raw) {
-    const record = raw.run && typeof raw.run === "object" ? raw.run : raw;
-    const spec = raw.spec ?? record.spec ?? (typeof record.studyId === "string" ? { id: record.studyId } : null);
-    if (!spec) return null;
-    const rows = Array.isArray(raw.rows) ? raw.rows : Array.isArray(record.rows) ? record.rows : Array.isArray(record.trials) ? record.trials : [];
+  /**
+   * Build a `{ entry, spec, design, runs }` study view from a unified `service.describe` definition.
+   * @param {Record<string, any>} def
+   */
+  function studyViewFromDefinition(def) {
+    const templateId = def.template ?? def.id;
+    const entry = catalog.get(templateId) ?? {
+      id: templateId,
+      title: def.title ?? def.id,
+      question: def.question ?? "",
+      odd: typeof def.odd === "string" ? def.odd : (def.odd?.file ?? ""),
+      metrics: (def.metrics?.items ?? []).map((/** @type {any} */ m) => m.name),
+    };
+    const design = {
+      model: `./${templateId}.js`,
+      seeds: def.design?.seeds ?? def.population?.seeds ?? [],
+      steps: def.design?.steps ?? 1,
+      batchSteps: def.design?.batchSteps ?? def.design?.steps ?? 1,
+      arms: def.arms?.definitions ?? {},
+    };
+    const portableSpec = buildPortableSpecFromManifest(
+      {
+        studyId: def.id,
+        templateId,
+        design,
+      },
+      service.repoRoot,
+    );
+    const totalTrials = def.design?.totalTrials ?? (Object.keys(design.arms).length * design.seeds.length);
     return {
-      runId: record.runId ?? record.id ?? runId,
-      studyId: spec.id,
-      template: spec.template ?? spec.id,
-      spec,
-      status: record.status ?? (rows.length ? "completed" : "ready"),
-      createdAt: record.createdAt ?? new Date().toISOString(),
-      updatedAt: record.updatedAt ?? new Date().toISOString(),
-      completedTrials: record.completedTrials ?? rows.length,
-      totalTrials: record.totalTrials ?? rows.length,
-      rows,
-      error: record.error ?? null,
+      entry,
+      spec: portableSpec,
+      design,
+      runs: Array.from({ length: totalTrials }),
     };
   }
 
-  async function discoverLocalSpecs() {
-    const items = new Map(memorySpecs);
-    try {
-      const stat = await lstat(defaultStudiesDir);
-      if (stat.isDirectory()) {
-        for await (const file of glob("*.json", { cwd: defaultStudiesDir })) {
-          const id = file.slice(0, -5);
-          if (!studyId.test(id) || catalog.has(id)) continue;
-          try {
-            const spec = await safeJsonFile(join(defaultStudiesDir, file), 64 * 1024);
-            if (spec?.id === id) items.set(id, spec);
-          } catch { /* ignore invalid local file */ }
-        }
-      }
-    } catch { /* directory absent */ }
-    return items;
+  /**
+   * Convert a canonical `service.inspectRun(runId)` bundle into `{ study, compactRun, rows, verifiedResults, portableSpec }`.
+   * @param {ReturnType<typeof service.inspectRun>} rec
+   */
+  function buildViewFromRunRecord(rec) {
+    const { manifest, state } = rec;
+    const templateId = manifest.templateId ?? state.templateId ?? manifest.studyId;
+    const entry = catalog.get(templateId) ?? {
+      id: templateId,
+      title: manifest.title ?? manifest.studyId,
+      question: manifest.protocol?.question ?? "",
+      odd: manifest.studyMetadata?.oddFile ?? "",
+      interpretation: manifest.studyMetadata?.interpretation ?? null,
+      metrics: (manifest.studyMetadata?.metricsMeta ?? []).map((/** @type {any} */ m) => m.name),
+    };
+    const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
+    const study = {
+      entry,
+      spec: portableSpec,
+      design: manifest.design,
+      runs: manifest.trialsPlan ?? [],
+    };
+    const verifiedResults = recomputeResultsFromRecord(rec);
+    const rows = Array.isArray(rec.trials) ? rec.trials : [];
+    const totalTrials = state.progress?.totalTrials ?? manifest.design?.totalTrials ?? rows.length;
+    const completedTrials = state.progress?.completedTrials ?? rows.length;
+
+    const compactRun = {
+      runId: state.runId,
+      studyId: state.studyId,
+      template: templateId,
+      templateId,
+      spec: portableSpec,
+      status: state.status,
+      createdAt: state.createdAt,
+      startedAt: state.startedAt ?? null,
+      updatedAt: state.updatedAt,
+      completedAt: state.completedAt ?? null,
+      completedTrials,
+      totalTrials,
+      progress: state.progress,
+      budget: state.budget ?? null,
+      error: typeof state.error === "string" ? state.error : (state.error?.message ?? null),
+    };
+
+    return { study, compactRun, rows, verifiedResults, portableSpec };
   }
 
-  async function resolveTarget(input) {
-    if (input && typeof input === "object" && !Array.isArray(input)) {
-      if (typeof input.id === "string" && catalog.has(input.id) && Object.keys(input).length > 1 && !input.template) {
-        return resolveStudy({ ...input, id: `${input.id}-custom`, template: input.id });
-      }
-      if (typeof input.id === "string" && !input.template) {
-        const locals = await discoverLocalSpecs();
-        const saved = locals.get(input.id);
-        if (saved) return resolveStudy({ ...saved, ...input });
-      }
-      return resolveStudy(input);
+  function inspectCanonicalRun(runId) {
+    if (!runId || typeof runId !== "string" || !RUN_ID_RE.test(runId)) {
+      throw Object.assign(new Error(`Invalid run ID: ${runId}`), { status: 400 });
     }
-    if (typeof input !== "string" || !input.trim()) throw new Error("Expected a study ID or specification.");
-    const id = input.trim();
-    if (catalog.has(id)) return resolveStudy(id);
-    const locals = await discoverLocalSpecs();
-    if (locals.has(id)) return resolveStudy(locals.get(id));
-    throw new Error(`Unknown study: ${id}`);
+    try {
+      return service.inspectRun(runId);
+    } catch (err) {
+      throw toHttpStudyError(err);
+    }
+  }
+
+  /** @param {{ runId?: string, id?: string }} [options] */
+  function resolveRunIdOrLatest({ runId, id } = {}) {
+    if (runId) {
+      inspectCanonicalRun(runId);
+      return runId;
+    }
+    if (id) {
+      const targetId = String(id).trim();
+      const matched = service.runs({ studyId: targetId, limit: 1 }).runs[0];
+      if (!matched) {
+        throw Object.assign(new Error(`No recorded runs for study "${targetId}". Run the study first.`), { status: 404 });
+      }
+      return matched.runId;
+    }
+    const latest = service.runs({ limit: 1 }).runs[0];
+    if (!latest) {
+      throw Object.assign(new Error("No study runs recorded yet."), { status: 404 });
+    }
+    return latest.runId;
   }
 
   async function listStudies({ query = "" } = {}) {
-    const locals = await discoverLocalSpecs();
-    const items = [
-      ...[...catalog.values()].map(entry => ({
-        id: entry.id,
-        template: entry.id,
-        title: entry.title,
-        question: entry.question,
-        odd: entry.odd,
+    const res = await service.list({ query: query || undefined, limit: 200 });
+    const seen = new Set();
+    const items = res.studies.map((/** @type {any} */ s) => {
+      seen.add(s.id);
+      const entry = catalog.get(s.template ?? s.id);
+      return {
+        id: s.id,
+        template: s.template ?? s.id,
+        title: s.source === "local" && entry && s.title === entry.title ? `${entry.title} (local)` : s.title,
+        question: s.question ?? entry?.question ?? "",
+        odd: typeof s.odd === "string" ? s.odd : (s.odd?.file ?? entry?.odd ?? ""),
         historicalDoc: studyHistoricalDoc(entry),
-        metrics: entry.metrics,
-        source: "builtin",
-      })),
-      ...[...locals.values()].map(spec => {
-        const entry = catalog.get(spec.template ?? spec.id);
-        return {
-          id: spec.id,
-          template: spec.template ?? spec.id,
-          title: entry ? `${entry.title} (local)` : spec.id,
-          question: entry?.question ?? "",
-          odd: entry?.odd ?? "",
-          historicalDoc: studyHistoricalDoc(entry),
-          metrics: entry?.metrics ?? [],
-          source: "local",
-        };
-      }),
-    ];
+        metrics: Array.isArray(s.metrics) ? s.metrics : (entry?.metrics ?? []),
+        source: s.source ?? (catalog.has(s.id) ? "builtin" : "local"),
+      };
+    });
+
     const needle = String(query ?? "").trim().toLowerCase();
-    if (!needle) return items;
-    return items.filter(item =>
-      [item.id, item.title, item.question, item.odd, ...item.metrics]
-        .some(field => String(field ?? "").toLowerCase().includes(needle)),
-    );
+    for (const [memId, spec] of memorySpecs) {
+      if (seen.has(memId)) continue;
+      const entry = catalog.get(spec.template ?? spec.id);
+      const item = {
+        id: memId,
+        template: spec.template ?? spec.id,
+        title: entry ? `${entry.title} (local)` : memId,
+        question: spec.question ?? entry?.question ?? "",
+        odd: entry?.odd ?? "",
+        historicalDoc: studyHistoricalDoc(entry),
+        metrics: entry?.metrics ?? [],
+        source: "local",
+      };
+      if (
+        !needle ||
+        [item.id, item.title, item.question, item.odd, ...item.metrics]
+          .some(f => String(f ?? "").toLowerCase().includes(needle))
+      ) {
+        items.push(item);
+      }
+    }
+    return items;
   }
 
   async function describeStudy(idOrSpec) {
-    const study = await resolveTarget(idOrSpec);
-    const { entry, spec, design, runs: trialList } = study;
-    const latest = await findLatestRunForStudy(spec.id);
-    const studyCard = buildStudyCardPayload(study, { run: latest });
+    let def;
+    try {
+      def = await service.describe(resolveInputWithMemory(idOrSpec));
+    } catch (err) {
+      if (err instanceof StudyError && err.code === "ERR_NOT_FOUND") {
+        throw Object.assign(new Error(`Unknown study: ${String(idOrSpec)}`), { status: 404 });
+      }
+      throw toHttpStudyError(err);
+    }
+
+    const studyView = studyViewFromDefinition(def);
+    const latestRunMeta = service.runs({ studyId: def.id, limit: 1 }).runs[0] ?? null;
+    let studyCard;
+    if (latestRunMeta) {
+      const rec = service.inspectRun(latestRunMeta.runId);
+      const { study: runStudy, verifiedResults } = buildViewFromRunRecord(rec);
+      studyCard = buildStudyCardPayload(runStudy, { run: rec, results: verifiedResults });
+    } else {
+      studyCard = buildStudyCardPayload(studyView);
+    }
+
     return {
       study: {
-        id: spec.id,
-        template: entry.id,
-        title: entry.title,
-        question: entry.question,
-        odd: entry.odd,
-        historicalDoc: studyHistoricalDoc(entry),
-        interpretation: entry.interpretation ?? null,
-        steps: design.steps,
-        seeds: design.seeds,
-        arms: design.arms,
-        totalTrials: trialList.length,
-        metrics: entry.metrics.map(m => metricDefinition(entry, m)),
+        id: def.id,
+        template: def.template,
+        title: def.title,
+        question: def.question,
+        odd: studyView.entry.odd,
+        historicalDoc: studyHistoricalDoc(studyView.entry),
+        interpretation: def.interpretation ?? null,
+        steps: studyView.design.steps,
+        seeds: studyView.design.seeds,
+        arms: studyView.design.arms,
+        totalTrials: studyView.runs.length,
+        metrics: studyView.entry.metrics.map((/** @type {string} */ m) => metricDefinition(studyView.entry, m)),
       },
       studyCard,
     };
   }
 
   async function createCustomStudy(spec, { persist = false } = {}) {
-    if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new Error("Expected a study specification object.");
-    const locals = await discoverLocalSpecs();
-    if (catalog.has(spec.id) || locals.has(spec.id)) {
-      throw new Error(`Study already registered: ${spec.id}`);
+    if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+      throw new Error("Expected a study specification object.");
     }
-    const study = await resolveStudy(spec);
-    memorySpecs.set(study.spec.id, study.spec);
-    if (persist || customDir || existsSync(defaultStudiesDir)) {
-      await mkdir(defaultStudiesDir, { recursive: true });
-      const file = join(defaultStudiesDir, `${study.spec.id}.json`);
-      await writeFile(file, `${JSON.stringify(study.spec, null, 2)}\n`, { flag: "wx" });
+    if (typeof spec.id !== "string" || !studyId.test(spec.id)) {
+      throw new Error(`Invalid study ID "${spec.id ?? ""}".`);
     }
-    const studyCard = buildStudyCardPayload(study);
-    return { spec: study.spec, design: study.design, totalTrials: study.runs.length, studyCard };
+    if (catalog.has(spec.id) || memorySpecs.has(spec.id)) {
+      throw Object.assign(new Error(`Study already registered: ${spec.id}`), { status: 409 });
+    }
+    const existingLocal = await service.list({ source: "local", limit: 200 });
+    if (existingLocal.studies.some((/** @type {any} */ s) => s.id === spec.id)) {
+      throw Object.assign(new Error(`Study already registered: ${spec.id}`), { status: 409 });
+    }
+
+    const validation = await service.validate(spec);
+    if (!validation.valid || !validation.normalized) {
+      throw new Error(validation.errors.map((/** @type {any} */ e) => e.message).join("; ") || "Invalid study specification.");
+    }
+
+    if (persist || hasExplicitStudiesDir) {
+      try {
+        await service.register(validation.normalized);
+      } catch (err) {
+        throw toHttpStudyError(err);
+      }
+    } else {
+      memorySpecs.set(validation.normalized.id, validation.normalized);
+    }
+
+    const def = await service.describe(resolveInputWithMemory(validation.normalized.id));
+    const studyView = studyViewFromDefinition(def);
+    const studyCard = buildStudyCardPayload(studyView);
+    return {
+      spec: validation.normalized,
+      design: studyView.design,
+      totalTrials: studyView.runs.length,
+      studyCard,
+    };
   }
 
   /** @param {Record<string, any>} [options] */
-  async function planStudy({ id, spec, seeds, steps, arms, budget } = {}) {
-    const base = spec ?? (typeof id === "string" ? id : null);
-    if (!base) throw new Error("Specify a study ID or spec to plan.");
-    const baseStudy = await resolveTarget(base);
-    const hasOverrides = seeds !== undefined || steps !== undefined || arms !== undefined;
-    const plannedSpec = hasOverrides ? {
-      id: catalog.has(baseStudy.spec.id) ? `${baseStudy.spec.id}-plan` : baseStudy.spec.id,
-      template: baseStudy.entry.id,
-      ...(seeds !== undefined ? { seeds } : { seeds: baseStudy.design.seeds }),
-      ...(steps !== undefined ? { steps } : { steps: baseStudy.design.steps }),
-      ...(arms !== undefined ? { arms } : { arms: Object.keys(baseStudy.design.arms) }),
-    } : baseStudy.spec;
-    const resolved = hasOverrides ? await resolveStudy(plannedSpec) : baseStudy;
+  async function planStudy({ id, spec, seeds, steps, arms, parameters, budget } = {}) {
+    const rawBase = spec ?? (typeof id === "string" ? id : null);
+    if (!rawBase) throw new Error("Specify a study ID or spec to plan.");
+    const target = resolveInputWithMemory(rawBase);
+
+    let fullPlan;
+    let def;
+    try {
+      fullPlan = await service.plan(target, { seeds, steps, arms, parameters, budget });
+      def = await service.describe(target);
+    } catch (err) {
+      if (err instanceof StudyError && err.code === "ERR_NOT_FOUND") {
+        throw Object.assign(new Error(`Unknown study: ${String(rawBase)}`), { status: 404 });
+      }
+      throw toHttpStudyError(err);
+    }
+
+    const baseView = studyViewFromDefinition(def);
+    const plannedArmNames = fullPlan.arms.names;
+    const plannedSeeds = fullPlan.population.seeds;
+    const selectedArms = fullPlan.arms.parameterCombinations
+      ?? Object.fromEntries(plannedArmNames.map((/** @type {string} */ a) => [a, baseView.design.arms[a] ?? {}]));
+    const plannedStudyView = {
+      entry: baseView.entry,
+      spec: buildPortableSpecFromManifest(
+        {
+          studyId: fullPlan.studyId,
+          templateId: fullPlan.templateId,
+          design: {
+            seeds: plannedSeeds,
+            steps: fullPlan.horizon.steps,
+            arms: selectedArms,
+          },
+        },
+        service.repoRoot,
+      ),
+      design: {
+        ...baseView.design,
+        seeds: plannedSeeds,
+        steps: fullPlan.horizon.steps,
+        arms: selectedArms,
+      },
+      runs: Array.from({ length: fullPlan.trials.totalTrials }),
+    };
+
     const maxTrials = budget?.maxTrials ?? 128;
-    const withinBudget = resolved.runs.length <= maxTrials;
-    const studyCard = buildStudyCardPayload(resolved);
+    const withinBudget = fullPlan.budgetCheck.withinBudget && fullPlan.trials.totalTrials <= maxTrials;
+    const studyCard = buildStudyCardPayload(plannedStudyView);
+
     return {
       plan: {
-        studyId: baseStudy.spec.id,
-        template: resolved.entry.id,
-        title: resolved.entry.title,
-        question: resolved.entry.question,
-        arms: Object.keys(resolved.design.arms),
-        seeds: resolved.design.seeds,
-        steps: resolved.design.steps,
-        totalTrials: resolved.runs.length,
+        studyId: fullPlan.studyId,
+        template: fullPlan.templateId,
+        title: baseView.entry.title,
+        question: baseView.entry.question,
+        arms: plannedArmNames,
+        seeds: plannedSeeds,
+        steps: fullPlan.horizon.steps,
+        totalTrials: fullPlan.trials.totalTrials,
         maxTrials,
         withinBudget,
-        metrics: resolved.entry.metrics.slice(0, 8).map(m => metricDefinition(resolved.entry, m)),
+        metrics: baseView.entry.metrics.slice(0, 8).map((/** @type {string} */ m) => metricDefinition(baseView.entry, m)),
       },
       studyCard,
     };
   }
 
-  function compactRunView(record) {
-    const { rows: _rows, ...rest } = record;
-    return { ...rest, completedTrials: record.rows.length };
-  }
-
-  async function findLatestRunForStudy(id) {
-    for (const record of [...runs.values()].reverse()) {
-      if (record.studyId === id || record.template === id) return record;
-    }
-    return null;
-  }
-
-  async function getRunRecord(runId) {
-    if (!runId || typeof runId !== "string" || !RUN_ID_RE.test(runId)) {
-      throw new Error(`Invalid run ID: ${runId}`);
-    }
-    if (runs.has(runId)) return runs.get(runId);
-    const disk = await readDiskRun(runId);
-    if (disk) {
-      runs.set(disk.runId, disk);
-      return disk;
-    }
-    return null;
-  }
-
   async function listRuns({ studyId: filterStudy = "" } = {}) {
-    try {
-      if (existsSync(defaultRunsDir)) {
-        for await (const file of glob("*.json", { cwd: defaultRunsDir })) {
-          const id = file.slice(0, -5);
-          if (!runs.has(id)) {
-            const disk = await readDiskRun(id);
-            if (disk) runs.set(disk.runId, disk);
-          }
-        }
-      }
-    } catch { /* ignore */ }
-    const all = [...runs.values()].reverse();
-    const filtered = filterStudy ? all.filter(r => r.studyId === filterStudy || r.template === filterStudy) : all;
-    return filtered.slice(0, 32).map(compactRunView);
-  }
-
-  function executeRunInBackground(study, record, jobs) {
-    const controller = new AbortController();
-    const workerCount = Math.max(1, Math.min(8, Number.isSafeInteger(jobs) ? jobs : Math.min(4, availableParallelism())));
-    const existing = new Map(record.rows.map(row => [`${row.arm}\0${row.seed}`, row]));
-    const ordered = new Array(study.runs.length);
-    /** @type {number[]} */
-    const pending = [];
-    for (let i = 0; i < study.runs.length; i++) {
-      const trial = study.runs[i];
-      const prior = existing.get(`${trial.arm}\0${trial.seed}`);
-      if (prior && prior.position?.step === trial.steps) ordered[i] = prior;
-      else pending.push(i);
-    }
-    record.rows = ordered.filter(Boolean);
-    record.completedTrials = record.rows.length;
-    record.status = "running";
-    record.error = null;
-    record.updatedAt = new Date().toISOString();
-
-    let cursor = 0;
-    /** @type {any} */
-    let firstError = null;
-    const promise = (async () => {
-      async function consume() {
-        while (cursor < pending.length && !firstError) {
-          if (controller.signal.aborted) {
-            firstError ??= Object.assign(new Error("Study cancelled."), { name: "AbortError" });
-            return;
-          }
-          const index = pending[cursor++];
-          try {
-            const row = await runNodeTrial(study.runs[index], controller.signal);
-            ordered[index] = row;
-            record.rows = ordered.filter(Boolean);
-            record.completedTrials = record.rows.length;
-            record.updatedAt = new Date().toISOString();
-          } catch (error) {
-            firstError ??= error;
-            return;
-          }
-        }
-      }
+    const listed = service.runs({
+      studyId: filterStudy ? String(filterStudy).trim() : undefined,
+      limit: 50,
+    });
+    return listed.runs.map((/** @type {any} */ item) => {
       try {
-        if (pending.length > 0) {
-          await Promise.all(Array.from({ length: Math.min(workerCount, pending.length) }, consume));
-        }
-        if (firstError) {
-          if (controller.signal.aborted || firstError?.name === "AbortError") {
-            record.status = "cancelled";
-            record.error = null;
-          } else {
-            record.status = "failed";
-            record.error = firstError.message;
-          }
-        } else {
-          record.rows = ordered;
-          record.completedTrials = ordered.length;
-          record.status = "completed";
-        }
-      } finally {
-        record.updatedAt = new Date().toISOString();
-        activeControllers.delete(record.runId);
-        await persistRunRecord(record);
+        const rec = service.inspectRun(item.runId);
+        return buildViewFromRunRecord(rec).compactRun;
+      } catch {
+        return {
+          runId: item.runId,
+          studyId: item.studyId,
+          template: item.templateId ?? item.studyId,
+          templateId: item.templateId ?? item.studyId,
+          spec: { id: item.templateId ?? item.studyId },
+          status: item.status,
+          createdAt: item.createdAt,
+          updatedAt: item.updatedAt,
+          completedTrials: item.progress?.completedTrials ?? 0,
+          totalTrials: item.progress?.totalTrials ?? 0,
+          progress: item.progress,
+          error: null,
+        };
       }
-      return record;
-    })();
-
-    activeControllers.set(record.runId, { controller, promise });
-    return promise;
+    });
   }
 
   /** @param {Record<string, any>} [options] */
-  async function startRun({ id, spec, seeds, steps, arms, jobs, wait = false, timeoutMs = 60000, budget } = {}) {
-    const base = spec ?? id;
-    if (!base) throw new Error("Specify a study ID or specification to run.");
-    const baseStudy = await resolveTarget(base);
-    const hasOverrides = seeds !== undefined || steps !== undefined || arms !== undefined;
-    const effectiveSpec = hasOverrides ? {
-      id: catalog.has(baseStudy.spec.id) ? `${baseStudy.spec.id}-run` : baseStudy.spec.id,
-      template: baseStudy.entry.id,
-      ...(seeds !== undefined ? { seeds } : { seeds: baseStudy.design.seeds }),
-      ...(steps !== undefined ? { steps } : { steps: baseStudy.design.steps }),
-      ...(arms !== undefined ? { arms } : { arms: Object.keys(baseStudy.design.arms) }),
-    } : baseStudy.spec;
-    const study = hasOverrides ? await resolveStudy(effectiveSpec) : baseStudy;
-    if (budget?.maxTrials !== undefined && study.runs.length > budget.maxTrials) {
-      throw new Error(`Requested ${study.runs.length} trials, exceeding budget limit of ${budget.maxTrials} trials.`);
-    }
-    if (runs.size >= MAX_STORED_RUNS) {
-      const oldestFinished = [...runs.entries()].find(([, r]) => r.status !== "running");
-      if (oldestFinished) runs.delete(oldestFinished[0]);
-    }
-    const runId = `run-${study.entry.id}-${randomUUID().slice(0, 8)}`;
-    const now = new Date().toISOString();
-    const record = {
-      runId,
-      studyId: baseStudy.spec.id,
-      template: study.entry.id,
-      spec: effectiveSpec,
-      design: study.design,
-      status: "running",
-      createdAt: now,
-      updatedAt: now,
-      completedTrials: 0,
-      totalTrials: study.runs.length,
-      rows: [],
-      error: null,
-    };
-    runs.set(runId, record);
-    await persistRunRecord(record);
-    const promise = executeRunInBackground(study, record, jobs);
+  async function startRun({
+    id, spec, seeds, steps, arms, parameters, jobs, wait = false, timeoutMs = 60000, budget,
+  } = {}) {
+    const rawBase = spec ?? id;
+    if (!rawBase) throw new Error("Specify a study ID or specification to run.");
+    const target = resolveInputWithMemory(rawBase);
+
+    const controller = new AbortController();
+    /** @type {string | null} */
+    let startedRunId = null;
+    /** @type {((runId: string) => void) | null} */
+    let notifyStarted = null;
+    const startedPromise = new Promise(resolveStart => {
+      notifyStarted = resolveStart;
+    });
+
+    const rawExec = service.run(target, {
+      seeds,
+      steps,
+      arms,
+      parameters,
+      jobs,
+      budget,
+      background: false,
+      signal: controller.signal,
+      onEvent(ev) {
+        if (!startedRunId && ev?.runId) {
+          startedRunId = ev.runId;
+          inFlight.set(ev.runId, { controller, promise: settledPromise });
+        }
+        if (ev?.runId && (ev.type === "study.started" || ev.type === "study.completed" || ev.type === "study.cancelled")) {
+          notifyStarted?.(ev.runId);
+        }
+      },
+    });
+
+    const settledPromise = rawExec
+      .then(res => {
+        if (!startedRunId && res?.runId) startedRunId = res.runId;
+        if (res?.runId) notifyStarted?.(res.runId);
+        return res;
+      })
+      .catch(err => {
+        const details = /** @type {any} */ (err instanceof StudyError ? err.details : null);
+        if (err instanceof StudyError && err.code === "ERR_BUDGET" && details?.runId) {
+          startedRunId = details.runId;
+          notifyStarted?.(details.runId);
+          return details;
+        }
+        throw toHttpStudyError(err);
+      })
+      .finally(() => {
+        if (startedRunId) inFlight.delete(startedRunId);
+      });
+
     if (wait) {
       await Promise.race([
-        promise,
+        settledPromise,
         new Promise(resolveTimer => setTimeout(resolveTimer, Math.max(100, Math.min(timeoutMs, 85000))).unref()),
       ]);
+      // Prevent unhandled rejection if run continues in background after timeoutMs
+      settledPromise.catch(() => {});
+    } else {
+      await Promise.race([startedPromise, settledPromise]);
+      settledPromise.catch(() => {});
     }
-    const studyCard = buildStudyCardPayload(study, { run: record });
-    return { run: compactRunView(record), studyCard };
+
+    if (!startedRunId) {
+      throw new Error("Failed to initialize study run.");
+    }
+
+    const rec = inspectCanonicalRun(startedRunId);
+    const { study, compactRun, verifiedResults } = buildViewFromRunRecord(rec);
+    const studyCard = buildStudyCardPayload(study, { run: rec, results: verifiedResults });
+    return { run: compactRun, studyCard };
   }
 
   async function getStatus(runId) {
-    const record = await getRunRecord(runId);
-    if (!record) throw Object.assign(new Error(`Unknown study run: ${runId}`), { status: 404 });
-    const study = await resolveStudy(record.spec);
-    const studyCard = buildStudyCardPayload(study, { run: record });
-    return { run: compactRunView(record), studyCard };
+    const rec = inspectCanonicalRun(runId);
+    const { study, compactRun, verifiedResults } = buildViewFromRunRecord(rec);
+    const studyCard = buildStudyCardPayload(study, { run: rec, results: verifiedResults });
+    return { run: compactRun, studyCard };
   }
 
   async function cancelRun(runId) {
-    const record = await getRunRecord(runId);
-    if (!record) throw Object.assign(new Error(`Unknown study run: ${runId}`), { status: 404 });
-    const active = activeControllers.get(runId);
+    inspectCanonicalRun(runId);
+    const active = inFlight.get(runId);
     if (active) {
       active.controller.abort(Object.assign(new Error("Study cancelled."), { name: "AbortError" }));
       await active.promise.catch(() => {});
-    } else if (record.status === "running") {
-      record.status = "cancelled";
-      record.updatedAt = new Date().toISOString();
-      await persistRunRecord(record);
     }
-    const study = await resolveStudy(record.spec);
-    const studyCard = buildStudyCardPayload(study, { run: record });
-    return { run: compactRunView(record), studyCard };
+    try {
+      await service.cancel(runId, { reason: "http-cancel" });
+    } catch (err) {
+      if (!(err instanceof StudyError && err.code === "ERR_CONFLICT")) {
+        throw toHttpStudyError(err);
+      }
+    }
+    const rec = inspectCanonicalRun(runId);
+    const { study, compactRun, verifiedResults } = buildViewFromRunRecord(rec);
+    const studyCard = buildStudyCardPayload(study, { run: rec, results: verifiedResults });
+    return { run: compactRun, studyCard };
   }
 
   /**
    * @param {string} runId
    * @param {Record<string, any>} [options]
    */
-  async function resumeRun(runId, { jobs, wait = false, timeoutMs = 60000 } = {}) {
-    const record = await getRunRecord(runId);
-    if (!record) throw Object.assign(new Error(`Unknown study run: ${runId}`), { status: 404 });
-    const study = await resolveStudy(record.spec);
-    if (record.status === "running" && activeControllers.has(runId)) {
-      if (wait) await activeControllers.get(runId).promise.catch(() => {});
-      return { run: compactRunView(record), studyCard: buildStudyCardPayload(study, { run: record }) };
+  async function resumeRun(runId, { jobs, budget, wait = false, timeoutMs = 60000 } = {}) {
+    const initialRec = inspectCanonicalRun(runId);
+    if (initialRec.state.status === "completed" && initialRec.trials.length === initialRec.manifest.design.totalTrials) {
+      const { study, compactRun, verifiedResults } = buildViewFromRunRecord(initialRec);
+      return { run: compactRun, studyCard: buildStudyCardPayload(study, { run: initialRec, results: verifiedResults }) };
     }
-    if (record.status === "completed" && record.rows.length === study.runs.length) {
-      return { run: compactRunView(record), studyCard: buildStudyCardPayload(study, { run: record }) };
+    const existingActive = inFlight.get(runId);
+    if (existingActive) {
+      if (wait) await existingActive.promise.catch(() => {});
+      const rec = inspectCanonicalRun(runId);
+      const { study, compactRun, verifiedResults } = buildViewFromRunRecord(rec);
+      return { run: compactRun, studyCard: buildStudyCardPayload(study, { run: rec, results: verifiedResults }) };
     }
-    const promise = executeRunInBackground(study, record, jobs);
+
+    const controller = new AbortController();
+    /** @type {(() => void) | null} */
+    let notifyStarted = null;
+    const startedPromise = new Promise(resolveStart => {
+      notifyStarted = () => resolveStart(undefined);
+    });
+
+    const rawResume = service.resume(runId, {
+      jobs,
+      budget,
+      background: false,
+      signal: controller.signal,
+      onEvent(ev) {
+        if (ev?.type === "study.started" || ev?.type === "study.completed" || ev?.type === "study.cancelled") {
+          notifyStarted?.();
+        }
+      },
+    });
+
+    const settledPromise = rawResume
+      .catch(err => {
+        if (err instanceof StudyError && err.code === "ERR_BUDGET") {
+          notifyStarted?.();
+          return err.details;
+        }
+        throw toHttpStudyError(err);
+      })
+      .finally(() => {
+        inFlight.delete(runId);
+      });
+
+    inFlight.set(runId, { controller, promise: settledPromise });
+
     if (wait) {
       await Promise.race([
-        promise,
+        settledPromise,
         new Promise(resolveTimer => setTimeout(resolveTimer, Math.max(100, Math.min(timeoutMs, 85000))).unref()),
       ]);
+      settledPromise.catch(() => {});
+    } else {
+      await Promise.race([startedPromise, settledPromise]);
+      settledPromise.catch(() => {});
     }
-    return { run: compactRunView(record), studyCard: buildStudyCardPayload(study, { run: record }) };
+
+    const rec = inspectCanonicalRun(runId);
+    const { study, compactRun, verifiedResults } = buildViewFromRunRecord(rec);
+    const studyCard = buildStudyCardPayload(study, { run: rec, results: verifiedResults });
+    return { run: compactRun, studyCard };
   }
 
-  /** @param {Record<string, any>} [options] */
-  async function resolveRunOrLatest({ runId, id } = {}) {
-    if (runId) {
-      const record = await getRunRecord(runId);
-      if (!record) throw Object.assign(new Error(`Unknown study run: ${runId}`), { status: 404 });
-      return record;
-    }
-    if (id) {
-      const latest = await findLatestRunForStudy(id);
-      if (!latest) throw Object.assign(new Error(`No recorded runs for study "${id}". Run the study first.`), { status: 404 });
-      return latest;
-    }
-    const newest = [...runs.values()].at(-1);
-    if (!newest) throw Object.assign(new Error("No study runs recorded yet."), { status: 404 });
-    return newest;
+  /**
+   * Return the full persisted run record (`{ run, spec, design, rows, results, decision, studyCard }`)
+   * for `studies.html?run=<runId>` and programmatic callers.
+   * @param {string} runId
+   */
+  async function getRawRun(runId) {
+    return getResults({ runId, includeRows: true });
   }
 
   /** @param {Record<string, any>} [options] */
   async function getResults({ runId, id, metrics, includeRows = false } = {}) {
-    const record = await resolveRunOrLatest({ runId, id });
-    const study = await resolveStudy(record.spec);
-    const complete = record.rows.length === study.runs.length && record.status === "completed";
-    const summary = complete
-      ? dashboard(study, record.rows)
-      : summarizeStudyRun(study, record.rows, { allowPartial: true, metrics }).map(s => ({
-        arm: s.arm,
-        means: s.means,
-        observations: s.observations,
-      }));
-    const comparison = record.rows.length > 0
-      ? compareStudyArms(study, record.rows, { metrics, allowPartial: true })
-      : null;
-    const studyCard = buildStudyCardPayload(study, { run: record, comparison, selectedMetrics: metrics });
-    return {
-      run: compactRunView(record),
-      spec: record.spec,
-      design: study.design,
-      summary: summary.map(({ arm, means, observations }) => ({
+    const targetRunId = resolveRunIdOrLatest({ runId, id });
+    const rec = inspectCanonicalRun(targetRunId);
+    const canonicalResults = await service.results(targetRunId, { includeTrials: false });
+    const { study, compactRun, rows, verifiedResults, portableSpec } = buildViewFromRunRecord(rec);
+
+    const selectedMetricNames = metrics?.length ? metrics : study.entry.metrics;
+    const summary = Object.keys(study.design.arms).map(arm => {
+      const armStats = verifiedResults?.arms?.[arm] ?? {};
+      return {
         arm,
-        means: Object.fromEntries((metrics?.length ? metrics : study.entry.metrics).map((m, i) => [
+        means: Object.fromEntries(selectedMetricNames.map((/** @type {string} */ m) => {
+          const meanVal = armStats[m]?.mean;
+          return [m, typeof meanVal === "number" && Number.isFinite(meanVal) ? Number(meanVal.toFixed(4)) : null];
+        })),
+        observedCounts: Object.fromEntries(selectedMetricNames.map((/** @type {string} */ m) => [
           m,
-          observations[i]?.length ? Number(means[i].toFixed(4)) : null,
+          armStats[m]?.count ?? 0,
         ])),
-        observedCounts: Object.fromEntries((metrics?.length ? metrics : study.entry.metrics).map((m, i) => [
-          m,
-          observations[i]?.length ?? 0,
-        ])),
-      })),
+      };
+    });
+
+    const studyCard = buildStudyCardPayload(study, {
+      run: rec,
+      results: verifiedResults,
+      selectedMetrics: metrics,
+    });
+
+    return {
+      run: compactRun,
+      spec: portableSpec,
+      design: study.design,
+      summary,
+      results: canonicalResults,
       decision: studyCard.decision,
       studyCard,
       ...(includeRows ? {
-        rows: record.rows.map(row => ({
+        rows: rows.map(row => ({
           arm: row.arm,
           seed: row.seed,
           config: row.config,
           position: row.position,
-          state: Object.fromEntries([
-            ...study.entry.metrics.map(m => [m, row.state?.[m]]),
-            ...(study.entry.measurementVersion ? [["measurementVersion", row.state?.measurementVersion]] : []),
-            ...(row.state?.history !== undefined ? [["history", row.state.history]] : []),
-            ...(row.state?.roles !== undefined ? [["roles", row.state.roles]] : []),
-            ...(row.state?.bottleneck !== undefined ? [["bottleneck", row.state.bottleneck]] : []),
-          ]),
+          state: row.state,
         })),
-        observedRows: record.rows.map(row => ({
+        observedRows: rows.map(row => ({
           arm: row.arm,
           seed: row.seed,
-          metrics: Object.fromEntries(study.entry.metrics.map(m => [m, studyValue(study.entry, row.state?.[m], m)])),
+          metrics: Object.fromEntries(study.entry.metrics.map((/** @type {string} */ m) => [
+            m,
+            studyValue(study.entry, row.state?.[m], m),
+          ])),
         })),
       } : {}),
     };
@@ -725,10 +961,19 @@ export function createStudiesBackend({ cwd = process.cwd(), env = process.env } 
   async function compareRun({
     runId, id, referenceArm, candidateArm, metrics, direction, minSeeds, minEffect,
   } = {}) {
-    const record = await resolveRunOrLatest({ runId, id });
-    const study = await resolveStudy(record.spec);
-    const report = compareStudyArms(study, record.rows, {
+    const targetRunId = resolveRunIdOrLatest({ runId, id });
+    const rec = inspectCanonicalRun(targetRunId);
+    const { study, compactRun, rows, verifiedResults } = buildViewFromRunRecord(rec);
+
+    // Delegate canonical comparison check to `service.compare` while formatting Study Card report
+    await service.compare(targetRunId, undefined, {
       referenceArm,
+      armB: candidateArm,
+      metrics,
+    });
+
+    const report = compareStudyArms(study, rows, {
+      referenceArm: referenceArm ?? verifiedResults?.referenceArm,
       candidateArm,
       metrics,
       direction,
@@ -737,18 +982,19 @@ export function createStudiesBackend({ cwd = process.cwd(), env = process.env } 
       allowPartial: true,
     });
     const studyCard = buildStudyCardPayload(study, {
-      run: record,
+      run: rec,
+      results: verifiedResults,
       comparison: report,
       selectedMetrics: metrics,
       referenceArm: report.referenceArm,
     });
     return {
-      run: compactRunView(record),
+      run: compactRun,
       comparison: {
-        studyId: report.studyId,
+        studyId: compactRun.studyId,
         referenceArm: report.referenceArm,
         selectedMetrics: report.selectedMetrics,
-        decision: report.decision,
+        decision: studyCard.decision,
         comparisons: studyCard.comparisons,
         scopeNote: report.scopeNote,
       },
@@ -760,45 +1006,62 @@ export function createStudiesBackend({ cwd = process.cwd(), env = process.env } 
   async function explainRun({
     runId, id, referenceArm, candidateArm, metrics, direction, extrapolated = false,
   } = {}) {
-    const record = await resolveRunOrLatest({ runId, id });
-    const study = await resolveStudy(record.spec);
-    const { report, text } = explainStudyResult(study, record.rows, {
-      referenceArm,
+    const targetRunId = resolveRunIdOrLatest({ runId, id });
+    const rec = inspectCanonicalRun(targetRunId);
+    const { study, compactRun, rows, verifiedResults } = buildViewFromRunRecord(rec);
+
+    const { report, text } = explainStudyResult(study, rows, {
+      referenceArm: referenceArm ?? verifiedResults?.referenceArm,
       candidateArm,
       metrics,
       direction,
       extrapolated,
       allowPartial: true,
     });
+
+    let canonicalExplain = null;
+    if (rows.length > 0) {
+      try {
+        canonicalExplain = await service.explain(targetRunId, { audience: "researcher" });
+      } catch {}
+    }
+
     const studyCard = buildStudyCardPayload(study, {
-      run: record,
-      comparison: report,
+      run: rec,
+      results: verifiedResults,
+      comparison: extrapolated || direction || referenceArm || candidateArm || metrics?.length ? report : null,
       selectedMetrics: metrics,
       referenceArm: report.referenceArm,
     });
+
     return {
-      run: compactRunView(record),
+      run: compactRun,
       explanation: text,
-      decision: report.decision,
+      canonicalExplanation: canonicalExplain,
+      decision: studyCard.decision,
       scopeNote: report.scopeNote,
       studyCard,
     };
   }
 
   function close() {
-    for (const { controller } of activeControllers.values()) {
+    const pending = [...inFlight.values()];
+    for (const { controller } of pending) {
       controller.abort(Object.assign(new Error("Server closed."), { name: "AbortError" }));
     }
-    activeControllers.clear();
+    inFlight.clear();
+    return Promise.allSettled(pending.map(p => p.promise));
   }
 
   return {
+    service,
     listStudies,
     describeStudy,
     createCustomStudy,
     planStudy,
     listRuns,
-    getRunRecord,
+    getRawRun,
+    getRunRecord: getRawRun,
     startRun,
     getStatus,
     cancelRun,
@@ -1217,10 +1480,22 @@ export async function executeStudyTool(backend, name, args = {}) {
 }
 
 /**
- * Create the loopback-authenticated `/.repotown/studies` HTTP handler for `startPreview`.
- * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, backend?: ReturnType<typeof createStudiesBackend> }} [options]
+ * Create the loopback-authenticated `/.repotown/studies` HTTP handler for `startPreview` and `service.open`.
+ * @param {{
+ *   cwd?: string,
+ *   repoRoot?: string,
+ *   env?: NodeJS.ProcessEnv,
+ *   service?: ReturnType<typeof createStudiesService>,
+ *   backend?: ReturnType<typeof createStudiesBackend>
+ * }} [options]
  */
-export function createStudiesHttp({ cwd = process.cwd(), env = process.env, backend = createStudiesBackend({ cwd, env }) } = {}) {
+export function createStudiesHttp({
+  cwd = process.cwd(),
+  repoRoot = undefined,
+  env = process.env,
+  service = undefined,
+  backend = createStudiesBackend({ cwd, repoRoot, env, service }),
+} = {}) {
   const token = randomUUID();
 
   function json(res, status, payload) {
@@ -1233,9 +1508,10 @@ export function createStudiesHttp({ cwd = process.cwd(), env = process.env, back
   }
 
   return {
+    endpoint: STUDIES_PATH,
     token,
     backend,
-    close() { backend.close(); },
+    close() { return backend.close(); },
     async handle(req, res) {
       if (req.method !== "GET" && req.method !== "POST") {
         res.setHeader("Allow", "GET, POST");
@@ -1269,7 +1545,7 @@ export function createStudiesHttp({ cwd = process.cwd(), env = process.env, back
           if (sub.startsWith("runs/")) {
             const runId = decodeURIComponent(sub.slice(5));
             const compact = parsed.searchParams.get("compact") === "1";
-            return json(res, 200, await backend.getResults({ runId, includeRows: !compact }));
+            return json(res, 200, compact ? await backend.getResults({ runId, includeRows: false }) : await backend.getRawRun(runId));
           }
           return json(res, 404, { error: "Unknown studies endpoint." });
         }

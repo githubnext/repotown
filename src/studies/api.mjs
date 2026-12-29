@@ -8,7 +8,7 @@ import { availableParallelism } from "node:os";
 import { extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { catalog, shareLink } from "../../public/studies.js";
+import { catalog, shareLink, studyRunLink } from "../../public/studies.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
 import {
   buildStudyJsonSchema,
@@ -77,63 +77,252 @@ export function projectFields(item, fields) {
   return /** @type {Partial<T>} */ (out);
 }
 
+const ALLOWED_BUDGET_KEYS = new Set([
+  "budgetSeconds",
+  "maxTrials",
+  "maxWorkers",
+  "maxIterations",
+  "researchBudget",
+  "maxInferenceCalls",
+  "maxAiCredits",
+]);
+
 /**
- * Attempt to load a historical experiment record from `src/studies/legacy-archive.mjs` (if merged)
- * with a clean built-in fallback reading `spec/experiments/<id>.json`.
- * @param {string} id
+ * Validate runtime `options.budget` fields without rejecting runs whose planned trials
+ * exceed `maxTrials` or `maxIterations` (runtime budgets pause execution at checkpoints).
+ * @param {unknown} budget
+ */
+function validateRuntimeBudgetOptions(budget) {
+  if (budget === undefined || budget === null) return;
+  if (typeof budget !== "object" || Array.isArray(budget)) {
+    throw validationStudyError("Runtime `budget` must be an object.");
+  }
+  for (const [bKey, bVal] of Object.entries(budget)) {
+    if (bVal === undefined || bVal === null) continue;
+    if (!ALLOWED_BUDGET_KEYS.has(bKey)) {
+      throw validationStudyError(`Unknown budget field "${bKey}".`);
+    }
+    if (typeof bVal !== "number" || !Number.isFinite(bVal) || bVal < 0) {
+      throw validationStudyError(`Budget "${bKey}" must be a non-negative finite number.`);
+    }
+    if ((bKey === "maxTrials" || bKey === "maxWorkers" || bKey === "maxIterations") && (!Number.isInteger(bVal) || bVal < 1)) {
+      throw validationStudyError(`Budget "${bKey}" must be a positive integer.`);
+    }
+  }
+}
+
+/**
+ * Strip volatile timestamp fields before comparing deterministic reduction outputs.
+ * @param {any} value
+ */
+function stripGeneratedAt(value) {
+  if (!value || typeof value !== "object") return value;
+  const { generatedAt: _generatedAt, ...rest } = value;
+  return rest;
+}
+
+/**
+ * Extract ordered trial payloads (`0 .. totalTrials - 1`) from verified checkpoints.
+ * @param {Record<string, any>} rec
+ * @returns {Array<{ arm: string, seed: number | string, config?: Record<string, any>, position?: { step: number, time?: number }, state: Record<string, any> }>}
+ */
+function getOrderedCheckpointTrials(rec) {
+  if (!rec?.manifest || !(rec.checkpoints instanceof Map)) {
+    return Array.isArray(rec?.trials) ? rec.trials : [];
+  }
+  const total = rec.manifest.design?.totalTrials ?? rec.manifest.trialsPlan?.length ?? 0;
+  const ordered = [];
+  for (let i = 0; i < total; i++) {
+    const cp = rec.checkpoints.get(i);
+    if (cp?.trial) ordered.push(cp.trial);
+  }
+  return ordered;
+}
+
+/**
+ * Recompute `reduceStudyResults` directly from `rec.manifest` + verified `rec.checkpoints`
+ * so tampered `results.json` files on disk never corrupt `results()`, `compare()`, or `verify()`.
+ * @param {Record<string, any>} rec
+ */
+export function recomputeResultsFromRecord(rec) {
+  if (!rec || rec.historical) return rec?.results ?? null;
+  if (!rec.manifest || !(rec.checkpoints instanceof Map) || rec.checkpoints.size === 0) {
+    return rec.results ?? null;
+  }
+  const orderedTrials = getOrderedCheckpointTrials(rec);
+  const fresh = reduceStudyResults({
+    studyId: rec.manifest.studyId ?? rec.state?.studyId,
+    templateId: rec.manifest.templateId ?? rec.state?.templateId,
+    title: rec.manifest.title ?? rec.state?.studyId,
+    question: rec.manifest.protocol?.question ?? "",
+    interpretation: rec.manifest.studyMetadata?.interpretation ?? null,
+    odd: rec.manifest.studyMetadata?.oddFile ?? null,
+    measurementVersion: rec.manifest.protocol?.measurementVersion ?? null,
+    executionStatus: rec.state?.status ?? "completed",
+    armNames: Object.keys(rec.manifest.design?.arms ?? {}),
+    seeds: rec.manifest.design?.seeds ?? [],
+    referenceArm: rec.manifest.protocol?.referenceArm ?? "reference",
+    metricsMeta: rec.manifest.studyMetadata?.metricsMeta ?? [],
+    trials: orderedTrials,
+  });
+  if (
+    rec.results?.generatedAt !== undefined &&
+    isDeepStrictEqual(stripGeneratedAt(rec.results), stripGeneratedAt(fresh))
+  ) {
+    return /** @type {typeof fresh & { generatedAt?: string }} */ ({
+      ...fresh,
+      generatedAt: rec.results.generatedAt,
+    });
+  }
+  return fresh;
+}
+
+/**
+ * Build a browser-portable study spec (`public/studies.js` `resolveStudy`-compatible) from a run manifest.
+ * @param {Record<string, any>} manifest
  * @param {string} repoRoot
  */
-async function loadHistoricalExperimentRecord(id, repoRoot) {
+export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_ROOT) {
+  const templateId = manifest.templateId ?? manifest.studyId;
+  const armNames = Object.keys(manifest.design?.arms ?? {});
+  const seeds = manifest.design?.seeds ?? [];
+  const steps = manifest.design?.steps;
+  let recipe = null;
+  try {
+    const recipePath = join(repoRoot, "public/cracktro/studies", `${templateId}.json`);
+    if (existsSync(recipePath)) recipe = JSON.parse(readFileSync(recipePath, "utf8"));
+  } catch {}
+
+  const templateArmNames = recipe?.arms ? Object.keys(recipe.arms) : [];
+  const isTemplateArms = recipe?.arms
+    ? armNames.every(name => Object.hasOwn(recipe.arms, name) && isDeepStrictEqual(manifest.design.arms[name], recipe.arms[name]))
+    : true;
+  const sameSeeds = recipe ? isDeepStrictEqual(seeds, recipe.seeds) : false;
+  const sameSteps = recipe ? steps === recipe.steps : false;
+  const sameArms = recipe ? isDeepStrictEqual(armNames, templateArmNames) : false;
+
+  if (manifest.studyId === templateId && isTemplateArms && sameSeeds && sameSteps && sameArms) {
+    return { id: templateId };
+  }
+
+  const safeCustomId = catalog.has(manifest.studyId)
+    ? `${String(templateId).slice(0, 43)}-run`
+    : manifest.studyId;
+
+  if (!isTemplateArms && recipe?.arms && armNames.every(name => Object.hasOwn(recipe.arms, name))) {
+    // Parameter overrides on template arms: preserve seeds/steps/arms for browser viewing
+    return {
+      id: safeCustomId,
+      template: templateId,
+      seeds,
+      steps,
+      arms: armNames,
+    };
+  }
+  if (!isTemplateArms) {
+    return { id: templateId };
+  }
+  return {
+    id: safeCustomId,
+    template: templateId,
+    seeds,
+    steps,
+    arms: armNames,
+  };
+}
+
+const SCRIPT_ONLY_HISTORICAL_SELECTORS = new Set([
+  "security-campaigns",
+  "campaign-portfolio",
+  "centralization-dividend",
+  "npc-skills",
+  "cost-of-automation",
+  "monday-morning",
+  "endless-pull-request",
+  "fragile-ecosystem",
+  "npc-cognition",
+  "aiTrust",
+  "enterprise-aw",
+]);
+
+/**
+ * Load raw Format v1 historical JSON from `legacy-archive.mjs` or `<repoRoot>/spec/experiments/<id>.json`.
+ * @param {string} id
+ * @param {string} repoRoot
+ * @returns {Promise<{ cleanId: string, raw: Record<string, any> } | null>}
+ */
+async function loadHistoricalRaw(id, repoRoot) {
   const cleanId = String(id).replace(/\.json$/, "").trim();
   if (!/^[a-z0-9][a-z0-9-]{0,95}$/i.test(cleanId)) return null;
 
-  // Dynamic import of optional sibling module `src/studies/legacy-archive.mjs`
-  try {
-    const legacyModulePath = "./legacy-archive.mjs";
-    const legacyMod = await import(legacyModulePath);
-    const loader = legacyMod.loadLegacyExperiment
-      ?? legacyMod.readLegacyExperiment
-      ?? legacyMod.getLegacyExperiment
-      ?? legacyMod.resolveHistoricalExperiment;
-    if (typeof loader === "function") {
-      const loaded = await loader(cleanId, { repoRoot });
-      if (loaded) return normalizeHistoricalToRecord(cleanId, loaded);
+  if (resolve(repoRoot) === resolve(DEFAULT_REPO_ROOT)) {
+    try {
+      const legacyMod = await import("./legacy-archive.mjs");
+      if (typeof legacyMod.loadArchiveRecord === "function") {
+        const raw = legacyMod.loadArchiveRecord(cleanId);
+        if (raw) return { cleanId, raw };
+      }
+    } catch {
+      // Non-date-prefixed ID or missing file; check direct path fallback below
     }
-  } catch {
-    // Module not yet merged or record not in helper; fall back to direct spec/experiments lookup
   }
 
   const expPath = join(repoRoot, "spec/experiments", `${cleanId}.json`);
   if (!existsSync(expPath)) return null;
   const raw = JSON.parse(readFileSync(expPath, "utf8"));
-  return normalizeHistoricalToRecord(cleanId, raw);
+  return { cleanId, raw };
 }
 
 /**
- * Normalize a `spec/experiments/<id>.json` record into virtual trials & reduced study results.
+ * Attempt to load and normalize a historical experiment record from `spec/experiments/<id>.json`.
+ * @param {string} id
+ * @param {string} repoRoot
+ */
+async function loadHistoricalExperimentRecord(id, repoRoot) {
+  const loaded = await loadHistoricalRaw(id, repoRoot);
+  if (!loaded) return null;
+  let unpacked = null;
+  try {
+    const legacyMod = await import("./legacy-archive.mjs");
+    if (typeof legacyMod.unpackArchiveRecord === "function") {
+      unpacked = legacyMod.unpackArchiveRecord(loaded.raw);
+    }
+  } catch {
+    // Allow minimal synthetic test fixtures in custom repoRoot without full v1 commit metadata
+  }
+  return normalizeHistoricalToRecord(loaded.cleanId, loaded.raw, unpacked);
+}
+
+/**
+ * Normalize a `spec/experiments/<id>.json` Format v1 record into virtual trials, descriptive
+ * arm summaries, true per-arm `references` contrasts, and a scientific `abstain` outcome.
  * @param {string} id
  * @param {Record<string, any>} raw
+ * @param {Record<string, Array<{ seed: string, metrics: Record<string, number | null> }>> | null} [unpacked]
  */
-function normalizeHistoricalToRecord(id, raw) {
+function normalizeHistoricalToRecord(id, raw, unpacked = null) {
   if (raw.results && raw.trials) return raw;
   const measurements = raw.measurements ?? {};
   const armNames = Object.keys(measurements);
   const seeds = Array.isArray(raw.seeds) ? raw.seeds : [];
   const firstArmObj = armNames.length ? (measurements[armNames[0]] ?? {}) : {};
   const metricNames = Object.keys(firstArmObj).filter(k => Array.isArray(firstArmObj[k]));
-  const metricsMeta = buildMetricsMetadata({ id, metrics: metricNames });
+  const metricsMeta = buildMetricsMetadata({ id: raw.id ?? id, metrics: metricNames });
 
   const trials = [];
   for (const arm of armNames) {
+    const unpackedRows = unpacked?.[arm] ?? null;
     const armMetrics = measurements[arm] ?? {};
-    const rowCount = seeds.length || (metricNames.length ? (armMetrics[metricNames[0]]?.length ?? 0) : 0);
+    const rowCount = unpackedRows
+      ? unpackedRows.length
+      : (seeds.length || (metricNames.length ? (armMetrics[metricNames[0]]?.length ?? 0) : 0));
     for (let i = 0; i < rowCount; i++) {
-      const seed = seeds[i] ?? i;
+      const seed = unpackedRows ? unpackedRows[i].seed : (seeds[i] ?? i);
       /** @type {Record<string, any>} */
       const state = {};
       for (const m of metricNames) {
-        const val = armMetrics[m]?.[i];
-        if (typeof val === "number") state[m] = val;
+        const val = unpackedRows ? unpackedRows[i].metrics[m] : armMetrics[m]?.[i];
+        if (typeof val === "number" || val === null) state[m] = val;
       }
       trials.push({
         arm,
@@ -149,7 +338,7 @@ function normalizeHistoricalToRecord(id, raw) {
     ? raw.reference
     : (armNames[0] ?? "reference");
 
-  const results = reduceStudyResults({
+  const baseReduced = reduceStudyResults({
     studyId: raw.id ?? id,
     templateId: raw.id ?? id,
     title: raw.id ?? id,
@@ -165,13 +354,100 @@ function normalizeHistoricalToRecord(id, raw) {
     trials,
   });
 
+  // Build true per-arm paired comparisons honoring `raw.references` (e.g. rollout-policy rush-narrow vs rush-immediate)
+  const entryLike = { id: raw.id ?? id, metrics: metricsMeta.map(m => m.name) };
+  /** @type {Record<string, Record<string, Map<string, number | null>>>} */
+  const seriesByArmMetric = {};
+  for (const arm of armNames) {
+    const samples = trials.filter(r => r.arm === arm);
+    seriesByArmMetric[arm] = {};
+    for (const meta of metricsMeta) {
+      seriesByArmMetric[arm][meta.name] = extractMetricSeries(entryLike, samples, meta).bySeed;
+    }
+  }
+
+  const hasReferencesMap = Boolean(raw.references && typeof raw.references === "object" && !Array.isArray(raw.references));
+  const comparisons = [];
+  for (const arm of armNames) {
+    const isRollout = raw.policies?.[arm]?.experiment === "rollout-policy";
+    const hasExplicitRef = hasReferencesMap && Object.hasOwn(raw.references, arm);
+    const refArmForArm = hasExplicitRef
+      ? raw.references[arm]
+      : isRollout
+        ? arm
+        : referenceArm;
+    if (!refArmForArm || refArmForArm === arm || !armNames.includes(refArmForArm)) continue;
+
+    // Skip cross-cohort baselines when `raw.references` omits secondary baseline arms
+    if (!hasExplicitRef && raw.policies?.[arm] && raw.policies?.[refArmForArm]) {
+      const polA = raw.policies[arm];
+      const polR = raw.policies[refArmForArm];
+      if (polA.inputs && polR.inputs && !isDeepStrictEqual(polA.inputs, polR.inputs)) continue;
+      if (polA.profile !== undefined && polR.profile !== undefined &&
+          (polA.profile !== polR.profile || polA.runnerSlots !== polR.runnerSlots)) continue;
+      const prefixA = /^(deadline|compute)-/.exec(arm)?.[1] ?? null;
+      const prefixR = /^(deadline|compute)-/.exec(refArmForArm)?.[1] ?? null;
+      if (prefixA && prefixR && prefixA !== prefixR) continue;
+    }
+
+    /** @type {Record<string, any>} */
+    const mComp = {};
+    for (const meta of metricsMeta) {
+      const refMap = seriesByArmMetric[refArmForArm]?.[meta.name] ?? new Map();
+      const candMap = seriesByArmMetric[arm]?.[meta.name] ?? new Map();
+      mComp[meta.name] = compareMetricSeries(refMap, candMap, meta, {
+        seedKey: `cmp:${raw.id ?? id}:${refArmForArm}:${arm}:${meta.name}`,
+      });
+    }
+    comparisons.push({
+      referenceArm: refArmForArm,
+      candidateArm: arm,
+      metrics: mComp,
+    });
+  }
+
+  const distinctRefArms = [...new Set(comparisons.map(c => c.referenceArm))];
+  const primaryMeta = metricsMeta.find(m => m.role === "primary" && m.direction !== "neutral")
+    ?? metricsMeta.find(m => m.direction !== "neutral" && m.role !== "cost")
+    ?? metricsMeta.find(m => m.direction !== "neutral")
+    ?? metricsMeta[0]
+    ?? null;
+  const maxObservedPairs = primaryMeta && comparisons.length > 0
+    ? Math.max(0, ...comparisons.map(c => c.metrics[primaryMeta.name]?.nPairs ?? 0))
+    : seeds.length;
+
+  const abstainReason = distinctRefArms.length > 1
+    ? `Historical Format v1 archive "${raw.id ?? id}" evaluates multiple paired baselines (${distinctRefArms.join(", ")}); descriptive per-arm contrasts and original findings are preserved without fabricating a single-reference automated claim.`
+    : `Historical Format v1 archive "${raw.id ?? id}"${raw.commit ? ` (recorded at commit ${raw.commit.slice(0, 10)})` : ""} predates frozen catalog study protocol parity; descriptive arm summaries, paired contrasts, and original finding are preserved without automated claim promotion.`;
+
+  const results = {
+    ...baseReduced,
+    comparisons,
+    references: raw.references ?? null,
+    finding: raw.finding ?? null,
+    findings: raw.findings ?? null,
+    scientificOutcome: {
+      decision: /** @type {import("./semantics.mjs").ScientificDecision} */ ("abstain"),
+      reason: abstainReason,
+      confidenceLevel: 0.95,
+      primaryMetric: primaryMeta?.name ?? null,
+      referenceArm,
+      bestCandidateArm: null,
+      minPairedSeedsRequired: 4,
+      observedPairedSeeds: maxObservedPairs,
+      guardrailViolations: [],
+    },
+  };
+
   return {
     runId: raw.id ?? id,
     historical: true,
     source: "spec/experiments",
     commit: raw.commit ?? null,
     node: raw.node ?? null,
+    references: raw.references ?? null,
     finding: raw.finding ?? null,
+    findings: raw.findings ?? null,
     state: {
       runId: raw.id ?? id,
       studyId: raw.id ?? id,
@@ -191,6 +467,62 @@ function normalizeHistoricalToRecord(id, raw) {
   };
 }
 
+/**
+ * Locate a catalog study worker whose `arms` map `panel === archiveId`, if one exists.
+ * @param {string} archiveId
+ * @param {string} repoRoot
+ */
+function findCatalogPanelMapping(archiveId, repoRoot) {
+  for (const entry of catalog.values()) {
+    try {
+      const recipePath = join(repoRoot, "public/cracktro/studies", `${entry.id}.json`);
+      if (!existsSync(recipePath)) continue;
+      const recipe = JSON.parse(readFileSync(recipePath, "utf8"));
+      /** @type {Record<string, { arm: string, config: Record<string, any> }>} */
+      const policyMap = {};
+      for (const [armName, cfg] of Object.entries(recipe.arms ?? {})) {
+        if (cfg && typeof cfg === "object" && cfg.panel === archiveId) {
+          policyMap[cfg.policy ?? armName] = { arm: armName, config: cfg };
+        }
+      }
+      if (Object.keys(policyMap).length > 0) {
+        return { templateId: entry.id, model: recipe.model, steps: recipe.steps ?? 1, policyMap };
+      }
+    } catch {}
+  }
+  return null;
+}
+
+/**
+ * Determine whether a Format v1 historical selector maps to a current catalog / engine simulator.
+ * @param {string} archiveId
+ * @param {Record<string, any>} raw
+ * @param {string} repoRoot
+ */
+function resolveHistoricalReplayAdapter(archiveId, raw, repoRoot) {
+  const panelMapping = findCatalogPanelMapping(archiveId, repoRoot);
+  if (panelMapping) {
+    return { kind: /** @type {const} */ ("panel-worker"), templateId: panelMapping.templateId, panelMapping };
+  }
+  const refArm = raw.reference && raw.policies?.[raw.reference]
+    ? raw.reference
+    : Object.keys(raw.policies ?? {})[0];
+  const selector = raw.policies?.[refArm]?.experiment ?? "playbook-study";
+  if (SCRIPT_ONLY_HISTORICAL_SELECTORS.has(selector)) {
+    return null;
+  }
+  const catalogFamily = selector === "flow"
+    ? "developer-flow"
+    : selector === "live" || selector === "scheduled"
+      ? "change-bursts"
+      : selector === "quality"
+        ? "quality-path"
+        : catalog.has(selector)
+          ? selector
+          : "playbook-policies";
+  return { kind: /** @type {const} */ ("archive-simulator"), templateId: catalogFamily, selector };
+}
+
 const STATIC_MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -204,13 +536,22 @@ const STATIC_MIME = {
 };
 
 /**
- * Start a lightweight local preview HTTP server rooted at `<repoRoot>/public`.
+ * Start a lightweight local preview HTTP server rooted at `<repoRoot>/public`,
+ * optionally mounting `/preview.json` and `/.repotown/studies`.
  * @param {string} publicRoot
  * @param {number} [port]
+ * @param {{ studiesHttp?: { endpoint: string, token: string, handle: (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => Promise<unknown> | unknown } | null }} [opts]
  * @returns {Promise<{ server: import("node:http").Server, port: number }>}
  */
-function startPreviewServer(publicRoot, port = 0) {
-  const server = createServer((req, res) => {
+function startPreviewServer(publicRoot, port = 0, opts = {}) {
+  const studiesHttp = opts.studiesHttp ?? null;
+  const server = createServer(async (req, res) => {
+    const hostHeader = String(req.headers.host ?? "");
+    if (hostHeader && !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(hostHeader)) {
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("Loopback Host required.");
+      return;
+    }
+
     let pathname;
     try {
       pathname = decodeURIComponent(new URL(req.url ?? "/", "http://127.0.0.1").pathname);
@@ -218,6 +559,34 @@ function startPreviewServer(publicRoot, port = 0) {
       res.writeHead(400).end();
       return;
     }
+
+    if (
+      studiesHttp &&
+      (pathname === studiesHttp.endpoint || pathname.startsWith(`${studiesHttp.endpoint}/`))
+    ) {
+      await studiesHttp.handle(req, res);
+      return;
+    }
+
+    if (pathname === "/preview.json") {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        res.setHeader("Allow", "GET, HEAD");
+        res.writeHead(405).end();
+        return;
+      }
+      const previewPayload = JSON.stringify({
+        mode: "local",
+        meta: studiesHttp ? { "repotown-studies": studiesHttp.endpoint } : {},
+      });
+      res.writeHead(200, {
+        "content-type": STATIC_MIME[".json"],
+        "content-length": Buffer.byteLength(previewPayload),
+        "cache-control": "no-store",
+      });
+      res.end(req.method === "HEAD" ? undefined : previewPayload);
+      return;
+    }
+
     if (pathname.endsWith("/")) pathname += "index.html";
     const file = normalize(join(publicRoot, pathname));
     const rel = relative(publicRoot, file);
@@ -457,6 +826,7 @@ export function createStudiesService(config = {}) {
    * }} [options]
    */
   async function plan(idOrSpec, options = {}) {
+    validateRuntimeBudgetOptions(options.budget);
     const check = await validateAndResolveStudy(idOrSpec, {
       ...baseContext,
       overrides: {
@@ -465,7 +835,6 @@ export function createStudiesService(config = {}) {
         steps: options.steps,
         arms: options.arms,
         parameters: options.parameters,
-        budget: options.budget,
       },
     });
     if (!check.valid || !check.resolved) {
@@ -523,6 +892,7 @@ export function createStudiesService(config = {}) {
    * }} [options]
    */
   async function run(idOrSpec, options = {}) {
+    validateRuntimeBudgetOptions(options.budget);
     const check = await validateAndResolveStudy(idOrSpec, {
       ...baseContext,
       overrides: {
@@ -531,13 +901,29 @@ export function createStudiesService(config = {}) {
         steps: options.steps,
         arms: options.arms,
         parameters: options.parameters,
-        budget: options.budget,
       },
     });
     if (!check.valid || !check.resolved) {
       throw validationStudyError(check.errors.map(e => `${e.path}: ${e.message}`).join("; "), check.errors);
     }
-    return store.startRun(check.resolved, options);
+
+    // Bound worker concurrency against runtime trial/iteration caps so parallel workers never overshoot maxTrials/maxIterations
+    let cappedJobs = options.jobs;
+    const mergedBudget = { ...(check.resolved.budget ?? {}), ...(options.budget ?? {}) };
+    const maxTrialsCap = typeof mergedBudget.maxTrials === "number" ? Math.max(1, Math.floor(mergedBudget.maxTrials)) : null;
+    const maxIterTrialsCap = typeof mergedBudget.maxIterations === "number" && check.resolved.design.steps > 0
+      ? Math.max(1, Math.floor(mergedBudget.maxIterations / check.resolved.design.steps))
+      : null;
+    for (const cap of [maxTrialsCap, maxIterTrialsCap]) {
+      if (cap !== null) {
+        cappedJobs = cappedJobs !== undefined ? Math.min(Number(cappedJobs), cap) : cap;
+      }
+    }
+
+    return store.startRun(check.resolved, {
+      ...options,
+      ...(cappedJobs !== undefined ? { jobs: cappedJobs } : {}),
+    });
   }
 
   /**
@@ -650,18 +1036,21 @@ export function createStudiesService(config = {}) {
    */
   async function results(runId, options = {}) {
     const loaded = await loadRunOrArchive(runId);
-    const summary = loaded.results ?? reduceStudyResults({
-      studyId: loaded.manifest?.studyId ?? loaded.state.studyId,
-      templateId: loaded.manifest?.templateId ?? loaded.state.templateId,
-      title: loaded.manifest?.title ?? loaded.state.studyId,
-      question: loaded.manifest?.protocol?.question ?? "",
-      executionStatus: loaded.state.status,
-      armNames: Object.keys(loaded.manifest?.design?.arms ?? {}),
-      seeds: loaded.manifest?.design?.seeds ?? [],
-      referenceArm: loaded.manifest?.protocol?.referenceArm ?? "reference",
-      metricsMeta: loaded.manifest?.studyMetadata?.metricsMeta ?? [],
-      trials: loaded.trials,
-    });
+    const orderedTrials = loaded.historical ? loaded.trials : getOrderedCheckpointTrials(loaded);
+    const summary = loaded.historical
+      ? loaded.results
+      : (recomputeResultsFromRecord(loaded) ?? reduceStudyResults({
+        studyId: loaded.manifest?.studyId ?? loaded.state.studyId,
+        templateId: loaded.manifest?.templateId ?? loaded.state.templateId,
+        title: loaded.manifest?.title ?? loaded.state.studyId,
+        question: loaded.manifest?.protocol?.question ?? "",
+        executionStatus: loaded.state.status,
+        armNames: Object.keys(loaded.manifest?.design?.arms ?? {}),
+        seeds: loaded.manifest?.design?.seeds ?? [],
+        referenceArm: loaded.manifest?.protocol?.referenceArm ?? "reference",
+        metricsMeta: loaded.manifest?.studyMetadata?.metricsMeta ?? [],
+        trials: orderedTrials,
+      }));
 
     const armFilter = options.arm?.trim();
     const metricFilter = options.metric?.trim();
@@ -701,12 +1090,18 @@ export function createStudiesService(config = {}) {
       question: summary.question,
       interpretation: summary.interpretation,
       historical: Boolean(loaded.historical),
+      ...(loaded.historical ? {
+        references: loaded.references ?? summary.references ?? null,
+        finding: loaded.finding ?? summary.finding ?? null,
+        findings: loaded.findings ?? summary.findings ?? null,
+        recordedCommit: loaded.commit ?? null,
+      } : {}),
       executionStatus: loaded.state.status,
       scientificOutcome: summary.scientificOutcome,
       referenceArm: summary.referenceArm,
       armNames: summary.armNames,
       seeds: summary.seeds,
-      trialCount: loaded.trials.length,
+      trialCount: orderedTrials.length,
       expectedTrials: summary.expectedTrials,
       metrics: filteredMetrics,
       arms: filteredArms,
@@ -715,8 +1110,8 @@ export function createStudiesService(config = {}) {
 
     if (options.includeTrials) {
       const matchingTrials = armFilter
-        ? loaded.trials.filter((/** @type {any} */ t) => t.arm === armFilter)
-        : loaded.trials;
+        ? orderedTrials.filter((/** @type {any} */ t) => t.arm === armFilter)
+        : orderedTrials;
       const offset = Math.max(0, Number(options.offset ?? 0) || 0);
       const limit = Math.max(1, Math.min(200, Number(options.limit ?? 100) || 100));
       payload.trials = matchingTrials.slice(offset, offset + limit);
@@ -761,7 +1156,8 @@ export function createStudiesService(config = {}) {
    */
   async function compare(runA, runB, options = {}) {
     const recA = await loadRunOrArchive(runA);
-    const sumA = recA.results;
+    const sumA = recA.historical ? recA.results : recomputeResultsFromRecord(recA);
+    const trialsListA = recA.historical ? recA.trials : getOrderedCheckpointTrials(recA);
     const metricSubset = options.metrics
       ? new Set((Array.isArray(options.metrics) ? options.metrics : String(options.metrics).split(",")).map(s => s.trim()).filter(Boolean))
       : null;
@@ -781,6 +1177,39 @@ export function createStudiesService(config = {}) {
     }
 
     if (!recB) {
+      if (
+        recA.historical &&
+        !runB &&
+        !options.referenceArm &&
+        !options.armA &&
+        !options.armB
+      ) {
+        const metricsList = sumA.metrics.filter((/** @type {any} */ m) => !metricSubset || metricSubset.has(m.name));
+        const allowedMetricNames = new Set(metricsList.map((/** @type {any} */ m) => m.name));
+        const histComparisons = sumA.comparisons.map((/** @type {any} */ c) => ({
+          ...c,
+          metrics: Object.fromEntries(Object.entries(c.metrics).filter(([k]) => allowedMetricNames.has(k))),
+        }));
+        return {
+          mode: "intra-run",
+          runA,
+          runB: runA,
+          studyId: sumA.studyId,
+          historical: true,
+          references: recA.references ?? null,
+          referenceArm: sumA.referenceArm,
+          candidateArms: histComparisons.map((/** @type {any} */ c) => c.candidateArm),
+          comparability: { comparable: true, reasons: [] },
+          comparisons: histComparisons,
+          regressions: histComparisons.flatMap((/** @type {any} */ c) =>
+            Object.values(c.metrics)
+              .filter((/** @type {any} */ m) => m.directionallyRegressed)
+              .map((/** @type {any} */ m) => ({ arm: c.candidateArm, metric: m.metric, delta: m.delta, ci95: m.ci95 })),
+          ),
+          scientificOutcome: sumA.scientificOutcome,
+        };
+      }
+
       const refArm = options.referenceArm ?? options.armA ?? sumA.referenceArm;
       const targetArms = runB && runB !== runA
         ? [runB]
@@ -789,17 +1218,17 @@ export function createStudiesService(config = {}) {
           : sumA.armNames.filter((/** @type {string} */ a) => a !== refArm);
 
       if (!sumA.armNames.includes(refArm)) {
-        throw notFoundStudyError(`Reference arm "${refArm}" not found in ${runA}.`);
+        throw notFoundStudyError(`Reference arm "${refArm}" not found in ${runIdOrStr(runA)}.`);
       }
       const metricsList = sumA.metrics.filter((/** @type {any} */ m) => !metricSubset || metricSubset.has(m.name));
       const entryLike = { id: sumA.templateId || sumA.studyId, metrics: metricsList.map((/** @type {any} */ m) => m.name) };
-      const refTrials = recA.trials.filter((/** @type {any} */ t) => t.arm === refArm);
+      const refTrials = trialsListA.filter((/** @type {any} */ t) => t.arm === refArm);
 
       const comparisons = targetArms.map((/** @type {string} */ candArm) => {
         if (!sumA.armNames.includes(candArm)) {
           throw notFoundStudyError(`Candidate arm "${candArm}" not found in ${runA}.`);
         }
-        const candTrials = recA.trials.filter((/** @type {any} */ t) => t.arm === candArm);
+        const candTrials = trialsListA.filter((/** @type {any} */ t) => t.arm === candArm);
         /** @type {Record<string, any>} */
         const mComp = {};
         for (const meta of metricsList) {
@@ -816,14 +1245,19 @@ export function createStudiesService(config = {}) {
         };
       });
 
-      const outcome = evaluateScientificOutcome({
-        executionStatus: recA.state.status,
-        armNames: [refArm, ...targetArms],
-        referenceArm: refArm,
-        metricsMeta: metricsList,
-        armSummaries: sumA.arms,
-        comparisons,
-      });
+      const outcome = recA.historical
+        ? {
+          ...sumA.scientificOutcome,
+          referenceArm: refArm,
+        }
+        : evaluateScientificOutcome({
+          executionStatus: recA.state.status,
+          armNames: [refArm, ...targetArms],
+          referenceArm: refArm,
+          metricsMeta: metricsList,
+          armSummaries: sumA.arms,
+          comparisons,
+        });
 
       return {
         mode: "intra-run",
@@ -832,6 +1266,7 @@ export function createStudiesService(config = {}) {
         studyId: sumA.studyId,
         referenceArm: refArm,
         candidateArms: targetArms,
+        comparability: { comparable: true, reasons: [] },
         comparisons,
         regressions: comparisons.flatMap((/** @type {any} */ c) =>
           Object.values(c.metrics)
@@ -843,7 +1278,8 @@ export function createStudiesService(config = {}) {
     }
 
     // Cross-run comparison: compare shared arms (or explicit armA vs armB) between runA (baseline) and runB (candidate)
-    const sumB = recB.results;
+    const sumB = recB.historical ? recB.results : recomputeResultsFromRecord(recB);
+    const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
     const sharedMetrics = sumA.metrics.filter(
       (/** @type {any} */ m) =>
         sumB.metrics.some((/** @type {any} */ mb) => mb.name === m.name) &&
@@ -852,6 +1288,62 @@ export function createStudiesService(config = {}) {
     if (sharedMetrics.length === 0) {
       throw validationStudyError(`Runs ${runA} and ${runB} share no common metrics to compare.`);
     }
+
+    // Evaluate scientific comparability across templates, measurementVersions, step horizons (steps & dt), and metric semantics
+    /** @type {string[]} */
+    const incomparabilityReasons = [];
+    const templateA = recA.manifest?.templateId ?? sumA.templateId ?? sumA.studyId;
+    const templateB = recB.manifest?.templateId ?? sumB.templateId ?? sumB.studyId;
+    if (templateA !== templateB) {
+      incomparabilityReasons.push(`Mismatched study templates ("${templateA}" vs "${templateB}").`);
+    }
+
+    const versionA = recA.manifest?.protocol?.measurementVersion ?? sumA.measurementVersion ?? 1;
+    const versionB = recB.manifest?.protocol?.measurementVersion ?? sumB.measurementVersion ?? 1;
+    if (versionA !== versionB) {
+      incomparabilityReasons.push(`Mismatched measurementVersion (v${versionA} vs v${versionB}).`);
+    }
+
+    const stepsA = recA.manifest?.design?.steps ?? recA.state?.steps ?? trialsListA[0]?.position?.step ?? null;
+    const stepsB = recB.manifest?.design?.steps ?? recB.state?.steps ?? trialsListB[0]?.position?.step ?? null;
+    if (stepsA !== null && stepsB !== null && stepsA !== stepsB) {
+      incomparabilityReasons.push(`Different simulation horizons (steps=${stepsA} vs steps=${stepsB}).`);
+    }
+
+    const inferDt = (/** @type {any} */ rec, /** @type {any[]} */ tList) => {
+      if (typeof rec.manifest?.design?.dt === "number") return rec.manifest.design.dt;
+      if (typeof rec.manifest?.model?.dt === "number") return rec.manifest.model.dt;
+      const pos = tList[0]?.position;
+      if (pos && typeof pos.step === "number" && pos.step > 0 && typeof pos.time === "number") {
+        return pos.time / pos.step;
+      }
+      return null;
+    };
+    const dtA = inferDt(recA, trialsListA);
+    const dtB = inferDt(recB, trialsListB);
+    if (dtA !== null && dtB !== null && Math.abs(dtA - dtB) > 1e-9) {
+      incomparabilityReasons.push(`Different simulation step durations (dt=${dtA} vs dt=${dtB}).`);
+    }
+
+    const metricSemanticsMismatches = [];
+    for (const metaA of sharedMetrics) {
+      const metaB = sumB.metrics.find((/** @type {any} */ mb) => mb.name === metaA.name);
+      if (!metaB) continue;
+      if ((metaA.unit ?? "") !== (metaB.unit ?? "")) {
+        metricSemanticsMismatches.push(`${metaA.name} unit "${metaA.unit ?? ""}" vs "${metaB.unit ?? ""}"`);
+      }
+      if (metaA.direction !== metaB.direction) {
+        metricSemanticsMismatches.push(`${metaA.name} direction "${metaA.direction}" vs "${metaB.direction}"`);
+      }
+    }
+    if (metricSemanticsMismatches.length > 0) {
+      incomparabilityReasons.push(`Mismatched metric semantics (${metricSemanticsMismatches.join("; ")}).`);
+    }
+
+    const comparability = {
+      comparable: incomparabilityReasons.length === 0,
+      reasons: incomparabilityReasons,
+    };
 
     const entryLike = { id: sumB.templateId || sumB.studyId, metrics: sharedMetrics.map((/** @type {any} */ m) => m.name) };
     const armPairs = options.armA || options.armB
@@ -865,8 +1357,14 @@ export function createStudiesService(config = {}) {
     }
 
     const comparisons = armPairs.map(([armInA, armInB]) => {
-      const trialsA = recA.trials.filter((/** @type {any} */ t) => t.arm === armInA);
-      const trialsB = recB.trials.filter((/** @type {any} */ t) => t.arm === armInB);
+      if (!sumA.armNames.includes(armInA)) {
+        throw notFoundStudyError(`Arm "${armInA}" not found in ${runA}.`);
+      }
+      if (!sumB.armNames.includes(armInB)) {
+        throw notFoundStudyError(`Arm "${armInB}" not found in ${runB}.`);
+      }
+      const trialsA = trialsListA.filter((/** @type {any} */ t) => t.arm === armInA);
+      const trialsB = trialsListB.filter((/** @type {any} */ t) => t.arm === armInB);
       /** @type {Record<string, any>} */
       const mComp = {};
       for (const meta of sharedMetrics) {
@@ -886,18 +1384,74 @@ export function createStudiesService(config = {}) {
     });
 
     const bothCompleted = recA.state.status === "completed" && recB.state.status === "completed";
-    const syntheticArmSummaries = {
-      [comparisons[0].referenceArm]: sumA.arms[armPairs[0][0]] ?? {},
-      ...Object.fromEntries(comparisons.map(c => [c.candidateArm, sumB.arms[c.armB] ?? {}])),
-    };
-    const outcome = evaluateScientificOutcome({
-      executionStatus: bothCompleted ? "completed" : "incomplete",
-      armNames: [comparisons[0].referenceArm, ...comparisons.map(c => c.candidateArm)],
-      referenceArm: comparisons[0].referenceArm,
-      metricsMeta: sharedMetrics,
-      armSummaries: syntheticArmSummaries,
-      comparisons,
-    });
+    /** @type {Record<string, any>} */
+    const syntheticArmSummaries = {};
+    for (const c of comparisons) {
+      syntheticArmSummaries[c.referenceArm] = sumA.arms[c.armA] ?? {};
+      syntheticArmSummaries[c.candidateArm] = sumB.arms[c.armB] ?? {};
+    }
+
+    const primaryMeta = sharedMetrics.find((/** @type {any} */ m) => m.role === "primary" && m.direction !== "neutral")
+      ?? sharedMetrics.find((/** @type {any} */ m) => m.direction !== "neutral" && m.role !== "cost")
+      ?? sharedMetrics.find((/** @type {any} */ m) => m.direction !== "neutral")
+      ?? sharedMetrics[0]
+      ?? null;
+
+    let outcome;
+    if (!comparability.comparable) {
+      const maxObservedPairs = primaryMeta
+        ? Math.max(0, ...comparisons.map(c => c.metrics[primaryMeta.name]?.nPairs ?? 0))
+        : 0;
+      outcome = {
+        decision: /** @type {import("./semantics.mjs").ScientificDecision} */ ("abstain"),
+        reason: `Abstaining from comparative claim across scientifically incomparable runs: ${incomparabilityReasons.join(" ")}`,
+        confidenceLevel: 0.95,
+        primaryMetric: primaryMeta?.name ?? null,
+        referenceArm: comparisons[0].referenceArm,
+        bestCandidateArm: null,
+        minPairedSeedsRequired: 4,
+        observedPairedSeeds: maxObservedPairs,
+        guardrailViolations: [],
+      };
+    } else if (recA.historical || recB.historical) {
+      const maxObservedPairs = primaryMeta
+        ? Math.max(0, ...comparisons.map(c => c.metrics[primaryMeta.name]?.nPairs ?? 0))
+        : 0;
+      outcome = {
+        decision: /** @type {import("./semantics.mjs").ScientificDecision} */ ("abstain"),
+        reason: "Cross-run comparison includes a Format v1 historical archive record; descriptive contrasts are reported without automated claim promotion.",
+        confidenceLevel: 0.95,
+        primaryMetric: primaryMeta?.name ?? null,
+        referenceArm: comparisons[0].referenceArm,
+        bestCandidateArm: null,
+        minPairedSeedsRequired: 4,
+        observedPairedSeeds: maxObservedPairs,
+        guardrailViolations: [],
+      };
+    } else {
+      const uniqueArmIds = [...new Set(comparisons.flatMap(c => [c.referenceArm, c.candidateArm]))];
+      outcome = evaluateScientificOutcome({
+        executionStatus: bothCompleted ? "completed" : "incomplete",
+        armNames: uniqueArmIds,
+        referenceArm: comparisons[0].referenceArm,
+        metricsMeta: sharedMetrics,
+        armSummaries: syntheticArmSummaries,
+        comparisons,
+      });
+
+      // Ensure multi-arm cross-run winner names its own `${runA}:${armA}` reference arm!
+      if (outcome.bestCandidateArm) {
+        const winningComp = comparisons.find(c => c.candidateArm === outcome.bestCandidateArm);
+        if (winningComp && winningComp.referenceArm !== outcome.referenceArm) {
+          const prevRef = outcome.referenceArm;
+          outcome = {
+            ...outcome,
+            referenceArm: winningComp.referenceArm,
+            reason: outcome.reason.replace(`over "${prevRef}"`, `over "${winningComp.referenceArm}"`),
+          };
+        }
+      }
+    }
 
     return {
       mode: "cross-run",
@@ -905,6 +1459,7 @@ export function createStudiesService(config = {}) {
       runB: /** @type {string} */ (runB),
       studyA: sumA.studyId,
       studyB: sumB.studyId,
+      comparability,
       comparisons,
       regressions: comparisons.flatMap(c =>
         Object.values(c.metrics)
@@ -921,6 +1476,10 @@ export function createStudiesService(config = {}) {
     };
   }
 
+  function runIdOrStr(val) {
+    return String(val);
+  }
+
   /**
    * Audience-tailored explanation (`player`, `developer`, `researcher`) of `runId`.
    * @param {string} runId
@@ -928,10 +1487,11 @@ export function createStudiesService(config = {}) {
    */
   async function explain(runId, options = {}) {
     const loaded = await loadRunOrArchive(runId);
-    if (!loaded.results) {
+    const summary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
+    if (!summary) {
       throw conflictStudyError(`Run ${runId} has no observations yet (status: ${loaded.state.status}).`);
     }
-    return explainStudyResults(loaded.results, {
+    return explainStudyResults(summary, {
       audience: options.audience ?? "researcher",
       runId: loaded.state.runId,
     });
@@ -943,7 +1503,8 @@ export function createStudiesService(config = {}) {
    */
   async function diagnose(runId) {
     const loaded = await loadRunOrArchive(runId);
-    return diagnoseStudyRun(loaded.state, loaded.results);
+    const summary = loaded.historical ? loaded.results : recomputeResultsFromRecord(loaded);
+    return diagnoseStudyRun(loaded.state, summary);
   }
 
   /**
@@ -955,13 +1516,200 @@ export function createStudiesService(config = {}) {
   }
 
   /**
+   * Replay a Format v1 historical archive record (`spec/experiments/<id>.json`) on the current engine
+   * when mapped to a current catalog worker/simulator, or report `historical-replay-unavailable`.
+   * @param {string} archiveId
+   * @param {{ jobs?: number, trialIndex?: number, signal?: AbortSignal, exhaustive?: boolean }} [options]
+   */
+  async function replayHistoricalArchive(archiveId, options = {}) {
+    const histRaw = await loadHistoricalRaw(archiveId, repoRoot);
+    if (!histRaw) {
+      throw notFoundStudyError(
+        `Unknown run ID: ${archiveId}`,
+        "Run 'repotown studies runs' to list persisted study runs.",
+      );
+    }
+    const { cleanId, raw } = histRaw;
+    const legacyMod = await import("./legacy-archive.mjs");
+    const unpacked = legacyMod.unpackArchiveRecord(raw);
+    const adapter = resolveHistoricalReplayAdapter(cleanId, raw, repoRoot);
+
+    if (!adapter) {
+      return {
+        runId: cleanId,
+        studyId: cleanId,
+        historical: true,
+        recordedCommit: raw.commit ?? null,
+        status: "historical-replay-unavailable",
+        matchesOriginal: null,
+        reproducedOnCurrentEngine: null,
+        replayedCount: 0,
+        mismatches: [],
+        reason: `Historical Format v1 archive "${cleanId}" is not mapped to a standalone catalog study worker on the current engine; use verify("${cleanId}") to verify Format v1 archive integrity.`,
+        trials: [],
+      };
+    }
+
+    const armNames = Object.keys(unpacked);
+    const seeds = Array.isArray(raw.seeds) ? raw.seeds : [];
+    const allItems = [];
+    let flatIdx = 0;
+    for (const arm of armNames) {
+      const rows = unpacked[arm] ?? [];
+      for (let seedIdx = 0; seedIdx < rows.length; seedIdx++) {
+        allItems.push({
+          trialIndex: flatIdx++,
+          trialId: `${arm}#seed-${rows[seedIdx].seed}`,
+          arm,
+          seedIdx,
+          seed: rows[seedIdx].seed,
+          archivedMetrics: rows[seedIdx].metrics,
+        });
+      }
+    }
+
+    let selectedItems;
+    if (options.trialIndex !== undefined) {
+      selectedItems = allItems.filter(it => it.trialIndex === Number(options.trialIndex));
+      if (selectedItems.length === 0) {
+        throw notFoundStudyError(`Trial index ${options.trialIndex} not found in historical archive ${cleanId}.`);
+      }
+    } else if (options.exhaustive || allItems.length <= 8) {
+      selectedItems = allItems;
+    } else {
+      // Probe seed index 0 across arms first so multi-hundred-trial v1 archives detect engine drift promptly
+      selectedItems = allItems.filter(it => it.seedIdx === 0);
+    }
+
+    /** @type {Array<{ trialIndex: number, trialId: string, arm: string, seed: string | number, metrics: Record<string, any> }>} */
+    const simulated = [];
+
+    if (adapter.kind === "panel-worker") {
+      const { panelMapping } = adapter;
+      const recipeUrl = new URL(
+        `public/cracktro/studies/${panelMapping.templateId}.json`,
+        `file://${repoRoot.endsWith("/") ? repoRoot : `${repoRoot}/`}`,
+      );
+      const modelHref = new URL(panelMapping.model, recipeUrl).href;
+      const maxJobs = Math.max(
+        1,
+        Math.min(
+          options.jobs !== undefined ? Math.floor(Number(options.jobs)) : availableParallelism(),
+          selectedItems.length,
+        ),
+      );
+      const out = new Array(selectedItems.length);
+      const iter = selectedItems.entries();
+      await Promise.all(
+        Array.from({ length: maxJobs }, async () => {
+          for (const [idx, item] of iter) {
+            const mapped = panelMapping.policyMap[item.arm];
+            if (!mapped) {
+              out[idx] = { ...item, metrics: null, unmappedArm: true };
+              continue;
+            }
+            const res = await trialRunner(
+              {
+                model: modelHref,
+                arm: mapped.arm,
+                seed: item.seedIdx,
+                config: mapped.config,
+                steps: panelMapping.steps,
+                batchSteps: panelMapping.steps,
+              },
+              { signal: options.signal },
+            );
+            const { townSeed: _townSeed, ...numericState } = res.state ?? {};
+            out[idx] = {
+              trialIndex: item.trialIndex,
+              trialId: item.trialId,
+              arm: item.arm,
+              seed: item.seed,
+              metrics: numericState,
+            };
+          }
+        }),
+      );
+      simulated.push(...out);
+    } else {
+      for (const item of selectedItems) {
+        options.signal?.throwIfAborted?.();
+        const subRecipe = {
+          policies: { [item.arm]: raw.policies[item.arm] },
+          seeds: [String(seeds[item.seedIdx] ?? item.seed)],
+        };
+        const simOut = legacyMod.simulateArchiveRecipe(subRecipe);
+        const row = simOut[item.arm]?.[0];
+        simulated.push({
+          trialIndex: item.trialIndex,
+          trialId: item.trialId,
+          arm: item.arm,
+          seed: item.seed,
+          metrics: row?.metrics ?? {},
+        });
+      }
+    }
+
+    const mismatches = [];
+    for (let i = 0; i < selectedItems.length; i++) {
+      const item = selectedItems[i];
+      const fresh = simulated[i]?.metrics ?? {};
+      const metricDiffs = {};
+      for (const [k, expectedVal] of Object.entries(item.archivedMetrics ?? {})) {
+        const actualVal = Object.hasOwn(fresh, k) ? fresh[k] : null;
+        if (!isDeepStrictEqual(actualVal, expectedVal)) {
+          metricDiffs[k] = { archived: expectedVal, currentEngine: actualVal };
+        }
+      }
+      if (Object.keys(metricDiffs).length > 0) {
+        mismatches.push({
+          trialIndex: item.trialIndex,
+          trialId: item.trialId,
+          arm: item.arm,
+          seed: item.seed,
+          reason: "historical-engine-drift",
+          differingMetrics: Object.keys(metricDiffs),
+          sampleDiffs: Object.fromEntries(Object.entries(metricDiffs).slice(0, 5)),
+        });
+      }
+    }
+
+    const matchesOriginal = mismatches.length === 0;
+    return {
+      runId: cleanId,
+      studyId: cleanId,
+      templateId: adapter.templateId,
+      historical: true,
+      recordedCommit: raw.commit ?? null,
+      status: matchesOriginal ? "reproduced" : "historical-engine-drift",
+      replayedCount: simulated.length,
+      totalArchivedTrials: allItems.length,
+      matchesOriginal,
+      reproducedOnCurrentEngine: matchesOriginal,
+      mismatches,
+      reason: matchesOriginal
+        ? `Re-executed ${simulated.length} archived trial(s) on current engine; all checked observations matched Format v1 archive "${cleanId}".`
+        : `Current simulation engine differs from Format v1 archive "${cleanId}" recorded at commit ${raw.commit ?? "unknown"} (${mismatches.length}/${simulated.length} checked trial(s) diverged due to post-archive engine evolution).`,
+      trials: simulated,
+    };
+  }
+
+  /**
    * Deterministically re-execute all trials (or a single `trialIndex`) from `runId`'s manifest
-   * and compare bit-for-bit against recorded observations.
+   * and compare bit-for-bit against recorded observations (or diagnose historical Format v1 drift).
    * @param {string} runId
-   * @param {{ jobs?: number, trialIndex?: number, signal?: AbortSignal }} [options]
+   * @param {{ jobs?: number, trialIndex?: number, signal?: AbortSignal, exhaustive?: boolean }} [options]
    */
   async function replay(runId, options = {}) {
-    const rec = store.loadRunRecord(runId);
+    let rec;
+    try {
+      rec = store.loadRunRecord(runId);
+    } catch (err) {
+      if (err instanceof StudyError && err.code === "ERR_NOT_FOUND") {
+        return replayHistoricalArchive(runId, options);
+      }
+      throw err;
+    }
     const { manifest, checkpoints } = rec;
     /** @type {Array<Record<string, any>>} */
     const planItems = options.trialIndex !== undefined
@@ -1038,14 +1786,64 @@ export function createStudiesService(config = {}) {
   }
 
   /**
-   * Verify provenance manifest hashes, checkpoint digests, implementation fingerprints,
-   * and bit-for-bit deterministic trial reproduction for `runId`.
+   * Verify provenance manifest hashes, checkpoint digests, on-disk reduction/log integrity,
+   * implementation fingerprints, and bit-for-bit deterministic trial reproduction for `runId`
+   * (or Format v1 structural & unpack integrity for historical `spec/experiments/<id>.json` records).
    * @param {string} runId
    * @param {{ jobs?: number, signal?: AbortSignal }} [options]
    */
   async function verify(runId, options = {}) {
-    const rec = store.loadRunRecord(runId);
+    let rec;
+    try {
+      rec = store.loadRunRecord(runId);
+    } catch (err) {
+      if (err instanceof StudyError && err.code === "ERR_NOT_FOUND") {
+        const histRaw = await loadHistoricalRaw(runId, repoRoot);
+        if (histRaw) {
+          const { cleanId, raw } = histRaw;
+          const legacyMod = await import("./legacy-archive.mjs");
+          let recipeValid = false;
+          let unpackValid = false;
+          let unpackedCount = 0;
+          /** @type {string | null} */
+          let validationDetail = null;
+          try {
+            legacyMod.validateArchiveRecipe(/** @type {any} */ (raw));
+            recipeValid = true;
+            const unpacked = legacyMod.unpackArchiveRecord(/** @type {any} */ (raw));
+            unpackedCount = Object.values(unpacked).reduce((acc, arr) => acc + arr.length, 0);
+            unpackValid = unpackedCount > 0;
+          } catch (vErr) {
+            validationDetail = /** @type {any} */ (vErr)?.message || String(vErr);
+          }
+          const commitValid = typeof raw.commit === "string" && /^[0-9a-f]{40}$/.test(raw.commit);
+          const versionValid = raw.version === 1;
+          const checks = [
+            { id: "archive-format-version", ok: versionValid, expected: 1, actual: raw.version ?? null },
+            { id: "recorded-commit-sha", ok: commitValid, actual: raw.commit ?? null },
+            { id: "archive-recipe-schema", ok: recipeValid, ...(validationDetail && !recipeValid ? { error: validationDetail } : {}) },
+            { id: "archive-measurements-unpack", ok: unpackValid, trialsCount: unpackedCount, ...(validationDetail && !unpackValid ? { error: validationDetail } : {}) },
+          ];
+          return {
+            verified: checks.every(c => c.ok),
+            runId: cleanId,
+            studyId: cleanId,
+            historical: true,
+            executionStatus: "completed",
+            verificationScope: "archive-format-integrity",
+            engineParity: "historical-engine-not-reexecuted",
+            recordedCommit: raw.commit ?? null,
+            recordedNode: raw.node ?? null,
+            checks,
+            mismatches: [],
+          };
+        }
+      }
+      throw err;
+    }
+
     const { manifest, state, checkpoints } = rec;
+    const runDir = rec.runDir ?? store.getRunDir(runId);
 
     const expectedSeedManifest = manifest.trialsPlan.map((/** @type {any} */ t) => ({
       trialIndex: t.trialIndex,
@@ -1078,6 +1876,34 @@ export function createStudiesService(config = {}) {
       currentRecipeSha === manifest.fingerprints.recipeSha256;
 
     const completeCheckpoints = checkpoints.size === manifest.design.totalTrials;
+    const orderedCheckpointTrials = getOrderedCheckpointTrials(rec);
+
+    // Check raw on-disk `trials.jsonl` against verified checkpoints
+    let trialsMatch = false;
+    const trialsJsonlPath = join(runDir, "trials.jsonl");
+    if (existsSync(trialsJsonlPath)) {
+      try {
+        const rawLines = readFileSync(trialsJsonlPath, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+        const diskTrials = rawLines.map(l => JSON.parse(l));
+        trialsMatch = isDeepStrictEqual(diskTrials, orderedCheckpointTrials);
+      } catch {
+        trialsMatch = false;
+      }
+    }
+
+    // Check raw on-disk `results.json` against fresh reduction from verified checkpoints + manifest
+    let resultsMatch = false;
+    const resultsJsonPath = join(runDir, "results.json");
+    const expectedResults = recomputeResultsFromRecord(rec);
+    if (existsSync(resultsJsonPath) && expectedResults) {
+      try {
+        const diskResults = JSON.parse(readFileSync(resultsJsonPath, "utf8"));
+        resultsMatch = isDeepStrictEqual(stripGeneratedAt(diskResults), stripGeneratedAt(expectedResults));
+      } catch {
+        resultsMatch = false;
+      }
+    }
+
     const replayOutcome = await replay(runId, { jobs: options.jobs, signal: options.signal });
 
     const checks = [
@@ -1085,6 +1911,8 @@ export function createStudiesService(config = {}) {
       { id: "seed-manifest-fingerprint", ok: seedManifestValid, expected: manifest.fingerprints.seedManifestSha256, actual: recomputedSeedSha },
       { id: "implementation-fingerprint", ok: implementationMatches, expected: manifest.fingerprints.workerSha256, actual: currentWorkerSha },
       { id: "complete-checkpoints", ok: completeCheckpoints, expected: manifest.design.totalTrials, actual: checkpoints.size },
+      { id: "trials-log-integrity", ok: trialsMatch },
+      { id: "results-reduction-integrity", ok: resultsMatch },
       { id: "deterministic-replay", ok: replayOutcome.matchesOriginal, mismatches: replayOutcome.mismatches.length },
     ];
 
@@ -1110,6 +1938,8 @@ export function createStudiesService(config = {}) {
   async function exportRun(runId, options = {}) {
     const sanitized = options.sanitized !== false;
     const rec = store.loadRunRecord(runId);
+    const orderedTrials = getOrderedCheckpointTrials(rec);
+    const verifiedResults = recomputeResultsFromRecord(rec);
     const artifactCatalog = store.listArtifacts(runId);
 
     if (!sanitized) {
@@ -1124,8 +1954,8 @@ export function createStudiesService(config = {}) {
         exportedAt: new Date().toISOString(),
         manifest: rec.manifest,
         state: rec.state,
-        results: rec.results,
-        trials: rec.trials,
+        results: verifiedResults,
+        trials: orderedTrials,
         artifacts: artifactCatalog.artifacts,
       };
       const safePath = writePrivateOutsideRepo(options.out, `${JSON.stringify(rawBundle, null, 2)}\n`, repoRoot);
@@ -1141,8 +1971,8 @@ export function createStudiesService(config = {}) {
     const bundle = createSanitizedBundle({
       manifest: rec.manifest,
       state: rec.state,
-      resultsSummary: rec.results,
-      trials: rec.trials,
+      resultsSummary: verifiedResults,
+      trials: orderedTrials,
       artifacts: artifactCatalog.artifacts,
     });
 
@@ -1170,13 +2000,7 @@ export function createStudiesService(config = {}) {
       try {
         const rec = store.loadRunRecord(idOrRunId);
         const m = rec.manifest;
-        const portableSpec = {
-          id: m.studyId,
-          ...(m.studyId !== m.templateId ? { template: m.templateId } : {}),
-          seeds: m.design.seeds,
-          steps: m.design.steps,
-          arms: Object.keys(m.design.arms),
-        };
+        const portableSpec = buildPortableSpecFromManifest(m, repoRoot);
         const url = shareLink(portableSpec);
         return { id: m.studyId, runId: idOrRunId, shareUrl: url, spec: portableSpec };
       } catch (err) {
@@ -1213,45 +2037,86 @@ export function createStudiesService(config = {}) {
 
   /**
    * Start (or print) a local preview URL for a study or persisted run in `studies.html`.
+   * Lazily imports `../server/studies-http.mjs` to preserve the unbuilt-checkout startup invariant!
    * @param {string} [idOrRunId]
    * @param {{ port?: number, printOnly?: boolean }} [options]
    */
   async function open(idOrRunId, options = {}) {
-    let suffix = "studies.html";
+    const requestedPort = options.port !== undefined ? Number(options.port) : 0;
+    /** @type {ReturnType<typeof store.loadRunRecord> | null} */
+    let persistedRun = null;
+    /** @type {string | null} */
+    let studyShareHash = null;
+
     if (idOrRunId) {
       try {
-        const rec = store.loadRunRecord(idOrRunId);
-        suffix = `studies.html?run=${encodeURIComponent(rec.state.runId)}#${encodeURIComponent(rec.manifest.templateId)}`;
-      } catch {
+        persistedRun = store.loadRunRecord(idOrRunId);
+      } catch (err) {
+        if (!(err instanceof StudyError && err.code === "ERR_NOT_FOUND")) throw err;
         const shared = await share(idOrRunId);
-        const hash = new URL(shared.shareUrl).hash;
-        suffix = `studies.html${hash}`;
+        studyShareHash = new URL(shared.shareUrl).hash;
       }
     }
 
-    const requestedPort = options.port !== undefined ? Number(options.port) : 0;
     if (options.printOnly) {
       const displayPort = requestedPort > 0 ? requestedPort : 8080;
+      const baseOrigin = `http://127.0.0.1:${displayPort}/`;
+      let fullUrl = `${baseOrigin}studies.html`;
+      if (persistedRun) {
+        const portableSpec = buildPortableSpecFromManifest(persistedRun.manifest, repoRoot);
+        fullUrl = studyRunLink(persistedRun.state.runId, {
+          spec: portableSpec,
+          token: null,
+          baseUrl: baseOrigin,
+        });
+      } else if (studyShareHash) {
+        fullUrl = `${baseOrigin}studies.html${studyShareHash}`;
+      }
+      const relativeUrl = fullUrl.slice(baseOrigin.length);
       return {
-        url: `http://127.0.0.1:${displayPort}/${suffix}`,
-        relativeUrl: suffix,
+        url: fullUrl,
+        relativeUrl,
         port: displayPort,
         serverStarted: false,
       };
     }
 
-    const { server, port } = await startPreviewServer(join(repoRoot, "public"), requestedPort);
+    const { createStudiesHttp } = await import("../server/studies-http.mjs");
+    const studiesHttp = createStudiesHttp({ cwd, env, service });
+    const { server, port } = await startPreviewServer(join(repoRoot, "public"), requestedPort, {
+      studiesHttp,
+    });
+    const baseOrigin = `http://127.0.0.1:${port}/`;
+    let fullUrl = `${baseOrigin}studies.html#studies=${studiesHttp.token}`;
+    if (persistedRun) {
+      const portableSpec = buildPortableSpecFromManifest(persistedRun.manifest, repoRoot);
+      fullUrl = studyRunLink(persistedRun.state.runId, {
+        spec: portableSpec,
+        token: studiesHttp.token,
+        baseUrl: baseOrigin,
+      });
+    } else if (studyShareHash) {
+      const cleanHash = studyShareHash.replace(/^#/, "");
+      fullUrl = `${baseOrigin}studies.html#${cleanHash ? `${cleanHash}&` : ""}studies=${studiesHttp.token}`;
+    }
+    const relativeUrl = fullUrl.slice(baseOrigin.length);
+
     return {
-      url: `http://127.0.0.1:${port}/${suffix}`,
-      relativeUrl: suffix,
+      url: fullUrl,
+      relativeUrl,
       port,
+      token: studiesHttp.token,
+      endpoint: studiesHttp.endpoint,
       serverStarted: true,
       server,
-      close: () => new Promise(res => server.close(() => res(undefined))),
+      close: () => new Promise(res => {
+        studiesHttp.close();
+        server.close(() => res(undefined));
+      }),
     };
   }
 
-  return {
+  const service = {
     cwd,
     repoRoot,
     list,
@@ -1298,4 +2163,6 @@ export function createStudiesService(config = {}) {
     research: (/** @type {Record<string, any>} */ params) => runAdvancedProgrammatic("research", params),
     twin: (/** @type {Record<string, any>} */ params) => runAdvancedProgrammatic("twin", params),
   };
+
+  return service;
 }

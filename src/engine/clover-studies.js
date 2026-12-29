@@ -441,10 +441,15 @@ export function renderStudyCard(doc, initialCard, handlers = {}) {
         },
       }, "Open dashboard"));
     }
-    if (card.status === "running") {
+    if (card.status === "running" || card.status === "queued" || card.status === "planned") {
       actions.append(actBtn("stop", "Stop", "circle-slash", true));
     } else {
-      if (card.status === "cancelled" || (card.completedTrials > 0 && card.completedTrials < card.totalTrials)) {
+      if (
+        card.status === "cancelled" ||
+        card.status === "paused" ||
+        card.status === "interrupted" ||
+        (card.completedTrials > 0 && card.completedTrials < card.totalTrials)
+      ) {
         actions.append(actBtn("resume", "Resume", "play", true));
       }
       actions.append(actBtn("run", card.completedTrials > 0 ? "Run" : "Run", "play", card.completedTrials === 0));
@@ -580,7 +585,7 @@ export function createCloverStudiesController({
     const idx = context.previousRuns.findIndex(r => r.runId === entry.runId);
     if (idx >= 0) context.previousRuns.splice(idx, 1);
     context.previousRuns.unshift(entry);
-    if (entry.status === "running") context.activeRun = entry.runId;
+    if (entry.status === "running" || entry.status === "queued" || entry.status === "planned") context.activeRun = entry.runId;
     else if (context.activeRun === entry.runId) context.activeRun = null;
   }
 
@@ -875,7 +880,7 @@ export function createCloverStudiesController({
       context.remainingBudget = Math.max(0, context.remainingBudget - delta);
       recordContextRun(run);
       const card = decorateCard(state.studyCard);
-      if (run.status === "running") {
+      if (run.status === "running" || run.status === "queued" || run.status === "planned") {
         onUpdate?.({ statusText: `Running ${run.studyId} (${run.completedTrials} / ${run.totalTrials} trials)…`, card, done: false });
         await new Promise(r => setTimeout(r, 40));
         continue;
@@ -896,7 +901,7 @@ export function createCloverStudiesController({
         onUpdate?.({ statusText: finalText, card: finalCard, done: true, rows: full.rows });
         return { text: finalText, card: finalCard, rows: full.rows };
       }
-      const endText = run.status === "cancelled"
+      const endText = run.status === "cancelled" || run.status === "paused" || run.status === "interrupted"
         ? `Stopped ${run.studyId} (${run.completedTrials} / ${run.totalTrials} trials kept). Use /studies resume ${runId} to continue.`
         : `Study ${run.studyId} failed: ${run.error || "worker error"}`;
       onUpdate?.({ statusText: endText, card, done: true });

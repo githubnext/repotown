@@ -113,7 +113,14 @@ export function consumeStudiesToken(win = typeof window !== "undefined" ? window
   const raw = win.location.hash.slice(1);
   let fresh = null;
   if (raw) {
-    if (!raw.startsWith("{") && !raw.startsWith("%7B") && !raw.startsWith("run:") && raw.includes("=")) {
+    const parts = raw.split("&").filter(Boolean);
+    if (
+      !raw.startsWith("{") &&
+      !raw.startsWith("%7B") &&
+      !raw.startsWith("run:") &&
+      parts.length > 0 &&
+      parts.every(part => part.includes("="))
+    ) {
       const params = new URLSearchParams(raw);
       fresh = params.get("studies");
       if (fresh !== null) {

@@ -229,6 +229,66 @@ async function evalStudyApiAndSemantics(repoRoot) {
       const decision = results?.scientificOutcome?.decision ?? results?.scientificDecision ?? results?.decision?.outcome ?? results?.decision;
       const hasDecision = validDecisions.includes(decision);
       semChecks.push(check("scientific-outcome-semantics", hasDecision, `Run ${runId} decision=${JSON.stringify(decision)}`));
+
+      // Live check: `studies.open(runId)` serves `/preview.json` and `GET /.repotown/studies/runs/<runId>` with HTTP 200
+      let openOk = false;
+      let openDetail = "open(runId) pending";
+      const opened = await studies.open(runId, { port: 0 });
+      try {
+        const parsedUrl = new URL(opened.url);
+        const tokenMatch = /(?:^|&)studies=([a-z0-9-]+)/i.exec(parsedUrl.hash.slice(1));
+        const token = tokenMatch?.[1] ?? opened.token;
+        const previewRes = await fetch(`http://127.0.0.1:${opened.port}/preview.json`);
+        const previewJson = previewRes.ok ? await previewRes.json() : null;
+        const endpoint = previewJson?.meta?.["repotown-studies"];
+        const runHttpRes = token && endpoint
+          ? await fetch(`http://127.0.0.1:${opened.port}${endpoint}/runs/${encodeURIComponent(runId)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+          : null;
+        const runHttpBody = runHttpRes?.ok ? await runHttpRes.json() : null;
+        openOk = Boolean(
+          previewRes.status === 200 &&
+          runHttpRes?.status === 200 &&
+          runHttpBody?.run?.runId === runId &&
+          Array.isArray(runHttpBody?.rows) &&
+          runHttpBody.rows.length === 4,
+        );
+        openDetail = openOk
+          ? `open(${runId}) HTTP 200 verified (preview.json + ${runHttpBody.rows.length} rows)`
+          : `preview=${previewRes.status}, runHttp=${runHttpRes?.status ?? "none"}`;
+      } finally {
+        await opened?.close?.();
+      }
+      apiChecks.push(check("open-run-http-200", openOk, openDetail));
+
+      // Live check: metric-direction parity between `src/studies/semantics.mjs` and `public/study-metrics.js`
+      const [{ catalog }, { metricDirection }, { buildMetricsMetadata }] = await Promise.all([
+        import(pathToFileURL(join(repoRoot, "public/studies.js")).href),
+        import(pathToFileURL(join(repoRoot, "public/study-metrics.js")).href),
+        import(pathToFileURL(join(repoRoot, "src/studies/semantics.mjs")).href),
+      ]);
+      const dirMismatches = [];
+      for (const entry of catalog.values()) {
+        for (const meta of buildMetricsMetadata(entry)) {
+          const semDir = meta.direction === "higher-is-better"
+            ? "higher"
+            : meta.direction === "lower-is-better"
+              ? "lower"
+              : "neutral";
+          const pubDir = metricDirection(entry, meta.name);
+          if (semDir !== pubDir) {
+            dirMismatches.push(`${entry.id}.${meta.name}(${semDir}!=${pubDir})`);
+          }
+        }
+      }
+      semChecks.push(check(
+        "metric-direction-parity",
+        dirMismatches.length === 0,
+        dirMismatches.length === 0
+          ? "100% metric-direction parity across semantics.mjs and study-metrics.js"
+          : `${dirMismatches.length} direction mismatch(es): ${dirMismatches.slice(0, 4).join(", ")}`,
+      ));
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -258,7 +318,7 @@ function evalCliHierarchy(repoRoot) {
   return checks;
 }
 
-function evalPersistenceAndEvents(repoRoot) {
+async function evalPersistenceAndEvents(repoRoot) {
   const checks = [];
   const wrapper = join(repoRoot, "repotown");
   const tmp = mkdtempSync(join(tmpdir(), "eval-runs-"));
@@ -303,9 +363,37 @@ function evalPersistenceAndEvents(repoRoot) {
     const verifyOk = verifyRes.status === 0;
     const exportOk = exportRes.status === 0 && existsSync(bundlePath);
 
+    // Live check: CLI-created run is immediately visible in a fresh `createStudiesBackend({ cwd })` (`studies-http.mjs`)
+    let httpBridgeOk = false;
+    let httpBridgeDetail = "pending";
+    try {
+      const { createStudiesBackend } = await import(pathToFileURL(join(repoRoot, "src/server/studies-http.mjs")).href);
+      const backend = createStudiesBackend({ cwd: tmp, repoRoot });
+      try {
+        const listedRuns = await backend.listRuns();
+        const rawRun = await backend.getRawRun(String(runId));
+        httpBridgeOk = Boolean(
+          listedRuns.some((/** @type {any} */ r) => r.runId === String(runId)) &&
+          rawRun?.run?.status === "completed" &&
+          Array.isArray(rawRun?.rows) &&
+          rawRun.rows.length === 4 &&
+          rawRun?.studyCard?.completedTrials === 4 &&
+          !/Planned design/i.test(rawRun?.studyCard?.decision?.rationale ?? ""),
+        );
+        httpBridgeDetail = httpBridgeOk
+          ? `CLI run ${runId} visible in studies-http (${rawRun.rows.length} rows, decision=${rawRun.studyCard.decision.status})`
+          : "CLI run missing or incomplete in studies-http";
+      } finally {
+        await backend.close();
+      }
+    } catch (err) {
+      httpBridgeDetail = `studies-http error: ${/** @type {any} */ (err).message}`;
+    }
+
     checks.push(check("persistent-run-status", statusOk, statusOk ? `Run ${runId} persisted and completed` : `status exit=${statusRes.status}`));
     checks.push(check("structured-event-stream", eventsOk, eventsOk ? `${eventLines.length} ordered events emitted` : `Events seen: ${[...eventTypes].join(", ")}`));
     checks.push(check("deterministic-verify-and-export", verifyOk && exportOk, `verify=${verifyOk}, sanitizedExport=${exportOk}`));
+    checks.push(check("cli-to-studies-http-visibility", httpBridgeOk, httpBridgeDetail));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -367,7 +455,11 @@ async function evalMcpServer(repoRoot) {
   } catch (err) {
     checks.push(check("mcp-protocol", false, err.message));
   } finally {
+    try { child.stdin.end(); } catch {}
     child.kill("SIGTERM");
+    if (child.exitCode === null) {
+      await new Promise(r => child.once("exit", r));
+    }
     rmSync(tmp, { recursive: true, force: true });
   }
   return checks;
@@ -423,7 +515,7 @@ export async function evaluateRefactoring({ repoRoot = REPO_ROOT, baselinePath =
   const d2 = evalCliWrapper(repoRoot);
   const { apiChecks: d3, semChecks: d4 } = await evalStudyApiAndSemantics(repoRoot);
   const d5 = evalCliHierarchy(repoRoot);
-  const d6 = evalPersistenceAndEvents(repoRoot);
+  const d6 = await evalPersistenceAndEvents(repoRoot);
   const d7 = await evalMcpServer(repoRoot);
   const d8 = evalCloverIntegration(repoRoot);
 

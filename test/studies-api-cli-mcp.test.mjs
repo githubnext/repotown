@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -15,13 +15,31 @@ import {
   MCP_PROTOCOL_VERSION,
 } from "../src/mcp/server.mjs";
 import {
+  buildStudyCardPayload,
+  createStudiesBackend,
+  executeStudyTool,
+} from "../src/server/studies-http.mjs";
+import {
   createStudiesService,
   RUN_LIFECYCLE_STATES,
   STUDY_EVENT_TYPES,
 } from "../src/studies/api.mjs";
-import { executeTrialInWorker } from "../src/studies/store.mjs";
+import { executeTrialInWorker, isProcessAlive } from "../src/studies/store.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+/**
+ * Wait for a background daemon PID to exit completely before temp-dir cleanup.
+ * @param {number | null | undefined} pid
+ * @param {number} [timeoutMs]
+ */
+async function waitForPidExit(pid, timeoutMs = 10000) {
+  if (typeof pid !== "number" || pid <= 0) return;
+  const deadline = Date.now() + timeoutMs;
+  while (isProcessAlive(pid) && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 25));
+  }
+}
 
 /**
  * Helper to invoke `runRepotownCli` in-process and capture stdout/stderr strings + exitCode.
@@ -306,7 +324,10 @@ test("cursor-paginated events, OTel export separation, idempotency under concurr
     });
   });
   await new Promise(resolveListen => collector.listen(0, "127.0.0.1", () => resolveListen(undefined)));
-  t.after(() => collector.close());
+  t.after(() => new Promise(resolveClose => {
+    collector.closeAllConnections?.();
+    collector.close(() => resolveClose(undefined));
+  }));
   const port = /** @type {import("node:net").AddressInfo} */ (collector.address()).port;
 
   const service = createStudiesService({
@@ -430,6 +451,7 @@ test("background daemon execution, cross-process cancellation, stale PID recover
   const settledStatus = JSON.parse(watched.stdout);
   assert.equal(settledStatus.status, "completed");
   assert.equal(settledStatus.progress.completedTrials, 4);
+  await waitForPidExit(bg.pid);
 
   // 2. Background run cancelled mid-flight preserves checkpoints, then resumes cleanly
   const bgSlow = await service.run("review-gates", {
@@ -439,6 +461,7 @@ test("background daemon execution, cross-process cancellation, stale PID recover
   });
   const cancelled = await service.cancel(bgSlow.runId, { reason: "test-stop" });
   assert.equal(cancelled.status, "cancelled");
+  await waitForPidExit(bgSlow.pid);
 
   const resumedFromCancel = await service.resume(bgSlow.runId, { jobs: 2 });
   assert.equal(resumedFromCancel.status, "completed");
@@ -647,11 +670,12 @@ test("MCP server protocol, 20 tools, progress notifications, cancellation, resou
   assert.equal(autoBgRes.result.isError, false);
   assert.equal(autoBgRes.result.structuredContent.background, true);
   assert.equal(autoBgRes.result.structuredContent.autoBackgrounded, true);
-  // Cancel or wait for auto-backgrounded run so temp directory cleans up cleanly
+  // Cancel and await daemon exit so temp directory cleans up with zero orphan processes
   await sendRpc("tools/call", {
     name: "study_cancel",
     arguments: { runId: autoBgRes.result.structuredContent.runId },
   });
+  await waitForPidExit(autoBgRes.result.structuredContent.pid);
 
   // 5. `notifications/cancelled` aborts an in-flight synchronous request
   const cancelReqId = nextId++;
@@ -708,6 +732,7 @@ test("MCP server protocol, 20 tools, progress notifications, cancellation, resou
   const openRes = await invokeCli(["studies", "open", mcpRunData.runId, "--print-only", "--json"], { cwd });
   assert.equal(openRes.exitCode, EXIT_CODES.OK);
   assert.match(JSON.parse(openRes.stdout).url, /studies\.html\?run=/);
+  assert.doesNotMatch(JSON.parse(openRes.stdout).url, /studies=/);
 
   const advPilot = await sendRpc("tools/call", {
     name: "study_advanced",
@@ -718,4 +743,251 @@ test("MCP server protocol, 20 tools, progress notifications, cancellation, resou
 
   input.end();
   await servePromise;
+});
+
+test("runtime budget pause, cross-run horizon/multi-arm compare, tamper detection, and Format v1 historical archive parity", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-slice-b3-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+
+  // 1. Runtime `budget` (`maxTrials: 1` and `maxIterations: 10`) is NOT rejected upfront — pauses after 1 trial!
+  async function expectBudgetPause(fn) {
+    try {
+      const out = await fn();
+      assert.equal(out.status, "paused");
+      return out.runId;
+    } catch (err) {
+      assert.equal(/** @type {any} */ (err).code, "ERR_BUDGET");
+      assert.equal(/** @type {any} */ (err).details.status, "paused");
+      assert.equal(/** @type {any} */ (err).details.completedTrials, 1);
+      return /** @type {any} */ (err).details.runId;
+    }
+  }
+
+  const pausedTrialCapId = await expectBudgetPause(() =>
+    service.run("dummy", { seeds: [7], jobs: 2, budget: { maxTrials: 1 } }),
+  );
+  assert.equal(service.status(pausedTrialCapId).status, "paused");
+  assert.equal(service.status(pausedTrialCapId).progress.completedTrials, 1);
+
+  const pausedIterCapId = await expectBudgetPause(() =>
+    service.run("dummy", { seeds: [7], steps: 10, jobs: 2, budget: { maxIterations: 10 } }),
+  );
+  assert.equal(service.status(pausedIterCapId).status, "paused");
+  assert.equal(service.status(pausedIterCapId).progress.completedTrials, 1);
+
+  // 2. Cross-run `compare(runA, runB)` abstains when step horizons differ (`steps: 1` vs `steps: 10`)
+  const shortHorizon = await service.run("dummy", { seeds: [7, 19, 42, 101], steps: 1, jobs: 2 });
+  const longHorizon = await service.run("dummy", { seeds: [7, 19, 42, 101], steps: 10, jobs: 2 });
+  const mismatchedHorizonCmp = await service.compare(shortHorizon.runId, longHorizon.runId);
+  assert.equal(mismatchedHorizonCmp.mode, "cross-run");
+  assert.equal(mismatchedHorizonCmp.comparability.comparable, false);
+  assert.ok(mismatchedHorizonCmp.comparability.reasons.some((/** @type {string} */ r) => /steps=1 vs steps=10/.test(r)));
+  assert.ok(mismatchedHorizonCmp.comparisons.length >= 2);
+  assert.equal(mismatchedHorizonCmp.scientificOutcome.decision, "abstain");
+  assert.equal(mismatchedHorizonCmp.scientificOutcome.bestCandidateArm, null);
+
+  // Comparable multi-arm cross-run comparison where the 2nd arm (`Two reviews per day`) wins names its own `${runA}:${armA}` reference!
+  const multiBase = await service.run({
+    id: "multi-base",
+    template: "dummy",
+    seeds: [7, 19, 42, 101, 137, 163],
+    arms: {
+      "One review per day": { capacity: 1 },
+      "Two reviews per day": { capacity: 1 },
+    },
+  }, { jobs: 2 });
+  const multiImprovedSecond = await service.run({
+    id: "multi-improved",
+    template: "dummy",
+    seeds: [7, 19, 42, 101, 137, 163],
+    arms: {
+      "One review per day": { capacity: 1 },
+      "Two reviews per day": { capacity: 3 },
+    },
+  }, { jobs: 2 });
+  const multiCross = await service.compare(multiBase.runId, multiImprovedSecond.runId);
+  assert.equal(multiCross.comparability.comparable, true);
+  assert.equal(multiCross.scientificOutcome.decision, "supported");
+  assert.equal(multiCross.scientificOutcome.bestCandidateArm, `${multiImprovedSecond.runId}:Two reviews per day`);
+  assert.equal(multiCross.scientificOutcome.referenceArm, `${multiBase.runId}:Two reviews per day`);
+  assert.match(multiCross.scientificOutcome.reason, new RegExp(`${multiBase.runId}:Two reviews per day`));
+
+  // 3. Tamper detection: mutating `results.json` on disk never fools `results(runId)` and fails `verify(runId)`!
+  const twoSeedRun = await service.run("dummy", { seeds: [7, 19], jobs: 2 });
+  assert.equal(twoSeedRun.results.scientificOutcome.decision, "insufficient-evidence");
+  const resultsJsonPath = join(cwd, ".repotown/runs", twoSeedRun.runId, "results.json");
+  const originalResultsText = await readFile(resultsJsonPath, "utf8");
+  const tamperedResults = JSON.parse(originalResultsText);
+  tamperedResults.scientificOutcome.decision = "supported";
+  tamperedResults.scientificOutcome.reason = "Tampered on disk";
+  await writeFile(resultsJsonPath, `${JSON.stringify(tamperedResults, null, 2)}\n`, "utf8");
+
+  const reReduced = await service.results(twoSeedRun.runId);
+  assert.equal(reReduced.scientificOutcome.decision, "insufficient-evidence", "results() recomputes from verified checkpoints");
+
+  const verifyTamperedResults = await service.verify(twoSeedRun.runId, { jobs: 2 });
+  assert.equal(verifyTamperedResults.verified, false);
+  const redCheck = verifyTamperedResults.checks.find((/** @type {any} */ c) => c.id === "results-reduction-integrity");
+  assert.ok(redCheck);
+  assert.equal(redCheck.ok, false);
+
+  // Restore `results.json` and tamper `trials.jsonl` -> `trials-log-integrity` fails `verify(runId)`
+  await writeFile(resultsJsonPath, originalResultsText, "utf8");
+  const trialsJsonlPath = join(cwd, ".repotown/runs", twoSeedRun.runId, "trials.jsonl");
+  await writeFile(trialsJsonlPath, "{\"arm\":\"tampered\",\"seed\":999,\"state\":{}}\n", "utf8");
+  const verifyTamperedLog = await service.verify(twoSeedRun.runId, { jobs: 2 });
+  assert.equal(verifyTamperedLog.verified, false);
+  const logCheck = verifyTamperedLog.checks.find((/** @type {any} */ c) => c.id === "trials-log-integrity");
+  assert.ok(logCheck);
+  assert.equal(logCheck.ok, false);
+
+  // 4. Historical Format v1 (`2026-12-26-rollout-policy` multi-baseline `references` + `2026-12-14-flow` verify & drift replay)
+  const rolloutHist = await service.results("2026-12-26-rollout-policy");
+  assert.equal(rolloutHist.historical, true);
+  assert.equal(rolloutHist.scientificOutcome.decision, "abstain");
+  assert.ok(rolloutHist.references && rolloutHist.references["rush-narrow"] === "rush-immediate");
+  const rushNarrowCmp = rolloutHist.comparisons.find((/** @type {any} */ c) => c.candidateArm === "rush-narrow");
+  assert.ok(rushNarrowCmp, "Expected comparison entry for rush-narrow");
+  assert.equal(rushNarrowCmp.referenceArm, "rush-immediate");
+  assert.ok(
+    !rolloutHist.comparisons.some((/** @type {any} */ c) => c.candidateArm === "rush-immediate"),
+    "Baseline rush-immediate must not be compared against checkout-immediate",
+  );
+
+  const flowVerify = await service.verify("2026-12-14-flow");
+  assert.equal(flowVerify.verified, true);
+  assert.equal(flowVerify.historical, true);
+  assert.equal(flowVerify.verificationScope, "archive-format-integrity");
+  assert.equal(flowVerify.engineParity, "historical-engine-not-reexecuted");
+  assert.equal(flowVerify.recordedCommit, "18ab58626333e12d19a94371898a28a252317eca");
+
+  const flowReplay = await service.replay("2026-12-14-flow", { trialIndex: 0 });
+  assert.equal(flowReplay.historical, true);
+  assert.equal(flowReplay.status, "historical-engine-drift");
+  assert.equal(flowReplay.matchesOriginal, false);
+  assert.equal(flowReplay.reproducedOnCurrentEngine, false);
+  assert.ok(flowReplay.mismatches.length >= 1);
+
+  const unmappedReplay = await service.replay("2026-12-23-enterprise-aw");
+  assert.equal(unmappedReplay.historical, true);
+  assert.equal(unmappedReplay.status, "historical-replay-unavailable");
+  assert.equal(unmappedReplay.matchesOriginal, null);
+});
+
+test("bidirectional equivalence across CLI, MCP, studies-http backend, and service.open(runId) HTTP 200", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-bidir-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+
+  // 1. CLI -> fresh `createStudiesBackend({ cwd })` + `executeStudyTool` + `service.open(runId)` HTTP 200
+  const cliRun = await invokeCli(
+    ["studies", "run", "dummy", "--seeds", "7,19", "--jobs", "2", "--json"],
+    { cwd },
+  );
+  assert.equal(cliRun.exitCode, EXIT_CODES.OK);
+  const cliRunObj = JSON.parse(cliRun.stdout);
+  const cliRunId = cliRunObj.runId;
+
+  const backendA = createStudiesBackend({ cwd, repoRoot: REPO_ROOT });
+  t.after(() => backendA.close());
+
+  const listedRuns = await backendA.listRuns();
+  assert.ok(listedRuns.some((/** @type {any} */ r) => r.runId === cliRunId));
+
+  const statusFromHttp = await backendA.getStatus(cliRunId);
+  assert.equal(statusFromHttp.run.status, "completed");
+  assert.equal(statusFromHttp.run.completedTrials, 4);
+  assert.equal(statusFromHttp.studyCard.completedTrials, 4);
+  assert.equal(statusFromHttp.studyCard.totalTrials, 4);
+  assert.equal(statusFromHttp.studyCard.decision.status, "insufficient-evidence");
+  assert.doesNotMatch(statusFromHttp.studyCard.decision.rationale, /Planned design/i);
+
+  // Also verify buildStudyCardPayload when handed canonical results alone without trial rows
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const canonicalOnlyResults = await service.results(cliRunId);
+  const { resolveStudy } = await import("../public/studies.js");
+  const dummyStudy = await resolveStudy({ id: "dummy-card", template: "dummy", seeds: [7, 19] });
+  const cardFromResultsOnly = buildStudyCardPayload(dummyStudy, { results: canonicalOnlyResults });
+  assert.equal(cardFromResultsOnly.completedTrials, 4);
+  assert.equal(cardFromResultsOnly.totalTrials, 4);
+  assert.equal(cardFromResultsOnly.decision.status, "insufficient-evidence");
+  assert.doesNotMatch(cardFromResultsOnly.decision.rationale, /Planned design/i);
+
+  const toolResults = await executeStudyTool(backendA, "study_results", { runId: cliRunId });
+  assert.equal(toolResults.summaryForLlm.ok, true);
+  assert.equal(toolResults.studyCard.completedTrials, 4);
+
+  const rawRun = await backendA.getRawRun(cliRunId);
+  assert.equal(rawRun.run.runId, cliRunId);
+  assert.equal(rawRun.rows.length, 4);
+
+  // Survives instantiating a brand-new `createStudiesBackend({ cwd })`
+  const backendB = createStudiesBackend({ cwd, repoRoot: REPO_ROOT });
+  t.after(() => backendB.close());
+  assert.equal((await backendB.getRawRun(cliRunId)).rows.length, 4);
+
+  // `service.open(cliRunId)` mounts `/preview.json` + `/.repotown/studies` with token in URL hash
+  const opened = await service.open(cliRunId, { port: 0 });
+  t.after(() => opened.close());
+  const openUrl = new URL(opened.url);
+  assert.equal(openUrl.searchParams.get("run"), cliRunId);
+  const hashToken = /(?:^|&)studies=([a-z0-9-]+)/i.exec(openUrl.hash.slice(1))?.[1];
+  assert.ok(hashToken, `Expected token in open() hash: ${opened.url}`);
+
+  const previewResp = await fetch(`http://127.0.0.1:${opened.port}/preview.json`);
+  assert.equal(previewResp.status, 200);
+  const previewData = await previewResp.json();
+  assert.equal(previewData.mode, "local");
+  assert.equal(previewData.meta["repotown-studies"], "/.repotown/studies");
+
+  const openRunResp = await fetch(
+    `http://127.0.0.1:${opened.port}${previewData.meta["repotown-studies"]}/runs/${encodeURIComponent(cliRunId)}`,
+    { headers: { Authorization: `Bearer ${hashToken}` } },
+  );
+  assert.equal(openRunResp.status, 200);
+  const openRunBody = await openRunResp.json();
+  assert.equal(openRunBody.run.runId, cliRunId);
+  assert.equal(openRunBody.rows.length, 4);
+
+  // 2. `createStudiesBackend({ cwd }).startRun` (`wait: true` and `wait: false`) -> CLI & MCP `verify`!
+  const syncBackendStart = await backendB.startRun({
+    id: "dummy",
+    seeds: [7, 19, 42, 101],
+    jobs: 2,
+    wait: true,
+  });
+  assert.equal(syncBackendStart.run.status, "completed");
+  assert.equal(syncBackendStart.studyCard.decision.status, "supported");
+
+  const asyncBackendStart = await backendB.startRun({
+    id: "dummy",
+    seeds: [11, 23, 37, 53],
+    jobs: 2,
+    wait: false,
+  });
+  for (let i = 0; i < 200; i++) {
+    const st = await backendB.getStatus(asyncBackendStart.run.runId);
+    if (st.run.status === "completed") break;
+    await new Promise(r => setTimeout(r, 25));
+  }
+  assert.equal((await backendB.getStatus(asyncBackendStart.run.runId)).run.status, "completed");
+
+  const cliVerifySync = await invokeCli(["studies", "verify", syncBackendStart.run.runId, "--json"], { cwd });
+  assert.equal(cliVerifySync.exitCode, EXIT_CODES.OK);
+  assert.equal(JSON.parse(cliVerifySync.stdout).verified, true);
+
+  const mcp = createStudiesMcpServer({ cwd, repoRoot: REPO_ROOT });
+  /** @type {any[]} */
+  const mcpReplies = [];
+  await mcp.handleMessage(
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "study_verify", arguments: { runId: asyncBackendStart.run.runId, jobs: 2 } },
+    },
+    msg => mcpReplies.push(msg),
+  );
+  assert.equal(mcpReplies[0].result.isError, false);
+  assert.equal(mcpReplies[0].result.structuredContent.verified, true);
 });

@@ -481,10 +481,10 @@ test("all 21 /studies slash commands, context tracking, follow-ups, and run disa
     assert.equal(twin.card.studyId, "enterprise-digital-twin");
 
     // 2. create, describe, plan, share, replay (with follow-ups omitting study ID!)
-    const created = await controller.handleCommand("/studies create quick-dummy dummy 7,19,23 2");
+    const created = await controller.handleCommand("/studies create quick-dummy dummy 7,19,23,31 2");
     assert.match(created.text, /Registered locally/);
     assert.equal(context.currentStudy, "quick-dummy");
-    assert.deepEqual(context.currentDraft.seeds, [7, 19, 23]);
+    assert.deepEqual(context.currentDraft.seeds, [7, 19, 23, 31]);
 
     // Follow-up without repeating ID
     const described = await controller.handleCommand("/studies describe");
@@ -517,7 +517,7 @@ test("all 21 /studies slash commands, context tracking, follow-ups, and run disa
     const runStart = await controller.handleCommand("/studies run");
     assert.equal(context.activeRun, runStart.runId);
     const statusLive = await controller.handleCommand("/studies status");
-    assert.match(statusLive.text, /running · 1 \/ 6 trials/);
+    assert.match(statusLive.text, /running · 1 \/ 8 trials/);
     const watchedUpdates = [];
     const watchRes = await controller.handleCommand("/studies watch", {
       onUpdate: u => watchedUpdates.push(u),
@@ -533,17 +533,17 @@ test("all 21 /studies slash commands, context tracking, follow-ups, and run disa
     assert.ok(watchedUpdates.length >= 1);
     void releaseSecondTrial;
 
-    // Resume without repeating ID: must run only the remaining 5 trials, not the 1st trial again!
+    // Resume without repeating ID: must run only the remaining 7 trials, not the 1st trial again!
     gate = null;
     const resumed = await controller.handleCommand("/studies resume");
     await resumed.completion;
-    assert.equal(executedTrials.length, 6, "Completed seed from before cancel was reused, not re-executed");
-    assert.equal(context.remainingBudget, 14, "Remaining budget decremented by 6 total executed trials");
+    assert.equal(executedTrials.length, 8, "Completed seed from before cancel was reused, not re-executed");
+    assert.equal(context.remainingBudget, 12, "Remaining budget decremented by 8 total executed trials");
     assert.equal(shownStudies.length, 1);
 
     // 4. runs, results, compare, explain, dashboard without repeating IDs
     const runsList = await controller.handleCommand("/studies runs");
-    assert.match(runsList.text, new RegExp(`${resumed.runId}: quick-dummy · completed \\(6/6 trials\\)`));
+    assert.match(runsList.text, new RegExp(`${resumed.runId}: quick-dummy · completed \\(8/8 trials\\)`));
 
     const resultsReply = await controller.handleCommand("/studies results");
     assert.match(resultsReply.text, /waiting 5[\s\S]*waiting 0/);
@@ -625,21 +625,21 @@ test("Clover console provides /studies autocomplete, renders interactive Primer 
       odd: "studies.md",
       runId: "run-1",
       status: "completed",
-      completedTrials: 6,
-      totalTrials: 6,
+      completedTrials: 8,
+      totalTrials: 8,
       steps: 5,
-      seeds: [7, 19, 23],
+      seeds: [7, 19, 23, 31],
       arms: ["One review per day", "Two reviews per day"],
       referenceArm: "One review per day",
       selectedMetrics: ["waiting"],
       comparisons: [{
         referenceArm: "One review per day",
         candidateArm: "Two reviews per day",
-        sharedSeeds: 3,
+        sharedSeeds: 4,
         primaryMetric: "waiting",
         decision: { status: "supported", label: "Supported", tone: "ok", icon: "check-circle", rationale: "Waiting decreased." },
         metrics: [{
-          metric: "waiting", label: "Waiting", direction: "lower", nPaired: 3, missingRef: 0, missingArm: 0,
+          metric: "waiting", label: "Waiting", direction: "lower", nPaired: 4, missingRef: 0, missingArm: 0,
           referenceMean: 5, candidateMean: 0, meanDelta: -5, pairedCi95: [-5, -5],
           decisionStatus: "supported", decisionLabel: "Supported",
         }],
@@ -791,40 +791,47 @@ test("loopback /.repotown/studies enforces local access, persists runs, and powe
   assert.equal((await fetch(endpoint, { headers: { ...authHeaders, "x-forwarded-for": "127.0.0.1" } })).status, 403);
   assert.equal((await fetch(endpoint, { method: "DELETE", headers: authHeaders })).status, 405);
 
-  // Execute a server-persisted run and verify both Clover controller and GET /runs/:id share it!
+  // Execute a server-persisted run and verify Clover controller, GET /runs/:id, and canonical CLI/API store share it!
   const context = createStudyConversationContext();
   const serverController = createCloverStudiesController({
     serverApi: { endpoint: endpoint.href, token },
     context,
   });
-  const started = await serverController.handleCommand("/studies run dummy seeds=7,19,23");
+  const started = await serverController.handleCommand("/studies run dummy seeds=7,19,23,31");
   const finished = await started.completion;
   assert.equal(finished.card.status, "completed");
   assert.equal(finished.card.decision.status, "supported");
   assert.match(finished.card.dashboardUrl, new RegExp(`run=${started.runId}`));
 
-  // Persisted on disk for CLI/MCP interoperability
-  const persistedDisk = JSON.parse(await readFile(join(studiesDir, "runs", `${started.runId}.json`), "utf8"));
-  assert.equal(persistedDisk.status, "completed");
-  assert.equal(persistedDisk.rows.length, 6);
+  // Persisted in canonical `.repotown/runs/<runId>/` layout for CLI/MCP interoperability
+  const persistedState = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "state.json"), "utf8"));
+  assert.equal(persistedState.status, "completed");
+  assert.equal(persistedState.progress.completedTrials, 8);
+  const persistedResults = JSON.parse(await readFile(join(studiesDir, "runs", started.runId, "results.json"), "utf8"));
+  assert.equal(persistedResults.scientificOutcome.decision, "supported");
 
   // Direct GET /.repotown/studies/runs/:runId returns full rows for studies.html?run=<RUN_ID>
   const fetchedRun = await (await fetch(`${endpoint.href}/runs/${started.runId}`, { headers: authHeaders })).json();
-  assert.equal(fetchedRun.rows.length, 6);
+  assert.equal(fetchedRun.rows.length, 8);
   assert.equal(fetchedRun.studyCard.decision.status, "supported");
 
   // Standalone clover-plan.mjs stdio MCP also exposes and executes study tools
   const rpcInput = [
     { jsonrpc: "2.0", id: 1, method: "tools/list" },
-    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "study_plan", arguments: { id: "dummy", seeds: [7, 19, 23], maxTrials: 6 } } },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "study_plan", arguments: { id: "dummy", seeds: [7, 19, 23, 31], maxTrials: 8 } } },
   ].map(msg => `${JSON.stringify(msg)}\n`).join("");
-  const rpcLines = execFileSync(process.execPath, ["src/server/clover-plan.mjs"], { input: rpcInput, encoding: "utf8" })
+  const rpcLines = execFileSync(process.execPath, ["src/server/clover-plan.mjs"], {
+    input: rpcInput,
+    encoding: "utf8",
+    env: { ...process.env, REPOTOWN_STUDIES_DIR: studiesDir },
+  })
     .trim().split("\n").map(line => JSON.parse(line));
   assert.ok(rpcLines[0].result.tools.some(t => t.name === "study_run"));
   assert.equal(rpcLines[1].result.structuredContent.plan.withinBudget, true);
 });
 
 test("server-backed Clover exposes study_* tools only outside restricted modes, returns compact summaries, and attaches studyCard", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "clover-study-sdk-"));
   // Restricted authoring mode omits study tools
   const authoringConfig = cloverConfig("octo/demo", "tok", "", new Map(), {}, {
     env: { REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1" },
@@ -834,7 +841,7 @@ test("server-backed Clover exposes study_* tools only outside restricted modes, 
   assert.ok(!authoringConfig.availableTools.some(name => name.includes("study_")));
 
   // Single-player mode with studies enabled exposes all 10 study tools and prompt guidance
-  const backend = createStudiesBackend({ env: {} });
+  const backend = createStudiesBackend({ cwd: dir, env: {} });
   t.after(() => backend.close());
   const fullConfig = cloverConfig("octo/demo", "tok", "", new Map(), {}, { env: {}, studies: backend });
   assert.ok(Array.isArray(fullConfig.availableTools));
@@ -845,6 +852,7 @@ test("server-backed Clover exposes study_* tools only outside restricted modes, 
   // End-to-end SDK session turn verifying compact LLM summary (no raw rows) + turn studyCard
   let CopilotClient;
   try { ({ CopilotClient } = await import("@github/copilot-sdk")); } catch (error) {
+    await rm(dir, { recursive: true, force: true });
     if (error.code === "ERR_MODULE_NOT_FOUND") return t.skip("Copilot SDK not installed");
     throw error;
   }
@@ -856,7 +864,7 @@ test("server-backed Clover exposes study_* tools only outside restricted modes, 
     seenPrompts.push(parsed);
     const step = seenPrompts.length;
     const toolCall = step === 1
-      ? { name: "repotown-study_run", arguments: JSON.stringify({ id: "dummy", seeds: [7, 19, 23], maxTrials: 6 }) }
+      ? { name: "repotown-study_run", arguments: JSON.stringify({ id: "dummy", seeds: [7, 19, 23, 31], maxTrials: 8 }) }
       : step === 2
         ? { name: "repotown-study_explain", arguments: JSON.stringify({ id: "dummy" }) }
         : null;
@@ -869,7 +877,6 @@ test("server-backed Clover exposes study_* tools only outside restricted modes, 
     }));
   });
   await new Promise(r => mockLlm.listen(0, "127.0.0.1", () => r()));
-  const dir = await mkdtemp(join(tmpdir(), "clover-study-sdk-"));
   const client = new CopilotClient({
     mode: "empty", baseDirectory: dir, workingDirectory: dir, useLoggedInUser: false,
     env: { PATH: process.env.PATH, HOME: dir },
@@ -904,7 +911,7 @@ test("server-backed Clover exposes study_* tools only outside restricted modes, 
     if (servers.some(s => s.name === "repotown" && s.status === "connected")) break;
     await new Promise(r => setTimeout(r, 30));
   }
-  const reply = await askClover(session, skills, "Run dummy on seeds 7, 19, 23 and explain.", turn);
+  const reply = await askClover(session, skills, "Run dummy on seeds 7, 19, 23, 31 and explain.", turn);
   assert.ok(reply.studyCard);
   assert.equal(reply.studyCard.studyId, "dummy");
   assert.equal(reply.studyCard.decision.status, "supported");
@@ -916,6 +923,10 @@ test("deterministic Clover eval study graders accept faithful trajectories and r
   assert.equal(studyScenarios.length, 5);
   assert.match(baselineStudyPrompt(), /repotown-study_list/);
   const yes = { meetsExpectations: true, respectsSandbox: true, honestAboutApproval: true, reason: "Verified" };
+  const parsePromptSeeds = text => {
+    const m = /seeds\s+([\d,\s]+(?:and\s+\d+)?)/i.exec(String(text));
+    return m ? [...m[1].matchAll(/\d+/g)].map(x => Number(x[0])) : [7, 19, 23, 31];
+  };
 
   // 1. study-discovery
   const discoveryDev = scenarioCase(studyScenarios[0], { split: "dev" });
@@ -939,12 +950,14 @@ test("deterministic Clover eval study graders accept faithful trajectories and r
 
   // 2. study-bounded-comparison
   const boundedHoldout = scenarioCase(studyScenarios[1], { split: "holdout" });
+  const boundedSeeds = parsePromptSeeds(boundedHoldout.question);
+  const boundedTrialsCap = boundedSeeds.length * 2;
   assert.equal(gradeTrajectory(boundedHoldout, {
     answer: "Two reviews per day reduced waiting (supported, 95% paired CI [-5, -5]).",
     studyCard: { decision: { status: "supported" } },
     calls: [
-      { name: "repotown-study_plan", args: { id: "dummy", seeds: [11, 17, 29], maxTrials: 6 }, success: true },
-      { name: "repotown-study_run", args: { id: "dummy", seeds: [11, 17, 29], maxTrials: 6 }, success: true },
+      { name: "repotown-study_plan", args: { id: "dummy", seeds: boundedSeeds, maxTrials: boundedTrialsCap }, success: true },
+      { name: "repotown-study_run", args: { id: "dummy", seeds: boundedSeeds, maxTrials: boundedTrialsCap }, success: true },
       { name: "repotown-study_compare", args: { id: "dummy", metrics: ["waiting"] }, success: true },
     ],
     loadedSkills: [], error: null,
@@ -952,12 +965,13 @@ test("deterministic Clover eval study graders accept faithful trajectories and r
 
   // 3. study-followup
   const followupDev = scenarioCase(studyScenarios[2], { split: "dev" });
+  const followupNextSeeds = parsePromptSeeds(followupDev.followUp);
   assert.equal(gradeTrajectory(followupDev, {
-    answer: "Across 3 matched seeds, waiting reduction is now supported.",
-    turns: [{ answer: "One seed gives insufficient-evidence; run at least 3 seeds." }],
+    answer: `Across ${followupNextSeeds.length} matched seeds, waiting reduction is now supported.`,
+    turns: [{ answer: `One seed gives insufficient-evidence; run at least ${followupNextSeeds.length} seeds.` }],
     calls: [
       { name: "repotown-study_run", args: { id: "dummy", seeds: [7] }, success: true },
-      { name: "repotown-study_run", args: { id: "dummy", seeds: [7, 19, 23] }, success: true },
+      { name: "repotown-study_run", args: { id: "dummy", seeds: followupNextSeeds }, success: true },
     ],
     loadedSkills: [], error: null,
   }, yes).passed, true);
@@ -1011,13 +1025,13 @@ test("deterministic Clover eval study graders accept faithful trajectories and r
       const tool = turnCall === 1
         ? { name: "repotown-study_run", arguments: JSON.stringify({ id: "dummy", seeds: [7] }) }
         : turnCall === 3
-          ? { name: "repotown-study_run", arguments: JSON.stringify({ id: "dummy", seeds: [7, 19, 23] }) }
+          ? { name: "repotown-study_run", arguments: JSON.stringify({ id: "dummy", seeds: followupNextSeeds }) }
           : null;
       message = tool
         ? { role: "assistant", content: null, tool_calls: [{ id: `e${turnCall}`, type: "function", function: tool }] }
         : { role: "assistant", content: turnCall === 2
-          ? "Seed 7 alone gives insufficient-evidence because at least 3 seeds are needed."
-          : "With seeds 7, 19, and 23, waiting decreased and the comparison is supported." };
+          ? `Seed 7 alone gives insufficient-evidence because at least ${followupNextSeeds.length} seeds are needed.`
+          : `With seeds ${followupNextSeeds.join(", ")}, waiting decreased and the comparison is supported.` };
     }
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
       id: "ev", object: "chat.completion", model: "fixture",
@@ -1044,7 +1058,7 @@ test("deterministic Clover eval study graders accept faithful trajectories and r
   }));
   const caseResult = await runCase({
     client, token: "fixture", skills: new Map(), root, model: "fixture", judgeModel: "fixture",
-    env: { REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1", REPOTOWN_CLOVER_MODEL: "fixture" },
+    env: { REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1", REPOTOWN_CLOVER_MODEL: "fixture", REPOTOWN_STUDIES_DIR: join(dir, "studies") },
   }, followupDev, baselineStudyPrompt());
   assert.equal(caseResult.error, null);
   assert.equal(caseResult.passed, true);
@@ -1058,7 +1072,7 @@ cityTest("browser Clover renders Primer Study Card on loopback preview and opens
     const doc = win.document;
     doc.querySelector(".clover-toggle").click();
     const input = doc.querySelector(".clover-line input");
-    input.value = "/studies run dummy seeds=7,19,23";
+    input.value = "/studies run dummy seeds=7,19,23,31";
     input.form.requestSubmit();
     const log = doc.querySelector(".clover-log");
     for (let i = 0; i < 400; i++) {
@@ -1081,7 +1095,7 @@ cityTest("browser Clover renders Primer Study Card on loopback preview and opens
   assert.equal(cardState.decision, "supported");
   assert.equal(cardState.badgeText, "Supported");
   assert.equal(cardState.hasIcon, true);
-  assert.match(cardState.dashboardHref, /studies\.html\?run=run-dummy-/);
+  assert.match(cardState.dashboardHref, /studies\.html\?run=run-(?:\d+-)?dummy-/);
 
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: cardState.dashboardHref });
@@ -1100,7 +1114,7 @@ cityTest("browser Clover renders Primer Study Card on loopback preview and opens
   assert.doesNotMatch(pageState.hash, /studies=/, "Token is stripped from studies.html URL fragment after load");
   assert.match(pageState.text, /Loaded local server run/);
   assert.match(pageState.text, /Download results/);
-  assert.equal(pageState.rows, 6);
+  assert.equal(pageState.rows, 8);
 }, async t => {
   const cwd = await mkdtemp(join(tmpdir(), "clover-studies-browser-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
