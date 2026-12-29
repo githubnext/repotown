@@ -11,10 +11,13 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
   await loaded;
   const result = await evaluate(async ({ document, DataTransfer, File }) => {
     const main = document.querySelector("main"), status = document.querySelector('[role="status"]');
+    const button = label => [...main.querySelectorAll("button")].find(b => b.textContent === label);
+    for (let i = 0; i < 300 && !button("Show recovery study"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    if (!button("Show recovery study")) throw new Error(status.textContent || "Calibration dashboard did not load");
     const example = main.textContent;
-    [...main.querySelectorAll("button")].find(b => b.textContent === "Show recovery study").click();
+    button("Show recovery study").click();
     const recovery = main.textContent;
-    [...main.querySelectorAll("button")].find(b => b.textContent === "Show weekly rollout").click();
+    button("Show weekly rollout").click();
     const rollout = main.textContent;
     const cases = main.querySelectorAll('table[aria-label="Weekly deliveries"] tbody tr').length;
     const input = main.querySelector('input[type="file"]');
@@ -24,7 +27,7 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
     await input.onchange();
     const invalid = status.textContent;
     const stale = !!main.querySelector("table");
-    [...main.querySelectorAll("button")].find(b => b.textContent === "Restore example").click();
+    button("Restore example").click();
     return { example, recovery, rollout, cases, invalid, stale, restored: !!main.querySelector('table[aria-label="Independent predictions"]') };
   });
   assert.match(result.example, /4 training windows of 168 hours each/);

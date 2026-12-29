@@ -12,7 +12,7 @@ const REFERENCES = `${SKILL}/references`;
 export const RUNTIME_FILES = [
   ...PUBLIC_FILES.map(file => `public/${file}`),
   "scripts/study.mjs", "scripts/study-worker.mjs", "scripts/optimize.mjs", "scripts/forecast.mjs",
-  ...["enterprise", "enterprise-model", "enterprise-validation", "enterprise-recovery", "weekly-rollout", "interventions", "inference", "discrepancies",
+  ...["enterprise", "enterprise-model", "enterprise-validation", "enterprise-recovery", "weekly-rollout", "policy-rollout", "interventions", "inference", "discrepancies",
     "telemetry", "benchmark", "calibration", "forecast", "validation"].map(name => `scripts/empirical/${name}.mjs`),
   "scripts/scan-town.mjs", "scripts/playbook-study.mjs", "scripts/extension-design.mjs", "scripts/extension-study.mjs",
   "scripts/extension-capacity-study.mjs", "scripts/extension-decomposition-study.mjs", "scripts/extension-recipe-study.mjs",

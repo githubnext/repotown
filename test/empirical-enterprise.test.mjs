@@ -12,6 +12,7 @@ import { averageOwnership, recoveryPanel, recoverySummary } from "../scripts/emp
 import { partitions } from "../scripts/empirical/enterprise-validation.mjs";
 import { abc, historyMatch, objectives, parameterSpace, propose, shard, simulationCalibration } from "../scripts/empirical/inference.mjs";
 import { compareEffects, estimate } from "../scripts/empirical/interventions.mjs";
+import { freezePolicy, policyPair, scorePolicy } from "../scripts/empirical/policy-rollout.mjs";
 import { conformance, demand, fingerprint, mine, observe, replay } from "../scripts/empirical/telemetry.mjs";
 import { compareWeeklyEffects, rolloutPair, scoreForecasts } from "../scripts/empirical/weekly-rollout.mjs";
 
@@ -256,6 +257,65 @@ test("intervention estimators recover a known shift and flag spillovers and unsu
   assert.throws(() => compareEffects(did, [], 4, 7), /leaked/);
   assert.equal(estimate({ ...did, units: [study.units[0]] }, 7).status, "unsupported");
   assert.equal(estimate({ ...did, risks: { ...study.risks, spillovers: ["shared pool"] } }, 7).status, "inconclusive");
+});
+
+test("portfolio policies preserve history and route future work without changing its intake", () => {
+  const point = { base: 1, service: 3, automate: false };
+  const pair = (study, config = point) => policyPair(config, 42, lens, 168, { postDays: 1, ...study });
+  const agents = pair({ kind: "agents" });
+  const review = pair({ kind: "merge", requireReviews: 2 });
+  const runners = pair({ kind: "runners", increaseTo: 5 });
+  assert.deepEqual(agents.without, runners.without);
+  assert.equal(agents.prefix, review.prefix);
+  assert.equal(agents.demand, review.demand);
+  assert.ok(agents.with.automated[0] > agents.without.automated[0]);
+  assert.ok(review.with.deliveries[0] < review.without.deliveries[0]);
+  assert.ok(runners.with.runnerHours[0] > runners.without.runnerHours[0]);
+  const maintenance = pair({ kind: "dependencies", updates: [{ repo: "web", hour: 3, effort: 2 }] });
+  assert.equal(maintenance.prefix, agents.prefix);
+  assert.notEqual(maintenance.demand, agents.demand);
+  assert.deepEqual(maintenance.without.automated, [0]);
+  assert.deepEqual(maintenance.with.automated, [1]);
+  const local = pair({ kind: "centralization" }, { ...point, automate: true });
+  assert.deepEqual(local.with.automated, local.without.automated);
+  assert.notDeepEqual(local.with, local.without);
+  assert.throws(() => pair({ kind: "centralization" }), /shared automation/);
+  assert.throws(() => pair({ kind: "agents" }, { ...point, automate: true }), /manual/);
+  assert.throws(() => pair({ kind: "dependencies", updates: [{ repo: "api", hour: 24, effort: 2 }] }), /demand/);
+});
+
+test("intervention forecasts freeze before disclosure, then match by ID and weight blocks, not units", () => {
+  const fit = { status: "complete", node: process.version, revision: "fixture",
+    design: { seed: 42, boundary: { mode: "generative" }, lens: { ...lens, omit: ["failed"] } },
+    partitions: { start: 0, end: 168, training: ["train"], validation: [], intervention: null },
+    posterior: { mixture: [{ id: "one", config: { base: 1, service: 3, automate: false }, weight: 1 }] } };
+  const study = { version: 1, kind: "runners", increaseTo: 5, outcome: "deliveries", design: "randomized",
+    origin: 0, period: 24, postDays: 2,
+    risks: { sharedInfrastructure: [], spillovers: [], anticipation: [], concurrentChanges: [], confounders: [] },
+    units: ["a", "b", "c", "d", "e"].map((id, i) => ({ id, block: i < 3 ? 1 : 2,
+      exposure: i % 3 ? 7 : null, adoption: i % 3 ? 1 : 0, values: Array(7).fill(5) })) };
+  const frozen = freezePolicy(fit, study);
+  assert.ok(Object.isFrozen(frozen.plan.predictions[0].with.deliveries));
+  const observations = { version: 1, fingerprint: frozen.fingerprint,
+    rows: study.units.map(({ id }, i) => ({ id, values: [[5, 6], [6, 7], [8, 9], [4, 6], [10, 16]][i] })).reverse() };
+  const result = scorePolicy(JSON.parse(JSON.stringify(frozen)), observations);
+  assert.equal(result.observed.effect, 5);
+  assert.deepEqual(result.dynamics.map(d => d.observed), [4, 6]);
+  assert.deepEqual(result.observedLevels, { without: 5.25, with: 10.25 });
+  assert.equal(result.predictedChanges.failures, null);
+  assert.equal(result.predictedChanges.deliveries, result.predicted);
+  assert.equal(result.observed.status, "estimated");
+  const altered = structuredClone(frozen);
+  altered.plan.study.increaseTo = 3;
+  assert.throws(() => scorePolicy(altered, observations), /Mismatched/);
+  assert.throws(() => scorePolicy(frozen, { ...observations, fingerprint: "other" }), /Mismatched/);
+  assert.throws(() => scorePolicy(frozen, { ...observations, rows: observations.rows.slice(1) }), /outcome series/);
+  assert.throws(() => scorePolicy(frozen, { ...observations, rows: [...observations.rows, observations.rows[0]] }), /outcome series/);
+  assert.throws(() => freezePolicy(fit, { ...study, outcome: "failures" }), /training-only/);
+  assert.throws(() => freezePolicy({ ...fit, partitions: { ...fit.partitions, intervention: "seen" } }, study), /training-only/);
+  study.units[0].values.push(8);
+  assert.throws(() => freezePolicy(fit, study), /pre-period/);
+  assert.equal(frozen.plan.study.units[0].values.length, 7);
 });
 
 test("weekly rollout changes owned capacity only after two continuous weeks and scores the third", () => {

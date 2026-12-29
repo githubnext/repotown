@@ -282,15 +282,95 @@ unit declares `id`, `block`, zero-based first treated period `exposure`
 and limitations for randomized, staggered, event-time, interrupted-trend
 and synthetic-control contrasts. Nonempty risk lists or a single block
 make conclusions inconclusive. Missing comparison support is unsupported.
-The built-in simulator predicts deliveries over the **first day following
-the fit** for
+The inline `calibrate` comparison predicts deliveries over the **first day
+following the fit** for
 `runners` (`increaseTo`) or `review`/`merge` (`requireReviews`, organization
 minimum). Use `origin: 0`, `period: 24` and one value for each pre-treatment
 day plus one post-treatment day. Exposure is at the training cutoff, which
 must be a whole number of days. The reference changes capacity at hour 168
-and scores [168,192). Other horizons, dependency maintenance, agent adoption and
-centralization require separate matched forecast adapters; use
-`compareEffects` with independent paired predictions, not a proxy toggle.
+and scores [168,192).
+
+### Freeze a local policy forecast before disclosing outcomes
+
+Use `intervene` for an independent comparison. Prespecify the study,
+unit mapping, estimand, risks and cutoff **before** fitting. Use the
+training-only aggregate example above as `training.json`, or substitute
+your own generative study with no `holdouts` or `intervention`. Do not use
+the reference `fit.json`: it already includes protected outcomes. The two
+commands below write new private files and never overwrite an existing one.
+
+```sh
+node scripts/study.mjs calibrate training.json --out "$out/training-fit.json"
+node scripts/study.mjs intervene "$out/training-fit.json" plan.json --out "$out/policy.json"
+```
+
+Example `plan.json` (illustrative counts, not enterprise evidence):
+
+```json
+{
+  "version":1, "kind":"runners", "increaseTo":5, "design":"randomized",
+  "outcome":"deliveries", "origin":0, "period":24, "postDays":2,
+  "risks":{"sharedInfrastructure":[],"spillovers":[],"anticipation":[],"concurrentChanges":[],"confounders":[]},
+  "units":[
+    {"id":"a","block":1,"exposure":7,"adoption":1,"values":[3,4,2,3,0,2,5]},
+    {"id":"b","block":1,"exposure":null,"adoption":0,"values":[2,4,4,5,0,1,4]},
+    {"id":"c","block":2,"exposure":7,"adoption":1,"values":[5,2,5,2,1,0,3]},
+    {"id":"d","block":2,"exposure":null,"adoption":0,"values":[4,2,6,1,3,0,2]}
+  ]
+}
+```
+
+Use opaque unit IDs, one block ID type and **only** pre-period counts,
+one per complete day from hour zero. Each unit must represent a comparable
+portfolio, not a team sharing a queue with another arm. Model simultaneous
+full adoption at the cutoff, with 1–28 prespecified post days. The boundary
+is generated routine intake and endogenous scheduling in both arms, plus
+the same planned dependency intake in both arms for `dependencies`.
+
+| `kind` | Contrast applied at the cutoff |
+| --- | --- |
+| `runners` | Set owned slots to `increaseTo`; keep borrowed slots. |
+| `review` or `merge` | Set the organization approval minimum to `requireReviews`. This is a merge gate, not a merge queue model. |
+| `agents` | Start a shared Copilot workflow for new routine tasks. Set `design.fixed.automate` to `false` in the training input. |
+| `centralization` | Replace shared routing of new routine tasks with one workflow and one write-scoped app per repository. Start with `automate: true`. |
+| `dependencies` | Add `updates`, e.g. `[{"repo":"api","hour":4,"effort":2}]`. Both arms receive these tasks at hours relative to rollout; only treatment routes them to the update workflow. |
+
+The automation contrasts use the portfolio's app slots, sampled run costs,
+failure model, shared credit budget and ordinary approval/CI rules. They
+model routing, not code quality, package discovery or human acceptance.
+There is no reset at rollout. Each of 32 weighted, stratified draws must
+match on the pre-period trace and future arrivals **before** sampling.
+The primary outcome is one of `deliveries` (`complete`), `runnerHours`
+(`ci`), `failures` (`failed`) or `automated` (`automate`, routed rather
+than completed). Supply counts under the same lens as the simulated events.
+An omitted channel cannot be the endpoint.
+
+Record `policy.json`'s `fingerprint` independently before opening the
+post-period data. Only then create `outcomes.json`, replacing the placeholder:
+
+```json
+{"version":1,"fingerprint":"COPY_FROZEN_FINGERPRINT","rows":[
+  {"id":"a","values":[6,7]},{"id":"b","values":[4,5]},
+  {"id":"c","values":[5,9]},{"id":"d","values":[5,5]}
+]}
+```
+
+```sh
+node scripts/study.mjs intervene --score "$out/policy.json" outcomes.json --out "$out/score.json"
+```
+
+Scoring checks the plan, Node and adapter fingerprints, matches every
+unit exactly once, and never reruns the simulator or refits a model.
+Compare the mean **daily** effect, its sign and both arm levels (randomized
+designs). Top-level `dynamics` weights exposed blocks equally and resamples
+whole blocks; `observed.dynamics` describes the empirical unit-level
+contrasts. Daily intervals are pointwise, not simultaneous. Secondary
+predicted changes and empirical subgroup summaries are not independently
+validated effects. For staggered dates or partial uptake, use the general
+`estimate`/`compareEffects` functions with an independently matched forecast
+instead of treating this simultaneous scenario as the rollout. Keep both
+files local: they contain study metadata or unit-level diagnostics. Digests
+detect changes, not prior access to outcomes or deliberate re-registration.
 
 ### Reference findings and limits
 
@@ -492,3 +572,39 @@ Both unmodified fits predicted the correct zero effect for mixed automated
 work while predicting **zero deliveries in both arms on all 64 draws**.
 The observed arms each averaged 13.422 deliveries, and none of the pairs
 had two zero counts. Scoring effects alone would have hidden this failure.
+
+### Ownership counterexample · diagnostic, not a fitted forecast
+
+Can indistinguishable ownership splits imply *different deliveries*, not
+just different available capacity? Test a separate runner-limited case:
+manual routine work, four-hour jobs, two owned slots versus one owned
+and one borrowed. No upkeep or observation loss. Both arms start empty.
+At hour 168 set owned capacity to five or leave it alone. Compare day-eight
+delivery gains on 64 fresh matched workloads. Reject the comparison if
+any pre-period trace, future intake or unchanged outcome differs between
+splits. Expect the borrowed split to gain more; report ties and reversals
+as well as the paired mean and 95% workload bootstrap interval. One nonzero
+difference suffices for a counterexample. Do not select a posterior or
+revise the reference study from these results.
+
+```sh
+node --input-type=module <<'NODE'
+import assert from "node:assert/strict";
+import { seedFor } from "./public/forecast/sampling.js";
+import { policyPair } from "./scripts/empirical/policy-rollout.mjs";
+import { bootstrap, mean } from "./scripts/policy/statistics.mjs";
+const lens = { sample: 1, identity: 1, resolution: 1 };
+const policy = { kind: "runners", increaseTo: 5, postDays: 1 };
+const differences = Array.from({ length: 64 }, (_, i) => {
+  const seed = seedFor(1729, "ownership-witness-v1", i);
+  const [a, b] = [0, 1].map(borrowed => policyPair(
+    { base: 2 - borrowed, borrowed, service: 4, automate: false }, seed, lens, 168, policy));
+  assert.equal(a.prefix, b.prefix);
+  assert.equal(a.demand, b.demand);
+  assert.deepEqual(a.without, b.without);
+  return b.with.deliveries[0] - a.with.deliveries[0];
+});
+console.log({ mean: mean(differences), interval: bootstrap(differences, 1729),
+  ties: differences.filter(d => d === 0).length, reversals: differences.filter(d => d < 0).length });
+NODE
+```
