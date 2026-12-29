@@ -47,6 +47,29 @@ test("decision gallery strategies make distinct choices for unknown and supervis
   assert.equal(evaluate("supervised", "delegate", { "issue.agent-suitability": answer("REQUIRES_SUPERVISION") }), null);
 });
 
+test("TownByte projects referenced assessments and reports only the inputs actually read", () => {
+  const run = offerTrigger(`offer = event_issue_agent_suitability_available and event_issue_agent_suitability == 2 and event_issue_ready_fresh
+priority = event_open_count + event_size`, "projected-assessments");
+  const assessment = { status: "answered", answer: "REQUIRES_SUPERVISION", fresh: true };
+  const intelligence = { ready: 1, assessments: {
+    "issue.agent-suitability": assessment,
+    get "npc.delegate"() { throw new Error("Unreferenced assessment was read"); },
+  } };
+  const observed = [];
+  const decide = () => decideTarget(run, { priority: 5 }, { state: "open", size: 7 }, 2, 0, intelligence,
+    (...args) => observed.push(args));
+
+  assert.equal(decide(), 9);
+  assessment.fresh = false;
+  assert.equal(decide(), null);
+  const available = { decisionId: "issue.agent-suitability", input: "event_issue_agent_suitability_available", value: 1 };
+  assert.deepEqual(observed, [
+    [[available, { decisionId: "issue.agent-suitability", input: "event_issue_agent_suitability", value: 2 },
+      { decisionId: "issue.readiness", input: "event_issue_ready_fresh", value: 1 }], true, 9],
+    [[available, { decisionId: "issue.agent-suitability", input: "event_issue_agent_suitability", value: -1 }], false, 9],
+  ]);
+});
+
 // These merge queue timing fixtures require one runner at a time per speculative build.
 const suitesCI = [{ id: "ci", workflow: { on: ["pull_request", "merge_group", "push"], jobs: ["build", { id: "test", needs: ["build"] }] } }];
 const readyPull = id => ({ ...green(id), review: "approved", work: { domain: "ui", regions: [id] } });

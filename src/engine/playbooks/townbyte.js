@@ -48,25 +48,13 @@ const assessmentInputs = new Map(decisionCatalog.flatMap(({ id, townbyte }) =>
   [townbyte, `${townbyte}_available`, `${townbyte}_fresh`].map(input => [input, id])));
 
 export function offerTrigger(source, id) {
-  return compileTrigger(source, OFFER_INPUTS, ["offer", "priority"], id);
+  const run = compileTrigger(source, OFFER_INPUTS, ["offer", "priority"], id);
+  const assessments = decisionCatalog.filter(({ townbyte }) =>
+    run.inputs.has(townbyte) || run.inputs.has(`${townbyte}_available`) || run.inputs.has(`${townbyte}_fresh`));
+  return Object.assign(run, { assessments });
 }
 
 export function decideTarget(run, rule, e, open, failed, intelligence, observe, forecast = null) {
-  const assessments = {};
-  for (const definition of decisionCatalog) {
-    const result = intelligence?.assessments?.[definition.id];
-    const legacy = definition.id === "issue.impact" ? intelligence?.impact :
-      definition.id === "issue.readiness" ? intelligence?.ready : undefined;
-    const fresh = result ? result.fresh === true : legacy !== undefined;
-    const available = result ? result.status !== "unavailable" : legacy !== undefined;
-    const values = definition.options.filter(option => option !== "UNKNOWN");
-    const index = values.indexOf(result?.answer);
-    const answer = !fresh || result?.status !== "answered" || index < 0 ? -1 :
-      result.answer === "YES" ? 1 : result.answer === "NO" ? 0 : index + 1;
-    assessments[definition.townbyte] = legacy ?? answer;
-    assessments[`${definition.townbyte}_available`] = Number(available);
-    assessments[`${definition.townbyte}_fresh`] = Number(fresh);
-  }
   const event = {
     event_priority: rule.priority, event_open_count: open, event_failed_count: failed,
     event_checks_failed: +(e.checks === "failure"), event_open: +(e.state === "open"), event_draft: +(e.state === "draft"),
@@ -75,8 +63,20 @@ export function decideTarget(run, rule, e, open, failed, intelligence, observe, 
     event_impact_breadth: forecast?.breadth ?? 0, event_impact_minutes: forecast?.minutes ?? 0,
     event_impact_tests: forecast?.tests ?? 0, event_impact_principal: forecast?.principal ?? 0,
     event_impact_truncated: Number(!!forecast?.truncated), event_impact_contact_gaps: forecast?.contactGaps ?? 0,
-    ...assessments,
   };
+  for (const { id, townbyte, options } of run.assessments) {
+    const result = intelligence?.assessments?.[id];
+    const legacy = id === "issue.impact" ? intelligence?.impact : id === "issue.readiness" ? intelligence?.ready : undefined;
+    const fresh = result ? result.fresh === true : legacy !== undefined;
+    const available = result ? result.status !== "unavailable" : legacy !== undefined;
+    const values = options.filter(option => option !== "UNKNOWN");
+    const index = values.indexOf(result?.answer);
+    const answer = !fresh || result?.status !== "answered" || index < 0 ? -1 :
+      result.answer === "YES" ? 1 : result.answer === "NO" ? 0 : index + 1;
+    event[townbyte] = legacy ?? answer;
+    event[`${townbyte}_available`] = Number(available);
+    event[`${townbyte}_fresh`] = Number(fresh);
+  }
   const trace = observe ? run.trace(event) : null;
   const [offer, priority] = trace ? trace.values : run(event);
   if (offer !== 0 && offer !== 1) throw new RangeError("TownByte offer must be 0 or 1.");
