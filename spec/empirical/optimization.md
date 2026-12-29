@@ -82,6 +82,7 @@ npm run build
 node scripts/study.mjs optimize director --jobs 2 > director.json
 node scripts/study.mjs optimize deliberation --jobs 2 > deliberation.json
 node scripts/study.mjs optimize observability --jobs 2 > observability.json
+node scripts/study.mjs optimize centralization --jobs 2 > centralization.json
 node scripts/study.mjs optimize rollout --jobs 2 > rollout.json
 node scripts/study.mjs optimize --replay rollout.json --jobs 1 > replay.json
 ```
@@ -91,6 +92,11 @@ or **Optimization dashboard** on the [adaptive players slide](../../public/crack
 The browser runs the same [player](../../public/cracktro/studies/adaptive-players.js)
 and [production](../../public/cracktro/studies/rollout.js) workers as Node.
 Import a downloaded proposal for review without rerunning or installing it.
+
+[The Centralization Dividend](centralization-dividend.md#nested-forecast-and-frozen-policy)
+includes a [frozen ownership search](optimization/v1/centralization.json).
+`node scripts/centralization.mjs audit` compares it with the all, frequent,
+standardized and Local controls on the adverse held-out panel.
 
 ### Exploratory demonstration
 

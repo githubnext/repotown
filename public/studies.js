@@ -39,6 +39,9 @@ export async function resolveStudy(input) {
 }
 
 export function studyValue(entry, value, metric = "") {
+  if (entry.id === "centralization-dividend" && value === -1 &&
+      ["detection", "recovery", "saturation", "onboarding", "first", "sustained", "costPerRepo", "perOutcome", "perInstall",
+        "adoptionHours", "upgradeLatency", "repairEffort"].includes(metric)) return null;
   if (entry.id === "digital-immune-system" && value === -1 && metric !== "lateGrowth") return null;
   if (entry.id === "automation-economics" && value === -1 &&
       ["breakEven", "perOutcome", "reliability", "perWorkflow", "frequency", "share", "sustainability"].includes(metric)) return null;
