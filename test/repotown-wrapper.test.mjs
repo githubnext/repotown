@@ -96,15 +96,30 @@ test("repotown wrapper forwards stdin and termination signals cleanly through ex
 }, async () => {
   // Exercise `repotown mcp` over stdio, verify JSON-RPC response, and verify SIGTERM terminates cleanly.
   const child = spawn(WRAPPER, ["mcp"], { stdio: ["pipe", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", chunk => { stderr += chunk; });
   const linePromise = new Promise((resolveLine, reject) => {
     let buffer = "";
+    let settled = false;
+    const onExit = (code, signal) => {
+      if (!settled) {
+        settled = true;
+        reject(new Error(`repotown mcp exited before replying (code=${code}, signal=${signal}): ${stderr.trim()}`));
+      }
+    };
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", chunk => {
       buffer += chunk;
       const nl = buffer.indexOf("\n");
-      if (nl >= 0) resolveLine(buffer.slice(0, nl));
+      if (nl >= 0 && !settled) {
+        settled = true;
+        child.off("exit", onExit);
+        resolveLine(buffer.slice(0, nl));
+      }
     });
     child.once("error", reject);
+    child.once("exit", onExit);
   });
 
   child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" })}\n`);

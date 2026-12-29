@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26
+          node-version: '>=26.15.1 <27'
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Build engine modules for typecheck
@@ -70,7 +70,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26
+          node-version: '>=26.15.1 <27'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build
@@ -112,7 +112,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26
+          node-version: '>=26.15.1 <27'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build
@@ -142,7 +142,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26
+          node-version: '>=26.15.1 <27'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build
@@ -199,7 +199,7 @@ jobs:
           echo "${digest#sha256:}  tla2tools.jar" | sha256sum -c -
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26
+          node-version: '>=26.15.1 <27'
           package-manager-cache: false
       - name: Check StateByte exports against the JSON checker
         if: matrix.group == 'other'
