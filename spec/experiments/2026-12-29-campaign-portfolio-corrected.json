@@ -1,0 +1,4089 @@
+{
+  "version": 1,
+  "id": "2026-12-29-campaign-portfolio-corrected",
+  "question": "When does coordinating campaigns leave more capacity for clean delivery?",
+  "node": "v26.13.1",
+  "steps": 6,
+  "commit": "3c18ec726eae22258ed8941eae05d81dd0b416e8",
+  "upstreamRevision": "ecc3a00d582f7800709553b37455523bed6eaf81",
+  "seeds": [
+    "7",
+    "19",
+    "41",
+    "73",
+    "101",
+    "137",
+    "163",
+    "191"
+  ],
+  "reference": "Human",
+  "policies": {
+    "Human": {
+      "experiment": "campaign-portfolio",
+      "mask": 0
+    },
+    "Repo Assist": {
+      "experiment": "campaign-portfolio",
+      "mask": 1
+    },
+    "Dependabot": {
+      "experiment": "campaign-portfolio",
+      "mask": 2
+    },
+    "Assist + Dependabot": {
+      "experiment": "campaign-portfolio",
+      "mask": 3
+    },
+    "Optimization": {
+      "experiment": "campaign-portfolio",
+      "mask": 4
+    },
+    "Assist + Optimization": {
+      "experiment": "campaign-portfolio",
+      "mask": 5
+    },
+    "Dependabot + Optimization": {
+      "experiment": "campaign-portfolio",
+      "mask": 6
+    },
+    "Independent": {
+      "experiment": "campaign-portfolio",
+      "mask": 7
+    },
+    "Local": {
+      "experiment": "campaign-portfolio",
+      "mask": 7,
+      "policy": "local"
+    },
+    "Equal": {
+      "experiment": "campaign-portfolio",
+      "mask": 7,
+      "policy": "equal"
+    },
+    "Demand": {
+      "experiment": "campaign-portfolio",
+      "mask": 7,
+      "policy": "demand"
+    },
+    "Review": {
+      "experiment": "campaign-portfolio",
+      "mask": 7,
+      "policy": "review"
+    },
+    "Risk": {
+      "experiment": "campaign-portfolio",
+      "mask": 7,
+      "policy": "risk"
+    },
+    "Coordinated local": {
+      "experiment": "campaign-portfolio",
+      "mask": 7,
+      "policy": "coordinated-local"
+    },
+    "Optimized": {
+      "experiment": "campaign-portfolio",
+      "mask": 0,
+      "policy": "demand"
+    },
+    "Oracle diagnostic": {
+      "experiment": "campaign-portfolio",
+      "mask": 7,
+      "policy": "demand",
+      "oracle": 1
+    }
+  },
+  "fixed": {
+    "value": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 37714.07625,
+          "ci95": [34031.101203125,40822.886171875],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 67534.75375,
+              "ci95": [62796.009,71919.3440625]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": 7893.398749999995,
+              "ci95": [4182.635906249993,10535.230031249994]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 34915.012500000004,
+          "ci95": [31206.23562500001,38643.9950625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 64735.689999999995,
+              "ci95": [59402.73950000001,70312.22209375001]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": 5094.335000000001,
+              "ci95": [2677.702812500005,7635.593062499996]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 33963.455,
+          "ci95": [31188.995859375,37253.559890625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 63784.1325,
+              "ci95": [59995.23540625001,68693.13825]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": 4142.7775,
+              "ci95": [1390.062125000001,6742.196406250002]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": -18761.80104166667,
+            "ci95": [-21920.501567708332,-15585.50390104167]
+          },
+          "marginal": {
+            "mean": 7612.517499999998,
+            "ci95": [4771.59415625,10788.784874999994]
+          },
+          "removal": {
+            "mean": -7612.517499999998,
+            "ci95": [-10788.784874999994,-4771.59415625]
+          },
+          "cannibalization": {
+            "mean": -72629.08875,
+            "ci95": [-79199.30581250001,-65661.24096875]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -20895.162291666667,
+            "ci95": [-23805.961864583336,-18071.057656250003]
+          },
+          "marginal": {
+            "mean": 5003.377499999999,
+            "ci95": [2373.733937500001,7905.888249999998]
+          },
+          "removal": {
+            "mean": -5003.377499999999,
+            "ci95": [-7905.888249999998,-2373.7339375000015]
+          },
+          "cannibalization": {
+            "mean": -71677.53125,
+            "ci95": [-77674.25140625001,-65624.3771875]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -25994.32541666667,
+            "ci95": [-28554.728958333337,-23512.562197916668]
+          },
+          "marginal": {
+            "mean": -1495.3174999999992,
+            "ci95": [-3940.556687499998,522.8886562500004]
+          },
+          "removal": {
+            "mean": 1495.3174999999992,
+            "ci95": [-522.8886562500007,3940.556687499998]
+          },
+          "cannibalization": {
+            "mean": -68878.46750000001,
+            "ci95": [-75163.43175000002,-63062.65109375001]
+          }
+        }
+      ]
+    },
+    "clean": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 69.25,
+          "ci95": [64.5609375,73.125],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 126.625,
+              "ci95": [123.375,129.878125]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": 11.875,
+              "ci95": [5.371875,17.25]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 65,
+          "ci95": [61.6234375,68.1875],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 122.375,
+              "ci95": [118,126.375]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": 7.625,
+              "ci95": [3.875,11.5]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 65.25,
+          "ci95": [62.1234375,68.5625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 122.625,
+              "ci95": [119.75,125.375]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": 7.875,
+              "ci95": [2.875,12.625]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": -36.99999999999999,
+            "ci95": [-42.208333333333336,-31.520833333333336]
+          },
+          "marginal": {
+            "mean": 11,
+            "ci95": [5.875,17]
+          },
+          "removal": {
+            "mean": -11,
+            "ci95": [-17,-5.875]
+          },
+          "cannibalization": {
+            "mean": -134.25,
+            "ci95": [-139.875,-128]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -42.625,
+            "ci95": [-47.20833333333333,-37.68697916666666]
+          },
+          "marginal": {
+            "mean": 5.5,
+            "ci95": [0,12.253124999999997]
+          },
+          "removal": {
+            "mean": -5.5,
+            "ci95": [-12.253125,0]
+          },
+          "cannibalization": {
+            "mean": -134.5,
+            "ci95": [-140.75,-127.25]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -52.125,
+            "ci95": [-55.770833333333336,-48.14583333333334]
+          },
+          "marginal": {
+            "mean": -6.125,
+            "ci95": [-9.375,-2.996875000000003]
+          },
+          "removal": {
+            "mean": 6.125,
+            "ci95": [2.996875,9.375]
+          },
+          "cannibalization": {
+            "mean": -130.25,
+            "ci95": [-134.5,-126.5]
+          }
+        }
+      ]
+    },
+    "alerts": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": -0.375,
+          "ci95": [-1.125,0],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.125,
+              "ci95": [0,0.375]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -0.875,
+              "ci95": [-2.625,0]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": -0.375,
+          "ci95": [-1.125,0],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.125,
+              "ci95": [0,0.375]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": -0.875,
+              "ci95": [-2.625,0]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 0,
+          "ci95": [0,0],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.5,
+              "ci95": [0,1.5]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -0.5,
+              "ci95": [-1.5,0]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": -0.08333333333333334,
+            "ci95": [-0.25,0]
+          },
+          "marginal": {
+            "mean": -0.625,
+            "ci95": [-1.875,0]
+          },
+          "removal": {
+            "mean": 0.625,
+            "ci95": [0,1.875]
+          },
+          "cannibalization": {
+            "mean": 0.75,
+            "ci95": [0,2.25]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -0.020833333333333343,
+            "ci95": [-0.06250000000000003,0]
+          },
+          "marginal": {
+            "mean": -0.375,
+            "ci95": [-1.125,0]
+          },
+          "removal": {
+            "mean": 0.375,
+            "ci95": [0,1.125]
+          },
+          "cannibalization": {
+            "mean": 0.375,
+            "ci95": [0,1.125]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -0.020833333333333343,
+            "ci95": [-0.06250000000000003,0]
+          },
+          "marginal": {
+            "mean": -0.375,
+            "ci95": [-1.125,0]
+          },
+          "removal": {
+            "mean": 0.375,
+            "ci95": [0,1.125]
+          },
+          "cannibalization": {
+            "mean": 0.375,
+            "ci95": [0,1.125]
+          }
+        }
+      ]
+    },
+    "credits": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": -1004.5,
+          "ci95": [-1180.81875,-812.4468750000002],
+          "conditional": [
+            {
+              "given": [],
+              "mean": -856.625,
+              "ci95": [-1001.125,-677.584375]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -1152.375,
+              "ci95": [-1358.50625,-944.25]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": -160.625,
+          "ci95": [-203.7078125,-117.86562500000001],
+          "conditional": [
+            {
+              "given": [],
+              "mean": -12.75,
+              "ci95": [-60.75,40.631249999999994]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": -308.5,
+              "ci95": [-384.75,-248.875]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 113.875,
+          "ci95": [71.365625,153.3765625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 261.75,
+              "ci95": [202.240625,332.2625]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -34,
+              "ci95": [-94,14.009374999999991]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 1292.6041666666665,
+            "ci95": [1131.3473958333332,1465.7197916666667]
+          },
+          "marginal": {
+            "mean": 660.75,
+            "ci95": [423.125,934.290625]
+          },
+          "removal": {
+            "mean": -660.75,
+            "ci95": [-934.290625,-423.125]
+          },
+          "cannibalization": {
+            "mean": 1165.125,
+            "ci95": [941.803125,1359.1375]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": 656.8541666666667,
+            "ci95": [527.75,784.8369791666665]
+          },
+          "marginal": {
+            "mean": 162.25,
+            "ci95": [104.478125,223.2625]
+          },
+          "removal": {
+            "mean": -162.25,
+            "ci95": [-223.2625,-104.47812500000002]
+          },
+          "cannibalization": {
+            "mean": 890.625,
+            "ci95": [712.44375,1056.625]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": 116.91666666666667,
+            "ci95": [104.08229166666665,129.9177083333333]
+          },
+          "marginal": {
+            "mean": 44.25,
+            "ci95": [27.990625,58.503125]
+          },
+          "removal": {
+            "mean": -44.25,
+            "ci95": [-58.503125,-27.99062500000001]
+          },
+          "cannibalization": {
+            "mean": 46.75,
+            "ci95": [32.496875,63.00937499999999]
+          }
+        }
+      ]
+    },
+    "incidents": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": -0.4375,
+          "ci95": [-1,0.125],
+          "conditional": [
+            {
+              "given": [],
+              "mean": -0.125,
+              "ci95": [-0.75,0.625]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -0.75,
+              "ci95": [-1.375,-0.125]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 0.1875,
+          "ci95": [-0.4375,0.8125],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.5,
+              "ci95": [-0.25,1.375]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": -0.125,
+              "ci95": [-0.875,0.625]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": -0.3125,
+          "ci95": [-0.6875,-0.0625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0,
+              "ci95": [-0.375,0.375]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -0.625,
+              "ci95": [-1.375,-0.125]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 5.229166666666666,
+            "ci95": [2.020833333333333,8.166666666666666]
+          },
+          "marginal": {
+            "mean": 5,
+            "ci95": [1.875,8]
+          },
+          "removal": {
+            "mean": -5,
+            "ci95": [-8,-1.875]
+          },
+          "cannibalization": {
+            "mean": 0.25,
+            "ci95": [-0.875,1.25]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": 4.729166666666666,
+            "ci95": [1.7906249999999997,7.479166666666666]
+          },
+          "marginal": {
+            "mean": 4.25,
+            "ci95": [1.25,7.003124999999997]
+          },
+          "removal": {
+            "mean": -4.25,
+            "ci95": [-7.003125,-1.25]
+          },
+          "cannibalization": {
+            "mean": 0.75,
+            "ci95": [0.125,1.25]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": 5.666666666666666,
+            "ci95": [2.375,8.812499999999998]
+          },
+          "marginal": {
+            "mean": 5.5,
+            "ci95": [2.125,8.75]
+          },
+          "removal": {
+            "mean": -5.5,
+            "ci95": [-8.75,-2.125]
+          },
+          "cannibalization": {
+            "mean": 0.125,
+            "ci95": [-0.625,0.75]
+          }
+        }
+      ]
+    },
+    "review": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": -6,
+          "ci95": [-9.6875,-1.75],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 1,
+              "ci95": [-1.25,3.25]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -13,
+              "ci95": [-19.878125,-5.368750000000006]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": -1.375,
+          "ci95": [-4.9375,2.25],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 5.625,
+              "ci95": [1.2468750000000002,11.003124999999997]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": -8.375,
+              "ci95": [-13.753125,-3.25]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": -0.125,
+          "ci95": [-3.0625,2.375],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 6.875,
+              "ci95": [4.875,8.75]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -7.125,
+              "ci95": [-13.25625,-0.7468750000000028]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 5.020833333333334,
+            "ci95": [0.4166666666666665,9.958333333333332]
+          },
+          "marginal": {
+            "mean": -1,
+            "ci95": [-7.128125,4.878124999999997]
+          },
+          "removal": {
+            "mean": 1,
+            "ci95": [-4.878125,7.128124999999997]
+          },
+          "cannibalization": {
+            "mean": 7.375,
+            "ci95": [2.75,11.75]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -1.4791666666666665,
+            "ci95": [-4.6265625,1.6666666666666667]
+          },
+          "marginal": {
+            "mean": -6.875,
+            "ci95": [-12.875,-1.9968750000000028]
+          },
+          "removal": {
+            "mean": 6.875,
+            "ci95": [1.9968750000000002,12.875]
+          },
+          "cannibalization": {
+            "mean": 6.125,
+            "ci95": [-0.375,12.625]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": 2.7083333333333335,
+            "ci95": [1.3333333333333335,4.187500000000001]
+          },
+          "marginal": {
+            "mean": -0.375,
+            "ci95": [-2.625,2]
+          },
+          "removal": {
+            "mean": 0.375,
+            "ci95": [-2,2.625]
+          },
+          "cannibalization": {
+            "mean": 1.5,
+            "ci95": [-1.75,5.125]
+          }
+        }
+      ]
+    },
+    "duplicates": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": -105.9375,
+          "ci95": [-137.521875,-76.809375],
+          "conditional": [
+            {
+              "given": [],
+              "mean": -101.375,
+              "ci95": [-132.5,-74.371875]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -110.5,
+              "ci95": [-143.884375,-79.36875]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": -14.1875,
+          "ci95": [-19.375,-9.623437500000001],
+          "conditional": [
+            {
+              "given": [],
+              "mean": -9.625,
+              "ci95": [-14.25,-5]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": -18.75,
+              "ci95": [-26.25,-11.496875000000003]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 0.0625,
+          "ci95": [-6.3140625,7.192187499999996],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 4.625,
+              "ci95": [-1.75,12.125]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -4.5,
+              "ci95": [-12.5,3.75]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 79.08333333333333,
+            "ci95": [65.35364583333333,94.52604166666669]
+          },
+          "marginal": {
+            "mean": 17.5,
+            "ci95": [-7.128125,47.256249999999994]
+          },
+          "removal": {
+            "mean": -17.5,
+            "ci95": [-47.25625,7.128124999999997]
+          },
+          "cannibalization": {
+            "mean": 120.125,
+            "ci95": [89.490625,153.75625]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": 56.45833333333334,
+            "ci95": [42.39270833333334,69.95989583333335]
+          },
+          "marginal": {
+            "mean": 2,
+            "ci95": [-4.5093749999999995,8]
+          },
+          "removal": {
+            "mean": -2,
+            "ci95": [-8,4.5093749999999915]
+          },
+          "cannibalization": {
+            "mean": 105.875,
+            "ci95": [77.60625,132.890625]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -5.541666666666667,
+            "ci95": [-7.771354166666667,-3.041666666666667]
+          },
+          "marginal": {
+            "mean": -14.125,
+            "ci95": [-19.625,-8.125]
+          },
+          "removal": {
+            "mean": 14.125,
+            "ci95": [8.125,19.625]
+          },
+          "cannibalization": {
+            "mean": 14.125,
+            "ci95": [8.125,19.625]
+          }
+        }
+      ]
+    },
+    "worstDecile": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 34.4375,
+          "ci95": [32,36.8125],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 63.5,
+              "ci95": [61.25,66.25]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": 5.375,
+              "ci95": [1.625,9.25]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 32.8125,
+          "ci95": [31.25,34.5625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 61.875,
+              "ci95": [60.246875,63.375]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": 3.75,
+              "ci95": [0.625,7.125]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 31.3125,
+          "ci95": [29.5625,33.625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 60.375,
+              "ci95": [58.75,62.125]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": 2.25,
+              "ci95": [-1.125,6.5]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": -16.9375,
+            "ci95": [-19.125,-14.728645833333335]
+          },
+          "marginal": {
+            "mean": 7,
+            "ci95": [3.371875,10.375]
+          },
+          "removal": {
+            "mean": -7,
+            "ci95": [-10.375,-3.371875000000003]
+          },
+          "cannibalization": {
+            "mean": -67.25,
+            "ci95": [-70.75,-63.875]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -19.4375,
+            "ci95": [-21.146354166666665,-17.832291666666666]
+          },
+          "marginal": {
+            "mean": 3.75,
+            "ci95": [0.375,6.875]
+          },
+          "removal": {
+            "mean": -3.75,
+            "ci95": [-6.875,-0.375]
+          },
+          "cannibalization": {
+            "mean": -65.75,
+            "ci95": [-68.75,-62.621875]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -23.249999999999996,
+            "ci95": [-24.125520833333333,-22.5203125]
+          },
+          "marginal": {
+            "mean": -0.875,
+            "ci95": [-3.625,1.75]
+          },
+          "removal": {
+            "mean": 0.875,
+            "ci95": [-1.75,3.625]
+          },
+          "cannibalization": {
+            "mean": -64.125,
+            "ci95": [-67.003125,-61.375]
+          }
+        }
+      ]
+    }
+  },
+  "incremental": {
+    "value": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 34501.168125,
+          "ci95": [30727.3085,38162.937734375],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 66611.08875,
+              "ci95": [61525.924531250006,72013.893]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": 2391.247499999996,
+              "ci95": [-866.4037500000029,4849.908718749994]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 36084.276874999996,
+          "ci95": [33158.0878125,38810.615828125],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 68194.1975,
+              "ci95": [63334.62493749999,72699.5948125]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": 3974.356249999999,
+              "ci95": [1960.475000000002,6035.541937499995]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 34540.191875000004,
+          "ci95": [30892.126531250004,38268.917906250004],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 66650.1125,
+              "ci95": [62155.44125000002,71630.49940625]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": 2430.2712500000034,
+              "ci95": [-1200.5841874999958,6310.790687500002]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": -20068.528124999997,
+            "ci95": [-22827.289432291676,-17161.051458333335]
+          },
+          "marginal": {
+            "mean": 4520.887499999997,
+            "ci95": [1783.0562812500032,7232.597499999993]
+          },
+          "removal": {
+            "mean": -4520.887499999997,
+            "ci95": [-7232.597499999993,-1783.056281250004]
+          },
+          "cannibalization": {
+            "mean": -70585.44499999999,
+            "ci95": [-76510.182875,-64267.63196874999]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -21224.516874999998,
+            "ci95": [-23880.939994791665,-18465.62441145833]
+          },
+          "marginal": {
+            "mean": 2592.8562500000007,
+            "ci95": [317.6650000000027,4578.683781249996]
+          },
+          "removal": {
+            "mean": -2592.8562500000007,
+            "ci95": [-4578.683781249996,-317.6650000000027]
+          },
+          "cannibalization": {
+            "mean": -69041.35999999999,
+            "ci95": [-75311.87412500002,-63124.329249999995]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -24358.24375,
+            "ci95": [-27444.80425,-21522.332651041666]
+          },
+          "marginal": {
+            "mean": 250.68375000000015,
+            "ci95": [-3127.591156249998,3064.716125]
+          },
+          "removal": {
+            "mean": -250.68375000000015,
+            "ci95": [-3064.716125,3127.591156249997]
+          },
+          "cannibalization": {
+            "mean": -70624.46875,
+            "ci95": [-76611.81165625,-65271.61499999999]
+          }
+        }
+      ]
+    },
+    "clean": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 64.9375,
+          "ci95": [60.8109375,68.375],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 126.625,
+              "ci95": [122.246875,130.875]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": 3.25,
+              "ci95": [-1.875,7.128124999999997]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 68.0625,
+          "ci95": [65,71.75],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 129.75,
+              "ci95": [126.5,134]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": 6.375,
+              "ci95": [2.25,10.128124999999997]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 65.3125,
+          "ci95": [61.3734375,68.9375],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 127,
+              "ci95": [124.25,129.5]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": 3.625,
+              "ci95": [-1.6281249999999998,9.003124999999997]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": -39.1875,
+            "ci95": [-44.126562500000006,-34.14375]
+          },
+          "marginal": {
+            "mean": 6.75,
+            "ci95": [1.25,12.878124999999997]
+          },
+          "removal": {
+            "mean": -6.75,
+            "ci95": [-12.878125,-1.25]
+          },
+          "cannibalization": {
+            "mean": -133,
+            "ci95": [-139.128125,-126.75]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -43.4375,
+            "ci95": [-47.688020833333326,-38.89270833333333]
+          },
+          "marginal": {
+            "mean": 1.125,
+            "ci95": [-2.25,4.5]
+          },
+          "removal": {
+            "mean": -1.125,
+            "ci95": [-4.5,2.25]
+          },
+          "cannibalization": {
+            "mean": -130.25,
+            "ci95": [-134.628125,-126.125]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -49.12500000000001,
+            "ci95": [-53.37604166666667,-44.8125]
+          },
+          "marginal": {
+            "mean": -3,
+            "ci95": [-8.003125,1]
+          },
+          "removal": {
+            "mean": 3,
+            "ci95": [-1,8.003124999999997]
+          },
+          "cannibalization": {
+            "mean": -133.375,
+            "ci95": [-137.878125,-128.75]
+          }
+        }
+      ]
+    },
+    "alerts": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 0.125,
+          "ci95": [0,0.2515624999999986],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.5,
+              "ci95": [0,1.25]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -0.25,
+              "ci95": [-0.75,0]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": -0.125,
+          "ci95": [-0.2515624999999999,0],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.25,
+              "ci95": [0,0.75]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": -0.5,
+              "ci95": [-1.25,0]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": -0.25,
+          "ci95": [-0.625,0],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.125,
+              "ci95": [0,0.375]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -0.625,
+              "ci95": [-1.625,0]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 0,
+            "ci95": [-0.0625,0.0625]
+          },
+          "marginal": {
+            "mean": -0.125,
+            "ci95": [-0.375,0]
+          },
+          "removal": {
+            "mean": 0.125,
+            "ci95": [0,0.375]
+          },
+          "cannibalization": {
+            "mean": 0,
+            "ci95": [0,0]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -0.0625,
+            "ci95": [-0.25,0.0625]
+          },
+          "marginal": {
+            "mean": -0.25,
+            "ci95": [-0.75,0]
+          },
+          "removal": {
+            "mean": 0.25,
+            "ci95": [0,0.75]
+          },
+          "cannibalization": {
+            "mean": 0.125,
+            "ci95": [0,0.375]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -0.06249999999999999,
+            "ci95": [-0.14583333333333331,0]
+          },
+          "marginal": {
+            "mean": -0.375,
+            "ci95": [-0.875,0]
+          },
+          "removal": {
+            "mean": 0.375,
+            "ci95": [0,0.875]
+          },
+          "cannibalization": {
+            "mean": 0.375,
+            "ci95": [0,0.875]
+          }
+        }
+      ]
+    },
+    "credits": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": -19.9375,
+          "ci95": [-104.5640625,96.48124999999996],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 222.375,
+              "ci95": [168.996875,290.1375]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -262.25,
+              "ci95": [-388.375,-94.72500000000002]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 369.1875,
+          "ci95": [309.178125,439.3203125],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 611.5,
+              "ci95": [568.865625,654.415625]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": 126.875,
+              "ci95": [32.484375,247.53749999999997]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 233.9375,
+          "ci95": [189.8671875,270.19375],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 476.25,
+              "ci95": [382.49375,554.3031249999999]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -8.375,
+              "ci95": [-26.634375,12.125]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 917.3958333333334,
+            "ci95": [829.1656250000001,1020.625]
+          },
+          "marginal": {
+            "mean": 1011.25,
+            "ci95": [848.48125,1223.171875]
+          },
+          "removal": {
+            "mean": -1011.25,
+            "ci95": [-1223.171875,-848.48125]
+          },
+          "cannibalization": {
+            "mean": -349.25,
+            "ci95": [-536.271875,-211.8875000000001]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": 675.6458333333335,
+            "ci95": [624.1380208333334,731.3203125]
+          },
+          "marginal": {
+            "mean": 701.875,
+            "ci95": [656.125,746.765625]
+          },
+          "removal": {
+            "mean": -701.875,
+            "ci95": [-746.765625,-656.125]
+          },
+          "cannibalization": {
+            "mean": -214,
+            "ci95": [-293.75625,-153.121875]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": 473.33333333333326,
+            "ci95": [449.35,499.33697916666654]
+          },
+          "marginal": {
+            "mean": 694.125,
+            "ci95": [647.746875,742.384375]
+          },
+          "removal": {
+            "mean": -694.125,
+            "ci95": [-742.384375,-647.746875]
+          },
+          "cannibalization": {
+            "mean": -603.125,
+            "ci95": [-651.384375,-556.746875]
+          }
+        }
+      ]
+    },
+    "incidents": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 0.0625,
+          "ci95": [-0.375,0.5],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.375,
+              "ci95": [-0.5,1.375]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -0.25,
+              "ci95": [-1,0.375]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 0.1875,
+          "ci95": [-0.375,0.75],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 0.5,
+              "ci95": [-0.25,1.25]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": -0.125,
+              "ci95": [-1.125,0.75]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": -0.4375,
+          "ci95": [-1.0625,0.125],
+          "conditional": [
+            {
+              "given": [],
+              "mean": -0.125,
+              "ci95": [-0.75,0.5]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -0.75,
+              "ci95": [-2,0.25]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 5.229166666666666,
+            "ci95": [1.9994791666666667,8.188541666666666]
+          },
+          "marginal": {
+            "mean": 5.25,
+            "ci95": [1.875,8.5]
+          },
+          "removal": {
+            "mean": -5.25,
+            "ci95": [-8.5,-1.875]
+          },
+          "cannibalization": {
+            "mean": -0.25,
+            "ci95": [-0.875,0.375]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": 4.791666666666668,
+            "ci95": [1.625,7.666666666666668]
+          },
+          "marginal": {
+            "mean": 4.5,
+            "ci95": [1.5,7.25]
+          },
+          "removal": {
+            "mean": -4.5,
+            "ci95": [-7.25,-1.5]
+          },
+          "cannibalization": {
+            "mean": 0.375,
+            "ci95": [-0.25,1]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": 5.604166666666666,
+            "ci95": [2.540625,8.605208333333334]
+          },
+          "marginal": {
+            "mean": 5.375,
+            "ci95": [2.375,8.375]
+          },
+          "removal": {
+            "mean": -5.375,
+            "ci95": [-8.375,-2.375]
+          },
+          "cannibalization": {
+            "mean": 0.25,
+            "ci95": [-0.625,1.25]
+          }
+        }
+      ]
+    },
+    "review": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 0.6875,
+          "ci95": [-4.3140625,6.001562499999999],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 4.75,
+              "ci95": [0.5,9.378124999999997]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -3.375,
+              "ci95": [-9.25,3.128124999999997]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": -4.4375,
+          "ci95": [-9.753125,-0.0625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": -0.375,
+              "ci95": [-6.75,4.625]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": -8.5,
+              "ci95": [-13.625,-4.246875000000003]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 1.0625,
+          "ci95": [-2.3140625,4.75],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 5.125,
+              "ci95": [1.75,8.125]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": -3,
+              "ci95": [-7,2.25]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 5.979166666666666,
+            "ci95": [2.853125,9.479687499999999]
+          },
+          "marginal": {
+            "mean": 2.75,
+            "ci95": [-2.5,8.5]
+          },
+          "removal": {
+            "mean": -2.75,
+            "ci95": [-8.5,2.5]
+          },
+          "cannibalization": {
+            "mean": 3.75,
+            "ci95": [-4.125,10.625]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -0.5208333333333333,
+            "ci95": [-2.979166666666667,2.4171874999999994]
+          },
+          "marginal": {
+            "mean": -1,
+            "ci95": [-4.25,3]
+          },
+          "removal": {
+            "mean": 1,
+            "ci95": [-3,4.25]
+          },
+          "cannibalization": {
+            "mean": -1.75,
+            "ci95": [-7.875,3.25]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": 0.7916666666666665,
+            "ci95": [-1.1458333333333333,2.8546874999999994]
+          },
+          "marginal": {
+            "mean": -2.25,
+            "ci95": [-5.75,0.6281249999999972]
+          },
+          "removal": {
+            "mean": 2.25,
+            "ci95": [-0.6281249999999998,5.75]
+          },
+          "cannibalization": {
+            "mean": 3.375,
+            "ci95": [0.875,6.75]
+          }
+        }
+      ]
+    },
+    "duplicates": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": -4.5625,
+          "ci95": [-16.0640625,8.126562499999999],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 3.5,
+              "ci95": [-5.503125,12.375]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": -12.625,
+              "ci95": [-26.875,4.0093749999999915]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 22.9375,
+          "ci95": [19.3125,28.8140625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 31,
+              "ci95": [28,34.25]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": 14.875,
+              "ci95": [8.625,24.625]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 23.6875,
+          "ci95": [15.8734375,31.317187499999996],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 31.75,
+              "ci95": [21.375,41.875]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": 15.625,
+              "ci95": [9.25,21]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": 65.25,
+            "ci95": [57.4328125,73.81249999999999]
+          },
+          "marginal": {
+            "mean": 71.75,
+            "ci95": [59.621875,89]
+          },
+          "removal": {
+            "mean": -71.75,
+            "ci95": [-89,-59.621875]
+          },
+          "cannibalization": {
+            "mean": -18.375,
+            "ci95": [-36.259375,-5.125]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": 38.75,
+            "ci95": [35.29114583333333,42.5640625]
+          },
+          "marginal": {
+            "mean": 45.625,
+            "ci95": [40.75,50.25]
+          },
+          "removal": {
+            "mean": -45.625,
+            "ci95": [-50.25,-40.75]
+          },
+          "cannibalization": {
+            "mean": -19.125,
+            "ci95": [-27.625,-10.871875000000003]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": 26,
+            "ci95": [22.349999999999998,29.916666666666664]
+          },
+          "marginal": {
+            "mean": 46.625,
+            "ci95": [39.371875,52.628125]
+          },
+          "removal": {
+            "mean": -46.625,
+            "ci95": [-52.628125,-39.371875]
+          },
+          "cannibalization": {
+            "mean": -46.625,
+            "ci95": [-52.628125,-39.371875]
+          }
+        }
+      ]
+    },
+    "worstDecile": {
+      "interactions": [
+        {
+          "a": "repo-assist",
+          "b": "dependabot",
+          "mean": 31.25,
+          "ci95": [29.375,32.75],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 60.625,
+              "ci95": [58.25,63.125]
+            },
+            {
+              "given": [
+                "optimization"
+              ],
+              "mean": 1.875,
+              "ci95": [-0.625,4.5]
+            }
+          ]
+        },
+        {
+          "a": "repo-assist",
+          "b": "optimization",
+          "mean": 34.125,
+          "ci95": [32.4984375,35.875],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 63.5,
+              "ci95": [62.371875,64.75]
+            },
+            {
+              "given": [
+                "dependabot"
+              ],
+              "mean": 4.75,
+              "ci95": [1.5,8.128124999999997]
+            }
+          ]
+        },
+        {
+          "a": "dependabot",
+          "b": "optimization",
+          "mean": 33.75,
+          "ci95": [31.3125,36.0625],
+          "conditional": [
+            {
+              "given": [],
+              "mean": 63.125,
+              "ci95": [60.875,65.625]
+            },
+            {
+              "given": [
+                "repo-assist"
+              ],
+              "mean": 4.375,
+              "ci95": [0.625,7.625]
+            }
+          ]
+        }
+      ],
+      "contributions": [
+        {
+          "name": "repo-assist",
+          "shapley": {
+            "mean": -18.520833333333336,
+            "ci95": [-20.563020833333333,-16.458333333333336]
+          },
+          "marginal": {
+            "mean": 4.375,
+            "ci95": [1,7.75]
+          },
+          "removal": {
+            "mean": -4.375,
+            "ci95": [-7.75,-1]
+          },
+          "cannibalization": {
+            "mean": -65.375,
+            "ci95": [-67.875,-62.5]
+          }
+        },
+        {
+          "name": "dependabot",
+          "shapley": {
+            "mean": -19.833333333333336,
+            "ci95": [-21.270833333333332,-18.5]
+          },
+          "marginal": {
+            "mean": 2.875,
+            "ci95": [0.125,5.125]
+          },
+          "removal": {
+            "mean": -2.875,
+            "ci95": [-5.125,-0.125]
+          },
+          "cannibalization": {
+            "mean": -65,
+            "ci95": [-67,-62.625]
+          }
+        },
+        {
+          "name": "optimization",
+          "shapley": {
+            "mean": -21.270833333333336,
+            "ci95": [-22.625520833333333,-20.04114583333333]
+          },
+          "marginal": {
+            "mean": 2.875,
+            "ci95": [-0.5,5.5]
+          },
+          "removal": {
+            "mean": -2.875,
+            "ci95": [-5.5,0.5]
+          },
+          "cannibalization": {
+            "mean": -67.875,
+            "ci95": [-70.378125,-64.625]
+          }
+        }
+      ]
+    }
+  },
+  "incrementalCells": [
+    [
+      {
+        "value": 142561,
+        "clean": 315,
+        "alerts": 10,
+        "credits": 0,
+        "incidents": 2,
+        "review": 324,
+        "duplicates": 0,
+        "worstDecile": 156
+      },
+      {
+        "value": 82371.9,
+        "clean": 192,
+        "alerts": 10,
+        "credits": 710,
+        "incidents": 5,
+        "review": 336,
+        "duplicates": 61,
+        "worstDecile": 98
+      },
+      {
+        "value": 85712.34,
+        "clean": 198,
+        "alerts": 10,
+        "credits": 516,
+        "incidents": 3,
+        "review": 312,
+        "duplicates": 29,
+        "worstDecile": 99
+      },
+      {
+        "value": 89729.72,
+        "clean": 206,
+        "alerts": 10,
+        "credits": 1478,
+        "incidents": 6,
+        "review": 331,
+        "duplicates": 90,
+        "worstDecile": 100
+      },
+      {
+        "value": 77079.59,
+        "clean": 181,
+        "alerts": 10,
+        "credits": 91,
+        "incidents": 5,
+        "review": 326,
+        "duplicates": 0,
+        "worstDecile": 92
+      },
+      {
+        "value": 87910.32,
+        "clean": 201,
+        "alerts": 10,
+        "credits": 1468,
+        "incidents": 8,
+        "review": 322,
+        "duplicates": 87,
+        "worstDecile": 100
+      },
+      {
+        "value": 81209.72,
+        "clean": 187,
+        "alerts": 10,
+        "credits": 1128,
+        "incidents": 7,
+        "review": 324,
+        "duplicates": 57,
+        "worstDecile": 94
+      },
+      {
+        "value": 91943.9,
+        "clean": 209,
+        "alerts": 10,
+        "credits": 2260,
+        "incidents": 9,
+        "review": 319,
+        "duplicates": 134,
+        "worstDecile": 105
+      }
+    ],
+    [
+      {
+        "value": 142056,
+        "clean": 326,
+        "alerts": 10,
+        "credits": 0,
+        "incidents": 2,
+        "review": 325,
+        "duplicates": 0,
+        "worstDecile": 160
+      },
+      {
+        "value": 84027.94,
+        "clean": 206,
+        "alerts": 10,
+        "credits": 706,
+        "incidents": 1,
+        "review": 327,
+        "duplicates": 78,
+        "worstDecile": 100
+      },
+      {
+        "value": 84067.14,
+        "clean": 204,
+        "alerts": 10,
+        "credits": 636,
+        "incidents": 2,
+        "review": 318,
+        "duplicates": 41,
+        "worstDecile": 96
+      },
+      {
+        "value": 89653.47,
+        "clean": 214,
+        "alerts": 10,
+        "credits": 1503,
+        "incidents": 2,
+        "review": 328,
+        "duplicates": 101,
+        "worstDecile": 102
+      },
+      {
+        "value": 79609.59,
+        "clean": 196,
+        "alerts": 10,
+        "credits": 91,
+        "incidents": 2,
+        "review": 325,
+        "duplicates": 0,
+        "worstDecile": 95
+      },
+      {
+        "value": 83240.75,
+        "clean": 207,
+        "alerts": 10,
+        "credits": 1475,
+        "incidents": 3,
+        "review": 316,
+        "duplicates": 116,
+        "worstDecile": 98
+      },
+      {
+        "value": 80106.27,
+        "clean": 199,
+        "alerts": 10,
+        "credits": 1273,
+        "incidents": 3,
+        "review": 325,
+        "duplicates": 87,
+        "worstDecile": 97
+      },
+      {
+        "value": 88891.4,
+        "clean": 215,
+        "alerts": 10,
+        "credits": 2260,
+        "incidents": 2,
+        "review": 327,
+        "duplicates": 158,
+        "worstDecile": 102
+      }
+    ],
+    [
+      {
+        "value": 147407,
+        "clean": 322,
+        "alerts": 0,
+        "credits": 0,
+        "incidents": 1,
+        "review": 326,
+        "duplicates": 0,
+        "worstDecile": 159
+      },
+      {
+        "value": 91236.85,
+        "clean": 205,
+        "alerts": 0,
+        "credits": 715,
+        "incidents": 1,
+        "review": 329,
+        "duplicates": 47,
+        "worstDecile": 99
+      },
+      {
+        "value": 90774.59,
+        "clean": 202,
+        "alerts": 0,
+        "credits": 291,
+        "incidents": 1,
+        "review": 319,
+        "duplicates": 11,
+        "worstDecile": 98
+      },
+      {
+        "value": 89537.64,
+        "clean": 205,
+        "alerts": 0,
+        "credits": 1436,
+        "incidents": 1,
+        "review": 339,
+        "duplicates": 87,
+        "worstDecile": 93
+      },
+      {
+        "value": 86021.59,
+        "clean": 195,
+        "alerts": 0,
+        "credits": 91,
+        "incidents": 2,
+        "review": 326,
+        "duplicates": 0,
+        "worstDecile": 95
+      },
+      {
+        "value": 91669.7,
+        "clean": 207,
+        "alerts": 0,
+        "credits": 1480,
+        "incidents": 1,
+        "review": 336,
+        "duplicates": 85,
+        "worstDecile": 97
+      },
+      {
+        "value": 93911.31,
+        "clean": 207,
+        "alerts": 0,
+        "credits": 619,
+        "incidents": 2,
+        "review": 316,
+        "duplicates": 16,
+        "worstDecile": 103
+      },
+      {
+        "value": 92224.71,
+        "clean": 207,
+        "alerts": 0,
+        "credits": 2229,
+        "incidents": 2,
+        "review": 334,
+        "duplicates": 138,
+        "worstDecile": 101
+      }
+    ],
+    [
+      {
+        "value": 154179,
+        "clean": 338,
+        "alerts": 10,
+        "credits": 0,
+        "incidents": 2,
+        "review": 286,
+        "duplicates": 0,
+        "worstDecile": 161
+      },
+      {
+        "value": 72931.64,
+        "clean": 197,
+        "alerts": 10,
+        "credits": 636,
+        "incidents": 14,
+        "review": 306,
+        "duplicates": 41,
+        "worstDecile": 101
+      },
+      {
+        "value": 71426.94,
+        "clean": 194,
+        "alerts": 10,
+        "credits": 456,
+        "incidents": 14,
+        "review": 296,
+        "duplicates": 27,
+        "worstDecile": 100
+      },
+      {
+        "value": 73010.21,
+        "clean": 187,
+        "alerts": 10,
+        "credits": 1279,
+        "incidents": 24,
+        "review": 310,
+        "duplicates": 66,
+        "worstDecile": 98
+      },
+      {
+        "value": 70382.59,
+        "clean": 190,
+        "alerts": 10,
+        "credits": 91,
+        "incidents": 13,
+        "review": 292,
+        "duplicates": 0,
+        "worstDecile": 95
+      },
+      {
+        "value": 69035.18,
+        "clean": 182,
+        "alerts": 10,
+        "credits": 1282,
+        "incidents": 24,
+        "review": 312,
+        "duplicates": 67,
+        "worstDecile": 97
+      },
+      {
+        "value": 67937.85,
+        "clean": 176,
+        "alerts": 10,
+        "credits": 1115,
+        "incidents": 23,
+        "review": 312,
+        "duplicates": 61,
+        "worstDecile": 93
+      },
+      {
+        "value": 73699.5,
+        "clean": 181,
+        "alerts": 10,
+        "credits": 1900,
+        "incidents": 34,
+        "review": 314,
+        "duplicates": 114,
+        "worstDecile": 104
+      }
+    ],
+    [
+      {
+        "value": 144006,
+        "clean": 319,
+        "alerts": 0,
+        "credits": 0,
+        "incidents": 2,
+        "review": 341,
+        "duplicates": 0,
+        "worstDecile": 159
+      },
+      {
+        "value": 77545.37,
+        "clean": 190,
+        "alerts": 0,
+        "credits": 663,
+        "incidents": 9,
+        "review": 342,
+        "duplicates": 53,
+        "worstDecile": 94
+      },
+      {
+        "value": 76028.99,
+        "clean": 185,
+        "alerts": 0,
+        "credits": 451,
+        "incidents": 11,
+        "review": 341,
+        "duplicates": 28,
+        "worstDecile": 96
+      },
+      {
+        "value": 70437.04,
+        "clean": 174,
+        "alerts": 1,
+        "credits": 1346,
+        "incidents": 21,
+        "review": 346,
+        "duplicates": 90,
+        "worstDecile": 93
+      },
+      {
+        "value": 74957.59,
+        "clean": 179,
+        "alerts": 0,
+        "credits": 91,
+        "incidents": 10,
+        "review": 342,
+        "duplicates": 0,
+        "worstDecile": 94
+      },
+      {
+        "value": 70582.04,
+        "clean": 175,
+        "alerts": 0,
+        "credits": 1346,
+        "incidents": 18,
+        "review": 346,
+        "duplicates": 83,
+        "worstDecile": 94
+      },
+      {
+        "value": 74951.57,
+        "clean": 177,
+        "alerts": 0,
+        "credits": 843,
+        "incidents": 19,
+        "review": 341,
+        "duplicates": 42,
+        "worstDecile": 96
+      },
+      {
+        "value": 76868.43,
+        "clean": 176,
+        "alerts": 0,
+        "credits": 2007,
+        "incidents": 26,
+        "review": 344,
+        "duplicates": 115,
+        "worstDecile": 99
+      }
+    ],
+    [
+      {
+        "value": 147398,
+        "clean": 327,
+        "alerts": 10,
+        "credits": 0,
+        "incidents": 3,
+        "review": 323,
+        "duplicates": 0,
+        "worstDecile": 161
+      },
+      {
+        "value": 72940.61,
+        "clean": 195,
+        "alerts": 10,
+        "credits": 589,
+        "incidents": 12,
+        "review": 329,
+        "duplicates": 47,
+        "worstDecile": 96
+      },
+      {
+        "value": 75214.49,
+        "clean": 193,
+        "alerts": 10,
+        "credits": 501,
+        "incidents": 10,
+        "review": 323,
+        "duplicates": 24,
+        "worstDecile": 98
+      },
+      {
+        "value": 73494.2,
+        "clean": 192,
+        "alerts": 10,
+        "credits": 1230,
+        "incidents": 19,
+        "review": 325,
+        "duplicates": 66,
+        "worstDecile": 96
+      },
+      {
+        "value": 68705.59,
+        "clean": 186,
+        "alerts": 10,
+        "credits": 91,
+        "incidents": 13,
+        "review": 325,
+        "duplicates": 0,
+        "worstDecile": 96
+      },
+      {
+        "value": 67025.18,
+        "clean": 181,
+        "alerts": 10,
+        "credits": 1232,
+        "incidents": 23,
+        "review": 332,
+        "duplicates": 77,
+        "worstDecile": 95
+      },
+      {
+        "value": 62278.36,
+        "clean": 173,
+        "alerts": 10,
+        "credits": 1114,
+        "incidents": 20,
+        "review": 333,
+        "duplicates": 74,
+        "worstDecile": 93
+      },
+      {
+        "value": 63162.66,
+        "clean": 173,
+        "alerts": 10,
+        "credits": 1834,
+        "incidents": 31,
+        "review": 324,
+        "duplicates": 123,
+        "worstDecile": 90
+      }
+    ],
+    [
+      {
+        "value": 135762,
+        "clean": 301,
+        "alerts": 10,
+        "credits": 0,
+        "incidents": 3,
+        "review": 336,
+        "duplicates": 0,
+        "worstDecile": 148
+      },
+      {
+        "value": 76664.35,
+        "clean": 182,
+        "alerts": 10,
+        "credits": 715,
+        "incidents": 3,
+        "review": 338,
+        "duplicates": 60,
+        "worstDecile": 89
+      },
+      {
+        "value": 73541.39,
+        "clean": 173,
+        "alerts": 10,
+        "credits": 511,
+        "incidents": 3,
+        "review": 334,
+        "duplicates": 28,
+        "worstDecile": 82
+      },
+      {
+        "value": 78381.29,
+        "clean": 185,
+        "alerts": 10,
+        "credits": 1471,
+        "incidents": 3,
+        "review": 342,
+        "duplicates": 98,
+        "worstDecile": 87
+      },
+      {
+        "value": 73301.59,
+        "clean": 172,
+        "alerts": 10,
+        "credits": 91,
+        "incidents": 3,
+        "review": 334,
+        "duplicates": 0,
+        "worstDecile": 82
+      },
+      {
+        "value": 76142.72,
+        "clean": 180,
+        "alerts": 10,
+        "credits": 1478,
+        "incidents": 4,
+        "review": 342,
+        "duplicates": 92,
+        "worstDecile": 88
+      },
+      {
+        "value": 71603.11,
+        "clean": 170,
+        "alerts": 10,
+        "credits": 1239,
+        "incidents": 3,
+        "review": 338,
+        "duplicates": 75,
+        "worstDecile": 81
+      },
+      {
+        "value": 76985.11,
+        "clean": 183,
+        "alerts": 10,
+        "credits": 2189,
+        "incidents": 4,
+        "review": 338,
+        "duplicates": 149,
+        "worstDecile": 87
+      }
+    ],
+    [
+      {
+        "value": 147042,
+        "clean": 322,
+        "alerts": 2,
+        "credits": 0,
+        "incidents": 2,
+        "review": 332,
+        "duplicates": 0,
+        "worstDecile": 160
+      },
+      {
+        "value": 74175.88,
+        "clean": 193,
+        "alerts": 1,
+        "credits": 562,
+        "incidents": 12,
+        "review": 338,
+        "duplicates": 40,
+        "worstDecile": 99
+      },
+      {
+        "value": 72057.09,
+        "clean": 188,
+        "alerts": 1,
+        "credits": 541,
+        "incidents": 12,
+        "review": 328,
+        "duplicates": 24,
+        "worstDecile": 98
+      },
+      {
+        "value": 68951.65,
+        "clean": 177,
+        "alerts": 3,
+        "credits": 1235,
+        "incidents": 23,
+        "review": 340,
+        "duplicates": 69,
+        "worstDecile": 95
+      },
+      {
+        "value": 67362.59,
+        "clean": 180,
+        "alerts": 2,
+        "credits": 91,
+        "incidents": 14,
+        "review": 332,
+        "duplicates": 0,
+        "worstDecile": 95
+      },
+      {
+        "value": 68851.95,
+        "clean": 174,
+        "alerts": 3,
+        "credits": 1155,
+        "incidents": 25,
+        "review": 345,
+        "duplicates": 68,
+        "worstDecile": 95
+      },
+      {
+        "value": 67035.4,
+        "clean": 173,
+        "alerts": 2,
+        "credits": 1110,
+        "incidents": 23,
+        "review": 332,
+        "duplicates": 54,
+        "worstDecile": 95
+      },
+      {
+        "value": 71424.98,
+        "clean": 172,
+        "alerts": 1,
+        "credits": 1852,
+        "incidents": 34,
+        "review": 343,
+        "duplicates": 109,
+        "worstDecile": 99
+      }
+    ]
+  ],
+  "coordination": {
+    "Human": {
+      "value": {
+        "mean": 65651.28875,
+        "ci95": [57713.964437500006,73843.59499999999]
+      },
+      "clean": 131.75,
+      "manualDeliveries": 34.375,
+      "debt": -2.125,
+      "alerts": 0.125,
+      "incidents": -15.625,
+      "review": -6.25,
+      "credits": -2066.375,
+      "runnerHours": -249.75,
+      "worstDecile": 59.625,
+      "platformHours": -268.34375,
+      "adoptions": -34.375,
+      "duplicates": -130,
+      "superseded": -0.75,
+      "escaped": -0.625,
+      "freshness": 0.025,
+      "perCredit": -31.77123646482367,
+      "violation": 0.125,
+      "feasibleRegret": 0,
+      "downside": {
+        "var": 50617.100000000006,
+        "shortfall": 50617.100000000006
+      }
+    },
+    "Repo Assist": {
+      "value": {
+        "mean": 634.7175000000007,
+        "ci95": [-2491.740218750001,4308.129718749999]
+      },
+      "clean": 8.5,
+      "manualDeliveries": 9.625,
+      "debt": -0.875,
+      "alerts": 0.25,
+      "incidents": -10.375,
+      "review": 0.125,
+      "credits": -240.5,
+      "runnerHours": -44.65625,
+      "worstDecile": -0.625,
+      "platformHours": -113.8125,
+      "adoptions": -10.5,
+      "duplicates": 7.625,
+      "superseded": -0.625,
+      "escaped": -0.25,
+      "freshness": -0.02500000000000001,
+      "perCredit": -2.639158004158007,
+      "violation": 0.75,
+      "feasibleRegret": 63307.549999999996,
+      "downside": {
+        "var": -6076.229999999996,
+        "shortfall": -6076.229999999996
+      }
+    },
+    "Dependabot": {
+      "value": {
+        "mean": -1022.864999999998,
+        "ci95": [-5009.7974999999915,3461.543843749999]
+      },
+      "clean": 2.75,
+      "manualDeliveries": 19.375,
+      "debt": -2.75,
+      "alerts": 0.125,
+      "incidents": -10.625,
+      "review": -7,
+      "credits": -1013.5,
+      "runnerHours": -131.125,
+      "worstDecile": -2.375,
+      "platformHours": -113.53125,
+      "adoptions": -19.25,
+      "duplicates": -22.125,
+      "superseded": -0.25,
+      "escaped": -0.375,
+      "freshness": 0.025,
+      "perCredit": 1.0092402565367518,
+      "violation": 0.75,
+      "feasibleRegret": 62773.310000000005,
+      "downside": {
+        "var": -9242.159999999989,
+        "shortfall": -9242.159999999989
+      }
+    },
+    "Assist + Dependabot": {
+      "value": {
+        "mean": 1495.3174999999992,
+        "ci95": [-522.8886562500007,3940.556687499998]
+      },
+      "clean": 6.125,
+      "manualDeliveries": 0.125,
+      "debt": -2.375,
+      "alerts": 0.375,
+      "incidents": -5.5,
+      "review": 0.375,
+      "credits": -44.25,
+      "runnerHours": -16.9375,
+      "worstDecile": 0.875,
+      "platformHours": -58.9375,
+      "adoptions": 0.5,
+      "duplicates": 14.125,
+      "superseded": -0.625,
+      "escaped": 0.25,
+      "freshness": -0.037500000000000006,
+      "perCredit": -33.7924858757062,
+      "violation": 0.5,
+      "feasibleRegret": 62871.58,
+      "downside": {
+        "var": -2022.4199999999983,
+        "shortfall": -2022.4199999999983
+      }
+    },
+    "Optimization": {
+      "value": {
+        "mean": -4722.496250000002,
+        "ci95": [-8415.126937500003,-970.9262500000041]
+      },
+      "clean": -4.625,
+      "manualDeliveries": 34.75,
+      "debt": -1.25,
+      "alerts": 0.125,
+      "incidents": -10,
+      "review": -5.125,
+      "credits": -1975.375,
+      "runnerHours": -226.6875,
+      "worstDecile": -5.375,
+      "platformHours": -108.625,
+      "adoptions": -34.375,
+      "duplicates": -130,
+      "superseded": -0.75,
+      "escaped": -0.5,
+      "freshness": 0.012500000000000004,
+      "perCredit": 2.390683414541544,
+      "violation": 0.875,
+      "feasibleRegret": 78692.41,
+      "downside": {
+        "var": -14864.309999999998,
+        "shortfall": -14864.309999999998
+      }
+    },
+    "Assist + Optimization": {
+      "value": {
+        "mean": -5003.377499999999,
+        "ci95": [-7905.888249999998,-2373.7339375000015]
+      },
+      "clean": -5.5,
+      "manualDeliveries": 10.125,
+      "debt": 2,
+      "alerts": 0.375,
+      "incidents": -4.25,
+      "review": 6.875,
+      "credits": -162.25,
+      "runnerHours": -10.9375,
+      "worstDecile": -3.75,
+      "platformHours": -54.0625,
+      "adoptions": -8.375,
+      "duplicates": -2,
+      "superseded": 0.125,
+      "escaped": 0.125,
+      "freshness": -0.037500000000000006,
+      "perCredit": 30.837457627118635,
+      "violation": 0.875,
+      "feasibleRegret": 82566.99,
+      "downside": {
+        "var": -13103.259999999995,
+        "shortfall": -13103.259999999995
+      }
+    },
+    "Dependabot + Optimization": {
+      "value": {
+        "mean": -7612.517499999998,
+        "ci95": [-10788.784874999994,-4771.59415625]
+      },
+      "clean": -11,
+      "manualDeliveries": 18.25,
+      "debt": 2,
+      "alerts": 0.625,
+      "incidents": -5,
+      "review": 1,
+      "credits": -660.75,
+      "runnerHours": -63.25,
+      "worstDecile": -7,
+      "platformHours": -53.65625,
+      "adoptions": -16.375,
+      "duplicates": -17.5,
+      "superseded": 1.125,
+      "escaped": -0.25,
+      "freshness": -0.05,
+      "perCredit": 11.521025349981079,
+      "violation": 0.875,
+      "feasibleRegret": 87544.92,
+      "downside": {
+        "var": -13958.319999999992,
+        "shortfall": -13958.319999999992
+      }
+    },
+    "Independent": {
+      "value": {
+        "mean": 0,
+        "ci95": [0,0]
+      },
+      "clean": 0,
+      "manualDeliveries": 0,
+      "debt": 0,
+      "alerts": 0,
+      "incidents": 0,
+      "review": 0,
+      "credits": 0,
+      "runnerHours": 0,
+      "worstDecile": 0,
+      "platformHours": 0,
+      "adoptions": 0,
+      "duplicates": 0,
+      "superseded": 0,
+      "escaped": 0,
+      "freshness": 0,
+      "perCredit": null,
+      "violation": 0,
+      "feasibleRegret": 56199.161250000005,
+      "downside": {
+        "var": 0,
+        "shortfall": 0
+      }
+    },
+    "Local": {
+      "value": {
+        "mean": 43834.73875000001,
+        "ci95": [36439.259125000004,51936.652875000014]
+      },
+      "clean": 81,
+      "manualDeliveries": 2,
+      "debt": 0.25,
+      "alerts": 0.5,
+      "incidents": 3.875,
+      "review": 3.875,
+      "credits": 38.625,
+      "runnerHours": -25.25,
+      "worstDecile": 42.5,
+      "platformHours": -268.34375,
+      "adoptions": -1.375,
+      "duplicates": 3,
+      "superseded": -0.375,
+      "escaped": -0.375,
+      "freshness": -0.0625,
+      "perCredit": 1134.8799676375409,
+      "violation": 0.875,
+      "feasibleRegret": 17589.709999999992,
+      "downside": {
+        "var": 30450.020000000004,
+        "shortfall": 30450.020000000008
+      }
+    },
+    "Equal": {
+      "value": {
+        "mean": -1699.2037499999951,
+        "ci95": [-3305.63443749999,191.1656874999976]
+      },
+      "clean": -3.25,
+      "manualDeliveries": 3.5,
+      "debt": 0.25,
+      "alerts": 0.125,
+      "incidents": -0.125,
+      "review": -2.25,
+      "credits": -392.125,
+      "runnerHours": -28.1875,
+      "worstDecile": -0.75,
+      "platformHours": 0.1875,
+      "adoptions": -3.25,
+      "duplicates": -50.625,
+      "superseded": 0.25,
+      "escaped": 0.25,
+      "freshness": -0.024999999999999998,
+      "perCredit": 4.333321644883634,
+      "violation": 0.625,
+      "feasibleRegret": 54028.736666666664,
+      "downside": {
+        "var": -4508.699999999997,
+        "shortfall": -4508.699999999997
+      }
+    },
+    "Demand": {
+      "value": {
+        "mean": -894.3287499999988,
+        "ci95": [-2124.188999999998,587.8087499999999]
+      },
+      "clean": -1.25,
+      "manualDeliveries": 0.875,
+      "debt": 0.25,
+      "alerts": 0.375,
+      "incidents": 0.125,
+      "review": 0,
+      "credits": -104.625,
+      "runnerHours": -4.5625,
+      "worstDecile": -0.375,
+      "platformHours": 0,
+      "adoptions": -0.25,
+      "duplicates": -21.375,
+      "superseded": -0.375,
+      "escaped": 0.25,
+      "freshness": -0.02500000000000001,
+      "perCredit": 8.547945041815998,
+      "violation": 0.625,
+      "feasibleRegret": 68787.46666666666,
+      "downside": {
+        "var": -2716.959999999992,
+        "shortfall": -2716.959999999992
+      }
+    },
+    "Review": {
+      "value": {
+        "mean": -4928.999999999996,
+        "ci95": [-7920.546843749996,-2568.4933125]
+      },
+      "clean": -11.625,
+      "manualDeliveries": 22.25,
+      "debt": -0.375,
+      "alerts": 0.125,
+      "incidents": 0.125,
+      "review": -1.625,
+      "credits": -1500,
+      "runnerHours": -149.25,
+      "worstDecile": -5.625,
+      "platformHours": 0.375,
+      "adoptions": -21.75,
+      "duplicates": -116.75,
+      "superseded": -0.125,
+      "escaped": -0.25,
+      "freshness": 0.012500000000000004,
+      "perCredit": 3.2859999999999974,
+      "violation": 0.875,
+      "feasibleRegret": 84451.31,
+      "downside": {
+        "var": -13214.199999999997,
+        "shortfall": -13214.199999999997
+      }
+    },
+    "Risk": {
+      "value": {
+        "mean": -3943.1049999999977,
+        "ci95": [-8003.176937499996,35.70971874999807]
+      },
+      "clean": -7.75,
+      "manualDeliveries": 8.875,
+      "debt": 1.375,
+      "alerts": 0.25,
+      "incidents": 0.25,
+      "review": 3.875,
+      "credits": -139.5,
+      "runnerHours": -12.4375,
+      "worstDecile": -3.625,
+      "platformHours": 0.1875,
+      "adoptions": -8.75,
+      "duplicates": -2.875,
+      "superseded": 0.5,
+      "escaped": -0.125,
+      "freshness": -0.05000000000000001,
+      "perCredit": 28.26598566308242,
+      "violation": 0.75,
+      "feasibleRegret": 70204.59,
+      "downside": {
+        "var": -12904.179999999993,
+        "shortfall": -12904.179999999993
+      }
+    },
+    "Coordinated local": {
+      "value": {
+        "mean": 45024.71624999999,
+        "ci95": [38187.05375,51994.071749999996]
+      },
+      "clean": 84.5,
+      "manualDeliveries": -1.5,
+      "debt": 0.875,
+      "alerts": 0.375,
+      "incidents": 3.75,
+      "review": -2.90625,
+      "credits": -34.125,
+      "runnerHours": 2.4375,
+      "worstDecile": 44.75,
+      "platformHours": -268.34375,
+      "adoptions": 0.125,
+      "duplicates": -14.125,
+      "superseded": 0,
+      "escaped": 0,
+      "freshness": -0.05000000000000001,
+      "perCredit": -1319.405604395604,
+      "violation": 0.875,
+      "feasibleRegret": 18758.25,
+      "downside": {
+        "var": 33010.78999999999,
+        "shortfall": 33010.78999999999
+      }
+    },
+    "Optimized": {
+      "value": {
+        "mean": 65651.28875,
+        "ci95": [57713.964437500006,73843.59499999999]
+      },
+      "clean": 131.75,
+      "manualDeliveries": 34.375,
+      "debt": -2.125,
+      "alerts": 0.125,
+      "incidents": -15.625,
+      "review": -6.25,
+      "credits": -2066.375,
+      "runnerHours": -249.75,
+      "worstDecile": 59.625,
+      "platformHours": -268.34375,
+      "adoptions": -34.375,
+      "duplicates": -130,
+      "superseded": -0.75,
+      "escaped": -0.625,
+      "freshness": 0.025,
+      "perCredit": -31.77123646482367,
+      "violation": 0.125,
+      "feasibleRegret": 0,
+      "downside": {
+        "var": 50617.100000000006,
+        "shortfall": 50617.100000000006
+      }
+    },
+    "Oracle diagnostic": {
+      "value": {
+        "mean": -1847.1187499999978,
+        "ci95": [-3659.1921562499947,186.14443750000052]
+      },
+      "clean": -3.25,
+      "manualDeliveries": -7.125,
+      "debt": 1.125,
+      "alerts": 0,
+      "incidents": 0.125,
+      "review": 14.875,
+      "credits": -38.125,
+      "runnerHours": 8.9375,
+      "worstDecile": 0.5,
+      "platformHours": 0.375,
+      "adoptions": 10.125,
+      "duplicates": -99.125,
+      "superseded": -2.75,
+      "escaped": 0,
+      "freshness": 0.0375,
+      "perCredit": 48.44901639344256,
+      "violation": 0.75,
+      "feasibleRegret": null,
+      "downside": {
+        "var": -5108.329999999987,
+        "shortfall": -5108.329999999987
+      }
+    }
+  },
+  "measurements": {
+    "Human": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [142561,142056,147407,154179,144006,147398,135762,147042],
+      "clean": [315,326,322,338,319,327,301,322],
+      "credits": [0,0,0,0,0,0,0,0],
+      "runnerHours": [79,69,75.5,75,76.5,72.5,85.5,75],
+      "review": [324,325,326,286,341,323,336,332],
+      "backlog": [1,26,8,2,12,16,17,10],
+      "alerts": [10,10,0,10,0,10,10,2],
+      "worstDecile": [156,160,159,161,159,161,148,160],
+      "incidents": [2,2,1,2,2,3,3,2],
+      "adoptions": [0,0,0,0,0,0,0,0],
+      "observed": [26,26,12,23,16,24,23,20],
+      "hidden": [18,54,22,17,28,27,23,20],
+      "coverage": [0,0,0,0,0,0,0,0],
+      "duplicates": [0,0,0,0,0,0,0,0],
+      "reviewQueue": [20,37,22,27,27,28,36,24],
+      "runnerQueue": [12,7,12,12,12,7,14,13],
+      "debt": [44,70,34,40,44,51,46,40],
+      "proposals": [0,0,0,0,0,0,0,0],
+      "escaped": [2,0,3,1,0,1,2,4],
+      "freshness": [0,0,1,0,0.5,0,0,0.8],
+      "platformHours": [0,0,0,0,0,0,0,0],
+      "loss": [2016,2016,1512,2016,2016,1512,1512,1008],
+      "unused": [2340,2340,2340,2340,2340,2340,2340,2340],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [96083,91368,92641,85605,94938,90070,102066,91830],
+      "manualDeliveries": [142,114,128,134,134,126,148,130],
+      "superseded": [30,60,2,40,20,70,40,51],
+      "saturation": [0,0,0,0,0,0,0,0],
+      "concentration": [0,0,0,0,0,0,0,0],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [30,92,55,11,56,67,20,58],
+      "deploymentHours": [37,30.25,34,34.5,35,33,38,33.75],
+      "planned": [0,0,0,0,0,0,0,0],
+      "audits": [0,0,0,0,0,0,0,0],
+      "optimizations": [0,0,0,0,0,0,0,0],
+      "savings": [0,0,0,0,0,0,0,0],
+      "runnerWait": [0,0,0,0,0,0,0,0],
+      "blast": [0,0,0,0,0,0,0,0],
+      "unselected": [0,0,0,0,0,0,0,0],
+      "repairEffort": [5.778443113772455,5.686206896551724,5.753205128205129,5.477134146341464,5.7328125,5.754934210526316,5.692737430167598,5.595541401273885],
+      "maintenance": [965,824.5,897.5,898.25,917.25,874.75,1019,878.5],
+      "product": [2561.25,2639.5,2618.5,2735.75,2580.25,2661.25,2461.75,2632],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [60,1560,480,120,720,960,1020,600],
+      "applications": [29,34,30,49,31,26,33,39],
+      "investment": [155.25,122.25,130,126.5,123.5,133,157.25,118.75],
+      "failed": [5,1,6,6,0,2,5,3],
+      "peakReview": [37,43,49,29,38,42,45,47],
+      "exposure": [0,0,0,0,0,0,0,0],
+      "serviceGap": [0,0,0,0,0,0,0,0],
+      "repairHours": [965,824.5,897.5,898.25,917.25,874.75,1019,878.5],
+      "campaignRuns": [0,0,0,0,0,0,0,0],
+      "successfulRuns": [0,0,0,0,0,0,0,0]
+    },
+    "Repo Assist": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [89518.87,82815.17,91796.68,73382.74,75115.48,74988.88,81556.02,71104.59],
+      "clean": [206,206,207,200,188,199,190,188],
+      "credits": [2013,1883,1982,1826,1902,1662,1948,1391],
+      "runnerHours": [293.5,290.5,299.25,279,289.75,259.75,301.75,235.25],
+      "review": [320,325,337,306,348,327,338,343],
+      "backlog": [1,28,15,3.25,20,18,13,11],
+      "alerts": [10,10,0,10,0,10,10,3],
+      "worstDecile": [100,102,98,102,94,99,92,95],
+      "incidents": [5,3,0,14,10,12,2,13],
+      "adoptions": [23,25,30,22,25,23,23,20],
+      "observed": [24,27,13,23,16,24,22,19],
+      "hidden": [17,57,24,19,34,27,22,21],
+      "coverage": [0.7,0.7,0.9,1,0.6,0.8,0.5,0.7],
+      "duplicates": [155,175,142,134,136,125,137,97],
+      "reviewQueue": [17,41,26,28,31,30,34,25],
+      "runnerQueue": [13,8,14,12,14,8,13,13],
+      "debt": [41,74,37,42,50,51,44,40],
+      "proposals": [19,20,23,22,21,19,20,17],
+      "escaped": [1,0,4,2,2,1,1,5],
+      "freshness": [0,0,1,0,0.2,0,0,0.7],
+      "platformHours": [135.25,176.75,151.5,129,166.75,139.75,157,180.25],
+      "loss": [3864,2520,0,21336,9576,15960,2016,17136],
+      "unused": [327,457,358,514,438,678,392,949],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [147877.13,149264.83000000002,148323.32,146166.26,153748.52,147911.12,156847.98,151099.41],
+      "manualDeliveries": [117,84,96,115,109,103,122,112],
+      "superseded": [30,61,2,40,20,70,40,51],
+      "saturation": [0.8602564102564103,0.8047008547008547,0.847008547008547,0.7803418803418803,0.8128205128205128,0.7102564102564103,0.8324786324786325,0.5944444444444444],
+      "concentration": [1,1,1,1,1,1,1,1],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [28,92,58,10,57,67,20,58],
+      "deploymentHours": [36.25,29.25,33.5,34.75,35.25,32.75,37.5,34.5],
+      "planned": [0,0,0,0,0,0,0,0],
+      "audits": [0,0,0,0,0,0,0,0],
+      "optimizations": [0,0,0,0,0,0,0,0],
+      "savings": [0,0,0,0,0,0,0,0],
+      "runnerWait": [63,67.5,81.5,85.75,73.5,58.25,80,47.75],
+      "blast": [1,1,1,1,1,1,1,1],
+      "unselected": [258,260,448,353,162,313,186,237],
+      "repairEffort": [5.787671232876712,5.65,5.721631205673759,5.5625,5.783870967741936,5.711267605633803,5.75920245398773,5.637987012987013],
+      "maintenance": [856.5,835,841.75,858.5,930.25,833,965.25,900.25],
+      "product": [1705.5,1682.25,1698.25,1733.5,1607.5,1703.75,1556.25,1649.75],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [480,1680,900,195,1200,1080,780,660],
+      "applications": [26,34,29,40,28,29,29,37],
+      "investment": [139.5,123.25,130,122.25,126.25,126.75,153,125.75],
+      "failed": [5,13,11,10,8,7,11,8],
+      "peakReview": [37,46,53,30,40,41,43,50],
+      "exposure": [0,0,0,0,0,0,0,0],
+      "serviceGap": [99,5,16,40,123,82,26,90],
+      "repairHours": [826.5,775,798.75,834.5,872.5,803,916.75,834.25],
+      "campaignRuns": [261,291,280,232,245,226,246,186],
+      "successfulRuns": [229,239,214,184,201,187,210,142]
+    },
+    "Dependabot": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [82701.74,80580.99,94305.59,73739.94,76273.94,74952.79,74097.24,70365.54],
+      "clean": [192,201,209,197,185,193,174,187],
+      "credits": [1076,1451,491,856,856,1171,1226,1296],
+      "runnerHours": [199.75,227.75,133.75,175.75,176.25,203.75,221.75,218.25],
+      "review": [322,325,316,294,341,325,334,330],
+      "backlog": [1,26,0,4,12,16,17,13],
+      "alerts": [10,10,0,10,0,10,10,2],
+      "worstDecile": [96,97,102,99,96,98,83,97],
+      "incidents": [4,3,1,13,11,10,3,12],
+      "adoptions": [23,12,14,20,15,12,10,15],
+      "observed": [24,38,11,24,16,31,24,20],
+      "hidden": [16,48,16,18,29,27,23,21],
+      "coverage": [0.8,0.6,0.9,1,0.6,0.6,0.5,0.6],
+      "duplicates": [101,169,32,85,97,122,135,122],
+      "reviewQueue": [17,37,17,28,27,29,37,25],
+      "runnerQueue": [12,8,12,11,12,7,12,14],
+      "debt": [40,70,27,42,45,52,47,41],
+      "proposals": [0,0,0,0,0,0,0,0],
+      "escaped": [2,0,2,2,0,1,3,5],
+      "freshness": [0,0,1,0,0.5,0,0,0.8],
+      "platformHours": [135,179.75,151.5,132,170,137.25,160.5,172.5],
+      "loss": [3528,3024,1512,19320,9240,11928,1512,16800],
+      "unused": [1264,889,1849,1484,1484,1169,1114,1044],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [154730.26,151835.01,147962.41,147780.06,155266.06,151919.21000000002,163070.76,151874.46000000002],
+      "manualDeliveries": [120,102,113,117,119,114,137,114],
+      "superseded": [31,60,4,40,20,70,40,52],
+      "saturation": [0.4598290598290598,0.6200854700854701,0.20982905982905983,0.3658119658119658,0.3658119658119658,0.5004273504273504,0.523931623931624,0.5538461538461539],
+      "concentration": [1,1,1,1,1,1,1,1],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [29,92,48,10,57,67,20,58],
+      "deploymentHours": [36.75,30.25,33.75,35.25,35,33,37.75,33.5],
+      "planned": [54,59,18,38,30,47,35,46],
+      "audits": [0,0,0,0,0,0,0,0],
+      "optimizations": [0,0,0,0,0,0,0,0],
+      "savings": [0,0,0,0,0,0,0,0],
+      "runnerWait": [85.25,77,42.25,76.5,49.5,58,58.25,65.25],
+      "blast": [1,1,1,1,1,1,1,1],
+      "unselected": [0,0,0,0,0,0,0,0],
+      "repairEffort": [5.485029940119761,5.47804054054054,5.530405405405405,5.233727810650888,5.4818181818181815,5.611290322580645,5.571428571428571,5.382716049382716],
+      "maintenance": [931,855.75,853.5,897.5,941.25,889.25,1050,904],
+      "product": [1588,1637.25,1698.5,1703,1578.25,1635,1449.75,1636.25],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [480,1560,0,240,720,960,1020,780],
+      "applications": [30,34,28,46,31,26,34,37],
+      "investment": [156.75,133.5,127.75,135.75,129,138.5,166,128.75],
+      "failed": [5,1,4,4,1,2,6,3],
+      "peakReview": [37,43,47,30,38,42,44,48],
+      "exposure": [0,0,0,0,0,0,0,0],
+      "serviceGap": [15,92,14,1,45,4,53,3],
+      "repairHours": [901,788.75,810.5,870.5,880.5,861.75,998,844],
+      "campaignRuns": [197,272,80,153,153,216,227,241],
+      "successfulRuns": [155,228,50,123,127,169,170,168]
+    },
+    "Assist + Dependabot": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [94481.09,87855.54,96269.29,71677.08,77319.18,71521.44,77976.77,70062.84],
+      "clean": [215,213,213,187,185,188,184,180],
+      "credits": [2241,2246,2171,1842,1982,1756,2123,1816],
+      "runnerHours": [328.25,321.5,321,296.25,308,280,326.5,289],
+      "review": [317,330,328,320,344,327,336,344],
+      "backlog": [0,22,0,6,21,23,15,14],
+      "alerts": [10,10,0,10,0,10,10,4],
+      "worstDecile": [104,108,104,98,100,96,88,96],
+      "incidents": [6,3,1,24,18,19,4,23],
+      "adoptions": [39,35,36,39,34,33,33,30],
+      "observed": [23,37,10,27,16,30,22,19],
+      "hidden": [16,41,17,17,36,30,23,22],
+      "coverage": [0.9,0.9,0.9,1,0.8,0.8,0.7,0.8],
+      "duplicates": [155,163,145,136,133,122,173,126],
+      "reviewQueue": [16,32,18,30,32,34,35,26],
+      "runnerQueue": [11,10,12,11,13,9,12,15],
+      "debt": [39,63,27,44,52,56,45,41],
+      "proposals": [20,20,19,16,21,18,20,16],
+      "escaped": [1,0,4,4,1,2,2,6],
+      "freshness": [0,0,1,0,0.2,0,0,0.6],
+      "platformHours": [168.75,254.25,203,162.5,237.75,177,216,256],
+      "loss": [3360,3024,1512,20832,9240,16296,3024,18816],
+      "unused": [99,94,169,498,358,584,217,524],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [143418.91,146060.46,145038.71,146890.92,151940.82,149362.56,158639.23,149621.16],
+      "manualDeliveries": [99,79,93,103,97,93,115,103],
+      "superseded": [33,64,3,39,19,68,39,49],
+      "saturation": [0.9576923076923077,0.9598290598290599,0.9277777777777778,0.7871794871794872,0.847008547008547,0.7504273504273504,0.9072649572649573,0.7760683760683761],
+      "concentration": [0.6309824552809882,0.5653525531488056,0.7891641865968662,0.6105163508955591,0.6957068714291388,0.6138699207662892,0.6041639811063761,0.5235358972617361],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [28,89,49,11,57,68,20,62],
+      "deploymentHours": [36,30.25,34.25,37.25,34.5,32.75,38,34.75],
+      "planned": [46,56,14,35,30,36,35,42],
+      "audits": [0,0,0,0,0,0,0,0],
+      "optimizations": [0,0,0,0,0,0,0,0],
+      "savings": [0,0,0,0,0,0,0,0],
+      "runnerWait": [217,227.25,149,195.25,163,170,182,161],
+      "blast": [2,2,2,2,2,2,2,2],
+      "unselected": [248,250,426,365,176,276,176,230],
+      "repairEffort": [5.532534246575342,5.565693430656935,5.62956204379562,5.1894409937888195,5.556603773584905,5.576666666666667,5.643491124260355,5.408385093167702],
+      "maintenance": [834.25,850.75,841.25,861.5,954,878,1016.25,934.75],
+      "product": [1781,1736.75,1753.75,1722,1638.25,1680.25,1527.25,1676.25],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [840,1320,0,360,1260,1380,900,840],
+      "applications": [27,30,27,48,29,29,30,40],
+      "investment": [136.5,128,126.25,131.75,126.5,138.5,159.5,131.75],
+      "failed": [7,5,8,4,10,8,10,7],
+      "peakReview": [34,44,47,31,40,40,43,51],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [58,32,6,46,113,54,47,83],
+      "repairHours": [774.25,724.5,755.25,810.5,835.5,820.5,915.75,808.75],
+      "campaignRuns": [308,344,292,270,267,256,305,273],
+      "successfulRuns": [260,279,226,217,217,209,257,200]
+    },
+    "Optimization": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [77079.59,79609.59,86021.59,70382.59,74957.59,68705.59,73301.59,67362.59],
+      "clean": [181,196,195,190,179,186,172,180],
+      "credits": [91,91,91,91,91,91,91,91],
+      "runnerHours": [102.75,91.75,97.25,98.75,100.25,95.75,107.75,98.25],
+      "review": [326,325,326,292,342,325,334,332],
+      "backlog": [1,26,8,2,16,16,17,12],
+      "alerts": [10,10,0,10,0,10,10,2],
+      "worstDecile": [92,95,95,95,94,96,82,95],
+      "incidents": [5,2,2,13,10,13,3,14],
+      "adoptions": [0,0,0,0,0,0,0,0],
+      "observed": [27,26,12,23,16,26,24,20],
+      "hidden": [18,54,22,17,30,27,23,21],
+      "coverage": [0,0,0,0,0,0,0,0],
+      "duplicates": [0,0,0,0,0,0,0,0],
+      "reviewQueue": [19,37,22,27,29,30,37,25],
+      "runnerQueue": [12,8,13,11,12,7,11,13],
+      "debt": [45,70,34,40,46,53,47,41],
+      "proposals": [0,0,0,0,0,0,0,0],
+      "escaped": [2,0,3,1,0,1,3,4],
+      "freshness": [0,0,1,0,0.4,0,0,0.8],
+      "platformHours": [142.75,182,157.75,124.25,160.75,154.25,170.25,185.75],
+      "loss": [3864,2016,1848,19824,7056,16632,1512,17640],
+      "unused": [2249,2249,2249,2249,2249,2249,2249,2249],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [159116.41,153814.41,153690.41,151593.41,158346.41,153282.41,163866.41,154577.41],
+      "manualDeliveries": [143,114,128,137,134,126,147,130],
+      "superseded": [30,60,2,40,20,70,40,51],
+      "saturation": [0.03888888888888889,0.03888888888888889,0.03888888888888889,0.03888888888888889,0.03888888888888889,0.03888888888888889,0.03888888888888889,0.03888888888888889],
+      "concentration": [1,1,1,1,1,1,1,1],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [30,92,55,11,57,68,20,58],
+      "deploymentHours": [37,30.25,34,35,35.25,33,37.75,34],
+      "planned": [0,0,0,0,0,0,0,0],
+      "audits": [0,0,0,0,0,0,0,0],
+      "optimizations": [0,0,0,0,0,0,0,0],
+      "savings": [0,0,0,0,0,0,0,0],
+      "runnerWait": [12.5,10,10,9,11.5,9.5,14,11],
+      "blast": [0,0,0,0,0,0,0,0],
+      "unselected": [0,0,0,0,0,0,0,0],
+      "repairEffort": [5.7894736842105265,5.681208053691275,5.751602564102564,5.591317365269461,5.759036144578313,5.732484076433121,5.707182320441989,5.596036585365853],
+      "maintenance": [1005,893.5,931.75,946.75,984.75,929,1077,954.25],
+      "product": [1511.5,1599.5,1601.75,1636.75,1524.25,1608.5,1432.5,1587],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [480,1560,480,120,960,960,1020,720],
+      "applications": [32,34,30,43,32,27,34,41],
+      "investment": [157.75,133.75,135.25,132.25,129,141.25,166,128.5],
+      "failed": [6,1,4,5,0,2,5,3],
+      "peakReview": [41,43,52,31,39,42,47,48],
+      "exposure": [0,0,0,0,0,0,0,0],
+      "serviceGap": [0,0,0,0,0,0,0,0],
+      "repairHours": [968,830.5,884.25,925.75,932,887,1017,889.75],
+      "campaignRuns": [0,0,0,0,0,0,0,0],
+      "successfulRuns": [0,0,0,0,0,0,0,0]
+    },
+    "Assist + Optimization": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [78840.64,81533.84,90450.24,66881.25,73039.3,64831.009999999995,72080.97,67516.42],
+      "clean": [184,203,205,178,177,178,174,173],
+      "credits": [1986,2066,2126,1875,1920,1699,2003,1558],
+      "runnerHours": [342.25,322.75,331.25,312,310.75,288,338,273.5],
+      "review": [345,323,337,320,350,332,346,345],
+      "backlog": [5,25,14,0,22,25,21,13],
+      "alerts": [10,10,0,10,0,10,10,4],
+      "worstDecile": [97,98,98,93,94,95,88,94],
+      "incidents": [8,3,1,24,18,24,5,25],
+      "adoptions": [29,30,31,20,28,25,23,22],
+      "observed": [24,26,13,24,15,25,21,19],
+      "hidden": [21,59,24,24,34,33,29,22],
+      "coverage": [0.7,0.7,0.9,1,0.6,0.8,0.5,0.7],
+      "duplicates": [141,164,132,114,128,110,137,98],
+      "reviewQueue": [21,42,25,31,32,38,37,26],
+      "runnerQueue": [15,9,15,12,14,9,14,14],
+      "debt": [44,75,37,48,49,59,49,41],
+      "proposals": [29,22,24,19,22,23,24,20],
+      "escaped": [2,0,5,2,2,1,2,5],
+      "freshness": [0,0,1,0,0.2,0,0,0.6],
+      "platformHours": [178,256.75,210.75,154.75,227,194,228.75,264.25],
+      "loss": [4200,2520,336,21336,10080,19656,3528,18816],
+      "unused": [354,274,214,465,420,641,337,782],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [156539.36,150546.16,148913.76,151782.75,155380.7,152512.99,162951.03,152707.58000000002],
+      "manualDeliveries": [118,82,98,121,108,102,122,111],
+      "superseded": [32,61,2,40,20,70,43,52],
+      "saturation": [0.8487179487179487,0.8829059829059829,0.9085470085470085,0.8012820512820513,0.8205128205128205,0.726068376068376,0.8559829059829059,0.6658119658119658],
+      "concentration": [0.637112861531222,0.676072005240425,0.7125053873159353,0.72257792,0.7704188368055556,0.6884307876287719,0.6888531406584582,0.7043401813654648],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [29,92,57,11,57,68,20,58],
+      "deploymentHours": [38.5,30.25,34.25,37.25,36,33.25,37.25,34.75],
+      "planned": [0,0,0,0,0,0,0,0],
+      "audits": [101,88,91,79,58,73,86,41],
+      "optimizations": [7,4,2,2,2,3,1,2],
+      "savings": [217,58,30,80,50,15,30,25],
+      "runnerWait": [166,143,200.5,196.75,152.25,126.5,189.5,98.25],
+      "blast": [2,2,2,2,2,2,2,2],
+      "unselected": [264,244,381,310,165,290,173,225],
+      "repairEffort": [5.766871165644171,5.651041666666667,5.756896551724138,5.54320987654321,5.787267080745342,5.662903225806452,5.7741477272727275,5.648773006134969],
+      "maintenance": [966.5,904.75,904.25,924,994.25,928.75,1086.75,989.25],
+      "product": [1562.75,1662,1689.5,1641,1581,1628,1455.75,1624.25],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [1140,1500,840,0,1320,1500,1260,780],
+      "applications": [32,35,28,44,29,32,31,38],
+      "investment": [157.75,132.25,139.25,135,130.25,143.5,175.5,137.5],
+      "failed": [7,10,10,7,6,7,18,9],
+      "peakReview": [41,47,53,37,41,43,46,50],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [164,27,19,74,132,82,17,117],
+      "repairHours": [899.5,781.75,813.75,879,883.75,856.75,978.25,858.75],
+      "campaignRuns": [376,387,393,324,302,296,357,247],
+      "successfulRuns": [313,325,292,253,250,243,286,189]
+    },
+    "Dependabot + Optimization": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [77985.58,76772.11,91144.83,69073.26,68789.95,59853.08,71097.66,59584.08],
+      "clean": [183,195,204,178,169,169,170,160],
+      "credits": [1492,1939,767,1324,1105,1542,1534,1542],
+      "runnerHours": [265.25,314.75,179.75,249.25,233,277.25,302.5,278.25],
+      "review": [330,332,319,312,345,337,338,338],
+      "backlog": [1,25,5,4,27,26,21,30],
+      "alerts": [10,10,0,10,0,10,10,6],
+      "worstDecile": [90,92,98,94,93,93,82,89],
+      "incidents": [7,3,2,23,19,20,3,25],
+      "adoptions": [25,16,16,23,17,15,15,17],
+      "observed": [26,38,12,24,16,31,24,21],
+      "hidden": [19,52,20,19,37,32,26,27],
+      "coverage": [0.8,0.6,0.9,1,0.6,0.6,0.5,0.6],
+      "duplicates": [101,192,31,100,95,131,138,112],
+      "reviewQueue": [21,41,20,29,34,34,39,32],
+      "runnerQueue": [13,10,12,11,12,9,12,14],
+      "debt": [45,74,32,43,53,57,50,48],
+      "proposals": [4,8,2,3,4,9,5,7],
+      "escaped": [2,0,2,2,0,1,3,6],
+      "freshness": [0,0,1,0,0.3,0,0,0.4],
+      "platformHours": [177.75,259.5,206.25,157.75,231.75,192.5,232.25,259.75],
+      "loss": [3864,3024,1848,19320,10248,19152,1512,18984],
+      "unused": [848,401,1573,1016,1235,798,806,798],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [157790.41999999998,154983.89,149587.16999999998,152266.74,159402.05,158294.91999999998,165290.34,157711.91999999998],
+      "manualDeliveries": [117,99,111,122,118,113,134,113],
+      "superseded": [33,63,4,40,20,74,40,54],
+      "saturation": [0.6376068376068376,0.8286324786324787,0.3277777777777778,0.5658119658119658,0.4722222222222222,0.658974358974359,0.6555555555555556,0.658974358974359],
+      "concentration": [0.5557045978911657,0.5489995135277325,0.5303600781248672,0.5349405810461751,0.545955242521652,0.542582022437887,0.5145855183421755,0.5581798698272831],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [29,92,50,10,60,69,20,62],
+      "deploymentHours": [37.25,30.75,33.5,37.5,35.75,33.5,38.25,34],
+      "planned": [53,59,18,38,30,46,35,46],
+      "audits": [129,108,53,127,88,81,146,88],
+      "optimizations": [2,4,2,3,4,3,5,4],
+      "savings": [20,152,0,24,94,106,250,114],
+      "runnerWait": [161.25,175.5,77.5,129.5,98,136,165,172],
+      "blast": [2,2,2,1,1,2,2,2],
+      "unselected": [49,0,24,85,0,0,0,0],
+      "repairEffort": [5.52,5.552215189873418,5.545751633986928,5.16340782122905,5.535310734463277,5.603801169590644,5.599734042553192,5.451117318435754],
+      "maintenance": [996,968.5,918,950.25,1045.25,1006.75,1132.75,1044.25],
+      "product": [1539.25,1587.75,1673,1630.75,1511.25,1531.25,1415.5,1541],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [900,1500,300,240,1620,1560,1260,1800],
+      "applications": [32,33,29,58,31,28,34,40],
+      "investment": [165.25,151.5,135.75,144.75,143,156,181.75,149],
+      "failed": [7,7,4,4,1,8,6,6],
+      "peakReview": [38,48,49,34,43,50,51,52],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [34,168,78,73,159,31,86,44],
+      "repairHours": [929,839.25,827.5,902.25,931.75,937.25,1020.75,919.75],
+      "campaignRuns": [356,450,170,317,259,343,422,364],
+      "successfulRuns": [287,367,104,268,217,267,325,253]
+    },
+    "Independent": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [91943.9,88891.4,92224.71,73699.5,76868.43,63162.66,76985.11,71424.98],
+      "clean": [209,215,207,181,176,173,183,172],
+      "credits": [2260,2260,2229,1900,2007,1834,2189,1852],
+      "runnerHours": [341.25,334.5,352.5,303.25,323.25,302.5,349.5,299.25],
+      "review": [319,327,334,314,344,324,338,343],
+      "backlog": [0,18,4,4,21,42,17,5],
+      "alerts": [10,10,0,10,0,10,10,1],
+      "worstDecile": [105,102,101,104,99,90,87,99],
+      "incidents": [9,2,2,34,26,31,4,34],
+      "adoptions": [35,35,36,39,33,31,35,31],
+      "observed": [22,34,10,25,16,31,22,22],
+      "hidden": [19,48,20,16,37,37,25,19],
+      "coverage": [0.9,0.9,0.9,1,0.8,0.8,0.7,0.8],
+      "duplicates": [134,158,138,114,115,123,149,109],
+      "reviewQueue": [17,36,20,27,32,42,37,25],
+      "runnerQueue": [13,10,14,12,14,10,13,14],
+      "debt": [41,70,30,41,53,63,47,41],
+      "proposals": [21,19,21,18,21,18,22,19],
+      "escaped": [1,0,4,4,1,1,2,5],
+      "freshness": [0,0,1,0,0.2,0,0,0.9],
+      "platformHours": [211.5,334,259.25,188.25,298,230.75,287.75,337.25],
+      "loss": [3696,1512,1848,21840,9240,20664,3024,19488],
+      "unused": [80,80,111,440,333,506,151,488],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [144840.1,145516.6,147967.29,144520.5,152211.57,151433.34,159150.89,148607.02],
+      "manualDeliveries": [101,78,94,105,98,92,112,101],
+      "superseded": [35,61,3,39,19,71,39,52],
+      "saturation": [0.9658119658119658,0.9658119658119658,0.9525641025641025,0.811965811965812,0.8576923076923076,0.7837606837606838,0.9354700854700855,0.7914529914529914],
+      "concentration": [0.5004918161171588,0.4450571697078863,0.5871928437914429,0.5041678670360111,0.5547353073410973,0.46395778753200484,0.46568675429976,0.439316668921346],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [26,92,53,11,57,73,20,60],
+      "deploymentHours": [35.75,30,34.5,37.25,34.5,32.25,38,34.5],
+      "planned": [43,53,10,30,28,32,35,40],
+      "audits": [74,71,91,56,62,65,97,51],
+      "optimizations": [0,0,2,0,0,0,1,0],
+      "savings": [0,0,70,0,0,0,10,0],
+      "runnerWait": [341,325.75,250.75,287,256.25,236.25,320.75,261],
+      "blast": [3,2,3,2,2,3,3,3],
+      "unselected": [197,204,400,325,157,248,160,180],
+      "repairEffort": [5.596666666666667,5.538732394366197,5.667241379310345,5.235759493670886,5.607361963190184,5.57484076433121,5.657894736842105,5.5015432098765435],
+      "maintenance": [881,921.5,926.25,866.25,1013.25,945.75,1074,990.75],
+      "product": [1757.75,1746.25,1706,1761.75,1634.25,1646.5,1519.5,1693.5],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [1260,1080,240,240,1260,2520,1020,300],
+      "applications": [28,29,28,49,28,31,32,36],
+      "investment": [144.5,137.25,132,130.5,128.5,144.25,169.75,135],
+      "failed": [9,9,11,2,10,6,10,8],
+      "peakReview": [33,44,47,32,40,42,45,49],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [59,67,21,56,76,19,48,46],
+      "repairHours": [784,732.5,792.75,794.25,842,846.25,913.5,801.25],
+      "campaignRuns": [381,417,389,312,318,325,396,316],
+      "successfulRuns": [316,334,292,248,262,268,334,236]
+    },
+    "Local": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [135731.76,125857.1,134320.23,129201.38,108915.03,129808.29000000001,107435.13,114609.68],
+      "clean": [299,292,292,276,240,279,245,241],
+      "credits": [2174,2240,2227,2062,2047,2021,2037,2032],
+      "runnerHours": [307.25,300.25,315.25,295.5,292.75,293.75,308.25,291],
+      "review": [329,319,339,318,348,339,346,336],
+      "backlog": [3,28,11,0,13,17,16,23],
+      "alerts": [10,10,0,10,1,10,10,4],
+      "worstDecile": [155,141,148,144,130,155,122,132],
+      "incidents": [12,6,6,38,29,30,12,40],
+      "adoptions": [39,35,37,37,27,29,28,32],
+      "observed": [24,35,10,22,16,24,21,20],
+      "hidden": [19,50,22,19,40,29,28,27],
+      "coverage": [0.9,0.9,0.9,1,0.8,0.8,0.7,0.8],
+      "duplicates": [123,160,119,107,129,134,151,141],
+      "reviewQueue": [18,39,24,28,41,27,37,32],
+      "runnerQueue": [29,18,20,22,21,19,28,24],
+      "debt": [43,72,32,41,56,49,48,47],
+      "proposals": [24,19,27,24,19,19,21,20],
+      "escaped": [1,0,2,1,2,1,2,6],
+      "freshness": [0,0,1,0,0,0,0,0.6],
+      "platformHours": [0,0,0,0,0,0,0,0],
+      "loss": [4872,2520,2352,14112,8904,8904,6048,10248],
+      "unused": [166,100,113,278,293,319,303,308],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [99876.23999999999,106582.9,105547.76999999999,98426.62,119960.97,100567.70999999999,125556.87,112022.32],
+      "manualDeliveries": [101,78,95,102,100,102,119,100],
+      "superseded": [31,59,3,40,20,69,45,49],
+      "saturation": [0.9290598290598291,0.9572649572649573,0.9517094017094017,0.8811965811965812,0.8747863247863248,0.8636752136752137,0.8705128205128205,0.8683760683760684],
+      "concentration": [0.5945082343900356,0.5622704081632653,0.770669351867889,0.9030952217437892,0.6930406096688733,0.600307606352987,0.43833676879544814,0.4943226292702585],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [29,89,58,11,56,68,20,63],
+      "deploymentHours": [36.5,29.75,34.75,36.25,34.75,33.75,38.5,34.5],
+      "planned": [32,46,5,11,21,29,32,32],
+      "audits": [72,54,73,16,56,65,96,70],
+      "optimizations": [0,0,3,0,0,1,1,2],
+      "savings": [0,0,55,0,0,50,18,25],
+      "runnerWait": [471,447.25,436.25,453.25,386.25,412.5,458,415.75],
+      "blast": [2,3,2,2,2,3,3,3],
+      "unselected": [188,161,267,133,138,255,156,172],
+      "repairEffort": [5.466032608695652,5.406578947368421,5.54654255319149,5.363157894736842,5.592672413793103,5.585195530726257,5.514767932489452,5.32093023255814],
+      "maintenance": [1017.75,1043.25,1062.75,1035,1305.5,1003.75,1343,1164],
+      "product": [2506,2394,2411.75,2529.75,2170.75,2494,2078,2303],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [900,1680,660,0,780,1020,960,1380],
+      "applications": [25,31,24,53,30,22,27,33],
+      "investment": [169.75,161,169.25,155.5,151,153.5,208,189.5],
+      "failed": [12,6,12,14,9,9,13,3],
+      "peakReview": [42,50,43,31,41,41,53,46],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [92,12,25,34,52,19,29,36],
+      "repairHours": [834.5,782.25,885.75,834,885.5,866.75,1047,863],
+      "campaignRuns": [376,404,377,282,340,375,415,404],
+      "successfulRuns": [317,334,276,231,283,291,345,300]
+    },
+    "Equal": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [88860.46,85417.41,95659.92,70727.91,74936.74,58653.96000000001,78579.2,68771.46],
+      "clean": [201,211,211,175,173,164,186,169],
+      "credits": [1854,1959,1508,1609,1526,1554,1780,1604],
+      "runnerHours": [317.5,318,273.5,293.5,286.5,285.75,316.5,289.25],
+      "review": [325,321,325,310,342,332,332,338],
+      "backlog": [1,26,0,3,29,41,19,15],
+      "alerts": [10,10,0,10,0,10,10,2],
+      "worstDecile": [105,102,106,99,96,89,86,98],
+      "incidents": [9,2,2,35,26,30,3,34],
+      "adoptions": [36,35,31,24,33,30,32,28],
+      "observed": [23,34,9,28,17,30,21,21],
+      "hidden": [16,52,18,14,36,38,26,23],
+      "coverage": [0.9,0.9,0.9,1,0.8,0.8,0.7,0.8],
+      "duplicates": [85,113,58,73,73,85,86,62],
+      "reviewQueue": [16,40,19,28,33,40,36,28],
+      "runnerQueue": [13,11,11,12,13,10,15,15],
+      "debt": [39,73,27,42,53,63,47,44],
+      "proposals": [17,15,17,16,18,12,19,17],
+      "escaped": [2,1,5,2,0,3,2,5],
+      "freshness": [0,0,1,0,0.1,0,0,0.8],
+      "platformHours": [211.5,334,259.25,188.25,298,230.75,287.75,338.75],
+      "loss": [3696,1512,1848,22344,9240,20664,2520,19824],
+      "unused": [486,381,832,731,814,786,560,736],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [147743.54,147490.59,144832.08000000002,147828.09,154143.26,155042.04,157940.8,149784.54],
+      "manualDeliveries": [104,78,97,116,99,98,115,102],
+      "superseded": [34,60,4,41,20,69,40,53],
+      "saturation": [0.7923076923076923,0.8371794871794872,0.6444444444444445,0.6876068376068376,0.6521367521367522,0.6641025641025641,0.7606837606837606,0.6854700854700855],
+      "concentration": [0.3412342653395848,0.33684222320719204,0.37809402022106675,0.3405220247666849,0.35116005833357666,0.33956046504309045,0.3427023103143542,0.3356104750592347],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [28,92,49,10,57,74,21,58],
+      "deploymentHours": [36.25,30,33.75,36,34.5,33.5,37.75,34],
+      "planned": [40,52,15,28,27,38,35,41],
+      "audits": [206,182,137,175,142,137,176,128],
+      "optimizations": [0,1,0,0,1,1,1,1],
+      "savings": [0,8,0,0,14,16,8,2],
+      "runnerWait": [261,254.75,149.25,237,197.5,208.75,246.75,227.5],
+      "blast": [3,3,3,2,3,3,3,3],
+      "unselected": [201,215,342,305,139,254,149,194],
+      "repairEffort": [5.635483870967742,5.52054794520548,5.625,5.364906832298137,5.574850299401198,5.592424242424243,5.662280701754386,5.538922155688622],
+      "maintenance": [915,941,880.75,902.75,1030.25,993.25,1074.75,1024.5],
+      "product": [1708.5,1712.75,1755.5,1706.25,1600.75,1585.75,1538.5,1673.5],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [1320,1560,0,180,1740,2460,1140,900],
+      "applications": [24,32,26,48,30,31,31,32],
+      "investment": [144.75,138.75,135.25,138.75,129.5,155.25,169.75,143.25],
+      "failed": [8,5,6,9,8,5,8,7],
+      "peakReview": [34,45,46,32,47,42,44,44],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [6,133,72,81,24,39,37,3],
+      "repairHours": [818,752,747.25,830.75,859,893.75,914.25,835],
+      "campaignRuns": [446,479,340,375,336,361,427,351],
+      "successfulRuns": [370,375,242,303,270,288,333,258]
+    },
+    "Demand": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [89843.69,86174.44,90837.74,71116.55,79030.41,62564.28999999999,79208.9,69270.04],
+      "clean": [206,212,206,177,178,171,187,169],
+      "credits": [2131,2156,2076,1845,1909,1721,2110,1746],
+      "runnerHours": [337.5,337.5,334.25,308,315.25,294.75,345,297.25],
+      "review": [319,327,337,314,346,326,332,342],
+      "backlog": [0,24,11,4,13,39,15,14],
+      "alerts": [10,10,0,10,0,10,10,4],
+      "worstDecile": [105,104,97,102,99,92,88,97],
+      "incidents": [10,3,2,35,26,30,3,34],
+      "adoptions": [37,34,42,36,36,30,30,28],
+      "observed": [26,37,11,26,15,30,21,21],
+      "hidden": [18,47,24,16,34,35,25,22],
+      "coverage": [0.9,0.9,0.9,1,0.8,0.8,0.7,0.8],
+      "duplicates": [104,137,121,101,107,105,109,85],
+      "reviewQueue": [19,36,25,28,29,38,33,27],
+      "runnerQueue": [12,10,12,12,14,10,14,15],
+      "debt": [44,69,35,42,49,60,46,43],
+      "proposals": [18,16,24,16,20,16,18,16],
+      "escaped": [1,0,5,3,1,2,2,6],
+      "freshness": [0,0,1,0,0.3,0,0,0.6],
+      "platformHours": [211.5,334,259.25,188.25,298,230.75,287.75,337.25],
+      "loss": [4200,3024,1848,22344,9240,20664,2520,19488],
+      "unused": [209,184,264,495,431,619,230,594],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [145896.31,146541.56,147554.26,146899.44999999998,151249.59,152271.71000000002,157731.1,149381.96],
+      "manualDeliveries": [100,78,87,107,98,97,117,104],
+      "superseded": [33,61,4,39,20,69,40,50],
+      "saturation": [0.9106837606837607,0.9213675213675213,0.8871794871794871,0.7884615384615384,0.8158119658119658,0.7354700854700855,0.9017094017094017,0.7461538461538462],
+      "concentration": [0.3805769053332396,0.36823628928717717,0.5307760774573899,0.41099257496640007,0.450306384167412,0.38764032235356316,0.3543325621616765,0.3574952534282254],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [27,92,54,11,57,72,20,62],
+      "deploymentHours": [36,30,34,37,35.25,33,37.75,34.5],
+      "planned": [42,56,13,28,29,35,30,41],
+      "audits": [195,158,119,136,122,119,207,127],
+      "optimizations": [0,0,3,0,1,0,0,0],
+      "savings": [0,0,50,0,0,0,0,0],
+      "runnerWait": [271,284.75,214.5,265.25,215.25,208.75,292,216.5],
+      "blast": [2,2,3,2,3,3,3,3],
+      "unselected": [255,264,434,371,182,278,146,209],
+      "repairEffort": [5.561688311688312,5.527777777777778,5.665517241379311,5.287037037037037,5.566358024691358,5.613924050632911,5.697058823529412,5.425149700598802],
+      "maintenance": [898,931,926,895.5,1001,957.5,1075,1005.5],
+      "product": [1740,1729.25,1712.25,1722.25,1650,1632.25,1543,1680.5],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [1260,1440,660,240,780,2340,900,840],
+      "applications": [29,28,26,48,28,31,29,41],
+      "investment": [138,138.75,142,137,128.75,140,172.5,135.25],
+      "failed": [8,7,8,4,7,6,8,7],
+      "peakReview": [36,44,48,34,39,41,44,49],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [26,134,18,105,26,6,38,36],
+      "repairHours": [801,742,792.5,823.5,829.75,858,914.5,816],
+      "campaignRuns": [478,486,410,387,374,354,502,376],
+      "successfulRuns": [389,398,309,304,304,297,392,286]
+    },
+    "Review": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [78729.7,80891.88,91119.2,69222.85,73954.58,62946.69,73237.44,65666.35],
+      "clean": [182,199,204,172,167,166,173,160],
+      "credits": [580,462,630,665,542,481,656,515],
+      "runnerHours": [179.75,158.25,178.25,188.25,175,168.25,194,170.25],
+      "review": [328,326,321,310,343,332,334,336],
+      "backlog": [3,26,5,5,14,25,15,12],
+      "alerts": [10,10,0,10,0,10,10,2],
+      "worstDecile": [93,96,97,91,96,91,82,96],
+      "incidents": [10,2,2,35,26,29,5,34],
+      "adoptions": [13,14,14,13,12,10,16,9],
+      "observed": [26,25,11,28,16,26,21,21],
+      "hidden": [18,57,22,14,32,31,24,21],
+      "coverage": [0.9,0.9,0.9,1,0.8,0.8,0.7,0.8],
+      "duplicates": [16,10,18,19,13,9,17,4],
+      "reviewQueue": [19,39,21,29,27,34,37,26],
+      "runnerQueue": [12,10,13,12,12,8,14,14],
+      "debt": [44,72,33,42,48,57,45,42],
+      "proposals": [7,6,8,11,5,4,14,6],
+      "escaped": [2,1,3,0,1,1,3,5],
+      "freshness": [0,0,1,0,0.4,0,0,0.8],
+      "platformHours": [214.5,334,259.25,188.25,298,230.75,287.75,337.25],
+      "loss": [4200,1512,1848,22344,9240,19152,3528,19488],
+      "unused": [1760,1878,1710,1675,1798,1859,1684,1825],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [156350.3,152196.12,148952.8,150173.15000000002,156445.42,155261.31,162394.56,153765.65],
+      "manualDeliveries": [128,100,112,127,122,117,131,122],
+      "superseded": [32,60,4,40,20,70,40,52],
+      "saturation": [0.24786324786324787,0.19743589743589743,0.2692307692307692,0.2841880341880342,0.23162393162393163,0.20555555555555555,0.28034188034188035,0.22008547008547008],
+      "concentration": [0.38062425683709866,0.3943985307621671,0.4637087427563618,0.4689626321442705,0.4289225364578369,0.4118369128764139,0.45581592058298637,0.41659345838439055],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [29,92,52,10,57,70,20,58],
+      "deploymentHours": [36.5,30.25,33.25,36,35.25,33.25,38,34.25],
+      "planned": [14,4,5,7,6,5,7,4],
+      "audits": [1,0,0,1,0,0,2,0],
+      "optimizations": [0,0,0,0,0,0,0,0],
+      "savings": [0,0,0,0,0,0,0,0],
+      "runnerWait": [57,49,54,44.25,61.75,49,72.25,57.5],
+      "blast": [2,1,2,2,1,1,2,3],
+      "unselected": [299,277,482,414,192,322,184,251],
+      "repairEffort": [5.816568047337278,5.617647058823529,5.758445945945946,5.510542168674699,5.7631578947368425,5.707575757575758,5.779661016949152,5.611271676300578],
+      "maintenance": [1024.5,994.5,956.75,953.75,1084.75,1012.25,1129.5,1070.25],
+      "product": [1560.25,1628.75,1683.5,1663.5,1558.5,1578,1460,1603],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [1440,1560,300,300,840,1500,900,720],
+      "applications": [29,40,29,48,30,28,33,42],
+      "investment": [154.75,143.5,139.25,138.5,133,149.75,176.25,142.25],
+      "failed": [8,4,6,8,4,5,10,5],
+      "peakReview": [35,46,47,35,38,41,43,48],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [16,2,20,26,9,6,24,2],
+      "repairHours": [926,805.5,823.25,881.75,913.5,912.75,969,880.75],
+      "campaignRuns": [56,34,52,56,41,38,60,36],
+      "successfulRuns": [46,27,40,48,30,25,52,23]
+    },
+    "Risk": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [79039.72,83991.47,96861.45,66320.55,65642.3,65875.85,76874.97,69049.54],
+      "clean": [184,210,214,166,157,173,183,167],
+      "credits": [2128,2203,2255,1895,1820,1565,1903,1646],
+      "runnerHours": [354.5,333.75,342.5,305.75,315.25,273.25,313,268.5],
+      "review": [345,328,326,318,354,332,338,333],
+      "backlog": [6,28,5,0,38,30,19,11],
+      "alerts": [10,10,0,10,0,10,10,3],
+      "worstDecile": [96,102,99,91,92,94,88,96],
+      "incidents": [10,3,1,35,27,30,3,35],
+      "adoptions": [25,32,33,21,29,22,23,20],
+      "observed": [26,27,9,24,15,25,20,19],
+      "hidden": [22,55,23,20,42,33,27,21],
+      "coverage": [0.9,0.9,0.9,1,0.8,0.8,0.7,0.8],
+      "duplicates": [153,157,149,99,126,99,124,110],
+      "reviewQueue": [21,41,21,29,39,37,37,25],
+      "runnerQueue": [15,10,12,12,12,9,14,14],
+      "debt": [46,73,32,44,57,58,47,40],
+      "proposals": [23,22,24,22,23,21,20,16],
+      "escaped": [2,0,3,2,2,2,1,5],
+      "freshness": [0,0,1,0,0,0,0,0.7],
+      "platformHours": [213,334,259.25,188.25,298,230.75,287.75,337.25],
+      "loss": [4200,3024,336,22344,9744,19152,2520,19992],
+      "unused": [212,137,85,445,520,775,437,694],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [155500.28,147764.53,144902.55,152055.44999999998,160713.7,151372.15,160125.03,150298.46],
+      "manualDeliveries": [117,78,94,122,105,105,122,109],
+      "superseded": [32,63,5,39,20,70,41,53],
+      "saturation": [0.9094017094017094,0.9414529914529914,0.9636752136752137,0.8098290598290598,0.7777777777777778,0.6688034188034188,0.8132478632478632,0.7034188034188035],
+      "concentration": [0.6202720440669341,0.532719073091639,0.6508202024572151,0.6567409026670659,0.6611055428088394,0.6004515714154477,0.7160442247754948,0.715083807130656],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [28,92,49,12,61,69,20,58],
+      "deploymentHours": [37,29.5,33.5,37,35.5,33.25,37.5,33.75],
+      "planned": [8,28,8,7,10,10,6,6],
+      "audits": [97,77,51,74,57,81,52,35],
+      "optimizations": [3,0,0,2,3,2,0,0],
+      "savings": [77,0,0,5,8,45,0,0],
+      "runnerWait": [204,235.5,196.75,221,159,110,161.25,112.25],
+      "blast": [2,3,3,2,2,1,2,2],
+      "unselected": [251,225,372,288,178,280,180,202],
+      "repairEffort": [5.839820359281437,5.681972789115647,5.704379562043796,5.588414634146342,5.751396648044692,5.681818181818182,5.812865497076023,5.662037037037037],
+      "maintenance": [1016.75,970.25,886,955.5,1128.75,945.5,1100.5,1016.75],
+      "product": [1580.5,1708.75,1756.75,1636.25,1492.25,1646.5,1502,1664.25],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [1620,1680,300,0,2280,1800,1140,660],
+      "applications": [27,26,25,43,33,30,29,37],
+      "investment": [156.75,138,136,140,145,141,175.75,136.5],
+      "failed": [13,9,8,10,14,5,11,6],
+      "peakReview": [42,42,46,36,47,42,45,45],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [176,61,44,40,102,24,2,112],
+      "repairHours": [919.75,781.25,752.5,883.5,957.5,846,940,827.25],
+      "campaignRuns": [384,393,356,314,308,280,312,256],
+      "successfulRuns": [328,330,260,244,243,234,249,192]
+    },
+    "Coordinated local": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [137820.25,125367.4,136050.78,128787.63,111603.60999999999,128639.75,109995.9,117133.1],
+      "clean": [304,290,299,276,245,283,249,246],
+      "credits": [2075,2160,2072,2037,1939,1975,2060,1940],
+      "runnerHours": [336,332.5,326.75,330,326,317.25,340.25,316.75],
+      "review": [321,317,326,306,345.75,327,342,335],
+      "backlog": [0,21,13,4,16.25,27,15,19],
+      "alerts": [10,10,0,10,1,10,10,3],
+      "worstDecile": [156,141,146,147,136,152,131,136],
+      "incidents": [12,5,7,38,28,31,12,39],
+      "adoptions": [36,34,41,37,33,33,32,30],
+      "observed": [25,33,12,23,17,26,21,20],
+      "hidden": [18,51,23,18,39,32,26,26],
+      "coverage": [0.9,0.9,0.9,1,0.8,0.8,0.7,0.8],
+      "duplicates": [110,128,114,119,119,104,123,110],
+      "reviewQueue": [18,38,22,28,42,32,36,29],
+      "runnerQueue": [19,10,12,13,14,10,14,15],
+      "debt": [43,71,35,41,56,54,47,46],
+      "proposals": [18,17,22,20,21,18,20,19],
+      "escaped": [0,0,4,3,1,2,2,6],
+      "freshness": [0,0,1,0,0,0,0,0.7],
+      "platformHours": [0,0,0,0,0,0,0,0],
+      "loss": [4872,2016,3360,14112,8400,10416,6048,9744],
+      "unused": [265,180,268,303,401,365,280,400],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [98447.75,108176.6,101189.22,97640.37,118061.39,98244.25,123236.1,110422.9],
+      "manualDeliveries": [102,76,87,101,91,94,118,100],
+      "superseded": [32,65,4,40,20,69,39,50],
+      "saturation": [0.8867521367521367,0.9230769230769231,0.8854700854700854,0.8705128205128205,0.8286324786324787,0.844017094017094,0.8803418803418803,0.8290598290598291],
+      "concentration": [0.3668449992742053,0.37247427983539094,0.5177472011448845,0.42407050325001233,0.4505347604250422,0.381220189072264,0.34745640493920255,0.36584281007545966],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [29,88,52,10,57,70,20,59],
+      "deploymentHours": [36,29.5,33.5,36,34.25,33.25,38.75,33.75],
+      "planned": [42,51,13,34,29,39,32,40],
+      "audits": [207,160,126,136,132,139,181,133],
+      "optimizations": [0,0,2,0,1,0,2,0],
+      "savings": [0,0,0,0,25,0,26,0],
+      "runnerWait": [259.75,300.75,212.25,314,210.25,242,261.25,250.25],
+      "blast": [3,3,3,3,2,3,3,3],
+      "unselected": [265,233,417,407,197,353,112,215],
+      "repairEffort": [5.404054054054054,5.438144329896907,5.418508287292818,5.3203125,5.475108225108225,5.494318181818182,5.465665236051502,5.215116279069767],
+      "maintenance": [1011.75,1071,1000.75,1037.5,1272.75,971,1309.5,1141.25],
+      "product": [2530.75,2368.5,2484.75,2544,2203.5,2533.5,2117.75,2330.5],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [720,1260,780,240,975,1620,900,1140],
+      "applications": [30,31,28,45,34,30,28,37],
+      "investment": [161.5,170,170.5,157,160.75,149.25,205.5,181],
+      "failed": [11,7,8,11,11,5,8,6],
+      "peakReview": [36,45,43,31,42,41,43,48],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [20,89,15,44,20,19,56,15],
+      "repairHours": [828.5,810,823.75,836.5,852.75,834,1013.5,840.25],
+      "campaignRuns": [480,475,409,420,390,417,474,423],
+      "successfulRuns": [398,389,305,335,320,324,373,325]
+    },
+    "Optimized": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [142561,142056,147407,154179,144006,147398,135762,147042],
+      "clean": [315,326,322,338,319,327,301,322],
+      "credits": [0,0,0,0,0,0,0,0],
+      "runnerHours": [79,69,75.5,75,76.5,72.5,85.5,75],
+      "review": [324,325,326,286,341,323,336,332],
+      "backlog": [1,26,8,2,12,16,17,10],
+      "alerts": [10,10,0,10,0,10,10,2],
+      "worstDecile": [156,160,159,161,159,161,148,160],
+      "incidents": [2,2,1,2,2,3,3,2],
+      "adoptions": [0,0,0,0,0,0,0,0],
+      "observed": [26,26,12,23,16,24,23,20],
+      "hidden": [18,54,22,17,28,27,23,20],
+      "coverage": [0,0,0,0,0,0,0,0],
+      "duplicates": [0,0,0,0,0,0,0,0],
+      "reviewQueue": [20,37,22,27,27,28,36,24],
+      "runnerQueue": [12,7,12,12,12,7,14,13],
+      "debt": [44,70,34,40,44,51,46,40],
+      "proposals": [0,0,0,0,0,0,0,0],
+      "escaped": [2,0,3,1,0,1,2,4],
+      "freshness": [0,0,1,0,0.5,0,0,0.8],
+      "platformHours": [0,0,0,0,0,0,0,0],
+      "loss": [2016,2016,1512,2016,2016,1512,1512,1008],
+      "unused": [2340,2340,2340,2340,2340,2340,2340,2340],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [96083,91368,92641,85605,94938,90070,102066,91830],
+      "manualDeliveries": [142,114,128,134,134,126,148,130],
+      "superseded": [30,60,2,40,20,70,40,51],
+      "saturation": [0,0,0,0,0,0,0,0],
+      "concentration": [0,0,0,0,0,0,0,0],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [30,92,55,11,56,67,20,58],
+      "deploymentHours": [37,30.25,34,34.5,35,33,38,33.75],
+      "planned": [0,0,0,0,0,0,0,0],
+      "audits": [0,0,0,0,0,0,0,0],
+      "optimizations": [0,0,0,0,0,0,0,0],
+      "savings": [0,0,0,0,0,0,0,0],
+      "runnerWait": [0,0,0,0,0,0,0,0],
+      "blast": [0,0,0,0,0,0,0,0],
+      "unselected": [0,0,0,0,0,0,0,0],
+      "repairEffort": [5.778443113772455,5.686206896551724,5.753205128205129,5.477134146341464,5.7328125,5.754934210526316,5.692737430167598,5.595541401273885],
+      "maintenance": [965,824.5,897.5,898.25,917.25,874.75,1019,878.5],
+      "product": [2561.25,2639.5,2618.5,2735.75,2580.25,2661.25,2461.75,2632],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [60,1560,480,120,720,960,1020,600],
+      "applications": [29,34,30,49,31,26,33,39],
+      "investment": [155.25,122.25,130,126.5,123.5,133,157.25,118.75],
+      "failed": [5,1,6,6,0,2,5,3],
+      "peakReview": [37,43,49,29,38,42,45,47],
+      "exposure": [0,0,0,0,0,0,0,0],
+      "serviceGap": [0,0,0,0,0,0,0,0],
+      "repairHours": [965,824.5,897.5,898.25,917.25,874.75,1019,878.5],
+      "campaignRuns": [0,0,0,0,0,0,0,0],
+      "successfulRuns": [0,0,0,0,0,0,0,0]
+    },
+    "Oracle diagnostic": {
+      "month": [6,6,6,6,6,6,6,6],
+      "value": [86835.57,84253.67,92998.75,76946.21,75447.43,60861.46000000001,73073.62,70007.03],
+      "clean": [200,206,211,186,174,165,178,170],
+      "credits": [2143,2233,2225,1929,1907,1804,2138,1847],
+      "runnerHours": [361,348,348,320.75,320.25,313.25,352.5,313.75],
+      "review": [339,355,337,324,354,348,358,347],
+      "backlog": [5,20,9,8,19,34,23,6],
+      "alerts": [10,10,0,10,0,10,10,1],
+      "worstDecile": [98,104,100,103,101,93,89,103],
+      "incidents": [9,1,2,33,27,30,5,36],
+      "adoptions": [47,53,45,44,43,40,48,36],
+      "observed": [28,36,17,21,25,29,18,23],
+      "hidden": [15,39,20,19,26,29,36,18],
+      "coverage": [1,1,1,1,1,0.9,1,1],
+      "duplicates": [31,41,31,25,28,26,33,32],
+      "reviewQueue": [21,36,25,28,31,35,44,25],
+      "runnerQueue": [13,10,12,12,11,10,16,14],
+      "debt": [43,71,37,40,51,57,54,42],
+      "proposals": [28,21,27,24,24,22,23,22],
+      "escaped": [2,2,3,1,2,1,2,5],
+      "freshness": [0,0,1,0,0.5,0,0,0.9],
+      "platformHours": [213,334,259.25,188.25,298,230.75,287.75,338.75],
+      "loss": [3696,1008,1848,20328,10248,20664,3360,20832],
+      "unused": [197,107,115,411,433,536,202,493],
+      "suspended": [0,0,0,0,0,0,0,0],
+      "recovery": [0,0,0,0,0,0,0,0],
+      "cost": [148808.43,149398.33000000002,146113.25,144165.79,152624.57,155294.54,161106.38,148440.97],
+      "manualDeliveries": [92,71,82,99,94,90,103,93],
+      "superseded": [31,53,2,40,20,65,31,55],
+      "saturation": [0.9158119658119658,0.9542735042735043,0.9508547008547008,0.8243589743589743,0.814957264957265,0.770940170940171,0.9136752136752136,0.7893162393162393],
+      "concentration": [0.3903248571731553,0.3918944529689314,0.5599634389597272,0.45903847874828574,0.5032206847567637,0.4410124581491732,0.43031526277148063,0.374596244542944],
+      "delayed": [0,0,0,0,0,0,0,0],
+      "securityHours": [29,97,53,11,56,72,24,60],
+      "deploymentHours": [36.25,32.5,33.5,37.25,35.75,33.75,39.5,33.75],
+      "planned": [52,73,17,37,31,34,47,53],
+      "audits": [212,173,138,130,134,132,196,149],
+      "optimizations": [0,1,2,0,1,0,0,0],
+      "savings": [0,25,30,0,20,0,0,0],
+      "runnerWait": [287,287,250.25,274.75,220.25,233.25,308.5,253.25],
+      "blast": [3,3,3,2,3,3,3,3],
+      "unselected": [289,356,528,362,369,327,366,248],
+      "repairEffort": [5.469745222929936,5.419463087248322,5.558928571428571,5.181962025316456,5.530487804878049,5.470496894409938,5.451388888888889,5.5046875],
+      "maintenance": [900.25,942.5,882.75,857.75,1006.25,951.25,1087.75,980.25],
+      "product": [1692.25,1682,1736.75,1768.25,1627.25,1582.5,1487,1696.75],
+      "workforce": [4160,4160,4160,4160,4160,4160,4160,4160],
+      "liability": [1560,1200,540,480,1140,2040,1380,360],
+      "applications": [29,32,27,51,29,35,37,36],
+      "investment": [151.25,136.5,132.75,136,129.25,147.75,178.5,137.5],
+      "failed": [17,6,10,7,8,13,8,11],
+      "peakReview": [33,44,43,32,40,39,44,44],
+      "exposure": [1,1,1,1,1,1,1,1],
+      "serviceGap": [13,29,51,83,4,61,188,19],
+      "repairHours": [801.75,753.5,749.25,785.75,835,851.75,927.25,790.75],
+      "campaignRuns": [487,479,415,371,366,357,474,391],
+      "successfulRuns": [395,405,306,288,296,283,387,304]
+    }
+  }
+}

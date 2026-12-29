@@ -66,7 +66,10 @@ both mean value and clean output over local subscriptions. This is the
 closest positive comparison, not a recommendation: it cost 27.7 extra
 runner hours on average, and two of eight pairs violated a guardrail.
 
-[Matched archive](../experiments/2026-12-29-campaign-portfolio.json).
+[Corrected matched archive](../experiments/2026-12-29-campaign-portfolio-corrected.json).
+This supersedes the [original](../experiments/2026-12-29-campaign-portfolio.json):
+deferred recommendations no longer create work for manual fallback, and
+an idle incompatible runner no longer masks a waiting job.
 All differences below are candidate minus reference, **not** comparisons
 of unpaired averages. Value intervals are paired 95% bootstrap intervals.
 No correction for multiple explorations. A violation means *any* increase
@@ -77,7 +80,7 @@ in alerts or incidents or decrease in worst-decile deliveries in that pair.
 | Equal vs Independent | −1,699 [−3,306, 191] | −3.25 | −392 | 5/8 |
 | Demand vs Independent | −894 [−2,124, 588] | −1.25 | −105 | 5/8 |
 | Review vs Independent | −4,929 [−7,921, −2,568] | −11.63 | −1,500 | 7/8 |
-| Risk vs Independent | −4,487 [−9,400, 25] | −8.50 | −142 | 6/8 |
+| Risk vs Independent | −3,943 [−8,003, 36] | −7.75 | −140 | 6/8 |
 | Coordinated local vs Local | +1,190 [69, 2,143] | +3.50 | −73 | 2/8 |
 | Human vs Independent | +65,651 [57,714, 73,844] | +131.75 | −2,066 | 1/8 |
 
@@ -107,7 +110,7 @@ Removing only Optimization from the full fixed portfolio gained 1,495
 [−523, 3,941] but violated a guardrail in four pairs. Under incremental
 funding, removing its 30 credits too changed the mean to −251.
 Only two Independent enterprises adopted optimizations, saving 80 realized
-credits in total. The budget-320 seed-7 control had 13 adoptions, 260
+credits in total. The budget-320 seed-7 control had 8 adoptions, 177
 credits saved and two outcomes spanning campaigns. Do not extrapolate that
 single high-usage example to the default population.
 
@@ -124,8 +127,8 @@ frontier; they all represent **no enrollment**. The registered Optimized
 arm reproduces this frozen decision, not another independent sample.
 
 Compared with full Independent, it gained 79,270 [65,831, 93,472] on four
-validation seeds. Without retuning, it gained 74,471 [60,256, 90,356] and
-148.5 clean changes on six new confirmation seeds. No confirmation pair
+validation seeds. Without retuning, it gained 74,324 [59,950, 90,354] and
+148.3 clean changes on six new confirmation seeds. No confirmation pair
 violated the relative constraints, but one main-panel pair had an extra
 alert. This is evidence about **not installing** expensive shared capacity
 in small enterprises. It is not evidence for abruptly stopping a running
@@ -139,8 +142,8 @@ one violation. These are different interventions and horizons.
 
 [One-factor screens](campaign-portfolio-sensitivity.json) use three new
 enterprises (617, 619, 631). Demand minus Independent changed from −1,628
-at 30 weekly credits to −7 at 90 and +2,261 at 320. Independent value
-itself fell from 94,070 at 90 to 83,077 at 320. At two weekly review hours
+at 30 weekly credits to −7 at 90 and +2,167 at 320. Independent value
+itself fell from 94,070 at 90 to 85,129 at 320. At two weekly review hours
 Demand gained 3,051 with no violations; at 16 it lost 361 with two.
 At zero versus two platform engineers the contrasts were +398 and −1,103.
 Endpoint differences are **not** estimates of an optimal threshold.
@@ -158,13 +161,13 @@ probe:
 
 | Stress | Intervention | Value | Violations |
 | --- | --- | ---: | ---: |
-| The Monday Morning Flood | Start Saturday, 12-hour bursts, two review hours | +5,607 | 2/3 |
+| The Monday Morning Flood | Start Saturday, 12-hour bursts, two review hours | +3,008 | 3/3 |
 | The Dependency Avalanche | Force a shared release in week three, frequent subsequent changes | −1,298 | 1/3 |
-| The Optimization Paradox | Allow fourfold cadence after savings, three review hours | +4,125 | 2/3 |
+| The Optimization Paradox | Allow fourfold cadence after savings, three review hours | +2,512 | 3/3 |
 | The Silent Backlog | 25% telemetry, two-week lag, high recurrence | −1,149 | 2/3 |
 | The Common Failure | Shared outage in week three, full common-factor intensity | −6,758 | 3/3 |
 | The Last 10,000 Credits | 1,000 repositories, no refill during the probe | +746 | 0/3 |
-| The Empty Victory | Maximum capability, one review hour, extra validation | +7,066 | 0/3 |
+| The Empty Victory | Maximum capability, one review hour, extra validation | +4,930 | 1/3 |
 
 The [forecast](forecast/v1/campaign-portfolio.json) used four Monte Carlo
 blocks, 36 trials and 2/4/6-month horizons. Six-month value sensitivity
@@ -187,8 +190,8 @@ adequacy result or reliable tail estimate warrants changing production.
 ```sh
 npm run build
 node scripts/study.mjs run campaign-portfolio --jobs 3
-node scripts/experiments.mjs show 2026-12-29-campaign-portfolio
-node scripts/experiments.mjs replay 2026-12-29-campaign-portfolio
+node scripts/experiments.mjs show 2026-12-29-campaign-portfolio-corrected
+node scripts/experiments.mjs replay 2026-12-29-campaign-portfolio-corrected
 node scripts/study.mjs forecast campaign-portfolio --jobs 2
 node scripts/campaign-portfolio.mjs optimize
 node scripts/campaign-portfolio.mjs sensitivity
@@ -250,8 +253,10 @@ resume exclusive of the suspension interval. Shocks are one-based weeks.
 the pause holds until `resumeAt` or below. Repository cooldowns and pauses
 survive weekly replenishment.
 Rollout, dispatch limits and concurrency are ceilings, not promised service.
-`reserve` protects credits and `minimum` protects concurrent slots against
-other active campaigns; neither can force a launch or a positive result.
+`reserve` protects credits once per funding period, even in weeks without
+a scheduled launch. Spending consumes the reserved share first. `minimum`
+protects concurrent slots against other active campaigns; neither can force
+a launch or a positive result.
 Unused credits expire at replenishment, normally weekly. `reservedReview`
 is a review-policy admission margin, not additional staff.
 

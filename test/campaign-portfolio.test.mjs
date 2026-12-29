@@ -152,7 +152,7 @@ test("offline bridge joins attempts once, respects observation time and leaves m
     { source: "cao", authorized: true, observedAt: 2, attempts: [attempt] },
     { source: "uas", authorized: true, observedAt: 3, recordings: [[{ type: "workflow.info",
       data: { repository: "org/control", runId: 7, runAttempt: 1, startedAt: 0 } }]] },
-  ], dashboard: [row, row, { ...row, accepted: true, observedAt: 5 }] };
+  ], dashboard: [row, { ...row, run: "7" }, { ...row, accepted: true, observedAt: 5 }] };
   const secret = "synthetic study only";
   const result = campaignEvidence(input, secret);
   assert.equal(result.rows.length, 1);
@@ -160,6 +160,7 @@ test("offline bridge joins attempts once, respects observation time and leaves m
   assert.equal(result.summaries.accepted.estimate, null);
   assert.equal(result.summaries.executed.estimate, 1);
   assert.doesNotMatch(JSON.stringify(result), /secret-project|org\/control/);
+  assert.throws(() => campaignEvidence({ ...input, dashboard: [{ ...row, run: null }] }, secret), /attempt identity/);
   const candidate = { ...row, run: null, attempt: null, selected: false, credits: null };
   const frame = campaignEvidence({ ...input, dashboard: [candidate, { ...candidate, opportunity: "y" }] }, secret);
   assert.equal(frame.summaries.selected.observed, 2);

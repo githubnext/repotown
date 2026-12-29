@@ -37,18 +37,18 @@ export function campaignEvidence(input, secret) {
   for (const row of input.dashboard) {
     if (hour(row.observedAt) > until) continue;
     if (!row.operation || !row.campaign || !row.target || !row.worker) throw Error("Incomplete dashboard identity");
-    const id = key("decision", row.campaign, row.operation, row.worker, row.target, row.opportunity ?? null,
-      row.repository?.toLowerCase() ?? null, row.run ?? null, row.attempt ?? null);
     const entry = {};
     for (const k of identities) {
       if (row[k] != null && (typeof row[k] !== "string" || !row[k])) throw Error(`Invalid ${k} key`);
       entry[k] = row[k] == null ? null : key(k, row[k]);
     }
-    if (row.run != null) {
-      if (!row.repository || !Number.isSafeInteger(row.attempt) || row.attempt < 1) throw Error("Incomplete attempt identity");
+    if (row.run != null || row.attempt != null) {
+      if (typeof row.repository !== "string" || !row.repository || !Number.isSafeInteger(row.attempt) || row.attempt < 1 ||
+        !(typeof row.run === "string" && row.run || Number.isSafeInteger(row.run))) throw Error("Incomplete attempt identity");
       entry.execution = execution({ repo: row.repository, run: String(row.run), number: row.attempt });
       entry.sources = [...(attempts.get(entry.execution) ?? [])];
     }
+    const id = key("decision", entry.campaign, entry.operation, entry.worker, entry.target, entry.opportunity, entry.execution);
     for (const k of [...rates, ...measures]) {
       if (row[k] != null && (rates.includes(k) ? typeof row[k] !== "boolean" : !Number.isFinite(row[k]) || row[k] < 0))
         throw Error(`Invalid ${k} measurement`);
