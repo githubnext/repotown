@@ -1,5 +1,12 @@
 # NPC experiment memory
 
+[The Campaign Portfolio](../empirical/campaign-portfolio.md) records eight
+fixed-budget subsets, their incremental-budget counterparts and policy
+comparators. `node scripts/experiments.mjs show 2026-12-29-campaign-portfolio-corrected`
+reports paired changes; `replay` checks the registered worker panel and
+incremental cells. Replay the original record at `2a5918b`, before the
+proposal admission and runner queue corrections.
+
 Keep one immutable JSON file per paired experiment. Start with
 `node scripts/experiments.mjs list` to find a question or finding. See the
 [literature review](../npc-tuning.md) for the rationale and the

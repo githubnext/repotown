@@ -24,6 +24,7 @@ node scripts/study.mjs forecast production --reuse even.json --reuse odd.json > 
 node scripts/study.mjs forecast ecosystem > ecosystem.json
 node scripts/study.mjs forecast maintainer > maintainer.json
 node scripts/study.mjs forecast automation --jobs 2 > automation.json
+node scripts/study.mjs forecast campaign-portfolio --jobs 2 > campaign-portfolio.json
 node scripts/study.mjs forecast centralization --jobs 2 > centralization.json
 node scripts/study.mjs forecast epidemic > epidemic.json
 node scripts/study.mjs forecast friday --checkpoint friday-progress.json > friday.json

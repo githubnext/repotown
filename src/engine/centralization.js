@@ -32,7 +32,7 @@ const localEvents = ["permissions", "restructure", "configuration", "policy", "i
   "instructions", "conventions", "handoff"];
 const rate = (n, d) => d ? n / d : -1;
 const newTeam = id => ({ id, hours: 0, cost: 0, gross: 0, loss: 0, pending: 0, product: 0, manual: 0,
-  queues: [[], [], [], []], experience: new Map() });
+  queues: [[], [], [], [], [], []], experience: new Map() });
 
 function validateBoundaries(input) {
   for (const key of boundaries) if (key in input)
@@ -76,7 +76,7 @@ function topology(p, repo, workflow) {
 
 // Receipts are streamed for full attribution. Neither the engine nor the
 // worker needs to keep a repository x version x week ledger in memory.
-export function centralization(seed, input = {}, receipt = undefined) {
+export function centralization(seed, input = {}, receipt = undefined, campaignHost = undefined) {
   const p = options(seed, input), platform = newTeam("platform");
   const clock = portfolioCalendars({ startSecond: 0, repositories: [],
     actors: [{ id: platform.id, ...(p.calendar && { workCalendar: p.calendar }) }] });
@@ -129,7 +129,8 @@ export function centralization(seed, input = {}, receipt = undefined) {
   function enqueue(a, team, kind, hours, done = undefined, version = a.version) {
     const priority = ["incident", "rollback", "knowledge:correction", "knowledge:search"].includes(kind) ? 0 :
       ["review", "authorization", "support", "replacement", "knowledge:consultation"].includes(kind) ? 1 :
-      ["upgrade", "repair", "adoption", "exception", "operations", "policy"].includes(kind) ? 2 : 3;
+      ["upgrade", "repair", "adoption", "exception", "operations", "policy"].includes(kind) ? 2 :
+        kind === "specialist" ? 4 : kind === "deploy" ? 5 : 3;
     const work = Math.ceil(hours * 4) / 4;
     if (kind === "support") support++;
     team.queues[priority].push({ a, kind, work, remaining: work, done, version, since: week });
@@ -160,7 +161,9 @@ export function centralization(seed, input = {}, receipt = undefined) {
           pending += extra;
           submitted += extra;
         }
-        const hours = Math.min(remaining, job.remaining);
+        const hours = Math.min(remaining, job.remaining, campaignHost?.available(team, kind) ?? Infinity);
+        if (!hours) break;
+        campaignHost?.consume(team, kind, hours);
         charge(a, team, kind, hours, 0, 0, version);
         team.pending -= hours;
         pending -= hours;
@@ -411,7 +414,9 @@ export function centralization(seed, input = {}, receipt = undefined) {
       repo.variant = `${stack}-${repo.conventions}${repo.regulated}${repo.tests}`;
     repositories.push(repo);
     live++;
-    for (let workflow = 1; workflow <= p.density; workflow++) {
+    for (let i = 0; i < (campaignHost?.workflows.length ?? p.density); i++) {
+      const workflow = campaignHost ? campaignHost.workflows[i] : i + 1;
+      if (campaignHost && !campaignHost.enrolled(repo, workflow)) continue;
       const rule = topology(p, repo, workflow);
       if (!existing) install(repo, workflow, rule);
       else {
@@ -567,7 +572,7 @@ export function centralization(seed, input = {}, receipt = undefined) {
     }
     if (shared) {
       enqueue(control, platform, "operations", 6 + Math.log2(1 + live) + p.staff * (p.staff - 1) / 4);
-      enqueue(control, platform, "evidence", 2 + live * p.density / 400);
+      enqueue(control, platform, "evidence", 2 + live * (campaignHost?.workflows.length ?? p.density) / 400);
       enqueue(control, platform, "policy", 2 + shared / 2);
       if (month % 3 === 0) enqueue(control, platform, "optimization", 4 * p.complexity);
     }
@@ -581,6 +586,7 @@ export function centralization(seed, input = {}, receipt = undefined) {
     const weeks = month % 3 ? 4 : 5;
     for (let w = 0; w < weeks; w++, week++) {
       restoredThisWeek = 0;
+      campaignHost?.start(week);
       learning?.start(week);
       for (const fn of due.get(week) ?? []) fn();
       due.delete(week);
@@ -600,7 +606,8 @@ export function centralization(seed, input = {}, receipt = undefined) {
         for (const a of repo.assets) if (a.version && !a.retired)
           change(a, cause, cause === "permissions" || cause === "integration");
       }
-      if (!w) intake();
+      if (campaignHost) campaignHost.intake({ week, month, repositories, platform, control, enqueue, maintain, charge, later });
+      else if (!w) intake();
       const hours = calendar => (availableSeconds((week + 1) * WEEK, calendar) - availableSeconds(week * WEEK, calendar)) / HOUR;
       const staff = shared || platform.pending || p.delegation || learning?.reserve() ? Math.min(teams.length * 2, p.staff) : 0;
       const availableHours = hours(undefined);

@@ -1,0 +1,28 @@
+{
+  "id": "2026-12-29-campaign-portfolio-corrected",
+  "model": "./campaign-portfolio.js",
+  "question": "When does coordinating campaigns leave more capacity for clean delivery?",
+  "steps": 6,
+  "batchSteps": 2,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "Human",
+  "arms": {
+    "Human": { "mask": 0 },
+    "Repo Assist": { "mask": 1 },
+    "Dependabot": { "mask": 2 },
+    "Assist + Dependabot": { "mask": 3 },
+    "Optimization": { "mask": 4 },
+    "Assist + Optimization": { "mask": 5 },
+    "Dependabot + Optimization": { "mask": 6 },
+    "Independent": { "mask": 7 },
+    "Local": { "mask": 7, "policy": "local" },
+    "Equal": { "mask": 7, "policy": "equal" },
+    "Demand": { "mask": 7, "policy": "demand" },
+    "Review": { "mask": 7, "policy": "review" },
+    "Risk": { "mask": 7, "policy": "risk" },
+    "Coordinated local": { "mask": 7, "policy": "coordinated-local" },
+    "Optimized": { "mask": 0, "policy": "demand" },
+    "Oracle diagnostic": { "mask": 7, "policy": "demand", "oracle": 1 }
+  },
+  "evidence": "Synthetic six-month panel. One enterprise per seed. The first eight arms share a fixed ceiling. Inspect alerts, outages and team outcomes separately from value."
+}

@@ -3,10 +3,12 @@ import { createWorld } from "./world.js";
 import { toState } from "./workflow.js";
 import { DAY } from "./economy.js";
 import { intake, roster } from "./enterprise-workload.js";
-import { binaryContrast, binaryDesign, mean, shuffled, sum } from "./experiment-statistics.js";
+import { binaryDesign, mean, shuffled, sum } from "./experiment-statistics.js";
+import { campaignEffects, sampleCoalitions } from "./campaign-analysis.js";
 import { draw, STARTERS, whole } from "./playbooks/manifest.js";
 import { createCAO } from "./cao.js";
-import { repoAssist, repoAssistAdapter, repoSignals } from "./repo-assist.js";
+import { repoAssist, repoSignals } from "./repo-assist.js";
+import { campaignAdapters, maintenanceSignals } from "./campaign-adapters.js";
 import { fail, oneOf } from "./util.js";
 
 const intakeHours = [0, 8, 32, 56, 80, 104, 176, 200, 224, 248];
@@ -195,7 +197,21 @@ function board(index, names, seed, options) {
       trust: world.playbooks.aiTrust().timeline.at(-1).trust, value: sum(Object.values(teams)),
     } };
   }
-  return { world, profiles, advance, context, observe, timeline, incidents, defects, arrived };
+  const activity = [];
+  function publish(name, task, trace) {
+    const id = `${task.worker}-${repositories.get(name).id}-${task.target}`;
+    if (arrived.has(id)) return { status: "duplicate", issue: id };
+    const component = components.find(c => c.repo === name);
+    const item = { id, repo: name, title: task.title, labels: ["help wanted"], body: task.target,
+      work: { domain: component.domain, regions: [component.region], requireCI: true, priority: "maintenance",
+        operations: [{ type: "implementation", component: component.id }] } };
+    arrived.set(id, { id, item, team: component.team, at: elapsed(world.actions.now), origin: trace.dispatch });
+    const state = toState(world.model);
+    state.issues.push(item);
+    world.update(state);
+    return { status: "planned", issue: id };
+  }
+  return { world, profiles, advance, context, observe, timeline, incidents, defects, arrived, activity, publish };
 }
 
 export function createAutomation(seed, input, campaigns = undefined) {
@@ -225,11 +241,19 @@ export function createAutomation(seed, input, campaigns = undefined) {
   const series = [];
   const cao = definitions.length ? createCAO({ seed, inventory, campaigns: definitions, budget, concurrency }, {
     runtime: (name, run) => (name ? index.get(name) : boards[run % groups]).world.actions,
-    observe: name => repoSignals(index.get(name).context(name, hour)),
-    context: name => index.get(name).context(name, hour),
+    observe(name, spec) {
+      const b = index.get(name), context = b.context(name, hour);
+      return spec.model === "repo-assist" ? repoSignals(context) : maintenanceSignals(context, b.activity, seed);
+    },
+    context: name => ({ ...index.get(name).context(name, hour),
+      publish: (task, trace) => index.get(name).publish(name, task, trace) }),
     pressure: () => sum(boards.map(b => waiting(b.world))),
-    emit: (type, e) => (index.get(e.repo) ?? boards[0]).world.emit(type, e),
-  }, { "repo-assist": repoAssistAdapter }) : null;
+    emit(type, e) {
+      const b = index.get(e.repo) ?? boards[0];
+      if (type === "cao:decision" && e.stage === "executed" && e.repo) b.activity.push(e);
+      b.world.emit(type, e);
+    },
+  }, { ...campaignAdapters, ...options.adapters }) : null;
   cao?.tick(0);
   function step() {
     for (let tick = 0; tick < 24; tick++) {
@@ -269,11 +293,12 @@ export function createAutomation(seed, input, campaigns = undefined) {
   function trace() {
     const { history = [], campaigns = [] } = cao?.snapshot() ?? {};
     const downstream = boards.flatMap(b => [...b.timeline, ...b.incidents]).sort((a, b) => a.hour - b.hour);
-    const contributions = history.filter(e => ["proposed", "triaged", "revised"].includes(e.stage));
+    const contributions = history.filter(e => ["proposed", "triaged", "revised", "planned"].includes(e.stage));
     const deliveries = downstream.filter(e => e.stage === "merged").map(e => {
       const b = index.get(e.repo), escaped = b.defects.get(e.target);
       const incident = b.incidents.find(i => i.pull === e.pull);
-      const links = contributions.filter(a => a.pull === e.pull || a.stage === "triaged" && a.target === e.target);
+      const links = contributions.filter(a => a.repo === e.repo &&
+        (a.pull === e.pull || a.issue === e.target || a.stage === "triaged" && a.target === e.target));
       const value = Number(!escaped && !b.arrived.get(e.target).incident) - Number(!!incident);
       return { ...e, escaped, value, contributors: links.map(a => a.dispatch) };
     });
@@ -292,13 +317,16 @@ export function createAutomation(seed, input, campaigns = undefined) {
 
 export function campaignFactorial(seed, options, campaigns, steps, metric = "value") {
   const names = campaigns.map(c => c.id);
-  if (new Set(names).size !== names.length || names.length !== 2) fail("Expected two distinct campaigns");
-  const cells = binaryDesign(names).map(enabled => {
+  if (new Set(names).size !== names.length || !names.length) fail("Expected distinct campaigns");
+  const evaluate = enabled => {
     const sim = createAutomation(seed, options, campaigns.filter(c => enabled[c.id]));
     for (let i = 0; i < steps; i++) sim.step();
     const value = sim.read()[metric];
     if (!Number.isFinite(value)) fail("Expected a numeric enterprise metric");
     return { enabled, value };
-  });
-  return { cells, interaction: binaryContrast(cells, names, names[0], names[1], c => c.value) };
+  };
+  if (names.length > 6 || options.samples) return sampleCoalitions(names, evaluate, seed, options.samples ?? 16);
+  const cells = binaryDesign(names).map(evaluate);
+  const effects = campaignEffects(names, cells.map(c => c.value));
+  return { cells, interaction: effects[0]?.interaction ?? 0, effects };
 }

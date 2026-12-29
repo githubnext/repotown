@@ -48,6 +48,11 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   shock, then trace versions, backlog and team costs. Use equivalent
   execution to isolate ownership; switch to native to include targeting.
   Run `/studies run centralization-dividend` for the matched greenfield year.
+- **Allocate shared campaign capacity:** in [The Campaign Portfolio](https://githubnext.github.io/repotown/studies.html#campaign-portfolio),
+  select Review, add **The Common Failure**, then **Compare portfolios**.
+  Inspect one suspended campaign and reveal hidden demand. Compare clean
+  deliveries and alerts before accepting a smaller queue as an improvement.
+  Run `/studies run campaign-portfolio` for the matched six-month comparison.
 - **Share a repair:** in [The Learning Dividend](https://githubnext.github.io/repotown/studies.html#learning-dividend),
   choose who remembers fixes separately from who owns the workflows. Trace
   a validated use or a contradiction back to its source, then compare the

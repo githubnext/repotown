@@ -1,0 +1,162 @@
+[
+  {
+    "seed": 757,
+    "months": 1,
+    "settings": {
+      "repositories": 10,
+      "every": 168,
+      "budget": 90,
+      "staff": 1
+    },
+    "rows": [
+      {
+        "policy": "independent",
+        "value": 17639.2,
+        "clean": 53,
+        "alerts": 10,
+        "credits": 230,
+        "incidents": 1,
+        "review": 5,
+        "duplicates": 5,
+        "worstDecile": 26,
+        "hidden": 10,
+        "debt": 43,
+        "unselected": 18
+      },
+      {
+        "policy": "demand",
+        "value": 17578.65,
+        "clean": 53,
+        "alerts": 10,
+        "credits": 235,
+        "incidents": 1,
+        "review": 5,
+        "duplicates": 6,
+        "worstDecile": 26,
+        "hidden": 10,
+        "debt": 43,
+        "unselected": 18
+      }
+    ]
+  },
+  {
+    "seed": 757,
+    "months": 1,
+    "settings": {
+      "repositories": 100,
+      "every": 168,
+      "budget": 90,
+      "staff": 1
+    },
+    "rows": [
+      {
+        "policy": "independent",
+        "value": 242277.26,
+        "clean": 682,
+        "alerts": 100,
+        "credits": 224,
+        "incidents": 14,
+        "review": 6,
+        "duplicates": 8,
+        "worstDecile": 33,
+        "hidden": 163,
+        "debt": 458,
+        "unselected": 311
+      },
+      {
+        "policy": "demand",
+        "value": 242337.22999999998,
+        "clean": 682,
+        "alerts": 100,
+        "credits": 227,
+        "incidents": 14,
+        "review": 6,
+        "duplicates": 8,
+        "worstDecile": 33,
+        "hidden": 163,
+        "debt": 458,
+        "unselected": 311
+      }
+    ]
+  },
+  {
+    "seed": 757,
+    "months": 1,
+    "settings": {
+      "repositories": 1000,
+      "every": 168,
+      "budget": 90,
+      "staff": 10
+    },
+    "rows": [
+      {
+        "policy": "independent",
+        "value": 2458470.26,
+        "clean": 6912,
+        "alerts": 1000,
+        "credits": 224,
+        "incidents": 70,
+        "review": 6,
+        "duplicates": 3,
+        "worstDecile": 32.7,
+        "hidden": 1476,
+        "debt": 4592,
+        "unselected": 3945
+      },
+      {
+        "policy": "demand",
+        "value": 2458470.22,
+        "clean": 6912,
+        "alerts": 1000,
+        "credits": 228,
+        "incidents": 70,
+        "review": 6,
+        "duplicates": 6,
+        "worstDecile": 32.7,
+        "hidden": 1476,
+        "debt": 4592,
+        "unselected": 3944
+      }
+    ]
+  },
+  {
+    "seed": 757,
+    "months": 1,
+    "settings": {
+      "repositories": 10000,
+      "every": 168,
+      "budget": 90,
+      "staff": 100
+    },
+    "rows": [
+      {
+        "policy": "independent",
+        "value": 24771831.259999998,
+        "clean": 69419,
+        "alerts": 10000,
+        "credits": 224,
+        "incidents": 494,
+        "review": 6,
+        "duplicates": 2,
+        "worstDecile": 32.665,
+        "hidden": 13912,
+        "debt": 45548,
+        "unselected": 40346
+      },
+      {
+        "policy": "demand",
+        "value": 24771890.689999998,
+        "clean": 69419,
+        "alerts": 10000,
+        "credits": 231,
+        "incidents": 494,
+        "review": 6,
+        "duplicates": 3,
+        "worstDecile": 32.665,
+        "hidden": 13912,
+        "debt": 45548,
+        "unselected": 40343
+      }
+    ]
+  }
+]

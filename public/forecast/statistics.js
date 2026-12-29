@@ -1,4 +1,4 @@
-import { mean, percentile, sum } from "../engine/modules/experiment-statistics.js";
+import { mean, percentile, sum, tail } from "../engine/modules/experiment-statistics.js";
 import { random } from "../engine/modules/util.js";
 import { seedFor } from "./sampling.js";
 
@@ -38,15 +38,7 @@ export function observe(states, outcomes) {
   }));
 }
 
-// Empirical VaR and ES in outcome units. Include just enough of the
-// boundary atom to integrate precisely the requested probability mass.
-export function tail(values, level, direction) {
-  const ordered = direction === "max" ? values : values.toReversed();
-  const mass = (1 - level) * ordered.length;
-  const n = Math.floor(mass), index = Math.ceil(level * ordered.length) - 1;
-  return { var: ordered[ordered.length - 1 - index],
-    shortfall: (sum(ordered.slice(0, n)) + (mass - n) * (ordered[n] ?? 0)) / mass };
-}
+export { tail };
 
 export function inference(blocks) {
   const estimate = mean(blocks), n = blocks.length;

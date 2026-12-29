@@ -1,4 +1,29 @@
 {
+  "campaign-portfolio": {
+    "version": 1, "study": "campaign-portfolio", "arm": "Demand", "kind": "projection",
+    "origin": "Synthetic installed campaigns; no cross-enterprise calibration", "horizons": [2, 4, 6],
+    "controls": {
+      "budget": { "value": 90, "min": 0, "max": 360, "integer": true },
+      "review": { "value": 8, "min": 0, "max": 20, "integer": true },
+      "staff": { "value": 1, "min": 0, "max": 4, "integer": true },
+      "hosted": { "value": 3, "min": 0, "max": 10, "integer": true }
+    },
+    "factors": {
+      "telemetry": { "uncertainty": "parameter", "kind": "uniform", "mean": 70, "scale": 25, "integer": true }
+    },
+    "outcomes": {
+      "value": { "metric": "value", "op": "terminal", "direction": "max" },
+      "alerts": { "metric": "alerts", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 4, "seed": 811, "maxTrials": 40 },
+    "sensitivities": [
+      { "kind": "delta", "x": "budget", "steps": [60], "outcome": "value" },
+      { "kind": "delta", "x": "review", "steps": [2], "outcome": "value" },
+      { "kind": "delta", "x": "staff", "steps": [1], "outcome": "value" },
+      { "kind": "delta", "x": "hosted", "steps": [1], "outcome": "value" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] }
+  },
   "centralization": {
     "version": 1, "study": "centralization-dividend", "arm": "CAO", "kind": "projection",
     "origin": "Synthetic local installations before migration", "horizons": [4, 8, 12],
