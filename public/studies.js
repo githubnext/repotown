@@ -39,6 +39,7 @@ export async function resolveStudy(input) {
 }
 
 export function studyValue(entry, value, metric = "") {
+  if (entry.id === "monoculture" && value === -1) return null;
   if (entry.id === "digital-immune-system" && value === -1 && metric !== "lateGrowth") return null;
   if (entry.id === "automation-economics" && value === -1 &&
       ["breakEven", "perOutcome", "reliability", "perWorkflow", "frequency", "share", "sustainability"].includes(metric)) return null;

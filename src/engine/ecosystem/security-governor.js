@@ -5,6 +5,69 @@ import { collectProvenance } from "../provenance.js";
 import { oneOf } from "../util.js";
 import { agentArmsRace } from "./agent-arms-race.js";
 
+export function portfolioAdmission(policy, critical, bills, effective) {
+  if (policy.strategy !== "guarded" || !critical) return true;
+  const [developer, ...reviewers] = bills;
+  return effective >= policy.minChecks && reviewers.slice(0, 3).some(check =>
+    check.family !== developer.family && check.dataset !== developer.dataset && check.pool !== developer.pool);
+}
+
+// Weekly portfolio actuator. Repository requests contend with mandates on
+// the same delayed, metered ledger as the operational governor.
+export function portfolioGovernor(sites, policy) {
+  const { strategy, stacks, pace, reserve, limit, minChecks } = policy;
+  const initial = {}, actuators = {};
+  for (const { repo, index, critical } of sites) {
+    initial[repo] = ["rebuild", "guarded"].includes(strategy) || strategy === "critical" && !critical ? 0 : index % stacks;
+    actuators[repo] = { min: 0, max: stacks - 1, delay: reserve ? 1 : 3, minimum: 4, cost: reserve ? 2 : 6 };
+  }
+  const rights = Object.keys(initial);
+  const enterprise = { id: "portfolio", scope: "enterprise", rights, interval: 1,
+    propose({ day, observation: o, active }) {
+      if (strategy === "diffuse") return [];
+      const orders = [];
+      let changes = 0;
+      const counts = o.counts.slice();
+      for (const { repo, index, critical } of sites) {
+        const current = active[repo];
+        let value = index % stacks;
+        if (strategy === "critical" && !critical || strategy === "rebuild" && day <= 52) value = 0;
+        if (strategy === "guarded") {
+          const over = counts[current] * 100 > sites.length * limit;
+          const concentrated = counts.reduce((s, n) => s + (n / sites.length) ** 2, 0) * 100 > policy.hhi;
+          const target = counts.indexOf(Math.min(...counts));
+          if ((!over && !concentrated && (!critical || o.coverage[index] >= minChecks)) ||
+              counts[current] <= counts[target] + 1) {
+            orders.push({ key: repo, value: current, reason: "Maintain exposure limits" });
+            continue;
+          }
+          value = target;
+        }
+        if (value !== current) {
+          if (changes >= pace) value = current;
+          else changes++;
+          counts[current]--;
+          counts[value]++;
+        }
+        orders.push({ key: repo, value, reason: "Balance exposure within migration capacity",
+          expected: "Separate critical workloads and limit supplier share" });
+      }
+      return orders;
+    } };
+  const teams = { id: "leads", scope: "repository", rights, interval: 4,
+    propose({ observation: o, active }) {
+      return sites.flatMap(({ repo, index }) => {
+        const scores = o.counts.map((count, i) => .5 * count + o.experience[index][i] +
+          2 * Number(active[repo] === i) - 12 * o.reports[i] + o.experiment[index][i]);
+        const value = scores.indexOf(Math.max(...scores));
+        return value === active[repo] ? [] : [{ key: repo, value, reason: "Local price, experience and reports",
+          expected: "Lower operating cost and fewer returns" }];
+      }).slice(0, pace);
+    } };
+  return { initial, ...governance({ initial, actuators, controllers: [enterprise, teams],
+    objective: { limit, minChecks, hhi: policy.hhi, pace } }) };
+}
+
 export const families = ["open", "adaptive", "fixed", "threshold", "aimd", "pi", "buckets",
   "backpressure", "forecast", "hybrid"];
 export const scenarios = ["steady", "ramp", "surge", "cheap", "incident", "shortage", "holiday",
