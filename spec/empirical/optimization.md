@@ -82,6 +82,7 @@ npm run build
 node scripts/study.mjs optimize director --jobs 2 > director.json
 node scripts/study.mjs optimize deliberation --jobs 2 > deliberation.json
 node scripts/study.mjs optimize observability --jobs 2 > observability.json
+node scripts/study.mjs optimize centralization --jobs 2 > centralization.json
 node scripts/study.mjs optimize rollout --jobs 2 > rollout.json
 node scripts/study.mjs optimize --replay rollout.json --jobs 1 > replay.json
 ```

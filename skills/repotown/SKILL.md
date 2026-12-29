@@ -37,6 +37,11 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   Propose a release workflow, advance four weeks and inspect its default-branch
   push and upkeep. Compare the year with manual delivery or run
   `/studies run automation-economics` for [six matched policies](references/playbooks.md#the-automation-tax).
+- **Choose automation owners:** in [The Centralization Dividend](https://githubnext.github.io/repotown/studies.html#centralization-dividend),
+  compare a migration with keeping Local. Vary staffing and add a runtime
+  shock, then trace versions, backlog and team costs. Use equivalent
+  execution to isolate ownership; switch to native to include targeting.
+  Run `/studies run centralization-dividend` for the matched greenfield year.
 - **Govern enterprise automation:** open **Automation control room → The Security Governor**
   or run `/studies run security-governor`. Compare the estimate with actual debt,
   inspect a delayed decision, then try the two-quarter challenge. Use **Shadow only**

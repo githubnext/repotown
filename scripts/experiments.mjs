@@ -17,6 +17,7 @@ import { blindPair } from "../src/engine/ecosystem/blind-investigator.js";
 import { sharedBuild } from "../src/engine/ecosystem/shared-build.js";
 import { frontier } from "../src/engine/experiment-statistics.js";
 import { automationReport } from "../src/engine/automation-analysis.js";
+import { summarizeOwnership, ownershipRuns } from "./centralization.mjs";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -75,7 +76,8 @@ export function unpack(record) {
   const metrics = Object.keys(measurements[record.reference]).sort();
   const selector = policies[record.reference].experiment;
   if (selector === ecosystem) checkEcosystem(record);
-  const counts = selector === "trusted-maintainer" ? ["opportunities", "verified", "attributed", "merged", "cleanMerged", "customerMinutes"] :
+  const counts = selector === "centralization-dividend" ? ["demand", "attempts", "useful", "incidents"] :
+    selector === "trusted-maintainer" ? ["opportunities", "verified", "attributed", "merged", "cleanMerged", "customerMinutes"] :
     selector === "shared-build" ? ["repositories", "organizations", "customerMinutes", "backlog", "unresolved"] :
     selector === "blind-investigator" ? ["receipts", "passiveMinutes", "customerMinutes", "unnecessary", "unresolved"] :
     selector === "phishing-epidemic" ? ["reports", "recognized", "contained", "affected", "customerMinutes", "falseSuspicion"] :
@@ -188,6 +190,8 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === "centralization-dividend")
+    return ownershipRuns(record).then(runs => assert.deepEqual(runs, unpack(record), `${record.id}: ownership outcomes changed`));
   if (record.policies[record.reference].experiment === "npc-skills")
     return import("./npc-skills.mjs").then(async ({ studySkills }) => {
       const { runs, address, traces } = await studySkills(record.seeds);
@@ -288,6 +292,8 @@ export function decompositionReport(rows) {
 
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  if (record.policies[record.reference].experiment === "centralization-dividend")
+    return { ...metadata, comparisons: summarizeOwnership(rows) };
   if (record.policies[record.reference].experiment === "cost-of-automation")
     return { ...metadata, ...automationReport(rows, record.reference) };
   if (record.policies[record.reference].experiment === endless) return { ...metadata, ...endlessReport(rows, record) };

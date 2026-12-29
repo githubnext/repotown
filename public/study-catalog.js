@@ -3,7 +3,7 @@ import { meanBarData } from "./engine/modules/ui/dashboard-data.js";
 import { meanBars } from "./engine/modules/ui/boxplot.js";
 import { responsibilityText } from "./organization.js";
 import { automationResults, inspectAutomation } from "./cracktro/studies/automation-results.js";
-import { catalog, dashboard, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink } from "./studies.js";
+import { catalog, dashboard, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink, studyValue } from "./studies.js";
 
 const h = elements(document);
 const main = document.querySelector("main");
@@ -54,7 +54,10 @@ function results(study, rows, summary = dashboard(study, rows)) {
         h("td", {}, h("a", { class: "explore", href: url.href, target: "_blank", rel: "noopener",
           "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗"),
           ...(study.entry.id === "organizational-leverage" ? [organizationHistory(state)] : [])),
-        metrics.map(metric => h("td", { title: String(state[metric]) }, number.format(state[metric]))));
+        metrics.map(metric => {
+          const value = studyValue(study.entry, state[metric], metric);
+          return value == null ? h("td", { title: "Not observed" }, "—") : h("td", { title: String(value) }, number.format(value));
+        }));
     }));
   }
   update();
@@ -110,6 +113,12 @@ async function render() {
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
+    if (entry.id === "centralization-dividend") {
+      const { ownershipLab } = await import("./cracktro/studies/ownership-lab.js");
+      main.append(h("a", { href: studyLink(spec) }, "← Study results"), await ownershipLab(trial, download, true));
+      status.remove();
+      return;
+    }
     if (entry.id === "cost-of-automation") {
       status.textContent = "Replaying enterprise decisions…";
       main.append(h("a", { href: studyLink(spec) }, "← Study results"));
@@ -170,12 +179,14 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
-  const exercise = entry.id === "runner-provisioning" ?
+  const exercise = entry.id === "centralization-dividend" ?
+    await (await import("./cracktro/studies/ownership-lab.js")).ownershipLab(runs.find(r => r.arm === "CAO") ?? runs[0], download) :
+    entry.id === "runner-provisioning" ?
     (await import("./cracktro/studies/surge-exercise.js")).surgeExercise(h, runs[0].seed) : entry.id === "actions-capacity" ?
     (await import("./cracktro/studies/commons-exercise.js")).runnerCommons(h, runs[0]) : entry.id === "enterprise-capacity" ?
     (await import("./cracktro/studies/enterprise-exercise.js")).enterpriseCommons(h, runs[0].seed) : null;
   main.append(h("small", {}, h("code", {}, spec.id)), h("h1", {}, entry.title), h("p", {}, entry.question),
-    entry.archive ? h("p", { class: "hint" }, "Current engine, not archived results. One step runs the full trial. Compare arms within the same workload only.") : null,
+    ...(entry.archive ? [h("p", { class: "hint" }, "Current engine, not archived results. One step runs the full trial. Compare arms within the same workload only.")] : []),
     h("div", { class: "setup" }, h("p", {}, h("strong", {}, quantity(runs.length, "attempt")),
       ` · ${quantity(Object.keys(design.arms).length, "arm")} · ${quantity(design.seeds.length, "seed")} · ${quantity(design.steps, "step")}`),
       actions, status, progress),
@@ -185,7 +196,7 @@ async function render() {
           entry.id === "runner-provisioning" ? h("a", { href: "#actions-capacity" }, "The Runner Commons") :
           h("a", { href: replay }, "Original interactive example"),
         entry.id === "enterprise-capacity" ? h("span", {}, " · ", h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge")) : null),
-      h("pre", {}, JSON.stringify(design, null, 2))), exercise, output);
+      h("pre", {}, JSON.stringify(design, null, 2))), ...(exercise ? [exercise] : []), output);
   const rows = lastRun(study);
   if (rows) {
     output.append(results(study, rows));

@@ -1,0 +1,17 @@
+{
+  "id": "2026-12-29-centralization-dividend",
+  "model": "./centralization-dividend.js",
+  "question": "When does sharing a repair pay for the platform team, migration and correlated outages?",
+  "steps": 12,
+  "batchSteps": 3,
+  "seeds": [7, 19, 23, 31, 43, 53, 67, 83],
+  "reference": "Local",
+  "arms": {
+    "Local": { "strategy": "Local" },
+    "Templates": { "strategy": "Templates" },
+    "Reusable": { "strategy": "Reusable" },
+    "CAO": { "strategy": "CAO" },
+    "Hybrid": { "strategy": "Hybrid" }
+  },
+  "evidence": "Synthetic, 100 repositories, greenfield, one reserved platform engineer when needed. Each step closes a 4-4-5 fiscal month. Equivalent execution fixes targets, attempts and potential outcomes; compare the native estimand separately."
+}
