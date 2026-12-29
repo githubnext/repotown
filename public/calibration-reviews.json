@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "protocol": "review-gates-v1",
+  "source": "synthetic",
+  "fingerprint": "2bd8d2ba8f13e4b021875fb5170751c5058386602eae493d24ebbd065733ebac",
+  "revision": "c0eefa3b06829dcc24ea9d6ac9da6713d351cd4e10ae24c712ad110fed65210c",
+  "cutoff": 168,
+  "end": 336,
+  "blocks": 64,
+  "results": [
+    {
+      "staff": "local",
+      "status": "complete",
+      "dataset": "16804575fc0407198c6b04837675df579fba16ac591d92cd0c2f68c44360c59b",
+      "attempts": 230,
+      "waves": [
+        12,
+        20
+      ],
+      "exclusions": {
+        "execution": 48
+      },
+      "arms": [
+        {
+          "required": 1,
+          "merges": 177.21875,
+          "approvals": 177.71875,
+          "waiting": 3.15625,
+          "daily": [
+            25.4375,
+            25.671875,
+            25.546875,
+            24.40625,
+            25.453125,
+            25.625,
+            25.078125
+          ],
+          "effect": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "forecast": {
+            "effect": 0,
+            "interval": [
+              0,
+              0
+            ],
+            "merges": 178.6875,
+            "crps": 0
+          },
+          "defaultCrps": 0,
+          "zeroCrps": 0
+        },
+        {
+          "required": 2,
+          "merges": 153.21875,
+          "approvals": 320.640625,
+          "waiting": 13.40625,
+          "daily": [
+            15.234375,
+            22.828125,
+            23.390625,
+            21.71875,
+            23.296875,
+            23.46875,
+            23.28125
+          ],
+          "effect": -24,
+          "interval": [
+            -24.859765625,
+            -23.125
+          ],
+          "forecast": {
+            "effect": -21.84375,
+            "interval": [
+              -27.45,
+              -4
+            ],
+            "merges": 156.84375,
+            "crps": 2.0859375
+          },
+          "defaultCrps": 11.986328125,
+          "zeroCrps": 24
+        },
+        {
+          "required": 3,
+          "merges": 0,
+          "approvals": 320.640625,
+          "waiting": 170.296875,
+          "daily": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "effect": -177.21875,
+          "interval": [
+            -178.750390625,
+            -175.718359375
+          ],
+          "forecast": {
+            "effect": -178.6875,
+            "interval": [
+              -186.45,
+              -167.1
+            ],
+            "merges": 0,
+            "crps": 3.638671875
+          },
+          "defaultCrps": 4.7900390625,
+          "zeroCrps": 177.21875
+        }
+      ]
+    },
+    {
+      "staff": "pair",
+      "status": "complete",
+      "dataset": "4d5604351e141c75799b9f2848ee5076c56ecd128ef24a5e30647d0dac216b30",
+      "attempts": 222,
+      "waves": [
+        8,
+        18
+      ],
+      "exclusions": {
+        "execution": 48,
+        "dailyThroughput": 29
+      },
+      "arms": [
+        {
+          "required": 1,
+          "merges": 150.6875,
+          "approvals": 151,
+          "waiting": 6.859375,
+          "daily": [
+            22.328125,
+            21.234375,
+            23.609375,
+            19.4375,
+            21.265625,
+            21.140625,
+            21.671875
+          ],
+          "effect": 0,
+          "interval": [
+            0,
+            0
+          ],
+          "forecast": {
+            "effect": 0,
+            "interval": [
+              0,
+              0
+            ],
+            "merges": 150.96875,
+            "crps": 0
+          },
+          "defaultCrps": 0,
+          "zeroCrps": 0
+        },
+        {
+          "required": 2,
+          "merges": 115.21875,
+          "approvals": 238.984375,
+          "waiting": 15.6875,
+          "daily": [
+            13.578125,
+            17.265625,
+            17.8125,
+            15.4375,
+            16.890625,
+            16.875,
+            17.359375
+          ],
+          "effect": -35.46875,
+          "interval": [
+            -36.938671875,
+            -34
+          ],
+          "forecast": {
+            "effect": -38.75,
+            "interval": [
+              -45.45,
+              -31.55
+            ],
+            "merges": 112.21875,
+            "crps": 4.0390625
+          },
+          "defaultCrps": 5.576171875,
+          "zeroCrps": 35.46875
+        },
+        {
+          "required": 3,
+          "merges": 90.203125,
+          "approvals": 295.953125,
+          "waiting": 25.671875,
+          "daily": [
+            8.9375,
+            12.953125,
+            14.578125,
+            12.53125,
+            13.375,
+            14.078125,
+            13.75
+          ],
+          "effect": -60.484375,
+          "interval": [
+            -62.17265625,
+            -58.9515625
+          ],
+          "forecast": {
+            "effect": -60.9375,
+            "interval": [
+              -68.45,
+              -51.55
+            ],
+            "merges": 90.03125,
+            "crps": 3.771484375
+          },
+          "defaultCrps": 4.8955078125,
+          "zeroCrps": 60.484375
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Portfolio completions after CI proxy PR merges; review quality is not measured",
+    "Rosters affect both authors and reviewers. Compare approval rules within each roster",
+    "Intervals resample workloads, not fitted models. No real-world causal claim"
+  ]
+}

@@ -141,11 +141,13 @@
     .bh .bh-head { top: 106px; width: 1100px; }
     .bh .bh-head h2 { font-size: 104px; }
     .bh .bh-head .bh-sub { margin-top: 18px; font-size: 32px; }
-    /* Keep the 33-study map beside the heading and above the fourth tile row. */
+    /* Keep the study map and heading clear of the topic tiles. */
     .bh .bh-map { top: 40px; right: 96px; gap: 5px; }
     .bh .bh-mrow { gap: 3px; }
     .bh .bh-mrow i { width: 6px; }
     .bh .bh-row.many { bottom: 112px; }
+    .bh .bh-row.lots:has(> :nth-child(41)) { grid-template-columns: repeat(9, 1fr); }
+    .bh .bh-row.lots:has(> :nth-child(41)) li { height: 116px; padding: 10px 14px; }
     .rt { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr; gap: 28px; padding: 64px 88px 96px;
       color: var(--rt-fg); font: 400 30px/1.4 var(--sans); box-sizing: border-box; }
     .rt-head .kicker { color: var(--rt-accent, var(--rt-green)); font: 600 22px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }

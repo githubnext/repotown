@@ -1,0 +1,29 @@
+{
+  "question": "Can two towns match the same history but disagree about adding runners?",
+  "model": "./calibrated-enterprise.js",
+  "steps": 192,
+  "seeds": [7, 19, 31, 43],
+  "arms": {
+    "Unchanged": {"base": 2, "borrowed": 1, "service": 2},
+    "Owned": {"base": 3, "borrowed": 0, "service": 2, "increaseTo": 5},
+    "Borrowed": {"base": 2, "borrowed": 1, "service": 2, "increaseTo": 5}
+  },
+  "evidence": "Synthetic illustration only. At hour 168 replace owned capacity with five; borrowed slots remain. No drain.",
+  "calibration": {
+    "version": 1, "odd": "calibrated-enterprise/2", "seed": 1729,
+    "boundary": {"mode": "generative", "exogenous": ["arrive"], "endogenous": ["work", "ci", "approve", "complete"]},
+    "lens": {"resolution": 1, "sample": 0.95, "identity": 0.85},
+    "parameters": {
+      "base": {"scope": "organization", "distribution": "choice", "values": [1, 2, 3, 4], "initial": 2},
+      "borrowed": {"scope": "organization", "distribution": "choice", "values": [0, 1, 2], "initial": 0},
+      "service": {"scope": "repository", "distribution": "choice", "values": [1, 2, 3, 4], "initial": 1}
+    },
+    "observables": {
+      "execution": {"observation": 0.01, "structural": 0.01, "scale": 0.25},
+      "dailyThroughput": {"observation": 2, "structural": 2, "scale": 4},
+      "contention": {"observation": 1, "structural": 1, "scale": 3}
+    },
+    "cutoff": 3, "waves": [48, 32], "trajectories": 6,
+    "replicates": 2, "particles": 24, "generations": 3, "tolerance": 2, "budget": 600
+  }
+}

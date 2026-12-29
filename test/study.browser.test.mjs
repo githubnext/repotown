@@ -4,6 +4,60 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("calibration shows synthetic uncertainty and never falls back to example results on a bad import", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#calibration` });
+  await loaded;
+  const result = await evaluate(async ({ document, DataTransfer, File }) => {
+    const main = document.querySelector("main"), status = document.querySelector('[role="status"]');
+    const button = label => [...main.querySelectorAll("button")].find(b => b.textContent === label);
+    for (let i = 0; i < 300 && !button("Show recovery study"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    if (!button("Show recovery study")) throw new Error(status.textContent || "Calibration dashboard did not load");
+    const example = main.textContent;
+    button("Show recovery study").click();
+    const recovery = main.textContent;
+    button("Show weekly rollout").click();
+    const rollout = main.textContent;
+    const cases = main.querySelectorAll('table[aria-label="Weekly deliveries"] tbody tr').length;
+    button("Show PR reviews").click();
+    const two = main.querySelector("article").textContent;
+    const gate = main.querySelector("select");
+    gate.value = "3";
+    gate.dispatchEvent(new Event("change"));
+    const three = [...main.querySelectorAll("article")].map(a => a.textContent);
+    const contrasts = main.querySelectorAll('table[aria-label="Forecast versus observed change in weekly merges"] tbody tr').length;
+    const input = main.querySelector('input[type="file"]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['{"version":1,"design":{}}'], "private.json"));
+    input.files = transfer.files;
+    await input.onchange();
+    const invalid = status.textContent;
+    const stale = !!main.querySelector("table");
+    button("Restore example").click();
+    return { example, recovery, rollout, cases, two, three, contrasts, invalid, stale,
+      restored: !!main.querySelector('table[aria-label="Independent predictions"]') };
+  });
+  assert.match(result.example, /4 training windows of 168 hours each/);
+  assert.match(result.example, /following 24 hours/);
+  assert.match(result.recovery, /of 200 fits completed/);
+  assert.match(result.recovery, /Split average/);
+  assert.doesNotMatch(result.recovery, /Withheld change in deliveries/);
+  assert.match(result.rollout, /64 independent pairs/);
+  assert.match(result.rollout, /14 days \+ upkeep/);
+  assert.doesNotMatch(result.rollout, /Rank band/);
+  assert.equal(result.cases, 4);
+  assert.match(result.two, /-13\.5%/);
+  assert.match(result.three[0], /→ 0 merges/);
+  assert.match(result.three[0], /author cannot approve/);
+  assert.match(result.three[1], /→ 90\.203 merges/);
+  assert.equal(result.contrasts, 4);
+  assert.match(result.example, /Missing transitions/);
+  assert.match(result.invalid, /Cannot display report/);
+  assert.equal(result.stale, false);
+  assert.equal(result.restored, true);
+});
+
 cityTest("The Automation Tax shows a reviewed push, restructuring debt and paid recovery", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

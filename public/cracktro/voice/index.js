@@ -83,6 +83,7 @@ window.CracktroVoice = {"version":1,"config":"526d7bfb8f9e","slides":{"title":["
   "com-player-mastery":["ef553cab",30.869],
   "com-organizational-leverage":["26bec8ab",29.915],
   "com-coordination-tax":["a3739d2b",30.023],
+  "com-calibrated-enterprise":["064af828",39.044],
   "com-monday-morning":["eecb315d",29.578],
   "com-friday-release":["7ccab2f6",35.505],
   "com-friday-followup":["01ea3823",33.928],

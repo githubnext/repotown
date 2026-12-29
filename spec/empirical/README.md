@@ -14,6 +14,11 @@ is separate from this benchmark and its evidence.
 The [GitHub Model Feature Grower](feature-grower.md) uses paired experiments
 to propose opt-in corrections without tuning on these holdouts.
 
+For a separate, opt-in enterprise calibration workflow, see
+[The Calibrated Enterprise](calibrated-enterprise.md). Run
+`node scripts/study.mjs calibrate benchmark` to inspect the frozen results
+and compare weekday distributions without refitting or replacing this fixture.
+
 ## Current-engine replay (2026-12-28)
 
 Repeating the 16-candidate search on Node 26.15.1 at `110a3194` selected

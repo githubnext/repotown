@@ -86,6 +86,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-player-mastery](slides/com-player-mastery.md)
 - [com-organizational-leverage](slides/com-organizational-leverage.md)
 - [com-coordination-tax](slides/com-coordination-tax.md)
+- [com-calibrated-enterprise](slides/com-calibrated-enterprise.md)
 - [com-monday-morning](slides/com-monday-morning.md)
 - [com-friday-release](slides/com-friday-release.md)
 - [com-friday-followup](slides/com-friday-followup.md)
