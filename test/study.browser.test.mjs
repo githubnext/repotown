@@ -4,6 +4,37 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("security finance links distinct suppliers to the same root and replays the settlement", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/security-economy.html` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    const text = id => el(id).textContent;
+    el("trace").click();
+    const root = text("root");
+    el("settle").click();
+    const paid = text("payments"), clock = text("clock");
+    const field = name => document.querySelector(`[name=${name}]`);
+    field("insurance").value = "self";
+    field("assurance").value = "independent";
+    field("supplier").value = "1";
+    field("prevention").value = "15";
+    el("terms").requestSubmit();
+    return { root, paid, clock, now: text("clock"), transfer: text("transfer"), comparison: text("comparison"),
+      evidence: text("evidence"), quotes: text("quotes"), hidden: text("root") };
+  });
+  assert.match(result.root, /Elm \+ Oak → Core-1/);
+  assert.match(result.paid, /indemnity/);
+  assert.equal(result.clock, result.now);
+  assert.match(result.comparison, /Previous Q11/);
+  assert.equal(result.transfer, "Insurers paid 0");
+  assert.match(result.evidence, /independent/);
+  assert.match(result.quotes, /Elm/);
+  assert.equal(result.hidden, "");
+});
+
 cityTest("learning lab traces a use to its source and discards evidence when changing the intervention", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

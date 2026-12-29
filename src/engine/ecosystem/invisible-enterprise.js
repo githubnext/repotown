@@ -1,5 +1,6 @@
 import { fields, whole } from "../playbooks/manifest.js";
 import { random } from "../util.js";
+import { invisibleEvidence } from "./invisible-evidence.js";
 import {
   estimateCaptureRecapture, estimateLogLinear, estimateObservedCount, filterLatentCounts,
   estimateWeightedCount, hierarchicalEstimate, measure, normalCdf, partialIdentificationBounds, particleFilter,
@@ -37,6 +38,25 @@ function config(input = {}) {
 }
 
 export function invisibleEnterprise(seed, input = {}, horizon = 182) {
+  return simulate(seed, input, horizon);
+}
+
+// Unlike a study worker, the control room never receives scoring snapshots.
+export function invisibleReplay(seed, input = {}, horizon = 182) {
+  whole(horizon, 1, 182, "replay horizon");
+  const policy = config(input);
+  if (policy.governance === "omniscient") throw new Error("Omniscience is an offline benchmark");
+  const evidence = invisibleEvidence(policy);
+  const model = simulate(seed, policy, horizon, evidence.record);
+  function view(day) {
+    whole(day, 1, horizon, "replay day");
+    while (model.measures().day < day) model.advance();
+    return evidence.view(day);
+  }
+  return { view, commit: evidence.commit, telemetry: evidence.telemetry };
+}
+
+function simulate(seed, input, horizon, recordEvidence = null) {
   whole(seed, 0, 0xffffffff, "seed");
   whole(horizon, 1, 3650, "horizon");
   const p = config(input), draw = (...parts) => random(["invisible-enterprise", seed, ...parts].join(":"))();
@@ -271,6 +291,9 @@ export function invisibleEnterprise(seed, input = {}, horizon = 182) {
 
     const remaining = Math.max(0, p.budget - totals.measurementCredits - totals.repairCredits);
     const repairCount = p.closedLoop && action.escalate ? Math.min(p.repairCapacity, queue.size, Math.floor(remaining / 3)) : 0;
+    // Capture the actual policy inputs before repairs and the end-of-day filter update.
+    recordEvidence?.({ day, available, estimates, decision, actualDebt, affordable,
+      attempts: [...queue.values()].slice(0, repairCount), remaining });
     for (const record of [...queue.values()].slice(0, repairCount)) {
       totals.repairCredits += 3;
       totals.developerHours++;
