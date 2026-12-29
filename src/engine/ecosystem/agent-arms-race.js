@@ -279,7 +279,7 @@ export function agentArmsRace(seed, input = {}, horizon = 84, learning = undefin
       const [run] = runtime.publish({ repository: security ? "harbor/security" : repo, actor,
         type: "workflow_dispatch", sha: item.id, priority: task === "repair" ? 2 : security ? 1 : 0 }, task);
       item.parent = record(task, item.subject ?? item.id, actor, { parents: [item.parent],
-        ...task === "control" && { control: learning.control(item.id) },
+        ...(task === "control" || task === "change") && learning?.materials(item.id),
         session: run.id, parentSession: sessions.get(item.id), consumed: item.parent,
         produced: `${task}/${run.id}`, inference: cost,
         dependencies: auto ? bom(variant) : { reviewer: task === "verify" ? "QA" : "maintainer" } });

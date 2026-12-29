@@ -52,11 +52,11 @@ function fit() {
     ...posterior(result.particles, spec.parameters) };
 }
 
-const metrics = ["delivered", "offered", "humanOffers", "value", "automated", "rejected", "deferred", "developmentQueue",
+const metrics = ["day", "delivered", "offered", "humanOffers", "value", "automated", "rejected", "deferred", "developmentQueue",
   "queue", "learningQueue", "debt", "stock", "violations", "excess", "firstBreach", "lateGrowth", "productive",
-  "bounded", "introduced", "novel", "related", "exact", "crossRepo", "regression", "relevant", "hazard",
+  "bounded", "introduced", "eliminated", "novel", "related", "exact", "crossRepo", "regression", "relevant", "hazard",
   "firstExposure", "repeatExposure", "discovered", "discoveries", "falsePositive", "repeatReports", "successfulReviews",
-  "candidates", "prevented", "harmful", "applied", "incorrect", "departed", "lessons", "documented", "validated",
+  "candidates", "prevented", "harmful", "applied", "incorrect", "departed", "observed", "lessons", "documented", "validated",
   "received", "understood", "adopted", "lost", "retained", "acquisition", "diffusion", "adoption", "retention",
   "transfers", "transferred", "transferEffect", "teamCandidates", "teamEffect", "fresh", "freshEffect", "olderLessons",
   "olderEffect", "conflicts", "fatigued", "rediscovered", "disputed", "revisions",

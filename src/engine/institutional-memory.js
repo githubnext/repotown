@@ -97,7 +97,7 @@ export function institutionalMemory({ domain, sites, policy, halfLife, turnover,
           measures.maintenance++;
           p.migrating = false;
           p.version = p.control.version;
-          p.id = emit("migrated", p, { version: p.version }, [p.id, p.control.id]);
+          p.id = emit("migrated", p, { version: p.version, adoptionId: p.adoptionId }, [p.id, p.control.id]);
         }, 3);
       }
     }
@@ -338,7 +338,7 @@ export function institutionalMemory({ domain, sites, policy, halfLife, turnover,
     const quality = score(p) * Math.min(1, .6 + .5 * retrieval + .25 * recall) / (1 + .08 * (options.length - 1));
     p.applications++;
     if (p.control) p.control.used = day;
-    return { id: p.adoptionId, issue: p.issue, practice: p.practice, owner: p.owner, origin: p.origin, team: p.team, kind: p.kind,
+    return { id: p.adoptionId, material: p.id, issue: p.issue, practice: p.practice, owner: p.owner, origin: p.origin, team: p.team, kind: p.kind,
       quality, age: day - p.day, version: p.version, rules: options.length,
       control: p.control?.key, dependency: p.control?.dependency, drift: !!p.control && p.version !== p.control.version };
   }

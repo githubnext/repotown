@@ -195,7 +195,10 @@ export function digitalImmuneSystem(seed, input = {}) {
   }
   const plant = { start, prepare, introduce, checked, report, inspection, closure, work: memory.work,
     consumed(cost) { m.controlSpend += cost; },
-    control: id => changes.get(id).plan.control,
+    materials(id) {
+      const { plan } = changes.get(id);
+      return plan && { materials: [plan.material], control: plan.control, version: plan.version };
+    },
     reviewed(id, parent) {
       m.investigations++;
       memory.evaluate(changes.get(id).plan, parent);

@@ -78,6 +78,7 @@ window.CracktroVoice = {"version":1,"config":"526d7bfb8f9e","slides":{"title":["
   "com-security-marketplace":["ca3044b5",34.527],
   "com-agent-arms-race":["17935b5a",35.61],
   "com-security-governor":["f12014b3",36.823],
+  "com-digital-immune-system":["f2b21d7f",34.45],
   "com-automation-economics":["b7afd3a5",21.687],
   "com-gameplay-balance":["922412eb",32.545],
   "com-player-mastery":["ef553cab",30.869],
