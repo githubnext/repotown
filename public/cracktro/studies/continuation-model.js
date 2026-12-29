@@ -48,6 +48,7 @@ export function illustration() {
 export function continuation(initial, incoming, options, seed) {
   if (initial.version !== 1) throw Error("Unsupported continuation version");
   const { origin, actors, items, policies } = initial;
+  const predictive = initial.predictive;
   const { service = 1, effort = 2, simplified = false, automate = true, attention = 100 } = options;
   const schedule = (options.schedule ?? []).map(e => initial.actorMap?.[e.actor] ? { ...e, actor: initial.actorMap[e.actor] } : e);
   const repos = distinct([...initial.repos, ...incoming.map(i => i.repo), ...schedule.map(e => e.repo).filter(Boolean)]);
@@ -181,17 +182,23 @@ export function continuation(initial, incoming, options, seed) {
       events.push({ at: origin + e.time, type: "abandon", repo: i.repo, objects: [{ id: i.id, kind: i.kind }] });
       totals.unfinished--;
     }
-    if (e.type === "complete") { totals.completed++; totals.unfinished--; if (i.kind === "pull") totals.merges++; }
+    if (e.type === "complete") {
+      totals.completed++; totals.unfinished--;
+      if (i.kind === "pull") totals.merges++;
+      if (predictive && ["issue", "external"].includes(i.kind)) totals.product++;
+    }
     if (e.type === "approve") totals.reviews++;
     if (e.type === "arrive" && !byId.has(i.id)) totals.unfinished++;
     if (e.type === "arrive" && byId.has(i.id) || !["arrive", "work", "approve", "automate", "complete"].includes(e.type)) return;
     const a = roster.find(p => p.id === e.actor), b = roster.find(p => p.id === tickets.get(i.id).actor);
     events.push({ at: origin + e.time, type: e.type === "arrive" ? i.type : e.type,
+      ...(predictive && { actorType: a ? "person" : "bot", category: i.category, prerequisite: i.prerequisite, recovery: i.recovery }),
       objects: [{ id: i.id, kind: i.kind }, ...i.asset ? [{ kind: "automation", id: i.asset }] : []],
       actor: e.actor ?? (e.type === "automate" ? apps[0].id : tickets.get(i.id).actor),
       repo: i.repo, cost: e.credits ?? 0,
       crossTeam: a?.teams.length && b?.teams.length ? Number(!a.teams.some(t => b.teams.includes(t))) : null });
   } });
+  if (predictive) totals.product = 0;
   if (options.maintenance) for (const [index, repo] of initial.repos.entries()) {
     const policy = options.policy ?? "current";
     const local = assets.filter(a => a.repo === repo);
@@ -201,13 +208,16 @@ export function continuation(initial, incoming, options, seed) {
       retirement: Number(policy === "retire"), ...options.environmentRates };
     const lifecycle = automationEconomics(seedFor(seed, "economics", repo), settings, {
       world, repo, org, manager, central, prospective: !!options.policy,
+      predictive: predictive?.shared ? { ...predictive, shared: { ...predictive.shared, seed } } : predictive,
       members: active, app: apps[0].id, reviewers: eligible(repo),
       assets: local, platform: initial.repos[0], prefix: `local-${index}-`, feedback: options.feedback, policy,
       admit(id, patch, job) {
         tickets.set(id, patch);
         if (["manual", "operation"].includes(job.category)) operations.add(id);
         demand.set(id, { id, repo: patch.repo, type: "arrive", kind: "maintenance",
-          asset: patch.workflowChange?.id });
+          asset: patch.workflowChange?.id, ...(predictive && {
+            category: maintenanceCause(job), prerequisite: ["investigation", "supervision", "design"].includes(job.category),
+            recovery: job.category === "recovery" }) });
       },
       record(a, action, detail) {
         const result = ["accepted", "failed", "rejected"].includes(action);
@@ -215,6 +225,7 @@ export function continuation(initial, incoming, options, seed) {
         const type = result ? "automate" : action === "build" ? "install" :
           ["retire", "consolidate"].includes(action) ? "remove" : "maintain";
         events.push({ at: origin + world.time, repo: a.repo, type, objects: [{ kind: "automation", id: a.id }],
+          ...(predictive && action === "refactor" && { improvement: true }),
           ...(result ? { result: action === "accepted" ? "success" : "failure" } : {
             assetKind: a.kind, owner: a.owner, pins: { ...a.dependencies }, documentation: a.documentation,
             configuration: a.configuration, implementation: a.implementation, debt: a.debt,
@@ -222,6 +233,18 @@ export function continuation(initial, incoming, options, seed) {
       },
     });
     lifecycles.push(lifecycle);
+  }
+
+  function maintenanceCause(job) {
+    if (job.category === "recovery") return "corrective";
+    const captured = job.captured ?? [];
+    if (captured.some(b => b.security)) return "security";
+    if (captured.some(b => b.version)) return "dependency";
+    const cause = captured[0]?.cause;
+    if (["repair failed", "recurring failure", "flaky run", "incorrect behavior"].includes(cause)) return "corrective";
+    if (["deferred", "carry"].includes(cause)) return "deferred";
+    if (["preventive", "documentation"].includes(cause)) return "preventive";
+    return cause ? "evolution" : "unknown";
   }
   function step() {
     if (changes.has(world.time)) world.command({ kind: "organization", org, id: org, by: manager,
