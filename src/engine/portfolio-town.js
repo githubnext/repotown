@@ -1,4 +1,5 @@
 import { createWorld, lotsOf } from "./world.js";
+import { blockingFailure, checksAllowMerge } from "./checks.js";
 import { toState } from "./workflow.js";
 import { AVATARS } from "./catalog.js";
 import { STARTERS } from "./playbooks/manifest.js";
@@ -23,7 +24,7 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
     canLand(p) {
       if (!task || (task.execution?.method === "delegate" ? p.sponsor : p.author) !== task.actor) return false;
       const pull = world.model.byId.get(p.id);
-      if (pull.closes !== current.issue || pull.checks !== "success") return false;
+      if (pull.closes !== current.issue || !checksAllowMerge(pull)) return false;
       const evidence = { ...task, passedChecks: passedChecks() };
       if (!access.canMerge(task.actor, evidence, p.votes)) return false;
       current.votes = [...p.votes];
@@ -40,7 +41,11 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
     simulation: { ...simulation, runnerSlots: 1 },
   }, { portfolioLease: lease, lots: saved?.lots, playbookState: saved?.playbooks });
   let usage = world.actions.service;
-  const passedChecks = () => ["ci", ...world.model.byId.get("portfolio-ci").workflow.jobs.map(j => j.id)];
+  const passedChecks = () => {
+    const rows = pullFor()?.checkObservations ?? [];
+    const passed = rows.filter(r => r.conclusion === "success").map(r => r.context);
+    return passed.length ? ["ci", ...new Set(passed)] : [];
+  };
   if (!saved) for (const action of ["code", "repair", "review", ...enterprise ? ["delegate"] : []])
     world.playbooks.enable(STARTERS.find(book => book.id === `town.${action}`), residents);
 
@@ -80,8 +85,8 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
     const now = world.playbooks.snapshot().now;
     const available = id => onDuty(now, calendarFor(world.game.simulation, id));
     const pull = pullFor();
-    if (!pull || pull.checks === "failure" || pull.review === "changes" || pull.conflict) return available(w.actor) ? [w.actor] : [];
-    if (pull.checks !== "success") return [];
+    if (!pull || blockingFailure(pull) || pull.review === "changes" || pull.conflict) return available(w.actor) ? [w.actor] : [];
+    if (!checksAllowMerge(pull)) return [];
     const { owners, findings, votes } = world.playbooks.inspect(pull.id);
     if (owners.includes(w.actor) || findings.some(finding => finding.blocking)) return available(w.actor) ? [w.actor] : [];
     return (w.reviewers ?? []).filter(id => available(id) && id !== w.actor && !votes.includes(id) && (!owners.length || owners.includes(id)));

@@ -1,0 +1,6 @@
+{
+  "model": "./heterogeneous-ci.js",
+  "steps": 8,
+  "seeds": [2],
+  "arms": { "Mixed CI": { "reliability": 0.5 } }
+}

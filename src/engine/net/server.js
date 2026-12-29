@@ -93,7 +93,8 @@ function createServer(data, gameInput, options = {}) {
   syncLots();
   world.on("*", event => {
     if (event.type === "pipeline:changed") return; // Replica notification belongs to the delivered cut, not the event ring.
-    if (event.type === "actions:lifecycle") return; // Detailed job transitions belong to the server's Actions trace.
+    // Detailed transitions belong to the server trace. Replicas get the current receipts with the pull row.
+    if (["actions:lifecycle", "check:observed", "check:decision"].includes(event.type)) return;
     let json;
     try { json = JSON.stringify(event); } catch { return; }
     // Preserve the merge and its aggregate gate when the job matrix cannot
@@ -147,11 +148,15 @@ function createServer(data, gameInput, options = {}) {
     for (const [key, value] of writes) {
       if (value === null) continue;
       const old = rows.get(key)?.value;
-      const policy = key === "branch" ? old.requireCI !== value.requireCI :
+      const policy = key === "branch" || key === "repo" ? old.requireCI !== value.requireCI || !same(old.requiredChecks, value.requiredChecks) :
+        key.startsWith("pulls/") && (!same(old?.checkObservations, value.checkObservations) || old?.mergeSha !== value.mergeSha) ||
         (key.startsWith("pulls/") || key.startsWith("issues/")) &&
         ["requiredReviewers", "reviewRoute", "responsePlan", "requireCI"].some(k => !same(old?.work?.[k], value.work?.[k]));
       if (policy || (queue && (key === "branch" || key === "repo") && old.name !== value.name))
         throw new CityError(Code.PERMISSION_DENIED, `RepoTown: ${key} policy is controlled by the scenario`);
+      if (key.startsWith("pulls/") && value.state === "merged" && old?.state !== "merged" &&
+          (next.requiredChecks || next.branch?.requiredChecks) && (candidate ??= normalize(next)).byId.get(value.id)?.requiredChecks)
+        throw new CityError(Code.PERMISSION_DENIED, `RepoTown: ${key} must merge through check policy`);
       if (!queue || !key.startsWith("pulls/")) continue;
       candidate ??= normalize(next);
       const before = world.model.byId.get(value.id), after = candidate.byId.get(value.id);
@@ -180,6 +185,14 @@ function createServer(data, gameInput, options = {}) {
       if (world.model.branch.townbyte) next.branch = { ...next.branch, townbyte: world.model.branch.townbyte };
       if (!replay) checkPolicy(writes, next);
       world.update(next);
+      for (const [key, value] of writes) if (key.startsWith("pulls/") && value) {
+        const pull = world.model.byId.get(value.id);
+        if (!pull?.checkObservations && !value.checkObservations) continue;
+        const row = { ...value, checks: pull.checks };
+        if (pull.checkObservations?.length) row.checkObservations = pull.checkObservations;
+        else delete row.checkObservations;
+        writes.set(key, row);
+      }
       const history = world.model.branch.townbyte;
       if (history && (writes.has("branch") || !same(history, rows.get("branch")?.value.townbyte))) {
         writes.set("branch", { ...next.branch, townbyte: history });

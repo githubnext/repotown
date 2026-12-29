@@ -3,6 +3,7 @@ import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
 import { checksAllowMerge, defineActions, deploysPages, failedStep, workflowCI } from "./actions.js";
+import { observation, projectPull, pullTarget, requiredChecks } from "./checks.js";
 import { credits } from "./economy.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
@@ -195,11 +196,14 @@ function normalize(input, previous = null) {
     if (entities.length > MAX_ENTITIES) fail(`more than ${MAX_ENTITIES} buildings; aggregate or filter the state first`);
   };
   const branch = input.branch ?? {};
+  const repositoryChecks = input.requiredChecks === undefined ? undefined : requiredChecks(input.requiredChecks);
+  const branchChecks = branch.requiredChecks === undefined ? undefined : requiredChecks(branch.requiredChecks);
   if (typeof branch !== "object") fail("branch must be an object");
   if ("requireCI" in branch && typeof branch.requireCI !== "boolean") fail("branch.requireCI must be a boolean");
   if ("head" in branch && (typeof branch.head !== "string" || !/^[0-9a-f]{40}$/.test(branch.head))) fail("branch.head must be a commit SHA");
   add({ id: HALL, kind: "hall", label: text(branch.name, "branch.name", 80) || "main", state: oneOf(branch.status ?? "pending", BRANCH_STATES, "branch.status"),
     ...("requireCI" in branch && { requireCI: branch.requireCI }),
+    ...(branchChecks && { requiredChecks: branchChecks }),
     ...("head" in branch && { head: branch.head }),
     ...(branch.files != null ? { files: branchFiles(branch.files, "branch", true) } : {}), url: link(branch.url, "branch.url"), number: 0, repo: "" });
   list("features").forEach((o, i) => {
@@ -242,6 +246,11 @@ function normalize(input, previous = null) {
     const health = o.health == null ? null : Number(o.health);
     if (health != null && !(health >= 0 && health <= 100)) fail(`${where}: health must be a number from 0 to 100`);
     if (o.reviewers != null && !Array.isArray(o.reviewers)) fail(`${where} reviewers must be an array`);
+    if (o.mergeSha != null && (typeof o.mergeSha !== "string" || !o.mergeSha.trim() || o.mergeSha.length > 512))
+      fail(`${where}: invalid tested merge SHA`);
+    if (o.checkObservations != null && (!Array.isArray(o.checkObservations) || o.checkObservations.length > 4096))
+      fail(`${where}: invalid check observations`);
+    const applies = branchChecks && (!o.base || o.base === byId.get(HALL).label);
     add({ id, kind: "pull", label: text(o.title, `${where} title`) || id, state: oneOf(o.state ?? "open", STATES.pull, `${where} state`), size, health: health == null ? null : Math.round(health), ...commentMemory(o, where),
       ...(o.state === "merged" && o.mergePlaceholder === true && { mergePlaceholder: true }),
       ...(o.debtPlan != null && { debtPlan: structuredClone(readQuote(o.debtPlan)) }),
@@ -249,6 +258,9 @@ function normalize(input, previous = null) {
       branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255), ...workOf(o.work, `${where}.work`, true),
       ...(files && { files }),
       requireCI: o.work?.requireCI ?? branch.requireCI,
+      ...(repositoryChecks || applies ? { requiredChecks: [...repositoryChecks ?? [], ...applies ? branchChecks : []] } : {}),
+      ...(o.mergeSha && { mergeSha: o.mergeSha }),
+      ...(o.checkObservations && { checkObservations: o.checkObservations.map(observation) }),
       body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
       author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES, "You"], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...agentWorkflow(o, where), ...github(o, where) });
@@ -451,6 +463,8 @@ function normalize(input, previous = null) {
   }
   const prior = previous?.name === name && previous.host === host ? previous : null;
   trackSources(byId.get(HALL), entities, branch.townbyte ?? prior?.branch.townbyte, prior);
+  for (const pull of entities) if (pull.kind === "pull" && (pull.requiredChecks || pull.checkObservations))
+    projectPull(pull, pullTarget(name, pull), pull.checkObservations ?? []);
   const history = byId.get(HALL).townbyte;
   if (history) for (const site of entities) {
     if (site.kind !== "deployment" || !isPages(site.environment)) continue;
@@ -488,6 +502,7 @@ function normalize(input, previous = null) {
     if (value) events.push({ time: text(o.time, `events[${i}] time`, 40), text: value });
   });
   return { name, repo, host, stars, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId,
+    ...(repositoryChecks && { requiredChecks: repositoryChecks }),
     ...(input.debt != null && { savedDebt: readDebt(input.debt) }) };
 }
 
@@ -496,7 +511,8 @@ function normalize(input, previous = null) {
 export function withPullCI(model) {
   const updates = new Map();
   for (const e of model.entities) {
-    if (e.kind !== "pull" || !["open", "draft"].includes(e.state) || !e.work?.files || e.checks && e.checks !== "success") continue;
+    if (e.kind !== "pull" || e.requiredChecks || e.checkObservations?.length ||
+        !["open", "draft"].includes(e.state) || !e.work?.files || e.checks && e.checks !== "success") continue;
     const ci = workflowCI(model, "pull_request", e.base || model.branch.label, { changedFiles: e.work.files.map(f => f.path) });
     if (!ci) continue;
     const checks = failedStep(ci, e.work.files) ? "failure" : "success";

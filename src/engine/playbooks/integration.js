@@ -1,5 +1,6 @@
 import { fail } from "../util.js";
 import { workflowCI } from "../actions.js";
+import { groupTarget } from "../checks.js";
 import { sameRefs } from "../townbyte/history.js";
 import { machine } from "./statebyte.js";
 import definition from "./merge-group.sb.json" with { type: "json" };
@@ -48,7 +49,8 @@ export function invalidate(ctx, index, reason, cause = undefined, settled = new 
   while (s.groups.length > index) {
     const g = s.groups.splice(index, 1)[0];
     group.step(g, "invalidate");
-    if (g.phase !== "green" && !settled.has(g)) cancelRun(ctx, g.run);
+    if (g.phase !== "green" && !g.settled && !settled.has(g)) cancelRun(ctx, g.run);
+    ctx.checkService?.retire(groupTarget(g.id));
     const tail = s.queue.find(e => e.seq === g.tailSeq);
     if (tail && ctx.note) tail.cause = ctx.note("queue", "invalidated", { target: tail.id, cause,
       ref: ["group", g.id], gate: { reason } });
@@ -67,7 +69,8 @@ export function remove(ctx, entry, reason, by = "Queue", settled = new Set()) {
     if (g) {
       cause = g.cause;
       group.step(g, failed ? reason === "timeout" ? "timeout" : "fail" : "invalidate");
-      if (g.phase !== "green" && !settled.has(g)) cancelRun(ctx, g.run);
+      if (g.phase !== "green" && !g.settled && !settled.has(g)) cancelRun(ctx, g.run);
+      ctx.checkService?.retire(groupTarget(g.id));
       s.groups.splice(index, 1);
     }
     s.queue.splice(index, 1);
@@ -97,7 +100,9 @@ export function recheck(ctx, ready) {
   // A protection edit can change the required group suite without changing H or PR checks.
   if (s.groups.length) {
     const suite = workflowCI(ctx.model, "merge_group");
-    const changed = s.groups.findIndex((g, i) => !!g.run !== !!suiteFor(ctx, s.queue.slice(0, i + 1), suite));
+    const changed = s.groups.findIndex((g, i) => !!g.run !== !!suiteFor(ctx, s.queue.slice(0, i + 1), suite) ||
+      !same(g.requiredChecks, ctx.model.byId.get(s.queue[i].id).requiredChecks) ||
+      g.phase === "green" && g.requiredChecks && !ctx.checkService.decide(groupTarget(g.id), g).eligible);
     if (changed >= 0) invalidate(ctx, changed, "coverage changed");
   }
 }
@@ -115,6 +120,7 @@ function nextRequest(ctx) {
   return best;
 }
 function suiteFor(ctx, entries, suite = workflowCI(ctx.model, "merge_group")) {
+  if (ctx.model.byId.get(entries[0].id).requiredChecks) return suite;
   if (!suite?.build && !suite?.test) return null;
   if (entries.some(e => ctx.model.byId.get(e.id).requireCI !== false) &&
       (ctx.ci?.build && !suite.build || ctx.ci?.test && !suite.test)) return null;
@@ -137,11 +143,17 @@ function dispatch(ctx) {
       baseVersion: s.baseVersion, prefix: entries.map(e => e.H), sentAt: ctx.now,
       expires: ctx.now + timeoutMinutes * 60, phase: group.start };
     const suite = suiteFor(ctx, entries);
-    group.step(g, suite ? "queue" : "missing");
+    const rules = ctx.model.byId.get(entry.id).requiredChecks;
+    if (rules) g.requiredChecks = rules;
+    ctx.checkService?.trigger(groupTarget(g.id), "checks_requested", entries.flatMap(e => ctx.items.get(e.id).files.map(f => f.path)));
+    group.step(g, suite || rules ? "queue" : "missing");
     if (suite) {
       g.run = startBuild(ctx, null, suite, "group", g.id);
       if (ctx.config.specifications.length) g.run.specifications = specificationTree(ctx.specificationMain,
         entries.map(e => ctx.items.get(e.id)), `group:${JSON.stringify(g.id)}`);
+    } else if (rules) {
+      group.step(g, "grant");
+      g.settled = true;
     }
     s.groups.push(g);
     if (ctx.note) g.cause = ctx.note("queue", g.phase, { target: entry.id, ref: ["group", g.id], cause: entry.cause,
@@ -158,20 +170,28 @@ export function granted(ctx, run) {
 export function settleGroups(ctx) {
   const s = ctx.integration, results = new Map();
   // Charge all simultaneous finishes before consuming any evidence, even if a predecessor fails.
-  for (const g of s.groups) if (g.phase === "running" && g.run.due != null && g.run.due <= ctx.now) {
+  for (const g of s.groups) if (g.phase === "running" && !g.settled && g.run.due != null && g.run.due <= ctx.now) {
     const candidate = new Map(ctx.main);
     for (const e of s.queue.slice(0, g.prefix.length)) mergeFiles(candidate, ctx.items.get(e.id).files);
     const files = [...candidate.values()];
     const failure = finishAttempt(ctx, g.run, ["merge_group", g.id], files, g.run.specifications?.length ?
       checks => runSpecificationTree(g.run.specifications, checks, ctx.now, files, ctx.seed) : null);
     results.set(g, failure);
+    if (g.requiredChecks) g.settled = true;
   }
   for (let i = 0; i < s.groups.length; i++) {
     const g = s.groups[i], entry = s.queue[i];
     if (g.phase === "green") continue;
+    if (g.settled) {
+      const decision = ctx.checkService.decide(groupTarget(g.id), g);
+      if (decision.eligible) results.set(g, null);
+      else if (decision.failed.length) results.set(g, "failure");
+      else results.delete(g);
+    }
     if (results.has(g) && !results.get(g)) {
       group.step(g, "pass");
-      g.passedAt = g.run.due;
+      g.passedAt = ctx.now;
+      ctx.dirty = true;
       ctx.note?.("queue", "checked", { target: entry.id, ref: ["group", g.id], cause: g.cause });
     } else if (results.has(g) || g.expires <= ctx.now) {
       const reason = results.get(g) === "cancelled" ? "cancelled" : results.has(g) ? "failure" : "timeout";
@@ -209,7 +229,8 @@ export function integrate(ctx, ready, land, covered, canLand) {
       batch.push(p);
     }
     const n = batch.length;
-    for (const g of s.groups.splice(0, n)) group.step(g, "commit");
+    const committed = s.groups.splice(0, n);
+    for (const g of committed) group.step(g, "commit");
     s.queue.splice(0, n);
     s.stats.landed += n;
     s.stats.pushes++;
@@ -219,7 +240,8 @@ export function integrate(ctx, ready, land, covered, canLand) {
       g.prefix = g.prefix.slice(n);
       g.baseVersion = s.baseVersion;
     }
-    land(batch);
+    land(batch, committed.map(g => groupTarget(g.id)));
+    for (const g of committed) ctx.checkService?.retire(groupTarget(g.id));
     recheck(ctx, ready);
     fill(ctx);
     if (s.fill) ctx.nextChoice = ctx.now + 1;
@@ -228,7 +250,7 @@ export function integrate(ctx, ready, land, covered, canLand) {
 }
 export function queueWake(ctx) {
   const { groups, fill } = ctx.integration;
-  for (const g of groups) if (g.phase !== "green") ctx.wake = Math.min(ctx.wake, g.expires, g.run?.due ?? Infinity);
+  for (const g of groups) if (g.phase !== "green") ctx.wake = Math.min(ctx.wake, g.expires, g.settled ? Infinity : g.run?.due ?? Infinity);
   if (fill) ctx.wake = Math.min(ctx.wake, Math.max(ctx.now + 1, front(ctx).deadline));
 }
 
@@ -276,11 +298,13 @@ export function validateQueue(ctx, validBuild) {
     if (ids.has(seq) || !same(g.id, [ctx.model.name, ctx.model.branch.label, seq]) ||
         g.baseVersion !== s.baseVersion || g.tailSeq !== s.queue[i].seq || !same(g.prefix, entries.map(e => e.H)) ||
         g.expires !== g.sentAt + config.timeoutMinutes * 60 || g.phase !== "green" && g.expires < ctx.now ||
-        (suite ? !validBuild(g.run, g.phase === "green") || g.run.attempt || g.run.queuedAt !== g.sentAt ||
+        !same(g.requiredChecks, ctx.model.byId.get(s.queue[i].id).requiredChecks) ||
+        g.phase === "green" && (g.passedAt > g.expires || g.requiredChecks && !ctx.checkService.decide(groupTarget(g.id), g).eligible) ||
+        (suite ? !validBuild(g.run, g.phase === "green" || g.settled) || g.run.attempt || g.run.queuedAt !== g.sentAt ||
           g.run.build !== suite.build || g.run.test !== suite.test ||
-          (g.phase === "green" ? g.passedAt !== g.run.due || g.passedAt > g.expires :
+          (g.phase === "green" ? g.passedAt < g.run.due :
             g.phase !== (g.run.start == null ? "queued" : "running") || g.passedAt != null) :
-          g.phase !== "missing" || g.run != null)) invalid();
+          (g.requiredChecks ? !g.settled || !["running", "green"].includes(g.phase) : g.phase !== "missing") || g.run != null)) invalid();
     ids.add(seq);
   }
   if (!!s.fill !== (s.groups[0]?.phase === "green") || s.fill && s.fill.firstSeq !== s.queue[0].seq) invalid();

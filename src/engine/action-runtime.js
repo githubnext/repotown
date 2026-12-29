@@ -213,6 +213,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     totals.jobs += run.jobs.length;
     log("planned", run, null, { workflow, revision: run.revision, jobs: run.jobs.length });
     hooks?.submitted?.(run);
+    for (const job of run.jobs) hooks?.check?.(run, job);
     downstream(run, "requested");
     changed = true;
     return run;
@@ -288,15 +289,17 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     }
     transition(run, job, "completed", reason);
     hooks?.lineage?.finish(run, job, now);
+    if (!run.options.deferResult || failed(job) && job.attempt <= (job.retries ?? 0)) hooks?.check?.(run, job);
     log("job.settled", run, job, { conclusion, usage: job.usage, cost: job.cost });
     if (!failed(job) || run.cancelling) return;
     if (job.attempt <= (job.retries ?? 0)) {
       job.retried = true;
       const def = run.spec.jobs.find(d => d.id === job.id);
       const retry = { ...def, needs: job.needs, steps: job.steps, matrix: job.matrix, permissions: job.permissions,
-        attempt: job.attempt + 1, previous: job.key, key: `${run.id}/job/${run.jobs.length + 1}`,
+        attempt: job.attempt + 1, previous: job.key, requestedAt: now, key: `${run.id}/job/${run.jobs.length + 1}`,
         phase: "retry", since: now, ready: now + (job.retryDelay ?? 0), conclusion: null, cursor: 0, results: {}, usage: 0, cost: 0 };
       run.jobs.push(retry);
+      hooks?.check?.(run, retry);
       totals.jobs++;
       totals.retries++;
       log("retry", run, retry, { previous: job.key, ready: retry.ready });
@@ -321,6 +324,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     if (conclusion === "success") totals.successful++;
     if (conclusion === "cancelled") totals.cancelled++;
     log("settled", run, null, { conclusion, reason });
+    if (run.options.deferResult) for (const job of run.jobs) if (!job.retried) hooks?.check?.(run, job);
     hooks?.settled?.(run);
     downstream(run, "completed");
   }
@@ -352,6 +356,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
   function resolve(id, failure = null) {
     const run = runs.get(id);
     if (run?.phase !== "result") fail("Actions run is not awaiting an external result");
+    if (failure) run.finding = failure;
     settle(run, failure || run.jobs.some(j => !j.retried && failed(j)) ? "failure" : "success", failure ?? "checks evaluated");
   }
   function ready(run, job) {
@@ -359,6 +364,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     if (job.phase === "call") {
       const child = runs.get(job.child);
       if (child.conclusion) {
+        job.childExecuted = child.jobs.some(j => !j.retried && (j.childExecuted || j.stepOutcomes?.some(Boolean)));
         const ctx = { ...context(child), jobs: jobResults(child.jobs) };
         job.outputs = Object.fromEntries(Object.entries(child.spec.outputs ?? {}).map(([name, output]) =>
           [name, interpolate(output?.value ?? output, ctx)]));
@@ -390,12 +396,15 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       }
       const inputs = Object.fromEntries(Object.entries(job.with ?? {}).map(([k, v]) => [k, interpolate(v, ctx)]));
       const event = { ...run.event, type: "workflow_call", callDepth: depth, inputs, parent: run.id,
+        caller: JSON.stringify([run.event.caller, run.workflow, job.id, job.matrix]),
         revision: def.metadata.revision ?? run.revision };
       const match = matchEvent(def.spec, event);
       if (match.decision !== "matched") { settleJob(run, job, "failure", match.reason); return; }
       const child = submit({ ...event, inputs: match.inputs }, job.uses, def.spec);
       for (const nested of child.jobs) nested.permissions = nested.permissions.filter(p => permits(job.permissions, p));
       job.child = child.id;
+      job.startedAt = now;
+      hooks?.check?.(run, job);
       transition(run, job, "call", "workflow_call");
       return;
     }
@@ -513,6 +522,7 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
       (job.timeoutMinutes ?? run.spec.timeoutMinutes ?? 360) * 60);
     if (job.remaining == null && now - job.eligibleAt > config.slo) totals.slo++;
     transition(run, job, "running");
+    hooks?.check?.(run, job);
     hooks?.lineage?.start(run, job, pool, now);
     if (job.remaining != null) {
       job.due = now + job.remaining;
