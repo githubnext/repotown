@@ -15,7 +15,7 @@ anything or start real agent sessions.
 
 ## Freeze the question
 
-1. Run `node scripts/experiments.mjs list`. Translate the user's goal into
+1. Run `./repotown studies list`. Translate the user's goal into
    a measurable improvement versus utility, target population, horizon and
    trade-offs. If no goal is given, choose one bottleneck from prior evidence
    and explain it before measuring. For example, can ten developers with

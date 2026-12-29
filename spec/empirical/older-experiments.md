@@ -6,15 +6,15 @@ a search or installs the selected policy.
 
 ```sh
 npm run build
-node scripts/study.mjs show waypoint-placement
-node scripts/study.mjs run waypoint-placement --jobs 2
-node scripts/experiments.mjs show 2026-12-14-waypoint-placement
+./repotown studies describe waypoint-placement
+./repotown studies run waypoint-placement --jobs 2
+./repotown studies results 2026-12-14-waypoint-placement
 ```
 
 Or open [Waypoint placement](https://githubnext.github.io/repotown/studies.html#waypoint-placement)
 and choose **Run study**. **Explore** reruns one worker and shows its terminal
 dashboard, not a saved world or a frame-by-frame replay. For exact historical
-checks use `node scripts/experiments.mjs replay ID` at the recorded revision
+checks use `./repotown studies verify 2026-12-14-waypoint-placement` at the recorded revision
 with the recorded Node version. A current-engine run can differ: in the
 migration check the preplaced arm on `review-0` merged 14 changes, versus 26
 in the December 14 record.
@@ -39,11 +39,10 @@ in the December 14 record.
    Repair uses `repair-development-INDEX`; production uses `production-INDEX`.
    `phishing-overload` takes literal numeric seeds. Downloaded rows include
    the actual `state.townSeed`. Never call a viewed panel fresh validation.
-6. **Inputs.** Each [recipe](../../public/cracktro/studies/) selects a
-   panel and named policy. The [build](../../scripts/build.mjs) projects
-   only the required seed lists and policy overrides into the runtime;
-   repair and production use their shared scenario tables. No historical
-   measurements enter the [worker](../../public/cracktro/studies/experiment.js).
+6. **Inputs.** Each [recipe](../../public/cracktro/studies/) carries its own
+   resolved arm configurations and seed mapping (`<id>.json` and `<id>.js`),
+   running through the same Cracktro simulator contract as all other studies.
+   No historical measurements enter the worker.
 7. **Observations.** Dashboard bars are terminal means. Two seeds are a
    smoke test, not evidence of an effect. Check exposure, open work and
    censoring alongside delivery; use the original reports for pooled rates,

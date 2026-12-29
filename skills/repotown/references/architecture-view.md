@@ -118,7 +118,7 @@ test. Try `approach:"encapsulate"` on the change in a **fresh** town.
 Compare the new public contract, required work and review bill. Adding
 `private:true` to the first edge lets `web` bypass that protection.
 For a two-year replay with a CLI and more consumers, run
-`node scripts/study.mjs run cost-of-change` after `npm run build`.
+`./repotown studies run cost-of-change` after `npm run build`.
 
 ## Describe a repository
 

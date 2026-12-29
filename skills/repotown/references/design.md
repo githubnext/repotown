@@ -111,11 +111,11 @@ same build. **Download proposal** preserves the actual observations.
 Use **Search specification and local proposals** to reopen a CLI result.
 
 ```sh
-node scripts/study.mjs optimize director --jobs 2 > director.json
-node scripts/study.mjs optimize rollout --checkpoint run.json > rollout.json
+./repotown studies optimize director --jobs 2 > director.json
+./repotown studies optimize rollout --checkpoint run.json > rollout.json
 # After interruption, use the same specification and checkpoint:
-node scripts/study.mjs optimize rollout --checkpoint run.json --resume > resumed.json
-node scripts/study.mjs optimize --replay director.json --jobs 1 > replay.json
+./repotown studies optimize rollout --checkpoint run.json --resume > resumed.json
+./repotown studies optimize --replay director.json --jobs 1 > replay.json
 ```
 
 Copy `public/cracktro/studies/optimize-director.json` or `optimize-rollout.json`
@@ -128,11 +128,11 @@ uncertainty and failure seeds; simulated engagement is not human enjoyment.
 The engine makes **no** change to your town or policy registry.
 
 For **Robust · adaptive director** or **Robust · deployment and rollback**,
-download the expanded specification or run `node scripts/study.mjs optimize
+download the expanded specification or run `./repotown studies optimize
 robust-rollout --jobs 2 > rollout.json` (also `robust-director`). In the
 Cracktro demonstration, predict whether the gain will survive, compare
 **Pilot** with **Held out**, then switch policies and inspect the cohort
-heatmap. Expand a loss and replay both sides with `node scripts/study.mjs
+heatmap. Expand a loss and replay both sides with `./repotown studies
 optimize --replay rollout.json --case INDEX` using its zero-based trial index.
 
 In a v1 specification add `robust` as in the downloaded examples. Use a
@@ -155,9 +155,9 @@ timeline** and choose **Replay pair** to verify the entire trace and both
 terminal grades. The adjacent town on the Cracktro slide is illustrative.
 
 ```sh
-node scripts/study.mjs optimize online-director --jobs 2 > director.json
-node scripts/study.mjs optimize online-rollout --checkpoint state.json > rollout.json
-node scripts/study.mjs optimize --replay rollout.json --case 204
+./repotown studies optimize online-director --jobs 2 > director.json
+./repotown studies optimize online-rollout --checkpoint state.json > rollout.json
+./repotown studies optimize --replay rollout.json --case 204
 ```
 
 Copy the downloaded v1 specification. Keep the archived comparator grid

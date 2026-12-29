@@ -5,6 +5,11 @@ working in this repository. No skill installation is required in this checkout.
 
 ## Agent guidance
 
+Use `./repotown` (`repotown studies ...`, `repotown mcp`, `repotown doctor`) as
+the canonical command-line entry point for simulation studies, research
+operations, and MCP integration. Studies is the single research abstraction; do
+not introduce or recommend standalone experiment runners.
+
 Use JavaScript (Node.js or browser workers) for studies, analysis and tooling.
 Avoid Python, including for one-off scripts.
 

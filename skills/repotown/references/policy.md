@@ -506,7 +506,7 @@ model weights or playbook definitions; restart `serve` to load a new report.
 
 ## Register before collecting
 
-First check `node scripts/experiments.mjs list` for prior [paired studies](playbooks.md#read-a-paired-study).
+First check `./repotown studies list` for prior [paired studies](playbooks.md#read-a-paired-study).
 For a local pilot, run these commands from the checkout root:
 
 ```sh

@@ -105,12 +105,15 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   `spec/empirical/cost-of-change.md` for the matched identity migration,
   `spec/empirical/architecture-networks.md` for generated graphs and
   `spec/empirical/architecture-import.md` for offline Git evidence.
-- **Run or share a simulation study:** open the [catalog](https://githubnext.github.io/repotown/studies.html)
-  or use [Clover studies](references/chat-command.md#studies) to create a matched comparison and inspect its dashboard.
+- **Run or share a simulation study:** open the [catalog](https://githubnext.github.io/repotown/studies.html),
+  use [Clover studies](references/chat-command.md#studies) (`/studies` or natural language),
+  or run `./repotown studies list`, `./repotown studies describe <id>`, `./repotown studies plan <id>`,
+  `./repotown studies run <id> --background`, `./repotown studies results <run-id>`, and `./repotown studies verify <run-id>`.
+  For autonomous MCP agents, start `./repotown mcp`.
 - **Choose the next experiment:** open [The Research Laboratory](https://githubnext.github.io/repotown/studies.html#research-laboratory).
   Compare the expected information and cost of a matched pair, delegate a
   batch or commit a policy and cite the evidence. In a checkout, run
-  `node scripts/study.mjs research run` and follow `spec/empirical/sequential-research.md`
+  `./repotown studies research run` and follow `spec/empirical/sequential-research.md`
   for checkpoint replay and independent synthetic confirmation.
 - **Coordinate several repositories:** open `/portfolio.html` for the migration,
   switch between Workload, People and Runners, then replay a staffing decision

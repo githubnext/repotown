@@ -8,6 +8,22 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Unified RepoTown CLI, canonical Studies API, MCP server and Clover Studies.**
+Use `./repotown` (or `repotown` when linked via `package.json` `bin`) instead
+of standalone script entry points. `scripts/experiments.mjs`,
+`public/cracktro/studies/experiment.js` and `public/engine/experiment-inputs.json`
+have been retired; all 26 former `archive` catalog selections now run as
+first-class studies (`<id>.js` and `<id>.json`), while historical Format v1
+records under `spec/experiments/*.json` remain readable and reproducible via
+`./repotown studies results <id>` and `./repotown studies verify <id>`
+(`src/studies/legacy-archive.mjs`). Existing `npm run study` invocations remain
+available as compatibility aliases. Persistent runs, checkpoints, structured
+JSONL events and provenance manifests are stored in `.repotown/runs/` and
+shared across `./repotown studies`, `./repotown mcp`, and server-backed Clover
+(`/studies` and natural-language study tools). Completed runs report both
+execution status and a separate scientific outcome decision (`supported`,
+`rejected`, `inconclusive`, `insufficient-evidence`, `abstain`).
+
 ## v0.6.0
 
 **SOC 2 evidence.** Re-export original inputs with
