@@ -27,6 +27,15 @@ reportCanvasLoad?.("script-started");
 window.RepoTown = RepoTown;
 window.citySim = citySim;
 
+/** @type {WeakMap<NonNullable<ReturnType<typeof RepoTown.mount>["viewer"]>, Promise<void>>} */
+const cloverStartup = new WeakMap();
+
+export function cloverReady(viewer) {
+  const ready = cloverStartup.get(viewer);
+  if (!ready) throw new Error("Clover was not started for this viewer.");
+  return ready;
+}
+
 (async () => {
   const landing = window.RepoTownLanding;
   landing?.boot();
@@ -835,13 +844,15 @@ window.citySim = citySim;
         const lab = createLab(viewer, footer, () => theme);
         labs.add(lab);
         // Clover's local commands work without the Copilot SDK; the clover key adds connected chat.
-        if (viewer.world.plan.features?.clover !== false)
-          cloverConsole(viewer, clover || null, footer, {
+        if (viewer.world.plan.features?.clover !== false) {
+          const ready = cloverConsole(viewer, clover || null, footer, {
             lab, mentor, director: active?.challenge?.controller === "growing",
             pagesUrl: hosted || document.querySelector('meta[name="repotown-no-workshop"]') ? null :
               () => `pages.html?theme=${encodeURIComponent(theme)}`,
-          })
-            .catch(error => console.error("Clover:", error));
+          });
+          cloverStartup.set(viewer, ready);
+          ready.catch(error => console.error("Clover:", error));
+        }
       }
       const version = document.createElement("button");
       version.className = "version";

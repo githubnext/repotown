@@ -660,7 +660,9 @@ When changing the public `contributes` contract, update the
 In `cityTest` browser tests, pass JavaScript functions to `evaluate`, never
 script strings. The callback runs in Chrome with the current `window` as its
 first argument. Pass JSON fixture values explicitly after the callback;
-Node variables and imports are not captured. For example:
+Node variables and imports are not captured. The initial demo waits for
+Clover's startup promise, which includes its catalog and Planetarium restore,
+before checking chat registration. For example:
 
 ```js
 const label = await evaluate(async ({ town, frames2 }, id) => {
