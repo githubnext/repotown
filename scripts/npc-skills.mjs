@@ -4,7 +4,6 @@ import { writeFileSync } from "node:fs";
 import { isMain } from "../src/is-main.mjs";
 import { fridayPair, fridayPolicies } from "../public/cracktro/studies/friday-release-model.js";
 import { tools } from "./friday-release-replay.mjs";
-import { pack, saveExperiment } from "./experiments.mjs";
 import { decisions, digest } from "./policy/data.mjs";
 import { demonstrations, fitSkills, probe, qualifySkills } from "./policy/skills.mjs";
 import { scenario, simulate, simulateAdvised } from "./policy/simulator.mjs";
@@ -157,6 +156,7 @@ if (isMain(import.meta.url)) {
     console.log({ address, milliseconds, qualified });
     if (command === "pilot") console.table(Object.fromEntries(Object.entries(runs).map(([a, rows]) => [a, rows[0].metrics])));
     else {
+      const { pack, saveExperiment } = await import("./experiments.mjs");
       const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
       assert(!git("status", "--porcelain", "--", "scripts", "src/engine", "public/cracktro/studies"), "Commit code before recording");
       saveExperiment(pack({ id: "2026-12-28-npc-skills", question: "Do projected options transfer to disrupted towns and Friday releases?",

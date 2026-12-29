@@ -241,3 +241,54 @@ from the runner, filtering by `row.arm`, `row.seed` and `row.scenario`.
 Resample whole seed pairs using the existing `contrast` bootstrap (1,000
 draws, 95% intervals). Six pairs and many exploratory outcomes cannot
 support confirmatory or real-world claims.
+
+## Observed results
+
+**The [six-pair archive](../experiments/2026-12-28-npc-skills.json) does
+not support better generalization than utility.** The construction run
+produced 19 policies. All three full-feature specialists and 13 of 16
+projected variants passed the experimental gate. `familiar`, `interruption`
+and `runners` each averaged 0.67 more escaped defects than utility on
+qualification towns, over the 0.5 margin. They remain inspectable but
+unavailable. All 12,640 single-observation perturbations preserved the
+tested coordinates and residuals. That did not prevent worse outcomes.
+
+Means across matched seeds; dashes indicate unmeasured quantities.
+Milliseconds are approximate per ordinary town on the recording host,
+excluding training, prediction scoring and the Friday pair.
+
+| Arm | Top choice | Brier | Merges | Escapes | Unresolved CI | Action entropy | First completion (h) | ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | .983 | .167 | 1.83 | .17 | 25.67 | 1.85 | 2.32 | 691 |
+| B | .802 | .129 | 1.33 | 0 | 24.17 | 1.79 | 2.23 | 700 |
+| C | .983 | .167 | 1.83 | .17 | 25.67 | 1.85 | 2.32 | 693 |
+| D | .837 | .115 | 1.17 | 0 | 26.67 | 1.83 | 2.23 | 723 |
+| E | .931 | .190 | 1.83 | .33 | 25.50 | 1.84 | 2.23 | 711 |
+| F | — | — | 1.50 | .17 | 25.33 | 1.85 | 2.45 | 688 |
+| G | — | — | 1.33 | 0 | 26.50 | 1.84 | 2.70 | 1,119 |
+
+F minus A: -0.33 merges (paired 95% interval -1.17 to +0.33), zero
+additional escapes (-0.50 to +0.50) and -0.33 unresolved CI episodes
+(-2.67 to +1.83). E beat D by 9.38 percentage points of agreement but
+had a worse Brier score by .075. E averaged 0.67 more merges and 0.33 more
+escapes than D. The teacher itself mostly agreed with utility. Two versus
+six episodes changed mean matched probe accuracy from .915 to .918,
+insufficient to claim sample efficiency. G exhausted 128 local requests
+on every seed, at zero external cost, without a clear benefit. The small
+timing difference between F and A does not establish a speedup.
+
+F recorded 197 skill-backed claims, 149 confirmed exits, 24 suspensions,
+19 resumptions, 24 replans, three successes after suspension, 17 timeouts,
+20 cross-actor handoffs and 33 handoff-linked action changes. These are
+event counts, not a completion rate: work may span claims or the cutoff.
+Only three or four variants were used per transfer town. The experiment
+does not show that the full library is useful, that observed choices are
+human-like, or that any individual staffing change caused these results.
+
+On Friday, F recorded 119 cross-actor action changes across the six
+incident runs, yet E and F had identical exposure and pending work on
+every seed. Compared with A, F averaged **1,170,000 more customer-minutes**
+(-52,500 to +2,425,000) and **four more pending items** (-0.33 to +8.17).
+Mean human effort rose from 1,237 to 1,239.33 hours, while benign backlog
+fell from 160.83 to 157.17. A visible chain of handoffs is not evidence
+that scoring those handoffs improves releases. Keep the feature opt-in.
