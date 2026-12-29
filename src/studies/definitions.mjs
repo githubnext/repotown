@@ -10,6 +10,15 @@ import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
 
 const DEFAULT_REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
+/**
+ * Resolve the local studies registry directory (`<cwd>/.repotown/studies` or `REPOTOWN_STUDIES_DIR`).
+ * @param {string} cwd
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function resolveStudiesDir(cwd, env = process.env) {
+  return env?.REPOTOWN_STUDIES_DIR ? resolve(cwd, env.REPOTOWN_STUDIES_DIR) : resolve(cwd, ".repotown/studies");
+}
+
 export class StudyError extends Error {
   /**
    * @param {string} message
@@ -354,7 +363,7 @@ function validateConfigAgainstParams(configObj, paramSpecs, atPath) {
 
 /**
  * List built-in and (optionally) locally registered studies in `.repotown/studies/`.
- * @param {{ cwd?: string, repoRoot?: string, source?: string, includeLocal?: boolean, query?: string }} [options]
+ * @param {{ cwd?: string, repoRoot?: string, env?: Record<string, string | undefined>, source?: string, includeLocal?: boolean, query?: string }} [options]
  */
 export async function listStudyCatalog(options = {}) {
   const cwd = options.cwd ?? process.cwd();
@@ -381,7 +390,7 @@ export async function listStudyCatalog(options = {}) {
   }
 
   if (includeLocal && (sourceFilter === "all" || sourceFilter === "local")) {
-    const localDir = resolve(cwd, ".repotown/studies");
+    const localDir = resolveStudiesDir(cwd, options.env);
     try {
       const names = [];
       for await (const file of glob("*.json", { cwd: localDir })) {
@@ -424,7 +433,7 @@ export async function listStudyCatalog(options = {}) {
 /**
  * Load raw study spec from ID, `.repotown/studies/<id>.json`, JSON file path, or object.
  * @param {string | Record<string, any>} idOrSpec
- * @param {{ cwd?: string, repoRoot?: string, allowExternalFiles?: boolean }} [context]
+ * @param {{ cwd?: string, repoRoot?: string, env?: Record<string, string | undefined>, allowExternalFiles?: boolean }} [context]
  */
 export async function loadStudySpecInput(idOrSpec, context = {}) {
   const cwd = context.cwd ?? process.cwd();
@@ -443,7 +452,7 @@ export async function loadStudySpecInput(idOrSpec, context = {}) {
     if (!allowExternalFiles) {
       // Under MCP strict sandboxing, only allow files inside `<cwd>/.repotown/studies/`
       const candidate = resolve(cwd, trimmed);
-      const localRoot = resolve(cwd, ".repotown/studies");
+      const localRoot = resolveStudiesDir(cwd, context.env);
       const rel = relative(localRoot, candidate);
       if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`)) {
         throw validationStudyError("External file paths outside .repotown/studies are not permitted.");
@@ -473,7 +482,7 @@ export async function loadStudySpecInput(idOrSpec, context = {}) {
     );
   }
 
-  const localPath = resolve(cwd, ".repotown/studies", `${trimmed}.json`);
+  const localPath = join(resolveStudiesDir(cwd, context.env), `${trimmed}.json`);
   if (existsSync(localPath)) {
     const parsed = JSON.parse(await readFile(localPath, "utf8"));
     return { spec: parsed, source: "local", filePath: localPath };
@@ -508,6 +517,7 @@ const ALLOWED_SPEC_KEYS = new Set([
  * @param {{
  *   cwd?: string,
  *   repoRoot?: string,
+ *   env?: Record<string, string | undefined>,
  *   allowExternalFiles?: boolean,
  *   overrides?: {
  *     seed?: number,
@@ -1191,7 +1201,7 @@ export async function createStudyVariant(input, context = {}) {
 /**
  * Register a validated study specification into `<cwd>/.repotown/studies/<id>.json` using exclusive `wx`.
  * @param {string | Record<string, any>} specOrFile
- * @param {{ cwd?: string, repoRoot?: string, allowExternalFiles?: boolean }} [context]
+ * @param {{ cwd?: string, repoRoot?: string, env?: Record<string, string | undefined>, allowExternalFiles?: boolean }} [context]
  */
 export async function registerStudySpec(specOrFile, context = {}) {
   const cwd = context.cwd ?? process.cwd();
@@ -1210,7 +1220,7 @@ export async function registerStudySpec(specOrFile, context = {}) {
     );
   }
 
-  const registryDir = resolve(cwd, ".repotown/studies");
+  const registryDir = resolveStudiesDir(cwd, context.env);
   await mkdir(registryDir, { recursive: true });
   const targetFile = join(registryDir, `${spec.id}.json`);
   try {

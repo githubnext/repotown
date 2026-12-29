@@ -2,6 +2,7 @@
 /.policy/
 /.repotown/playbooks/.fit/
 /.repotown/research/
+/.repotown/runs/
 *.sqlite
 *.sqlite-*
 /public/engine/city.js

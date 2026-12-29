@@ -263,7 +263,7 @@ export function createStudiesService(config = {}) {
 
   const store = createRunsStore({ cwd, repoRoot, env, trialRunner });
 
-  const baseContext = { cwd, repoRoot, allowExternalFiles };
+  const baseContext = { cwd, repoRoot, env, allowExternalFiles };
 
   /**
    * List built-in and local studies with optional filtering, pagination, and field projection.
@@ -280,6 +280,7 @@ export function createStudiesService(config = {}) {
     const all = await listStudyCatalog({
       cwd,
       repoRoot,
+      env,
       source: options.source,
       includeLocal: options.includeLocal,
       query: options.query,
@@ -1266,6 +1267,7 @@ export function createStudiesService(config = {}) {
     run,
     runs,
     status,
+    inspectRun: (/** @type {string} */ runId) => store.loadRunRecord(runId),
     events,
     logs,
     cancel,

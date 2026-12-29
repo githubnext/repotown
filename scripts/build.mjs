@@ -47,6 +47,7 @@ export function build({ check = false } = {}) {
     let source = readFileSync(new URL(file, engineRoot), "utf8");
     if (file === "git.js") source = source.replace("../../public/engine/pages/git.js", "../pages/git.js")
       .replace("../../scripts/git.js", "../../../scripts/git.js");
+    if (file === "study-semantics.js") source = source.replaceAll("../../public/study-metrics.js", "../../study-metrics.js");
     if (file === "dictation/worker.js") {
       const prompt = readFileSync(join(ROOT, "DICTATION.md"), "utf8").trim();
       source = source.replace('"" /* DICTATION.md */', () => JSON.stringify(prompt));

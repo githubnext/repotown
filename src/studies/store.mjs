@@ -1051,7 +1051,9 @@ export async function executePersistedRun({
  * }} config
  */
 export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.env, trialRunner = executeTrialInWorker }) {
-  const runsRoot = resolve(cwd, ".repotown/runs");
+  const runsRoot = env?.REPOTOWN_STUDIES_DIR
+    ? join(resolve(cwd, env.REPOTOWN_STUDIES_DIR), "runs")
+    : resolve(cwd, ".repotown/runs");
   const locksDir = join(runsRoot, "_locks");
   const idempotencyFile = join(runsRoot, "idempotency.json");
 

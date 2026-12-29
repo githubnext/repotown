@@ -211,7 +211,11 @@ async function evalStudyApiAndSemantics(repoRoot) {
       apiChecks.push(check("advanced-capabilities", hasAdv, hasAdv ? "All 8 advanced capabilities declaratively registered" : "Missing advanced capability registrations"));
 
       const desc = await studies.describe("campaign-portfolio");
-      const hasFields = Boolean(desc?.question && desc?.odd && desc?.arms && desc?.seeds && desc?.metrics && (desc?.hypotheses || desc?.protocol) && desc?.parameters);
+      const hasFields = Boolean(
+        desc?.question && desc?.odd && desc?.arms &&
+        (desc?.seeds || desc?.design?.seeds) &&
+        desc?.metrics && (desc?.hypotheses || desc?.protocol) && desc?.parameters,
+      );
       semChecks.push(check("unified-study-definition", hasFields, hasFields ? "describe() exposes question, hypotheses/protocol, parameters, arms, seeds, metrics" : "Incomplete describe() metadata"));
 
       const sch = await studies.schema("campaign-portfolio");
@@ -222,7 +226,7 @@ async function evalStudyApiAndSemantics(repoRoot) {
       const runId = runOut.runId ?? runOut.id;
       const results = await studies.results(runId);
       const validDecisions = ["supported", "rejected", "inconclusive", "insufficient-evidence", "abstain"];
-      const decision = results?.scientificDecision ?? results?.decision?.outcome ?? results?.decision;
+      const decision = results?.scientificOutcome?.decision ?? results?.scientificDecision ?? results?.decision?.outcome ?? results?.decision;
       const hasDecision = validDecisions.includes(decision);
       semChecks.push(check("scientific-outcome-semantics", hasDecision, `Run ${runId} decision=${JSON.stringify(decision)}`));
     } finally {
@@ -259,12 +263,21 @@ function evalPersistenceAndEvents(repoRoot) {
   const wrapper = join(repoRoot, "repotown");
   const tmp = mkdtempSync(join(tmpdir(), "eval-runs-"));
   try {
-    const createRes = spawnSync(wrapper, ["studies", "create", "eval-dummy", "--from", "dummy", "--seeds", "7,19", "--json"], {
+    const specFile = join(tmp, "eval-dummy.json");
+    const createRes = spawnSync(wrapper, ["studies", "create", "eval-dummy", "--from", "dummy", "--seeds", "7,19", "--out", specFile], {
       cwd: tmp,
       encoding: "utf8",
     });
     if (createRes.status !== 0) {
-      checks.push(check("persistent-run-lifecycle", false, "studies create not available yet"));
+      checks.push(check("persistent-run-lifecycle", false, `studies create failed: ${createRes.stderr.trim()}`));
+      return checks;
+    }
+    const regRes = spawnSync(wrapper, ["studies", "register", specFile, "--json"], {
+      cwd: tmp,
+      encoding: "utf8",
+    });
+    if (regRes.status !== 0) {
+      checks.push(check("persistent-run-lifecycle", false, `studies register failed: ${regRes.stderr.trim()}`));
       return checks;
     }
     const runRes = spawnSync(wrapper, ["studies", "run", "eval-dummy", "--jobs", "1", "--json"], {

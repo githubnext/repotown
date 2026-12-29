@@ -1,6 +1,6 @@
 import entries from "./studies.json" with { type: "json" };
 import { observeTrial, trials } from "./cracktro/studies/study.js";
-import { studyMetricValue } from "./engine/modules/study-semantics.js";
+import { studyMetricValue } from "./study-metrics.js";
 
 export const STUDIES_API_PATH = "/.repotown/studies";
 export const studyId = /^[a-z][a-z0-9-]{0,47}$/;
