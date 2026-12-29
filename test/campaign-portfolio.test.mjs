@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { campaignFactorial, createAutomation } from "../src/engine/automation-study.js";
+import { campaignAdapters, campaignModels, campaignSpec, measuredUsage } from "../src/engine/campaign-adapters.js";
+import { campaignPortfolio, portfolioTrial } from "../src/engine/campaign-portfolio.js";
+import { campaignEffects, contributions, sampleCoalitions } from "../src/engine/campaign-analysis.js";
+import { allocatePortfolio, policies, portfolioContract } from "../src/engine/campaign-allocation.js";
+import { campaignEvidence } from "../scripts/empirical/campaign-evidence.mjs";
+import { resolveStudy } from "../public/studies.js";
+import { runTrials } from "../scripts/study.mjs";
+
+function run(options, months = 2) {
+  const sim = portfolioTrial(7, { trace: 1, ...options });
+  for (let i = 0; i < months; i++) sim.step();
+  return { ...sim.inspect(), ...sim.read() };
+}
+
+test("upstream advice requires measured coverage and cannot directly write a pull request", () => {
+  const spec = campaignSpec("optimization");
+  const plan = credits => campaignAdapters.optimization.plan({
+    usage: measuredUsage(credits.map(n => ({ workflow: "assist", credits: n }))),
+  }, spec).tasks.map(r => r.worker);
+  assert.deepEqual(plan([]), []);
+  assert.deepEqual(plan([20, 20]), ["token-auditor"]);
+  assert.deepEqual(plan([20, 20, null]), ["token-auditor"]);
+  assert.deepEqual(plan([20, 20, 5]), ["token-auditor", "token-optimizer"]);
+  const sim = createAutomation(7, { policy: "evidence", teams: 2, budget: 180, concurrency: 8 },
+    campaignModels.map(model => campaignSpec(model, { mode: "live", capability: 100, repositories: 3, dispatches: 5 })));
+  for (let i = 0; i < 4; i++) sim.step();
+  const { history } = sim.trace();
+  const plans = history.filter(e => e.stage === "planned" && e.campaign === "dependabot");
+  assert(plans.length > 0);
+  for (const e of plans) assert.equal(sim.boards[0].world.model.byId.get(e.issue).kind, "issue");
+  assert(!history.some(e => e.campaign !== "repo-assist" && e.stage === "proposed"));
+});
+
+test("all allocations share the same bounded wallet, projections and review gates", () => {
+  for (const policy of policies) {
+    const r = run({ policy, budget: 23 }, 1);
+    assert(r.credits <= 92);
+    assert.equal(r.credits + r.unused, 92);
+    assert.equal(r.campaigns.reduce((n, c) => n + c.credits, 0), r.credits);
+    assert.equal(r.workforce, r.platformCapacity + r.localHours + r.manualHours + r.product);
+  }
+  assert.equal(run({ budget: 0 }).campaignRuns, 0);
+  assert.equal(run({ telemetry: 0 }).proposals, 0);
+  assert(run({ telemetry: 0, oracle: 1 }).proposals > 0);
+  const blocked = run({ review: 0 });
+  assert.equal(blocked.adoptions + blocked.manualDeliveries, 0);
+  assert(blocked.reviewQueue > 0 && blocked.credits > 0);
+  const privateOnly = { policy: "local", campaigns: [{ model: "repo-assist", runner: "self-hosted" }] };
+  assert.equal(run({ ...privateOnly, selfHosted: 0 }).credits, 0);
+  assert(run({ ...privateOnly, selfHosted: 1 }).credits > 0);
+});
+
+test("campaign scopes, reservations and operational shocks are enforced before work", () => {
+  const campaigns = [{ model: "repo-assist", id: "left", include: [1, 2], exclude: [1], reserve: 10 },
+    { model: "repo-assist", id: "right", include: [3], requires: ["left"], reserve: 20 }];
+  assert.throws(() => campaignPortfolio(1, { version: 1, campaigns, budget: 25 }), /reservation/);
+  assert.throws(() => campaignPortfolio(1, { version: 1, campaigns: campaigns.slice(1) }), /enrollment/);
+  assert.throws(() => campaignPortfolio(1, { version: 2, campaigns }), /version/);
+  const r = run({ campaigns, telemetry: 100, outage: 3, budget: 30 });
+  assert.equal(r.events.filter(e => e.stage === "suspended" && e.week === 2).length, 2);
+  assert(!r.events.some(e => e.stage === "admitted" && e.week === 2));
+  assert(r.events.some(e => e.stage === "recovered"));
+  for (const e of r.events.filter(e => e.stage === "candidate"))
+    assert.equal(e.repo, e.campaign === "left" ? "enterprise/r2" : "enterprise/r3");
+  const p = portfolioContract({ version: 1, campaigns, policy: "demand" });
+  const rows = allocatePortfolio(p, 0, p.campaigns.map(c => ({ c, demand: 1, value: 1, cost: 1 })), 30);
+  assert.deepEqual(rows.map(x => x.limit), [10, 20]);
+});
+
+test("adoption conserves outcome identity across contributors and changes later quotes", () => {
+  const r = run({ budget: 320 }, 6);
+  assert(r.optimizations > 0 && r.audits > 0 && r.savings > 0);
+  assert(r.outcomes.some(o => new Set(o.parents.map(p => p.campaign)).size > 1));
+  assert.equal(new Set(r.outcomes.map(o => o.id)).size, r.outcomes.length);
+  assert.equal(r.outcomes.length, r.manualDeliveries + r.adoptions);
+  assert(Math.abs(r.campaigns.reduce((s, c) => s + c.delivered, 0) - r.adoptions) < 1e-6);
+  const stopped = run({ stop: 5 }, 4);
+  assert(!stopped.events.some(e => e.week >= 5 && e.stage === "admitted"));
+  assert(stopped.delayed > 0);
+});
+
+test("complete overlap splits one benefit; independent and conditional interactions are distinct", () => {
+  const names = ["A", "B", "C"];
+  const additive = [0, 1, 2, 3, 4, 5, 6, 7];
+  assert(campaignEffects(names, additive).every(e => e.interaction === 0));
+  assert.deepEqual(contributions(names, additive).map(x => x.shapley), [1, 2, 4]);
+  assert.deepEqual(campaignEffects(names, [...additive.slice(0, 7), 12])[0].conditional.map(e => e.effect), [0, 5]);
+  assert.deepEqual(contributions(["A", "B"], [0, 1, 1, 1]).map(x => x.shapley), [.5, .5]);
+  const sample = sampleCoalitions(names, enabled => ({ value: Object.values(enabled).filter(Boolean).length }), 7, 16);
+  assert(sample.contributions.every(r => r.mean === 1));
+  const campaigns = names.map(id => campaignSpec("repo-assist", { id: id.toLowerCase(), stop: 1 }));
+  const cells = budget => campaignFactorial(4, { policy: "evidence", teams: 2, budget, concurrency: 100, runners: 100 },
+    campaigns, 1, "credits");
+  assert.deepEqual(cells(1).cells.map(r => r.value), [0, 1, 1, 1, 1, 1, 1, 1]);
+  assert(cells(100000).effects.every(e => e.interaction === 0));
+});
+
+test("accelerated and quarter-hour traces match; worker count does not change ordered rows", async () => {
+  assert.deepEqual(run({ every: 24, offset: 12 }), run({ every: 24, offset: 12, detailed: 1 }));
+  const { design, url } = await resolveStudy({ id: "small-portfolio", template: "campaign-portfolio",
+    arms: ["Human", "Independent", "Review"], seeds: [7, 19], steps: 1 });
+  const rows = await runTrials(design, url, 1);
+  assert.deepEqual(await runTrials(design, url, 3), rows);
+  assert.equal(rows[2].state.value, run({}, 1).value);
+});
+
+test("offline bridge joins attempts once, respects observation time and leaves missing outcomes unidentified", () => {
+  const attempt = { "runtime-repository": "org/control", run: 7, "run-attempt": 1, "started-at": 0 };
+  const row = { campaign: "campaign-one", operation: "o", worker: "w", target: "secret-project",
+    repository: "org/control", run: 7, attempt: 1, credits: 8, observedAt: 3, opportunity: "x" };
+  const input = { version: 1, authorized: true, until: 4, batches: [
+    { source: "cao", authorized: true, observedAt: 2, attempts: [attempt] },
+    { source: "uas", authorized: true, observedAt: 3, recordings: [[{ type: "workflow.info",
+      data: { repository: "org/control", runId: 7, runAttempt: 1, startedAt: 0 } }]] },
+  ], dashboard: [row, row, { ...row, accepted: true, observedAt: 5 }] };
+  const secret = "synthetic study only";
+  const result = campaignEvidence(input, secret);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.attempts, 1);
+  assert.equal(result.summaries.accepted.estimate, null);
+  assert.equal(result.summaries.executed.estimate, 1);
+  assert.doesNotMatch(JSON.stringify(result), /secret-project|org\/control/);
+  assert.throws(() => campaignEvidence({ ...input, authorized: false }, secret), /authorized/);
+});

@@ -18,6 +18,8 @@ import { sharedBuild } from "../src/engine/ecosystem/shared-build.js";
 import { frontier } from "../src/engine/experiment-statistics.js";
 import { automationReport } from "../src/engine/automation-analysis.js";
 import { summarizeOwnership } from "../src/engine/ownership-analysis.js";
+import { campaignReport } from "../src/engine/campaign-analysis.js";
+import { tail } from "../public/forecast/statistics.js";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -76,7 +78,8 @@ export function unpack(record) {
   const metrics = Object.keys(measurements[record.reference]).sort();
   const selector = policies[record.reference].experiment;
   if (selector === ecosystem) checkEcosystem(record);
-  const counts = selector === "centralization-dividend" ? ["demand", "attempts", "useful", "incidents"] :
+  const counts = selector === "campaign-portfolio" ? ["adoptions", "credits", "incidents", "alerts", "escaped"] :
+    selector === "centralization-dividend" ? ["demand", "attempts", "useful", "incidents"] :
     selector === "trusted-maintainer" ? ["opportunities", "verified", "attributed", "merged", "cleanMerged", "customerMinutes"] :
     selector === "shared-build" ? ["repositories", "organizations", "customerMinutes", "backlog", "unresolved"] :
     selector === "blind-investigator" ? ["receipts", "passiveMinutes", "customerMinutes", "unnecessary", "unresolved"] :
@@ -190,6 +193,9 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === "campaign-portfolio")
+    return import("./campaign-portfolio.mjs").then(async ({ portfolioRuns }) =>
+      assert.deepEqual(await portfolioRuns(record), unpack(record), `${record.id}: portfolio outcomes changed`));
   if (record.policies[record.reference].experiment === "centralization-dividend")
     return import("./centralization.mjs").then(async ({ ownershipRuns }) =>
       assert.deepEqual(await ownershipRuns(record), unpack(record), `${record.id}: ownership outcomes changed`));
@@ -293,6 +299,8 @@ export function decompositionReport(rows) {
 
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  if (record.policies[record.reference].experiment === "campaign-portfolio")
+    return { ...metadata, comparisons: campaignReport(rows, record.reference, tail) };
   if (record.policies[record.reference].experiment === "centralization-dividend")
     return { ...metadata, comparisons: summarizeOwnership(rows) };
   if (record.policies[record.reference].experiment === "cost-of-automation")

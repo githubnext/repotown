@@ -64,6 +64,11 @@ export function automationCalendar(seed, p) {
   });
 }
 
+export function maintenanceRisk(failures, runs, faults, coverage) {
+  const historical = (failures + 1) / (runs + 2);
+  return Math.min(1, historical + faults * (1 - coverage / 125) * .25);
+}
+
 function definition(kind, task, p, versions, week) {
   const agentic = kind === "agentic", shared = kind === "shared";
   const configuration = shared ? 1 : p.complexity;
@@ -230,8 +235,7 @@ export function automationEconomics(seed, input = {}, host = null) {
   function risk(a) {
     const faults = a.backlog.filter(b => !["documentation", "handoff", "obsolete"].includes(b.cause)).length;
     if (forecast?.reliability) {
-      const historical = (a.failures + 1) / (a.runs + 2);
-      return Math.min(1, historical + faults * (1 - a.coverage / 125) * .25);
+      return maintenanceRisk(a.failures, a.runs, faults, a.coverage);
     }
     return Math.min(1, .01 * a.implementation + faults * (1 - a.coverage / 125) * .25 +
       (a.aw ? (100 - p.capability) / 200 : 0));

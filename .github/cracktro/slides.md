@@ -87,6 +87,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-automation-economics](slides/com-automation-economics.md)
 - [com-centralization-dividend](slides/com-centralization-dividend.md)
 - [com-learning-dividend](slides/com-learning-dividend.md)
+- [com-campaign-portfolio](slides/com-campaign-portfolio.md)
 - [com-gameplay-balance](slides/com-gameplay-balance.md)
 - [com-player-mastery](slides/com-player-mastery.md)
 - [com-organizational-leverage](slides/com-organizational-leverage.md)

@@ -28,6 +28,15 @@
     "assets": ["ownership-lab.js", "ownership-surface.json", "optimize-centralization.json", "ownership-schema.js"]
   },
   {
+    "id": "campaign-portfolio",
+    "title": "The Campaign Portfolio",
+    "question": "When does coordinating campaigns leave more capacity for clean delivery?",
+    "odd": "campaign-portfolio.md",
+    "interpretation": "Synthetic six-month enterprises. Compare the first eight subsets at fixed capacity. Inspect alerts, incidents and the worst team decile before comparing economic value. Oracle is diagnostic only.",
+    "metrics": ["value", "clean", "credits", "runnerHours", "review", "backlog", "alerts", "worstDecile", "incidents", "adoptions", "coverage", "duplicates", "debt"],
+    "assets": ["ownership-schema.js", "campaign-lab.js"]
+  },
+  {
     "id": "learning-dividend",
     "title": "The Learning Dividend",
     "question": "When does sharing a workflow diagnosis save more work than it costs to teach and check it?",

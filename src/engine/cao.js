@@ -64,7 +64,9 @@ function compile(input, inventory, adapters) {
   const strategy = oneOf(spec.strategy, ["local", "random", "round-robin", "rank"], "strategy");
   count(spec.cooldown, "cooldown");
   whole(spec.perTarget, 1, 1000, "per-target limit");
-  const rows = inventoryBatch([...inventory.values()], spec.inventory);
+  const included = spec.include && new Set(spec.include), excluded = new Set(spec.exclude);
+  const rows = inventoryBatch([...inventory.values()], spec.inventory).filter(row =>
+    (!included || included.has(row.id)) && !excluded.has(row.id));
   const width = Math.min(active.size, resources.dispatches);
   const cap = Math.min(maximum, Math.ceil(rows.length * rollout / 100), width ? Math.floor(resources.dispatches / width) : 0);
   adapter.validate(spec);
@@ -105,11 +107,14 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
   function admit(c, link, task = null) {
     const { resources, workers } = c.spec;
     const profile = task ? workers[link.worker] : resources.orchestrator;
-    const { credits, minutes } = profile;
+    const minutes = profile.minutes;
+    const credits = host.price ? whole(host.price(link, profile), 1, 1e9, "execution quote") : profile.credits;
+    const allocation = host.allocate?.(c.id, link, credits, () => [...states.values()].map(s =>
+      ({ id: s.id, committed: s.spent + s.reserved, running: s.running })));
     const reason = !budget || !resources.budget ? "zero budget" :
       c.running >= resources.concurrency || jobs.size >= concurrency ? "concurrency" :
       c.spent + c.reserved + credits > resources.budget ? "campaign budget" :
-      spent + reserved + credits > budget ? "enterprise budget" : null;
+      spent + reserved + credits > budget ? "enterprise budget" : allocation;
     if (reason) {
       record(c, "rejected", { ...link, reason });
       return;
@@ -119,7 +124,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     const workflow = profile.workflow ?? c.id;
     const run = runtime.submit({ type: "workflow_dispatch", repository: link.repo ?? control,
       actor: c.id, kind: "agent", correlation: dispatch }, workflow,
-    { runsOn: "ubuntu-latest", jobs: [{ id: "agent", steps: ["agent"], needs: [] }] },
+    { runsOn: profile.runsOn ?? "ubuntu-latest", jobs: [{ id: "agent", steps: ["agent"], needs: [] }] },
     { durations: { agent: minutes * 60 } });
     c.running++;
     reserved += credits;
@@ -134,9 +139,10 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     const sorted = [];
     for (const [index, row] of rows.entries()) {
       const repo = row.name, link = { orchestration, repo };
-      const signals = row.enrolled ? host.observe(repo) : null;
+      const signals = row.enrolled ? host.observe(repo, spec) : null;
       const plan = signals && adapter.plan(freeze(structuredClone(signals)), spec);
       const tasks = plan?.tasks.filter(t => c.active.has(t.worker)) ?? [];
+      if (spec.priority) tasks.sort((a, b) => (spec.priority[b.worker] ?? 0) - (spec.priority[a.worker] ?? 0));
       const eligible = tasks.length > 0;
       const reason = !row.enrolled ? "not enrolled" : !signals ? "unavailable" : !eligible ? "no enabled work" : plan.reason;
       const score = plan?.score ?? 0;
@@ -193,7 +199,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     spent += cost;
     c.spent += cost;
     const success = run.conclusion === "success";
-    const result = success && task ? c.adapter.outcome(host.context(repo), task, c.spec, seed, job.start) : null;
+    const result = success && task ? c.adapter.outcome(host.context(repo, c.spec), task, c.spec, seed, job.start) : null;
     const outcome = success ? result?.outcome ?? "success" : "failure";
     if (seconds) bank.charge({ id: workflow }, { aic: cost, failed: outcome === "failure" });
     record(c, "executed", { ...trace, seconds, credits: cost, outcome });
@@ -208,7 +214,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
       bundles.push(bundle);
       record(c, "review", bundle);
     } else {
-      const applied = c.adapter.apply(host.context(repo), task, result, trace);
+      const applied = c.adapter.apply(host.context(repo, c.spec), task, result, trace);
       record(c, applied.status, { ...trace, ...applied });
     }
   }

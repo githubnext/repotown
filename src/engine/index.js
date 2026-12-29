@@ -13,6 +13,8 @@ import { createActionRuntime } from "./action-runtime.js";
 import { createCAO, inventoryBatch } from "./cao.js";
 import { repoAssist, repoAssistAdapter, repoSignals } from "./repo-assist.js";
 import { createAutomation, campaignFactorial } from "./automation-study.js";
+import { campaignPortfolio } from "./campaign-portfolio.js";
+import { campaignSpec, campaignAdapters } from "./campaign-adapters.js";
 import { calibration as calibrateActions } from "./action-resources.js";
 import { COST, VALUE, DEFAULTS, DAY, DAYS, defineEconomy, sampleRun } from "./economy.js";
 import { normalize, summarize } from "./model.js";
@@ -81,6 +83,7 @@ const api = {
   definePortfolio, createPortfolio, restorePortfolio, replayPortfolio, generatePortfolio, importPortfolio, migrationPortfolio,
   portfolioMetrics, portfolioManager,
   createCAO, inventoryBatch, repoAssist, repoAssistAdapter, repoSignals, createAutomation, campaignFactorial,
+  campaignPortfolio, campaignSpec, campaignAdapters,
   enterprisePortfolio, weekendPortfolio, portfolioStaffing, enterprise: { activities, archetypes, competencies, neighborhoods },
   HALL, MEETING_ROOM, CAFETERIA, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),
