@@ -1,4 +1,5 @@
 import { decisionCatalog } from "../net/decision-catalog.js";
+import { policyStatus } from "../checks.js";
 import { issueDecisionEvidence } from "../net/decision-evidence.js";
 import { competency, developer, domainOf, headOf } from "./settings.js";
 import { knowledge } from "./knowledge.js";
@@ -54,7 +55,7 @@ export function observation(ctx, target, actor, inputs = null) {
   const author = e.work?.authorId ?? e.author;
   const evidence = {
     title: e.label.slice(0, 160), body: (e.body ?? "").slice(0, 400), labels,
-    domain, priority: e.work?.priority ?? "maintenance", checks: e.checks ?? "", head: headOf(e).slice(0, 120),
+    domain, priority: e.work?.priority ?? "maintenance", checks: policyStatus(e) ?? "", head: headOf(e).slice(0, 120),
     review: e.review ?? "", debt: e.debtMetrics?.principal ?? 0,
     role: d.role, goals, skill: competency(d, domain) ?? null, riskAversion: d.riskAversion, switchCost: d.switchCost,
     rapport: rapport(ctx, actor, author, domain, d.buddies.includes(author) ? 4 : 2),

@@ -1,4 +1,5 @@
 import { fail, oneOf } from "../util.js";
+import { policyStatus } from "../checks.js";
 import { calendar } from "./calendar.js";
 import { ecosystemSettings, validateRelease } from "./settings.js";
 import { compareVersions, packageName, resolveDependencies, satisfies, validateRange } from "./resolver.js";
@@ -441,8 +442,11 @@ export function createEcosystem(config, saved = null, faults = []) {
       boardVersion++;
     }
     if (pull.state === "closed") close(r, pr, "closed", pr.parent);
-    else if (pr.managed && (pull.checks === "failure" || pull.checks === "success"))
-      checked(r, pr, pull.checks === "failure" ? pr.failures.find(f => f.detected) ?? { reason: "CI" } : null, pr.parent);
+    else if (pr.managed) {
+      const status = policyStatus(pull);
+      if (status === "failure" || status === "success")
+        checked(r, pr, status === "failure" ? pr.failures.find(f => f.detected) ?? { reason: "CI" } : null, pr.parent);
+    }
   }
   function land(r, prs, edges, by, parent) {
     const declarations = prs[0].declarations, changes = additions(edges, r.installed);

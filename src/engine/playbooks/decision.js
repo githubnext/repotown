@@ -4,6 +4,7 @@ import { competency, HOUR, WEEK, responsible } from "./settings.js";
 import { knowledge } from "./knowledge.js";
 import { indexOfGraph } from "../software/graph.js";
 import { pathFor } from "./architecture.js";
+import { policyStatus } from "../checks.js";
 
 // This hook cannot be installed by a JSON game, save, extension or playbook.
 export const STUDY = Symbol("synthetic playbook study");
@@ -106,7 +107,7 @@ export function observeDecision(ctx, person, offers, available, sessions, occupi
         ...(architecture && { architecture: structuredClone(architecture) }),
         features: [
           ...actions.map(a => Number(a === action)), population, items.size, occupied, architecture ? Math.min(8, architecture.breadth) : p.regions.length, p.conflicts,
-          Number(e.checks === "failure"), competency(person, p.domain) ?? null, person.riskAversion, person.switchCost,
+          Number(policyStatus(e) === "failure"), competency(person, p.domain) ?? null, person.riskAversion, person.switchCost,
           proficiency, Number(responsible(person, "planning")), parts.base, parts.urgency, parts.affinity, parts.preference, expectedMinutes100 / 100,
           architecture ? (e.debtMetrics?.principal ?? 0) + architecture.principal : e.debtMetrics?.principal ?? null,
           architecture ? (e.debtMetrics?.forecast ?? 0) + architecture.minutes : e.debtMetrics?.forecast ?? null,

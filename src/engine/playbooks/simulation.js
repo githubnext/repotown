@@ -112,7 +112,8 @@ function fresh(host, step, restoring = false) {
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     observingSince: now, merges: [], history: host.history, receipts: [], overlaps: {},
-    pool: runnerPool(), actions: host.history ? null : host.actions, integration: config.mergeQueue ? integration() : null,
+    pool: runnerPool(), actions: host.history ? null : host.actions, checkService: host.history ? null : host.checkService,
+    integration: config.mergeQueue ? integration() : null,
     outcomes: new Map(), specificationOutcomes: new Map(), specificationMain: new Map(), capacitySeconds: 0,
     branches: new Map(), branchRuns: new Map(), nextCommit: 1, gitMain: "base", gitHistory: [],
     stats: { managedMerges: 0, defectiveMerges: 0, calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
@@ -546,7 +547,7 @@ function restore(host, step, input) {
         p.readyCI && (p.kind !== "pull" || typeof p.readyCI.build !== "boolean" || typeof p.readyCI.test !== "boolean" || p.tested) ||
         p.readyRun && (p.kind !== "pull" || p.tested || !validBuild(p.readyRun) || p.readyRun.trigger !== "ready_for_review") ||
         p.ci && (!p.managed && !p.specification && !p.architecture && !outsideRevision(p, e) && !p.ci.external && p.ci.trigger !== "ready_for_review" ||
-          p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
+          p.tested || !e.requiredChecks && e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
         p.agentCI && (!p.managed || p.tested || p.agentCI.target != null || !validBuild(p.agentCI, true)) ||
         p.failedReadyRun && p.failedReadyRun.trigger !== "ready_for_review" ||
         [p.failedRun, p.failedReadyRun].some(run => run &&
@@ -850,7 +851,8 @@ export function createPlaybooks(host, saved) {
           before.branch.townbyte?.main !== model.branch.townbyte?.main || !same(before.branch.files, model.branch.files)) {
         s.baseVersion++;
         invalidate(ctx, 0, "base changed");
-      } else if (!same(workflows(before), workflows(model))) invalidate(ctx, 0, "workflow changed");
+      } else if (!same(workflows(before), workflows(model)) || !same(before.requiredChecks, model.requiredChecks) ||
+          !same(before.branch.requiredChecks, model.branch.requiredChecks)) invalidate(ctx, 0, "workflow changed");
     }
     for (const e of model.entities) if (e.kind === "feature" && e.state === "shipped" && before.byId.get(e.id)?.state !== "shipped")
       ctx.stats.featuresShipped++;
@@ -882,7 +884,9 @@ export function createPlaybooks(host, saved) {
     for (const id of ids) {
       const old = before.byId.get(id), e = model.byId.get(id);
       if (before.name === model.name && old && e && old.kind === e.kind && old.state === e.state &&
-          old.checks === e.checks && old.requireCI === e.requireCI && old.review === e.review && old.author === e.author && old.assignee === e.assignee &&
+          old.checks === e.checks && old.requireCI === e.requireCI && old.stack?.ciBlocked === e.stack?.ciBlocked &&
+          JSON.stringify(old.requiredChecks) === JSON.stringify(e.requiredChecks) &&
+          old.mergeSha === e.mergeSha && old.review === e.review && old.author === e.author && old.assignee === e.assignee &&
           old.closes === e.closes && old.size === e.size && old.repo === e.repo && old.branch === e.branch &&
           old.base === e.base && old.sourceMerge?.head === e.sourceMerge?.head && old.sourceMerge?.base === e.sourceMerge?.base &&
           old.stack?.blockingPR === e.stack?.blockingPR &&
@@ -965,7 +969,7 @@ export function createPlaybooks(host, saved) {
       }
       const same = p && p.kind === e.kind && before.name === model.name && old?.repo === e.repo;
       if (!same || p.head !== headOf(e) || p.domain !== domainOf(e) || old?.author !== e.author ||
-          old?.base !== e.base || old?.sourceMerge?.head !== e.sourceMerge?.head || old?.sourceMerge?.base !== e.sourceMerge?.base ||
+          old?.base !== e.base || old?.mergeSha !== e.mergeSha || old?.sourceMerge?.head !== e.sourceMerge?.head || old?.sourceMerge?.base !== e.sourceMerge?.base ||
           old?.work?.reviewRoute !== e.work?.reviewRoute ||
           ctx.architecture && JSON.stringify(old?.work?.operations) !== JSON.stringify(e.work?.operations) ||
           JSON.stringify(old?.work?.responsePlan) !== JSON.stringify(e.work?.responsePlan) ||
@@ -997,7 +1001,7 @@ export function createPlaybooks(host, saved) {
         if (alert) p.alert = alert;
         ctx.items.set(id, p);
         if (!ctx.internal && !host.history && e.kind === "pull" && before.name === model.name &&
-            (!old && !e.checks || old?.state === "closed" || old && headOf(old) !== p.head)) {
+            (!old && (!e.checks || e.requiredChecks) || old?.state === "closed" || old && (headOf(old) !== p.head || old.mergeSha !== e.mergeSha))) {
           const activity = p.openingActivity ?? (old ? "synchronize" : "opened");
           const suite = workflowCI(model, "pull_request", e.base || model.branch.label,
             { activity, changedFiles: e.work?.files?.map(f => f.path) });
@@ -1005,7 +1009,7 @@ export function createPlaybooks(host, saved) {
             p.ci = startBuild(ctx, null, { ...suite, external: true }, "pr", H(p));
             p.pendingNotice = true;
           }
-          if (suite || e.checks === "success" || e.checks === "pending") {
+          if (!e.checkObservations?.length && (suite || e.checks === "success" || e.checks === "pending")) {
             e.checks = suite ? "pending" : "";
             updatePullStatus(model, e, pullStatus(e, !!e.stack.blockingPR));
           }
@@ -1014,7 +1018,7 @@ export function createPlaybooks(host, saved) {
       p.priority = e.work?.priority ?? "maintenance";
       p.required = e.work?.requiredReviewers ?? ctx.config.requiredReviewers;
       if (p.H) p.humanGoal = goal(p);
-      if (p.ci && e.checks !== "pending") {
+      if (p.ci && !e.requiredChecks && e.checks !== "pending") {
         cancelRun(ctx, p.ci);
         p.ci = null;
       }
@@ -1396,6 +1400,7 @@ export function createPlaybooks(host, saved) {
   }
   function stepBoard() {
     ctx.actions?.advance(ctx.now);
+    ctx.checkService?.flush();
     if (ctx.actions) grant(ctx, granted, true);
     if (ctx.org && ctx.now >= (ctx.org.day + 1) * DAY) {
       const active = advisor && ctx.roster().filter(id => availableActor(ctx, id));
@@ -1460,8 +1465,8 @@ export function createPlaybooks(host, saved) {
       }
       const items = ctx.integration ? [...ctx.items.values()].sort(byHead) : ctx.items.values();
       for (const p of items) if (p.managed && ctx.items.has(p.id)) reconcile(p);
-      if (ctx.integration) integrate(ctx, queueReady, batch => {
-        host.land(batch.map(p => pinHead(p.id)));
+      if (ctx.integration) integrate(ctx, queueReady, (batch, groups) => {
+        host.land(batch.map(p => pinHead(p.id)), groups);
         ctx.note?.("queue", "landed", { target: batch.at(-1).id, children: batch.map(p => p.id) });
       }, p => policy(ctx, p), host.canLand);
       grant(ctx, granted);
@@ -1584,7 +1589,7 @@ export function createPlaybooks(host, saved) {
     }
   }
 
-  let staffVersion = -1, staff, developerCount, idleUntil = 0, idleActionsVersion, intelligenceRevision;
+  let staffVersion = -1, staff, developerCount, idleUntil = 0, idleActionsVersion, idleGroupVersion, intelligenceRevision;
   const blocked = new Set(host.portfolioLease ? saved?.blockedResidents : []);
   function tick() {
     if (!ctx) return;
@@ -1644,12 +1649,14 @@ export function createPlaybooks(host, saved) {
       }
     }
     ctx.fraction = ticks % SCALE;
+    if (ctx.integration && idleGroupVersion !== ctx.checkService?.groupVersion) ctx.dirty = true;
     if (!ctx.dirty && ctx.now < idleUntil && idleActionsVersion === ctx.actions?.version) idle(ctx, Math.min(end, idleUntil));
     while (ctx.now < end) {
       if (ctx.ai) sampleAI(ctx);
       stepBoard();
       idleUntil = interval(ctx, end, host) ?? 0;
       idleActionsVersion = ctx.actions?.version;
+      idleGroupVersion = ctx.checkService?.groupVersion;
     }
     ctx.internal = false;
     ctx.actions?.advance(ctx.now);
@@ -1904,7 +1911,7 @@ export function createPlaybooks(host, saved) {
   }
   function waiting(p) {
     const id = p.id, pull = ctx.model.byId.get(id);
-    if (p.ci && pull.requireCI !== false) return "Waiting for CI";
+    if (p.ci && !checksAllowMerge(pull)) return "Waiting for CI";
     const repair = needsRepair(p, pull);
     if (!repair && p.botState === "pending" && p.votes.length >= p.humanGoal) return "Waiting for bot comment";
     if (!repair && !checksAllowMerge(pull)) return pull.checks ? "Waiting for green checks" : "Required CI check is missing";
