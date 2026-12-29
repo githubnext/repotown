@@ -376,3 +376,54 @@ ownership. The broad inclusive intervals also reflect the discrete support.
 The largest rank CDF deviation was 0.095, inside the simultaneous 0.117
 band. This does not establish uniformity or rescue the missed day-eight
 responses in the separate misspecification study.
+
+### Prospective comparison · week-three-v1
+
+**Question.** Does extending a continuous fit from seven to fourteen days
+improve forecasts of a full subsequent week under a new runner policy?
+This is a follow-up motivated by the missed day-eight responses. It uses
+no panel-1 observations, posteriors, or rollout blocks. It cannot make
+the original comparison confirmatory after the fact.
+
+**Frozen before simulation.** Cross two true portfolios (one owned runner,
+none borrowed, four-hour service; two owned plus one borrowed, two-hour
+service) with routine automation off and on. Keep the coordinator's 500
+credits for the whole run, including the intervention. Do not replenish
+credits, restart calendars or remove stalled weeks. Hold automation fixed
+at its observed setting. Generate two upkeep tasks per day in all four
+cases, omitted from the fitted family. Fit outside mobile using the same
+priors, scales, lens, history matching and ABC budget as panel 1. For each
+case use four independent continuous workloads. Pair the [0,168) and
+[0,336) training prefixes on each workload and use the same simulation
+seed for both fits. No fit may see later events or the rollout.
+
+Use `seedFor(1729, "week-three-v1", case, stream, index)` with cases
+`slow-manual`, `slow-auto`, `mixed-manual`, `mixed-auto`. Streams:
+`training` indices 0–3, `fit` and `prediction` index 0, and `rollout`
+indices 0–63. Use the existing stratified mixture sampler for 64 matched
+prediction draws per case. For each draw start empty, run to hour 504,
+and compare leaving capacity alone with setting **owned** slots to five
+at hour 336. Count observed deliveries during [336,504). Preserve both
+weeks of pre-treatment demand and verify matching pre-treatment records
+within each pair. Use the same prediction workloads for all methods,
+independent of the 64 new rollout workloads per case.
+
+Freeze and fingerprint both weeks' weighted fits and all forecasts
+**before** generating rollout outcomes. Keep empty or exhausted fits and
+mark unavailable contrasts unsupported. Compare the two unmodified fits,
+the default town with the same automation setting, and a point forecast
+of zero effect. As a separate mechanism check, enable upkeep on each
+frozen posterior draw without refitting. Do not select a winner on these
+cases or feed them to Feature Grower.
+
+**Primary endpoint:** within each case, mean paired reduction in effect
+CRPS (seven-day minus fourteen-day fit). Positive favors more history.
+Use 1,000 percentile bootstrap resamples of whole rollout pairs. Report
+95% intervals as descriptive, conditional on the fitted populations and
+prediction samples; no pooled or multiple-testing claim. Also report
+the observed and predicted effect, central 90% predictive coverage and
+width, Brier score for at least one extra delivery, and paired CRPS
+changes against the baselines and upkeep variants. Preserve arm totals:
+correctly forecasting no effect when both arms have stalled does not
+demonstrate accurate levels. This is a synthetic stress test, not a
+causal claim about a real organization.
