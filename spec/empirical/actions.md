@@ -19,6 +19,9 @@ extend this worker without changing its default two-versus-four control.
 For opt-in elastic pools, see [runner provisioning and The Monday Morning
 Surge](runner-provisioning.md). Fleet decisions change physical supply;
 the existing job scheduler still decides every grant.
+For enterprise runner groups, budgets, chargeback and the three control
+planes, see [enterprise capacity and The Enterprise
+Commons](enterprise-capacity.md).
 
 For synthetic material integrity, pass `{ lineage: buildLineage(conditions) }`
 as the runtime's third argument and supply `event.build` with `resources`,
