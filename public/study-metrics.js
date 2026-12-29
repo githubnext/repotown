@@ -28,6 +28,9 @@ export const STUDY_MISSING_RULES = Object.freeze({
       tailDependence: -1,
     }),
   }),
+  "enterprise-campaign-surge": Object.freeze({
+    metrics: Object.freeze({ recoveryDays: -1 }),
+  }),
   monoculture: Object.freeze({ all: -1 }),
   "learning-dividend": Object.freeze({
     metrics: Object.freeze(Object.fromEntries([
@@ -158,6 +161,21 @@ const LOWER_METRICS = new Set([
 export const STUDY_DIRECTION_OVERRIDES = Object.freeze({
   "security-economy": Object.freeze({ retained: "lower" }),
   "invisible-enterprise": Object.freeze({ logScore: "lower" }),
+  "enterprise-campaign-surge": Object.freeze({
+    clean: "higher",
+    reviewQueue: "lower",
+    peak: "lower",
+    recoveryDays: "lower",
+    teamInequality: "lower",
+    credits: "lower",
+    cancellations: "neutral",
+    attention: "lower",
+    hidden: "lower",
+    debt: "lower",
+    coverage: "higher",
+    saturation: "neutral",
+    peakAfterSurge: "lower",
+  }),
 });
 
 /** @type {Readonly<Record<string, ReadonlySet<string>>>} */

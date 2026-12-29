@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { resolveStudy } from "../public/studies.js";
 import { campaignPortfolio } from "../src/engine/campaign-portfolio.js";
+import { campaignSurgeTrial } from "../src/engine/enterprise-twin.js";
 import { securityGovernor } from "../src/engine/ecosystem/security-governor.js";
 import { traceProvenance } from "../src/engine/provenance.js";
 import { compareStudyArms } from "../src/engine/study-semantics.js";
@@ -60,6 +61,26 @@ test("delayed telemetry changes shadow decisions without changing the daily plan
   assert.notDeepEqual(early.proposals, late.proposals);
 });
 
+test("campaign surge replay is deterministic and exposes its factorial state", () => {
+  function run(mask) {
+    const trial = campaignSurgeTrial(7, { mask });
+    for (let day = 0; day < 42; day++) trial.step();
+    return trial.read();
+  }
+  const baseline = run(0);
+  const replay = run(0);
+  const combined = run(63);
+  assert.deepEqual(replay, baseline);
+  assert.equal(baseline.day, 42);
+  assert.equal(baseline.factorQueueMode, 0);
+  assert.equal(combined.factorQueueMode, 1);
+  assert.equal(combined.factorAgentMode, 1);
+  assert.ok(combined.cancellations > baseline.cancellations);
+  assert.ok(combined.credits >= 0);
+  assert.ok(combined.reviewQueue >= 0);
+  assert.ok(Number.isFinite(combined.teamInequality));
+});
+
 test("a complete tie arm cannot lend evidence to a selectively observed candidate", () => {
   const seeds = Array.from({ length: 10 }, (_, i) => i + 1);
   const armNames = ["reference", "candidate", "tie"];
@@ -80,6 +101,74 @@ test("a complete tie arm cannot lend evidence to a selectively observed candidat
     assert.equal(outcome.bestCandidateArm, null);
   }
   assert.equal(compare(10).bestCandidateArm, "candidate");
+});
+
+test("registered factorial metadata estimates paired main effects and two-factor interactions", () => {
+  const seeds = [7, 19];
+  const factors = [
+    { id: "capacity", name: "Capacity", field: "capacity", low: "low", high: "high" },
+    { id: "adaptation", name: "Adaptation", field: "adaptation", low: "fixed", high: "adaptive" },
+  ];
+  const cells = [
+    ["low", "fixed", "00", 0, 0],
+    ["high", "fixed", "10", 1, 0],
+    ["low", "adaptive", "01", 0, 1],
+    ["high", "adaptive", "11", 1, 1],
+  ];
+  const trials = seeds.flatMap(seed => cells.map(([capacity, adaptation, arm, x, y]) => ({
+    arm,
+    seed,
+    config: { capacity, adaptation },
+    state: { outcome: seed + 3 * x + 2 * y + 4 * x * y },
+  })));
+  const result = reduceStudyResults({
+    studyId: "factorial",
+    templateId: "dummy",
+    title: "Factorial test",
+    question: "Test interactions",
+    executionStatus: "completed",
+    armNames: ["00", "01", "10", "11"],
+    referenceArm: "00",
+    seeds,
+    metricsMeta: buildMetricsMetadata({ id: "dummy", metrics: ["outcome"] }),
+    factorial: { factors, metrics: ["outcome"] },
+    trials,
+  });
+  assert.equal(result.factorialEffects.status, "estimated");
+  assert.equal(result.factorialEffects.mainEffects.find(effect => effect.factorId === "capacity").estimate, 5);
+  assert.equal(result.factorialEffects.mainEffects.find(effect => effect.factorId === "adaptation").estimate, 4);
+  assert.equal(result.factorialEffects.interactions[0].estimate, 4);
+  assert.deepEqual(result.factorialEffects.interactions[0].ci95, [4, 4]);
+  assert.equal(result.scientificOutcome.decision, "abstain");
+});
+
+test("surge recovery censoring is machine-readable and never treated as zero", () => {
+  const [recovery] = buildMetricsMetadata({
+    id: "enterprise-campaign-surge",
+    metrics: ["recoveryDays"],
+  });
+  assert.equal(recovery.sentinel, -1);
+  assert.equal(recovery.censoredWhenSentinel, true);
+  const result = reduceStudyResults({
+    studyId: "enterprise-campaign-surge",
+    templateId: "enterprise-campaign-surge",
+    title: "Enterprise Campaign Surge",
+    question: "How fast is recovery?",
+    executionStatus: "completed",
+    armNames: ["reference", "candidate"],
+    referenceArm: "reference",
+    seeds: [7, 19],
+    metricsMeta: [recovery],
+    limitations: [{ id: "test", classification: "unidentifiable", quantity: "field validity", basis: "No empirical observations." }],
+    trials: ["reference", "candidate"].flatMap(arm => [7, 19].map(seed => ({
+      arm,
+      seed,
+      state: { recoveryDays: -1 },
+    }))),
+  });
+  assert.equal(result.arms.reference.recoveryDays.censoredCount, 2);
+  assert.equal(result.arms.reference.recoveryDays.mean, null);
+  assert.equal(result.limitations[0].classification, "unidentifiable");
 });
 
 test("campaign value alone cannot establish support when alerts are missing or worse", async () => {

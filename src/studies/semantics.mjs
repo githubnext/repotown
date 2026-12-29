@@ -68,7 +68,7 @@ const CENSORED_TIME_METRICS = new Set([
   "breakEven", "detectionHours", "diagnosisHours", "recoveryHours", "detectionMinutes",
   "acknowledgementMinutes", "containmentMinutes", "recoveryMinutes", "authorizationMinutes",
   "firstReportMinutes", "sufficientMinutes", "recognitionMinutes", "firstDiagnosis",
-  "subsequentDiagnosis", "firstBreach", "firstHypothesis", "timeToDiversity", "timeToUpgrade",
+  "subsequentDiagnosis", "firstBreach", "firstHypothesis", "recoveryDays", "timeToDiversity", "timeToUpgrade",
   "upgradeLatency", "exhaustion", "decisionMinutes", "leadMinutes",
 ]);
 
@@ -706,6 +706,167 @@ export function evaluateScientificOutcome({
   };
 }
 
+function factorialLevel(config, factor) {
+  if (Number.isInteger(factor.bit) && typeof config?.mask === "number") {
+    return (config.mask & (1 << factor.bit)) === 0 ? factor.low : factor.high;
+  }
+  if (typeof factor.field === "string") {
+    const value = config?.[factor.field];
+    return value === factor.low || value === factor.high ? value : null;
+  }
+  return null;
+}
+
+function mean(values) {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function factorialMetricValue(row, metric, entryLike) {
+  const value = studyMetricValue(entryLike, row?.state?.[metric], metric);
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Estimate paired factorial main effects and two-factor difference-in-differences.
+ * Each seed contributes one estimate after averaging over the other factor cells.
+ * @param {any} factorial
+ * @param {Array<{ arm: string, seed: number | string, config?: Record<string, any>, state: Record<string, any> }>} trials
+ * @param {Array<number | string>} seeds
+ * @param {Record<string, any>} entryLike
+ * @param {string} seedKey
+ */
+function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) {
+  const factors = factorial?.factors;
+  const metrics = factorial?.metrics;
+  if (!Array.isArray(factors) || factors.length < 2 || factors.length > 10 ||
+      !Array.isArray(metrics) || metrics.length === 0) {
+    return { status: "invalid-design", reason: "Factorial metadata requires 2 to 10 factors and at least one metric." };
+  }
+
+  const levelsByFactor = factors.map(factor => [factor.low, factor.high]);
+  if (new Set(factors.map(factor => factor?.id)).size !== factors.length ||
+      factors.some((factor, index) =>
+    typeof factor?.id !== "string" || factor.id.length === 0 ||
+    factor.low === undefined || factor.high === undefined || factor.low === factor.high ||
+    (factor.bit !== undefined && (!Number.isInteger(factor.bit) || factor.bit < 0 || factor.bit > 31)) ||
+    !levelsByFactor[index].every(level => ["string", "number", "boolean"].includes(typeof level)),
+  )) {
+    return { status: "invalid-design", reason: "Every factor must declare a unique ID, two distinct scalar levels and a valid configuration field or bit." };
+  }
+
+  const cells = new Map();
+  for (const row of trials) {
+    const values = factors.map(factor => factorialLevel(row.config, factor));
+    if (values.some(value => value === null)) {
+      return { status: "invalid-design", reason: "A trial configuration does not expose all declared factorial levels." };
+    }
+    const key = JSON.stringify([row.seed, ...values]);
+    if (cells.has(key)) {
+      return { status: "invalid-design", reason: "Duplicate seed-by-factor cells prevent paired factorial estimation." };
+    }
+    cells.set(key, row);
+  }
+
+  const lookup = (seed, values) => cells.get(JSON.stringify([seed, ...values]));
+  const metricValue = (row, metric) => row ? factorialMetricValue(row, metric, entryLike) : null;
+  const nFactors = factors.length;
+  const mainEffects = [];
+  const interactions = [];
+
+  for (const metric of metrics) {
+    for (let factorIndex = 0; factorIndex < nFactors; factorIndex++) {
+      const factor = factors[factorIndex];
+      const otherIndices = factors.map((_, i) => i).filter(i => i !== factorIndex);
+      const blocksPerSeed = 1 << otherIndices.length;
+      const seedEffects = [];
+      let completeBlocks = 0;
+      for (const seed of seeds) {
+        const contrasts = [];
+        for (let block = 0; block < blocksPerSeed; block++) {
+          const lowValues = factors.map((f, i) => i === factorIndex ? f.low :
+            (block & (1 << otherIndices.indexOf(i))) === 0 ? f.low : f.high);
+          const highValues = [...lowValues];
+          highValues[factorIndex] = factor.high;
+          const low = metricValue(lookup(seed, lowValues), metric);
+          const high = metricValue(lookup(seed, highValues), metric);
+          if (low === null || high === null) continue;
+          contrasts.push(high - low);
+          completeBlocks++;
+        }
+        if (contrasts.length === blocksPerSeed) seedEffects.push(mean(contrasts));
+      }
+      const estimate = seedEffects.length ? mean(seedEffects) : null;
+      mainEffects.push({
+        factorId: factor.id,
+        factorName: factor.name ?? factor.id,
+        low: factor.low,
+        high: factor.high,
+        metric,
+        estimate,
+        ci95: bootstrapMeanCi95(seedEffects, `${seedKey}:main:${factor.id}:${metric}`),
+        nSeeds: seedEffects.length,
+        completeBlocks,
+        missingBlocks: blocksPerSeed * seeds.length - completeBlocks,
+      });
+    }
+
+    for (let first = 0; first < nFactors; first++) {
+      for (let second = first + 1; second < nFactors; second++) {
+        const left = factors[first], right = factors[second];
+        const otherIndices = factors.map((_, i) => i).filter(i => i !== first && i !== second);
+        const blocksPerSeed = 1 << otherIndices.length;
+        const seedEffects = [];
+        let completeBlocks = 0;
+        for (const seed of seeds) {
+          const contrasts = [];
+          for (let block = 0; block < blocksPerSeed; block++) {
+            const values = factors.map((factor, i) => {
+              if (i === first || i === second) return factor.low;
+              return (block & (1 << otherIndices.indexOf(i))) === 0 ? factor.low : factor.high;
+            });
+            const ll = metricValue(lookup(seed, values), metric);
+            values[first] = left.high;
+            const hl = metricValue(lookup(seed, values), metric);
+            values[second] = right.high;
+            const hh = metricValue(lookup(seed, values), metric);
+            values[first] = left.low;
+            const lh = metricValue(lookup(seed, values), metric);
+            if ([ll, hl, hh, lh].some(value => value === null)) continue;
+            contrasts.push(hh - hl - lh + ll);
+            completeBlocks++;
+          }
+          if (contrasts.length === blocksPerSeed) seedEffects.push(mean(contrasts));
+        }
+        interactions.push({
+          factorIds: [left.id, right.id],
+          factorNames: [left.name ?? left.id, right.name ?? right.id],
+          metric,
+          estimand: "high-high minus high-low minus low-high plus low-low",
+          estimate: seedEffects.length ? mean(seedEffects) : null,
+          ci95: bootstrapMeanCi95(seedEffects, `${seedKey}:interaction:${left.id}:${right.id}:${metric}`),
+          nSeeds: seedEffects.length,
+          completeBlocks,
+          missingBlocks: blocksPerSeed * seeds.length - completeBlocks,
+        });
+      }
+    }
+  }
+
+  const allEffects = [...mainEffects, ...interactions];
+  return {
+    status: allEffects.every(effect => effect.nSeeds >= 2 && effect.estimate !== null)
+      ? "estimated"
+      : "insufficient-complete-blocks",
+    estimand: "paired high-minus-low effect averaged over all other factor combinations",
+    interactionEstimand: "paired high-high minus high-low minus low-high plus low-low, averaged over other factors",
+    intervalMethod: factorial.intervalMethod ?? "paired-percentile-bootstrap-1000",
+    factors: factors.map(({ id, name, low, high }) => ({ id, name: name ?? id, low, high })),
+    metrics: [...metrics],
+    mainEffects,
+    interactions,
+  };
+}
+
 /**
  * Aggregate completed or partial trial rows into arm summaries, pairwise comparisons, and scientific outcome.
  * @param {{
@@ -721,7 +882,9 @@ export function evaluateScientificOutcome({
  *   seeds: Array<number | string>,
  *   referenceArm: string,
  *   metricsMeta: MetricMetadata[],
- *   trials: Array<{ arm: string, seed: number | string, position?: { step: number, time?: number }, state: Record<string, any> }>
+ *   limitations?: Array<Record<string, any>>,
+ *   factorial?: Record<string, any>,
+ *   trials: Array<{ arm: string, seed: number | string, config?: Record<string, any>, position?: { step: number, time?: number }, state: Record<string, any> }>
  * }} input
  */
 export function reduceStudyResults(input) {
@@ -738,6 +901,8 @@ export function reduceStudyResults(input) {
     seeds,
     referenceArm,
     metricsMeta,
+    limitations = [],
+    factorial = null,
     trials,
   } = input;
 
@@ -798,6 +963,18 @@ export function reduceStudyResults(input) {
       observedPairedSeeds: 0,
       guardrailViolations: [],
     }
+    : factorial
+      ? {
+        decision: /** @type {ScientificDecision} */ ("abstain"),
+        reason: "Factorial contrasts describe this synthetic model's response only; empirical predictive validity and causal intervention effects are unestablished.",
+        confidenceLevel: 0.95,
+        primaryMetric: metricsMeta[0]?.name ?? null,
+        referenceArm: effectiveRef,
+        bestCandidateArm: null,
+        minPairedSeedsRequired: 4,
+        observedPairedSeeds: seeds.length,
+        guardrailViolations: [],
+      }
     : evaluateScientificOutcome({
       executionStatus,
       armNames,
@@ -806,6 +983,10 @@ export function reduceStudyResults(input) {
       armSummaries,
       comparisons,
     });
+
+  const factorialEffects = factorial
+    ? estimateFactorialEffects(factorial, trials, seeds, entryLike, `${templateId || studyId}:factorial`)
+    : null;
 
   return {
     studyId,
@@ -824,6 +1005,8 @@ export function reduceStudyResults(input) {
     arms: armSummaries,
     comparisons,
     scientificOutcome: outcome,
+    ...(limitations.length ? { limitations } : {}),
+    ...(factorialEffects ? { factorialEffects } : {}),
   };
 }
 
@@ -849,6 +1032,7 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
   const missingMetrics = summary.metrics
     .filter(m => Object.values(summary.arms).some(a => (a[m.name]?.missingCount ?? 0) > 0))
     .map(m => m.name);
+  const modelLimitations = summary.limitations ?? [];
 
   let headline = `${summary.title}: ${outcome.decision.toUpperCase()} — ${outcome.reason}`;
   /** @type {string[]} */
@@ -863,6 +1047,9 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
   }
   if (missingMetrics.length) {
     caveats.push(`Unavailable/sentinel measurements omitted on: ${missingMetrics.join(", ")}.`);
+  }
+  for (const limitation of modelLimitations) {
+    caveats.push(`${limitation.classification}: ${limitation.quantity} — ${limitation.basis}`);
   }
 
   if (audience === "player") {

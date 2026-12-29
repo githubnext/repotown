@@ -4,6 +4,50 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("enterprise campaign surge exposes factorial assumptions and model limitations", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#enterprise-campaign-surge` });
+  await loaded;
+  const text = await evaluate(async ({ document }) => {
+    for (let i = 0; i < 200 && !document.body.innerText.includes("Enterprise Campaign Surge"); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    document.querySelectorAll("details").forEach(details => { details.open = true; });
+    return document.body.innerText;
+  });
+  assert.match(text, /512 attempts/);
+  assert.match(text, /Pooled versus calendar-aware reviewer capacity/);
+  assert.match(text, /Clean maintenance changes/);
+  assert.match(text, /not general product delivery/);
+  assert.match(text, /unidentifiable:/);
+  assert.match(text, /preserve every arm to estimate interactions/);
+
+  const demo = encodeURIComponent(JSON.stringify({
+    id: "surge-browser-test",
+    template: "enterprise-campaign-surge",
+    seeds: [7],
+    steps: 42,
+    arms: ["000000", "111111"],
+  }));
+  const demoLoaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#${demo}` });
+  await demoLoaded;
+  const demoText = await evaluate(async ({ document }) => {
+    const button = Array.from(document.querySelectorAll("button"))
+      .find(candidate => candidate.textContent === "Run study");
+    button.click();
+    for (let i = 0; i < 200 && !Array.from(document.querySelectorAll("button"))
+      .some(candidate => candidate.textContent === "Run again"); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return document.body.innerText;
+  });
+  assert.match(demoText, /Aggregate only/);
+  assert.match(demoText, /no faithful interactive town replay/);
+  assert.doesNotMatch(demoText, /Explore 000000/);
+});
+
 cityTest("research laboratory spends a paired budget and separates screening from evidence", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

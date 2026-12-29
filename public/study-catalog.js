@@ -23,6 +23,46 @@ function download(label, file, data) {
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
 const label = name => name[0].toUpperCase() + name.slice(1).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`);
 const quantity = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+const metricLabel = (entry, name) => entry.metricDefinitions?.[name]?.label ?? label(name);
+
+function factorValue(config, factor) {
+  if (!Number.isInteger(factor.bit) || typeof config?.mask !== "number") return null;
+  return (config.mask & (1 << factor.bit)) === 0 ? factor.low : factor.high;
+}
+
+function factorTable(entry) {
+  const factors = entry.factorial?.factors ?? [];
+  if (factors.length === 0) return null;
+  return h("table", { "aria-label": "Factorial assumptions" },
+    h("thead", {}, h("tr", {}, ["Factor", "Low", "High"].map(title => h("th", { scope: "col" }, title)))),
+    h("tbody", {}, factors.map(factor => h("tr", {},
+      h("th", { scope: "row" }, factor.name ?? factor.id),
+      h("td", {}, String(factor.low)),
+      h("td", {}, String(factor.high))))));
+}
+
+function modelLimitations(entry) {
+  const limitations = entry.limitations ?? [];
+  if (limitations.length === 0) return null;
+  return h("section", {},
+    h("h3", {}, "Model limitations"),
+    h("ul", {}, limitations.map(item => h("li", {},
+      h("strong", {}, `${item.classification}: ${item.quantity}. `),
+      item.basis,
+      h("br"),
+      h("small", {}, `Applies to ${item.applicability.population}; ${item.applicability.operatingRegime}; ${item.applicability.intendedUse}.`)))));
+}
+
+function metricNotes(entry) {
+  const definitions = entry.metricDefinitions ?? {};
+  const notes = Object.entries(definitions);
+  if (notes.length === 0) return null;
+  return h("section", {},
+    h("h3", {}, "Measurement semantics"),
+    h("ul", {}, notes.map(([id, definition]) => h("li", {},
+      h("strong", {}, `${definition.label ?? label(id)}: `),
+      definition.description))));
+}
 
 function organizationHistory(state) {
   const days = JSON.parse(state.history);
@@ -35,10 +75,11 @@ function organizationHistory(state) {
 }
 
 function results(study, rows, summary = dashboard(study, rows)) {
-  const { design, spec, entry: { metrics } } = study;
+  const { design, spec, entry } = study;
+  const { metrics } = entry;
   const plots = metrics.map((_, i) => meanBarData(summary.map(({ arm, observations }) =>
     ({ label: arm, values: observations[i] }))));
-  const cards = metrics.map((metric, i) => h("article", {}, h("h3", {}, label(metric)), meanBars(h, plots[i])));
+  const cards = metrics.map((metric, i) => h("article", {}, h("h3", {}, metricLabel(entry, metric)), meanBars(h, plots[i])));
   const body = h("tbody");
   const count = h("small", { "aria-live": "polite" });
   const filter = (name, items) => h("select", { "aria-label": `Filter by ${name}`, onchange: update },
@@ -53,13 +94,16 @@ function results(study, rows, summary = dashboard(study, rows)) {
     body.replaceChildren(...selected.map(({ arm, seed, state }) => {
       const url = new URL(studyLink(spec));
       url.search = new URLSearchParams({ cityTime: "", arm, seed: String(seed) }).toString();
+      const town = study.entry.exploreMode === "aggregate"
+        ? h("span", { title: "Aggregate model outputs have no faithful interactive town replay." }, "Aggregate only")
+        : h("a", { class: "explore", href: url.href, target: "_blank", rel: "noopener",
+          "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗");
       return h("tr", {}, h("td", {}, arm), h("td", {}, seed),
-        h("td", {}, h("a", { class: "explore", href: url.href, target: "_blank", rel: "noopener",
-          "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗"),
-          ...(study.entry.id === "organizational-leverage" ? [organizationHistory(state)] : [])),
+        h("td", {}, town, ...(study.entry.id === "organizational-leverage" ? [organizationHistory(state)] : [])),
         metrics.map(metric => {
           const value = studyValue(study.entry, state[metric], metric);
-          return value == null ? h("td", { title: "Not observed" }, "—") : h("td", { title: String(value) }, number.format(value));
+          return value == null ? h("td", { title: "Not observed" }, "—") :
+            h("td", { title: study.entry.metricDefinitions?.[metric]?.description ?? String(value) }, number.format(value));
         }));
     }));
   }
@@ -71,12 +115,15 @@ function results(study, rows, summary = dashboard(study, rows)) {
       `Means across ${quantity(design.seeds.length, "matched seed")}.`,
       plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
+    modelLimitations(entry),
     study.entry.id === "cost-of-automation" ? automationResults(study, rows) : null,
     h("div", { class: "grid" }, cards),
     h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count, armFilter, seedFilter)),
-    h("p", { class: "hint" }, "Explore opens the selected attempt in a separate RepoTown tab at the final step."),
+    h("p", { class: "hint" }, entry.exploreMode === "aggregate"
+      ? "Aggregate outputs have no faithful interactive town replay; inspect the measurements below."
+      : "Explore opens the selected attempt in a separate RepoTown tab at the final step."),
     h("div", { class: "scroll" }, h("table", { "aria-label": "Individual attempts" },
-      h("thead", {}, h("tr", {}, ["Arm", "Seed", "Town", ...metrics.map(label)].map(title => h("th", { scope: "col" }, title)))), body)));
+      h("thead", {}, h("tr", {}, ["Arm", "Seed", "Town", ...metrics.map(metric => metricLabel(study.entry, metric))].map(title => h("th", { scope: "col" }, title)))), body)));
 }
 
 async function render() {
@@ -132,6 +179,8 @@ async function render() {
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
+    if (entry.exploreMode === "aggregate")
+      throw new Error("This study has aggregate outputs and no faithful interactive town replay.");
     if (entry.id === "security-campaigns") {
       const { securityOperations } = await import("./cracktro/studies/security-operations.js");
       main.append(h("a", { href: studyLink(spec) }, "← Study results"), await securityOperations(trial, download, true));
@@ -264,18 +313,34 @@ async function render() {
           entry.id === "runner-provisioning" ? h("a", { href: "#actions-capacity" }, "The Runner Commons") :
           h("a", { href: replay }, "Original interactive example"),
         entry.id === "enterprise-capacity" ? h("span", {}, " · ", h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge")) : null),
+      factorTable(entry),
+      metricNotes(entry),
       h("pre", {}, JSON.stringify(design, null, 2))), ...(exercise ? [exercise] : []), output);
   const persistedRows = persisted?.rows?.length === runs.length ? persisted.rows : null;
   const rows = persistedRows ?? lastRun(study);
   if (rows) {
     output.append(results(study, rows));
     run.textContent = "Run again";
+  } else if (entry.factorial?.factors?.length) {
+    const armConfigurations = h("details", {},
+      h("summary", {}, `Inspect ${Object.keys(design.arms).length} arm configurations`),
+      h("div", { class: "grid" }, Object.entries(design.arms).map(([arm, config]) =>
+        h("article", {}, h("h3", {}, arm),
+          ...entry.factorial.factors.map(factor =>
+            h("div", { class: "measure" }, factor.name ?? factor.id,
+              h("b", {}, String(factorValue(config, factor)))))))));
+    output.append(
+      h("div", { class: "heading" }, h("h2", {}, "Factorial arms")),
+      h("p", { class: "hint" }, "This host-scale full-factorial study runs through ./repotown studies or Clover/MCP; preserve every arm to estimate interactions."),
+      factorTable(entry),
+      armConfigurations,
+      modelLimitations(entry));
   } else {
     output.append(h("div", { class: "heading" }, h("h2", {}, "Study arms")),
       h("div", { class: "grid" }, Object.entries(design.arms).map(([arm, config]) =>
         h("article", {}, h("h3", {}, arm), Object.entries(config).map(([key, value]) =>
           h("div", { class: "measure" }, label(key), h("b", {}, String(value))))))),
-      h("p", { class: "hint" }, `Run locally to compare ${entry.metrics.map(label).join(", ")}. Results stay in this browser.`));
+      h("p", { class: "hint" }, `Run locally to compare ${entry.metrics.map(metric => metricLabel(entry, metric)).join(", ")}. Results stay in this browser.`));
   }
 }
 

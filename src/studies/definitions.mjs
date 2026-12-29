@@ -657,6 +657,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
 
   const overrides = context.overrides ?? {};
   const effectiveBudget = {
+    ...(recipe.budget && typeof recipe.budget === "object" ? recipe.budget : {}),
+    ...(entry.budget && typeof entry.budget === "object" ? entry.budget : {}),
     ...(spec.budget && typeof spec.budget === "object" ? spec.budget : {}),
     ...(overrides.budget && typeof overrides.budget === "object" ? overrides.budget : {}),
   };
@@ -859,6 +861,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     title: spec.title ?? entry.title,
     question: spec.question ?? entry.question,
     interpretation: entry.interpretation ?? recipe.evidence ?? null,
+    ...(entry.limitations?.length ? { limitations: entry.limitations } : {}),
+    ...(entry.factorial ? { factorial: entry.factorial } : {}),
     historicalDoc,
     exploreMode,
     hypotheses,
