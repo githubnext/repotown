@@ -6,20 +6,20 @@ import { fail } from "./util.js";
 
 // A wave has one bounded proposal per candidate and a reserved lane per
 // admission. Even a ranked wave drains before the first human shift at 09:00.
-export function campaignWave(seed, hour, candidates, ranked, slots, settings, settle) {
+export function campaignWave(seed, hour, candidates, central, slots, settings, settle, ranked = central) {
   if (!candidates.length || !slots) return;
   const budget = slots * 10 + 1;
-  const spec = repoAssist({ strategy: ranked ? "rank" : "local", mode: "live",
+  const spec = repoAssist({ strategy: central ? "rank" : "local", mode: "live",
     start: hour, stop: hour + 2, repositories: slots, dispatches: slots, concurrency: slots,
     inventory: { "max-scan-repositories": 100000 }, budget, capability: settings.capability });
   const worker = "issue-fix", profile = spec.workers[worker];
   spec.policy.workers = { [worker]: spec.policy.workers[worker] };
   const task = row => ({ worker, target: row.target, specificity: row.specificity });
-  const outcome = row => repoAssistAdapter.outcome(row, task(row), spec, seed, hour + (ranked ? .25 : 0));
+  const outcome = row => repoAssistAdapter.outcome(row, task(row), spec, seed, hour + (central ? .25 : 0));
   if (!settings.detailed) {
     // Specialization of createCAO.select for one live worker, no cooldown,
     // no queue or retries. No per-job Actions histories at enterprise scale.
-    if (ranked) settle(null, spec.resources.orchestrator, "success");
+    if (central) settle(null, spec.resources.orchestrator, "success");
     for (const row of candidates)
       row.order = ranked ? -row.score : draw(1e9, seed, "local", row.name, "registration");
     candidates.sort((a, b) => a.order - b.order || compare(a.name, b.name));
@@ -27,6 +27,7 @@ export function campaignWave(seed, hour, candidates, ranked, slots, settings, se
       settle(candidates[i], profile, outcome(candidates[i]).outcome);
     return;
   }
+  if (ranked !== central) fail("Independent targeting requires the accelerated ownership wave");
   const rows = new Map(candidates.map(r => [r.name, r]));
   const runtime = createActionRuntime({ capacity: slots });
   const cao = createCAO({ seed, inventory: candidates.map(({ id, name }) => ({ id, name })),

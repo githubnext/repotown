@@ -25,7 +25,16 @@
     "odd": "centralization-dividend.md",
     "interpretation": "Synthetic greenfield year, 100 repositories. Targets and execution demand are fixed. Benefit values accepted work less ownership cost and outage loss, discounted monthly. Each seed is one enterprise.",
     "metrics": ["benefit", "cost", "useful", "backlog", "maintenance", "localHours", "platformHours", "saturation", "clean", "repoHours", "unsupported", "credits", "runnerHours"],
-    "assets": ["ownership-lab.js", "ownership-surface.json", "optimize-centralization.json"]
+    "assets": ["ownership-lab.js", "ownership-surface.json", "optimize-centralization.json", "ownership-schema.js"]
+  },
+  {
+    "id": "learning-dividend",
+    "title": "The Learning Dividend",
+    "question": "When does sharing a workflow diagnosis save more work than it costs to teach and check it?",
+    "odd": "learning-dividend.md",
+    "interpretation": "Synthetic year, 100 new repositories. Each seed is one enterprise. Compare learning policies under the same ownership and workload. A published lesson is not evidence that another team used it correctly.",
+    "metrics": ["benefit", "cost", "maintenance", "investigations", "investigationHours", "duplicateHours", "firstDiagnosis", "subsequentDiagnosis", "investment", "lessons", "retained", "applications", "validatedApplications", "transfers", "incorrect", "expertQueue", "concentration", "survival", "reuseRate", "workerVersions", "knowledgeDowntime"],
+    "assets": ["ownership-schema.js", "learning-lab.js", "learning-plots.js", "learning-surface.json"]
   },
   {
     "id": "cost-of-automation",

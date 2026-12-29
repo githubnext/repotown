@@ -4,6 +4,68 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("learning lab traces a use to its source and discards evidence when changing the intervention", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime&arm=Local+enterprise&seed=7#learning-dividend` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const find = label => document.querySelector(`[aria-label="${label}"]`);
+    for (let i = 0; i < 400 && !find("Lesson provenance"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    const events = Array.from(find("Lesson provenance").tBodies[0].rows, row => row.cells[1].textContent);
+    const action = find("Intervention");
+    action.value = "runtime";
+    action.dispatchEvent(new Event("change"));
+    const stale = !!find("Lesson provenance");
+    await [...document.querySelectorAll("button")].find(b => b.textContent === "Compare with no change").onclick();
+    const months = Array.from(find("Learning over time").tBodies[0].rows, row => row.cells[1].textContent === row.cells[2].textContent);
+    return { events, stale, months };
+  });
+  assert.ok(result.events.includes("published"));
+  assert.ok(result.events.includes("applied"));
+  assert.equal(result.events.at(-1), "validated");
+  assert.equal(result.stale, false);
+  assert.ok(result.months.slice(0, 6).every(Boolean));
+  assert.ok(result.months.slice(6).includes(false));
+});
+
+cityTest("learning slide waits for a prediction, stops and reruns the matched CLI pair", async ({ evaluate, send, waitForNavigation }) => {
+  const { design, url } = await resolveStudy({ id: "lesson", template: "learning-dividend", seeds: [7],
+    arms: ["Local none", "Local enterprise"] });
+  const expected = await runTrials(design, url, 2);
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/cracktro/#com-learning-dividend` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const slide = document.querySelector('[data-slide-scope="com-learning-dividend"]');
+    const button = name => [...slide.querySelectorAll(".rt-side button")].find(b => b.textContent === name && !b.disabled);
+    const wait = async check => {
+      for (let i = 0; i < 600 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 25));
+      if (!check()) throw new Error(slide.innerText);
+    };
+    await wait(() => slide.querySelector(".clock").textContent.includes("month 0/"));
+    const panel = slide.querySelector(".rt-side");
+    const gated = !button("Step") && !button("Run") && !panel.innerText.includes("Recorded study");
+    button("Yes").click();
+    button("Step").click();
+    await wait(() => button("Run"));
+    button("Run").click();
+    button("Stop").click();
+    button("Rerun").click();
+    await wait(() => button("Rerun") && slide.querySelector("iframe")?.contentWindow.town?.viewer);
+    const values = () => Array.from(slide.querySelectorAll("tbody tr:first-child td"), td => td.textContent);
+    const hours = values().map(value => Number(value.replaceAll(",", "")));
+    const revealed = panel.innerText.includes("Recorded study") && panel.scrollHeight <= panel.clientHeight;
+    button("Reset").click();
+    return { gated, hours, revealed, cleared: values() };
+  });
+  assert.equal(result.gated, true);
+  assert.equal(result.revealed, true);
+  assert.deepEqual(result.hours, expected.map(r => r.state.duplicateHours));
+  assert.deepEqual(result.cleared, ["—", "—"]);
+}, null, 120000);
+
 cityTest("Monoculture follows shared receipts and replays a separate source on the same incident week", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

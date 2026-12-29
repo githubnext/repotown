@@ -69,10 +69,14 @@ export function benchmarkGrader(run) {
     const policy = parameters.online && { ...parameters.online, seed: `${parameters.online.seed}:${seed}` };
     if (policy) parameters = parameters.settings;
     const model = name => new URL(`./cracktro/studies/${name}.js`, import.meta.url).href;
-    if (grader === centralization.grader) {
-      fields(parameters, Object.keys(centralization.parameters), "ownership policy");
+    if (grader === centralization.grader || grader === "learning-dividend") {
+      const learning = grader === "learning-dividend";
+      fields(parameters, learning ? ["policy", "staff", "documentAfter", "trainAfter", "automateAfter", "validation",
+        "refresh", "specialists", "automate", "improvement", "competing", "retireAfter", "trust"] :
+        Object.keys(centralization.parameters), "ownership policy");
       if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown enterprise: ${population}`);
       const config = { start: "migration", estimand: "native", populationSeed,
+        ...(learning && { strategy: "CAO" }),
         ...inputs.populations[population], ...settings, ...parameters };
       const { state, position } = await run({ model: model(grader), config, arm, seed, steps: 12, batchSteps: 3 });
       if (position.step !== 12 || state.month !== 12) fail("Incomplete ownership trial");

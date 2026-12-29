@@ -113,6 +113,12 @@ async function render() {
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
+    if (entry.id === "learning-dividend") {
+      const { learningLab } = await import("./cracktro/studies/learning-lab.js");
+      main.append(h("a", { href: studyLink(spec) }, "← Study results"), await learningLab(trial, download, true));
+      status.remove();
+      return;
+    }
     if (entry.id === "centralization-dividend") {
       const { ownershipLab } = await import("./cracktro/studies/ownership-lab.js");
       main.append(h("a", { href: studyLink(spec) }, "← Study results"), await ownershipLab(trial, download, true));
@@ -180,7 +186,9 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
-  const exercise = entry.id === "centralization-dividend" ?
+  const exercise = entry.id === "learning-dividend" ?
+    await (await import("./cracktro/studies/learning-lab.js")).learningLab(runs.find(r => r.arm === "Local enterprise") ?? runs[0], download) :
+    entry.id === "centralization-dividend" ?
     await (await import("./cracktro/studies/ownership-lab.js")).ownershipLab(runs.find(r => r.arm === "CAO") ?? runs[0], download) :
     entry.id === "runner-provisioning" ?
     (await import("./cracktro/studies/surge-exercise.js")).surgeExercise(h, runs[0].seed) : entry.id === "actions-capacity" ?
