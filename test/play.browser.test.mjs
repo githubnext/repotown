@@ -162,7 +162,7 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
 
 cityTest("The title screen links to two transparent BrenCut sheets", async ({ navigate, evaluate, send, waitForNavigation }) => {
   await navigate();
-  await evaluate(({ document }) => document.querySelector(".landing-studies summary").focus());
+  await evaluate(({ document }) => document.querySelector("a.landing-studies").focus());
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown" });
   assert.equal(await evaluate(({ document }) => document.activeElement.getAttribute("aria-label")), "Printable stickers");
   const loaded = waitForNavigation();
@@ -181,7 +181,7 @@ cityTest("The title screen links to two transparent BrenCut sheets", async ({ na
   assert.deepEqual(sheets, Array(2).fill([true, 1200, 2100, 0, 255]));
 });
 
-cityTest("The landing page lets players select built-in and locally saved studies", async ({ navigate, evaluate, send, waitForNavigation }) => {
+cityTest("The landing page links directly to the studies catalog", async ({ navigate, evaluate, send, waitForNavigation }) => {
   const saved = { id: "my-review", template: "review-gates", seeds: [7, 19] };
   await evaluate(async (window, spec) => {
     const { registerStudy } = await import(new URL("./studies.js", window.location.href).href);
@@ -189,34 +189,24 @@ cityTest("The landing page lets players select built-in and locally saved studie
   }, saved);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 640, deviceScaleFactor: 1, mobile: true });
   await navigate("?theme=daylight");
-  const press = async (key, windowsVirtualKeyCode, text) => {
-    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode, text });
-    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode });
-  };
   await evaluate(async ({ document, town }) => {
     await town.loading;
-    document.querySelector(".landing-studies summary").focus();
+    document.querySelector("a.landing-studies").focus();
   });
-  await press("Enter", 13, "\r");
-  const links = await evaluate(async ({ document }) => {
-    const picker = document.querySelector(".landing-studies");
-    const deadline = performance.now() + 5000;
-    while (!picker.querySelector("li") && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
-    return [...picker.querySelectorAll("li a")].map(link => [link.textContent, new URL(link.href).hash]);
-  });
-  assert.ok(links.some(([title, hash]) => title === "Pull request approvals" && hash === "#review-gates"), JSON.stringify(links));
-  assert.deepEqual(links.at(-1), ["my-review · Pull request approvals", `#${encodeURIComponent(JSON.stringify(saved))}`]);
-  await press("ArrowDown", 40);
-  assert.ok(await evaluate(({ document }) =>
-    document.activeElement === document.querySelector(".landing-studies li a")), "ArrowDown focuses the first study link");
   const loaded = waitForNavigation();
-  await evaluate(({ document }) => [...document.querySelectorAll(".landing-studies li a")].at(-1).click());
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
   await loaded;
-  assert.deepEqual(await evaluate(async ({ document }) => {
-    const deadline = performance.now() + 5000;
-    while (!document.querySelector("main h1") && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
-    return [document.querySelector("main h1")?.textContent, document.querySelector("main small")?.textContent];
-  }), ["Pull request approvals", "my-review"]);
+  const { path, hash, heading, links } = await evaluate(({ document, location }) => ({
+    path: location.pathname,
+    hash: location.hash,
+    heading: document.querySelector("main h1")?.textContent,
+    links: [...document.querySelectorAll(".catalog h2 a")].map(link => link.hash),
+  }));
+  assert.equal(path, "/studies.html");
+  assert.equal(hash, "");
+  assert.equal(heading, "RepoTown studies");
+  assert.ok(links.includes("#review-gates"), "The catalog includes built-in studies");
+  assert.ok(links.includes(`#${encodeURIComponent(JSON.stringify(saved))}`), "The catalog includes locally saved studies");
 });
 
 cityTest("Play games lists catalog challenges, shows the seeded best and launches the selected level", async ({

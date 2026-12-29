@@ -1313,8 +1313,9 @@ chooser. **Tutorial** resumes at the first unfinished unlocked lesson. Each
 challenge card shows its pitch and your personal best, if saved in this
 browser for the challenge's current seed. **Card games** opens the Workshop Planetarium
 in a simulated town (`?demo&cardGames`). **Creative** opens Creative mode, **All levels** opens the in-game
-menu and **Random town** generates a new town. The speaker button turns sound on or off
-and shares the in-game **M** preference. Deep links, embeds and live rooms
+menu and **Random town** generates a new town. **Studies** opens the catalog
+with built-in and locally saved studies. The speaker button turns sound on
+or off and shares the in-game **M** preference. Deep links, embeds and live rooms
 show only the loading bar, which closes once the town is ready. The Copilot
 app canvas skips the title screen and loading bar entirely.
 

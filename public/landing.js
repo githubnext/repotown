@@ -294,30 +294,6 @@ if (preview.room) await import("./engine/room.js");
   }
   for (const button of buttons) button.addEventListener("click", () => choose(button.dataset.choice, button));
 
-  const studyPicker = /** @type {HTMLDetailsElement} */ (root.querySelector(".landing-studies"));
-  studyPicker.addEventListener("toggle", async function loadStudies() {
-    if (!studyPicker.open) return;
-    studyPicker.removeEventListener("toggle", loadStudies);
-    const list = studyPicker.querySelector("ul"), message = studyPicker.querySelector("[role=status]");
-    message.textContent = "Loading studies…";
-    try {
-      const { catalog, savedStudies, studyLink } = await import("./studies.js");
-      function addStudy(spec, title) {
-        const item = document.createElement("li"), link = document.createElement("a");
-        link.href = studyLink(spec);
-        link.textContent = title;
-        item.append(link);
-        list.append(item);
-      }
-      for (const { id, title } of catalog.values()) addStudy({ id }, title);
-      for (const spec of savedStudies()) addStudy(spec, `${spec.id} · ${catalog.get(spec.template).title}`);
-      message.textContent = "";
-    } catch (error) {
-      console.warn("RepoTown: could not load landing studies", error);
-      message.textContent = list.childElementCount ? "Could not load saved studies." : "Could not load studies.";
-    }
-  });
-
   // Mirrors the engine's stored sound preference (sound.js STORAGE_KEY) until the town hands over its player.
   const soundButton = /** @type {HTMLButtonElement} */ (root.querySelector(".landing-sound"));
   const soundKey = "repotown-city-sound";
@@ -335,7 +311,7 @@ if (preview.room) await import("./engine/room.js");
   });
   root.addEventListener("keydown", event => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const list = [...root.querySelectorAll(".landing-menu :is(button, summary, a)")]
+    const list = [...root.querySelectorAll(".landing-menu :is(button,a)")]
       .filter(control => control.checkVisibility());
     const index = list.indexOf(document.activeElement);
     if (index === -1) return;
