@@ -5,7 +5,7 @@ import { campaignAdapters, campaignModels, campaignSpec, measuredUsage } from ".
 import { campaignPortfolio, portfolioTrial } from "../src/engine/campaign-portfolio.js";
 import { campaignEffects, contributions, sampleCoalitions } from "../src/engine/campaign-analysis.js";
 import { allocatePortfolio, policies, portfolioContract } from "../src/engine/campaign-allocation.js";
-import { campaignEvidence } from "../scripts/empirical/campaign-evidence.mjs";
+import { calibrateCampaigns, campaignEvidence } from "../scripts/empirical/campaign-evidence.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { runTrials } from "../scripts/study.mjs";
 
@@ -70,6 +70,24 @@ test("campaign scopes, reservations and operational shocks are enforced before w
   assert.deepEqual(rows.map(x => x.limit), [10, 20]);
 });
 
+test("weekly replenishment preserves cooldowns and disabled workers do not attract demand shares", () => {
+  const r = run({ telemetry: 100, policy: "demand", campaigns: [
+    { model: "repo-assist", cooldown: 1000 },
+    { model: "dependabot", policy: { workers: {
+      "update-planner": { workflow: "dependabot-update-planner", enabled: false },
+    } } },
+  ] });
+  const launches = new Map();
+  for (const e of r.events.filter(e => e.stage === "admitted" && e.repo)) {
+    const previous = launches.get(e.repo);
+    if (previous !== undefined && previous !== e.hour) assert(e.hour - previous >= 1000);
+    launches.set(e.repo, e.hour);
+  }
+  assert(launches.size > 0);
+  const allocations = r.events.filter(e => e.stage === "allocated" && e.campaign === "dependabot");
+  assert(allocations.length > 0 && allocations.every(e => e.demand === 0));
+});
+
 test("adoption conserves outcome identity across contributors and changes later quotes", () => {
   const r = run({ budget: 320 }, 6);
   assert(r.optimizations > 0 && r.audits > 0 && r.savings > 0);
@@ -123,5 +141,16 @@ test("offline bridge joins attempts once, respects observation time and leaves m
   assert.equal(result.summaries.accepted.estimate, null);
   assert.equal(result.summaries.executed.estimate, 1);
   assert.doesNotMatch(JSON.stringify(result), /secret-project|org\/control/);
+  const candidate = { ...row, run: null, attempt: null, selected: false, credits: null };
+  const frame = campaignEvidence({ ...input, dashboard: [candidate, { ...candidate, opportunity: "y" }] }, secret);
+  assert.equal(frame.summaries.selected.observed, 2);
+  const joint = campaignEvidence({ ...input, dashboard: [row, { ...row, opportunity: "y" },
+    { ...candidate, campaign: "another" }] }, secret);
+  assert.equal(joint.summaries.credits.observed, 1);
+  assert.equal(joint.overlap, .5);
+  const { fit, decision } = calibrateCampaigns(joint, { bounds: { shared: [0, 2] }, trials: 3, seed: "fit" },
+    ({ shared }) => ({ selected: 0, executed: 1, credits: 8, overlap: shared / 2 }));
+  assert.equal(fit.parameters.shared, 1);
+  assert.match(decision, /abstain/);
   assert.throws(() => campaignEvidence({ ...input, authorized: false }, secret), /authorized/);
 });

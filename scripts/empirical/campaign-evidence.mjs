@@ -37,7 +37,8 @@ export function campaignEvidence(input, secret) {
   for (const row of input.dashboard) {
     if (hour(row.observedAt) > until) continue;
     if (!row.operation || !row.campaign || !row.target || !row.worker) throw Error("Incomplete dashboard identity");
-    const id = key("decision", row.campaign, row.operation, row.worker, row.target, row.run ?? null, row.attempt ?? null);
+    const id = key("decision", row.campaign, row.operation, row.worker, row.target, row.opportunity ?? null,
+      row.repository?.toLowerCase() ?? null, row.run ?? null, row.attempt ?? null);
     const entry = {};
     for (const k of identities) {
       if (row[k] != null && (typeof row[k] !== "string" || !row[k])) throw Error(`Invalid ${k} key`);
@@ -70,11 +71,20 @@ export function campaignEvidence(input, secret) {
     groups.set(r.opportunity, found);
   }
   const summaries = Object.fromEntries([...rates, ...measures].map(k => {
-    const values = rows.flatMap(r => r[k] == null ? [] : [r[k]]);
-    return [k, { estimate: mean(values), observed: values.length, missing: rows.length - values.length }];
+    const units = new Map();
+    for (const row of rows) {
+      const id = k === "credits" || k === "noop" ? row.execution ?? row : row;
+      if (units.get(id) != null && row[k] != null && units.get(id) !== row[k])
+        throw Error(`Conflicting ${k} for one execution`);
+      units.set(id, row[k] ?? units.get(id));
+    }
+    const values = [...units.values()].filter(v => v != null);
+    return [k, { estimate: mean(values), observed: values.length, missing: units.size - values.length }];
   }));
+  const overlap = mean([...groups.values()].map(g => Number(g.size > 1)));
+  summaries.overlap = { estimate: overlap, observed: groups.size, missing: rows.filter(r => !r.opportunity).length };
   return { rows, summaries, attempts: attempts.size, unlinked: [...attempts.keys()].filter(k => !linked.has(k)).length,
-    overlap: mean([...groups.values()].map(g => Number(g.size > 1))),
+    overlap,
     unidentified: ["never-observed demand", "counterfactual deliveries", "causal attribution", "uncensored lifetime value"] };
 }
 

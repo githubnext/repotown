@@ -87,6 +87,11 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
   for (const spec of campaigns) {
     const campaign = compile(spec, scope, adapters);
     if (states.has(campaign.id)) fail("Duplicate campaign");
+    const previous = host.continuation?.(campaign.id);
+    if (previous) {
+      campaign.last = previous.last;
+      campaign.paused = previous.paused;
+    }
     states.set(campaign.id, campaign);
   }
   let time = -1, serial = 0, reserved = 0, spent = 0;

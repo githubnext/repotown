@@ -67,9 +67,9 @@ export function portfolioContract(input) {
     if (c.pauseAt != null) whole(c.resumeAt ?? 0, 0, whole(c.pauseAt, 1, 100000, "pause") - 1, "resume");
     fields(c.workerPriority ?? {}, Object.keys(campaignSpec(c.model).workers), "priority");
     for (const n of Object.values(c.workerPriority ?? {})) whole(n, 0, 100, "worker priority");
-      const index = slots.has(c.model) ? extra++ : campaignModels.indexOf(c.model);
-      slots.add(c.model);
-      return { ...c, index, enabled: c.policy?.enabled !== false };
+    const index = slots.has(c.model) ? extra++ : campaignModels.indexOf(c.model);
+    slots.add(c.model);
+    return { ...c, index, enabled: c.policy?.enabled !== false };
   });
   const active = p.campaigns.filter(c => c.enabled);
   for (const c of active) {

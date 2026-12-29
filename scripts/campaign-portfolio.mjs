@@ -12,7 +12,6 @@ import { tail } from "../public/forecast/statistics.js";
 import { resolveStudy } from "../public/studies.js";
 import recipe from "../public/cracktro/studies/campaign-portfolio.json" with { type: "json" };
 import { runTrials } from "./study.mjs";
-import { pack, saveExperiment } from "./experiments.mjs";
 
 const experiment = "campaign-portfolio";
 const map = (keys, fn) => Object.fromEntries(keys.map((k, i) => [k, fn(k, i)]));
@@ -59,6 +58,15 @@ export function factorialReport(blocks) {
         ...map(["shapley", "marginal", "removal", "cannibalization"], k => estimate(samples.map(s => s.terms[i][k]))) })),
     };
   });
+}
+
+export function portfolioAnalysis(runs) {
+  const fixed = recipe.seeds.map((_, i) => subsets.map(k => runs[k][i].metrics));
+  const incremental = recipe.seeds.map(seed => subsets.map((_, mask) =>
+    run(seed, { mask, budget: 30 * campaignModels.filter((_, i) => mask & 2 ** i).length })));
+  return { fixed: factorialReport(fixed), incremental: factorialReport(incremental),
+    incrementalCells: incremental.map(rows => rows.map(r => map(outcomes, k => r[k]))),
+    coordination: campaignReport(runs, "Independent", tail) };
 }
 
 function paired(population, config, baseline = {}, steps = recipe.steps) {
@@ -138,16 +146,12 @@ function scale() {
 if (isMain(import.meta.url)) {
   const command = process.argv[2];
   if (command === "archive") {
+    const { pack, saveExperiment } = await import("./experiments.mjs");
     const metadata = { id: recipe.id, question: recipe.question, node: process.version, steps: recipe.steps,
       commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), upstreamRevision,
       seeds: recipe.seeds.map(String), reference: recipe.reference, policies };
     const runs = await portfolioRuns(metadata);
-    const fixed = recipe.seeds.map((_, i) => subsets.map(k => runs[k][i].metrics));
-    const incremental = recipe.seeds.map(seed => subsets.map((_, mask) =>
-      run(seed, { mask, budget: 30 * campaignModels.filter((_, i) => mask & 2 ** i).length })));
-    saveExperiment(pack({ ...metadata, fixed: factorialReport(fixed), incremental: factorialReport(incremental),
-      incrementalCells: incremental.map(rows => rows.map(r => map(outcomes, k => r[k]))),
-      coordination: campaignReport(runs, "Independent", tail) }, runs));
+    saveExperiment(pack({ ...metadata, ...portfolioAnalysis(runs) }, runs));
   } else {
     assert(["optimize", "sensitivity", "scale"].includes(command), "Expected archive, optimize, scale or sensitivity");
     const result = command === "optimize" ? await optimize() : command === "scale" ? scale() : sensitivity();

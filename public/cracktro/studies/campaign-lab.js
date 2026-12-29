@@ -117,7 +117,7 @@ async function report(result, reference, cells, curve, download) {
 
 export async function campaignLab(trial, download, replay = false) {
   const policy = select("Allocation", policies, trial.config.policy ?? "independent");
-  const budget = select("Credits per period", [0, 30, 90, 180, 320, 10000], 90);
+  const budget = select("Credits per period", [0, 30, 90, 180, 240, 300, 320, 10000], 90);
   const reserved = select("Review hours held back", [0, 1, 2], 0);
   const stress = select("Shock", ["None", ...Object.keys(stresses)], "None");
   const controls = [policy, budget, reserved, stress];
@@ -138,6 +138,8 @@ export async function campaignLab(trial, download, replay = false) {
     if (input === stress) {
       const preset = stresses[stress.value];
       budget.value = String(preset?.budget ?? 90);
+      for (const option of reserved.options) option.disabled = Number(option.value) > (preset?.review ?? 8);
+      if (reserved.selectedOptions[0]?.disabled) reserved.value = "0";
       for (const c of campaigns) {
         c.every.value = String(preset?.every ?? 48);
         c.offset.value = String(preset?.offset ?? 0);

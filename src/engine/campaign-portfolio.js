@@ -30,6 +30,7 @@ export function campaignPortfolio(seed, input) {
   const events = [], path = [], covered = new Set(), outcomes = [], feedback = new Map();
   const records = new Map(), receipts = new Map(), active = new Map(), review = new Map();
   const impaired = new Set(), services = new Map();
+  const continuation = new Map();
   const materials = campaigns.map(c => technology(c, p.learning));
   const exposure = mean(materials.flatMap((a, i) => materials.slice(i + 1).map(b => overlap(a, b)))) ?? 0;
   const m = { proposals: 0, duplicates: 0, superseded: 0, failed: 0, adoptions: 0, escaped: 0, repaired: 0,
@@ -39,6 +40,7 @@ export function campaignPortfolio(seed, input) {
     repairHours: 0, campaignRuns: 0, successfulRuns: 0 };
   let week, host, latest = 3, state, remaining, specialists, windows, atStop;
   for (const c of campaigns) {
+    continuation.set(c.id, { last: new Map(), paused: false });
     receipts.set(c.id, { id: c.id, credits: 0, runs: 0, selected: 0, delivered: 0, failures: 0, unused: 0 });
     feedback.set(c.id, { decisions: 0, successes: 0 });
   }
@@ -264,7 +266,7 @@ export function campaignPortfolio(seed, input) {
         if (!a?.version || a.faults.size || a.abandoned || !repo.signals) continue;
         const plan = campaignAdapters[c.model].plan(repo.signals, spec);
         spec.include.push(repo.id);
-        for (const t of plan.tasks) if (spec.policy.workers[t.worker] && !t.blocked) {
+        for (const t of plan.tasks) if (spec.policy.workers[t.worker] && spec.policy.workers[t.worker].enabled !== false && !t.blocked) {
           count++;
           value += plan.score;
           cost += spec.workers[t.worker].credits;
@@ -300,6 +302,7 @@ export function campaignPortfolio(seed, input) {
     const selected = new Set(), jobs = new Map(), failures = new Set();
     const cao = createCAO({ seed, inventory: repositories.map(({ id, name }) => ({ id, name })),
       campaigns: definitions, budget: remaining, concurrency: p.concurrency }, {
+      continuation: id => continuation.get(id),
       runtime: () => runtime, observe: name => records.get(name).signals, context: name => records.get(name),
       pressure: () => m.reviewQueue,
       price: ({ repo }, job) => records.get(repo)?.optimized.has(job.workflow) ? Math.ceil(job.credits / 2) : job.credits,
@@ -366,7 +369,10 @@ export function campaignPortfolio(seed, input) {
     const snapshot = cao.snapshot();
     if (snapshot.pending || snapshot.reserved) fail("Unsettled campaign window");
     remaining -= snapshot.spent;
-    for (const c of snapshot.campaigns) receipts.get(c.id).unused += Math.max(0, byId.get(c.id).reserve - c.spent);
+    for (const c of snapshot.campaigns) {
+      continuation.get(c.id).paused = c.paused;
+      receipts.get(c.id).unused += Math.max(0, byId.get(c.id).reserve - c.spent);
+    }
     m.blast = Math.max(m.blast, failures.size);
     m.unselected += snapshot.history.filter(e => e.stage === "candidate" && e.eligible &&
       !selected.has(`${e.orchestration}/${e.repo}`)).length;

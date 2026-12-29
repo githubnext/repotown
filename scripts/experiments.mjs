@@ -194,8 +194,12 @@ export function measure({ id, question, policies, reference, references = undefi
 
 export function replay(record) {
   if (record.policies[record.reference].experiment === "campaign-portfolio")
-    return import("./campaign-portfolio.mjs").then(async ({ portfolioRuns }) =>
-      assert.deepEqual(await portfolioRuns(record), unpack(record), `${record.id}: portfolio outcomes changed`));
+    return import("./campaign-portfolio.mjs").then(async ({ portfolioRuns, portfolioAnalysis }) => {
+      const runs = await portfolioRuns(record);
+      assert.deepEqual(runs, unpack(record), `${record.id}: portfolio outcomes changed`);
+      for (const [key, value] of Object.entries(portfolioAnalysis(runs)))
+        assert.deepEqual(value, record[key], `${record.id}: ${key} changed`);
+    });
   if (record.policies[record.reference].experiment === "centralization-dividend")
     return import("./centralization.mjs").then(async ({ ownershipRuns }) =>
       assert.deepEqual(await ownershipRuns(record), unpack(record), `${record.id}: ownership outcomes changed`));
