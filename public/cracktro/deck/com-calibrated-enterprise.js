@@ -5,6 +5,7 @@ import { trials } from "../studies/study.js";
 const runs = trials(recipe, new URL("../studies/calibrated-enterprise.json", import.meta.url))
   .filter(run => run.seed === 7);
 const { seed, steps } = runs[0];
+const week = 7 * 24;
 const fields = [
   ["arrived", "Tasks received"], ["completed", "Tasks completed"], ["unfinished", "Unfinished"],
   ["reviews", "Approvals"], ["runnerHours", "Runner hours"], ["wait", "Total queue wait (h)"],
@@ -61,16 +62,18 @@ window.CracktroDeck.slide({
     }) });
     t.resetButton.replaceWith(dispatch);
 
-    const results = table(["Worker rerun", ...runs.map(run => run.arm)], [
+    const results = table(["Worker totals", ...runs.map(run => run.arm)], [
       ["Owned + borrowed", ...runs.map(() => "—")],
       ...fields.map(([, label]) => [label, ...runs.map(() => "—")]),
     ]);
     const time = h("b");
     const prompt = h("p", { role: "status" });
-    const step = button("Step 24 hours", null, { class: "rt-btn rt-primary", onclick: () => {
+    let weekTotals;
+    const step = button("Advance 1 week", null, { class: "rt-btn rt-primary", onclick: () => {
       step.disabled = true;
       const clock = out.sims.clock;
-      clock.step(24).catch(error => { if (clock === out.sims.clock) failed(error); });
+      const hours = clock.position.step === 0 ? week : steps - week;
+      clock.step(hours).catch(error => { if (clock === out.sims.clock) failed(error); });
     } });
     const reset = button("Reset", "reset", {
       onclick: () => window.CracktroDeck.deck().go("com-calibrated-enterprise", { restart: true }),
@@ -86,33 +89,36 @@ window.CracktroDeck.slide({
     function show(batch, { step: hour }) {
       loading = false;
       step.disabled = hour === steps;
+      step.textContent = !hour ? "Advance 1 week" : hour === week ? "Advance 1 day" : "Complete";
       time.textContent = `Seed ${seed} · Hour ${hour} / ${steps}`;
       const rows = results.tBodies[0].rows;
       runs.forEach(({ arm, config }, i) => {
-        const owned = hour > 24 ? config.increaseTo ?? config.base : config.base;
+        const owned = hour > week ? config.increaseTo ?? config.base : config.base;
         rows[0].cells[i + 1].textContent = `${owned} + ${config.borrowed}`;
         fields.forEach(([key], j) => {
           rows[j + 1].cells[i + 1].textContent = hour ? batch[arm].state[key] : "—";
         });
       });
-      if (!hour) prompt.textContent = "Predict: will borrowing one of the three runners change how long jobs wait on day one?";
-      else if (hour === 24) prompt.textContent = "Same history, different ownership. Will six runners finish more tasks than five by hour 48?";
-      else {
-        const owned = batch.Owned.state.completed, borrowed = batch.Borrowed.state.completed;
-        prompt.textContent = owned === borrowed
-          ? `Both expanded pools finished ${owned} tasks over two days. Would the loan matter on another workload?`
-          : `Two-day totals: ${owned} tasks with five runners, ${borrowed} with six. Would another workload give the same result?`;
+      if (!hour) {
+        weekTotals = null;
+        prompt.textContent = "Predict: will borrowing one of the three runners change how long jobs wait over a full week?";
+      } else if (hour === week) {
+        weekTotals = batch;
+        prompt.textContent = "Same week, different ownership. Will six runners finish more tasks than five on day eight?";
+      } else {
+        const finished = arm => batch[arm].state.completed - weekTotals[arm].state.completed;
+        prompt.textContent = `Tasks completed on day eight: ${finished("Owned")} with five runners, ${finished("Borrowed")} with six. Would the loan help on another workload?`;
       }
     }
     const out = slide({
       group: "communities", kicker: "The Calibrated Enterprise · Synthetic study",
       title: "Can a queue tell you who owns the runners?",
-      lede: "Four repositories share three GitHub Actions runners. What if one is on loan?",
+      lede: "Follow a week of daily work across four repositories sharing three GitHub Actions runners.",
       towns: [t],
       side: [
         h("div", { class: "rt-tags" }, step, reset, time),
         results, prompt,
-        h("p", {}, "At hour 24 a second wave arrives. Owned gets five runners. Borrowed gets five plus the loan. Unchanged keeps three."),
+        h("p", {}, `At hour ${week}, Owned and Borrowed each get five runners of their own. Borrowed keeps the loan. Unchanged keeps three.`),
         h("p", { class: "rt-note" }, "One example, not a fitted forecast. ",
           h("a", { href: "../studies.html#calibration", target: "_blank", rel: "noopener" }, "Check independent evidence ↗")),
       ],
@@ -126,9 +132,9 @@ window.CracktroDeck.slide({
         jobs.textContent = "Which job waits for a runner? Play enters town. Shift+Esc returns.";
       },
       extra: { remaining: () => loading || !t.win()?.town?.viewer || t.el.querySelector(".rt-frame").inert ? 1 : 0 },
-      notes: `What: A synthetic comparison of three runner pools on the same workload. The live town illustrates a separate queue.
-Why: Matching yesterday’s history need not identify who supplied the runners. Test a forecast on evidence withheld from calibration.
-When: Dispatch the ride checks, predict the wait and step through each day. This one seed is not a fitted forecast.`,
+      notes: `What: Three synthetic runs share a week of daily arrivals and a one-day follow-up. The backlog carries over. The live town illustrates a separate queue.
+Why: Even a full week of matching waits need not identify who supplied the runners. Test forecasts on evidence withheld from calibration.
+When: Dispatch the ride checks, predict the wait and advance one week. Predict the effect of keeping the loan, then advance one day. This seed is not a fitted forecast.`,
     });
     out.el.append(window.CracktroDeck.preview(h("div", { class: "timer", role: "img", "aria-label": "Queue wait" },
       window.CracktroDeck.aw.iconSvg("stopwatch", "currentColor")), "visual"));
