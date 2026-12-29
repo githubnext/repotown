@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import recipe from "../public/cracktro/studies/calibrated-enterprise.json" with { type: "json" };
+import { enterprise } from "../public/cracktro/studies/calibrated-enterprise-model.js";
 import { forecastDesign } from "../public/forecast/design.js";
 import { studyEvaluator } from "../public/forecast/study.js";
 import { run } from "../scripts/study.mjs";
@@ -55,6 +56,12 @@ test("a continuous week admits daily demand, retains unfinished work and is blin
     assert.equal(counts[i], deliveries.filter(e => onDay(e.at)).length);
   }
   assert.ok(changed.events.some(e => e.type === "arrive" && e.at >= 168));
+  const rollout = enterprise(90210, { ...point, increaseTo: 5 });
+  for (let i = 0; i < 168; i++) rollout.step();
+  const before = rollout.world.report().pools[0].capacity;
+  assert.equal(before, 168 * 3);
+  rollout.step();
+  assert.equal(rollout.world.report().pools[0].capacity - before, 6);
 });
 
 test("daily deliveries preserve zero days and exclude a partial final day, not missing coverage", () => {
@@ -258,7 +265,16 @@ test("The Calibrated Enterprise recovers service but retains alternatives and se
   assert.ok("recovery" in result);
   assert.equal(result.status, "complete");
   assert.ok(result.recovery.service.posteriorMass > .9);
-  assert.ok(result.equivalence.some(w => w.availableHourDifference !== 0 && w.deliveryDifferences.some(Boolean)));
+  assert.ok(result.equivalence.length);
+  for (const pair of result.equivalence) {
+    assert.equal(pair.a.base + pair.a.borrowed, pair.b.base + pair.b.borrowed);
+    assert.notEqual(pair.a.borrowed, pair.b.borrowed);
+    assert.equal(pair.availableHourDifference, 24 * (pair.a.borrowed - pair.b.borrowed));
+    assert.equal(pair.deliveryDifferences.length, pair.panel.length);
+    const after = config => simulate({ ...config, increaseTo: 5 }, pair.panel[0], 192)
+      .events.filter(e => e.at >= 168 && e.type === "complete").length;
+    assert.equal(pair.deliveryDifferences[0], after(pair.a) - after(pair.b));
+  }
   assert.ok(result.ablation.netUpkeepError < 0);
   assert.ok(result.inventory.mechanisms.some(m => m.transition.includes("maintain")));
   assert.doesNotMatch(JSON.stringify(result.inventory), /intervention|withheld|team-mobile/);
