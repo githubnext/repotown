@@ -4,6 +4,43 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Monoculture follows shared receipts and replays a separate source on the same incident week", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/monoculture.html?seed=7` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const el = id => document.getElementById(id);
+    async function ready() {
+      for (let i = 0; i < 400 && document.querySelector("main").hidden; i++) {
+        if (el("error").textContent) throw new Error(el("error").textContent);
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if (document.querySelector("main").hidden) throw new Error("Replay did not load");
+    }
+    await ready();
+    const end = el("clock").textContent;
+    el("peak").click();
+    el("layer").value = "dataset";
+    el("layer").dispatchEvent(new Event("change"));
+    el("commit").click();
+    const before = el("finding").textContent, week = el("week").value;
+    const reference = () => Array.from(el("stats").rows, r => r.cells[2].textContent);
+    const baseline = reference();
+    document.querySelector("[name=evidence]").value = "1";
+    el("policy").requestSubmit();
+    await ready();
+    return { before, week, end, baseline, reference: reference(), after: el("focus").textContent,
+      replay: el("week").value, receipts: el("links").children.length };
+  });
+  assert.equal(result.end, "Week 104 / 104");
+  assert.match(result.before, /24 of 24/);
+  assert.match(result.after, /6 of 24/);
+  assert.equal(result.week, result.replay);
+  assert.equal(result.receipts, 3);
+  assert.deepEqual(result.reference, result.baseline);
+});
+
 cityTest("ownership lab replays a matched migration and replaces stale evidence on a staffing change", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

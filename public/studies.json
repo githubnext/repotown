@@ -107,6 +107,15 @@
     "assets": []
   },
   {
+    "id": "monoculture",
+    "title": "The Monoculture",
+    "question": "When do cheaper standard tools turn isolated mistakes into enterprise losses?",
+    "odd": "monoculture.md",
+    "interpretation": "104 synthetic weeks. Compare loss in business-value units, mean loss in the worst 5% of weeks, changes per 100 operating credits and unfinished work. Concentration measures ancestry, not error dependence. Missing rates or censored recovery are −1.",
+    "metrics": ["week", "offered", "delivered", "spent", "operating", "hours", "efficiency", "backlog", "open", "loss", "peakLoss", "affected", "peakRecovery", "saturated", "threshold", "shortfall", "lossHHI", "hhi", "diversity", "evidenceHHI", "nominal", "effective", "overlap", "agreement", "joint", "cofailure", "automated", "escaped", "mistakes", "caught", "integration", "conflicts", "closed", "switches", "upgrades", "rollbacks", "migrationCost", "timeToDiversity", "rebuildCost", "reserveUses", "reserveCost", "adopted", "maintenance", "learningQueue", "held", "concurrent"],
+    "assets": []
+  },
+  {
     "id": "digital-immune-system",
     "title": "The Digital Immune System",
     "question": "Can an enterprise prevent repeat incidents without slowing delivery?",

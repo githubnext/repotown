@@ -82,6 +82,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-agent-arms-race](slides/com-agent-arms-race.md)
 - [com-security-governor](slides/com-security-governor.md)
 - [com-digital-immune-system](slides/com-digital-immune-system.md)
+- [com-monoculture](slides/com-monoculture.md)
 - [com-automation-economics](slides/com-automation-economics.md)
 - [com-centralization-dividend](slides/com-centralization-dividend.md)
 - [com-gameplay-balance](slides/com-gameplay-balance.md)

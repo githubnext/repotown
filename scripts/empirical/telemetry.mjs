@@ -160,6 +160,8 @@ export const patterns = Object.freeze({
   lessonTransit: field("team", "lesson-receipt", "Days from report to receipt", "latency", "calibration"),
   departures: count("enterprise", "departure", "Employee departures", "calibration"),
   controlUpkeep: count("infrastructure", "control-upkeep", "Control maintenance tasks", "calibration"),
+  stackMiss: field("enterprise", "stack-audit", "Joint misses on same-stack challenges", "accepted", "calibration"),
+  sourceMiss: field("enterprise", "source-audit", "Joint misses with only evidence shared", "accepted", "calibration"),
 });
 
 export function fingerprint(log, keys = Object.keys(patterns)) {

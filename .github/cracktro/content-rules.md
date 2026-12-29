@@ -12,6 +12,9 @@ results from simulated towns separate from observations of real projects.
   [eight paired synthetic enterprises](refresh/matched-studies.md#institutional-memory).
   The day 730 rerun is one of those seeds. Labels and Receipts illustrate
   a separate handoff, not activity observed at GitHub.
+- **Three reviewers, one answer sheet** (`com-monoculture`):
+  [eight paired synthetic enterprises](refresh/monoculture.md). The checkout
+  town is a separate puzzle. No provider or commercial reliability data.
 
 - **Green checks don’t guarantee a clean build** (`com-shared-build`):
   [eight paired synthetic enterprises](refresh/shared-build.md), not
