@@ -11,6 +11,7 @@
   .strip i { flex: 1; position: relative; height: 100% }
   .strip i::before, .strip i::after { content: ""; position: absolute; inset: auto 0 0; height: var(--value); background: var(--ui-accent) }
   .strip i::after { bottom: var(--reference); height: 2px; background: var(--ui-warning) }
+  .strip.solo i::after { display: none }
   .strip i[aria-current] { outline: 2px solid var(--ui-fg); z-index: 1 }
   .strip i[aria-current] ~ i { opacity: .35 }
   #trace, #bom { max-height: 11rem; overflow: auto; background: var(--ui-inset); border-radius: 6px; padding: .6rem 1rem .6rem 2.5rem }

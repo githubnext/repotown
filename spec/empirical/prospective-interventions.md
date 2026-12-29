@@ -256,7 +256,7 @@ No policy is installed. Finite draws and prior sensitivity limit precision.
 ## TRACE · what failed
 
 Node 26.15.1 replayed the synthetic registration
-`800e75e6000ba2583eb8fba98c8da55e7a6077a33fa22ba8dd9be2a15c5027d0`.
+`79bd146d78aace5fd7a26b728abfbe40f3158e4cf771ccac642774d6f3a7841f`.
 Two independent-of-runtime reference processes use additive effects or
 capacity-limited service with persistent shocks. They cover only the manual
 control and fully routed `current` policy with one or two required approvals.

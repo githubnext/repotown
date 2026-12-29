@@ -5581,7 +5581,9 @@ function view(container, input, options = {}, surface = {}) {
       ...(promptByte && !focus.hasAttribute("data-control") ? { id: focus.dataset.block ?? null, label: null } : describeControl(focus)),
     } : null;
     const lab = host.querySelector("dialog.lab[open]");
-    const panel = promptByte ?? lab ?? (explorer.dialog.open ? explorer.dialog : browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null);
+    // Any other modal that holds focus (Layers, Settings, Trace slice) lists its own controls.
+    const modal = [...host.querySelectorAll("dialog[open]")].find(d => d.contains(focus) && d !== chat?.el && d !== simChat?.el);
+    const panel = promptByte ?? lab ?? modal ?? (explorer.dialog.open ? explorer.dialog : browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null);
     const selector = promptByte ? "button[data-control^='promptbyte.']" : panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
     const describedBy = el => el.getAttribute("aria-describedby")?.split(/\s+/).map(id => doc.getElementById(id)).filter(note => note && !note.hidden)
       .map(note => note.textContent.trim()).filter(Boolean).join(" ");

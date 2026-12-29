@@ -12,6 +12,8 @@ export const PUBLIC_FILES = Object.freeze([
   "organization.js", "dividend.js", "difficulty.js", "gameplay-director.js", "growing.js",
   "portfolio.html", "portfolio.js", "portfolio.css",
   "agent-arms-race.html", "agent-arms-race.js", "agent-arms-race.css",
+  "invisible-enterprise.html", "invisible-enterprise.js",
+  "security-economy.html", "security-economy.js", "security-economy.css",
   "automation-economics.html", "automation-economics.js",
   "security-governor.html", "security-governor.js",
   "digital-immune-system.html", "digital-immune-system.js", "digital-immune-system.css", "digital-immune-worker.js",

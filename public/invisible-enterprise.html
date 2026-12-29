@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Invisible Enterprise · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="agent-arms-race.css">
+<header class="bar">
+  <a href="agent-arms-race.html"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Automation control room</a>
+  <h1>The Invisible Enterprise</h1>
+  <div class="bar"><a class="link" href="security-economy.html">Security finance</a>
+    <a class="link" href="studies.html#invisible-enterprise">Run study</a>
+    <a href="cracktro/#com-invisible-enterprise">Play the story ↗</a></div>
+</header>
+<p role="alert" id="error"></p>
+<main>
+  <section aria-label="Enterprise telemetry">
+    <div class="bar"><h2 id="title">Enterprise telemetry</h2><output id="clock" for="day"></output></div>
+    <p>Eight synthetic repositories · Only delivered reports count. A quiet day need not be a safe one.</p>
+    <div class="bar">
+      <button id="earlier">−7 days</button><input id="day" aria-label="Day" type="range" min="1" value="7" max="182">
+      <button id="next">+1 day</button><button id="later">+7 days</button>
+    </div>
+    <article>
+      <div class="bar"><h2>Evidence at decision time</h2><strong id="verdict"></strong></div>
+      <p id="estimate"></p>
+      <div id="tracks"></div>
+      <p id="legend"></p>
+      <p id="budget"></p>
+      <button id="export" class="link">Download observed telemetry</button>
+    </article>
+    <article>
+      <div class="bar"><h2>Episodes</h2><small id="retained"></small></div>
+      <p id="ancestry"></p>
+      <label>Trace a retained report <select id="decision"></select></label>
+      <p id="context"></p>
+      <ol id="trace"></ol>
+    </article>
+  </section>
+  <section aria-label="Investigation">
+    <article>
+      <h2>Investigate the decision</h2>
+      <p id="question"></p>
+      <div class="bar">
+        <select id="claim" aria-label="Debt diagnosis">
+          <option value="uncertain">Not enough evidence</option>
+          <option value="above">At or above the limit</option>
+          <option value="below">Below the limit</option>
+        </select>
+        <button id="commit" class="primary">Commit diagnosis</button>
+      </div>
+      <p role="status" id="finding"></p>
+    </article>
+    <h2>Replay a policy</h2>
+    <p>Start again on the same seed. Audits cost 2 credits per draw. Each repair attempt costs 3 credits, even if it fails.</p>
+    <form id="policy">
+      <label>Estimator<select name="estimator">
+        <option value="bayes">Bayesian filter</option><option value="observed">Observed count</option>
+        <option value="capture">Capture-recapture</option><option value="weighted">Weighted audit</option>
+      </select></label>
+      <label>Escalate on<select name="governance">
+        <option value="upper">Upper bound</option><option value="mean">Point estimate</option>
+        <option value="alerts">Alert count</option>
+      </select></label>
+      <label>Audits per day<input type="number" name="audit" min="0" max="16" value="2" required></label>
+      <label>Audit ancestry<select name="independence">
+        <option value="1">Independent</option><option value="0">Shared</option>
+      </select></label>
+      <label>Retention (days)<input type="number" name="retention" min="0" max="365" value="28" required></label>
+      <label>Shared budget<input type="number" name="budget" min="0" max="10000" value="120" required></label>
+      <button class="wide" type="submit">Replay from day 1</button>
+    </form>
+  </section>
+</main>
+<script type="module" src="invisible-enterprise.js"></script>
+</html>

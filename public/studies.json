@@ -144,6 +144,15 @@
     "assets": []
   },
   {
+    "id": "security-economy",
+    "title": "The Security Economy",
+    "question": "Does buying protection reduce damage, or just move the bill?",
+    "odd": "security-economy.md",
+    "interpretation": "Five synthetic years. Loss counts physical damage once; transferred is paid primary insurance only. Compare total welfare with producer profit. Pending claims have not settled. Selection is excess initial defects at binding. Missing ratios are omitted.",
+    "metrics": ["quarter", "offered", "delivered", "loss", "annualLoss", "retained", "transferred", "pending", "investment", "profit", "riskProfit", "welfare", "uncompensated", "uninsured", "premiums", "lossRatio", "combinedRatio", "volatility", "exhausted", "withdrawn", "defaults", "supplierHHI", "insurerHHI", "bookHHI", "selection", "gap", "tailDependence", "shortfall", "small", "medium", "large", "incidents", "externality", "compensation", "recourse", "excluded", "insured", "proposals", "eligibleRisk", "insuredRisk", "certified", "falseAssurance", "switches", "entries", "exits", "bankruptcies", "opportunity", "shared", "benchmark", "disclosures", "maintenance", "claimsFiled", "reinsured", "expenses", "prevention", "detection", "investigation", "remediation", "recovery", "assurance", "compliance", "residual", "learning", "verification", "development", "diversification", "contingent"],
+    "assets": []
+  },
+  {
     "id": "invisible-enterprise",
     "title": "The Invisible Enterprise",
     "question": "How much security debt can an enterprise estimate from incomplete evidence?",
