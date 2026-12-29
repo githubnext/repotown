@@ -18,7 +18,7 @@ const record = (keys, f) => Object.fromEntries(keys.map(k => [k, f(k)]));
 const read = path => JSON.parse(readFileSync(path, "utf8"));
 const seed = recipe.calibration.seed;
 const complete = (question) => question === "actions" ? "finish" : "complete";
-function supports(prefix, start) {
+export function supports(prefix, start) {
   const windows = prefix.coverage.filter(c => c.end > start);
   // Partial observation is evidence about the measured cohort only. Never
   // fill a collection gap with zero events.
@@ -36,7 +36,7 @@ function supports(prefix, start) {
     });
   }).sort();
 }
-const implementation = () => digest([revision(), ...["continuation", "continuation-metrics", "receipts", "reconstruction",
+export const implementation = () => digest([revision(), ...["continuation", "continuation-metrics", "receipts", "reconstruction",
   "reconstruction-study", "recovery"].map(k => readFileSync(new URL(`./${k}.mjs`, import.meta.url), "utf8")),
   readFileSync(new URL("../../public/cracktro/studies/continuation-model.js", import.meta.url), "utf8"), recipe]);
 const intervals = xs => [quantile(xs, .05), quantile(xs, .95)];
@@ -85,7 +85,7 @@ function fitted(panel, origin, design) {
     posterior: posterior(result.particles, spec.parameters) };
 }
 
-function generated(history, plan, start, origin, horizon, random) {
+export function generated(history, plan, start, origin, horizon, random) {
   const days = Math.floor((origin - start) / 24);
   if (!days) return null;
   const events = history.filter(e => plan.injected.includes(e.type) &&
@@ -293,7 +293,7 @@ export function report(scored, source) {
     ...r, rows: r.rows.map(({ protectedDigest, ...m }) => m) })) };
 }
 
-function local(data, ingestOnly) {
+export function local(data, ingestOnly) {
   const key = process.env.REPOTOWN_STUDY_KEY;
   const store = ingest(data.batches, key, data.previous);
   if (ingestOnly) return { store };

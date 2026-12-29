@@ -2,7 +2,9 @@
 // checkpoint; the portfolio and Actions schedulers still decide who gets served.
 import { createPortfolio } from "../../engine/modules/portfolio.js";
 import { createActionRuntime } from "../../engine/modules/action-runtime.js";
-import { eventUniform } from "../../forecast/sampling.js";
+import { eventUniform, seedFor } from "../../forecast/sampling.js";
+import { automationEconomics } from "../../engine/modules/automation-economics.js";
+import { defineActions } from "../../engine/modules/actions.js";
 
 const check = i => ["job", "check", "workflow"].includes(i.kind);
 const org = "portfolio", manager = "study-owner";
@@ -67,6 +69,9 @@ export function continuation(initial, incoming, options, seed) {
     skills: Object.keys(p.repos), strategy: "priority" }));
   const automated = actors.filter(p => ["agent", "bot"].includes(p.kind));
   const apps = automated.length ? automated : [{ id: "automation", kind: "bot" }];
+  // Installation permissions belong to an app, not the first observed agent.
+  if ((options.app || options.installation || options.maintenance) && apps[0].kind === "agent")
+    apps.unshift({ id: "installed-app", kind: "bot" });
   const eligible = repo => roster.filter(p => p.eligible.includes(repo)).map(p => p.id);
   const pool = repo => roster.filter(p => Object.hasOwn(p.repos, repo)).map(p => p.id);
   const byId = new Map(items.map(i => [i.id, i]));
@@ -91,7 +96,8 @@ export function continuation(initial, incoming, options, seed) {
     const needs = existing ? [...(i.outstanding ?? []), ...links.get(id) ?? []] : [];
     const duration = existing ? i.remaining : effort + Number(eventUniform(seed, "npc", id) < .25);
     const installed = initial.automation.includes(repo);
-    const auto = !byId.has(id) && i.type === "arrive" && automate && schedule.filter(e =>
+    const matches = !options.installation || eventUniform(seed, "trigger", id) < (initial.automationShare?.[repo] ?? 1);
+    const auto = !byId.has(id) && i.type === "arrive" && automate && matches && schedule.filter(e =>
       e.repo === repo && e.at <= i.at && ["install", "remove"].includes(e.type)).reduce((_, e) => e.type === "install", installed);
     return { id, repo, at: byId.has(id) ? 0 : Math.floor(i.at - origin), actor: author,
       reviewers: check(i) ? [] : reviewers, reviewTeam: !check(i) ? assignments.get(repo)?.id : undefined,
@@ -102,7 +108,9 @@ export function continuation(initial, incoming, options, seed) {
       ...(auto && { workflow: "routine" }) };
   });
   const { start, changes } = fleet(initial, schedule);
+  const assets = options.maintenance ? initial.assets ?? [] : [];
   const config = { seed, day: 24, organizations: [{ id: org, owners: [manager], members,
+    ...(options.maintenance && { agents: 1 }),
     ...start, runners: start.runners ?? 2, credits: 1000000 }],
   teams: [...assignments.values()],
   repositories: repos.map(id => ({ id, org, approvals: policies[id]?.approvals ?? 1,
@@ -111,6 +119,8 @@ export function continuation(initial, incoming, options, seed) {
     installations: Object.fromEntries(repos.map(id => [id, "write"])) }))],
   workflows: [{ id: "routine", org, repositories: repos, actor: apps[0].id, effort: 1 }], work };
   const snapshot = createPortfolio(config).snapshot();
+  snapshot.workflowFiles = assets.map(a => [a.id, { head: "restored", branch: "main",
+    path: `.github/workflows/${a.id}.yml`, spec: defineActions({ on: ["issues"], jobs: ["test"], env: a.dependencies }) }]);
   const runtime = createActionRuntime(snapshot.actions.config, snapshot.actions);
   const tickets = new Map(snapshot.work.map(w => [w.id, w]));
   const pending = new Map();
@@ -130,6 +140,9 @@ export function continuation(initial, incoming, options, seed) {
   const rank = i => i.phase === "running" ? 0 : 1;
   for (const i of carry.toSorted((a, b) => rank(a) - rank(b) || a.first - b.first)) {
     const w = tickets.get(i.id);
+    const asset = assets.find(a => a.pending === i.id);
+    if (asset) Object.assign(w, { automationId: asset.id, branch: "main", path: `.github/workflows/${asset.id}.yml`,
+      workflowChange: { id: asset.id, operation: "publish", pins: asset.dependencies } });
     if (check(i)) w.checkOnly = true;
     if (simplified) { add(0, i.id); continue; }
     snapshot.active.push(i.id);
@@ -156,21 +169,60 @@ export function continuation(initial, incoming, options, seed) {
   snapshot.actions = runtime.snapshot();
   const events = [], totals = { completed: 0, merges: 0, workflows: 0, reviews: 0, runnerHours: 0, wait: 0,
     unfinished: carry.filter(i => !check(i)).length };
+  const lifecycles = [], operations = new Set(), central = {};
   const world = createPortfolio(config, snapshot, { access() {}, event(e) {
+    for (const lifecycle of lifecycles) lifecycle.event(e);
     const i = demand.get(e.work);
     if (!i) return;
     if (e.type === "ci") totals.runnerHours++;
+    if (operations.has(e.work)) return;
     if (check(i)) return;
+    if (["failed", "reject"].includes(e.type) && i.kind === "maintenance") {
+      events.push({ at: origin + e.time, type: "abandon", repo: i.repo, objects: [{ id: i.id, kind: i.kind }] });
+      totals.unfinished--;
+    }
     if (e.type === "complete") { totals.completed++; totals.unfinished--; if (i.kind === "pull") totals.merges++; }
     if (e.type === "approve") totals.reviews++;
     if (e.type === "arrive" && !byId.has(i.id)) totals.unfinished++;
     if (e.type === "arrive" && byId.has(i.id) || !["arrive", "work", "approve", "automate", "complete"].includes(e.type)) return;
     const a = roster.find(p => p.id === e.actor), b = roster.find(p => p.id === tickets.get(i.id).actor);
     events.push({ at: origin + e.time, type: e.type === "arrive" ? i.type : e.type,
-      objects: [{ id: i.id, kind: i.kind }], actor: e.actor ?? (e.type === "automate" ? apps[0].id : tickets.get(i.id).actor),
+      objects: [{ id: i.id, kind: i.kind }, ...i.asset ? [{ kind: "automation", id: i.asset }] : []],
+      actor: e.actor ?? (e.type === "automate" ? apps[0].id : tickets.get(i.id).actor),
       repo: i.repo, cost: e.credits ?? 0,
       crossTeam: a?.teams.length && b?.teams.length ? Number(!a.teams.some(t => b.teams.includes(t))) : null });
   } });
+  if (options.maintenance) for (const [index, repo] of initial.repos.entries()) {
+    const policy = options.policy ?? "current";
+    const local = assets.filter(a => a.repo === repo);
+    if (!local.length && !options.policy) continue;
+    const settings = { policy: policy === "shared" ? "shared" : "local",
+      capacity: policy === "capacity" ? 4 : 2, delegation: Number(policy === "delegate"),
+      retirement: Number(policy === "retire"), ...options.environmentRates };
+    const lifecycle = automationEconomics(seedFor(seed, "economics", repo), settings, {
+      world, repo, org, manager, central, prospective: !!options.policy,
+      members: active, app: apps[0].id, reviewers: eligible(repo),
+      assets: local, platform: initial.repos[0], prefix: `local-${index}-`, feedback: options.feedback, policy,
+      admit(id, patch, job) {
+        tickets.set(id, patch);
+        if (["manual", "operation"].includes(job.category)) operations.add(id);
+        demand.set(id, { id, repo: patch.repo, type: "arrive", kind: "maintenance",
+          asset: patch.workflowChange?.id });
+      },
+      record(a, action, detail) {
+        const result = ["accepted", "failed", "rejected"].includes(action);
+        if (!result && !["backlog", "maintain", "build", "refactor", "delegate", "retire", "consolidate"].includes(action)) return;
+        const type = result ? "automate" : action === "build" ? "install" :
+          ["retire", "consolidate"].includes(action) ? "remove" : "maintain";
+        events.push({ at: origin + world.time, repo: a.repo, type, objects: [{ kind: "automation", id: a.id }],
+          ...(result ? { result: action === "accepted" ? "success" : "failure" } : {
+            assetKind: a.kind, owner: a.owner, pins: { ...a.dependencies }, documentation: a.documentation,
+            configuration: a.configuration, implementation: a.implementation, debt: a.debt,
+            maintenanceHours: a.maintenanceHours }), ...(detail.work && { work: detail.work }) });
+      },
+    });
+    lifecycles.push(lifecycle);
+  }
   function step() {
     if (changes.has(world.time)) world.command({ kind: "organization", org, id: org, by: manager,
       patch: { runnerPools: null, ...changes.get(world.time) } });
@@ -195,6 +247,8 @@ export function continuation(initial, incoming, options, seed) {
       }
       else throw Error("Unsupported scheduled intervention");
     }
+    if (world.time % 168 === 0 && world.time >= (options.firstReview ?? 0))
+      for (const lifecycle of lifecycles) lifecycle.tick();
     world.step();
   }
   function evidence() {
@@ -225,7 +279,7 @@ export function continuation(initial, incoming, options, seed) {
     }
     return rows.filter(e => e.at < origin + world.time).sort((a, b) => a.at - b.at);
   }
-  return { world, step, evidence, read() {
+  return { world, step, evidence, lifecycles, read() {
     if (options.question === "actions") totals.workflows = evidence().filter(e => e.objects[0].kind === "workflow" && e.type === "finish").length;
     return { ...totals, wait: world.report().pools[0].wait };
   } };

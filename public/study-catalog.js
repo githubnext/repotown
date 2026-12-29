@@ -78,7 +78,7 @@ function results(study, rows, summary = dashboard(study, rows)) {
 
 async function render() {
   const hash = decodeURIComponent(location.hash.slice(1));
-  if (["calibration", "calibration-reviews", "calibration-reconstruction"].includes(hash)) {
+  if (["calibration", "calibration-reviews", "calibration-reconstruction", "calibration-adequacy"].includes(hash)) {
     const { calibrationDashboard } = await import("./calibration-dashboard.js");
     return calibrationDashboard(main, status, download, hash);
   }

@@ -1,4 +1,4 @@
-// Illustrative: three synthetic changes, one runner, no new work. The town has its own clock.
+// The worker rerun, live town and recorded synthetic portfolios have separate clocks.
 import recipe from "../studies/reconstructed-enterprise.json" with { type: "json" };
 import { trials } from "../studies/study.js";
 
@@ -9,6 +9,98 @@ const fields = [
   ["completed", "Changes finished"], ["unfinished", "Still open"], ["reviews", "New approvals"],
   ["runnerHours", "Runner hours used"], ["wait", "Queue wait (hours)"],
 ];
+const portfolios = [["lean", "1 automation"], ["busy", "5 automations"], ["forecast", "Forecast"]];
+const lastWeek = 12;
+
+function forecastReplay({ h, table }) {
+  const week = h("b");
+  const slider = window.CracktroDeck.rangeInput("Week", { min: 0, max: lastWeek, value: 1 }, draw);
+  const prompt = h("p");
+  const controls = h("div", { class: "forecast-controls rt-controls" },
+    h("label", {}, "Compare week 1 with week 12", week, slider),
+    prompt,
+    h("p", {}, h("b", {}, "Reconstruction accuracy"), h("br"),
+      "Did we capture the starting state, including work in progress?"),
+    h("p", {}, h("b", {}, "Predictive validity"), h("br"),
+      "Does the forecast match later deliveries it never saw?"),
+    h("p", {}, h("b", {}, "Causal validity"), h("br"),
+      "Would removing an automation change delivery for a real team? This replay can’t tell us."));
+  const bars = portfolios.map(([key, label]) => {
+    const fill = h("span");
+    const points = h("b");
+    return { fill, points, el: h("div", { class: `value-row value-${key}` }, label,
+      h("div", { class: "value-track", "aria-hidden": "true" }, fill), points) };
+  });
+  const metrics = [
+    ["Product tasks finished this week", (run, prior) => run.product - prior.product],
+    ["Product tasks finished in total", run => run.product],
+    ["Upkeep tickets received", run => run.maintenance],
+    ["Upkeep still owed (hours)", run => run.debt],
+  ];
+  const results = table(["Recorded runs", ...portfolios.map(([, label]) => label)],
+    metrics.map(([label]) => [label, "—", "—", "—"]));
+  const gap = h("p", { role: "status" });
+  const content = h("div", { class: "forecast-results" },
+    h("b", {}, "Delivered value · 10 points per finished product task"),
+    bars.map(bar => bar.el), results, gap);
+  const message = h("p", { role: "status" });
+  const stage = h("div", { class: "forecast" }, message, content);
+  let rows, scale, loading, diagnose;
+  function draw() {
+    const index = slider.valueAsNumber;
+    week.textContent = `Week ${index}`;
+    if (!rows) return;
+    const row = rows[index];
+    const previous = rows[Math.max(0, index - 1)];
+    portfolios.forEach(([key], i) => {
+      const run = row[key];
+      bars[i].fill.style.width = `${100 * run.value / scale}%`;
+      bars[i].points.textContent = run.value;
+      metrics.forEach(([, read], j) => {
+        const tr = results.tBodies[0].rows[j];
+        tr.hidden = j >= 2 && !diagnose;
+        tr.cells[i + 1].textContent = read(run, previous[key]);
+      });
+    });
+    const difference = (sample, key) => sample.forecast.value - sample[key].value;
+    const change = key => index > 1 ? `${difference(rows[1], key)} → ${difference(row, key)}` : difference(row, key);
+    const period = index > 1 ? `Week 1 → week ${index}` : `Week ${index}`;
+    gap.replaceChildren(h("b", {}, `${period} · Forecast minus delivered value (points)`),
+      h("br"), `1 automation: ${change("lean")} · 5 automations: ${change("busy")}`);
+  }
+  async function show(reveal) {
+    diagnose = reveal;
+    slider.value = String(reveal ? lastWeek : 1);
+    prompt.textContent = reveal
+      ? "The forecast skips upkeep. Each automation can add repair tickets that compete with product work for the same team."
+      : "Can one forecast fit both repositories? Move the slider. What work might the forecast be missing? Choose Diagnose to check.";
+    draw();
+    if (rows || loading) return;
+    loading = true;
+    slider.disabled = content.hidden = true;
+    message.textContent = "Loading recorded synthetic runs…";
+    try {
+      const response = await fetch("../adequacy-demo.json");
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (data.rows?.length !== lastWeek + 1 || !data.rows.every((row, i) =>
+        row.week === i && portfolios.every(([key]) =>
+          ["product", "value", "maintenance", "debt"].every(field => Number.isFinite(row[key]?.[field]))))) {
+        throw new Error();
+      }
+      rows = data.rows;
+      scale = Math.max(1, ...rows.flatMap(row => portfolios.map(([key]) => row[key].value)));
+      message.hidden = true;
+      slider.disabled = content.hidden = false;
+      draw();
+    } catch {
+      message.textContent = "Recorded runs unavailable. Select Forecast to retry.";
+    } finally {
+      loading = false;
+    }
+  }
+  return { controls, stage, show, loading: () => loading };
+}
 
 window.CracktroDeck.slide({
   id: "com-reconstructed-enterprise",
@@ -21,7 +113,23 @@ window.CracktroDeck.slide({
     .cr-head .kicker { color: light-dark(#424a53, #9198a1); }
     .cr-head .cr-lede { color: var(--rt-muted); max-width: 1700px; font-size: 30px; }
     .rt-body { grid-template-columns: 710px 1fr; gap: 32px; }
-    .rt-side { gap: 14px; padding: 16px; background: var(--rt-panel-2); border-radius: 18px; font-size: 24px; }
+    .rt-side { gap: 10px; padding: 16px; background: var(--rt-panel-2); border-radius: 18px; font-size: 24px; }
+    .reconstruction, .forecast-controls, .forecast-results { display: grid; gap: 12px; }
+    .forecast-controls { gap: 24px; }
+    .forecast-controls label { font-size: 24px; }
+    .forecast { padding: 28px; border: 2px solid var(--rt-line); border-radius: 18px;
+      background: var(--rt-panel-2); color: var(--rt-fg); font: 500 26px/1.35 var(--sans); }
+    .forecast-results { gap: 20px; }
+    .forecast-results > b { font-size: 32px; }
+    .forecast-results p { margin: 0; }
+    .forecast-results .rt-table { margin: 12px 0; }
+    .value-row { display: grid; grid-template-columns: 208px 1fr 108px; align-items: center; gap: 12px; }
+    .value-row b { text-align: right; font: 700 28px var(--mono); }
+    .value-track { height: 26px; background: var(--rt-panel); }
+    .value-track span { display: block; height: 100%; background: var(--rt-muted); }
+    .value-lean .value-track span { background: light-dark(#0969da, #79c0ff); }
+    .value-busy .value-track span { background: light-dark(#bc4c00, #ffa657); }
+    .rt-side > [hidden], .rt-stage > [hidden], .forecast-results[hidden] { display: none; }
     .rt-side .rt-note { font-size: 21px; }
     .rt-side a { color: var(--rt-fg); text-underline-offset: 4px; }
     .rt-tags { align-items: center; gap: 12px; }
@@ -97,22 +205,39 @@ window.CracktroDeck.slide({
         status.textContent = `${verdict}By hour ${hour}, ${resume} finished after resuming and ${restart} after restarting. The earlier approval counts only when we resume.`;
       }
     }
+    const reconstruction = h("div", { class: "reconstruction" },
+      h("p", {}, h("b", {}, "Reconstructed: "), "resume where we left off.", h("br"),
+        h("b", {}, "Simplified: "), "restart all three from scratch."),
+      h("p", {}, "Predict: which finishes more changes by hour 4?"),
+      h("div", { class: "rt-tags", role: "group", "aria-label": "Your prediction" }, predictions),
+      h("div", { class: "rt-tags" }, step, reset, time),
+      results, status);
+    const replay = forecastReplay({ h, table });
+    const lede = h("span");
+    const tabs = ["Reconstruct", "Forecast", "Diagnose"].map((label, i) =>
+      button(label, null, { onclick: () => select(i) }));
+    function select(index) {
+      tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(index === i)));
+      reconstruction.hidden = t.el.hidden = index !== 0;
+      replay.controls.hidden = replay.stage.hidden = index === 0;
+      lede.textContent = index === 0
+        ? "One check has two hours left on the only runner. A second waits. The third change already has approval."
+        : "Same team, same incoming requests, same starting pace. One repository has one automation. The other has five.";
+      if (index !== 0) replay.show(index === 2);
+    }
     const out = slide({
       group: "communities", kicker: "The Reconstructed Enterprise · Synthetic study",
-      title: "What happens if we restart all three changes?",
-      lede: "One check has two hours left on the only runner. A second waits. The third change already has approval.",
-      towns: [t],
+      title: "A forecast can start right and still go wrong",
+      lede, towns: [t], stateTabs: tabs,
+      stage: h("div", { class: "rt-stage" }, t.el, replay.stage),
       side: [
-        h("p", {}, h("b", {}, "Reconstructed: "), "resume where we left off.", h("br"),
-          h("b", {}, "Simplified: "), "restart all three from scratch."),
-        h("p", {}, "Predict: which finishes more changes by hour 4?"),
-        h("div", { class: "rt-tags", role: "group", "aria-label": "Your prediction" }, predictions),
-        h("div", { class: "rt-tags" }, step, reset, time),
-        results, status,
-        h("p", { class: "rt-note" }, "Synthetic example, not a forecast. ",
+        h("div", { class: "rt-tags", role: "group", "aria-label": "Study view" }, tabs),
+        reconstruction, replay.controls,
+        h("p", { class: "rt-note" }, "Synthetic examples. ",
           h("a", { href: "../studies.html#calibration-reconstruction", target: "_blank", rel: "noopener" }, "Reconstruction dashboard ↗")),
       ],
       enter() {
+        select(0);
         resetTown();
         loading = step.disabled = true;
         time.textContent = "Starting workers…";
@@ -123,10 +248,11 @@ window.CracktroDeck.slide({
         }
         for (const cell of results.querySelectorAll("td")) cell.textContent = "—";
       },
-      extra: { remaining: () => loading || !t.win()?.town?.viewer || t.el.querySelector(".rt-frame").inert ? 1 : 0 },
-      notes: `What: Two synthetic runs start with the same three changes and one runner. No new work arrives. Only the reconstructed run keeps progress and approval.
-Why: An open count alone loses which check holds the runner and which change can finish without another vote. This example is not a forecast.
-When: Predict which run finishes more by hour four. Step one hour at a time, then reset. Dispatch two jobs in the live town to inspect a queue on a separate clock.`,
+      extra: { remaining: () => t.el.hidden ? Number(replay.loading())
+        : loading || !t.win()?.town?.viewer || t.el.querySelector(".rt-frame").inert ? 1 : 0 },
+      notes: `What: Resume or restart three synthetic changes on one runner. Then compare separate recorded synthetic repositories with one or five automations and a forecast without upkeep.
+Why: Recovering work in progress tests reconstruction accuracy. Matching unseen deliveries tests predictive validity. Causal validity requires evidence about what changing automation would do, not just a forecast gap.
+When: Step through four hours or dispatch jobs on the town’s separate clock. Choose Forecast to compare week one with week twelve. Diagnose reveals new upkeep tickets and remaining debt.`,
     });
     out.el.append(window.CracktroDeck.preview(h("div", { class: "change", role: "img", "aria-label": "Pull request" },
       window.CracktroDeck.aw.iconSvg("pr", "currentColor")), "visual"));
