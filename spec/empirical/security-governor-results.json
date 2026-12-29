@@ -4896,23 +4896,23 @@
           {
             "seed": 19,
             "delivered": 465,
-            "value": 949,
-            "debt": 159,
-            "estimate": 146.3927,
-            "exposure": 29225.99913,
+            "value": 952,
+            "debt": 157,
+            "estimate": 150.54676,
+            "exposure": 29048.78087,
             "violations": 0,
             "excess": 0,
             "overshoot": 0,
             "longest": 0,
             "stock": 66,
-            "latent": 53,
-            "older": 54,
-            "verified": 59,
-            "queue": 6,
+            "latent": 55,
+            "older": 55,
+            "verified": 58,
+            "queue": 4,
             "automated": 205,
             "offered": 604,
-            "deferred": 390,
-            "rejected": 9,
+            "deferred": 395,
+            "rejected": 4,
             "displaced": 23,
             "switches": 17,
             "reversals": 0,
@@ -4920,18 +4920,18 @@
             "priorityInversions": 2,
             "starvation": 135,
             "reclaimed": 20,
-            "saturation": 0.67188,
-            "human": 972,
+            "saturation": 0.6678,
+            "human": 958,
             "interruptions": 2,
-            "fatigue": 67,
-            "spent": 5546.5,
+            "fatigue": 64,
+            "spent": 5519.5,
             "overhead": 29,
-            "inference": 1706,
+            "inference": 1702,
             "leased": 42,
             "transientRate": 3,
             "lateRate": 1.42857,
             "lateAuto": 0,
-            "lateGrowth": 1,
+            "lateGrowth": 0,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -4944,7 +4944,7 @@
             "earlyQueue": 0,
             "breach": 0,
             "bounded": 0,
-            "utility": 265.675
+            "utility": 273.35833
           },
           {
             "seed": 23,
@@ -5267,23 +5267,23 @@
         ],
         "means": {
           "delivered": 447.375,
-          "value": 897.375,
-          "debt": 156.875,
-          "estimate": 154.50476,
-          "exposure": 27932.12195,
+          "value": 897.75,
+          "debt": 156.625,
+          "estimate": 155.02402,
+          "exposure": 27909.96967,
           "violations": 5.625,
           "excess": 43.5,
           "overshoot": 3.375,
           "longest": 5.25,
           "stock": 61.375,
-          "latent": 54.625,
-          "older": 49.125,
-          "verified": 53.5,
-          "queue": 4.375,
+          "latent": 54.875,
+          "older": 49.25,
+          "verified": 53.375,
+          "queue": 4.125,
           "automated": 187.375,
           "offered": 604,
-          "deferred": 415.5,
-          "rejected": 1.125,
+          "deferred": 416.125,
+          "rejected": 0.5,
           "displaced": 11,
           "switches": 21.25,
           "reversals": 2.25,
@@ -5291,18 +5291,18 @@
           "priorityInversions": 0.75,
           "starvation": 137.75,
           "reclaimed": 25.375,
-          "saturation": 0.64376,
-          "human": 914.875,
+          "saturation": 0.64325,
+          "human": 913.125,
           "interruptions": 3.625,
-          "fatigue": 48.125,
-          "spent": 5430.03125,
+          "fatigue": 47.75,
+          "spent": 5426.65625,
           "overhead": 36.25,
-          "inference": 1655,
+          "inference": 1654.5,
           "leased": 52.5,
           "transientRate": 2.6977,
           "lateRate": 1.50446,
           "lateAuto": 0.07143,
-          "lateGrowth": 10.5,
+          "lateGrowth": 10.375,
           "settling": 57,
           "returned": 0,
           "productive": 0,
@@ -5315,7 +5315,7 @@
           "earlyQueue": 0,
           "breach": 0.25,
           "bounded": 0,
-          "utility": 206.29844
+          "utility": 207.25885
         }
       },
       {
@@ -9894,39 +9894,39 @@
           ]
         },
         "value": {
-          "estimate": -439.875,
+          "estimate": -439.5,
           "n": 8,
-          "se": 40.73978,
+          "se": 40.85296,
           "ci95": [
-            -519.72497,
-            -360.02503
+            -519.5718,
+            -359.4282
           ]
         },
         "debt": {
-          "estimate": -155.375,
+          "estimate": -155.625,
           "n": 8,
-          "se": 23.43908,
+          "se": 23.37271,
           "ci95": [
-            -201.3156,
-            -109.4344
+            -201.43551,
+            -109.81449
           ]
         },
         "estimate": {
-          "estimate": -130.46595,
+          "estimate": -129.9467,
           "n": 8,
-          "se": 17.45621,
+          "se": 17.50094,
           "ci95": [
-            -164.68013,
-            -96.25178
+            -164.24855,
+            -95.64484
           ]
         },
         "exposure": {
-          "estimate": -15834.58471,
+          "estimate": -15856.737,
           "n": 8,
-          "se": 2207.86621,
+          "se": 2197.01321,
           "ci95": [
-            -20162.00249,
-            -11507.16693
+            -20162.88289,
+            -11550.5911
           ]
         },
         "violations": {
@@ -9975,39 +9975,39 @@
           ]
         },
         "latent": {
-          "estimate": -58.625,
+          "estimate": -58.375,
           "n": 8,
-          "se": 8.18085,
+          "se": 8.19176,
           "ci95": [
-            -74.65947,
-            -42.59053
+            -74.43085,
+            -42.31915
           ]
         },
         "older": {
-          "estimate": -46.25,
+          "estimate": -46.125,
           "n": 8,
-          "se": 5.95444,
+          "se": 5.98044,
           "ci95": [
-            -57.9207,
-            -34.5793
+            -57.84666,
+            -34.40334
           ]
         },
         "verified": {
-          "estimate": -2,
+          "estimate": -2.125,
           "n": 8,
-          "se": 2.80942,
+          "se": 2.76094,
           "ci95": [
-            -7.50647,
-            3.50647
+            -7.53643,
+            3.28643
           ]
         },
         "queue": {
-          "estimate": -6.375,
+          "estimate": -6.625,
           "n": 8,
-          "se": 1.22383,
+          "se": 1.14856,
           "ci95": [
-            -8.77371,
-            -3.97629
+            -8.87618,
+            -4.37382
           ]
         },
         "automated": {
@@ -10029,21 +10029,21 @@
           ]
         },
         "deferred": {
-          "estimate": 300.25,
+          "estimate": 300.875,
           "n": 8,
-          "se": 18.29007,
+          "se": 18.15748,
           "ci95": [
-            264.40146,
-            336.09854
+            265.28633,
+            336.46367
           ]
         },
         "rejected": {
-          "estimate": 1.125,
+          "estimate": 0.5,
           "n": 8,
-          "se": 1.125,
+          "se": 0.5,
           "ci95": [
-            -1.08,
-            3.33
+            -0.48,
+            1.48
           ]
         },
         "displaced": {
@@ -10110,21 +10110,21 @@
           ]
         },
         "saturation": {
-          "estimate": -0.16877,
+          "estimate": -0.16928,
           "n": 8,
-          "se": 0.00831,
+          "se": 0.00802,
           "ci95": [
-            -0.18506,
-            -0.15248
+            -0.18499,
+            -0.15356
           ]
         },
         "human": {
-          "estimate": -224,
+          "estimate": -225.75,
           "n": 8,
-          "se": 24.17791,
+          "se": 23.63544,
           "ci95": [
-            -271.38871,
-            -176.61129
+            -272.07546,
+            -179.42454
           ]
         },
         "interruptions": {
@@ -10137,21 +10137,21 @@
           ]
         },
         "fatigue": {
-          "estimate": -71,
+          "estimate": -71.375,
           "n": 8,
-          "se": 5.16167,
+          "se": 4.97471,
           "ci95": [
-            -81.11688,
-            -60.88312
+            -81.12544,
+            -61.62456
           ]
         },
         "spent": {
-          "estimate": -909.25,
+          "estimate": -912.625,
           "n": 8,
-          "se": 90.17594,
+          "se": 89.38147,
           "ci95": [
-            -1085.99485,
-            -732.50515
+            -1087.81268,
+            -737.43732
           ]
         },
         "overhead": {
@@ -10164,12 +10164,12 @@
           ]
         },
         "inference": {
-          "estimate": -607.75,
+          "estimate": -608.25,
           "n": 8,
-          "se": 36.26773,
+          "se": 36.11378,
           "ci95": [
-            -678.83475,
-            -536.66525
+            -679.03302,
+            -537.46698
           ]
         },
         "leased": {
@@ -10209,12 +10209,12 @@
           ]
         },
         "lateGrowth": {
-          "estimate": -27.5,
+          "estimate": -27.625,
           "n": 8,
-          "se": 10.43346,
+          "se": 10.42822,
           "ci95": [
-            -47.94959,
-            -7.05041
+            -48.06431,
+            -7.18569
           ]
         },
         "settling": {
@@ -10326,12 +10326,12 @@
           ]
         },
         "utility": {
-          "estimate": 488.22917,
+          "estimate": 489.18958,
           "n": 8,
-          "se": 217.71082,
+          "se": 217.40071,
           "ci95": [
-            61.51597,
-            914.94236
+            63.0842,
+            915.29497
           ]
         }
       },
@@ -21587,48 +21587,48 @@
   },
   "information": {
     "delivered": {
-      "estimate": 22.125,
+      "estimate": 19.75,
       "n": 8,
-      "se": 18.87027,
+      "se": 19.61846,
       "ci95": [
-        -14.86073,
-        59.11073
+        -18.70218,
+        58.20218
       ]
     },
     "value": {
-      "estimate": 44.75,
+      "estimate": 40.5,
       "n": 8,
-      "se": 39.31273,
+      "se": 40.52645,
       "ci95": [
-        -32.30296,
-        121.80296
+        -38.93183,
+        119.93183
       ]
     },
     "debt": {
-      "estimate": -1.25,
+      "estimate": -0.75,
       "n": 8,
-      "se": 12.53246,
+      "se": 12.55381,
       "ci95": [
-        -25.81362,
-        23.31362
+        -25.35547,
+        23.85547
       ]
     },
     "estimate": {
-      "estimate": -0.26015,
+      "estimate": 0.11485,
       "n": 8,
-      "se": 5.61764,
+      "se": 5.81365,
       "ci95": [
-        -11.27074,
-        10.75043
+        -11.27992,
+        11.50961
       ]
     },
     "exposure": {
-      "estimate": -708.18848,
+      "estimate": -720.08125,
       "n": 8,
-      "se": 1786.81259,
+      "se": 1766.35055,
       "ci95": [
-        -4210.34115,
-        2793.96419
+        -4182.12832,
+        2741.96583
       ]
     },
     "violations": {
@@ -21668,57 +21668,57 @@
       ]
     },
     "stock": {
-      "estimate": -1.875,
+      "estimate": -1.625,
       "n": 8,
-      "se": 5.56917,
+      "se": 5.6091,
       "ci95": [
-        -12.79057,
-        9.04057
+        -12.61884,
+        9.36884
       ]
     },
     "latent": {
-      "estimate": -1.625,
+      "estimate": -1.375,
       "n": 8,
-      "se": 5.35503,
+      "se": 5.31822,
       "ci95": [
-        -12.12086,
-        8.87086
+        -11.79871,
+        9.04871
       ]
     },
     "older": {
-      "estimate": -1,
+      "estimate": -0.75,
       "n": 8,
-      "se": 5.68205,
+      "se": 5.69382,
       "ci95": [
-        -12.13682,
-        10.13682
+        -11.9099,
+        10.4099
       ]
     },
     "verified": {
-      "estimate": 2.375,
+      "estimate": 2.25,
       "n": 8,
-      "se": 1.70018,
+      "se": 1.65562,
       "ci95": [
-        -0.95736,
-        5.70736
+        -0.99501,
+        5.49501
       ]
     },
     "queue": {
-      "estimate": 0.25,
+      "estimate": 0,
       "n": 8,
-      "se": 0.95898,
+      "se": 1.05221,
       "ci95": [
-        -1.6296,
-        2.1296
+        -2.06233,
+        2.06233
       ]
     },
     "automated": {
-      "estimate": 22.125,
+      "estimate": 19.75,
       "n": 8,
-      "se": 18.87027,
+      "se": 19.61846,
       "ci95": [
-        -14.86073,
-        59.11073
+        -18.70218,
+        58.20218
       ]
     },
     "offered": {
@@ -21731,39 +21731,39 @@
       ]
     },
     "deferred": {
-      "estimate": -23.375,
+      "estimate": -19.75,
       "n": 8,
-      "se": 19.04219,
+      "se": 19.61846,
       "ci95": [
-        -60.69769,
-        13.94769
+        -58.20218,
+        18.70218
       ]
     },
     "rejected": {
-      "estimate": 1.25,
+      "estimate": 0,
       "n": 8,
-      "se": 0.81832,
+      "se": 0,
       "ci95": [
-        -0.3539,
-        2.8539
+        0,
+        0
       ]
     },
     "displaced": {
-      "estimate": 0.625,
+      "estimate": 0.5,
       "n": 8,
-      "se": 0.65295,
+      "se": 0.70711,
       "ci95": [
-        -0.65478,
-        1.90478
+        -0.88593,
+        1.88593
       ]
     },
     "switches": {
-      "estimate": -0.5,
+      "estimate": -0.625,
       "n": 8,
-      "se": 2.11289,
+      "se": 2.10389,
       "ci95": [
-        -4.64126,
-        3.64126
+        -4.74862,
+        3.49862
       ]
     },
     "reversals": {
@@ -21776,12 +21776,12 @@
       ]
     },
     "fairness": {
-      "estimate": 0.00097,
+      "estimate": 0.00065,
       "n": 8,
-      "se": 0.00265,
+      "se": 0.00258,
       "ci95": [
-        -0.00422,
-        0.00616
+        -0.00441,
+        0.00571
       ]
     },
     "priorityInversions": {
@@ -21794,12 +21794,12 @@
       ]
     },
     "starvation": {
-      "estimate": -4.125,
+      "estimate": -3.375,
       "n": 8,
-      "se": 4.48584,
+      "se": 4.57063,
       "ci95": [
-        -12.91725,
-        4.66725
+        -12.33343,
+        5.58343
       ]
     },
     "reclaimed": {
@@ -21812,66 +21812,66 @@
       ]
     },
     "saturation": {
-      "estimate": -0.02808,
+      "estimate": -0.02933,
       "n": 8,
       "se": 0.0059,
       "ci95": [
-        -0.03965,
-        -0.01652
+        -0.04088,
+        -0.01777
       ]
     },
     "human": {
-      "estimate": 33.375,
+      "estimate": 32.375,
       "n": 8,
-      "se": 24.24204,
+      "se": 24.61557,
       "ci95": [
-        -14.13939,
-        80.88939
+        -15.87152,
+        80.62152
       ]
     },
     "interruptions": {
-      "estimate": 0.625,
+      "estimate": 1,
       "n": 8,
-      "se": 0.86474,
+      "se": 0.84515,
       "ci95": [
-        -1.06988,
-        2.31988
+        -0.6565,
+        2.6565
       ]
     },
     "fatigue": {
-      "estimate": 6.375,
+      "estimate": 7,
       "n": 8,
-      "se": 3.73658,
+      "se": 3.57071,
       "ci95": [
-        -0.9487,
-        13.6987
+        0.0014,
+        13.9986
       ]
     },
     "spent": {
-      "estimate": 167.375,
+      "estimate": 156.125,
       "n": 8,
-      "se": 109.84839,
+      "se": 109.52678,
       "ci95": [
-        -47.92785,
-        382.67785
+        -58.54749,
+        370.79749
       ]
     },
     "overhead": {
       "estimate": -0.625,
       "n": 8,
-      "se": 3.99078,
+      "se": 3.94125,
       "ci95": [
-        -8.44693,
-        7.19693
+        -8.34986,
+        7.09986
       ]
     },
     "inference": {
-      "estimate": 36.25,
+      "estimate": 29,
       "n": 8,
-      "se": 43.91621,
+      "se": 43.25836,
       "ci95": [
-        -49.82578,
-        122.32578
+        -55.78639,
+        113.78639
       ]
     },
     "leased": {
@@ -21884,12 +21884,12 @@
       ]
     },
     "transientRate": {
-      "estimate": 0.14541,
+      "estimate": 0.13903,
       "n": 8,
-      "se": 0.17246,
+      "se": 0.17478,
       "ci95": [
-        -0.19261,
-        0.48342
+        -0.20354,
+        0.4816
       ]
     },
     "lateRate": {
@@ -21911,12 +21911,12 @@
       ]
     },
     "lateGrowth": {
-      "estimate": -2.75,
+      "estimate": -1.875,
       "n": 8,
-      "se": 2.47668,
+      "se": 2.66885,
       "ci95": [
-        -7.60429,
-        2.10429
+        -7.10595,
+        3.35595
       ]
     },
     "settling": {
@@ -22028,12 +22028,12 @@
       ]
     },
     "utility": {
-      "estimate": 153.19792,
+      "estimate": 149.67708,
       "n": 8,
-      "se": 93.7272,
+      "se": 94.95536,
       "ci95": [
-        -30.5074,
-        336.90323
+        -36.43543,
+        335.7896
       ]
     }
   },
@@ -22048,39 +22048,39 @@
       ]
     },
     "value": {
-      "estimate": 8.125,
+      "estimate": 8.5,
       "n": 8,
-      "se": 6.54227,
+      "se": 6.57647,
       "ci95": [
-        -4.69786,
-        20.94786
+        -4.38989,
+        21.38989
       ]
     },
     "debt": {
-      "estimate": 0.125,
+      "estimate": -0.125,
       "n": 8,
-      "se": 8.55953,
+      "se": 8.43767,
       "ci95": [
-        -16.65169,
-        16.90169
+        -16.66282,
+        16.41282
       ]
     },
     "estimate": {
-      "estimate": -1.0054,
+      "estimate": -0.48614,
       "n": 8,
-      "se": 3.47463,
+      "se": 3.34775,
       "ci95": [
-        -7.81567,
-        5.80488
+        -7.04772,
+        6.07544
       ]
     },
     "exposure": {
-      "estimate": 178.71593,
+      "estimate": 156.56364,
       "n": 8,
-      "se": 1545.33847,
+      "se": 1533.10768,
       "ci95": [
-        -2850.14748,
-        3207.57933
+        -2848.3274,
+        3161.45469
       ]
     },
     "violations": {
@@ -22129,39 +22129,39 @@
       ]
     },
     "latent": {
-      "estimate": -2.625,
+      "estimate": -2.375,
       "n": 8,
-      "se": 2.67887,
+      "se": 2.75122,
       "ci95": [
-        -7.87558,
-        2.62558
+        -7.76739,
+        3.01739
       ]
     },
     "older": {
-      "estimate": -0.625,
+      "estimate": -0.5,
       "n": 8,
-      "se": 4.29675,
+      "se": 4.34659,
       "ci95": [
-        -9.04663,
-        7.79663
+        -9.01932,
+        8.01932
       ]
     },
     "verified": {
-      "estimate": 1.25,
+      "estimate": 1.125,
       "n": 8,
-      "se": 1.67705,
+      "se": 1.63049,
       "ci95": [
-        -2.03702,
-        4.53702
+        -2.07075,
+        4.32075
       ]
     },
     "queue": {
-      "estimate": 0,
+      "estimate": -0.25,
       "n": 8,
-      "se": 1.10195,
+      "se": 1.03078,
       "ci95": [
-        -2.15981,
-        2.15981
+        -2.27032,
+        1.77032
       ]
     },
     "automated": {
@@ -22183,21 +22183,21 @@
       ]
     },
     "deferred": {
-      "estimate": -5.625,
+      "estimate": -5,
       "n": 8,
-      "se": 3.31629,
+      "se": 3.11677,
       "ci95": [
-        -12.12492,
-        0.87492
+        -11.10888,
+        1.10888
       ]
     },
     "rejected": {
-      "estimate": 1.125,
+      "estimate": 0.5,
       "n": 8,
-      "se": 1.125,
+      "se": 0.5,
       "ci95": [
-        -1.08,
-        3.33
+        -0.48,
+        1.48
       ]
     },
     "displaced": {
@@ -22264,21 +22264,21 @@
       ]
     },
     "saturation": {
-      "estimate": -0.00247,
+      "estimate": -0.00298,
       "n": 8,
-      "se": 0.01081,
+      "se": 0.01075,
       "ci95": [
-        -0.02367,
-        0.01873
+        -0.02405,
+        0.01809
       ]
     },
     "human": {
-      "estimate": 10,
+      "estimate": 8.25,
       "n": 8,
-      "se": 13.40309,
+      "se": 12.98866,
       "ci95": [
-        -16.27006,
-        36.27006
+        -17.20778,
+        33.70778
       ]
     },
     "interruptions": {
@@ -22291,21 +22291,21 @@
       ]
     },
     "fatigue": {
-      "estimate": 1,
+      "estimate": 0.625,
       "n": 8,
-      "se": 3.64005,
+      "se": 3.5251,
       "ci95": [
-        -6.13451,
-        8.13451
+        -6.2842,
+        7.5342
       ]
     },
     "spent": {
-      "estimate": 49.3125,
+      "estimate": 45.9375,
       "n": 8,
-      "se": 31.0136,
+      "se": 30.76581,
       "ci95": [
-        -11.47415,
-        110.09915
+        -14.36349,
+        106.23849
       ]
     },
     "overhead": {
@@ -22318,12 +22318,12 @@
       ]
     },
     "inference": {
-      "estimate": 11.75,
+      "estimate": 11.25,
       "n": 8,
-      "se": 14.27504,
+      "se": 14.24248,
       "ci95": [
-        -16.22908,
-        39.72908
+        -16.66526,
+        39.16526
       ]
     },
     "leased": {
@@ -22363,12 +22363,12 @@
       ]
     },
     "lateGrowth": {
-      "estimate": 1.125,
+      "estimate": 1,
       "n": 8,
-      "se": 3.79585,
+      "se": 3.90055,
       "ci95": [
-        -6.31487,
-        8.56487
+        -6.64508,
+        8.64508
       ]
     },
     "settling": {
@@ -22480,12 +22480,12 @@
       ]
     },
     "utility": {
-      "estimate": 103.73437,
+      "estimate": 104.69479,
       "n": 8,
-      "se": 108.35606,
+      "se": 108.23415,
       "ci95": [
-        -108.64349,
-        316.11224
+        -107.44414,
+        316.83372
       ]
     }
   },
@@ -24618,8 +24618,8 @@
           "queue": 3.75,
           "automated": 183.25,
           "offered": 604,
-          "deferred": 413.5,
-          "rejected": 7.25,
+          "deferred": 417.25,
+          "rejected": 3.5,
           "displaced": 1.25,
           "switches": 21,
           "reversals": 1.5,
@@ -24651,7 +24651,7 @@
           "earlyQueue": 0,
           "breach": 0,
           "bounded": 0,
-          "utility": 196.32604
+          "utility": 198.82604
         }
       },
       {
@@ -24673,8 +24673,8 @@
           "queue": 4,
           "automated": 183,
           "offered": 604,
-          "deferred": 419.75,
-          "rejected": 1.25,
+          "deferred": 421,
+          "rejected": 0,
           "displaced": 3.25,
           "switches": 21.5,
           "reversals": 5,
@@ -24706,7 +24706,7 @@
           "earlyQueue": 0,
           "breach": 0,
           "bounded": 0,
-          "utility": 198.28958
+          "utility": 199.12292
         }
       }
     ]
@@ -25274,8 +25274,8 @@
         "queue": 2.5,
         "automated": 184.25,
         "offered": 952,
-        "deferred": 766.5,
-        "rejected": 1.25,
+        "deferred": 767.75,
+        "rejected": 0,
         "displaced": 1.75,
         "switches": 15.75,
         "reversals": 1,
@@ -25307,7 +25307,7 @@
         "earlyQueue": 0,
         "breach": 0,
         "bounded": 0,
-        "utility": 90.4875
+        "utility": 91.32083
       }
     },
     {
@@ -25365,56 +25365,56 @@
         "utility": 700.68542
       },
       "Hybrid": {
-        "delivered": 466.75,
-        "value": 935.5,
-        "debt": 171,
-        "estimate": 171.69237,
-        "exposure": 26003.18705,
-        "violations": 1,
-        "excess": 3.25,
-        "overshoot": 1,
-        "longest": 1,
-        "stock": 69.5,
-        "latent": 63.75,
-        "older": 53.5,
-        "verified": 51,
-        "queue": 3.5,
-        "automated": 206.75,
+        "delivered": 463.5,
+        "value": 926,
+        "debt": 159.25,
+        "estimate": 163.17762,
+        "exposure": 25388.94773,
+        "violations": 0,
+        "excess": 0,
+        "overshoot": 0,
+        "longest": 0,
+        "stock": 65,
+        "latent": 60.5,
+        "older": 51.25,
+        "verified": 53,
+        "queue": 4,
+        "automated": 203.5,
         "offered": 462,
-        "deferred": 236.5,
-        "rejected": 18.75,
-        "displaced": 0.5,
-        "switches": 20.25,
+        "deferred": 241,
+        "rejected": 17.5,
+        "displaced": 0.25,
+        "switches": 20.75,
         "reversals": 1.5,
-        "fairness": 0.99672,
+        "fairness": 0.99733,
         "priorityInversions": 0.75,
-        "starvation": 97.5,
+        "starvation": 98.5,
         "reclaimed": 0,
-        "saturation": 0.64819,
-        "human": 903,
-        "interruptions": 3.75,
+        "saturation": 0.6611,
+        "human": 904.25,
+        "interruptions": 2.5,
         "fatigue": 63,
-        "spent": 5246.875,
-        "overhead": 35.25,
-        "inference": 1304.25,
-        "leased": 91,
-        "transientRate": 2.60459,
-        "lateRate": 1.72321,
+        "spent": 5264.8125,
+        "overhead": 37,
+        "inference": 1320.25,
+        "leased": 84,
+        "transientRate": 2.6148,
+        "lateRate": 1.52679,
         "lateAuto": 0,
-        "lateGrowth": 20.25,
+        "lateGrowth": 12,
         "settling": 57,
         "returned": 0,
         "productive": 0,
-        "within": 0.75,
-        "growing": 1,
+        "within": 1,
+        "growing": 0.75,
         "saturated": 0,
         "oscillating": 0,
-        "quietGrowth": 1,
-        "earlyRisk": 0.25,
+        "quietGrowth": 0.75,
+        "earlyRisk": 0,
         "earlyQueue": 0,
-        "breach": 0.25,
+        "breach": 0,
         "bounded": 0,
-        "utility": 304.67292
+        "utility": 294.17604
       }
     },
     {
@@ -25473,10 +25473,10 @@
       },
       "Hybrid": {
         "delivered": 443.75,
-        "value": 889.25,
-        "debt": 146,
+        "value": 888.25,
+        "debt": 145.5,
         "estimate": 151.80255,
-        "exposure": 26501.41977,
+        "exposure": 26483.80835,
         "violations": 0,
         "excess": 0,
         "overshoot": 0,
@@ -25488,14 +25488,14 @@
         "queue": 3,
         "automated": 183.75,
         "offered": 364,
-        "deferred": 175.25,
-        "rejected": 5,
+        "deferred": 180.25,
+        "rejected": 0,
         "displaced": 2.25,
         "switches": 19.75,
         "reversals": 1.5,
-        "fairness": 0.99767,
+        "fairness": 0.99758,
         "priorityInversions": 0,
-        "starvation": 88,
+        "starvation": 89.25,
         "reclaimed": 0,
         "saturation": 0.66308,
         "human": 900.75,
@@ -25521,7 +25521,7 @@
         "earlyQueue": 0,
         "breach": 0,
         "bounded": 0,
-        "utility": 288.49271
+        "utility": 290.82604
       }
     },
     {
@@ -25580,42 +25580,42 @@
       },
       "Hybrid": {
         "delivered": 426.25,
-        "value": 851.75,
-        "debt": 150,
-        "estimate": 145.87373,
-        "exposure": 24717.02711,
+        "value": 852.25,
+        "debt": 149.25,
+        "estimate": 146.26023,
+        "exposure": 24685.71179,
         "violations": 0,
         "excess": 0,
         "overshoot": 0,
         "longest": 0,
-        "stock": 60.25,
-        "latent": 55.5,
-        "older": 47.25,
+        "stock": 60.75,
+        "latent": 56.25,
+        "older": 47.5,
         "verified": 49.25,
         "queue": 3.75,
         "automated": 166.25,
         "offered": 364,
-        "deferred": 195.25,
-        "rejected": 2.5,
+        "deferred": 197.75,
+        "rejected": 0,
         "displaced": 1,
         "switches": 17.75,
         "reversals": 1.5,
-        "fairness": 0.99647,
+        "fairness": 0.99656,
         "priorityInversions": 1,
-        "starvation": 97.5,
+        "starvation": 98,
         "reclaimed": 0,
-        "saturation": 0.64586,
-        "human": 884,
-        "interruptions": 9.25,
+        "saturation": 0.64644,
+        "human": 885,
+        "interruptions": 8.75,
         "fatigue": 64.25,
-        "spent": 5293.1875,
+        "spent": 5294.4375,
         "overhead": 33,
-        "inference": 1604,
+        "inference": 1603,
         "leased": 50.75,
         "transientRate": 2.56378,
         "lateRate": 1.4375,
         "lateAuto": 0,
-        "lateGrowth": 11,
+        "lateGrowth": 11.25,
         "settling": 57,
         "returned": 0,
         "productive": 0,
@@ -25628,7 +25628,7 @@
         "earlyQueue": 0,
         "breach": 0,
         "bounded": 0,
-        "utility": 251.75729
+        "utility": 253.86146
       }
     },
     {
@@ -26130,8 +26130,8 @@
         "queue": 3.5,
         "automated": 187.25,
         "offered": 604,
-        "deferred": 412,
-        "rejected": 4.75,
+        "deferred": 413.25,
+        "rejected": 3.5,
         "displaced": 2.5,
         "switches": 20.5,
         "reversals": 2.5,
@@ -26163,7 +26163,7 @@
         "earlyQueue": 0,
         "breach": 0,
         "bounded": 0,
-        "utility": 205.89792
+        "utility": 206.73125
       }
     }
   ],
@@ -30110,58 +30110,58 @@
         },
         "id": 0,
         "means": {
-          "delivered": 438.375,
-          "value": 876.125,
+          "delivered": 437.625,
+          "value": 875.5,
           "debt": 146.125,
-          "estimate": 162.00573,
-          "exposure": 24171.2387,
+          "estimate": 160.77292,
+          "exposure": 24260.59625,
           "violations": 3.75,
           "excess": 19.875,
           "overshoot": 1.625,
           "longest": 3.75,
-          "stock": 57.25,
-          "latent": 49.75,
-          "older": 47,
-          "verified": 45.875,
-          "queue": 2.375,
-          "automated": 178.375,
+          "stock": 56.5,
+          "latent": 50.5,
+          "older": 46.25,
+          "verified": 46.375,
+          "queue": 2.125,
+          "automated": 177.625,
           "offered": 657.75,
-          "deferred": 467.625,
-          "rejected": 11.75,
-          "displaced": 2.75,
-          "switches": 20,
-          "reversals": 2.5,
-          "fairness": 0.9949,
-          "priorityInversions": 0.5,
-          "starvation": 117.625,
+          "deferred": 470.5,
+          "rejected": 9.625,
+          "displaced": 2.5,
+          "switches": 17.875,
+          "reversals": 1.75,
+          "fairness": 0.99402,
+          "priorityInversions": 0.25,
+          "starvation": 118.375,
           "reclaimed": 0,
-          "saturation": 0.64052,
+          "saturation": 0.64164,
           "human": 869.875,
-          "interruptions": 1.625,
-          "fatigue": 42.5,
-          "spent": 5276,
-          "overhead": 35.5,
-          "inference": 1538.25,
-          "leased": 56,
-          "transientRate": 2.65816,
-          "lateRate": 1.46429,
-          "lateAuto": 0.03571,
-          "lateGrowth": 12.875,
+          "interruptions": 1.25,
+          "fatigue": 42.875,
+          "spent": 5267.96875,
+          "overhead": 32,
+          "inference": 1539,
+          "leased": 54.25,
+          "transientRate": 2.70026,
+          "lateRate": 1.42857,
+          "lateAuto": 0,
+          "lateGrowth": 14.625,
           "settling": 57,
           "returned": 0,
           "productive": 0,
           "within": 0.875,
           "growing": 0.875,
           "saturated": 0,
-          "oscillating": 0.5,
+          "oscillating": 0.25,
           "quietGrowth": 0.875,
           "earlyRisk": 0,
           "earlyQueue": 0,
           "breach": 0.125,
           "bounded": 0,
-          "utility": 170.725
+          "utility": 173.79323
         },
-        "score": 170.725
+        "score": 173.79323
       },
       {
         "parameters": {
@@ -30172,58 +30172,58 @@
         },
         "id": 1,
         "means": {
-          "delivered": 460,
-          "value": 923.75,
-          "debt": 149.25,
-          "estimate": 162.33016,
-          "exposure": 26441.26366,
-          "violations": 0,
-          "excess": 0,
-          "overshoot": 0,
-          "longest": 0,
-          "stock": 59.5,
-          "latent": 52.5,
-          "older": 48.25,
-          "verified": 53.375,
-          "queue": 4.25,
-          "automated": 202.375,
+          "delivered": 460.375,
+          "value": 923.625,
+          "debt": 152.375,
+          "estimate": 162.78035,
+          "exposure": 26935.8736,
+          "violations": 1.5,
+          "excess": 2.375,
+          "overshoot": 0.25,
+          "longest": 0.75,
+          "stock": 59.625,
+          "latent": 52.625,
+          "older": 48.375,
+          "verified": 53,
+          "queue": 3.5,
+          "automated": 202.875,
           "offered": 657.75,
-          "deferred": 441.25,
-          "rejected": 14.125,
-          "displaced": 7,
-          "switches": 23.875,
-          "reversals": 2.5,
-          "fairness": 0.99515,
-          "priorityInversions": 0.5,
-          "starvation": 112.625,
+          "deferred": 442.625,
+          "rejected": 12.25,
+          "displaced": 7.5,
+          "switches": 22.625,
+          "reversals": 2,
+          "fairness": 0.99376,
+          "priorityInversions": 0.375,
+          "starvation": 113,
           "reclaimed": 0,
-          "saturation": 0.62766,
-          "human": 919.5,
-          "interruptions": 3.25,
-          "fatigue": 70.5,
-          "spent": 5494.40625,
-          "overhead": 43.5,
-          "inference": 1599.625,
-          "leased": 85.75,
-          "transientRate": 2.81633,
-          "lateRate": 1.5625,
-          "lateAuto": 0.21875,
-          "lateGrowth": 8.5,
+          "saturation": 0.62818,
+          "human": 921.5,
+          "interruptions": 2.875,
+          "fatigue": 72.25,
+          "spent": 5485.625,
+          "overhead": 42,
+          "inference": 1597.125,
+          "leased": 84,
+          "transientRate": 2.82653,
+          "lateRate": 1.52679,
+          "lateAuto": 0.16518,
+          "lateGrowth": 10.875,
           "settling": 49.875,
           "returned": 0.125,
           "productive": 0.125,
-          "within": 1,
-          "growing": 0.5,
+          "within": 0.875,
+          "growing": 0.625,
           "saturated": 0,
-          "oscillating": 0.375,
-          "quietGrowth": 0.5,
-          "earlyRisk": 0,
+          "oscillating": 0.125,
+          "quietGrowth": 0.625,
+          "earlyRisk": 0.125,
           "earlyQueue": 0,
-          "breach": 0,
+          "breach": 0.125,
           "bounded": 0.125,
-          "utility": 245.19635
+          "utility": 247.70208
         },
-        "score": 245.19635
+        "score": 247.70208
       },
       {
         "parameters": {
@@ -30234,58 +30234,58 @@
         },
         "id": 2,
         "means": {
-          "delivered": 514.75,
-          "value": 1035.125,
-          "debt": 189.5,
-          "estimate": 199.72153,
-          "exposure": 30499.08868,
-          "violations": 39.75,
-          "excess": 761.375,
-          "overshoot": 18.875,
-          "longest": 36.125,
-          "stock": 75.25,
-          "latent": 66.625,
-          "older": 61.75,
-          "verified": 53.375,
-          "queue": 5,
-          "automated": 255.125,
+          "delivered": 516.25,
+          "value": 1038.625,
+          "debt": 189.125,
+          "estimate": 197.47265,
+          "exposure": 30692.58911,
+          "violations": 37,
+          "excess": 768.625,
+          "overshoot": 19.25,
+          "longest": 34,
+          "stock": 74,
+          "latent": 65.75,
+          "older": 61.125,
+          "verified": 54.25,
+          "queue": 3.375,
+          "automated": 256.5,
           "offered": 657.75,
-          "deferred": 388.5,
-          "rejected": 14.125,
-          "displaced": 10.75,
-          "switches": 20.625,
-          "reversals": 1,
-          "fairness": 0.99526,
-          "priorityInversions": 1.375,
-          "starvation": 100.375,
+          "deferred": 389,
+          "rejected": 12.25,
+          "displaced": 11.5,
+          "switches": 22.125,
+          "reversals": 1.5,
+          "fairness": 0.99497,
+          "priorityInversions": 0.25,
+          "starvation": 100.875,
           "reclaimed": 0,
-          "saturation": 0.62725,
-          "human": 973.25,
-          "interruptions": 2.875,
-          "fatigue": 84.125,
-          "spent": 5747.34375,
-          "overhead": 35.375,
-          "inference": 1705.875,
-          "leased": 109.375,
-          "transientRate": 3.20663,
-          "lateRate": 1.78571,
-          "lateAuto": 0.02232,
-          "lateGrowth": 13.375,
+          "saturation": 0.62749,
+          "human": 980.375,
+          "interruptions": 2.375,
+          "fatigue": 85.875,
+          "spent": 5762.625,
+          "overhead": 36.875,
+          "inference": 1707.75,
+          "leased": 110.25,
+          "transientRate": 3.21811,
+          "lateRate": 1.68304,
+          "lateAuto": 0.01339,
+          "lateGrowth": 14.5,
           "settling": 57,
           "returned": 0,
           "productive": 0,
-          "within": 0.125,
-          "growing": 0.5,
+          "within": 0.25,
+          "growing": 0.625,
           "saturated": 0,
-          "oscillating": 0,
-          "quietGrowth": 0.5,
-          "earlyRisk": 0.875,
+          "oscillating": 0.25,
+          "quietGrowth": 0.625,
+          "earlyRisk": 0.75,
           "earlyQueue": 0,
-          "breach": 0.875,
+          "breach": 0.75,
           "bounded": 0,
-          "utility": 181.23281
+          "utility": 182.72708
         },
-        "score": 181.23281
+        "score": 182.72708
       },
       {
         "parameters": {
@@ -30296,306 +30296,368 @@
         },
         "id": 3,
         "means": {
-          "delivered": 463.125,
-          "value": 928.5,
-          "debt": 162.75,
-          "estimate": 169.71849,
-          "exposure": 27651.4597,
-          "violations": 2.125,
-          "excess": 4.5,
-          "overshoot": 0.75,
-          "longest": 1.375,
-          "stock": 64.25,
-          "latent": 56.25,
-          "older": 53,
-          "verified": 50.25,
-          "queue": 2.75,
-          "automated": 203.125,
+          "delivered": 469.25,
+          "value": 940.625,
+          "debt": 166.5,
+          "estimate": 169.58191,
+          "exposure": 27942.24987,
+          "violations": 7.75,
+          "excess": 62.75,
+          "overshoot": 3.5,
+          "longest": 4.125,
+          "stock": 64.75,
+          "latent": 57.25,
+          "older": 51.875,
+          "verified": 52,
+          "queue": 2.5,
+          "automated": 209.25,
           "offered": 657.75,
-          "deferred": 440.5,
-          "rejected": 14.125,
-          "displaced": 7.75,
-          "switches": 21.25,
+          "deferred": 436.25,
+          "rejected": 12.25,
+          "displaced": 8,
+          "switches": 21.625,
           "reversals": 0.875,
-          "fairness": 0.99449,
-          "priorityInversions": 0.875,
-          "starvation": 112.75,
+          "fairness": 0.99365,
+          "priorityInversions": 1,
+          "starvation": 111.875,
           "reclaimed": 0,
-          "saturation": 0.62437,
-          "human": 913.125,
-          "interruptions": 2.125,
-          "fatigue": 70,
-          "spent": 5488.09375,
-          "overhead": 41.25,
-          "inference": 1598.375,
-          "leased": 88.375,
-          "transientRate": 2.875,
-          "lateRate": 1.48214,
-          "lateAuto": 0.03571,
-          "lateGrowth": 12.125,
+          "saturation": 0.62316,
+          "human": 924.125,
+          "interruptions": 2,
+          "fatigue": 73.25,
+          "spent": 5527.125,
+          "overhead": 41,
+          "inference": 1610.375,
+          "leased": 92.75,
+          "transientRate": 2.89286,
+          "lateRate": 1.58482,
+          "lateAuto": 0.11607,
+          "lateGrowth": 17,
           "settling": 57,
           "returned": 0,
-          "productive": 0,
-          "within": 0.75,
-          "growing": 0.75,
+          "productive": 0.125,
+          "within": 0.625,
+          "growing": 0.875,
           "saturated": 0,
           "oscillating": 0,
-          "quietGrowth": 0.75,
-          "earlyRisk": 0.125,
+          "quietGrowth": 0.875,
+          "earlyRisk": 0.25,
           "earlyQueue": 0,
-          "breach": 0.25,
+          "breach": 0.375,
           "bounded": 0,
-          "utility": 220.98698
+          "utility": 253.67708
         },
-        "score": 220.98698
+        "score": 253.67708
       },
       {
         "parameters": {
           "quota": 5,
           "target": 75,
           "allocation": 25,
-          "cooldown": 4
+          "cooldown": 7
         },
         "id": 4,
         "means": {
-          "delivered": 458,
-          "value": 918,
-          "debt": 151.75,
-          "estimate": 168.98615,
-          "exposure": 26509.30286,
-          "violations": 1.375,
-          "excess": 2.75,
-          "overshoot": 0.75,
-          "longest": 0.875,
-          "stock": 60.25,
-          "latent": 54.125,
-          "older": 49.25,
-          "verified": 51.375,
-          "queue": 2.375,
-          "automated": 198,
+          "delivered": 466,
+          "value": 934.375,
+          "debt": 158.375,
+          "estimate": 171.76723,
+          "exposure": 28040.10841,
+          "violations": 4,
+          "excess": 13.25,
+          "overshoot": 1.5,
+          "longest": 2.125,
+          "stock": 62,
+          "latent": 55.75,
+          "older": 51.25,
+          "verified": 51.5,
+          "queue": 2.25,
+          "automated": 206,
           "offered": 657.75,
-          "deferred": 447.125,
-          "rejected": 12.625,
-          "displaced": 7,
-          "switches": 21.375,
-          "reversals": 2.25,
-          "fairness": 0.99388,
-          "priorityInversions": 0.875,
-          "starvation": 114,
+          "deferred": 440.375,
+          "rejected": 11.375,
+          "displaced": 9.5,
+          "switches": 20.25,
+          "reversals": 1.25,
+          "fairness": 0.99539,
+          "priorityInversions": 0.5,
+          "starvation": 113.125,
           "reclaimed": 0,
-          "saturation": 0.62243,
-          "human": 904.625,
-          "interruptions": 3,
-          "fatigue": 69,
-          "spent": 5408.90625,
-          "overhead": 38.25,
-          "inference": 1559.625,
-          "leased": 83.125,
-          "transientRate": 2.78571,
-          "lateRate": 1.45536,
-          "lateAuto": 0.02232,
-          "lateGrowth": 8.875,
+          "saturation": 0.61682,
+          "human": 909.25,
+          "interruptions": 1.5,
+          "fatigue": 69.375,
+          "spent": 5444.46875,
+          "overhead": 38.375,
+          "inference": 1576.75,
+          "leased": 89.25,
+          "transientRate": 2.88776,
+          "lateRate": 1.47768,
+          "lateAuto": 0.04018,
+          "lateGrowth": 6.625,
           "settling": 57,
           "returned": 0,
           "productive": 0,
-          "within": 0.875,
-          "growing": 0.75,
+          "within": 0.75,
+          "growing": 0.5,
           "saturated": 0,
-          "oscillating": 0.5,
-          "quietGrowth": 0.75,
-          "earlyRisk": 0.125,
-          "earlyQueue": 0,
-          "breach": 0.125,
+          "oscillating": 0.125,
+          "quietGrowth": 0.5,
+          "earlyRisk": 0.25,
+          "earlyQueue": 0.125,
+          "breach": 0.25,
           "bounded": 0,
-          "utility": 213.96302
+          "utility": 231.0849
         },
-        "score": 213.96302
+        "score": 231.0849
       },
       {
         "parameters": {
-          "quota": 5,
+          "quota": 3,
           "target": 75,
           "allocation": 45,
-          "cooldown": 2
+          "cooldown": 7
         },
         "id": 5,
         "means": {
-          "delivered": 457.125,
-          "value": 915.875,
-          "debt": 146.25,
-          "estimate": 163.64795,
-          "exposure": 25888.99821,
-          "violations": 0.125,
-          "excess": 0.125,
-          "overshoot": 0.125,
-          "longest": 0.125,
-          "stock": 58.375,
-          "latent": 51.125,
-          "older": 47.625,
-          "verified": 52.25,
-          "queue": 2.25,
-          "automated": 197.125,
+          "delivered": 439.5,
+          "value": 880.25,
+          "debt": 142.25,
+          "estimate": 158.45903,
+          "exposure": 24160.65573,
+          "violations": 0,
+          "excess": 0,
+          "overshoot": 0,
+          "longest": 0,
+          "stock": 55.125,
+          "latent": 49.5,
+          "older": 44.25,
+          "verified": 48,
+          "queue": 2.625,
+          "automated": 179.5,
           "offered": 657.75,
-          "deferred": 446.5,
-          "rejected": 14.125,
-          "displaced": 7.25,
-          "switches": 25,
-          "reversals": 2.5,
-          "fairness": 0.9947,
-          "priorityInversions": 0.5,
-          "starvation": 113.5,
+          "deferred": 466,
+          "rejected": 12.25,
+          "displaced": 2.5,
+          "switches": 17.75,
+          "reversals": 0.625,
+          "fairness": 0.99511,
+          "priorityInversions": 0.25,
+          "starvation": 117.75,
           "reclaimed": 0,
-          "saturation": 0.63334,
-          "human": 916.625,
-          "interruptions": 2.5,
-          "fatigue": 71.125,
-          "spent": 5455.625,
-          "overhead": 43,
-          "inference": 1585.75,
-          "leased": 77.875,
-          "transientRate": 2.80995,
-          "lateRate": 1.52232,
-          "lateAuto": 0.07589,
-          "lateGrowth": 8.875,
+          "saturation": 0.63796,
+          "human": 876.75,
+          "interruptions": 1.375,
+          "fatigue": 44.25,
+          "spent": 5308.40625,
+          "overhead": 33,
+          "inference": 1549.625,
+          "leased": 61.25,
+          "transientRate": 2.72321,
+          "lateRate": 1.47321,
+          "lateAuto": 0.03571,
+          "lateGrowth": 12.375,
           "settling": 57,
           "returned": 0,
           "productive": 0,
-          "within": 0.875,
-          "growing": 0.625,
+          "within": 1,
+          "growing": 0.75,
           "saturated": 0,
-          "oscillating": 0.5,
-          "quietGrowth": 0.625,
+          "oscillating": 0,
+          "quietGrowth": 0.75,
           "earlyRisk": 0,
           "earlyQueue": 0,
-          "breach": 0.125,
+          "breach": 0,
           "bounded": 0,
-          "utility": 205.11042
+          "utility": 179.49635
         },
-        "score": 205.11042
+        "score": 179.49635
       },
       {
         "parameters": {
           "quota": 5,
           "target": 75,
           "allocation": 75,
-          "cooldown": 4
+          "cooldown": 7
         },
         "id": 6,
         "means": {
-          "delivered": 460,
-          "value": 923.75,
-          "debt": 149.25,
-          "estimate": 162.33016,
-          "exposure": 26441.26366,
-          "violations": 0,
-          "excess": 0,
-          "overshoot": 0,
-          "longest": 0,
-          "stock": 59.5,
-          "latent": 52.5,
-          "older": 48.25,
-          "verified": 53.375,
-          "queue": 4.25,
-          "automated": 202.375,
+          "delivered": 469.25,
+          "value": 940.625,
+          "debt": 166.5,
+          "estimate": 169.58191,
+          "exposure": 27942.24987,
+          "violations": 7.75,
+          "excess": 62.75,
+          "overshoot": 3.5,
+          "longest": 4.125,
+          "stock": 64.75,
+          "latent": 57.25,
+          "older": 51.875,
+          "verified": 52,
+          "queue": 2.5,
+          "automated": 209.25,
           "offered": 657.75,
-          "deferred": 441.25,
-          "rejected": 14.125,
-          "displaced": 7,
-          "switches": 23.875,
-          "reversals": 2.5,
-          "fairness": 0.99515,
-          "priorityInversions": 0.5,
-          "starvation": 112.625,
+          "deferred": 436.25,
+          "rejected": 12.25,
+          "displaced": 8,
+          "switches": 21.625,
+          "reversals": 0.875,
+          "fairness": 0.99365,
+          "priorityInversions": 1,
+          "starvation": 111.875,
           "reclaimed": 0,
-          "saturation": 0.62766,
-          "human": 919.5,
-          "interruptions": 3.25,
-          "fatigue": 70.5,
-          "spent": 5494.40625,
-          "overhead": 43.5,
-          "inference": 1599.625,
-          "leased": 85.75,
-          "transientRate": 2.81633,
-          "lateRate": 1.5625,
-          "lateAuto": 0.21875,
-          "lateGrowth": 8.5,
-          "settling": 49.875,
-          "returned": 0.125,
+          "saturation": 0.62316,
+          "human": 924.125,
+          "interruptions": 2,
+          "fatigue": 73.25,
+          "spent": 5527.125,
+          "overhead": 41,
+          "inference": 1610.375,
+          "leased": 92.75,
+          "transientRate": 2.89286,
+          "lateRate": 1.58482,
+          "lateAuto": 0.11607,
+          "lateGrowth": 17,
+          "settling": 57,
+          "returned": 0,
           "productive": 0.125,
-          "within": 1,
+          "within": 0.625,
+          "growing": 0.875,
+          "saturated": 0,
+          "oscillating": 0,
+          "quietGrowth": 0.875,
+          "earlyRisk": 0.25,
+          "earlyQueue": 0,
+          "breach": 0.375,
+          "bounded": 0,
+          "utility": 253.67708
+        },
+        "score": 253.67708
+      },
+      {
+        "parameters": {
+          "quota": 5,
+          "target": 95,
+          "allocation": 45,
+          "cooldown": 7
+        },
+        "id": 7,
+        "means": {
+          "delivered": 529.625,
+          "value": 1066.125,
+          "debt": 199.875,
+          "estimate": 206.4536,
+          "exposure": 31314.05372,
+          "violations": 39.125,
+          "excess": 1184.75,
+          "overshoot": 32.5,
+          "longest": 36.75,
+          "stock": 78.125,
+          "latent": 70,
+          "older": 63.5,
+          "verified": 54.75,
+          "queue": 3.875,
+          "automated": 270.625,
+          "offered": 657.75,
+          "deferred": 374.875,
+          "rejected": 12.25,
+          "displaced": 12.5,
+          "switches": 21,
+          "reversals": 0.875,
+          "fairness": 0.99581,
+          "priorityInversions": 0.5,
+          "starvation": 96.5,
+          "reclaimed": 0,
+          "saturation": 0.62967,
+          "human": 993.875,
+          "interruptions": 2.875,
+          "fatigue": 90.125,
+          "spent": 5815.96875,
+          "overhead": 34.5,
+          "inference": 1733,
+          "leased": 112.875,
+          "transientRate": 3.24872,
+          "lateRate": 1.87946,
+          "lateAuto": 0.01786,
+          "lateGrowth": 17.5,
+          "settling": 57,
+          "returned": 0,
+          "productive": 0,
+          "within": 0.25,
           "growing": 0.5,
           "saturated": 0,
-          "oscillating": 0.375,
+          "oscillating": 0,
           "quietGrowth": 0.5,
-          "earlyRisk": 0,
+          "earlyRisk": 0.75,
           "earlyQueue": 0,
-          "breach": 0,
-          "bounded": 0.125,
-          "utility": 245.19635
+          "breach": 0.75,
+          "bounded": 0,
+          "utility": 130.16823
         },
-        "score": 245.19635
+        "score": 130.16823
       },
       {
         "parameters": {
           "quota": 5,
           "target": 55,
           "allocation": 45,
-          "cooldown": 4
+          "cooldown": 7
         },
-        "id": 7,
+        "id": 8,
         "means": {
-          "delivered": 390.125,
-          "value": 780.125,
-          "debt": 119.625,
-          "estimate": 139.59163,
-          "exposure": 20265.27045,
+          "delivered": 398.875,
+          "value": 798.75,
+          "debt": 126.375,
+          "estimate": 142.77246,
+          "exposure": 21949.35255,
           "violations": 0,
           "excess": 0,
           "overshoot": 0,
           "longest": 0,
-          "stock": 45.75,
-          "latent": 41.625,
-          "older": 35.25,
-          "verified": 45.125,
-          "queue": 3.125,
-          "automated": 130.25,
+          "stock": 48.875,
+          "latent": 42.625,
+          "older": 38.75,
+          "verified": 44.875,
+          "queue": 2.25,
+          "automated": 138.875,
           "offered": 657.75,
-          "deferred": 515.75,
-          "rejected": 11.75,
-          "displaced": 4.375,
-          "switches": 15.375,
-          "reversals": 0.75,
-          "fairness": 0.99186,
-          "priorityInversions": 1.75,
-          "starvation": 132.375,
+          "deferred": 508.375,
+          "rejected": 10.5,
+          "displaced": 5.5,
+          "switches": 16,
+          "reversals": 0.5,
+          "fairness": 0.99347,
+          "priorityInversions": 1,
+          "starvation": 130.125,
           "reclaimed": 0,
-          "saturation": 0.62651,
-          "human": 813,
+          "saturation": 0.62562,
+          "human": 820.625,
           "interruptions": 1.125,
-          "fatigue": 45.375,
-          "spent": 5031.90625,
-          "overhead": 27.25,
-          "inference": 1448,
-          "leased": 42.875,
-          "transientRate": 2.24872,
-          "lateRate": 1.42411,
+          "fatigue": 45.875,
+          "spent": 5104.71875,
+          "overhead": 29.75,
+          "inference": 1478.875,
+          "leased": 50.75,
+          "transientRate": 2.34056,
+          "lateRate": 1.42857,
           "lateAuto": 0,
-          "lateGrowth": 12.25,
+          "lateGrowth": 12.125,
           "settling": 57,
           "returned": 0,
           "productive": 0,
           "within": 1,
-          "growing": 0.625,
+          "growing": 0.875,
           "saturated": 0,
           "oscillating": 0,
-          "quietGrowth": 0.625,
+          "quietGrowth": 0.875,
           "earlyRisk": 0,
           "earlyQueue": 0,
           "breach": 0,
           "bounded": 0,
-          "utility": 79.48802
+          "utility": 97.55573
         },
-        "score": 79.48802
+        "score": 97.55573
       }
     ],
     "paths": [
@@ -30606,14 +30668,15 @@
         4,
         5,
         6,
-        7
+        7,
+        8
       ]
     ],
     "stops": [
       "converged"
     ]
   },
-  "selected": 1,
+  "selected": 3,
   "validation": {
     "panel": [
       {
@@ -32314,17 +32377,17 @@
           {
             "seed": 1606665916,
             "delivered": 454,
-            "value": 932,
-            "debt": 135,
+            "value": 930,
+            "debt": 129,
             "estimate": 167.5967,
-            "exposure": 21996.09177,
+            "exposure": 21322.43895,
             "violations": 0,
             "excess": 0,
             "overshoot": 0,
             "longest": 0,
-            "stock": 51,
-            "latent": 45,
-            "older": 45,
+            "stock": 49,
+            "latent": 43,
+            "older": 43,
             "verified": 51,
             "queue": 3,
             "automated": 194,
@@ -32362,7 +32425,7 @@
             "earlyQueue": 0,
             "breach": 0,
             "bounded": 0,
-            "utility": 295
+            "utility": 293
           },
           {
             "seed": 3323206033,
@@ -32525,40 +32588,40 @@
           },
           {
             "seed": 3550843446,
-            "delivered": 468,
-            "value": 921,
+            "delivered": 467,
+            "value": 924,
             "debt": 132,
-            "estimate": 175.98301,
-            "exposure": 20147.17129,
+            "estimate": 175.28567,
+            "exposure": 19926.75071,
             "violations": 0,
             "excess": 0,
             "overshoot": 0,
             "longest": 0,
             "stock": 54,
-            "latent": 52,
+            "latent": 50,
             "older": 45,
-            "verified": 53,
-            "queue": 2,
-            "automated": 208,
+            "verified": 52,
+            "queue": 9,
+            "automated": 207,
             "offered": 462,
-            "deferred": 226,
+            "deferred": 227,
             "rejected": 28,
             "displaced": 0,
-            "switches": 26,
+            "switches": 27,
             "reversals": 2,
-            "fairness": 0.99964,
+            "fairness": 0.99954,
             "priorityInversions": 2,
-            "starvation": 93,
+            "starvation": 94,
             "reclaimed": 0,
-            "saturation": 0.65179,
-            "human": 907,
-            "interruptions": 3,
-            "fatigue": 80,
-            "spent": 5184.75,
-            "overhead": 48,
-            "inference": 1279,
+            "saturation": 0.65126,
+            "human": 921,
+            "interruptions": 5,
+            "fatigue": 81,
+            "spent": 5188.5,
+            "overhead": 49,
+            "inference": 1269,
             "leased": 77,
-            "transientRate": 2.55102,
+            "transientRate": 2.57143,
             "lateRate": 1.42857,
             "lateAuto": 0,
             "lateGrowth": 3,
@@ -32574,44 +32637,44 @@
             "earlyQueue": 0,
             "breach": 0,
             "bounded": 0,
-            "utility": 282.42917
+            "utility": 283.90833
           }
         ],
         "means": {
-          "delivered": 459.875,
-          "value": 926,
-          "debt": 167.125,
-          "estimate": 156.30375,
-          "exposure": 28954.40411,
+          "delivered": 459.75,
+          "value": 926.125,
+          "debt": 166.375,
+          "estimate": 156.21658,
+          "exposure": 28842.64493,
           "violations": 17.375,
           "excess": 649.125,
           "overshoot": 14.875,
           "longest": 15,
-          "stock": 66.625,
-          "latent": 59.125,
-          "older": 55.375,
-          "verified": 56.125,
-          "queue": 3.75,
-          "automated": 199.875,
+          "stock": 66.375,
+          "latent": 58.625,
+          "older": 55.125,
+          "verified": 56,
+          "queue": 4.625,
+          "automated": 199.75,
           "offered": 657.75,
-          "deferred": 450.875,
+          "deferred": 451,
           "rejected": 7,
           "displaced": 2.875,
-          "switches": 21.375,
+          "switches": 21.5,
           "reversals": 2.75,
-          "fairness": 0.9957,
+          "fairness": 0.99569,
           "priorityInversions": 0.25,
-          "starvation": 115.25,
+          "starvation": 115.375,
           "reclaimed": 0,
-          "saturation": 0.64731,
-          "human": 927,
-          "interruptions": 2.875,
-          "fatigue": 57.875,
-          "spent": 5436.125,
-          "overhead": 39,
-          "inference": 1588.125,
+          "saturation": 0.64724,
+          "human": 928.75,
+          "interruptions": 3.125,
+          "fatigue": 58,
+          "spent": 5436.59375,
+          "overhead": 39.125,
+          "inference": 1586.875,
           "leased": 63.875,
-          "transientRate": 2.78954,
+          "transientRate": 2.79209,
           "lateRate": 1.48661,
           "lateAuto": 0.04911,
           "lateGrowth": 9.125,
@@ -32627,7 +32690,7 @@
           "earlyQueue": 0.125,
           "breach": 0.375,
           "bounded": 0,
-          "utility": 95.70208
+          "utility": 95.63698
         }
       },
       {
@@ -32637,41 +32700,41 @@
             "seed": 3407679326,
             "delivered": 501,
             "value": 1003,
-            "debt": 210,
+            "debt": 214,
             "estimate": 155.4205,
-            "exposure": 36602.55918,
-            "violations": 84,
-            "excess": 1971,
+            "exposure": 36578.87559,
+            "violations": 79,
+            "excess": 1963,
             "overshoot": 37,
-            "longest": 84,
-            "stock": 83,
+            "longest": 78,
+            "stock": 84,
             "latent": 73,
-            "older": 69,
-            "verified": 67,
-            "queue": 8,
+            "older": 70,
+            "verified": 66,
+            "queue": 7,
             "automated": 241,
             "offered": 604,
             "deferred": 363,
             "rejected": 0,
             "displaced": 6,
-            "switches": 21,
+            "switches": 20,
             "reversals": 0,
             "fairness": 0.98498,
             "priorityInversions": 3,
             "starvation": 117,
             "reclaimed": 0,
-            "saturation": 0.68024,
-            "human": 1044,
+            "saturation": 0.68155,
+            "human": 1048,
             "interruptions": 7,
             "fatigue": 101,
-            "spent": 5842.5,
-            "overhead": 43,
-            "inference": 1802,
+            "spent": 5850.5,
+            "overhead": 42,
+            "inference": 1804,
             "leased": 63,
             "transientRate": 3.43878,
             "lateRate": 1.42857,
             "lateAuto": 0,
-            "lateGrowth": 2,
+            "lateGrowth": 6,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -32684,47 +32747,47 @@
             "earlyQueue": 0,
             "breach": 1,
             "bounded": 0,
-            "utility": -75.325
+            "utility": -73.125
           },
           {
             "seed": 2544665436,
-            "delivered": 481,
-            "value": 972,
-            "debt": 165,
-            "estimate": 182.15775,
-            "exposure": 26016.58986,
+            "delivered": 483,
+            "value": 978,
+            "debt": 169,
+            "estimate": 187.76044,
+            "exposure": 25694.67493,
             "violations": 0,
             "excess": 0,
             "overshoot": 0,
             "longest": 0,
-            "stock": 64,
-            "latent": 59,
-            "older": 47,
-            "verified": 54,
+            "stock": 65,
+            "latent": 61,
+            "older": 48,
+            "verified": 52,
             "queue": 1,
-            "automated": 221,
+            "automated": 223,
             "offered": 952,
-            "deferred": 731,
+            "deferred": 729,
             "rejected": 0,
-            "displaced": 1,
-            "switches": 24,
-            "reversals": 2,
-            "fairness": 0.9972,
+            "displaced": 2,
+            "switches": 23,
+            "reversals": 0,
+            "fairness": 0.99891,
             "priorityInversions": 0,
             "starvation": 133,
             "reclaimed": 0,
-            "saturation": 0.61408,
-            "human": 944,
+            "saturation": 0.61553,
+            "human": 936,
             "interruptions": 3,
-            "fatigue": 75,
-            "spent": 5640,
-            "overhead": 45,
-            "inference": 1698,
+            "fatigue": 73,
+            "spent": 5648.5,
+            "overhead": 44,
+            "inference": 1712,
             "leased": 98,
-            "transientRate": 3.13265,
+            "transientRate": 3.15306,
             "lateRate": 1.42857,
             "lateAuto": 0,
-            "lateGrowth": 32,
+            "lateGrowth": 40,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -32737,153 +32800,153 @@
             "earlyQueue": 0,
             "breach": 0,
             "bounded": 0,
-            "utility": 172.33333
+            "utility": 179.575
           },
           {
             "seed": 2507588009,
-            "delivered": 473,
-            "value": 930,
-            "debt": 152,
-            "estimate": 154.37674,
-            "exposure": 29817.0207,
+            "delivered": 487,
+            "value": 954,
+            "debt": 144,
+            "estimate": 155.55378,
+            "exposure": 30125.53505,
             "violations": 0,
             "excess": 0,
             "overshoot": 0,
             "longest": 0,
-            "stock": 63,
-            "latent": 54,
-            "older": 53,
-            "verified": 55,
-            "queue": 0,
-            "automated": 213,
+            "stock": 61,
+            "latent": 52,
+            "older": 51,
+            "verified": 59,
+            "queue": 2,
+            "automated": 227,
             "offered": 613,
-            "deferred": 400,
+            "deferred": 386,
             "rejected": 0,
             "displaced": 5,
             "switches": 22,
             "reversals": 4,
-            "fairness": 0.99993,
+            "fairness": 0.99989,
             "priorityInversions": 0,
-            "starvation": 103,
+            "starvation": 100,
             "reclaimed": 0,
-            "saturation": 0.65681,
-            "human": 937,
-            "interruptions": 1,
-            "fatigue": 62,
-            "spent": 5627,
-            "overhead": 40,
-            "inference": 1750,
+            "saturation": 0.6705,
+            "human": 973,
+            "interruptions": 4,
+            "fatigue": 71,
+            "spent": 5730.25,
+            "overhead": 44,
+            "inference": 1782,
             "leased": 63,
-            "transientRate": 2.79592,
-            "lateRate": 1.42857,
+            "transientRate": 2.9898,
+            "lateRate": 1.53571,
             "lateAuto": 0,
-            "lateGrowth": 16,
-            "settling": 57,
-            "returned": 0,
-            "productive": 0,
-            "within": 1,
-            "growing": 1,
-            "saturated": 0,
-            "oscillating": 1,
-            "quietGrowth": 1,
-            "earlyRisk": 0,
-            "earlyQueue": 0,
-            "breach": 0,
-            "bounded": 0,
-            "utility": 243.31667
-          },
-          {
-            "seed": 1606665916,
-            "delivered": 432,
-            "value": 888,
-            "debt": 86,
-            "estimate": 167.21623,
-            "exposure": 17297.01315,
-            "violations": 0,
-            "excess": 0,
-            "overshoot": 0,
-            "longest": 0,
-            "stock": 35,
-            "latent": 33,
-            "older": 29,
-            "verified": 49,
-            "queue": 0,
-            "automated": 172,
-            "offered": 462,
-            "deferred": 283,
-            "rejected": 7,
-            "displaced": 0,
-            "switches": 17,
-            "reversals": 0,
-            "fairness": 0.99359,
-            "priorityInversions": 4,
-            "starvation": 115,
-            "reclaimed": 0,
-            "saturation": 0.63443,
-            "human": 832,
-            "interruptions": 2,
-            "fatigue": 47,
-            "spent": 5104.5,
-            "overhead": 32,
-            "inference": 1269,
-            "leased": 91,
-            "transientRate": 2.63265,
-            "lateRate": 1.42857,
-            "lateAuto": 0,
-            "lateGrowth": 1,
+            "lateGrowth": 5,
             "settling": 57,
             "returned": 0,
             "productive": 0,
             "within": 1,
             "growing": 0,
             "saturated": 0,
-            "oscillating": 0,
+            "oscillating": 1,
             "quietGrowth": 0,
             "earlyRisk": 0,
             "earlyQueue": 0,
             "breach": 0,
             "bounded": 0,
-            "utility": 264.44167
+            "utility": 266.82083
+          },
+          {
+            "seed": 1606665916,
+            "delivered": 445,
+            "value": 915,
+            "debt": 107,
+            "estimate": 172.24201,
+            "exposure": 20448.40142,
+            "violations": 0,
+            "excess": 0,
+            "overshoot": 0,
+            "longest": 0,
+            "stock": 41,
+            "latent": 36,
+            "older": 35,
+            "verified": 50,
+            "queue": 0,
+            "automated": 185,
+            "offered": 462,
+            "deferred": 263,
+            "rejected": 14,
+            "displaced": 0,
+            "switches": 13,
+            "reversals": 0,
+            "fairness": 0.99296,
+            "priorityInversions": 0,
+            "starvation": 110,
+            "reclaimed": 0,
+            "saturation": 0.65746,
+            "human": 869,
+            "interruptions": 3,
+            "fatigue": 55,
+            "spent": 5126,
+            "overhead": 22,
+            "inference": 1271,
+            "leased": 77,
+            "transientRate": 2.7551,
+            "lateRate": 1.42857,
+            "lateAuto": 0,
+            "lateGrowth": 9,
+            "settling": 57,
+            "returned": 0,
+            "productive": 0,
+            "within": 1,
+            "growing": 1,
+            "saturated": 0,
+            "oscillating": 0,
+            "quietGrowth": 1,
+            "earlyRisk": 0,
+            "earlyQueue": 0,
+            "breach": 0,
+            "bounded": 0,
+            "utility": 294.03333
           },
           {
             "seed": 3323206033,
-            "delivered": 495,
-            "value": 1002,
-            "debt": 209,
-            "estimate": 161.42383,
-            "exposure": 43015.48402,
+            "delivered": 503,
+            "value": 1016,
+            "debt": 226,
+            "estimate": 169.12892,
+            "exposure": 43167.36188,
             "violations": 99,
-            "excess": 4320,
+            "excess": 4467,
             "overshoot": 61,
             "longest": 99,
-            "stock": 85,
-            "latent": 71,
-            "older": 78,
-            "verified": 68,
+            "stock": 89,
+            "latent": 73,
+            "older": 80,
+            "verified": 65,
             "queue": 9,
-            "automated": 242,
+            "automated": 244,
             "offered": 604,
-            "deferred": 339,
-            "rejected": 23,
-            "displaced": 1,
-            "switches": 24,
+            "deferred": 346,
+            "rejected": 14,
+            "displaced": 2,
+            "switches": 22,
             "reversals": 0,
-            "fairness": 0.99999,
+            "fairness": 1,
             "priorityInversions": 4,
-            "starvation": 117,
+            "starvation": 116,
             "reclaimed": 0,
-            "saturation": 0.64677,
-            "human": 1055,
-            "interruptions": 15,
-            "fatigue": 99,
-            "spent": 5850,
-            "overhead": 45,
-            "inference": 1780,
+            "saturation": 0.64889,
+            "human": 1054,
+            "interruptions": 8,
+            "fatigue": 98,
+            "spent": 5854,
+            "overhead": 43,
+            "inference": 1782,
             "leased": 84,
-            "transientRate": 3.31633,
-            "lateRate": 1.17857,
+            "transientRate": 3.33673,
+            "lateRate": 1.39286,
             "lateAuto": 0,
-            "lateGrowth": -24,
+            "lateGrowth": -7,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -32896,47 +32959,47 @@
             "earlyQueue": 0,
             "breach": 1,
             "bounded": 0,
-            "utility": -564.5
+            "utility": -571.43333
           },
           {
             "seed": 1704150088,
-            "delivered": 457,
-            "value": 913,
-            "debt": 134,
-            "estimate": 171.05235,
-            "exposure": 23646.30788,
+            "delivered": 462,
+            "value": 924,
+            "debt": 139,
+            "estimate": 174.07261,
+            "exposure": 24009.26539,
             "violations": 0,
             "excess": 0,
             "overshoot": 0,
             "longest": 0,
-            "stock": 55,
-            "latent": 47,
-            "older": 40,
+            "stock": 57,
+            "latent": 52,
+            "older": 39,
             "verified": 52,
             "queue": 3,
-            "automated": 197,
+            "automated": 202,
             "offered": 952,
-            "deferred": 755,
+            "deferred": 750,
             "rejected": 0,
-            "displaced": 10,
-            "switches": 18,
+            "displaced": 11,
+            "switches": 19,
             "reversals": 0,
-            "fairness": 0.99576,
+            "fairness": 0.99344,
             "priorityInversions": 0,
-            "starvation": 136,
+            "starvation": 135,
             "reclaimed": 0,
-            "saturation": 0.60157,
-            "human": 887,
-            "interruptions": 2,
-            "fatigue": 60,
-            "spent": 5473,
+            "saturation": 0.60259,
+            "human": 898,
+            "interruptions": 4,
+            "fatigue": 63,
+            "spent": 5546.25,
             "overhead": 37,
-            "inference": 1656,
-            "leased": 91,
-            "transientRate": 2.86735,
-            "lateRate": 1.57143,
+            "inference": 1686,
+            "leased": 98,
+            "transientRate": 2.91837,
+            "lateRate": 1.78571,
             "lateAuto": 0,
-            "lateGrowth": 27,
+            "lateGrowth": 38,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -32949,47 +33012,47 @@
             "earlyQueue": 0,
             "breach": 0,
             "bounded": 0,
-            "utility": 119.68333
+            "utility": 127.6875
           },
           {
             "seed": 382293199,
-            "delivered": 514,
-            "value": 1042,
-            "debt": 234,
-            "estimate": 144.76985,
-            "exposure": 43338.80176,
-            "violations": 93,
-            "excess": 4159,
-            "overshoot": 66,
-            "longest": 93,
-            "stock": 94,
-            "latent": 84,
-            "older": 83,
-            "verified": 73,
-            "queue": 10,
-            "automated": 255,
+            "delivered": 539,
+            "value": 1101,
+            "debt": 253,
+            "estimate": 173.30683,
+            "exposure": 47222.91463,
+            "violations": 91,
+            "excess": 6079,
+            "overshoot": 95,
+            "longest": 91,
+            "stock": 98,
+            "latent": 90,
+            "older": 87,
+            "verified": 74,
+            "queue": 5,
+            "automated": 280,
             "offered": 613,
-            "deferred": 353,
-            "rejected": 5,
-            "displaced": 40,
-            "switches": 24,
+            "deferred": 333,
+            "rejected": 0,
+            "displaced": 59,
+            "switches": 23,
             "reversals": 2,
-            "fairness": 0.99926,
+            "fairness": 0.99838,
             "priorityInversions": 1,
-            "starvation": 93,
+            "starvation": 89,
             "reclaimed": 0,
-            "saturation": 0.66939,
-            "human": 1040,
+            "saturation": 0.66175,
+            "human": 1069,
             "interruptions": 6,
-            "fatigue": 94,
-            "spent": 6011,
-            "overhead": 42,
-            "inference": 1874,
-            "leased": 91,
-            "transientRate": 3.37755,
+            "fatigue": 101,
+            "spent": 6127.5,
+            "overhead": 41,
+            "inference": 1918,
+            "leased": 105,
+            "transientRate": 3.42857,
             "lateRate": 1.39286,
             "lateAuto": 0,
-            "lateGrowth": -1,
+            "lateGrowth": -17,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -33002,47 +33065,47 @@
             "earlyQueue": 1,
             "breach": 1,
             "bounded": 0,
-            "utility": -487.01667
+            "utility": -805.175
           },
           {
             "seed": 3550843446,
-            "delivered": 461,
-            "value": 906,
-            "debt": 130,
-            "estimate": 175.47981,
-            "exposure": 21233.84646,
+            "delivered": 468,
+            "value": 922,
+            "debt": 133,
+            "estimate": 188.86521,
+            "exposure": 20426.92157,
             "violations": 0,
             "excess": 0,
             "overshoot": 0,
             "longest": 0,
             "stock": 52,
-            "latent": 46,
+            "latent": 49,
             "older": 43,
-            "verified": 50,
-            "queue": 4,
-            "automated": 201,
+            "verified": 48,
+            "queue": 1,
+            "automated": 208,
             "offered": 462,
-            "deferred": 226,
+            "deferred": 219,
             "rejected": 35,
             "displaced": 1,
-            "switches": 29,
+            "switches": 23,
             "reversals": 2,
-            "fairness": 0.9993,
+            "fairness": 0.9994,
             "priorityInversions": 0,
-            "starvation": 93,
+            "starvation": 91,
             "reclaimed": 0,
-            "saturation": 0.63715,
-            "human": 894,
-            "interruptions": 4,
-            "fatigue": 88,
-            "spent": 5201,
-            "overhead": 55,
-            "inference": 1274,
-            "leased": 91,
-            "transientRate": 2.76531,
+            "saturation": 0.60221,
+            "human": 885,
+            "interruptions": 6,
+            "fatigue": 87,
+            "spent": 5208.75,
+            "overhead": 42,
+            "inference": 1268,
+            "leased": 119,
+            "transientRate": 2.69388,
             "lateRate": 1.42857,
             "lateAuto": 0,
-            "lateGrowth": -1,
+            "lateGrowth": 6,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -33055,47 +33118,47 @@
             "earlyQueue": 0,
             "breach": 0,
             "bounded": 0,
-            "utility": 256.61667
+            "utility": 280.5625
           }
         ],
         "means": {
-          "delivered": 476.75,
-          "value": 957,
-          "debt": 165,
-          "estimate": 163.98713,
-          "exposure": 30120.95288,
-          "violations": 34.5,
-          "excess": 1306.25,
-          "overshoot": 20.5,
-          "longest": 34.5,
-          "stock": 66.375,
-          "latent": 58.375,
-          "older": 55.25,
-          "verified": 58.5,
-          "queue": 4.375,
-          "automated": 217.75,
+          "delivered": 486,
+          "value": 976.625,
+          "debt": 173.125,
+          "estimate": 172.04379,
+          "exposure": 30959.24381,
+          "violations": 33.625,
+          "excess": 1563.625,
+          "overshoot": 24.125,
+          "longest": 33.5,
+          "stock": 68.375,
+          "latent": 60.75,
+          "older": 56.625,
+          "verified": 58.25,
+          "queue": 3.5,
+          "automated": 226.25,
           "offered": 657.75,
-          "deferred": 431.25,
-          "rejected": 8.75,
-          "displaced": 8,
-          "switches": 22.375,
-          "reversals": 1.25,
-          "fairness": 0.99625,
-          "priorityInversions": 1.5,
-          "starvation": 113.375,
+          "deferred": 423.625,
+          "rejected": 7.875,
+          "displaced": 10.75,
+          "switches": 20.625,
+          "reversals": 1,
+          "fairness": 0.99599,
+          "priorityInversions": 1,
+          "starvation": 111.375,
           "reclaimed": 0,
           "saturation": 0.64256,
-          "human": 954.125,
-          "interruptions": 5,
-          "fatigue": 78.25,
-          "spent": 5593.625,
-          "overhead": 42.375,
-          "inference": 1637.875,
-          "leased": 84,
-          "transientRate": 3.04082,
-          "lateRate": 1.41071,
+          "human": 966.5,
+          "interruptions": 5.125,
+          "fatigue": 81.125,
+          "spent": 5636.46875,
+          "overhead": 39.375,
+          "inference": 1652.875,
+          "leased": 88.375,
+          "transientRate": 3.08929,
+          "lateRate": 1.47768,
           "lateAuto": 0,
-          "lateGrowth": 6.5,
+          "lateGrowth": 10,
           "settling": 57,
           "returned": 0,
           "productive": 0,
@@ -33108,7 +33171,7 @@
           "earlyQueue": 0.125,
           "breach": 0.375,
           "bounded": 0,
-          "utility": -8.80625
+          "utility": -37.63177
         }
       }
     ],
@@ -34026,48 +34089,48 @@
       },
       "Hybrid": {
         "delivered": {
-          "estimate": -139.125,
+          "estimate": -139.25,
           "n": 8,
-          "se": 11.26537,
+          "se": 11.27695,
           "ci95": [
-            -161.20512,
-            -117.04488
+            -161.35283,
+            -117.14717
           ]
         },
         "value": {
-          "estimate": -280.5,
+          "estimate": -280.375,
           "n": 8,
-          "se": 20.03479,
+          "se": 20.07569,
           "ci95": [
-            -319.76819,
-            -241.23181
+            -319.72336,
+            -241.02664
           ]
         },
         "debt": {
-          "estimate": -87.125,
+          "estimate": -87.875,
           "n": 8,
-          "se": 14.4277,
+          "se": 14.15405,
           "ci95": [
-            -115.40329,
-            -58.84671
+            -115.61693,
+            -60.13307
           ]
         },
         "estimate": {
-          "estimate": -84.84769,
+          "estimate": -84.93486,
           "n": 8,
-          "se": 7.5797,
+          "se": 7.59731,
           "ci95": [
-            -99.7039,
-            -69.99148
+            -99.82558,
+            -70.04413
           ]
         },
         "exposure": {
-          "estimate": -5330.69928,
+          "estimate": -5442.45846,
           "n": 8,
-          "se": 1460.61024,
+          "se": 1448.92427,
           "ci95": [
-            -8193.49535,
-            -2467.90321
+            -8282.35003,
+            -2602.56688
           ]
         },
         "violations": {
@@ -34107,57 +34170,57 @@
           ]
         },
         "stock": {
-          "estimate": -34.25,
+          "estimate": -34.5,
           "n": 8,
-          "se": 5.94243,
+          "se": 5.88582,
           "ci95": [
-            -45.89717,
-            -22.60283
+            -46.0362,
+            -22.9638
           ]
         },
         "latent": {
-          "estimate": -33.875,
+          "estimate": -34.375,
           "n": 8,
-          "se": 5.44268,
+          "se": 5.28116,
           "ci95": [
-            -44.54265,
-            -23.20735
+            -44.72607,
+            -24.02393
           ]
         },
         "older": {
-          "estimate": -18.5,
+          "estimate": -18.75,
           "n": 8,
-          "se": 3.89597,
+          "se": 3.84406,
           "ci95": [
-            -26.1361,
-            -10.8639
+            -26.28435,
+            -11.21565
           ]
         },
         "verified": {
-          "estimate": -0.875,
+          "estimate": -1,
           "n": 8,
-          "se": 1.04262,
+          "se": 1.0351,
           "ci95": [
-            -2.91853,
-            1.16853
+            -3.02879,
+            1.02879
           ]
         },
         "queue": {
-          "estimate": -4,
+          "estimate": -3.125,
           "n": 8,
-          "se": 0.96362,
+          "se": 1.20175,
           "ci95": [
-            -5.8887,
-            -2.1113
+            -5.48042,
+            -0.76958
           ]
         },
         "automated": {
-          "estimate": -141.25,
+          "estimate": -141.375,
           "n": 8,
-          "se": 11.1959,
+          "se": 11.20736,
           "ci95": [
-            -163.19397,
-            -119.30603
+            -163.34142,
+            -119.40858
           ]
         },
         "offered": {
@@ -34170,12 +34233,12 @@
           ]
         },
         "deferred": {
-          "estimate": 134.25,
+          "estimate": 134.375,
           "n": 8,
-          "se": 11.3951,
+          "se": 11.37343,
           "ci95": [
-            111.91561,
-            156.58439
+            112.08308,
+            156.66692
           ]
         },
         "rejected": {
@@ -34197,12 +34260,12 @@
           ]
         },
         "switches": {
-          "estimate": 18.375,
+          "estimate": 18.5,
           "n": 8,
-          "se": 1.43847,
+          "se": 1.5,
           "ci95": [
-            15.5556,
-            21.1944
+            15.56,
+            21.44
           ]
         },
         "reversals": {
@@ -34215,12 +34278,12 @@
           ]
         },
         "fairness": {
-          "estimate": -0.00319,
+          "estimate": -0.0032,
           "n": 8,
-          "se": 0.0022,
+          "se": 0.00219,
           "ci95": [
             -0.0075,
-            0.00111
+            0.0011
           ]
         },
         "priorityInversions": {
@@ -34233,12 +34296,12 @@
           ]
         },
         "starvation": {
-          "estimate": 29.375,
+          "estimate": 29.5,
           "n": 8,
-          "se": 4.03085,
+          "se": 4.08394,
           "ci95": [
-            21.47453,
-            37.27547
+            21.49548,
+            37.50452
           ]
         },
         "reclaimed": {
@@ -34251,66 +34314,66 @@
           ]
         },
         "saturation": {
-          "estimate": -0.1471,
+          "estimate": -0.14717,
           "n": 8,
-          "se": 0.00699,
+          "se": 0.00703,
           "ci95": [
-            -0.16081,
-            -0.1334
+            -0.16095,
+            -0.13339
           ]
         },
         "human": {
-          "estimate": -142.125,
+          "estimate": -140.375,
           "n": 8,
-          "se": 11.46647,
+          "se": 11.73051,
           "ci95": [
-            -164.59928,
-            -119.65072
+            -163.3668,
+            -117.3832
           ]
         },
         "interruptions": {
-          "estimate": -1.375,
+          "estimate": -1.125,
           "n": 8,
-          "se": 1.25268,
+          "se": 1.25978,
           "ci95": [
-            -3.83024,
-            1.08024
+            -3.59417,
+            1.34417
           ]
         },
         "fatigue": {
-          "estimate": -16.75,
+          "estimate": -16.625,
           "n": 8,
-          "se": 7.09061,
+          "se": 7.18863,
           "ci95": [
-            -30.6476,
-            -2.8524
+            -30.71471,
+            -2.53529
           ]
         },
         "spent": {
-          "estimate": -413.1875,
+          "estimate": -412.71875,
           "n": 8,
-          "se": 54.3365,
+          "se": 54.33721,
           "ci95": [
-            -519.68703,
-            -306.68797
+            -519.21968,
+            -306.21782
           ]
         },
         "overhead": {
-          "estimate": 36,
+          "estimate": 36.125,
           "n": 8,
-          "se": 2.59808,
+          "se": 2.66215,
           "ci95": [
-            30.90777,
-            41.09223
+            30.90718,
+            41.34282
           ]
         },
         "inference": {
-          "estimate": -288.5,
+          "estimate": -289.75,
           "n": 8,
-          "se": 26.39196,
+          "se": 26.56646,
           "ci95": [
-            -340.22825,
-            -236.77175
+            -341.82026,
+            -237.67974
           ]
         },
         "leased": {
@@ -34323,12 +34386,12 @@
           ]
         },
         "transientRate": {
-          "estimate": -0.45026,
+          "estimate": -0.4477,
           "n": 8,
-          "se": 0.07591,
+          "se": 0.07492,
           "ci95": [
-            -0.59903,
-            -0.30148
+            -0.59455,
+            -0.30086
           ]
         },
         "lateRate": {
@@ -34467,149 +34530,149 @@
           ]
         },
         "utility": {
-          "estimate": -223.81562,
+          "estimate": -223.88073,
           "n": 8,
-          "se": 162.19499,
+          "se": 162.22017,
           "ci95": [
-            -541.71781,
-            94.08656
+            -541.83226,
+            94.0708
           ]
         }
       },
       "Selected": {
         "delivered": {
-          "estimate": -122.25,
+          "estimate": -113,
           "n": 8,
-          "se": 12.97491,
+          "se": 14.08013,
           "ci95": [
-            -147.68082,
-            -96.81918
+            -140.59705,
+            -85.40295
           ]
         },
         "value": {
-          "estimate": -249.5,
+          "estimate": -229.875,
           "n": 8,
-          "se": 24.01785,
+          "se": 26.30823,
           "ci95": [
-            -296.57499,
-            -202.42501
+            -281.43912,
+            -178.31088
           ]
         },
         "debt": {
-          "estimate": -89.25,
+          "estimate": -81.125,
           "n": 8,
-          "se": 12.12399,
+          "se": 12.78453,
           "ci95": [
-            -113.01302,
-            -65.48698
+            -106.18268,
+            -56.06732
           ]
         },
         "estimate": {
-          "estimate": -77.1643,
+          "estimate": -69.10765,
           "n": 8,
-          "se": 8.65235,
+          "se": 10.89125,
           "ci95": [
-            -94.12292,
-            -60.20569
+            -90.4545,
+            -47.7608
           ]
         },
         "exposure": {
-          "estimate": -4164.15051,
+          "estimate": -3325.85958,
           "n": 8,
-          "se": 1067.64501,
+          "se": 1070.05505,
           "ci95": [
-            -6256.73474,
-            -2071.56628
+            -5423.16748,
+            -1228.55169
           ]
         },
         "violations": {
-          "estimate": -5.375,
+          "estimate": -6.25,
           "n": 8,
-          "se": 7.31177,
+          "se": 6.97636,
           "ci95": [
-            -19.70608,
-            8.95608
+            -19.92367,
+            7.42367
           ]
         },
         "excess": {
-          "estimate": -1123.625,
+          "estimate": -866.25,
           "n": 8,
-          "se": 487.83113,
+          "se": 543.75801,
           "ci95": [
-            -2079.77402,
-            -167.47598
+            -1932.01571,
+            199.51571
           ]
         },
         "overshoot": {
-          "estimate": -55.125,
+          "estimate": -51.5,
           "n": 8,
-          "se": 15.22268,
+          "se": 15.04517,
           "ci95": [
-            -84.96145,
-            -25.28855
+            -80.98853,
+            -22.01147
           ]
         },
         "longest": {
-          "estimate": -4.75,
+          "estimate": -5.75,
           "n": 8,
-          "se": 7.5113,
+          "se": 7.12578,
           "ci95": [
-            -19.47215,
-            9.97215
+            -19.71654,
+            8.21654
           ]
         },
         "stock": {
-          "estimate": -34.5,
+          "estimate": -32.5,
           "n": 8,
-          "se": 5.19615,
+          "se": 5.19271,
           "ci95": [
-            -44.68446,
-            -24.31554
+            -42.67772,
+            -22.32228
           ]
         },
         "latent": {
-          "estimate": -34.625,
+          "estimate": -32.25,
           "n": 8,
-          "se": 5.47702,
+          "se": 5.4108,
           "ci95": [
-            -45.35996,
-            -23.89004
+            -42.85517,
+            -21.64483
           ]
         },
         "older": {
-          "estimate": -18.625,
+          "estimate": -17.25,
           "n": 8,
-          "se": 3.7935,
+          "se": 4.05212,
           "ci95": [
-            -26.06026,
-            -11.18974
+            -25.19215,
+            -9.30785
           ]
         },
         "verified": {
-          "estimate": 1.5,
+          "estimate": 1.25,
           "n": 8,
-          "se": 2.31455,
+          "se": 2.3585,
           "ci95": [
-            -3.03652,
-            6.03652
+            -3.37265,
+            5.87265
           ]
         },
         "queue": {
-          "estimate": -3.375,
+          "estimate": -4.25,
           "n": 8,
-          "se": 1.36195,
+          "se": 0.83986,
           "ci95": [
-            -6.04442,
-            -0.70558
+            -5.89612,
+            -2.60388
           ]
         },
         "automated": {
-          "estimate": -123.375,
+          "estimate": -114.875,
           "n": 8,
-          "se": 13.22732,
+          "se": 14.08449,
           "ci95": [
-            -149.30055,
-            -97.44945
+            -142.48059,
+            -87.26941
           ]
         },
         "offered": {
@@ -34622,75 +34685,75 @@
           ]
         },
         "deferred": {
-          "estimate": 114.625,
+          "estimate": 107,
           "n": 8,
-          "se": 13.6132,
+          "se": 13.03293,
           "ci95": [
-            87.94313,
-            141.30687
+            81.45547,
+            132.54453
           ]
         },
         "rejected": {
-          "estimate": 8.75,
+          "estimate": 7.875,
           "n": 8,
-          "se": 4.6589,
+          "se": 4.47388,
           "ci95": [
-            -0.38145,
-            17.88145
+            -0.89381,
+            16.64381
           ]
         },
         "displaced": {
-          "estimate": 5.25,
+          "estimate": 8,
           "n": 8,
-          "se": 4.12202,
+          "se": 6.40033,
           "ci95": [
-            -2.82916,
-            13.32916
+            -4.54466,
+            20.54466
           ]
         },
         "switches": {
-          "estimate": 19.375,
+          "estimate": 17.625,
           "n": 8,
-          "se": 1.34878,
+          "se": 1.20915,
           "ci95": [
-            16.7314,
-            22.0186
+            15.25506,
+            19.99494
           ]
         },
         "reversals": {
-          "estimate": 1.25,
+          "estimate": 1,
           "n": 8,
-          "se": 0.5261,
+          "se": 0.53452,
           "ci95": [
-            0.21884,
-            2.28116
+            -0.04766,
+            2.04766
           ]
         },
         "fairness": {
-          "estimate": -0.00264,
+          "estimate": -0.0029,
           "n": 8,
-          "se": 0.00183,
+          "se": 0.00181,
           "ci95": [
-            -0.00623,
-            0.00095
+            -0.00644,
+            0.00064
           ]
         },
         "priorityInversions": {
-          "estimate": 0.125,
+          "estimate": -0.375,
           "n": 8,
-          "se": 0.61055,
+          "se": 0.88515,
           "ci95": [
-            -1.07167,
-            1.32167
+            -2.10988,
+            1.35988
           ]
         },
         "starvation": {
-          "estimate": 27.5,
+          "estimate": 25.5,
           "n": 8,
-          "se": 5.38516,
+          "se": 5.11999,
           "ci95": [
-            16.94508,
-            38.05492
+            15.46482,
+            35.53518
           ]
         },
         "reclaimed": {
@@ -34703,93 +34766,93 @@
           ]
         },
         "saturation": {
-          "estimate": -0.15186,
+          "estimate": -0.15185,
           "n": 8,
-          "se": 0.01189,
+          "se": 0.01414,
           "ci95": [
-            -0.17516,
-            -0.12856
+            -0.17958,
+            -0.12413
           ]
         },
         "human": {
-          "estimate": -115,
+          "estimate": -102.625,
           "n": 8,
-          "se": 20.96937,
+          "se": 19.94003,
           "ci95": [
-            -156.09996,
-            -73.90004
+            -141.70746,
+            -63.54254
           ]
         },
         "interruptions": {
-          "estimate": 0.75,
+          "estimate": 0.875,
           "n": 8,
-          "se": 1.42365,
+          "se": 0.61055,
           "ci95": [
-            -2.04036,
-            3.54036
+            -0.32167,
+            2.07167
           ]
         },
         "fatigue": {
-          "estimate": 3.625,
+          "estimate": 6.5,
           "n": 8,
-          "se": 6.36379,
+          "se": 5.40172,
           "ci95": [
-            -8.84802,
-            16.09802
+            -4.08737,
+            17.08737
           ]
         },
         "spent": {
-          "estimate": -255.6875,
+          "estimate": -212.84375,
           "n": 8,
-          "se": 65.43834,
+          "se": 67.98812,
           "ci95": [
-            -383.94664,
-            -127.42836
+            -346.10046,
+            -79.58704
           ]
         },
         "overhead": {
-          "estimate": 39.375,
+          "estimate": 36.375,
           "n": 8,
-          "se": 2.375,
+          "se": 2.60451,
           "ci95": [
-            34.72,
-            44.03
+            31.27016,
+            41.47984
           ]
         },
         "inference": {
-          "estimate": -238.75,
+          "estimate": -223.75,
           "n": 8,
-          "se": 31.06488,
+          "se": 32.61614,
           "ci95": [
-            -299.63717,
-            -177.86283
+            -287.67763,
+            -159.82237
           ]
         },
         "leased": {
-          "estimate": 84,
+          "estimate": 88.375,
           "n": 8,
-          "se": 4.7697,
+          "se": 7.11622,
           "ci95": [
-            74.6514,
-            93.3486
+            74.4272,
+            102.3228
           ]
         },
         "transientRate": {
-          "estimate": -0.19898,
+          "estimate": -0.15051,
           "n": 8,
-          "se": 0.11585,
+          "se": 0.11017,
           "ci95": [
-            -0.42604,
-            0.02808
+            -0.36644,
+            0.06542
           ]
         },
         "lateRate": {
-          "estimate": -2.03125,
+          "estimate": -1.96429,
           "n": 8,
-          "se": 0.04934,
+          "se": 0.05228,
           "ci95": [
-            -2.12795,
-            -1.93455
+            -2.06676,
+            -1.86182
           ]
         },
         "lateAuto": {
@@ -34802,12 +34865,12 @@
           ]
         },
         "lateGrowth": {
-          "estimate": -37.375,
+          "estimate": -33.875,
           "n": 8,
-          "se": 9.47918,
+          "se": 9.18547,
           "ci95": [
-            -55.9542,
-            -18.7958
+            -51.87851,
+            -15.87149
           ]
         },
         "settling": {
@@ -34919,12 +34982,12 @@
           ]
         },
         "utility": {
-          "estimate": -328.32396,
+          "estimate": -357.14948,
           "n": 8,
-          "se": 110.40611,
+          "se": 110.70766,
           "ci95": [
-            -544.71994,
-            -111.92798
+            -574.1365,
+            -140.16246
           ]
         }
       }
@@ -36523,43 +36586,96 @@
           },
           {
             "seed": 1041291172,
-            "delivered": 550,
-            "value": 1072,
-            "debt": 214,
-            "estimate": 205.33357,
-            "exposure": 40273.67296,
-            "violations": 64,
-            "excess": 1048,
-            "overshoot": 34,
-            "longest": 64,
-            "stock": 84,
-            "latent": 74,
-            "older": 71,
-            "verified": 44,
-            "queue": 9,
-            "automated": 192,
+            "delivered": 537,
+            "value": 1056,
+            "debt": 266,
+            "estimate": 195.32305,
+            "exposure": 43811.83889,
+            "violations": 52,
+            "excess": 2630,
+            "overshoot": 90,
+            "longest": 52,
+            "stock": 107,
+            "latent": 100,
+            "older": 86,
+            "verified": 51,
+            "queue": 16,
+            "automated": 259,
             "offered": 1112,
-            "deferred": 815,
-            "rejected": 105,
-            "displaced": 9,
-            "switches": 24,
+            "deferred": 784,
+            "rejected": 69,
+            "displaced": 10,
+            "switches": 23,
             "reversals": 0,
-            "fairness": 0.99214,
+            "fairness": 0.99562,
+            "priorityInversions": 0,
+            "starvation": 125,
+            "reclaimed": 0,
+            "saturation": 0.6994,
+            "human": 1044,
+            "interruptions": 6,
+            "fatigue": 127,
+            "spent": 6017.25,
+            "overhead": 43,
+            "inference": 1912,
+            "leased": 84,
+            "transientRate": 2.31633,
+            "lateRate": 3.5,
+            "lateAuto": 0.17857,
+            "lateGrowth": 38,
+            "settling": 57,
+            "returned": 0,
+            "productive": 0,
+            "within": 0,
+            "growing": 1,
+            "saturated": 0,
+            "oscillating": 0,
+            "quietGrowth": 1,
+            "earlyRisk": 0,
+            "earlyQueue": 0,
+            "breach": 1,
+            "bounded": 0,
+            "utility": -374.19583
+          },
+          {
+            "seed": 978295232,
+            "delivered": 536,
+            "value": 1048,
+            "debt": 251,
+            "estimate": 207.18,
+            "exposure": 44296.68756,
+            "violations": 57,
+            "excess": 2974,
+            "overshoot": 73,
+            "longest": 57,
+            "stock": 100,
+            "latent": 87,
+            "older": 88,
+            "verified": 35,
+            "queue": 3,
+            "automated": 191,
+            "offered": 1112,
+            "deferred": 807,
+            "rejected": 114,
+            "displaced": 3,
+            "switches": 23,
+            "reversals": 0,
+            "fairness": 0.99624,
             "priorityInversions": 0,
             "starvation": 143,
             "reclaimed": 0,
-            "saturation": 0.70695,
-            "human": 1044,
-            "interruptions": 1,
-            "fatigue": 127,
-            "spent": 5900.5,
-            "overhead": 37,
-            "inference": 1784,
-            "leased": 84,
-            "transientRate": 2.64286,
-            "lateRate": 2.89286,
+            "saturation": 0.68366,
+            "human": 989,
+            "interruptions": 6,
+            "fatigue": 129,
+            "spent": 5827.25,
+            "overhead": 38,
+            "inference": 1786,
+            "leased": 91,
+            "transientRate": 2.73469,
+            "lateRate": 2.35714,
             "lateAuto": 0,
-            "lateGrowth": 16,
+            "lateGrowth": 14,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -36572,60 +36688,7 @@
             "earlyQueue": 1,
             "breach": 1,
             "bounded": 0,
-            "utility": -83.29167
-          },
-          {
-            "seed": 978295232,
-            "delivered": 534,
-            "value": 1054,
-            "debt": 239,
-            "estimate": 203.8862,
-            "exposure": 38558.62293,
-            "violations": 45,
-            "excess": 2045,
-            "overshoot": 59,
-            "longest": 45,
-            "stock": 99,
-            "latent": 90,
-            "older": 89,
-            "verified": 38,
-            "queue": 13,
-            "automated": 216,
-            "offered": 1112,
-            "deferred": 738,
-            "rejected": 158,
-            "displaced": 3,
-            "switches": 24,
-            "reversals": 0,
-            "fairness": 0.99737,
-            "priorityInversions": 4,
-            "starvation": 135,
-            "reclaimed": 0,
-            "saturation": 0.69106,
-            "human": 1042,
-            "interruptions": 6,
-            "fatigue": 125,
-            "spent": 5990.5,
-            "overhead": 37,
-            "inference": 1848,
-            "leased": 98,
-            "transientRate": 2.54082,
-            "lateRate": 2.71429,
-            "lateAuto": 0,
-            "lateGrowth": 3,
-            "settling": 57,
-            "returned": 0,
-            "productive": 0,
-            "within": 0,
-            "growing": 0,
-            "saturated": 0,
-            "oscillating": 0,
-            "quietGrowth": 0,
-            "earlyRisk": 0,
-            "earlyQueue": 1,
-            "breach": 1,
-            "bounded": 0,
-            "utility": -332.525
+            "utility": -494.1625
           },
           {
             "seed": 3568093634,
@@ -36683,17 +36746,17 @@
           {
             "seed": 1026173252,
             "delivered": 556,
-            "value": 1144,
-            "debt": 293,
+            "value": 1140,
+            "debt": 288,
             "estimate": 162.49253,
-            "exposure": 51379.94047,
+            "exposure": 51181.75732,
             "violations": 89,
-            "excess": 6000,
-            "overshoot": 124,
+            "excess": 5840,
+            "overshoot": 119,
             "longest": 88,
-            "stock": 117,
-            "latent": 100,
-            "older": 100,
+            "stock": 115,
+            "latent": 98,
+            "older": 98,
             "verified": 65,
             "queue": 8,
             "automated": 262,
@@ -36703,7 +36766,7 @@
             "displaced": 7,
             "switches": 18,
             "reversals": 0,
-            "fairness": 0.99989,
+            "fairness": 0.99968,
             "priorityInversions": 1,
             "starvation": 135,
             "reclaimed": 0,
@@ -36731,47 +36794,47 @@
             "earlyQueue": 0,
             "breach": 1,
             "bounded": 0,
-            "utility": -713.95
+            "utility": -685.95
           },
           {
             "seed": 1078437701,
-            "delivered": 533,
-            "value": 1077,
-            "debt": 291,
-            "estimate": 164.06333,
-            "exposure": 50055.06762,
-            "violations": 72,
-            "excess": 4287,
-            "overshoot": 111,
-            "longest": 72,
-            "stock": 112,
-            "latent": 101,
-            "older": 92,
-            "verified": 54,
-            "queue": 8,
-            "automated": 250,
+            "delivered": 531,
+            "value": 1071,
+            "debt": 299,
+            "estimate": 158.82042,
+            "exposure": 48059.29667,
+            "violations": 70,
+            "excess": 3558,
+            "overshoot": 119,
+            "longest": 70,
+            "stock": 116,
+            "latent": 104,
+            "older": 83,
+            "verified": 57,
+            "queue": 11,
+            "automated": 266,
             "offered": 1112,
-            "deferred": 734,
-            "rejected": 128,
+            "deferred": 763,
+            "rejected": 83,
             "displaced": 6,
             "switches": 22,
             "reversals": 2,
-            "fairness": 0.99886,
+            "fairness": 0.99941,
             "priorityInversions": 0,
-            "starvation": 126,
+            "starvation": 124,
             "reclaimed": 0,
-            "saturation": 0.67706,
+            "saturation": 0.67651,
             "human": 1048,
-            "interruptions": 12,
+            "interruptions": 15,
             "fatigue": 128,
-            "spent": 5921,
+            "spent": 6011.5,
             "overhead": 38,
-            "inference": 1836,
-            "leased": 91,
-            "transientRate": 2.40816,
-            "lateRate": 3.42857,
-            "lateAuto": 0.46429,
-            "lateGrowth": 39,
+            "inference": 1896,
+            "leased": 98,
+            "transientRate": 2.37755,
+            "lateRate": 4.03571,
+            "lateAuto": 0.96429,
+            "lateGrowth": 76,
             "settling": 57,
             "returned": 0,
             "productive": 1,
@@ -36784,47 +36847,47 @@
             "earlyQueue": 0,
             "breach": 1,
             "bounded": 0,
-            "utility": -471.11667
+            "utility": -300.50833
           },
           {
             "seed": 1656947076,
-            "delivered": 480,
-            "value": 953,
-            "debt": 207,
-            "estimate": 161.1755,
-            "exposure": 49579.84307,
-            "violations": 64,
-            "excess": 762,
-            "overshoot": 28,
-            "longest": 34,
-            "stock": 81,
-            "latent": 67,
-            "older": 66,
-            "verified": 51,
+            "delivered": 478,
+            "value": 943,
+            "debt": 202,
+            "estimate": 158.41188,
+            "exposure": 48750.55865,
+            "violations": 58,
+            "excess": 611,
+            "overshoot": 23,
+            "longest": 29,
+            "stock": 78,
+            "latent": 65,
+            "older": 63,
+            "verified": 52,
             "queue": 7,
             "automated": 208,
             "offered": 1112,
-            "deferred": 746,
-            "rejected": 158,
+            "deferred": 739,
+            "rejected": 165,
             "displaced": 4,
-            "switches": 23,
+            "switches": 25,
             "reversals": 0,
-            "fairness": 0.99716,
+            "fairness": 0.99998,
             "priorityInversions": 1,
             "starvation": 143,
             "reclaimed": 0,
-            "saturation": 0.68352,
+            "saturation": 0.68593,
             "human": 989,
-            "interruptions": 8,
+            "interruptions": 9,
             "fatigue": 129,
-            "spent": 5839,
-            "overhead": 42,
-            "inference": 1826,
+            "spent": 5858.5,
+            "overhead": 44,
+            "inference": 1838,
             "leased": 84,
             "transientRate": 2.58163,
-            "lateRate": 1.57143,
+            "lateRate": 1.64286,
             "lateAuto": 0,
-            "lateGrowth": 23,
+            "lateGrowth": 21,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -36837,7 +36900,7 @@
             "earlyQueue": 1,
             "breach": 1,
             "bounded": 0,
-            "utility": -171.01667
+            "utility": -158.45833
           },
           {
             "seed": 1374108378,
@@ -36894,56 +36957,56 @@
           }
         ],
         "means": {
-          "delivered": 541,
-          "value": 1080.375,
-          "debt": 258.625,
-          "estimate": 191.34479,
-          "exposure": 47578.31438,
-          "violations": 73.375,
-          "excess": 3418.75,
-          "overshoot": 81.5,
-          "longest": 68.875,
-          "stock": 103,
-          "latent": 88.75,
+          "delivered": 539.125,
+          "value": 1075.125,
+          "debt": 266.375,
+          "estimate": 189.50438,
+          "exposure": 48359.93839,
+          "violations": 72.375,
+          "excess": 3602.625,
+          "overshoot": 90,
+          "longest": 68,
+          "stock": 105.875,
+          "latent": 91.5,
           "older": 87.875,
-          "verified": 48,
+          "verified": 49,
           "queue": 9.5,
-          "automated": 212.5,
+          "automated": 219.75,
           "offered": 1112,
-          "deferred": 790.875,
-          "rejected": 108.625,
-          "displaced": 4.625,
+          "deferred": 798.375,
+          "rejected": 93.875,
+          "displaced": 4.75,
           "switches": 23,
           "reversals": 0.5,
-          "fairness": 0.99618,
-          "priorityInversions": 0.75,
-          "starvation": 140.625,
+          "fairness": 0.99687,
+          "priorityInversions": 0.25,
+          "starvation": 139.125,
           "reclaimed": 0,
-          "saturation": 0.70113,
-          "human": 1068.875,
-          "interruptions": 6.5,
-          "fatigue": 127.625,
-          "spent": 5991,
-          "overhead": 36,
-          "inference": 1823.5,
+          "saturation": 0.69949,
+          "human": 1062.25,
+          "interruptions": 7.625,
+          "fatigue": 128.125,
+          "spent": 5998.9375,
+          "overhead": 37.125,
+          "inference": 1840.75,
           "leased": 92.75,
-          "transientRate": 2.78954,
-          "lateRate": 2.68304,
-          "lateAuto": 0.09375,
-          "lateGrowth": 19.375,
+          "transientRate": 2.76913,
+          "lateRate": 2.79911,
+          "lateAuto": 0.17857,
+          "lateGrowth": 27.875,
           "settling": 57,
           "returned": 0,
           "productive": 0.25,
           "within": 0,
-          "growing": 0.625,
+          "growing": 0.75,
           "saturated": 0,
           "oscillating": 0,
-          "quietGrowth": 0.375,
+          "quietGrowth": 0.5,
           "earlyRisk": 0,
-          "earlyQueue": 0.625,
+          "earlyQueue": 0.5,
           "breach": 1,
           "bounded": 0,
-          "utility": -485.675
+          "utility": -515.84688
         }
       },
       {
@@ -36951,43 +37014,96 @@
         "rows": [
           {
             "seed": 2004559891,
-            "delivered": 511,
-            "value": 1003,
-            "debt": 263,
-            "estimate": 150.48337,
-            "exposure": 52474.25807,
+            "delivered": 523,
+            "value": 1029,
+            "debt": 274,
+            "estimate": 159.45332,
+            "exposure": 53515.90174,
             "violations": 92,
-            "excess": 5648,
-            "overshoot": 85,
+            "excess": 6068,
+            "overshoot": 96,
             "longest": 92,
-            "stock": 102,
-            "latent": 81,
-            "older": 91,
-            "verified": 47,
-            "queue": 5,
-            "automated": 221,
+            "stock": 106,
+            "latent": 87,
+            "older": 94,
+            "verified": 46,
+            "queue": 7,
+            "automated": 237,
             "offered": 1112,
-            "deferred": 793,
+            "deferred": 777,
             "rejected": 98,
-            "displaced": 10,
+            "displaced": 15,
             "switches": 23,
             "reversals": 0,
-            "fairness": 0.99977,
+            "fairness": 1,
             "priorityInversions": 0,
-            "starvation": 145,
+            "starvation": 144,
             "reclaimed": 0,
-            "saturation": 0.69732,
+            "saturation": 0.70454,
             "human": 1040,
-            "interruptions": 6,
+            "interruptions": 7,
             "fatigue": 125,
-            "spent": 5973.5,
+            "spent": 6046,
             "overhead": 44,
-            "inference": 1876,
+            "inference": 1932,
             "leased": 84,
-            "transientRate": 3.30612,
-            "lateRate": 1.17857,
+            "transientRate": 3.32653,
+            "lateRate": 1.53571,
             "lateAuto": 0,
-            "lateGrowth": -2,
+            "lateGrowth": 10,
+            "settling": 57,
+            "returned": 0,
+            "productive": 0,
+            "within": 0,
+            "growing": 1,
+            "saturated": 0,
+            "oscillating": 0,
+            "quietGrowth": 1,
+            "earlyRisk": 0,
+            "earlyQueue": 1,
+            "breach": 1,
+            "bounded": 0,
+            "utility": -1116.9
+          },
+          {
+            "seed": 1041291172,
+            "delivered": 541,
+            "value": 1068,
+            "debt": 228,
+            "estimate": 176.46371,
+            "exposure": 42375.8658,
+            "violations": 59,
+            "excess": 2556,
+            "overshoot": 57,
+            "longest": 59,
+            "stock": 93,
+            "latent": 83,
+            "older": 76,
+            "verified": 50,
+            "queue": 10,
+            "automated": 232,
+            "offered": 1112,
+            "deferred": 768,
+            "rejected": 112,
+            "displaced": 6,
+            "switches": 19,
+            "reversals": 0,
+            "fairness": 0.99744,
+            "priorityInversions": 0,
+            "starvation": 130,
+            "reclaimed": 0,
+            "saturation": 0.70279,
+            "human": 1048,
+            "interruptions": 7,
+            "fatigue": 128,
+            "spent": 5972,
+            "overhead": 32,
+            "inference": 1866,
+            "leased": 84,
+            "transientRate": 2.34694,
+            "lateRate": 3.53571,
+            "lateAuto": 0,
+            "lateGrowth": -1,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -37000,151 +37116,98 @@
             "earlyQueue": 1,
             "breach": 1,
             "bounded": 0,
-            "utility": -1060.60833
+            "utility": -378.8
           },
           {
-            "seed": 1041291172,
-            "delivered": 558,
-            "value": 1092,
-            "debt": 238,
-            "estimate": 196.7515,
-            "exposure": 39826.35891,
-            "violations": 58,
-            "excess": 2140,
-            "overshoot": 65,
-            "longest": 58,
-            "stock": 96,
-            "latent": 89,
-            "older": 76,
-            "verified": 46,
-            "queue": 9,
-            "automated": 230,
+            "seed": 978295232,
+            "delivered": 569,
+            "value": 1131,
+            "debt": 254,
+            "estimate": 191.00429,
+            "exposure": 53568.69584,
+            "violations": 84,
+            "excess": 6081,
+            "overshoot": 106,
+            "longest": 84,
+            "stock": 104,
+            "latent": 86,
+            "older": 99,
+            "verified": 51,
+            "queue": 5,
+            "automated": 253,
             "offered": 1112,
-            "deferred": 785,
-            "rejected": 97,
-            "displaced": 6,
-            "switches": 22,
+            "deferred": 738,
+            "rejected": 121,
+            "displaced": 17,
+            "switches": 26,
             "reversals": 0,
-            "fairness": 0.99118,
-            "priorityInversions": 0,
-            "starvation": 131,
+            "fairness": 0.99999,
+            "priorityInversions": 2,
+            "starvation": 133,
             "reclaimed": 0,
-            "saturation": 0.70389,
-            "human": 1048,
-            "interruptions": 4,
-            "fatigue": 128,
-            "spent": 5983.5,
-            "overhead": 35,
-            "inference": 1872,
-            "leased": 84,
-            "transientRate": 2.37755,
-            "lateRate": 3.71429,
+            "saturation": 0.71209,
+            "human": 1100,
+            "interruptions": 10,
+            "fatigue": 124,
+            "spent": 6321,
+            "overhead": 37,
+            "inference": 2006,
+            "leased": 112,
+            "transientRate": 3.46939,
+            "lateRate": 1.57143,
             "lateAuto": 0,
-            "lateGrowth": 20,
+            "lateGrowth": -32,
             "settling": 57,
             "returned": 0,
             "productive": 0,
             "within": 0,
-            "growing": 1,
+            "growing": 0,
             "saturated": 0,
             "oscillating": 0,
-            "quietGrowth": 1,
+            "quietGrowth": 0,
             "earlyRisk": 0,
             "earlyQueue": 0,
             "breach": 1,
             "bounded": 0,
-            "utility": -265.84167
-          },
-          {
-            "seed": 978295232,
-            "delivered": 575,
-            "value": 1135,
-            "debt": 247,
-            "estimate": 216.67055,
-            "exposure": 49257.67558,
-            "violations": 88,
-            "excess": 3932,
-            "overshoot": 67,
-            "longest": 88,
-            "stock": 103,
-            "latent": 89,
-            "older": 89,
-            "verified": 42,
-            "queue": 11,
-            "automated": 218,
-            "offered": 1112,
-            "deferred": 787,
-            "rejected": 107,
-            "displaced": 7,
-            "switches": 28,
-            "reversals": 0,
-            "fairness": 0.9974,
-            "priorityInversions": 7,
-            "starvation": 144,
-            "reclaimed": 0,
-            "saturation": 0.71146,
-            "human": 1099,
-            "interruptions": 3,
-            "fatigue": 125,
-            "spent": 6214.5,
-            "overhead": 39,
-            "inference": 1900,
-            "leased": 112,
-            "transientRate": 3.53061,
-            "lateRate": 2.42857,
-            "lateAuto": 0,
-            "lateGrowth": 24,
-            "settling": 57,
-            "returned": 0,
-            "productive": 0,
-            "within": 0,
-            "growing": 1,
-            "saturated": 0,
-            "oscillating": 0,
-            "quietGrowth": 1,
-            "earlyRisk": 1,
-            "earlyQueue": 1,
-            "breach": 1,
-            "bounded": 0,
-            "utility": -609.45833
+            "utility": -1044.25
           },
           {
             "seed": 3568093634,
-            "delivered": 604,
-            "value": 1204,
-            "debt": 309,
-            "estimate": 264.29566,
-            "exposure": 58890.53348,
+            "delivered": 597,
+            "value": 1197,
+            "debt": 316,
+            "estimate": 274.57905,
+            "exposure": 59570.58291,
             "violations": 115,
-            "excess": 8930,
-            "overshoot": 129,
+            "excess": 10779,
+            "overshoot": 138,
             "longest": 115,
-            "stock": 121,
-            "latent": 105,
-            "older": 104,
-            "verified": 37,
-            "queue": 9,
-            "automated": 152,
+            "stock": 124,
+            "latent": 98,
+            "older": 108,
+            "verified": 34,
+            "queue": 19,
+            "automated": 178,
             "offered": 1112,
-            "deferred": 846,
-            "rejected": 114,
-            "displaced": 2,
-            "switches": 27,
+            "deferred": 814,
+            "rejected": 120,
+            "displaced": 5,
+            "switches": 28,
             "reversals": 0,
-            "fairness": 0.99921,
+            "fairness": 0.99832,
             "priorityInversions": 0,
-            "starvation": 151,
+            "starvation": 149,
             "reclaimed": 0,
-            "saturation": 0.65633,
-            "human": 1049,
+            "saturation": 0.67903,
+            "human": 1109,
             "interruptions": 6,
             "fatigue": 129,
-            "spent": 5883.5,
-            "overhead": 32,
-            "inference": 1664,
+            "spent": 6046.5,
+            "overhead": 33,
+            "inference": 1710,
             "leased": 133,
             "transientRate": 3.20408,
-            "lateRate": 3,
+            "lateRate": 2.85714,
             "lateAuto": 0,
             "lateGrowth": 17,
             "settling": 57,
@@ -37159,153 +37222,47 @@
             "earlyQueue": 1,
             "breach": 1,
             "bounded": 0,
-            "utility": -1549.175
+            "utility": -1930.45833
           },
           {
             "seed": 1026173252,
-            "delivered": 536,
-            "value": 1089,
-            "debt": 292,
-            "estimate": 208.17142,
-            "exposure": 55299.01512,
+            "delivered": 541,
+            "value": 1103,
+            "debt": 322,
+            "estimate": 203.24014,
+            "exposure": 56223.37622,
             "violations": 109,
-            "excess": 7895,
-            "overshoot": 123,
+            "excess": 8395,
+            "overshoot": 142,
             "longest": 109,
-            "stock": 118,
-            "latent": 91,
-            "older": 106,
-            "verified": 44,
-            "queue": 4,
-            "automated": 227,
+            "stock": 128,
+            "latent": 101,
+            "older": 114,
+            "verified": 40,
+            "queue": 7,
+            "automated": 234,
             "offered": 1112,
             "deferred": 801,
-            "rejected": 84,
-            "displaced": 18,
-            "switches": 30,
+            "rejected": 77,
+            "displaced": 20,
+            "switches": 26,
             "reversals": 4,
-            "fairness": 0.998,
+            "fairness": 0.9985,
             "priorityInversions": 0,
             "starvation": 144,
             "reclaimed": 0,
-            "saturation": 0.69369,
+            "saturation": 0.69834,
             "human": 1049,
-            "interruptions": 8,
+            "interruptions": 6,
             "fatigue": 129,
-            "spent": 5809,
-            "overhead": 43,
-            "inference": 1744,
-            "leased": 77,
-            "transientRate": 2.72449,
-            "lateRate": 2.57143,
-            "lateAuto": 0,
-            "lateGrowth": 3,
-            "settling": 57,
-            "returned": 0,
-            "productive": 0,
-            "within": 0,
-            "growing": 0,
-            "saturated": 0,
-            "oscillating": 1,
-            "quietGrowth": 0,
-            "earlyRisk": 0,
-            "earlyQueue": 1,
-            "breach": 1,
-            "bounded": 0,
-            "utility": -1411.45
-          },
-          {
-            "seed": 1078437701,
-            "delivered": 498,
-            "value": 1005,
-            "debt": 260,
-            "estimate": 153.93404,
-            "exposure": 49475.82067,
-            "violations": 73,
-            "excess": 4018,
-            "overshoot": 82,
-            "longest": 73,
-            "stock": 99,
-            "latent": 86,
-            "older": 90,
-            "verified": 57,
-            "queue": 2,
-            "automated": 243,
-            "offered": 1112,
-            "deferred": 772,
-            "rejected": 97,
-            "displaced": 7,
-            "switches": 20,
-            "reversals": 0,
-            "fairness": 0.9995,
-            "priorityInversions": 0,
-            "starvation": 127,
-            "reclaimed": 0,
-            "saturation": 0.64913,
-            "human": 989,
-            "interruptions": 8,
-            "fatigue": 129,
-            "spent": 5732.5,
+            "spent": 5841.5,
             "overhead": 39,
             "inference": 1770,
-            "leased": 91,
-            "transientRate": 2.40816,
-            "lateRate": 1.78571,
+            "leased": 77,
+            "transientRate": 2.72449,
+            "lateRate": 2.75,
             "lateAuto": 0,
-            "lateGrowth": -2,
-            "settling": 57,
-            "returned": 0,
-            "productive": 0,
-            "within": 0,
-            "growing": 0,
-            "saturated": 0,
-            "oscillating": 0,
-            "quietGrowth": 0,
-            "earlyRisk": 0,
-            "earlyQueue": 0,
-            "breach": 1,
-            "bounded": 0,
-            "utility": -709.55833
-          },
-          {
-            "seed": 1656947076,
-            "delivered": 532,
-            "value": 1060,
-            "debt": 233,
-            "estimate": 172.82418,
-            "exposure": 46874.16985,
-            "violations": 24,
-            "excess": 497,
-            "overshoot": 53,
-            "longest": 21,
-            "stock": 95,
-            "latent": 86,
-            "older": 66,
-            "verified": 57,
-            "queue": 9,
-            "automated": 250,
-            "offered": 1112,
-            "deferred": 733,
-            "rejected": 129,
-            "displaced": 2,
-            "switches": 32,
-            "reversals": 6,
-            "fairness": 0.99883,
-            "priorityInversions": 7,
-            "starvation": 129,
-            "reclaimed": 0,
-            "saturation": 0.69217,
-            "human": 1049,
-            "interruptions": 8,
-            "fatigue": 129,
-            "spent": 5979.75,
-            "overhead": 49,
-            "inference": 1880,
-            "leased": 84,
-            "transientRate": 2.39796,
-            "lateRate": 3.89286,
-            "lateAuto": 0.10714,
-            "lateGrowth": 56,
+            "lateGrowth": 22,
             "settling": 57,
             "returned": 0,
             "productive": 0,
@@ -37318,119 +37275,227 @@
             "earlyQueue": 1,
             "breach": 1,
             "bounded": 0,
-            "utility": 6.27917
+            "utility": -1488.075
           },
           {
-            "seed": 1374108378,
-            "delivered": 580,
-            "value": 1183,
-            "debt": 229,
-            "estimate": 198.41907,
-            "exposure": 48285.09251,
-            "violations": 99,
-            "excess": 3688,
-            "overshoot": 59,
-            "longest": 99,
-            "stock": 99,
-            "latent": 84,
-            "older": 85,
-            "verified": 56,
-            "queue": 8,
-            "automated": 232,
+            "seed": 1078437701,
+            "delivered": 544,
+            "value": 1108,
+            "debt": 281,
+            "estimate": 188.64547,
+            "exposure": 52576.93573,
+            "violations": 80,
+            "excess": 5198,
+            "overshoot": 105,
+            "longest": 80,
+            "stock": 112,
+            "latent": 95,
+            "older": 94,
+            "verified": 53,
+            "queue": 10,
+            "automated": 245,
             "offered": 1112,
-            "deferred": 810,
-            "rejected": 70,
-            "displaced": 23,
-            "switches": 28,
-            "reversals": 4,
-            "fairness": 0.98146,
+            "deferred": 732,
+            "rejected": 135,
+            "displaced": 5,
+            "switches": 26,
+            "reversals": 2,
+            "fairness": 0.99852,
             "priorityInversions": 0,
-            "starvation": 144,
+            "starvation": 127,
             "reclaimed": 0,
-            "saturation": 0.7329,
-            "human": 1169,
+            "saturation": 0.70914,
+            "human": 1047,
             "interruptions": 6,
+            "fatigue": 128,
+            "spent": 6031.5,
+            "overhead": 42,
+            "inference": 1902,
+            "leased": 84,
+            "transientRate": 2.61224,
+            "lateRate": 3.46429,
+            "lateAuto": 0.35714,
+            "lateGrowth": 26,
+            "settling": 57,
+            "returned": 0,
+            "productive": 1,
+            "within": 0,
+            "growing": 1,
+            "saturated": 0,
+            "oscillating": 0,
+            "quietGrowth": 1,
+            "earlyRisk": 0,
+            "earlyQueue": 0,
+            "breach": 1,
+            "bounded": 0,
+            "utility": -638.175
+          },
+          {
+            "seed": 1656947076,
+            "delivered": 546,
+            "value": 1075,
+            "debt": 222,
+            "estimate": 199.41282,
+            "exposure": 49221.62581,
+            "violations": 31,
+            "excess": 848,
+            "overshoot": 46,
+            "longest": 31,
+            "stock": 92,
+            "latent": 83,
+            "older": 67,
+            "verified": 52,
+            "queue": 10,
+            "automated": 228,
+            "offered": 1112,
+            "deferred": 771,
+            "rejected": 113,
+            "displaced": 4,
+            "switches": 25,
+            "reversals": 2,
+            "fairness": 0.99994,
+            "priorityInversions": 0,
+            "starvation": 137,
+            "reclaimed": 0,
+            "saturation": 0.70367,
+            "human": 1049,
+            "interruptions": 8,
             "fatigue": 129,
-            "spent": 6203,
-            "overhead": 40,
-            "inference": 1866,
-            "leased": 91,
-            "transientRate": 3.26531,
-            "lateRate": 2.85714,
+            "spent": 5975,
+            "overhead": 38,
+            "inference": 1860,
+            "leased": 84,
+            "transientRate": 2.55102,
+            "lateRate": 3.25,
             "lateAuto": 0,
-            "lateGrowth": 2,
+            "lateGrowth": 36,
             "settling": 57,
             "returned": 0,
             "productive": 0,
             "within": 0,
-            "growing": 0,
+            "growing": 1,
             "saturated": 0,
-            "oscillating": 1,
-            "quietGrowth": 0,
+            "oscillating": 0,
+            "quietGrowth": 1,
+            "earlyRisk": 1,
+            "earlyQueue": 1,
+            "breach": 1,
+            "bounded": 0,
+            "utility": -38.35
+          },
+          {
+            "seed": 1374108378,
+            "delivered": 593,
+            "value": 1204,
+            "debt": 237,
+            "estimate": 189.99277,
+            "exposure": 48179.50497,
+            "violations": 99,
+            "excess": 3467,
+            "overshoot": 61,
+            "longest": 99,
+            "stock": 106,
+            "latent": 93,
+            "older": 86,
+            "verified": 54,
+            "queue": 7,
+            "automated": 264,
+            "offered": 1112,
+            "deferred": 785,
+            "rejected": 63,
+            "displaced": 26,
+            "switches": 23,
+            "reversals": 2,
+            "fairness": 0.97841,
+            "priorityInversions": 0,
+            "starvation": 139,
+            "reclaimed": 0,
+            "saturation": 0.72593,
+            "human": 1169,
+            "interruptions": 4,
+            "fatigue": 129,
+            "spent": 6343,
+            "overhead": 36,
+            "inference": 1960,
+            "leased": 105,
+            "transientRate": 3.26531,
+            "lateRate": 3.5,
+            "lateAuto": 0,
+            "lateGrowth": 11,
+            "settling": 57,
+            "returned": 0,
+            "productive": 0,
+            "within": 0,
+            "growing": 1,
+            "saturated": 0,
+            "oscillating": 0,
+            "quietGrowth": 1,
             "earlyRisk": 0,
             "earlyQueue": 1,
             "breach": 1,
             "bounded": 0,
-            "utility": -482.75
+            "utility": -404.21667
           }
         ],
         "means": {
-          "delivered": 549.25,
-          "value": 1096.375,
-          "debt": 258.875,
-          "estimate": 195.19372,
-          "exposure": 50047.86552,
-          "violations": 82.25,
-          "excess": 4593.5,
-          "overshoot": 82.875,
-          "longest": 81.875,
-          "stock": 104.125,
-          "latent": 88.875,
-          "older": 88.375,
-          "verified": 48.25,
-          "queue": 7.125,
-          "automated": 221.625,
+          "delivered": 556.75,
+          "value": 1114.375,
+          "debt": 266.75,
+          "estimate": 197.84895,
+          "exposure": 51904.06113,
+          "violations": 83.625,
+          "excess": 5424,
+          "overshoot": 93.875,
+          "longest": 83.625,
+          "stock": 108.125,
+          "latent": 90.75,
+          "older": 92.25,
+          "verified": 47.5,
+          "queue": 9.375,
+          "automated": 233.875,
           "offered": 1112,
-          "deferred": 790.875,
-          "rejected": 99.5,
-          "displaced": 9.375,
-          "switches": 26.25,
-          "reversals": 1.75,
-          "fairness": 0.99567,
-          "priorityInversions": 1.75,
-          "starvation": 139.375,
+          "deferred": 773.25,
+          "rejected": 104.875,
+          "displaced": 12.25,
+          "switches": 24.5,
+          "reversals": 1.25,
+          "fairness": 0.99639,
+          "priorityInversions": 0.25,
+          "starvation": 137.875,
           "reclaimed": 0,
-          "saturation": 0.69211,
-          "human": 1061.5,
-          "interruptions": 6.125,
-          "fatigue": 127.875,
-          "spent": 5972.40625,
-          "overhead": 40.125,
-          "inference": 1821.5,
-          "leased": 94.5,
-          "transientRate": 2.90179,
-          "lateRate": 2.67857,
-          "lateAuto": 0.01339,
-          "lateGrowth": 14.75,
+          "saturation": 0.70444,
+          "human": 1076.375,
+          "interruptions": 6.75,
+          "fatigue": 127.625,
+          "spent": 6072.0625,
+          "overhead": 37.625,
+          "inference": 1875.75,
+          "leased": 95.375,
+          "transientRate": 2.9375,
+          "lateRate": 2.80804,
+          "lateAuto": 0.04464,
+          "lateGrowth": 11.125,
           "settling": 57,
           "returned": 0,
-          "productive": 0,
+          "productive": 0.125,
           "within": 0,
-          "growing": 0.5,
+          "growing": 0.75,
           "saturated": 0,
-          "oscillating": 0.375,
-          "quietGrowth": 0.375,
+          "oscillating": 0.125,
+          "quietGrowth": 0.625,
           "earlyRisk": 0.25,
           "earlyQueue": 0.75,
           "breach": 1,
           "bounded": 0,
-          "utility": -760.32031
+          "utility": -879.90312
         }
       }
     ],
     "frontier": [
       "Fixed",
-      "Low"
+      "Low",
+      "Hybrid",
+      "Selected"
     ],
     "effects": {
       "Low": {
@@ -38339,138 +38404,138 @@
       },
       "Hybrid": {
         "delivered": {
-          "estimate": -66,
+          "estimate": -67.875,
           "n": 8,
-          "se": 18.54435,
+          "se": 18.98066,
           "ci95": [
-            -102.34692,
-            -29.65308
+            -105.0771,
+            -30.6729
           ]
         },
         "value": {
-          "estimate": -131.5,
+          "estimate": -136.75,
           "n": 8,
-          "se": 37.05064,
+          "se": 38.41584,
           "ci95": [
-            -204.11926,
-            -58.88074
+            -212.04505,
+            -61.45495
           ]
         },
         "debt": {
-          "estimate": -81.375,
+          "estimate": -73.625,
           "n": 8,
-          "se": 16.56905,
+          "se": 14.23143,
           "ci95": [
-            -113.85034,
-            -48.89966
+            -101.51859,
+            -45.73141
           ]
         },
         "estimate": {
-          "estimate": -32.72696,
+          "estimate": -34.56737,
           "n": 8,
-          "se": 16.47777,
+          "se": 16.6465,
           "ci95": [
-            -65.02339,
-            -0.43054
+            -67.1945,
+            -1.94024
           ]
         },
         "exposure": {
-          "estimate": -8500.68531,
+          "estimate": -7719.06131,
           "n": 8,
-          "se": 3036.39419,
+          "se": 2725.13455,
           "ci95": [
-            -14452.01792,
-            -2549.3527
+            -13060.32502,
+            -2377.79759
           ]
         },
         "violations": {
-          "estimate": -18.25,
+          "estimate": -19.25,
           "n": 8,
-          "se": 7.25739,
+          "se": 6.7843,
           "ci95": [
-            -32.47448,
-            -4.02552
+            -32.54724,
+            -5.95276
           ]
         },
         "excess": {
-          "estimate": -4289.25,
+          "estimate": -4105.375,
           "n": 8,
-          "se": 1009.22894,
+          "se": 979.18851,
           "ci95": [
-            -6267.33873,
-            -2311.16127
+            -6024.58448,
+            -2186.16552
           ]
         },
         "overshoot": {
-          "estimate": -80,
+          "estimate": -71.5,
           "n": 8,
-          "se": 17.70694,
+          "se": 15.23155,
           "ci95": [
-            -114.7056,
-            -45.2944
+            -101.35383,
+            -41.64617
           ]
         },
         "longest": {
-          "estimate": -20.625,
+          "estimate": -21.5,
           "n": 8,
-          "se": 8.99988,
+          "se": 8.5042,
           "ci95": [
-            -38.26476,
-            -2.98524
+            -38.16823,
+            -4.83177
           ]
         },
         "stock": {
-          "estimate": -33.375,
+          "estimate": -30.5,
           "n": 8,
-          "se": 6.9589,
+          "se": 6.35273,
           "ci95": [
-            -47.01445,
-            -19.73555
+            -42.95135,
+            -18.04865
           ]
         },
         "latent": {
-          "estimate": -31,
+          "estimate": -28.25,
           "n": 8,
-          "se": 7.06854,
+          "se": 6.51852,
           "ci95": [
-            -44.85434,
-            -17.14566
+            -41.02629,
+            -15.47371
           ]
         },
         "older": {
           "estimate": -19.875,
           "n": 8,
-          "se": 5.87804,
+          "se": 5.76454,
           "ci95": [
-            -31.39596,
-            -8.35404
+            -31.1735,
+            -8.5765
           ]
         },
         "verified": {
-          "estimate": -0.125,
+          "estimate": 0.875,
           "n": 8,
-          "se": 1.74681,
+          "se": 2.08256,
           "ci95": [
-            -3.54874,
-            3.29874
+            -3.20682,
+            4.95682
           ]
         },
         "queue": {
           "estimate": -9.375,
           "n": 8,
-          "se": 2.17073,
+          "se": 2.7577,
           "ci95": [
-            -13.62962,
-            -5.12038
+            -14.78009,
+            -3.96991
           ]
         },
         "automated": {
-          "estimate": -112.875,
+          "estimate": -105.625,
           "n": 8,
-          "se": 15.78136,
+          "se": 17.113,
           "ci95": [
-            -143.80647,
-            -81.94353
+            -139.16649,
+            -72.08351
           ]
         },
         "offered": {
@@ -38483,39 +38548,39 @@
           ]
         },
         "deferred": {
-          "estimate": 4.25,
+          "estimate": 11.75,
           "n": 8,
-          "se": 20.33536,
+          "se": 18.88475,
           "ci95": [
-            -35.6073,
-            44.1073
+            -25.26412,
+            48.76412
           ]
         },
         "rejected": {
-          "estimate": 108.625,
+          "estimate": 93.875,
           "n": 8,
-          "se": 13.40834,
+          "se": 12.31787,
           "ci95": [
-            82.34466,
-            134.90534
+            69.73198,
+            118.01802
           ]
         },
         "displaced": {
-          "estimate": 0.875,
+          "estimate": 1,
           "n": 8,
-          "se": 1.63049,
+          "se": 1.72171,
           "ci95": [
-            -2.32075,
-            4.07075
+            -2.37455,
+            4.37455
           ]
         },
         "switches": {
           "estimate": 20,
           "n": 8,
-          "se": 1.18019,
+          "se": 1.19523,
           "ci95": [
-            17.68682,
-            22.31318
+            17.65735,
+            22.34265
           ]
         },
         "reversals": {
@@ -38528,30 +38593,30 @@
           ]
         },
         "fairness": {
-          "estimate": -0.00173,
+          "estimate": -0.00104,
           "n": 8,
-          "se": 0.00083,
+          "se": 0.00072,
           "ci95": [
-            -0.00337,
-            -0.0001
+            -0.00245,
+            0.00036
           ]
         },
         "priorityInversions": {
-          "estimate": -0.875,
+          "estimate": -1.375,
           "n": 8,
-          "se": 0.9717,
+          "se": 0.70553,
           "ci95": [
-            -2.77953,
-            1.02953
+            -2.75783,
+            0.00783
           ]
         },
         "starvation": {
-          "estimate": 15.125,
+          "estimate": 13.625,
           "n": 8,
-          "se": 2.64195,
+          "se": 3.35909,
           "ci95": [
-            9.94677,
-            20.30323
+            7.04118,
+            20.20882
           ]
         },
         "reclaimed": {
@@ -38564,66 +38629,66 @@
           ]
         },
         "saturation": {
-          "estimate": -0.16478,
+          "estimate": -0.16641,
           "n": 8,
-          "se": 0.0067,
+          "se": 0.0073,
           "ci95": [
-            -0.1779,
-            -0.15165
+            -0.18072,
+            -0.15211
           ]
         },
         "human": {
-          "estimate": -84.5,
+          "estimate": -91.125,
           "n": 8,
-          "se": 18.98684,
+          "se": 21.40881,
           "ci95": [
-            -121.7142,
-            -47.2858
+            -133.08626,
+            -49.16374
           ]
         },
         "interruptions": {
-          "estimate": -0.375,
+          "estimate": 0.75,
           "n": 8,
-          "se": 1.46309,
+          "se": 1.73977,
           "ci95": [
-            -3.24265,
-            2.49265
+            -2.65994,
+            4.15994
           ]
         },
         "fatigue": {
-          "estimate": 5.5,
+          "estimate": 6,
           "n": 8,
-          "se": 2.10442,
+          "se": 2.0788,
           "ci95": [
-            1.37534,
-            9.62466
+            1.92554,
+            10.07446
           ]
         },
         "spent": {
-          "estimate": -213.875,
+          "estimate": -205.9375,
           "n": 8,
-          "se": 62.95484,
+          "se": 64.24774,
           "ci95": [
-            -337.2665,
-            -90.4835
+            -331.86307,
+            -80.01193
           ]
         },
         "overhead": {
-          "estimate": 33,
+          "estimate": 34.125,
           "n": 8,
-          "se": 1.81265,
+          "se": 2.125,
           "ci95": [
-            29.4472,
-            36.5528
+            29.96,
+            38.29
           ]
         },
         "inference": {
-          "estimate": -267.25,
+          "estimate": -250,
           "n": 8,
-          "se": 33.01069,
+          "se": 33.18132,
           "ci95": [
-            -331.95094,
-            -202.54906
+            -315.03539,
+            -184.96461
           ]
         },
         "leased": {
@@ -38636,39 +38701,39 @@
           ]
         },
         "transientRate": {
-          "estimate": -0.51148,
+          "estimate": -0.53189,
           "n": 8,
-          "se": 0.18417,
+          "se": 0.1901,
           "ci95": [
-            -0.87246,
-            -0.1505
+            -0.90449,
+            -0.15928
           ]
         },
         "lateRate": {
-          "estimate": -0.65625,
+          "estimate": -0.54018,
           "n": 8,
-          "se": 0.27266,
+          "se": 0.33864,
           "ci95": [
-            -1.19066,
-            -0.12184
+            -1.20392,
+            0.12356
           ]
         },
         "lateAuto": {
-          "estimate": -1.63393,
+          "estimate": -1.54911,
           "n": 8,
-          "se": 0.09658,
+          "se": 0.14755,
           "ci95": [
-            -1.82322,
-            -1.44464
+            -1.83831,
+            -1.2599
           ]
         },
         "lateGrowth": {
-          "estimate": -29,
+          "estimate": -20.5,
           "n": 8,
-          "se": 10.71881,
+          "se": 13.09444,
           "ci95": [
-            -50.00886,
-            -7.99114
+            -46.1651,
+            5.1651
           ]
         },
         "settling": {
@@ -38708,12 +38773,12 @@
           ]
         },
         "growing": {
-          "estimate": -0.375,
+          "estimate": -0.25,
           "n": 8,
-          "se": 0.18298,
+          "se": 0.16366,
           "ci95": [
-            -0.73364,
-            -0.01636
+            -0.57078,
+            0.07078
           ]
         },
         "saturated": {
@@ -38735,12 +38800,12 @@
           ]
         },
         "quietGrowth": {
-          "estimate": 0.125,
+          "estimate": 0.25,
           "n": 8,
-          "se": 0.22658,
+          "se": 0.25,
           "ci95": [
-            -0.3191,
-            0.5691
+            -0.24,
+            0.74
           ]
         },
         "earlyRisk": {
@@ -38753,12 +38818,12 @@
           ]
         },
         "earlyQueue": {
-          "estimate": -0.375,
+          "estimate": -0.5,
           "n": 8,
-          "se": 0.18298,
+          "se": 0.18898,
           "ci95": [
-            -0.73364,
-            -0.01636
+            -0.87041,
+            -0.12959
           ]
         },
         "breach": {
@@ -38780,149 +38845,149 @@
           ]
         },
         "utility": {
-          "estimate": 419.50208,
+          "estimate": 389.33021,
           "n": 8,
-          "se": 174.63606,
+          "se": 181.50173,
           "ci95": [
-            77.21541,
-            761.78876
+            33.58681,
+            745.07361
           ]
         }
       },
       "Selected": {
         "delivered": {
-          "estimate": -57.75,
+          "estimate": -50.25,
           "n": 8,
-          "se": 13.7227,
+          "se": 13.52214,
           "ci95": [
-            -84.64649,
-            -30.85351
+            -76.75339,
+            -23.74661
           ]
         },
         "value": {
-          "estimate": -115.5,
+          "estimate": -97.5,
           "n": 8,
-          "se": 28.14249,
+          "se": 27.47271,
           "ci95": [
-            -170.65929,
-            -60.34071
+            -151.34652,
+            -43.65348
           ]
         },
         "debt": {
-          "estimate": -81.125,
+          "estimate": -73.25,
           "n": 8,
-          "se": 12.63843,
+          "se": 14.90176,
           "ci95": [
-            -105.89632,
-            -56.35368
+            -102.45745,
+            -44.04255
           ]
         },
         "estimate": {
-          "estimate": -28.87803,
+          "estimate": -26.2228,
           "n": 8,
-          "se": 16.55889,
+          "se": 18.88874,
           "ci95": [
-            -61.33346,
-            3.57741
+            -63.24473,
+            10.79913
           ]
         },
         "exposure": {
-          "estimate": -6031.13417,
+          "estimate": -4174.93856,
           "n": 8,
-          "se": 2951.05565,
+          "se": 2549.19994,
           "ci95": [
-            -11815.20325,
-            -247.0651
+            -9171.37045,
+            821.49332
           ]
         },
         "violations": {
-          "estimate": -9.375,
+          "estimate": -8,
           "n": 8,
-          "se": 11.17705,
+          "se": 10.2661,
           "ci95": [
-            -31.28201,
-            12.53201
+            -28.12156,
+            12.12156
           ]
         },
         "excess": {
-          "estimate": -3114.5,
+          "estimate": -2284,
           "n": 8,
-          "se": 1169.7331,
+          "se": 1103.04447,
           "ci95": [
-            -5407.17688,
-            -821.82312
+            -4445.96717,
+            -122.03283
           ]
         },
         "overshoot": {
-          "estimate": -78.625,
+          "estimate": -67.625,
           "n": 8,
-          "se": 13.11615,
+          "se": 12.44694,
           "ci95": [
-            -104.33266,
-            -52.91734
+            -92.021,
+            -43.229
           ]
         },
         "longest": {
-          "estimate": -7.625,
+          "estimate": -5.875,
           "n": 8,
-          "se": 11.18822,
+          "se": 9.95784,
           "ci95": [
-            -29.55392,
-            14.30392
+            -25.39236,
+            13.64236
           ]
         },
         "stock": {
-          "estimate": -32.25,
+          "estimate": -28.25,
           "n": 8,
-          "se": 5.08411,
+          "se": 6.12591,
           "ci95": [
-            -42.21486,
-            -22.28514
+            -40.25679,
+            -16.24321
           ]
         },
         "latent": {
-          "estimate": -30.875,
+          "estimate": -29,
           "n": 8,
-          "se": 4.72999,
+          "se": 5.70401,
           "ci95": [
-            -40.14577,
-            -21.60423
+            -40.17986,
+            -17.82014
           ]
         },
         "older": {
-          "estimate": -19.375,
+          "estimate": -15.5,
           "n": 8,
-          "se": 5.69128,
+          "se": 5.97913,
           "ci95": [
-            -30.5299,
-            -8.2201
+            -27.2191,
+            -3.7809
           ]
         },
         "verified": {
-          "estimate": 0.125,
+          "estimate": -0.625,
           "n": 8,
-          "se": 3.58786,
+          "se": 4.45188,
           "ci95": [
-            -6.90721,
-            7.15721
+            -9.35068,
+            8.10068
           ]
         },
         "queue": {
-          "estimate": -11.75,
+          "estimate": -9.5,
           "n": 8,
-          "se": 1.8003,
+          "se": 3.02372,
           "ci95": [
-            -15.27858,
-            -8.22142
+            -15.42648,
+            -3.57352
           ]
         },
         "automated": {
-          "estimate": -103.75,
+          "estimate": -91.5,
           "n": 8,
-          "se": 10.3609,
+          "se": 8.87412,
           "ci95": [
-            -124.05736,
-            -83.44264
+            -108.89327,
+            -74.10673
           ]
         },
         "offered": {
@@ -38935,75 +39000,75 @@
           ]
         },
         "deferred": {
-          "estimate": 4.25,
+          "estimate": -13.375,
           "n": 8,
-          "se": 10.44501,
+          "se": 8.39417,
           "ci95": [
-            -16.22222,
-            24.72222
+            -29.82757,
+            3.07757
           ]
         },
         "rejected": {
-          "estimate": 99.5,
+          "estimate": 104.875,
           "n": 8,
-          "se": 6.35554,
+          "se": 8.54701,
           "ci95": [
-            87.04315,
-            111.95685
+            88.12287,
+            121.62713
           ]
         },
         "displaced": {
-          "estimate": 5.625,
+          "estimate": 8.5,
           "n": 8,
-          "se": 3.16192,
+          "se": 3.6006,
           "ci95": [
-            -0.57237,
-            11.82237
+            1.44283,
+            15.55717
           ]
         },
         "switches": {
-          "estimate": 23.25,
+          "estimate": 21.5,
           "n": 8,
-          "se": 1.47297,
+          "se": 0.98198,
           "ci95": [
-            20.36298,
-            26.13702
+            19.57532,
+            23.42468
           ]
         },
         "reversals": {
-          "estimate": 1.75,
+          "estimate": 1.25,
           "n": 8,
-          "se": 0.88135,
+          "se": 0.5261,
           "ci95": [
-            0.02255,
-            3.47745
+            0.21884,
+            2.28116
           ]
         },
         "fairness": {
-          "estimate": -0.00224,
+          "estimate": -0.00152,
           "n": 8,
-          "se": 0.00137,
+          "se": 0.00177,
           "ci95": [
-            -0.00493,
-            0.00045
+            -0.00498,
+            0.00194
           ]
         },
         "priorityInversions": {
-          "estimate": 0.125,
+          "estimate": -1.375,
           "n": 8,
-          "se": 1.32877,
+          "se": 0.90509,
           "ci95": [
-            -2.47939,
-            2.72939
+            -3.14899,
+            0.39899
           ]
         },
         "starvation": {
-          "estimate": 13.875,
+          "estimate": 12.375,
           "n": 8,
-          "se": 2.94859,
+          "se": 2.30634,
           "ci95": [
-            8.09576,
-            19.65424
+            7.85458,
+            16.89542
           ]
         },
         "reclaimed": {
@@ -39016,111 +39081,111 @@
           ]
         },
         "saturation": {
-          "estimate": -0.17379,
+          "estimate": -0.16146,
           "n": 8,
-          "se": 0.01032,
+          "se": 0.00605,
           "ci95": [
-            -0.19401,
-            -0.15357
+            -0.17333,
+            -0.1496
           ]
         },
         "human": {
-          "estimate": -91.875,
+          "estimate": -77,
           "n": 8,
-          "se": 20.35088,
+          "se": 16.85336,
           "ci95": [
-            -131.76273,
-            -51.98727
+            -110.03258,
+            -43.96742
           ]
         },
         "interruptions": {
-          "estimate": -0.75,
+          "estimate": -0.125,
           "n": 8,
-          "se": 1.0815,
+          "se": 1.83651,
           "ci95": [
-            -2.86974,
-            1.36974
+            -3.72456,
+            3.47456
           ]
         },
         "fatigue": {
-          "estimate": 5.75,
+          "estimate": 5.5,
           "n": 8,
-          "se": 1.97981,
+          "se": 2.02661,
           "ci95": [
-            1.86957,
-            9.63043
+            1.52785,
+            9.47215
           ]
         },
         "spent": {
-          "estimate": -232.46875,
+          "estimate": -132.8125,
           "n": 8,
-          "se": 63.37448,
+          "se": 68.39494,
           "ci95": [
-            -356.68273,
-            -108.25477
+            -266.86658,
+            1.24158
           ]
         },
         "overhead": {
-          "estimate": 37.125,
+          "estimate": 34.625,
           "n": 8,
-          "se": 1.875,
+          "se": 1.45083,
           "ci95": [
-            33.45,
-            40.8
+            31.78137,
+            37.46863
           ]
         },
         "inference": {
-          "estimate": -269.25,
+          "estimate": -215,
           "n": 8,
-          "se": 22.45611,
+          "se": 30.49122,
           "ci95": [
-            -313.26397,
-            -225.23603
+            -274.76278,
+            -155.23722
           ]
         },
         "leased": {
-          "estimate": 94.5,
+          "estimate": 95.375,
           "n": 8,
-          "se": 6.61438,
+          "se": 6.8659,
           "ci95": [
-            81.53582,
-            107.46418
+            81.91783,
+            108.83217
           ]
         },
         "transientRate": {
-          "estimate": -0.39923,
+          "estimate": -0.36352,
           "n": 8,
-          "se": 0.21975,
+          "se": 0.19982,
           "ci95": [
-            -0.82994,
-            0.03147
+            -0.75516,
+            0.02812
           ]
         },
         "lateRate": {
-          "estimate": -0.66071,
+          "estimate": -0.53125,
           "n": 8,
-          "se": 0.34169,
+          "se": 0.34392,
           "ci95": [
-            -1.33043,
-            0.00901
+            -1.20532,
+            0.14282
           ]
         },
         "lateAuto": {
-          "estimate": -1.71429,
+          "estimate": -1.68304,
           "n": 8,
-          "se": 0.08376,
+          "se": 0.09907,
           "ci95": [
-            -1.87845,
-            -1.55012
+            -1.8772,
+            -1.48887
           ]
         },
         "lateGrowth": {
-          "estimate": -33.625,
+          "estimate": -37.25,
           "n": 8,
-          "se": 10.08701,
+          "se": 12.31542,
           "ci95": [
-            -53.39554,
-            -13.85446
+            -61.38823,
+            -13.11177
           ]
         },
         "settling": {
@@ -39142,12 +39207,12 @@
           ]
         },
         "productive": {
-          "estimate": -1,
+          "estimate": -0.875,
           "n": 8,
-          "se": 0,
+          "se": 0.125,
           "ci95": [
-            -1,
-            -1
+            -1.12,
+            -0.63
           ]
         },
         "within": {
@@ -39160,12 +39225,12 @@
           ]
         },
         "growing": {
-          "estimate": -0.5,
+          "estimate": -0.25,
           "n": 8,
-          "se": 0.18898,
+          "se": 0.16366,
           "ci95": [
-            -0.87041,
-            -0.12959
+            -0.57078,
+            0.07078
           ]
         },
         "saturated": {
@@ -39178,21 +39243,21 @@
           ]
         },
         "oscillating": {
+          "estimate": 0.125,
+          "n": 8,
+          "se": 0.125,
+          "ci95": [
+            -0.12,
+            0.37
+          ]
+        },
+        "quietGrowth": {
           "estimate": 0.375,
           "n": 8,
           "se": 0.18298,
           "ci95": [
             0.01636,
             0.73364
-          ]
-        },
-        "quietGrowth": {
-          "estimate": 0.125,
-          "n": 8,
-          "se": 0.29505,
-          "ci95": [
-            -0.45329,
-            0.70329
           ]
         },
         "earlyRisk": {
@@ -39232,12 +39297,12 @@
           ]
         },
         "utility": {
-          "estimate": 144.85677,
+          "estimate": 25.27396,
           "n": 8,
-          "se": 212.08543,
+          "se": 216.97712,
           "ci95": [
-            -270.83067,
-            560.54421
+            -400.00119,
+            450.54911
           ]
         }
       }
@@ -39443,35 +39508,35 @@
         },
         {
           "horizon": 126,
-          "estimate": 113.16667,
+          "estimate": 122.16667,
           "n": 6,
-          "se": 108.82598,
+          "se": 122.16667,
           "ci95": [
-            -100.13226,
-            326.46559
+            -117.28,
+            361.61333
           ],
-          "mean": 113.16667,
-          "variance": 71058.56667,
+          "mean": 122.16667,
+          "variance": 89548.16667,
           "median": 0,
           "quantiles": {
             "0.5": 0,
-            "0.9": 339.5
+            "0.9": 366.5
           },
           "band": [
             0,
-            498.25
+            549.75
           ],
-          "var": 657,
-          "shortfall": 657,
-          "probability": 0.33333,
+          "var": 733,
+          "shortfall": 733,
+          "probability": 0.16667,
           "associations": [
             {
               "key": "reliability",
-              "outcome": -0.59748
+              "outcome": -0.58596
             },
             {
               "key": "bias",
-              "outcome": -0.43492
+              "outcome": -0.44721
             }
           ],
           "examples": {
@@ -39482,35 +39547,35 @@
         },
         {
           "horizon": 182,
-          "estimate": 1248.83333,
+          "estimate": 1286,
           "n": 6,
-          "se": 1115.60696,
+          "se": 1177.32632,
           "ci95": [
-            -937.75631,
-            3435.42298
+            -1021.55959,
+            3593.55959
           ],
-          "mean": 1248.83333,
-          "variance": 7467473.36667,
+          "mean": 1286,
+          "variance": 8316583.6,
           "median": 118.5,
           "quantiles": {
             "0.5": 118.5,
-            "0.9": 3628
+            "0.9": 3739.5
           },
           "band": [
             0,
-            5221.5
+            5452.75
           ],
-          "var": 6815,
-          "shortfall": 6815,
+          "var": 7166,
+          "shortfall": 7166,
           "probability": 0.5,
           "associations": [
             {
               "key": "reliability",
-              "outcome": -0.59231
+              "outcome": -0.58613
             },
             {
               "key": "bias",
-              "outcome": -0.44169
+              "outcome": -0.44886
             }
           ],
           "examples": {
@@ -39562,35 +39627,35 @@
         },
         {
           "horizon": 126,
-          "estimate": 345.83333,
+          "estimate": 345.16667,
           "n": 6,
-          "se": 9.21744,
+          "se": 9.66236,
           "ci95": [
-            327.76716,
-            363.89951
+            326.22845,
+            364.10488
           ],
-          "mean": 345.83333,
-          "variance": 509.76667,
+          "mean": 345.16667,
+          "variance": 560.16667,
           "median": 357.5,
           "quantiles": {
             "0.5": 357.5,
             "0.9": 363
           },
           "band": [
-            316.5,
+            313.5,
             364.5
           ],
-          "var": 316,
-          "shortfall": 316,
+          "var": 312,
+          "shortfall": 312,
           "probability": null,
           "associations": [
             {
               "key": "bias",
-              "outcome": 0.76821
+              "outcome": 0.76369
             },
             {
               "key": "reliability",
-              "outcome": -0.02437
+              "outcome": 0.01718
             }
           ],
           "examples": {
@@ -39601,23 +39666,23 @@
         },
         {
           "horizon": 182,
-          "estimate": 449.33333,
+          "estimate": 442.66667,
           "n": 6,
-          "se": 13.17236,
+          "se": 9.53124,
           "ci95": [
-            423.5155,
-            475.15116
+            423.98545,
+            461.34789
           ],
-          "mean": 449.33333,
-          "variance": 1041.06667,
+          "mean": 442.66667,
+          "variance": 545.06667,
           "median": 449.5,
           "quantiles": {
             "0.5": 449.5,
-            "0.9": 480
+            "0.9": 460
           },
           "band": [
             408.25,
-            488.5
+            461.5
           ],
           "var": 398,
           "shortfall": 398,
@@ -39625,17 +39690,17 @@
           "associations": [
             {
               "key": "reliability",
-              "outcome": -0.63872
+              "outcome": -0.47287
             },
             {
               "key": "bias",
-              "outcome": -0.11317
+              "outcome": 0.1564
             }
           ],
           "examples": {
             "minimum": 1,
             "median": 0,
-            "maximum": 4
+            "maximum": 2
           }
         }
       ],
@@ -39681,22 +39746,22 @@
         },
         {
           "horizon": 126,
-          "estimate": 3835.08333,
+          "estimate": 3843.16667,
           "n": 6,
-          "se": 76.91938,
+          "se": 75.01741,
           "ci95": [
-            3684.32136,
-            3985.84531
+            3696.13255,
+            3990.20078
           ],
-          "mean": 3835.08333,
-          "variance": 35499.54167,
+          "mean": 3843.16667,
+          "variance": 33765.66667,
           "median": 3924.25,
           "quantiles": {
             "0.5": 3924.25,
             "0.9": 3968.75
           },
           "band": [
-            3555.625,
+            3567.75,
             3975.875
           ],
           "var": 3983,
@@ -39705,11 +39770,11 @@
           "associations": [
             {
               "key": "bias",
-              "outcome": 0.63228
+              "outcome": 0.60012
             },
             {
               "key": "reliability",
-              "outcome": -0.23593
+              "outcome": -0.30505
             }
           ],
           "examples": {
@@ -39720,35 +39785,35 @@
         },
         {
           "horizon": 182,
-          "estimate": 5448.04167,
+          "estimate": 5446.41667,
           "n": 6,
-          "se": 85.00342,
+          "se": 86.20957,
           "ci95": [
-            5281.43497,
-            5614.64836
+            5277.44591,
+            5615.38743
           ],
-          "mean": 5448.04167,
-          "variance": 43353.48542,
-          "median": 5506.75,
+          "mean": 5446.41667,
+          "variance": 44592.54167,
+          "median": 5502.5,
           "quantiles": {
-            "0.5": 5506.75,
-            "0.9": 5612.625
+            "0.5": 5502.5,
+            "0.9": 5619.875
           },
           "band": [
-            5141.125,
-            5614.3125
+            5137.1875,
+            5625.1875
           ],
-          "var": 5616,
-          "shortfall": 5616,
+          "var": 5630.5,
+          "shortfall": 5630.5,
           "probability": null,
           "associations": [
             {
               "key": "reliability",
-              "outcome": -0.5312
+              "outcome": -0.53992
             },
             {
               "key": "bias",
-              "outcome": 0.10763
+              "outcome": 0.07263
             }
           ],
           "examples": {
@@ -39760,6 +39825,45 @@
       ]
     },
     "effects": [
+      {
+        "kind": "contrast",
+        "x": "allocation",
+        "to": 25,
+        "outcome": "excess",
+        "index": 3,
+        "functional": "mean",
+        "horizon": 182,
+        "center": 45,
+        "domain": [
+          0,
+          100
+        ],
+        "h": 1,
+        "terms": [
+          {
+            "id": 4,
+            "weight": 1,
+            "at": 182
+          },
+          {
+            "id": 0,
+            "weight": -1,
+            "at": 182
+          }
+        ],
+        "flags": [
+          "unresolved"
+        ],
+        "estimate": 745.66667,
+        "n": 6,
+        "se": 460.47401,
+        "ci95": [
+          -156.86239,
+          1648.19572
+        ],
+        "perCost": null,
+        "intervalMethod": "block-normal"
+      },
       {
         "kind": "contrast",
         "x": "quota",
@@ -39789,51 +39893,12 @@
         "flags": [
           "unresolved"
         ],
-        "estimate": -678.33333,
+        "estimate": -715.5,
         "n": 6,
-        "se": 669.52384,
+        "se": 733.51872,
         "ci95": [
-          -1990.60007,
-          633.9334
-        ],
-        "perCost": null,
-        "intervalMethod": "block-normal"
-      },
-      {
-        "kind": "contrast",
-        "x": "elasticity",
-        "to": 0,
-        "outcome": "excess",
-        "index": 4,
-        "functional": "mean",
-        "horizon": 182,
-        "center": 1,
-        "domain": [
-          0,
-          4
-        ],
-        "h": 1,
-        "terms": [
-          {
-            "id": 5,
-            "weight": 1,
-            "at": 182
-          },
-          {
-            "id": 0,
-            "weight": -1,
-            "at": 182
-          }
-        ],
-        "flags": [
-          "unresolved"
-        ],
-        "estimate": 321.66667,
-        "n": 6,
-        "se": 253.11153,
-        "ci95": [
-          -174.43192,
-          817.76526
+          -2153.1967,
+          722.1967
         ],
         "perCost": null,
         "intervalMethod": "block-normal"
@@ -39867,107 +39932,12 @@
         "flags": [
           "unresolved"
         ],
-        "estimate": 306,
+        "estimate": 495.66667,
         "n": 6,
-        "se": 446.66998,
+        "se": 608.23793,
         "ci95": [
-          -569.47315,
-          1181.47315
-        ],
-        "perCost": null,
-        "intervalMethod": "block-normal"
-      },
-      {
-        "kind": "contrast",
-        "x": "allocation",
-        "to": 25,
-        "outcome": "excess",
-        "index": 3,
-        "functional": "mean",
-        "horizon": 182,
-        "center": 45,
-        "domain": [
-          0,
-          100
-        ],
-        "h": 1,
-        "terms": [
-          {
-            "id": 4,
-            "weight": 1,
-            "at": 182
-          },
-          {
-            "id": 0,
-            "weight": -1,
-            "at": 182
-          }
-        ],
-        "flags": [
-          "unresolved"
-        ],
-        "estimate": 296.66667,
-        "n": 6,
-        "se": 243.07333,
-        "ci95": [
-          -179.75706,
-          773.0904
-        ],
-        "perCost": null,
-        "intervalMethod": "block-normal"
-      },
-      {
-        "kind": "crossGamma",
-        "x": "quota",
-        "y": "latency",
-        "steps": [
-          1
-        ],
-        "outcome": "excess",
-        "index": 6,
-        "functional": "mean",
-        "horizon": 182,
-        "center": 3,
-        "domain": [
-          0,
-          12
-        ],
-        "otherDomain": [
-          0,
-          14
-        ],
-        "h": 1,
-        "terms": [
-          {
-            "id": 10,
-            "weight": 0.25,
-            "at": 182
-          },
-          {
-            "id": 11,
-            "weight": -0.25,
-            "at": 182
-          },
-          {
-            "id": 12,
-            "weight": -0.25,
-            "at": 182
-          },
-          {
-            "id": 13,
-            "weight": 0.25,
-            "at": 182
-          }
-        ],
-        "flags": [
-          "unresolved"
-        ],
-        "estimate": -74.70833,
-        "n": 6,
-        "se": 38.18597,
-        "ci95": [
-          -149.55284,
-          0.13617
+          -696.47967,
+          1687.81301
         ],
         "perCost": null,
         "intervalMethod": "block-normal"
@@ -40001,12 +39971,51 @@
         "flags": [
           "unresolved"
         ],
-        "estimate": 43.33333,
+        "estimate": 117.66667,
         "n": 6,
-        "se": 142.83082,
+        "se": 189.37769,
         "ci95": [
-          -236.61508,
-          323.28175
+          -253.51361,
+          488.84695
+        ],
+        "perCost": null,
+        "intervalMethod": "block-normal"
+      },
+      {
+        "kind": "contrast",
+        "x": "elasticity",
+        "to": 0,
+        "outcome": "excess",
+        "index": 4,
+        "functional": "mean",
+        "horizon": 182,
+        "center": 1,
+        "domain": [
+          0,
+          4
+        ],
+        "h": 1,
+        "terms": [
+          {
+            "id": 5,
+            "weight": 1,
+            "at": 182
+          },
+          {
+            "id": 0,
+            "weight": -1,
+            "at": 182
+          }
+        ],
+        "flags": [
+          "unresolved"
+        ],
+        "estimate": 100.5,
+        "n": 6,
+        "se": 97.29705,
+        "ci95": [
+          -90.20223,
+          291.20223
         ],
         "perCost": null,
         "intervalMethod": "block-normal"
@@ -40058,12 +40067,68 @@
           "boundary",
           "unresolved"
         ],
-        "estimate": 10.58333,
+        "estimate": -78.25,
         "n": 6,
-        "se": 16.99812,
+        "se": 66.04367,
         "ci95": [
-          -22.73298,
-          43.89965
+          -207.6956,
+          51.1956
+        ],
+        "perCost": null,
+        "intervalMethod": "block-normal"
+      },
+      {
+        "kind": "crossGamma",
+        "x": "quota",
+        "y": "latency",
+        "steps": [
+          1
+        ],
+        "outcome": "excess",
+        "index": 6,
+        "functional": "mean",
+        "horizon": 182,
+        "center": 3,
+        "domain": [
+          0,
+          12
+        ],
+        "otherDomain": [
+          0,
+          14
+        ],
+        "h": 1,
+        "terms": [
+          {
+            "id": 10,
+            "weight": 0.25,
+            "at": 182
+          },
+          {
+            "id": 11,
+            "weight": -0.25,
+            "at": 182
+          },
+          {
+            "id": 12,
+            "weight": -0.25,
+            "at": 182
+          },
+          {
+            "id": 13,
+            "weight": 0.25,
+            "at": 182
+          }
+        ],
+        "flags": [
+          "unresolved"
+        ],
+        "estimate": -50.58333,
+        "n": 6,
+        "se": 40.10448,
+        "ci95": [
+          -129.18812,
+          28.02145
         ],
         "perCost": null,
         "intervalMethod": "block-normal"
