@@ -269,3 +269,40 @@ An interval for the mean and a predictive range for individual contrasts
 answer different questions. Small panels and shared infrastructure limit
 generalization. Neither this synthetic recovery nor the unchanged historical
 public benchmark validates causal effects in a real enterprise.
+
+### Independent recovery protocol · panel 1
+
+Freeze the design before inspecting this panel. Use 200 prior draws from
+the reference recipe, addressed by `seedFor(1729, "sbc-panel-v1", i)` for
+`i` from 0 through 199. Each draw generates four independent 24-hour
+workloads, excluding mobile through the same observation lens as the fit.
+Use the fitted family on **both** sides (no omitted upkeep), the original
+two simulator replicates per proposal, waves, tolerances, 24 particles and
+600-proposal budget. Never read the original team's outcomes, future
+windows or rollout. Do not replace failed trials or tune on this panel.
+
+Evaluate service hours, owned runners, borrowed runners and their **total**.
+Compare the weighted ABC distribution against the exact 48-point prior.
+Also evaluate one prespecified variance reduction for the two ownership
+marginals: keep each fitted mass on (total, service) but distribute it over
+the feasible splits in proportion to their prior probabilities. This is
+justified only because the pre-change scheduler sees the sum, never its
+decomposition. It must preserve the distribution of total and service,
+not assume that ownership is known. Do not apply it to protected forecasts.
+
+Report the mass on the truth, inclusive central 90% interval coverage
+and width, and CRPS in native units. Report paired mean CRPS reductions
+with descriptive 95% percentile bootstrap intervals over whole completed
+trials (1,000 draws); positive favors the fitted or split-averaged method.
+Report failures by reason and true capacity. All metrics on successful
+fits are conditional on completion, not a correction for selective failure.
+
+For a rank diagnostic, independently resample 24 times with replacement
+from each weighted population and break ties uniformly, including the
+truth. Compare the empirical CDF on ranks 0–24 to the discrete uniform
+CDF. Use a simultaneous 95% Dvoretzky–Kiefer–Wolfowitz band with Bonferroni
+correction for six marginal comparisons (four raw, two split-averaged).
+A deviation can reflect ABC tolerance, finite particles or the simulator
+replication design. No detected deviation does not establish calibration;
+any incomplete fits preclude an unconditional conclusion. This checks
+inference under a known model, not external or causal validity.
