@@ -1,0 +1,51 @@
+{
+  "id": "2026-12-29-monoculture",
+  "question": "When do cheaper standard tools turn isolated mistakes into enterprise losses?",
+  "model": "./monoculture.js",
+  "steps": 104,
+  "batchSteps": 26,
+  "reference": "Shared evidence",
+  "seeds": [7, 19, 23, 31, 43, 53, 67, 79],
+  "arms": {
+    "Standard": {"stacks":1},
+    "Siblings": {"siblings":1},
+    "Families": {"harness":0,"evidence":0,"infrastructure":0},
+    "Shared instructions": {"instructions":0},
+    "Shared evidence": {"evidence":0},
+    "Independent": {},
+    "Separate runners": {"models":0,"harness":0,"evidence":0},
+    "Central": {"local":0},
+    "Shared memory": {"memory":0},
+    "Critical": {"strategy":"critical"},
+    "Rotate": {"strategy":"rotate"},
+    "Synchronized": {"rollout":"sync"},
+    "Canary": {"rollout":"canary"},
+    "Diffusion": {"strategy":"diffuse"},
+    "Rebuild": {"strategy":"rebuild"},
+    "Reserve": {"strategy":"rebuild","reserve":1}
+  },
+  "evidence": "Illustrative synthetic weekly decisions, paired intake and credit ceilings. No provider measurements. No warm-up or drain; unfinished work retained.",
+  "experiment": {
+    "bootstrap": 8031, "draws": 2000, "crossSeeds": [7, 19, 23, 31],
+    "factorial": ["models", "harness", "evidence", "infrastructure"],
+    "environment": {"size":[4,12],"adoption":[40,100],"turnover":[0,8],"intensity":[0,90]},
+    "breadth": [1,2,3,4], "throughputBudget": 64,
+    "train": 9041, "test": 9042, "points": 24,
+    "candidates": ["Standard","Shared evidence","Independent","Critical","Rotate","Canary","Reserve","Guarded","Dual","Triple"],
+    "minimumDelivery": 0.9, "maximumHHI": 0.65, "minimumEffective": 1.4
+  },
+  "calibration": {
+    "version": 1, "seed": 7801, "windows": [6001,6002,6003,6004], "pairs": 768,
+    "lens": {"resolution":1,"sample":0.95,"identity":1},
+    "parameters": {
+      "intensity":{"scope":"enterprise","distribution":"choice","values":[15,45,75,95],"initial":75},
+      "evidenceShare":{"scope":"enterprise","distribution":"choice","values":[10,40,70],"initial":40}
+    },
+    "observables": {
+      "stackMiss":{"observation":0.0002,"structural":0.0003,"scale":0.025},
+      "sourceMiss":{"observation":0.0002,"structural":0.0003,"scale":0.025}
+    },
+    "cutoff":3,"waves":[36],"trajectories":4,"replicates":2,"particles":24,
+    "generations":2,"tolerance":2,"budget":800
+  }
+}

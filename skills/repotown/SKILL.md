@@ -51,6 +51,12 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   inspect what a reviewer knew before a possible repeat and try another
   learning plan on the same workload. In a source checkout see
   `spec/empirical/digital-immune-system.md`.
+- **Investigate common failures:** open **Automation control room → Technology
+  concentration** or run `/studies run monoculture`. Select **Worst reference
+  week**, compare Model lineage with Evidence source, then commit a prediction
+  under Episodes. Switch to separate sources and replay with the same weekly
+  budget. Compare waiting work as well as loss. In a source checkout see
+  `spec/empirical/monoculture.md`.
 - **Compare incident calendars:** open [The Friday Release](https://githubnext.github.io/repotown/friday-release.html)
   or run `/studies run friday-release` and **Explore** an attempt. Trace
   the blocking shift, authorization and deployment in **Episodes**.
