@@ -10,7 +10,7 @@ import { isMain } from "../src/is-main.mjs";
 import { serve } from "../src/runtime/browser.mjs";
 
 function nodeWorker(model) {
-  const thread = new Worker(new URL("./study-worker.mjs", import.meta.url), { workerData: model });
+  const thread = new Worker(new URL("./study-worker.mjs", import.meta.url), { workerData: model, execArgv: [] });
   const events = new EventTarget();
   const exited = new Promise(resolve => thread.once("exit", resolve));
   thread.on("message", data => events.dispatchEvent(new MessageEvent("message", { data })));
@@ -26,7 +26,7 @@ function nodeWorker(model) {
 export async function run({ model, arm, seed, config, steps, batchSteps = steps, trajectory = false }) {
   if (!model.startsWith("file:")) throw new Error("Study models must be local files");
   const worker = nodeWorker(model);
-  const sim = CracktroSim.create({ worker: () => worker, config, seed });
+  const sim = CracktroSim.create({ worker: () => worker, config, seed, timeout: 60000 });
   try {
     await sim.ready;
     const { position, state, states } = await observeTrial(sim, steps, batchSteps, trajectory);
