@@ -1,9 +1,10 @@
 # RepoTown architecture review: PR #578
 
-**Decision at `2823432`: do not merge yet.** A finished run can be described as
-both supported and underpowered, an incorrect cached decision can pass verification,
-and two workers can complete twice the permitted work. These are not objections to
-the size of the change. They affect what a player or agent can safely conclude or do.
+**Decision at `f2e5f0a`: do not merge yet.** CLI, MCP and server-backed Clover now
+share a run, but not always a conclusion. Clover reported **supported** on a
+paused 10/12 panel. Five identical completed panels produced two different
+decisions from `compare`. Sharing a custom run silently changed the intervention.
+These are blockers for a research interface, not objections to the size of the PR.
 
 **RepoTown has a common study vocabulary, not a single enterprise simulation.**
 Several models genuinely share scarce resources. The strongest example is campaign
@@ -17,20 +18,17 @@ claiming their results compose without a shared state transition is not.
 The review covers the repository architecture, not a line-by-line audit. I compared
 the PR to merge base `9d94d82`, inspected static dependencies across tracked JS/MJS
 in `src`, `scripts` and `public`, traced representative execution paths, and ran
-bounded synthetic probes on Node 26.15.1. Implementation probes started at `f19b0ab`;
-`2823432` adds the [C4 specification](../architecture-c4.md), maintenance workflow,
-documentation and tests, not runtime changes. The CI and refactoring spot-check
-workstreams reported no additional changed files at inspection. Findings below
-are about the integrated implementation, not proposed fixes. Source line numbers
-refer to this snapshot. No live GitHub mutations, real enterprise data, external
+bounded synthetic probes on Node 26.15.1. I checked the integration, CI, refactoring
+and [C4](../architecture-c4.md) workstreams, then repeated the failure probes
+after `81f5ad3`, `9b8b4df` and `c689d0f` landed. Source lines and counts refer to
+`f2e5f0a`, not the earlier `2823432` review. No live GitHub mutations, real enterprise data, external
 inference or full-scale stress runs were used.
 
-The 26/26 score is a discovery and smoke result. For example,
-`scripts/eval-studies-refactor.mjs:376-399` checks file presence, substrings and
-regular expressions for Clover; `:352-361` discovers MCP tools. Neither checks that
-the same persisted run is visible through both. The actual slash-command and grader
-tests in `test/clover-studies.test.mjs:410,915` passed. The interoperation probe below
-still failed. Distinguish **exists**, **runs**, **replays** and **supports a claim**.
+The original 26/26 score was a discovery and smoke result. The revised
+`scripts/eval-studies-refactor.mjs:265-289,362-384` adds real polarity and
+cross-client checks, but `:468-488` still infers Clover behavior from strings.
+Passing a completed-panel example does not test early stopping. Distinguish
+**exists**, **runs**, **replays** and **supports a claim**.
 
 ## Current architecture
 
@@ -45,31 +43,30 @@ flowchart TD
   API --> Archive[Historical JSON normalization]
   CLI --> Advanced[Advanced command adapters]
   API --> Advanced
-  Advanced --> Research[Specialized planners and checkpoints]
+  Advanced --> Research[Direct calls or child CLI and specialized checkpoints]
   Research --> Node
   Clover[Clover] --> HTTP[Loopback Studies backend]
-  HTTP -. status fallback .-> API
-  HTTP --> Pool[Separate server worker pool]
-  HTTP --> Flat[(Memory or flat run files)]
-  HTTP --> BDecision[Browser decision logic]
+  HTTP --> API
+  HTTP --> BDecision[Card and browser decision logic]
+  HTTP --> NDecision
   Clover --> Local[Browser-local Studies]
   Local --> BDecision
   Local --> Web[Web workers and local storage]
   Deck[Cracktro slides] --> Web
   Web --> Models[Catalog recipes and model modules]
   Node --> Models
-  Pool --> Models
   Models --> Town[Town / portfolio / ecosystem]
   Models --> Campaign[Ownership / campaigns / security]
   Models --> Governor[Governor / arms race]
-  AW[NPC workflow] --> Legacy[Legacy measurement and writer]
-  Legacy --> V1[(Format v1 records)]
+  AW[NPC workflow] --> API
+  Store --> Custom[Injected delegation runner]
+  AW --> V1[(Format v1 records)]
   Archive --> V1
 ```
 
-Arrows are calls or data access, **not** proof of a shared clock. The C4
-container-level HTTP-to-core relationship needs the qualification shown here:
-direct worker execution is real, not just transport. Preview, hosted play, rooms,
+Arrows are calls or data access, **not** proof of a shared clock. HTTP no longer
+owns an independent trial pool or flat run store. It still chooses which reducer
+supplies the headline. Preview, hosted play, rooms,
 WebMCP town diagnostics and the stdio Studies MCP server are different authorities.
 
 ### State ownership and boundaries
@@ -89,18 +86,18 @@ WebMCP town diagnostics and the stdio Studies MCP server are different authoriti
 | Surface | Discover / author | Execute / control | Inspect / reproduce | Boundary |
 |---|---|---|---|---|
 | `src/studies/api.mjs` | Catalog, schema, create, validate, register, plan | Foreground, daemon, cancel, resume, retry | Events, logs, artifacts, compare, replay, verify, export | Canonical Node run directory; advanced calls differ |
-| `src/cli/studies-cli.mjs` | Help, capabilities, JSON, plans and estimates | Service plus watch, background, advanced subcommands | JSON/JSONL, share, open, export | `open` generates a URL but fails run hydration below |
+| `src/cli/studies-cli.mjs` | Help, capabilities, JSON, plans and estimates | Service plus watch, background, advanced subcommands | JSON/JSONL, share, open, export | Authenticated preview serves rows; portable links can lose overrides |
 | `src/mcp/server.mjs:209-434,652-801` | 20 tools, templates, validate, plan; no dedicated create/register | Auto-background above eight trials unless overridden; cancel/resume, no retry tool | Status/events/results, resources, diagnose, compare, replay, verify; bounded payloads | Same service for ordinary runs; advanced subset, not CLI parity |
-| `src/server/studies-http.mjs:206-284,480-648,795-815,1223-1323` | Local catalog, custom specs, plan | Other worker pool, max-trial preflight, abort/resume | Compact cards and run rows, not the canonical event/artifact lifecycle | Loopback access check; memory or flat JSON, partial canonical read |
+| `src/server/studies-http.mjs:424-464,722-900,961-1035` | Local catalog, custom specs, plan | Canonical service, in-flight abort handles, resume | Rediscovered run directories, rows, cards and explanations | Loopback authorization; no independent run store, but separate card decisions |
 | Clover (`src/engine/clover-studies.js:10-32,727-913`, `src/server/clover.mjs:474-477`) | Slash commands, context, server tools in permitted modes | Browser or HTTP jobs, watch, cancel, resume, session budget | Compare/explain, links to replay and dashboards | Replay link is not manifest verification. Advanced shortcuts open labs. Restricted chat removes server tools. |
 | Browser Studies / Cracktro | Catalog, portable designs, local registration / authored slide | Local Web Workers; lab-specific policy controls | Saved rows, attempts, dashboards, terminal snapshots or rerun | Local storage is not the host store. Same recipe does not imply same reducer or resumable run. |
-| Automated workflows | Workflow-specific inputs, not dynamic service discovery | `npc-experiment.yml:32-41` runs delegation script; C4 maintenance reviews documentation | Workflow summary and v1 artifact | No demonstrated host run handle for that workflow |
+| Automated workflows | Workflow-specific inputs, not dynamic service discovery | `npc-experiment.yml:32-41` runs delegation via service with custom runner; C4 maintenance reviews documentation | Canonical local run, workflow summary and v1 artifact | Publishes archive ID, not replayable runner context |
 
 ## Behavioral evidence
 
 Run `npm run build` then `node --test test/architecture-review-578.test.mjs`.
 The [isolated tests](../../test/architecture-review-578.test.mjs) cover the first
-and fourth scenarios and a working handoff in the sixth. Failure probes below
+and fourth scenarios, selective missingness and the recovery handoff. Failure probes below
 used fresh temporary workspaces. They are reproduction instructions, not
 assertions that a defect should remain. Selected existing tests are named so
 they can be rerun with `node --test --test-name-pattern` against the indicated
@@ -112,10 +109,10 @@ files. The contrasts illustrate mechanisms, **not** statistical estimates.
 | Dependency incident | `test/ecosystem.test.mjs:268-294,349-372` passed. Shipyard release fails downstream CI, triggers upstream feedback, lands a repaired lock before deployment, then reaches a depth-two consumer. Delayed advisory exposure goes 0 → 2 → 1; manual deployment clears the remaining live alert. **Unsupported:** routing that same alert into the campaign model's security ledger. |
 | Automation tax | `automationEconomics(7,{policy})`, one `advance()` per week. Weeks 4/26/52: manual maintenance 0/0/0 hours, local 0/175/405, agentic 0/368/766. Week 52 net hours +69 local, −762 agentic. `test/automation-economics.test.mjs:26,76` checks reviewed installation and costs of unsuccessful attempts. Not a measured enterprise ROI. |
 | Delayed evidence | Seed 7, 56 days, full coverage/sampling, zero uncertainty, shadow only. Latency 1 → 5 days changed the allowed proposal sequence and total decision records 44 → 46. Excluding observation, estimate and estimated exhaustion, **every daily output matched**, including final debt 61. Enforced actions may legitimately diverge. |
-| CLI → MCP → Clover | `./repotown studies run dummy --seeds 7,19 --jobs 2 --json`; same cwd, pass its ID to MCP `study_status` and server `executeStudyTool` for `study_status`/`study_results`. CLI and MCP completed 4/4; Clover list initially empty, direct lookup completed **0/0**, card “Planned design”. A successful Clover run disappeared after recreating the default backend. |
-| Strict budget, pause, resume | `createStudiesService({cwd}).run("dummy",{seeds:[7],jobs:2,budget})` separately with `{maxTrials:1}`, `{maxIterations:10}`, `{researchBudget:1}`: all completed **two** ten-step trials. With seeds `[7,19,41]`, trial cap 1 paused at 2/6; raising to 6 finished and verified. Other caps started two, saved one and took about 60 s to pause in this run. A serial one-trial pause followed by MCP two-worker resume to four and fresh CLI inspection **does** preserve order and exactly four starts. |
+| CLI → MCP → Clover | `./repotown studies run dummy --seeds 7,19 --jobs 2 --json`; same cwd, pass its ID to MCP `study_status` and `executeStudyTool` for `study_status`/`study_results`. All **4/4**, cards insufficient, visible before direct lookup. `service.open` served four authenticated rows (formerly 404). Clover starts with three and six seeds survived backend recreation, returned 6 and 12 rows and verified. This probes the tool boundary, not an LLM conversation or browser pixels. |
+| Strict budget, pause, resume | `service.run("dummy",{seeds,jobs:2,budget})`, panels `[7]` and `[7,19,41]`, separately `{maxTrials:1}`, `{maxIterations:10}`, `{researchBudget:1}`. All six paused after **one** start and ten steps, not two. Reset only consumed trials/steps to zero after checkpoint; unchanged-budget resume restored 1/10 without advancing. Raising limits finished and verified 2/2 or 6/6. Two simultaneous same-process resumes gave one completion and one conflict. The MCP → CLI test preserves order and four starts. Failed attempts differ below. |
 | Selection vs validation | `test/optimization.test.mjs:31-43` and `test/forecast.test.mjs:213` passed. Same frozen proposal and positive held-out score lower bound; adverse held-out resource cost changes review-only to rejected. Independent synthetic panel, not an empirical deployment test. |
-| Migrated history | All 64 v1 records unpacked and were readable by ID. Current `developer-flow` index 0 maps to `flow-panel-01`: protected/quiet merges 13/12 vs archived 14/16. `waypoint-placement` index 0, `waypointPreplaced` (`review-0`) 14 vs 26. Current-run `verify` succeeded for both. Legacy `replayArchiveRecord` diverged on first reference seed for `2026-12-14-flow` and `2026-12-14-aging`. The recorded engines were not run. Historical ID `verify`/`replay` returned unknown run. This is **not** evidence of migration-induced drift; [the migration notes](../empirical/older-experiments.md) explicitly distinguish engine revisions. |
+| Migrated history | All 64 v1 records passed **format** verification, with 15,132 rows and 605 reference assignments matching unpacked totals and the original reference maps. All abstain from fresh inference. `replay(id,{trialIndex:0})` reported drift for `2026-12-14-{flow,aging,waypoint-placement}` and `2026-12-16-flow-policies`, unavailable for `2026-12-29-security-campaigns`. Direct `developer-flow` index 0 (`flow-panel-01`): protected/quiet merges 13/12 vs archived 14/16. `waypoint-placement` index 0, `waypointPreplaced` (`review-0`) 14 vs 26. Both current runs verified. **Original reproduction not demonstrated**: no pinned old engines ran. This is not evidence of migration-induced drift; see [migration notes](../empirical/older-experiments.md). |
 
 ## Scientific integrity
 
@@ -158,6 +155,19 @@ These are meaningful controls, but not a way to freeze an empirical cohort or
 apply an optimizer winner to the live city. Keep those boundaries. “Reveal”
 is a teaching device, not an access-control boundary.
 
+## What the integration fixed
+
+These **earlier findings are closed** for the cases exercised. The residual
+failures below are narrower; they do not justify restoring obsolete paths.
+
+| Retest | Direct evidence at `f2e5f0a` |
+|---|---|
+| Eligibility and direction | `src/studies/semantics.mjs:550-576` now gates each contrast. With ten `reviewed=1` controls and candidate `reviewed=10` available on only 2 or 4 seeds, the candidate no longer wins alone or alongside a complete tie. Six observed also fails differential missingness; ten wins. Default three-seed `dummy` is insufficient on both reducers. All 1,151 catalog entries agree with `public/study-metrics.js`, including lower-is-better `security-economy.retained` and `invisible-enterprise.logScore`. Agreement is not independent validation of every metric. |
+| Comparison identity | `src/studies/api.mjs:1292-1345,1377-1416`: comparing `dummy` steps 1 vs 10 on 7,19,42,101,53,63 now abstains despite a descriptive +13.833. Holding both control capacities at 1 vs normal 1/2 at ten steps selects the correct **second** baseline (+5.5). `2026-12-26-rollout-policy` now compares rush-narrow to rush-immediate (value −12.15625) in results and compare. See `:303-474,1524-1692,1795-1839` for v1 normalization, replay and format verification. |
+| Result integrity | `api.mjs:1037-1053,1886-1919`: a one-seed control verified. Changing only the stored decision to supported still produced insufficient evidence from checkpoints and **failed** verification. Removing a checkpoint also failed. Worker fingerprints (`src/studies/provenance.mjs:119-151`) do not by themselves identify the entire imported engine and reducer. |
+| Lifecycle and admission | `src/server/studies-http.mjs:722-900`, `api.mjs:2084-2116`, `src/studies/store.mjs:505-518,684-739,796-814` account for the cross-client, preview, parallel admission and stale-counter results above. Reusing an idempotency key with a different seed panel returned `ERR_CONFLICT`. This is not evidence of a host-wide lease. |
+| Packaging and isolation | Copied only `scripts/runtime-files.mjs:12-39` entries to a new directory. All ten advanced modules and 64 archives present. Capabilities, research example, pilot catalog, twin demo, historical results and a persisted one-seed `dummy` run/verify succeeded. A microtask logging alongside `invokeAdvancedCli("research",["example"])` stayed outside its single JSON line. No process-wide console capture reproduced. |
+
 ## Prioritized findings
 
 Each item gives the source and reproduction, consequence, confidence, correction
@@ -167,81 +177,63 @@ weakness; P3 cleanup. Enterprise-only gaps are not new PR regressions.
 
 ### P0 — scientific validity and verification
 
-1. **A weak candidate borrows another arm's sample size (high).**
-   `src/studies/semantics.mjs:613-678` checks only the reference missingness and
-   the maximum number of pairs across candidates. Feed `reduceStudyResults` ten
-   seeds with `reviewed=1` on reference and a complete tie arm; the third arm has
-   `reviewed=10` on seeds 1 and 2 and missing values otherwise. Result: **supported
-   +9, n=2, minimum=4**. Even 4/10 alone won despite 60% unavailable. Gate each
-   comparison before ranking, including differential missingness, guardrail support
-   and preregistered multiplicity. Test missing and censored candidates with and
-   without the unrelated tie arm; adding it must not promote a claim.
-2. **Clients can reverse the scientific conclusion (high).**
-   Default `dummy` (7,19,42) produced Clover **supported** vs Node
-   **insufficient-evidence**. `src/engine/study-semantics.js:142-194,341-372`
-   uses three seeds and the first comparison; `src/studies/semantics.mjs:567-581,664-672`
-   uses four and selects a winner. `buildMetricsMetadata` (`:221-245`) vs
-   `metricDirection` (`public/study-metrics.js:180-192`) disagreed on 177 of
-   1,151 catalog metric entries after normalizing direction names. Two were
-   opposite: `security-economy.retained` is loss less transfers and
-   `invisible-enterprise.logScore` is negative log probability
-   (`src/engine/ecosystem/security-economy.js:396`, `invisible-enterprise.js:363`);
-   both should be minimized. Use one portable versioned metric and decision
-   implementation, including bootstrap seeds. Test identical rows on all surfaces,
-   especially three pairs, multiple arms, negative sentinels and both losses.
-3. **Non-equivalent contrasts acquire a winning label (high).**
-   `src/studies/api.mjs:845-900` matches by metric name, then uses the first
-   pair's reference for every contrast. Compare `dummy` at 1 vs 10 steps, seeds
-   7,19,42,101,53,63: **supported +13.833**, naming One as baseline for the
-   Two-vs-Two contrast. `:90-165` also probes loader names not exported by
-   `legacy-archive.mjs:314-325` and collapses historical `references`.
-   `results("2026-12-26-rollout-policy")` supports rush-narrow +133.438 vs
-   checkout-immediate; the record specifies **rush-immediate**. Validate design,
-   horizon, metric version, unit and actual pair identity, not just shared names.
-   Use the validated v1 reader and preserve original findings; default to
-   descriptive output/abstention for unsupported designs. Regress both examples,
-   a compatible same-design control and an unknown archive version.
-4. **Verification does not verify the returned result (high).**
-   With an isolated one-seed `dummy` run, changing only `results.json`'s
-   `scientificOutcome.decision` to supported made `results()` serve it while
-   `verify().verified` stayed true. `src/studies/store.mjs:1616-1645` trusts the
-   cache; `api.mjs:1046-1096` checks trials and selected fingerprints, not the
-   reduction. `provenance.mjs:119-151` fingerprints worker, recipe and simulator,
-   not the entire imported engine or reducer. Rebuild the result from validated
-   checkpoints and pinned semantics; distinguish row replay, summary consistency
-   and implementation identity. Test altered decision, stale metadata, absent
-   checkpoint and unchanged control.
+1. **Stopping early can promote a result (high).** Run `dummy` with
+   `seeds:[7,19,42,101,53,63],jobs:2,budget:{maxTrials:10}`. At 10/12,
+   `service.results` abstains (`src/studies/semantics.mjs:520-532`), but both
+   `backend.getStatus` and `backend.compareRun` cards say **supported**.
+   `src/server/studies-http.mjs:138-142,237-251,968-983` prefers a partial
+   calculation and discards the service comparison. An agent could stop with a
+   favorable subset. Render partial estimates as descriptive only. Require
+   agreement on status, comparisons and explanation before and after resume,
+   including paused, cancelled and failed panels with four complete pairs.
+   Raising the HTTP limit to 12 completed the same run and verified successfully.
+2. **Identifiers change the conclusion (high).** Start five identical `dummy`
+   runs with `steps:1,jobs:2,seeds:[1,2,3,7,8,9,12,14]`. All `results` supported
+   +0.375; `service.compare(runId)` returned **inconclusive, supported, supported,
+   inconclusive, inconclusive**. Frequencies are not stable: `src/studies/api.mjs:1238,1374`
+   uses generated IDs in bootstrap keys. On those same rows, changing only the
+   portable spec ID from `probe-0` to `probe-3` changed the browser interval
+   from [0.125, 0.75] to [0, 0.75] and support to inconclusive
+   (`src/engine/study-semantics.js:296-300`). The Node reducer also keys on
+   study ID (`src/studies/semantics.mjs:770-772`). Use one portable, versioned
+   resampling method keyed to the scientific contrast, not its display name or
+   storage address. Assert identical intervals and decisions across renamed
+   copies, CLI results, comparison, offline reducer, cards and resumed panels;
+   preserve uncertainty about near-zero effects.
+3. **Unmeasured guardrails look clear (high for output, policy-dependent
+   severity).** Feed `reduceStudyResults` the `campaign-portfolio` metadata and
+   ten constructed pairs: value 1 vs 10, control alerts 1, candidate alerts absent
+   or 10 on only one seed. Both cases report support “with no guardrail
+   regressions”; all ten adverse observations instead flag the tradeoff.
+   `src/studies/semantics.mjs:578-585,634-642` counts detected regressions but
+   never distinguishes unassessable constraints. Separate primary benefit from
+   guardrail clearance; abstain on mandatory unobserved constraints. Test these
+   three cases and require metric projection not to erase required guardrails.
 
 ### P1 — execution and composition
 
-1. **Budget limits are not reservations (high).** See strict-cap probe above.
-   `src/studies/store.mjs:655-699,713-772,875` checks consumed work before dispatch
-   but charges after checkpoint. Simulating interruption between checkpoint and
-   state writes by restoring the prior zero trial/step counters after one saved
-   trial gave two completed, one charged on serial resume with cap one.
-   `:488-509,631-642` reconciles simulated credits, not those counters.
-   `:820-829` only reacts to credit overshoot if trials remain. Distinguish hard
-   reservations from post-trial credit thresholds. Serialize run ownership, reserve
-   known costs before launch, drain admitted work and reconcile a durable ledger.
-   Test two-worker final wave, pause/resume without a raise, raised budget,
-   overlapping resume, failed attempts and checkpoint-before-state recovery.
-2. **Clover and HTTP own another executor and store (high).** See 0/0 and restart
-   probes. `src/server/studies-http.mjs:206-284,450-524,552-620` uses maps and
-   optional flat files; first successful canonical status is cached without rows
-   or nested progress. Its cancellation can change the local view rather than
-   the actual owner. `src/studies/store.mjs:1053-1057` stores directories.
-   Separately `api.mjs:212-244,1219-1248` starts a static preview: `open(runId)`
-   gave HTML 200, run endpoint 404; `public/studies.js:146-160,205-225` expects
-   authenticated preview or local rows. Delegate lifecycle and hydration to one
-   service. Test both start directions, rediscovery after restart, status freshness,
-   cancel/resume, card decision and real dashboard load, not just URL formatting.
+1. **Failure releases the entire execution charge (high).** `dummy` with
+   `seeds:[7,19],jobs:1,parameters:{capacity:0},budget:{maxTrials:1}` failed
+   initialization **four** times, charged zero executions and returned
+   `ERR_TRIAL_FAILED`. `src/studies/definitions.mjs:1125` advertises maximum
+   executions; `store.mjs:737-739,810-814,875-915` only charges successes.
+   Persist attempts separately from completed trials, including failures and
+   retries. Test a one-start cap across failed initialization, mid-trial failure,
+   retry and restart. Simulated credits (`:712-717,862-874`) are post-trial
+   thresholds, not hard reservations. Prove cross-process ownership separately:
+   `:1196` locks submission, while `:1537-1575` checks state and PID on resume.
+2. **Portable designs can change the intervention (high).** Run `dummy` with
+   `seeds:[7],parameters:{capacity:3}`. Manifest capacities **3/3** produce
+   13/13 reviewed; resolving the spec from either `share` or `getRawRun` gives
+   **1/2**. `src/studies/api.mjs:185-225` strips parameter overrides, and
+   `public/studies.js:30-54` loads template configs. `public/study-catalog.js:121-133,262-263`
+   can show authentic stored rows but rerun a different design. Encode validated
+   parameters or explicitly offer view-only results. Round-trip overridden and
+   renamed arms through a clean browser profile and compare plans before rerun.
 3. **“Advanced” is not a uniform run lifecycle (high).**
-   `src/studies/advanced.mjs:90-108,122-162,184-229` serializes process-wide
-   console replacement and parses CLI text for forecast, optimize, calibrate and
-   research. Calling `invokeAdvancedCli("research", ["example"])` and immediately
-   logging an unrelated marker from `queueMicrotask` captured **both** the marker
-   and the JSON in the operation's `lines`. The lock does not isolate other
-   callers. Other APIs call libraries directly or return examples: predictive
+   `src/studies/advanced.mjs:117-150,159-215` isolates a child process but
+   buffers and parses CLI text for forecast, optimize, calibrate and research.
+   Other APIs call libraries directly or return examples: predictive
    returned a ready protocol, not a fitted model. `src/mcp/server.mjs:800-801`
    does not forward the request signal there. A core run cancellation or budget
    cannot be assumed to cover these jobs. Return structured domain results;
@@ -249,22 +241,19 @@ weakness; P3 cleanup. Enterprise-only gaps are not new PR regressions.
    statistical planners, expose which operations are examples vs resumable jobs.
    Test concurrent unrelated logging, cancellation, interrupted estimation and
    CLI/API equivalence without capturing stdout.
-4. **Discovery exceeds packaged capabilities (high).** Copying exactly
-   `scripts/runtime-files.mjs:12-39` into a temporary directory advertised ten
-   advanced operations, yet `./repotown studies research example` exited 1
-   (missing module). Pilot, research and twin CLI modules and all v1 records
-   were absent; historical results exited 4. Ship complete dependencies or mark
-   checkout-only features explicitly. Exercise every advertised lightweight entry
-   point and one persisted run from the unpacked distribution in CI.
-5. **Legacy measurement remains writable (high).** The retired runner,
-   catalog flags and generic worker are gone. But `.github/workflows/npc-experiment.yml:32-41`
-   calls `scripts/explore-delegation.mjs:78-80`, which measures and saves via
-   `src/studies/legacy-archive.mjs:259-337`. Other family scripts import the
-   writer. This bypasses canonical budgets and event history. Move live callers
-   to registered plans and a deliberate export operation before deleting writers;
-   preserve read-only v1 records. Test the workflow command on a bounded fixture
-   and require a run ID, ordered rows and provenance for the uploaded artifact.
-6. **Enterprise composition is partial (high for reviewed paths; existing scope).**
+4. **The delegation workflow persists a run it cannot replay (high).**
+   `scripts/explore-delegation.mjs:92-142` now uses the store, but closes over
+   workload and town seeds in an injected runner. Use `recipe("2026-12-29",
+   "arch578","standard",12)` sliced to its first seed with `measureDelegation`.
+   Two trials persist. A fresh service's `verify(runId)` fails with “Unknown
+   experiment arm” because `public/cracktro/studies/panel-trial.js:52-54`
+   requires a registered panel. The workflow emits a v1 ID (`:145-153` in the
+   script), not a replay contract. Persist runner revision, actual seed mapping
+   and policy inputs or declare replay unavailable. Require clean-process replay
+   and matching v1 export. Migrate remaining writer imports in `scripts/explore-behaviors.mjs:4`,
+   `scripts/fragile-ecosystem.mjs:6` and `scripts/endless-pull-request.mjs:8`
+   before retiring `saveExperiment`. Keep archived measurements readable.
+5. **Enterprise composition is partial (high for reviewed paths; existing scope).**
    `world.js:547-561`, `campaign-portfolio.js:39-43` and
    `ecosystem/security-governor.js:300-326` instantiate different hosts. The
    successful local contrasts above do not demonstrate a common enterprise.
@@ -278,16 +267,17 @@ weakness; P3 cleanup. Enterprise-only gaps are not new PR regressions.
 | Priority / confidence | Evidence and impact | Remediation and regression |
 |---|---|---|
 | P2 high | `public/cracktro/studies/campaign-lab.js:66,92-99` parses evidence including hidden tasks and debt and offers a download before evaluator reveal. A presentation gate cannot support a blind agent assessment. This is not evidence of private production data disclosure. | Deliver only a scoped observation to the decision-maker; reveal a separate evaluator artifact after commitment. Change hidden truth with observations fixed and compare player/agent payloads and choices. |
-| P2 high | `scripts/eval-studies-refactor.mjs:376-399` can pass on inert text. `test/legacy-migration.test.mjs:20,302-323` has three in-tree frozen families and optional coverage from a session-specific absolute path. Archive decoding is not replay. | Replace presence checks with existing behavioral test calls and portable representative fixtures. Remove the private path; check current-worker parity separately from pinned historical reproduction and explicit unavailable status. |
-| P2 medium | `src/studies/events.mjs:85-90,178-210` scans prior JSONL records for sequence recovery and each cursor page. `store.mjs:607-620,720,789` repeatedly serializes growing state. Even a tiny parallel abort approached the worker's 60 s timeout (`:215-250`). No throughput regression estimate from these probes. | Settle outstanding requests on abort, index/tail events, benchmark bytes and cancellation latency at fixed trial counts. Verify monotone sequence numbers across restart before optimizing. |
+| P2 high | `scripts/eval-studies-refactor.mjs:468-488` can pass on inert text. The partial-panel counterexample bypassed the completed-panel check. | Replace presence checks with the existing Clover harness and assert the actual tool, status, decision and dashboard payload on pause and restart. |
+| P2 high | `src/studies/definitions.mjs:658-669,1065,1125` allows a `dummy` plan with 128 seeds and explicit `maxTrials:256`, yet its schema caps them at 64 and 128. `public/studies.js:44-49` also limits portable designs. Agents can reject valid host work before submitting it. | Publish per-surface limits from one contract. Validate generated schema and plan acceptance at both boundaries, including the 128-pair delegation workflow. |
+| P2 medium | `src/studies/events.mjs:85-90,178-210` scans prior JSONL records for sequence recovery and each cursor page. `store.mjs:634-650,759,832` repeatedly serializes growing state. No throughput regression estimate from these probes. | Benchmark bytes, cursor latency and cancellation at fixed trial counts before indexing or batching. Check monotone sequences across restart. |
 | P2 high for static edges | TypeScript AST walk of 927 tracked `.js`/`.mjs` files in `src`, `public`, `scripts`, resolving relative static imports/re-exports, found six multi-module strongly connected components (10, 9, 3, 3, 2, 2). Examples: `world → portfolio → portfolio-town → world`, model/workflow/layout, view/trace-view. No static Studies cycle found; dynamic imports excluded. | Prefer injected town construction and leaf data/contract modules when touching these boundaries. Check strongly connected components against baseline and cold import from an unbuilt checkout. |
-| P3 high | `scripts/study.mjs:12-52`, `src/studies/store.mjs:186-251` and `src/server/studies-http.mjs:23-70` adapt the same worker differently. `api.mjs:90-109` retains speculative loader aliases. Multiple wrappers amplify fixes. | After lifecycle convergence, retain one Node adapter and a portable trial contract; delete speculative loader probes, duplicate card reducers and fallback stores. Test identical ordered rows, error and cancellation behavior. |
+| P3 high | `scripts/study.mjs:12-52` and `src/studies/store.mjs:186-251` retain different Node trial adapters. Fixes to worker setup and failure handling must be checked twice. | Share the portable trial transport, not the statistical planning logic. Compare ordered rows, error and cancellation behavior before deleting the redundant wrapper. |
 
-**Complexity verdict.** Relative to the merge base at the reviewed head: 140 files,
-+31,837/−1,335 lines. Public JSON contributes +10,607; the generated C4 workflow
-lock +2,547; `src` alone +13,613/−54. The store (1,717 lines), Clover router
-(1,470), HTTP backend (1,323), API (1,301) and definitions (1,246) now sit beside
-large pre-existing engine modules. A common catalog and CLI simplify discovery;
+**Complexity verdict.** Relative to the merge base at the reviewed head: 146 files,
++34,132/−1,378 lines. Public JSON contributes +10,607; the generated C4 workflow
+lock +2,547; `src` alone +14,840/−54. The API (2,168 lines), store (1,781),
+HTTP backend (1,599), Clover router (1,475) and definitions (1,265) now sit beside
+large pre-existing engine modules. Discovery and HTTP execution have converged;
 net implementation complexity has **not** fallen. Count independent writers,
 reducers and schedulers, not only deleted filenames or added lines.
 
@@ -303,6 +293,8 @@ flowchart TD
   Browser[Offline browser / Cracktro] --> Contract
   Browser --> Local[(Explicit local-only run)]
   Contract --> Host[Selected model host: clock, identities, resource ledger]
+  Offline[Optional synthetic gh-cao workload] --> Actions[Existing Actions runtime]
+  Actions --> Host
   Host --> Evidence[Audience and as-of projection]
   Evidence --> Actors[Players / NPCs / delegated agents]
   Actors --> Gates[Authority and action gates]
@@ -319,22 +311,44 @@ The host is per trial, not a global singleton. Offline clients can share pure
 contracts without pretending to share disk. Specialized estimators retain their
 own stopping rules; the coordinator accounts for every admitted unit of work.
 
-1. **Fix evidence first:** one metric contract, contrast eligibility, explicit
-   historical comparability and summary verification. Block unsupported claims
-   immediately; no UI rewrites required.
-2. **Establish durable run ownership:** reservations, accounting on recovery,
-   single-writer resume/retry, prompt cancellation and ordered events. This can
-   proceed alongside step 1; both precede step 3.
-3. **Converge adapters:** HTTP/Clover and real previews use the service; advertise
-   only installed capabilities. Exercise cross-client lifecycle, offline separation
-   and unpacked runtime. Replace source-string checks with these cases.
-4. **Remove second paths:** extract structured advanced operations, move remaining
-   workflow writers, retire duplicate stores/adapters. Require frozen holdouts,
-   cohort reservations and negative outcomes to survive restart.
-5. **Prove one integrated stress scenario:** shared clock, actors, queues,
-   evidence projections and causal receipts. Then permit shadow-only CISO
-   decisions; require prospective, independently evaluated gates before allowing
-   autonomous action. Treat scale and transfer as separate validation projects.
+1. **One scientific decision.** Consolidate paired inference, eligibility,
+   required guardrails and status in a portable reducer. Pin its version and
+   replace card string checks with the behavioral cases above.
+2. **Durable accounting.** In parallel with 1, persist attempt reservations,
+   settle partial work and prove single-writer recovery across processes.
+   Distinguish hard limits, observational thresholds and estimated cost.
+3. **Lossless plans and honest capabilities.** After 1–2, round-trip parameter
+   overrides, delegation inputs and seed identity. Pin effective implementation
+   versions. Reject nonportable cases explicitly and align schema with execution.
+4. **Structured advanced operations and archive retirement.** Build on 3 to
+   expose supported cancellation, budgets and typed results without parsing CLI
+   output. Preserve frozen cohorts, holdouts, negative results and checkpoints.
+   Delete remaining writer paths after export parity.
+5. **One shared stress scenario.** After 3, connect a real modeled dependency
+   incident, upkeep, CAO and independent recovery to one clock, actor, runner and
+   spend ledger. Prove queue conservation and audience-specific receipts before
+   adding external synthetic demand. This need not wait for advanced CLI cleanup.
+6. **Autonomy gates.** After 4–5, test shadow CISO and research decisions against
+   delayed evidence, authority revocation and independent outcomes. Require
+   prospective validation before permitting consequential interventions.
+
+### Optional workload source for step 5
+
+The merged [githubnext/gh-cao#23035](https://github.com/githubnext/gh-cao/pull/23035)
+and [githubnext/gh-cao#23037](https://github.com/githubnext/gh-cao/pull/23037)
+describe an **offline synthetic** input, not observed enterprise traffic or a
+current RepoTown integration. Import `gh-cao-offline-workload` JSONL schema v1
+only by opt-in; pin generator version separately (version `"2"` for the corrected
+eval join), seed, scenario, as-of and artifact fingerprint. Preserve unknown
+usage as unknown. Reject unsupported schemas.
+
+Feed released attempts to `src/engine/action-runtime.js:67,217,286-324,340-373`,
+not a second scheduler. Preserve repository, run, attempt, job dependencies and
+release order. Test that `conclusion` waits for both `safe_outputs` and
+`push_evals_state` with evals enabled, and that retries, setup failures and
+cancellations reconcile attempt usage once. Replay against contested capacity;
+do not feed future completions to actors or force recorded timings when testing
+counterfactual runner pools. No such import was exercised in this review.
 
 **Is #578 ready to merge? No.** Resolve the scientific and run-lifecycle blockers
 or narrow the exposed claims and capabilities before merge. The enterprise

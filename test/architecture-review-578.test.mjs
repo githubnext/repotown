@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,7 @@ import { securityGovernor } from "../src/engine/ecosystem/security-governor.js";
 import { traceProvenance } from "../src/engine/provenance.js";
 import { createStudiesMcpServer } from "../src/mcp/server.mjs";
 import { createStudiesService } from "../src/studies/api.mjs";
+import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
 
 test("campaign expansion competes with remediation on the same runner and wallet", () => {
   function run(extra) {
@@ -57,20 +58,56 @@ test("delayed telemetry changes shadow decisions without changing the daily plan
   assert.notDeepEqual(early.proposals, late.proposals);
 });
 
-test("MCP resumes a budget-paused study and a separate CLI process reads the same ordered panel", async t => {
+test("a complete tie arm cannot lend evidence to a selectively observed candidate", () => {
+  const seeds = Array.from({ length: 10 }, (_, i) => i + 1);
+  const armNames = ["reference", "candidate", "tie"];
+  const metricsMeta = buildMetricsMetadata({ id: "dummy", metrics: ["reviewed"] });
+  function compare(observed) {
+    const trials = armNames.flatMap(arm => seeds.map(seed => ({
+      arm, seed,
+      state: arm !== "candidate" ? { reviewed: 1 } : seed <= observed ? { reviewed: 10 } : {},
+    })));
+    return reduceStudyResults({
+      studyId: "dummy", templateId: "dummy", title: "Review capacity", executionStatus: "completed",
+      question: "Does capacity improve reviews?", armNames, referenceArm: "reference", seeds, trials, metricsMeta,
+    }).scientificOutcome;
+  }
+  for (const observed of [2, 4, 6]) {
+    const outcome = compare(observed);
+    assert.notEqual(outcome.decision, "supported");
+    assert.equal(outcome.bestCandidateArm, null);
+  }
+  assert.equal(compare(10).bestCandidateArm, "candidate");
+});
+
+test("MCP resumes a budget-paused study after stale accounting and CLI reads the same ordered panel", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "repotown-panel-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const repoRoot = fileURLToPath(new URL("../", import.meta.url));
   const env = { REPOTOWN_STUDIES_DIR: cwd };
   const service = createStudiesService({ cwd, repoRoot, env });
-  await assert.rejects(service.run("dummy", { seeds: [7, 19], jobs: 1, budget: { maxTrials: 1 } }),
+  await assert.rejects(service.run("dummy", { seeds: [7, 19], jobs: 2, budget: { researchBudget: 1 } }),
     { code: "ERR_BUDGET" });
   const [{ runId }] = service.runs().runs;
   const before = await service.results(runId, { includeTrials: true });
   assert.equal(before.trials.length, 1);
+
+  // Simulate a crash after the first checkpoint but before its counters reached state.json.
+  const path = join(cwd, "runs", runId, "state.json");
+  const state = JSON.parse(await readFile(path, "utf8"));
+  state.budget.consumed.trialsExecuted = 0;
+  state.budget.consumed.stepIterations = 0;
+  await writeFile(path, JSON.stringify(state));
+  const recovered = createStudiesService({ cwd, repoRoot, env });
+  await assert.rejects(recovered.resume(runId, { jobs: 2 }), { code: "ERR_BUDGET" });
+  const { budget, progress } = recovered.status(runId);
+  assert.equal(progress.completedTrials, 1);
+  assert.equal(budget.consumed.trialsExecuted, 1);
+  assert.equal(budget.consumed.stepIterations, before.trials[0].position.step);
+
   const mcp = createStudiesMcpServer({ cwd, repoRoot, env });
   await mcp.handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
-    name: "study_resume", arguments: { runId, jobs: 2, budget: { maxTrials: 4 } },
+    name: "study_resume", arguments: { runId, jobs: 2, budget: { researchBudget: 4 } },
   } }, message => {
     assert.equal(message.result.structuredContent.runId, runId);
     assert.equal(message.result.structuredContent.status, "completed");
