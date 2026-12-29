@@ -171,6 +171,60 @@ cityTest("Alt+Enter on the city canvas opens details for the selected building",
   assert.deepEqual(result.elsewhere, [], "Alt+Enter away from the city does not open details");
 });
 
+cityTest("closing details opened from a HUD picker row with Alt+Enter keeps keyboard focus in the town", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ document, requestAnimationFrame, KeyboardEvent, MouseEvent }) => {
+    const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frame();
+    const where = () => { const a = document.activeElement; return a === document.body ? "body" : a.matches("canvas.ccity-gl") ? "canvas" : a.dataset?.pick ?? a.tagName; };
+    const out = {};
+    for (const mode of ["direct", "related"]) {
+      const chip = document.querySelector('[data-pick="issues"]');
+      if (chip.getAttribute("aria-expanded") !== "true") chip.click();
+      await frame();
+      const row = document.querySelector(".ccity-build-item");
+      row.focus();
+      row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true }));
+      await frame();
+      out[`${mode}Open`] = [...document.querySelectorAll("dialog")].filter(d => d.matches(":modal")).map(d => d.querySelector("h2")?.textContent);
+      if (mode === "related") {
+        const button = text => [...document.querySelector("dialog:modal").querySelectorAll("button")].find(b => (b.getAttribute("aria-label") || b.textContent).startsWith(text));
+        button("PR #2").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+        button("PR #2").click();
+        await frame();
+        button("Back to issue").click();
+        await frame();
+      }
+      document.querySelector("dialog:modal").close();
+      await frame();
+      out[mode] = where();
+    }
+    return out;
+  });
+  assert.deepEqual([result.directOpen.length, result.relatedOpen.length], [1, 1], JSON.stringify(result));
+  assert.equal(result.direct, "BUTTON", "a picker row that is still there keeps focus");
+  assert.equal(result.related, "canvas", "focus is not lost to the page after the picker row went away");
+});
+
+cityTest("Clover names an unknown slash command instead of answering as if it were chat", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, document }) => {
+    await town.viewer.ui.ready;
+    const chat = text => {
+      const input = document.querySelector(".clover-line input");
+      if (input.form.hidden) document.querySelector(".clover-toggle").click();
+      input.value = text;
+      input.form.requestSubmit();
+      return document.querySelector(".clover-log").lastElementChild.textContent;
+    };
+    return { unknown: chat("/foo bar"), chat: chat("hello there"), levels: chat("/levels agent-") };
+  });
+  assert.match(result.unknown, /^\/foo is not a command/);
+  assert.doesNotMatch(result.unknown, /Chat about GitHub needs/);
+  assert.match(result.chat, /Chat about GitHub needs/);
+  assert.doesNotMatch(result.levels, /is not a command/);
+});
+
 cityTest("the open Lab control center lists its controls in navigation diagnostics", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ RepoTown, document, requestAnimationFrame }) => {
