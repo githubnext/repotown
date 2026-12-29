@@ -3232,13 +3232,19 @@ function view(container, input, options = {}, surface = {}) {
     const ok = action === "comment" ? world.comment(id, body, "You") :
       action === "approve" ? world.approve(id, "You", body) : world.requestChanges(id, "You", body);
     sync();
-    // A full-screen pull request returns to the town so the player can watch what happens next.
-    if (ok && details.open && phoneLayout(details)) queueMicrotask(() => {
-      const pull = model.byId.get(id);
-      details.close();
-      canvas.focus({ preventScroll: true });
-      announceText(`${{ comment: "Commented on", approve: "Approved", requestChanges: "Requested changes on" }[action]} ${pull?.ref || pull?.label || id}.`);
-    });
+    if (ok) {
+      const spoken = () => {
+        const pull = model.byId.get(id);
+        announceText(`${{ comment: "Commented on", approve: "Approved", requestChanges: "Requested changes on" }[action]} ${pull?.ref || pull?.label || id}.`);
+      };
+      // A full-screen pull request returns to the town so the player can watch what happens next.
+      if (details.open && phoneLayout(details)) queueMicrotask(() => {
+        details.close();
+        canvas.focus({ preventScroll: true });
+        spoken();
+      });
+      else spoken();
+    }
     return ok;
   }, options.merge !== false && typeof world.merge === "function" ? (id, queue) => {
     if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
