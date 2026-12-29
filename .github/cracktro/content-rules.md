@@ -5,9 +5,19 @@ results from simulated towns separate from observations of real projects.
 
 ## Measured-data exceptions
 
+- **Can the next team skip the investigation?** (`com-learning-dividend`):
+  [four paired synthetic enterprises](refresh/matched-studies.md#workflow-learning).
+  The interactive rerun uses one seed. The town is a separate example.
 - [Matched study comparisons](refresh/matched-studies.md): conflicts,
   approvals, mentoring, growth, dependency recovery and investigation use
   synthetic runs. Replaying an earlier design does not revise its archive.
+- **Can a lesson outlive its author?** (`com-digital-immune-system`):
+  [eight paired synthetic enterprises](refresh/matched-studies.md#institutional-memory).
+  The day 730 rerun is one of those seeds. Labels and Receipts illustrate
+  a separate handoff, not activity observed at GitHub.
+- **Three reviewers, one answer sheet** (`com-monoculture`):
+  [eight paired synthetic enterprises](refresh/monoculture.md). The checkout
+  town is a separate puzzle. No provider or commercial reliability data.
 
 - **Green checks don’t guarantee a clean build** (`com-shared-build`):
   [eight paired synthetic enterprises](refresh/shared-build.md), not

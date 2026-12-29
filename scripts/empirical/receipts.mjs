@@ -4,7 +4,7 @@ import { instant } from "../replay-github.mjs";
 import { caoAttempt, uasAttempt } from "./recovery.mjs";
 
 export const capabilities = {
-  github: ["issues", "pulls", "reviews", "timeline", "commits", "runs", "jobs", "checks", "runners"],
+  github: ["issues", "pulls", "reviews", "timeline", "commits", "runs", "jobs", "checks", "runners", "assets"],
   cao: ["attempts"], uas: ["recordings"], linear: ["items"], jira: ["items"], azure: ["items", "pipelines"],
   enterprise: ["events"],
 };
@@ -67,9 +67,14 @@ function github(batch, add) {
   for (const r of batch.reviews ?? []) review(r, r.pull_number);
   for (const e of batch.timeline ?? []) timeline(e, e.kind, e.number);
   for (const c of batch.commits ?? []) commit(c, c.pull_number);
+  for (const a of batch.assets ?? []) {
+    if (!["install", "maintain", "remove"].includes(a.type)) throw Error("Expected a dated workflow revision");
+    add(a.type, "automation", a.id, a.at, a, a);
+  }
   function check(r, kind, run = null) {
     const key = kind === "workflow" ? `${r.id}:${r.run_attempt ?? 1}` : r.id;
     const links = [];
+    if (kind === "workflow" && r.workflow_id != null) links.push({ kind: "automation", id: r.workflow_id });
     if (run ?? r.run_id) links.push({ kind: "workflow", id: run ?? `${r.run_id}:${r.run_attempt ?? 1}` });
     if (r.head_sha) links.push({ kind: "commit", id: r.head_sha });
     for (const p of r.pull_requests ?? []) links.push({ kind: "pull", id: p.number });
@@ -193,6 +198,29 @@ export function ingest(batches, secret, previous = null) {
       if (fields.runner != null) event.runner = key(provider, null, "runner", String(fields.runner));
       if (fields.labels) event.labels = fields.labels.map(l => key("label", String(l).toLowerCase())).sort();
       if (typeof fields.busy === "boolean") event.busy = fields.busy;
+      if (kind === "automation") {
+        if (fields.owner != null) event.owner = actorKey(fields.owner);
+        if (fields.assetKind != null) {
+          if (!["actions", "action", "script", "bot", "tool", "agentic", "shared"].includes(fields.assetKind))
+            throw Error("Invalid automation kind");
+          event.assetKind = fields.assetKind;
+        }
+        if (fields.pins != null) {
+          event.pins = {};
+          for (const [name, version] of Object.entries(fields.pins)) {
+            if (!["action", "runtime", "tool", "api", "model", "prompt", "service", "template"].includes(name) ||
+                typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid automation pin");
+            event.pins[name] = version;
+          }
+        }
+        if (typeof fields.documentation === "boolean") event.documentation = fields.documentation;
+        for (const k of ["debt", "runs", "failures", "maintenanceHours", "configuration", "implementation"]) {
+          if (fields[k] == null) continue;
+          if (!Number.isSafeInteger(fields[k]) || fields[k] < (["configuration", "implementation"].includes(k) ? 1 : 0))
+            throw Error("Invalid automation measure");
+          event[k] = fields[k];
+        }
+      }
       if (["person", "bot", "agent"].includes(fields.actorType)) event.actorType = fields.actorType;
       else if (fields.actor?.type) event.actorType = fields.actor.type === "Bot" ? "bot" : "person";
       for (const k of ["capacity", "approvals", "cost", "priority", "elapsed"]) if (fields[k] != null) {

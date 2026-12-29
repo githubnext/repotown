@@ -37,10 +37,31 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   Propose a release workflow, advance four weeks and inspect its default-branch
   push and upkeep. Compare the year with manual delivery or run
   `/studies run automation-economics` for [six matched policies](references/playbooks.md#the-automation-tax).
+- **Choose automation owners:** in [The Centralization Dividend](https://githubnext.github.io/repotown/studies.html#centralization-dividend),
+  compare a migration with keeping Local. Vary staffing and add a runtime
+  shock, then trace versions, backlog and team costs. Use equivalent
+  execution to isolate ownership; switch to native to include targeting.
+  Run `/studies run centralization-dividend` for the matched greenfield year.
+- **Share a repair:** in [The Learning Dividend](https://githubnext.github.io/repotown/studies.html#learning-dividend),
+  choose who remembers fixes separately from who owns the workflows. Trace
+  a validated use or a contradiction back to its source, then compare the
+  product hours left after teaching and checking the fix. Run
+  `/studies run learning-dividend` for a matched synthetic year.
 - **Govern enterprise automation:** open **Automation control room → The Security Governor**
   or run `/studies run security-governor`. Compare the estimate with actual debt,
   inspect a delayed decision, then try the two-quarter challenge. Use **Shadow only**
   to see what a policy would request without enforcing it.
+- **Trace a lesson across repositories:** open **Automation control room → Institutional memory**
+  or run `/studies run digital-immune-system`. Scrub the two-year replay,
+  inspect what a reviewer knew before a possible repeat and try another
+  learning plan on the same workload. In a source checkout see
+  `spec/empirical/digital-immune-system.md`.
+- **Investigate common failures:** open **Automation control room → Technology
+  concentration** or run `/studies run monoculture`. Select **Worst reference
+  week**, compare Model lineage with Evidence source, then commit a prediction
+  under Episodes. Switch to separate sources and replay with the same weekly
+  budget. Compare waiting work as well as loss. In a source checkout see
+  `spec/empirical/monoculture.md`.
 - **Compare incident calendars:** open [The Friday Release](https://githubnext.github.io/repotown/friday-release.html)
   or run `/studies run friday-release` and **Explore** an attempt. Trace
   the blocking shift, authorization and deployment in **Episodes**.

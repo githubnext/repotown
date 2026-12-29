@@ -36,7 +36,7 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
-  if (id === "security-marketplace" || id === "agent-arms-race" || id === "security-governor" || id === "automation-economics") {
+  if (["security-marketplace", "agent-arms-race", "security-governor", "automation-economics", "digital-immune-system", "monoculture"].includes(id)) {
     const params = new URLSearchParams({ seed: String(trial.seed), days: String(trial.steps),
       policy: JSON.stringify(trial.config) });
     location.replace(`./${id}.html?${params}`);

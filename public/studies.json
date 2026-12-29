@@ -1,6 +1,7 @@
 [
   {
     "id": "reconstructed-enterprise",
+    "forecastSteps": 2016,
     "title": "The Reconstructed Enterprise",
     "question": "What changes if we keep the work already in progress?",
     "odd": "reconstructed-enterprise.md",
@@ -16,6 +17,24 @@
     "interpretation": "Synthetic illustration, not a fitted enterprise. After seven days the Owned and Borrowed arms set owned runners to five and keep any borrowed capacity for day eight.",
     "metrics": ["completed", "unfinished", "wait", "runnerHours", "reviews", "arrived"],
     "assets": ["calibrated-enterprise-model.js"]
+  },
+  {
+    "id": "centralization-dividend",
+    "title": "The Centralization Dividend",
+    "question": "When does sharing a repair pay for the platform team, migration and correlated outages?",
+    "odd": "centralization-dividend.md",
+    "interpretation": "Synthetic greenfield year, 100 repositories. Targets and execution demand are fixed. Benefit values accepted work less ownership cost and outage loss, discounted monthly. Each seed is one enterprise.",
+    "metrics": ["benefit", "cost", "useful", "backlog", "maintenance", "localHours", "platformHours", "saturation", "clean", "repoHours", "unsupported", "credits", "runnerHours"],
+    "assets": ["ownership-lab.js", "ownership-surface.json", "optimize-centralization.json", "ownership-schema.js"]
+  },
+  {
+    "id": "learning-dividend",
+    "title": "The Learning Dividend",
+    "question": "When does sharing a workflow diagnosis save more work than it costs to teach and check it?",
+    "odd": "learning-dividend.md",
+    "interpretation": "Synthetic year, 100 new repositories. Each seed is one enterprise. Compare learning policies under the same ownership and workload. A published lesson is not evidence that another team used it correctly.",
+    "metrics": ["benefit", "cost", "maintenance", "investigations", "investigationHours", "duplicateHours", "firstDiagnosis", "subsequentDiagnosis", "investment", "lessons", "retained", "applications", "validatedApplications", "transfers", "incorrect", "expertQueue", "concentration", "survival", "reuseRate", "workerVersions", "knowledgeDowntime"],
+    "assets": ["ownership-schema.js", "learning-lab.js", "learning-plots.js", "learning-surface.json"]
   },
   {
     "id": "cost-of-automation",
@@ -95,6 +114,24 @@
     "odd": "automation-economics.md",
     "interpretation": "52 synthetic work weeks. Cost and savings are dollars; gross, net, debt and displaced are hours. Break-even is the first nonnegative week after useful output. Missing rates and break-even are −1.",
     "metrics": ["week", "cost", "gross", "net", "savings", "maintenance", "perWorkflow", "share", "perOutcome", "reliability", "incidents", "frequency", "breakEven", "backlog", "debt", "displaced", "product", "value", "manual", "accepted", "human", "hours", "exposure", "runs", "failures", "rejected", "outstanding", "concentration", "workflows", "sustainability", "implementation", "supervision", "retired"],
+    "assets": []
+  },
+  {
+    "id": "monoculture",
+    "title": "The Monoculture",
+    "question": "When do cheaper standard tools turn isolated mistakes into enterprise losses?",
+    "odd": "monoculture.md",
+    "interpretation": "104 synthetic weeks. Compare loss in business-value units, mean loss in the worst 5% of weeks, changes per 100 operating credits and unfinished work. Concentration measures ancestry, not error dependence. Missing rates or censored recovery are −1.",
+    "metrics": ["week", "offered", "delivered", "spent", "operating", "hours", "efficiency", "backlog", "open", "loss", "peakLoss", "affected", "peakRecovery", "saturated", "threshold", "shortfall", "lossHHI", "hhi", "diversity", "evidenceHHI", "nominal", "effective", "overlap", "agreement", "joint", "cofailure", "automated", "escaped", "mistakes", "caught", "integration", "conflicts", "closed", "switches", "upgrades", "rollbacks", "migrationCost", "timeToDiversity", "rebuildCost", "reserveUses", "reserveCost", "adopted", "maintenance", "learningQueue", "held", "concurrent"],
+    "assets": []
+  },
+  {
+    "id": "digital-immune-system",
+    "title": "The Digital Immune System",
+    "question": "Can an enterprise prevent repeat incidents without slowing delivery?",
+    "odd": "digital-immune-system.md",
+    "interpretation": "Two synthetic years. Hazard counts repeats per 100 relevant deliveries. Prevention counts would-be introductions on delivered work; compare throughput, harms and reporting too. No breach or unavailable ratio is −1.",
+    "metrics": ["day", "delivered", "value", "debt", "firstBreach", "violations", "bounded", "relevant", "hazard", "introduced", "novel", "exact", "related", "crossRepo", "regression", "firstExposure", "repeatExposure", "prevented", "harmful", "discovered", "discoveries", "repeatReports", "lessons", "received", "understood", "adopted", "retained", "lost", "departed", "acquisition", "diffusion", "adoption", "transferEffect", "teamEffect", "freshEffect", "olderEffect", "incorrect", "falseAlarms", "maintenance", "maintenanceCost", "learningQueue", "learningCost", "spent"],
     "assets": []
   },
   {

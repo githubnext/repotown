@@ -4,6 +4,166 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("learning lab traces a use to its source and discards evidence when changing the intervention", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime&arm=Local+enterprise&seed=7#learning-dividend` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const find = label => document.querySelector(`[aria-label="${label}"]`);
+    for (let i = 0; i < 400 && !find("Lesson provenance"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    const events = Array.from(find("Lesson provenance").tBodies[0].rows, row => row.cells[1].textContent);
+    const action = find("Intervention");
+    action.value = "runtime";
+    action.dispatchEvent(new Event("change"));
+    const stale = !!find("Lesson provenance");
+    await [...document.querySelectorAll("button")].find(b => b.textContent === "Compare with no change").onclick();
+    const months = Array.from(find("Learning over time").tBodies[0].rows, row => row.cells[1].textContent === row.cells[2].textContent);
+    return { events, stale, months };
+  });
+  assert.ok(result.events.includes("published"));
+  assert.ok(result.events.includes("applied"));
+  assert.equal(result.events.at(-1), "validated");
+  assert.equal(result.stale, false);
+  assert.ok(result.months.slice(0, 6).every(Boolean));
+  assert.ok(result.months.slice(6).includes(false));
+});
+
+cityTest("learning slide waits for a prediction, stops and reruns the matched CLI pair", async ({ evaluate, send, waitForNavigation }) => {
+  const { design, url } = await resolveStudy({ id: "lesson", template: "learning-dividend", seeds: [7],
+    arms: ["Local none", "Local enterprise"] });
+  const expected = await runTrials(design, url, 2);
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/cracktro/#com-learning-dividend` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const slide = document.querySelector('[data-slide-scope="com-learning-dividend"]');
+    const button = name => [...slide.querySelectorAll(".rt-side button")].find(b => b.textContent === name && !b.disabled);
+    const wait = async check => {
+      for (let i = 0; i < 600 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 25));
+      if (!check()) throw new Error(slide.innerText);
+    };
+    await wait(() => slide.querySelector(".clock").textContent.includes("month 0/"));
+    const panel = slide.querySelector(".rt-side");
+    const gated = !button("Step") && !button("Run") && !panel.innerText.includes("Recorded study");
+    button("Yes").click();
+    button("Step").click();
+    await wait(() => button("Run"));
+    button("Run").click();
+    button("Stop").click();
+    button("Rerun").click();
+    await wait(() => button("Rerun") && slide.querySelector("iframe")?.contentWindow.town?.viewer);
+    const values = () => Array.from(slide.querySelectorAll("tbody tr:first-child td"), td => td.textContent);
+    const hours = values().map(value => Number(value.replaceAll(",", "")));
+    const revealed = panel.innerText.includes("Recorded study") && panel.scrollHeight <= panel.clientHeight;
+    button("Reset").click();
+    return { gated, hours, revealed, cleared: values() };
+  });
+  assert.equal(result.gated, true);
+  assert.equal(result.revealed, true);
+  assert.deepEqual(result.hours, expected.map(r => r.state.duplicateHours));
+  assert.deepEqual(result.cleared, ["—", "—"]);
+}, null, 120000);
+
+cityTest("Monoculture follows shared receipts and replays a separate source on the same incident week", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/monoculture.html?seed=7` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const el = id => document.getElementById(id);
+    async function ready() {
+      for (let i = 0; i < 400 && document.querySelector("main").hidden; i++) {
+        if (el("error").textContent) throw new Error(el("error").textContent);
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if (document.querySelector("main").hidden) throw new Error("Replay did not load");
+    }
+    await ready();
+    const end = el("clock").textContent;
+    el("peak").click();
+    el("layer").value = "dataset";
+    el("layer").dispatchEvent(new Event("change"));
+    el("commit").click();
+    const before = el("finding").textContent, week = el("week").value;
+    const reference = () => Array.from(el("stats").rows, r => r.cells[2].textContent);
+    const baseline = reference();
+    document.querySelector("[name=evidence]").value = "1";
+    el("policy").requestSubmit();
+    await ready();
+    return { before, week, end, baseline, reference: reference(), after: el("focus").textContent,
+      replay: el("week").value, receipts: el("links").children.length };
+  });
+  assert.equal(result.end, "Week 104 / 104");
+  assert.match(result.before, /24 of 24/);
+  assert.match(result.after, /6 of 24/);
+  assert.equal(result.week, result.replay);
+  assert.equal(result.receipts, 3);
+  assert.deepEqual(result.reference, result.baseline);
+});
+
+cityTest("ownership lab replays a matched migration and replaces stale evidence on a staffing change", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime&arm=CAO&seed=7#centralization-dividend` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const find = label => document.querySelector(`[aria-label="${label}"]`);
+    for (let i = 0; i < 400 && !find("Upgrade propagation"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    const change = (name, value) => {
+      const select = find(name);
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    };
+    const before = find("Upgrade propagation").rows.length;
+    change("Portfolio", "migration");
+    change("Runtime shock month", "4");
+    change("Engineers", "2");
+    const stale = !!find("Upgrade propagation");
+    await [...document.querySelectorAll("button")].find(b => b.textContent === "Compare with Local").onclick();
+    change("Break-even panel", "heterogeneity");
+    return { before, stale, after: find("Upgrade propagation").rows.length, consumers: find("Consumer repository").length,
+      teams: find("Team incidence").rows.length, panels: find("Paired break-even surface").rows.length,
+      migrated: document.body.innerText.includes("200/200 migrations") };
+  });
+  assert.deepEqual(result, { before: 13, stale: false, after: 13, consumers: 100, teams: 21, panels: 6, migrated: true });
+});
+
+cityTest("institutional memory scrubs evidence by review time and replays a matched learning plan", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/digital-immune-system.html?seed=7` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const el = id => document.getElementById(id);
+    async function ready() {
+      for (let i = 0; i < 400 && document.querySelector("main").hidden; i++) {
+        if (el("error").textContent) throw new Error(el("error").textContent);
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if (document.querySelector("main").hidden) throw new Error("Replay did not load");
+    }
+    await ready();
+    const evidence = el("evidence").innerText;
+    const baseline = el("counts").querySelector("strong").textContent.split(" / ")[1];
+    el("day").value = "1";
+    el("day").dispatchEvent(new Event("input"));
+    const start = [el("case").options.length, el("history").children.length, el("decision").options.length];
+    el("plan").value = "Champions";
+    el("policy").requestSubmit();
+    await ready();
+    return { evidence, baseline, start, title: el("legend").textContent, challenge: el("challenge").textContent,
+      matched: el("counts").querySelector("strong").textContent.split(" / ")[1] };
+  });
+  assert.match(result.evidence, /Received day .*adopted day/);
+  assert.match(result.evidence, /installed version lagged/);
+  assert.deepEqual(result.start, [0, 0, 1]);
+  assert.equal(result.baseline, result.matched);
+  assert.match(result.title, /Champions .*None/);
+  assert.match(result.challenge, /^Won/);
+});
+
 cityTest("calibration shows synthetic uncertainty and never falls back to example results on a bad import", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

@@ -7,6 +7,13 @@
 
 ## Overview
 
+In [long-horizon continuation](reconstructed-enterprise.md), the same economy
+can also resume dated assets in an existing portfolio. The host supplies its
+roster, repositories, deployment files, intake and clock. A weekly review
+submits work to the host and listens for its service and push events; it
+does not advance a second town or add Parcel's product stream. The greenfield
+year and its accounting below use the original standalone clock.
+
 **Purpose and patterns.** Does time saved by *accepted* automation survive a
 year of upgrades and repairs? Compare delivered value, not the count of
 installed files. An early break-even is not a guarantee of positive final

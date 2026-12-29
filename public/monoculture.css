@@ -1,0 +1,25 @@
+main[hidden] { display: none }
+nav, #clock { margin-left: auto }
+header nav.bar { column-gap: 1.2rem }
+.scrub { margin-top: .6rem }
+#week { flex: 1; min-width: 4rem; accent-color: var(--ui-accent) }
+#policy { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin: .8rem 0 }
+#policy button { grid-column: 1 / -1 }
+.grid { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+td, th { padding: .4rem; border-bottom: 1px solid var(--ui-line); text-align: right }
+th:first-child { text-align: left }
+#map td { background: var(--ui-inset); white-space: nowrap; font: 13px/1.6 var(--mono) }
+#map td.shared { background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-inset)); font-weight: 700 }
+#map tr[aria-current] th { box-shadow: inset 3px 0 var(--ui-accent) }
+#map button { background: transparent; color: var(--ui-fg); padding: 2px 6px; white-space: nowrap; border: none }
+#strip { display: flex; align-items: end; height: 58px; background: var(--ui-inset); margin: .6rem 0 }
+#strip i { flex: 1; height: 100%; position: relative }
+#strip i::before, #strip i::after { content: ""; position: absolute; inset: auto 0 0; height: var(--now); background: var(--ui-accent) }
+#strip i::after { bottom: var(--base); background: var(--ui-warning); height: 2px }
+#strip i[aria-current] { outline: 2px solid var(--ui-fg) }
+#history { max-height: 14rem; overflow: auto }
+summary { cursor: pointer; font-weight: 600 }
+#links { font: 13px/1.5 var(--mono) }
+#finding, #error { font-weight: 600; color: var(--ui-fg) }
+@media (max-width: 850px) { nav { margin: 0 } }

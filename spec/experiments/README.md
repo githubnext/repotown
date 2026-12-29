@@ -10,6 +10,13 @@ To run a smaller selection on the current engine, see the
 [study catalog crosswalk](../empirical/older-experiments.md). The catalog
 uses the original inputs, not the stored measurements.
 
+[The Centralization Dividend](../empirical/centralization-dividend.md)
+compares five ownership models on the same greenfield workloads.
+`node scripts/experiments.mjs show 2026-12-29-centralization-dividend`
+reports paired differences from Local; `replay` checks each measurement
+against the worker. `node scripts/centralization.mjs verify` separately
+reproduces the multi-year panels, including migrations and native routing.
+
 [The Cost of Automation](../empirical/cost-of-automation.md) compares seven
 matched routing policies. `node scripts/experiments.mjs show
 2026-12-28-cost-of-automation` reports enterprise-paired differences against

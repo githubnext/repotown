@@ -14,7 +14,7 @@ export const RUNTIME_FILES = [
   "scripts/study.mjs", "scripts/study-worker.mjs", "scripts/optimize.mjs", "scripts/forecast.mjs",
   ...["enterprise", "enterprise-model", "enterprise-validation", "enterprise-recovery", "weekly-rollout", "policy-rollout", "review-rollout", "interventions", "inference", "discrepancies",
     "telemetry", "benchmark", "calibration", "forecast", "validation", "continuation", "continuation-metrics", "reconstruction",
-    "reconstruction-study", "receipts", "recovery", "observations"].map(name => `scripts/empirical/${name}.mjs`),
+    "reconstruction-study", "receipts", "recovery", "observations", "adequacy", "adequacy-panel", "adequacy-metrics"].map(name => `scripts/empirical/${name}.mjs`),
   "scripts/replay-github.mjs", "spec/empirical/reconstructed-enterprise.md", "spec/empirical/reconstruction-github.json",
   "scripts/scan-town.mjs", "scripts/playbook-study.mjs", "scripts/extension-design.mjs", "scripts/extension-study.mjs",
   "scripts/extension-capacity-study.mjs", "scripts/extension-decomposition-study.mjs", "scripts/extension-recipe-study.mjs",

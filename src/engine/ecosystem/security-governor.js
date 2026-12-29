@@ -5,6 +5,69 @@ import { collectProvenance } from "../provenance.js";
 import { oneOf } from "../util.js";
 import { agentArmsRace } from "./agent-arms-race.js";
 
+export function portfolioAdmission(policy, critical, bills, effective) {
+  if (policy.strategy !== "guarded" || !critical) return true;
+  const [developer, ...reviewers] = bills;
+  return effective >= policy.minChecks && reviewers.slice(0, 3).some(check =>
+    check.family !== developer.family && check.dataset !== developer.dataset && check.pool !== developer.pool);
+}
+
+// Weekly portfolio actuator. Repository requests contend with mandates on
+// the same delayed, metered ledger as the operational governor.
+export function portfolioGovernor(sites, policy) {
+  const { strategy, stacks, pace, reserve, limit, minChecks } = policy;
+  const initial = {}, actuators = {};
+  for (const { repo, index, critical } of sites) {
+    initial[repo] = ["rebuild", "guarded"].includes(strategy) || strategy === "critical" && !critical ? 0 : index % stacks;
+    actuators[repo] = { min: 0, max: stacks - 1, delay: reserve ? 1 : 3, minimum: 4, cost: reserve ? 2 : 6 };
+  }
+  const rights = Object.keys(initial);
+  const enterprise = { id: "portfolio", scope: "enterprise", rights, interval: 1,
+    propose({ day, observation: o, active }) {
+      if (strategy === "diffuse") return [];
+      const orders = [];
+      let changes = 0;
+      const counts = o.counts.slice();
+      for (const { repo, index, critical } of sites) {
+        const current = active[repo];
+        let value = index % stacks;
+        if (strategy === "critical" && !critical || strategy === "rebuild" && day <= 52) value = 0;
+        if (strategy === "guarded") {
+          const over = counts[current] * 100 > sites.length * limit;
+          const concentrated = counts.reduce((s, n) => s + (n / sites.length) ** 2, 0) * 100 > policy.hhi;
+          const target = counts.indexOf(Math.min(...counts));
+          if ((!over && !concentrated && (!critical || o.coverage[index] >= minChecks)) ||
+              counts[current] <= counts[target] + 1) {
+            orders.push({ key: repo, value: current, reason: "Maintain exposure limits" });
+            continue;
+          }
+          value = target;
+        }
+        if (value !== current) {
+          if (changes >= pace) value = current;
+          else changes++;
+          counts[current]--;
+          counts[value]++;
+        }
+        orders.push({ key: repo, value, reason: "Balance exposure within migration capacity",
+          expected: "Separate critical workloads and limit supplier share" });
+      }
+      return orders;
+    } };
+  const teams = { id: "leads", scope: "repository", rights, interval: 4,
+    propose({ observation: o, active }) {
+      return sites.flatMap(({ repo, index }) => {
+        const scores = o.counts.map((count, i) => .5 * count + o.experience[index][i] +
+          2 * Number(active[repo] === i) - 12 * o.reports[i] + o.experiment[index][i]);
+        const value = scores.indexOf(Math.max(...scores));
+        return value === active[repo] ? [] : [{ key: repo, value, reason: "Local price, experience and reports",
+          expected: "Lower operating cost and fewer returns" }];
+      }).slice(0, pace);
+    } };
+  return { initial, ...governance({ initial, actuators, controllers: [enterprise, teams],
+    objective: { limit, minChecks, hhi: policy.hhi, pace } }) };
+}
+
 export const families = ["open", "adaptive", "fixed", "threshold", "aimd", "pi", "buckets",
   "backpressure", "forecast", "hybrid"];
 export const scenarios = ["steady", "ramp", "surge", "cheap", "incident", "shortage", "holiday",
@@ -215,8 +278,8 @@ export function exportGovernor(input = {}) {
       extra: "enterprise allocation", diverse: "independent grader" } };
 }
 
-export function securityGovernor(seed, input = {}) {
-  return simulate(seed, input, false);
+export function securityGovernor(seed, input = {}, study = undefined) {
+  return simulate(seed, input, false, study);
 }
 
 export function oracleBenchmark(seed, input = {}) {
@@ -234,16 +297,21 @@ export function operatingRegion(row, prior) {
     bounded: Number(!row.violations && productive && !growing) };
 }
 
-function simulate(seed, input, oracle) {
+function simulate(seed, input, oracle, study = undefined) {
   const policy = exportGovernor(input), p = policy.assumptions;
-  const horizon = p.warmup + p.intervention + p.recovery;
+  const horizon = study?.horizon ?? p.warmup + p.intervention + p.recovery;
   const race = agentArmsRace(seed, { development: 100, defense: 50, autonomy: 5, diverse: 1,
     adaptive: Number(p.controller === "adaptive"), benign: p.benign, size: p.size, topology: p.topology,
-    pressure: p.pressure, devReliability: p.reliability, defReliability: p.reliability }, horizon);
+    pressure: p.pressure, devReliability: p.reliability, defReliability: p.reliability }, horizon, study?.plant);
   const sensor = observer(seed, oracle ? { ...p, latency: 0, coverage: 100, sampling: 100, outage: 0,
     uncertainty: 0, retention: 21 } : p);
+  const rules = controllers(p);
+  if (study?.investment) {
+    policy.actuators.learning = study.investment.rule;
+    rules.push(study.investment.controller);
+  }
   const initial = Object.fromEntries(Object.entries(policy.actuators).map(([k, v]) => [k, v.initial]));
-  const loop = governance({ ...policy, initial, controllers: controllers(p), shadow: !!p.shadow });
+  const loop = governance({ ...policy, initial, controllers: rules, shadow: !!p.shadow });
   let row = { ...race.measures(), ...race.ledger(), limit: p.limit, estimate: -1, exhaustion: -1,
     admission: 16, violations: 0, excess: 0, overshoot: 0, switches: 0, reversals: 0, overhead: 0,
     streak: 0, longest: 0, direction: 0, observation: null, active: initial, deferred: 0,
@@ -252,6 +320,7 @@ function simulate(seed, input, oracle) {
     const day = row.day + 1;
     if (day > horizon) throw new Error("Governor horizon exceeded");
     const env = environment(day, p), observed = sensor.read(day);
+    if (study) Object.assign(env, study.demand(day, env.demand));
     const observation = oracle && observed ? { ...observed, estimate: row.debt } : observed;
     const { active, cost, applied } = loop.step(day, observation, 24 - p.elasticity);
     const m = race.advance({ ...active, ...env, cost, delegated: p.delegated && !p.shadow, shadow: p.shadow });
