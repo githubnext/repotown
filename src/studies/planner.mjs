@@ -1,7 +1,7 @@
 // Pre-execution resource planning, budget estimation, historical run calibration,
 // host compute vs simulated enterprise cost separation, and sequential allocation hints (#576).
 import { availableParallelism } from "node:os";
-import { sha256Hex } from "./provenance.mjs";
+import { studyDefinitionFingerprint } from "./provenance.mjs";
 
 /**
  * Build a comprehensive pre-execution plan & resource estimate for a resolved study.
@@ -30,7 +30,7 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
   const totalTrials = trialsPlan.length;
   const effectiveJobs = Math.max(1, Math.min(requestedJobs, maxWorkersCap, Math.max(1, totalTrials)));
 
-  const definitionSha256 = sha256Hex({
+  const definitionSha256 = studyDefinitionFingerprint({
     templateId: definition.template,
     studyId: definition.id,
     measurementVersion: definition.version ?? 1,
@@ -39,6 +39,11 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
     batchSteps: design.batchSteps ?? design.steps,
     seeds: design.seeds,
     arms: design.arms,
+    question: definition.question,
+    interpretation: definition.interpretation ?? null,
+    metrics: definition.metrics?.items ?? [],
+    factorial: definition.factorial ?? null,
+    limitations: definition.limitations ?? [],
   });
 
   // Check historical persisted runs for exact cached measurements and duration calibration
@@ -112,7 +117,14 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
     typeof budget.researchBudget === "number";
 
   let sequentialAllocationHint = null;
-  if (isConstrained || (armNames.length > 2 && design.seeds.length >= 4)) {
+  if (definition.factorial) {
+    sequentialAllocationHint = {
+      reference: "#576",
+      applicable: false,
+      strategy: "preserve-complete-factorial",
+      summary: "Keep every factor combination on matched seeds; pruning arms breaks estimability of factorial main effects and interactions.",
+    };
+  } else if (isConstrained || (armNames.length > 2 && design.seeds.length >= 4)) {
     const capTrials = typeof budget.maxTrials === "number"
       ? Math.max(armNames.length, Math.floor(budget.maxTrials))
       : totalTrials;

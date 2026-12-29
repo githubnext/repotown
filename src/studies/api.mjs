@@ -27,6 +27,7 @@ import {
   createSanitizedBundle,
   sha256File,
   sha256Hex,
+  studyDefinitionFingerprint,
   writePrivateOutsideRepo,
 } from "./provenance.mjs";
 import {
@@ -163,6 +164,8 @@ export function recomputeResultsFromRecord(rec) {
     seeds: rec.manifest.design?.seeds ?? [],
     referenceArm: rec.manifest.protocol?.referenceArm ?? "reference",
     metricsMeta: rec.manifest.studyMetadata?.metricsMeta ?? [],
+    limitations: rec.manifest.studyMetadata?.limitations ?? [],
+    factorial: rec.manifest.studyMetadata?.factorial ?? null,
     trials: orderedTrials,
   });
   if (
@@ -842,6 +845,7 @@ export function createStudiesService(config = {}) {
         steps: options.steps,
         arms: options.arms,
         parameters: options.parameters,
+        budget: options.budget,
       },
     });
     if (!check.valid || !check.resolved) {
@@ -908,6 +912,7 @@ export function createStudiesService(config = {}) {
         steps: options.steps,
         arms: options.arms,
         parameters: options.parameters,
+        budget: options.budget,
       },
     });
     if (!check.valid || !check.resolved) {
@@ -1056,6 +1061,8 @@ export function createStudiesService(config = {}) {
         seeds: loaded.manifest?.design?.seeds ?? [],
         referenceArm: loaded.manifest?.protocol?.referenceArm ?? "reference",
         metricsMeta: loaded.manifest?.studyMetadata?.metricsMeta ?? [],
+        limitations: loaded.manifest?.studyMetadata?.limitations ?? [],
+        factorial: loaded.manifest?.studyMetadata?.factorial ?? null,
         trials: orderedTrials,
       }));
 
@@ -1096,6 +1103,8 @@ export function createStudiesService(config = {}) {
       title: summary.title,
       question: summary.question,
       interpretation: summary.interpretation,
+      ...(summary.limitations?.length ? { limitations: summary.limitations } : {}),
+      ...(summary.factorialEffects ? { factorialEffects: summary.factorialEffects } : {}),
       historical: Boolean(loaded.historical),
       ...(loaded.historical ? {
         references: loaded.references ?? summary.references ?? null,
@@ -1146,6 +1155,8 @@ export function createStudiesService(config = {}) {
       scientificOutcome: res.scientificOutcome,
       metrics: res.metrics,
       arms: res.arms,
+      ...(res.limitations?.length ? { limitations: res.limitations } : {}),
+      ...(res.factorialEffects ? { factorialEffects: res.factorialEffects } : {}),
     };
   }
 
@@ -1899,7 +1910,7 @@ export function createStudiesService(config = {}) {
     const recomputedSeedSha = sha256Hex(expectedSeedManifest);
     const seedManifestValid = recomputedSeedSha === manifest.fingerprints.seedManifestSha256;
 
-    const recomputedDefSha = sha256Hex({
+    const recomputedDefSha = studyDefinitionFingerprint({
       templateId: manifest.templateId,
       studyId: manifest.studyId,
       measurementVersion: manifest.protocol.measurementVersion,
@@ -1908,6 +1919,11 @@ export function createStudiesService(config = {}) {
       batchSteps: manifest.design.batchSteps,
       seeds: manifest.design.seeds,
       arms: manifest.design.arms,
+      question: manifest.protocol.question,
+      interpretation: manifest.studyMetadata?.interpretation ?? null,
+      metrics: manifest.studyMetadata?.metricsMeta ?? [],
+      factorial: manifest.studyMetadata?.factorial ?? null,
+      limitations: manifest.studyMetadata?.limitations ?? [],
     });
     const definitionManifestValid = recomputedDefSha === manifest.fingerprints.definitionSha256;
 

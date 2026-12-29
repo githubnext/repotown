@@ -1076,6 +1076,8 @@ export async function executePersistedRun({
     seeds: manifest.design.seeds,
     referenceArm: manifest.protocol.referenceArm,
     metricsMeta: manifest.studyMetadata?.metricsMeta ?? [],
+    limitations: manifest.studyMetadata?.limitations ?? [],
+    factorial: manifest.studyMetadata?.factorial ?? null,
     trials: orderedTrials,
   });
 
@@ -1217,6 +1219,8 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
       interpretation: resolved.definition.interpretation,
       oddFile: resolved.entry.odd,
       metricsMeta: resolved.metricsMeta,
+      limitations: resolved.definition.limitations ?? [],
+      factorial: resolved.definition.factorial ?? null,
     };
 
     /** @type {string | null} */
@@ -1728,6 +1732,8 @@ export function createRunsStore({ cwd = process.cwd(), repoRoot, env = process.e
         seeds: manifest.design.seeds,
         referenceArm: manifest.protocol.referenceArm,
         metricsMeta: manifest.studyMetadata?.metricsMeta ?? [],
+        limitations: manifest.studyMetadata?.limitations ?? [],
+        factorial: manifest.studyMetadata?.factorial ?? null,
         trials,
       });
       if (onDiskResults && typeof onDiskResults === "object" && "generatedAt" in onDiskResults) {

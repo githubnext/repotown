@@ -148,6 +148,18 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
 
   const valueMetric = def.metrics.items.find((/** @type {any} */ m) => m.name === "value");
   assert.ok(valueMetric);
+
+  const surge = await service.describe("enterprise-campaign-surge");
+  assert.equal(surge.factorial.factors.length, 6);
+  assert.ok(surge.metrics.items.some((/** @type {any} */ item) => item.name === "maintenance"));
+  assert.ok(surge.metrics.items.some((/** @type {any} */ item) => item.name === "runnerHours"));
+  assert.ok(surge.limitations.some((/** @type {any} */ item) => item.classification === "unidentifiable"));
+  assert.ok(surge.limitations.some((/** @type {any} */ item) => item.classification === "inferred"));
+  assert.ok(surge.odd.sections.decisionsAndEmergence);
+  assert.equal(surge.metrics.items.find((/** @type {any} */ item) => item.name === "recoveryDays").censoredWhenSentinel, true);
+  const surgeEstimate = await service.estimate("enterprise-campaign-surge");
+  assert.equal(surgeEstimate.totalTrials, 512);
+  assert.equal(surgeEstimate.sequentialAllocationHint.applicable, false);
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");
 
@@ -841,6 +853,19 @@ test("runtime budget pause, cross-run horizon/multi-arm compare, tamper detectio
   const logCheck = verifyTamperedLog.checks.find((/** @type {any} */ c) => c.id === "trials-log-integrity");
   assert.ok(logCheck);
   assert.equal(logCheck.ok, false);
+
+  // Semantic metadata is part of the definition fingerprint, not just the executable recipe.
+  const manifestJsonPath = join(cwd, ".repotown/runs", twoSeedRun.runId, "manifest.json");
+  const originalManifestText = await readFile(manifestJsonPath, "utf8");
+  const tamperedManifest = JSON.parse(originalManifestText);
+  tamperedManifest.studyMetadata.interpretation = "Tampered study interpretation";
+  await writeFile(manifestJsonPath, `${JSON.stringify(tamperedManifest, null, 2)}\n`, "utf8");
+  const verifyTamperedMetadata = await service.verify(twoSeedRun.runId, { jobs: 2 });
+  assert.equal(verifyTamperedMetadata.verified, false);
+  const definitionCheck = verifyTamperedMetadata.checks.find((/** @type {any} */ c) => c.id === "definition-fingerprint");
+  assert.ok(definitionCheck);
+  assert.equal(definitionCheck.ok, false);
+  await writeFile(manifestJsonPath, originalManifestText, "utf8");
 
   // 4. Historical Format v1 (`2026-12-26-rollout-policy` multi-baseline `references` + `2026-12-14-flow` verify & drift replay)
   const rolloutHist = await service.results("2026-12-26-rollout-policy");

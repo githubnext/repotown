@@ -70,6 +70,28 @@ export function sha256File(filePath) {
 }
 
 /**
+ * Fingerprint a study protocol and its result-interpretation metadata.
+ * @param {Record<string, any>} definition
+ */
+export function studyDefinitionFingerprint(definition) {
+  return sha256Hex({
+    templateId: definition.templateId,
+    studyId: definition.studyId,
+    measurementVersion: definition.measurementVersion,
+    model: definition.model,
+    steps: definition.steps,
+    batchSteps: definition.batchSteps,
+    seeds: definition.seeds,
+    arms: definition.arms,
+    question: definition.question,
+    interpretation: definition.interpretation,
+    metrics: definition.metrics,
+    factorial: definition.factorial,
+    limitations: definition.limitations,
+  });
+}
+
+/**
  * Classify whether a study spec/run contains private local enterprise evidence vs public synthetic data.
  * @param {{ spec?: Record<string, any>, options?: Record<string, any> }} params
  */
@@ -122,7 +144,7 @@ export function buildProvenanceManifest({
   const oddSha256 = sha256File(oddFilePath);
   const simRuntimeSha256 = sha256File(join(repoRoot, "public/cracktro/sim.js"));
 
-  const definitionPayload = {
+  const definitionSha256 = studyDefinitionFingerprint({
     templateId: studyDef.template,
     studyId: studyDef.id,
     measurementVersion: studyDef.version ?? 1,
@@ -131,8 +153,12 @@ export function buildProvenanceManifest({
     batchSteps: design.batchSteps ?? design.steps,
     seeds: design.seeds,
     arms: design.arms,
-  };
-  const definitionSha256 = sha256Hex(definitionPayload);
+    question: studyDef.question,
+    interpretation: studyDef.interpretation ?? null,
+    metrics: studyDef.metrics?.items ?? [],
+    factorial: studyDef.factorial ?? null,
+    limitations: studyDef.limitations ?? [],
+  });
 
   const seedManifest = trialsPlan.map(t => ({
     trialIndex: t.trialIndex,
