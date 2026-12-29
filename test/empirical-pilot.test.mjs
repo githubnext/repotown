@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { audit, designPilot, monitor } from "../scripts/empirical/pilot-design.mjs";
 import { analyze } from "../scripts/empirical/pilot-analysis.mjs";
-import { collect, native } from "../scripts/empirical/pilot-forecast.mjs";
+import { collect, native, policyPeriods } from "../scripts/empirical/pilot-forecast.mjs";
 import { referenceOutcomes } from "../scripts/empirical/pilot-reference.mjs";
+import { referenceCohort } from "../scripts/empirical/predictive-reference.mjs";
 import { example, register, registryEntry, reveal, validation } from "../scripts/empirical/pilot.mjs";
 import { classes } from "../scripts/empirical/receipts.mjs";
 
@@ -60,13 +61,73 @@ test("weak uptake does not manufacture an adopter effect and partial monitoring 
   assert.throws(() => analyze(s, plan, { rows, flags: [] }), /periods/);
 });
 
-test("GitHub and Actions measurement requires complete, authorized unit coverage", t => {
+test("observational comparisons require observed donor and onset histories; randomized ITT does not", () => {
+  for (const design of ["did", "synthetic", "pairs"]) {
+    const s = example(design), plan = designPilot(s);
+    const obs = referenceOutcomes(s, plan.assignment, "benefit", 2);
+    for (const r of obs.rows) r.adoption.fill(1);
+    const a = analyze(s, plan, obs);
+    if (design === "pairs") {
+      assert.equal(a.status, "estimated");
+      assert.equal(a.estimates[0].product.firstStage, 0);
+    } else {
+      assert.equal(a.estimates, null);
+      assert.match(a.reasons.join(), /donor status/);
+    }
+  }
+});
+
+test("synthetic contrasts never borrow a later-treated unit as a weighted donor", () => {
+  const s = example("synthetic");
+  s.units.forEach((u, i) => Object.assign(u, i % 3 === 1 ? { start: 2 } : i % 3 === 2 ? { weight: 1 } : {}));
+  const plan = designPilot(s);
+  const obs = referenceOutcomes(s, plan.assignment, "benefit", 2);
+  const result = analyze(s, plan, obs);
+  assert.equal(result.status, "conditional");
+  assert.deepEqual(result.estimates[0].product.cohorts, { 0: 4, 2: 4 });
+  obs.rows.find(r => r.adoption[2] && !r.adoption[1]).adoption[1] = .5;
+  assert.equal(analyze(s, plan, obs).estimates, null);
+});
+
+test("switchback forecasts match contemporaneous contrasts and detect residual queue effects", () => {
+  const s = { ...example("switchback"), secondary: [], safety: [{ metric: "product", maximum: 100 }] };
+  const plan = designPilot(s);
+  const simulate = sequence => sequence.map((v, t) => ({ product: 10 + v * 4 + (t >= 3 && sequence[0] ? 3 : 0) }));
+  const { paths, residualCarryover } = policyPeriods(s, plan, "steady", simulate);
+  const rows = plan.assignment.map(({ id, sequence }) => ({ id, adoption: sequence,
+    values: { product: simulate(sequence).map(r => r.product) } }));
+  const observed = analyze(s, plan, { rows, flags: [] }).estimates[0].product;
+  assert.ok(residualCarryover);
+  assert.equal(paths[0][0].product, 11.8);
+  assert.ok(Math.abs(paths[1][0].product - paths[0][0].product - observed.effect) < 1e-10);
+});
+
+test("reference effects follow the policy, not its position in the manifest", () => {
+  const s = example();
+  const plan = designPilot(s);
+  for (const generator of ["constant", "queues"]) {
+    const truth = spec => referenceOutcomes(spec, plan.assignment, "maintenance", 7, generator).truth;
+    const original = truth(s);
+    const swapped = truth({ ...s, alternatives: s.alternatives.toReversed() });
+    const duplicate = truth({ ...s, alternatives: [s.alternatives[0], { ...s.alternatives[0], id: "copy" }] });
+    const deltas = (rows, arm) => rows.filter(r => r.arm === arm).map(r => r.delta);
+    assert.deepEqual(deltas(original, 1), deltas(swapped, 2));
+    assert.deepEqual(deltas(duplicate, 1), deltas(duplicate, 2));
+    assert.notDeepEqual(deltas(original, 1), deltas(original, 2));
+  }
+});
+
+function studyKey(t) {
   const previous = process.env.REPOTOWN_STUDY_KEY;
   process.env.REPOTOWN_STUDY_KEY = "synthetic-pilot-observations";
   t.after(() => {
     if (previous === undefined) delete process.env.REPOTOWN_STUDY_KEY;
     else process.env.REPOTOWN_STUDY_KEY = previous;
   });
+}
+
+test("GitHub and Actions measurement requires complete, authorized unit coverage", t => {
+  studyKey(t);
   const s = { ...example(), secondary: ["failed", "reviews"] };
   const at = s.origin;
   const coverage = { start: at, end: at + 24, status: "complete", types: Object.values(classes).flat() };
@@ -78,6 +139,78 @@ test("GitHub and Actions measurement requires complete, authorized unit coverage
   assert.throws(() => collect(s, { ...row, authorized: false }), /contract/);
   coverage.status = "partial";
   assert.throws(() => collect(s, row), /coverage/);
+});
+
+test("native rework seconds and failed campaigns cannot be replaced by unrelated receipt counters", t => {
+  studyKey(t);
+  const coverage = { start: 0, end: 24, status: "complete", types: Object.values(classes).flat() };
+  const row = { authorized: true, classified: true, measured: true, known: 25, adoption: [1],
+    batches: [{ source: "github", repo: "sample/a", observedAt: 24, coverage: [coverage],
+      jobs: [{ id: 1, completed_at: 10, conclusion: "failure" }] }] };
+  for (const [model, primary, measured] of [["cao", "failed", 0], ["decomposition", "rework", 3600]]) {
+    const s = { model, primary, secondary: [], origin: 0, period: 24 };
+    assert.throws(() => collect(s, row), /explicit measurement/);
+    const measuredValues = { [primary]: [measured] };
+    assert.deepEqual(collect(s, { ...row, measuredValues }).values, measuredValues);
+  }
+});
+
+test("unknown job outcomes and labor cannot clear safety checks; recoveries carry across cuts", t => {
+  studyKey(t);
+  const s = { model: "portfolio", primary: "resolved", secondary: ["security", "arrivals"], origin: 0, period: 24 };
+  const coverage = { start: 0, end: 48, status: "complete", types: Object.values(classes).flat() };
+  const row = events => ({ authorized: true, classified: true, measured: true, known: 49, adoption: [1, 1],
+    batches: [{ source: "enterprise", repo: "sample/a", observedAt: 48, coverage: [coverage], events }] });
+  for (const primary of ["workload", "effort"])
+    assert.throws(() => collect({ ...s, primary }, row([
+      { kind: "maintenance", type: "work", object: 1, at: 3 }])), /actor classification/);
+  assert.throws(() => collect({ ...s, primary: "failed" }, row([
+    { kind: "job", type: "finish", object: 1, at: 4 }])), /job outcome/);
+  const job = { kind: "job", type: "finish", object: 1, at: 4, result: "success" };
+  const work = { kind: "maintenance", type: "work", object: 1, at: 3, actorType: "bot" };
+  const safety = { ...s, primary: "failed", secondary: ["effort"] };
+  assert.throws(() => collect(safety, row([{ ...job, missing: ["outcome"] }])), /job outcome/);
+  assert.throws(() => collect(safety, row([{ ...work, missing: ["actor"] }])), /actor classification/);
+  assert.deepEqual(collect(safety, row([job, work])).values, { failed: [0, 0], effort: [0, 0] });
+  const receipts = row([{ kind: "remediation", type: "arrive", object: 1, at: 3 },
+    { kind: "remediation", type: "recover", object: 1, at: 28 },
+    { kind: "remediation", type: "complete", object: 1, at: 32 },
+    { kind: "remediation", type: "recover", object: 2, at: 4 }]);
+  assert.deepEqual(collect(s, receipts).values, { arrivals: [1, 0], resolved: [1, 1], security: [1, 1] });
+  coverage.types = coverage.types.filter(k => k !== "recover");
+  assert.throws(() => collect(s, receipts), /coverage/);
+});
+
+test("older history initializes the pilot; direct prospective reveal and record require verified receipts", t => {
+  studyKey(t);
+  const spec = example("pairs");
+  const { origin } = spec;
+  const types = Object.values(classes).flat();
+  const [history] = referenceCohort({ confirmation: { generator: "weekly", historyWeeks: 6, firstSeed: 115001 },
+    scenarios: ["aging"], horizons: [0] }, "confirmation", false);
+  const cohorts = [{ enterprise: "sample", scope: "enterprise", stratum: "steady", authorized: true, measured: true,
+    classified: true, archetype: "multi-repository", origins: [origin], start: 24, end: origin,
+    batches: [{ source: "enterprise", observedAt: 0, events: history.events,
+      coverage: history.repositories.map(repo => ({ repo, start: 0, end: origin, status: "complete", types })) }] }];
+  assert.ok(history.events.some(e => e.at < 24));
+  const receipt = (id, start) => ({ id, authorized: true, measured: true, classified: true,
+    adoption: [0], known: start + 25, batches: [{ source: "github", repo: `sample/${id}`, observedAt: start + 1,
+      coverage: [{ start, end: start + 168, status: "complete", types }] }] });
+  const s = { ...spec, evidence: "prospective", authorized: true, post: 1, secondary: ["reviews", "effort"] };
+  const units = spec.units.filter(u => u.stratum === "steady").map(u => {
+    const { values, repositories, receipts } = collect(s, receipt(u.id, origin - 168), true);
+    return { ...u, before: values, repositories, receipts };
+  });
+  const archive = register({ ...s, units }, { cohorts });
+  const { fingerprint } = archive;
+  const data = { fingerprint, flags: [], registration: { at: origin - 1, receipt: "synthetic test", fingerprint },
+    rows: units.map(u => receipt(u.id, origin)) };
+  const numeric = units.map(u => ({ id: u.id, adoption: [1], values: { product: [4], reviews: [0], effort: [0] } }));
+  assert.throws(() => reveal(archive, { ...data, rows: numeric }), /contract/);
+  assert.throws(() => registryEntry(archive, { ...data, rows: numeric }), /contract/);
+  assert.equal(reveal(archive, data).status, "estimated");
+  data.rows[0].batches[0].repo = "other/repo";
+  assert.throws(() => registryEntry(archive, data), /cohort/);
 });
 
 test("CAO adoption uses native dispatch and preserves the shared worker ceiling", () => {

@@ -165,6 +165,12 @@ export function eligiblePeriod(s, t) {
   return t >= s.washout && (t < split || t >= split + s.washout);
 }
 
+export function controlsAt(design, block, t, units) {
+  const synthetic = design === "synthetic";
+  const donors = block.filter(a => synthetic ? !a.sequence.some(Boolean) : !a.sequence[t]);
+  return donors.map(a => ({ ...a, weight: synthetic ? units.get(a.id).weight : 1 / donors.length }));
+}
+
 export function monitor(s, plan, rows, final = false) {
   const n = rows[0]?.adoption?.length;
   if (!integer(n, 1, s.post) || final && n !== s.post || rows.length !== plan.assignment.length ||

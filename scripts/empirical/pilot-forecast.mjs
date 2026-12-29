@@ -9,9 +9,9 @@ import { asOf, classes, ingest } from "./receipts.mjs";
 import { boundary } from "./reconstruction.mjs";
 import { generated, supports } from "./continuation.mjs";
 import { empirical, freezeWindow } from "./predictive.mjs";
-import { projection, record } from "./predictive-metrics.mjs";
+import { maintenance, projection, record } from "./predictive-metrics.mjs";
 import { referenceCohort } from "./predictive-reference.mjs";
-import { arms, byBlock, eligiblePeriod, metrics, series } from "./pilot-design.mjs";
+import { arms, byBlock, controlsAt, eligiblePeriod, metrics, series } from "./pilot-design.mjs";
 
 export function exampleHistories(s) {
   const historyWeeks = s.origin / 168;
@@ -41,7 +41,8 @@ function calibrate(s, panel) {
   if (store.events.some(e => e.at >= origin || e.observedAt >= origin) ||
       store.coverage.some(c => c.end > origin || c.observedAt >= origin)) throw Error("Future information in calibration");
   const prefix = asOf(store, origin);
-  const daily = projection({ origin: start, items: [], assets: [] }, prefix.events, origin - start).daily;
+  const daily = projection({ origin: start, items: [], assets: [] },
+    prefix.events.filter(e => e.at >= start), origin - start).daily;
   const means = record(["product", "effort", "resolved", "arrivals"], k => mean(daily.map(d => d[k])));
   // Request only the shortest window to obtain the original ABC-SMC training
   // and reconstruction. Never use its conditional paths or future intake.
@@ -55,14 +56,29 @@ function calibrate(s, panel) {
     initial, shared, fit: { ...fit, mixture: w.fit.mixture }, schedule, demand };
 }
 
-function measures(initial, events, hours) {
-  const totals = projection(initial, events, hours).path.at(-1);
-  const count = type => events.filter(e => e.type === type);
-  return { ...totals, reviews: count("approve").length, workload: count("work").filter(e => e.actorType === "person").length,
-    automated: count("automate").length };
+// Project continuously: a later completion or recovery consumes earlier stock.
+function measures(initial, events, period, n, requested) {
+  const { path } = projection(initial, events, period * n);
+  const counts = series(n, () => ({ reviews: 0, workload: 0, automated: 0, runnerHours: 0 }));
+  for (const e of events) {
+    const row = counts[Math.floor((e.at - initial.origin) / period)];
+    if (e.type === "approve") row.reviews++;
+    if (e.type === "work" && e.actorType === "person") row.workload++;
+    if (e.type === "automate") row.automated++;
+    if (e.type === "finish" && e.objects[0].kind === "job" && requested.includes("runnerHours")) {
+      if (!Number.isFinite(e.duration)) throw Error("Missing simulated job duration");
+      row.runnerHours += e.duration;
+    }
+  }
+  return counts.map((row, t) => {
+    const day = (t + 1) * period / 24 - 1;
+    const prior = path[day - period / 24];
+    const totals = path[day];
+    return record(requested, k => Object.hasOwn(row, k) ? row[k] :
+      ["debtMinutes", "maintenanceStock", "productStock"].includes(k) ? totals[k] : totals[k] - (prior?.[k] ?? 0));
+  });
 }
 
-// Use the same stock-flow operator at each cut. Stocks are levels, not flows.
 function trajectory(s, state, demand, schedule, seed, sequence, burden) {
   const policies = arms(s);
   const arm = policies[sequence[0]];
@@ -85,18 +101,7 @@ function trajectory(s, state, demand, schedule, seed, sequence, burden) {
     policy: arm.policy === "local" ? "adopt" : arm.policy, automate: true,
     schedule: [...schedule, ...policy], environmentRates: burden === "high" ? { churn: 40, evolution: 32 } : {} }, seed);
   for (let h = 0; h < s.period * s.post; h++) sim.step();
-  const events = sim.evidence();
-  let last = {};
-  return series(s.post, t => {
-    const hours = (t + 1) * s.period;
-    const prefix = events.filter(e => e.at < s.origin + hours);
-    const next = { ...measures(state, prefix, hours),
-      runnerHours: sum(prefix.filter(e => e.type === "finish" && e.objects[0].kind === "job").map(e => e.duration)) };
-    const row = record(metrics(s), k => ["debtMinutes", "maintenanceStock", "productStock"].includes(k) ?
-      next[k] : next[k] - (last[k] ?? 0));
-    last = next;
-    return row;
-  });
+  return measures(state, sim.evidence(), s.period, s.post, metrics(s));
 }
 
 export function native(s, arm, seed, burden) {
@@ -121,7 +126,7 @@ export function native(s, arm, seed, burden) {
   return [run(String(seed), options).metrics];
 }
 
-function paired(s, { paths, exposure = paths }, context) {
+function paired(s, { paths, exposure = paths, residualCarryover = false }, context) {
   for (const path of paths) for (const row of path) for (const k of metrics(s))
     if (!Object.hasOwn(row, k) || !Number.isFinite(row[k])) throw Error(`Unmeasured ${s.model} metric: ${k}`);
   const levels = paths.map(path => record(metrics(s), k => mean(path.map(r => r[k]))));
@@ -133,26 +138,42 @@ function paired(s, { paths, exposure = paths }, context) {
     const unsafe = exposure.map(path => Number(path.some(r => s.safety.some(rule => r[rule.metric] > rule.maximum))));
     const violation = unsafe.map(v => v * adoption + unsafe[0] * (1 - adoption));
     return { ...context, adoption, nominal: adoption === s.adoption && context.burden === "usual",
-      outcomes, effects, violation, levels };
+      outcomes, effects, violation, levels, ...(residualCarryover && { residualCarryover }) };
   });
 }
 
-function policyPeriods(s, plan, stratum, simulate) {
+export function policyPeriods(s, plan, stratum, simulate) {
   const baseline = simulate(Array(s.post).fill(0));
   if (["cluster", "pairs"].includes(s.design)) return { paths: [baseline, ...s.alternatives.map((_, i) =>
     simulate(Array(s.post).fill(i + 1)))] };
-  const cache = new Map();
-  const blocks = byBlock(plan.assignment.filter(a => a.stratum === stratum));
-  const cells = blocks.map(block => block.flatMap(({ sequence }) => {
-    if (!sequence.includes(1)) return [];
+  const units = new Map(s.units.map(u => [u.id, u]));
+  const assignment = plan.assignment.filter(a => a.stratum === stratum);
+  const cache = new Map(), exposure = [[], []];
+  for (const { sequence } of assignment) {
     const key = sequence.join();
-    if (!cache.has(key)) cache.set(key, simulate(sequence));
-    return sequence.flatMap((v, t) => v && eligiblePeriod(s, t) && block.some(a => !a.sequence[t]) ?
-      [[baseline[t], cache.get(key)[t]]] : []);
+    if (cache.has(key)) continue;
+    const rows = sequence.some(Boolean) ? simulate(sequence) : baseline;
+    rows.forEach((row, t) => exposure[sequence[t]].push(row));
+    cache.set(key, rows);
+  }
+  let residualCarryover = false;
+  const cells = byBlock(assignment).map(block => block.flatMap(({ sequence }) => {
+    if (!sequence.includes(1)) return [];
+    return sequence.flatMap((v, t) => {
+      if (!v || !eligiblePeriod(s, t)) return [];
+      const controls = controlsAt(s.design, block, t, units);
+      if (!controls.length) return [];
+      // AB/BA controls carry their own history, including work queued before crossover.
+      const outcome = a => cache.get(a.sequence.join())[t];
+      const control = record(metrics(s), k => sum(controls.map(a => a.weight * outcome(a)[k])));
+      if (s.design === "switchback" && controls.some(a => metrics(s).some(k => outcome(a)[k] !== baseline[t][k])))
+        residualCarryover = true;
+      return [[control, cache.get(sequence.join())[t]]];
+    });
   }));
   if (cells.some(rows => !rows.length)) throw Error("No contemporaneous support for forecast");
   return { paths: [0, 1].map(i => cells.map(rows => record(metrics(s), k => mean(rows.map(r => r[i][k]))))),
-    exposure: [baseline, [...cache.values()].flat()] };
+    exposure, residualCarryover };
 }
 
 export function forecast(s, input, plan) {
@@ -196,10 +217,32 @@ export function forecast(s, input, plan) {
   return { populations, draws: samples };
 }
 
+const portfolioCounters = ["product", "arrivals", "effort", "resolved", "throughput", "security", "rework", "failed",
+  "automated", "reviews", "workload"];
+
+function receiptMeasures(events, requested, start, period, n) {
+  const seen = new Set(), items = [];
+  for (const e of events) {
+    const o = e.objects[0];
+    if (e.type === "work" && (requested.includes("workload") || requested.includes("effort") && maintenance(o)) &&
+        (!e.actorType || e.missing.includes("actor"))) throw Error("Missing work actor classification");
+    if (requested.includes("failed") && e.type === "finish" && o.kind === "job" &&
+        (!e.result || e.missing.includes("outcome"))) throw Error("Missing job outcome");
+    if (requested.includes("security") && o.kind === "maintenance" && ["complete", "recover"].includes(e.type) &&
+        (!e.category || e.category === "unknown")) throw Error("Missing maintenance classification");
+    if (!["arrive", "reopen", "complete", "abandon", "recover"].includes(e.type) || seen.has(o.id)) continue;
+    // A terminal first transition identifies work already open at the boundary.
+    if (["complete", "recover"].includes(e.type)) items.push(o);
+    seen.add(o.id);
+  }
+  return measures({ origin: start, items, assets: [] }, events, period, n, requested.filter(k => portfolioCounters.includes(k)));
+}
+
 // Authorized, per-unit exports. Compliance is separately audited against
 // eligible work; recording a run does not prove that a policy was adopted.
 export function collect(s, row, before = false) {
-  if (row.authorized !== true || row.classified !== true || row.measured !== true) throw Error("Unverified observation contract");
+  if (row.authorized !== true || row.classified !== true || row.measured !== true || !Array.isArray(row.batches))
+    throw Error("Unverified observation contract");
   const store = ingest(row.batches, process.env.REPOTOWN_STUDY_KEY);
   const n = before ? s.baseline : row.adoption.length;
   const start = s.origin - (before ? n * s.period : 0), end = start + n * s.period;
@@ -208,25 +251,24 @@ export function collect(s, row, before = false) {
   if (!repos.size || view.conflicts.length || view.events.some(e => !repos.has(e.repo)) ||
       before && store.events.some(e => e.at >= end || e.observedAt >= end) ||
       !before && !(Number.isFinite(row.known) && row.known >= end)) throw Error("Incomplete or conflicting receipts");
+  const requested = metrics(s);
+  const required = ["arrive", "complete", "abandon", "work", "approve", "reopen", "automate", "finish", "changes"];
+  if (s.model === "portfolio" && requested.some(k => ["product", "arrivals", "resolved", "security"].includes(k)))
+    required.push("recover");
   for (const repo of repos) {
     const coverage = view.coverage.filter(c => c.repo === repo && c.end > start);
     const available = supports({ ...view, coverage }, start);
-    if (coverage.some(c => c.status !== "complete") ||
-        ["arrive", "complete", "abandon", "work", "approve", "reopen", "automate", "finish", "changes"].some(k =>
-          !available.includes(k))) throw Error("Incomplete pilot coverage");
+    if (coverage.some(c => c.status !== "complete") || required.some(k => !available.includes(k)))
+      throw Error("Incomplete pilot coverage");
   }
-  const cuts = series(n, t => {
-    const origin = start + t * s.period;
-    const events = view.events.filter(e => e.at >= origin && e.at < origin + s.period);
-    const items = events.filter(e => e.type === "complete" && !events.some(a =>
-      a.type === "arrive" && a.objects[0].id === e.objects[0].id)).map(e => e.objects[0]);
-    const counts = measures({ items, assets: [], origin }, events, s.period);
-    return record(metrics(s), k => {
-      if (["product", "arrivals", "effort", "resolved", "throughput", "security", "rework", "failed", "automated",
-        "reviews", "workload"].includes(k)) return counts[k];
-      if (!Number.isFinite(row.measuredValues?.[k]?.[t])) throw Error(`Missing explicit measurement: ${k}`);
-      return row.measuredValues[k][t];
-    });
+  const cuts = s.model === "portfolio" ?
+    receiptMeasures(view.events.filter(e => e.at >= start), requested, start, s.period, n) : null;
+  const values = record(requested, k => {
+    if (cuts && portfolioCounters.includes(k)) return cuts.map(c => c[k]);
+    const xs = row.measuredValues?.[k];
+    if (!Array.isArray(xs) || xs.length !== n || !xs.every(Number.isFinite))
+      throw Error(`Missing explicit measurement: ${k}`);
+    return xs;
   });
-  return { values: record(metrics(s), k => cuts.map(c => c[k])), repositories: [...repos], receipts: digest(view) };
+  return { values, repositories: [...repos], receipts: digest(view) };
 }

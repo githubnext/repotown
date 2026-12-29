@@ -30,6 +30,13 @@ function stations(capacity, scenario, stratum, lag, dose) {
 
 export function referenceOutcomes(s, assignment, scenario, seed, generator = "constant") {
   if (!scenarios.includes(scenario) || !["constant", "queues"].includes(generator)) throw Error("Unknown reference");
+  // The fixture covers manual delivery and two routing policies only. A
+  // second required approval limits automation to a quarter of eligible work.
+  const policies = [s.control, ...s.alternatives];
+  if (s.model !== "portfolio" || s.control.routing !== 0 || s.control.approvals !== 1 ||
+      policies.some(p => p.policy !== "current") ||
+      s.alternatives.some(p => p.routing !== 1 || ![1, 2].includes(p.approvals)))
+    throw Error("Unsupported reference policy");
   let state = seed;
   const random = () => (state = state * 48271 % 2147483647) / 2147483647;
   const flags = { concurrent: ["staffing change at onset"], confounded: ["selection by expected backlog"],
@@ -51,8 +58,9 @@ export function referenceOutcomes(s, assignment, scenario, seed, generator = "co
         delayed: lag < 2 ? 0 : 5, maintenance: lag < 2 ? 3 : -5, bottleneck: -3,
         spillover: 2, partial: 4, concurrent: 1, confounded: -1, pretrend: 0, carryover: 2 }[scenario];
       const capacity = before.product.at(-1) + t + 1;
-      const service = stations(capacity, scenario, stratum, lag, dose * (arm === 2 ? .25 : 1));
-      const delta = generator === "queues" ? service.product - capacity : dose * (arm === 2 ? 1 : effect);
+      const doubleReview = policies[arm].approvals === 2;
+      const service = stations(capacity, scenario, stratum, lag, dose * (doubleReview ? .25 : 1));
+      const delta = generator === "queues" ? service.product - capacity : dose * (doubleReview ? 1 : effect);
       if (arm && assignment.some(a => a.block === block && !a.sequence[t]) &&
           (s.design !== "switchback" || t >= s.washout &&
             (t < Math.floor(s.post / 2) || t >= Math.floor(s.post / 2) + s.washout)))

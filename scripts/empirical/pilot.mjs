@@ -40,7 +40,8 @@ export function validation() {
     if (scenario === "pretrend" && !observational(design) || scenario === "carryover" && design !== "switchback") continue;
     const s = { ...example(design, scenario), secondary: ["effort", "reviews"], exclusion: true, monotonicity: true };
     const plan = designPilot(s);
-    const invalid = ["pretrend", "carryover", "spillover", "confounded", "concurrent"].includes(scenario);
+    const invalid = ["pretrend", "carryover", "spillover", "confounded", "concurrent"].includes(scenario) ||
+      scenario === "partial" && observational(design);
     for (const generator of ["constant", "queues"]) {
       const { truth, ...data } = referenceOutcomes(s, plan.assignment, scenario, protocol.seed + results.length, generator);
       const outcome = analyze(s, plan, data);
@@ -78,6 +79,7 @@ export function register(spec, history, registry = []) {
   const { populations, draws } = forecast(s, history, plan);
   const assessments = readiness(s, populations);
   const reasons = [...plan.threats];
+  if (draws.some(d => d.residualCarryover)) reasons.push("simulated carryover after washout");
   if (assessments.some(c => c.status !== "Supported")) reasons.push("No exact Phase 4 support");
   if (!plan.power.adequate) reasons.push("Insufficient independent blocks for planned power");
   if (observational(s.design)) reasons.push("Observational identification only");
@@ -103,7 +105,7 @@ export function reveal(archive, data) {
       !data.registration.receipt.trim() || !Number.isFinite(data.registration.at) ||
       data.registration.at >= s.origin || data.registration.fingerprint !== archive.fingerprint))
     throw Error("Missing pre-deployment registration receipt");
-  const report = evaluate(s, body, data);
+  const report = evaluate(s, body, { ...data, rows: outcomeRows(s, data) });
   const links = [...plan.links, ...(data.links ?? [])];
   return { version: 1, kind: "intervention-aggregate", protocol: body.protocol, fingerprint: archive.fingerprint,
     model, calibration: body.calibration, evidence: s.evidence, design: s.design, estimand: s.estimand,
@@ -140,6 +142,10 @@ function collectRows(s, rows, before) {
       throw Error("Changed experimental cohort");
     return { id: row.id, values, adoption: row.adoption, receipts };
   });
+}
+
+function outcomeRows(s, data) {
+  return s.evidence === "simulated" ? data.rows : collectRows(s, data.rows, false);
 }
 
 function simulate(archive, scenario) {
@@ -192,8 +198,7 @@ export function pilotCLI(args) {
   }
   const data = read(second);
   if (data.fingerprint !== input.fingerprint) throw Error("Changed forecast registration");
-  if (s.evidence !== "simulated") data.rows = collectRows(s, data.rows, false);
-  if (op === "monitor") return emit(monitor(s, plan, data.rows));
+  if (op === "monitor") return emit(monitor(s, plan, outcomeRows(s, data)));
   if (op === "reveal") return emit(reveal(input, data));
   if (op === "record") return emit([...registry, registryEntry(input, data, registry)]);
   throw Error("Unknown pilot command");

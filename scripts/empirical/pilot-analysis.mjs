@@ -4,7 +4,7 @@ import { group, mean, quantile, sum } from "../policy/statistics.mjs";
 import { pareto } from "../../public/optimization-search.js";
 import { risk } from "../../public/optimization-robust.js";
 import { estimate } from "./interventions.mjs";
-import { arms, byBlock, channels, eligiblePeriod, metrics, monitor, observational, series } from "./pilot-design.mjs";
+import { arms, byBlock, channels, controlsAt, eligiblePeriod, metrics, monitor, observational, series } from "./pilot-design.mjs";
 
 const interval = (xs, tail = .05) => [quantile(xs, tail), quantile(xs, 1 - tail)];
 const sign = s => s.direction === "max" ? 1 : -1;
@@ -15,7 +15,7 @@ const probability = (xs, f) => mean(xs.map(x => Number(f(x))));
 
 // Compare each exposed unit only with contemporaneously eligible controls.
 // The fully treated tail of a wedge has no identifying comparisons.
-export function contrasts(s, plan, rows, arm, metric) {
+function contrasts(s, plan, rows, arm, metric) {
   const values = new Map(rows.map(r => [r.id, r]));
   const units = new Map(s.units.map(u => [u.id, u]));
   const results = [], threats = [];
@@ -28,14 +28,13 @@ export function contrasts(s, plan, rows, arm, metric) {
       for (let t = start; t < s.post; t++) {
         if (treated.sequence[t] !== arm) continue;
         if (!eligiblePeriod(s, t)) continue;
-        const donors = block.filter(a => !a.sequence[t]);
+        const donors = controlsAt(s.design, block, t, units);
         if (!donors.length) {
           if (s.design !== "wedge") threats.push("no untreated comparison");
           continue;
         }
         const synthetic = s.design === "synthetic";
-        const weight = a => synthetic ? units.get(a.id).weight : 1 / donors.length;
-        const control = f => sum(donors.map(a => weight(a) * f(values.get(a.id), units.get(a.id))));
+        const control = f => sum(donors.map(a => a.weight * f(values.get(a.id), units.get(a.id))));
         const adoption = post.adoption[t] - control(r => r.adoption[t]);
         const trend = mean(diffs(pre)) - control((_, u) => mean(diffs(u.before[metric])));
         let effect = post.values[metric][t] - control(r => r.values[metric][t]);
@@ -73,6 +72,14 @@ export function analyze(s, plan, observations) {
   const reasons = new Set([...plan.threats, ...flags]);
   if (links.length) reasons.add("observed cross-unit exposure");
   if (plan.power.blocks < 2) reasons.add("no independent replication");
+  if (observational(s.design)) {
+    const uptake = new Map(rows.map(r => [r.id, r.adoption]));
+    for (const { id, sequence } of plan.assignment) {
+      if (sequence.some((arm, t) => Boolean(arm) !== (uptake.get(id)[t] > 0)))
+        reasons.add("observed exposure differs from frozen onset or donor status");
+    }
+  }
+  if (reasons.size) return { status: "unsupported", reasons: [...reasons], compliance, estimates: null };
   const results = s.alternatives.map((_, i) => record(metrics(s), k => {
     const { results, threats } = contrasts(s, plan, rows, i + 1, k);
     for (const threat of threats) reasons.add(threat);

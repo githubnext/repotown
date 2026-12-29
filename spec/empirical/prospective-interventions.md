@@ -116,7 +116,10 @@ adjusted discoveries. Only safety looks precede the fixed endpoint.
 Staggered and wedge estimates also difference from the last untreated
 period. Require stable composition, no anticipation and parallel untreated
 trends for DiD; require unaffected donors and a stable untreated relationship
-for synthetic controls. A lead RMS or donor pre-fit RMS above `preFitLimit`
+for synthetic controls. In either observational design, actual uptake must
+be zero before onset and in never-treated donors, and positive throughout
+each treated period. Withhold the ATT on mismatch; never drop a crossover
+or refit the donor pool. A lead RMS or donor pre-fit RMS above `preFitLimit`
 withholds estimates. Passing does not establish identification. Treat
 observational ATT as conditional. Declare unresolved threats in `risks`;
 do not assume software can infer hidden confounding. Randomized ITT retains
@@ -170,7 +173,11 @@ parameter draws, lifecycle and hazard structures, two resampled external
 intakes, two execution streams and usual/high maintenance pressure are
 crossed within each population. Execution seeds, intake and calendars are
 paired across policies. Simulate exposure schedules, not realized post-pilot
-behavior. A policy's expected ITT mixes full adoption and control under
+behavior. Compare the same eligible unit-periods and donor weights as in
+the analysis. A switchback control retains its own pre-crossover queue;
+any simulated post-washout difference from never-treated service is a
+forecast warning, not evidence of observed contamination. A policy's
+expected ITT mixes full adoption and control under
 independent all-or-none uptake. This is a sensitivity assumption, not
 partial interference modeling. Preserve the full-adoption levels too.
 Report central 90% intervals at planned uptake and usual burden. Stress
@@ -195,12 +202,14 @@ No policy is installed. Finite draws and prior sensitivity limit precision.
    Actions jobs/runs, authorized UAS recordings, CAO attempts and dated
    enterprise events. Require complete spans per repository for arrivals,
    completions, abandonment, work, approval, reopening, automation, finish
-   and changes. Resolve conflicts and audit missingness first.
+   and changes. Include recovery coverage for portfolio product and
+   obligation flows. Resolve conflicts and audit missingness first.
 3. Use `pilot freeze prepared.json --history histories.json --out frozen.json`.
    Supply Phase 4 `cohorts`, one representative per stratum with `stratum`,
    `authorized`, `classified` and `measured`, `end` and sole origin at the
    intervention, at least four weeks of history, no later events, revisions
-   or coverage. Include no treatment-dependent future intake. The freeze
+   or coverage. Older receipts can initialize state but do not contribute
+   to daily means before the history start. Include no treatment-dependent future intake. The freeze
    retains state, fits, assumptions, assignments, comparisons and applicability.
    Verify `pilot replay frozen.json --history histories.json --out replay.json`
    on the same source and Node. Externally register its fingerprint before
@@ -217,19 +226,28 @@ No policy is installed. Finite draws and prior sensitivity limit precision.
    Use complete equal-length prefixes for `monitor` and every period for
    `reveal`. Stop for review and human rollback at any absolute safety maximum
    breach. Never impute missing outcomes after a stop.
-5. `product` counts completed product items, `effort` maintenance work slots,
+5. For `portfolio`, `product` counts completed product items, `effort` maintenance work slots,
    `security` resolved security obligations, `failed` failed/timed-out jobs,
    `reviews` approvals, `workload` human work slots and `automated` automation
    events. `arrivals`, `resolved`, `throughput`, `rework` follow Phase 4.
-   Other outcomes require explicit period arrays in `measuredValues` with
+   Project stock continuously through period cuts, counting a terminal
+   first transition against work already open at the boundary. Unknown
+   labor classifications, job conclusions and security categories cannot
+   establish a zero for the affected measures. Other portfolio outcomes and
+   **all native outcomes** require finite period arrays in `measuredValues` with
    matching definitions (e.g. finished runner hours, scenario value, debt
-   minutes, directly measured review time and interruptions). Never turn
+   minutes, directly measured review time and interruptions). Decomposition
+   `rework` is repair seconds, not reopenings; CAO `failed` counts campaign
+   failures, not Actions jobs. Never turn
    missing costs into zero, session length into labor, or synthetic ten-unit
    product value into money. Measures absent from an adapter are not forecast.
 6. Record a new registry file. Pass `--registry previous.json` to all later
    freezes, replays and records. The chain links specification, forecast,
    model, calibration, design, outcome digest, estimates, discrepancies,
-   scope and replication candidates. Keep the actual sealed files with
+   scope and replication candidates. Reveal and record both check the original
+   empirical exports against the frozen repositories and observation clocks.
+   The registry hashes the submitted evidence, not a replacement table of
+   derived counts. Keep the actual sealed files with
    the registry. Reused units or repositories fail in the supplied chain.
    Use stable opaque IDs and a consistent key; the offline tool cannot detect
    omitted studies or renamed identities. Use completed discrepancies only
@@ -238,13 +256,16 @@ No policy is installed. Finite draws and prior sensitivity limit precision.
 ## TRACE · what failed
 
 Node 26.15.1 replayed the synthetic registration
-`51728790450c7d7f53fc2ca8e501b2d27bc0a113948340e51f473e6d15a19c8b`.
+`800e75e6000ba2583eb8fba98c8da55e7a6077a33fa22ba8dd9be2a15c5027d0`.
 Two independent-of-runtime reference processes use additive effects or
-capacity-limited service with persistent shocks. Of 160 design/scenario
-checks, 112 recovered the known assignment effect within 0.5 (largest
-absolute miss 0.228, rounded up). The other 48 withheld estimation for
-interference, reported concurrent changes, selection, carryover or bad
-pre-fit. Several failures require audited disclosures; these are not tests
+capacity-limited service with persistent shocks. They cover only the manual
+control and fully routed `current` policy with one or two required approvals.
+The two-approval fixture uses a quarter dose for queue service and a fixed
+one-unit additive benefit, regardless of arm order. Of 160 design/scenario
+checks, 108 recovered the known effect within 0.5 (largest absolute miss
+0.228, rounded up). The other 52 withheld estimation for interference,
+reported concurrent changes, selection, carryover, bad pre-fit or mismatched
+observational exposure. Several failures require audited disclosures; these are not tests
 for arbitrary unobserved bias. This is a small implementation challenge,
 not a Monte Carlo coverage study.
 
