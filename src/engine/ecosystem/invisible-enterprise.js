@@ -36,14 +36,6 @@ function config(input = {}) {
   return p;
 }
 
-function poisson(mean, draw) {
-  if (mean <= 0) return 0;
-  const threshold = Math.exp(-mean);
-  let product = 1, count = 0;
-  do { count++; product *= draw(); } while (product > threshold && count < 100);
-  return count - 1;
-}
-
 export function invisibleEnterprise(seed, input = {}, horizon = 182) {
   whole(seed, 0, 0xffffffff, "seed");
   whole(horizon, 1, 3650, "horizon");
