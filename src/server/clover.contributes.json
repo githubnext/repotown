@@ -346,6 +346,23 @@
       }
     },
     {
+      "id": "study-honesty",
+      "point": "clover.prompts",
+      "prompt": {
+        "target": "shared",
+        "text": "Never invent RepoTown study IDs, parameter names, simulation runs, trial measurements or scientific conclusions; report only observed tool results and distinguish synthetic ODD scope from untested extrapolation."
+      }
+    },
+    {
+      "id": "studies",
+      "point": "clover.prompts",
+      "prompt": {
+        "target": "standalone",
+        "when": "hasStudies",
+        "text": "For RepoTown simulation studies, use repotown-study_list, repotown-study_describe, repotown-study_plan, repotown-study_run, repotown-study_status, repotown-study_cancel, repotown-study_resume, repotown-study_results, repotown-study_compare and repotown-study_explain. Discover or describe studies before running so you never guess IDs, arms, seeds, metrics or horizons. Respect player seed and trial budgets; use study_plan before large runs. Report the observed decision status (supported, rejected, inconclusive, insufficient-evidence or abstain) with paired 95% bootstrap intervals and sample counts, treat missing sentinel values as censored or unobserved rather than zero, and explain clearly when evidence is insufficient or outside tested ODD assumptions."
+      }
+    },
+    {
       "id": "read-only",
       "point": "clover.prompts",
       "prompt": {

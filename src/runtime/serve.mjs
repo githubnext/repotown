@@ -18,6 +18,7 @@ import { parseRepo } from "../engine/github.js";
 import { createClover, CLOVER_PATH } from "../server/clover.mjs";
 import { modelInventory, MODELS_PATH } from "../server/models.mjs";
 import { discoverPlaybooks, PLAYBOOKS_PATH } from "../server/playbooks.mjs";
+import { createStudiesHttp, STUDIES_PATH } from "../server/studies-http.mjs";
 import { directLoopback, localAccessError } from "../server/local-access.mjs";
 import createDebug from "../debug.mjs";
 import { createHostedAuth } from "../hosted.mjs";
@@ -201,6 +202,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const forwarder = forwardOtel ? createOtelForwarder(env) : null;
   const models = !hostedOptions && !roomOptions && !sharedOptions ? modelInventory({ cwd, env }) : null;
   const modelsKey = models && randomUUID();
+  const studies = !hostedOptions && !roomOptions && !sharedOptions ? createStudiesHttp({ cwd, env }) : null;
   const replayKey = sharedOptions?.replay && resolveReplayItem && randomUUID();
   const serverUrl = env.GH_HOST ? `https://${env.GH_HOST}` : env.GITHUB_SERVER_URL;
   let cityHost;
@@ -232,6 +234,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     research: copilotSdkResearch,
     open: copilotCanvas?.openClover ?? (typeof copilotSdk === "function" ? copilotSdk : undefined),
     chatOnly: !!copilotCanvas?.openClover,
+    studies: studies?.backend ?? null,
   });
   // Only connect a room's task API after startRoom has issued the presenter credential.
   const connectCity = () => createRealCity({ env, host: cityHost, compile: ghAwCompiler({ root: checkout, env }), ...cityOptions, room: () => Boolean(live), repo,
@@ -250,6 +253,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     if (!hosted && !existsSync(resolve(root, "engine/pages/workshop.js"))) meta["repotown-no-workshop"] = "true";
     if (local && clover) meta["repotown-clover"] = "";
     if (local && models) meta["repotown-models"] = MODELS_PATH;
+    if (local && studies) meta["repotown-studies"] = STUDIES_PATH;
     if (local && forwarder) meta["repotown-otel"] = forwarder.signals.join(",");
     if (real) meta["repotown-live"] = "true";
     if (cityOptions?.tasks) meta["repotown-city-tasks"] = "presenter";
@@ -333,6 +337,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
       if (clover && req.url === CLOVER_PATH) return await clover.handle(req, res);
+      if (studies && (req.url === STUDIES_PATH || req.url?.startsWith(`${STUDIES_PATH}/`) || req.url?.startsWith(`${STUDIES_PATH}?`)))
+        return await studies.handle(req, res);
       if (forwarder && req.url?.startsWith(OTEL_PREFIX)) return await forwarder.handle(req, res);
       if (replayKey && req.url?.startsWith(`${REPLAY_PATH}?`)) {
         if (req.method !== "GET") throw failure(405, "Only GET is supported");
@@ -395,6 +401,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     }
   });
   if (clover) server.on("close", clover.close);
+  if (studies) server.on("close", studies.close);
   if (hosted) {
     server.requestTimeout = 15000;
     server.headersTimeout = 10000;
@@ -422,6 +429,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   function localLink(...parts) {
     if (clover) parts.push(`clover=${clover.token}`);
     if (modelsKey) parts.push(`models=${modelsKey}`);
+    if (studies) parts.push(`studies=${studies.token}`);
     if (replayKey) parts.push(`replay=${replayKey}`);
     if (libraryKey) parts.push(`playbooks=${libraryKey}`);
     return `${url}#${parts.join("&")}`;

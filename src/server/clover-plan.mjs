@@ -5,6 +5,11 @@ import {
   contributesSchema, validateCampaignGameResult, validateCampaignGameTool,
   validateExtensionResult, validateExtensionTool, validateProposal,
 } from "./clover-proposal.mjs";
+import {
+  createStudiesBackend, executeStudyTool, STUDY_MCP_TOOLS, validateStudyToolArgs,
+} from "./studies-http.mjs";
+
+let standaloneStudies = null;
 
 // Private stdio MCP server. Only the player can accept a proposal.
 const plan = {
@@ -42,9 +47,27 @@ async function respond({ method, params, id }) {
     protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "repotown", version: "1.0.0" },
   } };
   if (method === "ping") return { ...reply, result: {} };
-  if (method === "tools/list") return { ...reply, result: { tools: [plan, ui, extension, check, checkGame] } };
+  if (method === "tools/list") return { ...reply, result: { tools: [plan, ui, extension, check, checkGame, ...STUDY_MCP_TOOLS] } };
   if (method !== "tools/call") return { ...reply, error: { code: -32601, message: "Unknown method" } };
   const text = value => ({ ...reply, result: { content: [{ type: "text", text: value }] } });
+  if (STUDY_MCP_TOOLS.some(tool => tool.name === params?.name)) {
+    const argError = validateStudyToolArgs(params.name, params.arguments);
+    if (argError) return { ...reply, error: { code: -32602, message: argError } };
+    if (process.env.REPOTOWN_CLOVER_DELEGATE_STUDIES === "1") return text("Study tool delegated.");
+    try {
+      standaloneStudies ??= createStudiesBackend();
+      const { summaryForLlm } = await executeStudyTool(standaloneStudies, params.name, params.arguments ?? {});
+      return {
+        ...reply,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(summaryForLlm) }],
+          structuredContent: summaryForLlm,
+        },
+      };
+    } catch (error) {
+      return { ...reply, result: { isError: true, content: [{ type: "text", text: error.message }] } };
+    }
+  }
   // The SDK post-tool hook supplies the result from the current chat's viewer.
   if (params?.name === ui.name) {
     const { what = "ui", ref, panel, match, customOnly, offset = 0, limit = 50 } = params.arguments ?? {};

@@ -5,7 +5,7 @@ import { advanceSuccessTown, successTown } from "./cracktro/studies/success-town
 import { advanceChangeTown, changeTown } from "./cracktro/studies/change-town.js";
 import { greenStormTown } from "./cracktro/studies/green-storm-town.js";
 import { aiTrustTown, advanceTrust } from "./cracktro/studies/ai-trust-town.js";
-import { catalog, runTrial, studyValue } from "./studies.js";
+import { catalog, isSnapshotExplore, runTrial, studyValue } from "./studies.js";
 import { balanceTown, startLearner, startPolicy } from "./cracktro/studies/balance-town.js";
 import { organizationTown, startOrganizationPolicy } from "./cracktro/studies/organization-town.js";
 import { directorTown, startDirectorPolicy } from "./cracktro/studies/director-town.js";
@@ -76,7 +76,7 @@ export async function explore(container, id, trial) {
     await window.town.viewer.ui.ready;
     return;
   }
-  if (catalog.get(id)?.archive || ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity", "calibrated-enterprise", "enterprise-digital-twin"].includes(id)) {
+  if (isSnapshotExplore(catalog.get(id))) {
     // Reduced trials return observations, not a restorable city. Show the exact cutoff in the study dashboard.
     const { state } = await runTrial(trial);
     const entry = catalog.get(id);

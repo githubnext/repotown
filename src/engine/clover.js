@@ -13,6 +13,36 @@ import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
 import { scope as soc2Scope, soc2Findings, soc2Sources } from "./ui/soc2.js";
 import { OTEL_TABLES, otelRows } from "./minimap.js";
 import { compile, rows, table } from "./query.js";
+import {
+  createCloverStudiesController, createStudyConversationContext, renderStudyCard, studyCompletions,
+} from "./clover-studies.js";
+
+function consumeWindowStudiesToken(win) {
+  if (!win?.location) return null;
+  try {
+    if (new URLSearchParams(win.location.search).has("practice")) return null;
+  } catch { /* ignore */ }
+  const raw = win.location.hash.slice(1);
+  let fresh = null;
+  if (raw && !raw.startsWith("{") && !raw.startsWith("%7B") && !raw.startsWith("run:") && raw.includes("=")) {
+    const params = new URLSearchParams(raw);
+    fresh = params.get("studies");
+    if (fresh !== null) {
+      params.delete("studies");
+      const nextHash = params.toString();
+      win.history?.replaceState?.(win.history.state, "", win.location.pathname + win.location.search + (nextHash ? `#${nextHash}` : ""));
+    }
+  }
+  if (!win.document?.querySelector?.('meta[name="repotown-studies"]')) return null;
+  try {
+    if (fresh) win.sessionStorage?.setItem("repotown-studies", fresh);
+    return fresh || win.sessionStorage?.getItem("repotown-studies") || null;
+  } catch {
+    return fresh;
+  }
+}
+
+if (typeof window !== "undefined") consumeWindowStudiesToken(window);
 
 const GUIDE = "/clover", GUIDE_DESCRIPTION = "Choose a saved search or use + to browse all saved searches and actions.";
 const PLAYER = 0, WORLD_COMMAND = 2, LOCAL_OP = 4;
@@ -137,7 +167,10 @@ export function parseCloverMessage(text, format = true) {
 }
 
 // Without a Copilot connection, Clover still offers local commands and saved searches.
-export async function cloverConsole(viewer, key, footer, { lab = null, mentor = null, director = false, pagesUrl = null, workshop = null }) {
+export async function cloverConsole(viewer, key, footer, {
+  lab = null, mentor = null, director = false, pagesUrl = null, workshop = null,
+  studiesServerApi = undefined, runStudyOverride = undefined,
+} = {}) {
   if (workshop && key) throw new Error("Pages workshop chat is local only.");
   const headers = { Authorization: `Bearer ${key}` };
   let catalog = { repo: viewer.model.repo || viewer.model.name, skills: [], commands: [], chatOnly: false };
@@ -149,6 +182,28 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
   const host = viewer.el;
   const h = elements(host.ownerDocument);
   const win = host.ownerDocument.defaultView;
+  const studiesToken = consumeWindowStudiesToken(win);
+  const studiesMeta = host.ownerDocument.querySelector?.('meta[name="repotown-studies"]');
+  const resolvedStudiesApi = studiesServerApi !== undefined
+    ? studiesServerApi
+    : (studiesToken && studiesMeta ? { endpoint: studiesMeta.getAttribute("content") || "/.repotown/studies", token: studiesToken } : null);
+  let studyContext = createStudyConversationContext();
+  let studiesController = createCloverStudiesController({
+    viewer,
+    serverApi: resolvedStudiesApi,
+    context: studyContext,
+    runStudyOverride,
+  });
+  let studyCatalogItems = [];
+  let studyCatalogLoading = false;
+  function ensureStudyCatalog() {
+    if (studyCatalogLoading || studyCatalogItems.length) return;
+    studyCatalogLoading = true;
+    studiesController.catalogChoices().then(items => {
+      studyCatalogItems = items;
+      if (/^\/studies\s/i.test(input.value) && !menuDismissed) suggest();
+    }).catch(() => {}).finally(() => { studyCatalogLoading = false; });
+  }
   const enter = keyLabel(shortcuts.send.key, win);
   const chatHelp = `Press T to chat or / for commands. Use Tab to complete a command and ${enter} to send.`;
   const canvas = () => host.querySelector(".ccity-gl");
@@ -216,6 +271,13 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     hideTip();
     chatId = undefined;
     gameDraft = undefined;
+    studyContext = createStudyConversationContext();
+    studiesController = createCloverStudiesController({
+      viewer,
+      serverApi: resolvedStudiesApi,
+      context: studyContext,
+      runStudyOverride,
+    });
     history.length = 0;
     log.replaceChildren();
     proposal.hidden = true;
@@ -453,20 +515,23 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     menu.children[index].scrollIntoView?.({ block: "nearest" });
     input.setAttribute("aria-activedescendant", `${menuId}-${index}`);
   }
+  function renderMenuItems(items) {
+    menuItems = items;
+    if (!menuItems.length) return closeMenu();
+    menu.replaceChildren(...menuItems.map((entry, i) => h("div", { role: "option", id: `${menuId}-${i}`, title: entry.description,
+      onpointerdown: event => event.preventDefault(), onpointermove: () => i === active || highlight(i),
+      onclick: () => choose({ word: entry.word, value: entry.value ?? entry.word, search: null }) },
+    h("strong", {}, entry.word), h("span", {}, entry.description), h("small", {}, entry.kind))));
+    menu.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    highlight(0);
+  }
   // Like the Copilot app, list matching commands and skills while the player types the leading slash token.
   function showMenu(prefix) {
     const name = prefix.slice(1);
     const starts = entries.filter(entry => entry.word.toLowerCase().startsWith(prefix));
     const contains = name ? entries.filter(entry => !starts.includes(entry) && entry.word.slice(1).toLowerCase().includes(name)) : [];
-    menuItems = [...starts, ...contains];
-    if (!menuItems.length) return closeMenu();
-    menu.replaceChildren(...menuItems.map((entry, i) => h("div", { role: "option", id: `${menuId}-${i}`, title: entry.description,
-      onpointerdown: event => event.preventDefault(), onpointermove: () => i === active || highlight(i),
-      onclick: () => choose({ word: entry.word, value: entry.word, search: null }) },
-    h("strong", {}, entry.word), h("span", {}, entry.description), h("small", {}, entry.kind))));
-    menu.hidden = false;
-    input.setAttribute("aria-expanded", "true");
-    highlight(0);
+    renderMenuItems([...starts, ...contains]);
   }
   function choose({ word, value, search }, cycling = false) {
     closeMenu();
@@ -474,11 +539,12 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     selectedSearch = search && { search, draft: input.value };
     updateSend();
     input.focus();
-    if (!search && word === GUIDE && (!cycling || matches.length === 1)) suggest();
+    if (!search && (word === GUIDE || word === "/studies" || /^\/studies\s+[a-z]+$/i.test(word)) && (!cycling || matches.length === 1)) suggest();
     else suggestions.replaceChildren();
   }
   function updateSend() {
-    send.disabled = busy && !builtins.has(input.value.trim());
+    const trimmed = input.value.trim();
+    send.disabled = busy && !builtins.has(trimmed) && !/^\/studies(?:\s|$)/i.test(trimmed);
   }
   function suggest() {
     selectedSearch = null;
@@ -488,7 +554,10 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     const slash = !explicit && input.value.startsWith("/");
     const prefix = (explicit ? input.value.slice(GUIDE.length + 1).trimStart() : input.value).toLowerCase();
     if (slash && !/\s/.test(input.value) && !menuDismissed) showMenu(prefix);
-    else closeMenu();
+    else if (!workshop && /^\/studies\s/i.test(input.value) && !menuDismissed) {
+      ensureStudyCatalog();
+      renderMenuItems(studyCompletions(input.value, studyContext, studyCatalogItems) ?? []);
+    } else closeMenu();
     if (workshop || slash || !/\p{L}/u.test(prefix)) {
       matches = [];
       suggestions.replaceChildren();
@@ -723,11 +792,69 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
     } else return;
     event.preventDefault();
   };
+  function attachStudyCardToRow(row, initialText, initialCard) {
+    const textSpan = h("span", {});
+    renderText(textSpan, initialText, true);
+    row.replaceChildren(bubble("Clover", null), textSpan);
+    let cardEl = null;
+    const updateInPlace = ({ statusText, card }) => {
+      if (typeof statusText === "string") {
+        textSpan.replaceChildren();
+        renderText(textSpan, statusText, true);
+      }
+      if (card) {
+        if (cardEl) cardEl.updateCard(card);
+        else {
+          cardEl = createCardElement(card);
+          row.append(cardEl);
+        }
+      }
+      messages.set(row, { who: "Clover", text: statusText ?? initialText, ...(card && { studyCard: card }) });
+      log.scrollTop = log.scrollHeight;
+    };
+    const createCardElement = card => renderStudyCard(host.ownerDocument, card, {
+      async onAction(action, currentCard) {
+        try {
+          if (action === "stop") {
+            const stopped = await studiesController.handleCommand(`/studies cancel ${currentCard.runId || ""}`);
+            updateInPlace({ statusText: stopped.text, card: stopped.card });
+          } else if (action === "resume") {
+            const resumed = await studiesController.handleCommand(`/studies resume ${currentCard.runId || ""}`, {
+              onUpdate: updateInPlace,
+            });
+            updateInPlace({ statusText: resumed.text, card: resumed.card });
+          } else if (action === "run") {
+            const started = await studiesController.handleCommand(`/studies run ${currentCard.studyId}`, {
+              onUpdate: updateInPlace,
+            });
+            updateInPlace({ statusText: started.text, card: started.card });
+          } else if (action === "compare") {
+            const compared = await studiesController.handleCommand(`/studies compare ${currentCard.runId || currentCard.studyId}`);
+            updateInPlace({ statusText: compared.text, card: compared.card });
+          } else if (action === "explain") {
+            const explained = await studiesController.handleCommand(`/studies explain ${currentCard.runId || currentCard.studyId}`);
+            updateInPlace({ statusText: explained.text, card: explained.card });
+          }
+        } catch (error) {
+          message("Clover", error.message);
+        }
+      },
+    });
+    if (initialCard) {
+      cardEl = createCardElement(initialCard);
+      row.append(cardEl);
+    }
+    messages.set(row, { who: "Clover", text: initialText, ...(initialCard && { studyCard: initialCard }) });
+    log.scrollTop = log.scrollHeight;
+    return updateInPlace;
+  }
+
   form.onsubmit = async event => {
     event.preventDefault();
     const text = input.value.trim();
     const local = builtins.get(text);
-    if (!text || text === "/" || (busy && !local)) return;
+    const isStudiesCmd = !workshop && /^\/studies(?:\s|$)/i.test(text);
+    if (!text || text === "/" || (busy && !local && !isStudiesCmd)) return;
     const search = selectedSearch?.draft === input.value && selectedSearch.search;
     if (history.at(-1) !== text) history.push(text);
     if (history.length > 100) history.shift();
@@ -775,23 +902,35 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
       } catch (error) { message("Clover", `Could not open the Lab: ${error.message}`); }
       return;
     }
-    if (/^\/studies(?:\s|$)/.test(text)) {
+    if (/^\/studies(?:\s|$)/i.test(text)) {
       message("You", text);
-      const waiting = message("Clover", "Loading studies…", false);
-      busy = true;
-      updateSend();
+      const row = message("Clover", "Loading studies…", false);
+      let updateRow = null;
+      let latestBuffered = null;
       try {
-        const { studyCommand, showStudy } = await import(new URL("../../studies.js", import.meta.url).href);
-        const result = await studyCommand(text, (done, total) => { waiting.lastChild.textContent = `Running ${done} / ${total} trials…`; });
-        if (result.study) await showStudy(viewer, result.study);
-        const row = message("Clover", result.text);
-        row.append("\n", h("a", { href: result.href, target: "_blank", rel: "noopener noreferrer" }, result.label));
+        const result = await studiesController.handleCommand(text, {
+          onUpdate(update) {
+            if (updateRow) updateRow(update);
+            else latestBuffered = update;
+          },
+        });
+        if (result.card) {
+          updateRow = attachStudyCardToRow(row, result.text, result.card);
+          if (latestBuffered) updateRow(latestBuffered);
+        } else {
+          row.replaceChildren(bubble("Clover", null));
+          renderText(row, result.text, true);
+          if (result.href && result.label) {
+            row.append("\n", h("a", { href: result.href, target: "_blank", rel: "noopener noreferrer" }, result.label));
+          }
+          messages.set(row, { who: "Clover", text: result.text });
+          log.scrollTop = log.scrollHeight;
+        }
+      } catch (error) {
+        row.replaceChildren(bubble("Clover", null));
+        renderText(row, error.message, true);
+        messages.set(row, { who: "Clover", text: error.message });
         log.scrollTop = log.scrollHeight;
-      } catch (error) { message("Clover", error.message); }
-      finally {
-        waiting.remove();
-        busy = false;
-        updateSend();
       }
       return;
     }
@@ -857,11 +996,36 @@ export async function cloverConsole(viewer, key, footer, { lab = null, mentor = 
               const row = message("Clover", draft.text || `Drafted ${draft.design.title} for the Lab.`, false);
               row.append(" ", h("button", { type: "button", onclick: () => lab.open(draft.design) }, "Review Lab draft"));
               log.scrollTop = log.scrollHeight;
+            } else if (result.studyCard) {
+              const card = result.studyCard;
+              studyContext.currentStudy = card.studyId ?? studyContext.currentStudy;
+              if (card.referenceArm) studyContext.referenceArm = card.referenceArm;
+              if (Array.isArray(card.selectedMetrics) && card.selectedMetrics.length) {
+                studyContext.selectedMetrics = [...card.selectedMetrics];
+              }
+              if (card.runId) {
+                const idx = studyContext.previousRuns.findIndex(r => r.runId === card.runId);
+                if (idx >= 0) studyContext.previousRuns.splice(idx, 1);
+                studyContext.previousRuns.unshift({
+                  runId: card.runId,
+                  studyId: card.studyId,
+                  template: card.template ?? card.studyId,
+                  status: card.status ?? "completed",
+                  completedTrials: card.completedTrials ?? 0,
+                  totalTrials: card.totalTrials ?? 0,
+                  spec: { id: card.studyId },
+                });
+              }
+              const row = message("Clover", result.answer, false);
+              attachStudyCardToRow(row, result.answer, card);
             } else message("Clover", result.answer);
           } catch (error) {
             labReply = true;
             message("Clover", `I could not produce a valid Lab draft: ${error.message}`);
           }
+        } else if (result.studyCard) {
+          const row = message("Clover", result.studyCard.decision?.rationale || result.studyCard.title, false);
+          attachStudyCardToRow(row, result.studyCard.decision?.rationale || result.studyCard.title, result.studyCard);
         }
         if (!labReply && (result.plan || result.contributes)) showProposal(result);
       }
