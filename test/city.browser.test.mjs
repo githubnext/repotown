@@ -2381,3 +2381,49 @@ cityTest("the bank vault lists secret names and variables in tabs without secret
   assert.ok(result.values.some(text => text.includes("eu-west")), "variable values are shown");
   assert.ok(result.focused, "arrow keys move between tabs");
 });
+
+cityTest("the crafted agent's result slot names its queued runs, not just a visible count", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer;
+    v.editWorkflow("aw-docs");
+    const slot = v.el.querySelector('.ccity-wf[data-table="agent"] .ccity-wf-result');
+    const label = () => slot.getAttribute("aria-label");
+    const before = label();
+    slot.click();
+    const one = label(), badge = slot.querySelector(".ccity-wf-count")?.textContent;
+    slot.click();
+    return { before, one, badge, two: label() };
+  });
+  assert.match(result.before, /Run it now\.$/);
+  assert.equal(result.badge, "1");
+  assert.match(result.one, /1 run queued\. Run it now\.$/);
+  assert.match(result.two, /2 runs queued\. Run it now\.$/);
+});
+
+cityTest("a rejected Trace query is marked invalid until it is edited or accepted", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer, form = v.el.querySelector(".ccity-trace-setup");
+    const query = form.querySelector('input[aria-label="Trace query"]');
+    const state = () => ({ invalid: query.getAttribute("aria-invalid"), alert: form.querySelector('[role="alert"]').textContent });
+    const type = value => { query.value = value; query.dispatchEvent(new Event("input", { bubbles: true })); };
+    const submit = () => form.dispatchEvent(new Event("submit", { cancelable: true }));
+    const fresh = state();
+    type("SELECT nope FROM issues");
+    submit();
+    const rejected = state();
+    type("SELECT id FROM issues");
+    const edited = state();
+    type("SELECT nope FROM issues");
+    submit();
+    type("SELECT id FROM issues");
+    submit();
+    return { fresh, rejected, edited, accepted: state() };
+  });
+  assert.equal(result.fresh.invalid, null);
+  assert.equal(result.rejected.invalid, "true");
+  assert.match(result.rejected.alert, /query syntax error/);
+  assert.equal(result.edited.invalid, null);
+  assert.equal(result.edited.alert, "");
+  assert.equal(result.accepted.invalid, null);
+  assert.equal(result.accepted.alert, "");
+});
