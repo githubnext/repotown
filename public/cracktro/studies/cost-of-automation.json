@@ -1,0 +1,14 @@
+{
+  "model": "./cost-of-automation.js",
+  "question": "Who should pick the next task under the same enterprise resource ceilings?",
+  "steps": 16, "batchSteps": 4, "seeds": [41, 73, 109, 163],
+  "arms": {
+    "Human": { "policy": "human" },
+    "Local": { "policy": "local" },
+    "Random": { "policy": "random" },
+    "Round robin": { "policy": "round-robin" },
+    "Evidence": { "policy": "evidence" },
+    "Capacity": { "policy": "capacity" },
+    "Optimized": { "policy": "optimized", "fix": 9, "pauseAt": 30, "resumeAt": 12 }
+  }
+}

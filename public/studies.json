@@ -1,5 +1,14 @@
 [
   {
+    "id": "cost-of-automation",
+    "title": "The Cost of Automation",
+    "question": "With the same AI Credits and runners, does central Repo Assist deliver more than local automation?",
+    "odd": "cost-of-automation.md",
+    "interpretation": "Synthetic four-team screen. Each seed is one enterprise. Automation runs from hour 12 to 72, then recovery through hour 96. Value counts clean demand deliveries less observed incidents. Optimized is a frozen challenger that failed validation, not a recommendation.",
+    "metrics": ["value", "merges", "humanMerges", "unfinished", "covered", "dispatched", "proposals", "accepted", "reviewHours", "peak", "recovery", "credits", "runnerHours", "escaped", "incidents", "worstDecile"],
+    "assets": ["automation-results.js", "optimize-automation.json"]
+  },
+  {
     "id": "review-gates",
     "title": "Pull request approvals",
     "question": "What changes when a pull request needs two approvals instead of one?",
@@ -60,6 +69,24 @@
     "odd": "monday-morning.md",
     "metrics": ["monday", "growth", "pending", "merges", "escaped", "failed", "reviews", "elapsed", "working", "credits", "humanHours", "overtime", "recovery", "due"],
     "assets": ["monday-morning-model.js"]
+  },
+  {
+    "id": "automation-economics",
+    "title": "The Automation Tax",
+    "question": "Which repository workflows still pay for themselves after a year of changes?",
+    "odd": "automation-economics.md",
+    "interpretation": "52 synthetic work weeks. Cost and savings are dollars; gross, net, debt and displaced are hours. Break-even is the first nonnegative week after useful output. Missing rates and break-even are −1.",
+    "metrics": ["week", "cost", "gross", "net", "savings", "maintenance", "perWorkflow", "share", "perOutcome", "reliability", "incidents", "frequency", "breakEven", "backlog", "debt", "displaced", "product", "value", "manual", "accepted", "human", "hours", "exposure", "runs", "failures", "rejected", "outstanding", "concentration", "workflows", "sustainability", "implementation", "supervision", "retired"],
+    "assets": []
+  },
+  {
+    "id": "security-governor",
+    "title": "The Security Governor",
+    "question": "Can delayed feedback keep delivery productive inside a security budget?",
+    "odd": "security-governor.md",
+    "interpretation": "Two synthetic quarters. Compare delivery, open severity points and cumulative excess. Missing estimate or no predicted exhaustion is −1.",
+    "metrics": ["day", "delivered", "value", "admitted", "offered", "debt", "estimate", "limit", "stock", "queue", "developmentQueue", "verified", "violations", "excess", "overshoot", "switches", "spent", "inference", "fairness", "rejected", "exhaustion", "admission", "human", "saturation", "reversals"],
+    "assets": []
   },
   {
     "id": "agent-arms-race",

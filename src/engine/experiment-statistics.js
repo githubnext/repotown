@@ -1,5 +1,14 @@
 import { random } from "./util.js";
 
+export function shuffled(values, seed) {
+  const rng = random(seed), copy = Array.from(values);
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 export const sum = xs => xs.reduce((s, x) => s + x, 0);
 export const mean = xs => xs.length ? sum(xs) / xs.length : null;
 export const ratio = (a, b) => b ? a / b : null;

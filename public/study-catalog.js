@@ -2,6 +2,7 @@ import { elements } from "./engine/modules/dom.js";
 import { meanBarData } from "./engine/modules/ui/dashboard-data.js";
 import { meanBars } from "./engine/modules/ui/boxplot.js";
 import { responsibilityText } from "./organization.js";
+import { automationResults, inspectAutomation } from "./cracktro/studies/automation-results.js";
 import { catalog, dashboard, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink } from "./studies.js";
 
 const h = elements(document);
@@ -63,6 +64,7 @@ function results(study, rows, summary = dashboard(study, rows)) {
     h("p", { class: "hint" }, `Means across ${quantity(design.seeds.length, "matched seed")}.`,
       plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
+    study.entry.id === "cost-of-automation" ? automationResults(study, rows) : null,
     h("div", { class: "grid" }, cards),
     h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count, armFilter, seedFilter)),
     h("p", { class: "hint" }, "Explore opens the selected attempt in a separate RepoTown tab at the final step."),
@@ -102,6 +104,13 @@ async function render() {
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
+    if (entry.id === "cost-of-automation") {
+      status.textContent = "Replaying enterprise decisions…";
+      main.append(h("a", { href: studyLink(spec) }, "← Study results"));
+      await inspectAutomation(main, trial, download);
+      status.remove();
+      return;
+    }
     if (["coordination-tax", "monday-morning"].includes(entry.id)) {
       location.replace(`./portfolio.html${location.search}${location.hash}`);
       return;

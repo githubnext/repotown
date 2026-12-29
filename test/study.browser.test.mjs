@@ -4,6 +4,66 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("The Automation Tax shows a reviewed push, restructuring debt and paid recovery", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/automation-economics.html?seed=7` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    function choose(action) {
+      const card = el("tasks").children[1];
+      card.querySelector("select").value = action;
+      card.querySelector("button").click();
+    }
+    choose("actions");
+    const pending = el("tasks").children[1].textContent;
+    el("month").click();
+    const debt = el("tasks").children[1].textContent;
+    choose("maintain");
+    el("month").click();
+    const repaired = el("tasks").children[1].textContent, hours = el("hours").textContent;
+    const pushes = JSON.parse(el("bom").textContent).filter(e => e.action === "push");
+    el("reset").click();
+    return { pending, debt, repaired, hours, pushes, clock: el("clock").textContent, error: el("error").textContent };
+  });
+  assert.equal(result.error, "");
+  assert.match(result.pending, /Change in progress/);
+  assert.match(result.debt, /restructure/);
+  assert.match(result.repaired, /No backlog/);
+  assert.match(result.hours, /[1-9]\d* h upkeep/);
+  assert.equal(result.pushes.length, 2);
+  assert.ok(result.pushes.every(e => e.branch === "main" && e.path.endsWith(".yml") && e.reviewers.length));
+  assert.match(result.clock, /Week 2 /);
+});
+
+cityTest("governor replays the same seed with a new quota, explains a decision and injects a surge", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/security-governor.html?seed=7` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    const first = el("delivered").textContent;
+    el("controller").value = "fixed";
+    el("policy").elements.namedItem("quota").value = "1";
+    el("policy").requestSubmit();
+    const next = el("delivered").textContent, challenge = el("challenge").textContent;
+    const receipt = el("effect").textContent;
+    el("earlier").click();
+    el("shock").click();
+    return { first, next, challenge, receipt, day: el("clock").textContent, scenario: el("scenario").value,
+      error: el("error").textContent };
+  });
+  assert.equal(result.error, "");
+  assert.notEqual(result.first, result.next);
+  assert.equal(result.first.split("/")[1], result.next.split("/")[1]);
+  assert.match(result.challenge, /Won/);
+  assert.match(result.receipt, /credits/);
+  assert.match(result.day, /Day 175/);
+  assert.equal(result.scenario, "surge");
+});
+
 cityTest("control room scrubs and compares policies on one enterprise with session evidence", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

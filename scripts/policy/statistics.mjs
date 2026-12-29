@@ -1,21 +1,13 @@
 import { random } from "../../src/engine/util.js";
 import { bootstrap, group, mean, percentile, ratio, sum } from "../../src/engine/experiment-statistics.js";
 
+export { shuffled } from "../../src/engine/experiment-statistics.js";
 export { bootstrap, group, mean, ratio, sum };
 export function coefficientOfVariation(xs) {
   const average = mean(xs);
   return xs.length > 1 && average ? Math.sqrt(mean(xs.map(x => (x - average) ** 2))) / average : null;
 }
 export const counts = xs => group(xs, String, rows => rows.length);
-
-export function shuffled(values, seed) {
-  const rng = random(seed), copy = Array.from(values);
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
 
 function sorted(values) {
   const clean = [];

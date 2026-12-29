@@ -274,6 +274,17 @@ telemetry or a calibrated multi-week experiment.
   stays red. `kind:"retry"` or `"rollback"` with no patch explicitly
   resubmits failed or completed work and invalidates descendants, including
   delivered objectives. Already consumed resources are never refunded.
+- **Repository-local assets.** An opt-in `workflow.asset` declares a human
+  `owner`, `kind` (`actions`, `action`, `script`, `bot`, `tool`, `agentic` or
+  `shared`), optional `actions` and an `aw` for agentic work. Scope it to
+  one repository and an app or agent actor. Registration alone does not
+  enable service. Submit work with `workflowChange: {id, operation: "publish"}`,
+  `path: ".github/workflows/<id>.yml"`, the default branch, CI and reviewers.
+  The branch's rules and code owners still apply. `workflow-push` records
+  the resulting head, path, operation and reviewers. `remove` can name a
+  `destination` for a two-file consolidation. The checkpoint retains
+  `workflowFiles` and per-day inference usage. Unmanaged workflows keep the
+  original rollout convention. See [The Automation Tax](empirical/automation-economics.md).
 - **Decisions.** Call `await town.portfolioManager({by,org}).decide(sim)`
   between batches to opt into escalation. Retain the manager for the run.
   It can request another eligible reviewer or raise a waiting priority.

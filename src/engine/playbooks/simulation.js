@@ -15,9 +15,9 @@ import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } f
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
 import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
-import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
+import { changeHistory, defectLedger, findDefects, known, MINUTE, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
-import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
+import { assignFindings, consequences, publicRepair, repairRow, waitFor, workOnFinding } from "./repairs.js";
 import { availableSeconds, calendarFor, overlapSeconds, scheduledSeconds, secondsToUtc, simulationStart, simulationStep, TICKS_PER_SECOND as SCALE } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
@@ -1114,6 +1114,26 @@ export function createPlaybooks(host, saved) {
     for (const b of branch.behaviors) if (current.behaviors.find(row => row.id === b.id).question) b.question = true;
   }
 
+  // A completed external repair must still win the PR seat and push against
+  // the observed head. Keep undiscovered defects and the normal re-review path.
+  function factoryRepair(target, head, agentQuality, minutes) {
+    const p = ctx?.items.get(target), pull = ctx?.model.byId.get(target);
+    if (!p?.repair || !p.identity?.engine || pull.state !== "open" || p.head !== head ||
+        p.ci || ctx.jobs.has(seat("repair", target)) || !needsRepair(p, pull)) return false;
+    const finding = known(p).sort((a, b) => Number(b.blocking) - Number(a.blocking))[0];
+    if ((finding?.remainingMinutes ?? 0) + p.extra / 60 > minutes) return false;
+    const files = structuredClone(p.files);
+    const broken = files.find(f => !f.build || !f.test);
+    if (!finding && !broken && !p.extra && !p.conflicts) return false;
+    if (broken) { broken.build = true; broken.test = true; }
+    const job = { target, owner: p.identity.engine, assisted: true, agentQuality, files, changedLines: 8 };
+    assignFindings(job, p);
+    workOnFinding(job, p, minutes * MINUTE);
+    p.extra = p.conflicts = 0;
+    p.repair.agentSeconds += minutes * 60;
+    publishRepair(p, job);
+    return true;
+  }
   function publishRepair(p, job) {
     const { owner, target } = job;
     cancelRun(ctx, p.readyRun);
@@ -1341,7 +1361,8 @@ export function createPlaybooks(host, saved) {
     p.firstHumanAt ??= ctx.now;
     recordVerdict(ctx, p, owner);
     if (p.repair) p.repair.reviews++;
-    const changes = findDefects(ctx, p, d, job.productiveSeconds) ||
+    const effort = host.reviewEffort?.(owner, ctx.now, job.productiveSeconds) ?? job.productiveSeconds;
+    const changes = findDefects(ctx, p, d, effort) ||
       !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
         p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
@@ -2103,6 +2124,7 @@ export function createPlaybooks(host, saved) {
     reliability: id => ctx?.outcomes.get(id)?.reliability,
     get product() { return ctx?.adoption?.next; },
     get exposure() { return exposure(ctx?.architecture, ctx?.config.architecture); },
+    factoryRepair,
     factoryQuote: (target, owner, regions) => factoryQuote(ctx, target, owner, regions),
     factorySubmission: (id, plan) => submitArchitecture(ctx, ctx.items.get(id), plan),
     packageChanges: (contracts, initialize = false) => packageChanges(ctx, contracts, initialize),

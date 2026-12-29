@@ -36,7 +36,7 @@ async function scenario(id, trial) {
 }
 
 export async function explore(container, id, trial) {
-  if (id === "security-marketplace" || id === "agent-arms-race") {
+  if (id === "security-marketplace" || id === "agent-arms-race" || id === "security-governor" || id === "automation-economics") {
     const params = new URLSearchParams({ seed: String(trial.seed), days: String(trial.steps),
       policy: JSON.stringify(trial.config) });
     location.replace(`./${id}.html?${params}`);
@@ -81,7 +81,7 @@ export async function explore(container, id, trial) {
     const { state } = await runTrial(trial);
     const entry = catalog.get(id);
     const rows = entry.metrics.map(metric => ({ id: metric, kind: "trial", arm: trial.arm,
-      seed: trial.seed, metric, value: studyValue(entry, state[metric]) }));
+      seed: trial.seed, metric, value: studyValue(entry, state[metric], metric) }));
     window.RepoTown = RepoTown;
     window.town = RepoTown.mount(container, { id: "town", data: { name: `demo/${id}`, host: false },
       game: { game: "town", seed: trial.seed } });

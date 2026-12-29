@@ -130,6 +130,7 @@ or **0** to fit the whole town on screen.
 For offline research, see the [empirical calibration benchmark](spec/empirical/README.md).
 It compares study recipes against held-out repository windows without changing gameplay.
 Open [RepoTown studies](https://githubnext.github.io/repotown/studies.html) to compare arms, inspect individual trials and share a reproducible design.
+Try [The Cost of Automation](spec/empirical/cost-of-automation.md) to compare local automation with centrally routed Repo Assist under shared runner and AI Credit limits.
 In Clover, try `/studies create my-review review-gates 7,19` then `/studies run my-review`.
 From a checkout, use `npm run --silent study -- list` or [register and run a study](spec/empirical/studies.md).
 

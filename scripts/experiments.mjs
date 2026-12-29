@@ -17,6 +17,7 @@ import { blindPair } from "../src/engine/ecosystem/blind-investigator.js";
 import { sharedBuild } from "../src/engine/ecosystem/shared-build.js";
 import { integrityReport } from "../src/engine/ecosystem/integrity.js";
 import { frontier } from "../src/engine/experiment-statistics.js";
+import { automationReport } from "../src/engine/automation-analysis.js";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -201,6 +202,9 @@ export function replay(record) {
       assert.deepEqual(traces, record.traces, "Skill trace changed");
       assert.deepEqual(runs, unpack(record), `${record.id}: skill outcomes changed`);
     });
+  if (record.policies[record.reference].experiment === "cost-of-automation")
+    return import("./cost-of-automation.mjs").then(async ({ automationRuns }) =>
+      assert.deepEqual(await automationRuns(record), unpack(record), `${record.id}: enterprise outcomes changed`));
   if (record.policies[record.reference].experiment === "monday-morning")
     return import("./monday-morning.mjs").then(async ({ mondayRuns }) =>
       assert.deepEqual(await mondayRuns(record), unpack(record), `${record.id}: calendar outcomes changed`));
@@ -291,6 +295,8 @@ export function decompositionReport(rows) {
 
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  if (record.policies[record.reference].experiment === "cost-of-automation")
+    return { ...metadata, ...automationReport(rows, record.reference) };
   if (record.policies[record.reference].experiment === endless) return { ...metadata, ...endlessReport(rows, record) };
   if (record.policies[record.reference].experiment === ecosystem) return { ...metadata, ...ecosystemReport(rows) };
   if (record.policies[record.reference].experiment === rollout) {

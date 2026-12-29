@@ -59,8 +59,9 @@ export function investment({ waiting, reports, rejected, pending }) {
   return waiting + reports > 6 ? "staff" : pending > 4 ? "compute" : rejected > 2 ? "oversight" : "monitor";
 }
 
-export function agentArmsRace(seed, input = {}) {
+export function agentArmsRace(seed, input = {}, horizon = 84) {
   whole(seed, 0, 0xffffffff, "seed");
+  whole(horizon, 1, 365, "horizon");
   const p = racePolicy(input), runtime = scheduler(seed, p);
   const draw = (...keys) => random(["race", seed, ...keys].join(":"))();
   const log = createProvenance(), latent = new Map(), files = new Map(), covered = new Set();
@@ -69,6 +70,10 @@ export function agentArmsRace(seed, input = {}) {
   const center = { funding: 0, committed: 0, actual: 0, costs: {} };
   let day = 0, trust = .8, attention = 0, available = 0, rejected = 0, supply = 0;
   let pressure = 0, defense = 0, delegation = 0, securitySpend = 0, deskMinutes = 0;
+  let control, leased = 0, online = p.runners, staffing = 0;
+  const flow = { admitted: 0, automated: 0, offered: 0, rejected: 0, discoveries: 0, signoffs: 0,
+    displaced: 0, interruptions: 0, fatigue: 0, priorityInversions: 0, reclaimed: 0 };
+  const teams = [0, 0], requested = [0, 0], discovered = new Set();
   const m = { delivered: 0, value: 0, introduced: 0, eliminated: 0, verified: 0, exposure: 0,
     scans: 0, repairs: 0, repairWait: 0, shared: 0, correlated: 0, falsePositive: 0, unnecessary: 0,
     incomplete: 0, repeated: 0, human: 0, inference: 0, blocked: 0, interventions: 0, correct: 0,
@@ -124,6 +129,7 @@ export function agentArmsRace(seed, input = {}) {
       trust = revise({ reputation: trust }, { reputation: confirmed ? .05 : -.1 }).reputation;
       if (!confirmed) {
         rejected++;
+        item.dismissed = true;
         inventory.push(item.id);
         return;
       }
@@ -141,6 +147,8 @@ export function agentArmsRace(seed, input = {}) {
       return;
     }
     if (!latent.has(item.id)) m.falsePositive++;
+    else discovered.add(item.id);
+    flow.discoveries++;
     const origin = record("sensor", item.subject, "monitor", { parents: [item.parent] });
     const receipt = { id: origin, subject: item.subject, origin, signal: "concern" };
     const [belief] = assess([receipt]);
@@ -149,8 +157,8 @@ export function agentArmsRace(seed, input = {}) {
   }
   function intervene(item) {
     const automatic = item.auto && p.autonomy >= 2;
-    const propose = automatic && permitted;
-    const autonomous = propose && p.autonomy === 5 && p.diverse && trust >= .5;
+    const propose = automatic && p.autonomy >= 3 && permitted;
+    const autonomous = propose && p.autonomy === 5 && p.diverse && trust >= (control?.approval ?? 50) / 100;
     const cost = (automatic ? 0 : 1) + (propose ? 0 : 2) + (autonomous ? 0 : p.autonomy >= 4 && propose ? 1 : 2);
     if (!review(cost)) return false;
     m.repairReviews += cost;
@@ -205,6 +213,7 @@ export function agentArmsRace(seed, input = {}) {
     artifacts.set(id, event);
     if (item.subject) {
       m.repairDeployments++;
+      if (item.independent) flow.signoffs++;
       item.closed = true;
       if (item.fixed && latent.delete(id)) {
         m.eliminated++;
@@ -215,6 +224,7 @@ export function agentArmsRace(seed, input = {}) {
       return;
     }
     m.delivered++;
+    if (item.auto) teams[item.team]++;
     m.value += item.complexity;
     inventory.push(id);
     const common = item.auto && draw("common", item.batch, p.topology === "hub" ? "all" : id) > p.devReliability / 100;
@@ -227,15 +237,33 @@ export function agentArmsRace(seed, input = {}) {
     }
   }
   function dispatch() {
+    const weight = control?.priority ?? 0;
+    if (weight) work.sort((a, b) => a.since - b.since +
+      weight * (Number(a.task === "change") - Number(b.task === "change")));
+    let claims = 0;
     for (const job of work.slice()) {
       const { task, item } = job;
       if (running.length >= 24) { m.blocked++; break; }
       const security = task !== "change";
+      if (control && !security && (claims >= control.orgQuota ||
+          running.filter(j => j.task === "change").length >= control.concurrency)) {
+        flow.displaced++;
+        continue;
+      }
+      if (control && task === "verify" && running.filter(j => j.task === "verify").length >= control.verifiers) continue;
       const auto = task === "repair" ? item.propose : item.auto;
-      const variant = task === "verify" && p.diverse ? "B" : "A";
+      const variant = task === "verify" && p.diverse ? "B" : control?.model && security ? "C" : "A";
       if (auto && draw("outage", day, variant) < .04) { m.blocked++; continue; }
       const cost = auto ? p.price * (security ? p.defCost : p.devCost) : 0;
+      if (!security && control && cost && remainingFunding(center) - cost < control.reservation) {
+        flow.displaced++;
+        continue;
+      }
       if (!pay(cost, security)) { m.blocked++; continue; }
+      if (!security) {
+        claims++;
+        if (work.some(j => j.task === "repair" && j.since < job.since)) flow.priorityInversions++;
+      }
       const actor = auto ? "agent" : "maintainer";
       const [run] = runtime.publish({ repository: security ? "harbor/security" : repo, actor,
         type: "workflow_dispatch", sha: item.id, priority: task === "repair" ? 2 : security ? 1 : 0 }, task);
@@ -272,11 +300,12 @@ export function agentArmsRace(seed, input = {}) {
       rejected = 0;
     }
     const change = decisions.find(d => d.at === day);
-    if (!change || !pay(4, true, true)) return;
+    if (!change || control?.shadow || !pay(4, true, true)) return;
+    change.applied = day;
     record("investment", change.action, "finance", { observed: change.observed });
     if (change.action === "compute") {
       p.runners = Math.min(6, p.runners + 1);
-      runtime.resize("general", p.runners);
+      if (!control) runtime.resize("general", p.runners);
     }
     else if (change.action === "monitor") {
       p.defense = Math.min(100, p.defense + 10);
@@ -286,14 +315,34 @@ export function agentArmsRace(seed, input = {}) {
       if (change.action === "oversight") p.autonomy = Math.min(4, p.autonomy);
     }
   }
-  function advance() {
-    if (++day > 84) throw new Error("Study horizon exceeded");
+  function advance(settings = undefined) {
+    if (++day > horizon) throw new Error("Study horizon exceeded");
+    control = settings;
     center.funding = center.actual + p.budget;
+    if (control) {
+      const { price, autonomy, diverse, allocation } = control;
+      p.price = price;
+      if (!p.adaptive) Object.assign(p, { autonomy, diverse, allocation });
+      if (!pay(control.cost + control.extra, true, true)) throw new Error("Unfunded governance");
+      center.funding = Math.min(center.funding, center.actual + control.inference);
+      leased += control.extra;
+    }
     adapt();
-    const staffed = onDuty(start + (day - 1) * 86400, null);
-    attention = staffed ? p.reviewers * 3 : 0;
+    if (control) {
+      const capacity = Math.max(0, p.runners + control.extra - control.shortage);
+      if (online !== capacity) {
+        runtime.resize("general", capacity);
+        online = capacity;
+      }
+      staffing += p.reviewers + p.investigators;
+    }
+    const staffed = onDuty(start + (day - 1) * 86400, null) && !control?.holiday;
+    const present = staffed ? Math.max(0, p.reviewers - (control?.absent ?? 0)) : 0;
+    const transferred = Math.min(present, control?.responders ?? 0);
+    attention = (present - transferred) * 3;
+    const initialAttention = attention;
     available += attention;
-    supply += (p.runners + p.gpu) * shift;
+    supply += ((control ? online : p.runners) + p.gpu) * shift;
     const surge = day > 21 && day <= 56;
     const trajectory = { continuous: 1, increasing: day / 35, bursty: surge ? 3 : .3,
       correlated: draw("region", Math.floor(day / 7)) < .4 ? 3 : .5 }[p.pressure];
@@ -303,15 +352,26 @@ export function agentArmsRace(seed, input = {}) {
     defense = day > p.delay ? p.defense : 0;
     const throughput = role => Math.ceil(p[`${role}Concurrency`] * p[`${role}Hours`] / 24 *
       (1 + p[`${role}Capability`] / 100) * Math.sqrt(2 / p.price));
-    const dev = Math.floor(throughput("dev") * p.development * p.devAutonomy / 10000);
+    const dev = control?.demand ?? Math.floor(throughput("dev") * p.development * p.devAutonomy / 10000);
     m.development = p.development;
-    for (let i = 0; i < (staffed ? 2 * p.size : 0) + dev * p.size; i++) {
-      const id = `${day}.${i}`, auto = !staffed || i >= 2 * p.size;
+    const humanOffers = staffed ? 2 * p.size : 0;
+    for (let i = 0; i < humanOffers + dev * p.size; i++) {
+      const id = `${day}.${i}`, auto = i >= humanOffers;
       if (auto && i >= 2 * p.size + 12) break;
-      ready.push({ id, auto, batch: day, complexity: 1 + Math.floor(3 * draw(id, "complexity")),
+      const team = Number(draw(id, "team") < (p.topology === "hub" ? .25 : .5));
+      if (auto) {
+        requested[team]++;
+        flow.offered++;
+        if (control && ((i - humanOffers) % 3 > control.fanout || draw(id, "campaign") * 100 >= control.pace)) {
+          flow.rejected++;
+          continue;
+        }
+      }
+      ready.push({ id, auto, team, batch: day, complexity: 1 + Math.floor(3 * draw(id, "complexity")),
         parent: record("requested", id, "maintainer", { repo }) });
     }
-    for (let i = 0; i < (p.autonomy && defense ? 24 : 12); i++) desk.serve(deskMinutes += 15);
+    const turns = (p.autonomy && defense ? 24 : 12) + transferred * 3;
+    for (let i = 0; i < turns; i++) desk.serve(deskMinutes += 15);
     while (retries.length && review(1)) {
       const item = retries.shift();
       m.repairReviews++;
@@ -335,19 +395,58 @@ export function agentArmsRace(seed, input = {}) {
       enqueue("scan", item);
     }
     let admissions = 16 - work.filter(j => j.task === "change").length;
-    while (ready.length && admissions-- > 0 && review(1)) {
-      const item = ready.shift();
-      item.load = 1 - attention / (p.reviewers * 3);
+    let slots = control?.admission ?? 16;
+    const accepted = [0, 0];
+    while (ready.length && admissions-- > 0 && attention) {
+      let index = 0;
+      if (control) {
+        const eligible = item => !item.auto || slots && accepted[item.team] < control.repoQuota;
+        index = ready.findIndex(eligible);
+        if (index < 0) break;
+        if (control.delegated && ready[index].auto) {
+          const team = accepted[0] === accepted[1] ? day % 2 : Number(accepted[0] > accepted[1]);
+          const local = ready.findIndex(item => item.auto && item.team === team && eligible(item));
+          if (local >= 0) index = local;
+          else flow.reclaimed++;
+        }
+      }
+      const [item] = ready.splice(index, 1);
+      review(1);
+      flow.admitted++;
+      if (item.auto) { slots--; accepted[item.team]++; flow.automated++; }
+      item.load = 1 - attention / initialAttention;
       enqueue("change", item);
     }
+    if (initialAttention && !attention) flow.fatigue++;
+    if (initialAttention > attention && approvals.length) flow.interruptions++;
     dispatch();
-    if (staffed) for (const item of releases.splice(0, 6)) deploy(item);
+    if (staffed) for (const item of releases.splice(0, control?.release ?? 6)) deploy(item);
     const held = new Set([...files.values()].filter(f => !f.closed && desk.hold(f.subject)).map(f => f.id));
     m.conditionDays += latent.size;
     for (const [id, c] of latent) {
       m.exposure += c.severity * (1 + pressure / c.persistence) * (held.has(id) ? .2 : 1);
     }
     return measures();
+  }
+  function ledger() {
+    const stages = { latent: 0, findings: 0, pending: 0, unverified: 0, residual: 0 };
+    const active = new Map();
+    for (const file of files.values()) {
+      if (file.closed || file.dismissed || !file.receipt) continue;
+      active.set(file.id, file.fixed !== undefined ? "unverified" : file.propose !== undefined ? "pending" : "findings");
+    }
+    let debt = 0, older = 0, middle = 0;
+    for (const [id, c] of latent) {
+      debt += c.severity;
+      if (day - c.day >= 28) older++;
+      else if (day - c.day >= 7) middle++;
+      stages[active.get(id) ?? (discovered.has(id) ? "residual" : "latent")]++;
+    }
+    const shares = teams.map((n, i) => n / Math.max(1, requested[i]));
+    const fairness = (shares[0] + shares[1]) ** 2 / (2 * (shares[0] ** 2 + shares[1] ** 2) || 1);
+    return { ...flow, ...stages, debt, older, middleAge: middle, recent: latent.size - older - middle,
+      discovered: discovered.size, fairness, leased, online, requested: requested.slice(), teams: teams.slice(),
+      starvation: day - (ready[0]?.batch ?? day), waiting: approvals.length, reports: desk.metrics().pending };
   }
   function measures() {
     const known = new Set([...files.values()].filter(f => !f.closed && f.propose !== undefined).map(f => f.id));
@@ -362,10 +461,10 @@ export function agentArmsRace(seed, input = {}) {
       young: ages.filter(a => a < 7).length, middle: ages.filter(a => a >= 7 && a < 28).length,
       old: ages.filter(a => a >= 28).length, oversight: rate(m.human, available), saturation: rate(runtime.service, supply),
       precision: rate(m.correct, m.interventions), recall: rate(covered.size, m.introduced),
-      compute, spent: center.actual + compute + m.human + day * (p.reviewers + p.investigators) + supply / shift,
+      compute, spent: center.actual + compute + m.human + (control ? staffing : day * (p.reviewers + p.investigators)) + supply / shift,
       securitySpend, costPerRecovery: rate(securitySpend, m.verified), incoming: rate(m.introduced, day),
       capacity: rate(m.verified, day), balance: rate(m.introduced - m.verified, day), developmentQueue: ready.length,
       deploymentQueue: releases.length, reviewers: p.reviewers, runners: p.runners };
   }
-  return { advance, measures, events: log.events };
+  return { advance, measures, events: log.events, ledger, investments: decisions };
 }
