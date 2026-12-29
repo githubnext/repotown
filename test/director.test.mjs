@@ -266,6 +266,11 @@ test("paired workers retain complete policy inputs, separate learners and reject
   assert.deepEqual(rows, await runTrials(design, url, 1));
   const result = analyzeDirector(rows, design);
   assert.ok(result["No learning"].results.competence.delta < 0);
+  const { evidence } = result.Adaptive;
+  assert.equal(evidence.stallSamples, design.seeds.length * design.steps);
+  assert.equal(result.Fixed.evidence.stallSamples, 0);
+  assert.ok(evidence.unobserved > 0 && evidence.unobserved <= evidence.offers);
+  assert.equal(Object.values(evidence.topics).reduce((a, b) => a + b), evidence.offers);
   const solo = analyzeDirector(rows.slice(2,4), { ...design, arms: { Adaptive: design.arms.Adaptive } });
   assert.equal(solo.Adaptive.results.qualified.delta, null);
   const trace = JSON.parse(gunzipSync(Buffer.from(rows[2].state.traceGzip, "base64")).toString());

@@ -103,6 +103,8 @@ test("gameplay grading pairs the same demand, keeps missed deliveries and reject
   assert.ok(Automated.metrics.operationsPerDelivery.ci95[1] < 0);
   assert.ok(Automated.metrics.spent.distribution.min > 0);
   assert.ok(Automated.metrics.remaining.distribution.max > 0);
+  assert.ok(Automated.metrics.mergedWithoutIntake.distribution.min > 0);
+  assert.equal(Delegated.metrics.mergedWithoutIntake.distribution.max, 0);
   assert.equal(Automated.wins, 2);
   assert.ok(rows.every(({ state: s }) => s.measurementVersion === 2 && s.qualified <= s.completed));
   const corrupt = structuredClone(rows);

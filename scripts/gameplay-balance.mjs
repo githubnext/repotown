@@ -16,6 +16,7 @@ export function grade(state) {
   const { arrived, completed, interventions, runs, runFailures, failures, recovered, responsibilities } = state;
   return {
     delivery: ratio(completed, arrived),
+    mergedWithoutIntake: state.merged - completed,
     operationsPerDelivery: ratio(interventions, completed),
     progression: responsibilities / challenge.config.responsibilities.length,
     automationReliability: runs ? 1 - runFailures / runs : null,
@@ -37,7 +38,7 @@ export function balanceWarnings(baseline, candidate) {
 }
 
 const counts = ["merged", "manual", "responsibilities", "verified", "autonomous", "handsOff", "runs", "runFailures", "triaged", "reviewSeconds"];
-const endpoints = [...counts, "completed", "remaining", "interventions", "qualified", "recovered", "failures", "arrived",
+const endpoints = [...counts, "completed", "mergedWithoutIntake", "remaining", "interventions", "qualified", "recovered", "failures", "arrived",
   "unresolved", "verifiedRepairs", "incompleteIntake", "spent", "operationsPerDelivery", "delivery", "progression",
   "automationReliability", "recoverability", "technicalRecovery"];
 
@@ -90,10 +91,10 @@ export function analyze(rows, design = recipe) {
 
 if (isMain(import.meta.url)) {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-    delay: { type: "string" }, run: { type: "boolean" },
+    delay: { type: "string" }, run: { type: "boolean" }, jobs: { type: "string" },
   } });
-  if (positionals.length !== (values.run ? 0 : 1))
-    throw new Error("Usage: node scripts/gameplay-balance.mjs [--delay ticks] (--run | balance.jsonl)");
+  if (positionals.length !== (values.run ? 0 : 1) || (!values.run && values.jobs !== undefined))
+    throw new Error("Usage: node scripts/gameplay-balance.mjs [--delay ticks] (--run [--jobs N] | balance.jsonl)");
   const design = structuredClone(recipe);
   if (values.delay !== undefined) {
     const delay = Number(values.delay);
@@ -102,7 +103,7 @@ if (isMain(import.meta.url)) {
   }
   if (values.run) {
     const url = new URL("../public/cracktro/studies/gameplay-balance.json", import.meta.url);
-    for (const row of await runTrials(design, url, 4)) console.log(JSON.stringify(row));
+    for (const row of await runTrials(design, url, Number(values.jobs ?? 4))) console.log(JSON.stringify(row));
   } else {
     const lines = (await readFile(positionals[0], "utf8")).trim().split("\n");
     console.log(JSON.stringify(analyze(lines.map(line => JSON.parse(line)), design), null, 2));

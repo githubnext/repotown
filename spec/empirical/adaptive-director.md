@@ -63,8 +63,8 @@ is one minus half the profile's fractional risk parameter.
 distributions are pedagogical assumptions. No measured human outcomes.
 See [director specification and sources](gameplay-director.md). No search
 or early stopping. Compare paired differences across the eight units,
-2,000 paired bootstrap draws with a separate fixed analysis seed. Check
-ordered records with 1 and 4 jobs. Report resource use and unfinished work.
+2,000 paired bootstrap draws with analysis seed `director-pairs-v1`.
+Report resource use and unfinished work.
 
 **Submodels.** The [worker](../../public/cracktro/studies/adaptive-director.js)
 exports descriptive graders with the trace. Fit is mean skill alignment of
@@ -83,7 +83,7 @@ boredom, frustration, real productivity or long-term learning.
 
 ```sh
 npm run build
-node scripts/study.mjs run adaptive-director --jobs 4 > /tmp/director.jsonl
+node scripts/study.mjs run adaptive-director --jobs 1 > /tmp/director.jsonl
 node scripts/adaptive-director.mjs /tmp/director.jsonl
 ```
 
@@ -97,27 +97,35 @@ travel with the trace and must pass `assertMeasurement` before analysis.
 
 ## Reference results · measurement v2
 
-These historical results precede the current-stall and skill-specific
-readiness changes and have not been rerun with the current director.
-
-The 80 trials produced identical ordered JSONL with one and four jobs.
-Replaying 1,008 decisions across the nine director arms reproduced 185
-offers covering all eight topics. Of 133 published batches, 74 met their
+Rerun on engine `84e69f2cb2f0`, Node 26.15.1, one worker, all 80 trials.
+The [historical panel](https://github.com/githubnext/repotown/blob/84e69f2cb2f0/spec/empirical/adaptive-director.md)
+predates current-stall and skill-specific readiness (185 offers, 74 wins).
+Replaying 1,008 decisions across the nine director arms reproduced 184
+offers covering seven of eight topics (no `influx`). Of 133 published batches, 72 met their
 own goals by the deadline. These are repeated observations within towns,
 not 1,008 independent trials. The table reports means over eight seeds.
 
 | Policy | Arrivals | Qualified | Unfinished | AI Credits | Recovery days | Target reversals |
 |---|---:|---:|---:|---:|---:|---:|
-| Fixed | 12 | 6.375 | 1.75 | 13.387 | 0 | 0 |
-| Adaptive | 14 | 7.25 | 2.375 | 16.000 | 6.25 | 3.875 |
-| Assigned | 14 | 7.25 | 2.375 | 15.761 | 6.25 | 3.875 |
-| Constant | 14.625 | 7.875 | 2.25 | 18.009 | 0 | 5.75 |
-| Linear | 13.875 | 7.25 | 2.25 | 16.045 | 6 | 3.625 |
-| Static help | 14 | 7.25 | 2.375 | 16.000 | 6.25 | 3.875 |
-| No learning | 14 | 7.25 | 2.625 | 16.000 | 6.25 | 3.625 |
-| Fast adjustment | 14 | 7.25 | 2.375 | 16.000 | 6.25 | 4.625 |
-| Short recovery | 14.125 | 7.25 | 2.5 | 17.300 | 6.25 | 4 |
-| Long cooldown | 13.875 | 7.25 | 2.375 | 16.385 | 5.875 | 3.875 |
+| Fixed | 12 | 6.25 | 1.875 | 13.388 | 0 | 0 |
+| Adaptive | 14 | 7.125 | 2.5 | 16.000 | 6.25 | 3.875 |
+| Assigned | 14 | 7.125 | 2.5 | 15.761 | 6.25 | 3.875 |
+| Constant | 14.625 | 7.625 | 2.5 | 17.791 | 0 | 5.75 |
+| Linear | 13.875 | 7.125 | 2.375 | 16.045 | 6 | 3.625 |
+| Static help | 14 | 7.125 | 2.5 | 16.000 | 6.25 | 3.875 |
+| No learning | 14 | 7.125 | 2.75 | 16.000 | 6.25 | 3.625 |
+| Fast adjustment | 14 | 7.125 | 2.5 | 16.000 | 6.25 | 4.625 |
+| Short recovery | 14.125 | 7.5 | 2.25 | 17.300 | 5.875 | 4.125 |
+| Long cooldown | 13.875 | 7.125 | 2.5 | 16.385 | 5.875 | 3.875 |
+
+**What the director knew.** The analyzer's `evidence` counts offers at
+decision time, including those later declined. Adaptive made 17 of 20
+offers with zero confidence for the selected skill, versus 2 of 20 for
+Linear. Without evidence the scorer uses the candidate's mastery target,
+so near-perfect Adaptive alignment (mean fit 0.996) is not demonstrated
+player readiness. None of the 1,008 samples flagged a current stall;
+the panel does not test recovery from a factory stall. Even Fixed changed
+from the historical panel, so differences cannot isolate director changes.
 
 **No general improvement.** Adaptive added 0.875 qualified deliveries
 (paired 95% bootstrap interval 0.375–1.375) but also 0.625 unfinished

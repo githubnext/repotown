@@ -65,7 +65,15 @@ export function analyzeDirector(rows, design = recipe) {
     replayDirector(trace);
     for (const metric of metrics) assert(Number.isFinite(state[metric]) && (state[metric] >= 0 ||
       state[metric] === -1 && ["fit", "novelty", "leverage"].includes(metric)), `Invalid ${metric} ${key}`);
-    panel.set(key, state);
+    const topics = trace.decisions.filter(d => d.selected).map(d => d.selected);
+    const unobserved = trace.decisions.filter(d => {
+      if (!d.selected) return false;
+      const { skill } = challenges.find(c => c.id === d.selected);
+      return d.input.skills[skill].confidence === 0;
+    }).length;
+    panel.set(key, { ...state, topics, unobserved, decisions: trace.decisions.length,
+      stallSamples: trace.decisions.filter(d => d.input.bottlenecks.stalled !== undefined).length,
+      stalled: trace.decisions.filter(d => d.input.bottlenecks.stalled).length });
   }
   const ordered = Object.fromEntries(Object.keys(design.arms).map(arm => [arm, design.seeds.map(seed => {
     const state = panel.get(`${arm}:${seed}`);
@@ -86,7 +94,12 @@ export function analyzeDirector(rows, design = recipe) {
       return [metric, { mean: mean(values.filter(v => v >= 0)), pairs: differences.length,
         delta: mean(differences), ci95: bootstrap(differences, "director-pairs-v1", 2000) }];
     }));
-    return [arm, { reference, results }];
+    const total = key => samples.reduce((sum, s) => sum + s[key], 0);
+    const topics = samples.flatMap(s => s.topics);
+    const evidence = { decisions: total("decisions"), stallSamples: total("stallSamples"), stalled: total("stalled"),
+      offers: topics.length, unobserved: total("unobserved"), applied: total("applied"), won: total("won"),
+      topics: Object.fromEntries(challenges.map(c => [c.id, topics.filter(id => id === c.id).length])) };
+    return [arm, { reference, results, evidence }];
   }));
 }
 

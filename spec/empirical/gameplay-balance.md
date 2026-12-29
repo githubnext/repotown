@@ -58,7 +58,7 @@ imputed from action counts.
 
 ```sh
 npm run build
-node scripts/study.mjs run gameplay-balance --jobs 4 > balance.jsonl
+node scripts/study.mjs run gameplay-balance --jobs 1 > balance.jsonl
 node scripts/gameplay-balance.mjs balance.jsonl
 node scripts/study.mjs --preview gameplay-balance
 ```
@@ -71,13 +71,15 @@ seed. Engine randomness still depends on which actions are taken. For an
 exploratory sensitivity check, change only the decision delay, not the town:
 
 ```sh
-node scripts/gameplay-balance.mjs --delay 240 --run > scarce.jsonl
+node scripts/gameplay-balance.mjs --delay 240 --run --jobs 1 > scarce.jsonl
 node scripts/gameplay-balance.mjs --delay 240 scarce.jsonl
 ```
 
 ## Measurement v2 (Node 26.15.1, 16 paired seeds per panel)
 
-Means per town, **not** human observations. Each town received 14 pairs.
+Rerun on engine `84e69f2cb2f0` with one worker. All 96 trials reached
+day 14. The table reproduces the [previous v2 means](https://github.com/githubnext/repotown/blob/84e69f2cb2f0/spec/empirical/gameplay-balance.md)
+at the precision shown. Means per town, **not** human observations. Each town received 14 pairs.
 Operations include setup and changes to playbooks and workflows. One API
 assignment can cover several developers; these are not clicks or minutes.
 Both challenges use the [same ledger and execution rules](organizational-leverage.md#evidence-and-handoffs).
@@ -107,7 +109,14 @@ passed after repair but did not complete intake. At 240 ticks, delegation gained
 Manual (3.50–4.25); Automated gained 4.38 merges (4.06–4.63) but **not**
 more complete intake. Neither panel had a zero-delivery trial.
 
-**Matched changes.** All 96 workload tapes matched between revisions.
+**New breakdown, same trials.** `mergedWithoutIntake` subtracts completed
+from merged, so it excludes open PRs that also lack intake. Automated left
+3.31 of 3.88 unfinished pairs already merged at 90 ticks and 5.19 of 5.81
+at 240. Delegated left 0 and 0.81 respectively; Manual left 0 at either
+delay. The slower Automated policy delivered 7.19 qualified pairs and
+fully recovered 1.00 per town. An autonomy win does not clear this backlog.
+
+**Historical v1 → v2 comparison (not the current rerun).** All 96 workload tapes matched between revisions.
 Only Automated changed on shared endpoints. At 90 ticks completions fell
 from 11.125 to 10.125 on average (seeds 101, 102, 104, 105, 109, 110,
 113, 115); 103, 106 and 108 also changed on recovery, costs or workflow
