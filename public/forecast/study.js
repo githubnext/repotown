@@ -12,7 +12,7 @@ export async function studyEvaluator(spec, run) {
     return result.states.map(state => {
       if (entry.measurementVersion && state.measurementVersion !== entry.measurementVersion)
         throw new Error(`Wrong measurement version for ${entry.id}`);
-      return Object.fromEntries(Object.entries(state).map(([k, v]) => [k, studyValue(entry, v)]));
+      return Object.fromEntries(Object.entries(state).map(([k, v]) => [k, studyValue(entry, v, k)]));
     });
   }
   return Object.assign(evaluate, { recipe: { template: entry.id, model: design.model, arm: spec.arm,

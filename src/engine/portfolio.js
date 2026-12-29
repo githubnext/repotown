@@ -3,8 +3,10 @@ import { levelAt } from "./playbooks/flow.js";
 import { runnerPool } from "./playbooks/runners.js";
 import { HOUR, nextAvailabilityChange, onDuty } from "./playbooks/calendar.js";
 import { random, fail } from "./util.js";
-import { sampleRun } from "./economy.js";
-import { defineActions, TEST_STEPS } from "./actions.js";
+import { DEFAULTS, sampleRun } from "./economy.js";
+import { defineWorkflow } from "./workflow.js";
+import { defineActions, TEST_STEPS, toYaml } from "./actions.js";
+import { matchEvent } from "./action-language.js";
 import { portfolioActions, portfolioWorkflow } from "./portfolio-actions.js";
 import { actionConfig } from "./action-resources.js";
 import { freeze } from "./playbooks/manifest.js";
@@ -25,6 +27,7 @@ const strategies = ["priority", "dedicated", "fixed", "round-robin", "deadline",
 const byId = rows => new Map(rows.map(row => [row.id, row]));
 const compare = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 const count = (n, min = 0) => Number.isSafeInteger(n) && n >= min;
+const workflowPath = id => `.github/workflows/${id}.yml`;
 const requireId = (index, id) => index.get(id) ?? fail(`Unknown portfolio reference: ${id}`);
 function append(index, key, value) {
   if (!index.has(key)) index.set(key, []);
@@ -118,6 +121,18 @@ function compile(config) {
     requireId(actors, f.actor);
     if (!count(f.effort ?? 1, 1) || !count(f.at ?? 0)) fail("Invalid workflow rollout");
     for (const id of f.repositories ?? []) if (requireId(repos, id).org !== f.org) fail("Workflow outside organization");
+    if (f.asset) {
+      const { kind, owner, aw } = f.asset;
+      if (!["actions", "action", "script", "bot", "tool", "shared", "agentic"].includes(kind) ||
+          !/^[a-zA-Z0-9_-]+$/.test(f.id) || !["app", "agent"].includes(actors.get(f.actor).kind) || f.repositories?.length !== 1 ||
+          ["agent", "app"].includes(requireId(actors, owner).kind)) fail("Invalid automation asset");
+      if (kind === "agentic") {
+        const spec = defineWorkflow(aw);
+        if (spec.on !== "issues" || !spec.outputs.includes("create-pull-request"))
+          fail("Maintenance requires an Issues workflow with a pull request safe output");
+      } else if (aw) fail("Only an agentic asset can declare safe outputs");
+      if (f.asset.actions) defineActions(f.asset.actions);
+    }
   }
   for (const w of items.values()) {
     const repo = requireId(repos, w.repo);
@@ -151,6 +166,23 @@ function compile(config) {
     if (w.actions) defineActions(w.actions);
     for (const id of [w.actor, ...w.candidates ?? [], ...w.reviewers ?? []]) requireId(actors, id);
     if (w.workflow && requireId(workflows, w.workflow).org !== repo.org) fail("Invalid workflow scope");
+    if (w.automationId && (!workflows.get(w.automationId)?.asset ||
+        !workflows.get(w.automationId).repositories.includes(w.repo))) fail("Invalid automation attribution");
+    for (const risk of [w.runRisk, w.rejectionRisk]) if (risk != null &&
+      (!workflows.get(w.workflow)?.asset || !Number.isFinite(risk) || risk < 0 || risk > 1)) fail("Invalid automation risk");
+    if (w.workflowChange) {
+      const { id, operation, destination, pins } = w.workflowChange;
+      const target = requireId(workflows, id);
+      if (pins) defineActions({ on: ["issues"], env: pins });
+      if (!w.workflow && [w.actor, ...w.candidates ?? []].some(actor => ["agent", "app"].includes(actors.get(actor).kind)))
+        fail("Automated workflow changes require a maintenance workflow");
+      if (!target.asset || !target.repositories.includes(w.repo) || !["publish", "remove"].includes(operation) ||
+          w.path !== workflowPath(id) || !w.ci || w.workflow && (workflows.get(w.workflow)?.asset?.kind !== "agentic" ||
+            !workflows.get(w.workflow).repositories.includes(w.repo)) ||
+          destination && (destination === id || operation !== "remove" || !workflows.get(destination)?.asset ||
+            !workflows.get(destination).repositories.includes(w.repo)))
+        fail("Invalid workflow file change");
+    }
     if (!count(w.effort, 1) || !count(w.ci ?? 0) || !count(w.at ?? 0) || !count(w.credits ?? 0) ||
       w.deadline != null && !count(w.deadline) || w.checks != null && !Array.isArray(w.checks) ||
       !count(w.deploy ?? 0) || !Number.isFinite(w.priority ?? 0)) fail(`Invalid work estimate: ${w.id}`);
@@ -190,7 +222,8 @@ function ticket(w, repository) {
   }
   if (!count(effort, 1) || !count(ci)) fail("Invalid aggregate estimates");
   const jobs = suite?.jobs.map(job => ({ ...job, phase: "queued", cursor: 0 }));
-  return { ...w, ...(suite && { suite, jobs }), fidelity, ci, phase: "scheduled", remaining: effort, approvals: [], blocked: 0,
+  return { ...w, ...w.workflowChange && { branch: w.branch ?? repository.defaultBranch ?? "main" },
+    ...(suite && { suite, jobs }), fidelity, ci, phase: "scheduled", remaining: effort, approvals: [], blocked: 0,
     waiting: 0, reviewWait: 0, queue: 0, paid: false };
 }
 
@@ -201,6 +234,8 @@ export function createPortfolio(input, saved = null, observer = null) {
   const initial = structuredClone(saved?.initial ?? config);
   let time = saved?.time ?? 0;
   const events = structuredClone(saved?.events ?? []), commands = structuredClone(saved?.commands ?? []);
+  const workflowFiles = new Map(structuredClone(saved?.workflowFiles ?? []));
+  const workflowSpend = new Map(structuredClone(saved?.workflowSpend ?? []));
   const delivered = new Set(saved?.delivered), active = new Set(), arrivals = new Map(), dependents = new Map();
   const work = byId(saved ? structuredClone(saved.work) : config.work.map(w => ticket(w, index.repos.get(w.repo))));
   const graph = saved ? restoreArchitecture(structuredClone(saved.architecture), config.architecture,
@@ -316,6 +351,8 @@ export function createPortfolio(input, saved = null, observer = null) {
       Object.keys(patch).some(k => ["id", "org", "__proto__"].includes(k))) fail("Invalid portfolio change");
     const next = structuredClone(config), rows = next[collections[kind]];
     const row = rows.find(r => r.id === id);
+    if (kind === "workflow" && row && (row.asset || patch.asset) && Object.keys(patch).some(key => key !== "suspended"))
+      fail("Managed workflows change through a reviewed workflow file");
     if (enterprise && kind === "actor" && (!row || Object.hasOwn(patch, "employed") && patch.employed !== false))
       fail("Use an authorized hiring proposal");
     if (kind === "repository" && Object.hasOwn(patch, "town") ||
@@ -524,6 +561,10 @@ export function createPortfolio(input, saved = null, observer = null) {
     if (activity && !recovery && !plan) return false;
     const credits = !review && !w.paid && !recovery ? plan?.credits ?? w.credits ?? 0 : 0;
     if (credits && Math.round(p.spent * 100) + Math.round(credits * 100) > (limits.credits ?? 0) * 100) return false;
+    const aw = credits && index.workflows.get(w.workflow)?.asset?.aw;
+    const day = Math.floor(time / (config.day ?? 8));
+    const usage = aw && workflowSpend.get(w.workflow);
+    if (usage?.day === day && usage.spent >= (aw.maxDailyAic ?? DEFAULTS.maxDailyAic)) return false;
     if (!granted && !review && !native && !recovery && (w.failed != null || w.execution?.stage === "agent")) {
       // Hold this slot's agent and credit budget until runner assignment.
       if (automated) p.agents++;
@@ -572,6 +613,11 @@ export function createPortfolio(input, saved = null, observer = null) {
     }
     if (review) {
       row.reviews++;
+      if (w.failed === false && w.rejectionRisk && random(`review:${config.seed}:${w.id}:${w.revision ?? 1}`)() < w.rejectionRisk) {
+        w.phase = "failed";
+        emit("reject", w, { actor: a.id });
+        return true;
+      }
       w.approvals.push(a.id);
       emit("approve", w, { actor: a.id });
     } else {
@@ -579,6 +625,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       if (graph && !w.paid && !enterprise?.artifact(w)) quote(w, a, memory);
       w.paid = true;
       p.spent = Math.round((p.spent + credits) * 100) / 100;
+      if (aw) workflowSpend.set(w.workflow, { day, spent: (usage?.day === day ? usage.spent : 0) + credits });
       emit("work", w, { actor: a.id, credits });
       if (activity ? enterprise.execute(w, a.id, plan, time) : !--w.remaining) {
         row.contributions++;
@@ -627,6 +674,10 @@ export function createPortfolio(input, saved = null, observer = null) {
       for (const w of choices) {
         const review = w.phase === "review";
         if (!serve(a, state, w, review)) continue;
+        if (w.automationId && !["app", "agent"].includes(a.kind)) {
+          const alternative = choices.find(other => other.product && !assigned.has(other.id));
+          if (alternative) emit("displaced", w, { actor: id, alternative: alternative.id });
+        }
         if (!onShift) {
           state.afterHours = (state.afterHours ?? 0) + 1;
           if (a.compensatoryHours) state.compensatoryDue = (state.compensatoryDue ?? 0) + a.compensatoryHours;
@@ -682,12 +733,23 @@ export function createPortfolio(input, saved = null, observer = null) {
     resetPools(1);
     for (const id of arrivals.get(time) ?? []) {
       const w = work.get(id), f = index.workflows.get(w.workflow);
-      if (f && !f.suspended && time >= (f.at ?? 0) && (!f.repositories || f.repositories.includes(w.repo))) {
-        const quote = sampleRun({ id: f.id, engine: f.engine },
-          random(JSON.stringify(w.revision ? [config.seed, w.id, w.revision] : [config.seed, w.id])), "issues");
+      const file = workflowFiles.get(f?.id);
+      const deployed = !f?.asset || file && file.branch === (index.repos.get(w.repo).defaultBranch ?? "main") &&
+        matchEvent(file.spec, { type: "issues", activity: "opened", onDefaultBranch: true }).decision === "matched";
+      if (f && deployed && !f.suspended && time >= (f.at ?? 0) && (!f.repositories || f.repositories.includes(w.repo))) {
+        const key = JSON.stringify(w.revision ? [config.seed, w.id, w.revision] : [config.seed, w.id]);
+        const aw = f.asset?.aw;
+        const quote = f.asset && f.asset.kind !== "agentic" ? { aic: 0, failed: false } :
+          sampleRun({ id: f.id, engine: aw?.engine ?? f.engine, workflow: aw }, random(key), "issues");
+        const cap = aw ? aw.maxAic ?? DEFAULTS.maxAic : Infinity;
         Object.assign(w, { actor: f.actor, candidates: [], team: null, onCall: null, effort: f.effort ?? w.effort,
-          remaining: f.effort ?? w.effort, credits: quote.aic, failed: f.failure || quote.failed });
-        emit("automate", w, { workflow: f.id });
+          remaining: f.effort ?? w.effort, credits: Math.min(quote.aic, cap),
+          failed: f.failure || quote.failed || quote.aic > cap || random(`risk:${key}`)() < (w.runRisk ?? 0) });
+        emit("automate", w, { workflow: f.id, ...file && { head: file.head } });
+      } else if (f?.asset && w.workflowChange) {
+        w.phase = "failed";
+        emit("failed", w, { failure: "maintenance workflow unavailable" });
+        continue;
       }
       active.add(id);
       w.phase = "blocked";
@@ -853,6 +915,7 @@ export function createPortfolio(input, saved = null, observer = null) {
       w.phase = "done";
       w.doneAt = time + 1;
       active.delete(w.id);
+      if (w.workflowChange) pushWorkflow(w);
       emit("complete", w, { actor: w.actor });
       if (w.activity || w.fidelity === "detailed" || config.community || w.read || w.publish || w.mentoring || index.actors.get(w.actor).strategy === "reputation")
         community.settle(index, time, w, people.get(w.actor), true, emit);
@@ -866,6 +929,27 @@ export function createPortfolio(input, saved = null, observer = null) {
     enterprise?.capacity();
     time++;
   }
+  function pushWorkflow(w) {
+    const { id, operation, destination, pins } = w.workflowChange;
+    const branch = w.branch ?? "main";
+    if (branch !== (index.repos.get(w.repo).defaultBranch ?? "main")) return;
+    const head = `portfolio:${w.id}:${w.revision ?? 1}`;
+    for (const workflow of destination ? [destination, id] : [id]) {
+      const { asset } = index.workflows.get(workflow), path = workflowPath(workflow);
+      const remove = workflow === id && operation === "remove";
+      if (remove) workflowFiles.delete(workflow);
+      else {
+        const source = asset.actions ?? { on: ["issues"], jobs: ["test"] };
+        const env = workflow === destination ? workflowFiles.get(workflow)?.spec.env : pins;
+        const spec = defineActions({ ...source, env: { ...source.env, ...env } });
+        const content = toYaml({ name: workflow, workflow: spec });
+        workflowFiles.set(workflow, { branch, path, head, content, spec });
+      }
+      emit("workflow-push", w, { branch, path, head, workflow, operation: remove ? "remove" : "publish",
+        reviewers: [...w.approvals] });
+    }
+  }
+
   const objectives = byId(config.objectives);
   // Only skip when every effect is linear. Native towns and enterprise
   // management have independent clocks, even with no operational offers.
@@ -917,6 +1001,8 @@ export function createPortfolio(input, saved = null, observer = null) {
   }
   function snapshot() {
     return structuredClone({ version: 1, time, initial, config, commands, events, active: [...active],
+      ...workflowFiles.size && { workflowFiles: [...workflowFiles] },
+      ...workflowSpend.size && { workflowSpend: [...workflowSpend] },
       ...(enterprise && { enterprise: JSON.parse(JSON.stringify(enterprise.state)) }),
       ...(graph && { architecture: graph }),
       actions: actions.snapshot(), community: community.snapshot(), towns: [...towns.values()].map(town => town.save()),

@@ -71,6 +71,15 @@
     "assets": ["monday-morning-model.js"]
   },
   {
+    "id": "automation-economics",
+    "title": "The Automation Tax",
+    "question": "Which repository workflows still pay for themselves after a year of changes?",
+    "odd": "automation-economics.md",
+    "interpretation": "52 synthetic work weeks. Cost and savings are dollars; gross, net, debt and displaced are hours. Break-even is the first nonnegative week after useful output. Missing rates and break-even are −1.",
+    "metrics": ["week", "cost", "gross", "net", "savings", "maintenance", "perWorkflow", "share", "perOutcome", "reliability", "incidents", "frequency", "breakEven", "backlog", "debt", "displaced", "product", "value", "manual", "accepted", "human", "hours", "exposure", "runs", "failures", "rejected", "outstanding", "concentration", "workflows", "sustainability", "implementation", "supervision", "retired"],
+    "assets": []
+  },
+  {
     "id": "security-governor",
     "title": "The Security Governor",
     "question": "Can delayed feedback keep delivery productive inside a security budget?",

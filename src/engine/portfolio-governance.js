@@ -133,6 +133,10 @@ export function governance(config = {}) {
     }
     let approvals = Math.max(repo.approvals ?? 0, org?.approvals ?? 0, codeOwners.length ? 1 : 0);
     const checks = new Set();
+    if (work.workflowChange) {
+      approvals = Math.max(1, approvals);
+      checks.add("ci");
+    }
     for (const scope of [org, repo]) {
       for (const rule of scope?.rulesets ?? []) {
         if (targets.has(rule) && !targets.get(rule).has(repo.id)) continue;
@@ -151,6 +155,9 @@ export function governance(config = {}) {
 
   function canMerge(actor, work, approvalIds = []) {
     if (!canWrite(actor, work.repo)) return false;
+    const destination = work.workflowChange?.destination;
+    if (destination && !canMerge(actor, { ...work, path: `.github/workflows/${destination}.yml`,
+      workflowChange: { id: destination } }, approvalIds)) return false;
     const { approvals, codeOwners, checks } = policy(work, actor);
     for (const check of checks) {
       if (!work.passedChecks?.includes(check)) return false;
