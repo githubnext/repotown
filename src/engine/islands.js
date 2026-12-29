@@ -209,11 +209,18 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
   dialog.addEventListener("keydown", e => e.stopPropagation());
   dialog.addEventListener("close", () => { if (!dialog.open) request++; });
   form.addEventListener("submit", e => { e.preventDefault(); add(input.value); });
+  // A rejection describes the text that was submitted; editing it withdraws the error.
+  input.addEventListener("input", () => {
+    if (input.getAttribute("aria-invalid") !== "true") return;
+    input.removeAttribute("aria-invalid");
+    status.textContent = "";
+  });
   function choose(tile, text) {
     if (viewers[tile.slot]) return visit(tile.slot);
     if (full()) return;
     destination = tile.slot;
     status.textContent = "";
+    input.removeAttribute("aria-invalid");
     submit.disabled = false;
     input.value = text ?? "";
     dialog.showModal();
@@ -261,6 +268,7 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     } catch (error) {
       client?.stop();
       status.textContent = error.message;
+      if (text !== null) input.setAttribute("aria-invalid", "true");
       submit.disabled = false;
       input.focus();
       return;
