@@ -16,7 +16,8 @@ export function parameterSpace({ parameters, constraints = [], fixed = {} }) {
   const keys = Object.keys(parameters);
   const definitions = record(keys, k => {
     const { scope, parent, conditional, ...p } = parameters[k];
-    if (!["enterprise", "organization", "team", "repository"].includes(scope) || Object.hasOwn(fixed, k))
+    if (!["enterprise", "organization", "team", "repository", "technology", "population", "maintenance"].includes(scope) ||
+        Object.hasOwn(fixed, k))
       throw new Error(`Invalid scope or fixed parameter ${k}`);
     if (parent != null) {
       const prior = parameters[parent];

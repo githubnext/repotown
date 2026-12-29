@@ -85,6 +85,7 @@ function definition(kind, task, p, versions, week) {
 export function automationEconomics(seed, input = {}, host = null) {
   whole(seed, 0, 0xffffffff, "seed");
   const p = automationSettings(input), calendar = automationCalendar(seed, p);
+  const forecast = host?.predictive;
   const staff = host?.members ?? people;
   const tasks = duties.map((duty, i) => ({ ...duty,
     owner: staff[i % staff.length], requests: 0, build: 4 + 6 * p.complexity, retired: false, asset: null }));
@@ -212,6 +213,7 @@ export function automationEconomics(seed, input = {}, host = null) {
       a.backlog = [];
       a.debt = 0;
     } else {
+      if (forecast) a.serviced = week;
       a.deployed ??= week;
       a.disabled = false;
       a.documentation = true;
@@ -227,6 +229,10 @@ export function automationEconomics(seed, input = {}, host = null) {
   }
   function risk(a) {
     const faults = a.backlog.filter(b => !["documentation", "handoff", "obsolete"].includes(b.cause)).length;
+    if (forecast?.reliability) {
+      const historical = (a.failures + 1) / (a.runs + 2);
+      return Math.min(1, historical + faults * (1 - a.coverage / 125) * .25);
+    }
     return Math.min(1, .01 * a.implementation + faults * (1 - a.coverage / 125) * .25 +
       (a.aw ? (100 - p.capability) / 200 : 0));
   }
@@ -297,11 +303,12 @@ export function automationEconomics(seed, input = {}, host = null) {
     const plan = quoteDebt({ config: defineDebt(), regions: new Map([[region, { principal: a.debt }]]) },
       { work: { domain: "ci" } }, [a.id], base * 60);
     const extra = Math.ceil(plan.extra / 60);
-    const effort = Math.ceil((base + extra) * (executor ? (115 - p.capability) / 100 : 1));
+    const repair = !build && !migration && forecast?.repair ? forecast.repair / 5 : 1;
+    const effort = Math.ceil((base + extra) * repair * (executor ? (115 - p.capability) / 100 : 1));
     const lead = build ? "design" : executor ? "supervision" : "investigation";
     const leadHours = build ? a.configuration : (executor ? p.supervision : 1) +
       Number(!a.documentation) + Math.ceil((100 - a.expertise) * (1 + captured.length) / 100) + extra;
-    const needs = [submit(lead, leadHours, { priority: 5 }, a, { maintenance: !build })];
+    const needs = [submit(lead, leadHours, { priority: 5 }, a, { maintenance: !build, captured })];
     const job = { action, captured, target, executor, maintenance: !build };
     const pins = { ...a.dependencies };
     for (const b of captured) if (b.version) pins[b.cause] = b.version;
@@ -326,6 +333,35 @@ export function automationEconomics(seed, input = {}, host = null) {
       if (e.name === "documentation" || e.name === "restructure") a.documentation = false;
       flag(a, e.name, e.security, e.version, e.deprecation);
     }
+  }
+  // One competing event per exposed asset-week. Shared releases and
+  // execution failures remain separate events; flag coalesces open causes.
+  function exposeAsset(a) {
+    const rates = a.hazards;
+    if (!rates || !forecast?.hazard) return;
+    const since = week - (a.serviced ?? a.created);
+    const age = week - a.created;
+    const use = a.runs / (week + a.exposure);
+    const risk = (1 + use) * (1 + (a.failures + 1) / (a.runs + 2)) *
+      (1 + Number(!host.members.includes(a.owner)) + (100 - a.expertise) / 100);
+    const pins = Object.keys(a.dependencies);
+    const hazards = {
+      preventive: rates.preventive * since / 3,
+      dependency: pins.length && !forecast.shared ? rates.dependency * pins.length : 0,
+      evolution: rates.evolution * risk,
+      security: rates.security * (1 + Number(!a.documentation)),
+      deferred: a.debt ? rates.deferred * (1 + a.debt / 120) : 0,
+    };
+    const multiplier = forecast.intensity * (forecast.lifecycle ? 1 + age / 26 + a.debt / 480 : 1);
+    const draw = name => random(`exposure:${seed}:${week}:${a.id}:${name}`)();
+    const total = sum(Object.values(hazards));
+    if (draw("event") >= -Math.expm1(-total * multiplier)) return;
+    let u = draw("cause") * total;
+    const cause = Object.keys(hazards).find(k => (u -= hazards[k]) < 0);
+    if (cause === "dependency") {
+      const pin = pins[Math.floor(draw("pin") * pins.length)];
+      flag(a, pin, false, `${Number(a.dependencies[pin].split(".")[0]) + 1}.0.0`);
+    } else flag(a, cause, cause === "security");
   }
   function route(t) {
     const a = current(t.id);
@@ -435,6 +471,8 @@ export function automationEconomics(seed, input = {}, host = null) {
     return { event, assets, measures, tick() {
       const row = calendar[week++];
       if (!row) fail("Continuation exceeds the automation calendar");
+      if (forecast?.shared && random(`release:${forecast.shared.seed}:${week}`)() < forecast.shared.probability)
+        change({ name: forecast.shared.pin, version: `${forecast.shared.major + week}.0.0`, security: false });
       for (const e of row.events) {
         if (!e.version) change(e);
         else {
@@ -443,7 +481,10 @@ export function automationEconomics(seed, input = {}, host = null) {
         }
       }
       for (const a of assets) {
-        if (a.stage === "retired" || a.deployed == null || a.pending) continue;
+        if (a.stage === "retired" || a.deployed == null) continue;
+        if (forecast?.renewal && week - (a.serviced ?? a.created) >= forecast.renewal) flag(a, "preventive");
+        exposeAsset(a);
+        if (a.pending) continue;
         if (!a.documentation && week - a.created >= 4) flag(a, "documentation");
       }
       play();

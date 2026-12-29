@@ -268,7 +268,100 @@ function adequacyReport(r) {
     choices.length ? detail : h("p", {}, "No supported forecast windows."));
 }
 
+function coverageCurve(s) {
+  const points = [[50, s.coverage50], [80, s.coverage80], [90, s.coverage]];
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 220 120");
+  svg.setAttribute("width", "220");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", points.map(([x, y]) => `Nominal ${x}%, observed ${format(y * 100)}%`).join(". "));
+  for (const [coordinates, dashed] of [
+    ["10,110 210,10", true],
+    [points.map(([x, y]) => `${10 + 2 * x},${110 - 100 * y}`).join(" "), false],
+  ]) {
+    const line = document.createElementNS(svg.namespaceURI, "polyline");
+    line.setAttribute("points", String(coordinates));
+    line.setAttribute("stroke", "currentColor");
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke-width", dashed ? "1.5" : "3");
+    if (dashed) line.setAttribute("stroke-dasharray", "4 4");
+    svg.append(line);
+  }
+  return svg;
+}
+
+function predictiveReport(r) {
+  const labels = { product: "Product completed", arrivals: "Maintenance arrivals", effort: "Maintenance effort",
+    resolved: "Maintenance resolved", productStock: "Open product work", maintenanceStock: "Open maintenance",
+    negativeBinomial: "Negative binomial", naive: "Seasonal naive", block: "Block bootstrap",
+    seasonal: "Intact weeks", queueing: "Backlog constrained", combined: "Phase 3 combined",
+    agingReliable: "Aging + reliability", fixed: "Fixed calendars", mixture: "Family mixture", hybrid: "Hybrid" };
+  const label = key => labels[key] ?? key;
+  const horizon = hours => hours === 24 ? "1 day" : hours === 168 ? "1 week" : `${hours / 168} weeks`;
+  const select = h("select", { "aria-label": "Predictive window" }, r.summaries.map(s =>
+    h("option", {}, `${horizon(s.h)} · ${s.mode} · ${s.archetype} · ${s.scope}`)));
+  const target = h("select", { "aria-label": "Forecast target" });
+  const detail = h("div");
+  function update() {
+    const s = r.summaries[select.selectedIndex];
+    if (!s) return;
+    const key = target.value, m = s.metrics[key], a = m.assessment;
+    const model = name => name === "lifecycle" ? "Lifecycle (primary)" :
+      name === m.baseline ? `${label(name)} (locked)` : label(name);
+    const forecast = entries(m.scores);
+    const factors = { initial: "Initial state", parameter: "Parameters", stream: "Simulation",
+      demand: "External demand", family: "Model family", interactions: "Interactions" };
+    detail.replaceChildren(
+      h("p", {}, h("strong", {}, `${a.status} · ${label(key)}. `), a.reasons.length ? `${a.reasons.join(". ")}. ` : "",
+        `${s.enterprises} enterprise ${s.enterprises === 1 ? "block" : "blocks"} · ${s.origins} ${s.origins === 1 ? "origin" : "origins"}.`),
+      section("Delivery and maintenance", ["Target", "Observed", "Predicted", "Bias", "CRPS", "Reference", "Skill", "90% coverage"],
+        entries(s.metrics).map(([k, item]) => {
+          const p = item.scores.lifecycle;
+          return [label(k), p.observed, p.predicted, p.error, p.crps, label(item.baseline), item.skill, p.coverage];
+        })),
+      h("p", { class: "hint" }, `Paired CRPS difference vs ${label(m.baseline)}: ${value(m.difference)} (95%: ${value(m.interval)}). `,
+        "Lower is better. Positive skill favors the simulator. References were selected on development histories."),
+      section(`Forecasts · ${label(key)}`, ["Model", "CRPS", "WIS", "Joint energy", "Tail Brier", "90% width", "50% hit", "80% hit", "90% hit"],
+        forecast.map(([name, p]) => [model(name), p.crps, p.wis, s.energy[name], p.brier, p.sharpness,
+          p.coverage50, p.coverage80, p.coverage])),
+      h("div", { class: "grid" }, ["lifecycle", m.baseline].map(name =>
+        h("article", {}, h("h3", {}, model(name)), coverageCurve(m.scores[name]),
+          h("p", { class: "hint" }, "Observed vs nominal coverage at 50%, 80% and 90%. Dashed line: perfect calibration.")))),
+      section("Workload calibration", ["Regime", "Enterprises", "Bias", "50% hit", "80% hit", "90% hit", "Applicability"],
+        s.regimes.map(row => {
+          const p = row.metrics[key];
+          return [row.regime, row.enterprises, p.error, p.coverage50, p.coverage80, p.coverage, p.assessment.status];
+        })),
+      section("Predictive variance", ["Source", "Squared target units"],
+        entries(m.variance).map(([k, v]) => [factors[k], v])),
+      section("Work and outstanding debt", ["Measure", "Observed", "Predicted"],
+        entries(s.decomposition).map(([k, v]) => [k, v.actual, v.predicted])),
+      h("p", { class: "hint" }, "Effort counts recorded human work slots. Value uses ten units per accepted product objective. ",
+        "Investigations consume effort but are not additional maintenance obligations."));
+  }
+  function change() {
+    const previous = target.value;
+    const keys = Object.keys(r.summaries[select.selectedIndex].metrics);
+    target.replaceChildren(...keys.map(k => h("option", { value: k }, label(k))));
+    if (keys.includes(previous)) target.value = previous;
+    update();
+  }
+  select.onchange = change;
+  target.onchange = update;
+  if (r.summaries.length) change();
+  return h("div", {}, h("div", { class: "heading" }, h("h2", {}, "Predictive calibration"),
+    r.summaries.length ? select : null, r.summaries.length ? target : null),
+  h("p", {}, h("strong", {}, `${r.evidence} · ${r.status}. `), r.limitations.join(". "), "."),
+  detail, r.unsupported.length ? section("Unsupported windows", ["Window", "Horizon", "Reason"],
+    r.unsupported.map(w => [w.window, horizon(w.h), w.reason])) : null,
+  h("details", {}, h("summary", {}, "Validation and provenance"),
+    section("Calibration diagnostics", ["Scenario", "Regime", "ABC-SMC", "Streams", "Shared release", "Repair error"],
+      r.diagnostics.map(d => [d.scenario ?? "Empirical", d.regime, d.status, d.streams, d.shared, d.repairError])),
+    h("p", {}, r.failures.join(". ")), h("code", {}, `Development ${r.development} · Forecasts ${r.fingerprint}`)));
+}
+
 function report(r) {
+  if (r?.version === 1 && r.kind === "predictive-aggregate") return predictiveReport(r);
   if (r?.version === 1 && r.kind === "adequacy-aggregate") return adequacyReport(r);
   if (r?.version === 1 && r.kind === "reconstruction-aggregate") return continuationReport(r);
   if (r?.version === 1 && r.protocol === "review-gates-v1") return reviewReport(r);
@@ -350,9 +443,9 @@ function report(r) {
 export async function calibrationDashboard(main, status, download, hash = "calibration") {
   const output = h("div");
   let adequacy;
-  if (hash === "calibration-adequacy") {
-    const response = await fetch("./calibration-adequacy.json");
-    if (!response.ok) throw Error("Could not load the model adequacy report");
+  if (hash === "calibration-adequacy" || hash === "calibration-predictive") {
+    const response = await fetch(`./${hash}.json`);
+    if (!response.ok) throw Error("Could not load the forecast report");
     adequacy = await response.json();
     output.append(report(adequacy));
   } else output.append(report(hash === "calibration-reconstruction" ? reconstruction :
@@ -378,7 +471,9 @@ export async function calibrationDashboard(main, status, download, hash = "calib
     h("p", {}, "Compare simulated review rules and runner capacity with withheld outcomes. ", h("a", { href: "#calibrated-enterprise" }, "Replay the runner example")),
     h("div", { class: "setup" }, h("p", {}, "Inspect a local ", h("code", {}, "--aggregate"), " report. Files stay in this tab."),
       h("div", { class: "actions" }, h("label", {}, "Open report ", input),
-        adequacy ? show("Model adequacy", adequacy, "model adequacy study") :
+        hash === "calibration-predictive" ? show("Predictive calibration", adequacy, "predictive study") :
+          h("a", { href: "#calibration-predictive" }, "Predictive calibration"),
+        hash === "calibration-adequacy" ? show("Model adequacy", adequacy, "model adequacy study") :
           h("a", { href: "#calibration-adequacy" }, "Model adequacy"),
         show("Reconstruct enterprise", reconstruction, "continuation study"), show("Show GitHub cohort", github, "GitHub study"),
         show("Show PR reviews", reviews, "PR review study"),

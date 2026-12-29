@@ -5,6 +5,9 @@
 [Study recipe](../../public/cracktro/studies/reconstructed-enterprise.json) ·
 [Phase 1](calibrated-enterprise.md)
 
+For the independent reference populations, split objectives and forecast
+applicability assessment see [Phase 4: predictive calibration](predictive-calibration.md).
+
 ## Phase 3 · prospective protocol (before reveal)
 
 Keep the Phase 2 recipe and both reference reports fixed. The primary comparison
