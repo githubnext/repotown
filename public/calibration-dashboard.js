@@ -2,6 +2,7 @@ import { elements } from "./engine/modules/dom.js";
 import example from "./calibration-example.json" with { type: "json" };
 import recovery from "./calibration-recovery.json" with { type: "json" };
 import rollout from "./calibration-rollout.json" with { type: "json" };
+import reviews from "./calibration-reviews.json" with { type: "json" };
 
 const h = elements(document);
 const format = new Intl.NumberFormat("en", { maximumFractionDigits: 3 }).format;
@@ -89,7 +90,59 @@ function rolloutReport(r) {
       h("code", {}, `Frozen forecasts ${r.fingerprint} · Simulator ${r.revision}`)));
 }
 
+function reviewReport(r) {
+  const labels = { local: "Local team", pair: "Shared roster" };
+  if (r.source !== "synthetic" || r.cutoff !== 168 || r.end !== 336 || r.blocks !== 64 ||
+      r.results?.length !== 2 || r.results.some((row, i) => row.observed || row.staff !== ["local", "pair"][i] ||
+        row.arms?.length !== 3 || row.arms.some((a, j) => a.required !== j + 1 || a.daily?.length !== 7 ||
+          ![a.merges, a.approvals, a.waiting, a.effect, ...a.daily].every(Number.isFinite))))
+    throw new Error("Choose a synthetic PR approval report exported with intervene reviews --score and --aggregate.");
+  const cards = h("div", { class: "grid", "aria-live": "polite" });
+  const gate = h("select", { onchange: update },
+    h("option", { value: "2" }, "2 approvals"), h("option", { value: "3" }, "3 approvals"));
+  function update() {
+    const required = Number(gate.value);
+    cards.replaceChildren(...r.results.map(({ staff, arms }) => {
+      const base = arms[0], arm = arms[required - 1];
+      const peers = staff === "local" ? 2 : 5;
+      const difference = base.merges ? ` (${(100 * arm.effect / base.merges).toFixed(1)}%)` : "";
+      return h("article", {},
+        h("h3", {}, `${labels[staff]} · ${peers} eligible reviewers per PR`),
+        h("h2", {}, `${value(base.merges)} → ${value(arm.merges)} merges`),
+        h("p", {}, `Change: ${value(arm.effect)}${difference}. 95% interval: ${value(arm.interval)}.`),
+        h("strong", {}, `${value(base.waiting)} → ${value(arm.waiting)} PRs awaiting approval`),
+        h("p", { class: "hint" }, required > peers ?
+          "The author cannot approve their own PR. A third reviewer is unavailable." :
+          `Approval actions: ${value(base.approvals)} → ${value(arm.approvals)}.`));
+    }));
+  }
+  update();
+  const rows = r.results.flatMap(({ staff, arms }) => arms.slice(1).map(a => [labels[staff], a]));
+  return h("div", {},
+    h("div", { class: "heading" }, h("h2", {}, "How many PR approvals should be required?"),
+      h("label", {}, "Compare 1 approval with ", gate)),
+    h("p", {}, `Synthetic week two · ${r.blocks} matched workloads per roster. After seven days with one required approval, `,
+      "apply the new rule to open and incoming PRs. Each approval must come from a different non-author."),
+    cards,
+    h("p", { class: "hint" }, "Weekly means. Waiting counts include PRs that finished CI but lacked votes at cutoff. ",
+      "Sharing changes who can write and review. Compare within each roster. This study does not measure code quality."),
+    section("Forecast versus observed change in weekly merges",
+      ["Roster", "Approvals", "Predicted", "90% prediction range", "Observed", "95% paired interval"],
+      rows.map(([name, a]) => [name, `1 → ${a.required}`, a.forecast?.effect, a.forecast?.interval, a.effect, a.interval])),
+    h("details", {}, h("summary", {}, "Daily merges and forecast accuracy"),
+      section("Merges per day", ["Roster", "Approvals", ...Array.from({ length: 7 }, (_, i) => `Day ${8 + i}`)],
+        r.results.flatMap(row => row.arms.map(a => [labels[row.staff], a.required, ...a.daily]))),
+      section("Effect CRPS", ["Roster", "Approvals", "Fitted", "Default", "No change"],
+        rows.map(([name, a]) => [name, `1 → ${a.required}`, a.forecast?.crps, a.defaultCrps, a.zeroCrps])),
+      h("p", { class: "hint" }, "Lower scores are better. Forecasts were frozen before generating the new workloads.")),
+    h("details", {}, h("summary", {}, "Fitting evidence and limitations"),
+      section("Training on one approval", ["Roster", "Status", "Proposals", "Retained by wave", "Exclusions"],
+        r.results.map(row => [labels[row.staff], row.status, row.attempts, row.waves.join(", "), pairs(row.exclusions)])),
+      h("p", {}, r.limitations.join(". ")), h("code", {}, `Frozen forecasts ${r.fingerprint} · Simulator ${r.revision}`)));
+}
+
 function report(r) {
+  if (r?.version === 1 && r.protocol === "review-gates-v1") return reviewReport(r);
   if (r?.version === 1 && r.protocol === "week-three-v1") return rolloutReport(r);
   if (r?.version === 1 && r.study === "The Calibrated Enterprise" && r.status !== "historical" &&
       (!Number.isSafeInteger(r.trainingHours) || r.trainingHours < 168 || !Number.isSafeInteger(r.windows) || r.windows < 1))
@@ -165,8 +218,8 @@ function report(r) {
       h("p", {}, r.limitations.join(". ")), h("code", {}, `Simulator ${r.revision} · Dataset ${r.dataset}`)));
 }
 
-export function calibrationDashboard(main, status, download) {
-  const output = h("div", {}, report(example));
+export function calibrationDashboard(main, status, download, showReviews = false) {
+  const output = h("div", {}, report(showReviews ? reviews : example));
   const input = h("input", { type: "file", accept: ".json,application/json", async onchange() {
     const file = input.files[0];
     if (!file) return;
@@ -185,9 +238,10 @@ export function calibrationDashboard(main, status, download) {
     status.textContent = `Showing the synthetic ${name}.`;
   } }, label);
   main.append(h("h1", {}, "The Calibrated Enterprise"),
-    h("p", {}, "What does a matching queue tell us about adding runners? ", h("a", { href: "#calibrated-enterprise" }, "Replay the example")),
-    h("div", { class: "setup" }, h("p", {}, "Inspect a local ", h("code", {}, "study calibrate --aggregate"), " report. Files stay in this tab."),
+    h("p", {}, "Compare simulated review rules and runner capacity with withheld outcomes. ", h("a", { href: "#calibrated-enterprise" }, "Replay the runner example")),
+    h("div", { class: "setup" }, h("p", {}, "Inspect a local ", h("code", {}, "--aggregate"), " report. Files stay in this tab."),
       h("div", { class: "actions" }, h("label", {}, "Open report ", input),
+        show("Show PR reviews", reviews, "PR review study"),
         show("Show recovery study", recovery, "recovery study"), show("Show weekly rollout", rollout, "weekly rollout"),
         show("Restore example", example, "example"), download("Download example", "calibration.json", example)), status), output);
 }

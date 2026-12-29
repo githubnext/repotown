@@ -20,6 +20,13 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
     button("Show weekly rollout").click();
     const rollout = main.textContent;
     const cases = main.querySelectorAll('table[aria-label="Weekly deliveries"] tbody tr').length;
+    button("Show PR reviews").click();
+    const two = main.querySelector("article").textContent;
+    const gate = main.querySelector("select");
+    gate.value = "3";
+    gate.dispatchEvent(new Event("change"));
+    const three = [...main.querySelectorAll("article")].map(a => a.textContent);
+    const contrasts = main.querySelectorAll('table[aria-label="Forecast versus observed change in weekly merges"] tbody tr').length;
     const input = main.querySelector('input[type="file"]');
     const transfer = new DataTransfer();
     transfer.items.add(new File(['{"version":1,"design":{}}'], "private.json"));
@@ -28,7 +35,8 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
     const invalid = status.textContent;
     const stale = !!main.querySelector("table");
     button("Restore example").click();
-    return { example, recovery, rollout, cases, invalid, stale, restored: !!main.querySelector('table[aria-label="Independent predictions"]') };
+    return { example, recovery, rollout, cases, two, three, contrasts, invalid, stale,
+      restored: !!main.querySelector('table[aria-label="Independent predictions"]') };
   });
   assert.match(result.example, /4 training windows of 168 hours each/);
   assert.match(result.example, /following 24 hours/);
@@ -39,6 +47,11 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
   assert.match(result.rollout, /14 days \+ upkeep/);
   assert.doesNotMatch(result.rollout, /Rank band/);
   assert.equal(result.cases, 4);
+  assert.match(result.two, /-13\.5%/);
+  assert.match(result.three[0], /→ 0 merges/);
+  assert.match(result.three[0], /author cannot approve/);
+  assert.match(result.three[1], /→ 90\.203 merges/);
+  assert.equal(result.contrasts, 4);
   assert.match(result.example, /Missing transitions/);
   assert.match(result.invalid, /Cannot display report/);
   assert.equal(result.stale, false);

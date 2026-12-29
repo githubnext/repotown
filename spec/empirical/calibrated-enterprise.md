@@ -3,7 +3,8 @@
 [Research specification](enterprise-calibration.md) · [Recipe](../../public/cracktro/studies/calibrated-enterprise.json) ·
 [Worker](../../public/cracktro/studies/calibrated-enterprise.js) ·
 [Replay](https://githubnext.github.io/repotown/cracktro/#com-calibrated-enterprise) ·
-[Dashboard](https://githubnext.github.io/repotown/studies.html#calibration)
+[Dashboard](https://githubnext.github.io/repotown/studies.html#calibration) ·
+[Required PR approvals](#required-pr-approvals--review-gates-v1-protocol)
 
 ## Overview
 
@@ -100,9 +101,11 @@ The committed [weekly example](../../public/calibration-example.json),
 [weekly rollout](../../public/calibration-rollout.json) are the outputs of
 the three aggregate commands above. **Show recovery study** switches to the
 known-truth experiment. **Show weekly rollout** compares two fitting windows
-on new interventions. **Restore example** returns to the separate fit with
-omitted upkeep. Never replace these files with local data. Use `--grower`
-for the narrower development inventory.
+on new interventions. **Show PR reviews** (or `studies.html#calibration-reviews`)
+compares [one, two and three required approvals](../../public/calibration-reviews.json)
+on local and shared rosters. **Restore example** returns to the separate fit
+with omitted upkeep. Never replace these files with local data. Use
+`--grower` for the narrower development inventory.
 
 `weekly-rollout` is a two-stage, synthetic-only study. Run the first command
 without `--score` and record the resulting `fingerprint` independently
@@ -678,3 +681,38 @@ preceded fitting. The frozen plan on Node 26.15.1 has fingerprint
 Both populations completed (230 local and 222 paired-roster proposals).
 The local fit retained two possible shift lengths; the shared fit retained
 only six hours on duty. Neither fit used post-change observations.
+
+### Required PR approvals · week-two results
+
+**A second required approval reduced weekly merges on all 64 matched
+workloads in each roster.** Local teams merged 177.22 PRs per week under
+one approval and 153.22 under two (−13.5%). With shared staffing the
+corresponding means were 150.69 and 115.22 (−23.5%). These are within-roster
+comparisons. Sharing changes who authors work as well as who reviews it.
+
+The [forecast commitment](https://github.com/githubnext/repotown/commit/2f41b856f20ef0ad58e9dc0e208df3ab0b2af088)
+preceded generation of the [held-out outcomes](../../public/calibration-reviews.json).
+Each forecast range describes individual changes across 32 draws. Each
+observed interval describes the mean change over 64 new workloads,
+resampling whole matched triples, not refitting the model. Effect CRPS
+is in merges; lower is better.
+
+| Roster | Approvals | Forecast change (90% range) | Observed change (95% interval) | CRPS: fitted / default / no change |
+| --- | --- | ---: | ---: | ---: |
+| Local | 1 → 2 | −21.84 (−27.45 to −4) | −24.00 (−24.86 to −23.13) | 2.09 / 11.99 / 24.00 |
+| Local | 1 → 3 | −178.69 (−186.45 to −167.10) | −177.22 (−178.75 to −175.72) | 3.64 / 4.79 / 177.22 |
+| Shared | 1 → 2 | −38.75 (−45.45 to −31.55) | −35.47 (−36.94 to −34.00) | 4.04 / 5.58 / 35.47 |
+| Shared | 1 → 3 | −60.94 (−68.45 to −51.55) | −60.48 (−62.17 to −58.95) | 3.77 / 4.90 / 60.48 |
+
+**Three approvals were impossible locally, not just slow.** Each author
+had two eligible peers. The team still recorded 320.64 approval actions
+per week on average, the same as under two approvals, but merged nothing
+in any workload. The mean number of PRs past CI and short of approvals
+at the end of the week rose from 3.16 to 13.41 to 170.30 as the rule
+tightened. With five eligible peers, the three-approval rule still allowed
+82–99 merges per week (mean 90.20), with 25.67 PRs awaiting approval.
+
+The local block follows from the roster and the rule, not a learned
+preference. The model and synthetic generator share that rule. This
+experiment measures delivery and pending reviews, not defects prevented,
+review quality or the optimal approval count for a real repository.
