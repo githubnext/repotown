@@ -38,3 +38,17 @@ paired means and bootstrap endpoints only after reduction. Keep the sign
 and any interval crossing zero. Check the revealed estimate and Reading
 together. For all slides, keep exploratory staffing, workload and resource
 changes separate from the baseline and the selected live example.
+
+## Institutional memory
+
+The [two-year study](../../../spec/empirical/digital-immune-system.md) was run
+on 2026-12-29 UTC with Node 26.15.1 and simulation `d4f830c1`. From a built
+checkout run `node scripts/study.mjs run digital-immune-system --jobs 2`
+and `node scripts/digital-immune-system.mjs`. Match all 15 arms × 8 seeds
+at day 730. Read `summary.Validated.contrast` against None and the last
+`curve` window's `hazardChange`, not an average over alerts. Check `frontier`
+against the locked boundedness rule. Preserve the distinction between
+`prediction` and the independently drawn `confirmation` against Governed.
+Do not tune to either or describe a rerun as a new confirmation. Verify
+the slide's separate seed 7 pair and the review, migration and alert dates
+in **Institutional memory** before updating Reading.

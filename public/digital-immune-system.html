@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Digital Immune System · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="agent-arms-race.css">
+<link rel="stylesheet" href="digital-immune-system.css">
+<header class="bar">
+  <a href="agent-arms-race.html"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Automation control room</a>
+  <h1>Institutional memory</h1>
+  <div class="bar"><a class="link" href="studies.html#digital-immune-system">Run study</a>
+    <a href="cracktro/#com-digital-immune-system">Play the story ↗</a></div>
+</header>
+<p role="alert" id="error"></p>
+<p role="status" id="status">Replaying two synthetic enterprises…</p>
+<main hidden>
+  <section aria-label="Enterprise replay">
+    <div class="bar"><h2 id="title"></h2><output id="clock" for="day"></output></div>
+    <div class="bar scrub"><button id="earlier" aria-label="Previous quarter">−91 days</button>
+      <input type="range" id="day" aria-label="Day" min="1" max="730" value="730">
+      <button id="later" aria-label="Next quarter">+91 days</button></div>
+    <article>
+      <div class="bar"><h2>Risk and delivery</h2><small id="legend"></small></div>
+      <div id="trajectory"></div>
+      <p id="debt"></p>
+      <div id="counts"></div>
+      <p id="burden"></p>
+    </article>
+    <article>
+      <div class="bar"><h2>How lessons travel</h2><small id="flow"></small></div>
+      <p>Each lane is a repository. Lines connect a source to a recipient. Select a repository to inspect its activity.</p>
+      <div id="network"></div>
+      <div class="bar key"><span>○ Observed</span><span>↘ Received</span><span>● Adopted</span><span>◇ Decay</span><span>× Lost</span></div>
+      <div class="bar"><select aria-label="Repository" id="repo"></select><small id="balance"></small></div>
+      <ol id="history" aria-label="Knowledge history" tabindex="0"></ol>
+    </article>
+  </section>
+  <section aria-label="Learning strategy">
+    <h2>Replay the same workload</h2>
+    <form id="policy">
+      <label>Learning plan<select id="plan"></select></label>
+      <label>Compare with<select id="compare"></select></label>
+      <label>Learning units / shift<input name="effort" type="number" min="0" max="4" required></label>
+      <label>Quarterly turnover (%)<input name="turnover" type="number" min="0" max="100" required></label>
+      <label>Auto reviews / shift<input name="quota" type="number" min="0" max="3" required></label>
+      <label>Year two<select name="restructure"><option value="0">Keep teams</option><option value="1">Reorganize</option></select></label>
+      <button type="submit" class="primary wide">Replay from day 1</button>
+    </form>
+    <article>
+      <h2>Investigate a possible repeat</h2>
+      <p>Similar reports are leads, not proof of a shared cause. Inspect the evidence available at review.</p>
+      <select aria-label="Recurring report" id="case"></select>
+      <dl id="evidence"></dl>
+    </article>
+    <article>
+      <h2>Two-year challenge · Keep the handoff alive</h2>
+      <p>On seed 7 with at least 15% quarterly turnover, ship 700 changes each year, stay at or below 500 debt points every day and retain 15 practices after a departure. This challenge budget is separate from the Governor’s 180.</p>
+      <output id="challenge"></output>
+    </article>
+    <details><summary>Learning decisions and authority</summary>
+      <select id="decision" aria-label="Learning decision"></select><pre id="bom"></pre>
+    </details>
+    <p>Only the research replay sees actual debt and avoided problems. The Governor acts on delayed receipts.</p>
+  </section>
+</main>
+<script type="module" src="digital-immune-system.js"></script>

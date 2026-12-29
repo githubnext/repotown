@@ -8,6 +8,10 @@ results from simulated towns separate from observations of real projects.
 - [Matched study comparisons](refresh/matched-studies.md): conflicts,
   approvals, mentoring, growth, dependency recovery and investigation use
   synthetic runs. Replaying an earlier design does not revise its archive.
+- **Can a lesson outlive its author?** (`com-digital-immune-system`):
+  [eight paired synthetic enterprises](refresh/matched-studies.md#institutional-memory).
+  The day 730 rerun is one of those seeds. Labels and Receipts illustrate
+  a separate handoff, not activity observed at GitHub.
 
 - **Green checks don’t guarantee a clean build** (`com-shared-build`):
   [eight paired synthetic enterprises](refresh/shared-build.md), not

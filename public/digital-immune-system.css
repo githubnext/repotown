@@ -1,0 +1,24 @@
+@scope (body) {
+  main[hidden] { display: none }
+  .scrub { margin-top: .7rem }
+  #counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin: .65rem 0 }
+  #counts div { background: var(--ui-inset); border-radius: 6px; padding: .6rem }
+  #counts strong { display: block; font: 600 1.1rem/1.5 var(--mono) }
+  #counts small { color: var(--ui-muted) }
+  #trajectory { margin: .6rem 0 }
+  #trajectory svg { height: 8rem }
+  #network { overflow-x: auto }
+  #network svg { display: block; width: 100%; min-width: 540px; background: var(--ui-inset); border-radius: 6px }
+  .key { margin: .55rem 0; gap: 1rem; font-size: .85rem }
+  #history { max-height: 10rem; overflow: auto }
+  #history li { font-size: .9rem }
+  #case { width: 100%; margin: .4rem 0 }
+  dl { margin: 0 }
+  dt { font-weight: 600; margin-top: .4rem }
+  dd { margin: 0; color: var(--ui-muted) }
+  #challenge { margin-top: .5rem }
+  #status, #error { margin-top: .8rem }
+  @media (max-width: 640px) {
+    #counts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  }
+}
