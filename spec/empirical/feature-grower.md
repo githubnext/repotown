@@ -12,6 +12,19 @@ Map each candidate to the owning source, an observed discrepancy, an
 observable prediction and what a player could learn, delegate and supervise.
 Check what already exists before labeling a mechanism missing.
 
+For enterprise discrepancies, use **only** the development projection:
+`node scripts/study.mjs calibrate calibrated-enterprise --grower`.
+The [study contract](calibrated-enterprise.md) reserves the final behavioral
+patterns, transfer windows and intervention blocks. Do not use its full
+artifact, dashboard example, recovery truth or confirmation scores to select,
+rank or tune mechanisms. The projection reports observed and simulated
+transition counts, replicate uncertainty, noise floors, excluded regions,
+alternative explanations and a proposed falsification. A finite miss is not
+structural evidence. Choose a fresh confirmation panel before comparing
+the disabled and enabled variants; reject proposals that merely improve the
+discovery metric at the expense of delivery, cost or interpretability.
+Do not copy private studies or reports into workflow memory.
+
 Seed the inventory with these questions, not assumptions of missing features:
 
 - How do contributors onboard, stay, depart or return? How do they learn,
