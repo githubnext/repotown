@@ -12,6 +12,11 @@ import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
 
 const DEFAULT_REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
+export const DEFAULT_MAX_SEEDS = 64;
+export const HARD_MAX_SEEDS = 512;
+export const DEFAULT_MAX_TRIALS = 128;
+export const HARD_MAX_TRIALS = 4096;
+
 /**
  * Resolve the local studies registry directory (`<cwd>/.repotown/studies` or `REPOTOWN_STUDIES_DIR`).
  * @param {string} cwd
@@ -655,10 +660,10 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     ...(spec.budget && typeof spec.budget === "object" ? spec.budget : {}),
     ...(overrides.budget && typeof overrides.budget === "object" ? overrides.budget : {}),
   };
-  const explicitMaxTrials = typeof effectiveBudget.maxTrials === "number" && Number.isFinite(effectiveBudget.maxTrials) && effectiveBudget.maxTrials > 128
-    ? Math.min(512, Math.floor(effectiveBudget.maxTrials))
-    : 128;
-  const maxSeedsLimit = explicitMaxTrials > 128 ? 256 : 64;
+  const explicitMaxTrials = typeof effectiveBudget.maxTrials === "number" && Number.isFinite(effectiveBudget.maxTrials) && effectiveBudget.maxTrials > DEFAULT_MAX_TRIALS
+    ? Math.min(HARD_MAX_TRIALS, Math.floor(effectiveBudget.maxTrials))
+    : DEFAULT_MAX_TRIALS;
+  const maxSeedsLimit = explicitMaxTrials > DEFAULT_MAX_TRIALS ? HARD_MAX_SEEDS : DEFAULT_MAX_SEEDS;
 
   const effectiveSeeds = overrides.seeds
     ?? (overrides.seed !== undefined ? [overrides.seed] : undefined)
@@ -757,6 +762,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       errors.push({ path: `$.budget.${bKey}`, message: `Unknown budget field "${bKey}".` });
     } else if (typeof bVal !== "number" || !Number.isFinite(bVal) || bVal < 0) {
       errors.push({ path: `$.budget.${bKey}`, message: `Budget "${bKey}" must be a non-negative finite number.` });
+    } else if (bKey === "maxTrials" && (!Number.isInteger(bVal) || bVal < 1 || bVal > HARD_MAX_TRIALS)) {
+      errors.push({ path: `$.budget.${bKey}`, message: `Budget "maxTrials" must be an integer between 1 and ${HARD_MAX_TRIALS}.` });
     }
   }
 
@@ -884,8 +891,10 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       items: parameterSpecs,
       overrides: paramOverrides,
       constraints: {
-        maxSeeds: 64,
-        maxTrials: 128,
+        defaultMaxSeeds: DEFAULT_MAX_SEEDS,
+        maxSeeds: HARD_MAX_SEEDS,
+        defaultMaxTrials: DEFAULT_MAX_TRIALS,
+        maxTrials: HARD_MAX_TRIALS,
         minSteps: 1,
         maxSteps: recipe.steps,
         defaultSteps: recipe.steps,
@@ -1055,14 +1064,14 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
       },
       seeds: {
         type: "array",
-        description: "Distinct uint32 PRNG seeds (matched replications across all arms; >= 4 recommended for inference).",
+        description: `Distinct uint32 PRNG seeds (matched replications across all arms; >= 4 recommended for inference; default cap ${DEFAULT_MAX_SEEDS}, up to ${HARD_MAX_SEEDS} when budget.maxTrials > ${DEFAULT_MAX_TRIALS}).`,
         items: {
           type: "integer",
           minimum: 0,
           maximum: 4294967295,
         },
         minItems: 1,
-        maxItems: 64,
+        maxItems: HARD_MAX_SEEDS,
         uniqueItems: true,
         default: recipe.seeds,
       },
@@ -1074,7 +1083,7 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
         default: recipe.steps,
       },
       arms: {
-        description: "Subset of template arm names or custom named arm configuration map (total arms × seeds <= 128).",
+        description: `Subset of template arm names or custom named arm configuration map (default ceiling ${DEFAULT_MAX_TRIALS} trials unless budget.maxTrials is explicitly set up to ${HARD_MAX_TRIALS}).`,
         oneOf: [
           {
             type: "array",
@@ -1122,7 +1131,13 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
         additionalProperties: false,
         properties: {
           budgetSeconds: { type: "number", minimum: 0, description: "Maximum host wall-clock duration in seconds." },
-          maxTrials: { type: "integer", minimum: 1, maximum: 128, description: "Maximum simulator trial executions." },
+          maxTrials: {
+            type: "integer",
+            minimum: 1,
+            maximum: HARD_MAX_TRIALS,
+            default: DEFAULT_MAX_TRIALS,
+            description: `Maximum simulator trial executions (default ${DEFAULT_MAX_TRIALS}; configurable up to ${HARD_MAX_TRIALS}).`,
+          },
           maxWorkers: { type: "integer", minimum: 1, description: "Maximum concurrent Node worker threads." },
           maxIterations: { type: "integer", minimum: 1, description: "Maximum cumulative simulation steps across trials." },
           researchBudget: { type: "number", minimum: 0, description: "Sequential research campaign budget units." },
@@ -1136,8 +1151,10 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
       version: definition.version,
       referenceArm: definition.arms.referenceArm,
       templateArms: recipe.arms,
-      maxSeeds: 64,
-      maxTrials: 128,
+      defaultMaxSeeds: DEFAULT_MAX_SEEDS,
+      maxSeeds: HARD_MAX_SEEDS,
+      defaultMaxTrials: DEFAULT_MAX_TRIALS,
+      maxTrials: HARD_MAX_TRIALS,
       maxSteps: recipe.steps,
       metrics: definition.metrics.items,
     },

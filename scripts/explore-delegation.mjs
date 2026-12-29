@@ -4,7 +4,7 @@ import { appendFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createStudiesService } from "../src/studies/api.mjs";
 import { archivePath, packArchiveRecord, saveArchiveRecord, unpack } from "../src/studies/legacy-archive.mjs";
-import { contrast, run as runPlaybookTrial, scorecard } from "./playbook-study.mjs";
+import { contrast, scorecard } from "./playbook-study.mjs";
 import { summarize } from "./production-study.mjs";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
@@ -77,47 +77,38 @@ export function summarizeDelegation(record) {
   return { finding, markdown: lines.join("\n") };
 }
 
-export async function measureDelegation(spec, { cwd = process.cwd(), repoRoot = REPO_ROOT, checkGit = true } = {}) {
+export async function measureDelegation(spec, options = {}) {
+  const { cwd = process.cwd(), repoRoot = REPO_ROOT, checkGit = options.cwd === undefined } = options;
   assert(!existsSync(archivePath(spec.id)), `Experiment ${spec.id} already exists`);
-  let commit = "0".repeat(40);
+  const git = (...args) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" }).trim();
   if (checkGit) {
-    const git = (...args) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" }).trim();
     assert(!git("status", "--porcelain", "--", "scripts", "src/studies", "src/engine"), "Commit the study and engine before recording");
-    commit = git("rev-parse", "HEAD");
   }
+  let commit = "0".repeat(40);
+  try {
+    const sha = git("rev-parse", "HEAD");
+    if (/^[0-9a-f]{40}$/.test(sha)) commit = sha;
+  } catch {}
 
   const slug = `delegation-${spec.id.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")}`
     .slice(0, 48)
     .replace(/-+$/, "");
   const seedIndices = spec.seeds.map((_s, i) => i);
   const armDefs = Object.fromEntries(
-    Object.keys(spec.policies).map(arm => [arm, { panel: spec.id, policy: arm }]),
+    Object.keys(spec.policies).map(armName => [
+      armName,
+      {
+        panel: spec.id,
+        policy: armName,
+        inlineSeeds: spec.seeds,
+        inlinePolicy: spec.policies[armName],
+      },
+    ]),
   );
 
-  // Execute all paired trials via createStudiesService using source-level playbook-study runner
-  // so `.repotown/runs/` persists a canonical run without requiring `npm run build`.
-  const service = createStudiesService({
-    cwd,
-    repoRoot,
-    async trialRunner(trial) {
-      const townSeed = spec.seeds[trial.seed];
-      const options = spec.policies[trial.arm];
-      const { metrics } = runPlaybookTrial(townSeed, options);
-      const cleaned = { ...metrics };
-      if ("managedMerges" in cleaned) {
-        assert.equal(cleaned.managedMerges, cleaned.merges);
-        delete cleaned.escapesPer100;
-      }
-      return {
-        arm: trial.arm,
-        seed: trial.seed,
-        config: trial.config,
-        position: { step: 1, time: 1 },
-        state: cleaned,
-      };
-    },
-  });
-
+  // Execute all paired trials via standard createStudiesService worker execution (no JS closures)
+  // so `.repotown/runs/` persists a fully serializable, `verify()`-reproducible run.
+  const service = createStudiesService({ cwd, repoRoot });
   const runOut = await service.run(
     {
       id: slug,
@@ -127,7 +118,7 @@ export async function measureDelegation(spec, { cwd = process.cwd(), repoRoot = 
       arms: armDefs,
       budget: { maxTrials: seedIndices.length * Object.keys(spec.policies).length },
     },
-    { jobs: 1, correlationId: spec.id },
+    { jobs: 2, correlationId: spec.id },
   );
 
   const runs = Object.fromEntries(
@@ -135,7 +126,14 @@ export async function measureDelegation(spec, { cwd = process.cwd(), repoRoot = 
       arm,
       runOut.trials
         .filter(row => row.arm === arm)
-        .map(row => ({ seed: spec.seeds[row.seed], metrics: row.state })),
+        .map(row => {
+          const { townSeed: _ts, ...rowMetrics } = row.state;
+          if ("managedMerges" in rowMetrics) {
+            assert.equal(rowMetrics.managedMerges, rowMetrics.merges);
+            delete rowMetrics.escapesPer100;
+          }
+          return { seed: spec.seeds[row.seed], metrics: rowMetrics };
+        }),
     ]),
   );
   const record = packArchiveRecord({ ...spec, commit, node: process.version }, runs);

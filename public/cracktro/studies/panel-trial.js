@@ -14,6 +14,24 @@ const fields = [
   "reports", "recognized", "contained", "investigatorMinutes", "falseSuspicion",
 ];
 
+const inlineExtraFields = [
+  "firstDayReviews", "available", "exhaustedHours", "rerouted", "calls",
+  "revisits", "flowBreaks", "reviewers", "busiestShare", "idleWithOffers",
+  "payrollBlocked", "medianHours", "p95Hours", "detected",
+];
+const allFields = [...fields, ...inlineExtraFields];
+
+async function loadPlaybookStudy() {
+  try {
+    return await import("../../engine/modules/studies/playbook-study.js");
+  } catch (err) {
+    if (typeof process === "object" && process.versions?.node) {
+      return await import("../../../src/engine/studies/playbook-study.js");
+    }
+    throw err;
+  }
+}
+
 export function registerPanelStudy({ service, family = "panel", panels = {} }) {
   CracktroSim.simulator({
     service,
@@ -21,15 +39,80 @@ export function registerPanelStudy({ service, family = "panel", panels = {} }) {
     dt: 1,
     capabilities: { deterministic: true },
     types: {
-      Config: { panel: [1, "string"], policy: [2, "string"] },
+      CoverageTarget: {
+        reach: [1, "double", "optional"],
+        assertion: [2, "double", "optional"],
+        notice: [3, "double", "optional"],
+        repair: [4, "double", "optional"],
+      },
+      DefectCoverage: {
+        perf: [1, "CoverageTarget", "optional"],
+        security: [2, "CoverageTarget", "optional"],
+        correctness: [3, "CoverageTarget", "optional"],
+        ux: [4, "CoverageTarget", "optional"],
+        config: [5, "CoverageTarget", "optional"],
+      },
+      MeetingSlot: {
+        start: [1, "double", "optional"],
+        minutes: [2, "double", "optional"],
+      },
+      InlinePolicy: {
+        weeklyCoins: [1, "double", "optional"],
+        reviewCoins: [2, "double", "optional"],
+        reviewPriority: [3, "double", "optional"],
+        coverage: [4, "DefectCoverage", "optional"],
+        agents: [5, "bool", "optional"],
+        delayedReviewers: [6, "bool", "optional"],
+        buildMinutes: [7, "double", "optional"],
+        flakePercent: [8, "double", "optional"],
+        requiredReviewers: [9, "uint32", "optional"],
+        fixed: [10, "bool", "optional"],
+        meetings: [11, "MeetingSlot", "repeated"],
+        conflictPercent: [12, "double", "optional"],
+        briefPercent: [13, "double", "optional"],
+        codingThreshold: [14, "double", "optional"],
+        checkpointPercent: [15, "double", "optional"],
+        bonusAfterHours: [16, "double", "optional"],
+        codeCoins: [17, "double", "optional"],
+        repairCoins: [18, "double", "optional"],
+        sharingPercent: [19, "double", "optional"],
+        focusMinutes: [20, "double", "optional"],
+        placement: [21, "string", "optional"],
+        experiment: [22, "string", "optional"],
+      },
+      Config: {
+        panel: [1, "string"],
+        policy: [2, "string"],
+        inlineSeeds: [3, "string", "repeated"],
+        inlinePolicy: [4, "InlinePolicy", "optional"],
+      },
       State: {
         townSeed: [1, "string"],
-        ...Object.fromEntries(fields.map((name, i) => [name, [i + 2, "double", "optional"]])),
+        ...Object.fromEntries(allFields.map((name, i) => [name, [i + 2, "double", "optional"]])),
       },
     },
     config: "Config",
     state: "State",
-    async init({ panel, policy }, { seed }) {
+    async init({ panel, policy, inlineSeeds, inlinePolicy }, { seed }) {
+      if (Array.isArray(inlineSeeds) && inlineSeeds.length > 0 && inlinePolicy) {
+        const townSeed = inlineSeeds[seed] ?? `${panel}:additional:${seed}`;
+        const armInput = { ...inlinePolicy };
+        if (Array.isArray(armInput.meetings) && armInput.meetings.length === 0 && !/no-meetings/.test(panel)) {
+          delete armInput.meetings;
+        }
+        const { run } = await loadPlaybookStudy();
+        return {
+          townSeed,
+          inline: true,
+          trial() {
+            const { metrics } = run(townSeed, armInput);
+            if ("managedMerges" in metrics) {
+              delete metrics.escapesPer100;
+            }
+            return metrics;
+          },
+        };
+      }
       if (family === "production" || family === "feedback") {
         if (panel !== family) throw new Error(`Unknown ${family} arm: ${panel}/${policy}`);
         const { scenarios, run, feedback } = await import("../../engine/modules/studies/production-study.js");
@@ -83,7 +166,8 @@ export function registerPanelStudy({ service, family = "panel", panels = {} }) {
     },
     step(row) {
       const metrics = row.trial();
-      row.state = Object.fromEntries(fields.filter(name => metrics[name] != null).map(name => [name, metrics[name]]));
+      const activeFields = row.inline ? allFields : fields;
+      row.state = Object.fromEntries(activeFields.filter(name => metrics[name] != null).map(name => [name, metrics[name]]));
     },
     publicState: ({ townSeed, state }) => ({ townSeed, ...state }),
   });

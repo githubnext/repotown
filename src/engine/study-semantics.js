@@ -1,14 +1,16 @@
 // Browser-portable declarative metric semantics, paired/arm bootstrap CIs, and scientific decision evaluation.
-import { bootstrap, mean, percentile } from "./experiment-statistics.js";
+import { mean, percentile } from "./experiment-statistics.js";
 import {
+  bootstrapMeanCi95, GUARDRAIL_METRICS, isGuardrailMetric,
   metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus,
-  metricLabel, metricUnit, normalizeDirection,
+  metricLabel, metricUnit, normalizeDirection, seededPrng, sortedQuantile,
   STUDY_DIRECTION_OVERRIDES, STUDY_MISSING_RULES, studyMetricValue,
 } from "../../public/study-metrics.js";
 
 export {
+  bootstrapMeanCi95, GUARDRAIL_METRICS, isGuardrailMetric,
   metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus,
-  metricLabel, metricUnit, normalizeDirection,
+  metricLabel, metricUnit, normalizeDirection, seededPrng, sortedQuantile,
   STUDY_DIRECTION_OVERRIDES, STUDY_MISSING_RULES, studyMetricValue,
 };
 
@@ -55,10 +57,7 @@ export function summarizeObservations(values, seedKey = "study-ci", draws = 1000
   const variance = count > 1 ? sorted.reduce((acc, x) => acc + (x - avg) ** 2, 0) / (count - 1) : 0;
   const sd = count > 1 ? Math.sqrt(variance) : 0;
   /** @type {[number, number] | null} */
-  let ci95 = null;
-  if (count >= 2) {
-    ci95 = min === max ? [avg, avg] : /** @type {[number, number] | null} */ (bootstrap(sorted, seedKey, draws, 0.05));
-  }
+  const ci95 = count >= 2 ? bootstrapMeanCi95(sorted, seedKey, draws, 0.05) : null;
   return { count, mean: avg, median, sd, min, max, ci95 };
 }
 
@@ -70,6 +69,7 @@ export function summarizeObservations(values, seedKey = "study-ci", draws = 1000
  */
 export function summarizeStudyRun(study, rows, { allowPartial = false, draws = 1000, metrics: selected } = {}) {
   const { entry, design } = study;
+  const templateId = entry.template ?? entry.id;
   const metrics = selected?.length ? [...selected] : [...entry.metrics];
   const arms = Object.keys(design.arms);
   return arms.map(arm => {
@@ -93,7 +93,7 @@ export function summarizeStudyRun(study, rows, { allowPartial = false, draws = 1
       const nTotal = allowPartial ? finite.length : samples.length;
       const nObserved = observed.length;
       const nMissing = Math.max(0, nTotal - nObserved);
-      const stats = summarizeObservations(observed, `${study.spec?.id ?? entry.id}:${arm}:${metric}`, draws);
+      const stats = summarizeObservations(observed, `arm:${templateId}:${arm}:${metric}`, draws);
       return [metric, {
         ...metricDefinition(entry, metric),
         nTotal,
@@ -265,6 +265,11 @@ export function compareStudyArms(study, rows, options = {}) {
     }
   }
 
+  const templateId = entry.template ?? entry.id;
+  const minSeedsReq = options.minSeeds ?? 4;
+  const maxMissingCap = options.maxMissingRate ?? 0.5;
+  const maxDiffMissingCap = options.maxDifferentialMissing ?? 0.35;
+
   const comparisons = candidates.map(arm => {
     const candRows = new Map(rows.filter(r => r.arm === arm).map(r => [r.seed, r]));
     const sharedSeeds = design.seeds.filter(seed => refRows.has(seed) && candRows.has(seed));
@@ -295,7 +300,7 @@ export function compareStudyArms(study, rows, options = {}) {
       }
       const deltaStats = summarizeObservations(
         deltas,
-        `paired:${study.spec?.id ?? entry.id}:${referenceArm}:${arm}:${metric}`,
+        `pair:${templateId}:${referenceArm}:${arm}:${metric}`,
         options.draws ?? 1000,
       );
       const refSummary = byArm.get(referenceArm)?.metrics[metric];
@@ -314,9 +319,9 @@ export function compareStudyArms(study, rows, options = {}) {
         pairedCi95: deltaStats.ci95,
         extrapolated: options.extrapolated ?? false,
       }, {
-        minSeeds: options.minSeeds ?? 4,
-        maxMissingRate: options.maxMissingRate ?? 0.5,
-        maxDifferentialMissing: options.maxDifferentialMissing ?? 0.35,
+        minSeeds: minSeedsReq,
+        maxMissingRate: maxMissingCap,
+        maxDifferentialMissing: maxDiffMissingCap,
         minEffect: options.minEffect ?? 0,
       });
       const refMean = refSummary?.mean ?? null;
@@ -345,6 +350,36 @@ export function compareStudyArms(study, rows, options = {}) {
     // Primary metric is the first directional metric if available, otherwise metrics[0].
     const primary = metricResults.find(m => m.direction !== "neutral") ?? metricResults[0];
     const regressions = metricResults.filter(m => m !== primary && m.decision.status === "rejected");
+    const unassessableGuardrails = metricResults.filter(m => {
+      if (!isGuardrailMetric(m.metric, m === primary)) return false;
+      const refMiss = m.nSeeds > 0 ? m.missingRef / m.nSeeds : 1;
+      const candMiss = m.nSeeds > 0 ? m.missingArm / m.nSeeds : 1;
+      return refMiss > maxMissingCap ||
+        candMiss > maxMissingCap ||
+        Math.abs(candMiss - refMiss) > maxDiffMissingCap ||
+        m.nPaired < minSeedsReq;
+    });
+    const guardrailViolations = [
+      ...regressions.map(r => ({
+        arm,
+        metric: r.metric,
+        status: "regressed",
+        unassessable: false,
+        delta: r.meanDelta,
+        ci95: r.pairedCi95,
+        reason: r.decision.rationale,
+      })),
+      ...unassessableGuardrails.map(g => ({
+        arm,
+        metric: g.metric,
+        status: g.decision.status,
+        unassessable: true,
+        delta: g.meanDelta,
+        ci95: g.pairedCi95,
+        reason: `Guardrail "${g.metric}" is unassessable: ${g.decision.rationale}`,
+      })),
+    ];
+
     let overallDecision = primary.decision;
     if (overallDecision.status === "supported" && regressions.length) {
       const regressedNames = regressions.map(r => r.label.toLowerCase()).join(", ");
@@ -362,6 +397,26 @@ export function compareStudyArms(study, rows, options = {}) {
         rationale: `${primary.decision.rationale} However, ${regressedNames} worsened significantly on the same seeds, creating a policy trade-off.`,
         caveats: [...primary.decision.caveats, `Trade-off detected on: ${regressedNames}.`],
       };
+    } else if (overallDecision.status === "supported" && unassessableGuardrails.length) {
+      const unassessableNames = unassessableGuardrails.map(g => g.metric).join(", ");
+      const highGuardrailMissing = unassessableGuardrails.some(g =>
+        g.nSeeds > 0 && Math.max(g.missingRef, g.missingArm) / g.nSeeds > maxMissingCap,
+      );
+      const nextStatus = highGuardrailMissing ? "abstain" : "inconclusive";
+      overallDecision = {
+        ...DECISION_META[nextStatus],
+        metric: primary.metric,
+        metricLabel: primary.label,
+        direction: primary.direction,
+        nSeeds: primary.nSeeds,
+        nPaired: primary.nPaired,
+        missingRate: primary.decision.missingRate,
+        differentialMissingness: primary.decision.differentialMissingness,
+        meanDelta: primary.meanDelta,
+        pairedCi95: primary.pairedCi95,
+        rationale: `${primary.decision.rationale} However, guardrail metric(s) (${unassessableNames}) could not be assessed due to missingness/censoring or insufficient paired seeds.`,
+        caveats: [...primary.decision.caveats, `Unassessable guardrail(s): ${unassessableNames}.`],
+      };
     }
 
     return {
@@ -371,6 +426,7 @@ export function compareStudyArms(study, rows, options = {}) {
       expectedSeeds: design.seeds.length,
       primaryMetric: primary.metric,
       decision: overallDecision,
+      guardrailViolations,
       metrics: metricResults,
     };
   });
@@ -385,6 +441,9 @@ export function compareStudyArms(study, rows, options = {}) {
 
   const supportedComps = scored.filter(s => s.comp.decision.status === "supported");
   const validEvaluated = scored.filter(s => s.comp.decision.status === "inconclusive" || s.comp.decision.status === "rejected");
+  const unassessableGuardrailAbstains = scored.filter(s =>
+    s.comp.decision.status === "abstain" && s.comp.guardrailViolations?.some(v => v.unassessable),
+  );
   const insufficientComps = scored.filter(s => s.comp.decision.status === "insufficient-evidence");
 
   let bestCandidateArm = null;
@@ -392,6 +451,8 @@ export function compareStudyArms(study, rows, options = {}) {
   if (supportedComps.length > 0) {
     bestCandidateArm = supportedComps[0].comp.candidateArm;
     headline = supportedComps[0].comp.decision;
+  } else if (unassessableGuardrailAbstains.length > 0 && validEvaluated.length === 0) {
+    headline = unassessableGuardrailAbstains[0].comp.decision;
   } else if (validEvaluated.length > 0) {
     if (validEvaluated.length === scored.length && validEvaluated.every(s => s.comp.decision.status === "rejected")) {
       headline = validEvaluated[0].comp.decision;
@@ -443,6 +504,7 @@ export function compareStudyArms(study, rows, options = {}) {
     selectedMetrics: metrics,
     arms: armSummaries,
     comparisons,
+    guardrailViolations: comparisons.flatMap(c => c.guardrailViolations ?? []),
     decision: headline,
     scopeNote: "Synthetic RepoTown simulation under ODD assumptions; applies only to tested seeds, arms, and step horizon.",
   };

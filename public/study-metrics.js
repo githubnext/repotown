@@ -165,6 +165,94 @@ const STUDY_LATENT_METRICS = Object.freeze({
   "silent-dependency": new Set(["breadth"]),
 });
 
+export const GUARDRAIL_METRICS = new Set([
+  "incidents", "openIncidents", "alerts", "violations", "criticalMisses", "escaped",
+  "defectiveMerges", "defective", "failures", "runFailures", "unresolved", "unrecovered",
+  "uncontained", "customerExposure", "exposureMinutes", "customerMinutes", "customerDays",
+  "outageMinutes", "outage", "loss", "peakLoss", "damage", "debt", "securityDebt", "actualDebt",
+  "falseSuspicion", "falsePositives", "falseAlarms", "irrecoverable",
+]);
+
+/**
+ * Determine whether a non-primary metric acts as a safety/quality guardrail.
+ * @param {string} name
+ * @param {boolean} [isPrimary]
+ */
+export function isGuardrailMetric(name, isPrimary = false) {
+  return !isPrimary && GUARDRAIL_METRICS.has(name);
+}
+
+/**
+ * Deterministic fnv1a32 + mulberry32 PRNG hashed from a string seed key.
+ * @param {string | number} key
+ */
+export function seededPrng(key) {
+  let h = 0x811c9dc5;
+  const text = String(key);
+  for (let i = 0; i < text.length; i++) {
+    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Linear interpolation quantile on a sorted Float64Array or numeric array.
+ * @param {Float64Array | readonly number[]} sortedValues
+ * @param {number} p
+ */
+export function sortedQuantile(sortedValues, p) {
+  const n = sortedValues.length;
+  if (!n) return null;
+  if (n === 1) return sortedValues[0];
+  const clamped = Math.max(0, Math.min(1, p));
+  const idx = clamped * (n - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sortedValues[lo];
+  const low = sortedValues[lo], high = sortedValues[hi], weight = idx - lo;
+  return Number.isFinite(high - low) ? low + (high - low) * weight : low * (1 - weight) + high * weight;
+}
+
+/**
+ * Single canonical deterministic percentile bootstrap 95% CI of the mean,
+ * shared identically across Node (`src/studies/semantics.mjs`) and browser (`src/engine/study-semantics.js`).
+ * Sorts a copy of `values` before resampling so results are invariant to row order.
+ * @param {readonly number[]} values
+ * @param {string | number} seedKey
+ * @param {number} [draws]
+ * @param {number} [alpha]
+ * @returns {[number, number] | null}
+ */
+export function bootstrapMeanCi95(values, seedKey, draws = 1000, alpha = 0.05) {
+  const n = values.length;
+  if (n < 2) return null;
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(values[i])) return null;
+  }
+  const sample = Float64Array.from(values).sort();
+  if (sample[0] === sample[n - 1]) return [sample[0], sample[0]];
+  const rng = seededPrng(seedKey);
+  const means = new Float64Array(draws);
+  for (let d = 0; d < draws; d++) {
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      sum += sample[Math.floor(rng() * n)];
+    }
+    means[d] = sum / n;
+  }
+  means.sort();
+  const lo = sortedQuantile(means, alpha / 2);
+  const hi = sortedQuantile(means, 1 - alpha / 2);
+  return lo !== null && hi !== null ? [lo, hi] : null;
+}
+
 /**
  * Format a camelCase metric identifier into a sentence-case human label.
  * @param {string} name

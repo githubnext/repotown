@@ -2,6 +2,7 @@ import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import "../public/cracktro/sim.js";
 import { trials } from "../public/cracktro/studies/study.js";
 import { catalog, resolveStudy, shareLink, studyId } from "../public/studies.js";
 import { isMain } from "../src/is-main.mjs";

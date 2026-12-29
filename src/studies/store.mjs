@@ -435,6 +435,7 @@ function createInitialState({
       consumed: {
         wallSeconds: 0,
         trialsExecuted: 0,
+        trialsFailed: 0,
         stepIterations: 0,
         peakWorkers: 0,
         inferenceCalls: 0,
@@ -507,14 +508,27 @@ export async function executePersistedRun({
   const trialsPlan = manifest.trialsPlan;
   const totalTrials = trialsPlan.length;
 
-  // Reconstruct consumed trial and step counters from verified checkpoints so an interrupted
-  // crash between writing a checkpoint and updating state.json never undercharges on resume().
+  // Reconstruct consumed trial and step counters from verified checkpoints and prior failed
+  // attempts so an interrupted crash never undercharges on resume().
   let sumCheckpointSteps = 0;
   for (const [trialIdx, cp] of checkpoints.entries()) {
     const plannedSteps = trialsPlan[trialIdx]?.steps ?? cp.trial?.position?.step ?? manifest.design.steps ?? 0;
     sumCheckpointSteps += Number(plannedSteps) || 0;
   }
-  state.budget.consumed.trialsExecuted = Math.max(state.budget.consumed.trialsExecuted ?? 0, checkpoints.size);
+  const priorFailedEntries = Object.entries(state.trialStatuses ?? {})
+    .filter(([idx, st]) => !checkpoints.has(Number(idx)) && /** @type {any} */ (st)?.status === "failed");
+  const priorFailedAttempts = failedOnly
+    ? 0
+    : priorFailedEntries.reduce((acc, [, st]) => acc + Math.max(1, Number(/** @type {any} */ (st)?.attempts ?? 1)), 0);
+  if (failedOnly && priorFailedEntries.length > 0 && !(budgetOverrides && "maxTrials" in budgetOverrides)) {
+    state.budget.consumed.trialsExecuted = checkpoints.size;
+  } else {
+    state.budget.consumed.trialsExecuted = Math.max(
+      state.budget.consumed.trialsExecuted ?? 0,
+      checkpoints.size + priorFailedAttempts,
+    );
+  }
+  state.budget.consumed.trialsFailed = priorFailedEntries.length;
   state.budget.consumed.stepIterations = Math.max(state.budget.consumed.stepIterations ?? 0, sumCheckpointSteps);
 
   // Determine pending trial indices in deterministic order
@@ -886,6 +900,12 @@ export async function executePersistedRun({
         }
 
         const errMessage = /** @type {any} */ (err)?.message || String(err);
+        state.budget.consumed.trialsExecuted += 1;
+        state.budget.consumed.trialsFailed = (state.budget.consumed.trialsFailed ?? 0) + 1;
+        inFlightTrials -= 1;
+        inFlightStepIterations -= planItem.steps;
+        reservationSettled = true;
+
         state.trialStatuses[planItem.trialIndex] = {
           status: "failed",
           attempts: prevAttempts + 1,
@@ -954,35 +974,16 @@ export async function executePersistedRun({
     return { manifest, state, trials: orderedTrials, results: null };
   }
 
-  // Handle budget pause/stop
-  if (stopKind === "budget" && budgetExhaustion) {
-    if (budgetExhaustion.limitName === "maxTrials" || budgetExhaustion.limitName === "researchBudget") {
-      budgetExhaustion.observedValue = state.budget.consumed.trialsExecuted;
-    }
-    state.status = "paused";
-    state.phase = "paused";
-    state.pid = null;
-    state.budget.exhausted = budgetExhaustion;
-    refreshMetricsState(0);
-    writeJsonAtomic(statePath, state);
-    observer.emit("budget.updated", {
-      phase: "paused",
-      progress: state.progress,
-      budget: state.budget,
-      data: { exhausted: true, ...budgetExhaustion },
-    });
-    await otelExporter.flush();
-    throw budgetStudyError(
-      budgetExhaustion.reason,
-      { runId: manifest.runId, status: "paused", budget: state.budget, completedTrials: checkpoints.size, totalTrials },
-      `Run 'repotown studies resume ${manifest.runId}' with an increased budget to continue from ${checkpoints.size}/${totalTrials} saved checkpoints.`,
-    );
-  }
-
-  // Handle failed trials
+  // Handle failed trials first (even if stopKind === "budget" was reached after a trial failed!)
   const unresolvedFailures = Object.entries(state.trialStatuses)
     .filter(([idx, s]) => !checkpoints.has(Number(idx)) && /** @type {any} */ (s)?.status === "failed");
-  if (trialFailures.length > 0 || unresolvedFailures.length > 0) {
+  if (trialFailures.length > 0 || (stopKind !== "budget" && unresolvedFailures.length > 0)) {
+    if (stopKind === "budget" && budgetExhaustion) {
+      if (budgetExhaustion.limitName === "maxTrials" || budgetExhaustion.limitName === "researchBudget") {
+        budgetExhaustion.observedValue = state.budget.consumed.trialsExecuted;
+      }
+      state.budget.exhausted = budgetExhaustion;
+    }
     const msg = trialFailures[0]?.message ?? `Run failed with ${unresolvedFailures.length} failed trial(s).`;
     state.status = "failed";
     state.phase = "failed";
@@ -1005,9 +1006,34 @@ export async function executePersistedRun({
     throw new StudyError(msg, {
       code: "ERR_TRIAL_FAILED",
       exitCode: 1,
-      details: { runId: manifest.runId, failedTrials: trialFailures },
+      details: { runId: manifest.runId, failedTrials: trialFailures, budget: state.budget },
       hint: `Run 'repotown studies retry ${manifest.runId} --failed-only' to re-run failed trials.`,
     });
+  }
+
+  // Handle budget pause/stop when no trials failed
+  if (stopKind === "budget" && budgetExhaustion) {
+    if (budgetExhaustion.limitName === "maxTrials" || budgetExhaustion.limitName === "researchBudget") {
+      budgetExhaustion.observedValue = state.budget.consumed.trialsExecuted;
+    }
+    state.status = "paused";
+    state.phase = "paused";
+    state.pid = null;
+    state.budget.exhausted = budgetExhaustion;
+    refreshMetricsState(0);
+    writeJsonAtomic(statePath, state);
+    observer.emit("budget.updated", {
+      phase: "paused",
+      progress: state.progress,
+      budget: state.budget,
+      data: { exhausted: true, ...budgetExhaustion },
+    });
+    await otelExporter.flush();
+    throw budgetStudyError(
+      budgetExhaustion.reason,
+      { runId: manifest.runId, status: "paused", budget: state.budget, completedTrials: checkpoints.size, totalTrials },
+      `Run 'repotown studies resume ${manifest.runId}' with an increased budget to continue from ${checkpoints.size}/${totalTrials} saved checkpoints.`,
+    );
   }
 
   // Validate completeness of arm×seed matrix

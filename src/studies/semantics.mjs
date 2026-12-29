@@ -2,12 +2,18 @@
 // intervals, scientific outcome decisions, and audience-tailored explanations.
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
 import {
+  bootstrapMeanCi95,
+  GUARDRAIL_METRICS,
   metricDefinition as baseMetricDefinition,
   metricDirection as baseMetricDirection,
   metricLabel,
   metricUnit,
+  seededPrng,
+  sortedQuantile,
   studyMetricValue,
 } from "../../public/study-metrics.js";
+
+export { seededPrng, sortedQuantile };
 
 /**
  * @typedef {"higher-is-better" | "lower-is-better" | "neutral"} MetricDirection
@@ -51,14 +57,6 @@ const COST_METRICS = new Set([
   "developerMinutes", "maintainerMinutes", "investigatorMinutes", "employeeMinutes",
   "engineeringHours", "humanHours", "humanMinutes", "agentMinutes", "residentSeconds", "ciMinutes",
   "tokens", "inferenceUnits", "compute", "operations", "interventions", "investment", "invested",
-]);
-
-const GUARDRAIL_METRICS = new Set([
-  "incidents", "openIncidents", "alerts", "violations", "criticalMisses", "escaped",
-  "defectiveMerges", "defective", "failures", "runFailures", "unresolved", "unrecovered",
-  "uncontained", "customerExposure", "exposureMinutes", "customerMinutes", "customerDays",
-  "outageMinutes", "outage", "loss", "peakLoss", "damage", "debt", "securityDebt", "actualDebt",
-  "falseSuspicion", "falsePositives", "falseAlarms", "irrecoverable",
 ]);
 
 const DIAGNOSTIC_CLOCK_METRICS = new Set([
@@ -172,68 +170,15 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
 }
 
 /**
- * Deterministic mulberry32 PRNG hashed from a string seed.
- * @param {string} key
- */
-export function seededPrng(key) {
-  let h = 0x811c9dc5;
-  const text = String(key);
-  for (let i = 0; i < text.length; i++) {
-    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  }
-  let a = h >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * Linear interpolation quantile on a sorted Float64Array.
- * @param {Float64Array} sortedValues
- * @param {number} p
- */
-export function sortedQuantile(sortedValues, p) {
-  const n = sortedValues.length;
-  if (!n) return null;
-  if (n === 1) return sortedValues[0];
-  const clamped = Math.max(0, Math.min(1, p));
-  const idx = clamped * (n - 1);
-  const lo = Math.floor(idx);
-  const hi = Math.ceil(idx);
-  if (lo === hi) return sortedValues[lo];
-  return sortedValues[lo] + (sortedValues[hi] - sortedValues[lo]) * (idx - lo);
-}
-
-/**
- * Compute deterministic percentile bootstrap CI of the mean.
- * @param {number[]} values
+ * Compute deterministic percentile bootstrap CI of the mean via the shared canonical helper.
+ * @param {readonly number[]} values
  * @param {string} seedKey
  * @param {number} [draws]
  * @param {number} [alpha]
  * @returns {[number, number] | null}
  */
 export function bootstrapMeanCi(values, seedKey, draws = 1000, alpha = 0.05) {
-  const n = values.length;
-  if (n < 2) return null;
-  const first = values[0];
-  if (values.every(v => v === first)) return [first, first];
-  const rng = seededPrng(seedKey);
-  const means = new Float64Array(draws);
-  for (let d = 0; d < draws; d++) {
-    let sum = 0;
-    for (let i = 0; i < n; i++) {
-      sum += values[Math.floor(rng() * n)];
-    }
-    means[d] = sum / n;
-  }
-  means.sort();
-  const lo = sortedQuantile(means, alpha / 2);
-  const hi = sortedQuantile(means, 1 - alpha / 2);
-  return lo !== null && hi !== null ? [lo, hi] : null;
+  return bootstrapMeanCi95(values, seedKey, draws, alpha);
 }
 
 /**
@@ -575,14 +520,51 @@ export function evaluateScientificOutcome({
       gateReason = `Observed ${nPairs} matched seed pair(s) on primary metric "${primaryMeta.name}" for "${comp.candidateArm}" vs "${contrastRef}", fewer than the minimum ${minPairedSeeds} paired replications required to rule out seed noise.`;
     }
 
-    const violations = guardrails
-      .filter(g => comp.metrics[g.name]?.directionallyRegressed && (comp.metrics[g.name]?.nPairs ?? 0) >= minPairedSeeds)
-      .map(g => ({
-        arm: comp.candidateArm,
-        metric: g.name,
-        delta: comp.metrics[g.name].delta,
-        ci95: comp.metrics[g.name].ci95,
-      }));
+    /** @type {Array<Record<string, any>>} */
+    const violations = [];
+    /** @type {Array<Record<string, any>>} */
+    const unassessableGuardrails = [];
+    for (const g of guardrails) {
+      const gComp = comp.metrics[g.name];
+      const gRefSummary = armSummaries[contrastRef]?.[g.name];
+      const gCandSummary = armSummaries[comp.candidateArm]?.[g.name];
+      const gPairMissingRate = gComp && gComp.sharedSeeds > 0
+        ? gComp.missingPairs / gComp.sharedSeeds
+        : 0;
+      const gRefUnavailable = gRefSummary?.unavailableRate ?? 0;
+      const gCandUnavailable = Math.max(gCandSummary?.unavailableRate ?? 0, gRefUnavailable === 0 ? gPairMissingRate : 0);
+      const gPairs = gComp?.nPairs ?? 0;
+      const gHighMissing = gRefUnavailable > 0.5 || gCandUnavailable > 0.5;
+      const gHighDiff = Math.abs(gCandUnavailable - gRefUnavailable) > 0.35;
+      const gUnderpowered = gPairs < minPairedSeeds;
+
+      if (gHighMissing || gHighDiff || gUnderpowered) {
+        unassessableGuardrails.push({
+          arm: comp.candidateArm,
+          metric: g.name,
+          status: gHighMissing || gHighDiff ? "abstain" : "insufficient-evidence",
+          highMissingness: gHighMissing,
+          unassessable: true,
+          delta: gComp?.delta ?? null,
+          ci95: gComp?.ci95 ?? null,
+          reason: gHighMissing
+            ? `Guardrail "${g.name}" missing/censored in ${(Math.max(gRefUnavailable, gCandUnavailable) * 100).toFixed(0)}% of trials (>50% threshold).`
+            : gHighDiff
+              ? `Guardrail "${g.name}" differential missingness (${(Math.abs(gCandUnavailable - gRefUnavailable) * 100).toFixed(0)}%) exceeds 35% threshold.`
+              : `Guardrail "${g.name}" observed only ${gPairs}/${minPairedSeeds} paired seeds.`,
+        });
+      } else if (gComp?.directionallyRegressed) {
+        violations.push({
+          arm: comp.candidateArm,
+          metric: g.name,
+          status: "regressed",
+          unassessable: false,
+          delta: gComp.delta,
+          ci95: gComp.ci95,
+        });
+      }
+    }
+
     const orientedScore = primaryComp?.delta == null
       ? -Infinity
       : (primaryMeta.direction === "lower-is-better" ? -primaryComp.delta : primaryComp.delta);
@@ -591,6 +573,7 @@ export function evaluateScientificOutcome({
       referenceArm: contrastRef,
       primary: primaryComp,
       violations,
+      unassessableGuardrails,
       orientedScore,
       gateStatus,
       gateReason,
@@ -631,7 +614,9 @@ export function evaluateScientificOutcome({
     };
   }
 
-  const cleanSupported = validContrasts.filter(e => e.primary?.directionallySupported && e.violations.length === 0);
+  const cleanSupported = validContrasts.filter(e =>
+    e.primary?.directionallySupported && e.violations.length === 0 && e.unassessableGuardrails.length === 0,
+  );
 
   if (cleanSupported.length > 0) {
     const winner = cleanSupported[0];
@@ -661,7 +646,30 @@ export function evaluateScientificOutcome({
       bestCandidateArm: null,
       minPairedSeedsRequired: minPairedSeeds,
       observedPairedSeeds: top.primary.nPairs,
-      guardrailViolations: top.violations,
+      guardrailViolations: [...top.violations, ...top.unassessableGuardrails],
+    };
+  }
+
+  const supportedWithUnassessableGuardrail = validContrasts.filter(e =>
+    e.primary?.directionallySupported && e.unassessableGuardrails.length > 0,
+  );
+  if (supportedWithUnassessableGuardrail.length > 0) {
+    const top = supportedWithUnassessableGuardrail[0];
+    const hasHighMissing = top.unassessableGuardrails.some(g => g.highMissingness);
+    const hasOtherValidNonSupported = validContrasts.some(e => !e.primary?.directionallySupported);
+    const downgradedDecision = hasHighMissing && !hasOtherValidNonSupported
+      ? /** @type {ScientificDecision} */ ("abstain")
+      : /** @type {ScientificDecision} */ ("inconclusive");
+    return {
+      decision: downgradedDecision,
+      reason: `Candidate arm "${top.candidateArm}" improved "${primaryMeta.name}" over "${top.referenceArm}", but guardrail metric(s) could not be assessed (${top.unassessableGuardrails.map(g => `${g.metric}: ${g.reason}`).join("; ")}).`,
+      confidenceLevel: 0.95,
+      primaryMetric: primaryMeta.name,
+      referenceArm: top.referenceArm,
+      bestCandidateArm: null,
+      minPairedSeedsRequired: minPairedSeeds,
+      observedPairedSeeds: top.primary.nPairs,
+      guardrailViolations: [...top.unassessableGuardrails],
     };
   }
 
@@ -768,7 +776,7 @@ export function reduceStudyResults(input) {
         const refMap = seriesByArmMetric[effectiveRef]?.[meta.name] ?? new Map();
         const candMap = seriesByArmMetric[candidateArm]?.[meta.name] ?? new Map();
         metrics[meta.name] = compareMetricSeries(refMap, candMap, meta, {
-          seedKey: `cmp:${studyId}:${effectiveRef}:${candidateArm}:${meta.name}`,
+          seedKey: `pair:${templateId || studyId}:${effectiveRef}:${candidateArm}:${meta.name}`,
         });
       }
       return {
