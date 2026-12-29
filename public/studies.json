@@ -107,6 +107,15 @@
     "assets": []
   },
   {
+    "id": "digital-immune-system",
+    "title": "The Digital Immune System",
+    "question": "Can an enterprise prevent repeat incidents without slowing delivery?",
+    "odd": "digital-immune-system.md",
+    "interpretation": "Two synthetic years. Hazard counts repeats per 100 relevant deliveries. Prevention counts would-be introductions on delivered work; compare throughput, harms and reporting too. No breach or unavailable ratio is −1.",
+    "metrics": ["day", "delivered", "value", "debt", "firstBreach", "violations", "bounded", "relevant", "hazard", "introduced", "novel", "exact", "related", "crossRepo", "regression", "firstExposure", "repeatExposure", "prevented", "harmful", "discovered", "discoveries", "repeatReports", "lessons", "received", "understood", "adopted", "retained", "lost", "departed", "acquisition", "diffusion", "adoption", "transferEffect", "teamEffect", "freshEffect", "olderEffect", "incorrect", "falseAlarms", "maintenance", "maintenanceCost", "learningQueue", "learningCost", "spent"],
+    "assets": []
+  },
+  {
     "id": "security-governor",
     "title": "The Security Governor",
     "question": "Can delayed feedback keep delivery productive inside a security budget?",

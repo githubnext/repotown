@@ -31,6 +31,40 @@ cityTest("ownership lab replays a matched migration and replaces stale evidence 
   assert.deepEqual(result, { before: 13, stale: false, after: 13, consumers: 100, teams: 21, panels: 6, migrated: true });
 });
 
+cityTest("institutional memory scrubs evidence by review time and replays a matched learning plan", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/digital-immune-system.html?seed=7` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const el = id => document.getElementById(id);
+    async function ready() {
+      for (let i = 0; i < 400 && document.querySelector("main").hidden; i++) {
+        if (el("error").textContent) throw new Error(el("error").textContent);
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if (document.querySelector("main").hidden) throw new Error("Replay did not load");
+    }
+    await ready();
+    const evidence = el("evidence").innerText;
+    const baseline = el("counts").querySelector("strong").textContent.split(" / ")[1];
+    el("day").value = "1";
+    el("day").dispatchEvent(new Event("input"));
+    const start = [el("case").options.length, el("history").children.length, el("decision").options.length];
+    el("plan").value = "Champions";
+    el("policy").requestSubmit();
+    await ready();
+    return { evidence, baseline, start, title: el("legend").textContent, challenge: el("challenge").textContent,
+      matched: el("counts").querySelector("strong").textContent.split(" / ")[1] };
+  });
+  assert.match(result.evidence, /Received day .*adopted day/);
+  assert.match(result.evidence, /installed version lagged/);
+  assert.deepEqual(result.start, [0, 0, 1]);
+  assert.equal(result.baseline, result.matched);
+  assert.match(result.title, /Champions .*None/);
+  assert.match(result.challenge, /^Won/);
+});
+
 cityTest("calibration shows synthetic uncertainty and never falls back to example results on a bad import", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

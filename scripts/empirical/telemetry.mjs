@@ -154,6 +154,12 @@ export const patterns = Object.freeze({
   failures: pattern("enterprise", "Repositories failing together", ["failed"], "simultaneous failures",
     es => Object.values(group(es.filter(e => e.repo), e => e.at, a => new Set(a.map(e => e.repo)).size))),
   recovery: field("enterprise", "recover", "Incident duration", "duration"),
+  repeatReports: count("repository", "repeat-report", "Reports with a previous similar indication", "calibration"),
+  postmortemUse: count("team", "lesson-adoption", "Postmortem adoptions", "calibration"),
+  closureTime: field("repository", "case-closure", "Days from alert to closure", "duration", "calibration"),
+  lessonTransit: field("team", "lesson-receipt", "Days from report to receipt", "latency", "calibration"),
+  departures: count("enterprise", "departure", "Employee departures", "calibration"),
+  controlUpkeep: count("infrastructure", "control-upkeep", "Control maintenance tasks", "calibration"),
 });
 
 export function fingerprint(log, keys = Object.keys(patterns)) {
