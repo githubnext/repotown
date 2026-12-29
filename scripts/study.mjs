@@ -84,6 +84,14 @@ async function lookup(id) {
 }
 
 async function main() {
+  if (process.argv[2] === "predictive") {
+    const { predictiveCLI } = await import("./empirical/predictive.mjs");
+    return predictiveCLI(process.argv.slice(3));
+  }
+  if (process.argv[2] === "adequacy") {
+    const { adequacyCLI } = await import("./empirical/adequacy.mjs");
+    return adequacyCLI(process.argv.slice(3));
+  }
   if (process.argv[2] === "reconstruct") {
     const { continuationCLI } = await import("./empirical/continuation.mjs");
     return continuationCLI(process.argv.slice(3));

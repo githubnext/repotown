@@ -1,0 +1,28 @@
+{
+  "id": "2026-12-29-learning-dividend",
+  "model": "./learning-dividend.js",
+  "question": "When does sharing a workflow diagnosis save more work than it costs to teach and check it?",
+  "steps": 12,
+  "batchSteps": 3,
+  "seeds": [7, 19, 41, 73],
+  "reference": "Local none",
+  "arms": {
+    "Local none":       { "strategy": "Local", "policy": "none" },
+    "Local personal":   { "strategy": "Local", "policy": "personal" },
+    "Local repository": { "strategy": "Local", "policy": "repository" },
+    "Local peer":       { "strategy": "Local", "policy": "peer" },
+    "Local enterprise": { "strategy": "Local", "policy": "enterprise" },
+    "Local platform":   { "strategy": "Local", "policy": "platform" },
+    "Local federated":  { "strategy": "Local", "policy": "federated" },
+    "Local continuous": { "strategy": "Local", "policy": "continuous" },
+    "CAO none":         { "strategy": "CAO", "policy": "none" },
+    "CAO personal":     { "strategy": "CAO", "policy": "personal" },
+    "CAO repository":   { "strategy": "CAO", "policy": "repository" },
+    "CAO peer":         { "strategy": "CAO", "policy": "peer" },
+    "CAO enterprise":   { "strategy": "CAO", "policy": "enterprise" },
+    "CAO platform":     { "strategy": "CAO", "policy": "platform" },
+    "CAO federated":    { "strategy": "CAO", "policy": "federated" },
+    "CAO continuous":   { "strategy": "CAO", "policy": "continuous" }
+  },
+  "evidence": "Synthetic matched enterprises. Each seed starts with 100 new repositories and equivalent execution for 12 fiscal months. Compare policies within each ownership model before comparing Local with Central Agentic Ops (CAO)."
+}

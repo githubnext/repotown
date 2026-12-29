@@ -16,7 +16,8 @@ export function parameterSpace({ parameters, constraints = [], fixed = {} }) {
   const keys = Object.keys(parameters);
   const definitions = record(keys, k => {
     const { scope, parent, conditional, ...p } = parameters[k];
-    if (!["enterprise", "organization", "team", "repository"].includes(scope) || Object.hasOwn(fixed, k))
+    if (!["enterprise", "organization", "team", "repository", "technology", "population", "maintenance"].includes(scope) ||
+        Object.hasOwn(fixed, k))
       throw new Error(`Invalid scope or fixed parameter ${k}`);
     if (parent != null) {
       const prior = parameters[parent];
@@ -96,12 +97,19 @@ function design(seed, n, dimensions) {
   return Array.from({ length: n }, (_, j) => columns.map(column => column[j]));
 }
 
+// Derived from paired stock/flow traces, never added to the Phase 1 telemetry
+// registry (in particular its protected maintenance and failure patterns).
+export const continuationObjectives = ["upkeepArrivals", "upkeepPairs", "upkeepStock", "upkeepDone", "repairHours",
+  "workflowFaults", "upkeepEffort", "productEffort", "activeAssets", "jointStockFlow", "runnerLoad", "reviewStock",
+  "weeklyThroughput", "monthlyThroughput"];
+
 export function objectives(spec, observed) {
   const keys = Object.keys(spec.observables);
   if (!keys.length) throw new Error("No observables");
   for (const k of keys) {
     const { observation, structural, scale } = spec.observables[k];
-    if (patterns[k]?.role !== "calibration") throw new Error(`Protected or unknown pattern: ${k}`);
+    if (patterns[k]?.role !== "calibration" && !(spec.study === "adequacy" && continuationObjectives.includes(k)))
+      throw new Error(`Protected or unknown pattern: ${k}`);
     if (!observed[k]?.length || !observed[k].every(Number.isFinite)) throw new Error(`Missing observed support: ${k}`);
     if (![observation, structural].every(x => Number.isFinite(x) && x >= 0) ||
         observation + structural === 0 || !positive(scale)) throw new Error(`Invalid uncertainty or scale: ${k}`);

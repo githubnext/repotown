@@ -82,11 +82,13 @@ function definition(kind, task, p, versions, week) {
     attention: {}, runnerHours: 0, credits: 0, pending: null, covers: [task.id] };
 }
 
-export function automationEconomics(seed, input = {}) {
+export function automationEconomics(seed, input = {}, host = null) {
   whole(seed, 0, 0xffffffff, "seed");
   const p = automationSettings(input), calendar = automationCalendar(seed, p);
+  const forecast = host?.predictive;
+  const staff = host?.members ?? people;
   const tasks = duties.map((duty, i) => ({ ...duty,
-    owner: people[i % 2], requests: 0, build: 4 + 6 * p.complexity, retired: false, asset: null }));
+    owner: staff[i % staff.length], requests: 0, build: 4 + 6 * p.complexity, retired: false, asset: null }));
   const assets = [], jobs = new Map(), decisions = [], curve = [], fixes = [];
   const versions = Object.fromEntries([...dependencies, "template"].map(k => [k, "1.0.0"]));
   let week = 0, serial = 0, breakEven = -1, value = 0, product = 0, manual = 0, exposure = 0, template;
@@ -97,10 +99,11 @@ export function automationEconomics(seed, input = {}) {
     actors: [...people.map(id => ({ id, wage })), { id: "factory", kind: "app", installations: { parcel: "write" } }],
     repositories: ["parcel", "platform"].map(id => ({ id, org: "studio", defaultBranch: "main", approvals: 1,
       rulesets: [{ branch: "main", approvals: 1 }] })) };
-  const portfolio = createPortfolio(config, null, { access() {}, event });
+  const portfolio = host?.world ?? createPortfolio(config, null, { access() {}, event });
+  const authority = host ? { by: host.manager, org: host.org } : { by: "mona", org: "studio" };
   const taskFor = id => tasks.find(t => t.id === id);
   const current = id => assets.find(a => a.id === taskFor(id)?.asset);
-  const active = a => !!a.head && !a.disabled && a.stage !== "retired";
+  const active = a => !!a?.head && !a.disabled && a.stage !== "retired";
   const executors = () => assets.filter(a => active(a) && a.aw && !a.backlog.some(b => b.security));
   const charge = (a, category, dollars) => {
     a.costs[category] = (a.costs[category] ?? 0) + dollars;
@@ -108,6 +111,7 @@ export function automationEconomics(seed, input = {}) {
   };
   function record(a, action, detail = {}) {
     a.history.push({ week, action, owner: a.owner, ...detail });
+    host?.record(a, action, detail);
   }
   function flag(a, cause, security = false, version = null, deprecation = false) {
     if (a.stage === "retired" || a.backlog.some(b => b.cause === cause && b.version === version)) return;
@@ -118,11 +122,12 @@ export function automationEconomics(seed, input = {}) {
     record(a, "backlog", { cause, security, version, deprecation });
   }
   function submit(category, effort, options = {}, asset = null, detail = {}) {
-    const id = `work-${++serial}`;
+    const id = `${host?.prefix ?? ""}work-${++serial}`;
     jobs.set(id, { id, category, asset, ...detail });
-    portfolio.command({ by: "mona", org: "studio", kind: "work", id,
-      patch: { repo: asset?.repo ?? "parcel", actor: asset?.owner ?? "mona", reviewers: people, effort, priority: 3,
-        ...asset && { automationId: asset.id }, ...options } });
+    const patch = { repo: asset?.repo ?? host?.repo ?? "parcel", actor: asset?.owner ?? staff[0],
+      reviewers: host?.reviewers ?? people, effort, priority: 3, ...asset && { automationId: asset.id }, ...options };
+    portfolio.command({ ...authority, kind: "work", id, patch });
+    host?.admit(id, patch, jobs.get(id));
     return id;
   }
   function event(e) {
@@ -144,7 +149,7 @@ export function automationEconomics(seed, input = {}) {
       a.credits += e.credits;
       charge(a, "inference", e.credits / 100);
     }
-    if (a && ["work", "approve", "reject"].includes(e.type) && people.includes(e.actor)) {
+    if (a && ["work", "approve", "reject"].includes(e.type) && staff.includes(e.actor)) {
       a.humanHours++;
       a.attention[e.actor] = (a.attention[e.actor] ?? 0) + 1;
       charge(a, e.type === "work" ? category : "review", wage);
@@ -208,6 +213,7 @@ export function automationEconomics(seed, input = {}) {
       a.backlog = [];
       a.debt = 0;
     } else {
+      if (forecast) a.serviced = week;
       a.deployed ??= week;
       a.disabled = false;
       a.documentation = true;
@@ -223,11 +229,15 @@ export function automationEconomics(seed, input = {}) {
   }
   function risk(a) {
     const faults = a.backlog.filter(b => !["documentation", "handoff", "obsolete"].includes(b.cause)).length;
+    if (forecast?.reliability) {
+      const historical = (a.failures + 1) / (a.runs + 2);
+      return Math.min(1, historical + faults * (1 - a.coverage / 125) * .25);
+    }
     return Math.min(1, .01 * a.implementation + faults * (1 - a.coverage / 125) * .25 +
       (a.aw ? (100 - p.capability) / 200 : 0));
   }
   function compatible(a) {
-    return assets.find(b => b !== a && b.repo === a.repo && active(b) && !b.pending &&
+    return assets.find(b => b !== a && b !== template && b.repo === a.repo && active(b) && !b.pending &&
       taskFor(b.task).group === taskFor(a.task).group);
   }
   function choices(id) {
@@ -253,16 +263,20 @@ export function automationEconomics(seed, input = {}) {
       return;
     }
     if (build) {
+      if (action === "shared" && host?.central.template) template = host.central.template;
       if (action === "shared" && !template) {
-        template = definition("actions", { id: "template", owner: "ducky", hours: 0 }, p, versions, week);
-        template.repo = "platform";
+        template = definition("actions", { id: "template", owner: staff[1] ?? staff[0], hours: 0 }, p, versions, week);
+        template.repo = host?.platform ?? "platform";
+        if (host) template.id = host.prefix + template.id;
         template.actions.on = ["workflow_call"];
         assets.push(template);
+        if (host) host.central.template = template;
         register(template);
         schedule(template, "build");
       }
       a = definition(action, t, p, versions, week);
-      if (action === "shared") a.actions.jobs = [{ id: "reuse", uses: `studio/platform/.github/workflows/${template.id}.yml@main` }];
+      if (host) { a.id = host.prefix + a.id; a.repo = host.repo; }
+      if (action === "shared") a.actions.jobs = [{ id: "reuse", uses: `${authority.org}/${template.repo}/.github/workflows/${template.id}.yml@main` }];
       t.asset = a.id;
       t.retired = false;
       assets.push(a);
@@ -273,8 +287,8 @@ export function automationEconomics(seed, input = {}) {
   }
   function register(a) {
     const { kind, owner, actions, aw, configuration, implementation, dependencies } = a;
-    portfolio.command({ kind: "workflow", id: a.id, by: "mona", org: "studio", patch: {
-      actor: "factory", repositories: [a.repo], asset: { kind, owner, actions, configuration, implementation, dependencies,
+    portfolio.command({ kind: "workflow", id: a.id, ...authority, patch: {
+      actor: host?.app ?? "factory", repositories: [a.repo], asset: { kind, owner, actions, configuration, implementation, dependencies,
         ...aw && { aw } } } });
   }
   function schedule(a, action, target = null) {
@@ -289,11 +303,12 @@ export function automationEconomics(seed, input = {}) {
     const plan = quoteDebt({ config: defineDebt(), regions: new Map([[region, { principal: a.debt }]]) },
       { work: { domain: "ci" } }, [a.id], base * 60);
     const extra = Math.ceil(plan.extra / 60);
-    const effort = Math.ceil((base + extra) * (executor ? (115 - p.capability) / 100 : 1));
+    const repair = !build && !migration && forecast?.repair ? forecast.repair / 5 : 1;
+    const effort = Math.ceil((base + extra) * repair * (executor ? (115 - p.capability) / 100 : 1));
     const lead = build ? "design" : executor ? "supervision" : "investigation";
     const leadHours = build ? a.configuration : (executor ? p.supervision : 1) +
       Number(!a.documentation) + Math.ceil((100 - a.expertise) * (1 + captured.length) / 100) + extra;
-    const needs = [submit(lead, leadHours, { priority: 5 }, a, { maintenance: !build })];
+    const needs = [submit(lead, leadHours, { priority: 5 }, a, { maintenance: !build, captured })];
     const job = { action, captured, target, executor, maintenance: !build };
     const pins = { ...a.dependencies };
     for (const b of captured) if (b.version) pins[b.cause] = b.version;
@@ -312,12 +327,41 @@ export function automationEconomics(seed, input = {}) {
       (e.name !== "instructions" || a.aw) && (e.version || a !== template));
     for (const a of affected) {
       if (e.name === "handoff") {
-        a.owner = people.find(id => id !== a.owner);
+        a.owner = staff.find(id => id !== a.owner) ?? a.owner;
         a.expertise = a.documentation ? 55 : 25;
       }
       if (e.name === "documentation" || e.name === "restructure") a.documentation = false;
       flag(a, e.name, e.security, e.version, e.deprecation);
     }
+  }
+  // One competing event per exposed asset-week. Shared releases and
+  // execution failures remain separate events; flag coalesces open causes.
+  function exposeAsset(a) {
+    const rates = a.hazards;
+    if (!rates || !forecast?.hazard) return;
+    const since = week - (a.serviced ?? a.created);
+    const age = week - a.created;
+    const use = a.runs / (week + a.exposure);
+    const risk = (1 + use) * (1 + (a.failures + 1) / (a.runs + 2)) *
+      (1 + Number(!host.members.includes(a.owner)) + (100 - a.expertise) / 100);
+    const pins = Object.keys(a.dependencies);
+    const hazards = {
+      preventive: rates.preventive * since / 3,
+      dependency: pins.length && !forecast.shared ? rates.dependency * pins.length : 0,
+      evolution: rates.evolution * risk,
+      security: rates.security * (1 + Number(!a.documentation)),
+      deferred: a.debt ? rates.deferred * (1 + a.debt / 120) : 0,
+    };
+    const multiplier = forecast.intensity * (forecast.lifecycle ? 1 + age / 26 + a.debt / 480 : 1);
+    const draw = name => random(`exposure:${seed}:${week}:${a.id}:${name}`)();
+    const total = sum(Object.values(hazards));
+    if (draw("event") >= -Math.expm1(-total * multiplier)) return;
+    let u = draw("cause") * total;
+    const cause = Object.keys(hazards).find(k => (u -= hazards[k]) < 0);
+    if (cause === "dependency") {
+      const pin = pins[Math.floor(draw("pin") * pins.length)];
+      flag(a, pin, false, `${Number(a.dependencies[pin].split(".")[0]) + 1}.0.0`);
+    } else flag(a, cause, cause === "security");
   }
   function route(t) {
     const a = current(t.id);
@@ -339,20 +383,24 @@ export function automationEconomics(seed, input = {}) {
     // Restoring a failed operation is incremental. The original manual duty
     // and its review would have been necessary even without automation.
     const needs = recovery ? [submit("recovery", 1, {}, recovery, { maintenance: true })] : [];
-    submit("manual", t.hours, { actor: t.owner, candidates: people, needs });
+    submit("manual", t.hours, { actor: t.owner, candidates: staff, needs });
   }
   function play() {
-    if (template && !template.pending && template.backlog.length) schedule(template, "maintain");
+    if (template && assets.includes(template) && !template.pending && template.backlog.length) schedule(template, "maintain");
     if (p.policy === "player" || p.policy === "manual") return;
     let remaining = p.capacity;
     for (const a of assets) {
-      if (a === template || !remaining || a.pending || !a.deployed || a.stage === "retired") continue;
-      const adaptive = p.policy === "hybrid";
+      if (a === template || !remaining || a.pending || a.deployed == null || a.stage === "retired") continue;
+      const adaptive = host ? host.feedback : p.policy === "hybrid";
+      const consolidate = compatible(a);
+      const delegate = host ? host.policy === "delegate" : ["managed", "hybrid"].includes(p.policy);
       const action = maintainerAutomation({ ...a, recent: week - (a.lastUsed ?? a.created) < 10, age: week - a.created },
-        { adaptive, consolidate: compatible(a), delegate: p.delegation && ["managed", "hybrid"].includes(p.policy) && executors().length,
-          retire: adaptive && p.retirement });
+        { adaptive, consolidate: consolidate && (!host || host.policy === "consolidate" || a.backlog.length >= 2),
+          delegate: p.delegation && delegate && executors().length,
+          retire: adaptive && (p.retirement || host && week - (a.lastUsed ?? a.created) >= 10) });
       if (action !== "monitor" && choices(a.task).includes(action)) { decide(a.task, action); remaining--; }
     }
+    if (host && !["adopt", "shared"].includes(host.policy)) return;
     for (const t of tasks) {
       if (!remaining || t.asset || week < 3) continue;
       const action = developerAutomation(t, p.policy, week - 1);
@@ -398,6 +446,57 @@ export function automationEconomics(seed, input = {}) {
     if (breakEven < 0 && m.gross && m.savings >= 0) m.breakEven = breakEven = week;
     curve.push(m);
     return { ...m };
+  }
+  // A continuation owns the clock and portfolio. Restore its existing files
+  // without replaying builds, and send every new job to that same coordinator.
+  if (host) {
+    // A prospective adoption comparison must pay for the same duties even
+    // when done manually, and retiring a workflow does not erase its duty.
+    const recurring = host.prospective ? tasks.map(task => ({ task, trigger: task.id })) : [];
+    const major = new Map();
+    for (const [i, row] of host.assets.entries()) {
+      const duty = tasks[i % duties.length];
+      const task = { ...duty, id: row.id, owner: row.owner, asset: row.id };
+      tasks.push(task);
+      recurring.push({ task, trigger: duty.id });
+      const a = Object.assign(definition(row.kind, task, p, versions, row.created), structuredClone(row),
+        { repo: host.repo, head: "restored", stage: "deployed", deployed: row.created });
+      for (const [name, pin] of Object.entries(a.dependencies))
+        major.set(name, Math.max(major.get(name) ?? 1, Number(pin.split(".")[0])));
+      assets.push(a);
+      register(a);
+      if (a.pending) jobs.set(a.pending, { id: a.pending, category: "maintain", asset: a, action: "maintain",
+        maintenance: true, captured: [...a.backlog] });
+    }
+    return { event, assets, measures, tick() {
+      const row = calendar[week++];
+      if (!row) fail("Continuation exceeds the automation calendar");
+      if (forecast?.shared && random(`release:${forecast.shared.seed}:${week}`)() < forecast.shared.probability)
+        change({ name: forecast.shared.pin, version: `${forecast.shared.major + week}.0.0`, security: false });
+      for (const e of row.events) {
+        if (!e.version) change(e);
+        else {
+          const next = (major.get(e.name) ?? 1) + week;
+          change({ ...e, version: `${next}.0.0` });
+        }
+      }
+      for (const a of assets) {
+        if (a.stage === "retired" || a.deployed == null) continue;
+        if (forecast?.renewal && week - (a.serviced ?? a.created) >= forecast.renewal) flag(a, "preventive");
+        exposeAsset(a);
+        if (a.pending) continue;
+        if (!a.documentation && week - a.created >= 4) flag(a, "documentation");
+      }
+      play();
+      if (!host.feedback) return;
+      for (const { task, asset } of fixes.splice(0)) manualWork(task, asset);
+      for (const { task, trigger } of recurring) {
+        if (!row.demand.includes(trigger)) continue;
+        outstanding++;
+        task.requests++;
+        route(task);
+      }
+    } };
   }
   return { advance, measures, choices, decide, snapshot: () => structuredClone({ tasks, assets, decisions, curve,
     calendar: calendar.slice(0, week) }), ledger: () => portfolio.snapshot() };

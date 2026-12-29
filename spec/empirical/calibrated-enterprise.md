@@ -11,6 +11,9 @@
 For dated object revisions, as-of snapshots and continuation rather than
 an empty portfolio, see [Phase 2: The Reconstructed Enterprise](reconstructed-enterprise.md).
 Its local receipt store is not a v1 aggregate or a substitute for this study's holdouts.
+The [Phase 3 protocol](reconstructed-enterprise.md#phase-3--prospective-protocol-before-reveal)
+uses a separate objective vocabulary for continuation training. It leaves
+these validation-only patterns, benchmark and posterior unchanged.
 
 **Purpose and patterns.** Does matching daily throughput, queue wait and completed
 job duration identify the response to a change in **owned** runner capacity?

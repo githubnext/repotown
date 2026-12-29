@@ -1,4 +1,5 @@
 import { automationCalendar } from "./automation-economics.js";
+import { automationLearning } from "./automation-learning.js";
 import { campaignWave } from "./ownership-campaign.js";
 import { portfolioCalendars } from "./portfolio-calendars.js";
 import { availableSeconds, HOUR, WEEK } from "./playbooks/calendar.js";
@@ -40,17 +41,18 @@ function validateBoundaries(input) {
 
 function options(seed, input) {
   whole(seed, 0, 0xffffffff, "seed");
-  fields(input, [...Object.keys(defaults), ...boundaries, "populationSeed", "portfolio", "calendar"], "ownership");
+  fields(input, [...Object.keys(defaults), ...boundaries, "populationSeed", "portfolio", "calendar", "learning", "targeting"], "ownership");
   const p = { ...defaults, populationSeed: seed, portfolio: [], ...input };
   whole(p.populationSeed, 0, 0xffffffff, "populationSeed");
   oneOf(p.strategy, Object.keys(presets), "strategy");
   oneOf(p.from, Object.keys(presets), "previous strategy");
   oneOf(p.estimand, ["equivalent", "native"], "estimand");
+  if ("targeting" in input) oneOf(input.targeting, ["platform", "local"], "targeting");
   oneOf(p.start, ["greenfield", "migration"], "starting portfolio");
   oneOf(p.eligibility, ["all", "frequent", "standard", "mixed"], "enrollment");
   for (const [key, value] of Object.entries(defaults)) if (typeof value === "number") {
     const [min, max] = limits[key] ?? [0, 100];
-    whole(p[key], min, max, key);
+    whole(p[key], min, p.learning && key === "shock" ? 60 : max, key);
   }
   validateBoundaries(input);
   if (!Array.isArray(p.portfolio)) fail("Expected installation rules");
@@ -80,7 +82,7 @@ export function centralization(seed, input = {}, receipt = undefined) {
     actors: [{ id: platform.id, ...(p.calendar && { workCalendar: p.calendar }) }] });
   const teams = [], repositories = [], definitions = new Map(), due = new Map();
   const outages = new Set(), history = [], timeline = [], costs = {}, causes = {};
-  const calendar = [0, 1, 2].flatMap(year => automationCalendar(`${seed}/${year}`,
+  const calendar = (p.learning ? [0, 1, 2, 3, 4] : [0, 1, 2]).flatMap(year => automationCalendar(`${seed}/${year}`,
     { frequency: 0, evolution: 0, churn: p.frequency }));
   let month = 0, week = 0, live = 0, shared = 0, serial = 0, previous = 0, benefit = 0;
   let first = -1, sustained = -1, platformCapacity = 0, gross = 0, product = 0;
@@ -101,7 +103,11 @@ export function centralization(seed, input = {}, receipt = undefined) {
   const available = a => !a.retired && (a.repo ? a.repo.active : a.consumers.size > 0);
   const teamFor = (a, role) => role === "platform" ? platform : a.repo.team;
   const control = { id: "control", strategy: "platform", workflow: 0, version: 0 };
+  const learning = "learning" in p ? automationLearning(seed, p.learning,
+    { platform, control, enqueue, later, damage, restore, wage: p.wage }) : undefined;
+  const maintain = learning?.solve ?? enqueue;
   function charge(a, team, kind, hours, minutes = 0, aic = 0, version = a.version) {
+    learning?.charge(kind, hours);
     const cost = hours * p.wage + minutes / 60 * p.runner + aic / 100;
     costs[kind] = (costs[kind] ?? 0) + cost;
     team.cost += cost;
@@ -121,7 +127,8 @@ export function centralization(seed, input = {}, receipt = undefined) {
       implementation: a.definition?.id ?? a.id, version, strategy: a.strategy, kind, hours, minutes, credits: aic, cost });
   }
   function enqueue(a, team, kind, hours, done = undefined, version = a.version) {
-    const priority = ["incident", "rollback"].includes(kind) ? 0 : ["review", "authorization", "support", "replacement"].includes(kind) ? 1 :
+    const priority = ["incident", "rollback", "knowledge:correction", "knowledge:search"].includes(kind) ? 0 :
+      ["review", "authorization", "support", "replacement", "knowledge:consultation"].includes(kind) ? 1 :
       ["upgrade", "repair", "adoption", "exception", "operations", "policy"].includes(kind) ? 2 : 3;
     const work = Math.ceil(hours * 4) / 4;
     if (kind === "support") support++;
@@ -165,7 +172,7 @@ export function centralization(seed, input = {}, receipt = undefined) {
           repairHours += job.work;
           repairJobs++;
         }
-        if (done) later(1, () => { if (persistent || available(a)) done(); });
+        if (done) later(1, () => { if (persistent || a === control || available(a)) done(); });
       }
       if (i) queue.splice(0, i);
     }
@@ -311,20 +318,25 @@ export function centralization(seed, input = {}, receipt = undefined) {
       const skill = team.experience.get(cause) ?? 0;
       const context = team === platform ? 0 : d.origin.context;
       const effort = 2 * p.complexity + Math.max(0, 4 - skill - context);
-      const release = () => {
+      const release = (regressionTest = false) => {
         repairs++;
         modifications++;
         team.experience.set(cause, (team.experience.get(cause) ?? 0) + 1);
         const risk = d.implementation === "local" ? p.localFailure : p.sharedFailure;
         const bad = draw(100, seed, d.id, version, "regression") < risk;
+        if (bad && regressionTest) {
+          learning.prevented();
+          enqueue(d, team, "repair", 2 * p.complexity, () => rollout(d, version, false), version);
+          return;
+        }
         rollout(d, version, bad);
       };
-      enqueue(d, team, outage ? "incident" : "upgrade", effort, () => {
-        if (d.implementation === "local") return release();
+      maintain(d, team, outage ? "incident" : "upgrade", effort, regressionTest => {
+        if (d.implementation === "local") return release(regressionTest);
         const variants = new Set([...d.consumers].map(a => a.extension ? "" : a.repo.variant));
         enqueue(d, team, "compatibility", variants.size + Math.log2(1 + d.consumers.size),
-          () => enqueue(d, team, "rollout", 1 + (100 - p.canary) / 100, release, version), version);
-      }, version);
+          () => enqueue(d, team, "rollout", 1 + (100 - p.canary) / 100, () => release(regressionTest), version), version);
+      }, version, cause);
     };
     if (delay) later(delay, start);
     else start();
@@ -446,12 +458,12 @@ export function centralization(seed, input = {}, receipt = undefined) {
         detection += delay * 168;
         detected++;
       }
-      enqueue(a, team, outage ? "incident" : exception || delegated ? "support" : "repair", effort, () => {
+      maintain(a, team, outage ? "incident" : exception || delegated ? "support" : "repair", effort, () => {
         a.drift--;
         modifications++;
         if (outage) restore(a, cause);
         if (team === repo.team) repo.context = Math.min(4, repo.context + 1);
-      });
+      }, a.version, cause);
     };
     if (delay) {
       deferred += effort;
@@ -477,20 +489,21 @@ export function centralization(seed, input = {}, receipt = undefined) {
           a.requests++;
         }
         const native = p.estimand === "native";
-        const ranked = native && a?.execution === "platform";
-        const key = `${workflow}/${ranked ? "rank" : "local"}`;
-        if (!groups.has(key)) groups.set(key, { ranked, workflow, rows: [] });
+        const central = native && a?.execution === "platform";
+        const ranked = native && (p.targeting ?? a?.execution) === "platform";
+        const key = `${workflow}/${central}/${ranked}`;
+        if (!groups.has(key)) groups.set(key, { central, ranked, workflow, rows: [] });
         groups.get(key).rows.push(row);
       }
     }
     const intakeByWorkflow = new Map();
-    for (const { ranked, workflow, rows } of groups.values()) {
+    for (const { central, ranked, workflow, rows } of groups.values()) {
       const eligible = rows.filter(({ a }) => p.estimand === "equivalent" || a?.version && !a.faults.size &&
         !a.abandoned && a.definition.version - a.version < p.versions);
       const prior = intakeByWorkflow.get(workflow) ?? 0;
       intakeByWorkflow.set(workflow, prior + rows.length);
       const slots = Math.ceil((prior + rows.length) * .7) - Math.ceil(prior * .7);
-      campaignWave(seed, week * 168, eligible, ranked, slots, p, (row, job, outcome) => {
+      campaignWave(seed, week * 168, eligible, central, slots, p, (row, job, outcome) => {
         if (!row) return charge({ ...control, workflow }, platform, "orchestration", 0, job.minutes, job.credits);
         const { repo, a, manual } = row;
         const asset = a ?? { ...control, repo, workflow, strategy: "manual" };
@@ -521,7 +534,7 @@ export function centralization(seed, input = {}, receipt = undefined) {
             else repo.team.manual += manual;
           });
         }
-      });
+      }, ranked);
       for (const row of rows) if (!row.review) row.repo.team.manual += row.manual;
     }
   }
@@ -560,18 +573,20 @@ export function centralization(seed, input = {}, receipt = undefined) {
     }
   }
   function step() {
-    if (month >= 36) fail("Ownership horizon exceeds 36 months");
+    const horizon = learning ? 60 : 36;
+    if (month >= horizon) fail(`Ownership horizon exceeds ${horizon} months`);
     month++;
     let monthPeak = 0, downHours = 0;
     const before = { recovered, adopted, repairs, platform: platform.hours, capacity: platformCapacity };
     const weeks = month % 3 ? 4 : 5;
     for (let w = 0; w < weeks; w++, week++) {
       restoredThisWeek = 0;
+      learning?.start(week);
       for (const fn of due.get(week) ?? []) fn();
       due.delete(week);
       recoveryPeak = Math.max(recoveryPeak, restoredThisWeek);
       if (!w) openMonth();
-      const forced = !w && p.shock === month;
+      const forced = learning?.shock() || !w && p.shock === month;
       const events = calendar[week].events.filter(e => e.version);
       if (forced) events.push({ name: "runtime", deprecation: true, version: "shock", security: false });
       for (const event of events) {
@@ -587,7 +602,7 @@ export function centralization(seed, input = {}, receipt = undefined) {
       }
       if (!w) intake();
       const hours = calendar => (availableSeconds((week + 1) * WEEK, calendar) - availableSeconds(week * WEEK, calendar)) / HOUR;
-      const staff = shared || platform.pending || p.delegation ? Math.min(teams.length * 2, p.staff) : 0;
+      const staff = shared || platform.pending || p.delegation || learning?.reserve() ? Math.min(teams.length * 2, p.staff) : 0;
       const availableHours = hours(undefined);
       const capacity = staff * Math.min(availableHours, hours(clock.calendars.get("platform")));
       workforce += availableHours * teams.length * 2;
@@ -610,6 +625,7 @@ export function centralization(seed, input = {}, receipt = undefined) {
         product += spare;
       }
       monthPeak = Math.max(monthPeak, outages.size);
+      learning?.tick();
       repoHours += outages.size * 168;
       downHours += outages.size * 168;
       for (const repo of outages) {
@@ -661,7 +677,7 @@ export function centralization(seed, input = {}, receipt = undefined) {
       recoveryPeak, support, modifications, adoptionHours: rate(wait, adopted),
       repairEffort: rate(repairHours, repairJobs), discountedLoss: costOfLoss, planned, migrated, openIncidents,
       productReview: reviewHours, replacement, replaced, workforce, manualHours, deferred, gross,
-      jobFailures, upgradeLatency: rate(manualWait, adoptionRequests) });
+      jobFailures, upgradeLatency: rate(manualWait, adoptionRequests), ...learning?.read(platformCapacity) });
     if (Math.abs(submitted - localHours - platform.hours - pending) > 1e-5) fail("Unbalanced engineering service");
     if (Math.abs(workforce - platformCapacity - localHours - manualHours - product) > 1e-5)
       fail("Unbalanced workforce");
@@ -676,8 +692,9 @@ export function centralization(seed, input = {}, receipt = undefined) {
         authorization: a.authorization, dependencies: d.dependencies, version: a.version, latest: d.version,
         consumers: d.consumers.size, pinned: a.pinned, down: !!a.faults.size, abandoned: a.abandoned });
     }
-    return { graph, history, costs, causes, teams: teams.map(t => ({ id: t.id, hours: t.hours, product: t.product,
+    return { graph, history, costs, causes, ...(learning && { knowledge: learning.inspect() }),
+      teams: teams.map(t => ({ id: t.id, hours: t.hours, product: t.product,
       net: t.gross * p.wage - t.cost - t.loss - platform.cost / teams.length })) };
   }
-  return { step, inspect, read: () => timeline.at(-1), history };
+  return { step, inspect, read: () => timeline.at(-1), history, ...(learning && { intervene: learning.intervene }) };
 }

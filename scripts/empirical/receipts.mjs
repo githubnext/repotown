@@ -4,7 +4,7 @@ import { instant } from "../replay-github.mjs";
 import { caoAttempt, uasAttempt } from "./recovery.mjs";
 
 export const capabilities = {
-  github: ["issues", "pulls", "reviews", "timeline", "commits", "runs", "jobs", "checks", "runners"],
+  github: ["issues", "pulls", "reviews", "timeline", "commits", "runs", "jobs", "checks", "runners", "assets"],
   cao: ["attempts"], uas: ["recordings"], linear: ["items"], jira: ["items"], azure: ["items", "pipelines"],
   enterprise: ["events"],
 };
@@ -51,25 +51,36 @@ function github(batch, add) {
         actor: c.author, links: pull == null ? [] : [{ kind: "commit", id: c.sha }] });
   }
   for (const collection of ["issues", "pulls"]) for (const r of batch[collection] ?? []) {
-    const kind = collection === "pulls" || r.pull_request ? "pull" : "issue";
+    const pull = collection === "pulls" || r.pull_request;
+    const kind = pull ? "pull" : r.workKind ?? "issue";
+    if (!pull && !["maintenance", "remediation", "issue", "incident"].includes(kind))
+      throw Error("Invalid intake classification");
     const id = r.number;
     // Only immutable creation facts belong at creation. Current lists and labels
     // without their own revision clock are not historical observations.
-    add(kind === "pull" ? "open" : "arrive", kind, id, r.created_at, r, { actor: r.user });
+    add(kind === "pull" ? "open" : "arrive", kind, id, r.created_at, r, { actor: r.user,
+      ...(!pull && r.workKind && { category: r.category, links: r.workflow_id == null ? [] :
+        [{ kind: "automation", id: r.workflow_id }] }) });
     for (const e of r.timeline ?? []) timeline(nested(e, r), kind, id);
     for (const e of r.reviews ?? []) review(nested(e, r), id);
     for (const c of Array.isArray(r.commits) ? r.commits : []) commit(nested(c, r), id);
     if (r.updated_at != null && Number.isFinite(r.priority)) add("priority", kind, id, r.updated_at, r, { priority: r.priority });
     if (r.closed_at != null && r.merged_at == null)
-      add(kind === "issue" && r.state_reason === "completed" ? "complete" : "abandon", kind, id, r.closed_at, r);
+      add(!pull && r.state_reason === "completed" ? "complete" : "abandon", kind, id, r.closed_at, r,
+        !pull && r.workKind ? { category: r.category } : {});
     if (r.merged_at != null) add("complete", kind, id, r.merged_at, r);
   }
   for (const r of batch.reviews ?? []) review(r, r.pull_number);
   for (const e of batch.timeline ?? []) timeline(e, e.kind, e.number);
   for (const c of batch.commits ?? []) commit(c, c.pull_number);
+  for (const a of batch.assets ?? []) {
+    if (!["install", "maintain", "remove"].includes(a.type)) throw Error("Expected a dated workflow revision");
+    add(a.type, "automation", a.id, a.at, a, a);
+  }
   function check(r, kind, run = null) {
     const key = kind === "workflow" ? `${r.id}:${r.run_attempt ?? 1}` : r.id;
     const links = [];
+    if (kind === "workflow" && r.workflow_id != null) links.push({ kind: "automation", id: r.workflow_id });
     if (run ?? r.run_id) links.push({ kind: "workflow", id: run ?? `${r.run_id}:${r.run_attempt ?? 1}` });
     if (r.head_sha) links.push({ kind: "commit", id: r.head_sha });
     for (const p of r.pull_requests ?? []) links.push({ kind: "pull", id: p.number });
@@ -190,9 +201,39 @@ export function ingest(batches, secret, previous = null) {
           event.missing.some(k => !["actor", "assignment", "dependency", "start", "outcome", "calendar"].includes(k)))
         throw Error("Invalid identity confidence or missingness");
       if (fields.team != null) event.team = key(provider, null, "team", String(fields.team));
+      if (fields.organization != null) event.organization = key(provider, "organization", String(fields.organization));
+      if (fields.population != null) event.population = key(provider, "population", String(fields.population));
+      if (fields.category != null) {
+        if (!["preventive", "dependency", "corrective", "evolution", "security", "deferred", "unknown"].includes(fields.category))
+          throw Error("Invalid maintenance category");
+        event.category = fields.category;
+      }
       if (fields.runner != null) event.runner = key(provider, null, "runner", String(fields.runner));
       if (fields.labels) event.labels = fields.labels.map(l => key("label", String(l).toLowerCase())).sort();
       if (typeof fields.busy === "boolean") event.busy = fields.busy;
+      if (kind === "automation") {
+        if (fields.owner != null) event.owner = actorKey(fields.owner);
+        if (fields.assetKind != null) {
+          if (!["actions", "action", "script", "bot", "tool", "agentic", "shared"].includes(fields.assetKind))
+            throw Error("Invalid automation kind");
+          event.assetKind = fields.assetKind;
+        }
+        if (fields.pins != null) {
+          event.pins = {};
+          for (const [name, version] of Object.entries(fields.pins)) {
+            if (!["action", "runtime", "tool", "api", "model", "prompt", "service", "template"].includes(name) ||
+                typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid automation pin");
+            event.pins[name] = version;
+          }
+        }
+        if (typeof fields.documentation === "boolean") event.documentation = fields.documentation;
+        for (const k of ["debt", "runs", "failures", "maintenanceHours", "configuration", "implementation"]) {
+          if (fields[k] == null) continue;
+          if (!Number.isSafeInteger(fields[k]) || fields[k] < (["configuration", "implementation"].includes(k) ? 1 : 0))
+            throw Error("Invalid automation measure");
+          event[k] = fields[k];
+        }
+      }
       if (["person", "bot", "agent"].includes(fields.actorType)) event.actorType = fields.actorType;
       else if (fields.actor?.type) event.actorType = fields.actor.type === "Bot" ? "bot" : "person";
       for (const k of ["capacity", "approvals", "cost", "priority", "elapsed"]) if (fields[k] != null) {

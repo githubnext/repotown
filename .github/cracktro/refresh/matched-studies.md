@@ -7,6 +7,21 @@ Data delivery: snapshot. These comparisons use synthetic towns, not GitHub
 activity. Do not copy an estimate into a live worker. For a new snapshot,
 record the date, engine and Node version. Run `npm run build` first.
 
+## Workflow learning
+
+Data delivery: snapshot and live. After building, run `node scripts/study.mjs run learning-dividend --jobs 2`.
+For the 2026-12-29 synthetic snapshot, subtract `Local none` from `Local enterprise`
+within seeds 7, 19, 41 and 73. Check the means and paired 95% bootstrap
+intervals for duplicate hours and cost against the
+[study report](../../../spec/empirical/learning-dividend.md). Keep the
+small-sample caveat; update the recorded line and Reading together.
+At `#com-learning-dividend`, leave the intervention off, predict and run.
+Compare month 12 of seed 7 for `Local none` and `Local enterprise` with the
+matching CLI rows, not the four-seed mean. The slide rounds costs to dollars.
+Explore `Local enterprise` in Studies and check the displayed lesson, origin
+and application against the event trail. Changing month seven creates an
+exploratory run, not part of the fixed recipe.
+
 ## Three pairs in the browser
 
 `#com-study` was run on 2026-12-29 UTC at `121bb1fe` with Node 26.15.1.
