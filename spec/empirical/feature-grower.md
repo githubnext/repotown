@@ -25,6 +25,15 @@ the disabled and enabled variants; reject proposals that merely improve the
 discovery metric at the expense of delivery, cost or interpretability.
 Do not copy private studies or reports into workflow memory.
 
+For [Phase 2](reconstructed-enterprise.md), the only discovery input is
+`node scripts/study.mjs reconstruct synthetic --grower --out development.json`.
+Require `version: 1`, `kind: "reconstruction-development"` and the fixed
+synthetic week ending **before** hour 336. Inspect the observed pattern,
+replicate counts, coverage, model limitation and falsification. Reject
+private receipts, reconstructed people, privileged states, partition hashes,
+dashboard aggregates, public observations and all rolling forecasts or scores
+as tuning inputs. Never move the discovery cutoff after seeing a discrepancy.
+
 Seed the inventory with these questions, not assumptions of missing features:
 
 - How do contributors onboard, stay, depart or return? How do they learn,

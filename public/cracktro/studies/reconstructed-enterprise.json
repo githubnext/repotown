@@ -1,0 +1,25 @@
+{
+  "question": "What changes if we keep the work already in progress?",
+  "model": "./reconstructed-enterprise.js",
+  "steps": 672,
+  "seeds": [7, 19],
+  "arms": {
+    "Reconstructed": {},
+    "Simplified": {"simplified": true}
+  },
+  "evidence": "Synthetic illustration: resume an occupied shared runner, a waiting check and a reviewed change, or restart their work. No new intake.",
+  "calibration": {
+    "seed": 2147,
+    "parameters": {
+      "service": {"scope": "enterprise", "distribution": "choice", "values": [1, 2, 3, 4], "initial": 1},
+      "effort": {"scope": "enterprise", "distribution": "choice", "values": [1, 2, 3], "initial": 2},
+      "attention": {"scope": "enterprise", "distribution": "choice", "values": [60, 80, 100], "initial": 100}
+    },
+    "observables": {
+      "dailyThroughput": {"observation": 2, "structural": 4, "scale": 3},
+      "execution": {"observation": 0.25, "structural": 1, "scale": 1}
+    },
+    "cutoff": 3, "waves": [8], "trajectories": 4, "replicates": 2,
+    "particles": 6, "generations": 2, "tolerance": 3, "budget": 80
+  }
+}
