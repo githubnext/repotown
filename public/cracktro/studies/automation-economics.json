@@ -1,0 +1,17 @@
+{
+  "id": "2026-12-29-automation-economics",
+  "model": "./automation-economics.js",
+  "question": "Which repository workflows still pay for themselves after a year of changes?",
+  "steps": 52,
+  "seeds": [7, 19, 23, 31, 43, 53],
+  "reference": "Manual",
+  "arms": {
+    "Manual": { "policy": "manual" },
+    "Local": { "policy": "local" },
+    "Agentic": { "policy": "agentic" },
+    "Shared": { "policy": "shared" },
+    "Managed": { "policy": "managed" },
+    "Hybrid": { "policy": "hybrid" }
+  },
+  "evidence": "Synthetic matched weekly demand and shocks; two developers, shared runners, protected default branch. Only accepted work earns value."
+}

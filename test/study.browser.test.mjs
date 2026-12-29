@@ -4,6 +4,39 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("The Automation Tax shows a reviewed push, restructuring debt and paid recovery", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/automation-economics.html?seed=7` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    function choose(action) {
+      const card = el("tasks").children[1];
+      card.querySelector("select").value = action;
+      card.querySelector("button").click();
+    }
+    choose("actions");
+    const pending = el("tasks").children[1].textContent;
+    el("month").click();
+    const debt = el("tasks").children[1].textContent;
+    choose("maintain");
+    el("month").click();
+    const repaired = el("tasks").children[1].textContent, hours = el("hours").textContent;
+    const pushes = JSON.parse(el("bom").textContent).filter(e => e.action === "push");
+    el("reset").click();
+    return { pending, debt, repaired, hours, pushes, clock: el("clock").textContent, error: el("error").textContent };
+  });
+  assert.equal(result.error, "");
+  assert.match(result.pending, /Change in progress/);
+  assert.match(result.debt, /restructure/);
+  assert.match(result.repaired, /No backlog/);
+  assert.match(result.hours, /[1-9]\d* h upkeep/);
+  assert.equal(result.pushes.length, 2);
+  assert.ok(result.pushes.every(e => e.branch === "main" && e.path.endsWith(".yml") && e.reviewers.length));
+  assert.match(result.clock, /Week 2 /);
+});
+
 cityTest("governor replays the same seed with a new quota, explains a decision and injects a surge", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

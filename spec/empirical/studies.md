@@ -17,6 +17,7 @@ on [software adoption and demand](adoption.md),
 [The Security Marketplace](security-marketplace.md) on private reports, repair capacity and shared funding,
 [The Agent Arms Race](agent-arms-race.md) on automation, shared verification and accumulating security work,
 [The Security Governor](security-governor.md) on delayed feedback, sustainable delivery and risk budgets,
+[The Automation Tax](automation-economics.md) on local ownership, maintenance and lifetime savings,
 [After the cutoff](friday-followup.md) on matched calendar, cohort and sustained response experiments,
 [The Cost of Change](cost-of-change.md) on [software architecture](architecture-networks.md)
 and [matched policy comparisons](cost-analysis.md),

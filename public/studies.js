@@ -38,7 +38,9 @@ export async function resolveStudy(input) {
   return { entry, spec, design, runs, url };
 }
 
-export function studyValue(entry, value) {
+export function studyValue(entry, value, metric = "") {
+  if (entry.id === "automation-economics" && value === -1 &&
+      ["breakEven", "perOutcome", "reliability", "perWorkflow", "frequency", "share", "sustainability"].includes(metric)) return null;
   return value === -1 && ["adaptive-director", "adaptive-players", "community-resilience", "npc-cognition", "observability", "trusted-maintainer", "phishing-epidemic", "blind-investigator", "shared-build", "security-marketplace", "agent-arms-race", "security-governor"].includes(entry.id) ? null : value;
 }
 
@@ -52,7 +54,7 @@ export function dashboard({ entry, design }, rows) {
     const observations = entry.metrics.map(metric => {
       const values = samples.map(row => row.state[metric]);
       if (!values.every(Number.isFinite)) throw new Error(`Missing numeric observation: ${metric}`);
-      return values.filter(n => studyValue(entry, n) !== null);
+      return values.filter(n => studyValue(entry, n, metric) !== null);
     });
     const means = observations.map(values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : -1);
     return { arm, means, observations };
@@ -141,7 +143,7 @@ export async function showStudy(viewer, study) {
     const peak = Math.max(0, ...summary.filter(item => item.observations[i].length).map(item => item.means[i]));
     return [
       ...summary.map(({ arm, means, observations }) => ({ kind: "mean", arm, metric, value: observations[i].length ? means[i] : null, peak })),
-      ...trials.map(({ arm, seed, state }) => ({ kind: "trial", arm, seed, metric, value: studyValue(study.entry, state[metric]) })),
+      ...trials.map(({ arm, seed, state }) => ({ kind: "trial", arm, seed, metric, value: studyValue(study.entry, state[metric], metric) })),
     ];
   });
   await viewer.ui.showStudy({ id: spec.id, metrics, steps: design.steps,

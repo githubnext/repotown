@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Automation Tax · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="agent-arms-race.css">
+<header class="bar">
+  <a href="agent-arms-race.html"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Automation control room</a>
+  <h1>The Automation Tax</h1>
+  <div class="bar"><a class="link" href="studies.html#automation-economics">Compare policies</a>
+    <a href="cracktro/#com-automation-economics">Play the story ↗</a></div>
+</header>
+<p role="alert" id="error"></p>
+<main>
+  <section aria-label="Repository work">
+    <div class="bar"><h2>studio / parcel</h2><output id="clock"></output></div>
+    <p>Two developers, two runners, one year. Beat the same team working manually.
+      Each shipped product change earns 10 points, each completed duty earns 1.</p>
+    <article>
+      <div class="bar"><h2>Plan the next week</h2><small>main · CI + independent review</small></div>
+      <p>Leave duties manual or propose a workflow. A new job starts serving requests only after its YAML lands on main. Upkeep competes with product work.</p>
+      <div class="bar"><button id="week" class="primary">Advance 1 week</button>
+        <button id="month">Advance 4 weeks</button><button id="finish">Finish year</button>
+        <button id="reset">Restart as player</button></div>
+      <output id="status" aria-live="polite"></output>
+    </article>
+    <div id="tasks"></div>
+  </section>
+  <section aria-label="Lifetime results">
+    <h2>Delivery score</h2><output id="challenge" aria-live="polite"></output>
+    <article>
+      <div class="bar"><h2>Engineering time</h2><small id="budget"></small></div>
+      <p>Weekly cumulative hours: <b id="active">gross saved (bars)</b> vs <b id="baseline">automation work (line)</b>.</p>
+      <div id="tracks"></div>
+      <p id="hours"></p><p id="cost"></p><p id="quality"></p>
+    </article>
+    <article>
+      <h2>Changes and incidents</h2>
+      <p id="events"></p><ol id="trace"></ol>
+    </article>
+    <article>
+      <h2>Ownership ledger</h2>
+      <p>Includes rejected work, runner time and AI credits. Displaced hours are already in labor costs.</p>
+      <label>Workflow <select id="asset"></select></label>
+      <p id="owner"></p><p id="pins"></p><p id="bill"></p>
+      <details><summary>Maintenance and push history</summary><pre id="bom"></pre></details>
+    </article>
+  </section>
+</main>
+<script type="module" src="automation-economics.js"></script>
+</html>
