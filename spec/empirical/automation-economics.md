@@ -112,6 +112,37 @@ Bootstrap paired seed differences, 1,000 resamples, seed 921, percentile
 95% intervals. These small synthetic blocks are descriptive, not calibrated
 population effects. Bundled stresses do not identify individual causes.
 
+### Refresh: isolate the weekly decision limit
+
+On engine `84e69f2`, Node 26.15.1, all six catalog arms reproduced the
+archived baseline's scalar means and break-even counts at stored precision.
+The **new** sensitivity panel lowers `capacity` from two to one weekly
+policy starts, without changing churn, complexity, labor or the two physical
+runner slots. Shared-template maintenance is scheduled outside this limit.
+The original multi-factor stresses and ablations below remain archived.
+
+```sh
+node scripts/build.mjs
+node scripts/study.mjs run automation-economics --jobs 1
+node scripts/automation-sensitivity.mjs automation-economics
+```
+
+Week 52 means on the same six seeds (two starts → one; JSON includes
+seed pairs). Savings are dollars after ownership cost, not gross hours.
+
+| Policy | Savings ($) | Maintenance h | Open debt h | Product changes |
+|---|---:|---:|---:|---:|
+| Manual | 0 → 0 | 0 → 0 | 0 → 0 | 93.3 → 93.3 |
+| Local | 572 → −952 | 419.7 → 363.2 | 1.0 → 5.8 | 94.0 → 94.8 |
+| Agentic | −43,305 → −33,143 | 740.7 → 540.2 | 4.3 → 21.5 | 71.8 → 77.7 |
+| Shared | 9,115 → 8,006 | 317.8 → 275.2 | 0.7 → 4.2 | 96.8 → 97.7 |
+| Managed | −11,236 → −11,729 | 404.0 → 312.7 | 8.5 → 17.7 | 87.7 → 87.2 |
+| Hybrid | −2,965 → −3,927 | 180.3 → 183.5 | 0 → 0 | 91.5 → 90.5 |
+
+Shared retained positive mean savings; Local crossed below zero despite
+spending fewer hours on maintenance. Less recorded upkeep can mean more
+work left open. This cutoff does not price future repayment.
+
 ### Results and limits
 
 [Reproducible results](automation-economics-results.json) contain the four

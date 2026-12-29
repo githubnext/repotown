@@ -146,7 +146,7 @@ review service, including work that does not land.
 
 ```sh
 npm run build
-node scripts/study.mjs run cost-of-change --jobs 2 > identity.jsonl
+node scripts/study.mjs run cost-of-change --jobs 1 > identity.jsonl
 node scripts/cost-of-change.mjs --quick --jobs 2
 node scripts/cost-of-change.mjs --months 24 --seeds 8 --jobs 2
 ```
@@ -169,18 +169,36 @@ const arms = Object.groupBy(rows, r => r.arm);
 for (const block of Object.values(arms)) {
   block.sort((a, b) => a.seed - b.seed);
   assert.deepEqual(block.map(r => r.seed), [101,102,103,104,105,106,107,108]);
-  assert(block.every(r => r.state.months === 24));
+  assert(block.every(r => r.state.months === 24 && r.state.delivered === 47 && r.state.open === 0));
 }
 for (const [a,b] of [["Adapter","Direct"],["Encapsulate","Direct"],["Encapsulate","Adapter"]]) {
-  const delta = arms[a].map(({state}, i) => {
-    const control = arms[b][i].state;
-    assert.equal(state.tape, control.tape);
-    return state.cost - control.cost;
-  });
-  console.log(a, "minus", b, mean(delta), bootstrap(delta, "identity-cost-v1", 2000));
+  for (const key of ["cost", "maintenance", "crossTeam", "escaped", "failed"]) {
+    const delta = arms[a].map(({state}, i) => {
+      const control = arms[b][i].state;
+      assert.equal(state.tape, control.tape);
+      return state[key] - control[key];
+    });
+    console.log(a, "minus", b, key, mean(delta), bootstrap(delta, "identity-cost-v1", 2000));
+  }
 }
 JS
 ```
+
+## Identity replay: 2026-12-28
+
+The one-worker `identity.jsonl` command and reducer above (engine `84e69f2c`,
+Node 26.15.1) reproduced all three cost contrasts below to displayed precision:
+24 trials, 47 deliveries per trial, no open work. The architecture model
+already charges for handoffs and runs service traffic. Keeping it fixed lets
+us ask whether lower total cost also meant less maintenance and fewer failures.
+
+**Additional paired endpoints**, not new trials: Adapter saved 2,200.5
+minutes against Direct but **added** 316.5 maintenance minutes [245.8, 374.9].
+Encapsulate versus Direct cut cross-team changes by 31.25 [−33.25, −29]
+and escapes by 1 [−1.5, −0.5]. Its mean failed-request difference was
+−15,796.6 [−45,169.5, +7,591]; eight seeds do not resolve the direction
+of the traffic effect. This replay does not update the separate
+[factorial and policy search](cost-analysis.md).
 
 ## Observed identity experiment
 

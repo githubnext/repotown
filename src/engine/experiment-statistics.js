@@ -69,3 +69,20 @@ export function frontier(items, loss) {
   return items.filter((_, i) => !points.some(y =>
     points[i].every((v, j) => v >= y[j]) && points[i].some((v, j) => v > y[j])));
 }
+
+export function coefficientOfVariation(xs) {
+  const average = mean(xs);
+  return xs.length > 1 && average ? Math.sqrt(mean(xs.map(x => (x - average) ** 2))) / average : null;
+}
+
+// Archived studies use order statistics rather than interpolation.
+export function nearestRank(xs, p) {
+  if (!(p >= 0 && p <= 1)) throw new RangeError("Expected a probability");
+  return xs.length ? xs[Math.max(0, Math.ceil(xs.length * p) - 1)] : null;
+}
+
+export function series(values) {
+  const sorted = [...values].sort((a, b) => a - b), n = sorted.length;
+  const quantile = q => n ? sorted[Math.ceil(q * n / 100) - 1] : null;
+  return { n, p50: quantile(50), p75: quantile(75), p90: quantile(90) };
+}

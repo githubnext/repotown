@@ -12,7 +12,84 @@ that more delegation reduced net benefit.
 · [archived town observations](../experiments/2026-12-21-ai-trust.json)
 · [interactive illustration](https://githubnext.github.io/repotown/cracktro/#com-ai-trust)
 
-## Design and uncertainty
+## Matched rerun (28 December 2026)
+
+**High distrust still coexisted with repeated use.** At revision
+`84e69f2cb2f0c4764ba1825af7bb616c5176c70e` (Node 26.15.1), the original
+pilot again selected 12 towns. The [new observations](../experiments/2026-12-28-ai-trust.json)
+cover all 37 arms on seeds 1101–1112, not a new independent sample.
+The four-day interactive example is not the 444-run, ten-day panel.
+
+In E1 mean delegation rose from .086 to .914 (.924 historically) and
+mean distrust ended at .845 in the combined arm. All 48 authors there
+still met the repeat-use/high-distrust criterion. In E5 defective merges
+rose from 2.67 to 11.33, but so did total merges (11 to 24); the net
+difference of +7.75 [−26.83, 43.48] does not establish a benefit or loss.
+
+Selected paired changes on the original endpoints, with the same
+pointwise 95% intervals as below (no multiplicity adjustment):
+
+| Contrast | Endpoint | Change [95% interval] |
+| --- | --- | ---: |
+| E1 useful and cheap vs low | Delegation rate | +.828 [.798, .853] |
+| E2 late vs early failure | Delegation rate | +.033 [−.009, .070] |
+| E3 perceived vs no control | Escapes | +3.33 [1.83, 4.75] |
+| E4 long and thorough vs short and weak | Escapes | −4.75 [−5.92, −3.67] |
+| E5 excessive vs skeptical | Defective merges | +8.67 [7.00, 10.75] |
+| E6 independent review vs no intervention | Post-report use | +.268 [.241, .298] |
+| E7 bridges vs isolation | Additional adopters | 0 [0, 0] |
+| E8 mandate vs optional | Voluntary use after withdrawal | +.043 [−.015, .108] |
+| E9 task-specific vs pooled | Test delegation rate | +.402 [.282, .519] |
+| E10 four sessions vs one | Waiting reviews | +.92 [−4.08, 5.67] |
+| M task-specific vs M0 | Delegation rate | +.133 [.081, .182] |
+| S higher failure weight vs task-specific | Trust | −.090 [−.099, −.082] |
+
+Run all 27 contrasts or recompute them from the new record:
+
+```sh
+npm run build
+node scripts/ai-trust-study.mjs --jobs 1
+node scripts/ai-trust-study.mjs --read spec/experiments/2026-12-28-ai-trust.json
+```
+
+## Reviewer capacity sensitivity (28 December 2026)
+
+For a new E10 comparison, hold the four-session `fleet` policy fixed
+and increase the reviewer/repair pool from two to four. Keep the 96
+arrivals, two runners, 120-minute verification setting, weekly budget
+and ten-day cutoff. This changes the roster and its skill mix, not just
+available minutes. It does not estimate the effect of a faster AI.
+
+**Review capacity moved the queue more than session capacity here.**
+At two reviewers, raising sessions from one to four changed waiting
+reviews by +0.92 [−4.08, 5.67]. At four sessions, adding two reviewers
+reduced the queue from 56.25 to 46.33 (−9.92 [−14.67, −5.33]) and
+raised merges from 9.67 to 19.83 (+10.17 [8.50, 11.75]). Defective
+merges also increased from 2.25 to 4.58. Review effort rose by 30.09
+hours and gross value by 78.33, but modeled net changed by −18.70
+[−55.78, 15.03]. More output is not evidence of a net gain. These
+are separate contrasts, not a factorial estimate of their interaction.
+
+After `npm run build`, use the same 12 seeds and analysis as E10:
+
+```sh
+node - <<'JS'
+import { runTrials } from "./scripts/study.mjs";
+import { bootstrap, mean } from "./scripts/policy/statistics.mjs";
+const url = new URL("./public/cracktro/studies/ai-trust.json", import.meta.url);
+const seeds = Array.from({ length: 12 }, (_, i) => 1101 + i);
+const arms = { two: { policy: "fleet", reviewers: 2 }, four: { policy: "fleet", reviewers: 4 } };
+const rows = await runTrials({ model: "./ai-trust.js", steps: 10, seeds, arms }, url, 1);
+for (const key of ["backlog", "merges", "defective", "reviewHours", "value", "net"]) {
+  const [two, four] = Object.keys(arms).map(arm => seeds.map(seed =>
+    JSON.parse(rows.find(r => r.arm === arm && r.seed === seed).state.metrics)[key]));
+  const delta = four.map((v, i) => v - two[i]);
+  console.log(key, mean(two), mean(four), mean(delta), bootstrap(delta, "ai-trust-pairs-v1", 2000));
+}
+JS
+```
+
+## Historical design and uncertainty (21 December 2026)
 
 Source `c542e8f18419257f42cd3e519e30e476d77972de`, Node v26.13.1. Each
 ten-day town started Monday 09:00. Four authors in two teams received
@@ -42,7 +119,7 @@ endpoints, **not** multiplicity-adjusted tests. No significance screen,
 selection of a winning policy or confirmatory claim. A follow-up would
 need fresh towns, specified primary outcomes and multiplicity control.
 
-## What changed
+## Historical contrasts
 
 ### E1. High distrust, different costs and benefits
 
@@ -165,7 +242,7 @@ opportunity. All 30- and 90-day retention outcomes are unobservable here.
   one. Queues are large already at one session. **No precise capacity
   threshold or nonpositive marginal value was identified.**
 
-## Is the added psychology necessary?
+## Historical comparison: is the added psychology necessary?
 
 Use the same rollback report, workload, review budget and human gate.
 M0 is a policy-matched nonlearning control, not an estimate of human behavior.
@@ -199,9 +276,8 @@ single reference; use the study-specific command for the planned contrasts.
 ```sh
 npm run build
 node scripts/ai-trust-study.mjs --read spec/experiments/2026-12-21-ai-trust.json
-node scripts/experiments.mjs replay 2026-12-21-ai-trust
-node scripts/ai-trust-study.mjs --jobs 2
-node scripts/study.mjs public/cracktro/studies/ai-trust.json --jobs 2
+node scripts/experiments.mjs replay 2026-12-28-ai-trust
+node scripts/study.mjs public/cracktro/studies/ai-trust.json --jobs 1
 ```
 
 For a new collection, commit the source first, build, then use

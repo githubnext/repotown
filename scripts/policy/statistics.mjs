@@ -1,12 +1,8 @@
 import { random } from "../../src/engine/util.js";
 import { bootstrap, group, mean, percentile, ratio, sum } from "../../src/engine/experiment-statistics.js";
 
-export { shuffled } from "../../src/engine/experiment-statistics.js";
+export { coefficientOfVariation, nearestRank, shuffled } from "../../src/engine/experiment-statistics.js";
 export { bootstrap, group, mean, ratio, sum };
-export function coefficientOfVariation(xs) {
-  const average = mean(xs);
-  return xs.length > 1 && average ? Math.sqrt(mean(xs.map(x => (x - average) ** 2))) / average : null;
-}
 export const counts = xs => group(xs, String, rows => rows.length);
 
 function sorted(values) {
@@ -20,11 +16,6 @@ function sorted(values) {
 }
 
 export const quantile = (values, p) => percentile(sorted(values), p);
-// Archived studies use order statistics rather than interpolation.
-export function nearestRank(xs, p) {
-  if (!(p >= 0 && p <= 1)) throw new RangeError("Expected a probability");
-  return xs.length ? xs[Math.max(0, Math.ceil(xs.length * p) - 1)] : null;
-}
 export const variance = xs => covariance(xs, xs);
 
 function complete(x, y) {

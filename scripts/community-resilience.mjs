@@ -84,7 +84,8 @@ async function experiment(jobs) {
   const heldOut = await panel([901, 902, 903, 904], { load: 3 });
   const { Delivery, Mentoring } = recipe.arms;
   const longitudinal = await panel(recipe.seeds, { exitPerTenThousand: 3 }, Object.entries({ Delivery, Mentoring }), 91);
-  return { primary, sensitivity, heldOut, longitudinal };
+  const succession = await panel(recipe.seeds, { departure: true }, Object.entries({ Delivery, Mentoring }));
+  return { primary, sensitivity, heldOut, longitudinal, succession };
 }
 
 if (isMain(import.meta.url)) {

@@ -1,0 +1,10 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "1x-baseline-2-unbounded-human": { "panel": "capacity", "policy": "1x-baseline-2-unbounded-human" },
+    "1x-baseline-2-fixed-human": { "panel": "capacity", "policy": "1x-baseline-2-fixed-human" },
+    "1x-baseline-2-adaptive-human": { "panel": "capacity", "policy": "1x-baseline-2-adaptive-human" }
+  }
+}

@@ -163,7 +163,7 @@ npm run build
 npm run --silent study -- public/cracktro/studies/gameplay-balance.json --jobs 4 > baseline.jsonl
 npm run --silent study -- public/cracktro/studies/organizational-leverage.json --jobs 1 > trials.jsonl
 node scripts/organizational-leverage.mjs trials.jsonl
-node scripts/organizational-leverage.mjs --all --jobs 6
+node scripts/organizational-leverage.mjs --all --jobs 1 > organizations.json
 ```
 
 Use `--condition lean` instead of `--all` to repeat one panel. The reducer
@@ -176,6 +176,53 @@ campaign keys are unchanged. The [16-seed comparison](gameplay-balance.md)
 uses a larger panel, not different calibration.
 
 ## Results and failure seeds
+
+### Staffing and supervision: 2026-12-28
+
+**Matched replay.** Engine `84e69f2c`, Node 26.15.1, measurement v2,
+one worker. `--all` reran all 832 trials. The four mean completion
+columns, Expert payback counts and frontier diversity reproduced the
+historical table below in every condition. One displayed endpoint changed:
+scarce-attention Expert averaged **12.375 tested** rather than 12.5.
+No condition had a strictly dominant policy. Reference Expert still
+missed payback on 103, 104, 107 and 108. These are the same workload
+seeds, not evidence from additional organizations.
+
+**New exploratory comparison.** Does the advantage of eight residents at
+double load survive without the Expert's late label and reply fallback?
+Keep the existing `large` condition (14 days, seeds 101–108) and clone
+only Expert with `supervise: false`. Reuse Manual for grading. This is
+24 trials, of which 16 repeat controls, not an extra 24 independent towns.
+
+```sh
+node - <<'JS'
+import { resolveStudy } from './public/studies.js';
+import { runTrials } from './scripts/study.mjs';
+import { analyzeOrganizations, panel } from './scripts/organizational-leverage.mjs';
+import { bootstrap, mean } from './scripts/policy/statistics.mjs';
+const { url } = await resolveStudy('organizational-leverage');
+const design = panel('large');
+const { Manual, Expert } = design.arms;
+design.arms = { Manual, Expert, Unattended: { ...Expert, supervise: false } };
+const rows = await runTrials(design, url, 1);
+console.log(analyzeOrganizations(rows, design).arms);
+const state = (arm, seed) => rows.find(r => r.arm === arm && r.seed === seed).state;
+for (const key of ['completed', 'qualified', 'interventions', 'incompleteIntake']) {
+  const delta = design.seeds.map(s => state('Unattended', s)[key] - state('Expert', s)[key]);
+  console.log(key, mean(delta), bootstrap(delta, 'organization-v1', 2000));
+}
+JS
+```
+
+Without fallback, Expert saved 6.375 player operations [5, 7.75] but
+lost 4.25 completed and 4.25 tested requests [3.375, 5.125] each.
+Every seed left intake incomplete. Mean completions fell from 25.375
+to 21.125, below Manual's 22.75 (paired gap −1.625 [−2.75, −0.5]).
+Payback fell from eight seeds to two. Extra reviewers cannot substitute
+for missing intake actions in this model. This is a completion rule,
+not a claim about the value of labels on real projects.
+
+### Historical v2 results
 
 832 trials per revision: 8 conditions × 13 policies × 8 matched seeds.
 All workload tapes matched. The first four

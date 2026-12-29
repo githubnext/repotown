@@ -1,0 +1,9 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "waypointPreplaced": { "panel": "2026-12-14-waypoint-placement", "policy": "waypointPreplaced" },
+    "waypointBacklog": { "panel": "2026-12-14-waypoint-placement", "policy": "waypointBacklog" }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1],
+  "arms": {
+    "developers": { "panel": "2026-12-14-behavior-two-reviewers-bonus4", "policy": "developers" },
+    "mixed": { "panel": "2026-12-14-behavior-two-reviewers-bonus4", "policy": "mixed" },
+    "changedDevelopers": { "panel": "2026-12-14-behavior-two-reviewers-bonus4", "policy": "changedDevelopers" },
+    "changedMixed": { "panel": "2026-12-14-behavior-two-reviewers-bonus4", "policy": "changedMixed" }
+  }
+}

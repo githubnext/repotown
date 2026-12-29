@@ -61,7 +61,8 @@ function results(study, rows, summary = dashboard(study, rows)) {
   return h("section", {},
     h("div", { class: "heading" }, h("h2", {}, "Results"),
       download("Download results", `${spec.id}-results.json`, { study: spec, design, rows })),
-    h("p", { class: "hint" }, `Means across ${quantity(design.seeds.length, "matched seed")}.`,
+    h("p", { class: "hint" }, study.entry.archive ? `Means across ${quantity(design.seeds.length, "seed")} per arm.` :
+      `Means across ${quantity(design.seeds.length, "matched seed")}.`,
       plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
     study.entry.id === "cost-of-automation" ? automationResults(study, rows) : null,
@@ -120,7 +121,7 @@ async function render() {
       entry.title, h("strong", {}, trial.arm), `Seed ${trial.seed} · Step ${trial.steps}`,
       h("span", {}, entry.id === "shared-build" ? "Investigation · commit before reveal" :
         entry.id === "dummy" ? "Queue snapshot: closed issues represent reviewed items." :
-        ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
+        entry.archive || ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
     status.textContent = "Loading attempt…";
     const { explore } = await import("./study-town.js");
     await explore(main, entry.id, trial);
@@ -168,14 +169,17 @@ async function render() {
     (await import("./cracktro/studies/commons-exercise.js")).runnerCommons(h, runs[0]) : entry.id === "enterprise-capacity" ?
     (await import("./cracktro/studies/enterprise-exercise.js")).enterpriseCommons(h, runs[0].seed) : null;
   main.append(h("small", {}, h("code", {}, spec.id)), h("h1", {}, entry.title), h("p", {}, entry.question),
+    entry.archive ? h("p", { class: "hint" }, "Current engine, not archived results. One step runs the full trial. Compare arms within the same workload only.") : null,
     h("div", { class: "setup" }, h("p", {}, h("strong", {}, quantity(runs.length, "attempt")),
       ` · ${quantity(Object.keys(design.arms).length, "arm")} · ${quantity(design.seeds.length, "seed")} · ${quantity(design.steps, "step")}`),
       actions, status, progress),
     h("details", {}, h("summary", {}, "Inputs and assumptions"),
       h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
-        " · ", entry.id === "runner-provisioning" ? h("a", { href: "#actions-capacity" }, "The Runner Commons") :
-          entry.id === "enterprise-capacity" ? h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge") :
-          h("a", { href: replay }, "Original interactive example")), h("pre", {}, JSON.stringify(design, null, 2))), exercise, output);
+        " · ", entry.archive ? h("a", { href: `https://github.com/githubnext/repotown/tree/main/spec/${entry.archive}` }, "Original study") :
+          entry.id === "runner-provisioning" ? h("a", { href: "#actions-capacity" }, "The Runner Commons") :
+          h("a", { href: replay }, "Original interactive example"),
+        entry.id === "enterprise-capacity" ? h("span", {}, " · ", h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge")) : null),
+      h("pre", {}, JSON.stringify(design, null, 2))), exercise, output);
   const rows = lastRun(study);
   if (rows) {
     output.append(results(study, rows));

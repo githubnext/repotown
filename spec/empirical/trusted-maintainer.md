@@ -1,5 +1,24 @@
 # The Trusted Maintainer — ODD+D
 
+## Capacity refresh · 2026-12-28
+
+The [104-pair corrected rerun](defensive-policy/trusted-maintainer.json)
+reproduced 3.023M customer-minutes and 24.375 clean merges for Evidence
+gate. Unlike the replacement arms below, both new policies **keep the gate**.
+Splitting 180 daily minutes across two owners reduced exposure on just
+one seed and lowered clean merges to 23.625 and retention from 1.75 to
+1.5. Giving each owner 180 minutes instead yielded 27 clean merges,
+2.375 retained and 0.625 clean backlog versus 6. Mean exposure fell
+by 0.941M versus the gate alone, but the paired change interval spans
+−2.504M to +0.282M. Added time helped clean throughput here; a second
+name alone did not, and the exposure benefit remains uncertain.
+
+After `npm run build` ([paired methods](defensive-policy/README.md)):
+
+```sh
+node scripts/study.mjs run trusted-maintainer --jobs 1 | node scripts/defensive-policy.mjs trusted-maintainer
+```
+
 ## Purpose and patterns
 
 Can staffing, distributed responsibility or protected review time reduce

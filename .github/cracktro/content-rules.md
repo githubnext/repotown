@@ -5,6 +5,10 @@ results from simulated towns separate from observations of real projects.
 
 ## Measured-data exceptions
 
+- [Matched study comparisons](refresh/matched-studies.md): conflicts,
+  approvals, mentoring, growth, dependency recovery and investigation use
+  synthetic runs. Replaying an earlier design does not revise its archive.
+
 - **Green checks don’t guarantee a clean build** (`com-shared-build`):
   [eight paired synthetic enterprises](refresh/shared-build.md), not
   observations of GitHub's infrastructure. The seed 6 rerun is illustrative.
@@ -15,7 +19,7 @@ results from simulated towns separate from observations of real projects.
   The live dashboard and one-seed worker rerun are separate illustrations.
 - **One new ID format can ripple through town** (`com-cost-of-change`):
   the [recorded counts](refresh/one-new-id-format-can-ripple-through-town.md)
-  are from the 2026-12-27 UTC synthetic snapshot, months 1–24, matched
+  are from the 2026-12-28 synthetic replay, months 1–24, matched
   seeds 101–108. The graph and ledger replay the selected seed locally;
   the playable town follows the initial issue on its own clock. These are
   not GitHub usage data or measured effects of Copilot.

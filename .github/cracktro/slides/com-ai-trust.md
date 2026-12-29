@@ -26,7 +26,8 @@ Copilot, AI trust, distrust, delegation, human review, verification cost, API ro
 [
   {"type":"text","text":"Predict whether four authors delegate more to Copilot when a human must review every pull request. The worker replay compares optional and required review with the same issues. The live town shows required review."},
   {"type":"text","text":"Step one day or finish all four. Changing verification from 15 to 120 minutes or toggling the rollback report restarts both policies on the same seed. With the report on, all four authors learn at the start of day two that a Copilot API change was rolled back."},
-  {"type":"text","text":"Trust and distrust are separate scores out of 100, averaged over Ada’s tasks. Failures are those Ada observed. Compare team delegations and human reviews with merged PRs, value from clean merges and minutes of technical debt. This single seed illustrates the model, not the full study panel."}
+  {"type":"text","text":"Trust and distrust are separate scores out of 100, averaged over Ada’s tasks. Failures are those Ada observed. Compare team delegations and human reviews with merged PRs, value from clean merges and minutes of technical debt."},
+  {"type":"text","text":"The ten-day study replayed the same 12 synthetic towns, not the four-day example here. When delegation was useful and cheap, authors kept using it despite high distrust. In a separate staffing test, extra reviewers shortened the queue but more defective changes merged too."}
 ]
 
 #### Visualization

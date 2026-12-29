@@ -28,6 +28,7 @@ The Cost of Automation, Repo Assist, centralized automation, local automation, E
   {"type":"text","text":"Predict which policy will deliver more value by hour 96, or pick a tie. Step advances both workers by six hours on seed 41. Run continues to the end. Stop pauses the pair, Rerun repeats it and Reset clears your prediction and restarts the town."},
   {"type":"text","text":"The first 12 hours warm up the workload. Automation runs from hour 12 to hour 72. Follow the review queue for another 24 hours of recovery. Compare the value delivered and credits spent with how many human pull requests merged. A proposal is not a merge."},
   {"type":"text","text":"The live town has its own clock. Two developers start with eight Copilot pull requests to review. Choose Play to inspect a proposal and Shift+Esc to return. The town illustrates the work of reviewing, not the numbers in the table."},
+  {"type":"text","text":"A separate comparison cut the runner pool from two to one on the same pilot workloads. Both policies spent much longer waiting for checks. The small average lead in net value switched sides, but neither policy showed a reliable advantage."},
   {"type":"text","text":"This one seed is an illustration, not a study estimate. Open The Cost of Automation in Studies to run the other policies. The study design in spec/empirical/cost-of-automation.md documents the assumptions and limits."}
 ]
 

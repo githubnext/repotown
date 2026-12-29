@@ -204,6 +204,38 @@ Report matched ceilings even when spend differs. This small screening panel is
 exploratory, not powered inference or evidence about 1,000-team effects. Full
 scale runs are much slower; repeat with distinct seeds before generalizing.
 
+## Refresh: competition for a single runner
+
+Engine `84e69f2`, Node 26.15.1:
+
+```sh
+node scripts/build.mjs
+node scripts/study.mjs run cost-of-automation --jobs 1
+node scripts/automation-sensitivity.mjs cost-of-automation
+```
+
+On the four catalog seeds, mean net value was 17.25 Human, 17 Local,
+16.5 each Random and Round robin, 16 Evidence, 16.75 Capacity and
+16.25 Optimized. Do not compare these directly to the different seeds
+in the pilot. Replaying all 56 pilot trials matched the archived metrics
+exactly (see [replay commands](#replay-the-pilot-and-policy-studies)).
+The **new** panel pairs the pilot's Local and Evidence arms
+on seeds 501–508, changing only runners per team pair from two to one.
+It checks matched external demand and reports seed pairs in that order.
+
+| Mean per enterprise | Net value | AI Credits | CI wait (h) | Review (h) | Escapes |
+|---|---:|---:|---:|---:|---:|
+| Local, two | 16.875 | 120 | 11.69 | 87.35 | 4.375 |
+| Evidence, two | 16.375 | 119.75 | 10.81 | 90.40 | 3.625 |
+| Local, one | 16.750 | 119.75 | 44.33 | 89.03 | 2.875 |
+| Evidence, one | 16.875 | 119.75 | 37.92 | 99.00 | 3.250 |
+
+Under scarcity Evidence saved 6.41 aggregate CI wait hours relative to
+Local but used 9.97 more review hours. The value gap changed sign from
+−0.50 to +0.125; the latter differences were −4, +6, +3, +3, +2, −4,
+−5 and 0. That is not a reliable win. This rerun did not repeat the
+ceiling screen, optimization, forecast or 1,000-team run.
+
 ## Pilot findings
 
 **Evidence did not reliably beat Local.** On the [frozen pilot](../experiments/2026-12-28-cost-of-automation.json),

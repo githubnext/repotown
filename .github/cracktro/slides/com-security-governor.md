@@ -28,6 +28,7 @@ The Security Governor, Phase 9, defense queue, security debt, delayed feedback, 
   {"type":"text","text":"Step advances both policies one day. Run continues to day 182. Stop freezes the comparison. Rerun repeats seed 7. Reset clears the prediction and results."},
   {"type":"text","text":"Queue counts defense tasks. Estimate is the policy’s estimate of security debt, or a dash if unavailable. Actual debt sums the severity points of all unfixed problems, including undiscovered ones. Each bar starts at zero on the same scale for that day. A vertical line marks the budget."},
   {"type":"text","text":"Compare days over budget with changes delivered since the start. If the same queue size occurs both within and over budget, look for the smallest such queue and compare the two readings. This is one synthetic example, not a safety guarantee."},
+  {"type":"text","text":"Across the matched reruns, Hybrid spent fewer days over budget on average than Open, but still crossed the limit. A separate test changed how soon rented runners arrived. Only one seed changed its count of days over budget."},
   {"type":"text","text":"Choose Play in the separate live town to inspect a repair with passing checks. The study only reduces debt when a deployed repair works. Shift+Esc returns to the slide."}
 ]
 
@@ -46,4 +47,4 @@ continuity: After watching the repair queue grow, check whether a smaller queue 
 
 code: public/cracktro/studies/security-governor.json
 code: public/cracktro/studies/security-governor.js
-code: spec/empirical/security-governor.md
+docs: spec/empirical/security-governor.md

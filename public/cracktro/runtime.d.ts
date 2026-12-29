@@ -1292,7 +1292,7 @@ declare namespace CracktroDeck {
     state(): SettledState;
     /** Resolve after loader removal, fonts, current-slide images, finite positive remaining() and finite slide/navigation-chrome animations finish, then two quiet frames. Default timeout 10000ms; rejects on timeout. Also dispatched on window as `cracktro:settled`, with this state in CustomEvent.detail. */
     whenSettled(options?: { timeout?: number }): Promise<SettledState>;
-    /** Like Right/Left: page through a spatial overview, otherwise consume an in-slide step first, then move slides. Returns true only if a slide hook consumed the step. */
+    /** Page through a spatial overview, otherwise consume an in-slide step first, then move slides. Returns true only if a slide hook consumed the step. */
     step(direction?: number): boolean;
     /** Start a configured tour at its first slide, or show every slide again with `null`. */
     tour(name: string | null): void;
@@ -2981,7 +2981,7 @@ declare namespace CracktroDeck.Sim {
   interface CreateOptions {
     name?: string;
     slide?: string;
-    /** URL of a same-origin `.js` model file, loaded in the worker with importScripts. Functions and blob:, data: or cross-origin URLs are refused. */
+    /** URL of a same-origin `.js` ES module imported by the worker. Functions and blob:, data: or cross-origin URLs are refused. */
     model?: string;
     /** Custom worker factory (CSP-restricted pages, tests); still a worker, never the main thread. */
     worker?: () => any;

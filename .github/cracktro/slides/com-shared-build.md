@@ -28,6 +28,7 @@ The Shared Build, GitHub Actions, runner pools, build integrity, green checks, s
   {"type":"text","text":"Shared puts six runners in one persistent pool. Isolated gives each repository its own pool of one. Both use shared caches and the same selective containment policy."},
   {"type":"text","text":"Step advances both workers one hour. Run plays all 14 hours of synthetic seed 6. Stop pauses the pair. Rerun repeats the seed. Reset clears the comparison and prediction."},
   {"type":"text","text":"Count each repository with a compromised build once, even if several builds were affected. Each minute a customer spends on a compromised release adds one customer-minute. Queue minutes sum the waits of jobs that started, not jobs still waiting."},
+  {"type":"text","text":"Across eight paired synthetic enterprises, isolation spared an average of 4.88 repositories over 14 hours (95% paired interval: 4.63 to 5). In a separate shared-pool test, shifting one of five build slots to verification reduced exposure but increased waiting time. Some services still needed recovery at the cutoff."},
   {"type":"text","text":"Inspect the successful workflow in the separate live town. Green checks show what passed, not whether the artifact matches the reviewed code. The town is not a study result, and one synthetic seed cannot predict production risk."}
 ]
 
@@ -46,4 +47,4 @@ continuity: After tracing a release through dependencies, look for a link betwee
 
 code: public/cracktro/studies/shared-build.json
 code: public/cracktro/studies/shared-build.js
-code: spec/empirical/shared-build.md
+docs: spec/empirical/shared-build.md

@@ -27,6 +27,7 @@ player mastery, issue triage, labels, hints, transfer, confidence, automation, d
   {"type":"text","text":"Predict who can label a new kind of issue without help. Six simulated players face the same incoming requests. The live town shows the Expert orchestrator. The table compares six worker runs on one seed."},
   {"type":"text","text":"Step 1 day advances every player and the town. Finish runs the remaining days. Reset study starts all six runs and the town over."},
   {"type":"text","text":"Unaided and Hinted count correct player classifications without and with a hint. Transfer counts the new request domains a player classifies correctly without help after the first domain. Those successes already count under Unaided."},
+  {"type":"text","text":"The matched rerun gave the Experienced and Hint-dependent players the same average confidence. Only the Experienced player in that pair showed the skill on new requests without help. A high score with hints wasn’t enough."},
   {"type":"text","text":"System counts distinct outcomes credited to teammates and automation, not manual skill. Confidence reflects how much evidence the model has about the player’s issue triage, not the percentage correct. One synthetic run cannot establish how people learn."}
 ]
 
@@ -47,3 +48,4 @@ code: public/cracktro/studies/player-mastery.json
 code: public/cracktro/studies/player-mastery.js
 code: public/cracktro/studies/balance-town.js
 code: public/mastery.js
+docs: spec/empirical/player-mastery-study.md

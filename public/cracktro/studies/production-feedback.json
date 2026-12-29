@@ -1,0 +1,15 @@
+{
+  "model": "./experiment.js",
+  "steps": 1,
+  "seeds": [0, 1, 2, 3],
+  "arms": {
+    "accumulate-1": { "panel": "feedback", "policy": "accumulate-1" },
+    "repay-1": { "panel": "feedback", "policy": "repay-1" },
+    "accumulate-2": { "panel": "feedback", "policy": "accumulate-2" },
+    "repay-2": { "panel": "feedback", "policy": "repay-2" },
+    "accumulate-4": { "panel": "feedback", "policy": "accumulate-4" },
+    "repay-4": { "panel": "feedback", "policy": "repay-4" },
+    "accumulate-8": { "panel": "feedback", "policy": "accumulate-8" },
+    "repay-8": { "panel": "feedback", "policy": "repay-8" }
+  }
+}

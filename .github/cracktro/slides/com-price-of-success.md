@@ -25,7 +25,7 @@ The Price of Success, adoption, retention, churn, community contributions, workl
   {"type":"text","text":"The Price of Success is a synthetic study. Predict which team will keep more users and which will leave more work open. Viral increases word of mouth compared with Growth, without hiring anyone."},
   {"type":"text","text":"Choose a comparison and a seed. Step one day or run four weeks. Stop finishes the current day. Rerun, Reset or a new selection starts fresh. The live town follows the first policy. The two workers use the same staff and roadmap."},
   {"type":"text","text":"The bars show active users from day zero on the same scale of zero to 10,000. Acquisitions count people reached, not people retained. Compare Leaky against Viral for the effect of lower initial quality. Only Clear and the storms simulate production incidents."},
-  {"type":"text","text":"Recorded study: Viral ended day 28 with 5.25 more open issues and pull requests than Growth on average across eight paired seeds. The 95% bootstrap interval was 1.25 to 9.63 more open items. Your seed can differ."}
+  {"type":"text","text":"Recorded rerun, 28 December 2026: by day 28, Viral averaged 802 more active users than Growth (95% bootstrap interval: 670 to 953 more) and 4.38 more unfinished issues and pull requests (0.88 to 8.13 more). These are the same eight paired seeds, not eight new towns. Your seed can differ."}
 ]
 
 #### Visualization

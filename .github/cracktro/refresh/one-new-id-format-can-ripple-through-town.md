@@ -1,6 +1,6 @@
 ---
 name: cracktro-refresh-one-new-id-format-can-ripple-through-town
-description: Recompute the measured data on the cracktro "One new ID format can ripple through town" slide and update deck.js.
+description: Recompute the recorded Reading comparison for "One new ID format can ripple through town".
 ---
 
 ## Workflows mined
@@ -23,7 +23,8 @@ Do not copy snapshot values into those displays.
 Data delivery: snapshot. Reading preserves a reproducible comparison across all seeds;
 the interactive rerun uses one selected seed, not a live data feed.
 
-Snapshot: **2026-12-27 UTC**, study implementation `49c37fb4633a7f53f34db39d4fddd02efb781bab`.
+Matched replay: **2026-12-28**, engine `84e69f2cb2f0c4764ba1825af7bb616c5176c70e`,
+Node 26.15.1. This repeats the original 2026-12-27 panel, not a new sample.
 Window: simulated months **1–24**, 30 days each, no warm-up. Read required consumers
 from the first merged `identity` change and external requests at month 24.
 Keep the window and matched seeds 101–108 fixed on refresh. Record the new run's UTC
@@ -82,6 +83,11 @@ Baseline: 24 rows. Check **every seed** against these counts, not just the first
 | Adapter | 1 | cli | 47 | 47 | 0 |
 | Encapsulate | 1 | cli | 47 | 47 | 0 |
 
+Also run the [identity reducer](../../../spec/empirical/cost-of-change.md#identity-replay-2026-12-28)
+on the same rows. Check Adapter versus Direct for total and maintenance
+minutes separately, then Encapsulate versus Direct for cross-team changes
+and failed requests. Preserve the uncertainty when the failure interval spans zero.
+
 ## 5. Update steps
 
 1. Update the Reading snapshot, window, baseline and revision together. If a seed
@@ -95,7 +101,7 @@ Baseline: 24 rows. Check **every seed** against these counts, not just the first
 
 Run `node --check public/cracktro/deck/com-cost-of-change.js` and
 `node .agents/skills/cracktro/build/cli.mjs --check --lint`. Review the content rules.
-The recorded claims are counts, not derived figures; no Lean companion is needed.
+Keep the consumer counts separate from the paired cost and traffic contrasts.
 
 Preview with `node .agents/skills/cracktro/serve.mjs --port 0` and append
 `#com-cost-of-change` to the printed deck URL. Capture the paired replay in both

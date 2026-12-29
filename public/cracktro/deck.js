@@ -740,6 +740,40 @@
       };
     }
 
+    /** Independent CI example for capacity studies. Only the study workers supply the results. */
+    function runnerTown({ name, seed, pull, title, workflow, jobs, slots, hint }) {
+      const status = h("span", { role: "status" });
+      const t = town({
+        title: `Live town · separate example · ${slots} runner${slots === 1 ? "" : "s"}`,
+        edit: true, flags: ["cityTime"], hint: status,
+        config: {
+          data: {
+            name, host: false,
+            pulls: [{ id: pull, number: 1, title, checks: "success" }],
+            runs: [{ id: "ci", name: workflow, for: pull, status: "success", workflow: {
+              on: ["pull_request", "workflow_dispatch"], jobs: jobs.map(id => ({ id, steps: [id] })),
+            } }],
+          },
+          game: { game: "town", seed, simulation: { runnerSlots: slots, meetings: [] } },
+          view: { motion: false, select: "ci" },
+        },
+      });
+      const dispatch = button("Dispatch CI", null, { onclick: () => t.run(({ world }, w) => {
+        if (world.runStatus("ci")?.dispatchable) world.dispatchRun("ci");
+        w.RepoTown.advanceTime("town", { game: 1.5 });
+        const run = world.runStatus("ci");
+        dispatch.textContent = run?.running || run?.queued ? "Step jobs" : "Dispatch CI";
+        status.textContent = run?.jobs.map(job => `${job.id}: ${job.state}`).join(" · ") || `Reset the town to restore ${workflow}.`;
+      }) });
+      function resetTown() {
+        dispatch.textContent = "Dispatch CI";
+        status.textContent = `${hint} Play enters the town. Shift+Esc returns.`;
+      }
+      t.resetButton.before(dispatch);
+      t.resetButton.addEventListener("click", resetTown);
+      return { t, resetTown };
+    }
+
     /** Clickable inventory cards; each item { name, glyph, text, id } selects id in the live town. */
     function inventory(t, items, { cols = 2, action = (v, id) => { v.select(id); v.focus(id); } } = {}) {
       const cards = items.map(item => {
@@ -800,7 +834,7 @@
       people: (n, f = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: `dev${String(i + 1).padStart(2, "0")}`, avatar: AVATARS[i % 2], ...f(i) })),
     };
 
-    return { h, tag, tags, json, code, url, link, town, slide, inventory, cast, facts, table, button, data, GAME };
+    return { h, tag, tags, json, code, url, link, town, runnerTown, slide, inventory, cast, facts, table, button, data, GAME };
   }
 
   // Cracktro owns mute and the gesture-unlocked context. Keep one RepoTown

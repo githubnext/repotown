@@ -17,6 +17,30 @@ node scripts/study.mjs forecast --replay forecast.json > replay.json
 cmp forecast.json replay.json
 ```
 
+## Refresh: fixed versus burst capacity
+
+On engine `84e69f2`, Node 26.15.1, the serial catalog run reproduced the
+three backlog pairs below. The queue controls, mixed-town trajectories and
+scale matrix p95s also reproduced at published precision. Wall timings,
+forecast, optimization and Commons results below remain historical.
+
+After `node scripts/build.mjs`, run `node scripts/automation-sensitivity.mjs actions-capacity`.
+This **new** panel changes only the Linux burst allowance from zero to two
+(60 s provisioning, 90 s cooldown). Each output line contains both configs,
+seed-ordered pairs and means in `[reference, changed]` order. Means over
+41–43, two hours per trial:
+
+| Base + burst | Successful runs | Unfinished runs | Started p95 s | Starts waiting >300 s | Cost |
+|---|---:|---:|---:|---:|---:|
+| 2 + 0 | 145.0 | 115.3 | 2676 | 178.7 | 53.33 |
+| 2 + 2 | 224.7 | 31.3 | 593 | 201.0 | 92.01 |
+| 4 + 0 | 225.7 | 30.3 | 587 | 195.3 | 92.31 |
+| 4 + 2 | 247.3 | 7.7 | 117 | 0 | 103.12 |
+
+Two fixed plus two burst nearly matched four fixed in both cost and backlog.
+More late starts can coexist with shorter waits: jobs still queued at cutoff
+have not contributed to the started-job count. This is not a miss rate.
+
 ## Queueing controls
 
 The [benchmark](../../scripts/actions-capacity.mjs) submits one job per

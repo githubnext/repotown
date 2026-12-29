@@ -5,6 +5,18 @@ import { cancelRun, completeRun, grant, requestRun, runnerPool, runs } from "../
 import { actionsAttempt, calibrate, caoAttempt, chains, uasAttempt } from "../scripts/empirical/recovery.mjs";
 import { extensionDesign } from "../scripts/extension-design.mjs";
 import { run } from "../scripts/playbook-study.mjs";
+import { runTrials } from "../scripts/study.mjs";
+import { resolveStudy } from "../public/studies.js";
+
+test("Green Storm shares a configurable runner pool across the same PR burst", async () => {
+  const { design, url } = await resolveStudy("green-storm");
+  const stop = design.arms["Rush stop"];
+  const arms = { stop, constrained: { ...stop, runnerSlots: 1 } };
+  const [base, constrained] = await runTrials({ ...design, seeds: [16], arms }, url, 1);
+  assert.equal(constrained.state.completed, base.state.completed);
+  assert.equal(constrained.state.execution, base.state.execution);
+  assert.ok(constrained.state.runnerWait > base.state.runnerWait);
+});
 
 test("shared incidents depend on seed and service window, not policy, consumers or arrival order", () => {
   const config = recoverySettings({ policy: "adaptive", incidentPercent: 100, windowSeconds: 100, durationSeconds: 50 });

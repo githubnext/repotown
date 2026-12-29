@@ -23,7 +23,7 @@ export function population(seed, catalog = profiles) {
   const stats = globalThis.CracktroSim.statistics;
   const names = Object.keys(catalog);
   const bases = Object.values(catalog).map(validateProfile);
-  /** @type {{name: string, labels?: string[], values?: number[]}[]} */
+  /** @type {CracktroDeck.Sim.Variable[]} */
   const columns = [{ name: "profile", labels: names }];
   for (const name of [...traits, ...skills.map(id => `initial.${id}`)]) {
     const values = bases.map((base, i) => {

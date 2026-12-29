@@ -27,7 +27,7 @@ Monday morning, automation, GitHub Actions, pull requests, work calendars, weeke
   {"type":"text","text":"Each island represents a repository. Three bots receive maintenance, dependency and test assignments. GitHub Actions checks their pull requests, but people still need to review them. An on-call incident can interrupt the weekend."},
   {"type":"text","text":"Choose a schedule on Friday at 16:00 UTC. Advance to Saturday at 02:00 UTC and inspect the queue. Jump to Monday at 09:00 UTC, 65 hours after the start. Choose another schedule to replay the same assignments up to the same hour."},
   {"type":"text","text":"Continuous lets bots work around the clock. Business hours and Outside business hours use opposite windows. Reviewer available checks whether an eligible reviewer has capacity. Compare pending reviews with credits spent, not just queue length."},
-  {"type":"text","text":"This is one synthetic weekend with seed 42, not a real-world estimate. Open the longer study for a broader comparison."}
+  {"type":"text","text":"This is one synthetic weekend with seed 42. The longer study reproduced Monday’s queue and completion counts on the same workloads. Continuous schedules again left more requests waiting than business hours, but some review times and staff hours changed. The old timings are historical, not exact predictions."}
 ]
 
 #### Visualization
@@ -46,6 +46,7 @@ code: public/portfolio.js
 code: src/engine/enterprise-example.js
 code: src/engine/portfolio-calendars.js
 code: src/engine/portfolio.js
+docs: spec/empirical/monday-morning.md
 
 #### Rank
 

@@ -1,6 +1,6 @@
 # NPC cognition (ODD+D)
 
-Run `node scripts/study.mjs run npc-cognition --jobs 2` or open the
+Run `node scripts/study.mjs run npc-cognition --jobs 1` or open the
 [interactive comparison](https://githubnext.github.io/repotown/studies.html#npc-cognition).
 The [slide](https://githubnext.github.io/repotown/cracktro/#com-npc-cognition)
 reruns a matched pair; its illustrative town has an independent clock.
@@ -75,7 +75,44 @@ paired gain in delivered issues by additional modeled spend only for a
 positive difference in spend. These experiments do not estimate real-world
 latency, prices, trust calibration or transfer to other towns.
 
-## Results: 27 December 2026
+## Matched rerun: 28 December 2026
+
+**Full inference still bought no additional delivery over Hybrid.** The
+[new observations](../experiments/2026-12-28-npc-cognition.json) use
+`84e69f2cb2f0c4764ba1825af7bb616c5176c70e`, Node 26.15.1 and the original
+eight seeds, not eight more independent towns. Means at day six:
+
+| Policy | Delivered | Defective merges | Merges after departure | Questions | Estimated USD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Playbooks | 7.250 | 1.500 | 2.375 | 0 | 0 |
+| Decisions | 7.125 | 1.125 | 2.500 | 4183.750 | 0.083675 |
+| Hybrid | 7.125 | 1.125 | 2.500 | 250 | 0.005000 |
+| Recorded | 7.125 | 1.125 | 2.500 | 0 | 0 |
+| Without review | 7.125 | 1.125 | 2.500 | 2295.250 | 0.045905 |
+| Without delegation | 7.500 | 1.500 | 2.500 | 3739.375 | 0.074788 |
+
+Both Decisions and Playbooks delivered 0.375 more than in the original
+run. Decisions minus Playbooks was still −0.125 delivered (paired 95%
+bootstrap interval −1.125 to +0.75) and −0.375 defective merges (−1.125
+to +0.25). Splitting merges around Ada's departure gives −0.25 before
+and +0.125 after (−0.5 to +0.75 after). Ada left in every arm, so this
+does not isolate the effect of losing her.
+
+Hybrid averaged 3,910.375 fallbacks and cost $0.078675 less. It matched
+Decisions on delivery, defective merges and post-departure merges in
+**each** town, despite different counts of changed claims on seeds 104
+and 107. Recorded matched all measures except questions, tokens and cost.
+Removing delegation advice added 0.375 deliveries (−0.75 to +1.875);
+seed 103 alone contributed five extra deliveries. These small, synthetic
+contrasts do not justify enabling inference by default.
+
+```sh
+npm run build
+node scripts/study.mjs run npc-cognition --jobs 1
+node scripts/experiments.mjs show 2026-12-28-npc-cognition
+```
+
+## Historical results: 27 December 2026
 
 Eight matched seeds, six days per arm. Means per town:
 
@@ -105,5 +142,6 @@ Expertise coverage was 47.1% vs 47.7%; redundant expertise was 31.7% vs
 
 Recorded matched every non-billing measure on all eight seeds. To inspect
 the [paired observations](../experiments/2026-12-27-npc-cognition.json),
-use `node scripts/experiments.mjs show
-2026-12-27-npc-cognition` or replace `show` with `replay` to rerun them.
+use `node scripts/experiments.mjs show 2026-12-27-npc-cognition`.
+`replay` checks exact equality against the running engine; use the new
+record for that check on the refreshed revision.
