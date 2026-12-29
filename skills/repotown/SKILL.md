@@ -57,6 +57,11 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   compare the same seed across both caps. Check clean deliveries as well as
   credits and unfinished reviews. For offline reconstruction, the synthetic
   benchmark and local dashboard, see `spec/empirical/enterprise-digital-twin.md`.
+- **Run security operations:** in **Enterprise → Security operations** or
+  [the portfolio challenge](https://githubnext.github.io/repotown/studies.html#security-campaigns),
+  assign ten slots under the weekly credit cap. Trace a finding through
+  **Episodes** to deployment and independent retest. Compare shared evidence
+  with separate families. Run `/studies run security-campaigns` for the year.
 - **Share a repair:** in [The Learning Dividend](https://githubnext.github.io/repotown/studies.html#learning-dividend),
   choose who remembers fixes separately from who owns the workflows. Trace
   a validated use or a contradiction back to its source, then compare the
@@ -102,6 +107,11 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   `spec/empirical/architecture-import.md` for offline Git evidence.
 - **Run or share a simulation study:** open the [catalog](https://githubnext.github.io/repotown/studies.html)
   or use [Clover studies](references/chat-command.md#studies) to create a matched comparison and inspect its dashboard.
+- **Choose the next experiment:** open [The Research Laboratory](https://githubnext.github.io/repotown/studies.html#research-laboratory).
+  Compare the expected information and cost of a matched pair, delegate a
+  batch or commit a policy and cite the evidence. In a checkout, run
+  `node scripts/study.mjs research run` and follow `spec/empirical/sequential-research.md`
+  for checkpoint replay and independent synthetic confirmation.
 - **Coordinate several repositories:** open `/portfolio.html` for the migration,
   switch between Workload, People and Runners, then replay a staffing decision
   with **Restart**. Run `/studies run coordination-tax` for matched trials.

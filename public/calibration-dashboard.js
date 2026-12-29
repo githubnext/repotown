@@ -573,6 +573,7 @@ export async function calibrationDashboard(main, status, download, hash = "calib
     ...lab ? [output] : [],
     h("div", { class: "setup" }, h("p", {}, "Inspect a local calibration or intervention report. Files stay in this tab."),
       h("div", { class: "actions" }, h("label", {}, "Open report ", input),
+        h("a", { href: "#research-laboratory" }, "The Research Laboratory"),
         lab ? h("button", { onclick: () => output.replaceChildren(laboratory(adequacy)) }, "Restore laboratory") :
           h("a", { href: "#policy-laboratory" }, "The Policy Laboratory"),
         hash === "calibration-predictive" ? show("Predictive calibration", adequacy, "predictive study") :

@@ -206,7 +206,7 @@ export function projectBatch(input, secret) {
 export function campaignPrefix(batches, until, knownAt = until) {
   const untilHour = hour(until), knownHour = hour(knownAt);
   const store = { version: 2, events: [], coverage: [] };
-  const latest = new Map(), conflicts = new Set(), seen = new Set();
+  const latest = new Map(), conflicts = new Set(), seen = new Map();
   let study, enterprise;
   for (const batch of batches) {
     if (batch.version !== 2 || !batch.study || study && (study !== batch.study || enterprise !== batch.enterprise))
@@ -216,8 +216,13 @@ export function campaignPrefix(batches, until, knownAt = until) {
     for (const k of ["events", "coverage"]) for (const row of batch[k]) {
       if (row.observedAt >= knownHour || k === "events" && row.at >= untilHour) continue;
       const fingerprint = digest(row);
-      if (!seen.has(fingerprint)) store[k].push({ ...row, ingestedAt: batch.ingestedAt });
-      seen.add(fingerprint);
+      const previous = seen.get(fingerprint);
+      if (previous) previous.ingestedAt = Math.min(previous.ingestedAt, batch.ingestedAt);
+      else {
+        const receipt = { ...row, ingestedAt: batch.ingestedAt };
+        store[k].push(receipt);
+        seen.set(fingerprint, receipt);
+      }
     }
     for (const row of batch.records) {
       if (row.observedAt >= knownHour || row.at >= untilHour || row.kind === "window" && row.end > knownHour) continue;
@@ -225,8 +230,10 @@ export function campaignPrefix(batches, until, knownAt = until) {
       if (!old || old.observedAt < row.observedAt) {
         conflicts.delete(row.id);
         latest.set(row.id, row);
-      } else if (old.observedAt === row.observedAt && digest({ ...old, ingestedAt: row.ingestedAt }) !== digest(row))
-        conflicts.add(row.id);
+      } else if (old.observedAt === row.observedAt) {
+        if (digest({ ...old, ingestedAt: row.ingestedAt }) !== digest(row)) conflicts.add(row.id);
+        else if (row.ingestedAt < old.ingestedAt) latest.set(row.id, row);
+      }
     }
   }
   const history = asOf(store, untilHour, knownHour);

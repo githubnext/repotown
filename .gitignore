@@ -1,6 +1,7 @@
 /node_modules/
 /.policy/
 /.repotown/playbooks/.fit/
+/.repotown/research/
 *.sqlite
 *.sqlite-*
 /public/engine/city.js

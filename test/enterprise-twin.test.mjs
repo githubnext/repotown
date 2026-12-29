@@ -107,6 +107,24 @@ test("only known event revisions affect initialization; changing withheld outcom
   assert.throws(() => snapshot(campaignPrefix(data, origin, 550)), /after the origin/);
 });
 
+test("retrying an export preserves first ingestion regardless of page order", () => {
+  const raw = [...synthetic({ days: 2 })];
+  const pages = raw.map(page => projectBatch(page, secret));
+  const retry = raw.map(page => projectBatch({ ...page, ingestedAt: 50 }, secret));
+  const prefix = campaignPrefix(pages, 51);
+  assert.deepEqual(campaignPrefix([...retry, ...pages], 51), prefix);
+  assert.deepEqual(campaignPrefix([...pages, ...retry], 51), prefix);
+});
+
+test("fractional origins include the last complete day and align weekly persistence to the cutoff weekday", () => {
+  const data = pages({ days: 16 });
+  const prefix = campaignPrefix(data, 336.5);
+  for (const row of prefix.rows) if (row.executed) row.credits = Math.floor(row.at / 24);
+  const twin = snapshot(prefix, false);
+  const forecast = forecastTwin(twin, [7]);
+  assert.deepEqual(forecast.body.baselines.seasonal[0].map(d => d.credits), [14, 16, 18, 20, 22, 24, 26]);
+});
+
 test("later unresolved attempts cannot suppress a shorter horizon or qualify unseen workflows", () => {
   const raw = [...synthetic({ days: 22 })];
   const data = raw.map(b => projectBatch(b, secret));

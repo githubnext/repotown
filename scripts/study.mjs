@@ -88,6 +88,10 @@ async function main() {
     const { twinCLI } = await import("./empirical/twin-cli.mjs");
     return twinCLI(process.argv.slice(3));
   }
+  if (process.argv[2] === "research") {
+    const { researchCLI } = await import("./empirical/research.mjs");
+    return researchCLI(process.argv.slice(3), run);
+  }
   if (process.argv[2] === "pilot") {
     const { pilotCLI } = await import("./empirical/pilot.mjs");
     return pilotCLI(process.argv.slice(3));

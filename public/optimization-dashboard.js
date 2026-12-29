@@ -9,13 +9,13 @@ const format = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).form
 const panelNames = { development: "Development", validation: "Validation", heldOut: "Held out" };
 const interval = ci => ci ? ci.map(format).join(" to ") : "Not estimable";
 
-function table(label, headers, rows) {
+export function table(label, headers, rows) {
   return h("div", { class: "scroll" }, h("table", { "aria-label": label },
     h("thead", {}, h("tr", {}, headers.map(text => h("th", { scope: "col" }, text)))),
     h("tbody", {}, rows.map(row => h("tr", {}, row.map(text => h("td", {}, text)))))));
 }
 
-function plot(label, data, trajectory = false) {
+export function plot(label, data, trajectory = false, runningBest = true) {
   const svg = (tag, attributes, ...children) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [k, value] of Object.entries(attributes)) node.setAttribute(k, value);
@@ -34,10 +34,10 @@ function plot(label, data, trajectory = false) {
   if (trajectory) {
     let best = -Infinity;
     chart.append(svg("polyline", { class: "axis", points: data.map(d => `${x.at(d.x)},${y.at(d.y)}`).join(" ") }),
-      svg("polyline", { class: "best", points: data.map(d => {
+      ...runningBest ? [svg("polyline", { class: "best", points: data.map(d => {
         best = Math.max(best, d.y);
         return `${x.at(d.x)},${y.at(best)}`;
-      }).join(" ") }));
+      }).join(" ") })] : []);
   }
   for (const d of data) {
     const cx = x.at(d.x), cy = y.at(d.y);
@@ -350,7 +350,8 @@ export function optimizationDashboard(main, status, download) {
     }
   }
   main.append(h("h1", {}, "Optimize gameplay policies"),
-    h("p", {}, "Compare policies on the same synthetic towns. Simulated learning is not human enjoyment."),
+    h("p", {}, "Compare policies on the same synthetic towns. Simulated learning is not human enjoyment. ",
+      h("a", { href: "#research-laboratory" }, "Design the next experiment")),
     h("div", { class: "setup" }, description, h("div", { class: "actions" }, select, start, resume, stop), status, progress),
     h("details", {}, h("summary", {}, "Search specification and local proposals"), recipe,
       h("label", {}, "Open a proposal ", load)), output);

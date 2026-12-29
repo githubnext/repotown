@@ -1,4 +1,31 @@
 {
+  "security-campaigns": {
+    "version": 1, "study": "security-campaigns", "arm": "Continuous", "kind": "projection",
+    "origin": "Synthetic security workload only; prospective gate unsupported", "horizons": [3, 6, 12],
+    "controls": {
+      "agents": { "value": 3, "min": 0, "max": 10, "integer": true },
+      "validators": { "value": 3, "min": 0, "max": 8, "integer": true },
+      "engineers": { "value": 2, "min": 0, "max": 8, "integer": true },
+      "hosted": { "value": 4, "min": 0, "max": 12, "integer": true },
+      "verifiers": { "value": 2, "min": 0, "max": 8, "integer": true }
+    },
+    "factors": {
+      "telemetry": { "uncertainty": "parameter", "kind": "uniform", "mean": 80, "scale": 15, "integer": true }
+    },
+    "outcomes": {
+      "exposure": { "metric": "customerExposure", "op": "terminal", "direction": "min" },
+      "recovery": { "metric": "verified", "op": "terminal", "direction": "max" }
+    },
+    "sampling": { "method": "mc", "blocks": 6, "seed": 901, "maxTrials": 66 },
+    "sensitivities": [
+      { "kind": "delta", "x": "agents", "steps": [1], "outcome": "exposure" },
+      { "kind": "delta", "x": "validators", "steps": [1], "outcome": "exposure" },
+      { "kind": "delta", "x": "engineers", "steps": [1], "outcome": "exposure" },
+      { "kind": "delta", "x": "hosted", "steps": [1], "outcome": "exposure" },
+      { "kind": "delta", "x": "verifiers", "steps": [1], "outcome": "recovery" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] }
+  },
   "campaign-portfolio": {
     "version": 1, "study": "campaign-portfolio", "arm": "Demand", "kind": "projection",
     "origin": "Synthetic installed campaigns; no cross-enterprise calibration", "horizons": [2, 4, 6],

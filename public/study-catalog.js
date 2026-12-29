@@ -78,6 +78,10 @@ function results(study, rows, summary = dashboard(study, rows)) {
 
 async function render() {
   const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash === "research-laboratory") {
+    const { laboratory } = await import("./research/dashboard.js");
+    return laboratory(main, status, download);
+  }
   if (["calibration", "calibration-reviews", "calibration-reconstruction", "calibration-adequacy", "calibration-predictive", "policy-laboratory"].includes(hash)) {
     const { calibrationDashboard } = await import("./calibration-dashboard.js");
     return calibrationDashboard(main, status, download, hash);
@@ -97,6 +101,7 @@ async function render() {
       h("p", {}, h("a", { href: "?cityTime#forecast" }, "Forecast study outcomes"), " · Prediction bands, risk and matched sensitivities"),
       h("p", {}, h("a", { href: "#calibration" }, "Inspect enterprise calibration"), " · Compare plausible towns and withheld outcomes"),
       h("p", {}, h("a", { href: "#policy-laboratory" }, "The Policy Laboratory"), " · Predict, register and challenge an automation policy"),
+      h("p", {}, h("a", { href: "#research-laboratory" }, "The Research Laboratory"), " · Spend a limited budget to distinguish competing explanations"),
       h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director, progressive deployments and software architecture"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);
@@ -114,6 +119,12 @@ async function render() {
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
+    if (entry.id === "security-campaigns") {
+      const { securityOperations } = await import("./cracktro/studies/security-operations.js");
+      main.append(h("a", { href: studyLink(spec) }, "← Study results"), await securityOperations(trial, download, true));
+      status.remove();
+      return;
+    }
     if (entry.id === "campaign-portfolio") {
       const { campaignLab } = await import("./cracktro/studies/campaign-lab.js");
       main.append(h("a", { href: studyLink(spec) }, "← Study results"), await campaignLab(trial, download, true));
@@ -193,7 +204,9 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
-  const exercise = entry.id === "campaign-portfolio" ?
+  const exercise = entry.id === "security-campaigns" ?
+    await (await import("./cracktro/studies/security-operations.js")).securityOperations(runs[0], download) :
+    entry.id === "campaign-portfolio" ?
     await (await import("./cracktro/studies/campaign-lab.js")).campaignLab(runs.find(r => r.arm === "Independent") ?? runs[0], download) :
     entry.id === "learning-dividend" ?
     await (await import("./cracktro/studies/learning-lab.js")).learningLab(runs.find(r => r.arm === "Local enterprise") ?? runs[0], download) :

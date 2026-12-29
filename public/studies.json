@@ -46,6 +46,15 @@
     "assets": ["ownership-schema.js", "campaign-lab.js"]
   },
   {
+    "id": "security-campaigns",
+    "title": "Continuous Agentic Security Campaigns",
+    "question": "When does continuous assessment reduce customer exposure rather than just increase reports?",
+    "odd": "security-campaigns.md",
+    "interpretation": "One synthetic fiscal year. Compare only matched budgets and pressures. A completed assessment is not independent verification. No real-world recommendation.",
+    "metrics": ["customerExposure", "securityDebt", "undiscovered", "unverified", "effectiveCoverage", "independentCoverage", "findings", "verified", "validationBacklog", "repairBacklog", "retestBacklog", "credits", "product", "damage", "transferred", "cost"],
+    "assets": ["ownership-schema.js", "security-operations.js"]
+  },
+  {
     "id": "learning-dividend",
     "title": "The Learning Dividend",
     "question": "When does sharing a workflow diagnosis save more work than it costs to teach and check it?",

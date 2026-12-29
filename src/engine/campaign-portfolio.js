@@ -3,7 +3,9 @@ import { createCAO } from "./cao.js";
 import { centralization } from "./centralization.js";
 import { maintenanceRisk } from "./automation-economics.js";
 import { allocatePortfolio, inScope, portfolioContract } from "./campaign-allocation.js";
-import { campaignAdapters, campaignModels, campaignSpec, dependencyEvidence, measuredUsage } from "./campaign-adapters.js";
+import { campaignAdapters, campaignModels, campaignSpec, dependencyEvidence, measuredUsage, portfolioModels,
+  securityModels } from "./campaign-adapters.js";
+import { securityOperations } from "./security-campaigns.js";
 import { commonCause, concentration, overlap } from "./technology.js";
 import { estimateObservedCount } from "./latent-estimation.js";
 import { draw, whole } from "./playbooks/manifest.js";
@@ -20,11 +22,24 @@ export function portfolioTrial(seed, { mask = 7, ...input } = {}) {
   return campaignPortfolio(seed, { version: 1, campaigns: campaignModels.filter((_, i) => mask & 2 ** i), ...input });
 }
 
+/** @param {number} seed @param {Partial<ReturnType<typeof import("./security-campaigns.js").securityContract>> &
+ * {reserve?: number, budget?: number, policy?: string, ownership?: string, hosted?: number, overlap?: number,
+ * telemetry?: number, lag?: number, repositories?: number, trace?: number}} input */
+export function securityTrial(seed, input = {}) {
+  const { reserve = 0, budget = 180, policy = "equal", ownership = "CAO", hosted = 4,
+    overlap = 100, telemetry = 90, lag = 1, repositories = 10, trace = 0, ...security } = input;
+  const campaigns = [...campaignModels, "assessment", { model: "assurance", reserve, requires: ["assessment"] },
+    { model: "remediation", requires: ["assurance"] }];
+  return campaignPortfolio(seed, { version: 1, campaigns, security, budget, policy, ownership, hosted, overlap,
+    telemetry, lag, repositories, trace, every: 168, concurrency: 24, specialists: 6 });
+}
+
 // The ownership model owns all people, service, calendars, maintenance and
 // costs. This intake replaces its generic service request, not its clock.
 export function campaignPortfolio(seed, input) {
   const p = portfolioContract(input);
   const campaigns = p.campaigns.filter(c => c.enabled);
+  const security = p.security && securityOperations(seed, p, campaigns, report);
   const byId = new Map(campaigns.map(c => [c.id, c]));
   const miss = commonCause(seed, p.concentration, 30);
   const events = [], path = [], covered = new Set(), outcomes = [], feedback = new Map();
@@ -38,7 +53,7 @@ export function campaignPortfolio(seed, input) {
     runnerQueue: 0, peakReview: 0, runnerWait: 0, observed: 0, hidden: 0, suspended: 0, blast: 0, recovery: 0,
     reviewQueue: 0, available: 0, delayed: 0, conflicts: 0, securityHours: 0, deploymentHours: 0, savings: 0,
     repairHours: 0, campaignRuns: 0, successfulRuns: 0 };
-  let week, host, latest = 3, state, remaining, specialists, windows, atStop;
+  let week, host, latest = 3, state, remaining, specialists, windows, atStop, competitorRuns = 0;
   for (const c of campaigns) {
     continuation.set(c.id, { last: new Map(), paused: false, reserve: 0 });
     receipts.set(c.id, { id: c.id, credits: 0, runs: 0, selected: 0, delivered: 0, failures: 0, unused: 0 });
@@ -128,6 +143,7 @@ export function campaignPortfolio(seed, input) {
       outstanding: work.filter(r => r.pending).length, coverage: 1 - repo.tests / 2 });
     if (repo.evidence.length > (p.oracle ? 1 : p.lag + 1)) repo.evidence.shift();
     repo.signals = repo.visible && repo.evidence.length > (p.oracle ? 0 : p.lag) ? repo.evidence[0] : null;
+    if (security && repo.signals) repo.signals.security = security.observe(repo);
     repo.attention = 0;
     repo.team.attention = 0;
     if (!services.has(repo.team)) services.set(repo.team, 0);
@@ -174,6 +190,7 @@ export function campaignPortfolio(seed, input) {
     });
   }
   function apply(repo, c, task, result, trace) {
+    if (securityModels.includes(c.model)) return campaignAdapters[c.model].apply({ repo, security }, task, result, trace);
     const { worker, target } = task;
     const parent = { campaign: c.id, dispatch: `${week}/${trace.dispatch}`, worker };
     if (worker === "token-auditor") { m.audits++; return { status: "audited", usage: task.usage }; }
@@ -253,14 +270,17 @@ export function campaignPortfolio(seed, input) {
       const every = accelerated ? Math.max(1, Math.floor(c.every / p.rebound)) : c.every;
       const at = c.offset + Math.max(0, Math.ceil((start - c.offset) / every)) * every;
       if (at >= end) continue;
-      const spec = campaignSpec(c.model, { ...c, every, mode: "live", strategy: p.policy === "local" ? "local" : "rank",
+      const spec = { ...campaignSpec(c.model, { ...c, every, mode: "live", strategy: p.policy === "local" ? "local" : "rank",
         repositories: p.repositories, start: at, stop: end, budget: remaining, capability: p.capability,
-        inventory: { "max-scan-repositories": p.repositories } });
+        inventory: { "max-scan-repositories": p.repositories } }), priority: c.workerPriority, include: [] };
       Object.assign(spec.policy, c.policy);
-      spec.priority = c.workerPriority;
+      if (c.model === "assessment" && p.security.provider !== "human") {
+        const panel = Math.max(1, p.security.agents);
+        spec.workers.assess.credits *= panel;
+        spec.workers.assess.minutes += 10 * (panel - 1);
+      }
       if (c.runner === "self-hosted") for (const job of Object.values(spec.workers)) job.runsOn = ["self-hosted", "linux"];
       let count = 0, value = 0, cost = 0;
-      spec.include = [];
       for (const repo of repositories) {
         const a = repo.assets.find(a => a.workflow === c.index + 1);
         if (!a?.version || a.faults.size || a.abandoned || !repo.signals) continue;
@@ -285,7 +305,7 @@ export function campaignPortfolio(seed, input) {
       spec.resources.budget = limit;
       return spec;
     });
-    const agents = Object.fromEntries(campaignModels.map(model => [model, { ...campaignAdapters[model],
+    const agents = Object.fromEntries(portfolioModels.map(model => [model, { ...campaignAdapters[model],
       outcome(repo, task, spec, key, time) {
         const c = byId.get(spec.id), bill = technology(c, p.learning);
         const execution = `${repo.id}/${task.worker}/${time}`;
@@ -325,6 +345,8 @@ export function campaignPortfolio(seed, input) {
       emit(type, e) {
         if (type !== "cao:decision") return;
         const c = byId.get(e.campaign), r = receipts.get(c.id), repo = records.get(e.repo);
+        if (security && securityModels.includes(c.model) && (e.stage === "rejected" || e.stage === "deferred"))
+          security.blocked();
         if (e.stage !== "candidate" || e.eligible) log(e.stage, e);
         if (e.stage === "candidate" && e.eligible) m.discoveries++;
         if (e.stage === "selected") { r.selected++; covered.add(repo.name); selected.add(`${e.orchestration}/${e.repo}`); }
@@ -340,6 +362,7 @@ export function campaignPortfolio(seed, input) {
         r.credits += e.credits;
         r.runs++;
         if (repo && e.seconds) {
+          if (campaignModels.includes(c.model)) competitorRuns++;
           services.set(repo.team, services.get(repo.team) + 1);
           m.campaignRuns++;
           if (e.outcome === "success") m.successfulRuns++;
@@ -393,11 +416,12 @@ export function campaignPortfolio(seed, input) {
   }
   const extension = {
     workflows: campaigns.map(c => c.index + 1),
-    start(now) { week = now; },
+    start(now) { week = now; security?.clock(now); },
     enrolled: (repo, i) => inScope(repo, campaigns.find(c => c.index === i - 1), p, seed),
     available: (team, kind) => kind === "review" ? review.get(team) ?? 0 :
       kind === "specialist" ? specialists : kind === "deploy" ? windows : Infinity,
     consume(team, kind, hours) {
+      if (security && ["review", "specialist", "authorization"].includes(kind)) security.oversee(hours);
       if (kind === "repair") m.repairHours += hours;
       if (kind === "review") review.set(team, review.get(team) - hours);
       if (kind === "specialist") { specialists -= hours; m.securityHours += hours; }
@@ -420,6 +444,7 @@ export function campaignPortfolio(seed, input) {
       windows = p.windows;
       if (!(week % 4)) for (const stack of new Set(campaigns.map(c => c.stack)))
         if (stack !== campaigns[0].stack) h.enqueue(h.control, h.platform, "operations", 2);
+      security?.start(h);
       runWeek(h.repositories);
     },
   };
@@ -428,7 +453,8 @@ export function campaignPortfolio(seed, input) {
     heterogeneity: p.heterogeneity, learning: { policy: p.learning, recurrence: p.recurrence } }, undefined, extension);
   function step() {
     const row = model.step(), repos = [...records.values()], campaigns = [...receipts.values()];
-    const teamValues = model.inspect().teams.map(t => Math.floor(t.product / 8)).sort((a, b) => a - b);
+    const { teams, costs } = model.inspect();
+    const teamValues = teams.map(t => Math.floor(t.product / 8)).sort((a, b) => a - b);
     const debt = sum(repos.map(r => r.work.size));
     const alerts = repos.filter(r => r.installed < latest - latest % 3).length;
     const spent = sum(campaigns.map(r => r.credits));
@@ -444,9 +470,16 @@ export function campaignPortfolio(seed, input) {
       worstDecile: mean(teamValues.slice(0, Math.ceil(teamValues.length / 10))),
       concentration: concentration(campaigns.map(r => r.credits)).hhi ?? 0,
       freshness: mean(repos.map(r => Number(r.installed === latest))) };
+    if (security) {
+      Object.assign(state, security.read(row, costs), {
+        competitorRuns,
+        maintenanceBacklog: sum(repos.map(r => [...r.work.values()].filter(item => item.kind === "maintenance").length)),
+      });
+      state.value -= state.damage;
+    }
     path.push({ ...state });
     return state;
   }
   return { step, read: () => state, inspect: () => ({ events, path, outcomes, campaigns: [...receipts.values()],
-    teams: model.inspect().teams, costs: model.inspect().costs }) };
+    teams: model.inspect().teams, costs: model.inspect().costs, ...(security && { security: security.inspect() }) }) };
 }

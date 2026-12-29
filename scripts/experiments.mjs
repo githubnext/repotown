@@ -77,7 +77,8 @@ export function unpack(record) {
   const metrics = Object.keys(measurements[record.reference]).sort();
   const selector = policies[record.reference].experiment;
   if (selector === ecosystem) checkEcosystem(record);
-  const counts = selector === "campaign-portfolio" ? ["adoptions", "credits", "incidents", "alerts", "escaped"] :
+  const counts = selector === "security-campaigns" ? ["securityDebt", "verified", "customerExposure", "findings", "credits"] :
+    selector === "campaign-portfolio" ? ["adoptions", "credits", "incidents", "alerts", "escaped"] :
     selector === "centralization-dividend" ? ["demand", "attempts", "useful", "incidents"] :
     selector === "trusted-maintainer" ? ["opportunities", "verified", "attributed", "merged", "cleanMerged", "customerMinutes"] :
     selector === "shared-build" ? ["repositories", "organizations", "customerMinutes", "backlog", "unresolved"] :
@@ -192,6 +193,13 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === "security-campaigns")
+    return import("./security-campaigns.mjs").then(async ({ securityRuns, securityReport, supplemental }) => {
+      const runs = await securityRuns(record);
+      assert.deepEqual(runs, unpack(record), `${record.id}: security outcomes changed`);
+      assert.deepEqual(securityReport(runs), record.report, `${record.id}: security comparisons changed`);
+      assert.deepEqual(supplemental(), record.supplementary, `${record.id}: stress or evidence gates changed`);
+    });
   if (record.policies[record.reference].experiment === "campaign-portfolio")
     return import("./campaign-portfolio.mjs").then(async ({ portfolioRuns, portfolioAnalysis }) => {
       const runs = await portfolioRuns(record);
@@ -302,6 +310,7 @@ export function decompositionReport(rows) {
 
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  if (record.policies[record.reference].experiment === "security-campaigns") return metadata;
   if (record.policies[record.reference].experiment === "campaign-portfolio")
     return { ...metadata, comparisons: campaignReport(rows, record.reference) };
   if (record.policies[record.reference].experiment === "centralization-dividend")

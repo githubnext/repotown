@@ -117,7 +117,7 @@ function matchesWorker(policy, row) {
 
 function training(e, policy) {
   const latest = e.policies.at(-1);
-  const end = Math.floor((e.until - 1) / 24) * 24;
+  const end = (Math.ceil(e.until / 24) - 1) * 24;
   const start = end - 24 * trainingDays;
   const rows = e.rows.filter(r => r.at >= start && r.at < end);
   const incompatible = rows.some(r => !matchesWorker(policy, r));
@@ -272,7 +272,8 @@ export function forecastTwin(twin, lengths = horizons, arrivals = null) {
   const paths = record(families, family => series(draws, i => run(twin, twin.policy, family, i, days, sample, arrivals).path));
   const history = twin.training;
   const baselines = history.length ? record(protocol.baselines, name => series(draws, i => series(days, t => {
-    const index = name === "seasonal" ? (t + 1) % 7 : Math.floor(eventUniform(seed, "bootstrap", i, t) * history.length);
+    const index = name === "seasonal" ? (t + Number(twin.origin % 24 === 0)) % history.length :
+      Math.floor(eventUniform(seed, "bootstrap", i, t) * history.length);
     return name === "mean" ? record(flows, k => history.every(d => d[k] != null) ? mean(history.map(d => d[k])) : null) :
       history[index];
   }))) : {};

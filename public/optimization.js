@@ -107,9 +107,6 @@ export async function optimize(input, grade, options) {
   whole(jobs, 1, 64, "jobs");
   if (!named(source)) fail("Missing optimizer and grader revision");
   const identity = { version: 1, source, spec };
-  if (resume && (json(resume.identity) !== json(identity) || !Array.isArray(resume.cache))) fail("Incompatible checkpoint");
-  const cache = new Map(resume?.cache);
-  if (resume && (cache.size !== resume.cache.length || cache.size > spec.maxTrials)) fail("Invalid checkpoint observations");
   const keys = spec.objectives.map(o => o.metric);
   function score(metrics) {
     if (!keys.every(key => Number.isFinite(metrics?.[key]))) fail("Missing or nonfinite grade");
@@ -119,6 +116,18 @@ export async function optimize(input, grade, options) {
         (spec.grader === "adaptive-director" ? 13 : 12))) fail("Incomplete policy trace");
     return { ...map(keys, key => metrics[key]), score, ...(spec.learning && { policyTrace: metrics.policyTrace }) };
   }
+  const { measure, trials } = campaignMeasurements(identity, cells, grade, score, { jobs, signal, resume, checkpoint, progress });
+  return optimizePanels(identity, space, cells, measure, trials, options);
+}
+
+// Adaptive designs replay the same ordered observations, irrespective of worker completion order.
+export function campaignMeasurements(identity, cells, grade, score, options) {
+  const { spec } = identity;
+  const { jobs = 1, signal, resume, checkpoint, progress } = options;
+  whole(jobs, 1, 64, "jobs");
+  if (resume && (json(resume.identity) !== json(identity) || !Array.isArray(resume.cache))) fail("Incompatible checkpoint");
+  const cache = new Map(resume?.cache);
+  if (resume && (cache.size !== resume.cache.length || cache.size > spec.maxTrials)) fail("Invalid checkpoint observations");
   const trials = [];
   async function measure(split, parameters, id, indices = undefined) {
     const panel = indices ? indices.map(i => cells[split][i]) : cells[split], rows = [];
@@ -126,6 +135,7 @@ export async function optimize(input, grade, options) {
     for (let start = 0; start < panel.length; start += jobs) {
       signal?.throwIfAborted();
       const block = panel.slice(start, start + jobs);
+      if (trials.length + block.length > spec.maxTrials) fail("Campaign trial budget exceeded");
       const batch = await Promise.all(block.map(async (cell, j) => {
         const k = key(start + j);
         if (cache.has(k)) return score(cache.get(k));
@@ -149,6 +159,12 @@ export async function optimize(input, grade, options) {
     }
     return rows;
   }
+  return { measure, trials };
+}
+
+async function optimizePanels(identity, space, cells, measure, trials, options) {
+  const { spec } = identity;
+  const keys = spec.objectives.map(o => o.metric);
   if (spec.learning) return learn(identity, space, cells, measure, trials, compare);
   if (spec.robust) return generalize(identity, space, cells, measure, trials, compare);
   const development = [];

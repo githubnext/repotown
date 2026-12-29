@@ -5,6 +5,8 @@ tests, see the [forecast contract, examples and ODD](forecast/README.md).
 `node scripts/study.mjs forecast review` uses the same Review Gates worker.
 For event logs, history matching, ABC-SMC populations and independent
 validation, see [The Calibrated Enterprise](calibrated-enterprise.md).
+For evidence-driven selection, bounded campaigns and independent synthetic
+replication, see [The Research Laboratory](sequential-research.md).
 
 For full examples with the RepoTown engine, see [The Price of Success](price-of-success.md)
 on [software adoption and demand](adoption.md),
@@ -13,6 +15,7 @@ on [software adoption and demand](adoption.md),
 [The Cost of Automation](cost-of-automation.md) on central versus local Repo Assist,
 [The Campaign Portfolio](campaign-portfolio.md) on allocating shared capacity across campaigns,
 [The Enterprise Digital Twin](enterprise-digital-twin.md) on reconstructing and forecasting offline CAO deployments,
+[Continuous Agentic Security Campaigns](security-campaigns.md) on exposure and verified recovery,
 [The Centralization Dividend](centralization-dividend.md) on who pays for upgrades, migrations and failures,
 [The Learning Dividend](learning-dividend.md) on when sharing maintenance knowledge pays for itself,
 [The Fragile Ecosystem](fragile-ecosystem.md) on [versioned dependencies](ecosystem.md),

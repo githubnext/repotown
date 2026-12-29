@@ -188,7 +188,8 @@ export async function campaignLab(trial, download, replay = false) {
     }
   }
   if (replay) await compare();
-  return h("section", {}, h("h2", {}, "Campaign operations center"),
+  return h("section", {}, h("div", { class: "heading" }, h("h2", {}, "Campaign operations center"),
+    h("a", { class: "explore", href: "#security-campaigns" }, "Security operations →")),
     h("p", {}, `Seed ${trial.seed} · ${trial.steps} fiscal months · ${trial.config.oracle ? "Oracle diagnostic only" : "Observable evidence"}`),
     h("p", { class: "hint" }, "Predict which campaign will displace the most human work. Change admission, then compare the same workload with independent dispatch."),
     h("div", { class: "actions" }, controls.map(control)),
