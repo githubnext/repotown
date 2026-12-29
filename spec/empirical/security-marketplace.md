@@ -5,6 +5,24 @@
 [Playable narrative](../../public/cracktro/deck/com-security-marketplace.js) ·
 [Enterprise desk](../../public/security-marketplace.html)
 
+## Capacity refresh · 2026-12-28
+
+The [120-trial rerun](defensive-policy/security-marketplace.json) reproduced
+136,760 customer-days exposed for Shared versus 153,620 for Hybrid.
+With the **same twelve Shared enterprises**, an extra 30-credit desk
+engineer avoided 6,441 customer-days on average (95% interval 3,567–9,333),
+but raised mean repair backlog from 2.08 to 2.92. A local repair agent
+avoided 3,109 and cut backlog to 0.92; an upstream maintainer avoided
+3,771 and left 1.83. The largest exposure reduction did not clear the most
+work. These are separate additions at fixed intake, not a rerun of the
+variable-demand forecast or a test of differences between posts.
+
+After `npm run build` ([paired methods](defensive-policy/README.md)):
+
+```sh
+node scripts/study.mjs run security-marketplace --jobs 1 | node scripts/defensive-policy.mjs security-marketplace
+```
+
 ## Overview
 
 **Purpose and patterns.** Does pooling some of a hybrid program's appropriation

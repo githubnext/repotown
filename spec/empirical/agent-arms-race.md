@@ -11,6 +11,23 @@ security queue was not necessarily safer.
 [Play the prediction](https://githubnext.github.io/repotown/cracktro/#com-agent-arms-race) ·
 [Observations, forecast and search](agent-arms-race-results.json)
 
+## Capacity refresh · 2026-12-28
+
+The [96-trial rerun](defensive-policy/agent-arms-race.json) reproduced
+27.25 open conditions under Independent versus 28.875 under Shared.
+Starting from Independent, a second investigator left mean stock unchanged
+(paired change 0, 95% interval −0.625 to 0.5) despite raising verified
+recoveries from 16.375 to 16.625. A fourth reviewer raised deliveries from
+176 to 186.875, but stock changed by +1 (−1.375 to 3.125). Neither extra
+post clearly reduced stock. Total modeled spend rose from 2,947 to 3,032
+and 3,068 respectively; these are staffing additions, not equal-cost swaps.
+
+After `npm run build` ([paired methods](defensive-policy/README.md)):
+
+```sh
+node scripts/study.mjs run agent-arms-race --jobs 1 | node scripts/defensive-policy.mjs agent-arms-race
+```
+
 ## Registration and reproduction
 
 This is a registered RepoTown recipe, **not** a prospective empirical
