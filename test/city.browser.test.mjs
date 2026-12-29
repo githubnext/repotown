@@ -329,15 +329,16 @@ cityTest("camera toolbar reflows at 320px and stays on one row at desktop widths
   }));
   const measure = async width => {
     await send("Emulation.setDeviceMetricsOverride", { width, height: width <= 640 ? 568 : 720, deviceScaleFactor: 1, mobile: false });
-    return evaluate(async ({ town, frames2 }) => {
+    return evaluate(async ({ town, document, frames2 }) => {
       await frames2();
       const bar = town.viewer.el.querySelector(".ccity-bar");
       const rect = bar.getBoundingClientRect();
       const buttons = [...bar.querySelectorAll("button")].filter(button => button.getClientRects().length);
       return {
         buttons: buttons.map(button => {
-          const { left, right, top, width } = button.getBoundingClientRect();
-          return { label: button.getAttribute("aria-label") ?? button.title, left, right, top, width };
+          const { left, right, top, bottom, width } = button.getBoundingClientRect();
+          const hit = button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+          return { label: button.getAttribute("aria-label") || button.title || button.textContent, left, right, width, hit };
         }),
         left: rect.left,
         right: rect.right,
@@ -347,26 +348,50 @@ cityTest("camera toolbar reflows at 320px and stays on one row at desktop widths
       };
     });
   };
-  const narrow = await measure(320);
-  assert.ok(narrow.left >= 0 && narrow.right <= 320, "the toolbar fits within the narrow viewport");
-  assert.ok(narrow.scrollWidth <= narrow.clientWidth, "the toolbar does not scroll horizontally");
-  assert.ok(narrow.buttons.every(button => button.width > 0 && button.left >= 0 && button.right <= 320),
-    "every visible toolbar button fits within the narrow viewport");
-  for (const label of ["Zoom out", "Zoom in", "Fit the city", "Full screen", "Sound"]) {
-    assert.ok(narrow.buttons.some(button => button.label.startsWith(label)), `${label} is visible`);
-  }
-  assert.ok(narrow.tops.length > 1, "the toolbar wraps onto multiple rows");
+  const check = async (width, nextView) => {
+    const bar = await measure(width);
+    assert.ok(bar.left >= 0 && bar.right <= width, `the toolbar fits at ${width}px`);
+    assert.ok(bar.scrollWidth <= bar.clientWidth, `the toolbar does not scroll horizontally at ${width}px`);
+    for (const { label, left, right, width: buttonWidth, hit } of bar.buttons) {
+      assert.ok(buttonWidth > 0 && left >= 0 && right <= width && hit, `${label} is reachable at ${width}px`);
+    }
+    for (const label of ["Zoom out", "Zoom in", "Fit the city", "Full screen", "Sound", nextView, "Layers", "Trace slice"]) {
+      assert.ok(bar.buttons.some(button => button.label.startsWith(label)), `${label} is visible at ${width}px`);
+    }
+    if (width === 320) assert.ok(bar.tops.length > 1, "the toolbar wraps onto multiple rows");
+    else assert.equal(bar.tops.length, 1, "the toolbar stays on one row at desktop width");
+  };
 
+  await check(320, "Switch to episode graph");
   await evaluate(({ town }) => town.viewer.update({ name: "octo/toolbar" }));
-  const desktop = await measure(1280);
-  assert.ok(desktop.left >= 0 && desktop.right <= 1280, "the toolbar fits within the desktop viewport");
-  assert.ok(desktop.scrollWidth <= desktop.clientWidth, "the toolbar does not scroll horizontally");
-  assert.ok(desktop.buttons.every(button => button.width > 0 && button.left >= 0 && button.right <= 1280),
-    "every visible toolbar button fits within the desktop viewport");
-  for (const label of ["Zoom out", "Zoom in", "Fit the city", "Full screen", "Sound"]) {
-    assert.ok(desktop.buttons.some(button => button.label.startsWith(label)), `${label} is visible`);
+  await check(1280, "Switch to episode graph");
+
+  await evaluate(({ town }) => {
+    const { viewer } = town;
+    viewer.update({ name: "octo/toolbar", issues: [{ id: "bug", title: "Bug" }],
+      pulls: [{ id: "fix", title: "Fix", closes: "bug" }] });
+    viewer.el.querySelector('.ccity-bar button[title="Layers"]').click();
+    const panel = viewer.el.querySelector(".ccity-layers");
+    const closes = panel.querySelector('input[data-layer$="closes"]');
+    if (!closes.checked) closes.click();
+    panel.querySelector("form button").click();
+  });
+  for (const [view, nextView, tile] of [
+    ["Switch to episode graph", "Switch to town graph", "bug"],
+    ["Switch to town graph", "Switch to isometric view", "branch"],
+  ]) {
+    await evaluate(async ({ town, frames2 }, view, tile) => {
+      const el = town.viewer.el;
+      el.querySelector(`.ccity-bar button[aria-label="${view}"]`).click();
+      for (let i = 0; i < 240; i++) {
+        if (el.querySelector(`[data-tile="0:${tile}"]`)) return;
+        await frames2();
+      }
+      throw new Error(`${view}: ${el.querySelector(".ccity-graph-notice")?.textContent || `missing tile ${tile}`}`);
+    }, view, tile);
+    await check(320, nextView);
+    await check(1280, nextView);
   }
-  assert.equal(desktop.tops.length, 1, "the toolbar stays on one row at desktop width");
 });
 
 cityTest("trend counter pickers read as one label in diagnostics", async ({ navigate, evaluate }) => {

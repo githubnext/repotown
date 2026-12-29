@@ -43,7 +43,7 @@ const CSS = `
 }
 .ccity-dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}.ccity-oct{display:inline-block;flex:none;vertical-align:-2px;margin-right:4px}.ccity-icons{display:inline-flex;gap:1px;flex:none}.ccity-icons .ccity-oct{margin:0}.ccity-face{width:15px;height:15px;border-radius:50%;border:1.5px solid;object-fit:cover;flex:none;vertical-align:-3px;box-sizing:border-box}.ccity-chip .ccity-icons{margin-right:4px;vertical-align:-3px}
 .ccity a.ccity-gh{display:inline-flex;align-items:center;font:600 12px var(--mono,ui-monospace,monospace);color:var(--_cc-accent);background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;box-sizing:border-box;text-decoration:none;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ccity a.ccity-gh:hover,.ccity a.ccity-gh:focus-visible{text-decoration:underline}.ccity a.ccity-gh[hidden]{display:none}
-.ccity-bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:45%}
+.ccity-bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;min-width:0;max-width:100%}
 .ccity-dashboard-dock{display:flex;flex-wrap:wrap;gap:4px}.ccity-dashboard-dock:empty{display:none}
 .ccity .ccity-dashboard-button{display:inline-flex;align-items:center;pointer-events:auto;max-width:100%;overflow-wrap:anywhere;border-radius:12px}
 .ccity .ccity-dashboard-button,.ccity-minimap summary{font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
@@ -246,7 +246,6 @@ const CSS = `
 .ccity-overview .ccity-foot:not(:has(.ccity-dashboard-dock:not(:empty),.ccity-minimap .ccity-ecosystem)){display:none}
 .ccity-overview .ccity-foot .ccity-daylight{display:none}
 .ccity-overview .ccity-hud{justify-content:flex-end}
-.ccity-overview .ccity-bar{max-width:100%}
 .ccity-gl.ccity-island-hit{cursor:pointer}
 .ccity .ccity-island-nav{order:-2;max-width:min(48vw,26ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ccity .ccity-island-nav,.ccity .ccity-islands button{background:var(--_cc-bg);color:var(--_cc-fg)}
@@ -958,7 +957,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-real-box{width:min(420px,calc(100% - 20px));padding:18px 20px;border:2px solid var(--city-warn,#d29922);border-radius:14px;background:var(--_cc-bg);box-shadow:0 10px 40px #0008}
 .ccity-real h2{margin:0 0 8px;font-size:20px;color:var(--city-warn,#d29922)}.ccity-real p{margin:0 0 14px;line-height:1.45}
 .ccity-real-actions{display:flex;justify-content:flex-end;gap:8px}.ccity .ccity-real .ccity-real-yes{border-color:var(--city-warn,#d29922);background:color-mix(in srgb,var(--city-warn,#d29922) 24%,var(--_cc-bg))}
-@media(max-width:640px){.ccity-hud .ccity-head{max-width:100%}.ccity-bar{max-width:100%;align-self:flex-end}.ccity-hud{flex-direction:column}.ccity-legend{display:none}}
+@media(max-width:640px){.ccity-hud .ccity-head{max-width:100%}.ccity-bar{align-self:flex-end}.ccity-hud{flex-direction:column}.ccity-legend{display:none}}
 .ccity-back-bar{display:none}
 @media(pointer:coarse),(max-width:640px){.ccity :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select){font-size:16px!important}}
 @media(max-width:640px){

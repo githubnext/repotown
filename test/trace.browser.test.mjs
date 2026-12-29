@@ -131,17 +131,22 @@ cityTest("slice replay scrubs an isolated WebGL city and updates filters and lay
       layer.value = "activity";
       layer.dispatchEvent(new Event("change", { bubbles: true }));
       const actualLayer = player.viewer.minimapLayer();
-      const query = el.querySelector('input[aria-label="Trace query"]');
+      const form = el.querySelector("form.ccity-trace");
+      const query = form.querySelector('input[aria-label="Trace query"]');
+      const alert = form.querySelector('[role="alert"]');
       query.value = "not SQL";
-      el.querySelector("form.ccity-trace").requestSubmit();
-      const error = el.querySelector('[role="alert"]').textContent;
+      form.requestSubmit();
+      const error = alert.textContent;
+      const errorVisible = alert.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      const unchangedQuery = player.replay.config.query;
       player.configure({ query: "SELECT id FROM issues WHERE id = 'other'", derived: false });
       const filtered = status();
       const visible = player.viewer.model.entities.map(e => e.id);
       const npcCount = player.viewer.world.npcs.length;
       player.seek(0);
       const sourceUnchanged = world.model.byId.has(pull);
-      return { first, last, actualLayer, error, visible, npcCount, sourceUnchanged, detail, filtered, baseline: status(), renderer: player.viewer.stats().renderer };
+      return { first, last, actualLayer, error, errorVisible, unchangedQuery, clearedError: alert.textContent,
+        visible, npcCount, sourceUnchanged, detail, filtered, baseline: status(), renderer: player.viewer.stats().renderer };
     } finally { player.destroy(); host.remove(); }
   }, pipelineSample(2, 300));
   assert.equal(result.first, false);
@@ -151,6 +156,9 @@ cityTest("slice replay scrubs an isolated WebGL city and updates filters and lay
   assert.doesNotMatch(result.baseline, /Town:|Gap:/);
   assert.equal(result.actualLayer, "activity");
   assert.match(result.error, /syntax/);
+  assert.equal(result.errorVisible, true);
+  assert.equal(result.unchangedQuery, "SELECT id FROM issues WHERE id = 'seed'");
+  assert.equal(result.clearedError, "");
   assert.ok(result.visible.includes("other"));
   assert.ok(!result.visible.includes("seed"));
   assert.equal(result.sourceUnchanged, true);

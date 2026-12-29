@@ -2452,7 +2452,8 @@ motion leaves the arrows in place without moving dots. See
 Use the **view icon** beside **Layers** to cycle from the isometric town
 to **Episode graph**, **Town graph**, then back to the town. Its icon
 and tooltip show the next view. You can also open either graph directly
-from **Layers**.
+from **Layers**. The toolbar shares the HUD width with the status counters
+and wraps its controls onto additional rows when space is tight.
 
 **Episode graph** rearranges the town's map to show enabled
 connections. With no layers selected it temporarily turns on **Episodes**.
