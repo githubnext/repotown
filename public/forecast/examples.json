@@ -27,6 +27,39 @@
     ],
     "risk": { "level": 0.9, "quantiles": [0.5, 0.9] }
   },
+  "governor": {
+    "version": 1, "study": "security-governor", "arm": "Hybrid", "kind": "stress",
+    "origin": "Before two quarters of repeated shocks and regional blind spots", "horizons": [28, 126, 182],
+    "fixed": { "scenario": "compound", "outage": 15, "provision": 14 },
+    "controls": {
+      "quota": { "value": 3, "integer": true, "min": 0, "max": 12 },
+      "verifiers": { "value": 2, "integer": true, "min": 1, "max": 8 },
+      "latency": { "value": 4, "integer": true, "min": 0, "max": 14 },
+      "allocation": { "value": 45, "integer": true, "min": 0, "max": 100 },
+      "elasticity": { "value": 1, "integer": true, "min": 0, "max": 4 }
+    },
+    "factors": {
+      "reliability": { "uncertainty": "parameter", "kind": "uniform", "mean": 78, "scale": 10, "integer": true },
+      "bias": { "uncertainty": "structural", "kind": "empirical", "values": [60, 140] }
+    },
+    "outcomes": {
+      "excess": { "metric": "excess", "op": "terminal", "direction": "min", "unacceptable": 1 },
+      "delivery": { "metric": "delivered", "op": "terminal", "direction": "max" },
+      "spent": { "metric": "spent", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 6, "seed": 9408, "maxTrials": 150 },
+    "sensitivities": [
+      { "kind": "contrast", "x": "quota", "to": 2, "outcome": "excess" },
+      { "kind": "contrast", "x": "verifiers", "to": 1, "outcome": "excess" },
+      { "kind": "contrast", "x": "latency", "to": 8, "outcome": "excess" },
+      { "kind": "contrast", "x": "allocation", "to": 25, "outcome": "excess" },
+      { "kind": "contrast", "x": "elasticity", "to": 0, "outcome": "excess" },
+      { "kind": "crossGamma", "x": "quota", "y": "verifiers", "steps": [1], "outcome": "excess" },
+      { "kind": "crossGamma", "x": "quota", "y": "latency", "steps": [1], "outcome": "excess" },
+      { "kind": "crossGamma", "x": "allocation", "y": "elasticity", "steps": [1], "outcome": "delivery" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.5, 0.9] }
+  },
   "market": {
     "version": 1, "study": "security-marketplace", "arm": "Shared", "kind": "projection",
     "origin": "Before committing the shared security appropriation", "horizons": [15, 30],

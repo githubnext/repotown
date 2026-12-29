@@ -1,0 +1,23 @@
+{
+  "id": "2026-12-28-security-governor",
+  "model": "./security-governor.js",
+  "question": "Can delayed feedback keep delivery productive inside a security budget?",
+  "steps": 182,
+  "seeds": [7, 19, 23, 31, 43, 53, 67, 79],
+  "reference": "Open",
+  "arms": {
+    "Open": { "controller": "open" },
+    "Adaptive": { "controller": "adaptive" },
+    "Fixed": { "controller": "fixed" },
+    "Threshold": { "controller": "threshold" },
+    "AIMD": { "controller": "aimd" },
+    "PI": { "controller": "pi" },
+    "Buckets": { "controller": "buckets" },
+    "Backpressure": { "controller": "backpressure" },
+    "Forecast": { "controller": "forecast" },
+    "Hybrid": { "controller": "hybrid" },
+    "Delegated": { "controller": "hybrid", "delegated": 1 },
+    "Shadow": { "controller": "hybrid", "shadow": 1 }
+  },
+  "evidence": "Synthetic daily replay: 28 warm-up, 98 repeated shocks, 56 recovery. Budget in open severity points. Unfinished and rejected work count against delivery."
+}

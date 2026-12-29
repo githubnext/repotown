@@ -15,10 +15,18 @@
   .strip i[aria-current] ~ i { opacity: .35 }
   #trace, #bom { max-height: 11rem; overflow: auto; background: var(--ui-inset); border-radius: 6px; padding: .6rem 1rem .6rem 2.5rem }
   #bom { padding: .8rem }
+  #trajectory svg, #rates svg { display: block; width: 100%; background: var(--ui-inset); border-radius: 4px }
+  #trajectory svg { height: 10rem }
+  #rates svg { height: 2rem }
+  #rates > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 5rem; gap: .6rem; align-items: center; margin: .45rem 0 }
+  #rates small { text-align: right }
+  #decision { width: 100% }
+  #challenge { display: block; font-weight: 600 }
   summary { cursor: pointer; font-weight: 600 }
   @media (max-width: 600px) {
     #tracks > div { grid-template-columns: 1fr auto; gap: .3rem }
     .strip { grid-column: 1 / -1; grid-row: 2 }
     #policy { grid-template-columns: minmax(0, 1fr) }
+    #rates > div { grid-template-columns: 6rem minmax(0, 1fr) 4rem }
   }
 }

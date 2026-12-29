@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Security Governor · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="agent-arms-race.css">
+<header class="bar">
+  <a href="agent-arms-race.html"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Automation control room</a>
+  <h1>The Security Governor</h1>
+  <div class="bar"><a class="link" href="studies.html#security-governor">Run study</a>
+    <a href="cracktro/#com-security-governor">Play the story ↗</a></div>
+</header>
+<p role="alert" id="error"></p>
+<main>
+  <section aria-label="Governor replay">
+    <div class="bar"><h2 id="title"></h2><output id="clock" for="day"></output></div>
+    <div class="bar"><button id="earlier">−7 days</button>
+      <input id="day" aria-label="Day" type="range" min="1" value="182" max="182">
+      <button id="later">+7 days</button></div>
+    <article>
+      <div class="bar"><h2>Operating envelope</h2><strong id="region"></strong></div>
+      <p id="legend"></p>
+      <div id="trajectory"></div>
+      <p id="risk"></p>
+      <p id="stock"></p>
+    </article>
+    <article>
+      <div class="bar"><h2>Shared capacity</h2><small id="delivered"></small></div>
+      <p>Solid policy / dashed ungoverned replay. Daily flows, queue snapshots and cumulative costs use separate scales.</p>
+      <div id="rates"></div>
+      <p id="resources"></p>
+      <p id="cost"></p>
+    </article>
+  </section>
+  <section aria-label="Governor settings">
+    <h2>Replay a policy</h2>
+    <p>Same synthetic requests, calendar and seed on both sides. Only the research replay sees actual debt.</p>
+    <form id="policy">
+      <label>Controller<select name="controller" id="controller"></select></label>
+      <label>Demand &amp; incidents<select name="scenario" id="scenario"></select></label>
+      <label>Auto reviews / day<input type="number" name="quota" min="0" max="12" required></label>
+      <label>Risk budget (points)<input type="number" name="limit" min="1" max="2000" required></label>
+      <label>Target (% of budget)<input type="number" name="target" min="0" max="100" required></label>
+      <label>Feedback delay (days)<input type="number" name="latency" min="0" max="100" required></label>
+      <label>Scan allowance (%)<input type="number" name="allocation" min="0" max="100" required></label>
+      <label>Extra requests / shock<input type="number" name="shock" min="0" max="12" required></label>
+      <label>Authority<select name="delegated"><option value="0">Central</option><option value="1">Delegated</option></select></label>
+      <label>Operation<select name="shadow"><option value="0">Enforce</option><option value="1">Shadow only</option></select></label>
+      <button type="submit" class="primary">Replay from day 1</button>
+      <button id="shock" type="button">Inject surge</button>
+    </form>
+    <article>
+      <h2>Two-quarter challenge</h2>
+      <p>Ship 380 changes, at least 120 each quarter, and admit 7 automated requests in the last 28 days. Stay within 180 points through repeated shocks.</p>
+      <output id="challenge"></output>
+    </article>
+    <article>
+      <h2>Decision history</h2>
+      <p>Maximize delivery within the risk and credit budgets. Results are measured on the day a change takes effect, not causal estimates.</p>
+      <select id="decision" aria-label="Intervention"></select>
+      <p id="reason"></p><p id="effect"></p>
+      <details><summary>Evidence and authority</summary><pre id="bom"></pre></details>
+    </article>
+    <button id="export">Export simulated policy</button>
+  </section>
+</main>
+<script type="module" src="security-governor.js"></script>
+</html>
