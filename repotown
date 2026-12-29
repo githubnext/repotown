@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+resolve_source() {
+  local src="$1" dir target
+  while [ -L "$src" ]; do
+    dir="$(cd -P "$(dirname "$src")" && pwd)"
+    target="$(readlink "$src")"
+    if [[ "$target" == /* ]]; then
+      src="$target"
+    else
+      src="$dir/$target"
+    fi
+  done
+  dir="$(cd -P "$(dirname "$src")" && pwd)"
+  printf '%s/%s\n' "$dir" "$(basename "$src")"
+}
+
+SCRIPT_PATH="$(resolve_source "${BASH_SOURCE[0]}")"
+REPO_ROOT="$(dirname "$SCRIPT_PATH")"
+PKG_JSON="$REPO_ROOT/package.json"
+
+parse_required_node() {
+  local line=""
+  if [ -f "$PKG_JSON" ]; then
+    while IFS= read -r raw || [ -n "$raw" ]; do
+      if [[ "$raw" =~ \"node\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
+        line="${BASH_REMATCH[1]}"
+        break
+      fi
+    done < "$PKG_JSON"
+  fi
+  printf '%s\n' "${line:-">=26.15.1"}"
+}
+
+REQUIRED_RANGE="$(parse_required_node)"
+REQ_MIN="26.15.1"
+REQ_MAX=""
+if [[ "$REQUIRED_RANGE" =~ \>=([0-9]+\.[0-9]+\.[0-9]+) ]]; then
+  REQ_MIN="${BASH_REMATCH[1]}"
+fi
+if [[ "$REQUIRED_RANGE" =~ \<([0-9]+(\.[0-9]+\.[0-9]+)?) ]]; then
+  REQ_MAX="${BASH_REMATCH[1]}"
+  if [[ "$REQ_MAX" != *.* ]]; then
+    REQ_MAX="${REQ_MAX}.0.0"
+  fi
+fi
+
+ver_ge() {
+  local a="$1" b="$2"
+  local IFS=.
+  local -a va=($a) vb=($b)
+  local i ai bi
+  for i in 0 1 2; do
+    ai="${va[$i]:-0}"
+    bi="${vb[$i]:-0}"
+    if (( 10#$ai > 10#$bi )); then return 0; fi
+    if (( 10#$ai < 10#$bi )); then return 1; fi
+  done
+  return 0
+}
+
+ver_lt() {
+  ! ver_ge "$1" "$2"
+}
+
+node_version_of() {
+  local bin="$1" out
+  [ -x "$bin" ] && [ ! -d "$bin" ] || return 1
+  out="$("$bin" --version 2>/dev/null)" || return 1
+  [[ "$out" =~ ^v([0-9]+\.[0-9]+\.[0-9]+) ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+node_compatible() {
+  local ver="$1"
+  ver_ge "$ver" "$REQ_MIN" || return 1
+  if [ -n "$REQ_MAX" ]; then
+    ver_lt "$ver" "$REQ_MAX" || return 1
+  fi
+  return 0
+}
+
+locate_node() {
+  local candidate ver best_bin="" best_ver="0.0.0"
+  local -a found_incompatible=()
+
+  if [ -n "${REPOTOWN_NODE:-}" ]; then
+    if ! ver="$(node_version_of "$REPOTOWN_NODE")"; then
+      printf 'repotown: REPOTOWN_NODE is not a runnable Node.js binary: %s\n' "$REPOTOWN_NODE" >&2
+      return 78
+    fi
+    if ! node_compatible "$ver"; then
+      printf 'repotown: Node.js v%s (%s) does not satisfy %s from package.json\n' "$ver" "$REPOTOWN_NODE" "$REQUIRED_RANGE" >&2
+      return 78
+    fi
+    printf '%s\n' "$REPOTOWN_NODE"
+    return 0
+  fi
+
+  local -a candidates=()
+  if command -v node >/dev/null 2>&1; then
+    candidates+=("$(command -v node)")
+  fi
+
+  local IFS_SAVE="$IFS" dir
+  IFS=:
+  for dir in ${PATH:-}; do
+    [ -n "$dir" ] && candidates+=("$dir/node")
+  done
+  IFS="$IFS_SAVE"
+
+  local nvm_root="${NVM_DIR:-${HOME:-}/.nvm}/versions/node"
+  if [ -d "$nvm_root" ]; then
+    for dir in "$nvm_root"/*; do
+      [ -d "$dir" ] && candidates+=("$dir/bin/node")
+    done
+  fi
+
+  if [ -n "${FNM_MULTISHELL_PATH:-}" ]; then
+    candidates+=("$FNM_MULTISHELL_PATH/bin/node")
+  fi
+  local fnm_root="${XDG_DATA_HOME:-${HOME:-}/.local/share}/fnm/node-versions"
+  if [ -d "$fnm_root" ]; then
+    for dir in "$fnm_root"/*; do
+      [ -d "$dir" ] && candidates+=("$dir/installation/bin/node")
+    done
+  fi
+
+  local volta_root="${VOLTA_HOME:-${HOME:-}/.volta}/tools/image/node"
+  if [ -d "$volta_root" ]; then
+    for dir in "$volta_root"/*; do
+      [ -d "$dir" ] && candidates+=("$dir/bin/node")
+    done
+  fi
+
+  candidates+=("/opt/homebrew/bin/node" "/usr/local/bin/node" "/usr/bin/node")
+
+  # If the active PATH node already satisfies package.json, prefer it immediately.
+  if [ "${#candidates[@]}" -gt 0 ]; then
+    if ver="$(node_version_of "${candidates[0]}")" && node_compatible "$ver"; then
+      printf '%s\n' "${candidates[0]}"
+      return 0
+    fi
+  fi
+
+  local seen="|"
+  for candidate in "${candidates[@]}"; do
+    [[ "$seen" == *"|$candidate|"* ]] && continue
+    seen="${seen}${candidate}|"
+    if ver="$(node_version_of "$candidate")"; then
+      if node_compatible "$ver"; then
+        if [ -z "$best_bin" ] || ver_ge "$ver" "$best_ver"; then
+          best_bin="$candidate"
+          best_ver="$ver"
+        fi
+      else
+        found_incompatible+=("v$ver ($candidate)")
+      fi
+    fi
+  done
+
+  if [ -n "$best_bin" ]; then
+    printf '%s\n' "$best_bin"
+    return 0
+  fi
+
+  if [ "${#found_incompatible[@]}" -gt 0 ]; then
+    printf 'repotown: Node.js %s is required (found: %s).\n' "$REQUIRED_RANGE" "${found_incompatible[*]}" >&2
+  else
+    printf 'repotown: Node.js %s is required, and no node executable was found.\n' "$REQUIRED_RANGE" >&2
+  fi
+  return 78
+}
+
+NODE_BIN="$(locate_node)" || exit $?
+export REPOTOWN_ROOT="$REPO_ROOT"
+exec "$NODE_BIN" "$REPO_ROOT/src/cli/repotown.mjs" "$@"

@@ -35,6 +35,7 @@ export const RUNTIME_FILES = [
   ...["fetch-runtime.mjs", "statebyte.mjs", "statebyte.schema.json"].map(name => `${SKILL}/scripts/${name}`),
   ...["aw", "dev", "playbook", "research"].map(name => `.repotown/skills/${name}/SKILL.md`),
   "package.json",
+  "repotown",
   "LICENSE", "README.md", "spec/city.proto", "release-notes.md",
 ].sort().map(file => [file, join(ROOT, file)]);
 

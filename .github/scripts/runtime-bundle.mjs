@@ -25,11 +25,11 @@ function octal(value, width) {
   return value.toString(8).padStart(width - 1, "0") + "\0";
 }
 
-function header(name, size, mtime) {
+function header(name, size, mtime, mode = 0o644) {
   if (Buffer.byteLength(name) > 100) throw new Error(`Archive path too long for ustar: ${name}`);
   const block = Buffer.alloc(512);
   block.write(name, 0, "utf8");
-  block.write(octal(0o644, 8), 100);
+  block.write(octal(mode, 8), 100);
   block.write(octal(0, 8), 108);
   block.write(octal(0, 8), 116);
   block.write(octal(size, 12), 124);
@@ -46,7 +46,8 @@ function header(name, size, mtime) {
 export function tar(entries, mtime = 0) {
   const parts = [];
   for (const [name, data] of entries) {
-    parts.push(header(name, data.length, mtime), data, Buffer.alloc((512 - (data.length % 512)) % 512));
+    const mode = name === "repotown" ? 0o755 : 0o644;
+    parts.push(header(name, data.length, mtime, mode), data, Buffer.alloc((512 - (data.length % 512)) % 512));
   }
   parts.push(Buffer.alloc(1024));
   return Buffer.concat(parts);
@@ -66,8 +67,8 @@ function buildBundle(name, tag, sources, mtime) {
     }
     if (path === "package.json") {
       // The release is prebuilt: omit development dependencies and lifecycle hooks.
-      const { name, type, engines, scripts: { start, serve, diagnose, statebyte } } = JSON.parse(data.toString());
-      data = Buffer.from(JSON.stringify({ name, private: true, type, engines, scripts: { start, serve, diagnose, statebyte } }, null, 2) + "\n");
+      const { name, version, type, bin, engines, scripts: { start, serve, diagnose, statebyte, study } } = JSON.parse(data.toString());
+      data = Buffer.from(JSON.stringify({ name, ...(version && { version }), private: true, type, ...(bin && { bin }), engines, scripts: { start, serve, diagnose, statebyte, ...(study && { study }) } }, null, 2) + "\n");
     }
     return [path, data];
   });
