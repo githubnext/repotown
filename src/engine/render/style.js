@@ -223,6 +223,8 @@ const CSS = `
 .ccity-graph-launch button{flex:auto}
 .ccity-layers[data-graph=towngraph] .ccity-graph-evidence,.ccity-graph-stage~.ccity-islands{display:none}
 .ccity-graph-options{padding:8px 0;border-bottom:1px solid var(--_cc-line)}
+.ccity-atlas{width:min(92vw,1180px);padding:12px;background:var(--_cc-bg);border:1px solid var(--_cc-line)}
+.ccity-atlas iframe{display:block;width:100%;height:80vh;border:none}
 .ccity-graph-options>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
 .ccity-graph-caption{margin-top:6px;font-size:12px;line-height:1.4}
 .ccity-graph-stage{position:absolute;inset:0;isolation:isolate;overflow:clip;touch-action:none;cursor:grab;user-select:none}

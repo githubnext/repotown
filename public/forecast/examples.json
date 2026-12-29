@@ -1,4 +1,40 @@
 {
+  "monoculture": {
+    "version": 1, "study": "monoculture", "arm": "Independent stacks", "kind": "projection",
+    "origin": "Synthetic technology portfolio before first installation", "horizons": [6, 12, 24],
+    "controls": {
+      "width": { "value": 3, "values": [1, 2, 3, 5, 10] },
+      "providers": { "value": 3, "values": [1, 3] },
+      "release": { "value": 4, "values": [2, 4] },
+      "switching": { "value": 8, "values": [8, 16] },
+      "split": { "value": 31, "values": [0, 1, 27, 31] }
+    },
+    "reference": { "width": 1, "split": 0 },
+    "factors": {
+      "novelty": { "uncertainty": "parameter", "kind": "uniform", "mean": 30, "scale": 20, "integer": true },
+      "strength": { "uncertainty": "structural", "kind": "uniform", "mean": 70, "scale": 10, "integer": true }
+    },
+    "mixture": [
+      { "id": "routine", "config": { "capacity": 2 }, "weight": 0.75 },
+      { "id": "constrained", "config": { "capacity": 1 }, "weight": 0.25 }
+    ],
+    "outcomes": {
+      "exposure": { "metric": "loss", "op": "terminal", "direction": "min" },
+      "delivery": { "metric": "delivered", "op": "terminal", "direction": "max" },
+      "spend": { "metric": "cost", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 16, "inner": 2, "seed": 851, "maxTrials": 300 },
+    "sensitivities": [
+      { "kind": "delta", "x": "strength", "steps": [10], "outcome": "exposure" },
+      { "kind": "contrast", "x": "providers", "to": 1, "outcome": "exposure" },
+      { "kind": "contrast", "x": "release", "to": 2, "outcome": "exposure" },
+      { "kind": "contrast", "x": "switching", "to": 16, "outcome": "spend" },
+      { "kind": "contrast", "x": "split", "to": 27, "outcome": "exposure" },
+      { "kind": "contrast", "x": "width", "to": 5, "outcome": "exposure" }
+    ],
+    "optimization": { "outcome": "exposure", "replications": 8, "proposals": 2, "maxTrials": 256, "downside": 0.25 },
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] }
+  },
   "centralization": {
     "version": 1, "study": "centralization-dividend", "arm": "CAO", "kind": "projection",
     "origin": "Synthetic local installations before migration", "horizons": [4, 8, 12],

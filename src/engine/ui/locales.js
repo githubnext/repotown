@@ -156,6 +156,7 @@ const controls = {
   "layers.allEpisodes": "All episodes",
   "layers.episode": "Episode {number}",
   "layers.graph": "Episode graph",
+  "layers.atlas": "Technology atlas · synthetic enterprise",
   "layers.towngraph": "Town graph",
   "layers.membership": "Repository tiles",
   "layers.upstream": "Upstream repositories",

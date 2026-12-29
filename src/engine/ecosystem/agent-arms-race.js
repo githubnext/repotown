@@ -1,4 +1,5 @@
 import { createActionRuntime } from "../action-runtime.js";
+import { dependence } from "../dependence.js";
 import { defineActions } from "../actions.js";
 import { chargeCenter, remainingFunding } from "../enterprise.js";
 import { assess } from "../investigation.js";
@@ -13,7 +14,7 @@ import { revise } from "./security.js";
 const defaults = { development: 0, defense: 0, autonomy: 0, delay: 0, diverse: 0, reserve: 0,
   reviewers: 3, budget: 24, allocation: 50, price: 2, adaptive: 0, benign: 0, size: 1,
   topology: "hub", pressure: "continuous", policy: "fair", runners: 1, gpu: 2, investigators: 1,
-  devAutonomy: 100, externalAutonomy: 100, externalAdoption: 100 };
+  devAutonomy: 100, externalAutonomy: 100, externalAdoption: 100, commonShare: 0 };
 for (const role of ["dev", "def", "external"]) {
   Object.assign(defaults, { [`${role}Capability`]: 85, [`${role}Reliability`]: 85,
     [`${role}Hours`]: 24, [`${role}Concurrency`]: 3, [`${role}Cost`]: 1 });
@@ -64,6 +65,7 @@ export function agentArmsRace(seed, input = {}, horizon = 84, learning = undefin
   whole(horizon, 1, learning ? 730 : 365, "horizon");
   const p = racePolicy(input), runtime = scheduler(seed, p, learning);
   const draw = (...keys) => random(["race", seed, ...keys].join(":"))();
+  const assessDraw = dependence(seed);
   const log = createProvenance(), latent = new Map(), files = new Map(), covered = new Set();
   const inventory = [], ready = [], work = [], running = [], releases = [], decisions = [];
   const artifacts = new Map(), sessions = new Map();
@@ -106,7 +108,8 @@ export function agentArmsRace(seed, input = {}, horizon = 84, learning = undefin
   function signal(subject, stage) {
     const item = files.get(subject), condition = latent.get(item.id);
     const quality = Math.min(1, (item.auto ? p.defReliability / 100 : .9) + (learning?.detection(item.id) ?? 0));
-    const correlated = item.auto && draw(item.id, "blind") > quality;
+    const correlated = item.auto && (p.commonShare ? assessDraw(`blind:${item.id}`,
+      { [`batch:${item.batch}`]: p.commonShare / 100 }) : draw(item.id, "blind")) > quality;
     const seen = condition ? !correlated && draw(subject, stage) < quality * (stage === "scan" ?
       Math.min(1, condition.visibility + pressure / 6) : 1) : draw(subject, stage) < (1 - quality) * .6;
     return seen ? "concern" : "clear";

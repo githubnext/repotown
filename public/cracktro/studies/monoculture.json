@@ -1,0 +1,28 @@
+{
+  "id": "2026-12-29-monoculture",
+  "question": "Do ten automated reviewers give an enterprise ten independent opinions?",
+  "model": "./monoculture.js",
+  "steps": 24,
+  "batchSteps": 3,
+  "seeds": [7, 19, 23, 31, 43, 53, 67, 83],
+  "reference": "Copies",
+  "arms": {
+    "Single": { "reviewers": 1 },
+    "Copies": { "reviewers": 10 },
+    "Versions": { "skew": 1 },
+    "Shared instructions": { "split": 29 },
+    "Shared evidence": { "split": 27 },
+    "Models only": { "split": 1 },
+    "Independent stacks": { "split": 31 },
+    "Local": { "policy": "local" },
+    "Preferred": { "policy": "preferred" },
+    "Shared memory": { "split": 15 },
+    "Separate memory": { "split": 16 },
+    "Governor": { "policy": "risk", "reserve": 1 },
+    "Staged": { "pace": 3 },
+    "Majority": { "vote": "majority" },
+    "Specialists": { "vote": "specialist" },
+    "Human": { "vote": "escalate" }
+  },
+  "evidence": "Illustrative only. Eight paired two-year enterprises. One blinded known-error challenge per automated repository-month, separate from actual delivery. Compare Copies (synchronized upgrades) with Staged. No vendor estimates."
+}

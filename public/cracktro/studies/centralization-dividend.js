@@ -4,7 +4,7 @@ const controls = ["strategy", "estimand", "start", "eligibility", "owner", "impl
   "execution", "authorization", "repositories", "density", "frequency", "divergence", "heterogeneity", "expertise",
   "complexity", "utilization", "staff", "latency", "pins", "sharedFailure", "independentFailure", "capability",
   "growth", "churn", "shock", "migrate", "sequence", "cadence", "canary", "versions", "exceptions", "customization",
-  "retirement", "delegation", "abandon", "defer", "wage", "runner", "impact", "discount", "detailed", "populationSeed", "localFailure"];
+  "retirement", "delegation", "abandon", "defer", "wage", "runner", "impact", "discount", "detailed", "populationSeed", "localFailure", "commonShare"];
 const metrics = ["month", "repositories", "added", "removed", "installations", "active", "uninstalled", "builds",
   "repairs", "adopted", "retired", "abandoned", "unsupported", "demand", "attempts", "useful", "failed", "duplicated",
   "credits", "runnerHours", "localHours", "platformHours", "platformCapacity", "maintenance", "review", "product",

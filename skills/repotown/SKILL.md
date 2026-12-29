@@ -42,6 +42,11 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   shock, then trace versions, backlog and team costs. Use equivalent
   execution to isolate ownership; switch to native to include targeting.
   Run `/studies run centralization-dividend` for the matched greenfield year.
+- **Investigate reviewer independence:** open **Automation control room → Technology
+  atlas**, or **Layers → Episode graph → Layers → Technology atlas**. Switch
+  from models to evidence. Split the evidence, replay the same workload and
+  compare missed errors and deferred work. Run `/studies run monoculture`
+  for the matched two-year study. See `spec/empirical/monoculture.md`.
 - **Govern enterprise automation:** open **Automation control room → The Security Governor**
   or run `/studies run security-governor`. Compare the estimate with actual debt,
   inspect a delayed decision, then try the two-quarter challenge. Use **Shadow only**

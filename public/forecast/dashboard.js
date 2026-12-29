@@ -12,7 +12,7 @@ const num = x => x == null ? "—" : format(x);
 const names = { review: "Review capacity", ai: "AI adoption", production: "Production reliability", friday: "The Friday Release",
   observability: "Incident observability", ecosystem: "Software ecosystem", maintainer: "The Trusted Maintainer",
   epidemic: "The Phishing Epidemic", market: "The Security Marketplace", automation: "The Cost of Automation",
-  centralization: "The Centralization Dividend" };
+  centralization: "The Centralization Dividend", monoculture: "The Monoculture" };
 const heading = text => h("div", { class: "heading" }, h("h2", {}, text));
 const table = (label, headers, rows) => h("div", { class: "scroll" }, h("table", { "aria-label": label },
   h("thead", {}, h("tr", {}, headers.map(t => h("th", { scope: "col" }, t)))),
@@ -154,7 +154,10 @@ export function forecastDashboard(main, status, download) {
           status.remove();
           main.replaceChildren();
           const replay = { ...trial, config, steps: spec.horizons.at(-1), seed: row.seeds.exogenous };
-          if (entry.id === "centralization-dividend") {
+          if (entry.id === "monoculture") {
+            const { technologyAtlas } = await import("../cracktro/studies/technology-atlas.js");
+            main.append(await technologyAtlas(replay, download));
+          } else if (entry.id === "centralization-dividend") {
             const { ownershipLab } = await import("../cracktro/studies/ownership-lab.js");
             main.append(await ownershipLab(replay, download, true));
           } else if (entry.id === "cost-of-automation") {

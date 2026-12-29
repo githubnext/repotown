@@ -3,7 +3,7 @@ const controls = ["development", "defense", "autonomy", "delay", "diverse", "res
   "budget", "allocation", "price", "adaptive", "benign", "size", "topology", "pressure", "policy",
   "runners", "gpu", "investigators", "devAutonomy", "externalAutonomy", "externalAdoption",
   ...["dev", "def", "external"].flatMap(role =>
-    ["Capability", "Reliability", "Hours", "Concurrency", "Cost"].map(key => role + key))];
+    ["Capability", "Reliability", "Hours", "Concurrency", "Cost"].map(key => role + key)), "commonShare"];
 const metrics = ["day", "delivered", "value", "introduced", "eliminated", "verified", "stock", "unseen",
   "perceived", "exposure", "queue", "scans", "repairs", "repairWait", "shared", "correlated",
   "falsePositive", "unnecessary", "incomplete", "repeated", "precision", "recall", "human", "oversight",

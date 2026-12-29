@@ -1,5 +1,6 @@
 import { createActionRuntime } from "./action-runtime.js";
 import { createCAO } from "./cao.js";
+import { dependence } from "./dependence.js";
 import { compare, draw } from "./playbooks/manifest.js";
 import { repoAssist, repoAssistAdapter } from "./repo-assist.js";
 import { fail } from "./util.js";
@@ -15,7 +16,10 @@ export function campaignWave(seed, hour, candidates, ranked, slots, settings, se
   const worker = "issue-fix", profile = spec.workers[worker];
   spec.policy.workers = { [worker]: spec.policy.workers[worker] };
   const task = row => ({ worker, target: row.target, specificity: row.specificity });
-  const outcome = row => repoAssistAdapter.outcome(row, task(row), spec, seed, hour + (ranked ? .25 : 0));
+  const sample = dependence(seed);
+  const context = row => settings.commonShare ? { ...row,
+    failureTicket: sample(`campaign:${hour}:${row.name}`, { [`workflow:${hour}`]: settings.commonShare / 100 }) } : row;
+  const outcome = row => repoAssistAdapter.outcome(context(row), task(row), spec, seed, hour + (ranked ? .25 : 0));
   if (!settings.detailed) {
     // Specialization of createCAO.select for one live worker, no cooldown,
     // no queue or retries. No per-job Actions histories at enterprise scale.
@@ -32,7 +36,7 @@ export function campaignWave(seed, hour, candidates, ranked, slots, settings, se
   const cao = createCAO({ seed, inventory: candidates.map(({ id, name }) => ({ id, name })),
     campaigns: [spec], budget, concurrency: slots }, {
     runtime: () => runtime, observe: name => ({ name, score: rows.get(name).score }),
-    context: name => rows.get(name),
+    context: name => context(rows.get(name)),
   }, { "repo-assist": { ...repoAssistAdapter,
     plan: ({ name, score }) => ({ score, reason: "monthly intake", tasks: [task(rows.get(name))] }),
     apply: () => ({ status: "proposed" }),

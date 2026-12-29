@@ -1,4 +1,5 @@
 import { clamp, fail, random, oneOf } from "./util.js";
+import { dependence } from "./dependence.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
 import { observeTraffic, rolloutTraffic, standardTraffic } from "./telemetry.js";
 import { defineRollout, evaluateStage, startStage } from "./playbooks/rollout.js";
@@ -67,7 +68,14 @@ export function intensities(v, stress, at, c) {
 }
 
 export function createProduction({ seed, roster, config = {}, initial, startHours = 0, clockOffsetSeconds = 0, calendars = {},
-  repository = "simulation", airport = "airport", journal = true }) {
+  repository = "simulation", airport = "airport", journal = true, dependenceProfile = undefined }) {
+  if (dependenceProfile !== undefined) {
+    if (typeof dependenceProfile?.pool !== "string" || !dependenceProfile.pool.trim() ||
+      !Number.isFinite(dependenceProfile.share) || dependenceProfile.share < 0 || dependenceProfile.share > 1)
+      fail("Expected a production pool and a dependence share between zero and one");
+    dependenceProfile = { ...dependenceProfile };
+  }
+  const correlated = dependenceProfile && dependence(dependenceProfile.seed ?? seed, dependenceProfile.model);
   const c = defineProduction(config);
   if (!c) fail("Production disabled");
   roster = [...roster];
@@ -303,7 +311,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     const mu = (c.recovery + c.mitigation * effort + relief) / (1 + stress + (fault && !relief ? .5 : 0));
     const down = health === "unavailable" ? 0 : lambda;
     const up = health === "healthy" ? 0 : mu;
-    const total = down + up, u = failure(), choice = recover();
+    const total = down + up, u = correlated ? correlated(`${repository}:${airport}:${at}`,
+      { [`production:${dependenceProfile.pool}:${at}`]: dependenceProfile.share }) : failure(), choice = recover();
     if (u >= -Math.expm1(-total * dt)) return;
     if (choice < down / total) {
       if (!fault) {
@@ -642,6 +651,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     if (!journal) fail("Production command journal disabled");
     if (!r && !collector) fail("Enable rollout or observability to journal production commands");
     return structuredClone({ seed, roster, config: c, initial, startHours, commands, at, repository, airport,
+      ...(dependenceProfile && { dependenceProfile }),
       ...(clockOffsetSeconds && { clockOffsetSeconds }),
       ...(Object.keys(calendars).length && { calendars }) });
   }

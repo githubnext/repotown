@@ -25,6 +25,7 @@ node scripts/study.mjs forecast ecosystem > ecosystem.json
 node scripts/study.mjs forecast maintainer > maintainer.json
 node scripts/study.mjs forecast automation --jobs 2 > automation.json
 node scripts/study.mjs forecast centralization --jobs 2 > centralization.json
+node scripts/study.mjs forecast monoculture --jobs 2 --optimize > monoculture.json
 node scripts/study.mjs forecast epidemic > epidemic.json
 node scripts/study.mjs forecast friday --checkpoint friday-progress.json > friday.json
 node scripts/study.mjs forecast blind --jobs 2 > blind.json

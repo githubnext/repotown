@@ -4,6 +4,37 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Episode graph opens the synthetic atlas and replays an evidence split on the same workload", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, frames2 }) => {
+    const get = selector => town.viewer.el.querySelector(selector);
+    async function wait(read) {
+      for (let i = 0; i < 300; i++) {
+        if (read()) return read();
+        await frames2();
+      }
+      throw new Error("Atlas did not settle");
+    }
+    get('[title="Layers"]').click();
+    get('[data-graph="graph"]').click();
+    const atlas = await wait(() => get('[title="Technology atlas · synthetic enterprise"]'));
+    get('[title="Layers"]').click();
+    atlas.click();
+    const frame = get(".ccity-atlas iframe");
+    const find = selector => frame.contentDocument?.querySelector(selector);
+    await wait(() => find("svg.plot"));
+    const footprint = () => find("article h2").textContent;
+    const before = footprint();
+    find('[aria-label="Evidence"]').click();
+    await find("button.primary").onclick();
+    await wait(() => find("svg.plot"));
+    const after = footprint(), results = find("section").innerText;
+    get(".ccity-atlas button").click();
+    await wait(() => !get(".ccity-atlas iframe"));
+    return [before, after, results.includes("seed 7"), results.includes("9.4 effective reviews")];
+  });
+  assert.deepEqual(result, ["120 of 120 review seats", "12 of 120 review seats", true, true]);
+});
+
 cityTest("ownership lab replays a matched migration and replaces stale evidence on a staffing change", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

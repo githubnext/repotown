@@ -1,7 +1,7 @@
 /* global CracktroSim */
 // Illustrative enterprise; scheduling and inference assumptions in the Phase 9 ODD+D.
 const controls = ["controller", "delegated", "shadow", "scenario", "latency", "limit", "quota", "benign",
-  "verifiers", "allocation", "elasticity", "reliability", "coverage", "outage", "bias", "provision", "shock"];
+  "verifiers", "allocation", "elasticity", "reliability", "coverage", "outage", "bias", "provision", "shock", "commonShare"];
 const metrics = ["day", "delivered", "value", "admitted", "offered", "debt", "estimate", "limit", "stock",
   "queue", "developmentQueue", "verified", "violations", "excess", "overshoot", "switches", "spent",
   "inference", "fairness", "rejected", "exhaustion", "admission", "human", "saturation", "reversals"];

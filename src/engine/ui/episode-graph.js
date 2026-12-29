@@ -94,6 +94,14 @@ export function episodeGraph(h, panel, scene, message, leave) {
     return { key, input, row, countEl, label, tone: key === "membership" ? "idle" : "info", count: 0 };
   });
   const exit = button(text("town"), () => back());
+  const atlasDialog = h("dialog", { class: "ccity-atlas", "aria-label": text("atlas") });
+  const atlas = button(text("atlas"), () => {
+    const url = new URL("../../../studies.html?cityTime&arm=Shared%20evidence&seed=7#monoculture", import.meta.url);
+    atlasDialog.replaceChildren(button(text(panel.dataset.graph), () => atlasDialog.close()),
+      h("iframe", { title: text("atlas"), src: url.href }));
+    atlasDialog.showModal();
+  });
+  atlasDialog.onclose = () => atlasDialog.replaceChildren();
   const caption = h("div", { class: "ccity-graph-caption", role: "status" });
   const previous = button(text("previous"), () => focus(step - 1), "←");
   const next = button(text("next"), () => focus(step + 1), "→");
@@ -101,7 +109,7 @@ export function episodeGraph(h, panel, scene, message, leave) {
   const tour = h("span");
   const options = h("div", { class: "ccity-graph-options" },
     h("div", {}, heading, exit), h("label", {}, text("layout"), mode),
-    h("div", {}, previous, tour, next, show), caption);
+    h("div", {}, previous, tour, next, show), caption, atlas, atlasDialog);
   function switchGraph() {
     heading.textContent = text(panel.dataset.graph);
     stage.setAttribute("aria-label", `${heading.textContent}. ${text("graphHelp")}`);

@@ -20,7 +20,7 @@ const defaults = {
   staff: 1, latency: 1, pins: 20, sharedFailure: 8, localFailure: 8, independentFailure: 1, capability: 85,
   growth: 0, churn: 0, shock: 0, migrate: 1, sequence: 1, cadence: 1, canary: 10,
   versions: 2, exceptions: 100, customization: 8, retirement: 0, delegation: 0, abandon: 0,
-  eligibility: "all", defer: 0, wage: 60, runner: 2, impact: 1, discount: 5, detailed: 0,
+  eligibility: "all", defer: 0, wage: 60, runner: 2, impact: 1, discount: 5, detailed: 0, commonShare: 0,
 };
 const limits = { repositories: [1, 10001], density: [1, 5], complexity: [1, 5], staff: [0, 4000],
   growth: [0, 5], churn: [0, 5], migrate: [1, 36], sequence: [1, 36], shock: [0, 36],

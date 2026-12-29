@@ -1,6 +1,7 @@
 import recipe from "./cracktro/studies/agent-arms-race.json" with { type: "json" };
 import { agentArmsRace, racePolicy } from "./engine/modules/ecosystem/agent-arms-race.js";
 import { traceProvenance } from "./engine/modules/provenance.js";
+import { concentration } from "./engine/modules/technology.js";
 
 const $ = id => document.getElementById(id);
 const form = /** @type {HTMLFormElement} */ ($("policy"));
@@ -29,6 +30,12 @@ function populate(input) {
 }
 function lineage() {
   const id = Number(session.value);
+  const bills = events.map(e => e.dependencies).filter(b => b?.model);
+  const selected = events.find(e => e.id === id)?.dependencies;
+  $("concentration").textContent = bills.length && selected?.model ?
+    `Shared ancestry among ${bills.length} automated sessions · ` + ["model", "harness", "infrastructure"]
+      .map(k => `${k}: ${bills.filter(b => b[k] === selected[k]).length} matches (HHI ${concentration(bills, b => b[k]).hhi.toFixed(2)})`)
+      .join(" · ") : "";
   const rows = id ? traceProvenance(events, id) : [];
   const downstream = id ? traceProvenance(events, id, "forward").slice(1) : [];
   $("trace").replaceChildren(...[...rows, ...downstream].map(e => {

@@ -96,7 +96,7 @@ function outcome(context, task, spec, seed, start) {
     15 * (surface.maturity - surface.complexity) + 12 * (surface.coverage - .5) + .15 * (specificity - 70) -
     2 * pressure - surface.debt / 20 + 6 * (trust - .5) + recent - context.competing), 0, 99);
   const rate = field => profile[field] * (100 - skill) / 25;
-  if (ticket("failure") < rate("failure")) return { outcome: "failure" };
+  if ((context.failureTicket == null ? ticket("failure") : 100 * context.failureTicket) < rate("failure")) return { outcome: "failure" };
   if (ticket("noop") < rate("noop")) return { outcome: "noop" };
   const partial = ticket("partial") < rate("partial");
   const quality = skill === 100 ? 100 : clamp(skill + ticket("quality") % 21 - 10 - (partial ? 20 : 0), 0, 100);

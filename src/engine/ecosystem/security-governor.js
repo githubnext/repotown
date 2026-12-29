@@ -13,7 +13,7 @@ const defaults = { controller: "hybrid", scenario: "repeated", topology: "hub", 
   recovery: 56, demand: 2, shock: 6, limit: 180, quota: 3, allocation: 45, verifiers: 2, elasticity: 1,
   coverage: 95, sampling: 95, uncertainty: 10, latency: 2, retention: 21, outage: 0, bias: 100,
   provision: 7, cooldown: 4, gain: 6, target: 75, delegated: 0, shadow: 0, benign: 0, reliability: 85,
-  pressure: "continuous", size: 1 };
+  pressure: "continuous", size: 1, commonShare: 0 };
 const maxima = { warmup: 365, intervention: 365, recovery: 365, demand: 12, shock: 12, limit: 2000,
   quota: 12, verifiers: 8, elasticity: 4, retention: 365, bias: 300, provision: 60,
   cooldown: 30, gain: 30, delegated: 1, shadow: 1, benign: 1, size: 3 };
@@ -234,12 +234,22 @@ export function operatingRegion(row, prior) {
     bounded: Number(!row.violations && productive && !growing) };
 }
 
+// Observable portfolio rule: constrain the largest related group in each
+// panel. Separate critical verification from the producer, not just peers.
+export function technologyGovernor({ criticality, reported, reviewers, limit, pace }) {
+  const critical = criticality > 1;
+  const minimum = critical || reported ? 3 : 2;
+  const required = Math.ceil(reviewers / Math.max(1, Math.floor(limit * reviewers / 100)));
+  return { width: Math.max(minimum, required), separate: critical || reported,
+    split: critical || reported ? 31 : 13, pace: Math.max(3, pace) };
+}
+
 function simulate(seed, input, oracle, study = undefined) {
   const policy = exportGovernor(input), p = policy.assumptions;
   const horizon = study?.horizon ?? p.warmup + p.intervention + p.recovery;
   const race = agentArmsRace(seed, { development: 100, defense: 50, autonomy: 5, diverse: 1,
     adaptive: Number(p.controller === "adaptive"), benign: p.benign, size: p.size, topology: p.topology,
-    pressure: p.pressure, devReliability: p.reliability, defReliability: p.reliability }, horizon, study?.plant);
+    pressure: p.pressure, commonShare: p.commonShare, devReliability: p.reliability, defReliability: p.reliability }, horizon, study?.plant);
   const sensor = observer(seed, oracle ? { ...p, latency: 0, coverage: 100, sampling: 100, outage: 0,
     uncertainty: 0, retention: 21 } : p);
   const rules = controllers(p);
@@ -247,6 +257,7 @@ function simulate(seed, input, oracle, study = undefined) {
     policy.actuators.learning = study.investment.rule;
     rules.push(study.investment.controller);
   }
+
   const initial = Object.fromEntries(Object.entries(policy.actuators).map(([k, v]) => [k, v.initial]));
   const loop = governance({ ...policy, initial, controllers: rules, shadow: !!p.shadow });
   let row = { ...race.measures(), ...race.ledger(), limit: p.limit, estimate: -1, exhaustion: -1,

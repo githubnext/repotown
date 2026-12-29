@@ -8,6 +8,18 @@ import { observeTraffic } from "../src/engine/telemetry.js";
 const initial = { id: "initial", quality: 1, debt: 0, size: 0 };
 const bad = { id: "bad", quality: 0, debt: 1, size: 500 };
 const create = (config = {}, seed = 3) => createProduction({ seed, initial, roster: ["a", "b"], config });
+test("production pool shocks survive journal replay and couple separate repositories", () => {
+  const make = (repository, pool = "west") => createProduction({ seed: 42, repository, initial, roster: ["a"],
+    config: { baseline: .2, rollout: { stages: [.5], window: 2 } },
+    dependenceProfile: { pool, model: "shock", share: 1 } });
+  assert.throws(() => make("a", ""), /production pool/);
+  const a = make("a"), b = make("b");
+  const history = advance(a, 144).healthHistory;
+  assert.deepEqual(history, advance(b, 144).healthHistory);
+  assert.notDeepEqual(history, advance(make("b", "east"), 144).healthHistory);
+  const restored = restoreProduction(a.save());
+  assert.deepEqual(advance(a, 12), advance(restored, 12));
+});
 function advance(sim, n = 1) {
   for (let i = 0; i < n; i++) sim.step();
   return sim.snapshot();

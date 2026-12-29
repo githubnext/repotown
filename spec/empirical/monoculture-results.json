@@ -1,0 +1,5238 @@
+{
+  "id": "2026-12-29-monoculture",
+  "seeds": [
+    7,
+    19,
+    23,
+    31,
+    43,
+    53,
+    67,
+    83
+  ],
+  "columns": [
+    "effective",
+    "miss",
+    "joint",
+    "loss",
+    "cost",
+    "delivered"
+  ],
+  "observations": {
+    "Single": {
+      "means": {
+        "effective": 1,
+        "miss": 0.285156,
+        "pair": null,
+        "conditional": null,
+        "triple": null,
+        "joint": 0.285156,
+        "agreement": 1,
+        "actualMiss": 0.766248,
+        "lastBenefit": 0.714844,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 903.75,
+        "escaped": 59.5,
+        "delivered": 228.5,
+        "cost": 1344,
+        "maintenance": 48,
+        "integration": 0,
+        "validation": 24,
+        "retention": 0,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 48.625,
+        "largest": 18,
+        "saturation": 0.84375,
+        "pending": 43.75,
+        "displaced": 0
+      },
+      "marginal": [
+        0.714844
+      ],
+      "profile": {
+        "model": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "provider": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "version": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          1,
+          0.21875,
+          0.21875,
+          491,
+          1344,
+          244
+        ],
+        [
+          1,
+          0.357639,
+          0.357639,
+          1718,
+          1344,
+          205
+        ],
+        [
+          1,
+          0.256944,
+          0.256944,
+          907,
+          1344,
+          232
+        ],
+        [
+          1,
+          0.357639,
+          0.357639,
+          1800,
+          1344,
+          194
+        ],
+        [
+          1,
+          0.5,
+          0.5,
+          935,
+          1344,
+          194
+        ],
+        [
+          1,
+          0.232639,
+          0.232639,
+          512,
+          1344,
+          251
+        ],
+        [
+          1,
+          0.149306,
+          0.149306,
+          344,
+          1344,
+          261
+        ],
+        [
+          1,
+          0.208333,
+          0.208333,
+          523,
+          1344,
+          247
+        ]
+      ]
+    },
+    "Copies": {
+      "means": {
+        "effective": 1.260385,
+        "miss": 0.285069,
+        "pair": 0.245747,
+        "conditional": 0.834156,
+        "triple": 0.243605,
+        "joint": 0.24349,
+        "agreement": 0.672743,
+        "actualMiss": 0.771911,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 900.375,
+        "escaped": 59,
+        "delivered": 229,
+        "cost": 3936,
+        "maintenance": 48,
+        "integration": 0,
+        "validation": 24,
+        "retention": 0,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 48.375,
+        "largest": 18,
+        "saturation": 0.84375,
+        "pending": 43.25,
+        "displaced": 0
+      },
+      "marginal": [
+        0.714844,
+        0.039931,
+        0.001736,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "provider": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "version": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          1.299871,
+          0.224306,
+          0.177083,
+          491,
+          3936,
+          244
+        ],
+        [
+          1.150761,
+          0.347917,
+          0.3125,
+          1718,
+          3936,
+          205
+        ],
+        [
+          1.258668,
+          0.258333,
+          0.211806,
+          907,
+          3936,
+          232
+        ],
+        [
+          1.145439,
+          0.356597,
+          0.322917,
+          1792,
+          3936,
+          195
+        ],
+        [
+          1.114741,
+          0.505903,
+          0.475694,
+          928,
+          3936,
+          195
+        ],
+        [
+          1.250128,
+          0.216667,
+          0.177083,
+          503,
+          3936,
+          252
+        ],
+        [
+          1.555368,
+          0.142014,
+          0.090278,
+          341,
+          3936,
+          262
+        ],
+        [
+          1.308102,
+          0.228819,
+          0.180556,
+          523,
+          3936,
+          247
+        ]
+      ]
+    },
+    "Versions": {
+      "means": {
+        "effective": 1.372922,
+        "miss": 0.282248,
+        "pair": 0.229205,
+        "conditional": 0.787612,
+        "triple": 0.220229,
+        "joint": 0.215278,
+        "agreement": 0.62717,
+        "actualMiss": 0.733394,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 853.5,
+        "escaped": 52.75,
+        "delivered": 235.25,
+        "cost": 3936,
+        "maintenance": 48,
+        "integration": 0,
+        "validation": 24,
+        "retention": 0,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 42.5,
+        "largest": 18,
+        "saturation": 0.822917,
+        "pending": 36.875,
+        "displaced": 0
+      },
+      "marginal": [
+        0.714844,
+        0.06684,
+        0.002604,
+        0.000434,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "provider": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "version": {
+          "hhi": 0.34,
+          "entropy": 1.0889,
+          "diversity": 2.971004,
+          "exposure": 0.4,
+          "overlap": 0.334454,
+          "critical": 0.34
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          1.782356,
+          0.189931,
+          0.09375,
+          262,
+          3936,
+          261
+        ],
+        [
+          1.209512,
+          0.328819,
+          0.277778,
+          1688,
+          3936,
+          208
+        ],
+        [
+          1.31375,
+          0.269792,
+          0.211806,
+          907,
+          3936,
+          232
+        ],
+        [
+          1.245243,
+          0.348611,
+          0.288194,
+          1750,
+          3936,
+          205
+        ],
+        [
+          1.211367,
+          0.464583,
+          0.402778,
+          854,
+          3936,
+          215
+        ],
+        [
+          1.250128,
+          0.216667,
+          0.177083,
+          503,
+          3936,
+          252
+        ],
+        [
+          1.626864,
+          0.187847,
+          0.090278,
+          341,
+          3936,
+          262
+        ],
+        [
+          1.34416,
+          0.251736,
+          0.180556,
+          523,
+          3936,
+          247
+        ]
+      ]
+    },
+    "Shared instructions": {
+      "means": {
+        "effective": 5.043855,
+        "miss": 0.25408,
+        "pair": 0.092612,
+        "conditional": 0.356138,
+        "triple": 0.057548,
+        "joint": 0.047743,
+        "agreement": 0.130642,
+        "actualMiss": 0.36273,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0.9,
+        "loss": 62.625,
+        "escaped": 11.875,
+        "delivered": 276.125,
+        "cost": 6934.8,
+        "maintenance": 1459.2,
+        "integration": 529.2,
+        "validation": 729.6,
+        "retention": 352.8,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 10.125,
+        "largest": 12.25,
+        "saturation": 0.166667,
+        "pending": 5.625,
+        "displaced": 0
+      },
+      "marginal": [
+        0.721354,
+        0.172309,
+        0.031684,
+        0.017361,
+        0.008681,
+        0.000868,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "provider": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "version": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "evidence": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "knowledge": {
+          "hhi": 0.008333,
+          "entropy": 4.787492,
+          "diversity": 120,
+          "exposure": 0.008333,
+          "overlap": 0,
+          "critical": 0.011111
+        }
+      },
+      "bySeed": [
+        [
+          3.012806,
+          0.264931,
+          0.090278,
+          95,
+          6934.8,
+          269
+        ],
+        [
+          4.221449,
+          0.249653,
+          0.045139,
+          43,
+          6934.8,
+          282
+        ],
+        [
+          9.881984,
+          0.234375,
+          0.006944,
+          4,
+          6934.8,
+          286
+        ],
+        [
+          4.780064,
+          0.255208,
+          0.045139,
+          56,
+          6934.8,
+          275
+        ],
+        [
+          3.396393,
+          0.34375,
+          0.100694,
+          102,
+          6934.8,
+          259
+        ],
+        [
+          4.257956,
+          0.215625,
+          0.045139,
+          110,
+          6934.8,
+          275
+        ],
+        [
+          6.607761,
+          0.242361,
+          0.003472,
+          2,
+          6934.8,
+          287
+        ],
+        [
+          4.192426,
+          0.226736,
+          0.045139,
+          89,
+          6934.8,
+          276
+        ]
+      ]
+    },
+    "Shared evidence": {
+      "means": {
+        "effective": 4.305185,
+        "miss": 0.252344,
+        "pair": 0.109886,
+        "conditional": 0.414361,
+        "triple": 0.081344,
+        "joint": 0.073351,
+        "agreement": 0.19184,
+        "actualMiss": 0.446036,
+        "lastBenefit": 0,
+        "implementationDiversity": 0.9,
+        "informationDiversity": 0,
+        "loss": 174.75,
+        "escaped": 18.25,
+        "delivered": 269.75,
+        "cost": 6934.8,
+        "maintenance": 1459.2,
+        "integration": 529.2,
+        "validation": 729.6,
+        "retention": 352.8,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 11.375,
+        "largest": 13.75,
+        "saturation": 0.421875,
+        "pending": 3.375,
+        "displaced": 0
+      },
+      "marginal": [
+        0.721354,
+        0.150174,
+        0.036024,
+        0.013889,
+        0.00434,
+        0.000868,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "provider": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "version": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "implementation": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "infrastructure": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 0.008333,
+          "entropy": 4.787492,
+          "diversity": 120,
+          "exposure": 0.008333,
+          "overlap": 0,
+          "critical": 0.011111
+        }
+      },
+      "bySeed": [
+        [
+          2.83703,
+          0.246528,
+          0.086806,
+          193,
+          6934.8,
+          264
+        ],
+        [
+          8.096943,
+          0.210764,
+          0.003472,
+          16,
+          6934.8,
+          287
+        ],
+        [
+          4.089424,
+          0.217014,
+          0.048611,
+          119,
+          6934.8,
+          274
+        ],
+        [
+          8.674655,
+          0.212847,
+          0.003472,
+          2,
+          6934.8,
+          287
+        ],
+        [
+          2.254512,
+          0.373264,
+          0.184028,
+          364,
+          6934.8,
+          249
+        ],
+        [
+          2.767654,
+          0.245486,
+          0.086806,
+          190,
+          6934.8,
+          271
+        ],
+        [
+          3.708962,
+          0.251042,
+          0.045139,
+          86,
+          6934.8,
+          275
+        ],
+        [
+          2.012297,
+          0.261806,
+          0.128472,
+          428,
+          6934.8,
+          251
+        ]
+      ]
+    },
+    "Models only": {
+      "means": {
+        "effective": 1.784108,
+        "miss": 0.274392,
+        "pair": 0.186651,
+        "conditional": 0.65452,
+        "triple": 0.174693,
+        "joint": 0.172309,
+        "agreement": 0.409288,
+        "actualMiss": 0.613803,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 461.875,
+        "escaped": 40.375,
+        "delivered": 247.625,
+        "cost": 4119.6,
+        "maintenance": 134.4,
+        "integration": 32.4,
+        "validation": 67.2,
+        "retention": 21.6,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 29,
+        "largest": 18,
+        "saturation": 0.713542,
+        "pending": 21.375,
+        "displaced": 0
+      },
+      "marginal": [
+        0.714844,
+        0.090712,
+        0.009549,
+        0.009983,
+        0.00217,
+        0.000434,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "provider": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "version": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          1.593093,
+          0.266319,
+          0.177083,
+          467,
+          4119.6,
+          246
+        ],
+        [
+          1.611245,
+          0.330903,
+          0.21875,
+          866,
+          4119.6,
+          232
+        ],
+        [
+          2.30589,
+          0.216319,
+          0.09375,
+          144,
+          4119.6,
+          269
+        ],
+        [
+          2.115251,
+          0.19375,
+          0.09375,
+          173,
+          4119.6,
+          261
+        ],
+        [
+          1.42757,
+          0.463542,
+          0.361111,
+          840,
+          4119.6,
+          208
+        ],
+        [
+          1.540549,
+          0.249653,
+          0.170139,
+          408,
+          4119.6,
+          254
+        ],
+        [
+          2.18922,
+          0.225694,
+          0.090278,
+          341,
+          4119.6,
+          262
+        ],
+        [
+          1.490043,
+          0.248958,
+          0.173611,
+          456,
+          4119.6,
+          249
+        ]
+      ]
+    },
+    "Independent stacks": {
+      "means": {
+        "effective": 8.202881,
+        "miss": 0.244271,
+        "pair": 0.067274,
+        "conditional": 0.271876,
+        "triple": 0.025047,
+        "joint": 0.011719,
+        "agreement": 0.085938,
+        "actualMiss": 0.301833,
+        "lastBenefit": 0,
+        "implementationDiversity": 0.9,
+        "informationDiversity": 0.9,
+        "loss": 17.75,
+        "escaped": 3.25,
+        "delivered": 284.75,
+        "cost": 7118.4,
+        "maintenance": 1545.6,
+        "integration": 561.6,
+        "validation": 772.8,
+        "retention": 374.4,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 2.375,
+        "largest": 3.5,
+        "saturation": 0.03125,
+        "pending": 0.125,
+        "displaced": 0
+      },
+      "marginal": [
+        0.721354,
+        0.18967,
+        0.047743,
+        0.018229,
+        0.009983,
+        0.001302,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "provider": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "version": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "implementation": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "infrastructure": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "evidence": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "knowledge": {
+          "hhi": 0.008333,
+          "entropy": 4.787492,
+          "diversity": 120,
+          "exposure": 0.008333,
+          "overlap": 0,
+          "critical": 0.011111
+        }
+      },
+      "bySeed": [
+        [
+          9.39566,
+          0.218403,
+          0.006944,
+          8,
+          7118.4,
+          286
+        ],
+        [
+          8.486427,
+          0.234375,
+          0.003472,
+          16,
+          7118.4,
+          287
+        ],
+        [
+          9.708564,
+          0.237847,
+          0.006944,
+          4,
+          7118.4,
+          286
+        ],
+        [
+          10.318912,
+          0.260069,
+          0.003472,
+          2,
+          7118.4,
+          287
+        ],
+        [
+          6.69572,
+          0.289583,
+          0.020833,
+          12,
+          7118.4,
+          282
+        ],
+        [
+          10.554523,
+          0.211111,
+          0.003472,
+          9,
+          7118.4,
+          287
+        ],
+        [
+          6.301648,
+          0.253819,
+          0.003472,
+          2,
+          7118.4,
+          287
+        ],
+        [
+          4.161591,
+          0.248958,
+          0.045139,
+          89,
+          7118.4,
+          276
+        ]
+      ]
+    },
+    "Local": {
+      "means": {
+        "effective": 1.242939,
+        "miss": 0.273047,
+        "pair": 0.232485,
+        "conditional": 0.84166,
+        "triple": 0.230165,
+        "joint": 0.230035,
+        "agreement": 0.665365,
+        "actualMiss": 0.758314,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 729.25,
+        "escaped": 53.125,
+        "delivered": 234.875,
+        "cost": 4372.916667,
+        "maintenance": 158.5,
+        "integration": 41.4375,
+        "validation": 79.25,
+        "retention": 27.625,
+        "migration": 152,
+        "switches": 4,
+        "reservedUsed": 0,
+        "peak": 38.125,
+        "largest": 12.5,
+        "saturation": 0.895833,
+        "pending": 35.125,
+        "displaced": 0
+      },
+      "marginal": [
+        0.727865,
+        0.039931,
+        0.00217,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 0.420139,
+          "entropy": 1.005606,
+          "diversity": 2.78963,
+          "exposure": 0.5,
+          "overlap": 0.415266,
+          "critical": 0.416667
+        },
+        "provider": {
+          "hhi": 0.420139,
+          "entropy": 1.005606,
+          "diversity": 2.78963,
+          "exposure": 0.5,
+          "overlap": 0.415266,
+          "critical": 0.416667
+        },
+        "version": {
+          "hhi": 0.420139,
+          "entropy": 1.005606,
+          "diversity": 2.78963,
+          "exposure": 0.5,
+          "overlap": 0.415266,
+          "critical": 0.416667
+        },
+        "implementation": {
+          "hhi": 0.420139,
+          "entropy": 1.005606,
+          "diversity": 2.78963,
+          "exposure": 0.5,
+          "overlap": 0.415266,
+          "critical": 0.416667
+        },
+        "infrastructure": {
+          "hhi": 0.420139,
+          "entropy": 1.005606,
+          "diversity": 2.78963,
+          "exposure": 0.5,
+          "overlap": 0.415266,
+          "critical": 0.416667
+        },
+        "evidence": {
+          "hhi": 0.420139,
+          "entropy": 1.005606,
+          "diversity": 2.78963,
+          "exposure": 0.5,
+          "overlap": 0.415266,
+          "critical": 0.416667
+        },
+        "knowledge": {
+          "hhi": 0.420139,
+          "entropy": 1.005606,
+          "diversity": 2.78963,
+          "exposure": 0.5,
+          "overlap": 0.415266,
+          "critical": 0.416667
+        }
+      },
+      "bySeed": [
+        [
+          1.204851,
+          0.306597,
+          0.263889,
+          438,
+          4419,
+          240
+        ],
+        [
+          1.233865,
+          0.270833,
+          0.225694,
+          1114,
+          4363.416667,
+          226
+        ],
+        [
+          1.217602,
+          0.301042,
+          0.256944,
+          1056,
+          4385,
+          220
+        ],
+        [
+          1.168089,
+          0.298611,
+          0.263889,
+          909,
+          4368.583333,
+          225
+        ],
+        [
+          1.176856,
+          0.356597,
+          0.315972,
+          1068,
+          4307.666667,
+          219
+        ],
+        [
+          1.331305,
+          0.169097,
+          0.128472,
+          221,
+          4372.666667,
+          256
+        ],
+        [
+          1.220423,
+          0.283681,
+          0.239583,
+          753,
+          4466,
+          230
+        ],
+        [
+          1.390526,
+          0.197917,
+          0.145833,
+          275,
+          4301,
+          263
+        ]
+      ]
+    },
+    "Preferred": {
+      "means": {
+        "effective": 1.25809,
+        "miss": 0.272656,
+        "pair": 0.232012,
+        "conditional": 0.833775,
+        "triple": 0.229727,
+        "joint": 0.229601,
+        "agreement": 0.663628,
+        "actualMiss": 0.738849,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 757.5,
+        "escaped": 52.375,
+        "delivered": 235.625,
+        "cost": 4286.729167,
+        "maintenance": 135.25,
+        "integration": 32.71875,
+        "validation": 67.625,
+        "retention": 21.8125,
+        "migration": 161,
+        "switches": 5.125,
+        "reservedUsed": 0,
+        "peak": 38.375,
+        "largest": 14,
+        "saturation": 0.890625,
+        "pending": 34,
+        "displaced": 0
+      },
+      "marginal": [
+        0.727431,
+        0.040799,
+        0.00217,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 0.586806,
+          "entropy": 0.710215,
+          "diversity": 2.093478,
+          "exposure": 0.708333,
+          "overlap": 0.583333,
+          "critical": 0.589506
+        },
+        "provider": {
+          "hhi": 0.586806,
+          "entropy": 0.710215,
+          "diversity": 2.093478,
+          "exposure": 0.708333,
+          "overlap": 0.583333,
+          "critical": 0.589506
+        },
+        "version": {
+          "hhi": 0.586806,
+          "entropy": 0.710215,
+          "diversity": 2.093478,
+          "exposure": 0.708333,
+          "overlap": 0.583333,
+          "critical": 0.589506
+        },
+        "implementation": {
+          "hhi": 0.586806,
+          "entropy": 0.710215,
+          "diversity": 2.093478,
+          "exposure": 0.708333,
+          "overlap": 0.583333,
+          "critical": 0.589506
+        },
+        "infrastructure": {
+          "hhi": 0.586806,
+          "entropy": 0.710215,
+          "diversity": 2.093478,
+          "exposure": 0.708333,
+          "overlap": 0.583333,
+          "critical": 0.589506
+        },
+        "evidence": {
+          "hhi": 0.586806,
+          "entropy": 0.710215,
+          "diversity": 2.093478,
+          "exposure": 0.708333,
+          "overlap": 0.583333,
+          "critical": 0.589506
+        },
+        "knowledge": {
+          "hhi": 0.586806,
+          "entropy": 0.710215,
+          "diversity": 2.093478,
+          "exposure": 0.708333,
+          "overlap": 0.583333,
+          "critical": 0.589506
+        }
+      },
+      "bySeed": [
+        [
+          1.17565,
+          0.345486,
+          0.305556,
+          599,
+          4155.833333,
+          232
+        ],
+        [
+          1.187308,
+          0.303819,
+          0.263889,
+          1399,
+          4360.583333,
+          217
+        ],
+        [
+          1.311768,
+          0.230208,
+          0.180556,
+          823,
+          4319.666667,
+          241
+        ],
+        [
+          1.152038,
+          0.343403,
+          0.309028,
+          1353,
+          4327.083333,
+          205
+        ],
+        [
+          1.157622,
+          0.367014,
+          0.329861,
+          677,
+          4291.25,
+          228
+        ],
+        [
+          1.307455,
+          0.179167,
+          0.138889,
+          452,
+          4327.833333,
+          251
+        ],
+        [
+          1.289462,
+          0.239931,
+          0.190972,
+          517,
+          4335.5,
+          242
+        ],
+        [
+          1.48342,
+          0.172222,
+          0.118056,
+          240,
+          4176.083333,
+          269
+        ]
+      ]
+    },
+    "Shared memory": {
+      "means": {
+        "effective": 6.644653,
+        "miss": 0.243663,
+        "pair": 0.078945,
+        "conditional": 0.310398,
+        "triple": 0.04192,
+        "joint": 0.03125,
+        "agreement": 0.125434,
+        "actualMiss": 0.294105,
+        "lastBenefit": 0,
+        "implementationDiversity": 0.9,
+        "informationDiversity": 0.9,
+        "loss": 113.125,
+        "escaped": 8,
+        "delivered": 280,
+        "cost": 4670.4,
+        "maintenance": 393.6,
+        "integration": 129.6,
+        "validation": 196.8,
+        "retention": 86.4,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 6.875,
+        "largest": 3.25,
+        "saturation": 0.244792,
+        "pending": 5.875,
+        "displaced": 0
+      },
+      "marginal": [
+        0.714844,
+        0.18099,
+        0.044705,
+        0.017795,
+        0.009549,
+        0.000868,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "provider": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "version": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "implementation": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "infrastructure": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "evidence": {
+          "hhi": 0.1,
+          "entropy": 2.302585,
+          "diversity": 10,
+          "exposure": 0.1,
+          "overlap": 0.092437,
+          "critical": 0.1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          7.635102,
+          0.209028,
+          0.013889,
+          99,
+          4670.4,
+          284
+        ],
+        [
+          2.597435,
+          0.307986,
+          0.118056,
+          593,
+          4670.4,
+          254
+        ],
+        [
+          8.867575,
+          0.223958,
+          0.010417,
+          14,
+          4670.4,
+          285
+        ],
+        [
+          8.910891,
+          0.25,
+          0.010417,
+          26,
+          4670.4,
+          285
+        ],
+        [
+          5.164931,
+          0.291667,
+          0.038194,
+          109,
+          4670.4,
+          277
+        ],
+        [
+          10.376744,
+          0.191667,
+          0.003472,
+          9,
+          4670.4,
+          287
+        ],
+        [
+          5.697349,
+          0.235417,
+          0.006944,
+          25,
+          4670.4,
+          286
+        ],
+        [
+          3.907195,
+          0.239583,
+          0.048611,
+          30,
+          4670.4,
+          282
+        ]
+      ]
+    },
+    "Separate memory": {
+      "means": {
+        "effective": 1.372372,
+        "miss": 0.284158,
+        "pair": 0.23152,
+        "conditional": 0.785577,
+        "triple": 0.227731,
+        "joint": 0.227431,
+        "agreement": 0.585069,
+        "actualMiss": 0.74475,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 811.875,
+        "escaped": 55.375,
+        "delivered": 232.625,
+        "cost": 6384,
+        "maintenance": 1200,
+        "integration": 432,
+        "validation": 600,
+        "retention": 288,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 43.875,
+        "largest": 18,
+        "saturation": 0.833333,
+        "pending": 37.875,
+        "displaced": 0
+      },
+      "marginal": [
+        0.721354,
+        0.048611,
+        0.00217,
+        0.000434,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "provider": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "version": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 0.008333,
+          "entropy": 4.787492,
+          "diversity": 120,
+          "exposure": 0.008333,
+          "overlap": 0,
+          "critical": 0.011111
+        }
+      },
+      "bySeed": [
+        [
+          1.393062,
+          0.229514,
+          0.170139,
+          278,
+          6384,
+          246
+        ],
+        [
+          1.296189,
+          0.273958,
+          0.21875,
+          1209,
+          6384,
+          232
+        ],
+        [
+          1.340713,
+          0.272222,
+          0.211806,
+          907,
+          6384,
+          232
+        ],
+        [
+          1.198514,
+          0.361458,
+          0.315972,
+          1768,
+          6384,
+          197
+        ],
+        [
+          1.158119,
+          0.502431,
+          0.461806,
+          841,
+          6384,
+          198
+        ],
+        [
+          1.360655,
+          0.233681,
+          0.177083,
+          699,
+          6384,
+          245
+        ],
+        [
+          1.828774,
+          0.161111,
+          0.086806,
+          284,
+          6384,
+          263
+        ],
+        [
+          1.402953,
+          0.238889,
+          0.177083,
+          509,
+          6384,
+          248
+        ]
+      ]
+    },
+    "Governor": {
+      "means": {
+        "effective": 2.340257,
+        "miss": 0.248481,
+        "pair": 0.137722,
+        "conditional": 0.530487,
+        "triple": 0.098658,
+        "joint": 0.070747,
+        "agreement": 0.430122,
+        "actualMiss": 0.462383,
+        "lastBenefit": 0,
+        "implementationDiversity": 0.298177,
+        "informationDiversity": 0.649089,
+        "loss": 77.875,
+        "escaped": 15.125,
+        "delivered": 272.875,
+        "cost": 4698.78125,
+        "maintenance": 266.25,
+        "integration": 81.84375,
+        "validation": 133.125,
+        "retention": 150.5625,
+        "migration": 323,
+        "switches": 0,
+        "reservedUsed": 5.875,
+        "peak": 7.75,
+        "largest": 6.125,
+        "saturation": 0.229167,
+        "pending": 3.5,
+        "displaced": 0
+      },
+      "marginal": [
+        0.738281,
+        0.166667,
+        0.016493,
+        0.006944,
+        0,
+        0.000868,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 0.360868,
+          "entropy": 1.150168,
+          "diversity": 3.167111,
+          "exposure": 0.467708,
+          "overlap": 0.355497,
+          "critical": 0.307145
+        },
+        "provider": {
+          "hhi": 0.360868,
+          "entropy": 1.150168,
+          "diversity": 3.167111,
+          "exposure": 0.467708,
+          "overlap": 0.355497,
+          "critical": 0.307145
+        },
+        "version": {
+          "hhi": 0.360868,
+          "entropy": 1.150168,
+          "diversity": 3.167111,
+          "exposure": 0.467708,
+          "overlap": 0.355497,
+          "critical": 0.307145
+        },
+        "implementation": {
+          "hhi": 0.520503,
+          "entropy": 0.937839,
+          "diversity": 2.604149,
+          "exposure": 0.677083,
+          "overlap": 0.516474,
+          "critical": 0.317909
+        },
+        "infrastructure": {
+          "hhi": 0.360868,
+          "entropy": 1.150168,
+          "diversity": 3.167111,
+          "exposure": 0.467708,
+          "overlap": 0.355497,
+          "critical": 0.307145
+        },
+        "evidence": {
+          "hhi": 0.360868,
+          "entropy": 1.150168,
+          "diversity": 3.167111,
+          "exposure": 0.467708,
+          "overlap": 0.355497,
+          "critical": 0.307145
+        },
+        "knowledge": {
+          "hhi": 0.487448,
+          "entropy": 1.40094,
+          "diversity": 4.985707,
+          "exposure": 0.677083,
+          "overlap": 0.483141,
+          "critical": 0.241829
+        }
+      },
+      "bySeed": [
+        [
+          2.354096,
+          0.2375,
+          0.052083,
+          31,
+          4664.45,
+          276
+        ],
+        [
+          1.585751,
+          0.316667,
+          0.173611,
+          335,
+          5172.95,
+          244
+        ],
+        [
+          3.019087,
+          0.210417,
+          0.013889,
+          6,
+          4516.05,
+          285
+        ],
+        [
+          2.61805,
+          0.272917,
+          0.041667,
+          17,
+          4608.8,
+          280
+        ],
+        [
+          1.955917,
+          0.394097,
+          0.170139,
+          134,
+          4950,
+          255
+        ],
+        [
+          2.300592,
+          0.160069,
+          0.041667,
+          33,
+          4608.8,
+          279
+        ],
+        [
+          2.673513,
+          0.207639,
+          0.020833,
+          14,
+          4497.5,
+          285
+        ],
+        [
+          2.21505,
+          0.188542,
+          0.052083,
+          53,
+          4571.7,
+          279
+        ]
+      ]
+    },
+    "Staged": {
+      "means": {
+        "effective": 1.269015,
+        "miss": 0.278646,
+        "pair": 0.238841,
+        "conditional": 0.828544,
+        "triple": 0.236664,
+        "joint": 0.236545,
+        "agreement": 0.668837,
+        "actualMiss": 0.76923,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 879.875,
+        "escaped": 57.5,
+        "delivered": 230.5,
+        "cost": 3936,
+        "maintenance": 48,
+        "integration": 0,
+        "validation": 24,
+        "retention": 0,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 46.375,
+        "largest": 18,
+        "saturation": 0.84375,
+        "pending": 41.125,
+        "displaced": 0
+      },
+      "marginal": [
+        0.721788,
+        0.039931,
+        0.001736,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "provider": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "version": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          1.356219,
+          0.198611,
+          0.149306,
+          362,
+          3936,
+          249
+        ],
+        [
+          1.150761,
+          0.347917,
+          0.3125,
+          1718,
+          3936,
+          205
+        ],
+        [
+          1.258668,
+          0.258333,
+          0.211806,
+          907,
+          3936,
+          232
+        ],
+        [
+          1.153795,
+          0.34375,
+          0.309028,
+          1774,
+          3936,
+          199
+        ],
+        [
+          1.119081,
+          0.493056,
+          0.461806,
+          911,
+          3936,
+          198
+        ],
+        [
+          1.250128,
+          0.216667,
+          0.177083,
+          503,
+          3936,
+          252
+        ],
+        [
+          1.555368,
+          0.142014,
+          0.090278,
+          341,
+          3936,
+          262
+        ],
+        [
+          1.308102,
+          0.228819,
+          0.180556,
+          523,
+          3936,
+          247
+        ]
+      ]
+    },
+    "Majority": {
+      "means": {
+        "effective": 1.260385,
+        "miss": 0.285069,
+        "pair": 0.245747,
+        "conditional": 0.834156,
+        "triple": 0.243605,
+        "joint": 0.24349,
+        "agreement": 0.672743,
+        "actualMiss": 0.771911,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 900.375,
+        "escaped": 59,
+        "delivered": 229,
+        "cost": 3936,
+        "maintenance": 48,
+        "integration": 0,
+        "validation": 24,
+        "retention": 0,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 48.375,
+        "largest": 18,
+        "saturation": 0.84375,
+        "pending": 43.25,
+        "displaced": 0
+      },
+      "marginal": [
+        0.714844,
+        0.039931,
+        0.001736,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "provider": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "version": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          1.299871,
+          0.224306,
+          0.177083,
+          491,
+          3936,
+          244
+        ],
+        [
+          1.150761,
+          0.347917,
+          0.3125,
+          1718,
+          3936,
+          205
+        ],
+        [
+          1.258668,
+          0.258333,
+          0.211806,
+          907,
+          3936,
+          232
+        ],
+        [
+          1.145439,
+          0.356597,
+          0.322917,
+          1792,
+          3936,
+          195
+        ],
+        [
+          1.114741,
+          0.505903,
+          0.475694,
+          928,
+          3936,
+          195
+        ],
+        [
+          1.250128,
+          0.216667,
+          0.177083,
+          503,
+          3936,
+          252
+        ],
+        [
+          1.555368,
+          0.142014,
+          0.090278,
+          341,
+          3936,
+          262
+        ],
+        [
+          1.308102,
+          0.228819,
+          0.180556,
+          523,
+          3936,
+          247
+        ]
+      ]
+    },
+    "Specialists": {
+      "means": {
+        "effective": 1.260385,
+        "miss": 0.285069,
+        "pair": 0.245747,
+        "conditional": 0.834156,
+        "triple": 0.243605,
+        "joint": 0.24349,
+        "agreement": 0.672743,
+        "actualMiss": 0.778267,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 912.375,
+        "escaped": 60,
+        "delivered": 228,
+        "cost": 3936,
+        "maintenance": 48,
+        "integration": 0,
+        "validation": 24,
+        "retention": 0,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 48.875,
+        "largest": 18,
+        "saturation": 0.84375,
+        "pending": 43.5,
+        "displaced": 0
+      },
+      "marginal": [
+        0.714844,
+        0.039931,
+        0.001736,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "provider": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "version": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          1.299871,
+          0.224306,
+          0.177083,
+          491,
+          3936,
+          244
+        ],
+        [
+          1.150761,
+          0.347917,
+          0.3125,
+          1718,
+          3936,
+          205
+        ],
+        [
+          1.258668,
+          0.258333,
+          0.211806,
+          907,
+          3936,
+          232
+        ],
+        [
+          1.145439,
+          0.356597,
+          0.322917,
+          1792,
+          3936,
+          195
+        ],
+        [
+          1.114741,
+          0.505903,
+          0.475694,
+          935,
+          3936,
+          194
+        ],
+        [
+          1.250128,
+          0.216667,
+          0.177083,
+          589,
+          3936,
+          246
+        ],
+        [
+          1.555368,
+          0.142014,
+          0.090278,
+          344,
+          3936,
+          261
+        ],
+        [
+          1.308102,
+          0.228819,
+          0.180556,
+          523,
+          3936,
+          247
+        ]
+      ]
+    },
+    "Human": {
+      "means": {
+        "effective": 1.260385,
+        "miss": 0.285069,
+        "pair": 0.245747,
+        "conditional": 0.834156,
+        "triple": 0.243605,
+        "joint": 0.24349,
+        "agreement": 0.672743,
+        "actualMiss": 0.741816,
+        "lastBenefit": 0,
+        "implementationDiversity": 0,
+        "informationDiversity": 0,
+        "loss": 314.5,
+        "escaped": 33.875,
+        "delivered": 254.125,
+        "cost": 5088,
+        "maintenance": 48,
+        "integration": 0,
+        "validation": 24,
+        "retention": 0,
+        "migration": 120,
+        "switches": 0,
+        "reservedUsed": 0,
+        "peak": 24.875,
+        "largest": 9.625,
+        "saturation": 0.739583,
+        "pending": 19.625,
+        "displaced": 0
+      },
+      "marginal": [
+        0.714844,
+        0.039931,
+        0.001736,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "model": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "provider": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "version": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "implementation": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "infrastructure": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "evidence": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        },
+        "knowledge": {
+          "hhi": 1,
+          "entropy": 0,
+          "diversity": 1,
+          "exposure": 1,
+          "overlap": 1,
+          "critical": 1
+        }
+      },
+      "bySeed": [
+        [
+          1.299871,
+          0.224306,
+          0.177083,
+          111,
+          5088,
+          264
+        ],
+        [
+          1.150761,
+          0.347917,
+          0.3125,
+          688,
+          5088,
+          233
+        ],
+        [
+          1.258668,
+          0.258333,
+          0.211806,
+          481,
+          5088,
+          249
+        ],
+        [
+          1.145439,
+          0.356597,
+          0.322917,
+          610,
+          5088,
+          241
+        ],
+        [
+          1.114741,
+          0.505903,
+          0.475694,
+          230,
+          5088,
+          239
+        ],
+        [
+          1.250128,
+          0.216667,
+          0.177083,
+          126,
+          5088,
+          271
+        ],
+        [
+          1.555368,
+          0.142014,
+          0.090278,
+          84,
+          5088,
+          272
+        ],
+        [
+          1.308102,
+          0.228819,
+          0.180556,
+          186,
+          5088,
+          264
+        ]
+      ]
+    }
+  },
+  "primary": {
+    "loss": {
+      "mean": -882.625,
+      "ci95": [
+        -1301.375,
+        -532.25
+      ]
+    },
+    "cost": {
+      "mean": 3182.4,
+      "ci95": [
+        3182.4,
+        3182.4
+      ]
+    },
+    "delivered": {
+      "mean": 55.75,
+      "ci95": [
+        39.375,
+        73.759375
+      ]
+    },
+    "joint": {
+      "mean": -0.231771,
+      "ci95": [
+        -0.310764,
+        -0.161024
+      ]
+    },
+    "effective": {
+      "mean": 6.942496,
+      "ci95": [
+        5.40671,
+        8.371187
+      ]
+    }
+  },
+  "validation": [
+    {
+      "model": "independent",
+      "n": 100000,
+      "p": 0.25,
+      "marginal": [
+        0.24946,
+        0.25052,
+        0.25247
+      ],
+      "pairs": [
+        [
+          {
+            "target": 0.25,
+            "joint": 0.24946,
+            "rho": 1,
+            "correlation": 1
+          },
+          {
+            "target": 0.0625,
+            "joint": 0.06339,
+            "rho": 0,
+            "correlation": 0.004775
+          },
+          {
+            "target": 0.0625,
+            "joint": 0.06254,
+            "rho": 0,
+            "correlation": -0.002347
+          }
+        ],
+        [
+          {
+            "target": 0.0625,
+            "joint": 0.06339,
+            "rho": 0,
+            "correlation": 0.004775
+          },
+          {
+            "target": 0.25,
+            "joint": 0.25052,
+            "rho": 1,
+            "correlation": 1
+          },
+          {
+            "target": 0.0625,
+            "joint": 0.06358,
+            "rho": 0,
+            "correlation": 0.00176
+          }
+        ],
+        [
+          {
+            "target": 0.0625,
+            "joint": 0.06254,
+            "rho": 0,
+            "correlation": -0.002347
+          },
+          {
+            "target": 0.0625,
+            "joint": 0.06358,
+            "rho": 0,
+            "correlation": 0.00176
+          },
+          {
+            "target": 0.25,
+            "joint": 0.25247,
+            "rho": 1,
+            "correlation": 1
+          }
+        ]
+      ]
+    },
+    {
+      "model": "gaussian",
+      "n": 100000,
+      "p": 0.5,
+      "marginal": [
+        0.50011,
+        0.50205,
+        0.50047
+      ],
+      "pairs": [
+        [
+          {
+            "target": 0.5,
+            "joint": 0.50011,
+            "rho": 1,
+            "correlation": 1
+          },
+          {
+            "target": 0.352416,
+            "joint": 0.35304,
+            "rho": 0.409666,
+            "correlation": 0.407843
+          },
+          {
+            "target": 0.282047,
+            "joint": 0.28153,
+            "rho": 0.128188,
+            "correlation": 0.12496
+          }
+        ],
+        [
+          {
+            "target": 0.352416,
+            "joint": 0.35304,
+            "rho": 0.409666,
+            "correlation": 0.407843
+          },
+          {
+            "target": 0.5,
+            "joint": 0.50205,
+            "rho": 1,
+            "correlation": 1
+          },
+          {
+            "target": 0.282047,
+            "joint": 0.28341,
+            "rho": 0.128188,
+            "correlation": 0.128597
+          }
+        ],
+        [
+          {
+            "target": 0.282047,
+            "joint": 0.28153,
+            "rho": 0.128188,
+            "correlation": 0.12496
+          },
+          {
+            "target": 0.282047,
+            "joint": 0.28341,
+            "rho": 0.128188,
+            "correlation": 0.128597
+          },
+          {
+            "target": 0.5,
+            "joint": 0.50047,
+            "rho": 1,
+            "correlation": 1
+          }
+        ]
+      ]
+    },
+    {
+      "model": "shock",
+      "n": 100000,
+      "p": 0.25,
+      "marginal": [
+        0.25164,
+        0.25221,
+        0.25131
+      ],
+      "pairs": [
+        [
+          {
+            "target": 0.25,
+            "joint": 0.25164,
+            "rho": 1,
+            "correlation": 1
+          },
+          {
+            "target": 0.168476,
+            "joint": 0.1693,
+            "rho": 0.565205,
+            "correlation": 0.561576
+          },
+          {
+            "target": 0.095813,
+            "joint": 0.09774,
+            "rho": 0.177672,
+            "correlation": 0.183283
+          }
+        ],
+        [
+          {
+            "target": 0.168476,
+            "joint": 0.1693,
+            "rho": 0.565205,
+            "correlation": 0.561576
+          },
+          {
+            "target": 0.25,
+            "joint": 0.25221,
+            "rho": 1,
+            "correlation": 1
+          },
+          {
+            "target": 0.095813,
+            "joint": 0.09739,
+            "rho": 0.177672,
+            "correlation": 0.180527
+          }
+        ],
+        [
+          {
+            "target": 0.095813,
+            "joint": 0.09774,
+            "rho": 0.177672,
+            "correlation": 0.183283
+          },
+          {
+            "target": 0.095813,
+            "joint": 0.09739,
+            "rho": 0.177672,
+            "correlation": 0.180527
+          },
+          {
+            "target": 0.25,
+            "joint": 0.25131,
+            "rho": 1,
+            "correlation": 1
+          }
+        ]
+      ]
+    }
+  ],
+  "calibration": [
+    {
+      "strength": 20,
+      "counts": [
+        315,
+        150,
+        35
+      ],
+      "redacted": {
+        "mass": [
+          {
+            "value": 20,
+            "weight": 0.25
+          },
+          {
+            "value": 40,
+            "weight": 0.25
+          },
+          {
+            "value": 60,
+            "weight": 0.25
+          },
+          {
+            "value": 80,
+            "weight": 0.25
+          }
+        ],
+        "mean": 50,
+        "interval": [
+          20,
+          60,
+          80
+        ],
+        "boundaryMass": 0.5,
+        "modes": []
+      },
+      "paired": {
+        "mass": [
+          {
+            "value": 20,
+            "weight": 0.999949
+          },
+          {
+            "value": 40,
+            "weight": 0.000051
+          },
+          {
+            "value": 60,
+            "weight": 0
+          },
+          {
+            "value": 80,
+            "weight": 0
+          }
+        ],
+        "mean": 20.00102,
+        "interval": [
+          20,
+          20,
+          20
+        ],
+        "boundaryMass": 0.999949,
+        "modes": [
+          {
+            "value": 20,
+            "weight": 0.999949
+          }
+        ]
+      },
+      "mixture": [
+        {
+          "id": "particle-0",
+          "config": {
+            "strength": 20
+          },
+          "weight": 0.999949
+        },
+        {
+          "id": "particle-1",
+          "config": {
+            "strength": 40
+          },
+          "weight": 0.000051
+        },
+        {
+          "id": "particle-2",
+          "config": {
+            "strength": 60
+          },
+          "weight": 0
+        },
+        {
+          "id": "particle-3",
+          "config": {
+            "strength": 80
+          },
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "strength": 40,
+      "counts": [
+        319,
+        117,
+        64
+      ],
+      "redacted": {
+        "mass": [
+          {
+            "value": 20,
+            "weight": 0.25
+          },
+          {
+            "value": 40,
+            "weight": 0.25
+          },
+          {
+            "value": 60,
+            "weight": 0.25
+          },
+          {
+            "value": 80,
+            "weight": 0.25
+          }
+        ],
+        "mean": 50,
+        "interval": [
+          20,
+          60,
+          80
+        ],
+        "boundaryMass": 0.5,
+        "modes": []
+      },
+      "paired": {
+        "mass": [
+          {
+            "value": 20,
+            "weight": 0.00033
+          },
+          {
+            "value": 40,
+            "weight": 0.999611
+          },
+          {
+            "value": 60,
+            "weight": 0.000058
+          },
+          {
+            "value": 80,
+            "weight": 0
+          }
+        ],
+        "mean": 39.994568,
+        "interval": [
+          40,
+          40,
+          40
+        ],
+        "boundaryMass": 0.00033,
+        "modes": [
+          {
+            "value": 40,
+            "weight": 0.999611
+          }
+        ]
+      },
+      "mixture": [
+        {
+          "id": "particle-0",
+          "config": {
+            "strength": 20
+          },
+          "weight": 0.00033
+        },
+        {
+          "id": "particle-1",
+          "config": {
+            "strength": 40
+          },
+          "weight": 0.999611
+        },
+        {
+          "id": "particle-2",
+          "config": {
+            "strength": 60
+          },
+          "weight": 0.000058
+        },
+        {
+          "id": "particle-3",
+          "config": {
+            "strength": 80
+          },
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "strength": 60,
+      "counts": [
+        322,
+        90,
+        88
+      ],
+      "redacted": {
+        "mass": [
+          {
+            "value": 20,
+            "weight": 0.25
+          },
+          {
+            "value": 40,
+            "weight": 0.25
+          },
+          {
+            "value": 60,
+            "weight": 0.25
+          },
+          {
+            "value": 80,
+            "weight": 0.25
+          }
+        ],
+        "mean": 50,
+        "interval": [
+          20,
+          60,
+          80
+        ],
+        "boundaryMass": 0.5,
+        "modes": []
+      },
+      "paired": {
+        "mass": [
+          {
+            "value": 20,
+            "weight": 0
+          },
+          {
+            "value": 40,
+            "weight": 0.001311
+          },
+          {
+            "value": 60,
+            "weight": 0.998689
+          },
+          {
+            "value": 80,
+            "weight": 0
+          }
+        ],
+        "mean": 59.973772,
+        "interval": [
+          60,
+          60,
+          60
+        ],
+        "boundaryMass": 0,
+        "modes": [
+          {
+            "value": 60,
+            "weight": 0.998689
+          }
+        ]
+      },
+      "mixture": [
+        {
+          "id": "particle-0",
+          "config": {
+            "strength": 20
+          },
+          "weight": 0
+        },
+        {
+          "id": "particle-1",
+          "config": {
+            "strength": 40
+          },
+          "weight": 0.001311
+        },
+        {
+          "id": "particle-2",
+          "config": {
+            "strength": 60
+          },
+          "weight": 0.998689
+        },
+        {
+          "id": "particle-3",
+          "config": {
+            "strength": 80
+          },
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "strength": 80,
+      "counts": [
+        338,
+        45,
+        117
+      ],
+      "redacted": {
+        "mass": [
+          {
+            "value": 20,
+            "weight": 0.25
+          },
+          {
+            "value": 40,
+            "weight": 0.25
+          },
+          {
+            "value": 60,
+            "weight": 0.25
+          },
+          {
+            "value": 80,
+            "weight": 0.25
+          }
+        ],
+        "mean": 50,
+        "interval": [
+          20,
+          60,
+          80
+        ],
+        "boundaryMass": 0.5,
+        "modes": []
+      },
+      "paired": {
+        "mass": [
+          {
+            "value": 20,
+            "weight": 0
+          },
+          {
+            "value": 40,
+            "weight": 0
+          },
+          {
+            "value": 60,
+            "weight": 0.000001
+          },
+          {
+            "value": 80,
+            "weight": 0.999999
+          }
+        ],
+        "mean": 79.999987,
+        "interval": [
+          80,
+          80,
+          80
+        ],
+        "boundaryMass": 0.999999,
+        "modes": [
+          {
+            "value": 80,
+            "weight": 0.999999
+          }
+        ]
+      },
+      "mixture": [
+        {
+          "id": "particle-0",
+          "config": {
+            "strength": 20
+          },
+          "weight": 0
+        },
+        {
+          "id": "particle-1",
+          "config": {
+            "strength": 40
+          },
+          "weight": 0
+        },
+        {
+          "id": "particle-2",
+          "config": {
+            "strength": 60
+          },
+          "weight": 0.000001
+        },
+        {
+          "id": "particle-3",
+          "config": {
+            "strength": 80
+          },
+          "weight": 0.999999
+        }
+      ]
+    }
+  ],
+  "weighted": [
+    {
+      "strength": 20,
+      "forecast": 131.265782
+    },
+    {
+      "strength": 40,
+      "forecast": 440.530426
+    },
+    {
+      "strength": 60,
+      "forecast": 569.330997
+    },
+    {
+      "strength": 80,
+      "forecast": 798.874848
+    }
+  ],
+  "effects": {
+    "model": {
+      "joint": {
+        "mean": -0.082248,
+        "ci95": [
+          -0.138455,
+          -0.031451
+        ]
+      },
+      "loss": {
+        "mean": -455.28125,
+        "ci95": [
+          -829.527539,
+          -147.064844
+        ]
+      },
+      "effective": {
+        "mean": 1.622547,
+        "ci95": [
+          0.900821,
+          2.45852
+        ]
+      }
+    },
+    "harness": {
+      "joint": {
+        "mean": -0.032118,
+        "ci95": [
+          -0.054698,
+          -0.012153
+        ]
+      },
+      "loss": {
+        "mean": -45.234375,
+        "ci95": [
+          -77.279687,
+          -17.157617
+        ]
+      },
+      "effective": {
+        "mean": 0.823201,
+        "ci95": [
+          0.341334,
+          1.37885
+        ]
+      }
+    },
+    "evidence": {
+      "joint": {
+        "mean": -0.057075,
+        "ci95": [
+          -0.09094,
+          -0.025163
+        ]
+      },
+      "loss": {
+        "mean": -175.671875,
+        "ci95": [
+          -272.049414,
+          -76.54707
+        ]
+      },
+      "effective": {
+        "mean": 1.5284,
+        "ci95": [
+          0.968025,
+          2.053566
+        ]
+      }
+    },
+    "infrastructure": {
+      "joint": {
+        "mean": -0.042535,
+        "ci95": [
+          -0.05708,
+          -0.026904
+        ]
+      },
+      "loss": {
+        "mean": -119.15625,
+        "ci95": [
+          -183.249219,
+          -58.265039
+        ]
+      },
+      "effective": {
+        "mean": 1.312697,
+        "ci95": [
+          0.871254,
+          1.788247
+        ]
+      }
+    },
+    "memory": {
+      "joint": {
+        "mean": -0.017795,
+        "ci95": [
+          -0.042969,
+          -0.00325
+        ]
+      },
+      "loss": {
+        "mean": -92.71875,
+        "ci95": [
+          -236.625,
+          6.632812
+        ]
+      },
+      "effective": {
+        "mean": 0.436521,
+        "ci95": [
+          0.247927,
+          0.727791
+        ]
+      }
+    }
+  },
+  "contexts": [
+    {
+      "config": {
+        "repositories": 6,
+        "release": 2,
+        "adoption": 50,
+        "novelty": 10,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -111.125,
+        "ci95": [
+          -208.890625,
+          -36.375
+        ]
+      },
+      "delivered": {
+        "mean": 8.125,
+        "ci95": [
+          4.996875,
+          11.125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 2,
+        "adoption": 50,
+        "novelty": 10,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -584.625,
+        "ci95": [
+          -943.8875,
+          -282.5
+        ]
+      },
+      "delivered": {
+        "mean": 29.875,
+        "ci95": [
+          18.875,
+          40.125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 6,
+        "adoption": 50,
+        "novelty": 10,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -103.375,
+        "ci95": [
+          -204.0375,
+          -30.625
+        ]
+      },
+      "delivered": {
+        "mean": 7.75,
+        "ci95": [
+          5,
+          10.375
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 6,
+        "adoption": 50,
+        "novelty": 10,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -576,
+        "ci95": [
+          -941.5,
+          -283.0375
+        ]
+      },
+      "delivered": {
+        "mean": 30.375,
+        "ci95": [
+          19.871875,
+          40.75
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 2,
+        "adoption": 100,
+        "novelty": 10,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -276.375,
+        "ci95": [
+          -483.88125,
+          -100.2125
+        ]
+      },
+      "delivered": {
+        "mean": 17.125,
+        "ci95": [
+          10.875,
+          22.625
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 2,
+        "adoption": 100,
+        "novelty": 10,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -1220.375,
+        "ci95": [
+          -1861.128125,
+          -631.934375
+        ]
+      },
+      "delivered": {
+        "mean": 60.625,
+        "ci95": [
+          35.496875,
+          84.753125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 6,
+        "adoption": 100,
+        "novelty": 10,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -273.25,
+        "ci95": [
+          -488.259375,
+          -90.328125
+        ]
+      },
+      "delivered": {
+        "mean": 17.125,
+        "ci95": [
+          10.75,
+          23.753125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 6,
+        "adoption": 100,
+        "novelty": 10,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -1221,
+        "ci95": [
+          -1872.3375,
+          -624.471875
+        ]
+      },
+      "delivered": {
+        "mean": 62.125,
+        "ci95": [
+          36.746875,
+          85.6375
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 2,
+        "adoption": 50,
+        "novelty": 60,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -108.625,
+        "ci95": [
+          -189.515625,
+          -49.496875
+        ]
+      },
+      "delivered": {
+        "mean": 8.375,
+        "ci95": [
+          5.75,
+          11.125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 2,
+        "adoption": 50,
+        "novelty": 60,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -587,
+        "ci95": [
+          -830.6,
+          -375.28125
+        ]
+      },
+      "delivered": {
+        "mean": 30.875,
+        "ci95": [
+          21.75,
+          40.628125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 6,
+        "adoption": 50,
+        "novelty": 60,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -103.875,
+        "ci95": [
+          -185.13125,
+          -48.49375
+        ]
+      },
+      "delivered": {
+        "mean": 8.25,
+        "ci95": [
+          6.25,
+          10.125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 6,
+        "adoption": 50,
+        "novelty": 60,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -569.25,
+        "ci95": [
+          -799.853125,
+          -374.3375
+        ]
+      },
+      "delivered": {
+        "mean": 30.75,
+        "ci95": [
+          24.246875,
+          37.5
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 2,
+        "adoption": 100,
+        "novelty": 60,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -274.25,
+        "ci95": [
+          -413.134375,
+          -151.86875
+        ]
+      },
+      "delivered": {
+        "mean": 17.25,
+        "ci95": [
+          12.75,
+          21.50625
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 2,
+        "adoption": 100,
+        "novelty": 60,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -1236.125,
+        "ci95": [
+          -1608.1875,
+          -846.246875
+        ]
+      },
+      "delivered": {
+        "mean": 63,
+        "ci95": [
+          46.125,
+          80.378125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 6,
+        "adoption": 100,
+        "novelty": 60,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -265.125,
+        "ci95": [
+          -409.628125,
+          -142.8375
+        ]
+      },
+      "delivered": {
+        "mean": 17,
+        "ci95": [
+          13.246875,
+          20.75
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 6,
+        "adoption": 100,
+        "novelty": 60,
+        "strength": 40
+      },
+      "loss": {
+        "mean": -1206.625,
+        "ci95": [
+          -1584.640625,
+          -842.475
+        ]
+      },
+      "delivered": {
+        "mean": 62.5,
+        "ci95": [
+          48.625,
+          77.5
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 2,
+        "adoption": 50,
+        "novelty": 10,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -202.25,
+        "ci95": [
+          -313.753125,
+          -104.615625
+        ]
+      },
+      "delivered": {
+        "mean": 12.75,
+        "ci95": [
+          8.875,
+          17.375
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 2,
+        "adoption": 50,
+        "novelty": 10,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -1020.375,
+        "ci95": [
+          -1293.5,
+          -733.50625
+        ]
+      },
+      "delivered": {
+        "mean": 50.875,
+        "ci95": [
+          37.240625,
+          64.753125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 6,
+        "adoption": 50,
+        "novelty": 10,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -190.75,
+        "ci95": [
+          -305.00625,
+          -87.371875
+        ]
+      },
+      "delivered": {
+        "mean": 11.625,
+        "ci95": [
+          7.625,
+          16
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 6,
+        "adoption": 50,
+        "novelty": 10,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -942.875,
+        "ci95": [
+          -1259.821875,
+          -621.54375
+        ]
+      },
+      "delivered": {
+        "mean": 46.25,
+        "ci95": [
+          33.125,
+          60.625
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 2,
+        "adoption": 100,
+        "novelty": 10,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -519.375,
+        "ci95": [
+          -762.81875,
+          -306.19375
+        ]
+      },
+      "delivered": {
+        "mean": 28.125,
+        "ci95": [
+          20.121875,
+          37
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 2,
+        "adoption": 100,
+        "novelty": 10,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -2227.125,
+        "ci95": [
+          -2865.878125,
+          -1639.328125
+        ]
+      },
+      "delivered": {
+        "mean": 112,
+        "ci95": [
+          82.496875,
+          143.509375
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 6,
+        "adoption": 100,
+        "novelty": 10,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -480.5,
+        "ci95": [
+          -741.83125,
+          -253.709375
+        ]
+      },
+      "delivered": {
+        "mean": 25.625,
+        "ci95": [
+          18,
+          34.875
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 6,
+        "adoption": 100,
+        "novelty": 10,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -2059.5,
+        "ci95": [
+          -2828.6375,
+          -1360.1125
+        ]
+      },
+      "delivered": {
+        "mean": 102,
+        "ci95": [
+          73.49375,
+          135.75
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 2,
+        "adoption": 50,
+        "novelty": 60,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -190.75,
+        "ci95": [
+          -258.503125,
+          -123.4875
+        ]
+      },
+      "delivered": {
+        "mean": 12.5,
+        "ci95": [
+          9.246875,
+          15.875
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 2,
+        "adoption": 50,
+        "novelty": 60,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -979.125,
+        "ci95": [
+          -1165.909375,
+          -780.084375
+        ]
+      },
+      "delivered": {
+        "mean": 48.75,
+        "ci95": [
+          39.246875,
+          58.5
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 6,
+        "adoption": 50,
+        "novelty": 60,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -176.75,
+        "ci95": [
+          -247.503125,
+          -108.49375
+        ]
+      },
+      "delivered": {
+        "mean": 11.25,
+        "ci95": [
+          8.25,
+          14
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 6,
+        "adoption": 50,
+        "novelty": 60,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -927.75,
+        "ci95": [
+          -1119.03125,
+          -714.61875
+        ]
+      },
+      "delivered": {
+        "mean": 44.75,
+        "ci95": [
+          36.746875,
+          53.25
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 2,
+        "adoption": 100,
+        "novelty": 60,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -499.875,
+        "ci95": [
+          -609.76875,
+          -389.996875
+        ]
+      },
+      "delivered": {
+        "mean": 28.25,
+        "ci95": [
+          21.99375,
+          35.128125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 2,
+        "adoption": 100,
+        "novelty": 60,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -2101.375,
+        "ci95": [
+          -2506.375,
+          -1728.2875
+        ]
+      },
+      "delivered": {
+        "mean": 108.25,
+        "ci95": [
+          86.121875,
+          133.003125
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 6,
+        "release": 6,
+        "adoption": 100,
+        "novelty": 60,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -459.5,
+        "ci95": [
+          -579.38125,
+          -341.24375
+        ]
+      },
+      "delivered": {
+        "mean": 25.625,
+        "ci95": [
+          20.125,
+          31.25
+        ]
+      }
+    },
+    {
+      "config": {
+        "repositories": 24,
+        "release": 6,
+        "adoption": 100,
+        "novelty": 60,
+        "strength": 95
+      },
+      "loss": {
+        "mean": -1976.125,
+        "ci95": [
+          -2469.2625,
+          -1505.203125
+        ]
+      },
+      "delivered": {
+        "mean": 98.125,
+        "ci95": [
+          78.371875,
+          120.128125
+        ]
+      }
+    }
+  ],
+  "limited": {
+    "Copies": {
+      "effective": 1.260385,
+      "miss": 0.285069,
+      "pair": 0.245747,
+      "conditional": 0.834156,
+      "triple": 0.243605,
+      "joint": 0.24349,
+      "agreement": 0.672743,
+      "actualMiss": 0.771911,
+      "lastBenefit": 0,
+      "implementationDiversity": 0,
+      "informationDiversity": 0,
+      "loss": 900.375,
+      "escaped": 59,
+      "delivered": 229,
+      "cost": 3936,
+      "maintenance": 48,
+      "integration": 0,
+      "validation": 24,
+      "retention": 0,
+      "migration": 120,
+      "switches": 0,
+      "reservedUsed": 0,
+      "peak": 48.375,
+      "largest": 18,
+      "saturation": 0.84375,
+      "pending": 43.25,
+      "displaced": 0
+    },
+    "Governor": {
+      "effective": 2.347406,
+      "miss": 0.247332,
+      "pair": 0.136545,
+      "conditional": 0.528725,
+      "triple": 0.097469,
+      "joint": 0.069526,
+      "agreement": 0.429991,
+      "actualMiss": 0.460174,
+      "lastBenefit": 0,
+      "implementationDiversity": 0.295695,
+      "informationDiversity": 0.647848,
+      "loss": 71.125,
+      "escaped": 14.625,
+      "delivered": 271,
+      "cost": 4661.63125,
+      "maintenance": 265.65,
+      "integration": 81.61875,
+      "validation": 132.825,
+      "retention": 150.4125,
+      "migration": 318,
+      "switches": 0,
+      "reservedUsed": 5.875,
+      "peak": 7.375,
+      "largest": 6.125,
+      "saturation": 0.223958,
+      "pending": 2.875,
+      "displaced": 2.375
+    },
+    "Independent stacks": {
+      "effective": 8.824333,
+      "miss": 0.246361,
+      "pair": 0.067423,
+      "conditional": 0.268816,
+      "triple": 0.024229,
+      "joint": 0.010285,
+      "agreement": 0.079114,
+      "actualMiss": 0.298753,
+      "lastBenefit": 0,
+      "implementationDiversity": 0.9,
+      "informationDiversity": 0.9,
+      "loss": 7.125,
+      "escaped": 1.5,
+      "delivered": 156.5,
+      "cost": 5428.4,
+      "maintenance": 1545.6,
+      "integration": 561.6,
+      "validation": 772.8,
+      "retention": 374.4,
+      "migration": 120,
+      "switches": 0,
+      "reservedUsed": 0,
+      "peak": 0.875,
+      "largest": 1.375,
+      "saturation": 0.015625,
+      "pending": 0.125,
+      "displaced": 130
+    }
+  },
+  "sameSpend": {
+    "Shared evidence": {
+      "effective": 4.305185,
+      "miss": 0.252344,
+      "pair": 0.109886,
+      "conditional": 0.414361,
+      "triple": 0.081344,
+      "joint": 0.073351,
+      "agreement": 0.19184,
+      "actualMiss": 0.446036,
+      "lastBenefit": 0,
+      "implementationDiversity": 0.9,
+      "informationDiversity": 0,
+      "loss": 174.75,
+      "escaped": 18.25,
+      "delivered": 269.75,
+      "cost": 6934.8,
+      "maintenance": 1459.2,
+      "integration": 529.2,
+      "validation": 729.6,
+      "retention": 352.8,
+      "migration": 120,
+      "switches": 0,
+      "reservedUsed": 0,
+      "peak": 11.375,
+      "largest": 13.75,
+      "saturation": 0.421875,
+      "pending": 3.375,
+      "displaced": 0
+    },
+    "Shared instructions": {
+      "effective": 5.043855,
+      "miss": 0.25408,
+      "pair": 0.092612,
+      "conditional": 0.356138,
+      "triple": 0.057548,
+      "joint": 0.047743,
+      "agreement": 0.130642,
+      "actualMiss": 0.36273,
+      "lastBenefit": 0,
+      "implementationDiversity": 0,
+      "informationDiversity": 0.9,
+      "loss": 62.625,
+      "escaped": 11.875,
+      "delivered": 276.125,
+      "cost": 6934.8,
+      "maintenance": 1459.2,
+      "integration": 529.2,
+      "validation": 729.6,
+      "retention": 352.8,
+      "migration": 120,
+      "switches": 0,
+      "reservedUsed": 0,
+      "peak": 10.125,
+      "largest": 12.25,
+      "saturation": 0.166667,
+      "pending": 5.625,
+      "displaced": 0
+    }
+  },
+  "associations": {
+    "model": 0.246156,
+    "provider": 0.246156,
+    "version": 0.246156,
+    "implementation": 0.15105,
+    "infrastructure": 0.303499,
+    "evidence": 0.341262,
+    "knowledge": -0.055945
+  },
+  "prediction": {
+    "mse": 35.489258,
+    "layers": {
+      "model": {
+        "mse": 32.911133,
+        "difference": {
+          "mean": -2.578125,
+          "ci95": [
+            -4.963159,
+            -0.375708
+          ]
+        }
+      },
+      "provider": {
+        "mse": 32.911133,
+        "difference": {
+          "mean": -2.578125,
+          "ci95": [
+            -4.963159,
+            -0.375708
+          ]
+        }
+      },
+      "version": {
+        "mse": 32.911133,
+        "difference": {
+          "mean": -2.578125,
+          "ci95": [
+            -4.963159,
+            -0.375708
+          ]
+        }
+      },
+      "implementation": {
+        "mse": 35.258545,
+        "difference": {
+          "mean": -0.230713,
+          "ci95": [
+            -1.345056,
+            0.711914
+          ]
+        }
+      },
+      "infrastructure": {
+        "mse": 31.926453,
+        "difference": {
+          "mean": -3.562805,
+          "ci95": [
+            -6.05412,
+            -0.966858
+          ]
+        }
+      },
+      "evidence": {
+        "mse": 31.810791,
+        "difference": {
+          "mean": -3.678467,
+          "ci95": [
+            -8.235968,
+            0.135895
+          ]
+        }
+      },
+      "knowledge": {
+        "mse": 35.586914,
+        "difference": {
+          "mean": 0.097656,
+          "ci95": [
+            0.002441,
+            0.200256
+          ]
+        }
+      }
+    }
+  },
+  "ownership": [
+    {
+      "strength": 0,
+      "arms": {
+        "Local": {
+          "dividend": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "extra": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "breakEven": null
+        },
+        "Templates": {
+          "dividend": {
+            "mean": 13985.034776,
+            "ci95": [
+              -66209.271735,
+              106645.074297
+            ]
+          },
+          "extra": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "breakEven": null
+        },
+        "Reusable": {
+          "dividend": {
+            "mean": 122032.172109,
+            "ci95": [
+              69480.479106,
+              186701.747966
+            ]
+          },
+          "extra": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "breakEven": null
+        },
+        "CAO": {
+          "dividend": {
+            "mean": 117919.077108,
+            "ci95": [
+              43281.102938,
+              195499.449835
+            ]
+          },
+          "extra": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "breakEven": null
+        },
+        "Hybrid": {
+          "dividend": {
+            "mean": 103430.275792,
+            "ci95": [
+              55709.267789,
+              162082.999041
+            ]
+          },
+          "extra": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "breakEven": null
+        }
+      }
+    },
+    {
+      "strength": 40,
+      "arms": {
+        "Local": {
+          "dividend": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "extra": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "breakEven": null
+        },
+        "Templates": {
+          "dividend": {
+            "mean": 13985.034776,
+            "ci95": [
+              -66209.271735,
+              106645.074297
+            ]
+          },
+          "extra": {
+            "mean": 5,
+            "ci95": [
+              -463.6875,
+              464.178125
+            ]
+          },
+          "breakEven": 2797.006955
+        },
+        "Reusable": {
+          "dividend": {
+            "mean": 122032.172109,
+            "ci95": [
+              69480.479106,
+              186701.747966
+            ]
+          },
+          "extra": {
+            "mean": -676.625,
+            "ci95": [
+              -943.625,
+              -414.609375
+            ]
+          },
+          "breakEven": null
+        },
+        "CAO": {
+          "dividend": {
+            "mean": 117919.077108,
+            "ci95": [
+              43281.102938,
+              195499.449835
+            ]
+          },
+          "extra": {
+            "mean": 473.625,
+            "ci95": [
+              40.871875,
+              921.428125
+            ]
+          },
+          "breakEven": 248.971395
+        },
+        "Hybrid": {
+          "dividend": {
+            "mean": 103430.275792,
+            "ci95": [
+              55709.267789,
+              162082.999041
+            ]
+          },
+          "extra": {
+            "mean": -661.25,
+            "ci95": [
+              -889.25,
+              -441.115625
+            ]
+          },
+          "breakEven": null
+        }
+      }
+    },
+    {
+      "strength": 80,
+      "arms": {
+        "Local": {
+          "dividend": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "extra": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "breakEven": null
+        },
+        "Templates": {
+          "dividend": {
+            "mean": 13985.034776,
+            "ci95": [
+              -66209.271735,
+              106645.074297
+            ]
+          },
+          "extra": {
+            "mean": -328.25,
+            "ci95": [
+              -683.6375,
+              44.00625
+            ]
+          },
+          "breakEven": null
+        },
+        "Reusable": {
+          "dividend": {
+            "mean": 122032.172109,
+            "ci95": [
+              69480.479106,
+              186701.747966
+            ]
+          },
+          "extra": {
+            "mean": -1262.25,
+            "ci95": [
+              -1678.21875,
+              -803.240625
+            ]
+          },
+          "breakEven": null
+        },
+        "CAO": {
+          "dividend": {
+            "mean": 117919.077108,
+            "ci95": [
+              43281.102938,
+              195499.449835
+            ]
+          },
+          "extra": {
+            "mean": 365.75,
+            "ci95": [
+              -217.253125,
+              979.878125
+            ]
+          },
+          "breakEven": 322.403492
+        },
+        "Hybrid": {
+          "dividend": {
+            "mean": 103430.275792,
+            "ci95": [
+              55709.267789,
+              162082.999041
+            ]
+          },
+          "extra": {
+            "mean": -1260.75,
+            "ci95": [
+              -1514.165625,
+              -969.625
+            ]
+          },
+          "breakEven": null
+        }
+      }
+    },
+    {
+      "strength": 95,
+      "arms": {
+        "Local": {
+          "dividend": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "extra": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "breakEven": null
+        },
+        "Templates": {
+          "dividend": {
+            "mean": 13985.034776,
+            "ci95": [
+              -66209.271735,
+              106645.074297
+            ]
+          },
+          "extra": {
+            "mean": -517.875,
+            "ci95": [
+              -987.96875,
+              17.071875
+            ]
+          },
+          "breakEven": null
+        },
+        "Reusable": {
+          "dividend": {
+            "mean": 122032.172109,
+            "ci95": [
+              69480.479106,
+              186701.747966
+            ]
+          },
+          "extra": {
+            "mean": -1558.25,
+            "ci95": [
+              -1972.425,
+              -1085.55
+            ]
+          },
+          "breakEven": null
+        },
+        "CAO": {
+          "dividend": {
+            "mean": 117919.077108,
+            "ci95": [
+              43281.102938,
+              195499.449835
+            ]
+          },
+          "extra": {
+            "mean": 352.375,
+            "ci95": [
+              -368.721875,
+              1109.175
+            ]
+          },
+          "breakEven": 334.640872
+        },
+        "Hybrid": {
+          "dividend": {
+            "mean": 103430.275792,
+            "ci95": [
+              55709.267789,
+              162082.999041
+            ]
+          },
+          "extra": {
+            "mean": -1497.125,
+            "ci95": [
+              -1811.55625,
+              -1159.08125
+            ]
+          },
+          "breakEven": null
+        }
+      }
+    }
+  ],
+  "optimization": {
+    "choices": [
+      {
+        "config": {
+          "width": 1,
+          "split": 0
+        },
+        "cost": 3936,
+        "delivered": 229,
+        "loss": 900.375
+      },
+      {
+        "config": {
+          "width": 2,
+          "split": 31
+        },
+        "cost": 4507.2,
+        "delivered": 271.5,
+        "loss": 224.875
+      },
+      {
+        "config": {
+          "width": 3,
+          "split": 31
+        },
+        "cost": 4833.6,
+        "delivered": 279.375,
+        "loss": 138.25
+      },
+      {
+        "config": {
+          "width": 5,
+          "split": 31
+        },
+        "cost": 5486.4,
+        "delivered": 284.75,
+        "loss": 16.375
+      },
+      {
+        "config": {
+          "width": 10,
+          "split": 31
+        },
+        "cost": 7118.4,
+        "delivered": 284.75,
+        "loss": 17.75
+      }
+    ],
+    "frontier": [
+      {
+        "config": {
+          "width": 1,
+          "split": 0
+        },
+        "cost": 3936,
+        "delivered": 229,
+        "loss": 900.375
+      },
+      {
+        "config": {
+          "width": 2,
+          "split": 31
+        },
+        "cost": 4507.2,
+        "delivered": 271.5,
+        "loss": 224.875
+      },
+      {
+        "config": {
+          "width": 3,
+          "split": 31
+        },
+        "cost": 4833.6,
+        "delivered": 279.375,
+        "loss": 138.25
+      },
+      {
+        "config": {
+          "width": 5,
+          "split": 31
+        },
+        "cost": 5486.4,
+        "delivered": 284.75,
+        "loss": 16.375
+      }
+    ],
+    "selected": {
+      "config": {
+        "width": 5,
+        "split": 31
+      },
+      "cost": 5486.4,
+      "delivered": 284.75,
+      "loss": 16.375
+    },
+    "stress": {
+      "Copies": {
+        "means": {
+          "effective": 1.064282,
+          "miss": 0.255502,
+          "pair": 0.244737,
+          "conditional": 0.948514,
+          "triple": 0.244584,
+          "joint": 0.244581,
+          "agreement": 0.897475,
+          "actualMiss": 0.799668,
+          "lastBenefit": 0,
+          "implementationDiversity": 0,
+          "informationDiversity": 0,
+          "loss": 914.060547,
+          "escaped": 64.984375,
+          "delivered": 223.015625,
+          "cost": 3936,
+          "maintenance": 48,
+          "integration": 0,
+          "validation": 24,
+          "retention": 0,
+          "migration": 120,
+          "switches": 0,
+          "reservedUsed": 0,
+          "peak": 49.248047,
+          "largest": 17.759766,
+          "saturation": 0.89445,
+          "pending": 45.636719,
+          "displaced": 0
+        },
+        "es95": 2136.015625,
+        "ci95": [
+          1977.759766,
+          2298.667187
+        ],
+        "tailShare": 0.116842,
+        "vsCopies": {
+          "loss": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "cost": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "delivered": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "joint": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          },
+          "effective": {
+            "mean": 0,
+            "ci95": [
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "Governor": {
+        "means": {
+          "effective": 1.983693,
+          "miss": 0.251393,
+          "pair": 0.151346,
+          "conditional": 0.595554,
+          "triple": 0.108915,
+          "joint": 0.080098,
+          "agreement": 0.572306,
+          "actualMiss": 0.492852,
+          "lastBenefit": 0,
+          "implementationDiversity": 0.313307,
+          "informationDiversity": 0.656654,
+          "loss": 85.597656,
+          "escaped": 20.152344,
+          "delivered": 267.847656,
+          "cost": 4788.189551,
+          "maintenance": 271.478906,
+          "integration": 83.80459,
+          "validation": 135.739453,
+          "retention": 151.869727,
+          "migration": 401.296875,
+          "switches": 0,
+          "reservedUsed": 8.998047,
+          "peak": 9.269531,
+          "largest": 8.3125,
+          "saturation": 0.287842,
+          "pending": 3.117188,
+          "displaced": 0
+        },
+        "es95": 288.867187,
+        "ci95": [
+          254.567383,
+          334.642773
+        ],
+        "tailShare": 0.168735,
+        "vsCopies": {
+          "loss": {
+            "mean": -828.462891,
+            "ci95": [
+              -870.336426,
+              -787.78374
+            ]
+          },
+          "cost": {
+            "mean": 852.189551,
+            "ci95": [
+              838.551226,
+              866.102727
+            ]
+          },
+          "delivered": {
+            "mean": 44.832031,
+            "ci95": [
+              42.977832,
+              46.881299
+            ]
+          },
+          "joint": {
+            "mean": -0.164483,
+            "ci95": [
+              -0.171945,
+              -0.157278
+            ]
+          },
+          "effective": {
+            "mean": 0.91941,
+            "ci95": [
+              0.895877,
+              0.941598
+            ]
+          }
+        }
+      },
+      "Unreserved": {
+        "means": {
+          "effective": 1.983693,
+          "miss": 0.251393,
+          "pair": 0.151346,
+          "conditional": 0.595554,
+          "triple": 0.108915,
+          "joint": 0.080098,
+          "agreement": 0.572306,
+          "actualMiss": 0.492852,
+          "lastBenefit": 0,
+          "implementationDiversity": 0.313307,
+          "informationDiversity": 0.656654,
+          "loss": 128.699219,
+          "escaped": 20.152344,
+          "delivered": 267.847656,
+          "cost": 4692.189551,
+          "maintenance": 271.478906,
+          "integration": 83.80459,
+          "validation": 135.739453,
+          "retention": 55.869727,
+          "migration": 401.296875,
+          "switches": 0,
+          "reservedUsed": 0,
+          "peak": 11.322266,
+          "largest": 8.3125,
+          "saturation": 0.524984,
+          "pending": 7.101563,
+          "displaced": 0
+        },
+        "es95": 442.539062,
+        "ci95": [
+          390.432617,
+          497.025586
+        ],
+        "tailShare": 0.171928,
+        "vsCopies": {
+          "loss": {
+            "mean": -785.361328,
+            "ci95": [
+              -825.212988,
+              -746.218213
+            ]
+          },
+          "cost": {
+            "mean": 756.189551,
+            "ci95": [
+              742.551226,
+              770.102727
+            ]
+          },
+          "delivered": {
+            "mean": 44.832031,
+            "ci95": [
+              42.977832,
+              46.881299
+            ]
+          },
+          "joint": {
+            "mean": -0.164483,
+            "ci95": [
+              -0.171945,
+              -0.157278
+            ]
+          },
+          "effective": {
+            "mean": 0.91941,
+            "ci95": [
+              0.895877,
+              0.941598
+            ]
+          }
+        }
+      },
+      "Selected": {
+        "means": {
+          "effective": 4.732441,
+          "miss": 0.251242,
+          "pair": 0.090644,
+          "conditional": 0.354056,
+          "triple": 0.042487,
+          "joint": 0.016079,
+          "agreement": 0.248427,
+          "actualMiss": 0.36587,
+          "lastBenefit": 0.000034,
+          "implementationDiversity": 0.8,
+          "informationDiversity": 0.8,
+          "loss": 28.378906,
+          "escaped": 4.242188,
+          "delivered": 283.757813,
+          "cost": 5486.4,
+          "maintenance": 777.6,
+          "integration": 273.6,
+          "validation": 388.8,
+          "retention": 182.4,
+          "migration": 120,
+          "switches": 0,
+          "reservedUsed": 0,
+          "peak": 2.990234,
+          "largest": 4.199219,
+          "saturation": 0.059814,
+          "pending": 0.753906,
+          "displaced": 0
+        },
+        "es95": 207.25,
+        "ci95": [
+          166.20332,
+          261.889844
+        ],
+        "tailShare": 0.365148,
+        "vsCopies": {
+          "loss": {
+            "mean": -885.681641,
+            "ci95": [
+              -929.06543,
+              -842.894727
+            ]
+          },
+          "cost": {
+            "mean": 1550.4,
+            "ci95": [
+              1550.4,
+              1550.4
+            ]
+          },
+          "delivered": {
+            "mean": 60.742188,
+            "ci95": [
+              58.519482,
+              63.072607
+            ]
+          },
+          "joint": {
+            "mean": -0.228502,
+            "ci95": [
+              -0.237353,
+              -0.220357
+            ]
+          },
+          "effective": {
+            "mean": 3.668158,
+            "ci95": [
+              3.57539,
+              3.765846
+            ]
+          }
+        }
+      }
+    },
+    "reserve": {
+      "loss": {
+        "mean": -43.101563,
+        "ci95": [
+          -47.275391,
+          -39.363721
+        ]
+      },
+      "cost": {
+        "mean": 96,
+        "ci95": [
+          96,
+          96
+        ]
+      },
+      "delivered": {
+        "mean": 0,
+        "ci95": [
+          0,
+          0
+        ]
+      },
+      "joint": {
+        "mean": 0,
+        "ci95": [
+          0,
+          0
+        ]
+      },
+      "effective": {
+        "mean": 0,
+        "ci95": [
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

@@ -1,5 +1,14 @@
 [
   {
+    "id": "monoculture",
+    "title": "The Monoculture",
+    "question": "Do ten automated reviewers give an enterprise ten independent opinions?",
+    "odd": "monoculture.md",
+    "interpretation": "Synthetic enterprise, 24 months. Effective reviewers are variance-equivalent opinions on blinded error probes, not a count of model labels. Loss includes outstanding recovery work.",
+    "metrics": ["effective", "miss", "joint", "pair", "escaped", "loss", "peak", "delivered", "cost", "modelHHI", "evidenceHHI"],
+    "assets": ["technology-atlas.js"]
+  },
+  {
     "id": "reconstructed-enterprise",
     "title": "The Reconstructed Enterprise",
     "question": "What changes if we keep the work already in progress?",

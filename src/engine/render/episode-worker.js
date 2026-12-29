@@ -196,6 +196,12 @@ self.onmessage = async ({ data }) => {
       import(new URL("../../vendor/cracktro/graph.js", import.meta.url).href),
       import(new URL("../../vendor/cracktro/msagl.js", import.meta.url).href),
     ]);
+    if (data.technology) {
+      const { nodes, edges, bbox } = G.layoutSync(msagl, data.technology,
+        { algorithm: "layered", direction: "LR", routing: "spline", layerSep: 70, nodeSep: 8 });
+      self.postMessage({ nodes, edges, bbox });
+      return;
+    }
     const result = arrange(G, msagl, data);
     self.postMessage(result, { transfer: Object.values(result.geometry).map(array => array.buffer) });
   } catch (error) {
