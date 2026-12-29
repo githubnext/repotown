@@ -134,6 +134,15 @@
     "assets": []
   },
   {
+    "id": "invisible-enterprise",
+    "title": "The Invisible Enterprise",
+    "question": "How much security debt can an enterprise estimate from incomplete evidence?",
+    "odd": "invisible-enterprise.md",
+    "interpretation": "Matched synthetic 182-day histories. Compare estimation error and uncertainty with spending, remediation and decision loss. Point estimates are unsupported when identification fails.",
+    "metrics": ["day", "delivered", "actualDebt", "compromised", "hidden", "backlog", "alerts", "observed", "capture", "loglinear", "weightedAudit", "bayes", "particles", "ess", "hierarchical", "estimate", "pointEstimateAvailable", "identified", "lower", "upper", "boundsFeasible", "smoothedPast", "forecast", "coverage", "independentSources", "sharedAncestry", "concentration", "audits", "measurementSpent", "repairSpent", "spent", "hours", "verified", "remediated", "introduced", "recurrences", "retired", "residualExposure", "falsePositives", "debtDays", "duplicates", "delayed", "censored", "absoluteError", "squaredError", "intervalCovered", "intervalWidth", "riskProbability", "brier", "logScore", "informationGain", "informationPerCredit", "escalations", "falseReassurance", "unnecessaryEscalations", "decisionLoss", "decisionRegret", "decision", "budgetExhausted", "prevalence", "reporting"],
+    "assets": ["invisible-enterprise-challenge.js", "invisible-enterprise-calibration.json", "invisible-enterprise-validation.json", "invisible-enterprise-stress.json"]
+  },
+  {
     "id": "agent-arms-race",
     "title": "The Agent Arms Race",
     "question": "Can independently verified repairs keep pace with automated delivery?",

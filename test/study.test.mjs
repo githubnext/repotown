@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { run, runTrials, study } from "../scripts/study.mjs";
 import { analyze, balanceWarnings, grade } from "../scripts/gameplay-balance.mjs";
 import { analyzeOrganizations, gradeOrganization, panel, strategyGrades } from "../scripts/organizational-leverage.mjs";
-import { catalog, dashboard, resolveStudy, shareLink } from "../public/studies.js";
+import { catalog, dashboard, resolveStudy, shareLink, studyValue } from "../public/studies.js";
 import { actionsWorkload } from "../public/cracktro/studies/actions-workload.js";
 import { commonsArms } from "../public/cracktro/studies/runner-commons.js";
 import { exerciseTrial } from "../public/cracktro/studies/commons-exercise.js";
@@ -96,6 +96,8 @@ test("study distributions omit unavailable measurements only for templates using
   const samples = id => dashboard({ design, entry: { id, metrics: ["value"] } }, rows)[0];
   assert.deepEqual(samples("community-resilience").observations, [[3]]);
   assert.deepEqual(samples("dummy").observations, [[-1, 3]]);
+  for (const metric of ["riskProbability", "brier", "logScore", "absoluteError", "squaredError"])
+    assert.equal(studyValue({ id: "invisible-enterprise" }, -1, metric), null);
 });
 
 test("observability pairs passive workloads and preserves censored times and zero sampling on replay", async () => {
