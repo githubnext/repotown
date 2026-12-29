@@ -3,6 +3,8 @@ import example from "./calibration-example.json" with { type: "json" };
 import recovery from "./calibration-recovery.json" with { type: "json" };
 import rollout from "./calibration-rollout.json" with { type: "json" };
 import reviews from "./calibration-reviews.json" with { type: "json" };
+import reconstruction from "./calibration-reconstruction.json" with { type: "json" };
+import github from "./calibration-public.json" with { type: "json" };
 
 const h = elements(document);
 const format = new Intl.NumberFormat("en", { maximumFractionDigits: 3 }).format;
@@ -141,7 +143,66 @@ function reviewReport(r) {
       h("p", {}, r.limitations.join(". ")), h("code", {}, `Frozen forecasts ${r.fingerprint} · Simulator ${r.revision}`)));
 }
 
+function continuationReport(r) {
+  if (!r.origins?.length || !r.summaries || !["synthetic", "public", "local"].includes(r.source) ||
+      r.origins.some(o => !Number.isFinite(o.origin) || !Array.isArray(o.rows) || o.forecasts || o.initial))
+    throw Error("Expected aggregate rolling-origin evidence.");
+  const source = { synthetic: "Synthetic enterprise", public: "Public GitHub cohort", local: "Local study" }[r.source];
+  const select = h("select", { "aria-label": "Forecast window" });
+  const windows = r.origins.flatMap(o => o.rows.map(row => ({ o, row })));
+  windows.forEach(({ o, row }, i) => select.append(h("option", { value: String(i) },
+    `Hour ${o.origin} · next ${row.horizon} h`)));
+  const detail = h("div");
+  const band = (m, interval) => interval ? `${value(m)} (${value(interval)})` : value(m);
+  function update() {
+    const { o, row } = windows[select.selectedIndex];
+    const s = o.state, summary = r.summaries[row.horizon];
+    const labels = ["backlog", "reviews", "running", "approvals", "remaining"];
+    detail.replaceChildren(h("div", {},
+      h("p", {}, `${s.repositories} repositories · ${s.people} observed contributors · ${s.shared} active across repositories. `,
+        `Coverage: ${s.classes} event classes (${pairs(s.coverage)}). ${s.conflicts} conflicts and ${s.anomalies} inconsistent events.`),
+      h("div", { class: "grid" }, h("article", {}, h("h3", {}, "At the origin"),
+        h("p", {}, pairs(s.phases)), h("p", { class: "hint" },
+          `Runner pools: ${s.resources} · Pending dependencies: ${s.dependencies} · Review links: ${s.collaboration}.`)),
+      h("article", {}, h("h3", {}, "Outstanding work"),
+        h("p", {}, `${s.composition.observed} observed items. Remaining time inferred for ${s.composition.inferred}, assumed for ${s.composition.assumed}.`),
+        h("p", { class: "hint" }, `${s.composition.unavailable} unknown ages. Outstanding service: ${value(s.serviceSlots)} slots (90% range).`))),
+      o.feedback ? h("p", {}, "Caution: this intervention could change the injected workload.") : null,
+      row.missing.length || row.conflicts ? h("p", {}, `Missing evaluation coverage: ${row.missing.join(", ") || "None"}. `,
+        `Conflicting receipts: ${row.conflicts}.`) : null,
+      s.truth ? section("Reconstruction against hidden state", ["Measure", "Reconstructed", "Synthetic truth"],
+        labels.map((key, i) => [["Open work", "In review", "Running", "Approvals", "Residual hours"][i], s[key], s.truth[key]])) : null,
+      s.truth?.residualScore ? h("p", {}, `Running service CRPS: ${value(s.truth.residualScore.crps)}. `,
+        `The actual residual ${s.truth.residualScore.coverage ? "fell inside" : "fell outside"} the 90% interval.`) : null,
+      section("Continuation by day", ["Hour", "Delivered", "Conditional (90%)", "Generated (90%)", "Backlog", "Conditional backlog", "Generated backlog"],
+        row.trajectory.map(t => [t.hour, t.actual, band(t.conditional, t.conditionalRange), band(t.generated, t.generatedRange),
+          t.backlog, t.stock, t.generatedStock])),
+      section("Behavioral fidelity", ["Measure", "Observed", "Conditional", "Generated", "Conditional CRPS"],
+        entries(row.details).map(([k, m]) => [k, m.actual, m.conditional?.mean, m.generative?.mean, m.conditional?.crps])),
+      h("p", {}, `Discrepancies: ${pairs(row.differences)}. `, `Throughput variance: ${pairs(row.variance)}.`),
+      h("p", { class: "hint" }, "Lower CRPS and Brier scores are better. Brier measures the probability of at least three deliveries. ",
+        "Coverage counts observations inside the central 90% prediction interval. Zero origins means no estimate."),
+      section("Rolling prediction skill", ["Model", "Origins", "CRPS", "Brier", "90% coverage"],
+        entries(summary.arms).map(([k, a]) => [`${k.length === 1 ? k + " · " : ""}${a.name}`, a.n, a.crps, a.brier, a.coverage])),
+      section("Paired changes in throughput CRPS", ["Contrast", "Origins", "Difference", "95% block interval"],
+        entries(summary.effects).map(([name, e]) => [name, e.n, e.estimate, e.interval])),
+      h("p", { class: "hint" }, `Calibration helped only the cold start at ${summary.compensation} origins. `,
+        "Negative differences favor the named change. Contrasts interact; do not add them. Too few origin blocks means no interval.")));
+  }
+  if (windows.length) { select.onchange = update; update(); }
+  return h("div", {}, h("div", { class: "heading" }, h("h2", {}, "The Reconstructed Enterprise"),
+    windows.length ? select : null), h("p", {}, `${source} · `, r.source === "public" ?
+    "Opening cohort only. Receipt times are assumed. No enterprise-wide inference." :
+    "Compare observed intake with generated intake. No future decisions enter the forecast."),
+  section("Historical origins", ["Origin (h)", "Fit", "Unsupported horizons (h)", "Observed", "Conditional", "Generated"],
+    r.origins.map(o => [o.origin, o.status, o.unsupported.join(", ") || "None", o.rows[0]?.actual,
+      o.rows[0]?.predicted.D?.mean, o.rows[0]?.predicted.E?.mean])),
+  h("p", { class: "hint" }, "Deliveries in the first supported window. An empty screen or exhausted proposal budget yields no calibrated prediction."),
+  detail);
+}
+
 function report(r) {
+  if (r?.version === 1 && r.kind === "reconstruction-aggregate") return continuationReport(r);
   if (r?.version === 1 && r.protocol === "review-gates-v1") return reviewReport(r);
   if (r?.version === 1 && r.protocol === "week-three-v1") return rolloutReport(r);
   if (r?.version === 1 && r.study === "The Calibrated Enterprise" && r.status !== "historical" &&
@@ -218,8 +279,9 @@ function report(r) {
       h("p", {}, r.limitations.join(". ")), h("code", {}, `Simulator ${r.revision} · Dataset ${r.dataset}`)));
 }
 
-export function calibrationDashboard(main, status, download, showReviews = false) {
-  const output = h("div", {}, report(showReviews ? reviews : example));
+export function calibrationDashboard(main, status, download, hash = "calibration") {
+  const output = h("div", {}, report(hash === "calibration-reconstruction" ? reconstruction :
+    hash === "calibration-reviews" ? reviews : example));
   const input = h("input", { type: "file", accept: ".json,application/json", async onchange() {
     const file = input.files[0];
     if (!file) return;
@@ -235,12 +297,13 @@ export function calibrationDashboard(main, status, download, showReviews = false
   const show = (label, data, name) => h("button", { onclick() {
     input.value = "";
     output.replaceChildren(report(data));
-    status.textContent = `Showing the synthetic ${name}.`;
+    status.textContent = `Showing the ${data.source === "public" ? "public" : "synthetic"} ${name}.`;
   } }, label);
   main.append(h("h1", {}, "The Calibrated Enterprise"),
     h("p", {}, "Compare simulated review rules and runner capacity with withheld outcomes. ", h("a", { href: "#calibrated-enterprise" }, "Replay the runner example")),
     h("div", { class: "setup" }, h("p", {}, "Inspect a local ", h("code", {}, "--aggregate"), " report. Files stay in this tab."),
       h("div", { class: "actions" }, h("label", {}, "Open report ", input),
+        show("Reconstruct enterprise", reconstruction, "continuation study"), show("Show GitHub cohort", github, "GitHub study"),
         show("Show PR reviews", reviews, "PR review study"),
         show("Show recovery study", recovery, "recovery study"), show("Show weekly rollout", rollout, "weekly rollout"),
         show("Restore example", example, "example"), download("Download example", "calibration.json", example)), status), output);
