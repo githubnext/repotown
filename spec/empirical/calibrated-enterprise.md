@@ -8,6 +8,10 @@
 
 ## Overview
 
+For dated object revisions, as-of snapshots and continuation rather than
+an empty portfolio, see [Phase 2: The Reconstructed Enterprise](reconstructed-enterprise.md).
+Its local receipt store is not a v1 aggregate or a substitute for this study's holdouts.
+
 **Purpose and patterns.** Does matching daily throughput, queue wait and completed
 job duration identify the response to a change in **owned** runner capacity?
 An observationally equivalent pair with different effects refutes unique

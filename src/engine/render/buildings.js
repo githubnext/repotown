@@ -312,6 +312,13 @@ function hazardFence({ T, solid: g, c }, lot, hue, severe, t0) {
 }
 const ALWAYS = -1000;
 
+export function drawBuildingShadow(alpha, x, z, rx, rz, height, color) {
+  const sx = height * 0.32, sz = height * 0.2, y = 0.008;
+  const x0 = x - rx, x1 = x + rx, z0 = z - rz, z1 = z + rz;
+  const outline = [[x0, y, z0], [x1, y, z0], [x1 + sx, y, z0 + sz], [x1 + sx, y, z1 + sz], [x0 + sx, y, z1 + sz], [x0, y, z1]];
+  for (let i = 1; i < 5; i++) tri(alpha, outline[0], outline[i], outline[i + 1], color, ALWAYS);
+}
+
 // The audit archive's shield, half its width and height from the center, clockwise from the top.
 const SHIELD = [[0, 1], [1, 0.74], [1, 0.15], [0.84, -0.32], [0.5, -0.7], [0, -1], [-0.5, -0.7], [-0.84, -0.32], [-1, 0.15], [-1, 0.74]];
 // "SOC 2" in raised pixels: each row lists its runs as [start, end) columns, from the top.

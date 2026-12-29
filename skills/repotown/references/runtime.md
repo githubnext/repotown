@@ -14,6 +14,13 @@ If the runtime contains `src/runtime/serve.mjs`, run:
 node src/runtime/serve.mjs --port 0
 ```
 
+For offline historical research, open `studies.html#calibration-reconstruction`.
+Run `node scripts/study.mjs reconstruct synthetic --out frozen.json`, then
+`node scripts/study.mjs reconstruct synthetic --score frozen.json --aggregate --out results.json`
+in the runtime root. Import only `results.json` in the dashboard. Keep
+receipts, worker files and freezes private. See `spec/empirical/reconstructed-enterprise.md`
+in the runtime for the import schema and evidence limits.
+
 For the v0.0.1 layout, which has `serve.mjs` at the archive root, run
 `node serve.mjs --port 0` instead. Open the printed `preview:` loopback URL
 in a WebGL browser. For local `gh aw` model discovery, use the private

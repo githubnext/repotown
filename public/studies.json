@@ -1,5 +1,14 @@
 [
   {
+    "id": "reconstructed-enterprise",
+    "title": "The Reconstructed Enterprise",
+    "question": "What changes if we keep the work already in progress?",
+    "odd": "reconstructed-enterprise.md",
+    "interpretation": "Synthetic illustration only. Continue three outstanding changes or re-admit them from scratch. Inspect the calibration dashboard for historical validation.",
+    "metrics": ["completed", "unfinished", "reviews", "runnerHours", "wait"],
+    "assets": ["continuation-model.js"]
+  },
+  {
     "id": "calibrated-enterprise",
     "title": "The Calibrated Enterprise",
     "question": "Can two towns match the same history but disagree about adding runners?",

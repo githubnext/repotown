@@ -122,6 +122,10 @@ status. No submodel has an independent validation score.
 
 ## TRACE credibility checks
 
+[Phase 2 reconstruction](reconstructed-enterprise.md) has its own receipt
+clocks, terms of observation, snapshot checks, frozen forecasts and evaluation
+cohorts. This benchmark lacks the object history required by that protocol.
+
 - **Problem and data evaluation:** use the purpose above and the cohort's
   source and window boundaries to judge applicability. Check coverage and
   censoring before interpreting five weekdays as typical demand.

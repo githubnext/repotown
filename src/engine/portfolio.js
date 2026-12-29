@@ -87,6 +87,10 @@ function compile(config) {
   for (const p of [...orgs.values(), ...config.repositories.filter(r => !r.org)]) {
     if (!count(p.runners ?? 1) || !count(p.emergency ?? 0) ||
       (reservations.get(p.id) ?? 0) + (p.emergency ?? 0) > (p.runners ?? 1)) fail("Invalid runner capacity");
+    if (p.runnerPools && (!Array.isArray(p.runnerPools) || !p.runnerPools.length ||
+        p.runnerPools.some(lane => !lane.id || !count(lane.capacity)) ||
+        p.runnerPools.reduce((n, lane) => n + lane.capacity, 0) !== p.runners - (reservations.get(p.id) ?? 0) - (p.emergency ?? 0)))
+      fail("Named pools must partition shared runner capacity");
     for (const field of ["credits", "payroll", "agents", "deployments", "burst", "quota"])
       if (p[field] != null && !count(p[field])) fail(`Invalid ${field} budget`);
   }
@@ -161,7 +165,7 @@ function compile(config) {
     if (w.read && (!requireId(channels, w.read.channel).repositories.includes(w.repo) ||
       !channels.get(w.read.channel).repositories.includes(w.read.repo))) fail("Invalid reading scope");
     if (w.transferFrom) requireId(repos, w.transferFrom);
-    if (["passedChecks", "failed", "failure", "suite", "jobs", "ciRun", "lease", "previousRun", "writer", "revision",
+    if (["admission", "checkOnly", "passedChecks", "failed", "failure", "suite", "jobs", "ciRun", "lease", "previousRun", "writer", "revision",
       "handoff", "doneAt", "movedFrom", "software", "execution"].some(k => Object.hasOwn(w, k)))
       fail("Runtime evidence must come from simulation");
     if (w.actions) defineActions(w.actions);
@@ -397,7 +401,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       }
     }
     if (["organization", "repository"].includes(kind) &&
-      ["runners", "burst", "emergency", "quota", "reserved"].some(k => Object.hasOwn(patch, k))) actions.configure(candidate);
+      ["runners", "runnerPools", "burst", "emergency", "quota", "reserved"].some(k => Object.hasOwn(patch, k))) actions.configure(candidate);
     if (kind === "repository" && patch.archived) for (const key of active) {
       const w = work.get(key);
       if (w.repo !== id) continue;
@@ -760,6 +764,18 @@ export function createPortfolio(input, saved = null, observer = null, experiment
         continue;
       }
       active.add(id);
+      // A study checkpoint can admit an already authored change or a submitted
+      // check. Neither requires another author slot or workflow trigger.
+      if (w.admission === "review" || w.admission === "queued") {
+        w.phase = w.admission;
+        if (w.phase === "queued") {
+          w.queued = time;
+          w.build = w.ci;
+          actions.request(w);
+        }
+        emit("arrive", w);
+        continue;
+      }
       w.phase = "blocked";
       emit("arrive", w);
     }
@@ -904,6 +920,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       });
     }
     actions.advance(time, checks, leases, w => community.settle(index, time, w, people.get(w.actor), false, emit));
+    for (const w of checks) if (w.checkOnly && w.phase === "review") completed.push(w);
     if (experimentalSkills) for (const w of checks) if (w.phase === "review" || w.phase === "failed")
       experimentalSkills.event("checks", { time: (time + 1) * 3600, target: w.id,
         head: w.id, checks: w.phase === "review" ? "success" : "failure" });

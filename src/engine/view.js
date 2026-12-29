@@ -24,7 +24,7 @@ import { PHONE, backBar, bindTabs, phoneLayout, pullReview, replayDetails, slide
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
-import { PITCH, roadAt, keyOf, heightOf, spansOf, lotAt, withPlaybookLots } from "./layout.js";
+import { PITCH, roadAt, keyOf, heightOf, baseOf, spansOf, lotAt, withPlaybookLots } from "./layout.js";
 import { createWorld, GAME_SECONDS_PER_SECOND } from "./world.js";
 import { DAY } from "./economy.js";
 import { flightAt } from "./production.js";
@@ -49,10 +49,10 @@ import { parseRef, resolveRef, refOf, linkOf, urlOf, viewerOnly } from "./refs.j
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
-import { buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale, pyramid } from "./render/mesh.js";
+import { buffer, box, flat, ring, dot, beam, placed, packColor, grayscale, pyramid } from "./render/mesh.js";
 import { SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { program, meshProgram } from "./render/webgl.js";
-import { releaseBoat, drawBoat, dependencyVoyage, drawRain, lightning } from "./render/buildings.js";
+import { releaseBoat, drawBoat, dependencyVoyage, drawBuildingShadow, drawRain, lightning } from "./render/buildings.js";
 import { terrainContext, tileResolver } from "./render/tiles.js";
 import { sampleEntity, tileSample } from "./render/tile-sample.js";
 import { tileModel } from "./ui/game-models.js";
@@ -632,7 +632,7 @@ function view(container, input, options = {}, surface = {}) {
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
   // Islands share the canvas, but each viewer owns its contributions.
   const tileSets = surface.tileSets ??= new WeakMap();
-  const localTiles = { lotStyles: new Map(), tileFor: null, kinds: [] };
+  const localTiles = { lotStyles: new Map(), tileFor: null, kinds: [], readEpisodes };
   tileSets.set(host, localTiles);
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   const community = board && world.game.simulation?.organization && !observed && !world.model.host ?
@@ -673,6 +673,7 @@ function view(container, input, options = {}, surface = {}) {
     selected: () => selected,
     district: kind => plan.map.districts[kind] || KIND_NAMES[kind] || kind, describe: e => describe(e),
     center(x, z, animate) {
+      cityLayers.graphView?.back();
       stopFollowing();
       hideTooltip();
       if (animate) moveTo({ x, z }); else { camera.x = x; camera.z = z; motion = null; schedule(); }
@@ -739,6 +740,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     // Only follow toggles in a map-first presentation. Opening Map during ordinary play keeps the camera still.
     if (toggled && options.minimap?.open && !minimap.el.hidden) refitTown();
+    if (toggled) cityLayers.graphView?.reframe();
     schedule();
   }
   const systemReduced = win.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -902,8 +904,8 @@ function view(container, input, options = {}, surface = {}) {
   }
 
   // ----- camera -----
-  function basis() {
-    const { yaw, pitch } = camera, cp = Math.cos(pitch), sp = Math.sin(pitch);
+  function basis(yaw = camera.yaw, pitch = camera.pitch) {
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const back = [Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp];
     const forward = back.map(v => -v);
     const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
@@ -1010,7 +1012,11 @@ function view(container, input, options = {}, surface = {}) {
     if (reducedMotion() || duration <= 0) { Object.assign(camera, target); motion = null; schedule(); return; }
     motion = { from: { ...camera }, to: { ...camera, ...target }, at: clock(), duration: duration / 1000 }; schedule();
   }
-  function fit() { sound?.ui("fit"); moveTo(fitCamera(camera.yaw + (motion ? motion.to.yaw - camera.yaw : 0))); }
+  function fit() {
+    sound?.ui("fit");
+    if (cityLayers.graphView) return cityLayers.graphView.fit();
+    moveTo(fitCamera(camera.yaw + (motion ? motion.to.yaw - camera.yaw : 0)));
+  }
   function fitEntities(refs) {
     if (!Array.isArray(refs) || !refs.length || refs.length > 500 || refs.some(ref => typeof ref !== "string" || !ref.trim())) {
       throw new TypeError("fitEntities requires 1-500 non-empty string refs");
@@ -1172,7 +1178,7 @@ function view(container, input, options = {}, surface = {}) {
     controls.style.opacity = foot.style.opacity = opacity >= 1 ? "" : String(opacity);
   }
   function showIdleCameras(now) {
-    if (!active || !gl || gl.isContextLost() || islands?.overview || pointers.size || editor?.id || permit?.isOpen ||
+    if (!active || !gl || gl.isContextLost() || islands?.overview || cityLayers.graphView || pointers.size || editor?.id || permit?.isOpen ||
         !pickMenu.hidden || !buildMenu.hidden || !realBox.hidden || host.querySelector("dialog[open]")) return;
     const targets = [...cameraIds];
     mosaic = compileMosaic({ scenes: [{ at: 0, targets }] });
@@ -1222,6 +1228,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!scene) fail(`Unknown cut scene: ${id}`);
     const edit = scene.bind(args, reading);
     const targets = locateTargets(edit);
+    if (cityLayers.graphView) cityLayers.destroy();
     cameraActivity();
     if (closingUntil !== null) finishCameraReturn();
     mosaicTargets = targets;
@@ -1343,9 +1350,14 @@ function view(container, input, options = {}, surface = {}) {
     // Rotate about the point at the centre of the screen.
     const b = basis(), c = ground(b, width / 2, height / 2);
     moveTo({ yaw, x: c.x, z: c.z, k: from.k }); sound?.ui("rotate", { steps });
+    cityLayers.updateGraph();
     announceText(`Rotated to view ${["south-east", "north-east", "north-west", "south-west"][yawStep]}.`);
   }
   function zoom(factor, sx = width / 2, sy = height / 2) {
+    if (cityLayers.graphView) {
+      sound?.ui("zoom", { factor });
+      return cityLayers.graphView.zoom(factor, sx, sy);
+    }
     stopFollowing();
     const b = basis(), before = ground(b, sx, sy);
     camera.k = clamp(camera.k * factor, islands || hasCards() ? 1 : 6, 220); sound?.ui("zoom", { factor });
@@ -1599,12 +1611,9 @@ function view(container, input, options = {}, surface = {}) {
       if (entity.kind === "dependency") continue;
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
-      const hgt = heightOf(entity, lot), sx = hgt * 0.32, sz = hgt * 0.2;
       const rx = lot.airport ? lot.airport.width / 2 : lot.hall ? lot.hall.width * 0.41 : lot.wide ? 0.9 : 0.4;
       const rz = lot.airport ? lot.airport.depth / 2 : lot.hall ? lot.hall.depth * 0.41 : 0.4;
-      const x0 = lot.x - rx, x1 = lot.x + rx, z0 = lot.z - rz, z1 = lot.z + rz, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
-      const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
-      for (let i = 1; i < 5; i++) tri(staticAlpha, [hexagon[0][0], y, hexagon[0][1]], [hexagon[i][0], y, hexagon[i][1]], [hexagon[i + 1][0], y, hexagon[i + 1][1]], sh, ALWAYS);
+      drawBuildingShadow(staticAlpha, lot.x, lot.z, rx, rz, heightOf(entity, lot), c([0, 0, 0], T.light ? 0.12 : 0.28));
     }
   }
   function airportTraffic(town) {
@@ -1994,7 +2003,11 @@ function view(container, input, options = {}, surface = {}) {
       trip.at = still ? null : dependencyVoyage(plan.lots.get(id), simTime - trip.start);
       if (!trip.at) { voyages.delete(id); staticDirty = true; }
     }
-    if (staticDirty) { buildStatic(); if (gl && !gl.isContextLost()) uploadStatic(); else staticDirty = false; }
+    if (staticDirty) {
+      buildStatic();
+      cityLayers.updateGraph();
+      if (gl && !gl.isContextLost()) uploadStatic(); else staticDirty = false;
+    }
     const night = Math.max(updateLighting(), overcast(simTime, still));
     if (closingUntil !== null) {
       if (still || now >= closingUntil || !active || islands?.overview) finishCameraReturn();
@@ -3753,7 +3766,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   function clickItem(item) {
     const at = focusPosition(item), spot = clearSpot();
-    const p = at && project(basis(), at.x, 0, at.z);
+    const p = cityLayers.graphView ? cityLayers.graphView.position(item.id) : at && project(basis(), at.x, 0, at.z);
     // Allow a walking person or sailing boat to move a little between clicks.
     const tolerance = item.kind === "person" || voyages.has(item.id) ? Math.max(4, camera.k * 0.4) : 4;
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
@@ -3799,6 +3812,8 @@ function view(container, input, options = {}, surface = {}) {
     const e = resolveRef(model, id);
     if (!e) fail(`focus: unknown id ${id}`);
     if (e.work?.unplaced) return;
+    if (cityLayers.graphView?.locate(e.id)) return;
+    cityLayers.graphView?.back();
     const at = focusPosition(e) ?? { x: 0, z: 0 };
     // Land the item where it shows, clear of open panels.
     const saved = { ...camera }, spot = clearSpot();
@@ -4435,7 +4450,7 @@ function view(container, input, options = {}, surface = {}) {
   function choosePick(id) {
     closePick(false);
     const e = select(id, true);
-    canvas.focus({ preventScroll: true });
+    (cityLayers.graphView?.stage ?? canvas).focus({ preventScroll: true });
     return e;
   }
   on(pickFilter, "input", () => renderPick());
@@ -4548,7 +4563,7 @@ function view(container, input, options = {}, surface = {}) {
         const value = cs.getPropertyValue(token); if (value) overlay.style.setProperty(token, value);
       }
       marker = doc.createComment("repotown-city"); host.before(marker);
-      overlay.appendChild(host); doc.body.appendChild(overlay); canvas.focus();
+      overlay.appendChild(host); doc.body.appendChild(overlay); (cityLayers.graphView?.stage ?? canvas).focus();
     } else {
       marker.replaceWith(host); marker = null; overlay.remove(); overlay = null;
       if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
@@ -4639,6 +4654,7 @@ function view(container, input, options = {}, surface = {}) {
       }
       return;
     }
+    if (e.key === "Escape" && cityLayers.graphView) { e.preventDefault(); cityLayers.graphView.back(); return; }
     if (islands && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.isComposing && (e.key !== "Enter" || e.target === canvas) &&
         !editor?.id && !permit?.isOpen && pickMenu.hidden && buildMenu.hidden &&
         !e.target.closest("input,textarea,select,[contenteditable]")) {
@@ -4647,18 +4663,20 @@ function view(container, input, options = {}, surface = {}) {
     }
     if (e.key === "Escape") { e.preventDefault(); if (!tooltip.hidden) hideTooltip(); else if (selected) select(null); else fullscreen(false); return; }
     if (overlay && e.key === "Tab") {
-      const all = [...host.querySelectorAll("a[href],button,summary,canvas[tabindex]")].filter(el => el.offsetParent !== null || el === canvas);
+      const all = [...host.querySelectorAll("a[href],button,summary,canvas[tabindex],.ccity-graph-stage")]
+        .filter(el => !el.closest("[inert]") && (el.offsetParent !== null || el === canvas));
       const first = all[0], last = all[all.length - 1];
       if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
       return;
     }
-    if (e.key === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && e.target === canvas && selected && model.byId.get(selected)) {
+    const mapFocused = e.target === canvas || e.target === cityLayers.graphView?.stage;
+    if (e.key === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && mapFocused && selected && model.byId.get(selected)) {
       // The same Alt+Enter the building list and pickers use for details works on the city itself.
       e.preventDefault(); showDetails(model.byId.get(selected)); return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target !== canvas && (e.key === " " || e.key === "Enter")) return;
+    if (!mapFocused && (e.key === " " || e.key === "Enter")) return;
     let handled = true;
     if (e.key === "+" || e.key === "=") zoom(1.4);
     else if (e.key === "-" || e.key === "_") zoom(1 / 1.4);
@@ -4742,7 +4760,64 @@ function view(container, input, options = {}, surface = {}) {
   const fullCommand = { run: () => fullscreen(!isFullscreen()), pressed: false };
   const commands = new Map();
   const feeds = (world.game?.production || world.production) && feedControls(h, cityData.production, inspectFeed);
-  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes, world.ecosystem, feeds);
+  const cityLayers = createCityLayers(h, host, () => { staticDirty = true; schedule(); }, readEpisodes, world.ecosystem, feeds, {
+    reducedMotion, announce: announceText, selected: () => selected, clearSpot,
+    viewChanged() { if (!destroyed) hud.command("camera.view", cycleView); },
+    select(id) { if (selected !== id) select(id); },
+    activate(id, event) {
+      const item = model.byId.get(id);
+      if (item && !modifiedClick(event, item)) clickItem(item);
+    },
+    space() {
+      const inset = insets();
+      return { ...townSpace(), top: Math.max(inset.top, Math.min(height / 4, controls.offsetTop + controls.offsetHeight)),
+        bottom: Math.max(inset.bottom, daylight.offsetHeight + 10) };
+    },
+    mount(stage) {
+      hideTooltip(); hideCursor();
+      cover.inert = true;
+      labels.after(stage);
+      return () => {
+        stage.remove();
+        cover.inert = false;
+        if (destroyed) return;
+        const e = model.byId.get(selected);
+        announceText(e ? describe(e) : `${model.name}: ${plan.lots.size - 1} buildings.`);
+        if (!bar.contains(doc.activeElement)) canvas.focus({ preventScroll: true });
+      };
+    },
+    towns() {
+      const towns = islands?.towns ?? [{ slot: 0, viewer: api, x: 0, z: 0, cx: 0, cz: 0 }];
+      return towns.map(({ slot, viewer, x, z, cx, cz }) => {
+        const tiles = tileSets.get(viewer.el);
+        return { slot, local: viewer === api, model: viewer.model, plan: viewer.layout, dx: x - cx, dz: z - cz,
+          tileFor: tiles.tileFor, lotStyles: tiles.lotStyles, openStyle: tiles.lotStyles.get("open"), readEpisodes: tiles.readEpisodes,
+          T: theme, rotation: yawStep, basis: basis(Math.PI / 4 + yawStep * Math.PI / 2, Math.PI / 6), traffic: airportTraffic(viewer.world) };
+      });
+    },
+    projectLots() {
+      const b = basis();
+      return ({ town, e }) => {
+        const lot = town.plan.lots.get(e.id);
+        const p = project(b, lot.x + town.dx, baseOf(e), lot.z + town.dz);
+        return { x: p.x, y: p.y, size: camera.k * Math.SQRT2 };
+      };
+    },
+    show({ town, e }) {
+      const target = islands?.towns.find(t => t.slot === town.slot);
+      const viewer = target?.viewer ?? api;
+      if (!viewer.model.byId.has(e.id)) return;
+      if (target && (!town.local || islands.overview)) islands.choose(target);
+      viewer.select(e.id);
+      viewer.focus(e.id);
+    },
+  });
+  const cycleView = {
+    get icon() { return { graph: "workflow", towngraph: "git-branch", iso: "package" }[cityLayers.nextView]; },
+    get title() { return message(`camera.view.${cityLayers.nextView}`); },
+    run: cityLayers.cycle,
+  };
+  commands.set("camera.view", cycleView);
   commands.set("layers", { run: cityLayers.open });
   function replaceViews(previous, next) {
     if (previous?.has(pickKey)) {
@@ -5241,6 +5316,7 @@ function view(container, input, options = {}, surface = {}) {
       arrival = { id, start: simTime };
     },
     setIslands(scene, frame = false, origin = null) {
+      if ((!scene || frame) && cityLayers.graphView) cityLayers.destroy();
       if (frame) cameraActivity();
       islands = scene;
       if (!scene) { greeting = null; inView = []; localVisible = true; }
@@ -5480,6 +5556,7 @@ function view(container, input, options = {}, surface = {}) {
       if (!options.world) world.disposeProduction?.();
       disposeTrace?.();
       notifications?.destroy();
+      cityLayers.destroy();
       cardGames.destroy(); cards.destroy(); planetariums.destroy(); dashboardView.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },

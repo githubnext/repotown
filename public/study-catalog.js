@@ -78,9 +78,9 @@ function results(study, rows, summary = dashboard(study, rows)) {
 
 async function render() {
   const hash = decodeURIComponent(location.hash.slice(1));
-  if (hash === "calibration" || hash === "calibration-reviews") {
+  if (["calibration", "calibration-reviews", "calibration-reconstruction"].includes(hash)) {
     const { calibrationDashboard } = await import("./calibration-dashboard.js");
-    return calibrationDashboard(main, status, download, hash === "calibration-reviews");
+    return calibrationDashboard(main, status, download, hash);
   }
   if (hash === "forecast") {
     const { forecastDashboard } = await import("./forecast/dashboard.js");
@@ -168,6 +168,7 @@ async function render() {
     } catch { status.textContent = `Copy this link: ${shareLink(spec)}`; }
   } }, "Copy study link"), download("Download entry", `${spec.id}.json`, spec));
   if (entry.id === "calibrated-enterprise") actions.append(h("a", { href: "#calibration" }, "Inspect calibration evidence"));
+  if (entry.id === "reconstructed-enterprise") actions.append(h("a", { href: "#calibration-reconstruction" }, "Inspect rolling forecasts"));
   if (!catalog.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {
     const save = h("button", { async onclick() {
       try {

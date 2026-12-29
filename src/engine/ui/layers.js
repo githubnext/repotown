@@ -126,20 +126,95 @@ function episodeControls(h, read, changed, graph) {
       return true;
     },
     get connections() { return connections; },
+    get filtered() { return filter.selectedIndex > 0; },
   };
 }
 
-export function createCityLayers(h, host, changed, readEpisodes, graph = null, feeds = null) {
+export function createCityLayers(h, host, changed, readEpisodes, graph, feeds, scene) {
   const title = h("strong");
   const list = h("div");
   const done = h("button", { type: "submit" });
+  const launch = h("div", { class: "ccity-graph-launch" },
+    ...["graph", "towngraph"].map(key => h("button", { type: "button", "data-graph": key, onclick: () => openGraph(key, true) })));
+  const error = h("div", { role: "alert" });
   const panel = h("dialog", { class: "ccity-layers", closedby: "any" },
-    h("form", { method: "dialog" }, title, done), list);
+    h("form", { method: "dialog" }, title, done), launch, error, list);
   host.append(panel);
-  let entries = new Map();
+  let entries = new Map(), view, session, translate;
   const episodes = readEpisodes && episodeControls(h, readEpisodes, changed, graph);
+  // The graph's default Episodes layer must not recolor the town beneath it.
+  const visible = (key, entry) => entry.input.checked && !(key === EPISODES && session?.autoEpisodes);
+  function dispose() {
+    if (session?.autoEpisodes && entries.has(EPISODES)) {
+      entries.get(EPISODES).input.checked = false;
+      changed();
+    }
+    session = null;
+    view?.destroy();
+    view = null;
+    launch.hidden = false;
+    delete panel.dataset.graph;
+    scene.viewChanged();
+  }
+  function leave(tile = null) {
+    dispose();
+    if (tile) scene.show(tile);
+  }
+  async function openGraph(kind, fromPanel = false) {
+    if (session) return;
+    const current = session = { kind, fromPanel, autoEpisodes: false };
+    scene.viewChanged();
+    error.textContent = "";
+    try {
+      const { episodeGraph } = await import("./episode-graph.js");
+      if (session !== current || fromPanel && !panel.open) return;
+      panel.dataset.graph = current.kind;
+      view = episodeGraph(h, panel, scene, key => translate(key), leave);
+      launch.hidden = true;
+      const episodeLayer = entries.get(EPISODES);
+      if (panel.dataset.graph === "graph" && episodeLayer && ![...entries.values()].some(entry => entry.input.checked)) {
+        current.autoEpisodes = true;
+        episodeLayer.input.checked = true;
+      }
+      if (fromPanel) {
+        panel.close();
+        view.stage.focus({ preventScroll: true });
+      }
+      changed();
+    } catch (err) {
+      if (session !== current) return;
+      dispose();
+      error.textContent = `${translate("layers.graphError")} ${err.message}`;
+      if (!panel.open) scene.announce(error.textContent);
+    }
+  }
+  panel.addEventListener("close", () => { if (session?.fromPanel && !view && !panel.open) dispose(); });
   return {
     panel,
+    get nextView() { return !session ? "graph" : session.kind === "graph" ? "towngraph" : "iso"; },
+    cycle() {
+      if (!session) return openGraph("graph");
+      if (session.kind === "towngraph") return view ? view.back() : dispose();
+      session.kind = "towngraph";
+      if (view) {
+        panel.dataset.graph = session.kind;
+        view.switchGraph();
+        changed();
+      }
+      scene.viewChanged();
+    },
+    get graphView() { return view; },
+    destroy: dispose,
+    updateGraph() {
+      if (!view) return;
+      const enabled = [];
+      for (const [key, { layer, input, controls }] of entries) {
+        if (!input.checked || panel.dataset.graph === "towngraph" && (key === EPISODES || key === FEEDS)) continue;
+        enabled.push({ key, layer, connections: controls && [...controls.connections],
+          episodes: key === EPISODES, filtered: key === EPISODES && episodes?.filtered });
+      }
+      view.update(enabled);
+    },
     syncEpisodes() { return (panel.open || entries.get(EPISODES)?.input.checked) && episodes?.sync(); },
     syncFeeds(model, plan) {
       const entry = entries.get(FEEDS);
@@ -147,23 +222,32 @@ export function createCityLayers(h, host, changed, readEpisodes, graph = null, f
     },
     get feedPaths() {
       const entry = entries.get(FEEDS);
-      return entry?.input.checked ? entry.paths : null;
+      return entry && visible(FEEDS, entry) ? entry.paths : null;
     },
     open() { episodes?.opened(); panel.showModal(); changed(); },
-    get active() { return [...entries.values()].some(entry => entry.input.checked); },
+    get active() { return [...entries].some(([key, entry]) => visible(key, entry)); },
     replace(definitions, message) {
       const focused = host.ownerDocument.activeElement?.dataset.layer;
+      translate = message;
       title.textContent = message("layers.title");
       panel.setAttribute("aria-label", title.textContent);
       done.textContent = message("settings.done");
+      for (const button of launch.children) button.textContent = message(`layers.${button.dataset.graph}`);
       episodes?.translate(message);
       const next = new Map();
       for (const { key, layer } of definitions) {
         const input = h("input", { type: "checkbox", "data-layer": key, checked: entries.get(key)?.input.checked ?? layer.enabled ?? false });
-        input.onchange = changed;
+        input.onchange = () => {
+          if (session && key === EPISODES) session.autoEpisodes = false;
+          changed();
+        };
         const count = h("span");
         const row = h("label", {}, input, h("span", {}, layer.name), count);
         const controls = key === EPISODES ? episodes : key === FEEDS ? feeds : null;
+        if (key === EPISODES || key === FEEDS) {
+          row.classList.add("ccity-graph-evidence");
+          controls?.el.classList.add("ccity-graph-evidence");
+        }
         next.set(key, { layer, input, count, row, controls });
       }
       entries = next;
@@ -184,12 +268,9 @@ export function createCityLayers(h, host, changed, readEpisodes, graph = null, f
         entry.count.textContent = `${paths.length}${limited ? "+" : ""}`;
         const tone = entry.layer.tone ?? "accent";
         entry.row.style.setProperty("--wire", hex(ctx.T[tone]));
-        if (!entry.input.checked) continue;
-        if (key === FEEDS && feeds) {
-          entry.paths = paths;
-          for (const path of paths) path.moving = feeds.get(path.from).current;
-        }
-        buildLayer(ctx, paths, tone, selected, signals, key === FEEDS);
+        if (!visible(key, entry)) continue;
+        entry.paths = key === FEEDS && feeds ? paths.map(p => ({ ...p, moving: feeds.get(p.from).current })) : paths;
+        buildLayer(ctx, entry.paths, tone, selected, signals, key === FEEDS);
       }
     },
   };
