@@ -1,74 +1,81 @@
-# NPC experiment memory
+# Historical experiment archive (superseded by RepoTown Studies)
+
+> **Status:** Standalone `scripts/experiments.mjs` has been retired and
+> consolidated into RepoTown Studies (`./repotown studies`). All immutable
+> Format v1 records in `spec/experiments/*.json` remain readable, comparable,
+> and deterministically verifiable through `./repotown studies results <ID>`
+> and `./repotown studies verify <ID>` (backed by `src/studies/legacy-archive.mjs`).
+> Author new research as [RepoTown Studies](../empirical/studies.md).
 
 [Continuous Agentic Security Campaigns](../empirical/security-campaigns.md)
 compares matched assessment, repair, ownership and reporting regimes.
-`node scripts/experiments.mjs show 2026-12-29-security-campaigns` reports
-paired contrasts. `replay` checks the worker panel, full inventory scale
+`./repotown studies results 2026-12-29-security-campaigns` reports
+paired contrasts. `verify` checks the worker panel, full inventory scale
 pair, synthetic calibration and unsupported prospective cells.
 
 [The Campaign Portfolio](../empirical/campaign-portfolio.md) records eight
 fixed-budget subsets, their incremental-budget counterparts and policy
-comparators. `node scripts/experiments.mjs show 2026-12-29-campaign-portfolio-corrected`
-reports paired changes; `replay` checks the registered worker panel and
+comparators. `./repotown studies results 2026-12-29-campaign-portfolio-corrected`
+reports paired changes; `verify` checks the registered worker panel and
 incremental cells. Replay the original record at `2a5918b`, before the
 proposal admission and runner queue corrections.
 
-Keep one immutable JSON file per paired experiment. Start with
-`node scripts/experiments.mjs list` to find a question or finding. See the
-[literature review](../npc-tuning.md) for the rationale and the
+Keep one immutable JSON file per paired historical record. Start with
+`./repotown studies list` to browse active studies or inspect `spec/experiments/`
+for historical evidence. See the [literature review](../npc-tuning.md) for the rationale and the
 [study guide](../../skills/repotown/references/playbooks.md#read-a-paired-study)
 for metric definitions.
 
-To run a smaller selection on the current engine, see the
+To run any selection on the current engine, see the
 [study catalog crosswalk](../empirical/older-experiments.md). The catalog
 uses the original inputs, not the stored measurements.
 
 [The Centralization Dividend](../empirical/centralization-dividend.md)
 compares five ownership models on the same greenfield workloads.
-`node scripts/experiments.mjs show 2026-12-29-centralization-dividend`
-reports paired differences from Local; `replay` checks each measurement
+`./repotown studies results 2026-12-29-centralization-dividend`
+reports paired differences from Local; `verify` checks each measurement
 against the worker. `node scripts/centralization.mjs verify` separately
 reproduces the multi-year panels, including migrations and native routing.
 
 [The Cost of Automation](../empirical/cost-of-automation.md) compares seven
-matched routing policies. `node scripts/experiments.mjs show
+matched routing policies. `./repotown studies results
 2026-12-28-cost-of-automation` reports enterprise-paired differences against
-Local. `replay` re-runs each arm through the study worker. The
+Local. `verify` re-runs each arm through the study worker. The
 [full-scale pair](../empirical/cost-of-automation-601.jsonl) is separate:
 `node scripts/cost-of-automation.mjs compare spec/empirical/cost-of-automation-601.jsonl`.
 Keep the
 [historical AW sprint](../empirical/enterprise-aw.md) separate.
 
 [The Blind Investigator](../empirical/blind-investigator.md) compares
-ten observation policies over twelve histories. `node scripts/experiments.mjs
-show 2026-12-28-blind-investigator` contrasts each with audit alone. `replay`
+ten observation policies over twelve histories. `./repotown studies results
+2026-12-28-blind-investigator` contrasts each with audit alone. `verify`
 rebuilds both the passive and intervention runs for every seed.
 
 [The Phishing Epidemic](../empirical/phishing-epidemic.md) compares
 16 policies and a separate four-arm overload panel on the same eight
-synthetic enterprises. Use `node scripts/experiments.mjs show
+synthetic enterprises. Use `./repotown studies results
 2026-12-28-phishing-epidemic-corrected` or `2026-12-28-phishing-overload-corrected`;
-`replay` rebuilds both the mixed and all-benign twins. The original records
+`verify` rebuilds both the mixed and all-benign twins. The original records
 without `-corrected` require `f8ba4d2`, before witness rematching and
 once-per-reporter inspection feedback.
 
 [The Trusted Maintainer](../empirical/trusted-maintainer.md) compares
 release evidence, staffing, succession and review capacity across 104
-matched incident/clean pairs. Run `node scripts/experiments.mjs show
+matched incident/clean pairs. Run `./repotown studies results
 2026-12-28-trusted-maintainer-corrected` for contrasts against the evidence gate,
-or `replay` to reconstruct both enterprises for every policy and seed.
+or `verify` to reconstruct both enterprises for every policy and seed.
 The original `2026-12-28-trusted-maintainer` requires the engine at
 `72e71f1`, before observation and scheduling fixes, independent testimony
 draws and accounting for pending downstream verification.
 
 For [The Monday Morning Problem](../empirical/monday-morning.md), use
-`node scripts/experiments.mjs show 2026-12-27-monday-morning` for paired
-effects and the staffing and automation frontier. `replay` checks all
+`./repotown studies results 2026-12-27-monday-morning` for paired
+effects and the staffing and automation frontier. `verify` checks all
 112 portfolio runs, including each measured Monday.
 
 [The Endless Pull Request](../empirical/endless-pull-request.md) pairs
-governance policies on the same request tape. `show` reports paired
-intervals and the frontier at full delivery. `replay` checks that the
+governance policies on the same request tape. `results` reports paired
+intervals and the frontier at full delivery. `verify` checks that the
 worker still reproduces every matched demand tape and outcome column.
 Use `node scripts/endless-pull-request.mjs --record YYYY-MM-DD-slug`
 for another panel; the record marks runs made with uncommitted source.
@@ -76,7 +83,7 @@ for another panel; the record marks runs made with uncommitted source.
 [The Fragile Ecosystem](../empirical/fragile-ecosystem.md) uses one
 matched **network** per seed. Record the expanded panel with
 `node scripts/fragile-ecosystem.mjs --record YYYY-MM-DD-fragile-ecosystem`
-from a clean, built revision. `show` and `replay` use its own endpoints
+from a clean, built revision. `results` and `verify` use its own endpoints
 and workload fingerprints rather than the single-town playbook grader.
 Use `2026-12-27-fragile-ecosystem-grouped` for the current results.
 Replay `2026-12-27-fragile-ecosystem-corrected` at `46dbcdd`, before
@@ -86,13 +93,13 @@ reproducing it requires the engine at `f5c0119`, before the resolution
 and remediation fixes.
 
 ```sh
-node scripts/experiments.mjs show 2026-12-14-flow
-node scripts/experiments.mjs replay 2026-12-14-flow
+./repotown studies results 2026-12-14-flow
+./repotown studies verify 2026-12-14-flow
 ```
 
-`show` reads stored observations without running the game. It computes
+`results` reads stored observations without running the game. It computes
 means, pooled escapes per 100 merges and paired differences from the
-reference, with 95% bootstrap intervals. `replay` runs every arm on the
+reference, with 95% bootstrap intervals. `verify` runs every arm on the
 **current** engine and fails on the first different seed result. It does
 not switch branches or overwrite the evidence. A difference after an
 engine change is a reason to investigate, not to refresh old files.
@@ -100,48 +107,29 @@ engine change is a reason to investigate, not to refresh old files.
 For the [AI trust panel](../empirical/ai-trust-results.md), use
 `node scripts/ai-trust-study.mjs --read spec/experiments/2026-12-21-ai-trust.json`
 for the planned within-experiment references, complete-pair counts and
-intervals. `replay` dispatches to the same study worker as the interactive
+intervals. `verify` dispatches to the same study worker as the interactive
 illustration. Record a new panel with the study-specific `--record` option.
 
 For the [1,000-team overnight maintenance experiment](../empirical/enterprise-aw.md),
-run `node scripts/experiments.mjs show 2026-12-23-enterprise-aw` for the four
-planned contrasts and their decision limits. `replay` runs the frozen sprint
+run `./repotown studies results 2026-12-23-enterprise-aw` for the four
+planned contrasts and their decision limits. `verify` runs the frozen sprint
 for 500 matched team pairs without retraining the ranking or running live AW.
 
 For the [rollout policy panel](../empirical/rollout-policy.md), use
-`node scripts/experiments.mjs show 2026-12-26-rollout-policy` for paired
+`./repotown studies results 2026-12-26-rollout-policy` for paired
 intervals and within-service Pareto membership. The manifest expands to
-matched airport policies; `replay` checks every recorded observation.
+matched airport policies; `verify` checks every recorded observation.
 
-For [NPC cognition](../empirical/npc-cognition.md), `node scripts/experiments.mjs
-replay 2026-12-27-npc-cognition` runs the same six arms as the interactive
+For [NPC cognition](../empirical/npc-cognition.md), `./repotown studies
+verify 2026-12-27-npc-cognition` runs the same six arms as the interactive
 worker, including the two question-group omissions. Recorded costs exclude
 preparing the matched source trace.
 
-## Record another experiment
+## Author new studies
 
-Use Node.js 26.15.1+ with committed engine and study code. Put a recipe like
-this outside the checkout and run `node scripts/experiments.mjs record
-/absolute/path/to/recipe.json`. Choose a new ID even for a replication.
-Use a larger seed set than this two-seed example for an actual comparison.
-
-```json
-{
-  "id": "2026-12-15-example",
-  "question": "Does priority 10 reduce first-review waits?",
-  "reference": "usual",
-  "policies": {
-    "usual": { "reviewPriority": 5 },
-    "earlier": { "reviewPriority": 10 }
-  },
-  "seeds": ["example-0", "example-1"]
-}
-```
-
-Review the result with `show`, add a short `finding` describing the effect
-and any trade-off, then commit the new file. Never reuse holdout seeds to
-claim independent confirmation after tuning. Do not store player data,
-credentials, or live repository events.
+Use `./repotown studies create <id> --from <template>` and `./repotown studies run`
+for new simulation studies; see [`spec/empirical/studies.md`](../empirical/studies.md).
+The Format v1 specification below documents existing archived records.
 
 ## Simulation extensions
 
@@ -157,11 +145,11 @@ for the seed-level analysis, transfer task and limits on prediction.
 
 For [The Silent Dependency](../empirical/silent-dependency.md), compare
 disclosure, actual and reconstructed impact, verification costs and remaining
-compromise with `node scripts/study.mjs run silent-dependency`. Its
+compromise with `./repotown studies run silent-dependency`. Its
 [standalone recipe](../empirical/silent-dependency.json) has no dated
 measurement record here.
 
-`node scripts/experiments.mjs show 2026-12-21-recovery-policy` also returns
+`./repotown studies results 2026-12-21-recovery-policy` also returns
 quantiles, four-arm interactions and exploratory crossing intervals.
 
 [`extensionDesign`](../../scripts/extension-design.mjs) returns the matched
@@ -247,8 +235,8 @@ Earlier experiments on the random flow bonus describe a different engine.
 ## Quality, debt and test failures
 
 [Quality path](2026-12-14-quality-path.json) compares eight policies on 48
-fresh matched seeds (384 simulated weeks). Run `node scripts/experiments.mjs
-show 2026-12-14-quality-path` for means and paired bootstrap intervals.
+fresh matched seeds (384 simulated weeks). Run `./repotown studies results
+2026-12-14-quality-path` for means and paired bootstrap intervals.
 Use `experiment: "quality"` to repeat this design. The recorded revision
 sampled defects per region. For the current contribution-level model, see
 the [paired repair study](../repair-study.md); do not pool the runs.

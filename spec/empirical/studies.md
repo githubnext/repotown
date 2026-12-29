@@ -1,8 +1,12 @@
 # One study, two worker hosts
 
+For system context, container, component, code, and deployment diagrams connecting
+Studies, `./repotown`, `repotown mcp`, Clover, the WebGL engine, and the runtime
+server, see the [RepoTown C4 architecture](../architecture-c4.md).
+
 For probabilistic paths, paired sensitivities and held-out intervention
 tests, see the [forecast contract, examples and ODD](forecast/README.md).
-`node scripts/study.mjs forecast review` uses the same Review Gates worker.
+`./repotown studies forecast review` uses the same Review Gates worker.
 For event logs, history matching, ABC-SMC populations and independent
 validation, see [The Calibrated Enterprise](calibrated-enterprise.md).
 For evidence-driven selection, bounded campaigns and independent synthetic
@@ -73,36 +77,59 @@ GitHub Pages, not localhost. Opening a link neither saves nor runs the study.
 {"id":"short-review","template":"review-gates","seeds":[7,19],"steps":2}
 ```
 
-From a built checkout or unpacked runtime:
+From a built checkout or unpacked runtime, use the unified `repotown` CLI:
 
 ```sh
-node scripts/study.mjs list
-node scripts/study.mjs register short-review.json
-node scripts/study.mjs show short-review
-node scripts/study.mjs run short-review --jobs 2
-node scripts/study.mjs share short-review
-node scripts/study.mjs --preview short-review
+./repotown studies list
+./repotown studies search maintenance
+./repotown studies describe campaign-portfolio
+./repotown studies schema campaign-portfolio
+./repotown studies create my-study --from campaign-portfolio --seeds 7,19
+./repotown studies validate my-study.json
+./repotown studies register my-study.json
+./repotown studies plan my-study
+./repotown studies estimate my-study
+./repotown studies run my-study --jobs 4 --budget-seconds 300 --background
+./repotown studies status RUN_ID
+./repotown studies events RUN_ID --jsonl
+./repotown studies results RUN_ID
+./repotown studies compare RUN_A RUN_B
+./repotown studies explain RUN_ID
+./repotown studies verify RUN_ID
+./repotown studies export RUN_ID --sanitized --out bundle.json
+./repotown studies open campaign-portfolio
+./repotown mcp
 ```
 
 Registration creates `.repotown/studies/<id>.json` in the working project
-without overwriting another entry. Commit that file to share with teammates,
-or run a downloaded entry directly with `run short-review.json`. Browser
-and project registries are independent. An entry selects a built-in template;
-omit seeds, steps or `arms` (an array of exact arm names) for the defaults.
-Choose a lowercase ID starting with a letter, up to 48 letters, digits or
-hyphens. Use at most 64 distinct uint32 seeds, 128 trials and the template's
-maximum horizon. Links refer to the current template; retain the source
-revision and **Download results** JSON for archival comparisons.
+without overwriting another entry. Persistent runs, checkpoints, cursor-based
+observability events (`events.jsonl`), and versioned provenance manifests live
+under `.repotown/runs/<runId>/` so CLI commands, `repotown mcp` sessions, and
+server-backed Clover conversations inspect, cancel, resume, retry, and verify
+the same authoritative run IDs.
+
+Before running a large sweep, use `plan` and `estimate` to inspect arm counts,
+parameter combinations, seeds, simulation horizon, cached measurements,
+external inference requirements (`false` for ordinary statistical studies),
+and computational budgets (`--budget-seconds`, `--max-trials`, `--jobs`) as
+distinct from simulated enterprise credits. Unknown estimates are reported
+explicitly.
+
+Completed runs separate **execution outcome** (`completed`, `cancelled`,
+`interrupted`, `failed`) from **scientific decision** (`supported`, `rejected`,
+`inconclusive`, `insufficient-evidence`, `abstain`). Declarative metric
+definitions record `unit`, `population`, `aggregation`, `direction`,
+`denominator`, `censoring`, `missingness`, and `observed` vs `latent` status.
+Keep private enterprise inputs outside the repository checkout (`0600`
+permissions) and export only `--sanitized` reproduction bundles for sharing.
 
 To publish a new template, add its unique ID, title, question, ODD filename,
 numeric terminal metrics and supporting asset filenames to the
 [registry](../../public/studies.json). The recipe and worker must be named
-`<id>.json` and `<id>.js`, and the replay slide `com-<id>`. The runtime
-packages the registered files. Check `list`, `show`, a run and its dashboard.
-
-The `archive` entries are selections of existing experiments, not new
-models. They share `experiment.js`, link to the original study instead of
-a slide and use the worker snapshot for **Explore**.
+`<id>.json` and `<id>.js`, and interactive replay slides `com-<id>` (or set
+`"historicalDoc"` and `"exploreMode": "snapshot"` for non-slide studies). The
+runtime packages the registered files. Check `list`, `describe`, `schema`, a
+run, `verify`, and its dashboard.
 
 ## Required outputs for a new study
 
@@ -167,8 +194,8 @@ From a source checkout with Node.js 26.15.1+, run the
 [dummy recipe](../../public/cracktro/studies/dummy.json) offline:
 
 ```sh
-npm run --silent study -- public/cracktro/studies/dummy.json --jobs 2
-npm run --silent study -- --preview dummy
+./repotown studies run public/cracktro/studies/dummy.json --jobs 2
+./repotown studies open dummy
 ```
 
 Open the printed loopback URL and select **Original interactive example**.
@@ -190,7 +217,7 @@ under `cracktro/studies/dummy.html`; use HTTP, not `file:`.
   horizon, `seeds` to a nonempty list of uint32 seeds and `arms` to a map
   from labels to config objects. Record the question, scheduling, assumptions
   and evidence alongside the recipe. Use JavaScript for analysis, not Python.
-- The [CLI](../../scripts/study.mjs) gives each arm/seed pair a fresh Node
+- The [CLI](../../repotown) (`./repotown studies`) gives each arm/seed pair a fresh Node
   worker thread. `--jobs` limits parallel trials (default: available CPU
   parallelism). Threads isolate model state, **not permissions**. Only run
   trusted local scripts. Output is JSON Lines in arm then seed order, with

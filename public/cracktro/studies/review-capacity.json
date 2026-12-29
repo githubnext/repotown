@@ -1,10 +1,122 @@
 {
-  "model": "./experiment.js",
+  "model": "./review-capacity.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "1x-baseline-2-unbounded-human": { "panel": "capacity", "policy": "1x-baseline-2-unbounded-human" },
-    "1x-baseline-2-fixed-human": { "panel": "capacity", "policy": "1x-baseline-2-fixed-human" },
-    "1x-baseline-2-adaptive-human": { "panel": "capacity", "policy": "1x-baseline-2-adaptive-human" }
+    "1x-baseline-2-unbounded-human": {
+      "panel": "capacity",
+      "policy": "1x-baseline-2-unbounded-human"
+    },
+    "1x-baseline-2-fixed-human": {
+      "panel": "capacity",
+      "policy": "1x-baseline-2-fixed-human"
+    },
+    "1x-baseline-2-adaptive-human": {
+      "panel": "capacity",
+      "policy": "1x-baseline-2-adaptive-human"
+    }
+  },
+  "panels": {
+    "capacity": {
+      "seeds": [
+        "extensions-v1-capacity-0",
+        "extensions-v1-capacity-1",
+        "extensions-v1-capacity-2",
+        "extensions-v1-capacity-3",
+        "extensions-v1-capacity-4",
+        "extensions-v1-capacity-5",
+        "extensions-v1-capacity-6",
+        "extensions-v1-capacity-7",
+        "extensions-v1-capacity-8",
+        "extensions-v1-capacity-9",
+        "extensions-v1-capacity-10",
+        "extensions-v1-capacity-11",
+        "extensions-v1-capacity-12",
+        "extensions-v1-capacity-13",
+        "extensions-v1-capacity-14",
+        "extensions-v1-capacity-15",
+        "extensions-v1-capacity-16",
+        "extensions-v1-capacity-17",
+        "extensions-v1-capacity-18",
+        "extensions-v1-capacity-19",
+        "extensions-v1-capacity-20",
+        "extensions-v1-capacity-21",
+        "extensions-v1-capacity-22",
+        "extensions-v1-capacity-23",
+        "extensions-v1-capacity-24",
+        "extensions-v1-capacity-25",
+        "extensions-v1-capacity-26",
+        "extensions-v1-capacity-27",
+        "extensions-v1-capacity-28",
+        "extensions-v1-capacity-29",
+        "extensions-v1-capacity-30",
+        "extensions-v1-capacity-31"
+      ],
+      "policies": {
+        "1x-baseline-2-unbounded-human": {
+          "experiment": "capacity",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "intensity": 1,
+          "capacity": "baseline",
+          "runnerSlots": 2,
+          "dispatch": "unbounded",
+          "agentReviewRoute": "human",
+          "buildMinutes": 30,
+          "flakePercent": 2,
+          "mergeQueue": {
+            "autoEnter": true,
+            "buildConcurrency": 2,
+            "timeoutMinutes": 480
+          }
+        },
+        "1x-baseline-2-fixed-human": {
+          "experiment": "capacity",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "intensity": 1,
+          "capacity": "baseline",
+          "runnerSlots": 2,
+          "dispatch": "fixed",
+          "agentReviewRoute": "human",
+          "buildMinutes": 30,
+          "flakePercent": 2,
+          "mergeQueue": {
+            "autoEnter": true,
+            "buildConcurrency": 2,
+            "timeoutMinutes": 480
+          }
+        },
+        "1x-baseline-2-adaptive-human": {
+          "experiment": "capacity",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "intensity": 1,
+          "capacity": "baseline",
+          "runnerSlots": 2,
+          "dispatch": "adaptive",
+          "agentReviewRoute": "human",
+          "buildMinutes": 30,
+          "flakePercent": 2,
+          "mergeQueue": {
+            "autoEnter": true,
+            "buildConcurrency": 2,
+            "timeoutMinutes": 480
+          }
+        }
+      }
+    }
   }
 }

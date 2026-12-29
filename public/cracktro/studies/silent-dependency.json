@@ -1,12 +1,71 @@
 {
-  "model": "./experiment.js",
+  "model": "./silent-dependency.js",
   "steps": 1,
-  "seeds": [0, 1, 2, 3, 4, 5, 6, 7],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
   "arms": {
-    "ordinary": { "panel": "silent-dependency", "policy": "ordinary" },
-    "attestation": { "panel": "silent-dependency", "policy": "attestation" },
-    "held": { "panel": "silent-dependency", "policy": "held" },
-    "partial": { "panel": "silent-dependency", "policy": "partial" },
-    "delayed": { "panel": "silent-dependency", "policy": "delayed" }
+    "ordinary": {
+      "panel": "silent-dependency",
+      "policy": "ordinary"
+    },
+    "attestation": {
+      "panel": "silent-dependency",
+      "policy": "attestation"
+    },
+    "held": {
+      "panel": "silent-dependency",
+      "policy": "held"
+    },
+    "partial": {
+      "panel": "silent-dependency",
+      "policy": "partial"
+    },
+    "delayed": {
+      "panel": "silent-dependency",
+      "policy": "delayed"
+    }
+  },
+  "panels": {
+    "silent-dependency": {
+      "seeds": [
+        "port-1",
+        "port-2",
+        "port-3",
+        "port-4",
+        "port-5",
+        "port-6",
+        "port-7",
+        "port-8"
+      ],
+      "policies": {
+        "ordinary": {
+          "experiment": "silent-dependency"
+        },
+        "attestation": {
+          "experiment": "silent-dependency",
+          "verifyArtifacts": true
+        },
+        "held": {
+          "experiment": "silent-dependency",
+          "redeploy": false
+        },
+        "partial": {
+          "experiment": "silent-dependency",
+          "coverage": 0.8
+        },
+        "delayed": {
+          "experiment": "silent-dependency",
+          "latency": 180
+        }
+      }
+    }
   }
 }

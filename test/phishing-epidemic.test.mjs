@@ -8,7 +8,7 @@ import { utcToSeconds } from "../src/engine/playbooks/calendar.js";
 import { district } from "../public/cracktro/studies/epidemic-investigation.js";
 import { resolveStudy } from "../public/studies.js";
 import { run } from "../scripts/study.mjs";
-import { simulate } from "../scripts/experiments.mjs";
+import { simulate } from "../src/studies/legacy-archive.mjs";
 
 function finish(input = {}) {
   const pair = epidemicPair(7, input);

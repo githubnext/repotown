@@ -107,7 +107,7 @@ if (import.meta.main) {
   else if (command === "compare") console.log(JSON.stringify(compare(process.argv.slice(3), design.arms), null, 2));
   else if (command === "screen") console.log(JSON.stringify(await screen(), null, 2));
   else if (command === "record") {
-    const { pack, saveExperiment } = await import("./experiments.mjs");
+    const { pack, saveExperiment } = await import("../src/studies/legacy-archive.mjs");
     const sources = ["automation-study.js", "repo-assist.js", "cao.js", "enterprise-workload.js", "world.js",
       "playbooks/simulation.js", "playbooks/quality.js", "automation-analysis.js", "experiment-statistics.js"];
     const model = digest(sources.map(file => readFileSync(new URL(`../src/engine/${file}`, import.meta.url), "utf8")));

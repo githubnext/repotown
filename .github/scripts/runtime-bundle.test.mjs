@@ -127,6 +127,18 @@ test("the released game runs from its archive, matching sources and the manifest
   const benchmark = JSON.parse(execFileSync(process.execPath, ["scripts/study.mjs", "calibrate", "benchmark"],
     { cwd: dir, encoding: "utf8" }));
   assert.ok(benchmark.validation.length > 0);
+  if (process.platform !== "win32") {
+    const cliEnv = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ""}` };
+    for (const subArgs of [
+      ["studies", "twin", "demo"],
+      ["studies", "pilot", "audit"],
+      ["studies", "research", "example"],
+    ]) {
+      const adv = spawnSync(join(dir, "repotown"), subArgs, { cwd: dir, env: cliEnv, encoding: "utf8" });
+      assert.equal(adv.status, 0, `${subArgs.join(" ")}: ${adv.stderr}`);
+      assert.ok(JSON.parse(adv.stdout.trim()), `${subArgs.join(" ")} emits valid JSON`);
+    }
+  }
   const checked = execFileSync(process.execPath, ["skills/repotown/scripts/statebyte.mjs", "skills/repotown/references/statebyte.md"],
     { cwd: dir, encoding: "utf8" });
   assert.match(checked, /configurations/);

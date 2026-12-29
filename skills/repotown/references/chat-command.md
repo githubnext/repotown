@@ -80,38 +80,54 @@ Queries run in the browser without sending the SQL or results to Copilot.
 
 ## Studies
 
-`/studies forecast` links to **Forecast study outcomes**. Choose a synthetic
-projection, run it locally and inspect a matched path before replaying the
-base or counterfactual town. **Download specification** saves the inputs;
-**Download forecast** saves the block archive and estimates. From a built
-checkout use `node scripts/study.mjs forecast review --optimize` for
-independent evaluation. See `spec/empirical/forecast/README.md` for the
-contract, correlation domains, stopping rules and evidence limits.
+Clover treats Studies as a first-class workflow in both browser-local play
+(no server or MCP required) and server-backed previews (where runs persist in
+`.repotown/runs/` and share authoritative IDs with `./repotown studies` and
+`./repotown mcp`). Running a study never mutates the active simulated town.
 
-Use `/studies` to list templates and saved entries. Try these in order:
+Supported `/studies` slash commands (with Tab completion on subcommands and study IDs):
 
 ```text
-/studies create my-review review-gates 7,19 4
-/studies run my-review
-/studies dashboard my-review
-/studies share my-review
+/studies
+/studies list
+/studies search security
+/studies describe campaign-portfolio
+/studies create my-study campaign-portfolio 7,19 4
+/studies plan my-study
+/studies run my-study
+/studies runs
+/studies status RUN_ID
+/studies watch RUN_ID
+/studies cancel RUN_ID
+/studies resume RUN_ID
+/studies results RUN_ID
+/studies compare RUN_A RUN_B
+/studies explain RUN_ID
+/studies replay RUN_ID
+/studies dashboard RUN_ID
+/studies forecast
+/studies optimize
+/studies research
+/studies twin
 ```
 
-`create ID TEMPLATE [SEEDS] [STEPS]` registers a local comparison. Omit
-the comma-separated seeds or step count to keep the template defaults.
-`/studies show ID` links to the inputs. To select a subset of arms, use
-`/studies register {"id":"quick","template":"dummy","seeds":[7],"arms":["One review per day"]}`.
-Use a new ID for each design. Only `run` starts workers. It opens the
-[TownSignal dashboard](contributes.md#dashboards-and-metrics) in the current
-town. Pick a metric to compare mean bars and individual trials. Thin
-whiskers show each mean's 95% bootstrap confidence interval when samples
-vary. Open **View data** for sample counts and interval limits.
-`/studies dashboard ID` reopens saved results without running again.
-Use **Study details and downloads** to export the entry or results.
-The share link includes the design, not your results, town or chat. A recipient
-can inspect, register and run it independently. The browser registry is local
-to this origin and separate from the CLI project registry. No Copilot connection
-is required.
+In connected Clover chat (`--copilot-sdk`), you can also ask in natural
+language — for example: *"What studies can I run about automation costs?"*,
+*"Run the campaign portfolio study"*, *"Use ten seeds and stop after five
+minutes"*, *"Compare this with my previous run"*, or *"Explain why the model
+abstained"*. Clover uses registered study tools, maintains lightweight
+conversation context (current study, draft, active and previous runs,
+reference arm, selected metrics, remaining budget), and renders interactive
+study cards in place with **Run**, **Stop**, **Resume**, **Compare**,
+**Inspect**, **Explain**, **Open dashboard**, **Replay**, and **Export**
+actions while you continue playing and chatting.
+
+When an advanced operation requires a checkout CLI environment, Clover
+explains the boundary and provides a reproducible `./repotown studies ...`
+command (for example `./repotown studies forecast review --optimize`).
+See `spec/empirical/studies.md` for CLI/MCP equivalence, scientific decision
+states (`supported`, `rejected`, `inconclusive`, `insufficient-evidence`,
+`abstain`), and provenance limits.
 
 ## Lab control center
 

@@ -1,6 +1,8 @@
 import entries from "./studies.json" with { type: "json" };
 import { observeTrial, trials } from "./cracktro/studies/study.js";
+import { studyMetricValue } from "./study-metrics.js";
 
+export const STUDIES_API_PATH = "/.repotown/studies";
 export const studyId = /^[a-z][a-z0-9-]{0,47}$/;
 export const catalog = new Map();
 for (const entry of entries) {
@@ -11,8 +13,24 @@ for (const entry of entries) {
   catalog.set(id, entry);
 }
 
+/** @param {{ archive?: string, historicalDoc?: string } | null | undefined} entry */
+export function studyHistoricalDoc(entry) {
+  return entry?.historicalDoc || entry?.archive || null;
+}
+
+/** @param {{ id?: string, archive?: string, historicalDoc?: string, exploreMode?: string } | null | undefined} entry */
+export function isSnapshotExplore(entry) {
+  return entry?.exploreMode === "snapshot" || Boolean(studyHistoricalDoc(entry)) ||
+    ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity", "calibrated-enterprise", "enterprise-digital-twin"].includes(entry?.id ?? "");
+}
+
+export const MAX_BROWSER_SEEDS = 64;
+export const MAX_BROWSER_TRIALS = 128;
+export const MAX_HOST_SEEDS = 512;
+export const MAX_HOST_TRIALS = 4096;
+
 // Shared entries can select trials, never supply a worker URL or executable code.
-export async function resolveStudy(input) {
+export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials = MAX_HOST_TRIALS } = {}) {
   const spec = typeof input === "string" ? { id: input } : input;
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new Error("Expected a study entry.");
   const { id, template = id } = spec;
@@ -25,36 +43,36 @@ export async function resolveStudy(input) {
   const url = new URL(`./cracktro/studies/${template}.json`, import.meta.url);
   const { default: recipe } = await import(url.href, { with: { type: "json" } });
   const { seeds = recipe.seeds, steps = recipe.steps, arms = Object.keys(recipe.arms) } = spec;
-  if (recipe.model !== `./${entry.archive ? "experiment" : template}.js`) throw new Error(`Unexpected model for ${template}`);
-  if (!Array.isArray(seeds) || seeds.length > 64 || new Set(seeds).size !== seeds.length)
-    throw new Error("Choose up to 64 distinct seeds.");
+  if (recipe.model !== `./${template}.js`) throw new Error(`Unexpected model for ${template}`);
+  if (!Array.isArray(seeds) || seeds.length > maxSeeds || new Set(seeds).size !== seeds.length)
+    throw new Error(`Choose up to ${maxSeeds} distinct seeds.`);
   if (steps > recipe.steps) throw new Error(`Maximum horizon: ${recipe.steps} steps.`);
-  if (!Array.isArray(arms) || !arms.every(name => typeof name === "string" && Object.hasOwn(recipe.arms, name)) ||
-      new Set(arms).size !== arms.length || arms.length * seeds.length > 128)
-    throw new Error("Choose distinct template arms and at most 128 trials.");
-  const selected = Object.fromEntries(arms.map(name => [name, recipe.arms[name]]));
+  /** @type {any} */
+  let selected;
+  if (Array.isArray(arms)) {
+    if (!arms.length || !arms.every(name => typeof name === "string" && Object.hasOwn(recipe.arms, name)) ||
+        new Set(arms).size !== arms.length || arms.length * seeds.length > maxTrials)
+      throw new Error(`Choose distinct template arms and at most ${maxTrials} trials.`);
+    selected = Object.fromEntries(arms.map(name => [name, recipe.arms[name]]));
+  } else if (arms && typeof arms === "object") {
+    const armEntries = Object.entries(arms);
+    const isPlainArmObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+    if (!armEntries.length || !armEntries.every(([name, cfg]) => typeof name === "string" && name.trim().length > 0 && isPlainArmObj(cfg)) ||
+        armEntries.length * seeds.length > maxTrials)
+      throw new Error(`Choose distinct arm configurations and at most ${maxTrials} trials.`);
+    selected = Object.fromEntries(armEntries.map(([name, cfg]) => [name, { ...cfg }]));
+  } else {
+    throw new Error(`Choose distinct template arms and at most ${maxTrials} trials.`);
+  }
+  const browserRunnable = seeds.length <= MAX_BROWSER_SEEDS &&
+    Object.keys(selected).length * seeds.length <= MAX_BROWSER_TRIALS;
   const design = { model: recipe.model, seeds, steps, arms: selected, batchSteps: recipe.batchSteps };
   const runs = trials(design, url);
-  return { entry, spec, design, runs, url };
+  return { entry, spec, design, runs, url, browserRunnable };
 }
 
 export function studyValue(entry, value, metric = "") {
-  if (entry.id === "security-economy" && (metric === "selection" && value === -10 || value === -1 &&
-      ["lossRatio", "combinedRatio", "volatility", "insurerHHI", "bookHHI", "supplierHHI", "tailDependence"].includes(metric))) return null;
-  if (entry.id === "monoculture" && value === -1) return null;
-  if (entry.id === "learning-dividend" && value === -1 &&
-      ["firstDiagnosis", "subsequentDiagnosis", "survival", "reuseRate", "transferRate", "costPerLesson",
-        "applicationsPerLesson", "duplicateRatio", "expertSaturation"].includes(metric)) return null;
-  if (["centralization-dividend", "learning-dividend"].includes(entry.id) && value === -1 &&
-      ["detection", "recovery", "saturation", "onboarding", "first", "sustained", "costPerRepo", "perOutcome", "perInstall",
-        "adoptionHours", "upgradeLatency", "repairEffort"].includes(metric)) return null;
-  if (entry.id === "digital-immune-system" && value === -1 && metric !== "lateGrowth") return null;
-  if (entry.id === "automation-economics" && value === -1 &&
-      ["breakEven", "perOutcome", "reliability", "perWorkflow", "frequency", "share", "sustainability"].includes(metric)) return null;
-  if (entry.id === "invisible-enterprise" && value === -1 &&
-      ["capture", "loglinear", "weightedAudit", "estimate", "particles", "riskProbability", "brier", "logScore",
-        "absoluteError", "squaredError"].includes(metric)) return null;
-  return value === -1 && ["adaptive-director", "adaptive-players", "community-resilience", "npc-cognition", "observability", "trusted-maintainer", "phishing-epidemic", "blind-investigator", "shared-build", "security-marketplace", "agent-arms-race", "security-governor"].includes(entry.id) ? null : value;
+  return studyMetricValue(entry, value, metric);
 }
 
 export function dashboard({ entry, design }, rows) {
@@ -81,6 +99,17 @@ export function studyLink(spec) {
 }
 
 export function shareLink(spec) {
+  if (spec && typeof spec === "object") {
+    if (spec.arms !== undefined && !Array.isArray(spec.arms)) {
+      throw new Error("Custom arm parameter configurations cannot be encoded as a template-only share hash; export results JSON instead.");
+    }
+    if (Array.isArray(spec.seeds) && spec.seeds.length > MAX_BROWSER_SEEDS) {
+      throw new Error(`Portable browser share links support up to ${MAX_BROWSER_SEEDS} seeds; use sanitized JSON export instead.`);
+    }
+    if (Array.isArray(spec.seeds) && Array.isArray(spec.arms) && spec.arms.length * spec.seeds.length > MAX_BROWSER_TRIALS) {
+      throw new Error(`Portable browser share links support up to ${MAX_BROWSER_TRIALS} trials; use sanitized JSON export instead.`);
+    }
+  }
   return `https://githubnext.github.io/repotown/studies.html${new URL(studyLink(spec)).hash}`;
 }
 
@@ -90,7 +119,7 @@ export function savedStudies() {
 }
 
 export async function registerStudy(spec) {
-  const study = await resolveStudy(spec);
+  const study = await resolveStudy(spec, { maxSeeds: MAX_BROWSER_SEEDS, maxTrials: MAX_BROWSER_TRIALS });
   const saved = savedStudies();
   if (catalog.has(study.spec.id) || saved.some(item => item.id === study.spec.id)) throw new Error(`Study already registered: ${study.spec.id}`);
   localStorage.setItem(storageKey, JSON.stringify([...saved, spec]));
@@ -101,26 +130,238 @@ export async function simulator() {
   return (await import("./cracktro/sim.js")).default;
 }
 
-export async function runTrial({ arm, seed, model, config, steps, batchSteps = steps, trajectory = false }) {
-  const runtime = await simulator();
-  const sim = runtime.create({ model, config, seed });
+/**
+ * Extract and persist the private loopback studies token from the URL fragment without sending it over HTTP.
+ * @param {Window & typeof globalThis} [win]
+ * @returns {string | null}
+ */
+export function consumeStudiesToken(win = typeof window !== "undefined" ? window : undefined) {
+  if (!win?.location) return null;
   try {
-    await sim.ready;
-    const { state, position, states } = await observeTrial(sim, steps, batchSteps, trajectory);
-    return { arm, seed, config, state, position, ...(trajectory && { states }) };
-  } catch (error) {
-    throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
-  } finally { await sim.close(); }
+    const search = new URLSearchParams(win.location.search);
+    if (search.has("practice")) return null;
+  } catch { /* ignore malformed URL */ }
+  const raw = win.location.hash.slice(1);
+  let fresh = null;
+  if (raw) {
+    const parts = raw.split("&").filter(Boolean);
+    if (
+      !raw.startsWith("{") &&
+      !raw.startsWith("%7B") &&
+      !raw.startsWith("run:") &&
+      parts.length > 0 &&
+      parts.every(part => part.includes("="))
+    ) {
+      const params = new URLSearchParams(raw);
+      fresh = params.get("studies");
+      if (fresh !== null) {
+        params.delete("studies");
+        const nextHash = params.toString();
+        win.history?.replaceState?.(win.history.state, "", win.location.pathname + win.location.search + (nextHash ? `#${nextHash}` : ""));
+      }
+    } else {
+      const match = /^(?:(.*)&)?studies=([a-z0-9-]+)(?:&(.*))?$/i.exec(raw);
+      if (match) {
+        fresh = match[2];
+        const rest = [match[1], match[3]].filter(Boolean).join("&");
+        win.history?.replaceState?.(win.history.state, "", win.location.pathname + win.location.search + (rest ? `#${rest}` : ""));
+      }
+    }
+  }
+  try {
+    if (fresh) win.sessionStorage?.setItem("repotown-studies", fresh);
+    return fresh || win.sessionStorage?.getItem("repotown-studies") || null;
+  } catch {
+    return fresh;
+  }
 }
 
-export async function runStudy(study, progress = (_done, _total) => {}) {
-  const rows = [];
-  for (const trial of study.runs) {
-    rows.push(await runTrial(trial));
-    progress(rows.length, study.runs.length);
+/**
+ * Resolve loopback studies API configuration when running inside a local RepoTown preview.
+ * @param {Window & typeof globalThis} [win]
+ * @returns {Promise<{ endpoint: string, token: string } | null>}
+ */
+export async function resolveStudiesApi(win = typeof window !== "undefined" ? window : undefined) {
+  if (!win?.document) return null;
+  const token = consumeStudiesToken(win);
+  if (!token) return null;
+  const meta = win.document.querySelector('meta[name="repotown-studies"]');
+  if (meta) return { endpoint: meta.getAttribute("content") || STUDIES_API_PATH, token };
+  try {
+    const response = await win.fetch("./preview.json", { mode: "same-origin", redirect: "error", cache: "no-store" });
+    if (!response.ok) return null;
+    const preview = await response.json();
+    const endpoint = preview?.meta?.["repotown-studies"];
+    return typeof endpoint === "string" && endpoint ? { endpoint, token } : null;
+  } catch {
+    return null;
   }
+}
+
+/**
+ * Build a local dashboard link for a persisted run, carrying the loopback token in the fragment when needed.
+ * Never include tokens in `shareLink`.
+ * @param {string} runId
+ * @param {{ spec?: { id: string, [k: string]: any }, token?: string | null, baseUrl?: string }} [options]
+ */
+export function studyRunLink(runId, { spec, token = null, baseUrl } = {}) {
+  const url = new URL("./studies.html", baseUrl ?? import.meta.url);
+  url.searchParams.set("run", runId);
+  const hashParts = [];
+  if (spec) hashParts.push(catalog.has(spec.id) && Object.keys(spec).length === 1 ? spec.id : encodeURIComponent(JSON.stringify(spec)));
+  if (token) hashParts.push(`studies=${token}`);
+  if (hashParts.length) url.hash = hashParts.join("&");
+  return url.href;
+}
+
+const localRunsKey = "repotown.study.runs.v1";
+const hasStorage = () => typeof window !== "undefined" || Boolean(Object.getOwnPropertyDescriptor(globalThis, "localStorage")?.value);
+
+export function savedLocalRuns() {
+  if (!hasStorage()) return [];
+  try {
+    return JSON.parse(localStorage.getItem(localRunsKey) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalRun(record) {
+  if (!hasStorage()) return;
+  try {
+    const runs = savedLocalRuns().filter(item => item.runId !== record.runId);
+    runs.unshift(record);
+    localStorage.setItem(localRunsKey, JSON.stringify(runs.slice(0, 24)));
+  } catch { /* storage quota or private mode */ }
+}
+
+/**
+ * Load a persisted run by ID from the loopback Studies API or browser storage.
+ * @param {string} runId
+ * @param {{ win?: Window & typeof globalThis }} [options]
+ */
+export async function loadStudyRun(runId, { win } = {}) {
+  const api = await resolveStudiesApi(win);
+  if (api) {
+    const response = await (win?.fetch ?? fetch)(`${api.endpoint}/runs/${encodeURIComponent(runId)}`, {
+      mode: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${api.token}` },
+    });
+    if (response.ok) {
+      const payload = await response.json();
+      return { source: "server", ...payload };
+    }
+    if (response.status !== 404) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.error || `Could not load study run ${runId} (HTTP ${response.status}).`);
+    }
+  }
+  const local = savedLocalRuns().find(item => item.runId === runId);
+  if (local) return { source: "browser", run: local, spec: local.spec, rows: local.rows ?? [] };
+  throw new Error(`Unknown study run: ${runId}`);
+}
+
+export async function runTrial({ arm, seed, model, config, steps, batchSteps = steps, trajectory = false, signal = undefined }) {
+  signal?.throwIfAborted?.();
+  const runtime = await simulator();
+  const sim = runtime.create({ model, config, seed });
+  let onAbort;
+  try {
+    const aborted = signal ? new Promise((_, reject) => {
+      if (signal.aborted) {
+        reject(signal.reason ?? new DOMException("Study cancelled.", "AbortError"));
+        return;
+      }
+      onAbort = () => {
+        void sim.close();
+        reject(signal.reason ?? new DOMException("Study cancelled.", "AbortError"));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+    }) : null;
+    await (aborted ? Promise.race([sim.ready, aborted]) : sim.ready);
+    const observed = observeTrial(sim, steps, batchSteps, trajectory);
+    const { state, position, states } = await (aborted ? Promise.race([observed, aborted]) : observed);
+    return { arm, seed, config, state, position, ...(trajectory && { states }) };
+  } catch (error) {
+    if (signal?.aborted || error?.name === "AbortError") {
+      throw signal?.reason ?? (error instanceof Error ? error : new DOMException("Study cancelled.", "AbortError"));
+    }
+    throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
+  } finally {
+    if (signal && onAbort) signal.removeEventListener("abort", onAbort);
+    await sim.close();
+  }
+}
+
+/**
+ * Execute all or remaining trials in `study.runs` with optional parallelism, cancellation, and checkpoint resume.
+ * @param {Awaited<ReturnType<typeof resolveStudy>>} study
+ * @param {(done: number, total: number, row?: any) => void} [progress]
+ * @param {{ signal?: AbortSignal, jobs?: number, initialRows?: any[], onRow?: (row: any, index: number) => void, persist?: boolean }} [options]
+ */
+export async function runStudy(study, progress = (_done, _total) => {}, options = {}) {
+  const { signal, jobs = 1, initialRows = [], onRow, persist = true } = options;
+  const workerCount = Math.max(1, Math.min(8, Number.isSafeInteger(jobs) ? jobs : 1));
+  const existing = new Map(initialRows.map(row => [`${row.arm}\0${row.seed}`, row]));
+  /** @type {any[]} */
+  const ordered = new Array(study.runs.length);
+  /** @type {number[]} */
+  const pendingIndices = [];
+  let completed = 0;
+
+  for (let i = 0; i < study.runs.length; i++) {
+    const trial = study.runs[i];
+    const prior = existing.get(`${trial.arm}\0${trial.seed}`);
+    if (prior && prior.position?.step === trial.steps) {
+      ordered[i] = prior;
+      completed++;
+    } else {
+      pendingIndices.push(i);
+    }
+  }
+  if (completed > 0 && pendingIndices.length > 0) progress(completed, study.runs.length);
+
+  let cursor = 0;
+  /** @type {any} */
+  let firstError = null;
+  async function worker() {
+    while (cursor < pendingIndices.length && !firstError) {
+      if (signal?.aborted) {
+        firstError ??= signal.reason ?? new DOMException("Study cancelled.", "AbortError");
+        return;
+      }
+      const index = pendingIndices[cursor++];
+      try {
+        const row = await runTrial({ ...study.runs[index], signal });
+        ordered[index] = row;
+        completed++;
+        onRow?.(row, index);
+        progress(completed, study.runs.length, row);
+      } catch (error) {
+        firstError ??= error;
+        return;
+      }
+    }
+  }
+
+  if (pendingIndices.length > 0) {
+    await Promise.all(Array.from({ length: Math.min(workerCount, pendingIndices.length) }, worker));
+  }
+  if (firstError) {
+    const partialRows = ordered.filter(Boolean);
+    if (firstError && typeof firstError === "object") {
+      try { firstError.partialRows = partialRows; } catch { /* immutable error */ }
+    }
+    throw firstError;
+  }
+
+  const rows = ordered;
   const summary = dashboard(study, rows);
-  localStorage.setItem(resultKey(study), JSON.stringify(rows));
+  if (persist) {
+    try { localStorage.setItem(resultKey(study), JSON.stringify(rows)); } catch { /* quota */ }
+  }
   return { summary, rows };
 }
 
@@ -133,8 +374,8 @@ export function lastRun(study) {
   return JSON.parse(localStorage.getItem(resultKey(study)) ?? "null");
 }
 
-export async function showStudy(viewer, study) {
-  const trials = lastRun(study);
+export async function showStudy(viewer, study, rowsOverride = null) {
+  const trials = rowsOverride ?? lastRun(study);
   if (!trials) throw new Error(`No results yet. Try /studies run ${study.spec.id}`);
   const { spec, entry: { metrics }, design } = study;
   const summary = dashboard(study, trials);

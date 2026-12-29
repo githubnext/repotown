@@ -2,11 +2,11 @@
 /.policy/
 /.repotown/playbooks/.fit/
 /.repotown/research/
+/.repotown/runs/
 *.sqlite
 *.sqlite-*
 /public/engine/city.js
 /public/engine/recipes.json
-/public/engine/experiment-inputs.json
 /public/engine/modules/
 /public/engine/pages/
 /dist/

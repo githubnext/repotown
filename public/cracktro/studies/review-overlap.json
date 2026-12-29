@@ -1,13 +1,144 @@
 {
-  "model": "./experiment.js",
+  "model": "./review-overlap.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "isolated": { "panel": "overlap", "policy": "isolated" },
-    "coordinated": { "panel": "overlap", "policy": "coordinated" },
-    "liveRegion": { "panel": "overlap", "policy": "liveRegion" },
-    "liveAge0": { "panel": "overlap", "policy": "liveAge0" },
-    "liveAge50": { "panel": "overlap", "policy": "liveAge50" },
-    "livePair50": { "panel": "overlap", "policy": "livePair50" }
+    "isolated": {
+      "panel": "overlap",
+      "policy": "isolated"
+    },
+    "coordinated": {
+      "panel": "overlap",
+      "policy": "coordinated"
+    },
+    "liveRegion": {
+      "panel": "overlap",
+      "policy": "liveRegion"
+    },
+    "liveAge0": {
+      "panel": "overlap",
+      "policy": "liveAge0"
+    },
+    "liveAge50": {
+      "panel": "overlap",
+      "policy": "liveAge50"
+    },
+    "livePair50": {
+      "panel": "overlap",
+      "policy": "livePair50"
+    }
+  },
+  "panels": {
+    "overlap": {
+      "seeds": [
+        "extensions-v1-overlap-0",
+        "extensions-v1-overlap-1",
+        "extensions-v1-overlap-2",
+        "extensions-v1-overlap-3",
+        "extensions-v1-overlap-4",
+        "extensions-v1-overlap-5",
+        "extensions-v1-overlap-6",
+        "extensions-v1-overlap-7",
+        "extensions-v1-overlap-8",
+        "extensions-v1-overlap-9",
+        "extensions-v1-overlap-10",
+        "extensions-v1-overlap-11",
+        "extensions-v1-overlap-12",
+        "extensions-v1-overlap-13",
+        "extensions-v1-overlap-14",
+        "extensions-v1-overlap-15",
+        "extensions-v1-overlap-16",
+        "extensions-v1-overlap-17",
+        "extensions-v1-overlap-18",
+        "extensions-v1-overlap-19",
+        "extensions-v1-overlap-20",
+        "extensions-v1-overlap-21",
+        "extensions-v1-overlap-22",
+        "extensions-v1-overlap-23",
+        "extensions-v1-overlap-24",
+        "extensions-v1-overlap-25",
+        "extensions-v1-overlap-26",
+        "extensions-v1-overlap-27",
+        "extensions-v1-overlap-28",
+        "extensions-v1-overlap-29",
+        "extensions-v1-overlap-30",
+        "extensions-v1-overlap-31"
+      ],
+      "policies": {
+        "isolated": {
+          "experiment": "overlap",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "conflictModel": "pair",
+          "ageStrengthPercent": 50,
+          "pairStrengthPercent": 0,
+          "sharingPercent": 0,
+          "briefPercent": 0
+        },
+        "coordinated": {
+          "experiment": "overlap",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "conflictModel": "pair",
+          "ageStrengthPercent": 50,
+          "pairStrengthPercent": 0,
+          "sharingPercent": 100,
+          "briefPercent": 100
+        },
+        "liveRegion": {
+          "experiment": "overlap",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "conflictModel": "region",
+          "ageStrengthPercent": 0,
+          "pairStrengthPercent": 0
+        },
+        "liveAge0": {
+          "experiment": "overlap",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "conflictModel": "pair",
+          "ageStrengthPercent": 0,
+          "pairStrengthPercent": 0
+        },
+        "liveAge50": {
+          "experiment": "overlap",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "conflictModel": "pair",
+          "ageStrengthPercent": 50,
+          "pairStrengthPercent": 0
+        },
+        "livePair50": {
+          "experiment": "overlap",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "conflictModel": "pair",
+          "ageStrengthPercent": 0,
+          "pairStrengthPercent": 50
+        }
+      }
+    }
   }
 }

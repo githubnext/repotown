@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import recipe from "../public/cracktro/studies/fragile-ecosystem.json" with { type: "json" };
 import { catalog } from "../public/studies.js";
-import { bootstrap, describe, mean, permutation } from "./policy/statistics.mjs";
-import { pack, saveExperiment } from "./experiments.mjs";
+import { checkEcosystem, ecosystemMetadata, ecosystemReport, pack, saveExperiment } from "../src/studies/legacy-archive.mjs";
 
+export { checkEcosystem, ecosystemMetadata, ecosystemReport };
 export const ecosystem = "fragile-ecosystem";
 
 async function search() {
@@ -38,7 +38,6 @@ const url = new URL("../public/cracktro/studies/fragile-ecosystem.json", import.
 const { metrics } = catalog.get(ecosystem);
 const map = (keys, fn) => Object.fromEntries(keys.map(key => [key, fn(key)]));
 const design = { ...recipe, arms: { ...recipe.arms, ...recipe.sensitivityArms } };
-const policies = map(Object.keys(design.arms), arm => ({ experiment: ecosystem, ...design.arms[arm] }));
 
 /** @param {{steps:number, seeds:number[], arms:Record<string, object>}} [design] */
 export function ecosystemRuns(rows, design = recipe) {
@@ -62,45 +61,9 @@ export function ecosystemRuns(rows, design = recipe) {
   return { runs, workloads: design.seeds.map(seed => workloads.get(seed)) };
 }
 
-export function ecosystemReport(runs) {
-  const { seed, draws } = recipe.analysis;
-  const arms = Object.keys(runs);
-  const means = map(arms, arm => map(metrics, k => mean(runs[arm].map(r => r.metrics[k]))));
-  const comparisons = map(arms.filter(arm => arm !== "Manual"), arm => {
-    const control = arm === recipe.reference ? "Manual" :
-      arm === "Compatible declarations" ? "Exact declarations" : recipe.reference;
-    const differences = map(metrics, k => {
-      const values = runs[arm].map((row, i) => row.metrics[k] - runs[control][i].metrics[k]);
-      const { count, mean, median, q1, q3, p95 } = describe(values);
-      return { n: count, delta: mean, median, q1, q3, p95, ci95: bootstrap(values, seed, draws), p: permutation(values, seed) };
-    });
-    return { control, differences };
-  });
-  return { means, comparisons };
-}
-
 async function panel(design, jobs) {
   const { runTrials } = await import("./study.mjs");
   return ecosystemRuns(await runTrials(design, url, jobs), design);
-}
-
-export function ecosystemMetadata(id, commit, workloads) {
-  return {
-    id, commit, node: process.version, question: recipe.question, seeds: recipe.seeds.map(String),
-    policies, reference: recipe.reference, steps: recipe.steps, analysis: recipe.analysis, workloads,
-  };
-}
-
-export function checkEcosystem(record) {
-  const { id, commit, workloads } = record;
-  const { node: _node, ...expected } = ecosystemMetadata(id, commit, workloads);
-  for (const [key, value] of Object.entries(expected)) assert.deepEqual(record[key], value, `Wrong ecosystem ${key}`);
-  assert(Array.isArray(workloads) && workloads.length === recipe.seeds.length && workloads.every(Number.isInteger),
-    "Invalid workload fingerprints");
-  for (const columns of Object.values(record.measurements)) {
-    assert.deepEqual(Object.keys(columns).sort(), [...metrics].sort(), "Wrong ecosystem endpoints");
-    assert(metrics.every(k => Array.isArray(columns[k]) && columns[k].every(Number.isFinite)), "Invalid ecosystem observation");
-  }
 }
 
 export async function replayEcosystem(record, expected) {

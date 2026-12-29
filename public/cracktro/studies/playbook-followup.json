@@ -1,19 +1,328 @@
 {
-  "model": "./experiment.js",
+  "model": "./playbook-followup.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "bursts / baseline": { "panel": "2026-12-14-followup-bursts", "policy": "baseline" },
-    "bursts / priority": { "panel": "2026-12-14-followup-bursts", "policy": "priority" },
-    "bursts / expanded": { "panel": "2026-12-14-followup-bursts", "policy": "expanded" },
-    "bursts / stronger": { "panel": "2026-12-14-followup-bursts", "policy": "stronger" },
-    "delayed-slow / baseline": { "panel": "2026-12-14-followup-delayed-slow", "policy": "baseline" },
-    "delayed-slow / priority": { "panel": "2026-12-14-followup-delayed-slow", "policy": "priority" },
-    "delayed-slow / expanded": { "panel": "2026-12-14-followup-delayed-slow", "policy": "expanded" },
-    "delayed-slow / stronger": { "panel": "2026-12-14-followup-delayed-slow", "policy": "stronger" },
-    "standard / baseline": { "panel": "2026-12-14-followup-standard", "policy": "baseline" },
-    "standard / priority": { "panel": "2026-12-14-followup-standard", "policy": "priority" },
-    "standard / expanded": { "panel": "2026-12-14-followup-standard", "policy": "expanded" },
-    "standard / stronger": { "panel": "2026-12-14-followup-standard", "policy": "stronger" }
+    "bursts / baseline": {
+      "panel": "2026-12-14-followup-bursts",
+      "policy": "baseline"
+    },
+    "bursts / priority": {
+      "panel": "2026-12-14-followup-bursts",
+      "policy": "priority"
+    },
+    "bursts / expanded": {
+      "panel": "2026-12-14-followup-bursts",
+      "policy": "expanded"
+    },
+    "bursts / stronger": {
+      "panel": "2026-12-14-followup-bursts",
+      "policy": "stronger"
+    },
+    "delayed-slow / baseline": {
+      "panel": "2026-12-14-followup-delayed-slow",
+      "policy": "baseline"
+    },
+    "delayed-slow / priority": {
+      "panel": "2026-12-14-followup-delayed-slow",
+      "policy": "priority"
+    },
+    "delayed-slow / expanded": {
+      "panel": "2026-12-14-followup-delayed-slow",
+      "policy": "expanded"
+    },
+    "delayed-slow / stronger": {
+      "panel": "2026-12-14-followup-delayed-slow",
+      "policy": "stronger"
+    },
+    "standard / baseline": {
+      "panel": "2026-12-14-followup-standard",
+      "policy": "baseline"
+    },
+    "standard / priority": {
+      "panel": "2026-12-14-followup-standard",
+      "policy": "priority"
+    },
+    "standard / expanded": {
+      "panel": "2026-12-14-followup-standard",
+      "policy": "expanded"
+    },
+    "standard / stronger": {
+      "panel": "2026-12-14-followup-standard",
+      "policy": "stronger"
+    }
+  },
+  "panels": {
+    "2026-12-14-followup-bursts": {
+      "seeds": [
+        "followup-bursts-0",
+        "followup-bursts-1",
+        "followup-bursts-2",
+        "followup-bursts-3",
+        "followup-bursts-4",
+        "followup-bursts-5",
+        "followup-bursts-6",
+        "followup-bursts-7",
+        "followup-bursts-8",
+        "followup-bursts-9",
+        "followup-bursts-10",
+        "followup-bursts-11",
+        "followup-bursts-12",
+        "followup-bursts-13",
+        "followup-bursts-14",
+        "followup-bursts-15",
+        "followup-bursts-16",
+        "followup-bursts-17",
+        "followup-bursts-18",
+        "followup-bursts-19",
+        "followup-bursts-20",
+        "followup-bursts-21",
+        "followup-bursts-22",
+        "followup-bursts-23",
+        "followup-bursts-24",
+        "followup-bursts-25",
+        "followup-bursts-26",
+        "followup-bursts-27",
+        "followup-bursts-28",
+        "followup-bursts-29",
+        "followup-bursts-30",
+        "followup-bursts-31"
+      ],
+      "policies": {
+        "baseline": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 100,
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 5
+        },
+        "priority": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 100,
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12
+        },
+        "expanded": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 100,
+          "weeklyCoins": 350,
+          "reviewCoins": 1,
+          "reviewPriority": 12
+        },
+        "stronger": {
+          "experiment": "live",
+          "fixed": true,
+          "burstStrengthPercent": 100,
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          }
+        }
+      }
+    },
+    "2026-12-14-followup-delayed-slow": {
+      "seeds": [
+        "followup-delayedSlow-0",
+        "followup-delayedSlow-1",
+        "followup-delayedSlow-2",
+        "followup-delayedSlow-3",
+        "followup-delayedSlow-4",
+        "followup-delayedSlow-5",
+        "followup-delayedSlow-6",
+        "followup-delayedSlow-7",
+        "followup-delayedSlow-8",
+        "followup-delayedSlow-9",
+        "followup-delayedSlow-10",
+        "followup-delayedSlow-11",
+        "followup-delayedSlow-12",
+        "followup-delayedSlow-13",
+        "followup-delayedSlow-14",
+        "followup-delayedSlow-15",
+        "followup-delayedSlow-16",
+        "followup-delayedSlow-17",
+        "followup-delayedSlow-18",
+        "followup-delayedSlow-19",
+        "followup-delayedSlow-20",
+        "followup-delayedSlow-21",
+        "followup-delayedSlow-22",
+        "followup-delayedSlow-23",
+        "followup-delayedSlow-24",
+        "followup-delayedSlow-25",
+        "followup-delayedSlow-26",
+        "followup-delayedSlow-27",
+        "followup-delayedSlow-28",
+        "followup-delayedSlow-29",
+        "followup-delayedSlow-30",
+        "followup-delayedSlow-31"
+      ],
+      "policies": {
+        "baseline": {
+          "delayedReviewers": true,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60,
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 5
+        },
+        "priority": {
+          "delayedReviewers": true,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60,
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12
+        },
+        "expanded": {
+          "delayedReviewers": true,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60,
+          "weeklyCoins": 350,
+          "reviewCoins": 1,
+          "reviewPriority": 12
+        },
+        "stronger": {
+          "delayedReviewers": true,
+          "buildMinutes": 20,
+          "flakePercent": 50,
+          "conflictPercent": 60,
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          }
+        }
+      }
+    },
+    "2026-12-14-followup-standard": {
+      "seeds": [
+        "followup-standard-0",
+        "followup-standard-1",
+        "followup-standard-2",
+        "followup-standard-3",
+        "followup-standard-4",
+        "followup-standard-5",
+        "followup-standard-6",
+        "followup-standard-7",
+        "followup-standard-8",
+        "followup-standard-9",
+        "followup-standard-10",
+        "followup-standard-11",
+        "followup-standard-12",
+        "followup-standard-13",
+        "followup-standard-14",
+        "followup-standard-15",
+        "followup-standard-16",
+        "followup-standard-17",
+        "followup-standard-18",
+        "followup-standard-19",
+        "followup-standard-20",
+        "followup-standard-21",
+        "followup-standard-22",
+        "followup-standard-23",
+        "followup-standard-24",
+        "followup-standard-25",
+        "followup-standard-26",
+        "followup-standard-27",
+        "followup-standard-28",
+        "followup-standard-29",
+        "followup-standard-30",
+        "followup-standard-31"
+      ],
+      "policies": {
+        "baseline": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 5
+        },
+        "priority": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12
+        },
+        "expanded": {
+          "weeklyCoins": 350,
+          "reviewCoins": 1,
+          "reviewPriority": 12
+        },
+        "stronger": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          }
+        }
+      }
+    }
   }
 }

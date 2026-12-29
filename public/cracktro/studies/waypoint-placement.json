@@ -1,9 +1,48 @@
 {
-  "model": "./experiment.js",
+  "model": "./waypoint-placement.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "waypointPreplaced": { "panel": "2026-12-14-waypoint-placement", "policy": "waypointPreplaced" },
-    "waypointBacklog": { "panel": "2026-12-14-waypoint-placement", "policy": "waypointBacklog" }
+    "waypointPreplaced": {
+      "panel": "2026-12-14-waypoint-placement",
+      "policy": "waypointPreplaced"
+    },
+    "waypointBacklog": {
+      "panel": "2026-12-14-waypoint-placement",
+      "policy": "waypointBacklog"
+    }
+  },
+  "panels": {
+    "2026-12-14-waypoint-placement": {
+      "seeds": [
+        "review-0",
+        "review-1",
+        "review-2",
+        "review-3",
+        "review-4",
+        "review-5",
+        "review-6",
+        "review-7",
+        "review-8",
+        "review-9",
+        "review-10",
+        "review-11",
+        "review-12",
+        "review-13",
+        "review-14",
+        "review-15"
+      ],
+      "policies": {
+        "waypointPreplaced": {
+          "placement": "preplaced"
+        },
+        "waypointBacklog": {
+          "placement": "backlog"
+        }
+      }
+    }
   }
 }

@@ -1,12 +1,129 @@
 {
-  "model": "./experiment.js",
+  "model": "./review-integration.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "direct": { "panel": "integration", "policy": "direct" },
-    "direct2": { "panel": "integration", "policy": "direct2" },
-    "fifo1": { "panel": "integration", "policy": "fifo1" },
-    "fifo4": { "panel": "integration", "policy": "fifo4" },
-    "batch": { "panel": "integration", "policy": "batch" }
+    "direct": {
+      "panel": "integration",
+      "policy": "direct"
+    },
+    "direct2": {
+      "panel": "integration",
+      "policy": "direct2"
+    },
+    "fifo1": {
+      "panel": "integration",
+      "policy": "fifo1"
+    },
+    "fifo4": {
+      "panel": "integration",
+      "policy": "fifo4"
+    },
+    "batch": {
+      "panel": "integration",
+      "policy": "batch"
+    }
+  },
+  "panels": {
+    "integration": {
+      "seeds": [
+        "extensions-v1-integration-0",
+        "extensions-v1-integration-1",
+        "extensions-v1-integration-2",
+        "extensions-v1-integration-3",
+        "extensions-v1-integration-4",
+        "extensions-v1-integration-5",
+        "extensions-v1-integration-6",
+        "extensions-v1-integration-7",
+        "extensions-v1-integration-8",
+        "extensions-v1-integration-9",
+        "extensions-v1-integration-10",
+        "extensions-v1-integration-11",
+        "extensions-v1-integration-12",
+        "extensions-v1-integration-13",
+        "extensions-v1-integration-14",
+        "extensions-v1-integration-15",
+        "extensions-v1-integration-16",
+        "extensions-v1-integration-17",
+        "extensions-v1-integration-18",
+        "extensions-v1-integration-19",
+        "extensions-v1-integration-20",
+        "extensions-v1-integration-21",
+        "extensions-v1-integration-22",
+        "extensions-v1-integration-23",
+        "extensions-v1-integration-24",
+        "extensions-v1-integration-25",
+        "extensions-v1-integration-26",
+        "extensions-v1-integration-27",
+        "extensions-v1-integration-28",
+        "extensions-v1-integration-29",
+        "extensions-v1-integration-30",
+        "extensions-v1-integration-31"
+      ],
+      "policies": {
+        "direct": {
+          "experiment": "integration",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1
+        },
+        "direct2": {
+          "experiment": "integration",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "runnerSlots": 2
+        },
+        "fifo1": {
+          "experiment": "integration",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "runnerSlots": 2,
+          "mergeQueue": {
+            "autoEnter": true,
+            "buildConcurrency": 1
+          }
+        },
+        "fifo4": {
+          "experiment": "integration",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "runnerSlots": 2,
+          "mergeQueue": {
+            "autoEnter": true,
+            "buildConcurrency": 4
+          }
+        },
+        "batch": {
+          "experiment": "integration",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "runnerSlots": 2,
+          "mergeQueue": {
+            "autoEnter": true,
+            "buildConcurrency": 4,
+            "minMerge": 2,
+            "maxMerge": 4,
+            "fillMinutes": 10
+          }
+        }
+      }
+    }
   }
 }

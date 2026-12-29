@@ -1,62 +1,2370 @@
 {
-  "model": "./experiment.js",
+  "model": "./rollout-policy.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "checkout-immediate": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-immediate" },
-    "checkout-fixed": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-fixed" },
-    "checkout-narrow": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-narrow" },
-    "checkout-long": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-long" },
-    "checkout-biased": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-biased" },
-    "checkout-staged": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-staged" },
-    "checkout-evidence": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-evidence" },
-    "checkout-human": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-human" },
-    "checkout-adaptive": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-adaptive" },
-    "checkout-automatic": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-automatic" },
-    "checkout-sequential": { "panel": "2026-12-26-rollout-policy", "policy": "checkout-sequential" },
-    "quiet-immediate": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-immediate" },
-    "quiet-fixed": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-fixed" },
-    "quiet-narrow": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-narrow" },
-    "quiet-long": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-long" },
-    "quiet-biased": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-biased" },
-    "quiet-staged": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-staged" },
-    "quiet-evidence": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-evidence" },
-    "quiet-human": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-human" },
-    "quiet-adaptive": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-adaptive" },
-    "quiet-automatic": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-automatic" },
-    "quiet-sequential": { "panel": "2026-12-26-rollout-policy", "policy": "quiet-sequential" },
-    "dependency-immediate": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-immediate" },
-    "dependency-fixed": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-fixed" },
-    "dependency-narrow": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-narrow" },
-    "dependency-long": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-long" },
-    "dependency-biased": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-biased" },
-    "dependency-staged": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-staged" },
-    "dependency-evidence": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-evidence" },
-    "dependency-human": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-human" },
-    "dependency-adaptive": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-adaptive" },
-    "dependency-automatic": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-automatic" },
-    "dependency-sequential": { "panel": "2026-12-26-rollout-policy", "policy": "dependency-sequential" },
-    "rush-immediate": { "panel": "2026-12-26-rollout-policy", "policy": "rush-immediate" },
-    "rush-fixed": { "panel": "2026-12-26-rollout-policy", "policy": "rush-fixed" },
-    "rush-narrow": { "panel": "2026-12-26-rollout-policy", "policy": "rush-narrow" },
-    "rush-long": { "panel": "2026-12-26-rollout-policy", "policy": "rush-long" },
-    "rush-biased": { "panel": "2026-12-26-rollout-policy", "policy": "rush-biased" },
-    "rush-staged": { "panel": "2026-12-26-rollout-policy", "policy": "rush-staged" },
-    "rush-evidence": { "panel": "2026-12-26-rollout-policy", "policy": "rush-evidence" },
-    "rush-human": { "panel": "2026-12-26-rollout-policy", "policy": "rush-human" },
-    "rush-adaptive": { "panel": "2026-12-26-rollout-policy", "policy": "rush-adaptive" },
-    "rush-automatic": { "panel": "2026-12-26-rollout-policy", "policy": "rush-automatic" },
-    "rush-sequential": { "panel": "2026-12-26-rollout-policy", "policy": "rush-sequential" },
-    "archive-immediate": { "panel": "2026-12-26-rollout-policy", "policy": "archive-immediate" },
-    "archive-fixed": { "panel": "2026-12-26-rollout-policy", "policy": "archive-fixed" },
-    "archive-narrow": { "panel": "2026-12-26-rollout-policy", "policy": "archive-narrow" },
-    "archive-long": { "panel": "2026-12-26-rollout-policy", "policy": "archive-long" },
-    "archive-biased": { "panel": "2026-12-26-rollout-policy", "policy": "archive-biased" },
-    "archive-staged": { "panel": "2026-12-26-rollout-policy", "policy": "archive-staged" },
-    "archive-evidence": { "panel": "2026-12-26-rollout-policy", "policy": "archive-evidence" },
-    "archive-human": { "panel": "2026-12-26-rollout-policy", "policy": "archive-human" },
-    "archive-adaptive": { "panel": "2026-12-26-rollout-policy", "policy": "archive-adaptive" },
-    "archive-automatic": { "panel": "2026-12-26-rollout-policy", "policy": "archive-automatic" },
-    "archive-sequential": { "panel": "2026-12-26-rollout-policy", "policy": "archive-sequential" }
+    "checkout-immediate": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-immediate"
+    },
+    "checkout-fixed": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-fixed"
+    },
+    "checkout-narrow": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-narrow"
+    },
+    "checkout-long": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-long"
+    },
+    "checkout-biased": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-biased"
+    },
+    "checkout-staged": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-staged"
+    },
+    "checkout-evidence": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-evidence"
+    },
+    "checkout-human": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-human"
+    },
+    "checkout-adaptive": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-adaptive"
+    },
+    "checkout-automatic": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-automatic"
+    },
+    "checkout-sequential": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "checkout-sequential"
+    },
+    "quiet-immediate": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-immediate"
+    },
+    "quiet-fixed": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-fixed"
+    },
+    "quiet-narrow": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-narrow"
+    },
+    "quiet-long": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-long"
+    },
+    "quiet-biased": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-biased"
+    },
+    "quiet-staged": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-staged"
+    },
+    "quiet-evidence": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-evidence"
+    },
+    "quiet-human": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-human"
+    },
+    "quiet-adaptive": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-adaptive"
+    },
+    "quiet-automatic": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-automatic"
+    },
+    "quiet-sequential": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "quiet-sequential"
+    },
+    "dependency-immediate": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-immediate"
+    },
+    "dependency-fixed": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-fixed"
+    },
+    "dependency-narrow": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-narrow"
+    },
+    "dependency-long": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-long"
+    },
+    "dependency-biased": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-biased"
+    },
+    "dependency-staged": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-staged"
+    },
+    "dependency-evidence": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-evidence"
+    },
+    "dependency-human": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-human"
+    },
+    "dependency-adaptive": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-adaptive"
+    },
+    "dependency-automatic": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-automatic"
+    },
+    "dependency-sequential": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "dependency-sequential"
+    },
+    "rush-immediate": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-immediate"
+    },
+    "rush-fixed": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-fixed"
+    },
+    "rush-narrow": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-narrow"
+    },
+    "rush-long": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-long"
+    },
+    "rush-biased": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-biased"
+    },
+    "rush-staged": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-staged"
+    },
+    "rush-evidence": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-evidence"
+    },
+    "rush-human": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-human"
+    },
+    "rush-adaptive": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-adaptive"
+    },
+    "rush-automatic": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-automatic"
+    },
+    "rush-sequential": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "rush-sequential"
+    },
+    "archive-immediate": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-immediate"
+    },
+    "archive-fixed": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-fixed"
+    },
+    "archive-narrow": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-narrow"
+    },
+    "archive-long": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-long"
+    },
+    "archive-biased": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-biased"
+    },
+    "archive-staged": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-staged"
+    },
+    "archive-evidence": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-evidence"
+    },
+    "archive-human": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-human"
+    },
+    "archive-adaptive": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-adaptive"
+    },
+    "archive-automatic": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-automatic"
+    },
+    "archive-sequential": {
+      "panel": "2026-12-26-rollout-policy",
+      "policy": "archive-sequential"
+    }
+  },
+  "panels": {
+    "2026-12-26-rollout-policy": {
+      "seeds": [
+        "flight-00",
+        "flight-01",
+        "flight-02",
+        "flight-03",
+        "flight-04",
+        "flight-05",
+        "flight-06",
+        "flight-07",
+        "flight-08",
+        "flight-09",
+        "flight-10",
+        "flight-11",
+        "flight-12",
+        "flight-13",
+        "flight-14",
+        "flight-15",
+        "flight-16",
+        "flight-17",
+        "flight-18",
+        "flight-19",
+        "flight-20",
+        "flight-21",
+        "flight-22",
+        "flight-23",
+        "flight-24",
+        "flight-25",
+        "flight-26",
+        "flight-27",
+        "flight-28",
+        "flight-29",
+        "flight-30",
+        "flight-31"
+      ],
+      "policies": {
+        "checkout-immediate": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {}
+        },
+        "checkout-fixed": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2
+          }
+        },
+        "checkout-narrow": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.02
+            ],
+            "window": 2
+          }
+        },
+        "checkout-long": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 10
+          }
+        },
+        "checkout-biased": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "cohort": "standard"
+          }
+        },
+        "checkout-staged": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.05,
+              0.25,
+              0.5
+            ],
+            "window": 4
+          }
+        },
+        "checkout-evidence": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "evidence",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "checkout-human": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "human",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "checkout-adaptive": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "adaptiveRisk": 0.5
+          }
+        },
+        "checkout-automatic": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "rollbackRate": 0.05
+          }
+        },
+        "checkout-sequential": {
+          "experiment": "rollout-policy",
+          "service": "checkout",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "sequential",
+            "window": 10,
+            "alpha": 0.05
+          }
+        },
+        "quiet-immediate": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {}
+        },
+        "quiet-fixed": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2
+          }
+        },
+        "quiet-narrow": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.02
+            ],
+            "window": 2
+          }
+        },
+        "quiet-long": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 10
+          }
+        },
+        "quiet-biased": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "cohort": "standard"
+          }
+        },
+        "quiet-staged": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.05,
+              0.25,
+              0.5
+            ],
+            "window": 4
+          }
+        },
+        "quiet-evidence": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "evidence",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "quiet-human": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "human",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "quiet-adaptive": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "adaptiveRisk": 0.5
+          }
+        },
+        "quiet-automatic": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "rollbackRate": 0.05
+          }
+        },
+        "quiet-sequential": {
+          "experiment": "rollout-policy",
+          "service": "quiet",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 12,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "sequential",
+            "window": 10,
+            "alpha": 0.05
+          }
+        },
+        "dependency-immediate": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {}
+        },
+        "dependency-fixed": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2
+          }
+        },
+        "dependency-narrow": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.02
+            ],
+            "window": 2
+          }
+        },
+        "dependency-long": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 10
+          }
+        },
+        "dependency-biased": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "cohort": "standard"
+          }
+        },
+        "dependency-staged": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.05,
+              0.25,
+              0.5
+            ],
+            "window": 4
+          }
+        },
+        "dependency-evidence": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "evidence",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "dependency-human": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "human",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "dependency-adaptive": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "adaptiveRisk": 0.5
+          }
+        },
+        "dependency-automatic": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "rollbackRate": 0.05
+          }
+        },
+        "dependency-sequential": {
+          "experiment": "rollout-policy",
+          "service": "dependency",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 1,
+            "batchShare": 0.15,
+            "regressionChance": 0,
+            "severity": 0.5,
+            "faultCohort": "batch",
+            "sharedChance": 0.25,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "sequential",
+            "window": 10,
+            "alpha": 0.05
+          }
+        },
+        "rush-immediate": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {}
+        },
+        "rush-fixed": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2
+          }
+        },
+        "rush-narrow": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.02
+            ],
+            "window": 2
+          }
+        },
+        "rush-long": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 10
+          }
+        },
+        "rush-biased": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "cohort": "standard"
+          }
+        },
+        "rush-staged": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.05,
+              0.25,
+              0.5
+            ],
+            "window": 4
+          }
+        },
+        "rush-evidence": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "evidence",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "rush-human": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "human",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "rush-adaptive": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "adaptiveRisk": 0.5
+          }
+        },
+        "rush-automatic": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "rollbackRate": 0.05
+          }
+        },
+        "rush-sequential": {
+          "experiment": "rollout-policy",
+          "service": "rush",
+          "inputs": {
+            "steps": 192,
+            "every": 5,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 600,
+            "delay": 3,
+            "batchShare": 0.15,
+            "regressionChance": 0.3,
+            "severity": 0.8,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 4,
+            "rollbackSteps": 4,
+            "compatible": true,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "sequential",
+            "window": 10,
+            "alpha": 0.05
+          }
+        },
+        "archive-immediate": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {}
+        },
+        "archive-fixed": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2
+          }
+        },
+        "archive-narrow": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.02
+            ],
+            "window": 2
+          }
+        },
+        "archive-long": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 10
+          }
+        },
+        "archive-biased": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "cohort": "standard"
+          }
+        },
+        "archive-staged": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.05,
+              0.25,
+              0.5
+            ],
+            "window": 4
+          }
+        },
+        "archive-evidence": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "evidence",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "archive-human": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "human",
+            "window": 4,
+            "minRequests": 20
+          }
+        },
+        "archive-adaptive": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "window": 2,
+            "adaptiveRisk": 0.5
+          }
+        },
+        "archive-automatic": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "rollbackRate": 0.05
+          }
+        },
+        "archive-sequential": {
+          "experiment": "rollout-policy",
+          "service": "archive",
+          "inputs": {
+            "steps": 192,
+            "every": 16,
+            "roster": [
+              "mona",
+              "pip"
+            ],
+            "traffic": 90,
+            "delay": 1,
+            "batchShare": 0.4,
+            "regressionChance": 0.15,
+            "severity": 0.2,
+            "faultCohort": "batch",
+            "sharedChance": 0.03,
+            "sharedSeverity": 0.6,
+            "sharedSteps": 4,
+            "noise": 0.002,
+            "loss": 0.04,
+            "approvalSteps": 1,
+            "rollbackSteps": 1,
+            "compatible": false,
+            "maxSize": 500,
+            "maxValue": 10,
+            "debtPerLine": 0.1,
+            "laborCost": 50,
+            "requestCost": 0.01,
+            "repairCost": 25
+          },
+          "policy": {
+            "stages": [
+              0.1
+            ],
+            "gate": "sequential",
+            "window": 10,
+            "alpha": 0.05
+          }
+        }
+      }
+    }
   }
 }

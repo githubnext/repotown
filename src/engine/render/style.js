@@ -1011,6 +1011,43 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 @media(forced-colors:active){.ccity-activity i{forced-color-adjust:none;background:Canvas!important;box-shadow:inset 0 0 0 1px CanvasText}.ccity-activity i[data-level="1"]{background:color-mix(in srgb,CanvasText 25%,Canvas)!important}.ccity-activity i[data-level="2"]{background:color-mix(in srgb,CanvasText 50%,Canvas)!important}.ccity-activity i[data-level="3"]{background:color-mix(in srgb,CanvasText 75%,Canvas)!important}.ccity-activity i[data-level="4"]{background:CanvasText!important}}
 @media(forced-colors:active){.ccity .ccity-ui-chart i,.ccity .ccity-dot,.ccity-samples i{background:CanvasText!important;forced-color-adjust:none}.ccity .ccity-oct{fill:currentColor}.ccity .ccity-highlight{outline-color:Highlight}.ccity-map-scale{forced-color-adjust:none}}
 .ccity-preview [role=status]{margin:10px 0}.ccity-preview ul{margin:8px 0;padding:0;list-style:none}.ccity-preview li{padding:8px 0;border-top:1px solid var(--_cc-line)}
+.ccity .clover-study-card{--_study-inset:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg));--_study-muted:color-mix(in srgb,var(--_cc-muted) 85%,var(--_cc-fg));display:grid;gap:8px;margin-top:6px;padding:10px 12px;border:1px solid var(--_cc-line);border-radius:10px;background:var(--_study-inset);color:var(--_cc-fg);font:13px/1.45 var(--sans,system-ui,sans-serif);white-space:normal;font-variant-ligatures:none}
+.ccity .clover-study-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px}
+.ccity .clover-study-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.ccity .clover-study-title .ccity-oct{width:15px;height:15px;margin:0;color:var(--_cc-muted)}
+.ccity .clover-study-title code{padding:1px 6px;border:1px solid var(--_cc-line);border-radius:6px;background:var(--_cc-bg);color:var(--_study-muted);font:600 11px/1.4 var(--mono,ui-monospace,monospace)}
+.ccity .clover-study-card strong{color:var(--_cc-fg);font:700 13px/1.3 var(--sans,system-ui,sans-serif)}
+.ccity .clover-study-badge{--_study-tone:var(--_cc-muted);display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--_study-tone) 55%,var(--_cc-line));background:color-mix(in srgb,var(--_study-tone) 12%,var(--_cc-bg));color:color-mix(in srgb,var(--_study-tone) 68%,var(--_cc-fg));font:600 11px/1.4 var(--mono,ui-monospace,monospace);white-space:nowrap}
+.ccity .clover-study-badge .ccity-oct{width:13px;height:13px;margin:0}
+.ccity .clover-study-badge[data-decision=supported]{--_study-tone:var(--city-ok,#3fb950)}
+.ccity .clover-study-badge[data-decision=rejected]{--_study-tone:var(--city-warn,#db6d28)}
+.ccity .clover-study-badge[data-decision=inconclusive]{--_study-tone:var(--city-attention,var(--city-run,#d29922))}
+.ccity .clover-study-badge[data-decision="insufficient-evidence"]{--_study-tone:var(--city-info,#4493f8)}
+.ccity-light .clover-study-badge[data-decision=supported]{--_study-tone:var(--city-ok,#1a7f37)}
+.ccity-light .clover-study-badge[data-decision=rejected]{--_study-tone:var(--city-warn,#bc4c00)}
+.ccity-light .clover-study-badge[data-decision=inconclusive]{--_study-tone:var(--city-attention,var(--city-run,#9a6700))}
+.ccity-light .clover-study-badge[data-decision="insufficient-evidence"]{--_study-tone:var(--city-info,#0969da)}
+.ccity .clover-study-question,.ccity .clover-study-rationale{margin:0;color:var(--_cc-fg)}
+.ccity .clover-study-rationale{font-size:12px;color:var(--_study-muted)}
+.ccity .clover-study-progress-row{display:grid;gap:4px}
+.ccity .clover-study-progress{height:6px;border-radius:999px;background:var(--_cc-bg);border:1px solid var(--_cc-line);overflow:hidden}
+.ccity .clover-study-progress>span{display:block;height:100%;border-radius:inherit;background:var(--_cc-accent);transition:width .16s ease-out}
+.ccity .clover-study-meta{color:var(--_study-muted);font:11px/1.4 var(--mono,ui-monospace,monospace);font-variant-numeric:tabular-nums}
+.ccity .clover-study-metrics{display:grid;gap:4px;padding:6px 8px;border:1px solid var(--_cc-line);border-radius:8px;background:var(--_cc-bg)}
+.ccity .clover-study-metric{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;font-size:12px;font-variant-numeric:tabular-nums}
+.ccity .clover-study-metric-name{font-weight:600;color:var(--_cc-fg)}
+.ccity .clover-study-metric-values{color:var(--_study-muted);font:11px/1.4 var(--mono,ui-monospace,monospace)}
+.ccity .clover-study-metric-delta{margin-left:auto;color:var(--_cc-fg);font:600 11px/1.4 var(--mono,ui-monospace,monospace)}
+.ccity .clover-study-inspect{border-top:1px solid var(--_cc-line);padding-top:6px;font-size:12px;color:var(--_study-muted)}
+.ccity .clover-study-inspect summary{cursor:pointer;width:fit-content;font-weight:600;color:var(--_study-muted)}
+.ccity .clover-study-inspect summary:hover{color:var(--_cc-fg)}
+.ccity .clover-study-inspect-body{display:grid;gap:3px;margin-top:4px;font:11px/1.45 var(--mono,ui-monospace,monospace)}
+.ccity .clover-study-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:2px}
+.ccity .clover-study-card :is(button.clover-study-btn,a.clover-study-btn){display:inline-flex;align-items:center;gap:4px;min-height:26px;min-width:0;padding:3px 9px;border:1px solid var(--_cc-line);border-radius:6px;background:var(--_cc-bg);color:var(--_cc-fg);font:600 12px/1.4 var(--sans,system-ui,sans-serif);text-decoration:none;cursor:pointer;box-shadow:none}
+.ccity .clover-study-card :is(button.clover-study-btn,a.clover-study-btn) .ccity-oct{width:13px;height:13px;margin:0}
+.ccity .clover-study-card :is(button.clover-study-btn,a.clover-study-btn):hover{border-color:var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 12%,var(--_cc-bg));text-decoration:none}
+.ccity .clover-study-card button.clover-study-btn-primary{border-color:var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg))}
+@media(forced-colors:active){.ccity .clover-study-badge,.ccity .clover-study-progress{border-color:CanvasText}.ccity .clover-study-progress>span{forced-color-adjust:none;background:Highlight!important}}
 `;
 
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

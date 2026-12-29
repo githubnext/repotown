@@ -1,11 +1,106 @@
 {
-  "model": "./experiment.js",
+  "model": "./review-routing.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "human1": { "panel": "routing", "policy": "human1" },
-    "bot1": { "panel": "routing", "policy": "bot1" },
-    "mixed1": { "panel": "routing", "policy": "mixed1" },
-    "none1": { "panel": "routing", "policy": "none1" }
+    "human1": {
+      "panel": "routing",
+      "policy": "human1"
+    },
+    "bot1": {
+      "panel": "routing",
+      "policy": "bot1"
+    },
+    "mixed1": {
+      "panel": "routing",
+      "policy": "mixed1"
+    },
+    "none1": {
+      "panel": "routing",
+      "policy": "none1"
+    }
+  },
+  "panels": {
+    "routing": {
+      "seeds": [
+        "extensions-v1-routing-0",
+        "extensions-v1-routing-1",
+        "extensions-v1-routing-2",
+        "extensions-v1-routing-3",
+        "extensions-v1-routing-4",
+        "extensions-v1-routing-5",
+        "extensions-v1-routing-6",
+        "extensions-v1-routing-7",
+        "extensions-v1-routing-8",
+        "extensions-v1-routing-9",
+        "extensions-v1-routing-10",
+        "extensions-v1-routing-11",
+        "extensions-v1-routing-12",
+        "extensions-v1-routing-13",
+        "extensions-v1-routing-14",
+        "extensions-v1-routing-15",
+        "extensions-v1-routing-16",
+        "extensions-v1-routing-17",
+        "extensions-v1-routing-18",
+        "extensions-v1-routing-19",
+        "extensions-v1-routing-20",
+        "extensions-v1-routing-21",
+        "extensions-v1-routing-22",
+        "extensions-v1-routing-23",
+        "extensions-v1-routing-24",
+        "extensions-v1-routing-25",
+        "extensions-v1-routing-26",
+        "extensions-v1-routing-27",
+        "extensions-v1-routing-28",
+        "extensions-v1-routing-29",
+        "extensions-v1-routing-30",
+        "extensions-v1-routing-31"
+      ],
+      "policies": {
+        "human1": {
+          "experiment": "routing",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "agentReviewRoute": "human",
+          "botReadSeconds": 60
+        },
+        "bot1": {
+          "experiment": "routing",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "agentReviewRoute": "bot",
+          "botReadSeconds": 60
+        },
+        "mixed1": {
+          "experiment": "routing",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "agentReviewRoute": "mixed",
+          "botReadSeconds": 60
+        },
+        "none1": {
+          "experiment": "routing",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "agentReviewRoute": "none",
+          "botReadSeconds": 60
+        }
+      }
+    }
   }
 }

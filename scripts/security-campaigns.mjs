@@ -109,7 +109,7 @@ export function supplemental() {
 }
 
 if (isMain(import.meta.url)) {
-  const { pack, saveExperiment } = await import("./experiments.mjs");
+  const { pack, saveExperiment } = await import("../src/studies/legacy-archive.mjs");
   const metadata = { id: recipe.id, question: recipe.question, node: process.version, steps: recipe.steps,
     commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), seeds: recipe.seeds.map(String),
     reference: recipe.reference, policies };

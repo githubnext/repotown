@@ -64,11 +64,11 @@ export async function loadCloverPromptContributions(cwd) {
 /**
  * Built-in prompts are fixed, reviewed data. Project contributions are appended
  * after them as supplemental guidance and cannot reorder or replace them.
- * @typedef {{ id: string, point: "clover.identity" | "clover.prompts", target: "shared" | "canvas" | "standalone", when?: "authoring" | "!authoring" | "hasMcpSources", text: string }} BuiltinPrompt
+ * @typedef {{ id: string, point: "clover.identity" | "clover.prompts", target: "shared" | "canvas" | "standalone", when?: "authoring" | "!authoring" | "hasMcpSources" | "hasStudies", text: string }} BuiltinPrompt
  */
 const builtinPath = "src/server/clover.contributes.json";
 const variables = ["repo", "uiTool", "extensionTool", "validateTool", "planTool"];
-const conditions = ["authoring", "!authoring", "hasMcpSources"];
+const conditions = ["authoring", "!authoring", "hasMcpSources", "hasStudies"];
 
 /** @returns {BuiltinPrompt[]} */
 export function checkBuiltinCloverPrompts(manifest) {
@@ -131,16 +131,16 @@ ${Object.entries(recipes).map(([point, recipe]) => `${point}: ${recipe}`).join("
 }
 
 /**
- * @param {{ repo: string, authoring: boolean, hasMcpSources: boolean, uiTool: string, extensionTool: string, validateTool: string, planTool: string, promptContributions?: readonly PromptContribution[] }} options
+ * @param {{ repo: string, authoring: boolean, hasMcpSources: boolean, hasStudies?: boolean, uiTool: string, extensionTool: string, validateTool: string, planTool: string, promptContributions?: readonly PromptContribution[] }} options
  * @returns {NonNullable<import("@github/copilot-sdk").SessionConfig["systemMessage"]>}
  */
-export function standaloneCloverSystemMessage({ repo, authoring, hasMcpSources, uiTool, extensionTool, validateTool, planTool, promptContributions = [] }) {
+export function standaloneCloverSystemMessage({ repo, authoring, hasMcpSources, hasStudies = false, uiTool, extensionTool, validateTool, planTool, promptContributions = [] }) {
   return {
     mode: "customize",
     sections: {
       identity: { action: "replace", content: identity },
       code_change_rules: { action: "remove" },
     },
-    content: appendProjectGuidance(builtinPrompt("standalone", { repo, authoring, hasMcpSources, uiTool, extensionTool, validateTool, planTool }), "standalone", promptContributions),
+    content: appendProjectGuidance(builtinPrompt("standalone", { repo, authoring, hasMcpSources, hasStudies, uiTool, extensionTool, validateTool, planTool }), "standalone", promptContributions),
   };
 }

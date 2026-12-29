@@ -15,8 +15,8 @@ node src/runtime/serve.mjs --port 0
 ```
 
 For offline historical research, open `studies.html#calibration-reconstruction`.
-Run `node scripts/study.mjs reconstruct synthetic --out frozen.json`, then
-`node scripts/study.mjs reconstruct synthetic --score frozen.json --aggregate --out results.json`
+Run `./repotown studies reconstruct synthetic --out frozen.json`, then
+`./repotown studies reconstruct synthetic --score frozen.json --aggregate --out results.json`
 in the runtime root. Import only `results.json` in the dashboard. Keep
 receipts, worker files and freezes private. See `spec/empirical/reconstructed-enterprise.md`
 in the runtime for the import schema and evidence limits.

@@ -145,7 +145,7 @@ function scale() {
 if (isMain(import.meta.url)) {
   const command = process.argv[2];
   if (command === "archive") {
-    const { pack, saveExperiment } = await import("./experiments.mjs");
+    const { pack, saveExperiment } = await import("../src/studies/legacy-archive.mjs");
     const metadata = { id: recipe.id, question: recipe.question, node: process.version, steps: recipe.steps,
       commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), upstreamRevision,
       seeds: recipe.seeds.map(String), reference: recipe.reference, policies };

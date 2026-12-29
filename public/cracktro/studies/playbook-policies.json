@@ -1,20 +1,146 @@
 {
-  "model": "./experiment.js",
+  "model": "./playbook-policies.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "baseline": { "panel": "2026-12-14-paired", "policy": "baseline" },
-    "higherPay": { "panel": "2026-12-14-paired", "policy": "higherPay" },
-    "higherPriority": { "panel": "2026-12-14-paired", "policy": "higherPriority" },
-    "largerBudget": { "panel": "2026-12-14-paired", "policy": "largerBudget" },
-    "bothHigher": { "panel": "2026-12-14-paired", "policy": "bothHigher" },
-    "twoReviewers": { "panel": "2026-12-14-paired", "policy": "twoReviewers" },
-    "strongerTests": { "panel": "2026-12-14-paired", "policy": "strongerTests" },
-    "noDelegation": { "panel": "2026-12-14-paired", "policy": "noDelegation" },
-    "noSharing": { "panel": "2026-12-14-paired", "policy": "noSharing" },
-    "fixedScope": { "panel": "2026-12-14-paired", "policy": "fixedScope" },
-    "fixedNoAgentBriefing": { "panel": "2026-12-14-paired", "policy": "fixedNoAgentBriefing" },
-    "noBudget": { "panel": "2026-12-14-paired", "policy": "noBudget" },
-    "delayedReviewers": { "panel": "2026-12-14-paired", "policy": "delayedReviewers" }
+    "baseline": {
+      "panel": "2026-12-14-paired",
+      "policy": "baseline"
+    },
+    "higherPay": {
+      "panel": "2026-12-14-paired",
+      "policy": "higherPay"
+    },
+    "higherPriority": {
+      "panel": "2026-12-14-paired",
+      "policy": "higherPriority"
+    },
+    "largerBudget": {
+      "panel": "2026-12-14-paired",
+      "policy": "largerBudget"
+    },
+    "bothHigher": {
+      "panel": "2026-12-14-paired",
+      "policy": "bothHigher"
+    },
+    "twoReviewers": {
+      "panel": "2026-12-14-paired",
+      "policy": "twoReviewers"
+    },
+    "strongerTests": {
+      "panel": "2026-12-14-paired",
+      "policy": "strongerTests"
+    },
+    "noDelegation": {
+      "panel": "2026-12-14-paired",
+      "policy": "noDelegation"
+    },
+    "noSharing": {
+      "panel": "2026-12-14-paired",
+      "policy": "noSharing"
+    },
+    "fixedScope": {
+      "panel": "2026-12-14-paired",
+      "policy": "fixedScope"
+    },
+    "fixedNoAgentBriefing": {
+      "panel": "2026-12-14-paired",
+      "policy": "fixedNoAgentBriefing"
+    },
+    "noBudget": {
+      "panel": "2026-12-14-paired",
+      "policy": "noBudget"
+    },
+    "delayedReviewers": {
+      "panel": "2026-12-14-paired",
+      "policy": "delayedReviewers"
+    }
+  },
+  "panels": {
+    "2026-12-14-paired": {
+      "seeds": [
+        "review-0",
+        "review-1",
+        "review-2",
+        "review-3",
+        "review-4",
+        "review-5",
+        "review-6",
+        "review-7",
+        "review-8",
+        "review-9",
+        "review-10",
+        "review-11",
+        "review-12",
+        "review-13",
+        "review-14",
+        "review-15"
+      ],
+      "policies": {
+        "baseline": {},
+        "higherPay": {
+          "reviewCoins": 5
+        },
+        "higherPriority": {
+          "reviewPriority": 12
+        },
+        "largerBudget": {
+          "weeklyCoins": 350
+        },
+        "bothHigher": {
+          "weeklyCoins": 350,
+          "reviewCoins": 5
+        },
+        "twoReviewers": {
+          "requiredReviewers": 2
+        },
+        "strongerTests": {
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          }
+        },
+        "noDelegation": {
+          "agents": false
+        },
+        "noSharing": {
+          "sharingPercent": 0
+        },
+        "fixedScope": {
+          "fixed": true
+        },
+        "fixedNoAgentBriefing": {
+          "fixed": true,
+          "briefPercent": 0
+        },
+        "noBudget": {
+          "weeklyCoins": 0
+        },
+        "delayedReviewers": {
+          "delayedReviewers": true
+        }
+      }
+    }
   }
 }

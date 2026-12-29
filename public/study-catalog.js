@@ -3,7 +3,10 @@ import { meanBarData } from "./engine/modules/ui/dashboard-data.js";
 import { meanBars } from "./engine/modules/ui/boxplot.js";
 import { responsibilityText } from "./organization.js";
 import { automationResults, inspectAutomation } from "./cracktro/studies/automation-results.js";
-import { catalog, dashboard, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink, studyValue } from "./studies.js";
+import {
+  catalog, consumeStudiesToken, dashboard, isSnapshotExplore, lastRun, loadStudyRun,
+  registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyHistoricalDoc, studyLink, studyValue,
+} from "./studies.js";
 
 const h = elements(document);
 const main = document.querySelector("main");
@@ -64,7 +67,7 @@ function results(study, rows, summary = dashboard(study, rows)) {
   return h("section", {},
     h("div", { class: "heading" }, h("h2", {}, "Results"),
       download("Download results", `${spec.id}-results.json`, { study: spec, design, rows })),
-    h("p", { class: "hint" }, study.entry.archive ? `Means across ${quantity(design.seeds.length, "seed")} per arm.` :
+    h("p", { class: "hint" }, studyHistoricalDoc(study.entry) ? `Means across ${quantity(design.seeds.length, "seed")} per arm.` :
       `Means across ${quantity(design.seeds.length, "matched seed")}.`,
       plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
@@ -77,25 +80,28 @@ function results(study, rows, summary = dashboard(study, rows)) {
 }
 
 async function render() {
+  consumeStudiesToken();
+  const params = new URLSearchParams(location.search);
   const hash = decodeURIComponent(location.hash.slice(1));
-  if (hash === "research-laboratory") {
+  const requestedRunId = params.get("run") || (hash.startsWith("run:") ? hash.slice(4).trim() : null);
+  if (!requestedRunId && hash === "research-laboratory") {
     const { laboratory } = await import("./research/dashboard.js");
     return laboratory(main, status, download);
   }
-  if (["calibration", "calibration-reviews", "calibration-reconstruction", "calibration-adequacy", "calibration-predictive", "policy-laboratory"].includes(hash)) {
+  if (!requestedRunId && ["calibration", "calibration-reviews", "calibration-reconstruction", "calibration-adequacy", "calibration-predictive", "policy-laboratory"].includes(hash)) {
     const { calibrationDashboard } = await import("./calibration-dashboard.js");
     return calibrationDashboard(main, status, download, hash);
   }
-  if (hash === "forecast") {
+  if (!requestedRunId && hash === "forecast") {
     const { forecastDashboard } = await import("./forecast/dashboard.js");
     return forecastDashboard(main, status, download);
   }
-  if (hash === "optimize") {
+  if (!requestedRunId && hash === "optimize") {
     const { optimizationDashboard } = await import("./optimization-dashboard.js");
     return optimizationDashboard(main, status, download);
   }
   const saved = savedStudies();
-  if (!hash) {
+  if (!hash && !requestedRunId) {
     main.append(h("h1", {}, "RepoTown studies"), h("p", {}, "Compare policies on the same seeds. Runs stay in your browser and never change your town."),
       h("p", {}, "Create a study in Clover chat: ", h("code", {}, "/studies create my-review review-gates 7,19")),
       h("p", {}, h("a", { href: "?cityTime#forecast" }, "Forecast study outcomes"), " · Prediction bands, risk and matched sensitivities"),
@@ -112,10 +118,17 @@ async function render() {
     }
     return;
   }
-  const study = await resolveStudy(hash.startsWith("{") ? JSON.parse(hash) : hash);
+  let persisted = null;
+  if (requestedRunId) {
+    persisted = await loadStudyRun(requestedRunId);
+  }
+  const targetSpec = persisted
+    ? (persisted.spec ?? persisted.run?.spec ?? persisted.run?.studyId ?? (hash && !hash.startsWith("run:") ? (hash.startsWith("{") ? JSON.parse(hash) : hash) : null))
+    : (hash.startsWith("{") ? JSON.parse(hash) : hash);
+  const study = await resolveStudy(targetSpec);
   const { spec, entry, design, runs } = study;
+  const historicalDoc = studyHistoricalDoc(entry);
   document.title = `${entry.title} · RepoTown studies`;
-  const params = new URLSearchParams(location.search);
   if (params.has("arm") || params.has("seed")) {
     const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
     if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
@@ -159,7 +172,7 @@ async function render() {
       entry.title, h("strong", {}, trial.arm), `Seed ${trial.seed} · Step ${trial.steps}`,
       h("span", {}, entry.id === "shared-build" ? "Investigation · commit before reveal" :
         entry.id === "dummy" ? "Queue snapshot: closed issues represent reviewed items." :
-        entry.archive || ["observability", "actions-capacity", "runner-provisioning", "enterprise-capacity", "calibrated-enterprise", "enterprise-digital-twin"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
+        isSnapshotExplore(entry) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
     status.textContent = "Loading attempt…";
     const { explore } = await import("./study-town.js");
     await explore(main, entry.id, trial);
@@ -169,8 +182,16 @@ async function render() {
   const actions = h("div", { class: "actions" });
   const output = h("div");
   const progress = h("progress", { hidden: true, max: runs.length, "aria-label": "Completed attempts" });
-  const run = h("button", { class: "primary", async onclick() {
+  /** @type {AbortController | null} */
+  let controller = null;
+  const cancelBtn = h("button", { hidden: true, onclick() {
+    controller?.abort(new DOMException("Cancelled by user.", "AbortError"));
+  } }, "Cancel");
+  const browserRunnable = study.browserRunnable !== false;
+  const run = h("button", { class: "primary", disabled: !browserRunnable, title: browserRunnable ? "" : "Host study exceeds the 64-seed / 128-trial browser worker cap; run or resume via repotown CLI or MCP.", async onclick() {
     run.disabled = true;
+    cancelBtn.hidden = false;
+    controller = new AbortController();
     try {
       status.textContent = "Starting study…";
       progress.hidden = false;
@@ -178,19 +199,30 @@ async function render() {
       const result = await runStudy(study, (done, total) => {
         progress.value = done;
         status.textContent = `${done} of ${total} attempts complete…`;
-      });
+      }, { signal: controller.signal });
       output.replaceChildren(results(study, result.rows, result.summary));
       run.textContent = "Run again";
       status.textContent = "Run complete. Saved in this browser.";
-    } catch (error) { status.textContent = error.message; }
-    finally { run.disabled = false; progress.hidden = true; }
-  } }, "Run study");
-  actions.append(run, h("button", { async onclick() {
+    } catch (error) {
+      status.textContent = error?.name === "AbortError" ? "Study cancelled." : error.message;
+    } finally {
+      controller = null;
+      cancelBtn.hidden = true;
+      run.disabled = !browserRunnable;
+      progress.hidden = true;
+    }
+  } }, browserRunnable ? "Run study" : "Host-scale run (CLI / MCP)");
+  let canShareLink = false;
+  try {
+    shareLink(spec);
+    canShareLink = true;
+  } catch { canShareLink = false; }
+  actions.append(run, cancelBtn, ...(canShareLink ? [h("button", { async onclick() {
     try {
       await navigator.clipboard.writeText(shareLink(spec));
       status.textContent = "Study link copied. Results stay in this browser.";
     } catch { status.textContent = `Copy this link: ${shareLink(spec)}`; }
-  } }, "Copy study link"), download("Download entry", `${spec.id}.json`, spec));
+  } }, "Copy study link")] : []), download("Download entry", `${spec.id}.json`, spec));
   if (entry.id === "calibrated-enterprise") actions.append(h("a", { href: "#calibration" }, "Inspect calibration evidence"));
   if (entry.id === "reconstructed-enterprise") actions.append(h("a", { href: "#calibration-reconstruction" }, "Inspect rolling forecasts"));
   if (!catalog.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {
@@ -217,18 +249,24 @@ async function render() {
     (await import("./cracktro/studies/commons-exercise.js")).runnerCommons(h, runs[0]) : entry.id === "enterprise-capacity" ?
     (await import("./cracktro/studies/enterprise-exercise.js")).enterpriseCommons(h, runs[0].seed) : null;
   main.append(h("small", {}, h("code", {}, spec.id)), h("h1", {}, entry.title), h("p", {}, entry.question),
-    ...(entry.archive ? [h("p", { class: "hint" }, "Current engine, not archived results. One step runs the full trial. Compare arms within the same workload only.")] : []),
+    ...(persisted ? [h("p", { class: "hint" },
+      `Loaded ${persisted.source === "server" ? "local server" : "saved"} run `,
+      h("code", {}, requestedRunId),
+      persisted.run?.status ? ` · ${persisted.run.status}` : "",
+      ` · ${(persisted.rows ?? []).length} of ${runs.length} attempts.`)] : []),
+    ...(historicalDoc ? [h("p", { class: "hint" }, "Current engine, not archived results. One step runs the full trial. Compare arms within the same workload only.")] : []),
     h("div", { class: "setup" }, h("p", {}, h("strong", {}, quantity(runs.length, "attempt")),
       ` · ${quantity(Object.keys(design.arms).length, "arm")} · ${quantity(design.seeds.length, "seed")} · ${quantity(design.steps, "step")}`),
       actions, status, progress),
     h("details", {}, h("summary", {}, "Inputs and assumptions"),
       h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
-        " · ", entry.archive ? h("a", { href: `https://github.com/githubnext/repotown/tree/main/spec/${entry.archive}` }, "Original study") :
+        " · ", historicalDoc ? h("a", { href: `https://github.com/githubnext/repotown/tree/main/spec/${historicalDoc}` }, "Original study") :
           entry.id === "runner-provisioning" ? h("a", { href: "#actions-capacity" }, "The Runner Commons") :
           h("a", { href: replay }, "Original interactive example"),
         entry.id === "enterprise-capacity" ? h("span", {}, " · ", h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge")) : null),
       h("pre", {}, JSON.stringify(design, null, 2))), ...(exercise ? [exercise] : []), output);
-  const rows = lastRun(study);
+  const persistedRows = persisted?.rows?.length === runs.length ? persisted.rows : null;
+  const rows = persistedRows ?? lastRun(study);
   if (rows) {
     output.append(results(study, rows));
     run.textContent = "Run again";

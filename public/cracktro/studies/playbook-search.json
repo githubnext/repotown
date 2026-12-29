@@ -1,22 +1,161 @@
 {
-  "model": "./experiment.js",
+  "model": "./playbook-search.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "140-1-5": { "panel": "2026-12-14-search", "policy": "140-1-5" },
-    "210-1-5": { "panel": "2026-12-14-search", "policy": "210-1-5" },
-    "210-5-5": { "panel": "2026-12-14-search", "policy": "210-5-5" },
-    "210-2-8": { "panel": "2026-12-14-search", "policy": "210-2-8" },
-    "210-4-5": { "panel": "2026-12-14-search", "policy": "210-4-5" },
-    "280-5-8": { "panel": "2026-12-14-search", "policy": "280-5-8" },
-    "350-1-12": { "panel": "2026-12-14-search", "policy": "350-1-12" },
-    "140-5-12": { "panel": "2026-12-14-search", "policy": "140-5-12" },
-    "350-3-10": { "panel": "2026-12-14-search", "policy": "350-3-10" },
-    "350-3-12": { "panel": "2026-12-14-search", "policy": "350-3-12" },
-    "280-1-5": { "panel": "2026-12-14-search", "policy": "280-1-5" },
-    "280-1-10": { "panel": "2026-12-14-search", "policy": "280-1-10" },
-    "350-5-5": { "panel": "2026-12-14-search", "policy": "350-5-5" },
-    "210-5-10": { "panel": "2026-12-14-search", "policy": "210-5-10" },
-    "210-3-10": { "panel": "2026-12-14-search", "policy": "210-3-10" }
+    "140-1-5": {
+      "panel": "2026-12-14-search",
+      "policy": "140-1-5"
+    },
+    "210-1-5": {
+      "panel": "2026-12-14-search",
+      "policy": "210-1-5"
+    },
+    "210-5-5": {
+      "panel": "2026-12-14-search",
+      "policy": "210-5-5"
+    },
+    "210-2-8": {
+      "panel": "2026-12-14-search",
+      "policy": "210-2-8"
+    },
+    "210-4-5": {
+      "panel": "2026-12-14-search",
+      "policy": "210-4-5"
+    },
+    "280-5-8": {
+      "panel": "2026-12-14-search",
+      "policy": "280-5-8"
+    },
+    "350-1-12": {
+      "panel": "2026-12-14-search",
+      "policy": "350-1-12"
+    },
+    "140-5-12": {
+      "panel": "2026-12-14-search",
+      "policy": "140-5-12"
+    },
+    "350-3-10": {
+      "panel": "2026-12-14-search",
+      "policy": "350-3-10"
+    },
+    "350-3-12": {
+      "panel": "2026-12-14-search",
+      "policy": "350-3-12"
+    },
+    "280-1-5": {
+      "panel": "2026-12-14-search",
+      "policy": "280-1-5"
+    },
+    "280-1-10": {
+      "panel": "2026-12-14-search",
+      "policy": "280-1-10"
+    },
+    "350-5-5": {
+      "panel": "2026-12-14-search",
+      "policy": "350-5-5"
+    },
+    "210-5-10": {
+      "panel": "2026-12-14-search",
+      "policy": "210-5-10"
+    },
+    "210-3-10": {
+      "panel": "2026-12-14-search",
+      "policy": "210-3-10"
+    }
+  },
+  "panels": {
+    "2026-12-14-search": {
+      "seeds": [
+        "review-0",
+        "review-1",
+        "review-2",
+        "review-3",
+        "review-4",
+        "review-5",
+        "review-6",
+        "review-7"
+      ],
+      "policies": {
+        "140-1-5": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 5
+        },
+        "210-1-5": {
+          "weeklyCoins": 210,
+          "reviewCoins": 1,
+          "reviewPriority": 5
+        },
+        "210-5-5": {
+          "weeklyCoins": 210,
+          "reviewCoins": 5,
+          "reviewPriority": 5
+        },
+        "210-2-8": {
+          "weeklyCoins": 210,
+          "reviewCoins": 2,
+          "reviewPriority": 8
+        },
+        "210-4-5": {
+          "weeklyCoins": 210,
+          "reviewCoins": 4,
+          "reviewPriority": 5
+        },
+        "280-5-8": {
+          "weeklyCoins": 280,
+          "reviewCoins": 5,
+          "reviewPriority": 8
+        },
+        "350-1-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 1,
+          "reviewPriority": 12
+        },
+        "140-5-12": {
+          "weeklyCoins": 140,
+          "reviewCoins": 5,
+          "reviewPriority": 12
+        },
+        "350-3-10": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 10
+        },
+        "350-3-12": {
+          "weeklyCoins": 350,
+          "reviewCoins": 3,
+          "reviewPriority": 12
+        },
+        "280-1-5": {
+          "weeklyCoins": 280,
+          "reviewCoins": 1,
+          "reviewPriority": 5
+        },
+        "280-1-10": {
+          "weeklyCoins": 280,
+          "reviewCoins": 1,
+          "reviewPriority": 10
+        },
+        "350-5-5": {
+          "weeklyCoins": 350,
+          "reviewCoins": 5,
+          "reviewPriority": 5
+        },
+        "210-5-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 5,
+          "reviewPriority": 10
+        },
+        "210-3-10": {
+          "weeklyCoins": 210,
+          "reviewCoins": 3,
+          "reviewPriority": 10
+        }
+      }
+    }
   }
 }

@@ -4,39 +4,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineFiles, engineRoot } from "../src/engine-files.mjs";
-import { catalog } from "../public/studies.js";
-import { extensionDesign, extensions } from "./extension-design.mjs";
 import { readRecipe } from "../src/engine/random-recipe.js";
 import { isMain } from "../src/is-main.mjs";
 import { checkRuntimeJSON } from "./runtime-files.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const OUT = join(ROOT, "public", "engine");
-
-// Ship selected inputs, never the historical measurements or fitted results.
-function experimentInputs() {
-  const inputs = {}, records = new Map();
-  for (const { id, archive } of catalog.values()) {
-    if (!archive) continue;
-    const recipe = JSON.parse(readFileSync(join(ROOT, `public/cracktro/studies/${id}.json`), "utf8"));
-    for (const { panel, policy } of Object.values(recipe.arms)) {
-      if (["production", "feedback", "repair"].includes(panel)) continue;
-      if (!records.has(panel)) {
-        if (extensions.includes(panel)) records.set(panel, extensionDesign(panel));
-        else if (panel === "silent-dependency") records.set(panel, JSON.parse(readFileSync(join(ROOT, "spec/empirical/silent-dependency.json"), "utf8")));
-        else {
-          if (!/^\d{4}-\d{2}-\d{2}-[a-z0-9-]+$/.test(panel)) throw new Error(`Invalid experiment: ${panel}`);
-          records.set(panel, JSON.parse(readFileSync(join(ROOT, `spec/experiments/${panel}.json`), "utf8")));
-        }
-      }
-      const { seeds, policies } = records.get(panel);
-      if (!Object.hasOwn(policies, policy)) throw new Error(`Unknown policy: ${panel}/${policy}`);
-      inputs[panel] ??= { seeds, policies: {} };
-      inputs[panel].policies[policy] = policies[policy];
-    }
-  }
-  return inputs;
-}
 
 function buildCommit() {
   // A source archive may be unpacked inside an unrelated checkout.
@@ -70,11 +43,11 @@ export function build({ check = false } = {}) {
     }
   });
   emit("recipes.json", JSON.stringify(recipes) + "\n");
-  emit("experiment-inputs.json", JSON.stringify(experimentInputs()) + "\n");
   for (const file of engineFiles) {
     let source = readFileSync(new URL(file, engineRoot), "utf8");
     if (file === "git.js") source = source.replace("../../public/engine/pages/git.js", "../pages/git.js")
       .replace("../../scripts/git.js", "../../../scripts/git.js");
+    if (file === "study-semantics.js") source = source.replaceAll("../../public/study-metrics.js", "../../study-metrics.js");
     if (file === "dictation/worker.js") {
       const prompt = readFileSync(join(ROOT, "DICTATION.md"), "utf8").trim();
       source = source.replace('"" /* DICTATION.md */', () => JSON.stringify(prompt));

@@ -1,10 +1,92 @@
 {
-  "model": "./experiment.js",
+  "model": "./review-explanation.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "off": { "panel": "explanation", "policy": "off" },
-    "on": { "panel": "explanation", "policy": "on" },
-    "slow": { "panel": "explanation", "policy": "slow" }
+    "off": {
+      "panel": "explanation",
+      "policy": "off"
+    },
+    "on": {
+      "panel": "explanation",
+      "policy": "on"
+    },
+    "slow": {
+      "panel": "explanation",
+      "policy": "slow"
+    }
+  },
+  "panels": {
+    "explanation": {
+      "seeds": [
+        "extensions-v1-explanation-0",
+        "extensions-v1-explanation-1",
+        "extensions-v1-explanation-2",
+        "extensions-v1-explanation-3",
+        "extensions-v1-explanation-4",
+        "extensions-v1-explanation-5",
+        "extensions-v1-explanation-6",
+        "extensions-v1-explanation-7",
+        "extensions-v1-explanation-8",
+        "extensions-v1-explanation-9",
+        "extensions-v1-explanation-10",
+        "extensions-v1-explanation-11",
+        "extensions-v1-explanation-12",
+        "extensions-v1-explanation-13",
+        "extensions-v1-explanation-14",
+        "extensions-v1-explanation-15",
+        "extensions-v1-explanation-16",
+        "extensions-v1-explanation-17",
+        "extensions-v1-explanation-18",
+        "extensions-v1-explanation-19",
+        "extensions-v1-explanation-20",
+        "extensions-v1-explanation-21",
+        "extensions-v1-explanation-22",
+        "extensions-v1-explanation-23",
+        "extensions-v1-explanation-24",
+        "extensions-v1-explanation-25",
+        "extensions-v1-explanation-26",
+        "extensions-v1-explanation-27",
+        "extensions-v1-explanation-28",
+        "extensions-v1-explanation-29",
+        "extensions-v1-explanation-30",
+        "extensions-v1-explanation-31"
+      ],
+      "policies": {
+        "off": {
+          "experiment": "explanation",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "burst": false
+        },
+        "on": {
+          "experiment": "explanation",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "burst": false,
+          "explain": true
+        },
+        "slow": {
+          "experiment": "explanation",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "burst": false,
+          "explain": true,
+          "slowWatch": true
+        }
+      }
+    }
   }
 }

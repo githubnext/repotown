@@ -1,25 +1,1114 @@
 {
-  "model": "./experiment.js",
+  "model": "./playbook-settings.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "aging / reference": { "panel": "2026-12-14-aging", "policy": "reference" },
-    "aging / treatment": { "panel": "2026-12-14-aging", "policy": "treatment" },
-    "briefing / reference": { "panel": "2026-12-14-briefing", "policy": "reference" },
-    "briefing / treatment": { "panel": "2026-12-14-briefing", "policy": "treatment" },
-    "conflicts / reference": { "panel": "2026-12-14-conflicts", "policy": "reference" },
-    "conflicts / treatment": { "panel": "2026-12-14-conflicts", "policy": "treatment" },
-    "flakes / reference": { "panel": "2026-12-14-flakes", "policy": "reference" },
-    "flakes / treatment": { "panel": "2026-12-14-flakes", "policy": "treatment" },
-    "meetings / reference": { "panel": "2026-12-14-meetings", "policy": "reference" },
-    "meetings / treatment": { "panel": "2026-12-14-meetings", "policy": "treatment" },
-    "priority / reference": { "panel": "2026-12-14-priority", "policy": "reference" },
-    "priority / treatment": { "panel": "2026-12-14-priority", "policy": "treatment" },
-    "retention / reference": { "panel": "2026-12-14-retention", "policy": "reference" },
-    "retention / treatment": { "panel": "2026-12-14-retention", "policy": "treatment" },
-    "setup / reference": { "panel": "2026-12-14-setup", "policy": "reference" },
-    "setup / treatment": { "panel": "2026-12-14-setup", "policy": "treatment" },
-    "sharing / reference": { "panel": "2026-12-14-sharing", "policy": "reference" },
-    "sharing / treatment": { "panel": "2026-12-14-sharing", "policy": "treatment" }
+    "aging / reference": {
+      "panel": "2026-12-14-aging",
+      "policy": "reference"
+    },
+    "aging / treatment": {
+      "panel": "2026-12-14-aging",
+      "policy": "treatment"
+    },
+    "briefing / reference": {
+      "panel": "2026-12-14-briefing",
+      "policy": "reference"
+    },
+    "briefing / treatment": {
+      "panel": "2026-12-14-briefing",
+      "policy": "treatment"
+    },
+    "conflicts / reference": {
+      "panel": "2026-12-14-conflicts",
+      "policy": "reference"
+    },
+    "conflicts / treatment": {
+      "panel": "2026-12-14-conflicts",
+      "policy": "treatment"
+    },
+    "flakes / reference": {
+      "panel": "2026-12-14-flakes",
+      "policy": "reference"
+    },
+    "flakes / treatment": {
+      "panel": "2026-12-14-flakes",
+      "policy": "treatment"
+    },
+    "meetings / reference": {
+      "panel": "2026-12-14-meetings",
+      "policy": "reference"
+    },
+    "meetings / treatment": {
+      "panel": "2026-12-14-meetings",
+      "policy": "treatment"
+    },
+    "priority / reference": {
+      "panel": "2026-12-14-priority",
+      "policy": "reference"
+    },
+    "priority / treatment": {
+      "panel": "2026-12-14-priority",
+      "policy": "treatment"
+    },
+    "retention / reference": {
+      "panel": "2026-12-14-retention",
+      "policy": "reference"
+    },
+    "retention / treatment": {
+      "panel": "2026-12-14-retention",
+      "policy": "treatment"
+    },
+    "setup / reference": {
+      "panel": "2026-12-14-setup",
+      "policy": "reference"
+    },
+    "setup / treatment": {
+      "panel": "2026-12-14-setup",
+      "policy": "treatment"
+    },
+    "sharing / reference": {
+      "panel": "2026-12-14-sharing",
+      "policy": "reference"
+    },
+    "sharing / treatment": {
+      "panel": "2026-12-14-sharing",
+      "policy": "treatment"
+    }
+  },
+  "panels": {
+    "2026-12-14-aging": {
+      "seeds": [
+        "npc-series-aging-0",
+        "npc-series-aging-1",
+        "npc-series-aging-2",
+        "npc-series-aging-3",
+        "npc-series-aging-4",
+        "npc-series-aging-5",
+        "npc-series-aging-6",
+        "npc-series-aging-7",
+        "npc-series-aging-8",
+        "npc-series-aging-9",
+        "npc-series-aging-10",
+        "npc-series-aging-11",
+        "npc-series-aging-12",
+        "npc-series-aging-13",
+        "npc-series-aging-14",
+        "npc-series-aging-15",
+        "npc-series-aging-16",
+        "npc-series-aging-17",
+        "npc-series-aging-18",
+        "npc-series-aging-19",
+        "npc-series-aging-20",
+        "npc-series-aging-21",
+        "npc-series-aging-22",
+        "npc-series-aging-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 3,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        }
+      }
+    },
+    "2026-12-14-briefing": {
+      "seeds": [
+        "npc-series-briefing-0",
+        "npc-series-briefing-1",
+        "npc-series-briefing-2",
+        "npc-series-briefing-3",
+        "npc-series-briefing-4",
+        "npc-series-briefing-5",
+        "npc-series-briefing-6",
+        "npc-series-briefing-7",
+        "npc-series-briefing-8",
+        "npc-series-briefing-9",
+        "npc-series-briefing-10",
+        "npc-series-briefing-11",
+        "npc-series-briefing-12",
+        "npc-series-briefing-13",
+        "npc-series-briefing-14",
+        "npc-series-briefing-15",
+        "npc-series-briefing-16",
+        "npc-series-briefing-17",
+        "npc-series-briefing-18",
+        "npc-series-briefing-19",
+        "npc-series-briefing-20",
+        "npc-series-briefing-21",
+        "npc-series-briefing-22",
+        "npc-series-briefing-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 100,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        }
+      }
+    },
+    "2026-12-14-conflicts": {
+      "seeds": [
+        "npc-series-conflicts-0",
+        "npc-series-conflicts-1",
+        "npc-series-conflicts-2",
+        "npc-series-conflicts-3",
+        "npc-series-conflicts-4",
+        "npc-series-conflicts-5",
+        "npc-series-conflicts-6",
+        "npc-series-conflicts-7",
+        "npc-series-conflicts-8",
+        "npc-series-conflicts-9",
+        "npc-series-conflicts-10",
+        "npc-series-conflicts-11",
+        "npc-series-conflicts-12",
+        "npc-series-conflicts-13",
+        "npc-series-conflicts-14",
+        "npc-series-conflicts-15",
+        "npc-series-conflicts-16",
+        "npc-series-conflicts-17",
+        "npc-series-conflicts-18",
+        "npc-series-conflicts-19",
+        "npc-series-conflicts-20",
+        "npc-series-conflicts-21",
+        "npc-series-conflicts-22",
+        "npc-series-conflicts-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 10,
+          "flakePercent": 25
+        }
+      }
+    },
+    "2026-12-14-flakes": {
+      "seeds": [
+        "npc-series-flakes-0",
+        "npc-series-flakes-1",
+        "npc-series-flakes-2",
+        "npc-series-flakes-3",
+        "npc-series-flakes-4",
+        "npc-series-flakes-5",
+        "npc-series-flakes-6",
+        "npc-series-flakes-7",
+        "npc-series-flakes-8",
+        "npc-series-flakes-9",
+        "npc-series-flakes-10",
+        "npc-series-flakes-11",
+        "npc-series-flakes-12",
+        "npc-series-flakes-13",
+        "npc-series-flakes-14",
+        "npc-series-flakes-15",
+        "npc-series-flakes-16",
+        "npc-series-flakes-17",
+        "npc-series-flakes-18",
+        "npc-series-flakes-19",
+        "npc-series-flakes-20",
+        "npc-series-flakes-21",
+        "npc-series-flakes-22",
+        "npc-series-flakes-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 5
+        }
+      }
+    },
+    "2026-12-14-meetings": {
+      "seeds": [
+        "npc-series-meetings-0",
+        "npc-series-meetings-1",
+        "npc-series-meetings-2",
+        "npc-series-meetings-3",
+        "npc-series-meetings-4",
+        "npc-series-meetings-5",
+        "npc-series-meetings-6",
+        "npc-series-meetings-7",
+        "npc-series-meetings-8",
+        "npc-series-meetings-9",
+        "npc-series-meetings-10",
+        "npc-series-meetings-11",
+        "npc-series-meetings-12",
+        "npc-series-meetings-13",
+        "npc-series-meetings-14",
+        "npc-series-meetings-15",
+        "npc-series-meetings-16",
+        "npc-series-meetings-17",
+        "npc-series-meetings-18",
+        "npc-series-meetings-19",
+        "npc-series-meetings-20",
+        "npc-series-meetings-21",
+        "npc-series-meetings-22",
+        "npc-series-meetings-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 10
+            },
+            {
+              "start": 780,
+              "minutes": 10
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        }
+      }
+    },
+    "2026-12-14-priority": {
+      "seeds": [
+        "npc-series-priority-0",
+        "npc-series-priority-1",
+        "npc-series-priority-2",
+        "npc-series-priority-3",
+        "npc-series-priority-4",
+        "npc-series-priority-5",
+        "npc-series-priority-6",
+        "npc-series-priority-7",
+        "npc-series-priority-8",
+        "npc-series-priority-9",
+        "npc-series-priority-10",
+        "npc-series-priority-11",
+        "npc-series-priority-12",
+        "npc-series-priority-13",
+        "npc-series-priority-14",
+        "npc-series-priority-15",
+        "npc-series-priority-16",
+        "npc-series-priority-17",
+        "npc-series-priority-18",
+        "npc-series-priority-19",
+        "npc-series-priority-20",
+        "npc-series-priority-21",
+        "npc-series-priority-22",
+        "npc-series-priority-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 16,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        }
+      }
+    },
+    "2026-12-14-retention": {
+      "seeds": [
+        "npc-series-retention-0",
+        "npc-series-retention-1",
+        "npc-series-retention-2",
+        "npc-series-retention-3",
+        "npc-series-retention-4",
+        "npc-series-retention-5",
+        "npc-series-retention-6",
+        "npc-series-retention-7",
+        "npc-series-retention-8",
+        "npc-series-retention-9",
+        "npc-series-retention-10",
+        "npc-series-retention-11",
+        "npc-series-retention-12",
+        "npc-series-retention-13",
+        "npc-series-retention-14",
+        "npc-series-retention-15",
+        "npc-series-retention-16",
+        "npc-series-retention-17",
+        "npc-series-retention-18",
+        "npc-series-retention-19",
+        "npc-series-retention-20",
+        "npc-series-retention-21",
+        "npc-series-retention-22",
+        "npc-series-retention-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 96,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        }
+      }
+    },
+    "2026-12-14-setup": {
+      "seeds": [
+        "npc-series-setup-0",
+        "npc-series-setup-1",
+        "npc-series-setup-2",
+        "npc-series-setup-3",
+        "npc-series-setup-4",
+        "npc-series-setup-5",
+        "npc-series-setup-6",
+        "npc-series-setup-7",
+        "npc-series-setup-8",
+        "npc-series-setup-9",
+        "npc-series-setup-10",
+        "npc-series-setup-11",
+        "npc-series-setup-12",
+        "npc-series-setup-13",
+        "npc-series-setup-14",
+        "npc-series-setup-15",
+        "npc-series-setup-16",
+        "npc-series-setup-17",
+        "npc-series-setup-18",
+        "npc-series-setup-19",
+        "npc-series-setup-20",
+        "npc-series-setup-21",
+        "npc-series-setup-22",
+        "npc-series-setup-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 5,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        }
+      }
+    },
+    "2026-12-14-sharing": {
+      "seeds": [
+        "npc-series-sharing-0",
+        "npc-series-sharing-1",
+        "npc-series-sharing-2",
+        "npc-series-sharing-3",
+        "npc-series-sharing-4",
+        "npc-series-sharing-5",
+        "npc-series-sharing-6",
+        "npc-series-sharing-7",
+        "npc-series-sharing-8",
+        "npc-series-sharing-9",
+        "npc-series-sharing-10",
+        "npc-series-sharing-11",
+        "npc-series-sharing-12",
+        "npc-series-sharing-13",
+        "npc-series-sharing-14",
+        "npc-series-sharing-15",
+        "npc-series-sharing-16",
+        "npc-series-sharing-17",
+        "npc-series-sharing-18",
+        "npc-series-sharing-19",
+        "npc-series-sharing-20",
+        "npc-series-sharing-21",
+        "npc-series-sharing-22",
+        "npc-series-sharing-23"
+      ],
+      "policies": {
+        "reference": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 80,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        },
+        "treatment": {
+          "weeklyCoins": 140,
+          "reviewCoins": 1,
+          "reviewPriority": 12,
+          "coverage": {
+            "perf": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "security": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "correctness": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "ux": {
+              "reach": 90,
+              "assertion": 90
+            },
+            "config": {
+              "reach": 90,
+              "assertion": 90
+            }
+          },
+          "bonusCoins": 1,
+          "bonusAfterHours": 12,
+          "meetings": [
+            {
+              "start": 540,
+              "minutes": 20
+            }
+          ],
+          "retentionHours": 48,
+          "sharingPercent": 100,
+          "briefPercent": 75,
+          "flowPercent": 150,
+          "setupMinutes": 15,
+          "conflictPercent": 30,
+          "flakePercent": 25
+        }
+      }
+    }
   }
 }

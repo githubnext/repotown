@@ -1,11 +1,102 @@
 {
-  "model": "./experiment.js",
+  "model": "./review-assignment.js",
   "steps": 1,
-  "seeds": [0, 1],
+  "seeds": [
+    0,
+    1
+  ],
   "arms": {
-    "board": { "panel": "assignment", "policy": "board" },
-    "expert": { "panel": "assignment", "policy": "expert" },
-    "load": { "panel": "assignment", "policy": "load" },
-    "balanced": { "panel": "assignment", "policy": "balanced" }
+    "board": {
+      "panel": "assignment",
+      "policy": "board"
+    },
+    "expert": {
+      "panel": "assignment",
+      "policy": "expert"
+    },
+    "load": {
+      "panel": "assignment",
+      "policy": "load"
+    },
+    "balanced": {
+      "panel": "assignment",
+      "policy": "balanced"
+    }
+  },
+  "panels": {
+    "assignment": {
+      "seeds": [
+        "extensions-v1-assignment-0",
+        "extensions-v1-assignment-1",
+        "extensions-v1-assignment-2",
+        "extensions-v1-assignment-3",
+        "extensions-v1-assignment-4",
+        "extensions-v1-assignment-5",
+        "extensions-v1-assignment-6",
+        "extensions-v1-assignment-7",
+        "extensions-v1-assignment-8",
+        "extensions-v1-assignment-9",
+        "extensions-v1-assignment-10",
+        "extensions-v1-assignment-11",
+        "extensions-v1-assignment-12",
+        "extensions-v1-assignment-13",
+        "extensions-v1-assignment-14",
+        "extensions-v1-assignment-15",
+        "extensions-v1-assignment-16",
+        "extensions-v1-assignment-17",
+        "extensions-v1-assignment-18",
+        "extensions-v1-assignment-19",
+        "extensions-v1-assignment-20",
+        "extensions-v1-assignment-21",
+        "extensions-v1-assignment-22",
+        "extensions-v1-assignment-23",
+        "extensions-v1-assignment-24",
+        "extensions-v1-assignment-25",
+        "extensions-v1-assignment-26",
+        "extensions-v1-assignment-27",
+        "extensions-v1-assignment-28",
+        "extensions-v1-assignment-29",
+        "extensions-v1-assignment-30",
+        "extensions-v1-assignment-31"
+      ],
+      "policies": {
+        "board": {
+          "experiment": "assignment",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "reviewerPolicy": "board"
+        },
+        "expert": {
+          "experiment": "assignment",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "reviewerPolicy": "expert"
+        },
+        "load": {
+          "experiment": "assignment",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "reviewerPolicy": "load"
+        },
+        "balanced": {
+          "experiment": "assignment",
+          "reviewPriority": 12,
+          "weeklyCoins": 400,
+          "reviewCoins": 1,
+          "bonusCoins": 0,
+          "requiredReviewers": 1,
+          "reviewerPolicy": "balanced"
+        }
+      }
+    }
   }
 }

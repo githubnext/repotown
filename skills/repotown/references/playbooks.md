@@ -2339,15 +2339,15 @@ The staged backlog shifted the first day toward reviews. Both groups
 submitted all 24 changes by Saturday. The difference in merges, including
 initial PRs, averaged +1.56, but the paired 95% bootstrap interval includes
 zero (-0.25 to +3.38). This compares when work becomes available, not
-having a PM versus having none. Inspect the paired estimates with
-`node scripts/experiments.mjs show 2026-12-14-waypoint-placement`.
+having a PM versus having none. Inspect the study design and run matched pairs with
+`./repotown studies describe waypoint-placement` or `./repotown studies results 2026-12-14-waypoint-placement`.
 
 ### Search review policies
 
 For the game AI literature, metric definitions and three follow-up studies,
 see `spec/npc-tuning.md` in the source checkout. Run
-`node scripts/experiments.mjs list` before starting a new study. See
-`spec/experiments/README.md` to compare, replay or record a study.
+`./repotown studies list` before starting a new study. See
+`spec/experiments/README.md` for historical archived records and reproduction.
 
 For bounded neural preferences, use the [policy validation lifecycle](policy.md).
 It captures alternatives **after** the same eligibility and willingness checks,

@@ -13,6 +13,9 @@ import { readBody } from "./real.mjs";
 import { loadTiles, saveTile } from "./extension-files.mjs";
 import { extensionReviewPrompt } from "./clover-proposal.mjs";
 import { authoringSkills, cloverExtensionSkills } from "./clover-extension-skills.mjs";
+import {
+  createStudiesBackend, executeStudyTool, STUDY_MCP_TOOLS, validateStudyToolArgs,
+} from "./studies-http.mjs";
 
 export const CLOVER_PATH = "/.repotown/clover";
 // Native prompts assume a writable checkout and subagents. Keep the command intent in Clover's read-only session.
@@ -194,8 +197,11 @@ function cloverModel(env) {
 }
 
 /** @returns {import("@github/copilot-sdk").SessionConfig} */
-export function cloverConfig(repo, token, skillRoot, skills, turn, { env = process.env, sources = {}, promptContributions = [] } = {}) {
+export function cloverConfig(repo, token, skillRoot, skills, turn, { env = process.env, sources = {}, promptContributions = [], studies = null } = {}) {
   const authoring = env.REPOTOWN_CLOVER_EXTENSIONS_ONLY === "1";
+  const studiesBackend = !authoring && studies ? (studies === true ? createStudiesBackend({ env }) : studies) : null;
+  const studyTools = studiesBackend ? STUDY_MCP_TOOLS.map(tool => tool.name) : [];
+  const qualifiedStudyTools = new Set(studyTools.map(name => `repotown-${name}`));
   const extra = new Set();
   const domains = new Set(["api.githubcopilot.com"]);
   if (!authoring) for (const [server, source] of Object.entries(sources)) {
@@ -207,7 +213,10 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
     ...cloverModel(env),
     // Players see the model's reasoning in chat; a concise summary keeps it readable.
     reasoningSummary: "concise",
-    systemMessage: standaloneCloverSystemMessage({ repo, authoring, hasMcpSources: extra.size > 0, uiTool, extensionTool, validateTool, planTool, promptContributions }),
+    systemMessage: standaloneCloverSystemMessage({
+      repo, authoring, hasMcpSources: extra.size > 0, hasStudies: Boolean(studiesBackend),
+      uiTool, extensionTool, validateTool, planTool, promptContributions,
+    }),
     enableConfigDiscovery: false, skipCustomInstructions: true, includedBuiltinAgents: [],
     enableSkills: skills.size > 0, includedBuiltinSkills: [], skillDirectories: [skillRoot],
     infiniteSessions: { enabled: false }, toolSearch: { enabled: false },
@@ -228,7 +237,15 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
           XDG_DATA_HOME: env.XDG_DATA_HOME || join(env.HOME || homedir(), ".local", "share"),
         },
       },
-      repotown: { type: "stdio", command: process.execPath, args: [join(import.meta.dirname, "clover-plan.mjs")], tools: authoring ? ["ui", "validate_extension", "propose_extension"] : ["create_agent_session", "ui", "validate_extension", "propose_extension", "validate_game"] },
+      repotown: {
+        type: "stdio",
+        command: process.execPath,
+        args: [join(import.meta.dirname, "clover-plan.mjs")],
+        ...(studiesBackend && { env: { REPOTOWN_CLOVER_DELEGATE_STUDIES: "1" } }),
+        tools: authoring
+          ? ["ui", "validate_extension", "propose_extension"]
+          : ["create_agent_session", "ui", "validate_extension", "propose_extension", "validate_game", ...studyTools],
+      },
     },
     tools: [
       { name: "repository_read", description: `Read ${repo} metadata or its latest deployments by environment.`, skipPermission: true,
@@ -247,7 +264,8 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
       ...(authoring ? [] : [...githubTools.map(name => `mcp:${githubToolPrefix}${name}`),
       ...awTools.map(name => `mcp:${awServer}-${name}`), `mcp:${planTool}`, "custom:repository_read"]),
       `mcp:${uiTool}`, `mcp:${validateTool}`, `mcp:${extensionTool}`,
-      ...(!authoring ? [`mcp:${validateGameTool}`] : []), "custom:town_read", ...(skills.size ? ["builtin:skill"] : [])],
+      ...(!authoring ? [`mcp:${validateGameTool}`, ...Array.from(qualifiedStudyTools, name => `mcp:${name}`)] : []),
+      "custom:town_read", ...(skills.size ? ["builtin:skill"] : [])],
     managedSettings: { permissions: { limitTo: [...domains].map(domain => `Domain(${domain})`) } },
     // The SDK runs readOnlyHint tools without a prompt. Reject writes and missing annotations.
     onPermissionRequest: () => ({ kind: "reject" }),
@@ -257,6 +275,10 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
         if (toolName === uiTool && turn.queryUi && toolArgs && typeof toolArgs === "object" && !Array.isArray(toolArgs) &&
           Object.keys(toolArgs).every(key => ["what", "ref", "panel", "match", "customOnly", "offset", "limit"].includes(key))) return;
         if (toolName === validateTool || toolName === validateGameTool) return;
+        if (studiesBackend && qualifiedStudyTools.has(toolName)) {
+          const err = validateStudyToolArgs(toolName.slice("repotown-".length), toolArgs);
+          return err ? { permissionDecision: "deny", permissionDecisionReason: err } : undefined;
+        }
         if (toolName === planTool || toolName === extensionTool) {
           if (turn.plan || turn.contributes) return { permissionDecision: "deny", permissionDecisionReason: "Only one proposal per turn." };
           return;
@@ -274,6 +296,15 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
         if (toolName === uiTool && turn.queryUi) {
           const result = await turn.queryUi(toolArgs);
           return { modifiedResult: { ...toolResult, textResultForLlm: JSON.stringify(result) } };
+        }
+        if (studiesBackend && qualifiedStudyTools.has(toolName)) {
+          try {
+            const outcome = await executeStudyTool(studiesBackend, toolName.slice("repotown-".length), toolArgs);
+            if (outcome.studyCard) turn.studyCard = outcome.studyCard;
+            return { modifiedResult: { ...toolResult, textResultForLlm: JSON.stringify(outcome.summaryForLlm) } };
+          } catch (error) {
+            return { modifiedResult: { ...toolResult, textResultForLlm: JSON.stringify({ ok: false, error: error.message }) } };
+          }
         }
         if (turn.plan || turn.contributes) return;
         if (toolName === planTool && "prompt" in toolArgs) turn.plan = defineSessionPrompt(toolArgs.prompt);
@@ -320,11 +351,12 @@ async function summarizeExtension(client, contributes, { approved, projection, e
  * Collects the root agent's reasoning while the turn runs. A UI query drains
  * it early, so `reasoning` holds only blocks the tab has not seen yet.
  * @param {import("@github/copilot-sdk").CopilotSession} session
- * @returns {Promise<{answer?: string, plan?: string, contributes?: object[], summary?: string, reasoning?: string[]}>}
+ * @returns {Promise<{answer?: string, plan?: string, contributes?: object[], summary?: string, reasoning?: string[], studyCard?: object}>}
  */
 export async function askClover(session, skills, prompt, turn, research = false) {
   turn.plan = undefined;
   turn.contributes = undefined;
+  turn.studyCard = undefined;
   turn.reasoning = [];
   const stop = session.on("assistant.reasoning", ({ agentId, data }) => {
     const text = data.content?.trim();
@@ -372,10 +404,10 @@ async function cloverTurn(session, skills, prompt, turn, research) {
   if (turn.contributes) {
     const current = await turn.queryUi({ customOnly: true, limit: 1 });
     const summary = await summarizeExtension(turn.client, turn.contributes, current, turn.env ?? {});
-    return { answer, contributes: turn.contributes, summary };
+    return { answer, contributes: turn.contributes, summary, ...(turn.studyCard && { studyCard: turn.studyCard }) };
   }
-  if (!answer && !turn.plan) throw new Error("Empty Copilot reply");
-  return { answer, plan: turn.plan };
+  if (!answer && !turn.plan && !turn.studyCard) throw new Error("Empty Copilot reply");
+  return { answer, plan: turn.plan, ...(turn.studyCard && { studyCard: turn.studyCard }) };
 }
 
 // Only these fixed setup messages are safe to return. CLI and SDK errors may contain credentials.
@@ -394,7 +426,7 @@ async function githubToken(env) {
   throw new CloverSetupError("GitHub sign-in required. Run gh auth login --hostname github.com in another terminal on this machine, then press T, Up and Enter to retry.");
 }
 
-async function openClover({ env, repo, skills, sources, research, promptContributions }) {
+async function openClover({ env, repo, skills, sources, research, promptContributions, studies }) {
   const token = await githubToken(env);
   const { CopilotClient } = await import("@github/copilot-sdk").catch(error => {
     if (error.code === "ERR_MODULE_NOT_FOUND") throw new CloverSetupError("Copilot SDK not found. Install @github/copilot-sdk in the preview project.");
@@ -413,8 +445,8 @@ async function openClover({ env, repo, skills, sources, research, promptContribu
       await mkdir(join(root, name));
       await writeFile(join(root, name, "SKILL.md"), text);
     }
-    const turn = { client, env, town: null, plan: undefined, queryUi: undefined, reasoning: [] };
-    const session = await client.createSession(cloverConfig(repo, token, root, skills, turn, { env, sources, promptContributions }));
+    const turn = { client, env, town: null, plan: undefined, studyCard: undefined, queryUi: undefined, reasoning: [] };
+    const session = await client.createSession(cloverConfig(repo, token, root, skills, turn, { env, sources, promptContributions, studies }));
     return {
       async send(prompt, snapshot, queryUi) {
         turn.town = snapshot;
@@ -430,13 +462,19 @@ async function openClover({ env, repo, skills, sources, research, promptContribu
   }
 }
 
-export async function createClover({ cwd, env, repo, checkout = null, multiplayer = false, research = false, open = openClover, chatOnly = false }) {
+export async function createClover({
+  cwd, env, repo, checkout = null, multiplayer = false, research = false,
+  open = openClover, chatOnly = false, studies = undefined,
+}) {
   const token = randomUUID();
   const commands = chatOnly ? [] : [...sdkCommands.keys()].filter(name => enabledSdkCommand(name, research));
   const skills = chatOnly ? authoringSkills(true) : await cloverSkills(cwd);
   const descriptions = Object.fromEntries([...[...skills].map(([name, text]) => [name, skillDescription(text)]),
     ...commands.map(name => [name, sdkDescriptions[name]])].filter(([, text]) => text));
-  const sources = chatOnly || multiplayer || env.REPOTOWN_CLOVER_EXTENSIONS_ONLY === "1" ? {} : await cloverSources(cwd);
+  const restricted = chatOnly || multiplayer || env.REPOTOWN_CLOVER_EXTENSIONS_ONLY === "1";
+  const sources = restricted ? {} : await cloverSources(cwd);
+  const ownedStudies = !restricted && studies === undefined ? createStudiesBackend({ cwd, env }) : null;
+  const effectiveStudies = restricted ? null : (studies ?? ownedStudies);
   const promptContributions = await loadCloverPromptContributions(cwd);
   const chats = new Map();
   async function drop(id) {
@@ -451,7 +489,10 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
   }
   return {
     token,
-    close() { for (const id of chats.keys()) void drop(id); },
+    close() {
+      ownedStudies?.close();
+      for (const id of chats.keys()) void drop(id);
+    },
     async handle(req, res) {
       const reply = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
       const denied = localAccessError(req, token);
@@ -505,7 +546,7 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
           if (!idle) return reply(429, { error: "Too many active Clover chats. Try again later." });
           void drop(idle[0]);
         }
-        chat = { session: open({ env, repo, skills, sources, research, promptContributions }) };
+        chat = { session: open({ env, repo, skills, sources, research, promptContributions, studies: effectiveStudies }) };
         chats.set(id, chat);
       }
       if (chat.busy) return reply(409, { error: "Wait for Clover to finish." });
@@ -526,13 +567,19 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
         reply(200, { chat: id, queryId, ui: args, ...(reasoning.length && { reasoning }) });
       });
       try {
-        const { answer, plan, contributes, summary, reasoning } = await (await chat.session).send(prompt, town, queryUi);
+        const { answer, plan, contributes, summary, reasoning, studyCard } = await (await chat.session).send(prompt, town, queryUi);
         if (chats.delete(id)) {
           chats.set(id, chat);
           chat.timer = setTimeout(() => drop(id), 15 * 60000).unref();
         }
         if (contributes) chat.proposal = summary ? { id: randomUUID(), contributes, summary } : null;
-        if (!res.writableEnded) return reply(200, { chat: id, reasoning, answer, plan, contributes, summary, proposal: contributes ? chat.proposal?.id : undefined });
+        if (!res.writableEnded) {
+          return reply(200, {
+            chat: id, reasoning, answer, plan, contributes, summary,
+            proposal: contributes ? chat.proposal?.id : undefined,
+            ...(studyCard && { studyCard }),
+          });
+        }
       } catch (error) {
         await drop(id);
         if (!res.writableEnded) return reply(503, { error: error instanceof CloverSetupError ? error.message : "Clover is unavailable. Check GitHub sign-in and access to the configured Copilot model." });

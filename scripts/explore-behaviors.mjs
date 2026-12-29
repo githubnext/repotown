@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { archive, load, measure, replay, saveExperiment, unpack } from "./experiments.mjs";
+import { archive, load, measure, replay, saveExperiment, unpack } from "../src/studies/legacy-archive.mjs";
 import { pairedSeeds, policies, workloads } from "./explore-delegation.mjs";
 import { contrast, scorecard } from "./playbook-study.mjs";
 
