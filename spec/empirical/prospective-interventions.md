@@ -3,6 +3,7 @@
 [Play](https://githubnext.github.io/repotown/studies.html#policy-laboratory) ·
 [Phase 4](predictive-calibration.md) · [Decision rules](intervention-protocol.json) ·
 [Example](pilot-example.json) · [Synthetic evidence](../../public/policy-laboratory.json)
+· [Phase 6: sequential experimental design](sequential-research.md)
 
 **Decision: abstain.** Can an engineering group predict the difference a
 policy makes, before anyone adopts it? Reproducing a forecast, recovering

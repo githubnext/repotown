@@ -31,6 +31,8 @@ export const PUBLIC_FILES = Object.freeze([
   "calibration-dashboard.js", "calibration-example.json", "calibration-recovery.json", "calibration-rollout.json", "calibration-reviews.json",
   "calibration-reconstruction.json", "calibration-public.json", "adequacy-demo.json", "calibration-adequacy.json",
   "calibration-predictive.json", "policy-laboratory.json",
+  "research/campaign.js", "research/dashboard.js", "research/design.js", "research/enterprise.js",
+  "research/information.js", "research/evidence.json",
   "optimization.js", "optimization-search.js", "optimization-benchmarks.js", "optimization-dashboard.js", "optimization-robust.js",
   "cracktro/studies/optimize-director.json", "cracktro/studies/optimize-rollout.json", "cracktro/studies/optimize-change.json",
   "cracktro/studies/optimize-deliberation.json",
