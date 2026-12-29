@@ -56,6 +56,10 @@ function scheduler(seed, p, learning) {
 }
 
 // The policy sees receipts, not latent conditions, missed detections or true repair outcomes.
+export function aggregatePressure(intensity, hours, concurrency, capability, reliability, cost, autonomy, adoption) {
+  return intensity * hours / 24 * concurrency * capability * reliability / 10000 / cost * autonomy * adoption / 10000;
+}
+
 export function investment({ waiting, reports, rejected, pending }) {
   return waiting + reports > 6 ? "staff" : pending > 4 ? "compute" : rejected > 2 ? "oversight" : "monitor";
 }
@@ -357,9 +361,8 @@ export function agentArmsRace(seed, input = {}, horizon = 84, learning = undefin
     const surge = day > 21 && day <= 56;
     const trajectory = { continuous: 1, increasing: day / 35, bursty: surge ? 3 : .3,
       correlated: draw("region", Math.floor(day / 7)) < .4 ? 3 : .5 }[p.pressure];
-    pressure = trajectory * draw(day, "pressure") * p.externalHours / 24 * p.externalConcurrency *
-      p.externalCapability * p.externalReliability / 10000 / p.externalCost *
-      p.externalAutonomy * p.externalAdoption / 10000;
+    pressure = aggregatePressure(trajectory * draw(day, "pressure"), p.externalHours, p.externalConcurrency,
+      p.externalCapability, p.externalReliability, p.externalCost, p.externalAutonomy, p.externalAdoption);
     defense = day > p.delay ? p.defense : 0;
     const throughput = role => Math.ceil(p[`${role}Concurrency`] * p[`${role}Hours`] / 24 *
       (1 + p[`${role}Capability`] / 100) * Math.sqrt(2 / p.price));

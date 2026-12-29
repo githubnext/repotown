@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "revision": "e19a77b04c6f7e961065594065085a05e27f87f9",
+  "memory": {
+    "version": 1, "campaign": "dependency-refresh", "updated_at": "2026-12-01T00:00:00Z",
+    "last_run": { "at": "2026-12-01T00:00:00Z", "considered": 1, "decisions": [
+      { "repository": "simulator/repo-00002", "decision": "deferred", "reason": "review-mode" }
+    ] }
+  },
+  "ledger": [
+    { "version": 6, "id": "1", "previous": null, "at": 1000, "operations": [{ "kind": "Work", "work_id": "a" }] },
+    { "version": 6, "id": "2", "previous": "1", "at": 2000, "operations": [{ "kind": "Claim", "work_id": "a", "claim_id": "x", "dispatch_id": "d" }] },
+    { "version": 6, "id": "3", "previous": "2", "at": 3000, "operations": [{ "kind": "ClaimCancellation", "work_id": "a", "claim_id": "x" }] },
+    { "version": 6, "id": "4", "previous": "3", "at": 4000, "operations": [{ "kind": "Claim", "work_id": "a", "claim_id": "y", "dispatch_id": "e" }] },
+    { "version": 6, "id": "5", "previous": "4", "at": 5000, "operations": [{ "kind": "Completion", "work_id": "a", "claim_id": "y", "dispatch_id": "e" }] }
+  ],
+  "alerts": [{ "number": 1, "state": "open" }, { "number": 2, "state": "dismissed" }],
+  "memberships": [{ "state": "pending", "role": "maintainer" }, { "state": "active", "role": "member" }],
+  "runs": [{ "id": 11, "run_attempt": 1, "status": "completed", "conclusion": "success" }]
+}

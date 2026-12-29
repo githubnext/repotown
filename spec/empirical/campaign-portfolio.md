@@ -307,7 +307,11 @@ effect sizes. These assets were reviewed offline. There are no production calls.
   The workflow must actually run again to realize a saving. Usage is metered
   credits, not a reconstructed prompt or tokenizer. A portfolio with no
   measured target can spend orchestration credits and recommend nothing.
-* **Research profiles only:** security remediation is synthetic. EU CRA
+* **[Security operations](security-campaigns.md):** `assessment`, `assurance`
+  and `remediation` are synthetic portfolio adapters, not upstream workers.
+  They use the same policy and execution host. The original three-bit
+  coalition still selects Repo Assist, Dependabot and Optimization only.
+* **Research profiles only:** EU CRA
   release evidence, Dreaming's instruction curator and CAO Evolution's
   failures investigator reference upstream workers but are not executable
   campaigns here. Regulated validation and institutional learning are host

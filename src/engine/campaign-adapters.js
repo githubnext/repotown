@@ -5,10 +5,11 @@ import { fail, oneOf } from "./util.js";
 
 export const upstreamRevision = "ecc3a00d582f7800709553b37455523bed6eaf81";
 export const campaignModels = ["repo-assist", "dependabot", "optimization"];
+export const securityModels = ["assessment", "assurance", "remediation"];
+export const portfolioModels = [...campaignModels, ...securityModels];
 // Not operational adapters. These hypotheses require their own output and
 // adoption contracts before they can be registered with createCAO.
 export const researchProfiles = {
-  security: { synthetic: true, cue: "open advisory", output: "bounded remediation request" },
   compliance: { upstream: "eu-cra-compliance", worker: "conformity-release-evidence", output: "evidence gaps" },
   dreaming: { upstream: "dreaming", worker: "agents-md-curator", output: "instruction edits" },
   evolution: { upstream: "cao-evolution", worker: "failures-investigator", output: "failure investigation" },
@@ -16,14 +17,18 @@ export const researchProfiles = {
 const profiles = {
   dependabot: { "update-planner": [30, 5] },
   optimization: { "token-auditor": [15, 2], "token-optimizer": [45, 7] },
+  assessment: { assess: [20, 2] },
+  assurance: { validate: [15, 2], retest: [30, 3] },
+  remediation: { coordinate: [30, 4] },
 };
 
 export function campaignSpec(model, options = {}) {
-  oneOf(model, campaignModels, "campaign model");
+  oneOf(model, portfolioModels, "campaign model");
   const spec = repoAssist({ id: model, ...options });
   if (model === "repo-assist") return spec;
   spec.model = model;
-  spec.source = { repository: "githubnext/gh-cao", revision: upstreamRevision, path: `.github/workflows/${model}.md` };
+  const source = securityModels.includes(model) ? { synthetic: true, model } :
+    { repository: "githubnext/gh-cao", revision: upstreamRevision, path: `.github/workflows/${model}.md` };
   spec.workers = {};
   spec.policy.workers = {};
   for (const [key, [minutes, credits]] of Object.entries(profiles[model])) {
@@ -31,7 +36,7 @@ export function campaignSpec(model, options = {}) {
     spec.workers[key] = { workflow, minutes, credits };
     spec.policy.workers[key] = { workflow };
   }
-  return spec;
+  return { ...spec, source };
 }
 
 // A common direct dependency pulls a transitive runtime with it. A pin
@@ -109,4 +114,19 @@ const advisory = {
     return task.worker === "token-auditor" ? { status: "audited", usage: task.usage } : context.publish(task, trace, result);
   },
 };
-export const campaignAdapters = { "repo-assist": repoAssistAdapter, dependabot: advisory, optimization: advisory };
+const security = {
+  validate: advisory.validate,
+  plan({ security }, spec) {
+    const tasks = security?.authorized ? security.tasks.filter(t => Object.hasOwn(spec.workers, t.worker)) : [];
+    return { tasks, score: tasks.length ? 1 + Math.max(...tasks.map(t => t.age)) : 0, reason: "authorized scope" };
+  },
+  outcome(context, task, spec, seed, start) {
+    const result = advisory.outcome(context, task, spec, seed, start);
+    return { ...result, evidence: { request: task.target, age: task.age, worker: task.worker } };
+  },
+  apply(context, task, result, trace) {
+    return context.security.apply(context.repo, task, { ...trace, campaign: result.campaign });
+  },
+};
+export const campaignAdapters = { "repo-assist": repoAssistAdapter, dependabot: advisory, optimization: advisory,
+  assessment: security, assurance: security, remediation: security };

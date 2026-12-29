@@ -1,0 +1,2344 @@
+{
+  "version": 1,
+  "id": "2026-12-29-security-campaigns",
+  "question": "When does continuous assessment reduce customer exposure rather than just increase reports?",
+  "node": "v26.15.1",
+  "steps": 12,
+  "commit": "80878b0e2c7e3f35b4ada0a61fa261997af35a28",
+  "seeds": [
+    "7",
+    "19",
+    "41",
+    "73",
+    "101",
+    "137"
+  ],
+  "reference": "Continuous",
+  "policies": {
+    "Continuous": {
+      "experiment": "security-campaigns"
+    },
+    "The Annual Pen Test": {
+      "experiment": "security-campaigns",
+      "interval": 52
+    },
+    "The Findings Avalanche": {
+      "experiment": "security-campaigns",
+      "agents": 10,
+      "engineers": 1,
+      "pressure": "accelerating"
+    },
+    "Repair capacity": {
+      "experiment": "security-campaigns",
+      "agents": 10,
+      "engineers": 3,
+      "pressure": "accelerating"
+    },
+    "The Campaign Collision": {
+      "experiment": "security-campaigns",
+      "policy": "independent",
+      "budget": 100
+    },
+    "Reserved": {
+      "experiment": "security-campaigns",
+      "policy": "equal",
+      "budget": 100,
+      "reserve": 16
+    },
+    "The False Assurance": {
+      "experiment": "security-campaigns",
+      "agents": 10,
+      "sources": 1
+    },
+    "Independent sources": {
+      "experiment": "security-campaigns",
+      "agents": 10,
+      "sources": 10
+    },
+    "The Always-On Enterprise": {
+      "experiment": "security-campaigns",
+      "pressure": "bursty",
+      "calendar": 1
+    },
+    "Full shifts": {
+      "experiment": "security-campaigns",
+      "pressure": "bursty"
+    },
+    "The Security Dividend": {
+      "experiment": "security-campaigns",
+      "ownership": "Local"
+    },
+    "Hybrid": {
+      "experiment": "security-campaigns",
+      "ownership": "Hybrid"
+    },
+    "The Invisible Campaign": {
+      "experiment": "security-campaigns",
+      "telemetry": 45,
+      "overlap": 60,
+      "lag": 2
+    },
+    "Benign": {
+      "experiment": "security-campaigns",
+      "pressure": "benign"
+    },
+    "Benign annual": {
+      "experiment": "security-campaigns",
+      "pressure": "benign",
+      "interval": 52
+    },
+    "Human": {
+      "experiment": "security-campaigns",
+      "provider": "human"
+    },
+    "Supervised": {
+      "experiment": "security-campaigns",
+      "provider": "supervised"
+    },
+    "No engagement": {
+      "experiment": "security-campaigns",
+      "authorization": 0
+    },
+    "Systemic": {
+      "experiment": "security-campaigns",
+      "pressure": "systemic"
+    }
+  },
+  "report": {
+    "comparisons": {
+      "Continuous": {
+        "reference": "The Annual Pen Test",
+        "changes": {
+          "customerExposure": {
+            "mean": -28485,
+            "ci95": [-34123.50833333333,-23924.416666666668]
+          },
+          "securityDebt": {
+            "mean": -27,
+            "ci95": [-30.833333333333332,-22.833333333333332]
+          },
+          "findings": {
+            "mean": 45.166666666666664,
+            "ci95": [42,48.166666666666664]
+          },
+          "verified": {
+            "mean": 24.5,
+            "ci95": [21.5,28.01249999999999]
+          },
+          "damage": {
+            "mean": -2879.3333333333335,
+            "ci95": [-3779.3333333333335,-2075.3333333333335]
+          },
+          "transferred": {
+            "mean": -586.1666666666666,
+            "ci95": [-1063.7875,-158.66666666666666]
+          },
+          "cost": {
+            "mean": 12177.882222222213,
+            "ci95": [9530.547222222222,14691.772444444476]
+          },
+          "effectiveCoverage": {
+            "mean": 0.9,
+            "ci95": [0.8500000000000001,0.9500000000000001]
+          },
+          "independentCoverage": {
+            "mean": 0.8833333333333334,
+            "ci95": [0.8444444444444444,0.9222222222222222]
+          },
+          "maintenanceBacklog": {
+            "mean": 4.5,
+            "ci95": [1.8333333333333333,8.333333333333334]
+          },
+          "product": {
+            "mean": -197.08333333333334,
+            "ci95": [-238.08333333333334,-153.125]
+          },
+          "repairGrowth": {
+            "mean": 2,
+            "ci95": [-1.3333333333333333,4.837499999999996]
+          },
+          "validationGrowth": {
+            "mean": 0.6666666666666666,
+            "ci95": [-2.3333333333333335,3.3333333333333335]
+          }
+        }
+      },
+      "Benign": {
+        "reference": "Benign annual",
+        "changes": {
+          "customerExposure": {
+            "mean": -13835.5,
+            "ci95": [-16635.333333333332,-11007.333333333334]
+          },
+          "securityDebt": {
+            "mean": -12.333333333333334,
+            "ci95": [-15.166666666666666,-9.329166666666671]
+          },
+          "findings": {
+            "mean": 24.333333333333332,
+            "ci95": [21.666666666666668,26.666666666666668]
+          },
+          "verified": {
+            "mean": 11.5,
+            "ci95": [8.5,14]
+          },
+          "damage": {
+            "mean": 0,
+            "ci95": [0,0]
+          },
+          "transferred": {
+            "mean": 0,
+            "ci95": [0,0]
+          },
+          "cost": {
+            "mean": 6294.193888888869,
+            "ci95": [4665.205555555537,8292.063888888873]
+          },
+          "effectiveCoverage": {
+            "mean": 0.9,
+            "ci95": [0.8500000000000001,0.9500000000000001]
+          },
+          "independentCoverage": {
+            "mean": 0.8833333333333334,
+            "ci95": [0.8388888888888889,0.9388888888888888]
+          },
+          "maintenanceBacklog": {
+            "mean": -0.16666666666666666,
+            "ci95": [-3,2.5]
+          },
+          "product": {
+            "mean": -99.95833333333333,
+            "ci95": [-132.83958333333334,-72.95833333333333]
+          },
+          "repairGrowth": {
+            "mean": 1,
+            "ci95": [-0.8333333333333334,2.5]
+          },
+          "validationGrowth": {
+            "mean": -0.8333333333333334,
+            "ci95": [-2.3333333333333335,0.3333333333333333]
+          }
+        }
+      },
+      "Repair capacity": {
+        "reference": "The Findings Avalanche",
+        "changes": {
+          "customerExposure": {
+            "mean": -6246.333333333333,
+            "ci95": [-11997.666666666666,-2365.4000000000005]
+          },
+          "securityDebt": {
+            "mean": -6.166666666666667,
+            "ci95": [-10.333333333333334,-2.6666666666666665]
+          },
+          "findings": {
+            "mean": -2.8333333333333335,
+            "ci95": [-4,-1.5]
+          },
+          "verified": {
+            "mean": 5.5,
+            "ci95": [2.8333333333333335,8.833333333333334]
+          },
+          "damage": {
+            "mean": -1877.3333333333333,
+            "ci95": [-3355.170833333333,-607.1666666666666]
+          },
+          "transferred": {
+            "mean": 0,
+            "ci95": [0,0]
+          },
+          "cost": {
+            "mean": 1545.341666666655,
+            "ci95": [688.6418333333131,2307.159999999984]
+          },
+          "effectiveCoverage": {
+            "mean": -0.10000000000000002,
+            "ci95": [-0.15000000000000002,-0.05000000000000002]
+          },
+          "independentCoverage": {
+            "mean": -0.11666666666666668,
+            "ci95": [-0.1666666666666667,-0.061111111111111116]
+          },
+          "maintenanceBacklog": {
+            "mean": 1.5,
+            "ci95": [0,3.3333333333333335]
+          },
+          "product": {
+            "mean": -26.291666666666668,
+            "ci95": [-39.166666666666664,-11.784375000000006]
+          },
+          "repairGrowth": {
+            "mean": -4.166666666666667,
+            "ci95": [-8,-1.1666666666666667]
+          },
+          "validationGrowth": {
+            "mean": -3.3333333333333335,
+            "ci95": [-4.833333333333333,-1.6666666666666667]
+          }
+        }
+      },
+      "Reserved": {
+        "reference": "The Campaign Collision",
+        "changes": {
+          "customerExposure": {
+            "mean": -36190.166666666664,
+            "ci95": [-45247,-28755.833333333332]
+          },
+          "securityDebt": {
+            "mean": -25.5,
+            "ci95": [-35.333333333333336,-18]
+          },
+          "findings": {
+            "mean": 7,
+            "ci95": [1.6666666666666667,14.008333333333326]
+          },
+          "verified": {
+            "mean": 26.833333333333332,
+            "ci95": [21,35.5]
+          },
+          "damage": {
+            "mean": -3130.6666666666665,
+            "ci95": [-3965.275,-2254.5]
+          },
+          "transferred": {
+            "mean": -455.8333333333333,
+            "ci95": [-967.8333333333334,-86.33333333333333]
+          },
+          "cost": {
+            "mean": 19733.199999999993,
+            "ci95": [15507.888888888896,25753.002819444428]
+          },
+          "effectiveCoverage": {
+            "mean": 0.18333333333333335,
+            "ci95": [-0.050000000000000024,0.5004166666666663]
+          },
+          "independentCoverage": {
+            "mean": 0.17777777777777778,
+            "ci95": [-0.050000000000000024,0.48916666666666647]
+          },
+          "maintenanceBacklog": {
+            "mean": 4.666666666666667,
+            "ci95": [2.3333333333333335,7.833333333333333]
+          },
+          "product": {
+            "mean": -334.75,
+            "ci95": [-434.596875,-263.9583333333333]
+          },
+          "repairGrowth": {
+            "mean": -6.833333333333333,
+            "ci95": [-13.666666666666666,-1]
+          },
+          "validationGrowth": {
+            "mean": -6.666666666666667,
+            "ci95": [-12.833333333333334,1.3333333333333333]
+          }
+        }
+      },
+      "Independent sources": {
+        "reference": "The False Assurance",
+        "changes": {
+          "customerExposure": {
+            "mean": -21710.833333333332,
+            "ci95": [-25855.379166666666,-16808.25]
+          },
+          "securityDebt": {
+            "mean": -15.333333333333334,
+            "ci95": [-17.833333333333332,-12.5]
+          },
+          "findings": {
+            "mean": 21.5,
+            "ci95": [17.833333333333332,25.841666666666658]
+          },
+          "verified": {
+            "mean": 14,
+            "ci95": [11.166666666666666,16.5]
+          },
+          "damage": {
+            "mean": -1798.5,
+            "ci95": [-2389.1666666666665,-1008.5]
+          },
+          "transferred": {
+            "mean": -310.8333333333333,
+            "ci95": [-667.6666666666666,-76.66666666666667]
+          },
+          "cost": {
+            "mean": 6344.445000000007,
+            "ci95": [4427.994375000004,8320.66333333334]
+          },
+          "effectiveCoverage": {
+            "mean": -0.005555555555555545,
+            "ci95": [-0.09444444444444444,0.08333333333333336]
+          },
+          "independentCoverage": {
+            "mean": 0.31666666666666665,
+            "ci95": [0.24958333333333332,0.3833333333333333]
+          },
+          "maintenanceBacklog": {
+            "mean": 1.3333333333333333,
+            "ci95": [-1.6666666666666667,5.004166666666663]
+          },
+          "product": {
+            "mean": -104.29166666666667,
+            "ci95": [-136.91666666666666,-72.73645833333335]
+          },
+          "repairGrowth": {
+            "mean": -0.16666666666666666,
+            "ci95": [-7.833333333333333,4.333333333333333]
+          },
+          "validationGrowth": {
+            "mean": -1,
+            "ci95": [-3.1666666666666665,1]
+          }
+        }
+      },
+      "Full shifts": {
+        "reference": "The Always-On Enterprise",
+        "changes": {
+          "customerExposure": {
+            "mean": -6015,
+            "ci95": [-8698.975,-3414]
+          },
+          "securityDebt": {
+            "mean": -4,
+            "ci95": [-5.166666666666667,-2.6666666666666665]
+          },
+          "findings": {
+            "mean": 1,
+            "ci95": [-1.6666666666666667,4]
+          },
+          "verified": {
+            "mean": 5.333333333333333,
+            "ci95": [3.6666666666666665,7.333333333333333]
+          },
+          "damage": {
+            "mean": -591.1666666666666,
+            "ci95": [-842.1666666666666,-340.1416666666668]
+          },
+          "transferred": {
+            "mean": -223.66666666666666,
+            "ci95": [-447.5125,-39.666666666666664]
+          },
+          "cost": {
+            "mean": 1125.1266666666681,
+            "ci95": [54.415194444467744,2533.9166666666665]
+          },
+          "effectiveCoverage": {
+            "mean": -0.016666666666666663,
+            "ci95": [-0.04999999999999999,0]
+          },
+          "independentCoverage": {
+            "mean": -0.05000000000000001,
+            "ci95": [-0.10569444444444447,0.005555555555555554]
+          },
+          "maintenanceBacklog": {
+            "mean": -1.5,
+            "ci95": [-2.6666666666666665,0.16666666666666666]
+          },
+          "product": {
+            "mean": -18.541666666666668,
+            "ci95": [-42,-0.6656250000000009]
+          },
+          "repairGrowth": {
+            "mean": -0.8333333333333334,
+            "ci95": [-2.5,0.6666666666666666]
+          },
+          "validationGrowth": {
+            "mean": -0.16666666666666666,
+            "ci95": [-1.3333333333333333,0.8333333333333334]
+          }
+        }
+      },
+      "The Security Dividend": {
+        "reference": "Continuous",
+        "changes": {
+          "customerExposure": {
+            "mean": 923.3333333333334,
+            "ci95": [-2146.954166666667,3653.3541666666656]
+          },
+          "securityDebt": {
+            "mean": -0.6666666666666666,
+            "ci95": [-4.5,3.1666666666666665]
+          },
+          "findings": {
+            "mean": -2.1666666666666665,
+            "ci95": [-4.666666666666667,0.17083333333332953]
+          },
+          "verified": {
+            "mean": 0.3333333333333333,
+            "ci95": [-2.1666666666666665,2.6666666666666665]
+          },
+          "damage": {
+            "mean": 159.33333333333334,
+            "ci95": [-46.166666666666664,359.6666666666667]
+          },
+          "transferred": {
+            "mean": 60.166666666666664,
+            "ci95": [-95.83333333333333,236.5]
+          },
+          "cost": {
+            "mean": -42937.048333333325,
+            "ci95": [-67466.13284722224,-20596.032222222206]
+          },
+          "effectiveCoverage": {
+            "mean": -0.033333333333333326,
+            "ci95": [-0.06666666666666665,0]
+          },
+          "independentCoverage": {
+            "mean": -0.05555555555555558,
+            "ci95": [-0.10000000000000005,-0.011111111111111108]
+          },
+          "maintenanceBacklog": {
+            "mean": 2.1666666666666665,
+            "ci95": [-3.1666666666666665,8.333333333333334]
+          },
+          "product": {
+            "mean": 716.2916666666666,
+            "ci95": [343.7083333333333,1125.4395833333328]
+          },
+          "repairGrowth": {
+            "mean": -1.1666666666666667,
+            "ci95": [-5.666666666666667,2.5]
+          },
+          "validationGrowth": {
+            "mean": -1.8333333333333333,
+            "ci95": [-5.166666666666667,1.8374999999999961]
+          }
+        }
+      },
+      "Hybrid": {
+        "reference": "Continuous",
+        "changes": {
+          "customerExposure": {
+            "mean": -570,
+            "ci95": [-1350.4166666666665,326.7749999999999]
+          },
+          "securityDebt": {
+            "mean": -0.6666666666666666,
+            "ci95": [-1.8374999999999997,0.5]
+          },
+          "findings": {
+            "mean": -2.1666666666666665,
+            "ci95": [-4.166666666666667,-0.3333333333333333]
+          },
+          "verified": {
+            "mean": 0.6666666666666666,
+            "ci95": [-0.16666666666666666,1.5]
+          },
+          "damage": {
+            "mean": 361,
+            "ci95": [36.666666666666664,785.9208333333331]
+          },
+          "transferred": {
+            "mean": 88.5,
+            "ci95": [-36,236.16666666666666]
+          },
+          "cost": {
+            "mean": 20263.627222222218,
+            "ci95": [12045.695555555556,25960.751666666638]
+          },
+          "effectiveCoverage": {
+            "mean": -0.016666666666666663,
+            "ci95": [-0.04999999999999999,0]
+          },
+          "independentCoverage": {
+            "mean": -0.022222222222222216,
+            "ci95": [-0.0722222222222222,0.011111111111111108]
+          },
+          "maintenanceBacklog": {
+            "mean": -0.3333333333333333,
+            "ci95": [-2.6666666666666665,1.5]
+          },
+          "product": {
+            "mean": -337.4583333333333,
+            "ci95": [-432.9166666666667,-200.16666666666666]
+          },
+          "repairGrowth": {
+            "mean": -1.8333333333333333,
+            "ci95": [-6.166666666666667,2]
+          },
+          "validationGrowth": {
+            "mean": -0.8333333333333334,
+            "ci95": [-3.170833333333333,2.004166666666663]
+          }
+        }
+      },
+      "The Invisible Campaign": {
+        "reference": "Continuous",
+        "changes": {
+          "customerExposure": {
+            "mean": 39233.5,
+            "ci95": [30668.666666666668,46745.5]
+          },
+          "securityDebt": {
+            "mean": 31.666666666666668,
+            "ci95": [26.833333333333332,36.333333333333336]
+          },
+          "findings": {
+            "mean": -43.5,
+            "ci95": [-50.166666666666664,-36.49583333333334]
+          },
+          "verified": {
+            "mean": -29.166666666666668,
+            "ci95": [-34.166666666666664,-24.166666666666668]
+          },
+          "damage": {
+            "mean": 3431.6666666666665,
+            "ci95": [2297.5,4490.095833333333]
+          },
+          "transferred": {
+            "mean": 586.1666666666666,
+            "ci95": [158.66666666666666,1063.7874999999997]
+          },
+          "cost": {
+            "mean": -6604.789999999989,
+            "ci95": [-9853.92388888886,-3149.8305555555366]
+          },
+          "effectiveCoverage": {
+            "mean": -0.7333333333333334,
+            "ci95": [-0.7999999999999999,-0.6666666666666666]
+          },
+          "independentCoverage": {
+            "mean": -0.7333333333333334,
+            "ci95": [-0.8055555555555555,-0.6611111111111112]
+          },
+          "maintenanceBacklog": {
+            "mean": -4,
+            "ci95": [-7.333333333333333,-2]
+          },
+          "product": {
+            "mean": 100.91666666666667,
+            "ci95": [44.458333333333336,155.515625]
+          },
+          "repairGrowth": {
+            "mean": -0.8333333333333334,
+            "ci95": [-4.333333333333333,3]
+          },
+          "validationGrowth": {
+            "mean": -0.8333333333333334,
+            "ci95": [-3.1666666666666665,2]
+          }
+        }
+      },
+      "Human": {
+        "reference": "Continuous",
+        "changes": {
+          "customerExposure": {
+            "mean": 27177.5,
+            "ci95": [23499,30856.85]
+          },
+          "securityDebt": {
+            "mean": 20.833333333333332,
+            "ci95": [17.333333333333332,23.5]
+          },
+          "findings": {
+            "mean": -27.666666666666668,
+            "ci95": [-29.333333333333332,-26.166666666666668]
+          },
+          "verified": {
+            "mean": -18.833333333333332,
+            "ci95": [-21.166666666666668,-16.333333333333332]
+          },
+          "damage": {
+            "mean": 2457,
+            "ci95": [2092.8625,2757.6791666666663]
+          },
+          "transferred": {
+            "mean": 586.1666666666666,
+            "ci95": [158.66666666666666,1063.7874999999997]
+          },
+          "cost": {
+            "mean": 6156.998333333341,
+            "ci95": [3221.0044444444648,9745.517222222212]
+          },
+          "effectiveCoverage": {
+            "mean": -0.9,
+            "ci95": [-0.9500000000000001,-0.8500000000000001]
+          },
+          "independentCoverage": {
+            "mean": -0.8833333333333334,
+            "ci95": [-0.9222222222222222,-0.8444444444444444]
+          },
+          "maintenanceBacklog": {
+            "mean": 40,
+            "ci95": [32,51.34166666666666]
+          },
+          "product": {
+            "mean": -108.20833333333333,
+            "ci95": [-167.125,-59.833333333333336]
+          },
+          "repairGrowth": {
+            "mean": 3.1666666666666665,
+            "ci95": [0.16666666666666666,6.5]
+          },
+          "validationGrowth": {
+            "mean": -1,
+            "ci95": [-3.6666666666666665,2]
+          }
+        }
+      },
+      "Supervised": {
+        "reference": "Continuous",
+        "changes": {
+          "customerExposure": {
+            "mean": 6991.666666666667,
+            "ci95": [1761.9125000000001,11655.679166666665]
+          },
+          "securityDebt": {
+            "mean": 6.5,
+            "ci95": [1.6666666666666667,10]
+          },
+          "findings": {
+            "mean": -12,
+            "ci95": [-16.166666666666668,-8.5]
+          },
+          "verified": {
+            "mean": -5.333333333333333,
+            "ci95": [-8,-1.5]
+          },
+          "damage": {
+            "mean": 1020.6666666666666,
+            "ci95": [433.0958333333333,1620.1666666666667]
+          },
+          "transferred": {
+            "mean": 420.8333333333333,
+            "ci95": [143.31666666666666,683]
+          },
+          "cost": {
+            "mean": 1723.607777777778,
+            "ci95": [-677.4538888888783,3984.742777777768]
+          },
+          "effectiveCoverage": {
+            "mean": -0.7000000000000001,
+            "ci95": [-0.8333333333333334,-0.5333333333333333]
+          },
+          "independentCoverage": {
+            "mean": -0.7111111111111112,
+            "ci95": [-0.8333333333333334,-0.5777777777777778]
+          },
+          "maintenanceBacklog": {
+            "mean": 5.5,
+            "ci95": [1,9.833333333333334]
+          },
+          "product": {
+            "mean": -30,
+            "ci95": [-67.29166666666667,9.583333333333334]
+          },
+          "repairGrowth": {
+            "mean": -0.8333333333333334,
+            "ci95": [-4.333333333333333,2.6666666666666665]
+          },
+          "validationGrowth": {
+            "mean": -0.6666666666666666,
+            "ci95": [-2.6666666666666665,1.5041666666666629]
+          }
+        }
+      },
+      "No engagement": {
+        "reference": "Continuous",
+        "changes": {
+          "customerExposure": {
+            "mean": 41066.333333333336,
+            "ci95": [36167.166666666664,46918.90833333333]
+          },
+          "securityDebt": {
+            "mean": 33,
+            "ci95": [29,36.666666666666664]
+          },
+          "findings": {
+            "mean": -51.5,
+            "ci95": [-55.833333333333336,-47.333333333333336]
+          },
+          "verified": {
+            "mean": -30.5,
+            "ci95": [-34.333333333333336,-26.833333333333332]
+          },
+          "damage": {
+            "mean": 3543.6666666666665,
+            "ci95": [2569.3333333333335,4493.833333333333]
+          },
+          "transferred": {
+            "mean": 586.1666666666666,
+            "ci95": [158.66666666666666,1063.7874999999997]
+          },
+          "cost": {
+            "mean": -15817.791666666637,
+            "ci95": [-19821.734444444428,-12276.574416666646]
+          },
+          "effectiveCoverage": {
+            "mean": -0.9,
+            "ci95": [-0.9500000000000001,-0.8500000000000001]
+          },
+          "independentCoverage": {
+            "mean": -0.8833333333333334,
+            "ci95": [-0.9222222222222222,-0.8444444444444444]
+          },
+          "maintenanceBacklog": {
+            "mean": -5.166666666666667,
+            "ci95": [-9.5,-2]
+          },
+          "product": {
+            "mean": 256.875,
+            "ci95": [198.30416666666667,322.7916666666667]
+          },
+          "repairGrowth": {
+            "mean": -2,
+            "ci95": [-4.8374999999999995,1.3333333333333333]
+          },
+          "validationGrowth": {
+            "mean": -0.6666666666666666,
+            "ci95": [-3.3333333333333335,2.3333333333333335]
+          }
+        }
+      }
+    },
+    "candidates": [
+      {
+        "arm": "Continuous",
+        "means": {
+          "customerExposure": 45112.333333333336,
+          "securityDebt": 20.666666666666668,
+          "findings": 51.5,
+          "verified": 30.5,
+          "damage": 3254.5,
+          "transferred": 2413.8333333333335,
+          "cost": 322819.16333333333,
+          "effectiveCoverage": 0.9,
+          "independentCoverage": 0.8833333333333334,
+          "maintenanceBacklog": 19.166666666666668,
+          "product": 2962.9583333333335,
+          "repairGrowth": 2,
+          "validationGrowth": 0.6666666666666666
+        }
+      },
+      {
+        "arm": "Hybrid",
+        "means": {
+          "customerExposure": 44542.333333333336,
+          "securityDebt": 20,
+          "findings": 49.333333333333336,
+          "verified": 31.166666666666668,
+          "damage": 3615.5,
+          "transferred": 2502.3333333333335,
+          "cost": 343082.79055555555,
+          "effectiveCoverage": 0.8833333333333334,
+          "independentCoverage": 0.8611111111111112,
+          "maintenanceBacklog": 18.833333333333332,
+          "product": 2625.5,
+          "repairGrowth": 0.16666666666666666,
+          "validationGrowth": -0.16666666666666666
+        }
+      },
+      {
+        "arm": "The Security Dividend",
+        "means": {
+          "customerExposure": 46035.666666666664,
+          "securityDebt": 20,
+          "findings": 49.333333333333336,
+          "verified": 30.833333333333332,
+          "damage": 3413.8333333333335,
+          "transferred": 2474,
+          "cost": 279882.115,
+          "effectiveCoverage": 0.8666666666666667,
+          "independentCoverage": 0.8277777777777778,
+          "maintenanceBacklog": 21.333333333333332,
+          "product": 3679.25,
+          "repairGrowth": 0.8333333333333334,
+          "validationGrowth": -1.1666666666666667
+        }
+      },
+      {
+        "arm": "The False Assurance",
+        "means": {
+          "customerExposure": 68239.66666666667,
+          "securityDebt": 36.5,
+          "findings": 24.833333333333332,
+          "verified": 17,
+          "damage": 5407.666666666667,
+          "transferred": 2921.8333333333335,
+          "cost": 317711.8283333333,
+          "effectiveCoverage": 0.3222222222222222,
+          "independentCoverage": 0,
+          "maintenanceBacklog": 16.666666666666668,
+          "product": 3045.7916666666665,
+          "repairGrowth": 1.1666666666666667,
+          "validationGrowth": 0.5
+        }
+      },
+      {
+        "arm": "Independent sources",
+        "means": {
+          "customerExposure": 46528.833333333336,
+          "securityDebt": 21.166666666666668,
+          "findings": 46.333333333333336,
+          "verified": 31,
+          "damage": 3609.1666666666665,
+          "transferred": 2611,
+          "cost": 324056.2733333334,
+          "effectiveCoverage": 0.31666666666666665,
+          "independentCoverage": 0.31666666666666665,
+          "maintenanceBacklog": 18,
+          "product": 2941.5,
+          "repairGrowth": 1,
+          "validationGrowth": -0.5
+        }
+      },
+      {
+        "arm": "Human",
+        "means": {
+          "customerExposure": 72289.83333333333,
+          "securityDebt": 41.5,
+          "findings": 23.833333333333332,
+          "verified": 11.666666666666666,
+          "damage": 5711.5,
+          "transferred": 3000,
+          "cost": 328976.1616666667,
+          "effectiveCoverage": 0,
+          "independentCoverage": 0,
+          "maintenanceBacklog": 59.166666666666664,
+          "product": 2854.75,
+          "repairGrowth": 5.166666666666667,
+          "validationGrowth": -0.3333333333333333
+        }
+      },
+      {
+        "arm": "Supervised",
+        "means": {
+          "customerExposure": 52104,
+          "securityDebt": 27.166666666666668,
+          "findings": 39.5,
+          "verified": 25.166666666666668,
+          "damage": 4275.166666666667,
+          "transferred": 2834.6666666666665,
+          "cost": 324542.7711111111,
+          "effectiveCoverage": 0.20000000000000004,
+          "independentCoverage": 0.1722222222222222,
+          "maintenanceBacklog": 24.666666666666668,
+          "product": 2932.9583333333335,
+          "repairGrowth": 1.1666666666666667,
+          "validationGrowth": 0
+        }
+      }
+    ],
+    "envelope": []
+  },
+  "supplementary": {
+    "scale": {
+      "name": "The Ten Thousand Repositories",
+      "seed": 313,
+      "months": 1,
+      "rows": [
+        {
+          "policy": "equal",
+          "repositories": 10000,
+          "credits": 101,
+          "cost": 4048996.3433333333,
+          "effectiveCoverage": 0.0004,
+          "authorized": 10000,
+          "assessments": 4,
+          "customerExposure": 1553058,
+          "securityDebt": 8180,
+          "product": 572517.25
+        },
+        {
+          "policy": "demand",
+          "repositories": 10000,
+          "credits": 166,
+          "cost": 4049265.3266666667,
+          "effectiveCoverage": 0.0008,
+          "authorized": 10000,
+          "assessments": 8,
+          "customerExposure": 1553058,
+          "securityDebt": 8180,
+          "product": 572513
+        }
+      ]
+    },
+    "stress": [
+      {
+        "seed": 809,
+        "config": {
+          "pressure": "systemic",
+          "repositories": 20,
+          "telemetry": 65,
+          "lag": 2
+        },
+        "annual": 343585,
+        "continuous": 343430,
+        "outstanding": 217
+      },
+      {
+        "seed": 811,
+        "config": {
+          "pressure": "systemic",
+          "repositories": 20,
+          "telemetry": 65,
+          "lag": 2
+        },
+        "annual": 202214,
+        "continuous": 193739,
+        "outstanding": 131
+      },
+      {
+        "seed": 821,
+        "config": {
+          "pressure": "systemic",
+          "repositories": 20,
+          "telemetry": 65,
+          "lag": 2
+        },
+        "annual": 290808,
+        "continuous": 295363,
+        "outstanding": 193
+      }
+    ],
+    "saturation": {
+      "seeds": [617,619,631],
+      "capacity": {
+        "agents": [
+          {
+            "units": 1,
+            "metric": "customerExposure",
+            "change": null,
+            "mean": 59007,
+            "cost": 314321.2622222222,
+            "backlog": 13
+          },
+          {
+            "units": 3,
+            "metric": "customerExposure",
+            "change": {
+              "mean": -9032.333333333334,
+              "ci95": [-16472,-4487]
+            },
+            "mean": 49974.666666666664,
+            "cost": 313974.7655555555,
+            "backlog": 14.333333333333334
+          },
+          {
+            "units": 6,
+            "metric": "customerExposure",
+            "change": {
+              "mean": 2543.3333333333335,
+              "ci95": [239,4464]
+            },
+            "mean": 52518,
+            "cost": 316407.37999999995,
+            "backlog": 14
+          },
+          {
+            "units": 10,
+            "metric": "customerExposure",
+            "change": {
+              "mean": 8906.666666666666,
+              "ci95": [3210,12780]
+            },
+            "mean": 61424.666666666664,
+            "cost": 312916.10555555555,
+            "backlog": 11
+          }
+        ],
+        "validators": [
+          {
+            "units": 1,
+            "metric": "customerExposure",
+            "change": null,
+            "mean": 60162,
+            "cost": 310546.42,
+            "backlog": 7.666666666666667
+          },
+          {
+            "units": 3,
+            "metric": "customerExposure",
+            "change": {
+              "mean": -10187.333333333334,
+              "ci95": [-15771,-1646]
+            },
+            "mean": 49974.666666666664,
+            "cost": 313974.7655555555,
+            "backlog": 14.333333333333334
+          },
+          {
+            "units": 6,
+            "metric": "customerExposure",
+            "change": {
+              "mean": -1048.3333333333333,
+              "ci95": [-3145,0]
+            },
+            "mean": 48926.333333333336,
+            "cost": 313723.7588888889,
+            "backlog": 14
+          },
+          {
+            "units": 10,
+            "metric": "customerExposure",
+            "change": {
+              "mean": 0,
+              "ci95": [0,0]
+            },
+            "mean": 48926.333333333336,
+            "cost": 313723.7588888889,
+            "backlog": 14
+          }
+        ],
+        "engineers": [
+          {
+            "units": 1,
+            "metric": "customerExposure",
+            "change": null,
+            "mean": 56522.666666666664,
+            "cost": 311975.6566666667,
+            "backlog": 19
+          },
+          {
+            "units": 3,
+            "metric": "customerExposure",
+            "change": {
+              "mean": -7230.666666666667,
+              "ci95": [-10894,-3126]
+            },
+            "mean": 49292,
+            "cost": 314593.78555555554,
+            "backlog": 14
+          },
+          {
+            "units": 6,
+            "metric": "customerExposure",
+            "change": {
+              "mean": -1355.6666666666667,
+              "ci95": [-3686,0]
+            },
+            "mean": 47936.333333333336,
+            "cost": 315118.4955555555,
+            "backlog": 12.333333333333334
+          },
+          {
+            "units": 10,
+            "metric": "customerExposure",
+            "change": {
+              "mean": 0,
+              "ci95": [0,0]
+            },
+            "mean": 47936.333333333336,
+            "cost": 315118.4955555555,
+            "backlog": 12.333333333333334
+          }
+        ],
+        "hosted": [
+          {
+            "units": 1,
+            "metric": "customerExposure",
+            "change": null,
+            "mean": 48783,
+            "cost": 313626.1611111111,
+            "backlog": 14
+          },
+          {
+            "units": 3,
+            "metric": "customerExposure",
+            "change": {
+              "mean": 4698.333333333333,
+              "ci95": [-127,10934]
+            },
+            "mean": 53481.333333333336,
+            "cost": 315467.6311111111,
+            "backlog": 17.666666666666668
+          },
+          {
+            "units": 6,
+            "metric": "customerExposure",
+            "change": {
+              "mean": -707,
+              "ci95": [-5144,3329]
+            },
+            "mean": 52774.333333333336,
+            "cost": 317262.54777777777,
+            "backlog": 16
+          },
+          {
+            "units": 10,
+            "metric": "customerExposure",
+            "change": {
+              "mean": -4144.333333333333,
+              "ci95": [-8596,-1616]
+            },
+            "mean": 48630,
+            "cost": 316262.46888888883,
+            "backlog": 15.666666666666666
+          }
+        ],
+        "verifiers": [
+          {
+            "units": 1,
+            "metric": "verified",
+            "change": null,
+            "mean": 26,
+            "cost": 313326.6122222222,
+            "backlog": 11
+          },
+          {
+            "units": 3,
+            "metric": "verified",
+            "change": {
+              "mean": 5,
+              "ci95": [3,8]
+            },
+            "mean": 31,
+            "cost": 314534.92333333334,
+            "backlog": 13.666666666666666
+          },
+          {
+            "units": 6,
+            "metric": "verified",
+            "change": {
+              "mean": 0,
+              "ci95": [0,0]
+            },
+            "mean": 31,
+            "cost": 314534.92333333334,
+            "backlog": 13.666666666666666
+          },
+          {
+            "units": 10,
+            "metric": "verified",
+            "change": {
+              "mean": 0,
+              "ci95": [0,0]
+            },
+            "mean": 31,
+            "cost": 314534.92333333334,
+            "backlog": 13.666666666666666
+          }
+        ]
+      }
+    },
+    "syntheticCalibration": {
+      "fit": {
+        "parameters": {
+          "telemetry": 73
+        },
+        "loss": 0,
+        "objectives": {
+          "findings": 0,
+          "assessments": 0
+        },
+        "evaluations": 5,
+        "randomTrials": 5,
+        "sensitivity": {
+          "telemetry": {
+            "pairs": 4,
+            "meanAbsoluteSlope": 0
+          }
+        },
+        "identifiability": {
+          "telemetry": 0
+        },
+        "uncertainty": {
+          "cutoff": 0,
+          "count": 5,
+          "ranges": {
+            "telemetry": [73,77]
+          }
+        }
+      },
+      "validation": {
+        "findings": {
+          "predicted": 9,
+          "actual": 9
+        },
+        "assessments": {
+          "predicted": 9,
+          "actual": 9
+        }
+      }
+    },
+    "gates": [
+      {
+        "stratum": "continuous",
+        "version": 1,
+        "target": "customerExposure",
+        "h": 8736,
+        "archetype": "security-campaigns",
+        "scope": "enterprise",
+        "coverage": "partial",
+        "regime": "continuous",
+        "category": "forecast",
+        "mode": "generated",
+        "status": "Unsupported",
+        "reasons": [
+          "Missing observations or scope"
+        ]
+      },
+      {
+        "stratum": "continuous",
+        "version": 1,
+        "target": "product",
+        "h": 8736,
+        "archetype": "security-campaigns",
+        "scope": "enterprise",
+        "coverage": "partial",
+        "regime": "continuous",
+        "category": "forecast",
+        "mode": "generated",
+        "status": "Unsupported",
+        "reasons": [
+          "Missing observations or scope"
+        ]
+      },
+      {
+        "stratum": "continuous",
+        "version": 1,
+        "target": "securityDebt",
+        "h": 8736,
+        "archetype": "security-campaigns",
+        "scope": "enterprise",
+        "coverage": "partial",
+        "regime": "continuous",
+        "category": "forecast",
+        "mode": "generated",
+        "status": "Unsupported",
+        "reasons": [
+          "Missing observations or scope"
+        ]
+      },
+      {
+        "stratum": "systemic",
+        "version": 1,
+        "target": "customerExposure",
+        "h": 8736,
+        "archetype": "security-campaigns",
+        "scope": "enterprise",
+        "coverage": "partial",
+        "regime": "systemic",
+        "category": "forecast",
+        "mode": "generated",
+        "status": "Unsupported",
+        "reasons": [
+          "Missing observations or scope"
+        ]
+      },
+      {
+        "stratum": "systemic",
+        "version": 1,
+        "target": "product",
+        "h": 8736,
+        "archetype": "security-campaigns",
+        "scope": "enterprise",
+        "coverage": "partial",
+        "regime": "systemic",
+        "category": "forecast",
+        "mode": "generated",
+        "status": "Unsupported",
+        "reasons": [
+          "Missing observations or scope"
+        ]
+      },
+      {
+        "stratum": "systemic",
+        "version": 1,
+        "target": "securityDebt",
+        "h": 8736,
+        "archetype": "security-campaigns",
+        "scope": "enterprise",
+        "coverage": "partial",
+        "regime": "systemic",
+        "category": "forecast",
+        "mode": "generated",
+        "status": "Unsupported",
+        "reasons": [
+          "Missing observations or scope"
+        ]
+      }
+    ],
+    "decision": "abstain: observational calibration does not identify intervention effects"
+  },
+  "measurements": {
+    "Continuous": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [106,144,130,126,93,115],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [3,3,3,0,6,3],
+      "effectiveCoverage": [0.9,0.9,0.9,1,0.8,0.9],
+      "independentCoverage": [0.9,0.8666666666666667,0.9,0.9666666666666667,0.8,0.8666666666666667],
+      "securityDebt": [25,17,22,19,26,15],
+      "undiscovered": [9,6,12,4,18,9],
+      "unverified": [0,2,2,2,4,5],
+      "findings": [47,55,55,60,47,45],
+      "duplicatesReported": [54,87,83,250,85,131],
+      "falseAssurance": [161,247,291,483,249,236],
+      "verified": [24,31,37,36,27,28],
+      "validationBacklog": [5,6,4,1,2,3],
+      "repairBacklog": [10,6,6,14,6,4],
+      "retestBacklog": [1,2,2,2,4,5],
+      "customerExposure": [33081,30574,42508,65092,52918,46501],
+      "damage": [1597,2634,3127,4089,4989,3091],
+      "transferred": [1297,2138,2437,3000,3000,2611],
+      "retained": [300,496,690,1089,1989,480],
+      "oversight": [805,1028,933,797,966,963],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [36.98,48.51,44.55,46.17,35.28,39.99],
+      "infrastructure": [1255.0000000000005,1476.9999999999977,1415.6666666666652,1440.666666666665,1218.9999999999995,1321.166666666666],
+      "maintenanceCost": [155265,141690,147015,108135,152970,141810],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.07408391077111535,0.09620591491964742,0.11652617826206244,0.11734723408386052,0.08038004159994627,0.0847146980918932],
+      "credits": [3698,4851,4455,4617,3528,3999],
+      "cost": [323956.98,322225.51,317525.2166666667,306781.83666666667,335904.27999999997,330521.1566666666],
+      "product": [2942.25,2975,3052.25,3231.75,2742.5,2834],
+      "alerts": [10,9,0,5,10,10],
+      "maintenance": [2587.75,2361.5,2450.25,1802.25,2549.5,2363.5],
+      "runnerQueue": [20,20,21,21,20,20],
+      "reviewQueue": [43,37,28,16,27,51],
+      "securityIncidents": [10,17,23,27,31,16],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [3,1,4,2,3,1],
+      "missedEvidence": [165,221,205,220,144,162],
+      "falseReports": [7,11,6,7,8,6],
+      "deployed": [25,34,41,42,38,35],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [108,265,198,120,186,223],
+      "blocked": [78,60,102,707,76,69],
+      "competitorRuns": [540,777,648,717,506,580],
+      "maintenanceBacklog": [18,15,15,12,22,33],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [114210.01999999999,152428.49,153845.78333333333,149593.16333333333,99242.72,101147.84333333332],
+      "validationGrowth": [5,3,3,-5,1,-3],
+      "repairGrowth": [7,2,3,-5,5,0]
+    },
+    "The Annual Pen Test": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [9,9,9,10,8,9],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [30,30,30,30,30,30],
+      "effectiveCoverage": [0,0,0,0,0,0],
+      "independentCoverage": [0,0,0,0,0,0],
+      "securityDebt": [43,44,56,46,52,45],
+      "undiscovered": [43,44,56,46,52,45],
+      "unverified": [0,0,0,0,0,0],
+      "findings": [7,6,5,11,6,3],
+      "duplicatesReported": [5,4,2,6,2,2],
+      "falseAssurance": [6,11,13,31,15,10],
+      "verified": [6,6,5,11,5,3],
+      "validationBacklog": [0,0,0,0,0,0],
+      "repairBacklog": [0,0,0,0,0,0],
+      "retestBacklog": [0,0,0,0,0,0],
+      "customerExposure": [61830,61074,82982,87379,80010,68309],
+      "damage": [4271,5025,7830,6309,8662,4706],
+      "transferred": [3000,3000,3000,3000,3000,3000],
+      "retained": [1271,2025,4830,3309,5662,1706],
+      "oversight": [745,949,816,697,885,899],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [25.41,33.15,26.63,30.51,24.58,25.74],
+      "infrastructure": [987.6666666666667,1111.1666666666665,972.6666666666666,1076,961,988.1666666666666],
+      "maintenanceCost": [152595,133995,139125,104385,145395,134565],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.018948780005432615,0.01936737648280804,0.016615474574120187,0.03697957426491918,0.015478889920883677,0.00949370373348971],
+      "credits": [2541,3315,2663,3051,2458,2574],
+      "cost": [316643.07666666666,309799.31666666665,300924.29666666663,297461.51,323020.58,315998.9066666667],
+      "product": [3059.5,3175.75,3321.25,3380.75,2952.75,3070.25],
+      "alerts": [10,9,0,5,10,10],
+      "maintenance": [2543.25,2233.25,2318.75,1739.75,2423.25,2242.75],
+      "runnerQueue": [20,19,19,20,16,18],
+      "reviewQueue": [40,30,20,14,19,32],
+      "securityIncidents": [23,31,52,40,51,22],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [0,0,0,0,0,0],
+      "missedEvidence": [18,8,15,17,13,12],
+      "falseReports": [1,0,0,0,1,0],
+      "deployed": [6,6,6,13,5,3],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [55,193,114,42,118,151],
+      "blocked": [10,7,9,20,8,10],
+      "competitorRuns": [481,682,513,592,462,482],
+      "maintenanceBacklog": [16,15,12,8,18,19],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [120205.92333333334,164623.68333333332,169751.70333333334,156969.49,109905.42000000001,122911.09333333332],
+      "validationGrowth": [0,0,0,0,0,0],
+      "repairGrowth": [0,0,0,0,0,0]
+    },
+    "The Findings Avalanche": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [29,38,38,36,34,36],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [24,18,18,18,18,18],
+      "effectiveCoverage": [0.2,0.4,0.4,0.4,0.4,0.4],
+      "independentCoverage": [0.2,0.4,0.36666666666666664,0.4,0.4,0.4],
+      "securityDebt": [46,40,53,55,58,43],
+      "undiscovered": [34,27,36,24,41,24],
+      "unverified": [0,2,1,1,0,0],
+      "findings": [33,45,45,68,41,42],
+      "duplicatesReported": [107,171,176,381,150,194],
+      "falseAssurance": [225,354,590,684,461,423],
+      "verified": [18,26,27,32,20,19],
+      "validationBacklog": [6,7,6,11,2,8],
+      "repairBacklog": [6,6,10,23,14,15],
+      "retestBacklog": [0,2,2,1,1,0],
+      "customerExposure": [58373,52902,74367,96510,69102,68789],
+      "damage": [7846,8728,11021,18879,15825,12307],
+      "transferred": [3000,3000,3000,3000,3000,3000],
+      "retained": [4846,5728,8021,15879,12825,9307],
+      "oversight": [798,1005,887,790,951,952],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [35.34,47.42,42.77,47.53,36.98,39.98],
+      "infrastructure": [1189.4999999999998,1403.5000000000005,1321.0000000000002,1444.6666666666672,1233.3333333333335,1290.0000000000002],
+      "maintenanceCost": [156180,138915,144105,109245,152565,141645],
+      "migrationCost": [1800,1800,1800,1800,1800,1800],
+      "recoveriesPerThousand": [0.05548451482675701,0.0816926927017508,0.08653048242955289,0.10336177831527817,0.05961779390037234,0.057773591861440196],
+      "credits": [3534,4742,4277,4753,3698,3998],
+      "cost": [324414.83999999997,318265.92,312028.77,309592.19666666666,335470.31333333335,328869.98],
+      "product": [2933.5,3039.75,3142.25,3185,2750,2861],
+      "alerts": [10,9,0,5,10,10],
+      "maintenance": [2603,2315.25,2401.75,1820.75,2542.75,2360.75],
+      "runnerQueue": [18,19,20,20,20,20],
+      "reviewQueue": [40,34,25,13,31,41],
+      "securityIncidents": [46,60,72,123,96,67],
+      "arrivals": [64,68,81,88,78,62],
+      "pendingEvidence": [0,1,1,0,1,1],
+      "missedEvidence": [195,188,198,285,209,249],
+      "falseReports": [3,4,0,4,4,4],
+      "deployed": [20,29,30,36,23,20],
+      "pressure": [3.07156246026481,3.4789276638126605,4.460365908689362,3.887235957126804,1.9602665674122957,2.5352927401851972],
+      "securityHours": [90,245,174,113,172,204],
+      "blocked": [279,402,436,901,297,448],
+      "competitorRuns": [520,737,594,699,502,558],
+      "maintenanceBacklog": [16,13,12,8,22,25],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [108259.16,151734.08,154076.23,130276.80333333334,88504.68666666668,95899.01999999999],
+      "validationGrowth": [4,7,6,9,1,7],
+      "repairGrowth": [5,3,7,5,10,15]
+    },
+    "Repair capacity": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [29,37,38,34,32,33],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [24,21,21,21,21,24],
+      "effectiveCoverage": [0.2,0.3,0.3,0.3,0.3,0.2],
+      "independentCoverage": [0.2,0.3,0.26666666666666666,0.26666666666666666,0.26666666666666666,0.16666666666666666],
+      "securityDebt": [45,39,47,40,52,35],
+      "undiscovered": [34,29,40,25,39,28],
+      "unverified": [0,1,0,3,2,2],
+      "findings": [33,43,41,63,39,38],
+      "duplicatesReported": [107,167,140,262,141,153],
+      "falseAssurance": [225,333,475,469,371,373],
+      "verified": [19,28,34,45,24,25],
+      "validationBacklog": [6,4,1,8,1,2],
+      "repairBacklog": [5,6,6,7,12,3],
+      "retestBacklog": [0,1,0,3,2,4],
+      "customerExposure": [57217,52005,67819,76777,64019,64728],
+      "damage": [7484,8616,10348,14053,12556,10285],
+      "transferred": [3000,3000,3000,3000,3000,3000],
+      "retained": [4484,5616,7348,11053,9556,7285],
+      "oversight": [800,1009,903,815,956,960],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [35.03,47.01,42.09,46.22,34.69,37.03],
+      "infrastructure": [1182.4999999999998,1397.5000000000005,1300.5000000000002,1413.6666666666672,1176.8333333333335,1226],
+      "maintenanceCost": [156540,140595,144330,110505,155925,143370],
+      "migrationCost": [1800,1800,1800,1800,1800,1800],
+      "recoveriesPerThousand": [0.058476377067128396,0.08733637802503191,0.10892457834735082,0.14490425510379085,0.07094472768196369,0.07543457177890683],
+      "credits": [3503,4701,4209,4622,3469,3703],
+      "cost": [324917.52999999997,320599.51,312142.58999999997,310549.88666666666,338291.5233333333,331413.02999999997],
+      "product": [2925,3000.75,3140,3168.5,2702,2817.5],
+      "alerts": [10,9,0,6,10,10],
+      "maintenance": [2609,2343.25,2405.5,1841.75,2598.75,2389.5],
+      "runnerQueue": [18,19,20,20,20,19],
+      "reviewQueue": [40,35,21,15,30,49],
+      "securityIncidents": [44,59,70,94,84,58],
+      "arrivals": [64,68,81,88,78,62],
+      "pendingEvidence": [0,1,0,0,1,0],
+      "missedEvidence": [195,189,206,249,187,217],
+      "falseReports": [3,4,0,0,0,4],
+      "deployed": [21,30,36,53,30,30],
+      "pressure": [3.07156246026481,3.4789276638126605,4.460365908689362,3.887235957126804,1.9602665674122957,2.5352927401851972],
+      "securityHours": [92,248,178,129,176,212],
+      "blocked": [264,386,371,531,239,350],
+      "competitorRuns": [517,738,601,685,480,533],
+      "maintenanceBacklog": [16,15,11,9,23,31],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [107998.47,147640.49,154875.41,135861.11333333334,88328.47666666665,92977.97],
+      "validationGrowth": [4,4,1,5,-1,1],
+      "repairGrowth": [4,3,5,-3,8,3]
+    },
+    "The Campaign Collision": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [26,31,72,16,38,72],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [15,6,3,30,9,12],
+      "effectiveCoverage": [0.5,0.8,0.9,0,0.7,0.6],
+      "independentCoverage": [0.5,0.7666666666666667,0.9,0,0.6333333333333333,0.6],
+      "securityDebt": [45,49,50,57,53,31],
+      "undiscovered": [18,15,10,28,22,8],
+      "unverified": [2,0,2,0,0,10],
+      "findings": [31,39,51,30,36,42],
+      "duplicatesReported": [35,39,181,29,62,158],
+      "falseAssurance": [107,149,408,93,208,283],
+      "verified": [2,1,9,0,4,7],
+      "validationBacklog": [19,28,1,25,15,2],
+      "repairBacklog": [8,8,39,4,15,19],
+      "retestBacklog": [2,0,2,0,1,12],
+      "customerExposure": [70162,72813,84339,106443,84227,71742],
+      "damage": [4370,6403,7010,7473,9094,4636],
+      "transferred": [3000,3000,3000,3000,3000,3000],
+      "retained": [1370,3403,4010,4473,6094,1636],
+      "oversight": [770,955,893,667,902,933],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [39.41,50.69,49.77,46.31,37.98,43.74],
+      "infrastructure": [1269.6666666666663,1465.1666666666647,1473.8333333333305,1368.5000000000005,1239.5000000000002,1358.6666666666652],
+      "maintenanceCost": [154485,135675,141600,102705,147375,135840],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.006234237574512517,0.0032165629144641833,0.0290844596658383,0,0.012306841052963476,0.0219035837204305],
+      "credits": [3941,5069,4977,4631,3798,4374],
+      "cost": [320809.07666666666,310890.8566666667,309443.60333333333,290584.81,325022.48,319582.4066666667],
+      "product": [2995,3163.75,3188,3500.5,2924.25,3017],
+      "alerts": [10,9,0,3,10,10],
+      "maintenance": [2574.75,2261.25,2360,1711.75,2456.25,2264],
+      "runnerQueue": [19,20,20,21,20,21],
+      "reviewQueue": [42,34,23,9,24,38],
+      "securityIncidents": [24,39,49,49,53,23],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [1,2,0,0,0,0],
+      "missedEvidence": [55,69,140,41,83,136],
+      "falseReports": [0,4,0,1,1,2],
+      "deployed": [4,1,11,0,5,19],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [60,200,169,23,130,191],
+      "blocked": [608,922,1122,1229,698,708],
+      "competitorRuns": [540,780,723,612,530,644],
+      "maintenanceBacklog": [16,14,13,6,21,20],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [5200,5200,5200,5200,5200,5200],
+      "value": [113552.92333333334,162922.14333333334,160552.39666666667,163558.19,107483.51999999999,116997.59333333332],
+      "validationGrowth": [13,20,-6,10,10,-5],
+      "repairGrowth": [2,4,25,3,7,13]
+    },
+    "Reserved": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [58,76,74,71,59,73],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [12,6,9,3,9,3],
+      "effectiveCoverage": [0.6,0.8,0.7,0.9,0.7,0.9],
+      "independentCoverage": [0.6,0.7666666666666667,0.7,0.8666666666666667,0.6333333333333333,0.9],
+      "securityDebt": [29,22,27,9,28,17],
+      "undiscovered": [15,12,12,6,22,10],
+      "unverified": [0,0,1,1,1,3],
+      "findings": [38,44,52,53,43,41],
+      "duplicatesReported": [30,41,43,66,39,66],
+      "falseAssurance": [112,155,225,192,159,147],
+      "verified": [20,28,33,47,28,28],
+      "validationBacklog": [4,2,5,1,0,1],
+      "repairBacklog": [10,8,10,2,3,6],
+      "retestBacklog": [0,0,1,1,4,3],
+      "customerExposure": [37871,32534,52532,47957,52785,48906],
+      "damage": [1726,3234,4120,2987,4821,3314],
+      "transferred": [1396,2618,3000,2387,3000,2864],
+      "retained": [330,616,1120,600,1821,450],
+      "oversight": [807,1019,922,826,960,965],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [22.45,28.86,28.26,29.52,23.29,25.22],
+      "infrastructure": [949.5000000000007,1065.5000000000011,1064.0000000000011,1118.3333333333342,963.5000000000008,1014.0000000000014],
+      "maintenanceCost": [162480,149595,155580,122070,159645,149670],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.05992833470094787,0.08525165802296046,0.10125735243443847,0.1447298978794052,0.08188647966192816,0.08235797470210092],
+      "credits": [2245,2886,2826,2952,2329,2522],
+      "cost": [333731.95,328439.36,325902.26,324742.85333333333,341936.79,339979.22],
+      "product": [2774,2864.25,2906.5,2926.75,2637.5,2671],
+      "alerts": [10,9,0,3,10,10],
+      "maintenance": [2708,2493.25,2593,2034.5,2660.75,2494.5],
+      "runnerQueue": [18,13,17,18,15,16],
+      "reviewQueue": [43,37,24,20,29,52],
+      "securityIncidents": [11,21,30,20,31,15],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [2,1,2,1,2,1],
+      "missedEvidence": [84,102,129,93,109,112],
+      "falseReports": [4,6,3,2,8,3],
+      "deployed": [20,29,36,52,36,33],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [99,259,190,125,183,222],
+      "blocked": [193,237,256,328,157,198],
+      "competitorRuns": [324,455,411,408,331,367],
+      "maintenanceBacklog": [19,16,17,12,22,32],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [5200,5200,5200,5200,5200,5200],
+      "value": [103262.04999999999,146574.63999999998,147283.74,131306.14666666667,94074.20999999999,90818.78],
+      "validationGrowth": [4,1,3,1,-2,-5],
+      "repairGrowth": [7,3,5,-7,0,5]
+    },
+    "The False Assurance": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [31,33,43,40,31,35],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [24,17,19,18,22,22],
+      "effectiveCoverage": [0.2,0.43333333333333335,0.36666666666666664,0.4,0.26666666666666666,0.26666666666666666],
+      "independentCoverage": [0,0,0,0,0,0],
+      "securityDebt": [37,35,40,28,47,32],
+      "undiscovered": [31,32,35,25,41,29],
+      "unverified": [0,1,0,0,0,0],
+      "findings": [18,28,26,32,26,19],
+      "duplicatesReported": [162,162,234,298,154,171],
+      "falseAssurance": [260,420,560,680,470,360],
+      "verified": [12,14,21,29,10,16],
+      "validationBacklog": [3,2,1,0,4,1],
+      "repairBacklog": [3,0,4,3,2,2],
+      "retestBacklog": [0,2,0,0,0,0],
+      "customerExposure": [56539,56847,75374,79126,78998,62554],
+      "damage": [3101,5788,6136,5009,8596,3816],
+      "transferred": [2531,3000,3000,3000,3000,3000],
+      "retained": [570,2788,3136,2009,5596,816],
+      "oversight": [768,981,861,752,915,921],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [33.76,44.99,39.03,42.14,32.59,35.46],
+      "infrastructure": [1149.4999999999998,1347.0000000000005,1227.5000000000002,1310.166666666667,1117.8333333333333,1175.9999999999998],
+      "maintenanceCost": [155700,137730,144390,107130,149070,139395],
+      "migrationCost": [1800,1800,1800,1800,1800,1800],
+      "recoveriesPerThousand": [0.03718183273343545,0.0444575714245022,0.06725778142905683,0.09562363381854891,0.030368329266221093,0.04940841757622932],
+      "credits": [3376,4499,3903,4214,3259,3546],
+      "cost": [322738.26,314906.99,312231.52999999997,303272.30666666664,329290.42333333334,323831.45999999996],
+      "product": [2960.75,3094.75,3137.25,3288,2851,2943],
+      "alerts": [10,9,0,5,10,10],
+      "maintenance": [2595,2295.5,2406.5,1785.5,2484.5,2323.25],
+      "runnerQueue": [18,17,21,20,17,17],
+      "reviewQueue": [43,33,27,13,25,41],
+      "securityIncidents": [19,34,43,32,51,19],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [1,0,1,1,1,1],
+      "missedEvidence": [170,150,310,250,230,210],
+      "falseReports": [0,10,0,0,10,0],
+      "deployed": [12,16,23,31,11,17],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [71,227,151,81,141,183],
+      "blocked": [248,413,335,365,275,303],
+      "competitorRuns": [505,719,564,650,468,518],
+      "maintenanceBacklog": [19,14,14,9,20,24],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [113204.73999999999,159173.01,158038.47,151978.69333333333,101757.57666666666,110052.54000000001],
+      "validationGrowth": [3,2,1,0,-4,1],
+      "repairGrowth": [1,-1,1,2,2,2]
+    },
+    "Independent sources": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [30,36,38,34,32,36],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [24,18,24,21,18,18],
+      "effectiveCoverage": [0.2,0.4,0.2,0.3,0.4,0.4],
+      "independentCoverage": [0.2,0.4,0.2,0.3,0.4,0.4],
+      "securityDebt": [27,20,22,10,28,20],
+      "undiscovered": [22,8,14,7,19,10],
+      "unverified": [0,1,1,1,3,3],
+      "findings": [35,48,57,53,42,43],
+      "duplicatesReported": [85,107,101,221,115,161],
+      "falseAssurance": [155,230,283,416,275,308],
+      "verified": [22,29,38,46,26,25],
+      "validationBacklog": [1,5,2,2,1,2],
+      "repairBacklog": [4,7,5,1,8,8],
+      "retestBacklog": [0,1,2,1,3,3],
+      "customerExposure": [38839,34037,46838,55246,53599,50614],
+      "damage": [1747,3238,3723,3404,5919,3624],
+      "transferred": [1417,2622,2913,2714,3000,3000],
+      "retained": [330,616,810,690,2919,624],
+      "oversight": [807,1018,946,808,960,948],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [35.88,47.31,42.66,47.02,35.48,37.79],
+      "infrastructure": [1204.5,1404.5000000000005,1343.0000000000005,1439.1666666666672,1197.8333333333335,1242.5000000000002],
+      "maintenanceCost": [156180,139635,149835,110715,155640,143670],
+      "migrationCost": [1800,1800,1800,1800,1800,1800],
+      "recoveriesPerThousand": [0.06768910443561163,0.09034357693461191,0.11804150749442426,0.14856384621721352,0.07699179703730431,0.07597045648732849],
+      "credits": [3588,4731,4266,4702,3548,3779],
+      "cost": [325015.38,320996.81,321920.66,309631.18666666665,337698.31333333335,329075.29],
+      "product": [2923.75,2994.25,2977.75,3184.25,2712.25,2856.75],
+      "alerts": [10,9,0,5,10,10],
+      "maintenance": [2603,2327.25,2497.25,1845.25,2594,2394.5],
+      "runnerQueue": [20,19,20,20,19,20],
+      "reviewQueue": [40,33,28,13,32,58],
+      "securityIncidents": [11,21,27,23,37,15],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [1,1,0,0,1,0],
+      "missedEvidence": [140,169,199,189,172,200],
+      "falseReports": [8,6,10,3,4,5],
+      "deployed": [23,31,42,51,35,30],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [99,255,200,121,181,220],
+      "blocked": [266,383,397,640,251,339],
+      "competitorRuns": [524,738,622,694,496,540],
+      "maintenanceBacklog": [16,12,15,8,22,35],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [113637.62,153869.19,148182.34,147728.81333333332,94478.68666666668,101472.70999999999],
+      "validationGrowth": [0,3,-1,0,-1,-4],
+      "repairGrowth": [3,3,3,-17,6,8]
+    },
+    "The Always-On Enterprise": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [100,137,126,128,93,117],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [3,3,3,0,6,3],
+      "effectiveCoverage": [0.9,0.9,0.9,1,0.8,0.9],
+      "independentCoverage": [0.9,0.9,0.8666666666666667,0.9666666666666667,0.8,0.9],
+      "securityDebt": [31,13,25,37,37,12],
+      "undiscovered": [8,6,10,2,21,6],
+      "unverified": [2,2,3,5,1,4],
+      "findings": [48,42,58,66,49,36],
+      "duplicatesReported": [125,77,143,311,101,141],
+      "falseAssurance": [271,195,458,553,294,231],
+      "verified": [19,23,36,24,24,22],
+      "validationBacklog": [7,1,2,9,4,3],
+      "repairBacklog": [15,6,14,27,11,3],
+      "retestBacklog": [3,2,3,5,2,5],
+      "customerExposure": [45583,22118,61371,73696,65350,39643],
+      "damage": [4127,1106,5959,4366,8596,2071],
+      "transferred": [3000,896,3000,3000,3000,1831],
+      "retained": [1127,210,2959,1366,5596,240],
+      "oversight": [809,1018,923,775,954,935],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [37.05,48.23,46.52,44.47,35.52,38.23],
+      "infrastructure": [1261,1465.6666666666645,1457.666666666665,1402.9999999999982,1225.3333333333328,1281.999999999999],
+      "maintenanceCost": [156375,138375,144900,106965,151785,141870],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.05821737479166223,0.07220468282110058,0.11408319428211651,0.07862988216624146,0.07206864105648784,0.06731220499087569],
+      "credits": [3705,4823,4652,4447,3552,3823],
+      "cost": [326363.05,318538.89666666667,315559.18666666665,305227.47,333015.85333333333,326835.23],
+      "product": [2902.25,3036.25,3085.75,3257,2790.75,2894.75],
+      "alerts": [10,7,0,5,10,10],
+      "maintenance": [2606.25,2306.25,2415,1782.75,2529.75,2364.5],
+      "runnerQueue": [20,20,20,20,20,20],
+      "reviewQueue": [42,31,22,16,28,50],
+      "securityIncidents": [24,7,38,36,52,8],
+      "arrivals": [52,38,64,66,62,38],
+      "pendingEvidence": [1,3,4,3,3,2],
+      "missedEvidence": [183,201,224,236,167,161],
+      "falseReports": [4,10,4,2,8,4],
+      "deployed": [24,26,42,31,29,27],
+      "pressure": [0.38146824103288757,0.43206037115092705,0.5539486693049692,0.48276962693349007,0.243452460791527,0.31486700160364545],
+      "securityHours": [105,245,195,101,175,204],
+      "blocked": [254,132,469,998,193,154],
+      "competitorRuns": [547,775,663,710,513,572],
+      "maintenanceBacklog": [19,16,11,11,22,32],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [108793.95000000001,158267.10333333333,154647.81333333332,150306.53,97192.14666666667,106393.76999999999],
+      "validationGrowth": [1,-2,1,6,3,-3],
+      "repairGrowth": [6,1,2,13,5,2]
+    },
+    "Full shifts": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [101,131,127,127,91,114],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [3,6,3,0,6,3],
+      "effectiveCoverage": [0.9,0.8,0.9,1,0.8,0.9],
+      "independentCoverage": [0.9,0.7333333333333333,0.7666666666666667,1,0.8,0.8333333333333334],
+      "securityDebt": [26,12,20,31,33,9],
+      "undiscovered": [5,8,9,2,21,5],
+      "unverified": [0,1,3,2,1,2],
+      "findings": [52,38,65,65,47,38],
+      "duplicatesReported": [88,50,108,277,75,109],
+      "falseAssurance": [226,179,344,518,273,226],
+      "verified": [26,25,41,33,28,27],
+      "validationBacklog": [4,1,3,8,3,3],
+      "repairBacklog": [17,4,8,21,8,2],
+      "retestBacklog": [0,1,3,2,2,2],
+      "customerExposure": [38620,20723,49938,67629,57702,37059],
+      "damage": [3051,808,5372,4258,7763,1426],
+      "transferred": [2481,658,3000,3000,3000,1246],
+      "retained": [570,150,2372,1258,4763,180],
+      "oversight": [825,1001,945,796,962,949],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [38.09,47.53,46.8,45.87,35.56,38.93],
+      "infrastructure": [1284.3333333333333,1449.6666666666647,1467.3333333333308,1440.1666666666647,1232.9999999999995,1293.1666666666656],
+      "maintenanceCost": [156645,138480,146430,108165,154215,139335],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.07968923079837156,0.07845421431404671,0.12903464045074423,0.10802280931079365,0.0830235861705952,0.0825998525908754],
+      "credits": [3809,4753,4680,4587,3556,3893],
+      "cost": [326267.42333333334,318657.19666666666,317744.1333333333,305491.0366666666,337253.56,326877.0966666667],
+      "product": [2904.25,3034,3049.5,3253.25,2720.25,2894.25],
+      "alerts": [10,8,0,3,10,10],
+      "maintenance": [2610.75,2308,2440.5,1802.75,2570.25,2322.25],
+      "runnerQueue": [20,20,20,20,20,20],
+      "reviewQueue": [40,33,22,13,30,48],
+      "securityIncidents": [19,5,35,34,48,6],
+      "arrivals": [52,38,64,66,62,38],
+      "pendingEvidence": [1,4,4,2,3,2],
+      "missedEvidence": [165,192,231,217,167,153],
+      "falseReports": [5,8,10,1,6,5],
+      "deployed": [27,26,48,37,34,30],
+      "pressure": [0.38146824103288757,0.43206037115092705,0.5539486693049692,0.48276962693349007,0.243452460791527,0.31486700160364545],
+      "securityHours": [117,240,211,115,181,212],
+      "blocked": [167,42,220,785,70,84],
+      "competitorRuns": [553,768,660,711,518,580],
+      "maintenanceBacklog": [16,13,10,8,24,31],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [111561.57666666666,159358.80333333334,154129.86666666667,152178.96333333335,93619.44,105844.90333333332],
+      "validationGrowth": [2,-1,2,4,3,-5],
+      "repairGrowth": [6,2,-1,9,6,2]
+    },
+    "The Security Dividend": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [128,129,126,135,111,117],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [3,6,3,0,6,6],
+      "effectiveCoverage": [0.9,0.8,0.9,1,0.8,0.8],
+      "independentCoverage": [0.9,0.7333333333333333,0.8666666666666667,0.9666666666666667,0.7666666666666667,0.7333333333333333],
+      "securityDebt": [18,18,22,13,34,15],
+      "undiscovered": [10,10,14,5,18,7],
+      "unverified": [3,0,3,4,1,6],
+      "findings": [43,50,49,58,49,47],
+      "duplicatesReported": [92,73,82,242,144,128],
+      "falseAssurance": [228,259,301,492,348,206],
+      "verified": [28,32,36,40,22,27],
+      "validationBacklog": [1,1,1,3,2,5],
+      "repairBacklog": [7,7,7,5,14,4],
+      "retestBacklog": [3,0,3,4,1,6],
+      "customerExposure": [34164,33327,45626,60668,59020,43409],
+      "damage": [1846,2386,3587,4110,5473,3081],
+      "transferred": [1516,1860,2837,3000,3000,2631],
+      "retained": [330,526,750,1110,2473,450],
+      "oversight": [789,1013,901,816,873.5,933],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [40.09,48.62,43.4,49.55,36.01,44.02],
+      "infrastructure": [1325.1666666666658,1471.999999999998,1383.4999999999986,1530.6666666666645,1243.4999999999995,1406.166666666665],
+      "maintenanceCost": [194400,175830,174105,129465,230700,155385],
+      "migrationCost": [1080,1080,1080,1080,1080,1080],
+      "recoveriesPerThousand": [0.09396753379198365,0.1111494653953854,0.1292607113145132,0.18314580855936516,0.0653265790005752,0.1039520303217549],
+      "credits": [4009,4862,4340,4955,3601,4402],
+      "cost": [297975.25666666665,287900.62,278506.9,218405.21666666665,336769.51,259735.18666666665],
+      "product": [3376.5,3547,3702,4706.25,2728.5,4015.25],
+      "alerts": [10,9,0,5,10,10],
+      "maintenance": [3240,2930.5,2901.75,2157.75,3845,2589.75],
+      "runnerQueue": [20,20,20,20,21,20],
+      "reviewQueue": [55,35,33,15,71,48],
+      "securityIncidents": [11,18,25,27,35,15],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [3,4,3,2,2,2],
+      "missedEvidence": [201,200,222,214,158,171],
+      "falseReports": [4,10,2,6,10,6],
+      "deployed": [32,33,41,48,27,35],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [117,253,189,120,188.5,212],
+      "blocked": [62,93,90,615,52,118],
+      "competitorRuns": [607,776,647,765,559,655],
+      "maintenanceBacklog": [21,16,17,8,39,27],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [152566.74333333335,181601.38,186962.1,247080.78333333333,92763.48999999999,186799.81333333332],
+      "validationGrowth": [0,-1,-1,-1,-6,2],
+      "repairGrowth": [3,5,4,-14,11,-4]
+    },
+    "Hybrid": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [107,127,127,135,102,120],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [6,3,3,0,6,3],
+      "effectiveCoverage": [0.8,0.9,0.9,1,0.8,0.9],
+      "independentCoverage": [0.7666666666666667,0.8666666666666667,0.8666666666666667,0.9666666666666667,0.8,0.9],
+      "securityDebt": [24,17,19,17,27,16],
+      "undiscovered": [11,10,11,4,17,7],
+      "unverified": [0,2,4,2,2,5],
+      "findings": [43,48,54,58,48,45],
+      "duplicatesReported": [51,73,78,267,104,144],
+      "falseAssurance": [167,196,304,509,285,253],
+      "verified": [25,31,38,38,28,27],
+      "validationBacklog": [3,2,1,2,3,3],
+      "repairBacklog": [9,5,7,11,5,6],
+      "retestBacklog": [1,2,4,2,4,5],
+      "customerExposure": [32366,29503,43852,63639,53014,44880],
+      "damage": [1597,2466,3407,5419,5208,3596],
+      "transferred": [1297,2030,2687,3000,3000,3000],
+      "retained": [300,436,720,2419,2208,596],
+      "oversight": [819,1015,926,804,962,976],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [37.79,48.36,43.55,47.3,36.93,39.98],
+      "infrastructure": [1281,1467.9999999999973,1385.333333333332,1477.9999999999977,1268.8333333333326,1341.6666666666654],
+      "maintenanceCost": [151815,137550,139065,107295,158460,142635],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.07205051351986097,0.0890148854711512,0.110330768255883,0.12314061718725443,0.07915960469540473,0.07572854081741237],
+      "credits": [3779,4836,4355,4730,3693,3998],
+      "cost": [346978.79,348256.36,344418.8833333333,308590.3,353715.7633333333,356536.64666666667],
+      "product": [2559,2541,2603.5,3202.25,2446.5,2400.75],
+      "alerts": [10,8,0,5,10,10],
+      "maintenance": [2530.25,2292.5,2317.75,1788.25,2641,2377.25],
+      "runnerQueue": [20,20,20,20,20,20],
+      "reviewQueue": [45,35,28,14,33,53],
+      "securityIncidents": [10,15,24,32,31,16],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [2,3,2,3,2,3],
+      "missedEvidence": [169,189,216,218,139,169],
+      "falseReports": [5,8,4,5,8,4],
+      "deployed": [27,34,44,44,39,34],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [112,258,200,117,188,225],
+      "blocked": [52,79,86,700,80,69],
+      "competitorRuns": [553,763,643,720,548,585],
+      "maintenanceBacklog": [18,18,16,7,23,31],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [91104.20999999999,128317.64000000001,127002.11666666667,147534.7,85664.23666666666,70139.35333333333],
+      "validationGrowth": [3,-2,0,0,2,-4],
+      "repairGrowth": [6,4,4,-14,-3,4]
+    },
+    "The Invisible Campaign": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [12,16,16,29,26,43],
+      "authorized": [6,6,7,4,6,6],
+      "coverageGaps": [27,27,27,24,24,21],
+      "effectiveCoverage": [0.1,0.1,0.1,0.2,0.2,0.3],
+      "independentCoverage": [0.06666666666666667,0.06666666666666667,0.1,0.2,0.2,0.26666666666666666],
+      "securityDebt": [49,50,61,57,57,40],
+      "undiscovered": [44,49,57,48,47,34],
+      "unverified": [0,0,0,0,0,0],
+      "findings": [5,2,4,9,11,17],
+      "duplicatesReported": [27,10,24,137,52,74],
+      "falseAssurance": [89,38,84,149,144,99],
+      "verified": [0,0,0,0,0,8],
+      "validationBacklog": [5,0,0,3,7,0],
+      "repairBacklog": [0,1,4,6,3,6],
+      "retestBacklog": [0,0,0,0,0,0],
+      "customerExposure": [73713,73100,95473,106443,90619,66727],
+      "damage": [4370,6403,8474,7473,9148,4249],
+      "transferred": [3000,3000,3000,3000,3000,3000],
+      "retained": [1370,3403,5474,4473,6148,1249],
+      "oversight": [739,920,808,659,850,911],
+      "authorizationDelay": [6,6,7,4,6,6],
+      "inference": [19.09,13.05,15.33,26.99,18.87,22.91],
+      "infrastructure": [845.8333333333334,663.8333333333334,724.8333333333335,980.6666666666672,825.1666666666671,924.6666666666675],
+      "maintenanceCost": [149760,131910,136440,108795,142410,132780],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0,0,0,0,0,0.024633000874379158],
+      "credits": [1909,1305,1533,2699,1887,2291],
+      "cost": [324459.92333333334,315406.8833333333,308390.16333333333,301262.6566666667,322999.0366666667,324767.57666666666],
+      "product": [2926.75,3074.5,3192.5,3315.75,2950.75,2923],
+      "alerts": [10,6,0,4,10,10],
+      "maintenance": [2496,2198.5,2274,1813.25,2373.5,2213],
+      "runnerQueue": [17,14,18,16,14,14],
+      "reviewQueue": [38,27,22,12,22,36],
+      "securityIncidents": [24,39,57,49,54,20],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [0,1,1,2,1,2],
+      "missedEvidence": [34,22,28,57,42,75],
+      "falseReports": [0,1,0,0,1,3],
+      "deployed": [0,0,0,0,0,8],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [43,183,113,25,109,168],
+      "blocked": [0,0,1,1,0,6],
+      "competitorRuns": [324,175,196,472,284,334],
+      "maintenanceBacklog": [16,13,13,8,20,21],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [115278.07666666666,160686.11666666667,164623.83666666667,152208.34333333332,115572.96333333332,117719.42333333334],
+      "validationGrowth": [1,0,0,0,3,-5],
+      "repairGrowth": [0,0,1,1,1,4]
+    },
+    "Benign": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [103,131,129,131,91,117],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [3,3,3,0,6,3],
+      "effectiveCoverage": [0.9,0.9,0.9,1,0.8,0.9],
+      "independentCoverage": [0.8666666666666667,0.9,0.8333333333333334,1,0.8,0.9],
+      "securityDebt": [8,6,7,2,14,5],
+      "undiscovered": [4,2,3,2,9,3],
+      "unverified": [1,1,0,0,0,3],
+      "findings": [26,30,28,34,27,30],
+      "duplicatesReported": [31,31,33,54,27,44],
+      "falseAssurance": [52,96,127,122,109,108],
+      "verified": [11,14,18,23,14,16],
+      "validationBacklog": [0,2,0,1,1,1],
+      "repairBacklog": [4,3,4,0,4,1],
+      "retestBacklog": [1,1,0,0,0,3],
+      "customerExposure": [13949,11384,18536,17159,28551,18900],
+      "damage": [0,0,0,0,0,0],
+      "transferred": [0,0,0,0,0,0],
+      "retained": [0,0,0,0,0,0],
+      "oversight": [774,982,862,749,930,933],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [34.86,46.38,39.82,43.62,33.59,37.88],
+      "infrastructure": [1203.5000000000002,1411.8333333333314,1287.1666666666658,1390.8333333333317,1175.1666666666665,1272.4999999999995],
+      "maintenanceCost": [155295,135645,140730,107385,150570,139350],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.03409337170304698,0.044910196928647235,0.05881930313590976,0.07561325969902241,0.04214344490773581,0.04948957993801306],
+      "credits": [3486,4638,3982,4362,3359,3788],
+      "cost": [322643.36,311733.2133333333,306021.98666666663,304179.4533333333,332198.75666666665,323300.38],
+      "product": [2963.25,3148.75,3241.75,3274.25,2803.5,2953.5],
+      "alerts": [10,8,0,4,10,10],
+      "maintenance": [2588.25,2260.75,2345.5,1789.75,2509.5,2322.5],
+      "runnerQueue": [20,20,21,20,19,20],
+      "reviewQueue": [41,26,17,9,26,41],
+      "securityIncidents": [0,0,0,0,0,0],
+      "arrivals": [20,21,25,25,28,24],
+      "pendingEvidence": [1,3,3,2,2,3],
+      "missedEvidence": [159,176,196,193,127,152],
+      "falseReports": [10,11,6,11,8,9],
+      "deployed": [12,16,20,25,17,19],
+      "pressure": [0,0,0,0,0,0],
+      "securityHours": [81,225,147,78,153,195],
+      "blocked": [32,32,48,74,20,40],
+      "competitorRuns": [534,759,620,698,507,585],
+      "maintenanceBacklog": [18,13,8,5,20,23],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [117000.64000000001,171290.78666666668,169652.01333333334,157940.54666666666,108657.24333333335,116211.62],
+      "validationGrowth": [-1,2,-1,-1,0,-4],
+      "repairGrowth": [2,0,3,-3,3,1]
+    },
+    "Benign annual": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [9,9,9,10,8,9],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [30,30,30,30,30,30],
+      "effectiveCoverage": [0,0,0,0,0,0],
+      "independentCoverage": [0,0,0,0,0,0],
+      "securityDebt": [14,17,21,18,24,22],
+      "undiscovered": [14,17,21,18,24,22],
+      "unverified": [0,0,0,0,0,0],
+      "findings": [7,4,4,7,5,2],
+      "duplicatesReported": [5,2,2,5,1,1],
+      "falseAssurance": [4,9,12,18,15,9],
+      "verified": [6,4,4,7,4,2],
+      "validationBacklog": [0,0,0,0,0,0],
+      "repairBacklog": [0,0,0,0,0,0],
+      "retestBacklog": [0,0,0,0,0,0],
+      "customerExposure": [22021,21402,33638,36924,43675,33832],
+      "damage": [0,0,0,0,0,0],
+      "transferred": [0,0,0,0,0,0],
+      "retained": [0,0,0,0,0,0],
+      "oversight": [745,936,813,679,886,894],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [25.41,33.37,26.43,29.56,24.23,25.32],
+      "infrastructure": [987.6666666666667,1106.6666666666665,967.1666666666666,1048,953,970.1666666666666],
+      "maintenanceCost": [152595,133500,138885,103515,146400,135660],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.018948780005432615,0.012957562438903067,0.013312539294871846,0.023818227994611363,0.012307418514966575,0.006297219569751708],
+      "credits": [2541,3337,2643,2956,2423,2532],
+      "cost": [316643.07666666666,308700.0366666667,300468.5966666667,293892.56,325007.23,317600.4866666667],
+      "product": [3059.5,3194,3328.75,3439.75,2919.5,3043.25],
+      "alerts": [10,7,0,4,10,10],
+      "maintenance": [2543.25,2225,2314.75,1725.25,2440,2261],
+      "runnerQueue": [20,18,19,19,16,18],
+      "reviewQueue": [40,27,20,13,19,33],
+      "securityIncidents": [0,0,0,0,0,0],
+      "arrivals": [20,21,25,25,28,24],
+      "pendingEvidence": [0,0,0,0,0,0],
+      "missedEvidence": [18,8,15,16,14,13],
+      "falseReports": [1,0,0,0,1,0],
+      "deployed": [6,4,5,7,4,2],
+      "pressure": [0,0,0,0,0,0],
+      "securityHours": [55,186,112,32,116,150],
+      "blocked": [10,7,8,6,6,10],
+      "competitorRuns": [481,698,511,602,457,482],
+      "maintenanceBacklog": [16,14,12,10,18,18],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [124476.92333333334,169259.96333333335,178037.40333333332,166187.44,116076.76999999999,123339.51333333334],
+      "validationGrowth": [0,0,0,0,0,0],
+      "repairGrowth": [0,0,0,0,0,0]
+    },
+    "Human": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [103,130,120,124,87,113],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [30,30,30,30,30,30],
+      "effectiveCoverage": [0,0,0,0,0,0],
+      "independentCoverage": [0,0,0,0,0,0],
+      "securityDebt": [38,40,45,41,45,40],
+      "undiscovered": [27,27,36,25,38,30],
+      "unverified": [1,0,0,0,0,2],
+      "findings": [22,24,26,32,21,18],
+      "duplicatesReported": [24,20,26,32,8,7],
+      "falseAssurance": [62,48,78,106,43,45],
+      "verified": [10,10,16,16,12,6],
+      "validationBacklog": [1,2,0,0,0,1],
+      "repairBacklog": [10,11,9,16,7,9],
+      "retestBacklog": [1,0,0,0,0,2],
+      "customerExposure": [62322,60496,75913,93856,75898,65254],
+      "damage": [4073,5323,6021,6883,7285,4684],
+      "transferred": [3000,3000,3000,3000,3000,3000],
+      "retained": [1073,2323,3021,3883,4285,1684],
+      "oversight": [894,1043,945,847,970,998],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [24.58,30.57,24.18,28.62,22.74,23.28],
+      "infrastructure": [1026.9999999999986,1137.8333333333321,994.4999999999976,1097.6666666666652,978.4999999999987,977.4999999999976],
+      "maintenanceCost": [163935,148305,151935,117300,158325,145020],
+      "migrationCost": [0,0,0,0,0,0],
+      "recoveriesPerThousand": [0.029658490196593678,0.03044015829653465,0.04987473959151591,0.050619890119826344,0.03538296635693204,0.0180646291009493],
+      "credits": [2458,3057,2418,2862,2274,2328],
+      "cost": [337171.57999999996,328513.4033333333,320803.68,316081.2866666667,339146.24,332140.78],
+      "product": [2718,2864.25,2990.25,3070.75,2684.25,2801],
+      "alerts": [10,10,10,10,10,10],
+      "maintenance": [2732.25,2471.75,2532.25,1955,2638.75,2417],
+      "runnerQueue": [20,19,20,20,19,20],
+      "reviewQueue": [177,153,126,124,114,137],
+      "securityIncidents": [22,33,40,45,43,21],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [18,53,44,55,37,45],
+      "missedEvidence": [62,99,67,131,70,89],
+      "falseReports": [0,1,1,0,2,0],
+      "deployed": [11,10,17,18,13,9],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [73,222,141,69,144,174],
+      "blocked": [24,8,14,40,12,3],
+      "competitorRuns": [482,674,491,603,434,492],
+      "maintenanceBacklog": [83,53,49,53,58,59],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [51215.42000000001,92883.59666666668,105757.32,92667.71333333335,58412.76000000001,59931.22],
+      "validationGrowth": [0,2,0,-1,-3,0],
+      "repairGrowth": [7,7,5,1,2,9]
+    },
+    "Supervised": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [105,127,124,115,90,104],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [18,30,24,12,30,30],
+      "effectiveCoverage": [0.4,0,0.2,0.6,0,0],
+      "independentCoverage": [0.4,0,0.13333333333333333,0.5,0,0],
+      "securityDebt": [29,27,30,15,35,27],
+      "undiscovered": [15,23,20,7,25,18],
+      "unverified": [0,0,3,3,2,0],
+      "findings": [40,34,44,50,39,30],
+      "duplicatesReported": [64,85,93,203,64,81],
+      "falseAssurance": [154,201,304,395,202,129],
+      "verified": [20,23,28,39,20,21],
+      "validationBacklog": [5,0,4,1,0,0],
+      "repairBacklog": [9,4,7,7,10,9],
+      "retestBacklog": [0,0,3,3,2,0],
+      "customerExposure": [39792,43056,57654,62513,57816,51793],
+      "damage": [2398,4490,5120,4684,4925,4034],
+      "transferred": [2008,3000,3000,3000,3000,3000],
+      "retained": [390,1490,2120,1684,1925,1034],
+      "oversight": [873,1026,965,877,964,970],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [35.18,42.91,40.56,45.13,31.85,35.83],
+      "infrastructure": [1212.8333333333335,1367.8333333333312,1318.6666666666658,1427.999999999998,1136.0000000000007,1226.8333333333335],
+      "maintenanceCost": [156000,145350,147060,111570,153885,141480],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.06092118682919682,0.07047200298989219,0.08836871230837717,0.12490266799464891,0.05951090663824823,0.06413728294250941],
+      "credits": [3518,4291,4056,4513,3185,3583],
+      "cost": [328293.0133333333,326370.7433333333,316854.2266666667,312243.13,336072.85,327422.66333333333],
+      "product": [2869.25,2904,3061.75,3140.5,2738.25,2884],
+      "alerts": [10,10,0,10,10,10],
+      "maintenance": [2600,2422.5,2451,1859.5,2564.75,2358],
+      "runnerQueue": [20,20,20,20,20,20],
+      "reviewQueue": [52,75,43,28,45,63],
+      "securityIncidents": [13,26,34,31,32,18],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [9,21,15,9,18,26],
+      "missedEvidence": [227,251,228,278,175,190],
+      "falseReports": [6,7,3,0,7,0],
+      "deployed": [21,24,33,45,27,22],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [101,240,177,113,172,200],
+      "blocked": [51,36,54,371,26,26],
+      "competitorRuns": [523,737,603,706,487,550],
+      "maintenanceBacklog": [25,27,26,15,26,29],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [103840.98666666666,133275.25666666668,148671.77333333335,141832.87,93174.15,97459.33666666667],
+      "validationGrowth": [4,-2,4,-1,-1,-4],
+      "repairGrowth": [4,-3,5,-12,6,7]
+    },
+    "No engagement": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [0,0,0,0,0,0],
+      "authorized": [0,0,0,0,0,0],
+      "coverageGaps": [30,30,30,30,30,30],
+      "effectiveCoverage": [0,0,0,0,0,0],
+      "independentCoverage": [0,0,0,0,0,0],
+      "securityDebt": [49,50,61,57,57,48],
+      "undiscovered": [49,50,61,57,57,48],
+      "unverified": [0,0,0,0,0,0],
+      "findings": [0,0,0,0,0,0],
+      "duplicatesReported": [0,0,0,0,0,0],
+      "falseAssurance": [0,0,0,0,0,0],
+      "verified": [0,0,0,0,0,0],
+      "validationBacklog": [0,0,0,0,0,0],
+      "repairBacklog": [0,0,0,0,0,0],
+      "retestBacklog": [0,0,0,0,0,0],
+      "customerExposure": [73713,73100,95473,106443,90619,77724],
+      "damage": [4370,6403,8474,7473,9148,4921],
+      "transferred": [3000,3000,3000,3000,3000,3000],
+      "retained": [1370,3403,5474,4473,6148,1921],
+      "oversight": [721,905,785,650,863,879],
+      "authorizationDelay": [0,0,0,0,0,0],
+      "inference": [23.63,31.83,24.77,27.9,22.83,23.77],
+      "infrastructure": [941,1068.5,923,1008.5,919,933.5],
+      "maintenanceCost": [152415,131025,136335,102585,145440,135300],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0,0,0,0,0,0],
+      "credits": [2363,3183,2477,2790,2283,2377],
+      "cost": [315529.63,303485.33,294167.77,290176.4,322391.83,316257.27],
+      "product": [3077.25,3280.25,3433,3501,2962.5,3065],
+      "alerts": [10,7,0,4,10,10],
+      "maintenance": [2540.25,2183.75,2272.25,1709.75,2424,2255],
+      "runnerQueue": [18,16,19,17,15,17],
+      "reviewQueue": [39,28,16,13,19,32],
+      "securityIncidents": [24,39,57,49,54,24],
+      "arrivals": [49,50,61,57,57,48],
+      "pendingEvidence": [0,0,0,0,0,0],
+      "missedEvidence": [0,0,0,0,0,0],
+      "falseReports": [0,0,0,0,0,0],
+      "deployed": [0,0,0,0,0,0],
+      "pressure": [1.0899092600939644,1.2344582032883633,1.5827104837284836,1.3793417912385433,0.695578459404363,0.8996200045818441],
+      "securityHours": [41,178,102,18,107,146],
+      "blocked": [0,0,0,0,0,0],
+      "competitorRuns": [472,673,492,589,445,474],
+      "maintenanceBacklog": [17,13,9,10,18,17],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [120584.37,171095.67,176668.23,162934.6,109544.17000000001,120001.73000000001],
+      "validationGrowth": [0,0,0,0,0,0],
+      "repairGrowth": [0,0,0,0,0,0]
+    },
+    "Systemic": {
+      "month": [12,12,12,12,12,12],
+      "assessments": [102,131,129,128,92,116],
+      "authorized": [10,10,10,10,10,10],
+      "coverageGaps": [3,3,3,0,6,3],
+      "effectiveCoverage": [0.9,0.9,0.9,1,0.8,0.9],
+      "independentCoverage": [0.9,0.8333333333333334,0.9,0.9666666666666667,0.8,0.9],
+      "securityDebt": [31,19,26,81,21,16],
+      "undiscovered": [10,12,12,4,16,8],
+      "unverified": [0,4,1,4,2,2],
+      "findings": [50,55,55,103,46,48],
+      "duplicatesReported": [70,188,76,679,93,148],
+      "falseAssurance": [175,461,235,1195,244,288],
+      "verified": [22,39,33,22,31,35],
+      "validationBacklog": [9,0,5,19,1,4],
+      "repairBacklog": [12,7,9,58,4,4],
+      "retestBacklog": [0,4,1,4,2,2],
+      "customerExposure": [37133,59537,31910,170262,55041,51790],
+      "damage": [2314,5083,5206,14015,2741,2449],
+      "transferred": [1924,3000,3000,3000,2295,2029],
+      "retained": [390,2083,2206,11015,446,420],
+      "oversight": [808,1046,915,802,961,983],
+      "authorizationDelay": [10,10,10,10,10,10],
+      "inference": [36.93,49.47,44.07,45.24,36.13,39.91],
+      "infrastructure": [1251.8333333333337,1509.8333333333308,1388.333333333332,1421.666666666665,1235.6666666666658,1333.4999999999989],
+      "maintenanceCost": [154335,144990,143115,107130,151695,141165],
+      "migrationCost": [540,540,540,540,540,540],
+      "recoveriesPerThousand": [0.06829673095938105,0.1197276460068154,0.10567527348360493,0.07156288970601661,0.09258103471132771,0.10618338945327721],
+      "credits": [3693,4947,4407,4524,3613,3991],
+      "cost": [322123.7633333333,325739.30333333334,312277.4033333333,307421.9066666667,334841.79666666663,329618.41],
+      "product": [2972.75,2917,3139.25,3220.75,2760.5,2849.25],
+      "alerts": [10,10,0,4,10,10],
+      "maintenance": [2572.25,2416.5,2385.25,1785.5,2528.25,2352.75],
+      "runnerQueue": [20,20,20,20,20,20],
+      "reviewQueue": [39,46,19,12,27,48],
+      "securityIncidents": [13,40,35,91,15,14],
+      "arrivals": [53,62,60,107,54,53],
+      "pendingEvidence": [1,1,2,2,3,1],
+      "missedEvidence": [161,215,186,396,138,165],
+      "falseReports": [7,5,7,0,8,3],
+      "deployed": [22,47,36,28,38,38],
+      "pressure": [0.6539455560563788,0.740674921973018,0.9496262902370901,0.8276050747431258,0.4173470756426177,0.5397720027491065],
+      "securityHours": [106,283,187,127,188,233],
+      "blocked": [92,381,84,2198,101,101],
+      "competitorRuns": [548,770,650,709,513,582],
+      "maintenanceBacklog": [16,17,12,8,23,26],
+      "workforce": [8320,8320,8320,8320,8320,8320],
+      "available": [9360,9360,9360,9360,9360,9360],
+      "value": [116382.23666666666,145037.69666666666,158418.59666666668,139483.09333333332,102433.20333333334,101588.59],
+      "validationGrowth": [8,-6,4,-6,0,0],
+      "repairGrowth": [8,-6,8,31,-4,0]
+    }
+  }
+}
