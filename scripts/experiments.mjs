@@ -188,6 +188,13 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === "npc-skills")
+    return import("./npc-skills.mjs").then(async ({ studySkills }) => {
+      const { runs, address, traces } = await studySkills(record.seeds);
+      assert.equal(address, record.address, "Skill library changed");
+      assert.deepEqual(traces, record.traces, "Skill trace changed");
+      assert.deepEqual(runs, unpack(record), `${record.id}: skill outcomes changed`);
+    });
   if (record.policies[record.reference].experiment === "cost-of-automation")
     return import("./cost-of-automation.mjs").then(async ({ automationRuns }) =>
       assert.deepEqual(await automationRuns(record), unpack(record), `${record.id}: enterprise outcomes changed`));

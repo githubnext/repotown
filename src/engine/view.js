@@ -3470,7 +3470,7 @@ function view(container, input, options = {}, surface = {}) {
     const content = simulator || files || (e.kind === "hall" && features.people !== false) ? h("section") : details;
     if (summary) {
       details.replaceChildren(h("div", { class: "ccity-work-head" }, title.heading, bar));
-      content.append(summary.meta, title.metrics, ...inspectors(e), summary.card);
+      content.append(summary.meta, title.metrics, ...inspectors(e), summary.card, summary.checks);
     } else details.replaceChildren(bar, title.heading, title.metrics);
     const conversation = e.kind === "person" && discussion?.entry(e);
     if (conversation) content.append(conversation);

@@ -9,6 +9,37 @@ import { cityTest } from "./city-browser.mjs";
 /** @type {Record<string, string[]>} */
 const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
+cityTest("the pull inspector explains provider blockers and refreshes when only optional checks fail", async ({ evaluate }) => {
+  const [queued, done] = await evaluate(async ({ town, RepoTown, frames2 }) => {
+    const v = town.viewer, state = RepoTown.toState(v.world.model);
+    const pull = state.pulls.find(p => p.state === "open");
+    Object.assign(pull, { work: { head: "revision" }, review: "approved" });
+    state.requiredChecks = [{ provider: "github-actions", context: "build" }, { provider: "azure-pipelines", context: "integration" }];
+    state.runs.forEach((run, i) => { run.workflow = { on: [i ? "workflow_dispatch" : "pull_request"], jobs: ["build"] }; });
+    v.world.checks.register({ provider: "azure-pipelines", context: "integration", queue: 7200, duration: 3600 });
+    v.world.checks.register({ provider: "external", context: "quality", reliability: 0 });
+    v.update(state);
+    v.inspect(pull.id);
+    const panel = v.el.querySelector('[aria-label="Check results"]');
+    const before = panel.innerText;
+    panel.querySelector("summary").click();
+    RepoTown.advanceTime(v.debugId, { game: 4 });
+    await frames2();
+    if (panel.open) throw new Error("An update expanded collapsed checks");
+    panel.querySelector("summary").click();
+    if (panel.querySelector("p").getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom)
+      throw new Error("The check verdict escaped the panel");
+    return [before, panel.innerText];
+  });
+  assert.match(queued, /Merging is blocked/);
+  assert.match(queued, /azure-pipelines \/ integration: pending/);
+  assert.match(done, /1 failing, 2 successful checks/);
+  assert.match(done, /GitHub Actions[\s\S]*build Successful in .* · Attempt 1\s+Required/);
+  assert.match(done, /Azure Pipelines\s+integration Successful in 1h · Attempt 1/);
+  assert.match(done, /External checks\s+quality Failed in 1s · Attempt 1\s+Optional/);
+  assert.match(done, /Checks allow merging/);
+});
+
 cityTest("Craft replaces a schedule with Ready for review and exports the PR activity", async ({ evaluate }) => {
   const result = await evaluate(({ town }) => {
     const v = town.viewer, id = "aw-docs";

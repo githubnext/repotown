@@ -2,7 +2,8 @@
 
 ## Overview
 
-The [Actions execution ODD](actions.md) and [Runner Commons ODD+D](actions.md#oddd-who-gets-the-next-runner)
+The [Actions execution ODD](actions.md), [Runner Commons ODD+D](actions.md#oddd-who-gets-the-next-runner)
+and [enterprise capacity ODD+D](enterprise-capacity.md)
 specify the shared CI resource, service-time accounting, experimental dispatch,
 trigger semantics, cost and calendar assumptions, synthetic congestion
 experiments and queueing controls. Those projections are not fitted to this

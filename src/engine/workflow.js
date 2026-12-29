@@ -174,13 +174,14 @@ const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k
 
 /** Turns a normalized model back into a repository state that normalize() accepts: the world edits it this way. */
 function toState(model, includeDebt = true) {
-  const branch = { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "requireCI"]),
+  const branch = { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "requireCI", "requiredChecks"]),
     ...(model.branch.head && { head: model.branch.head }),
     ...(model.branch.files && { files: model.branch.files.map(f => ({ ...f })) }),
     ...(model.branch.townbyte && { townbyte: model.branch.townbyte }) };
   const out = { name: model.name, host: model.host || false, branch,
     features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], secrets: [], variables: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
+  if (model.requiredChecks) out.requiredChecks = model.requiredChecks;
   if (includeDebt && (model.debt || model.savedDebt)) {
     const { config, seed, entries } = model.debt ?? model.savedDebt;
     out.debt = structuredClone({ config, seed, entries });
@@ -196,6 +197,8 @@ function toState(model, includeDebt = true) {
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
     else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason", "agentWorkflow"]), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "mergePlaceholder", "author", "closes", "feature", "branch", "base", "body", "agentWorkflow"]),
+      ...(e.mergeSha && { mergeSha: e.mergeSha }),
+      ...(e.checkObservations?.length && { checkObservations: e.checkObservations }),
       ...(e.files && { files: e.files.map(f => ({ ...f })) }), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for", "jobsUnknown"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...pick(e, ["sourceRevision", "run"]), ...base });
@@ -838,7 +841,7 @@ function createRunner(host) {
     for (const event of pendingEvents.splice(0)) actions.publish(event);
     if (mine && now >= nextSample && (dirty || sampled !== model)) sampleEpisodes(now, model);
     // Only a new model can add a factory, session or Actions run. Adoptions can outlive their factory.
-    if (clockOnly === model && !economy.pending) {
+    if (clockOnly === model && !economy.pending && actions.checks.nextTime() === Infinity) {
       economy.clock(actionTime());
       return;
     }
@@ -850,7 +853,7 @@ function createRunner(host) {
     const { factories, sessions } = agents();
     reviewCves(now, model);
     if (!factories.length && !sessions.length && !taskAgents.size && !broken && model === host.model &&
-        !model.entities.some(e => e.kind === "run" || e.cveState === "requested")) clockOnly = model;
+        !model.entities.some(e => e.kind === "run" || e.requiredChecks || e.cveState === "requested")) clockOnly = model;
     for (const factory of factories) {
       const s = slot(factory.id);
       const { schedule } = factory.workflow;
@@ -1234,9 +1237,12 @@ function createRunner(host) {
       recordActivity(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
     }
   }
-  const mergeGate = pull => mergeFacts(host.model, pull, actions.jobChecks(pull));
-  function land(batch) {
-    const events = batch.map(pin => ({ ...pin, by: "Merge queue", gate: mergeGate(pullOf(pin.id, "land")) }));
+  function mergeGate(pull, group = null) {
+    actions.checks.promotion(pull, group);
+    return mergeFacts(host.model, pull, actions.jobChecks(pull));
+  }
+  function land(batch, groups) {
+    const events = batch.map((pin, i) => ({ ...pin, by: "Merge queue", gate: mergeGate(pullOf(pin.id, "land"), groups[i]) }));
     edit(state => {
       for (const { id } of batch) {
         const row = state.pulls.find(x => x.id === id);
@@ -1249,6 +1255,7 @@ function createRunner(host) {
   }
   /** Merges an approved pull with all required checks passing and every floor below it merged. */
   function merge(id, by = "", expected = null) {
+    actions.checks.flush();
     const pull = pullOf(id, "merge");
     if (expected && !sameRefs(pull.sourceMerge, expected)) return false;
     if (host.protected?.(pull) || !pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||

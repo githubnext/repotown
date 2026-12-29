@@ -194,6 +194,22 @@ function summarize(snap, base, decisions, events, initial, disruptions) {
 }
 
 export function simulate(input, options = {}) {
+  const step = episode(input, options, null).next();
+  if (!step.done) throw new Error("Unexpected asynchronous simulation");
+  return step.value;
+}
+
+export async function simulateAdvised(input, options, cognition) {
+  if (!options.skills || !cognition || options.shadow || options.branch || options.replay)
+    throw new Error("Advised simulation requires a live skill controller without interventions");
+  const run = episode(input, options, cognition);
+  for (let step = run.next(); ; step = run.next()) {
+    if (step.done) return step.value;
+    await step.value;
+  }
+}
+
+function* episode(input, options, cognition) {
   const { data, game, meta, settings } = input;
   const { policy = "utility", authority = 1, shadow = false, incumbent = "utility", incumbentAuthority = 1, cohort = {},
     warmup = 0, horizons = [24, 72, 120], replay, branch } = options;
@@ -201,7 +217,7 @@ export function simulate(input, options = {}) {
   if (!horizons.length || ![warmup, ...horizons].every(x => Number.isInteger(x * 4) && x >= 0) ||
       horizons.some((h, i) => !h || i && h <= horizons[i - 1])) throw new Error("Expected increasing quarter-hour horizons");
   let draining = false, quarantined = false, fallbackFailed = false, forked = false, capacity = 0, exposed = 0;
-  function decide(observation) {
+  function decide(observation, proposal) {
     const n = observations.length, { offers } = observation;
     if (draining) return { applied: offers.map(() => 0) };
     const d = { ...observation, id: `${meta.id}:${n}`, town: data.name, family: meta.family,
@@ -212,6 +228,7 @@ export function simulate(input, options = {}) {
       const recorded = replay[n];
       if (!recorded || cut !== recorded.cut) throw new Error(`Decision replay diverged at ${d.id}`);
       const applied = recorded.applied, ranking = rank(offers, applied);
+      if (proposal && proposal.applied.some((n, i) => n !== applied[i])) throw new Error(`Skill replay diverged at ${d.id}`);
       intervention = recorded.intervention;
       if (branch && n === branch.index) {
         if (recorded.selected === branch.choice || !offers[branch.choice]) throw new Error("Expected a different eligible alternative");
@@ -227,8 +244,8 @@ export function simulate(input, options = {}) {
         try {
           if (options.faultAt !== undefined && inCohort(d, cohort) && exposed++ === options.faultAt)
             throw new RangeError("Synthetic inference failure");
-          candidate = options.npcSelectors ? predictNpc(options.npcSelectors, d, authority, options.townSelector, policy === "utility" ? null : policy) :
-            predict(policy, d, authority, cohort);
+          candidate = proposal ?? options.probe?.(d) ?? (options.npcSelectors ? predictNpc(options.npcSelectors, d, authority, options.townSelector, policy === "utility" ? null : policy) :
+            predict(policy, d, authority, cohort));
         } catch (error) {
           if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
           quarantined = true;
@@ -257,7 +274,16 @@ export function simulate(input, options = {}) {
       ...(shadow && candidate && { shadow: candidate, baselineRanking: ranking }) });
     return { applied, intervention };
   }
-  const world = RepoTown.createWorld(data, game, { [STUDY]: decide }), board = world.playbooks;
+  decide.skillSignals = options.skillSignals;
+  // Cognition cannot be paired with a study intervention. Log the controller's real choices read-only.
+  const experimentalSkills = options.skills && { ...options.skills, rank(observation) {
+    if (draining) return null;
+    const proposal = options.skills.rank(observation);
+    if (cognition) decide(observation, proposal);
+    return proposal;
+  } };
+  const host = { experimentalSkills, ...(cognition ? { cognition } : { [STUDY]: decide }) };
+  const world = RepoTown.createWorld(data, game, host), board = world.playbooks;
   checkApprovals(world);
   const scheduleRows = schedule(world, settings, meta.people, hours, options.playbooks ?? []), changes = [];
   const claims = new Map();
@@ -277,7 +303,8 @@ export function simulate(input, options = {}) {
       if (!d || d.owner !== event.owner) { violations.push({ reason: "Unattributed settlement", key }); return; }
       claims.delete(key);
       d.outcome = { decision: d.id, choice: d.selected, owner: d.owner, target: event.target, action: d.action,
-        time: event.time, status: event.type.slice("playbook:".length), result: event.result };
+        time: event.time, status: event.type.slice("playbook:".length), result: event.result,
+        ...(event.publishedHead != null && { publishedHead: event.publishedHead }) };
     }
   });
   const start = 9 * HOUR;
@@ -298,6 +325,7 @@ export function simulate(input, options = {}) {
   let base = warmup ? null : snapshot(0);
   scheduleRows.sort((a, b) => a.at - b.at);
   let next = 0;
+  if (cognition) yield world.cognition.idle();
   for (let tick = 0; tick < hours * 4; tick++) {
     while (next < scheduleRows.length && tick === Math.ceil(scheduleRows[next].at * 4)) {
       const change = scheduleRows[next++];
@@ -306,12 +334,15 @@ export function simulate(input, options = {}) {
     }
     if (onDuty(start + tick * 900)) capacity += 900 * meta.population;
     world.step();
+    if (cognition) yield world.cognition.idle();
     // Observers read the world after each step; they must not edit it.
     options.observe?.(world, (tick + 1) / 4, hours);
     if (tick + 1 === warmup * 4) base = snapshot(tick + 1);
     if (horizons.includes((tick + 1) / 4 - warmup)) snapshots.push(snapshot(tick + 1));
   }
   const state = digest(JSON.parse(JSON.stringify({ board: board.save(), data: RepoTown.toState(world.model) })));
+  const advisor = world.cognition?.metrics();
+  world.cognition?.close();
   // Events are delivered at the next tick. Never sample the drained tick or call the policy on it.
   draining = true;
   world.step();
@@ -331,7 +362,8 @@ export function simulate(input, options = {}) {
     totals: { claimed, completed: events.filter(e => e.type === "playbook:completed").length,
       cancelled: events.filter(e => e.type === "playbook:cancelled").length },
     arrivals: settings.turnover ? observations.map(d => d.owner).filter(id => !meta.people.includes(id)) : [] };
-  return { run, windows, intervals, metrics, violations, state, schedule: changes, timings, quarantined, events };
+  return { run, windows, intervals, metrics, violations, state, schedule: changes, timings, quarantined, events,
+    ...(advisor && { advisor }) };
 }
 
 export const replayLog = run => run.decisions.map(({ cut, selected, applied, intervention }) => ({ cut, selected, applied, intervention }));

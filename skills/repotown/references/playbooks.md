@@ -1588,6 +1588,16 @@ with faster starts and more expensive idle capacity. Use
 scheduler. In a source checkout see `spec/empirical/runner-provisioning.md`
 for the opt-in runtime configuration and held-out panel.
 
+In [The Enterprise Commons](https://githubnext.github.io/repotown/studies.html#enterprise-capacity),
+you are an enterprise administrator with a limited budget. Configure runner
+group access, split budgets across organizations, reserve capacity for the
+critical organization and choose shared or organization-owned fleets. Only
+self-hosted infrastructure operators may resize pools; workflow authors choose
+only labels inside groups they can reach. NPC administrators use the same
+`actionsConsole` as players. A second scenario shows expansion failing when
+human review saturates, and a transfer uses an unseen topology. Use
+`/studies run enterprise-capacity` and see `spec/empirical/enterprise-capacity.md`.
+
 ### Model specifications, tests and code
 
 Opt in per issue with `game.simulation.specifications`. An issue and the

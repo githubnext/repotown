@@ -457,7 +457,9 @@ export function idle(ctx, end) {
 }
 
 export function interval(ctx, end, host) {
-  const deadline = Math.min(calendarDeadline(ctx), ctx.wake, Math.ceil(ctx.actions?.nextTime() ?? Infinity));
+  const nextCheck = Math.ceil(ctx.checkService?.nextTime() ?? Infinity);
+  const deadline = Math.min(calendarDeadline(ctx), ctx.wake, Math.ceil(ctx.actions?.nextTime() ?? Infinity),
+    Math.max(ctx.now + 1, nextCheck));
   let dt = Math.min(end, deadline) - ctx.now;
   if (!ctx.jobs.size && !ctx.meeting && !ctx.org?.projects.length && dt > 0) {
     idle(ctx, ctx.now + dt);

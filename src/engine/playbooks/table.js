@@ -539,8 +539,17 @@ export function workDetails(world, item) {
     }
     const { doing, paused, interrupted, awaitingCI, sessions, todo, reason, last, cognition: mind } = status;
     const use = status.decision;
+    const skill = status.skill?.last, rejected = skill?.rejected ?? skill?.choices?.[skill.selected]?.rejected;
     return [
       ["Doing", [paused, doing && `${task(doing)} (${phaseLabel(doing.phase)}${doing.flow ? ", in flow" : ""})`].filter(Boolean).join(" - ") || "Idle"],
+      ...(skill ? [["Experimental skill", skill.summary]] : []),
+      ...(skill?.values && !Array.isArray(skill.values) ? [["Prior inputs",
+        Object.entries(skill.values).map(([k, v]) => `${k}: ${+Number(v).toFixed(2)}`).join(", ")],
+      ["Assumption", skill.assumption]] : []),
+      ...(rejected?.length ? [["Unavailable variants", rejected.slice(0, 3).map(r =>
+        `${r.name}: ${r.reason}`).join("; ")]] : []),
+      ...(status.skill?.active.length ? [["Commitments", status.skill.active.map(c =>
+        `${c.goal} · ${ref(world, c.target)} · ${c.phase} (${c.steps} action${c.steps === 1 ? "" : "s"})`).join("; ")]] : []),
       ...(use ? [["Last decision", `${use.decisionId} v${use.definitionVersion}: ${use.answer} · ${use.provider} / ${use.model} · ` +
         `${use.policy} on ${ref(world, use.entityId)} · available ${clock(use.availableAt)} · evidence ${use.evidenceFingerprint.slice(0, 12)}` +
         (use.previous ? ` · preferred over ${use.previousAction} ${ref(world, use.previous)}` : use.changed ? " · instead of idle" : "")]] : []),
@@ -599,7 +608,7 @@ export function workDetails(world, item) {
   for (const { region, recent, prior } of work.history ?? []) {
     if (recent >= 2) rows.push([`Merges at opening: ${region}`, `${recent} in the last day, ${prior} in the previous 6 days`]);
   }
-  if (item.kind === "pull" && item.requireCI != null) rows.push(["CI rule", item.requireCI ? "Required" : "Advisory"]);
+  if (item.kind === "pull" && !item.requiredChecks && item.requireCI != null) rows.push(["CI rule", item.requireCI ? "Required" : "Advisory"]);
   if (work.failedCheck) rows.push(["Failed CI step", work.failedCheck]);
   if (work.managed) {
     const goal = work.humanGoal ?? work.required;

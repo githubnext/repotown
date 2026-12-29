@@ -1,0 +1,18 @@
+{
+  "model": "./enterprise-capacity.js",
+  "steps": 4,
+  "seeds": [41, 42, 43],
+  "arms": {
+    "shared": { "regime": "adoption" },
+    "dedicated": { "regime": "adoption", "infrastructure": "dedicated" },
+    "reserved": { "regime": "adoption", "admin": "reserved" },
+    "org-fair": { "regime": "adoption", "admin": "org-fair" },
+    "gpu-cap": { "regime": "adoption", "admin": "gpu-cap" },
+    "gpu-dedicated": { "regime": "adoption", "admin": "gpu-dedicated" },
+    "org-owned": { "regime": "adoption", "infrastructure": "org-owned" },
+    "chargeback": { "regime": "adoption", "admin": "chargeback" },
+    "budget-historical": { "regime": "adoption", "budget": "historical" },
+    "budget-equal": { "regime": "adoption", "budget": "equal" },
+    "budget-pooled": { "regime": "adoption", "budget": "pooled" }
+  }
+}

@@ -18,6 +18,7 @@ on [software adoption and demand](adoption.md),
 [The Agent Arms Race](agent-arms-race.md) on automation, shared verification and accumulating security work,
 [The Security Governor](security-governor.md) on delayed feedback, sustainable delivery and risk budgets,
 [The Automation Tax](automation-economics.md) on local ownership, maintenance and lifetime savings,
+[Composable NPC skills](npc-skills.md) on offline learning and transfer to The Friday Release,
 [After the cutoff](friday-followup.md) on matched calendar, cohort and sustained response experiments,
 [The Cost of Change](cost-of-change.md) on [software architecture](architecture-networks.md)
 and [matched policy comparisons](cost-analysis.md),

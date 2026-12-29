@@ -58,9 +58,9 @@ seeds within the catalog limits (64 seeds, 128 trials). For example:
 
 ## Coverage
 
-The migration adds 26 selections. Of the 59 dated records at refresh,
+The migration adds 26 selections. Of the 60 dated records at refresh,
 39 provide inputs, 18 belong to existing catalog families or their earlier
-versions, and two remain archive-only. A family link is not a claim that
+versions, and three remain archive-only. A family link is not a claim that
 its interactive recipe contains every arm in a research panel.
 
 | Catalog ID | Source and comparison |
@@ -92,4 +92,6 @@ bonus, which [settings](../../src/engine/playbooks/settings.js) accepts
 but no longer applies. It is not the later developer-flow study.
 `2026-12-23-enterprise-aw` verifies frozen ranking and input hashes on
 500 matched groups; it is not `cost-of-automation`. Use the
-[enterprise runner](enterprise-aw.md) for that protocol.
+[enterprise runner](enterprise-aw.md) for that protocol. The
+[NPC skills transfer study](npc-skills.md) builds and checks a trained
+skill library, a different protocol from `npc-cognition`.

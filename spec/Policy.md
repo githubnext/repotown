@@ -7,6 +7,10 @@ test measures prediction. Paired towns measure behavior. Only a confirmatory
 revision with all mandatory evidence can qualify. Qualification gives it **no
 authority** until shadow evaluation and explicit, bounded activation.
 
+The [composable skills experiment](empirical/npc-skills.md) uses this
+feature schema, trainer and paired simulations. Its synthetic use gate is
+not registry qualification and confers no deployment authority.
+
 Sections 1–29 are stable requirements (R1–R29), not a list of passed tests.
 The [lifecycle runner](../scripts/policy/lifecycle.mjs) covers V0–V20 in
 synthetic towns. See [implementation and evidence](#implementation-and-evidence),

@@ -2,6 +2,7 @@ import { ENGINES, SIGNS } from "../catalog.js";
 import { MAX_BODY } from "../issues.js";
 import { withImages } from "./images.js";
 import { createTimeline } from "./timeline.js";
+import { blockingFailure, pullDecision } from "../checks.js";
 import hud from "./hud.json" with { type: "json" };
 
 export function bindTabs(tabs, panels, changed = () => {}) {
@@ -63,12 +64,79 @@ function description(h, body) {
   return blocks;
 }
 
+function checkDuration(seconds) {
+  const total = Math.ceil(seconds), hours = Math.floor(total / 3600), minutes = Math.floor(total / 60) % 60;
+  return [hours && `${hours}h`, minutes && `${minutes}m`, (!total || total % 60) && `${total % 60}s`].filter(Boolean).join(" ");
+}
+
+function checkPanel(h, octicon) {
+  const summary = h("summary"), body = h("section");
+  const panel = h("details", { class: "ccity-work-card ccity-checks", "aria-label": "Check results", open: true, hidden: true }, summary, body);
+  const providers = new Map([["github-actions", "GitHub Actions"], ["azure-pipelines", "Azure Pipelines"], ["external", "External checks"]]);
+  const labels = { success: "Successful", failure: "Failed", queued: "Queued", in_progress: "In progress", neutral: "Neutral",
+    skipped: "Skipped", cancelled: "Cancelled", timed_out: "Timed out", action_required: "Action required", stale: "Stale" };
+  function icon(state) {
+    const [name, tone] = SIGNS[`run:${state}`];
+    return octicon(name, `var(--_cc-${state === "queued" ? "run" : tone})`);
+  }
+  let previous;
+  function render(item) {
+    panel.hidden = !item.requiredChecks?.length && !item.checkObservations?.length;
+    if (panel.hidden) return;
+    const key = JSON.stringify([item.requiredChecks, item.requireCI, item.checks, item.checkObservations]);
+    if (previous === key) return;
+    previous = key;
+    const decision = pullDecision(item);
+    const required = new Set([...decision.satisfied, ...decision.pending, ...decision.failed].flatMap(rule => rule.observations));
+    const groups = new Map(), counts = { failing: 0, expected: 0, pending: 0, successful: 0, skipped: 0, neutral: 0 };
+    function add(provider, state, name, status, needed) {
+      if (!groups.has(provider)) groups.set(provider, h("ul", { "aria-label": providers.get(provider) ?? provider }));
+      groups.get(provider).append(h("li", {}, icon(state), h("span", {}, h("strong", {}, name), " ", h("small", {}, status)),
+        h("span", { class: "ccity-check-badge" }, needed ? "Required" : "Optional")));
+    }
+    for (const rule of decision.missing) {
+      counts.expected++;
+      add(rule.provider ?? "Any provider", "queued", rule.app ? `${rule.app} / ${rule.context}` : rule.context,
+        "Expected — Waiting for status to be reported", true);
+    }
+    for (const row of decision.current) {
+      const result = row.conclusion ?? row.status;
+      const category = !row.conclusion ? "pending" : result === "success" ? "successful" :
+        result === "skipped" || result === "neutral" ? result : "failing";
+      counts[category]++;
+      const state = category === "failing" ? "failure" : category === "pending" ? result === "queued" ? "queued" : "running" :
+        category === "successful" ? "success" : "skipped";
+      const matrix = row.evidence?.leg ?? row.matrix;
+      const name = [row.app !== row.provider && row.app, row.workflow !== row.context && row.workflow, row.context].filter(Boolean).join(" / ");
+      const attempt = row.jobAttempt > 1 ? `${row.attempt}.${row.jobAttempt}` : row.attempt;
+      const duration = row.startedAt != null && row.completedAt != null ? ` in ${checkDuration(row.completedAt - row.startedAt)}` : "";
+      add(row.provider, state, matrix ? `${name} (${matrix})` : name,
+        `${labels[result]}${duration}${row.tolerated ? " (tolerated)" : ""} · Attempt ${attempt}`,
+        item.requiredChecks ? required.has(row) : item.requireCI !== false);
+    }
+    const waiting = counts.expected || counts.pending;
+    const title = counts.failing ? "Some checks were not successful" : waiting ? "Some checks haven’t completed yet" :
+      counts.skipped || counts.neutral ? "All checks have completed" : "All checks have passed";
+    const totals = Object.entries(counts).filter(([, n]) => n).map(([label, n]) => `${n} ${label}`).join(", ");
+    summary.replaceChildren(icon(counts.failing ? "failure" : waiting ? "queued" : "success"),
+      h("span", { "aria-live": "polite" }, h("strong", {}, title),
+        h("small", {}, `${totals} ${decision.current.length + counts.expected === 1 ? "check" : "checks"}`)),
+      octicon("chevron-left", "currentColor"));
+    const verdict = decision.eligible ? "Checks allow merging" : `Merging is blocked: ${decision.reasons.join("; ")}`;
+    body.replaceChildren(...[...groups].map(([provider, list]) => h("section", {},
+      h("header", {}, providers.get(provider) ?? provider), list)), h("p", {}, verdict));
+  }
+  return { panel, render };
+}
+
 export function workDetails(h, octicon, authorFace, load) {
   const meta = h("div", { class: "ccity-work-meta" });
   const card = h("article", { class: "ccity-work-card", "aria-label": "Description" });
+  const checks = checkPanel(h, octicon);
   let current, extra, error, previousBody, previousAuthor, previousDate, previousMessage;
   function render(item, defaultBranch) {
     current = item;
+    if (item.kind === "pull") checks.render(item);
     meta.replaceChildren(workState(h, octicon, item));
     if (item.kind === "pull" && item.branch) {
       const base = extra?.base || item.base || (!load && !item.repo && defaultBranch);
@@ -95,7 +163,7 @@ export function workDetails(h, octicon, authorFace, load) {
     error = `Could not load description: ${reason.message}`;
     if (card.isConnected) render(current);
   });
-  return { meta, card, render };
+  return { meta, card, checks: checks.panel, render };
 }
 
 // Current GitHub text belongs to this dialog, never to the historical model.
@@ -254,7 +322,7 @@ function mergeState(item) {
   if (item.stack?.conflict) return "conflict";
   if (item.review === "changes") return "changes";
   if (item.review !== "approved") return "review";
-  if (item.stack?.ciBlocked) return item.checks === "failure" ? "failing" : "checks";
+  if (item.stack?.ciBlocked) return blockingFailure(item) ? "failing" : "checks";
   return "unavailable";
 }
 

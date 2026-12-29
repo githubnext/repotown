@@ -60,7 +60,7 @@ function rowsOf(data, options = {}) {
 
 function repoFields(value) {
   const repo = {};
-  for (const key of ["name", "host", "stars"]) if (value[key] !== undefined) repo[key] = value[key];
+  for (const key of ["name", "host", "stars", "requiredChecks"]) if (value[key] !== undefined) repo[key] = value[key];
   return repo;
 }
 

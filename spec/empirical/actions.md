@@ -19,6 +19,9 @@ extend this worker without changing its default two-versus-four control.
 For opt-in elastic pools, see [runner provisioning and The Monday Morning
 Surge](runner-provisioning.md). Fleet decisions change physical supply;
 the existing job scheduler still decides every grant.
+For enterprise runner groups, budgets, chargeback and the three control
+planes, see [enterprise capacity and The Enterprise
+Commons](enterprise-capacity.md).
 
 For synthetic material integrity, pass `{ lineage: buildLineage(conditions) }`
 as the runtime's third argument and supply `event.build` with `resources`,
@@ -249,6 +252,106 @@ model. Review load counts consumed seconds; queue counts include in-service
 items. Throughput is merges per simulated hour. The observer never writes
 to a town, and neither lane feeds back into CI. Use `mixedTown` for a live
 playbook and merge-queue check instead.
+
+## Revision checks and mixed providers
+
+A check is evidence about a revision, not a write to the PR's merge
+verdict. The [observation store](../../src/engine/checks.js) partitions
+receipts by repository, subject (`commit`, `pull_request`, `merge_group`)
+and target ID. Matching also requires the exact head and optional tested
+`mergeSha`. Supply a new `work.head` on each push and a new `mergeSha`
+when the speculative tree changes. Without a Git identity, a standalone
+pull uses its branch, base, size, health and modeled files as a synthetic
+revision. Each speculative queue group has its own serial and checks;
+rebuilding a prefix cannot reuse the previous group's passes.
+
+The logical key is provider, publishing `app`, context, workflow or
+pipeline, job, matrix leg (including reusable caller) and trigger.
+An observation ID additionally pins the target revision, execution,
+run attempt and job attempt. Publish complete snapshots: `queued`,
+`in_progress`, then `completed`, with simulation seconds `requestedAt`,
+`startedAt` and `completedAt` as applicable. A terminal snapshot can
+arrive first. Duplicates and regressions are ignored; contradictory
+updates at the same stage are errors. Request time, provider sequence,
+attempts and stable identifiers break ties, never arrival order. An old
+head's late success is historical even if it finished last.
+
+Repository `requiredChecks` and default `branch.requiredChecks` are
+additive. For example:
+
+```js
+const policy = {
+  requiredChecks: [
+    { context: "build", provider: "github-actions" },
+    { context: "unit", provider: "github-actions" },
+  ],
+  branch: { requiredChecks: [{ context: "integration-tests", provider: "azure-pipelines" }] },
+};
+```
+
+Every matching current leg must pass. Omit `provider` or `app` to accept
+all matching publishers on that dimension. A missing or filtered check
+blocks, as does pending work. `success`, `neutral`, `skipped` and a
+tolerated failure pass ordinary policy. Other failures, `cancelled`,
+`timed_out`, `action_required` and `stale` block a required context.
+Manual dispatch does not supply automatic evidence. An explicit empty
+list imposes no requirements. Without explicit rules, `requireCI` still
+governs the aggregate, including imported towns. `pull.checks` reports
+health, not permission: an optional failure can coexist with an approved,
+mergeable PR. `checksAllowMerge` evaluates CI; review, conflicts and queue
+membership remain separate. Strict evaluation requires actual execution
+and success. SOC2 named job evidence uses only known Actions jobs for the
+merged head, not a green aggregate or another publisher's namesake.
+
+On a synthetic world, register providers **before** the triggering edit.
+Registration does not replay old events or backfill imported PRs.
+
+```js
+import { azurePipelines } from "../../src/engine/check-providers.js";
+
+world.checks.register({ ...azurePipelines, triggers: ["pull_request", "merge_group"],
+  queue: 120, duration: 60, delay: 10, reliability: .95, loss: .01,
+  cancelSuperseded: true, capacity: "hosted", cost: 2 });
+world.checks.register({ provider: "external", context: "quality", paths: ["src/**"] });
+```
+
+The [scheduler](../../src/engine/check-providers.js) accepts subject or
+activity triggers (`ready_for_review` needs explicit opt-in), path globs,
+fixed queue, execution and reporting delays in seconds, and seeded success
+and terminal-message loss probabilities. A lost report remains pending.
+`cancel(execution)` acts only before execution ends. Capacity is a reference,
+not a second runner pool. The Azure fixture does not interpret pipelines.
+Independent producers can instead `publish` a snapshot, spreading
+`world.checks.target(id)` captured **at request time**, adding `provider`,
+`context`, `execution`, status, timestamps, conclusion and optional `cause`
+and `evidence`. The Actions publisher is reserved. Neither registration
+nor reporting spends Actions capacity or AI credits.
+
+`world.checks.observations(idOrTarget)` includes history. `decision(id,
+{ strict: true })` selects strict evidence; omit the options for the merge
+decision. `metrics(id)` reports current-revision queue and execution
+seconds by provider, missing and stale counts, optional and blocking
+failures, retained attempts per live leg, and cost per validated revision.
+Costs sum observed job charges and external quotes, not another debit.
+The critical provider is the missing provider or the last required report.
+Waiting time includes unmet explicit requirements; blocked time counts only
+open, otherwise ready pulls. `provenance(id)` links the revision, executions,
+checks, decision and eventual merge, including group checks at promotion.
+`investigate(id, policy)` exposes the investigation desk and its telemetry
+export. The host emits `check:observed` and `check:decision`; replicas get
+current receipts on pull rows rather than every transition in the event ring.
+
+Checkpoints include outstanding deliveries, wait clocks, promotion evidence
+and observations. The store retains current legs and up to 64 superseded
+attempts per subject, with a shared window of 32 retired groups and commits.
+Excessive fan-out is rejected rather than silently evicting active checks.
+These limits do not truncate the kernel's own execution journal.
+
+Run `npm run study -- spec/empirical/heterogeneous-ci.json --jobs 1`.
+Seed 2 runs eight one-minute steps. Actions passes while Azure queues,
+quality fails, then Azure fails. After a push, a delayed successful rerun
+of the old revision cannot unblock the new one. Both required providers
+then pass on `next`: `health` is `failure` but `mergeable` is `true`.
 
 ## Observation, replay and migration
 
