@@ -74,6 +74,10 @@ function results(study, rows, summary = dashboard(study, rows)) {
 
 async function render() {
   const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash === "calibration") {
+    const { calibrationDashboard } = await import("./calibration-dashboard.js");
+    return calibrationDashboard(main, status, download);
+  }
   if (hash === "forecast") {
     const { forecastDashboard } = await import("./forecast/dashboard.js");
     return forecastDashboard(main, status, download);
@@ -87,6 +91,7 @@ async function render() {
     main.append(h("h1", {}, "RepoTown studies"), h("p", {}, "Compare policies on the same seeds. Runs stay in your browser and never change your town."),
       h("p", {}, "Create a study in Clover chat: ", h("code", {}, "/studies create my-review review-gates 7,19")),
       h("p", {}, h("a", { href: "?cityTime#forecast" }, "Forecast study outcomes"), " · Prediction bands, risk and matched sensitivities"),
+      h("p", {}, h("a", { href: "#calibration" }, "Inspect enterprise calibration"), " · Compare plausible towns and withheld outcomes"),
       h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director, progressive deployments and software architecture"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);
@@ -120,7 +125,7 @@ async function render() {
       entry.title, h("strong", {}, trial.arm), `Seed ${trial.seed} · Step ${trial.steps}`,
       h("span", {}, entry.id === "shared-build" ? "Investigation · commit before reveal" :
         entry.id === "dummy" ? "Queue snapshot: closed issues represent reviewed items." :
-        ["observability", "actions-capacity", "runner-provisioning"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
+        ["observability", "actions-capacity", "runner-provisioning", "calibrated-enterprise"].includes(entry.id) ? "Worker snapshot at cutoff, not a city replay." : "Paused at cutoff"));
     status.textContent = "Loading attempt…";
     const { explore } = await import("./study-town.js");
     await explore(main, entry.id, trial);
@@ -152,6 +157,7 @@ async function render() {
       status.textContent = "Study link copied. Results stay in this browser.";
     } catch { status.textContent = `Copy this link: ${shareLink(spec)}`; }
   } }, "Copy study link"), download("Download entry", `${spec.id}.json`, spec));
+  if (entry.id === "calibrated-enterprise") actions.append(h("a", { href: "#calibration" }, "Inspect calibration evidence"));
   if (!catalog.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {
     const save = h("button", { async onclick() {
       try {

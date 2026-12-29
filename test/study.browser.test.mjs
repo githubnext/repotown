@@ -4,6 +4,31 @@ import { runTrials, study } from "../scripts/study.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("calibration shows synthetic uncertainty and never falls back to example results on a bad import", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#calibration` });
+  await loaded;
+  const result = await evaluate(async ({ document, DataTransfer, File }) => {
+    const main = document.querySelector("main"), status = document.querySelector('[role="status"]');
+    const example = main.textContent;
+    const input = main.querySelector('input[type="file"]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['{"version":1,"design":{}}'], "private.json"));
+    input.files = transfer.files;
+    await input.onchange();
+    const invalid = status.textContent;
+    const stale = !!main.querySelector("table");
+    [...main.querySelectorAll("button")].find(b => b.textContent === "Restore example").click();
+    return { example, invalid, stale, restored: !!main.querySelector('table[aria-label="Independent predictions"]') };
+  });
+  assert.match(result.example, /interval includes no change/);
+  assert.match(result.example, /Missing transitions/);
+  assert.match(result.invalid, /Cannot display report/);
+  assert.equal(result.stale, false);
+  assert.equal(result.restored, true);
+});
+
 cityTest("The Automation Tax shows a reviewed push, restructuring debt and paid recovery", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

@@ -1,0 +1,1782 @@
+{
+  "version": 1,
+  "study": "The Calibrated Enterprise",
+  "status": "complete",
+  "source": "synthetic",
+  "dataset": "190cca2495ee448f42f8bd2961ff6657fb89e5deba798ddddc24ba6e62317fdd",
+  "revision": "97389f97ce7e8707bd981bed50e5068cf080736d334120786f70e895faefb5cc",
+  "limitations": [
+    "No empirical causal claim",
+    "Finite screening cannot prove absence of plausible parameters",
+    "Shared runners couple teams; validation is not a new enterprise",
+    "Observed events only; missing support is not zero"
+  ],
+  "sensitivity": {
+    "base": {
+      "execution": {
+        "n": 6,
+        "muStar": 0,
+        "signed": {
+          "estimate": 0,
+          "n": 6,
+          "se": 0,
+          "ci95": [
+            0,
+            0
+          ]
+        },
+        "insensitive": true
+      },
+      "throughput": {
+        "n": 6,
+        "muStar": 4.333333333333333,
+        "signed": {
+          "estimate": 4.333333333333333,
+          "n": 6,
+          "se": 1.5846485765339617,
+          "ci95": [
+            1.2274221233267681,
+            7.439244543339898
+          ]
+        },
+        "insensitive": false
+      },
+      "contention": {
+        "n": 6,
+        "muStar": 1.143956043956044,
+        "signed": {
+          "estimate": -1.143956043956044,
+          "n": 6,
+          "se": 0.7543359081466066,
+          "ci95": [
+            -2.6224544239233927,
+            0.3345423360113047
+          ]
+        },
+        "insensitive": false
+      }
+    },
+    "borrowed": {
+      "execution": {
+        "n": 6,
+        "muStar": 0,
+        "signed": {
+          "estimate": 0,
+          "n": 6,
+          "se": 0,
+          "ci95": [
+            0,
+            0
+          ]
+        },
+        "insensitive": true
+      },
+      "throughput": {
+        "n": 6,
+        "muStar": 3.3333333333333335,
+        "signed": {
+          "estimate": 3.3333333333333335,
+          "n": 6,
+          "se": 1.5202339001321838,
+          "ci95": [
+            0.35367488907425315,
+            6.312991777592414
+          ]
+        },
+        "insensitive": false
+      },
+      "contention": {
+        "n": 6,
+        "muStar": 0.9058608058608059,
+        "signed": {
+          "estimate": -0.9058608058608059,
+          "n": 6,
+          "se": 0.7892508163813386,
+          "ci95": [
+            -2.45279240596823,
+            0.641070794246618
+          ]
+        },
+        "insensitive": false
+      }
+    },
+    "service": {
+      "execution": {
+        "n": 6,
+        "muStar": 4,
+        "signed": {
+          "estimate": 4,
+          "n": 6,
+          "se": 0,
+          "ci95": [
+            4,
+            4
+          ]
+        },
+        "insensitive": false
+      },
+      "throughput": {
+        "n": 6,
+        "muStar": 7,
+        "signed": {
+          "estimate": -7,
+          "n": 6,
+          "se": 1.3416407864998738,
+          "ci95": [
+            -9.629615941539752,
+            -4.370384058460248
+          ]
+        },
+        "insensitive": false
+      },
+      "contention": {
+        "n": 6,
+        "muStar": 0.7236467236467236,
+        "signed": {
+          "estimate": 0.7236467236467236,
+          "n": 6,
+          "se": 0.4850338449009782,
+          "ci95": [
+            -0.22701961235919366,
+            1.6743130596526408
+          ]
+        },
+        "insensitive": false
+      }
+    }
+  },
+  "predictive": {
+    "prior": {
+      "execution": {
+        "n": 96,
+        "interval": [
+          1,
+          2.5,
+          4
+        ]
+      },
+      "throughput": {
+        "n": 96,
+        "interval": [
+          6,
+          13,
+          17
+        ]
+      },
+      "contention": {
+        "n": 96,
+        "interval": [
+          0,
+          0.0625,
+          1.5
+        ]
+      }
+    },
+    "posterior": {
+      "execution": {
+        "n": 12,
+        "interval": [
+          2,
+          2,
+          2
+        ]
+      },
+      "throughput": {
+        "n": 12,
+        "interval": [
+          11,
+          13.5,
+          15.899999999999999
+        ]
+      },
+      "contention": {
+        "n": 12,
+        "interval": [
+          0,
+          0.02631578947368421,
+          0.3633333333333333
+        ]
+      }
+    }
+  },
+  "evidence": {
+    "rhythm": {
+      "role": "validation",
+      "observed": 11.5,
+      "simulated": 11.772442588726513,
+      "n": 166,
+      "m": 479,
+      "noiseFloor": 1.2178632460075576,
+      "independentWindows": 4,
+      "w1": 0.8021606258017455
+    },
+    "selection": {
+      "role": "validation",
+      "observed": 7.807228915662651,
+      "simulated": 7.51356993736952,
+      "n": 166,
+      "m": 479,
+      "noiseFloor": 0.19038961878992344,
+      "independentWindows": 4,
+      "w1": 0.3681112760017101
+    },
+    "responsiveness": {
+      "role": "validation",
+      "observed": 0.875,
+      "simulated": 0.630057803468208,
+      "n": 56,
+      "m": 173,
+      "noiseFloor": 0.4404761904761904,
+      "independentWindows": 4,
+      "w1": 0.2680635838150287
+    },
+    "interruptions": {
+      "role": "validation",
+      "observed": 6.25,
+      "simulated": 7,
+      "n": 4,
+      "m": 12,
+      "noiseFloor": 1.1666666666666667,
+      "independentWindows": 4,
+      "w1": 0.75
+    },
+    "inactivity": {
+      "role": "validation",
+      "observed": 2.8857142857142857,
+      "simulated": 2.980769230769231,
+      "n": 105,
+      "m": 312,
+      "noiseFloor": 0.6682608695652176,
+      "independentWindows": 4,
+      "w1": 0.2615384615384614
+    },
+    "workload": {
+      "role": "validation",
+      "observed": 3.8378378378378377,
+      "simulated": 4.12,
+      "n": 37,
+      "m": 100,
+      "noiseFloor": 0.9833333333333335,
+      "independentWindows": 4,
+      "w1": 0.3989189189189191
+    },
+    "specialization": {
+      "role": "validation",
+      "observed": 0.9423717595146167,
+      "simulated": 0.9318951089695139,
+      "n": 37,
+      "m": 100,
+      "noiseFloor": 0.011346938775510204,
+      "independentWindows": 4,
+      "w1": 0.010476650545102925
+    },
+    "ownership": {
+      "role": "validation",
+      "observed": 1,
+      "simulated": 1,
+      "n": 56,
+      "m": 173,
+      "noiseFloor": 0,
+      "independentWindows": 4,
+      "w1": 0
+    },
+    "collaboration": {
+      "role": "validation",
+      "observed": 2.0833333333333335,
+      "simulated": 2.2,
+      "n": 12,
+      "m": 35,
+      "noiseFloor": 0.38888888888888884,
+      "independentWindows": 4,
+      "w1": 0.12619047619047621
+    },
+    "concentration": {
+      "role": "validation",
+      "observed": 0.596062925170068,
+      "simulated": 0.5719054997660439,
+      "n": 12,
+      "m": 35,
+      "noiseFloor": 0.1722568657092467,
+      "independentWindows": 4,
+      "w1": 0.02961774286434151
+    },
+    "arrivals": {
+      "role": "calibration",
+      "observed": 31.25,
+      "simulated": 29.25,
+      "n": 4,
+      "m": 12,
+      "noiseFloor": 2.1666666666666665,
+      "independentWindows": 4,
+      "w1": 2
+    },
+    "throughput": {
+      "role": "calibration",
+      "observed": 12.25,
+      "simulated": 13.333333333333334,
+      "n": 4,
+      "m": 12,
+      "noiseFloor": 0.5,
+      "independentWindows": 4,
+      "w1": 1.7500000000000002
+    },
+    "backlogAge": {
+      "role": "validation",
+      "observed": 16.653846153846153,
+      "simulated": 16.297029702970296,
+      "n": 78,
+      "m": 202,
+      "noiseFloor": 1.085971055088702,
+      "independentWindows": 4,
+      "w1": 0.44389438943894427
+    },
+    "rework": {
+      "role": "validation",
+      "observed": null,
+      "simulated": null,
+      "n": 0,
+      "m": 0,
+      "noiseFloor": null,
+      "independentWindows": 0,
+      "w1": null
+    },
+    "abandonment": {
+      "role": "validation",
+      "observed": null,
+      "simulated": null,
+      "n": 0,
+      "m": 0,
+      "noiseFloor": null,
+      "independentWindows": 0,
+      "w1": null
+    },
+    "contention": {
+      "role": "calibration",
+      "observed": 0.06557377049180328,
+      "simulated": 0.1,
+      "n": 61,
+      "m": 190,
+      "noiseFloor": 0.06329365079365079,
+      "independentWindows": 4,
+      "w1": 0.03442622950819674
+    },
+    "execution": {
+      "role": "calibration",
+      "observed": 2,
+      "simulated": 2,
+      "n": 54,
+      "m": 174,
+      "noiseFloor": 0,
+      "independentWindows": 4,
+      "w1": 0
+    },
+    "retries": {
+      "role": "validation",
+      "observed": null,
+      "simulated": null,
+      "n": 0,
+      "m": 0,
+      "noiseFloor": null,
+      "independentWindows": 0,
+      "w1": null
+    },
+    "cancellations": {
+      "role": "validation",
+      "observed": null,
+      "simulated": null,
+      "n": 0,
+      "m": 0,
+      "noiseFloor": null,
+      "independentWindows": 0,
+      "w1": null
+    },
+    "dependencies": {
+      "role": "validation",
+      "observed": 1,
+      "simulated": 1,
+      "n": 33,
+      "m": 102,
+      "noiseFloor": 0,
+      "independentWindows": 4,
+      "w1": 0
+    },
+    "adoption": {
+      "role": "validation",
+      "observed": 19,
+      "simulated": 19.833333333333332,
+      "n": 4,
+      "m": 12,
+      "noiseFloor": 1,
+      "independentWindows": 4,
+      "w1": 1.1666666666666665
+    },
+    "maintenance": {
+      "role": "development",
+      "observed": 1,
+      "simulated": null,
+      "n": 15,
+      "m": 0,
+      "noiseFloor": 0,
+      "independentWindows": 4,
+      "w1": null
+    },
+    "failures": {
+      "role": "validation",
+      "observed": 1,
+      "simulated": 1,
+      "n": 4,
+      "m": 12,
+      "noiseFloor": 0,
+      "independentWindows": 3,
+      "w1": 0
+    },
+    "recovery": {
+      "role": "validation",
+      "observed": 9,
+      "simulated": 9.090909090909092,
+      "n": 4,
+      "m": 11,
+      "noiseFloor": 0,
+      "independentWindows": 4,
+      "w1": 0.09090909090909094
+    }
+  },
+  "recovery": {
+    "base": {
+      "truth": 2,
+      "posteriorMass": 0.15056929095317065
+    },
+    "borrowed": {
+      "truth": 1,
+      "posteriorMass": 0.6155808962186052
+    },
+    "service": {
+      "truth": 2,
+      "posteriorMass": 0.9999999999999999
+    }
+  },
+  "globalSensitivity": {
+    "base": {
+      "execution": {
+        "n": 48,
+        "rank": 0.21666666666666667
+      },
+      "throughput": {
+        "n": 48,
+        "rank": 0.20787015223636732
+      },
+      "contention": {
+        "n": 48,
+        "rank": -0.4053313925512231
+      }
+    },
+    "borrowed": {
+      "execution": {
+        "n": 48,
+        "rank": 0.02282177322938192
+      },
+      "throughput": {
+        "n": 48,
+        "rank": 0.3139527982454146
+      },
+      "contention": {
+        "n": 48,
+        "rank": -0.4079418075487136
+      }
+    },
+    "service": {
+      "execution": {
+        "n": 48,
+        "rank": 1
+      },
+      "throughput": {
+        "n": 48,
+        "rank": -0.7417028023317558
+      },
+      "contention": {
+        "n": 48,
+        "rank": 0.5742194727808994
+      }
+    }
+  },
+  "equivalent": [
+    {
+      "availableHourDifference": -24,
+      "minDeliveries": 0,
+      "maxDeliveries": 0
+    },
+    {
+      "availableHourDifference": -24,
+      "minDeliveries": -1,
+      "maxDeliveries": 0
+    },
+    {
+      "availableHourDifference": -48,
+      "minDeliveries": -1,
+      "maxDeliveries": 0
+    },
+    {
+      "availableHourDifference": -24,
+      "minDeliveries": 0,
+      "maxDeliveries": 0
+    },
+    {
+      "availableHourDifference": -24,
+      "minDeliveries": 0,
+      "maxDeliveries": 0
+    }
+  ],
+  "ablation": {
+    "netUpkeepError": -3.0833333333333335,
+    "deliveryError95": [
+      -1,
+      0.5
+    ]
+  },
+  "inventory": [
+    {
+      "observed": 2,
+      "simulated": 0,
+      "transition": "[\"actor\",\"work\",\"maintain\"]",
+      "status": "impossible",
+      "interval": [
+        1.25,
+        2.75
+      ],
+      "noiseFloor": 1,
+      "candidate": "Explicit workflow upkeep work",
+      "competing": [
+        "Observation coding differences",
+        "Missing workflow coverage",
+        "Finite sample or configuration uncertainty"
+      ],
+      "prediction": "On fresh demand, the candidate reduces missing transitions without increasing delivery error.",
+      "change": "Enable charged upkeep tasks behind an opt-in policy.",
+      "confirmation": "New independent enterprise blocks, paired disabled / enabled / ablated; report complexity and extra work."
+    },
+    {
+      "observed": 0.25,
+      "simulated": 0,
+      "transition": "[\"actor\",\"maintain\",\"maintain\"]",
+      "status": "impossible",
+      "interval": [
+        0,
+        0.75
+      ],
+      "noiseFloor": 0.5,
+      "candidate": "Explicit workflow upkeep work",
+      "competing": [
+        "Observation coding differences",
+        "Missing workflow coverage",
+        "Finite sample or configuration uncertainty"
+      ],
+      "prediction": "On fresh demand, the candidate reduces missing transitions without increasing delivery error.",
+      "change": "Enable charged upkeep tasks behind an opt-in policy.",
+      "confirmation": "New independent enterprise blocks, paired disabled / enabled / ablated; report complexity and extra work."
+    },
+    {
+      "observed": 2.5,
+      "simulated": 0,
+      "transition": "[\"actor\",\"maintain\",\"work\"]",
+      "status": "impossible",
+      "interval": [
+        2,
+        3.5
+      ],
+      "noiseFloor": 1,
+      "candidate": "Explicit workflow upkeep work",
+      "competing": [
+        "Observation coding differences",
+        "Missing workflow coverage",
+        "Finite sample or configuration uncertainty"
+      ],
+      "prediction": "On fresh demand, the candidate reduces missing transitions without increasing delivery error.",
+      "change": "Enable charged upkeep tasks behind an opt-in policy.",
+      "confirmation": "New independent enterprise blocks, paired disabled / enabled / ablated; report complexity and extra work."
+    },
+    {
+      "observed": 1.75,
+      "simulated": 0,
+      "transition": "[\"issue\",\"arrive\",\"maintain\"]",
+      "status": "impossible",
+      "interval": [
+        1.25,
+        2
+      ],
+      "noiseFloor": 0.5,
+      "candidate": "Explicit workflow upkeep work",
+      "competing": [
+        "Observation coding differences",
+        "Missing workflow coverage",
+        "Finite sample or configuration uncertainty"
+      ],
+      "prediction": "On fresh demand, the candidate reduces missing transitions without increasing delivery error.",
+      "change": "Enable charged upkeep tasks behind an opt-in policy.",
+      "confirmation": "New independent enterprise blocks, paired disabled / enabled / ablated; report complexity and extra work."
+    },
+    {
+      "observed": 3.5,
+      "simulated": 0,
+      "transition": "[\"issue\",\"maintain\",\"work\"]",
+      "status": "impossible",
+      "interval": [
+        3,
+        4
+      ],
+      "noiseFloor": 0.6666666666666666,
+      "candidate": "Explicit workflow upkeep work",
+      "competing": [
+        "Observation coding differences",
+        "Missing workflow coverage",
+        "Finite sample or configuration uncertainty"
+      ],
+      "prediction": "On fresh demand, the candidate reduces missing transitions without increasing delivery error.",
+      "change": "Enable charged upkeep tasks behind an opt-in policy.",
+      "confirmation": "New independent enterprise blocks, paired disabled / enabled / ablated; report complexity and extra work."
+    },
+    {
+      "observed": 1.75,
+      "simulated": 0,
+      "transition": "[\"issue\",\"work\",\"maintain\"]",
+      "status": "impossible",
+      "interval": [
+        1.25,
+        2
+      ],
+      "noiseFloor": 0.5,
+      "candidate": "Explicit workflow upkeep work",
+      "competing": [
+        "Observation coding differences",
+        "Missing workflow coverage",
+        "Finite sample or configuration uncertainty"
+      ],
+      "prediction": "On fresh demand, the candidate reduces missing transitions without increasing delivery error.",
+      "change": "Enable charged upkeep tasks behind an opt-in policy.",
+      "confirmation": "New independent enterprise blocks, paired disabled / enabled / ablated; report complexity and extra work."
+    },
+    {
+      "observed": 0.25,
+      "simulated": 0,
+      "transition": "[\"issue\",\"maintain\",\"maintain\"]",
+      "status": "impossible",
+      "interval": [
+        0,
+        0.75
+      ],
+      "noiseFloor": 0.5,
+      "candidate": "Explicit workflow upkeep work",
+      "competing": [
+        "Observation coding differences",
+        "Missing workflow coverage",
+        "Finite sample or configuration uncertainty"
+      ],
+      "prediction": "On fresh demand, the candidate reduces missing transitions without increasing delivery error.",
+      "change": "Enable charged upkeep tasks behind an opt-in policy.",
+      "confirmation": "New independent enterprise blocks, paired disabled / enabled / ablated; report complexity and extra work."
+    },
+    {
+      "observed": 0.25,
+      "simulated": 0,
+      "transition": "[\"actor\",\"maintain\",\"complete\"]",
+      "status": "impossible",
+      "interval": [
+        0,
+        0.75
+      ],
+      "noiseFloor": 0.5,
+      "candidate": "Explicit workflow upkeep work",
+      "competing": [
+        "Observation coding differences",
+        "Missing workflow coverage",
+        "Finite sample or configuration uncertainty"
+      ],
+      "prediction": "On fresh demand, the candidate reduces missing transitions without increasing delivery error.",
+      "change": "Enable charged upkeep tasks behind an opt-in policy.",
+      "confirmation": "New independent enterprise blocks, paired disabled / enabled / ablated; report complexity and extra work."
+    }
+  ],
+  "waves": [
+    {
+      "wave": 0,
+      "retained": 10,
+      "priorVolume": 0.20833333333333334,
+      "reasons": {
+        "execution": 36,
+        "throughput": 2
+      }
+    },
+    {
+      "wave": 1,
+      "retained": 23,
+      "priorVolume": 0.3789661033686449,
+      "reasons": {
+        "execution": 9,
+        "throughput": 2
+      }
+    }
+  ],
+  "process": {
+    "js": 0.023811886496413148,
+    "variants": 0.07113808422270881,
+    "transitions": [
+      {
+        "key": "[\"issue\",\"arrive\",\"ready\"]",
+        "actual": 99,
+        "predicted": 275,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ready\",\"work\"]",
+        "actual": 46,
+        "predicted": 151,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"work\",\"work\"]",
+        "actual": 44,
+        "predicted": 159,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"work\",\"handoff\"]",
+        "actual": 44,
+        "predicted": 95,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"handoff\",\"work\"]",
+        "actual": 42,
+        "predicted": 95,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"work\",\"start\"]",
+        "actual": 56,
+        "predicted": 183,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"start\",\"ci\"]",
+        "actual": 61,
+        "predicted": 190,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ci\",\"ci\"]",
+        "actual": 57,
+        "predicted": 163,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ci\",\"finish\"]",
+        "actual": 54,
+        "predicted": 174,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"finish\",\"approve\"]",
+        "actual": 52,
+        "predicted": 165,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"approve\",\"complete\"]",
+        "actual": 48,
+        "predicted": 151,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"complete\",\"notify\"]",
+        "actual": 23,
+        "predicted": 78,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"notify\",\"notify\"]",
+        "actual": 32,
+        "predicted": 101,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"automate\",\"arrive\"]",
+        "actual": 75,
+        "predicted": 228,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"arrive\",\"notify\"]",
+        "actual": 21,
+        "predicted": 61,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"notify\",\"ready\"]",
+        "actual": 20,
+        "predicted": 63,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"work\",\"work\"]",
+        "actual": 57,
+        "predicted": 186,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"work\",\"maintain\"]",
+        "actual": 8,
+        "predicted": 0,
+        "status": "impossible",
+        "explanation": "structural"
+      },
+      {
+        "key": "[\"actor\",\"maintain\",\"maintain\"]",
+        "actual": 1,
+        "predicted": 0,
+        "status": "impossible",
+        "explanation": "structural"
+      },
+      {
+        "key": "[\"actor\",\"maintain\",\"work\"]",
+        "actual": 10,
+        "predicted": 0,
+        "status": "impossible",
+        "explanation": "structural"
+      },
+      {
+        "key": "[\"actor\",\"work\",\"handoff\"]",
+        "actual": 13,
+        "predicted": 22,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"handoff\",\"work\"]",
+        "actual": 35,
+        "predicted": 77,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"work\",\"complete\"]",
+        "actual": 19,
+        "predicted": 74,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"complete\",\"approve\"]",
+        "actual": 13,
+        "predicted": 18,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"approve\",\"handoff\"]",
+        "actual": 10,
+        "predicted": 26,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"pull\",\"start\",\"finish\"]",
+        "actual": 50,
+        "predicted": 166,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"pull\",\"finish\",\"approve\"]",
+        "actual": 52,
+        "predicted": 165,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"commit\",\"start\",\"finish\"]",
+        "actual": 50,
+        "predicted": 166,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"workflow\",\"start\",\"finish\"]",
+        "actual": 50,
+        "predicted": 166,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"job\",\"start\",\"finish\"]",
+        "actual": 50,
+        "predicted": 166,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ready\",\"switch\"]",
+        "actual": 19,
+        "predicted": 72,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"switch\",\"reconstruct\"]",
+        "actual": 22,
+        "predicted": 80,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"reconstruct\",\"switch\"]",
+        "actual": 5,
+        "predicted": 10,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"reconstruct\",\"work\"]",
+        "actual": 15,
+        "predicted": 62,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ready\",\"reconstruct\"]",
+        "actual": 2,
+        "predicted": 2,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"reconstruct\",\"switch\"]",
+        "actual": 4,
+        "predicted": 8,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"switch\",\"reconstruct\"]",
+        "actual": 17,
+        "predicted": 57,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"reconstruct\",\"complete\"]",
+        "actual": 4,
+        "predicted": 21,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"complete\",\"complete\"]",
+        "actual": 7,
+        "predicted": 15,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"complete\",\"switch\"]",
+        "actual": 5,
+        "predicted": 22,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"switch\",\"work\"]",
+        "actual": 2,
+        "predicted": 4,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"switch\",\"complete\"]",
+        "actual": 3,
+        "predicted": 5,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"complete\",\"work\"]",
+        "actual": 4,
+        "predicted": 31,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"work\",\"switch\"]",
+        "actual": 12,
+        "predicted": 33,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"reconstruct\",\"work\"]",
+        "actual": 10,
+        "predicted": 37,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ready\",\"maintain\"]",
+        "actual": 7,
+        "predicted": 0,
+        "status": "impossible",
+        "explanation": "structural"
+      },
+      {
+        "key": "[\"issue\",\"maintain\",\"work\"]",
+        "actual": 14,
+        "predicted": 0,
+        "status": "impossible",
+        "explanation": "structural"
+      },
+      {
+        "key": "[\"issue\",\"work\",\"maintain\"]",
+        "actual": 7,
+        "predicted": 0,
+        "status": "impossible",
+        "explanation": "structural"
+      },
+      {
+        "key": "[\"issue\",\"maintain\",\"maintain\"]",
+        "actual": 1,
+        "predicted": 0,
+        "status": "impossible",
+        "explanation": "structural"
+      },
+      {
+        "key": "[\"actor\",\"approve\",\"work\"]",
+        "actual": 11,
+        "predicted": 23,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"work\",\"approve\"]",
+        "actual": 15,
+        "predicted": 53,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"approve\",\"complete\"]",
+        "actual": 2,
+        "predicted": 15,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"handoff\",\"start\"]",
+        "actual": 3,
+        "predicted": 4,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"switch\",\"work\"]",
+        "actual": 3,
+        "predicted": 3,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"complete\",\"recover\"]",
+        "actual": 4,
+        "predicted": 11,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"recover\",\"notify\"]",
+        "actual": 4,
+        "predicted": 11,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"arrive\",\"ready\"]",
+        "actual": 4,
+        "predicted": 12,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"ready\",\"work\"]",
+        "actual": 4,
+        "predicted": 12,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"work\",\"handoff\"]",
+        "actual": 4,
+        "predicted": 12,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"handoff\",\"work\"]",
+        "actual": 3,
+        "predicted": 10,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"work\",\"start\"]",
+        "actual": 3,
+        "predicted": 10,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"start\",\"ci\"]",
+        "actual": 4,
+        "predicted": 12,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"ci\",\"ci\"]",
+        "actual": 4,
+        "predicted": 10,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"ci\",\"finish\"]",
+        "actual": 4,
+        "predicted": 12,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"finish\",\"approve\"]",
+        "actual": 4,
+        "predicted": 12,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"approve\",\"complete\"]",
+        "actual": 4,
+        "predicted": 12,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"complete\",\"recover\"]",
+        "actual": 4,
+        "predicted": 11,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"recover\",\"notify\"]",
+        "actual": 4,
+        "predicted": 11,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"approve\",\"approve\"]",
+        "actual": 11,
+        "predicted": 45,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"work\",\"failed\"]",
+        "actual": 4,
+        "predicted": 12,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"finish\",\"complete\"]",
+        "actual": 1,
+        "predicted": 8,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"automate\",\"work\"]",
+        "actual": 1,
+        "predicted": 0,
+        "status": "missing",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"work\",\"reconstruct\"]",
+        "actual": 1,
+        "predicted": 5,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"arrive\",\"work\"]",
+        "actual": 1,
+        "predicted": 6,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"approve\",\"notify\"]",
+        "actual": 1,
+        "predicted": 4,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"reconstruct\",\"start\"]",
+        "actual": 2,
+        "predicted": 2,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ci\",\"approve\"]",
+        "actual": 4,
+        "predicted": 8,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"pull\",\"start\",\"approve\"]",
+        "actual": 4,
+        "predicted": 8,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"handoff\",\"complete\"]",
+        "actual": 3,
+        "predicted": 4,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"work\",\"ci\"]",
+        "actual": 4,
+        "predicted": 9,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"complete\",\"handoff\"]",
+        "actual": 3,
+        "predicted": 9,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"complete\",\"reconstruct\"]",
+        "actual": 1,
+        "predicted": 5,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"work\",\"work\"]",
+        "actual": 1,
+        "predicted": 10,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"handoff\",\"start\"]",
+        "actual": 1,
+        "predicted": 2,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"handoff\",\"handoff\"]",
+        "actual": 1,
+        "predicted": 1,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"maintain\",\"complete\"]",
+        "actual": 1,
+        "predicted": 0,
+        "status": "impossible",
+        "explanation": "structural"
+      },
+      {
+        "key": "[\"issue\",\"ready\",\"handoff\"]",
+        "actual": 1,
+        "predicted": 4,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"arrive\",\"switch\"]",
+        "actual": 1,
+        "predicted": 2,
+        "status": "deficient",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"switch\",\"switch\"]",
+        "actual": 0,
+        "predicted": 2,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"handoff\",\"handoff\"]",
+        "actual": 0,
+        "predicted": 2,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"handoff\",\"approve\"]",
+        "actual": 0,
+        "predicted": 4,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"automate\",\"ready\"]",
+        "actual": 0,
+        "predicted": 10,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"actor\",\"reconstruct\",\"reconstruct\"]",
+        "actual": 0,
+        "predicted": 2,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ci\",\"complete\"]",
+        "actual": 0,
+        "predicted": 1,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"incident\",\"complete\",\"notify\"]",
+        "actual": 0,
+        "predicted": 1,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"notify\",\"work\"]",
+        "actual": 0,
+        "predicted": 3,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      },
+      {
+        "key": "[\"issue\",\"ready\",\"start\"]",
+        "actual": 0,
+        "predicted": 1,
+        "status": "excessive",
+        "explanation": "parameter or finite support"
+      }
+    ]
+  },
+  "posterior": {
+    "marginals": {
+      "base": {
+        "mass": [
+          {
+            "value": 1,
+            "weight": 0.2054392896489127
+          },
+          {
+            "value": 2,
+            "weight": 0.15056929095317065
+          },
+          {
+            "value": 3,
+            "weight": 0.34404209330489616
+          },
+          {
+            "value": 4,
+            "weight": 0.29994932609302066
+          }
+        ],
+        "mean": 2.738501455842025,
+        "interval": [
+          1,
+          3,
+          4
+        ],
+        "boundaryMass": 0.5053886157419334,
+        "modes": [
+          {
+            "value": 1,
+            "weight": 0.2054392896489127
+          },
+          {
+            "value": 3,
+            "weight": 0.34404209330489616
+          }
+        ]
+      },
+      "borrowed": {
+        "mass": [
+          {
+            "value": 0,
+            "weight": 0.14736660302495572
+          },
+          {
+            "value": 1,
+            "weight": 0.6155808962186052
+          },
+          {
+            "value": 2,
+            "weight": 0.2370525007564391
+          }
+        ],
+        "mean": 1.0896858977314834,
+        "interval": [
+          0,
+          1,
+          2
+        ],
+        "boundaryMass": 0.3844191037813948,
+        "modes": [
+          {
+            "value": 1,
+            "weight": 0.6155808962186052
+          }
+        ]
+      },
+      "service": {
+        "mass": [
+          {
+            "value": 2,
+            "weight": 0.9999999999999999
+          }
+        ],
+        "mean": 1.9999999999999998,
+        "interval": [
+          2,
+          2,
+          2
+        ],
+        "boundaryMass": 0,
+        "modes": [
+          {
+            "value": 2,
+            "weight": 0.9999999999999999
+          }
+        ]
+      }
+    },
+    "correlations": [
+      {
+        "a": "base",
+        "b": "borrowed",
+        "rho": -0.12382230844913704
+      },
+      {
+        "a": "base",
+        "b": "service",
+        "rho": null
+      },
+      {
+        "a": "borrowed",
+        "b": "service",
+        "rho": null
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "tolerance": 2,
+      "ess": 23.022597665396127,
+      "acceptance": 0.75,
+      "distinct": 9,
+      "lowEffectiveSize": false,
+      "shifts": null
+    },
+    {
+      "tolerance": 0.4375,
+      "ess": 16.389222406587656,
+      "acceptance": 0.4528301886792453,
+      "distinct": 8,
+      "lowEffectiveSize": false,
+      "shifts": {
+        "base": {
+          "totalVariation": 0.3070405516830932
+        },
+        "borrowed": {
+          "totalVariation": 0.22542622015916391
+        },
+        "service": {
+          "totalVariation": 1.1102230246251565e-16
+        }
+      }
+    },
+    {
+      "tolerance": 0.3125,
+      "ess": 18.234929616733755,
+      "acceptance": 0.3037974683544304,
+      "distinct": 9,
+      "lowEffectiveSize": false,
+      "shifts": {
+        "base": {
+          "totalVariation": 0.2161999283752255
+        },
+        "borrowed": {
+          "totalVariation": 0.21602107440112833
+        },
+        "service": {
+          "totalVariation": 5.551115123125783e-17
+        }
+      }
+    }
+  ],
+  "validation": {
+    "status": "scored",
+    "summary": {
+      "posterior": {
+        "crps": 0.8038194444444443,
+        "brier": 0.19166666666666665,
+        "coverage": 0.9,
+        "sharpness": 3.7399999999999993,
+        "clusters": 4,
+        "difference95": [
+          0,
+          0
+        ]
+      },
+      "default": {
+        "crps": 0.7618055555555555,
+        "brier": 0.1545138888888889,
+        "coverage": 0.85,
+        "sharpness": 3.3099999999999996,
+        "clusters": 4,
+        "difference95": [
+          -0.08784722222222217,
+          0.00798611111111119
+        ]
+      },
+      "persistence": {
+        "crps": 2.3,
+        "brier": 0.4,
+        "coverage": 0.1,
+        "sharpness": 0,
+        "clusters": 4,
+        "difference95": [
+          1.1586805555555557,
+          1.8920138888888887
+        ]
+      },
+      "seasonal": {
+        "crps": 2.7149594907407413,
+        "brier": 0.5630208333333333,
+        "coverage": 0.25,
+        "sharpness": 1.933333333333333,
+        "clusters": 4,
+        "difference95": [
+          1.4857638888888893,
+          2.3859085648148155
+        ]
+      },
+      "constant": {
+        "crps": 1.8604632496273363,
+        "brier": 0.35,
+        "coverage": 0,
+        "sharpness": 0,
+        "clusters": 4,
+        "difference95": [
+          0.46747971849558545,
+          1.7036252293314986
+        ]
+      },
+      "queue": {
+        "crps": 4.6999999999999975,
+        "brier": 0.35,
+        "coverage": 0,
+        "sharpness": 0,
+        "clusters": 4,
+        "difference95": [
+          3.3503472222222213,
+          4.392013888888887
+        ]
+      }
+    },
+    "byRole": {
+      "team": {
+        "posterior": {
+          "crps": 0.7274305555555556,
+          "brier": 0.2309027777777778,
+          "coverage": 1,
+          "sharpness": 4.6999999999999975,
+          "clusters": 4,
+          "difference95": [
+            0,
+            0
+          ]
+        },
+        "default": {
+          "crps": 0.671875,
+          "brier": 0.19444444444444445,
+          "coverage": 1,
+          "sharpness": 4.85,
+          "clusters": 4,
+          "difference95": [
+            -0.32638888888888906,
+            0.17361111111111116
+          ]
+        },
+        "persistence": {
+          "crps": 1,
+          "brier": 0.25,
+          "coverage": 0.25,
+          "sharpness": 0,
+          "clusters": 4,
+          "difference95": [
+            -0.560763888888889,
+            1.1059027777777777
+          ]
+        },
+        "seasonal": {
+          "crps": 0.9804687500000002,
+          "brier": 0.25,
+          "coverage": 0.25,
+          "sharpness": 0.33333333333333304,
+          "clusters": 4,
+          "difference95": [
+            -0.6391782407407407,
+            1.1452546296296298
+          ]
+        },
+        "constant": {
+          "crps": 1.0416666666666665,
+          "brier": 0.25,
+          "coverage": 0,
+          "sharpness": 0,
+          "clusters": 4,
+          "difference95": [
+            -0.560763888888889,
+            1.189236111111111
+          ]
+        },
+        "queue": {
+          "crps": 1.1666666666666665,
+          "brier": 0.25,
+          "coverage": 0,
+          "sharpness": 0,
+          "clusters": 4,
+          "difference95": [
+            -0.6649305555555555,
+            1.439236111111111
+          ]
+        }
+      },
+      "future": {
+        "posterior": {
+          "crps": 0.8229166666666666,
+          "brier": 0.18185763888888887,
+          "coverage": 0.875,
+          "sharpness": 3.5,
+          "clusters": 4,
+          "difference95": [
+            0,
+            0
+          ]
+        },
+        "default": {
+          "crps": 0.7842881944444444,
+          "brier": 0.14453125,
+          "coverage": 0.8125,
+          "sharpness": 2.9249999999999994,
+          "clusters": 4,
+          "difference95": [
+            -0.0802951388888889,
+            0.013454861111111199
+          ]
+        },
+        "persistence": {
+          "crps": 2.625,
+          "brier": 0.4375,
+          "coverage": 0.0625,
+          "sharpness": 0,
+          "clusters": 4,
+          "difference95": [
+            1.354166666666667,
+            2.114583333333333
+          ]
+        },
+        "seasonal": {
+          "crps": 3.1485821759259265,
+          "brier": 0.6412760416666666,
+          "coverage": 0.25,
+          "sharpness": 2.333333333333333,
+          "clusters": 4,
+          "difference95": [
+            1.7706886574074079,
+            2.726562500000001
+          ]
+        },
+        "constant": {
+          "crps": 2.065162395367504,
+          "brier": 0.375,
+          "coverage": 0,
+          "sharpness": 0,
+          "clusters": 4,
+          "difference95": [
+            0.4849572870083708,
+            1.8530558422199286
+          ]
+        },
+        "queue": {
+          "crps": 5.58333333333333,
+          "brier": 0.375,
+          "coverage": 0,
+          "sharpness": 0,
+          "clusters": 4,
+          "difference95": [
+            4.270833333333332,
+            5.249999999999999
+          ]
+        }
+      }
+    },
+    "unsupported": 0
+  },
+  "intervention": {
+    "kind": "runners",
+    "observed": 0.25,
+    "interval": [
+      -0.125,
+      0.625
+    ],
+    "status": "estimated",
+    "predicted": 0.3125,
+    "predictiveInterval": [
+      0,
+      3
+    ],
+    "extraRunnerHours": 0.46875
+  }
+}
