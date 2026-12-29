@@ -1,4 +1,28 @@
 {
+  "centralization": {
+    "version": 1, "study": "centralization-dividend", "arm": "CAO", "kind": "projection",
+    "origin": "Synthetic local installations before migration", "horizons": [4, 8, 12],
+    "fixed": { "start": "migration" },
+    "controls": {
+      "strategy": { "value": "CAO", "values": ["Local", "Templates", "Reusable", "CAO", "Hybrid"] },
+      "staff": { "value": 1, "min": 0, "max": 4, "integer": true }
+    },
+    "reference": { "strategy": "Local" },
+    "factors": {
+      "frequency": { "uncertainty": "parameter", "kind": "uniform", "mean": 6, "scale": 5, "integer": true },
+      "heterogeneity": { "uncertainty": "parameter", "kind": "uniform", "mean": 50, "scale": 45, "integer": true }
+    },
+    "outcomes": {
+      "benefit": { "metric": "benefit", "op": "terminal", "direction": "max" },
+      "exposure": { "metric": "repoHours", "op": "terminal", "direction": "min" }
+    },
+    "sampling": { "method": "mc", "blocks": 8, "inner": 3, "seed": 917, "maxTrials": 120 },
+    "sensitivities": [
+      { "kind": "contrast", "x": "staff", "to": 2, "outcome": "benefit" },
+      { "kind": "contrast", "x": "strategy", "to": "Hybrid", "outcome": "benefit" }
+    ],
+    "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] }
+  },
   "automation": {
     "version": 1, "study": "cost-of-automation", "arm": "Evidence", "kind": "projection",
     "origin": "Before intake and enrollment; synthetic enterprise", "horizons": [6, 12, 16],

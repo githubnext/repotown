@@ -276,6 +276,7 @@ export function optimizationDashboard(main, status, download) {
     h("option", { value: "director" }, "Adaptive director"), h("option", { value: "rollout" }, "Progressive deployment"),
     h("option", { value: "change" }, "The Cost of Change"),
     h("option", { value: "automation" }, "The Cost of Automation"),
+    h("option", { value: "centralization" }, "The Centralization Dividend"),
     h("option", { value: "deliberation" }, "The Endless Pull Request"),
     h("option", { value: "observability" }, "Incident observability"),
     h("option", { value: "robust-director" }, "Robust · adaptive director"),
@@ -288,7 +289,9 @@ export function optimizationDashboard(main, status, download) {
   const stop = h("button", { hidden: true, onclick: () => controller.abort() }, "Cancel");
   const key = (id = select.value) => `repotown.optimization.v1.${id}`;
   const unfinished = [...benchmarks.keys()].find(id => localStorage.getItem(key(id)));
-  if (unfinished) select.value = unfinished;
+  const preset = new URLSearchParams(location.search).get("preset");
+  if (benchmarks.has(preset)) select.value = preset;
+  else if (unfinished) select.value = unfinished;
   const load = h("input", { type: "file", accept: ".json", async onchange() {
     if (!load.files.length) return;
     try {

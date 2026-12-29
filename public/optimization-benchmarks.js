@@ -6,6 +6,7 @@ import rollout from "./cracktro/studies/optimize-rollout.json" with { type: "jso
 import observability from "./cracktro/studies/optimize-observability.json" with { type: "json" };
 import change from "./cracktro/studies/optimize-change.json" with { type: "json" };
 import automation from "./cracktro/studies/optimize-automation.json" with { type: "json" };
+import centralization from "./cracktro/studies/optimize-centralization.json" with { type: "json" };
 import deliberation from "./cracktro/studies/optimize-deliberation.json" with { type: "json" };
 import robust from "./cracktro/studies/robust.json" with { type: "json" };
 import online from "./cracktro/studies/online.json" with { type: "json" };
@@ -20,7 +21,7 @@ function extend(base, recipe) {
     })), constraints: [], search: { algorithm: "grid", evaluations: 3, restarts: 1 } };
 }
 
-export const benchmarks = new Map(Object.entries({ director, rollout, observability, change, deliberation, automation,
+export const benchmarks = new Map(Object.entries({ director, rollout, observability, change, deliberation, automation, centralization,
   "robust-director": extend(director, robust.director), "robust-rollout": extend(rollout, robust.rollout) }));
 for (const [name, { scenarios, ...settings }] of Object.entries(online)) {
   const { robust: { reference }, inputs, ...base } = benchmarks.get(`robust-${name}`);
@@ -68,6 +69,15 @@ export function benchmarkGrader(run) {
     const policy = parameters.online && { ...parameters.online, seed: `${parameters.online.seed}:${seed}` };
     if (policy) parameters = parameters.settings;
     const model = name => new URL(`./cracktro/studies/${name}.js`, import.meta.url).href;
+    if (grader === centralization.grader) {
+      fields(parameters, Object.keys(centralization.parameters), "ownership policy");
+      if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown enterprise: ${population}`);
+      const config = { start: "migration", estimand: "native", populationSeed,
+        ...inputs.populations[population], ...settings, ...parameters };
+      const { state, position } = await run({ model: model(grader), config, arm, seed, steps: 12, batchSteps: 3 });
+      if (position.step !== 12 || state.month !== 12) fail("Incomplete ownership trial");
+      return state;
+    }
     if (grader === automation.grader) {
       fields(parameters, Object.keys(automation.parameters), "campaign policy");
       if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown enterprise: ${population}`);

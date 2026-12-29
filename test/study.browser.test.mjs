@@ -16,6 +16,7 @@ cityTest("Monoculture follows shared receipts and replays a separate source on t
         if (el("error").textContent) throw new Error(el("error").textContent);
         await new Promise(resolve => setTimeout(resolve, 25));
       }
+      if (document.querySelector("main").hidden) throw new Error("Replay did not load");
     }
     await ready();
     const end = el("clock").textContent;
@@ -38,6 +39,33 @@ cityTest("Monoculture follows shared receipts and replays a separate source on t
   assert.equal(result.week, result.replay);
   assert.equal(result.receipts, 3);
   assert.deepEqual(result.reference, result.baseline);
+});
+
+cityTest("ownership lab replays a matched migration and replaces stale evidence on a staffing change", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html?cityTime&arm=CAO&seed=7#centralization-dividend` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const find = label => document.querySelector(`[aria-label="${label}"]`);
+    for (let i = 0; i < 400 && !find("Upgrade propagation"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    const change = (name, value) => {
+      const select = find(name);
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    };
+    const before = find("Upgrade propagation").rows.length;
+    change("Portfolio", "migration");
+    change("Runtime shock month", "4");
+    change("Engineers", "2");
+    const stale = !!find("Upgrade propagation");
+    await [...document.querySelectorAll("button")].find(b => b.textContent === "Compare with Local").onclick();
+    change("Break-even panel", "heterogeneity");
+    return { before, stale, after: find("Upgrade propagation").rows.length, consumers: find("Consumer repository").length,
+      teams: find("Team incidence").rows.length, panels: find("Paired break-even surface").rows.length,
+      migrated: document.body.innerText.includes("200/200 migrations") };
+  });
+  assert.deepEqual(result, { before: 13, stale: false, after: 13, consumers: 100, teams: 21, panels: 6, migrated: true });
 });
 
 cityTest("institutional memory scrubs evidence by review time and replays a matched learning plan", async ({ evaluate, send, waitForNavigation }) => {
