@@ -111,6 +111,33 @@ observation horizon, not a synthetic completion, right-censors a wait.
   is remaining compensatory hours. Employee weights are illustrative,
   not monetary valuations of human welfare.
 
+  ## Current-engine replay and exploratory handoff policy
+
+  ```sh
+  npm run build
+  node scripts/study.mjs run friday-followup --jobs 1 > followup-replay.jsonl
+  cmp followup-replay.jsonl spec/empirical/friday-followup-registered.jsonl
+  node scripts/incident-sensitivity.mjs friday-followup followup-replay.jsonl
+  ```
+
+  The 120 worker rows at `84e69f2c` (Node 26.15.1) matched the registered
+  file byte for byte. Across seeds 701–712, Local versus Friday cutoff
+  averaged 10,488,750 versus 10,422,500 customer-minutes at week 12,
+  10,996,250 versus 10,871,250 after draining those arrivals, and
+  24,393,750 versus 23,817,500 on the separate 26-week stream. Neither
+  arm left cohort incidents pending. These are **extension** enterprises,
+  not the original ten-enterprise bridge below. This refresh does not
+  rerun the secondary factorials, forecast or optimization.
+
+  **Exploratory, 24 additional trials.** Enable structured handoffs on
+  the same rotating schedules. This removes the transfer hour and context
+  loss, adding .1 cost unit per clock hour. With fatigue and rest, 26-week
+  exposure fell from 14,115,000 to 13,762,500 customer-minutes (11 lower,
+  one tie), while mean cost rose 427.8 units. With both fatigue and rest
+  disabled it fell from 12,352,500 to 12,286,250 (nine lower, three ties),
+  at 428.8 additional units. Neither comparison changed ordinary deliveries.
+  The smaller saving in the ablation cannot isolate fatigue from rest.
+
   ## Findings
 
   **The cutoff reduced exposure on the original tapes, but not by

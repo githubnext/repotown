@@ -153,6 +153,31 @@ cost assumptions](../production-model.md#observability-center) before
 generalizing. The forecast challenger failed both budget constraints;
 the search saved only $0.003414 on average on held-out trials.
 
+### Current-engine replay and exploratory dependency fault
+
+```sh
+npm run build
+node scripts/study.mjs run observability --jobs 1 > observation-replay.jsonl
+node scripts/incident-sensitivity.mjs observability observation-replay.jsonl
+```
+
+At `84e69f2c` (Node 26.15.1), all 48 trials ran through tick 32. Within
+each seed, demand matched across all arms and passive failures matched
+across collectors (mean 809.5). Closed-loop minimal, targeted and
+comprehensive averaged 809.5, 116 and 88.5 failures respectively. Targeted
+prevented 664–720 failures relative to minimal in the eight pairs, again
+averaging 693.5. This reruns the acceptance panel, not the forecast or search.
+
+**Exploratory, 24 additional trials.** Replay the three closed-loop arms
+on the same seeds with scenario 2: a gateway calls a faulty index service
+(8% fault probability), with broken trace propagation, no release
+regression and higher collector capacity and queue floors. Every trial
+paged and reached the recovery criterion. Minimal never correctly
+identified the cause; targeted and comprehensive each did so 8/8 times.
+Mean failures were 1,624.38, 362.25 and 283.63 respectively. Recovery
+does not prove correct diagnosis. Compare policies **within** this fault;
+the shift from scenario 0 changes more than propagation.
+
 ### Capacity probes
 
 Single-machine checks on the working tree based on `6ffd1e9`, Node

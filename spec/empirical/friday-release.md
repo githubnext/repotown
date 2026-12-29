@@ -212,6 +212,29 @@ before and nine after, with mean onset-to-containment times of 5,544 and
 3,613 minutes. These small, differently composed groups cannot establish
 a causal jump. Ten blocks also cannot support the registered tail estimates.
 
+## Current-engine replay and exploratory verification
+
+```sh
+npm run build
+node scripts/study.mjs run friday-release --jobs 1 > friday-replay.jsonl
+node scripts/friday-release.mjs friday-replay.jsonl
+node scripts/incident-sensitivity.mjs friday-release friday-replay.jsonl
+```
+
+At `84e69f2c` (Node 26.15.1) all 120 rows, including incident milestones,
+matched the registered observations. The cutoff again saved 1,485,000
+customer-minutes on average over ten pairs but left 30.2 more open items
+after follow-up. This reuses the original seeds; it adds no independent
+evidence for the tails and does not repeat the forecast.
+
+**Exploratory, ten additional trials.** On the continuous schedule, enable
+the discretionary verification rule described above. Cumulative authorization
+wait increased in every enterprise (mean 4,126.5 to 6,148.5 minutes).
+Exposure rose in nine of ten, from 25,926,000 to 28,236,000 customer-minutes
+on average. Benign holds fell from 8.6 to 8.4, with only one pair changing.
+This tests the cost of the modeled second check under shared staffing,
+not whether independent review prevents real incidents.
+
 ## Submodels and observations
 
 Reuse the [production calendar](../portfolio.md), the
