@@ -19,7 +19,6 @@ import { frontier } from "../src/engine/experiment-statistics.js";
 import { automationReport } from "../src/engine/automation-analysis.js";
 import { summarizeOwnership } from "../src/engine/ownership-analysis.js";
 import { campaignReport } from "../src/engine/campaign-analysis.js";
-import { tail } from "../public/forecast/statistics.js";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -304,7 +303,7 @@ export function decompositionReport(rows) {
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
   if (record.policies[record.reference].experiment === "campaign-portfolio")
-    return { ...metadata, comparisons: campaignReport(rows, record.reference, tail) };
+    return { ...metadata, comparisons: campaignReport(rows, record.reference) };
   if (record.policies[record.reference].experiment === "centralization-dividend")
     return { ...metadata, comparisons: summarizeOwnership(rows) };
   if (record.policies[record.reference].experiment === "cost-of-automation")

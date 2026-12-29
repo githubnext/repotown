@@ -1,4 +1,4 @@
-import { binaryContrast, bootstrap, frontier, mean, ratio, shuffled, sum } from "./experiment-statistics.js";
+import { binaryContrast, bootstrap, frontier, mean, ratio, shuffled, sum, tail } from "./experiment-statistics.js";
 import { whole } from "./playbooks/manifest.js";
 import { fail } from "./util.js";
 
@@ -66,7 +66,7 @@ export function portfolioFrontier(rows) {
   return frontier(rows, r => [-r.value, -r.clean, r.credits, r.alerts, r.incidents, -r.worstDecile]);
 }
 
-export function campaignReport(runs, reference, tail) {
+export function campaignReport(runs, reference) {
   const arms = Object.keys(runs), baseline = runs[reference];
   if (!baseline?.length || new Set(baseline.map(r => r.seed)).size !== baseline.length ||
     arms.some(arm => runs[arm].length !== baseline.length ||

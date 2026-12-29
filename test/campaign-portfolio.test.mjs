@@ -51,6 +51,8 @@ test("all allocations share the same bounded wallet, projections and review gate
   const privateOnly = { policy: "local", campaigns: [{ model: "repo-assist", runner: "self-hosted" }] };
   assert.equal(run({ ...privateOnly, selfHosted: 0 }).credits, 0);
   assert(run({ ...privateOnly, selfHosted: 1 }).credits > 0);
+  const stranded = run({ hosted: 0, selfHosted: 100, campaigns: ["repo-assist"] }, 1);
+  assert(stranded.runnerQueue > 0 && stranded.credits === 0);
 });
 
 test("campaign scopes, reservations and operational shocks are enforced before work", () => {
@@ -70,6 +72,15 @@ test("campaign scopes, reservations and operational shocks are enforced before w
   assert.deepEqual(rows.map(x => x.limit), [10, 20]);
 });
 
+test("reservations are consumed once per funding period, including weeks without a scheduled launch", () => {
+  const r = run({ budget: 8, replenish: 4, every: 24, campaigns: [
+    { model: "repo-assist", reserve: 4 },
+    { model: "dependabot", reserve: 4, schedule: { every: 336 } },
+  ] }, 2);
+  for (const c of r.campaigns) assert.equal(c.credits + c.unused, 8);
+  assert.equal(r.unused, r.campaigns.reduce((total, c) => total + c.unused, 0));
+});
+
 test("weekly replenishment preserves cooldowns and disabled workers do not attract demand shares", () => {
   const r = run({ telemetry: 100, policy: "demand", campaigns: [
     { model: "repo-assist", cooldown: 1000 },
@@ -86,6 +97,14 @@ test("weekly replenishment preserves cooldowns and disabled workers do not attra
   assert(launches.size > 0);
   const allocations = r.events.filter(e => e.stage === "allocated" && e.campaign === "dependabot");
   assert(allocations.length > 0 && allocations.every(e => e.demand === 0));
+});
+
+test("deferred recommendations never reach manual fallback or another campaign", () => {
+  const r = run({ campaigns: ["repo-assist", { model: "optimization", outstanding: 0 }], budget: 320 }, 6);
+  assert(r.events.some(e => e.worker === "token-optimizer" && e.reason === "proposal limit"));
+  assert.equal(r.optimizations, 0);
+  assert.equal(r.savings, 0);
+  assert(!r.outcomes.some(o => o.id.includes("/optimize-")));
 });
 
 test("adoption conserves outcome identity across contributors and changes later quotes", () => {

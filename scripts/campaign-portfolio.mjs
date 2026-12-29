@@ -8,7 +8,6 @@ import { stresses } from "../src/engine/campaign-allocation.js";
 import { campaignEffects, campaignReport, contributions, estimate, portfolioFrontier, violates } from "../src/engine/campaign-analysis.js";
 import { mean } from "../src/engine/experiment-statistics.js";
 import { searchCandidates, searchSpace } from "../public/optimization-search.js";
-import { tail } from "../public/forecast/statistics.js";
 import { resolveStudy } from "../public/studies.js";
 import recipe from "../public/cracktro/studies/campaign-portfolio.json" with { type: "json" };
 import { runTrials } from "./study.mjs";
@@ -66,7 +65,7 @@ export function portfolioAnalysis(runs) {
     run(seed, { mask, budget: 30 * campaignModels.filter((_, i) => mask & 2 ** i).length })));
   return { fixed: factorialReport(fixed), incremental: factorialReport(incremental),
     incrementalCells: incremental.map(rows => rows.map(r => map(outcomes, k => r[k]))),
-    coordination: campaignReport(runs, "Independent", tail) };
+    coordination: campaignReport(runs, "Independent") };
 }
 
 function paired(population, config, baseline = {}, steps = recipe.steps) {

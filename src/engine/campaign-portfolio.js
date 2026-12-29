@@ -40,7 +40,7 @@ export function campaignPortfolio(seed, input) {
     repairHours: 0, campaignRuns: 0, successfulRuns: 0 };
   let week, host, latest = 3, state, remaining, specialists, windows, atStop;
   for (const c of campaigns) {
-    continuation.set(c.id, { last: new Map(), paused: false });
+    continuation.set(c.id, { last: new Map(), paused: false, reserve: 0 });
     receipts.set(c.id, { id: c.id, credits: 0, runs: 0, selected: 0, delivered: 0, failures: 0, unused: 0 });
     feedback.set(c.id, { decisions: 0, successes: 0 });
   }
@@ -177,7 +177,8 @@ export function campaignPortfolio(seed, input) {
     const { worker, target } = task;
     const parent = { campaign: c.id, dispatch: `${week}/${trace.dispatch}`, worker };
     if (worker === "token-auditor") { m.audits++; return { status: "audited", usage: task.usage }; }
-    let row = repo.work.get(target);
+    const recommendation = worker === "token-optimizer" && !repo.optimized.has(target);
+    let row = repo.work.get(recommendation ? `${repo.id}/optimize-${target}` : target);
     if (worker === "update-planner") {
       row = repo.work.get(`${repo.id}/sdk-${Number(task.dependency.to.split(".")[1])}`);
       if (row && !row.planned && !row.pending) {
@@ -190,10 +191,8 @@ export function campaignPortfolio(seed, input) {
           Number(task.dependency.configuration) + Number(task.dependency.drift);
         return { status: "planned", issue: row.id, evidence: task.dependency };
       }
-    } else if (worker === "token-optimizer" && !repo.optimized.has(target)) {
-      row = add(repo, "optimization", `optimize-${target}`, { workflow: target });
     }
-    if (!row || row.pending || worker === "update-planner" || worker === "issue-triage" && row.labelled) {
+    if (!row && !recommendation || row?.pending || worker === "update-planner" || worker === "issue-triage" && row.labelled) {
       m.duplicates++;
       if (row?.pending) m.conflicts++;
       return { status: "duplicate", reason: "already claimed or superseded" };
@@ -204,6 +203,7 @@ export function campaignPortfolio(seed, input) {
       return { status: "triaged" };
     }
     if ((active.get(c.id) ?? 0) >= c.outstanding) return { status: "deferred", reason: "proposal limit" };
+    if (!row) row = add(repo, "optimization", `optimize-${target}`, { workflow: target });
     row.parents.push(parent);
     if (worker === "pr-upkeep") m.repaired++;
     m.proposals++;
@@ -274,9 +274,11 @@ export function campaignPortfolio(seed, input) {
       }
       specs.set(c.id, spec);
       const f = feedback.get(c.id);
-      demand.push({ c, demand: count, value, cost, ...f, risk: (1 + f.decisions - f.successes) / (2 + f.decisions) });
+      demand.push({ c: { ...c, reserve: continuation.get(c.id).reserve }, demand: count, value, cost, ...f,
+        risk: (1 + f.decisions - f.successes) / (2 + f.decisions) });
     }
-    const allocation = allocatePortfolio(p, week, demand, remaining);
+    const held = sum(campaigns.filter(c => !specs.has(c.id)).map(c => continuation.get(c.id).reserve));
+    const allocation = allocatePortfolio(p, week, demand, remaining - held);
     const definitions = allocation.map(({ c, limit, score, demand }) => {
       log("allocated", { campaign: c.id, score, demand, limit, stack: c.stack });
       const spec = specs.get(c.id);
@@ -310,7 +312,8 @@ export function campaignPortfolio(seed, input) {
         const ledger = balances();
         const others = ledger.filter(r => r.id !== id);
         if (credits + sum(ledger.map(r => r.committed)) +
-          sum(others.map(r => Math.max(0, byId.get(r.id).reserve - r.committed))) > remaining) return "reserved credits";
+          sum(others.map(r => Math.max(0, continuation.get(r.id).reserve - r.committed))) > remaining - held)
+          return "reserved credits";
         if (sum(ledger.map(r => r.running)) + sum(others.map(r =>
           Math.max(0, byId.get(r.id).minimum - r.running))) >= p.concurrency) return "reserved service";
         if (!link.repo) return;
@@ -354,7 +357,7 @@ export function campaignPortfolio(seed, input) {
       runtime.advance((t - start) * 3600);
       cao.tick(t);
       runtime.advance(runtime.now);
-      m.runnerQueue = Math.max(m.runnerQueue, runtime.pending - p.hosted - p.selfHosted);
+      m.runnerQueue = Math.max(m.runnerQueue, runtime.waiting);
       let next = end;
       for (const { schedule } of definitions) {
         const { start: at, every } = schedule;
@@ -370,8 +373,11 @@ export function campaignPortfolio(seed, input) {
     if (snapshot.pending || snapshot.reserved) fail("Unsettled campaign window");
     remaining -= snapshot.spent;
     for (const c of snapshot.campaigns) {
-      continuation.get(c.id).paused = c.paused;
-      receipts.get(c.id).unused += Math.max(0, byId.get(c.id).reserve - c.spent);
+      const window = continuation.get(c.id);
+      window.paused = c.paused;
+      const used = Math.min(window.reserve, c.spent);
+      window.reserve -= used;
+      receipts.get(c.id).unused -= used;
     }
     m.blast = Math.max(m.blast, failures.size);
     m.unselected += snapshot.history.filter(e => e.stage === "candidate" && e.eligible &&
@@ -400,7 +406,14 @@ export function campaignPortfolio(seed, input) {
     intake(h) {
       host = h;
       week = h.week;
-      if (!(week % p.replenish)) { remaining = p.budget; m.available += remaining; }
+      if (!(week % p.replenish)) {
+        remaining = p.budget;
+        m.available += remaining;
+        for (const c of campaigns) {
+          continuation.get(c.id).reserve = c.reserve;
+          receipts.get(c.id).unused += c.reserve;
+        }
+      }
       if (week && (week + 1 === p.avalanche || draw(100, seed, week, "release") < p.frequency)) latest++;
       if (p.stop && week === p.stop) atStop = m.reviewQueue;
       specialists = p.specialists;

@@ -1,5 +1,5 @@
 {
-  "id": "2026-12-29-campaign-portfolio",
+  "id": "2026-12-29-campaign-portfolio-corrected",
   "model": "./campaign-portfolio.js",
   "question": "When does coordinating campaigns leave more capacity for clean delivery?",
   "steps": 6,

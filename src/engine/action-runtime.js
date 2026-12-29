@@ -1129,6 +1129,11 @@ export function createActionRuntime(input = {}, snapshot = null, hooks = null) {
     // Read-only view for control planes; mutate only through administer, tune, resize and setOnline.
     get config() { return config; },
     get service() { return totals.service; },
+    get waiting() {
+      let count = 0;
+      for (const id of active) for (const job of runs.get(id).jobs) if (WAITING.includes(job.phase)) count++;
+      return count;
+    },
     get: id => runs.get(id), get now() { return now; }, get pending() { return active.size; },
     snapshot: checkpoint, inspect: () => actionMetrics(checkpoint()),
     branch: () => createActionRuntime(config, checkpoint()) };

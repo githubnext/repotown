@@ -52,6 +52,16 @@ export function percentile(xs, p) {
   return Number.isFinite(high - low) ? low + (high - low) * weight : low * (1 - weight) + high * weight;
 }
 
+// Empirical VaR and ES in outcome units. Include just enough of the
+// boundary atom to integrate precisely the requested probability mass.
+export function tail(values, level, direction) {
+  const ordered = direction === "max" ? values : values.toReversed();
+  const mass = (1 - level) * ordered.length;
+  const n = Math.floor(mass), index = Math.ceil(level * ordered.length) - 1;
+  return { var: ordered[ordered.length - 1 - index],
+    shortfall: (sum(ordered.slice(0, n)) + (mass - n) * (ordered[n] ?? 0)) / mass };
+}
+
 export function bootstrap(values, seed, draws = 1000, alpha = .05, statistic = mean, endpoint = percentile) {
   if (values.length < 2) return null;
   const rng = random(seed), samples = new Float64Array(draws);
