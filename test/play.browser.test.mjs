@@ -207,7 +207,8 @@ cityTest("The landing page lets players select built-in and locally saved studie
   assert.ok(links.some(([title, hash]) => title === "Pull request approvals" && hash === "#review-gates"), JSON.stringify(links));
   assert.deepEqual(links.at(-1), ["my-review · Pull request approvals", `#${encodeURIComponent(JSON.stringify(saved))}`]);
   await press("ArrowDown", 40);
-  assert.equal(await evaluate(({ document }) => document.activeElement.textContent), "Pull request approvals");
+  assert.ok(await evaluate(({ document }) =>
+    document.activeElement === document.querySelector(".landing-studies li a")), "ArrowDown focuses the first study link");
   const loaded = waitForNavigation();
   await evaluate(({ document }) => [...document.querySelectorAll(".landing-studies li a")].at(-1).click());
   await loaded;
