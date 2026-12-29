@@ -23,6 +23,21 @@ export function matchedEstimate(values) {
   return { mean: mean(values), ci95: bootstrap(values, 921) };
 }
 
+export function summarizeOwnership(runs) {
+  const keys = ["cost", "benefit", "useful", "maintenance", "clean", "repoHours", "backlog"];
+  const result = {};
+  for (const [arm, rows] of Object.entries(runs)) {
+    if (rows.length !== runs.Local.length || rows.some((r, i) => r.seed !== runs.Local[i].seed))
+      fail("Unmatched ownership seeds");
+    result[arm] = Object.fromEntries(keys.map(key => [key, matchedEstimate(rows.map(({ metrics }, i) => {
+      const base = runs.Local[i].metrics[key];
+      if (!Number.isFinite(metrics[key]) || !Number.isFinite(base)) fail(`Missing ownership metric: ${key}`);
+      return metrics[key] - base;
+    }))]));
+  }
+  return result;
+}
+
 export function crossings(points) {
   const transitions = [];
   for (const [i, point] of points.entries()) {

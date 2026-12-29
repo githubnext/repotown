@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { centralization } from "../src/engine/centralization.js";
-import { crossings, dividend, matchedEstimate } from "../src/engine/ownership-analysis.js";
+import { crossings, dividend, matchedEstimate, summarizeOwnership } from "../src/engine/ownership-analysis.js";
 import { mean } from "../src/engine/experiment-statistics.js";
 import { tail } from "../public/forecast/statistics.js";
 import { resolveStudy, studyValue } from "../public/studies.js";
@@ -34,19 +34,6 @@ export async function ownershipRuns(record, jobs = 2) {
     assert(Object.values(state).every(Number.isFinite));
     return { seed: String(seed), metrics: map(Object.keys(state), key => studyValue(entry, state[key], key)) };
   }));
-}
-
-export function summarizeOwnership(runs) {
-  const base = runs.Local;
-  return map(Object.keys(runs), arm => {
-    const rows = runs[arm];
-    assert.equal(rows.length, base.length);
-    return map(["cost", "benefit", "useful", "maintenance", "clean", "repoHours", "backlog"], key =>
-      matchedEstimate(rows.map(({ seed, metrics }, i) => {
-        assert.equal(seed, base[i].seed);
-        return metrics[key] - base[i].metrics[key];
-      })));
-  });
 }
 
 function run(seed, settings, months) {

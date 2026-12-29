@@ -17,7 +17,7 @@ import { blindPair } from "../src/engine/ecosystem/blind-investigator.js";
 import { sharedBuild } from "../src/engine/ecosystem/shared-build.js";
 import { frontier } from "../src/engine/experiment-statistics.js";
 import { automationReport } from "../src/engine/automation-analysis.js";
-import { summarizeOwnership, ownershipRuns } from "./centralization.mjs";
+import { summarizeOwnership } from "../src/engine/ownership-analysis.js";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -191,7 +191,8 @@ export function measure({ id, question, policies, reference, references = undefi
 
 export function replay(record) {
   if (record.policies[record.reference].experiment === "centralization-dividend")
-    return ownershipRuns(record).then(runs => assert.deepEqual(runs, unpack(record), `${record.id}: ownership outcomes changed`));
+    return import("./centralization.mjs").then(async ({ ownershipRuns }) =>
+      assert.deepEqual(await ownershipRuns(record), unpack(record), `${record.id}: ownership outcomes changed`));
   if (record.policies[record.reference].experiment === "npc-skills")
     return import("./npc-skills.mjs").then(async ({ studySkills }) => {
       const { runs, address, traces } = await studySkills(record.seeds);
