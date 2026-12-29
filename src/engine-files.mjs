@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { catalog } from "../public/studies.js";
+import studyEntries from "../public/studies.json" with { type: "json" };
 
 // Build and serve only engine modules from the source tree, never arbitrary files in public/.
 export const engineRoot = new URL("./engine/", import.meta.url);
@@ -39,7 +39,7 @@ export const PUBLIC_FILES = Object.freeze([
   "cracktro/studies/rollout.js",
   "cracktro/studies/robust.json",
   "online-benchmarks.js", "optimization-online.js", "cracktro/studies/online.json",
-  ...new Set([...catalog.values()].flatMap(({ id, assets }) =>
+  ...new Set(studyEntries.flatMap(({ id, assets }) =>
     [`${id}.js`, `${id}.json`, ...assets].map(file => `cracktro/studies/${file}`))),
   ...engineFiles.map(file => `engine/modules/${file}`),
   // Unmodified githubnext/cracktro@0cf80845d225e21447b0a477dc1987d879a47456 (skills/cracktro/engine and root license).
