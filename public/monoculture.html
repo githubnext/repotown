@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Monoculture · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="monoculture.css">
+<header class="bar">
+  <a href="agent-arms-race.html"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Automation control room</a>
+  <h1>The Monoculture</h1>
+  <nav class="bar"><a href="digital-immune-system.html">Institutional memory</a>
+    <a href="security-governor.html">Security Governor</a>
+    <a href="studies.html#monoculture">Run study</a><a href="cracktro/#com-monoculture">Play the story ↗</a></nav>
+</header>
+<p id="error" role="alert"></p><p id="status" role="status">Replaying the synthetic enterprise…</p>
+<main hidden>
+  <section aria-label="Technology concentration">
+    <div class="bar"><h2>Which checks could fail together?</h2><output for="week" id="clock"></output></div>
+    <div class="bar scrub"><button id="peak">Worst reference week</button>
+      <input type="range" min="1" id="week" aria-label="Replay week"><button id="end">End</button></div>
+    <article>
+      <div class="bar"><h2>Enterprise overlay</h2>
+        <select id="layer" aria-label="Technology layer">
+          <option value="org">Repository ownership</option><option value="family" selected>Model lineage</option>
+          <option value="version">Model version</option><option value="engine">Agent engine</option>
+          <option value="instructions">Instructions</option><option value="library">Workflow ancestry</option>
+          <option value="pool">Runner pool</option><option value="store">Verification infrastructure</option>
+          <option value="knowledge">Institutional knowledge</option><option value="dataset">Evidence source</option>
+          <option value="effective">Effective verification</option>
+        </select>
+      </div>
+      <p id="focus"></p>
+      <div class="grid" tabindex="0" role="region" aria-label="Installed dependencies by repository">
+        <table><thead><tr><th>Repository</th><th>Develop</th><th>Review</th><th>Test</th><th>Security</th><th>Recover</th></tr></thead>
+          <tbody id="map"></tbody></table>
+      </div>
+      <p>Highlighted cells share the most common input among the three verification assignments. ! marks a new incident. Select a repository for its receipts.</p>
+    </article>
+    <article>
+      <div class="bar"><h2>Episodes · investigation</h2><strong id="repo"></strong></div>
+      <p id="receipt"></p><ol id="links"></ol>
+      <p id="memory"></p>
+      <div class="bar"><label>Does one source supply most checks this week?
+        <select id="claim"><option>Yes</option><option>No</option></select></label>
+        <button id="commit">Commit prediction</button></div>
+      <p role="status" id="finding"></p>
+    </article>
+  </section>
+  <section aria-label="Portfolio controls">
+    <h2>Rebalance the same workload</h2>
+    <p id="budget"></p>
+    <form id="policy">
+      <label>Stacks<select name="stacks"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      <label>Evidence<select name="evidence"><option value="0">Shared source</option><option value="1">Separate sources</option></select></label>
+      <label>Assignment<select name="strategy"><option value="mandate">Central mandate</option>
+        <option value="guarded">Governor limits</option><option value="critical">Critical first</option>
+        <option value="diffuse">Local choices</option><option value="rotate">Rotate checks</option>
+        <option value="rebuild">Rebuild after year one</option></select></label>
+      <label>Updates<select name="rollout"><option value="staged">Staged</option><option value="sync">Together</option>
+        <option value="pin">Pin version</option><option value="canary">Canary + rollback</option></select></label>
+      <label>Runners<select name="infrastructure"><option value="0">Shared</option><option value="1">Separate</option></select></label>
+      <label>Reserve<select name="reserve"><option value="0">None</option><option value="1">Extra recovery slot</option></select></label>
+      <button class="primary" type="submit">Replay matched incidents</button>
+    </form>
+    <p>Governor limits hold critical automated work until two effective checks are available and at least one uses a different family, dataset and pool.</p>
+    <article>
+      <h2>Operating cost and loss</h2>
+      <p id="legend"></p>
+      <div id="strip" role="img"></div>
+      <table><thead><tr><th>Through this week</th><th>Your plan</th><th>Reference</th></tr></thead>
+        <tbody id="stats"></tbody></table>
+      <p>Weekly loss counts business value unavailable, including earlier incidents still open. Tail loss averages the worst 5% of weeks. Replay holds demand and random streams fixed, not outcomes.</p>
+    </article>
+    <details><summary>Governor decisions and lesson history</summary><ol id="history" tabindex="0"></ol></details>
+  </section>
+</main>
+<script type="module" src="monoculture.js"></script>
+</html>

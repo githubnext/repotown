@@ -1,6 +1,7 @@
 [
   {
     "id": "reconstructed-enterprise",
+    "forecastSteps": 2016,
     "title": "The Reconstructed Enterprise",
     "question": "What changes if we keep the work already in progress?",
     "odd": "reconstructed-enterprise.md",
@@ -113,6 +114,15 @@
     "odd": "automation-economics.md",
     "interpretation": "52 synthetic work weeks. Cost and savings are dollars; gross, net, debt and displaced are hours. Break-even is the first nonnegative week after useful output. Missing rates and break-even are −1.",
     "metrics": ["week", "cost", "gross", "net", "savings", "maintenance", "perWorkflow", "share", "perOutcome", "reliability", "incidents", "frequency", "breakEven", "backlog", "debt", "displaced", "product", "value", "manual", "accepted", "human", "hours", "exposure", "runs", "failures", "rejected", "outstanding", "concentration", "workflows", "sustainability", "implementation", "supervision", "retired"],
+    "assets": []
+  },
+  {
+    "id": "monoculture",
+    "title": "The Monoculture",
+    "question": "When do cheaper standard tools turn isolated mistakes into enterprise losses?",
+    "odd": "monoculture.md",
+    "interpretation": "104 synthetic weeks. Compare loss in business-value units, mean loss in the worst 5% of weeks, changes per 100 operating credits and unfinished work. Concentration measures ancestry, not error dependence. Missing rates or censored recovery are −1.",
+    "metrics": ["week", "offered", "delivered", "spent", "operating", "hours", "efficiency", "backlog", "open", "loss", "peakLoss", "affected", "peakRecovery", "saturated", "threshold", "shortfall", "lossHHI", "hhi", "diversity", "evidenceHHI", "nominal", "effective", "overlap", "agreement", "joint", "cofailure", "automated", "escaped", "mistakes", "caught", "integration", "conflicts", "closed", "switches", "upgrades", "rollbacks", "migrationCost", "timeToDiversity", "rebuildCost", "reserveUses", "reserveCost", "adopted", "maintenance", "learningQueue", "held", "concurrent"],
     "assets": []
   },
   {

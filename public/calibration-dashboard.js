@@ -201,7 +201,75 @@ function continuationReport(r) {
   detail);
 }
 
+function adequacyReport(r) {
+  const choices = [...r.summaries.map(s => [r.cohort, s]), ...r.github.map(s => ["public", s]),
+    ...r.empirical.map(s => ["empirical", s])];
+  const horizon = hours => hours === 24 ? "1 day" : hours === 168 ? "1 week" : `${hours / 168} weeks`;
+  const select = h("select", { "aria-label": "Cohort, horizon and intake" },
+    choices.map(([name, s]) => h("option", {}, `${name} · ${horizon(s.h)} · ${s.mode}`)));
+  const detail = h("div");
+  const mechanisms = { phase2: "Phase 2", app: "Installed app", installation: "App + trigger scope",
+    availability: "Evolving calendars", staffing: "Routing + calendars", maintenance: "Endogenous maintenance",
+    staffedMaintenance: "Maintenance + calendars", lifecycle: "Lifecycle feedback", combined: "Combined",
+    calibrated: "Combined + ABC", persistence: "Persistence", seasonal: "Intact weeks", queueing: "Backlog constrained",
+    bootstrap: "Daily bootstrap" };
+  function update() {
+    const [name, s] = choices[select.selectedIndex];
+    const origins = r.origins.filter(o => o.cohort === (["empirical", "public"].includes(name) ? name : "study") &&
+      !o.unsupported.includes(s.h));
+    const origin = h("select", { "aria-label": "Historical window" }, origins.map((o, i) =>
+      h("option", {}, `Window ${i + 1} · hour ${o.origin} · ${o.status}`)));
+    const path = h("div");
+    function inspect() {
+      const o = origins[origin.selectedIndex], fit = o.fit;
+      const days = o.paths.find(p => p.mode === s.mode).trajectory.slice(0, s.h / 24);
+      const pair = (d, k) => d.actual[k] == null ? "—" : `${value(d.actual[k])} / ${value(d.predicted[k])}`;
+      path.replaceChildren(h("p", {}, "Observed / combined forecast. A dash means unsupported, not zero. Runner load measures check occupancy."),
+        section("Backlogs and bottlenecks", ["Day", "Delivered to date", "90% range", "Product open", "Upkeep in",
+          "Upkeep open", "Repairs done", "Assets", "Failures", "Runner load", "Waiting for review", "Product hours", "Upkeep hours"],
+        days.map(d => [d.actual.day, pair(d, "throughput"), d.interval, ...["product", "upkeepArrivals", "upkeepStock",
+          "upkeepDone", "activeAssets", "workflowFaults", "runnerLoad", "reviewStock", "productEffort", "upkeepEffort"].map(k => pair(d, k))])),
+        fit ? h("div", {},
+          h("p", {}, `History matching retained ${fit.retained} points. Unsupported targets: ${fit.unsupported.join(", ") || "none"}. `,
+            `Posterior correlations: ${fit.correlations?.map(c => `${c.a} / ${c.b}: ${value(c.rho)}`).join(", ") ?? "no posterior"}.`),
+          section("Identifiability and sensitivity", ["Parameter", "95% range", "Boundary mass", "Training target",
+            "Rank correlation", "Mean absolute effect"], entries(fit.ranks).flatMap(([key, ranks]) =>
+            entries(ranks).map(([target, v]) => [key, fit.marginals?.[key]?.interval?.filter((_, i) => i !== 1),
+              fit.marginals?.[key]?.boundaryMass, target, v.rank, fit.sensitivity[key][target].muStar])))) :
+          h("p", {}, "No supported calibration for this window."));
+    }
+    origin.onchange = inspect;
+    if (origins.length) inspect();
+    detail.replaceChildren(h("p", {}, `Windows: ${s.n}. Independent units: ${s.enterprises}. Complete fits: ${s.calibratedOrigins}. `,
+      `Maintenance arrivals: ${value(s.observed)} observed, ${value(s.predicted)} predicted.`),
+    h("p", { class: "hint" }, "Lower CRPS and joint energy are better. Bias is forecast minus observed. Width is in deliveries. ",
+      "Nested horizons are not independent. A missing fit is not replaced with a prior."),
+    section("Forecast error by mechanism", ["Model", "CRPS", "Bias", "90% coverage", "Width", "Joint energy"],
+      entries(s.scores).map(([key, x]) => [mechanisms[key], x.crps, x.error, x.coverage, x.sharpness, x.energy])),
+    h("details", {}, h("summary", {}, "Mechanism ablations and uncertainty"),
+      section("Matched contrasts", ["Mechanism", "Change in CRPS"], entries(s.effects)),
+      h("p", {}, `Combined minus Phase 2 CRPS by independent unit: ${s.transfer.map(value).join(", ")}.`),
+      h("p", {}, `Calibrated throughput variance: ${pairs(s.variance)}. Contrasts interact; do not sum them.`)),
+    h("div", { class: "heading" }, h("h2", {}, "Inspect a trajectory"), origin), path);
+  }
+  if (choices.length) { select.onchange = update; update(); }
+  return h("div", {},
+    h("div", { class: "heading" }, h("h2", {}, "Long-horizon model adequacy"), select),
+    h("p", {}, h("b", {}, `${r.policies.status}. `), "Synthetic evidence and opening cohorts cannot establish causal effects."),
+    h("details", {}, h("summary", {}, "Decision criteria and unsupported windows"),
+      h("ul", {}, r.policies.failures.map(reason => h("li", {}, reason))),
+      section("Observation limits", ["Cohort", "Origin", "Fit", "Unsupported hours"], r.origins.map(o =>
+        [o.cohort, o.origin, o.status, o.unsupported.join(", ") || "None"]))),
+    r.policies.results?.length ? h("details", {}, h("summary", {}, "Prospective scenarios · not recommendations"),
+      section("Policy comparisons", ["Window", "Model", "Draw", "Policy", "Product value", "Upkeep hours", "Cost",
+        "Reliability", "Debt hours", "Human hours", "Interruptions", "After hours"],
+      r.policies.results.flatMap(group => group.rows.map(p => [group.window, group.model, group.draw + 1, p.policy,
+        p.value, p.maintenance, p.cost, p.reliability, p.debt, p.humanHours, p.interruptions, p.afterHours])))) : null,
+    choices.length ? detail : h("p", {}, "No supported forecast windows."));
+}
+
 function report(r) {
+  if (r?.version === 1 && r.kind === "adequacy-aggregate") return adequacyReport(r);
   if (r?.version === 1 && r.kind === "reconstruction-aggregate") return continuationReport(r);
   if (r?.version === 1 && r.protocol === "review-gates-v1") return reviewReport(r);
   if (r?.version === 1 && r.protocol === "week-three-v1") return rolloutReport(r);
@@ -279,8 +347,15 @@ function report(r) {
       h("p", {}, r.limitations.join(". ")), h("code", {}, `Simulator ${r.revision} · Dataset ${r.dataset}`)));
 }
 
-export function calibrationDashboard(main, status, download, hash = "calibration") {
-  const output = h("div", {}, report(hash === "calibration-reconstruction" ? reconstruction :
+export async function calibrationDashboard(main, status, download, hash = "calibration") {
+  const output = h("div");
+  let adequacy;
+  if (hash === "calibration-adequacy") {
+    const response = await fetch("./calibration-adequacy.json");
+    if (!response.ok) throw Error("Could not load the model adequacy report");
+    adequacy = await response.json();
+    output.append(report(adequacy));
+  } else output.append(report(hash === "calibration-reconstruction" ? reconstruction :
     hash === "calibration-reviews" ? reviews : example));
   const input = h("input", { type: "file", accept: ".json,application/json", async onchange() {
     const file = input.files[0];
@@ -303,6 +378,8 @@ export function calibrationDashboard(main, status, download, hash = "calibration
     h("p", {}, "Compare simulated review rules and runner capacity with withheld outcomes. ", h("a", { href: "#calibrated-enterprise" }, "Replay the runner example")),
     h("div", { class: "setup" }, h("p", {}, "Inspect a local ", h("code", {}, "--aggregate"), " report. Files stay in this tab."),
       h("div", { class: "actions" }, h("label", {}, "Open report ", input),
+        adequacy ? show("Model adequacy", adequacy, "model adequacy study") :
+          h("a", { href: "#calibration-adequacy" }, "Model adequacy"),
         show("Reconstruct enterprise", reconstruction, "continuation study"), show("Show GitHub cohort", github, "GitHub study"),
         show("Show PR reviews", reviews, "PR review study"),
         show("Show recovery study", recovery, "recovery study"), show("Show weekly rollout", rollout, "weekly rollout"),

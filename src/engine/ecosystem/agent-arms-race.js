@@ -1,4 +1,5 @@
 import { createActionRuntime } from "../action-runtime.js";
+import { agentMaterials } from "../technology.js";
 import { defineActions } from "../actions.js";
 import { chargeCenter, remainingFunding } from "../enterprise.js";
 import { assess } from "../investigation.js";
@@ -83,9 +84,6 @@ export function agentArmsRace(seed, input = {}, horizon = 84, learning = undefin
   const grant = record("granted", "maintainer", "owner", { repo, right: "repair" });
   if (p.autonomy >= 3) delegation = record("delegated", "agent", "maintainer", { repo, right: "repair", parents: [grant] });
   const permitted = authorityAt(log.events(), "agent", repo, "repair", 0).allowed;
-  const bom = variant => ({ model: `model-${variant}@1`, harness: `host-${variant}@1`,
-    instructions: `guide-${variant}@2`, tool: `check-${variant}@1`, workflow: `pipeline-${variant}@3`,
-    infrastructure: `tenant-${variant}` });
   function pay(cost, security = false, switching = false) {
     if (cost > remainingFunding(center)) return false;
     chargeCenter(center, switching ? "switching" : "automation", cost);
@@ -282,7 +280,7 @@ export function agentArmsRace(seed, input = {}, horizon = 84, learning = undefin
         ...(task === "control" || task === "change") && learning?.materials(item.id),
         session: run.id, parentSession: sessions.get(item.id), consumed: item.parent,
         produced: `${task}/${run.id}`, inference: cost,
-        dependencies: auto ? bom(variant) : { reviewer: task === "verify" ? "QA" : "maintainer" } });
+        dependencies: auto ? agentMaterials(variant) : { reviewer: task === "verify" ? "QA" : "maintainer" } });
       sessions.set(item.id, run.id);
       work.splice(work.indexOf(job), 1);
       running.push({ ...job, run });
