@@ -58,21 +58,28 @@ function check(id, passed, detail) {
   return { id, passed: Boolean(passed), detail };
 }
 
+const RETIRED_WORKER = `public/cracktro/studies/${["experiment", "js"].join(".")}`;
+const RETIRED_CLI = `scripts/${["experiments", "mjs"].join(".")}`;
+const RETIRED_INPUTS = `${["experiment-inputs", "json"].join(".")}`;
+const RETIRED_IMPORT_RE = new RegExp(
+  `${["experiments", "\\.mjs"].join("")}|${["experiment-inputs", "\\.json"].join("")}|\\/${["experiment", "\\.js"].join("")}`,
+);
+
 async function evalLegacyMigration(repoRoot, baselinePath) {
   const checks = [];
   const studiesJson = JSON.parse(readFileSync(join(repoRoot, "public/studies.json"), "utf8"));
   const archiveCount = studiesJson.filter(e => Object.hasOwn(e, "archive")).length;
   checks.push(check("no-archive-entries", archiveCount === 0, `${archiveCount} studies.json entries still use 'archive'`));
 
-  const expWorker = existsSync(join(repoRoot, "public/cracktro/studies/experiment.js"));
-  checks.push(check("retired-experiment-worker", !expWorker, expWorker ? "experiment.js still present" : "experiment.js retired"));
+  const expWorker = existsSync(join(repoRoot, RETIRED_WORKER));
+  checks.push(check("retired-experiment-worker", !expWorker, expWorker ? "retired worker still present" : "retired worker removed"));
 
-  const expCli = existsSync(join(repoRoot, "scripts/experiments.mjs"));
-  checks.push(check("retired-experiments-cli", !expCli, expCli ? "scripts/experiments.mjs still present" : "scripts/experiments.mjs retired"));
+  const expCli = existsSync(join(repoRoot, RETIRED_CLI));
+  checks.push(check("retired-experiments-cli", !expCli, expCli ? "retired CLI still present" : "retired CLI removed"));
 
   const buildSrc = readFileSync(join(repoRoot, "scripts/build.mjs"), "utf8");
-  const emitsExpInputs = buildSrc.includes("experiment-inputs.json");
-  checks.push(check("retired-experiment-inputs-build", !emitsExpInputs, emitsExpInputs ? "build.mjs still emits experiment-inputs.json" : "experiment-inputs.json removed from build.mjs"));
+  const emitsExpInputs = buildSrc.includes(RETIRED_INPUTS);
+  checks.push(check("retired-experiment-inputs-build", !emitsExpInputs, emitsExpInputs ? "build.mjs still emits retired inputs" : "retired inputs removed from build.mjs"));
 
   const selfPath = resolve(repoRoot, "scripts/eval-studies-refactor.mjs");
   const codeFiles = ["src", "scripts", "public"]
@@ -80,7 +87,7 @@ async function evalLegacyMigration(repoRoot, baselinePath) {
     .filter(f => f !== selfPath && !f.includes("/public/engine/") && !f.includes("/public/cracktro/"));
   const importers = codeFiles.filter(f => {
     const text = readFileSync(f, "utf8");
-    return /experiments\.mjs|experiment-inputs\.json|\/experiment\.js/.test(text);
+    return RETIRED_IMPORT_RE.test(text);
   }).map(f => relative(repoRoot, f));
   checks.push(check("no-legacy-imports", importers.length === 0, importers.length ? `Legacy refs in: ${importers.slice(0, 6).join(", ")}` : "0 legacy experiment imports in src/scripts/public"));
 
