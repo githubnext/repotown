@@ -60,6 +60,16 @@ function projection(buffers, { right, up, forward }) {
   ]);
 }
 
+export function tileGeometry({ tileFor, openStyle, T, basis, traffic }, e, lot, tile = tileFor(e)) {
+  const solid = buffer(), lines = buffer(), alpha = buffer();
+  const ctx = terrainContext({ T: factionTheme(T, e.kind), solid, lines, alpha, openStyle, c: packColor, stateColor: entity => T[buildingTone(entity)],
+    born: ALWAYS, basis, still: true, time: 0, arrival: 0, pulse: 1, sprite() {}, ...traffic }, tileFor);
+  if (LOT_SCENES.includes(e.kind)) ctx.tile("grass", 0, 0);
+  tile.draw(ctx, e, lot, ALWAYS);
+  tile.effect?.(ctx, e, lot, ALWAYS);
+  return [solid, lines, alpha];
+}
+
 export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis, traffic }, q) {
   const draft = q.tile === undefined ? null : validate({ version: 1, id: "sample",
     contributes: [{ id: "preview", point: "city.tiles", view: q.tile }] }, new Set()).tiles[0];
@@ -79,15 +89,7 @@ export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis, tra
   const installed = tileFor(item ?? { kind, state });
   const lot = { slot: 0, ...plan.lots.get(item?.id), x: 0, z: 0, r: 0.5 };
   const { width, depth, spans } = tileBounds(e, lot);
-  function geometry(tile) {
-    const solid = buffer(), lines = buffer(), alpha = buffer();
-    const ctx = terrainContext({ T: factionTheme(T, kind), solid, lines, alpha, openStyle, c: packColor, stateColor: entity => T[buildingTone(entity)],
-      born: ALWAYS, basis, still: true, time: 0, arrival: 0, pulse: 1, sprite() {}, ...(item && traffic) }, tileFor);
-    if (LOT_SCENES.includes(kind)) ctx.tile("grass", 0, 0);
-    tile.draw(ctx, e, lot, ALWAYS);
-    tile.effect?.(ctx, e, lot, ALWAYS);
-    return [solid, lines, alpha];
-  }
+  const geometry = tile => tileGeometry({ tileFor, openStyle, T, basis, traffic: item && traffic }, e, lot, tile);
   const buffers = geometry(draft ?? installed), current = q.compare ? geometry(installed) : [];
   // A shared projection keeps a smaller alternate from looking as large as the original.
   const mvp = projection([...buffers, ...current], basis);
