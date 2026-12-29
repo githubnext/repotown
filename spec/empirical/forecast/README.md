@@ -32,6 +32,10 @@ node scripts/study.mjs forecast governor --jobs 2 > governor.json
 node scripts/blind-investigator.mjs blind.json 0.4 0.6
 ```
 
+The [centralization forecast](v1/centralization.json) nests three
+enterprises within each of eight parameter draws. See the
+[paired migration contrast and variance decomposition](../centralization-dividend.md#nested-forecast-and-frozen-policy).
+
 **Promote an existing study.** Save this as `queue.json`, then run
 `node scripts/study.mjs forecast queue.json`. No new simulator is needed.
 The [built-in specifications](../../../public/forecast/examples.json)

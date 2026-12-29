@@ -93,6 +93,11 @@ The browser runs the same [player](../../public/cracktro/studies/adaptive-player
 and [production](../../public/cracktro/studies/rollout.js) workers as Node.
 Import a downloaded proposal for review without rerunning or installing it.
 
+[The Centralization Dividend](centralization-dividend.md#nested-forecast-and-frozen-policy)
+includes a [frozen ownership search](optimization/v1/centralization.json).
+`node scripts/centralization.mjs audit` compares it with the all, frequent,
+standardized and Local controls on the adverse held-out panel.
+
 ### Exploratory demonstration
 
 The shipped designs ran 80 director and 252 deployment trials including

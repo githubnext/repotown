@@ -29,6 +29,10 @@ window.CracktroDeck.slide({
     .rt-table :is(td, th[scope=col]:not(:first-child)) { text-align: right; }
     .rt-table tbody tr:nth-child(-n+2) { background: var(--rt-panel); }
     .rt-side a { align-self: start; }
+    .shared { display: none; }
+    :scope[data-cr-reframe] .shared { display: flex; position: absolute; align-items: center;
+      gap: 28px; color: var(--rt-accent); font: 700 56px var(--sans); white-space: nowrap; }
+    .shared svg { width: 144px; height: 144px; }
   `,
   build({ h, slide, town, table, button }) {
     const t = town({
@@ -52,7 +56,6 @@ window.CracktroDeck.slide({
     ].map(([label, key]) => ({ label, key, cells: arms.map(() => h("span")) }));
     const results = table(["Year to date", ...arms], rows.map(row => [row.label, ...row.cells]));
     results.setAttribute("aria-label", "Local and CAO worker results in hours, dollars and useful outcomes");
-    window.CracktroDeck.preview(results, "visual");
     const label = h("span", { class: "clock" });
     const answer = h("p", { role: "status", "aria-live": "polite", "aria-atomic": "true" });
     const question = "What will CAO cut by year end?";
@@ -165,6 +168,9 @@ Why: Sharing a repair can save upkeep, but the platform reserves an engineer. Fi
 When: Step through the months or run to year end. Check the backlog and useful outcomes before drawing conclusions from one seed.`,
     });
     clear();
+    out.el.append(window.CracktroDeck.preview(h("div", { class: "shared", role: "img",
+      "aria-label": "One shared implementation serves 100 repositories" },
+    window.CracktroDeck.aw.iconSvg("package", "currentColor"), "→ 100 repos"), "visual"));
     return window.CracktroSim.attach(out, {
       sims: Object.fromEntries(runs.map(({ arm, model, config, seed }) => [arm, { model, config, seed }])),
       sync: true, autostart: false, onError: failed,
