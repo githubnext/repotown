@@ -38,6 +38,10 @@ failure episode, shared incident windows, investigator decisions and a ledger
 of attempts and human work. Its paired intervention and predictive abstention
 rules are separate from fitting daily demand. The base study does not enable it.
 
+The opt-in [automation lifecycle ODD+D](automation-economics.md) tracks local
+workflow ownership, protected deployment, maintenance decisions and the
+labor displaced by upkeep. Its matched shocks are not empirical estimates.
+
 The [enterprise ODD+D](enterprise.md) extends the portfolio, not the
 observed-demand calibration. Shared identities, functional units, contracts
 and management choices compete for resources across repository towns.

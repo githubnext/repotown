@@ -19,6 +19,14 @@ const isObject = value => !!value && typeof value === "object" && !Array.isArray
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const jsonPropertyPath = (path, key) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
 
+export function canonical(value) {
+  return JSON.stringify(value, (_, v) => {
+    if (typeof v === "number" && !Number.isFinite(v) || v === undefined) throw new TypeError("Not finite JSON data");
+    return v && typeof v === "object" && !Array.isArray(v) ?
+      Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v;
+  });
+}
+
 // Deterministic per-string hash in [0, 1): tree placement, crane phases and default world seeds.
 const hash = value => { let h = 2166136261; for (const ch of String(value)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 

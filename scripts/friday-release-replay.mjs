@@ -12,7 +12,7 @@ import { random } from "../src/engine/util.js";
 import * as calendar from "../src/engine/playbooks/calendar.js";
 import { isMain } from "../src/is-main.mjs";
 
-const tools = { scenario, createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween,
+export const tools = { scenario, createPortfolio, portfolioObserver, createProvenance, authorityAt, temporalBetween,
   responseDesk, securityReview, weekendPortfolio, random, portfolioCalendars, slotAvailable, ...calendar };
 
 export function followFriday(seed, policy) {

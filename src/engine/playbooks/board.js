@@ -391,7 +391,7 @@ function arbitrate(pending, grade, blocker, reserve) {
 }
 
 // No reservation or sampling side effects. Preview and commit arbitrate over the same cut of the board.
-export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null, cognition = null } = {}) {
+export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null, cognition = null, skills = null } = {}) {
   const occupied = new Map(ctx.jobs);
   const targets = new Map(), pending = [], announced = new Map();
   const policy = ctx.config.reviewerPolicy ?? "board";
@@ -577,15 +577,19 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
       }
     }
     let forced;
-    if (study && claimsOnly) {
+    if ((study || skills) && claimsOnly) {
       const offers = candidates.filter(actionable).sort(order);
       if (offers.length) {
-        const observation = observeDecision(ctx, person, offers, available, count, occupied.size);
-        const { applied, intervention } = study(observation);
+        const observation = observeDecision(ctx, person, offers, available, count, occupied.size, !!skills || study?.skillSignals);
+        const proposal = skills?.rank(observation);
+        const { applied, intervention } = study ? study(observation, proposal) :
+          proposal ?? { applied: offers.map(o => o.adjustment ?? 0) };
         if (applied.length !== offers.length || applied.some(n => !Number.isInteger(n) || Math.abs(n) > 8 * QUANTUM))
           throw new Error("Invalid policy adjustments");
-        for (const [i, offer] of offers.entries()) if (applied[i]) {
-          const residual = applied[i] / QUANTUM;
+        for (const [i, offer] of offers.entries()) {
+          if (proposal) offer.skill = { proposal, index: i };
+          const residual = (applied[i] - (offer.adjustment ?? 0)) / QUANTUM;
+          if (!residual) continue;
           Object.assign(offer, { adjustment: applied[i], score: offer.score + residual });
           Object.assign(offer.parts, { residual });
         }

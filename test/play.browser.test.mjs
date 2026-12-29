@@ -207,7 +207,8 @@ cityTest("The landing page lets players select built-in and locally saved studie
   assert.ok(links.some(([title, hash]) => title === "Pull request approvals" && hash === "#review-gates"), JSON.stringify(links));
   assert.deepEqual(links.at(-1), ["my-review · Pull request approvals", `#${encodeURIComponent(JSON.stringify(saved))}`]);
   await press("ArrowDown", 40);
-  assert.equal(await evaluate(({ document }) => document.activeElement.textContent), "Pull request approvals");
+  assert.ok(await evaluate(({ document }) =>
+    document.activeElement === document.querySelector(".landing-studies li a")), "ArrowDown focuses the first study link");
   const loaded = waitForNavigation();
   await evaluate(({ document }) => [...document.querySelectorAll(".landing-studies li a")].at(-1).click());
   await loaded;
@@ -4087,7 +4088,8 @@ cityTest("Clover moves and inspects the keyboard cursor locally without selectin
   assert.match(result.off, /off.*Settings/);
   assert.equal(result.moved, result.position);
   assert.match(result.invalid, /Usage:/);
-  assert.ok(result.end.x > result.start.x && result.end.y === result.start.y);
+  assert.ok(result.end.x > result.start.x && result.end.y === result.start.y,
+    `Expected horizontal cursor movement; ${JSON.stringify({ start: result.start, end: result.end, reply: result.moved })}`);
   assert.ok(result.end.tile.id && result.tile.includes(result.end.tile.id) && result.tile.includes(result.end.tile.description));
   assert.ok(result.immediate && result.halo && result.cleared && result.focus);
   assert.equal(result.selected, null);

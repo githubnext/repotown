@@ -1,0 +1,404 @@
+import { createPortfolio } from "./portfolio.js";
+import { defineWorkflow } from "./workflow.js";
+import { defineDebt, quoteDebt } from "./debt.js";
+import { newer } from "./ecosystem/policy.js";
+import { revise } from "./ecosystem/security.js";
+import { fields, whole } from "./playbooks/manifest.js";
+import { developerAutomation, maintainerAutomation } from "./playbooks/automation.js";
+import { sum } from "./experiment-statistics.js";
+import { fail, oneOf, random } from "./util.js";
+
+const defaults = { policy: "manual", frequency: 85, evolution: 12, churn: 16, complexity: 2,
+  capacity: 2, capability: 85, price: 2, supervision: 1, retirement: 1, delegation: 1 };
+const policies = ["manual", "local", "agentic", "shared", "managed", "hybrid", "player"];
+const kinds = ["actions", "action", "script", "bot", "tool", "agentic", "shared"];
+const duties = [
+  { id: "triage", title: "Label incoming issues", kind: "bot", group: "issues", hours: 6, probability: 100 },
+  { id: "notes", title: "Prepare release notes", kind: "actions", group: "release", hours: 5, probability: 95 },
+  { id: "digest", title: "Publish release digest", kind: "action", group: "release", hours: 4, probability: 75 },
+  { id: "links", title: "Check documentation links", kind: "script", group: "docs", hours: 5, probability: 65 },
+  { id: "archive", title: "Rebuild archive index", kind: "tool", group: "archive", hours: 3, probability: 12 },
+];
+const people = ["mona", "ducky"];
+const wage = 60;
+const rate = (n, d) => d ? n / d : -1;
+const weekHours = 40;
+const dependencies = ["action", "runtime", "tool", "api", "model", "prompt", "service"];
+const changes = ["restructure", "permissions", "requirements", "instructions", "handoff", "documentation", "performance"];
+
+export function automationSettings(input = {}) {
+  fields(input, Object.keys(defaults), "automation");
+  const p = { ...defaults, ...input };
+  oneOf(p.policy, policies, "automation policy");
+  for (const k of ["frequency", "evolution", "churn", "capability"]) whole(p[k], 0, 100, k);
+  whole(p.complexity, 1, 5, "complexity");
+  whole(p.capacity, 0, 8, "capacity");
+  whole(p.price, 0, 100, "price");
+  whole(p.supervision, 1, 12, "supervision");
+  whole(p.retirement, 0, 1, "retirement");
+  whole(p.delegation, 0, 1, "delegation");
+  return p;
+}
+
+// One immutable calendar per seed. Adding a run, a repair or a policy decision
+// cannot consume a draw from a subsequent week's demand or dependency releases.
+export function automationCalendar(seed, p) {
+  const draw = (week, name) => random(`automation:${seed}:${week}:${name}`)();
+  return Array.from({ length: 52 }, (_, i) => {
+    const week = i + 1;
+    const demand = duties.filter(({ id, probability }) =>
+      draw(week, id) * 10000 < p.frequency * probability * (id === "digest" && week > 26 ? .05 : 1));
+    const events = [];
+    if (draw(week, "upgrade") * 100 < p.churn) {
+      const name = dependencies[Math.floor(draw(week, "dependency") * dependencies.length)];
+      events.push({ name, version: `${week + 1}.0.0`, security: draw(week, "advisory") < .25,
+        deprecation: ["action", "api", "model", "runtime"].includes(name) });
+    }
+    if (draw(week, "evolution") * 100 < p.evolution) {
+      const name = changes[Math.floor(draw(week, "change") * changes.length)];
+      events.push({ name, security: name === "permissions" });
+    }
+    if (week === 27) events.push({ name: "obsolete", target: "digest", security: false });
+    return { week, demand: demand.map(t => t.id), events,
+      product: [28 + Math.floor(draw(week, "feature") * 9), 30 + Math.floor(draw(week, "fix") * 8)] };
+  });
+}
+
+function definition(kind, task, p, versions, week) {
+  const agentic = kind === "agentic", shared = kind === "shared";
+  const configuration = shared ? 1 : p.complexity;
+  const implementation = shared ? 1 : agentic ? p.complexity : 2 * p.complexity;
+  const pins = shared ? ["template"] : ["runtime", "tool", ...["actions", "action", "agentic"].includes(kind) ? ["action"] : [],
+    ...agentic ? ["api", "model", "prompt", "service"] : kind === "bot" ? ["api", "service"] : []];
+  const aw = agentic && defineWorkflow({ on: "issues", engine: "copilot", permissions: ["contents"],
+    prompt: `Propose ${task.title} or a requested workflow repair`, outputs: ["create-pull-request"], maxAic: 100 });
+  return { id: `${task.id}-${week}`, repo: "parcel", kind, task: task.id, owner: task.owner,
+    actions: { on: ["issues"], jobs: ["test"] },
+    configuration, implementation, dependencies: Object.fromEntries(pins.map(name => [name, versions[name]])),
+    ...(aw && { aw }), created: week, deployed: null, stage: "design", disabled: false, expertise: 70,
+    coverage: 0, documentation: false, backlog: [], history: [], debt: 0, confidence: 1,
+    requests: 0, runs: 0, failures: 0, rejected: 0, accepted: 0, value: 0, lastUsed: null,
+    hours: task.hours, maintenanceHours: 0, humanHours: 0, grossHours: 0, cost: 0, costs: {},
+    attention: {}, runnerHours: 0, credits: 0, pending: null, covers: [task.id] };
+}
+
+export function automationEconomics(seed, input = {}) {
+  whole(seed, 0, 0xffffffff, "seed");
+  const p = automationSettings(input), calendar = automationCalendar(seed, p);
+  const tasks = duties.map((duty, i) => ({ ...duty,
+    owner: people[i % 2], requests: 0, build: 4 + 6 * p.complexity, retired: false, asset: null }));
+  const assets = [], jobs = new Map(), decisions = [], curve = [], fixes = [];
+  const versions = Object.fromEntries([...dependencies, "template"].map(k => [k, "1.0.0"]));
+  let week = 0, serial = 0, breakEven = -1, value = 0, product = 0, manual = 0, exposure = 0, template;
+  let displaced = 0, outstanding = 0, incidents = 0, concentration = 0;
+  const config = { seed, day: 8, switchCost: 0,
+    organizations: [{ id: "studio", owners: ["mona"], members: people,
+      baseRole: "write", runners: 2, agents: 1, credits: 100000 }],
+    actors: [...people.map(id => ({ id, wage })), { id: "factory", kind: "app", installations: { parcel: "write" } }],
+    repositories: ["parcel", "platform"].map(id => ({ id, org: "studio", defaultBranch: "main", approvals: 1,
+      rulesets: [{ branch: "main", approvals: 1 }] })) };
+  const portfolio = createPortfolio(config, null, { access() {}, event });
+  const taskFor = id => tasks.find(t => t.id === id);
+  const current = id => assets.find(a => a.id === taskFor(id)?.asset);
+  const active = a => !!a.head && !a.disabled && a.stage !== "retired";
+  const executors = () => assets.filter(a => active(a) && a.aw && !a.backlog.some(b => b.security));
+  const charge = (a, category, dollars) => {
+    a.costs[category] = (a.costs[category] ?? 0) + dollars;
+    a.cost += dollars;
+  };
+  function record(a, action, detail = {}) {
+    a.history.push({ week, action, owner: a.owner, ...detail });
+  }
+  function flag(a, cause, security = false, version = null, deprecation = false) {
+    if (a.stage === "retired" || a.backlog.some(b => b.cause === cause && b.version === version)) return;
+    const minutes = 60 * (a.configuration + (security ? 2 : 0) + Number(!a.documentation));
+    a.backlog.push({ cause, week, security, minutes, version, deprecation });
+    a.debt += minutes;
+    if (!a.pending && !a.disabled) a.stage = cause === "obsolete" ? "obsolete" : "degraded";
+    record(a, "backlog", { cause, security, version, deprecation });
+  }
+  function submit(category, effort, options = {}, asset = null, detail = {}) {
+    const id = `work-${++serial}`;
+    jobs.set(id, { id, category, asset, ...detail });
+    portfolio.command({ by: "mona", org: "studio", kind: "work", id,
+      patch: { repo: asset?.repo ?? "parcel", actor: asset?.owner ?? "mona", reviewers: people, effort, priority: 3,
+        ...asset && { automationId: asset.id }, ...options } });
+    return id;
+  }
+  function event(e) {
+    const job = jobs.get(e.work);
+    if (!job) return;
+    const { asset: a, category, maintenance, executor } = job;
+    if (e.type === "work" && executor && !job.started) {
+      job.started = true;
+      executor.runs++;
+      executor.lastUsed = week;
+      record(executor, "run", { target: a.id, work: e.work });
+    }
+    if (a && e.type === "ci") {
+      a.runnerHours++;
+      charge(a, e.kind === "agent" ? "execution" : "validation", p.price);
+      if (e.kind === "pr" && a.pending === e.work) a.stage = "testing";
+    }
+    if (a && e.type === "work" && e.credits) {
+      a.credits += e.credits;
+      charge(a, "inference", e.credits / 100);
+    }
+    if (a && ["work", "approve", "reject"].includes(e.type) && people.includes(e.actor)) {
+      a.humanHours++;
+      a.attention[e.actor] = (a.attention[e.actor] ?? 0) + 1;
+      charge(a, e.type === "work" ? category : "review", wage);
+      if (maintenance) a.maintenanceHours++;
+      if (e.type === "work" && a.pending === e.work) a.stage = category;
+    }
+    if (e.type === "displaced" && maintenance) displaced++;
+    if (e.type === "workflow-push") {
+      const updated = e.workflow === a.id ? a : job.target;
+      updated.head = e.operation === "remove" ? null : e.head;
+      record(updated, "push", { path: e.path, branch: e.branch, head: e.head, reviewers: e.reviewers, operation: e.operation });
+      if (updated !== a) return;
+      finish(a, job);
+      a.pending = null;
+    }
+    if (e.type === "failed" || e.type === "complete" || e.type === "reject") {
+      const failed = e.type === "failed";
+      const rejected = e.type === "reject";
+      if (executor) {
+        if (failed) {
+          incidents++;
+          executor.failures++;
+          flag(executor, executor.failures > 1 ? "recurring failure" : "flaky run");
+        } else if (rejected) {
+          executor.rejected++;
+          flag(executor, "incorrect behavior");
+        } else executor.accepted++;
+        const accepted = !failed && !rejected;
+        executor.confidence = revise({ assurance: executor.confidence }, { assurance: accepted ? .3 : -.5 }).assurance;
+        record(executor, accepted ? "accepted" : failed ? "failed" : "rejected", { work: e.work });
+      }
+      if (category === "product" && e.type === "complete") { product++; value += 10; }
+      if (category === "manual" && e.type === "complete") { manual++; value++; outstanding--; }
+      if (category === "operation") {
+        if (failed || rejected) fixes.push({ task: job.task, asset: a });
+        else {
+          a.grossHours += job.task.hours + 1;
+          a.value++;
+          value++;
+          outstanding--;
+          if (active(a) && !a.pending && !a.backlog.length) a.stage = "productive";
+        }
+      }
+      if (a?.pending === e.work && (failed || rejected)) {
+        a.pending = null;
+        flag(a, "repair failed");
+        a.stage = "degraded";
+      }
+    }
+  }
+  function finish(a, job) {
+    const { action, captured, target } = job;
+    if (action === "retire" || action === "consolidate") {
+      a.stage = "retired";
+      for (const id of a.covers) {
+        taskFor(id).asset = target?.id ?? null;
+        taskFor(id).retired = !target;
+        if (target) target.covers.push(id);
+      }
+      if (target) { target.configuration++; record(target, "absorbed", { source: a.id }); }
+      a.backlog = [];
+      a.debt = 0;
+    } else {
+      a.deployed ??= week;
+      a.disabled = false;
+      a.documentation = true;
+      a.coverage = Math.min(100, a.coverage + (action === "build" ? 70 : 10));
+      a.expertise = Math.min(100, a.expertise + 5);
+      if (action === "refactor") a.implementation = Math.max(1, a.implementation - 1);
+      for (const b of captured) if (b.version) a.dependencies[b.cause] = b.version;
+      a.backlog = a.backlog.filter(b => !captured.includes(b));
+      a.debt = sum(a.backlog.map(b => b.minutes));
+      a.stage = a.backlog.length ? "degraded" : "deployed";
+    }
+    record(a, action, { work: job.id, cleared: captured.map(b => b.cause) });
+  }
+  function risk(a) {
+    const faults = a.backlog.filter(b => !["documentation", "handoff", "obsolete"].includes(b.cause)).length;
+    return Math.min(1, .01 * a.implementation + faults * (1 - a.coverage / 125) * .25 +
+      (a.aw ? (100 - p.capability) / 200 : 0));
+  }
+  function compatible(a) {
+    return assets.find(b => b !== a && b.repo === a.repo && active(b) && !b.pending &&
+      taskFor(b.task).group === taskFor(a.task).group);
+  }
+  function choices(id) {
+    const t = taskFor(id), a = current(id);
+    if (!t) fail("Unknown recurring task");
+    if (!a) return ["manual", ...kinds];
+    if (a.pending || assets.some(b => b.migratingTo === a.id && b.pending)) return ["monitor"];
+    return ["monitor", "maintain", "refactor", ...executors().length ? ["delegate"] : [],
+      ...compatible(a) ? ["consolidate"] : [], ...a.disabled ? [] : ["disable"], "retire"];
+  }
+  function decide(id, action) {
+    if (curve.length === calendar.length) fail("Automation study finished");
+    const t = taskFor(id);
+    oneOf(action, choices(id), "automation decision");
+    let a = current(id);
+    const build = !a, target = action === "consolidate" ? compatible(a) : null;
+    decisions.push({ week, task: id, action, by: build ? t.owner : a.owner });
+    if (action === "manual" || action === "monitor") return;
+    if (action === "disable") {
+      a.disabled = true;
+      a.stage = "disabled";
+      record(a, action);
+      return;
+    }
+    if (build) {
+      if (action === "shared" && !template) {
+        template = definition("actions", { id: "template", owner: "ducky", hours: 0 }, p, versions, week);
+        template.repo = "platform";
+        template.actions.on = ["workflow_call"];
+        assets.push(template);
+        register(template);
+        schedule(template, "build");
+      }
+      a = definition(action, t, p, versions, week);
+      if (action === "shared") a.actions.jobs = [{ id: "reuse", uses: `studio/platform/.github/workflows/${template.id}.yml@main` }];
+      t.asset = a.id;
+      t.retired = false;
+      assets.push(a);
+      register(a);
+      action = "build";
+    }
+    schedule(a, action, target);
+  }
+  function register(a) {
+    const { kind, owner, actions, aw, configuration, implementation, dependencies } = a;
+    portfolio.command({ kind: "workflow", id: a.id, by: "mona", org: "studio", patch: {
+      actor: "factory", repositories: [a.repo], asset: { kind, owner, actions, configuration, implementation, dependencies,
+        ...aw && { aw } } } });
+  }
+  function schedule(a, action, target = null) {
+    const build = action === "build";
+    const captured = [...a.backlog], executor = action === "delegate" ? executors()[0] : null;
+    const migration = ["retire", "consolidate"].includes(action);
+    const category = build ? "implementation" : migration ? action === "retire" ? "retirement" : "migration" :
+      captured.some(b => b.security) ? "security" : "maintenance";
+    const base = build ? 2 * (a.configuration + a.implementation) :
+      migration ? 2 + a.covers.length : 1 + a.debt / 60 + Number(action === "refactor") * 2;
+    const region = `ci:${a.id}`;
+    const plan = quoteDebt({ config: defineDebt(), regions: new Map([[region, { principal: a.debt }]]) },
+      { work: { domain: "ci" } }, [a.id], base * 60);
+    const extra = Math.ceil(plan.extra / 60);
+    const effort = Math.ceil((base + extra) * (executor ? (115 - p.capability) / 100 : 1));
+    const lead = build ? "design" : executor ? "supervision" : "investigation";
+    const leadHours = build ? a.configuration : (executor ? p.supervision : 1) +
+      Number(!a.documentation) + Math.ceil((100 - a.expertise) * (1 + captured.length) / 100) + extra;
+    const needs = [submit(lead, leadHours, { priority: 5 }, a, { maintenance: !build })];
+    const job = { action, captured, target, executor, maintenance: !build };
+    const pins = { ...a.dependencies };
+    for (const b of captured) if (b.version) pins[b.cause] = b.version;
+    a.stage = lead;
+    a.migratingTo = target?.id;
+    a.pending = submit(category, Math.max(1, effort), { needs, priority: 5, ci: a.configuration, deploy: 1,
+      branch: "main", path: `.github/workflows/${a.id}.yml`,
+      workflowChange: { id: a.id, operation: migration ? "remove" : "publish", pins, ...target && { destination: target.id } },
+      ...executor && { workflow: executor.id, runRisk: risk(executor), rejectionRisk: 1 - p.capability / 100 } }, a, job);
+    record(a, `start ${action}`, { work: a.pending, executor: executor?.id, effort, leadHours });
+  }
+  function change(e) {
+    if (e.version) versions[e.name] = e.version;
+    const affected = assets.filter(a => a.stage !== "retired" && (!e.target || a.covers.includes(e.target)) &&
+      (!e.version || a.dependencies[e.name] && newer({ versions: [e] }, a.dependencies[e.name]).length) &&
+      (e.name !== "instructions" || a.aw) && (e.version || a !== template));
+    for (const a of affected) {
+      if (e.name === "handoff") {
+        a.owner = people.find(id => id !== a.owner);
+        a.expertise = a.documentation ? 55 : 25;
+      }
+      if (e.name === "documentation" || e.name === "restructure") a.documentation = false;
+      flag(a, e.name, e.security, e.version, e.deprecation);
+    }
+  }
+  function route(t) {
+    const a = current(t.id);
+    if (a) a.requests++;
+    if (!a || !active(a) || a.kind === "shared" && !active(template) || a.backlog.some(b => b.cause === "permissions") ||
+        random(`${seed}:${week}:${t.id}:match`)() < Math.min(.95, a.backlog.length * .1 + (1 - a.confidence) / 2)) {
+      manualWork(t);
+      return;
+    }
+    const late = a.backlog.some(b => b.cause === "performance");
+    const verify = Number(a.aw ? p.supervision : 0) + Math.floor(a.debt / 240);
+    const needs = verify ? [submit("supervision", verify, {}, a)] : [];
+    const outage = a.kind === "shared" && random(`${seed}:${week}:template`)() < risk(template);
+    submit("operation", late ? 3 : 1, { needs, workflow: a.id, runRisk: outage ? 1 : risk(a),
+      rejectionRisk: Math.min(1, (a.aw ? (100 - p.capability) / 100 : .01) + .1 * a.backlog.length) },
+    a, { task: t, executor: a });
+  }
+  function manualWork(t, recovery = null) {
+    // Restoring a failed operation is incremental. The original manual duty
+    // and its review would have been necessary even without automation.
+    const needs = recovery ? [submit("recovery", 1, {}, recovery, { maintenance: true })] : [];
+    submit("manual", t.hours, { actor: t.owner, candidates: people, needs });
+  }
+  function play() {
+    if (template && !template.pending && template.backlog.length) schedule(template, "maintain");
+    if (p.policy === "player" || p.policy === "manual") return;
+    let remaining = p.capacity;
+    for (const a of assets) {
+      if (a === template || !remaining || a.pending || !a.deployed || a.stage === "retired") continue;
+      const adaptive = p.policy === "hybrid";
+      const action = maintainerAutomation({ ...a, recent: week - (a.lastUsed ?? a.created) < 10, age: week - a.created },
+        { adaptive, consolidate: compatible(a), delegate: p.delegation && ["managed", "hybrid"].includes(p.policy) && executors().length,
+          retire: adaptive && p.retirement });
+      if (action !== "monitor" && choices(a.task).includes(action)) { decide(a.task, action); remaining--; }
+    }
+    for (const t of tasks) {
+      if (!remaining || t.asset || week < 3) continue;
+      const action = developerAutomation(t, p.policy, week - 1);
+      if (action !== "manual") { decide(t.id, action); remaining--; }
+    }
+  }
+  function measures() {
+    const total = key => sum(assets.map(a => a[key]));
+    const maintenance = total("maintenanceHours"), gross = total("grossHours"), cost = total("cost");
+    const runs = total("runs"), failures = total("failures"), accepted = sum(assets.map(a => a.value));
+    const backlog = sum(assets.map(a => a.backlog.length)), debt = total("debt") / 60;
+    const hours = total("humanHours"), human = portfolio.humanLabor().spent;
+    const successful = total("accepted") + total("rejected");
+    return { week, cost, gross, net: gross - hours, savings: gross * wage - cost, maintenance,
+      perWorkflow: rate(maintenance, assets.length), share: rate(maintenance, human),
+      perOutcome: rate(cost, accepted), reliability: rate(successful, successful + failures), incidents,
+      frequency: rate(incidents, week), breakEven, backlog, debt, displaced, product, value, manual, accepted,
+      human, hours, exposure, runs, failures, rejected: total("rejected"), outstanding, concentration,
+      workflows: assets.filter(active).length, sustainability: rate(product, 2 * week),
+      implementation: sum(assets.map(a => (a.costs.implementation ?? 0) / wage)),
+      supervision: sum(assets.map(a => (a.costs.supervision ?? 0) / wage)),
+      retired: assets.filter(a => a.stage === "retired").length };
+  }
+  function advance() {
+    if (week === calendar.length) fail("Automation study finished");
+    const row = calendar[week++];
+    for (const e of row.events) change(e);
+    play();
+    for (const { task, asset } of fixes.splice(0)) manualWork(task, asset);
+    for (const id of row.demand) {
+      outstanding++;
+      const t = taskFor(id);
+      t.requests++;
+      route(t);
+    }
+    for (const [i, effort] of row.product.entries()) {
+      submit("product", effort, { actor: people[i], priority: 1, ci: 2, product: true });
+    }
+    portfolio.run(weekHours);
+    exposure += sum(assets.filter(active).map(a => a.backlog.filter(b => b.security).length));
+    concentration = Math.max(concentration, assets.filter(a => active(a) && a.kind === "shared").length);
+    const m = measures();
+    if (breakEven < 0 && m.gross && m.savings >= 0) m.breakEven = breakEven = week;
+    curve.push(m);
+    return { ...m };
+  }
+  return { advance, measures, choices, decide, snapshot: () => structuredClone({ tasks, assets, decisions, curve,
+    calendar: calendar.slice(0, week) }), ledger: () => portfolio.snapshot() };
+}

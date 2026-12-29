@@ -33,6 +33,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 - **Investigate automation overload:** open **Enterprise → Automation control room** or run
   `/studies run agent-arms-race`. Compare the first and last two weeks, then replay
   with independent verification and inspect a verification session's evidence.
+- **Own repository workflows:** open **Automation control room → The Automation Tax**.
+  Propose a release workflow, advance four weeks and inspect its default-branch
+  push and upkeep. Compare the year with manual delivery or run
+  `/studies run automation-economics` for [six matched policies](references/playbooks.md#the-automation-tax).
 - **Govern enterprise automation:** open **Automation control room → The Security Governor**
   or run `/studies run security-governor`. Compare the estimate with actual debt,
   inspect a delayed decision, then try the two-quarter challenge. Use **Shadow only**

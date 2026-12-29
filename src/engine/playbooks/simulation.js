@@ -15,9 +15,9 @@ import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } f
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
 import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
-import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
+import { changeHistory, defectLedger, findDefects, known, MINUTE, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
-import { consequences, publicRepair, repairRow, waitFor } from "./repairs.js";
+import { assignFindings, consequences, publicRepair, repairRow, waitFor, workOnFinding } from "./repairs.js";
 import { availableSeconds, calendarFor, overlapSeconds, scheduledSeconds, secondsToUtc, simulationStart, simulationStep, TICKS_PER_SECOND as SCALE } from "./calendar.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
@@ -765,6 +765,8 @@ export function createPlaybooks(host, saved) {
     if (advisor && ["claimed", "completed", "cancelled", "enabled", "disabled", "organization", "suspended"].includes(type))
       advisor.notify(type === "claimed" ? "workload" : detail.action === "depart" ? "departure" : type);
     const event = { time: ctx.now, ...detail };
+    if (host.skills && ["completed", "cancelled", "checks", "merged", "suspended"].includes(type))
+      host.skills.event(type, event);
     ctx.trace.push({ type, ...event });
     if (ctx.trace.length > TRACE) ctx.trace.shift();
     host.emit(`playbook:${type}`, { ...structuredClone(event), ...attribution });
@@ -810,17 +812,21 @@ export function createPlaybooks(host, saved) {
       const parked = [...ctx.jobs.values()].find(j => j.owner === owner && j.parked);
       if (parked) {
         delete parked.parked;
+        host.skills?.event("resumed", { time: now, owner, target: parked.target });
         if (action === "repair") parked.resumed = true;
         if (host.roster().includes(owner) && !sessions(ctx, owner).some(visiting)) resumePersonal(owner);
       }
     }
     const previous = ctx.last.get(owner);
-    const last = { owner, action, rule, target, result, ...(job.head && { head: job.head }), time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0),
+    const last = { owner, action, rule, target, result, ...(job.head && { head: job.head }),
+      ...(host.skills && valid && { publishedHead: p?.head ?? null, handoff: job.handoff ?? null }),
+      time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0),
       ...(action === "review" && { reviewSeconds: job.reviewSeconds ?? 0 }),
       ...(valid && job.reviewTiming && { reviewTiming: { ...job.reviewTiming, responded: now } }) };
     ctx.last.set(owner, last);
     ctx.note?.("rule", valid ? "completed" : "cancelled", { actor: owner, target, rule, cause: job.cause });
-    record(valid ? "completed" : "cancelled", last);
+    record(valid ? "completed" : "cancelled", last,
+      host.study?.skillSignals && valid ? { publishedHead: p?.head ?? null } : {});
     if (valid && action === "chat") host.say(owner, result);
     ctx.dirty = true;
   }
@@ -1112,6 +1118,26 @@ export function createPlaybooks(host, saved) {
     for (const b of branch.behaviors) if (current.behaviors.find(row => row.id === b.id).question) b.question = true;
   }
 
+  // A completed external repair must still win the PR seat and push against
+  // the observed head. Keep undiscovered defects and the normal re-review path.
+  function factoryRepair(target, head, agentQuality, minutes) {
+    const p = ctx?.items.get(target), pull = ctx?.model.byId.get(target);
+    if (!p?.repair || !p.identity?.engine || pull.state !== "open" || p.head !== head ||
+        p.ci || ctx.jobs.has(seat("repair", target)) || !needsRepair(p, pull)) return false;
+    const finding = known(p).sort((a, b) => Number(b.blocking) - Number(a.blocking))[0];
+    if ((finding?.remainingMinutes ?? 0) + p.extra / 60 > minutes) return false;
+    const files = structuredClone(p.files);
+    const broken = files.find(f => !f.build || !f.test);
+    if (!finding && !broken && !p.extra && !p.conflicts) return false;
+    if (broken) { broken.build = true; broken.test = true; }
+    const job = { target, owner: p.identity.engine, assisted: true, agentQuality, files, changedLines: 8 };
+    assignFindings(job, p);
+    workOnFinding(job, p, minutes * MINUTE);
+    p.extra = p.conflicts = 0;
+    p.repair.agentSeconds += minutes * 60;
+    publishRepair(p, job);
+    return true;
+  }
   function publishRepair(p, job) {
     const { owner, target } = job;
     cancelRun(ctx, p.readyRun);
@@ -1246,6 +1272,7 @@ export function createPlaybooks(host, saved) {
         const id = assigneeFor(ctx, p, job.assignment), e = ctx.model.byId.get(target);
         host.publish(new Map([[target, { assignee: ctx.model.byId.get(id).avatar, work: { ...e.work, assigneeId: id } }]]),
           { type: "issue:assigned", id: target, assignee: id, by: owner });
+        if (host.skills) job.handoff = { actor: id, target };
         release(job, `Assigned to ${id}`, true);
       } else if (action === "closeEpic") {
         release(job, `Closed ${target}`, true);
@@ -1303,6 +1330,7 @@ export function createPlaybooks(host, saved) {
           { session: job.key, workflow: job.workflowEpisode, localDebug: !!job.retry });
         if (ctx.note) pull.ci.cause = ctx.note("ci", "queued", { target: id, ref: ["run", pull.ci.serial], cause: job.cause });
       }
+      if (host.skills) job.handoff = { target: id };
       release(job, `Submitted ${id}`, true);
       return;
     }
@@ -1337,7 +1365,8 @@ export function createPlaybooks(host, saved) {
     p.firstHumanAt ??= ctx.now;
     recordVerdict(ctx, p, owner);
     if (p.repair) p.repair.reviews++;
-    const changes = findDefects(ctx, p, d, job.productiveSeconds) ||
+    const effort = host.reviewEffort?.(owner, ctx.now, job.productiveSeconds) ?? job.productiveSeconds;
+    const changes = findDefects(ctx, p, d, effort) ||
       !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
         p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
@@ -1399,6 +1428,7 @@ export function createPlaybooks(host, saved) {
     }
   }
   function stepBoard() {
+    host.skills?.advance(ctx.now);
     ctx.actions?.advance(ctx.now);
     ctx.checkService?.flush();
     if (ctx.actions) grant(ctx, granted, true);
@@ -1505,7 +1535,8 @@ export function createPlaybooks(host, saved) {
     ctx.waiting.clear();
     const canAct = person => unavailable(ctx, person, ready);
     const baseline = advisor && new Map(decide(ctx, ids, canAct, { claimsOnly: true }).map(row => [row.id, row.pick]));
-    for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, canAct, { claimsOnly: true, study: host.study, cognition: advisor })) {
+    for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, canAct,
+      { claimsOnly: true, study: host.study, cognition: advisor, skills: host.skills })) {
       if (ctx.org && pick && (investing(ctx, id) || !assigned(ctx, id) && steward(ctx, pick, record))) continue;
       if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
       const m = ctx.minds.get(id);
@@ -1547,6 +1578,7 @@ export function createPlaybooks(host, saved) {
       }
       if (pick.action === "repair") waitFor(item, ctx.now, "repair");
       if (pick.action === "review" || pick.action === "repair") waitFor(item, ctx.now, null);
+      const skill = pick.skill && host.skills.commit(pick.skill.proposal, pick.skill.index);
       const job = assignment(ctx, pick);
       if (pick.request?.source === "review" && pick.request.acknowledged != null) {
         const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = pick.request;
@@ -1574,7 +1606,7 @@ export function createPlaybooks(host, saved) {
         alternatives: todo.filter(o => o !== pick).slice(0, 3).map(describe), rejected: reasons.slice(0, 3),
         omitted: Math.max(0, todo.length - 4) + Math.max(0, (rejectedCount ?? reasons.length) - 3) });
       if (job.broadcast) ctx.wake = Math.min(ctx.wake, job.broadcast.expires);
-      record("claimed", { ...describe(pick), head: job.head, episode: job.key[3],
+      record("claimed", { ...describe(pick), head: job.head, episode: job.key[3], ...(skill && { skill }),
         alternatives: todo.filter(o => o !== pick).slice(0, 3).map(describe), rejected: reasons.slice(0, 3) });
       if (pick.announcement) host.say(job.owner, pick.announcement);
       if (!agentJob(job) && ctx.canDelegate) {
@@ -1834,6 +1866,7 @@ export function createPlaybooks(host, saved) {
     return structuredClone({
       cognition: cognition(ctx, id), morale: morale(ctx, id),
       ...(advisor && { decision: advisor.inspect(id) }),
+      ...(host.skills && { skill: host.skills.inspect(id) }),
       doing: !preempted && doing ? details(doing) : null,
       interrupted: preempted && doing ? details(doing) : personal && personal !== doing ? details(personal) : parked ? details(parked) : null,
       awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(job => ({ ...details(job), phase: job.phase })),
@@ -1952,6 +1985,7 @@ export function createPlaybooks(host, saved) {
     const integration = ctx.integration && { ...ctx.integration,
       groups: ctx.integration.groups.map(g => g.run ? { ...g, run: publicRun(g.run) } : g) };
     return structuredClone({ now, ...(ctx.config.startDate && { utc: secondsToUtc(now) }), payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
+      ...(host.skills && { skillTrace: host.skills.trace() }),
       ...(ctx.architecture && { architecture: architectureSummary(ctx) }),
       ...(ctx.discussion && { deliberation: discussionMetrics(ctx.discussion) }),
       ...(ctx.org && { organization: organizationSnapshot(ctx) }),
@@ -2097,6 +2131,7 @@ export function createPlaybooks(host, saved) {
     reliability: id => ctx?.outcomes.get(id)?.reliability,
     get product() { return ctx?.adoption?.next; },
     get exposure() { return exposure(ctx?.architecture, ctx?.config.architecture); },
+    factoryRepair,
     factoryQuote: (target, owner, regions) => factoryQuote(ctx, target, owner, regions),
     factorySubmission: (id, plan) => submitArchitecture(ctx, ctx.items.get(id), plan),
     packageChanges: (contracts, initialize = false) => packageChanges(ctx, contracts, initialize),

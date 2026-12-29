@@ -1354,6 +1354,24 @@ rule with `offer = event_impact_contact_gaps == 0`. Set
 with one of its members (for example, an accepted review) closes a gap.
 The choice to duplicate or share belongs to these rules, not the engine.
 
+## The Automation Tax
+
+In [The Automation Tax](https://githubnext.github.io/repotown/automation-economics.html?seed=7),
+inspect the first two weeks of manual work. Under **Prepare release notes**,
+choose **GitHub Actions** and **Apply**. Advance four weeks. Check the push
+in **Ownership ledger**: the workflow must pass CI, receive independent
+approval and land on `main` before requests use it. A restructure can leave
+work outstanding even while a run succeeds.
+
+Maintain the workflow, delegate a repair to a deployed agentic workflow,
+disable it or leave the debt open. Try adopting a shared workflow for the
+digest and consolidating the two release jobs. Retirement removes the file
+after review; you can then propose a replacement. **Finish year** compares
+accepted duties and product delivery against manual work on the same seed.
+**Restart as player** repeats the calendar. Use `/studies run automation-economics`
+to compare the developer and maintainer policies. See the source checkout's
+`spec/empirical/automation-economics.md` for assumptions and paired results.
+
 ## Manage technical debt
 
 Debt is **simulated remediation work in minutes**, not a measurement of a

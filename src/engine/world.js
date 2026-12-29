@@ -19,6 +19,7 @@ import { defineQuality } from "./quality.js";
 import { createPortfolio, definePortfolio, restorePortfolio } from "./portfolio.js";
 import { defineDebt, withDebt } from "./debt.js";
 import { createPlaybooks } from "./playbooks/simulation.js";
+import { linesForRegions } from "./playbooks/coding.js";
 import { validateTree } from "./playbooks/integration.js";
 import { STUDY } from "./playbooks/decision.js";
 import { domainOf, headOf, HOUR, protectedPull, settings, sizeOf } from "./playbooks/settings.js";
@@ -139,6 +140,9 @@ function createWorld(state, gameInput, options = {}) {
   if (queued && !simulated) fail("Merge queue requires an authoritative playbook board");
   if (options.cognition && (!simulated || !simulateChanges || options.replicated || model.host || options[STUDY]))
     fail("NPC cognition requires a local synthetic playbook board");
+  if (options.experimentalSkills && (!simulated || !simulateChanges || options.history || options.replicated ||
+      model.host || !game.features.npcEditor || simulation.reviewerPolicy !== "board"))
+    fail("Experimental skills require a local synthetic playbook board");
   if (simulateChanges && options[STUDY] && simulation.reviewerPolicy !== "board")
     fail("Reviewer arbitration cannot be combined with a study intervention");
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
@@ -1003,10 +1007,13 @@ function createWorld(state, gameInput, options = {}) {
   }, game, typeof document !== "undefined");
   production?.sync(null, model);
   if (simulated) {
+    const campaign = options.campaign && !options.history && !options.replicated && !model.host && simulateChanges;
     playbooks = createPlaybooks({
       actions: workflows.actions?.runtime,
       checkService: workflows.actions?.checks,
+      reviewEffort: campaign ? options.campaign.reviewEffort : null,
       cognition: options.cognition,
+      skills: options.experimentalSkills,
       intelligence: options.replicated ? options.intelligence : null,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) + frame; }, get model() { return model; },
@@ -1101,6 +1108,25 @@ function createWorld(state, gameInput, options = {}) {
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);
     on("comment:added", playbooks.comment);
+    if (campaign) {
+      options.campaign.connect({
+        flush: dispatchQueued,
+        repair: playbooks.factoryRepair,
+        propose(target, workflow, sponsor, quality, strategy) {
+          const issue = model.byId.get(target);
+          if (issue?.kind !== "issue" || issue.state !== "open" || !issue.work) return "";
+          const { domain, priority, regions } = issue.work;
+          const quote = playbooks.factoryQuote(target, sponsor, regions);
+          const work = { domain, priority, regions, sponsor, initialQuality: quality, requireCI: true, strategy,
+            ...(quote?.requiredReviewers && { requiredReviewers: quote.requiredReviewers }) };
+          const id = workflows.code(target, "copilot", workflow, {
+            agentWorkflow: workflow, work, size: linesForRegions(regions.length), base: model.branch.label,
+          });
+          if (id && quote) playbooks.factorySubmission(id, quote.plan);
+          return id;
+        },
+      });
+    }
   }
   if (ecosystem?.includes(model.name)) {
     const boardCI = () => !!playbooks?.active && !!workflowCI(model, "pull_request");
