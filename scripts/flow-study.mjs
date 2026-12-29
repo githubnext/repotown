@@ -10,8 +10,9 @@ import { checkApprovals } from "./check-approvals.mjs";
 
 export function runFlow(seed, { experiment, population = 10, complexity = "mixed", requests = 4,
   related = false, source = "question", reviews = "protected", dedicated = false, checkpoint = true,
-  assignment = "available", randomResponder = false, agents = true, days = 5, ...settings }) {
+  assignment = "available", randomResponder = false, agents = true, clover = false, days = 5, ...settings }) {
   assert.equal(experiment, "flow");
+  assert.equal(typeof clover, "boolean");
   assert(["protected", "batched", "immediate"].includes(reviews));
   assert(["mixed", "small", "large"].includes(complexity));
   assert(Number.isInteger(population) && population >= 4 && population <= 10);
@@ -29,7 +30,7 @@ export function runFlow(seed, { experiment, population = 10, complexity = "mixed
     runs: [{ id: "ci", status: "success" }], deployments: [{ id: "site" }],
   }, { step: .25, seed, production: { order: ids, randomResponder },
     // The paired workload predates local claim broadcasts and their expiry deadlines.
-    features: { clover: false },
+    features: { clover },
     simulation: { developers: { ...profiles, pm: { role: "pm" } }, weeklyCoins: 400, ...settings } });
   checkApprovals(world);
   const board = world.playbooks;
