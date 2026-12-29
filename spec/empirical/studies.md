@@ -1,5 +1,9 @@
 # One study, two worker hosts
 
+For system context, container, component, code, and deployment diagrams connecting
+Studies, `./repotown`, `repotown mcp`, Clover, the WebGL engine, and the runtime
+server, see the [RepoTown C4 architecture](../architecture-c4.md).
+
 For probabilistic paths, paired sensitivities and held-out intervention
 tests, see the [forecast contract, examples and ODD](forecast/README.md).
 `./repotown studies forecast review` uses the same Review Gates worker.

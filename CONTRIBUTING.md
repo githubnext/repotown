@@ -207,6 +207,15 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
 
 ## Source map
 
+See the [C4 architecture specification](spec/architecture-c4.md) for system
+context, container, component, code, and deployment diagrams across RepoTown's
+simulation, game, and research laboratory surfaces.
+
+- `repotown`, `src/cli/`, `src/studies/` and `src/mcp/`: portable CLI wrapper,
+  declarative command registry, canonical Studies service (`.repotown/studies/`
+  and `.repotown/runs/`), legacy v1 archive adapter, and zero-dependency stdio
+  MCP server. Keep these modules free of top-level `public/engine/` imports so
+  unbuilt checkouts run directly.
 - `public/`: game shell, controls, assets and example
   scenarios. The server allowlist in `src/runtime/serve.mjs` also drives Pages
   and release packaging. HTML pages link to `favicon.svg`, the
