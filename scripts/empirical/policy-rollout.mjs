@@ -21,11 +21,12 @@ const named = s => typeof s === "string" && s.length > 0;
 const risks = ["sharedInfrastructure", "spillovers", "anticipation", "concurrentChanges", "confounders"];
 
 // Stamp this independent forecast/scoring step separately from the training revision.
-function adapterRevision() {
+export function adapterRevision(extra = []) {
   const files = [...engineFiles.map(f => `../../public/engine/modules/${f}`),
     "../../public/cracktro/studies/coordination-tax-model.js", "../../public/cracktro/studies/calibrated-enterprise-model.js",
     "../../public/forecast/sampling.js", "../../public/forecast/correlation.js", "../policy/statistics.mjs",
-    "enterprise.mjs", "enterprise-model.mjs", "enterprise-validation.mjs", "interventions.mjs", "telemetry.mjs", "policy-rollout.mjs"];
+    "enterprise.mjs", "enterprise-model.mjs", "enterprise-validation.mjs", "interventions.mjs", "telemetry.mjs", "policy-rollout.mjs",
+    ...extra];
   return digest(files.map(path => [path, digest(readFileSync(new URL(path, import.meta.url), "utf8"))]));
 }
 
@@ -77,27 +78,38 @@ function checkRouting(point, kind) {
   if (kind === "centralization" && point.automate === false) throw new Error("Repository-local rollout requires shared automation before rollout");
 }
 
-export function policyPair(point, seed, lens, cutoff, study) {
-  checkRouting(point, study.kind);
-  const change = policy(study, cutoff);
-  const end = cutoff + study.postDays * DAY;
-  function arm(treated) {
-    const raw = "kind" in change ? automationArm(point, seed, cutoff, end, change, treated) :
-      simulate(treated ? { ...point, ...change } : point, seed, end);
+export function matchedPolicies(point, seed, lens, cutoff, studies, measure) {
+  if (!studies.length || !Number.isSafeInteger(cutoff) || cutoff < WEEK || cutoff % DAY || DAY % lens.resolution ||
+      studies.some(s => s.postDays !== studies[0].postDays || s.kind !== studies[0].kind))
+    throw new Error("Expected matched policies at a whole-day cutoff after at least one week");
+  const changes = studies.map(study => {
+    checkRouting(point, study.kind);
+    return policy(study, cutoff);
+  });
+  const end = cutoff + studies[0].postDays * DAY;
+  const arms = [null, ...changes].map(change => {
+    const route = change ?? changes[0];
+    const raw = "kind" in route ? automationArm(point, seed, cutoff, end, route, change !== null) :
+      simulate({ ...point, ...change }, seed, end);
     const log = observe(raw, lens, seed);
     if (!("events" in log)) throw new Error("Policy forecasts require event observations");
-    const counts = Object.fromEntries(Object.entries(channels).map(([k, type]) => {
-      if (!log.coverage.includes(type)) return [k, null];
-      const days = Array(study.postDays).fill(0);
-      for (const e of log.events) if (e.type === type && e.at >= cutoff) days[Math.floor((e.at - cutoff) / DAY)]++;
-      return [k, days];
-    }));
     return { prefix: digest(raw.events.filter(e => e.at < cutoff)),
-      demand: digest(raw.events.filter(e => e.type === "arrive" && e.at >= cutoff)), counts };
-  }
-  const a = arm(false), b = arm(true);
-  if (a.prefix !== b.prefix || a.demand !== b.demand) throw new Error("Unmatched pre-period or policy demand");
-  return { seed, prefix: a.prefix, demand: a.demand, without: a.counts, with: b.counts };
+      demand: digest(raw.events.filter(e => e.type === "arrive" && e.at >= cutoff)), value: measure(log, change) };
+  });
+  const { prefix, demand } = arms[0];
+  if (arms.some(a => prefix !== a.prefix || demand !== a.demand)) throw new Error("Unmatched pre-period or policy demand");
+  return { seed, prefix, demand, arms: arms.map(a => a.value) };
+}
+
+export function policyPair(point, seed, lens, cutoff, study) {
+  const counts = log => Object.fromEntries(Object.entries(channels).map(([k, type]) => {
+    if (!log.coverage.includes(type)) return [k, null];
+    const days = Array(study.postDays).fill(0);
+    for (const e of log.events) if (e.type === type && e.at >= cutoff) days[Math.floor((e.at - cutoff) / DAY)]++;
+    return [k, days];
+  }));
+  const { prefix, demand, arms } = matchedPolicies(point, seed, lens, cutoff, [study], counts);
+  return { seed, prefix, demand, without: arms[0], with: arms[1] };
 }
 
 export function freezePolicy(fit, study) {
@@ -169,12 +181,21 @@ export function scorePolicy({ fingerprint, plan }, observations) {
       "Secondary changes are simulated, not independent evidence of unintended effects"] };
 }
 
-export function interveneCLI(args) {
+export async function interveneCLI(args) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true,
-    options: { score: { type: "boolean" }, out: { type: "string" } } });
-  if (positionals.length !== 2 || !values.out)
-    throw new Error("study intervene fit.json plan.json --out frozen.json | intervene --score frozen.json outcomes.json --out score.json");
-  const [first, second] = positionals.map(file => JSON.parse(readFileSync(file, "utf8")));
-  const output = values.score ? scorePolicy(first, second) : freezePolicy(first, second);
+    options: { score: { type: "boolean" }, aggregate: { type: "boolean" }, out: { type: "string" } } });
+  const reviews = positionals[0] === "reviews";
+  if (!values.out || positionals.length !== (reviews && !values.score ? 1 : 2) ||
+      values.aggregate && !(reviews && values.score))
+    throw new Error("study intervene fit.json plan.json | --score frozen.json outcomes.json | reviews [--score frozen.json [--aggregate]] (all require --out FILE)");
+  const read = file => JSON.parse(readFileSync(file, "utf8"));
+  let output;
+  if (reviews) {
+    const { freezeReviews, scoreReviews } = await import("./review-rollout.mjs");
+    output = values.score ? scoreReviews(read(positionals[1]), values.aggregate) : await freezeReviews();
+  } else {
+    const [first, second] = positionals.map(read);
+    output = values.score ? scorePolicy(first, second) : freezePolicy(first, second);
+  }
   writeFileSync(values.out, JSON.stringify(output, null, 2) + "\n", { mode: 0o600, flag: "wx" });
 }

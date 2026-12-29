@@ -139,7 +139,7 @@ async function main() {
     const { entry, spec, design } = await lookup(id);
     console.log(command === "share" ? shareLink(spec) : JSON.stringify({ ...entry, ...spec, ...design }, null, 2));
   } else {
-    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | calibrate calibrated-enterprise|benchmark|weekly-rollout|input.json [--aggregate|--forecast|--grower|--sbc N [--jobs N]|--score FILE] [--out FILE] | intervene fit.json plan.json --out FILE | intervene --score frozen.json outcomes.json --out FILE | forecast NAME|spec.json [--jobs N] [--checkpoint FILE] [--resume] [--optimize] | optimize director|rollout|observability|change|deliberation|automation|robust-director|robust-rollout|online-director|online-rollout|spec.json [--jobs N] [--checkpoint FILE] [--resume] | optimize --replay proposal.json [--case INDEX] | recipe.json [--jobs N] | --preview [ID]");
+    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | calibrate calibrated-enterprise|benchmark|weekly-rollout|input.json [--aggregate|--forecast|--grower|--sbc N [--jobs N]|--score FILE] [--out FILE] | intervene reviews [--score frozen.json [--aggregate]] --out FILE | intervene fit.json plan.json --out FILE | intervene --score frozen.json outcomes.json --out FILE | forecast NAME|spec.json [--jobs N] [--checkpoint FILE] [--resume] [--optimize] | optimize director|rollout|observability|change|deliberation|automation|robust-director|robust-rollout|online-director|online-rollout|spec.json [--jobs N] [--checkpoint FILE] [--resume] | optimize --replay proposal.json [--case INDEX] | recipe.json [--jobs N] | --preview [ID]");
   }
 }
 

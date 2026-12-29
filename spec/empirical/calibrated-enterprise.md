@@ -660,3 +660,21 @@ one, daily merge trajectories, approval actions and the number of PRs
 with observed CI completion but insufficient votes at cutoff, including
 carryover. Never compute queue size from completed PRs alone. Results are
 synthetic, conditional on this model and staffing, not enterprise advice.
+
+From the checkout, use a fresh private output directory. The first command
+fits both populations and writes only predictions and training evidence.
+Record the digest before running the second. Omit `--aggregate` on the
+second command to retain each matched workload for inspection.
+
+```sh
+out=$(mktemp -d)
+node scripts/study.mjs intervene reviews --out "$out/reviews-frozen.json"
+node scripts/study.mjs intervene reviews --score "$out/reviews-frozen.json" --aggregate --out "$out/reviews.json"
+```
+
+The [protocol](https://github.com/githubnext/repotown/commit/f852dafbfc97fff24bf4a3d457edbece05dfe20e)
+preceded fitting. The frozen plan on Node 26.15.1 has fingerprint
+`2bd8d2ba8f13e4b021875fb5170751c5058386602eae493d24ebbd065733ebac`.
+Both populations completed (230 local and 222 paired-roster proposals).
+The local fit retained two possible shift lengths; the shared fit retained
+only six hours on duty. Neither fit used post-change observations.

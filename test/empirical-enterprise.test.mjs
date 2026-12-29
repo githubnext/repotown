@@ -12,7 +12,8 @@ import { averageOwnership, recoveryPanel, recoverySummary } from "../scripts/emp
 import { partitions } from "../scripts/empirical/enterprise-validation.mjs";
 import { abc, historyMatch, objectives, parameterSpace, propose, shard, simulationCalibration } from "../scripts/empirical/inference.mjs";
 import { compareEffects, estimate } from "../scripts/empirical/interventions.mjs";
-import { freezePolicy, policyPair, scorePolicy } from "../scripts/empirical/policy-rollout.mjs";
+import { freezePolicy, interveneCLI, policyPair, scorePolicy } from "../scripts/empirical/policy-rollout.mjs";
+import { reviewCounts, reviewWorkload, scoreReviews } from "../scripts/empirical/review-rollout.mjs";
 import { conformance, demand, fingerprint, mine, observe, replay } from "../scripts/empirical/telemetry.mjs";
 import { compareWeeklyEffects, rolloutPair, scoreForecasts } from "../scripts/empirical/weekly-rollout.mjs";
 
@@ -316,6 +317,30 @@ test("intervention forecasts freeze before disclosure, then match by ID and weig
   study.units[0].values.push(8);
   assert.throws(() => freezePolicy(fit, study), /pre-period/);
   assert.equal(frozen.plan.study.units[0].values.length, 7);
+});
+
+test("a stricter PR gate preserves prior votes, rejects self-approval and includes unmerged PRs", () => {
+  const row = (at, type, id, actor = null) => ({ at, type, actor, objects: [{ kind: "issue", id }] });
+  const events = [row(161, "finish", "a"), row(162, "finish", "b"), row(164, "approve", "a", "peer-1"),
+    row(167, "approve", "b", "peer-1"), row(168, "approve", "a", "peer-2"), row(192, "complete", "a", "author")];
+  const change = { requireReviews: 2 };
+  assert.deepEqual(reviewCounts({ events }, change), { required: 2, merges: 1, daily: [0, 1, 0, 0, 0, 0, 0],
+    approvals: 1, waiting: 1 });
+  assert.throws(() => reviewCounts({ events }, { requireReviews: 3 }), /non-author/);
+  assert.throws(() => reviewCounts({ events: [...events, row(193, "approve", "b", "peer-1")] }, change), /duplicate/);
+  assert.throws(() => reviewCounts({ events: [...events.slice(0, -1), row(192, "complete", "a", "peer-2")] }, change), /non-author/);
+});
+
+test("three approvals block a local three-person team but not a shared roster", async () => {
+  const run = staff => reviewWorkload({ base: 5, staff, service: 3, shift: 8, automate: false }, 123456);
+  const local = run("local"), shared = run("pair");
+  assert.equal(local.demand, shared.demand);
+  assert.ok(local.arms[1].merges > 0);
+  assert.equal(local.arms[2].merges, 0);
+  assert.ok(local.arms[2].waiting > local.arms[1].waiting);
+  assert.ok(shared.arms[2].merges > 0);
+  assert.throws(() => scoreReviews({ plan: { version: 1 }, fingerprint: "wrong" }), /incompatible/);
+  await assert.rejects(interveneCLI(["reviews", "--aggregate", "--out", "invalid.json"]), /--score/);
 });
 
 test("weekly rollout changes owned capacity only after two continuous weeks and scores the third", () => {
