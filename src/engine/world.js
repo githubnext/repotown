@@ -139,6 +139,9 @@ function createWorld(state, gameInput, options = {}) {
   if (queued && !simulated) fail("Merge queue requires an authoritative playbook board");
   if (options.cognition && (!simulated || !simulateChanges || options.replicated || model.host || options[STUDY]))
     fail("NPC cognition requires a local synthetic playbook board");
+  if (options.experimentalSkills && (!simulated || !simulateChanges || options.history || options.replicated ||
+      model.host || !game.features.npcEditor || simulation.reviewerPolicy !== "board"))
+    fail("Experimental skills require a local synthetic playbook board");
   if (simulateChanges && options[STUDY] && simulation.reviewerPolicy !== "board")
     fail("Reviewer arbitration cannot be combined with a study intervention");
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
@@ -1004,6 +1007,7 @@ function createWorld(state, gameInput, options = {}) {
     playbooks = createPlaybooks({
       actions: workflows.actions?.runtime,
       cognition: options.cognition,
+      skills: options.experimentalSkills,
       intelligence: options.replicated ? options.intelligence : null,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) + frame; }, get model() { return model; },
