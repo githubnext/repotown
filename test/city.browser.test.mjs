@@ -195,6 +195,32 @@ cityTest("the open Lab control center lists its controls in navigation diagnosti
   assert.equal(result.after.count, 0);
 });
 
+cityTest("the open Layers dialog lists its controls in navigation diagnostics", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ RepoTown, document, requestAnimationFrame }) => {
+    const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frame();
+    const read = () => {
+      const nav = RepoTown.query("town", "navigation");
+      return { count: nav.controlCount, labels: nav.controls.map(control => control.label), focused: nav.focused?.label };
+    };
+    const out = { before: read() };
+    for (const name of ["Layers"]) {
+      document.querySelector(`.ccity-bar button[title="${name}"]`).click();
+      await frame();
+      out[name] = read();
+      document.querySelector("dialog[open]").close();
+      await frame();
+      out[`${name} closed`] = read();
+    }
+    return out;
+  });
+  assert.equal(result.before.count, 0);
+  assert.ok(result.Layers.labels.includes("Done") && result.Layers.labels.includes("Episode graph") && result.Layers.labels.includes("Town graph"), JSON.stringify(result.Layers));
+  assert.equal(result.Layers.focused, "Done");
+  assert.equal(result["Layers closed"].count, 0);
+});
+
 cityTest("local assessments run in the browser without external inference", async ({ evaluate }) => {
   const result = await evaluate(async window => {
     const root = "/engine/modules/net/";
