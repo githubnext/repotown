@@ -181,7 +181,54 @@ included in engineering. `netMinutesSaved` also subtracts discussion cost.
 These contrasts bundle institutional and information changes; they do not
 estimate the causal effect of one additional message.
 
-## Observations on the synthetic panel
+## Matched rerun and sensitivity results: 28 December 2026
+
+**The base panel reproduced exactly; the apparent cost saving did not
+generalize across scenarios.** On `84e69f2cb2f0c4764ba1825af7bb616c5176c70e`
+(Node 26.15.1), all 80 terminal observations and the four demand tapes
+matched the [20-arm archive](../experiments/2026-12-27-endless-governance.json).
+Its two quick arms also matched the eight archived quick observations.
+Experiment minus Maintainer again averaged −778.30 minutes (median +42,
+95% interval −2,418.91 to +42); 18 policies completed all work.
+
+```sh
+npm run build
+node scripts/endless-pull-request.mjs --jobs 1 --factors
+```
+
+The same run exercised **all 14** one-factor blocks, including 13 not
+reported previously. Each uses four matched pairs (112 additional runs,
+not 112 independent towns). The last column subtracts the base paired
+effect within each seed. Negative cost differences favor Experiment
+only if comparable work was delivered.
+
+| Factor | Mean total minutes, Experiment minus Maintainer [95% interval] | Change from base |
+| --- | ---: | ---: |
+| Coupled | −773.2 [−2,403.6, 42] | +5.1 |
+| Stable | −6.7 [−104.2, 42] | +771.6 |
+| Expensive communication | −694.3 [−2,334.9, 126] | +84.0 |
+| Low expertise | −1,873.1 [−3,307.3, −439.0] | −1,094.8 |
+| High trust | −778.3 [−2,418.9, 42] | 0 |
+| Conformity | −778.3 [−2,418.9, 42] | 0 |
+| Fast generation | −599.0 [−1,881.0, 42] | +179.3 |
+| Larger team | −770.8 [−2,411.4, 49.5] | +7.5 |
+| Ambiguous requirement | +42 [42, 42] | +820.3 |
+| Weak evidence | −778.3 [−2,418.9, 42] | 0 |
+| Short planning horizon | +42 [42, 42] | +820.3 |
+| Short deadline | +205.8 [−846.9, 1,876.1] | +984.1 |
+| AI advice | +45 [45, 45] | +823.3 |
+| Feature demand | +79.9 [42, 155.6] | +858.2 |
+
+Maintainer delivered all 47 requests throughout. Experiment left the
+decision unresolved once under Stable and on all four seeds under Short
+deadline. In Low expertise both delivered everything, but Experiment
+averaged 1.50 escapes vs 1.25. Even there the exact two-sided cost
+p was .125, the smallest possible with four pairs. Intervals are
+pointwise, not corrected across factors; a constant difference on four
+seeds does not imply certainty. Feature demand changes the request mix,
+so its comparison with base is not on identical work.
+
+## Historical observations: 27 December 2026
 
 The [dated record](../experiments/2026-12-27-endless-pull-request.json)
 covers **only the quick comparison**: eight worker runs, two policies × four
@@ -252,4 +299,4 @@ Mean squared belief error was .072 versus .094; more independent signals
 did not guarantee better inference in four draws. With the digest, Ada
 missed the CLI objection and chose direct on every seed. The digest changes
 both exposure and timing, so it cannot isolate the value of that one
-objection. The other factor blocks remain sensitivity experiments to run.
+objection. The original report covered only the fast-generation sensitivity.

@@ -1,6 +1,9 @@
 # ODD: What changes when a PR needs a second approval?
 
 **The second approval reduced throughput in all 40 matched towns.**
+The 28 December 2026 rerun on `84e69f2cb2f0c4764ba1825af7bb616c5176c70e`
+(Node 26.15.1, one worker) reproduced the original four-reviewer summary
+below. These are the same seeds, not a second independent sample.
 By Tuesday 17:00, 4.475 fewer of the 12 PRs had merged on average
 (95% paired bootstrap interval: 4.05 to 4.90 fewer). The two-approval
 policy left all 12 PRs open in 13 of 40 runs.
@@ -21,6 +24,50 @@ combine to satisfy a two-vote gate. Across all runs, 38 of 223 merged
 PRs versus 6 of 44 had modeled defects. These are different selected
 subsets. The study cannot say how many defects would escape if both
 policies eventually merged the same work.
+
+## Staffing sensitivity (28 December 2026)
+
+Does moving from four to six reviewers close the throughput gap? Keep the
+same 12 PRs, skills, playbooks, seeds and cutoff. Also measure time to
+first completed review, counting 32 hours for each PR still waiting. This
+restricted mean includes off-shift time and is not time to approval.
+With four reviewers it was 23.31 vs 23.66 hours (two minus one: +0.35,
+95% paired interval +0.19 to +0.55).
+
+**More staff helped both gates but widened the absolute merge gap.**
+With six reviewers, 8.275 vs 2.250 PRs merged (difference −6.025,
+95% interval −6.575 to −5.475). The two-minus-one gap changed by
+−1.55 [−2.15, −0.90] relative to four reviewers, resampling all four
+conditions together by seed. First review came sooner (18.87 vs 19.57
+hours), yet two approvals still required votes on the same revision.
+Defective merges averaged 1.475 vs 0.225; neither count adjusts for
+the different volumes merged. This is a fixed-batch sensitivity, not
+an estimate of staffing needs for a live queue.
+
+After `npm run build`, run both staffing levels with the same worker:
+
+```sh
+node - <<'JS'
+import { runTrials } from "./scripts/study.mjs";
+import { bootstrap, mean } from "./scripts/policy/statistics.mjs";
+import recipe from "./public/cracktro/studies/review-gates.json" with { type: "json" };
+const url = new URL("./public/cracktro/studies/review-gates.json", import.meta.url);
+const gaps = [];
+for (const staff of [4, 6]) {
+  const arms = { one: { requiredReviewers: 1, staff }, two: { requiredReviewers: 2, staff } };
+  const rows = await runTrials({ ...recipe, arms }, url, 1);
+  for (const key of ["merged", "latencyHours", "defectiveMerges"]) {
+    const [one, two] = Object.keys(arms).map(arm => recipe.seeds.map(seed =>
+      rows.find(r => r.seed === seed && r.arm === arm).state[key]));
+    const delta = two.map((v, i) => v - one[i]);
+    if (key === "merged") gaps.push(delta);
+    console.log(staff, key, mean(one), mean(two), mean(delta), bootstrap(delta, 21220, 10000));
+  }
+}
+const interaction = gaps[1].map((v, i) => v - gaps[0][i]);
+console.log("Change in merge gap", mean(interaction), bootstrap(interaction, 21220, 10000));
+JS
+```
 
 ## Overview
 
@@ -70,7 +117,7 @@ This closed batch omits arrivals, overlapping edits and deployment outcomes.
 ## Reproduce and check
 
 Run from the checkout with the [recipe](../../public/cracktro/studies/review-gates.json).
-Recorded on engine revision `df20e617236df397f56257a3ef426574d8fad793`
+Originally recorded on engine revision `df20e617236df397f56257a3ef426574d8fad793`
 with Node 26.13.1. Build first: the CLI and slide import the same generated
 engine modules. The comparison uses the fixed cutoff, not time to drain.
 
@@ -103,6 +150,6 @@ After `cracktro-setup`, run `node .agents/skills/cracktro/serve.mjs --port 0`
 and append `#com-review-gates` to the deck URL. Step once, finish and reset.
 Compare the two worker rows with the CLI's seed 101 and the town with the
 two-approval row. This replay checks implementation, not external validity.
-The serial and four-worker files matched byte for byte. All 80 browser
-worker snapshots matched the CLI at the cutoff, including review seconds
+In the original study, the serial and four-worker files matched byte for
+byte. All 80 browser worker snapshots matched the CLI at the cutoff, including review seconds
 and defective merges.
