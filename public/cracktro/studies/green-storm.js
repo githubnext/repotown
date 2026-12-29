@@ -6,7 +6,7 @@ CracktroSim.simulator({
   capabilities: { deterministic: true },
   dt: 1,
   types: {
-    Config: { town: [1, "string"], policy: [2, "string"] },
+    Config: { town: [1, "string"], policy: [2, "string"], runnerSlots: [3, "uint32", "optional"] },
     State: {
       completed: [1, "uint32"], first: [2, "uint32"], green: [3, "uint32"], attempts: [4, "uint32"],
       runnerWait: [5, "uint32"], execution: [6, "uint32"], investigation: [7, "uint32"], reviews: [8, "uint32"],

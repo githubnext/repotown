@@ -100,6 +100,36 @@ error is median absolute prediction error averaged across pool-windows.
 These are not calibrated probabilities for an individual job. No
 cross-pool covariance or learned seasonal model is assumed.
 
+## Refresh: a warm reserve during the shift
+
+Engine `84e69f2`, Node 26.15.1, one worker:
+
+```sh
+node scripts/build.mjs
+node scripts/study.mjs run runner-provisioning --jobs 1
+node scripts/automation-sensitivity.mjs runner-provisioning
+```
+
+On the seven-arm Monday recipe (41–43), mean started-job p95 was 918 s
+static, 239 reactive, 231 target-utilization, 152 scheduled, 133 predictive
+and 118 for both hybrid and budget-constrained. These are **not** the
+evaluation seeds in the original search below.
+
+The new comparison reuses the one-hour shift and seeds 151–156, changing
+only the Linux warm target from zero to one spare. Each cell is a pair of
+means (default → warm); JSON also gives each seed pair.
+
+| Policy | Eligible wait (job-s) | Misses | Delivered value | Cost |
+|---|---:|---:|---:|---:|
+| Reactive | 25,937 → 25,622 | 38.7 → 39.7 | 54.2 → 57.5 | 59.26 → 61.00 |
+| Predictive | 26,012 → 25,743 | 39.0 → 39.5 | 54.7 → 57.7 | 61.80 → 63.79 |
+| Hybrid | 25,793 → 25,417 | 40.0 → 39.5 | 56.3 → 59.2 | 63.40 → 64.37 |
+
+All six arms averaged 2.5 unfinished runs. Lower cumulative wait did not
+consistently reduce deadline misses. The reserve is a scaling target, not
+a guaranteed available runner. These reused seeds are exploratory, not a
+new holdout or a rerun of policy selection.
+
 ## Experiment and reproducible exploratory results
 
 ```sh
