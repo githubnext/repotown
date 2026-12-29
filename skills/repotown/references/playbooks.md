@@ -886,7 +886,8 @@ Missing evidence, incompatible providers, unconfigured rules and exhausted
 budgets do not retry until the evidence or configuration changes.
 
 The catalog declares TownByte inputs for each assessment, plus `_available`
-and `_fresh` flags. An unanswered, stale, tied, refused or unknown result is
+and `_fresh` flags. The host only prepares assessments referenced by the
+trigger. An unanswered, stale, tied, refused or unknown result is
 `-1`; availability and freshness are `0` or `1`. Binary answers use `1` for
 YES and `0` for NO. Other answers use their one-based option order excluding
 UNKNOWN: agent suitability is `1` suitable, `2` requires supervision, `3`
