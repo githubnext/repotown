@@ -7,7 +7,9 @@ on:
   workflow_dispatch:
   skip-if-match: 'is:pr is:open "gh-aw-workflow-id: playtest-all-you-can-eat" in:body'
 if: github.ref_name == github.event.repository.default_branch
-engine: pi
+engine:
+  id: copilot
+  copilot-sdk: true
 model: router
 strict: true
 timeout-minutes: 45
