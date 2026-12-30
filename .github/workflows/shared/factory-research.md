@@ -11,6 +11,7 @@ tools:
     - "node --test:*"
     - "node --cpu-prof:*"
     - "node --input-type=module:*"
+    - "git rev-parse HEAD"
     - "git status:*"
     - "cat:*"
     - "grep:*"
@@ -31,6 +32,10 @@ one actionable issue: user goal, exact reproduction, expected/observed
 behavior, source locations, evidence, impact and measurable acceptance
 criteria. Distinguish an observed defect from a proposed missing feature;
 never call a missed goal or a preference a bug.
+
+Run approved shell commands separately from the checkout root without `cd`,
+pipes or command chaining. Do not infer that a build is blocked from a
+different denied command; stop on a denial and report the actual command.
 
 Search both open and closed issues and PRs for the symptom and finding key.
 If already tracked, rejected, not reproduced, or no useful gap exists, use
