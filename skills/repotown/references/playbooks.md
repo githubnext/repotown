@@ -902,6 +902,13 @@ actually read by each evaluated rule, that rule's offer and TownByte priority.
 playbooks; `previewSelected` describes the current preview, not a historical
 action or proof that an assessment caused it. These diagnostics omit raw
 evidence and limit rule evaluations to 32 entries.
+
+`world.playbooks.reviewEligibility(pullId, personId)` reports `{ eligible,
+reason }` for the same review-specific blockers used by a claim. It requires
+an active board, a known pull request and an active resident. This is a
+pre-arbitration evaluation, not a promise of an offer: rule filters,
+availability, existing work, pay and assignment can still prevent a claim.
+
 The authoritative server's `assessmentMetrics()` returns provider-level
 request, cache, failure, timeout, cancellation and latency counters, or `null`
 when the configured intelligence has no runtime metrics.

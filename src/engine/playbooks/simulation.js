@@ -8,7 +8,7 @@ import { VALUE } from "../economy.js";
 import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
-import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
+import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, evaluateReview, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
 import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
 import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotals, runs, same, validatePool } from "./runners.js";
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
@@ -2005,6 +2005,13 @@ export function createPlaybooks(host, saved) {
       findings: known(p).map(({ id, type, found: source, category, kind, severity, blocking, remainingMinutes }) =>
         ({ id, type, source, category, kind, severity, blocking, remainingMinutes })), conflicts: p.conflicts, alert: p.alert });
   }
+  function reviewEligibility(target, reviewer) {
+    if (!ctx) fail("Review eligibility requires an active playbook board");
+    const item = ctx.items.get(target);
+    if (!item || item.kind !== "pull") fail("Review eligibility requires a known pull request");
+    if (!ctx.roster().includes(reviewer)) fail("Review eligibility requires an active resident");
+    return evaluateReview(ctx, developer(ctx.config, reviewer), item);
+  }
   function repairs(truth = false) {
     if (!ctx) return [];
     const rows = [...ctx.outcomes.values()];
@@ -2202,7 +2209,7 @@ export function createPlaybooks(host, saved) {
     return overlapSeconds(start, end, ids.map(id => calendarFor(config, id)));
   }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
-  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
+  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, reviewEligibility, snapshot, delivery, save, room,
     architecture: (target = undefined, actor = undefined) => architectureView(ctx, target, actor),
     discussion: (actor = undefined) => ctx?.discussion ? discussionView(ctx.discussion, actor) : null,
     deliberationMetrics: () => discussionMetrics(ctx?.discussion), discuss,

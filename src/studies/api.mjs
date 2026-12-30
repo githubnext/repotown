@@ -17,6 +17,7 @@ import {
   conflictStudyError,
   createStudyVariant,
   listStudyCatalog,
+  localCatalogInput,
   notFoundStudyError,
   registerStudySpec,
   StudyError,
@@ -676,6 +677,7 @@ export function createStudiesService(config = {}) {
    *   source?: "all" | "builtin" | "local",
    *   includeLocal?: boolean,
    *   query?: string,
+   *   details?: boolean,
    *   limit?: number,
    *   offset?: number,
    *   fields?: string[] | string
@@ -692,7 +694,16 @@ export function createStudiesService(config = {}) {
     });
     const offset = Math.max(0, Number(options.offset ?? 0) || 0);
     const limit = Math.max(1, Math.min(200, Number(options.limit ?? 100) || 100));
-    const slice = all.slice(offset, offset + limit).map(item => projectFields(item, options.fields));
+    const page = all.slice(offset, offset + limit);
+    const includeDefinition = options.details && Object.hasOwn(projectFields({ definition: true }, options.fields), "definition");
+    const slice = await Promise.all(page.map(async item => {
+      if (!includeDefinition) return projectFields(item, options.fields);
+      const catalogInput = localCatalogInput(item);
+      const definition = catalogInput
+        ? await describeCatalogInput(item.id, catalogInput)
+        : await describe(item.id);
+      return projectFields({ ...item, definition }, options.fields);
+    }));
     return {
       studies: slice,
       total: all.length,
@@ -703,7 +714,7 @@ export function createStudiesService(config = {}) {
 
   /**
    * Keyword search across studies.
-   * @param {{ query: string, limit?: number, offset?: number, fields?: string[] | string }} options
+   * @param {{ query: string, details?: boolean, limit?: number, offset?: number, fields?: string[] | string }} options
    */
   async function search(options) {
     const query = String(options?.query ?? "").trim();
@@ -712,6 +723,7 @@ export function createStudiesService(config = {}) {
     }
     const res = await list({
       query,
+      details: options.details,
       limit: options.limit ?? 50,
       offset: options.offset ?? 0,
       fields: options.fields,
@@ -762,6 +774,19 @@ export function createStudiesService(config = {}) {
       }
       throw err;
     }
+  }
+
+  /**
+   * Resolve the exact local catalog entry rather than re-resolving its displayed ID.
+   * @param {string} id
+   * @param {NonNullable<ReturnType<typeof localCatalogInput>>} catalogInput
+   */
+  async function describeCatalogInput(id, catalogInput) {
+    const check = await validateAndResolveStudy(id, { ...baseContext, catalogInput });
+    if (!check.valid || !check.resolved) {
+      throw validationStudyError(check.errors.map(e => `${e.path}: ${e.message}`).join("; "), check.errors);
+    }
+    return check.resolved.definition;
   }
 
   /**

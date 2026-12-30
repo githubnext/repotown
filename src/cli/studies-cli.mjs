@@ -201,15 +201,17 @@ export const studiesCommand = {
           enum: ["all", "builtin", "local"],
           description: "Filter by study source (all, builtin, local)",
         },
+        details: { type: "boolean", description: "Include each study's canonical definition (model, parameters, and any declared limitations)" },
         limit: { type: "string", valueName: "N", description: "Maximum studies to return" },
         offset: { type: "string", valueName: "N", description: "Zero-based pagination offset" },
-        fields: { type: "string", valueName: "FIELDS", description: "Comma-separated field names to project" },
+        fields: { type: "string", valueName: "FIELDS", description: "Comma-separated summary fields, or definition for canonical metadata when --details is set" },
       },
-      examples: ["repotown studies list", "repotown studies list --source local --json"],
+      examples: ["repotown studies list", "repotown studies list --details --fields id,definition --json", "repotown studies list --source local --json"],
       async run({ values, cwd, repoRoot, stdout }) {
         const service = createStudiesService({ cwd, repoRoot });
         const result = await withCliErrors(() => service.list({
           source: values.source,
+          details: values.details,
           limit: parseNumberFlag(values.limit, "--limit", { integer: true, min: 1 }),
           offset: parseNumberFlag(values.offset, "--offset", { integer: true, min: 0 }),
           fields: parseCsvList(values.fields),
@@ -231,15 +233,17 @@ export const studiesCommand = {
       summary: "Search studies by keyword across ID, title, question, ODD, and metrics",
       positionals: [{ name: "query", required: true, description: "Search keyword or phrase" }],
       options: {
+        details: { type: "boolean", description: "Include each matching study's canonical definition (model, parameters, and any declared limitations)" },
         limit: { type: "string", valueName: "N", description: "Maximum results to return" },
         offset: { type: "string", valueName: "N", description: "Zero-based pagination offset" },
-        fields: { type: "string", valueName: "FIELDS", description: "Comma-separated field names to project" },
+        fields: { type: "string", valueName: "FIELDS", description: "Comma-separated summary fields, or definition for canonical metadata when --details is set" },
       },
-      examples: ["repotown studies search maintenance", "repotown studies search security --json"],
+      examples: ["repotown studies search maintenance", "repotown studies search security --details --fields id,definition --json"],
       async run({ positionals: [query], values, cwd, repoRoot, stdout }) {
         const service = createStudiesService({ cwd, repoRoot });
         const result = await withCliErrors(() => service.search({
           query,
+          details: values.details,
           limit: parseNumberFlag(values.limit, "--limit", { integer: true, min: 1 }),
           offset: parseNumberFlag(values.offset, "--offset", { integer: true, min: 0 }),
           fields: parseCsvList(values.fields),

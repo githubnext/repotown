@@ -36,6 +36,33 @@ function fixture(reviewerPolicy, developers = { a: person(20), b: person(90) }) 
 }
 const choices = ctx => decide(ctx, ctx.roster(), () => null);
 
+test("operator review eligibility exposes claim blockers without mutating the board", () => {
+  const world = C.createWorld({ ...C.emptyCity("sample/review"), pulls: [
+    { id: "p", number: 1, author: "mona", checks: "success" },
+  ] }, { seed: 1 });
+  assert.throws(() => world.playbooks.reviewEligibility("p", "ducky"), /active playbook board/);
+  world.playbooks.enable(starter("review"), ["ducky"]);
+  const before = JSON.stringify(world.playbooks.save());
+  assert.deepEqual(world.playbooks.reviewEligibility("p", "ducky"), { eligible: true, reason: null });
+  assert.deepEqual(world.playbooks.reviewEligibility("p", "mona"), {
+    eligible: false, reason: "Contributor cannot review",
+  });
+  assert.ok(world.playbooks.status("ducky").todo.some(row => row.action === "review" && row.target === "p"));
+  assert.throws(() => world.playbooks.reviewEligibility("missing", "ducky"), /known pull request/);
+  assert.throws(() => world.playbooks.reviewEligibility("p", "missing"), /active resident/);
+  assert.equal(JSON.stringify(world.playbooks.save()), before);
+  const saved = structuredClone(saveOf(world));
+  const restored = C.createWorld(saved.data, world.game, { lots: saved.lots, playbookState: saved.playbooks });
+  assert.deepEqual(restored.playbooks.reviewEligibility("p", "mona"), world.playbooks.reviewEligibility("p", "mona"));
+  const draft = C.createWorld({ ...C.emptyCity("sample/draft"), pulls: [
+    { id: "p", number: 1, author: "mona", checks: "success", state: "draft" },
+  ] });
+  draft.playbooks.enable(starter("review"), ["ducky"]);
+  assert.deepEqual(draft.playbooks.reviewEligibility("p", "ducky"), {
+    eligible: false, reason: "Draft not ready for review",
+  });
+});
+
 test("review prices use expected work while assignments sample work and add the same architecture effort", () => {
   const ctx = fixture("board", { a: person(20) }), p = ctx.items.get("one");
   ctx.books.get("town.review").rules[0].targets.delete("two");

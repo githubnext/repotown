@@ -99,6 +99,9 @@ use `required` as the human quorum, matching the existing outstanding-seat
 count. Earlier code could report such a pull ready despite outstanding human
 approvals. Historical observations are not rewritten; comparisons involving
 those snapshots must account for the corrected predicate.
+The town's `world.playbooks.reviewEligibility(pullId, personId)` exposes the
+same review-specific blocker as claim evaluation; it does not account for
+board arbitration, rule filters or a person's overall availability.
 
 Component familiarity, retrieval, reviewer coverage and profile capabilities
 use different inputs and formulas; profile practice does not automatically
@@ -108,8 +111,9 @@ Likewise, playbook CI flake percentage and testing-model flakiness are
 separately configured. Town `runnerSlots` and Actions pool capacity are
 separate inputs: in particular, an Actions capacity of zero currently
 corresponds to a playbook fallback of four slots while the Actions pool
-retains zero. Treat this as an unresolved configuration divergence, not an
-equivalent default.
+retains zero. The Actions runtime owns physical capacity, so board checks
+still wait when that pool is empty. The board setting also affects policy
+heuristics; aligning their estimates with physical capacity remains open.
 
 Testing ledger snapshots now retain charged entry IDs, so a restored ledger
 does not charge a known entry twice. A historical snapshot without IDs still

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -27,6 +28,7 @@ import {
   STUDY_EVENT_TYPES,
 } from "../src/studies/api.mjs";
 import { executeTrialInWorker, isProcessAlive } from "../src/studies/store.mjs";
+import { extractParametersMetadata, introspectWorkerModel } from "../src/studies/definitions.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -58,6 +60,15 @@ async function invokeCli(argv, opts) {
     stderr: { write: chunk => { err += chunk; return true; } },
   });
   return { exitCode, stdout: out, stderr: err };
+}
+
+/**
+ * @param {object} row
+ * @returns {Record<string, any>}
+ */
+function detailedDefinition(row) {
+  assert.ok("definition" in row && row.definition && typeof row.definition === "object");
+  return /** @type {Record<string, any>} */ (row.definition);
 }
 
 test("workload importer transport: real fixture creator, CLI defines local-file import, MCP exposes inline import", async () => {
@@ -311,6 +322,185 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.equal(surgeSchema["x-repotown-study"].scientificContext.modelFidelity, surge.model.fidelity);
   assert.equal(surgeSchema["x-repotown-study"].scientificContext.interpretation, surge.interpretation);
   assert.deepEqual(surgeSchema["x-repotown-study"].scientificContext.limitations, surge.limitations);
+});
+
+test("detailed study listing reuses canonical definitions across API, CLI, and MCP", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-details-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const { studiesCommand } = await import("../src/cli/studies-cli.mjs");
+  const options = {
+    source: /** @type {const} */ ("builtin"),
+    limit: 1,
+    details: true,
+    fields: ["id", "definition"],
+  };
+  const expected = await service.list(options);
+  assert.equal(expected.studies.length, 1);
+  const firstDetailed = detailedDefinition(expected.studies[0]);
+  assert.ok(firstDetailed.model.workerPath);
+  assert.ok(Array.isArray(firstDetailed.parameters.items));
+  assert.equal(studiesCommand.subcommands.find(command => command.name === "list").options.details.type, "boolean");
+  assert.equal(
+    buildMcpToolDefinitions().find(tool => tool.name === "study_list").inputSchema.properties.details.type,
+    "boolean",
+  );
+
+  const ordinaryList = await service.list({ source: "builtin", limit: 1 });
+  assert.equal(Object.hasOwn(ordinaryList.studies[0], "definition"), false);
+
+  const mcp = createStudiesMcpServer({ cwd, repoRoot: REPO_ROOT, service });
+  /** @type {Record<string, any> | undefined} */
+  let mcpResponse;
+  await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: {
+      name: "study_list",
+      arguments: { ...options, fields: ["id", "definition"] },
+    },
+  }, message => { mcpResponse = message; });
+  assert.ok(mcpResponse);
+  assert.equal(mcpResponse.result.isError, false);
+  assert.deepEqual(mcpResponse.result.structuredContent, expected);
+
+  const cliResponse = await invokeCli([
+    "studies", "list", "--source", "builtin", "--limit", "1",
+    "--details", "--fields", "id,definition", "--json",
+  ], { cwd, repoRoot: REPO_ROOT });
+  assert.equal(cliResponse.exitCode, EXIT_CODES.OK, cliResponse.stderr);
+  assert.deepEqual(JSON.parse(cliResponse.stdout), expected);
+
+  const searchOptions = {
+    query: "campaign-portfolio",
+    details: true,
+    limit: 50,
+    fields: ["id", "definition"],
+  };
+  const expectedSearch = await service.search(searchOptions);
+  const cliSearch = await invokeCli([
+    "studies", "search", searchOptions.query, "--details",
+    "--fields", "id,definition", "--json",
+  ], { cwd, repoRoot: REPO_ROOT });
+  assert.equal(cliSearch.exitCode, EXIT_CODES.OK, cliSearch.stderr);
+  assert.deepEqual(JSON.parse(cliSearch.stdout), expectedSearch);
+
+  /** @type {Record<string, any> | undefined} */
+  let mcpSearchResponse;
+  await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 2,
+    method: "tools/call",
+    params: {
+      name: "study_list",
+      arguments: searchOptions,
+    },
+  }, message => { mcpSearchResponse = message; });
+  assert.ok(mcpSearchResponse);
+  assert.equal(mcpSearchResponse.result.isError, false);
+  assert.deepEqual(mcpSearchResponse.result.structuredContent, await service.list(searchOptions));
+
+  const undeclared = await service.list({
+    query: "campaign-portfolio",
+    details: true,
+    fields: ["id", "definition"],
+  });
+  assert.equal(Object.hasOwn(detailedDefinition(undeclared.studies[0]), "limitations"), false);
+  const declared = await service.list({
+    query: "enterprise-campaign-surge",
+    details: true,
+    fields: ["id", "definition"],
+  });
+  assert.ok(Array.isArray(detailedDefinition(declared.studies[0]).limitations));
+});
+
+test("detailed catalog preserves local file identity and skips unrequested definitions", async t => {
+  const cwd = join(REPO_ROOT, `.study-discovery-${randomUUID()}`);
+  const dir = join(cwd, ".repotown", "studies");
+  await mkdir(dir, { recursive: true });
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const localSpec = { id: "local-variant", template: "dummy", seeds: [7, 19], steps: 2 };
+  const localPath = join(dir, "different-name.json");
+  await writeFile(localPath, JSON.stringify(localSpec));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT, allowExternalFiles: false });
+  const options = { source: /** @type {const} */ ("local"), details: true, fields: ["id", "definition"] };
+  const result = await service.list(options);
+  assert.equal(result.studies.length, 1);
+  const row = result.studies[0];
+  assert.equal(row.id, localSpec.id);
+  const definition = detailedDefinition(row);
+  assert.equal(definition.source, "local");
+  assert.equal(definition.id, localSpec.id);
+  assert.deepEqual(definition.design.seeds, localSpec.seeds);
+  const fileDefinition = await service.describe(localPath);
+  assert.equal(fileDefinition.source, "file");
+  const { source: _fileSource, ...fileFields } = fileDefinition;
+  const { source: _localSource, ...localFields } = definition;
+  assert.deepEqual(localFields, fileFields);
+
+  const cli = await invokeCli(["studies", "list", "--source", "local", "--details", "--fields", "id,definition", "--json"], { cwd });
+  assert.equal(cli.exitCode, EXIT_CODES.OK, cli.stderr);
+  assert.deepEqual(JSON.parse(cli.stdout), result);
+  const mcp = createStudiesMcpServer({ cwd, repoRoot: REPO_ROOT, service });
+  /** @param {Record<string, any>} args */
+  async function mcpList(args) {
+    /** @type {Record<string, any> | undefined} */
+    let response;
+    await mcp.handleMessage({
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "study_list", arguments: args },
+    }, message => { response = message; });
+    assert.ok(response);
+    return response.result;
+  }
+  assert.deepEqual((await mcpList(options)).structuredContent, { ...result, limit: 50 });
+
+  await writeFile(join(dir, "filename-only.json"), JSON.stringify({ template: "dummy", seeds: [7] }));
+  const filenameOnly = await service.list({ ...options, query: "filename-only" });
+  assert.equal(filenameOnly.studies[0].id, "filename-only");
+  assert.equal(detailedDefinition(filenameOnly.studies[0]).id, "filename-only");
+  assert.equal(detailedDefinition(filenameOnly.studies[0]).source, "local");
+  assert.equal((await mcpList({ ...options, query: "filename-only" })).isError, false);
+
+  await writeFile(join(dir, "collision.json"), JSON.stringify({ id: "dummy", template: "dummy", title: "collision-marker" }));
+  await assert.rejects(service.list({ ...options, query: "collision-marker" }), /conflicts with a built-in study/);
+  const collisionMcp = await mcpList({ ...options, query: "collision-marker" });
+  assert.equal(collisionMcp.isError, true);
+  assert.match(collisionMcp.structuredContent.error.message, /conflicts with a built-in study/);
+  const collisionCli = await invokeCli(["studies", "search", "collision-marker", "--details", "--json"], { cwd });
+  assert.notEqual(collisionCli.exitCode, EXIT_CODES.OK);
+  assert.match(collisionCli.stderr, /conflicts with a built-in study/);
+
+  await writeFile(join(dir, "invalid.json"), JSON.stringify({ id: "invalid-local", template: "not-a-template" }));
+  const projected = { source: /** @type {const} */ ("local"), query: "invalid-local", details: true, fields: ["id"] };
+  assert.deepEqual((await service.list(projected)).studies, [{ id: "invalid-local" }]);
+  assert.deepEqual((await mcpList(projected)).structuredContent.studies, [{ id: "invalid-local" }]);
+  const projectedCli = await invokeCli(["studies", "search", "invalid-local", "--details", "--fields", "id", "--json"], { cwd });
+  assert.equal(projectedCli.exitCode, EXIT_CODES.OK, projectedCli.stderr);
+  assert.deepEqual(JSON.parse(projectedCli.stdout).studies, [{ id: "invalid-local" }]);
+  await assert.rejects(service.list({ ...projected, fields: ["id", "definition"] }), /Unknown study template/);
+});
+
+test("study metadata exposes existing synthesized defaults and observed parameter bounds", async () => {
+  const worker = await introspectWorkerModel(new URL("../public/cracktro/studies/dummy.js", import.meta.url).href);
+  assert.equal(worker.dt, undefined);
+  const definition = await createStudiesService({ cwd: REPO_ROOT, repoRoot: REPO_ROOT }).describe("dummy");
+  assert.equal(definition.model.dt, 1);
+
+  const params = extractParametersMetadata(
+    { types: { Config: { retryDays: [1, "uint32"], optionalRate: [2, "double", "optional"] } } },
+    { arms: { Reference: {}, Other: { retryDays: 4 } }, reference: "Reference" },
+  );
+  const retry = params.find(p => p.name === "retryDays");
+  assert.equal(retry.default, 0);
+  assert.equal(retry.unit, "days");
+  assert.equal(retry.required, false);
+  assert.equal(retry.range.minimum, 0);
+  assert.equal(retry.range.observedMin, 4);
+  const optional = params.find(p => p.name === "optionalRate");
+  assert.equal(optional.default, null);
+  assert.equal(optional.range.observedMin, null);
 });
 
 test("create, validate, register, conflict detection, and pre-execution planning (#576)", async t => {

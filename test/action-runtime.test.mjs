@@ -573,6 +573,27 @@ test("campaign runner pressure counts positive capacity waits, not fresh arrival
   assert.equal(w.playbooks.snapshot().runners.pr.capacityWait, 0);
 });
 
+test("zero Actions capacity queues board checks without falling back to runnerSlots", () => {
+  const { w, game } = checkTown({ capacity: 0, stepSeconds: 60 }, [{ id: "test", steps: ["test"] }]);
+  w.step();
+  assert.equal(w.playbooks.save().config.runnerSlots, 4);
+  assert.equal(w.actions.snapshot().config.pools[0].capacity, 0);
+
+  const restored = createWorld(toState(w.model), game, { playbookState: copy(w.playbooks.save()) });
+  for (const world of [w, restored]) {
+    for (let i = 0; i < 3; i++) world.step();
+    const runs = world.actions.inspect().runs;
+    assert.equal(runs.length, 1);
+    const [run] = runs;
+    assert.equal(run.startedAt, undefined);
+    assert.equal(run.jobs[0].phase, "capacity");
+    assert.equal(world.actions.service, 0);
+    assert.equal(world.resolve("p").checks, "pending");
+    assert.equal(world.playbooks.snapshot().runners.pr.capacityWait, 1);
+    assert.deepEqual(world.errors, []);
+  }
+});
+
 test("superseding parallel checks charges both runners once, not just elapsed time", () => {
   const { w } = checkTown({ capacity: 2, stepSeconds: 180 }, [
     { id: "lint", steps: ["lint"] }, { id: "test", steps: ["test"] },

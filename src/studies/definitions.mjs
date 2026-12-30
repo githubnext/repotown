@@ -50,6 +50,14 @@ export const conflictStudyError = (message, hint) =>
 export const budgetStudyError = (message, details, hint) =>
   new StudyError(message, { code: "ERR_BUDGET", exitCode: 6, details, hint });
 
+/** @type {WeakMap<object, {spec: any, source: "local", filePath: string}>} */
+const LOCAL_CATALOG_INPUTS = new WeakMap();
+
+/** @param {object} item */
+export function localCatalogInput(item) {
+  return LOCAL_CATALOG_INPUTS.get(item);
+}
+
 /** @type {Map<string, any>} */
 const MODEL_DEF_CACHE = new Map();
 /** @type {Promise<void>} */
@@ -409,11 +417,12 @@ export async function listStudyCatalog(options = {}) {
         names.push(file.slice(0, -5));
       }
       for (const name of names.sort()) {
-        const raw = JSON.parse(await readFile(join(localDir, `${name}.json`), "utf8"));
+        const filePath = join(localDir, `${name}.json`);
+        const raw = JSON.parse(await readFile(filePath, "utf8"));
         const templateId = raw.template ?? raw.from ?? raw.id;
         const templateEntry = catalog.get(templateId);
         const historicalDoc = studyHistoricalDoc(templateEntry);
-        items.push({
+        const item = {
           id: raw.id ?? name,
           template: templateId,
           title: raw.title ?? (templateEntry ? `${templateEntry.title} (local)` : name),
@@ -425,7 +434,10 @@ export async function listStudyCatalog(options = {}) {
           metrics: templateEntry ? [...templateEntry.metrics] : [],
           measurementVersion: templateEntry?.measurementVersion ?? 1,
           source: "local",
-        });
+        };
+        const spec = raw && typeof raw === "object" && !Array.isArray(raw) ? { ...raw, id: item.id } : raw;
+        LOCAL_CATALOG_INPUTS.set(item, { spec, source: "local", filePath });
+        items.push(item);
       }
     } catch (err) {
       if (/** @type {any} */ (err)?.code !== "ENOENT") throw err;
@@ -533,6 +545,7 @@ const ALLOWED_SPEC_KEYS = new Set([
  *   repoRoot?: string,
  *   env?: Record<string, string | undefined>,
  *   allowExternalFiles?: boolean,
+ *   catalogInput?: {spec: any, source: "local", filePath: string},
  *   overrides?: {
  *     seed?: number,
  *     seeds?: number[],
@@ -553,7 +566,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
 
   let loaded;
   try {
-    loaded = await loadStudySpecInput(specOrId, context);
+    loaded = context.catalogInput ?? await loadStudySpecInput(specOrId, context);
   } catch (err) {
     if (err instanceof StudyError && err.code === "ERR_NOT_FOUND") throw err;
     return {
@@ -628,7 +641,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       path: "$.id",
       message: `Invalid study ID "${id}". Must match /^[a-z][a-z0-9-]{0,47}$/.`,
     });
-  } else if (loaded.source !== "builtin" && catalog.has(id) && id !== templateId) {
+  } else if (loaded.source !== "builtin" && catalog.has(id) && (loaded.source === "local" || id !== templateId)) {
     errors.push({
       path: "$.id",
       message: `Study ID "${id}" conflicts with a built-in study. Choose a distinct lowercase ID.`,
