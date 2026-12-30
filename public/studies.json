@@ -15,6 +15,13 @@
     "interpretation": "A full 2^6 synthetic mechanism-sensitivity panel across four teams and twenty repositories with stage-level lifecycle instrumentation. Sixteen matched seeds (1,024 trials) with Benjamini-Hochberg FDR and Holm-Bonferroni FWER multiplicity control support exploratory synthetic mechanism comparisons only. No factor is empirically calibrated; do not use this study for production forecasts or causal recommendations.",
     "exploreMode": "aggregate",
     "odd": "enterprise-campaign-surge.md",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/enterprise-campaign-surge.js invokes campaignSurgeTrial in src/engine/enterprise-twin.js, with observational instrumentation from src/engine/enterprise-measurement.js.",
+      "granularity": "Synthetic repositories and teams compete for modeled runner and reviewer capacity; lifecycle instrumentation records individual work-item stages. Team isolation is a concurrency gate on a shared host, not independent runner pools.",
+      "time": "Each study step advances one simulated day with 24 hourly ticks; reviews can use a fractional shift clock. The registered horizon is 42 days, but variants may use fewer steps. Intra-hour runner preemption and sub-hour queue dynamics remain unobserved.",
+      "workload": "Four synthetic teams contain twenty repositories. Demand is generated or frozen-synthetic according to the selected factor. The surge covers zero-based days 14–20: generated demand has probability 0.9 each day, while frozen-synthetic demand uses calendar-dependent probabilities. No enterprise event log or observed demand series is imported.",
+      "basis": "spec/empirical/enterprise-campaign-surge.md"
+    },
     "metrics": [
       "clean", "reviewQueue", "peak", "recoveryDays", "teamInequality", "credits", "cancellations",
       "attention", "hidden", "debt", "coverage", "saturation", "peakAfterSurge", "proposals",
@@ -137,7 +144,7 @@
         "quantity": "Demand profile called frozen synthetic demand",
         "classification": "assumed",
         "basis": "The demand trace is generated from a fixed calendar-shaped synthetic recipe, not observed historical data.",
-        "applicability": { "population": "synthetic repositories", "operatingRegime": "weekday surge", "forecastHorizonDays": 42, "intendedUse": "matched demand-source contrast" }
+        "applicability": { "population": "synthetic repositories", "operatingRegime": "seven-day synthetic surge", "forecastHorizonDays": 42, "intendedUse": "matched demand-source contrast" }
       },
       {
         "id": "cross-model-equivalence",

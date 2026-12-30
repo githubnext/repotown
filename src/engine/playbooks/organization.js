@@ -54,9 +54,14 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
         ctx.roster().includes(actor.id) && !nonAgentIds.has(actor.id))
       for (const source of saved.actors) for (const edge of Array.isArray(source.edges) ? source.edges : [])
         if (edge.to === actor.id && edge.toOrigin == null) edge.toOrigin = "agent";
-    const actors = new Map(saved.actors.map(a => [actorKey(ctx, a.id, a.origin, nonAgentIds.has(a.id)), a]));
-    if (actors.size !== saved.actors.length ||
-        saved.actors.some(a => a.mentor && (!actors.has(actorKey(ctx, a.mentor.id)) || typeof a.mentor.path !== "string")))
+    const actors = new Map();
+    const identityCtx = { ...ctx, org: { actors } };
+    for (const actor of saved.actors) {
+      const key = actorKey(identityCtx, actor.id, actor.origin, nonAgentIds.has(actor.id), true);
+      if (actors.has(key)) fail("Invalid contributor identity");
+      actors.set(key, actor);
+    }
+    if (saved.actors.some(a => a.mentor && (!actors.has(a.mentor.id) || typeof a.mentor.path !== "string")))
       fail("Invalid contributor identity");
     ctx.org = { ...saved, actors };
     for (const id of ctx.roster()) {
@@ -135,7 +140,7 @@ export function register(ctx, id, origin = "outside") {
   if (origin !== "agent" && actors.get(id)?.origin === "agent") {
     const agent = actors.get(id);
     actors.delete(id);
-    actors.set(actorKey(ctx, id, "agent", true), agent);
+    actors.set(actorKey(ctx, id, "agent", true, true), agent);
     for (const actor of actors.values()) for (const edge of actor.edges)
       if (edge.to === id && edge.toOrigin == null) edge.toOrigin = "agent";
   }
@@ -157,7 +162,7 @@ export function register(ctx, id, origin = "outside") {
       forgettingRateDaily: profile.forgettingRateDaily,
     });
   }
-  actors.set(key, a);
+  actors.set(actorKey(ctx, id, origin, false, true), a);
   return a;
 }
 

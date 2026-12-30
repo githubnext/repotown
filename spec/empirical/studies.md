@@ -132,7 +132,8 @@ with `source: "local"`; describing a file path directly reports
 fails the detailed query rather than substituting a built-in. A projection
 excluding `definition` does not resolve or validate definitions.
 The object uses the canonical definition resolver, including `model`,
-`parameters`, and `limitations` only when the study explicitly declares them.
+`parameters`, and optional `fidelityProfile` and `limitations` when the study
+explicitly declares them.
 The model fields are `workerPath`, `service`, `executionModel`, `dt`,
 `fidelity`, `deterministic`, and `historicalDoc`. Parameter metadata comes
 from the worker's existing configuration introspection; the definition also
@@ -144,7 +145,7 @@ definition metadata. Resolve only the page requested; use small pages for MCP
 responses, which can be truncated to fit its payload limit.
 `definition.model` describes the study worker and its execution metadata; it
 does not map that study to domain mechanisms or claim a validated fidelity
-profile. Missing `limitations` means not declared, not “no limitations,” and
+level. Missing `limitations` means not declared, not “no limitations,” and
 absent or `null` metadata is not proof of absence. Some non-null metadata is
 synthesized: missing worker `service`, execution model, `dt`, and deterministic
 capability fall back respectively to `repotown.study.v1.<template>`,
@@ -158,9 +159,20 @@ study-specific parameter metadata. These fallbacks are not evidence of
 empirical validity or complete domain constraints.
 There is no authoritative cross-study mechanism/model registry; do not infer
 mechanism coverage from worker names, fidelity labels, or similar parameters.
+The catalog's optional `fidelityProfile` records explicitly evidenced execution
+path, granularity, time and workload assumptions for enterprise-campaign-surge,
+with an ODD reference. It describes the template, not external validity or a
+guarantee that a variant uses the registered horizon. An absent profile means
+unknown, not absent mechanisms. Profiles are current discovery metadata, not
+part of persisted run manifests or definition fingerprints; historical runs
+retain their original metadata and must not be interpreted as having recorded
+the current profile.
+The catalog's demand-source limitation now labels the scenario as a seven-day
+synthetic surge rather than a weekday surge. This correction changes new
+definition fingerprints; stored runs retain their recorded limitation text.
 
 `schema` also exposes the existing model fidelity, interpretation and any
-declared limitations in `x-repotown-study.scientificContext`. Missing
+declared limitations and fidelity profile in `x-repotown-study.scientificContext`. Missing
 limitations are not evidence that a model has none. The same schema is
 available through `study_schema` on MCP. Study comparisons also include
 the recorded limitation inventory by run ID when available. This inventory
@@ -173,7 +185,8 @@ or empty metric annotations do not mean a measurement has no limitations.
 These associations are declared beside the limitation in the authoritative
 study definition, not inferred from worker names or a parallel mechanism
 registry. Plans and estimates carry declared study-level limitations when
-present, including through their CLI JSON and MCP responses.
+present, as do declared fidelity profiles, including through their CLI JSON and
+MCP responses.
 
 Completed runs separate **execution outcome** (`completed`, `cancelled`,
 `interrupted`, `failed`) from **scientific decision** (`supported`, `rejected`,

@@ -931,6 +931,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     title: spec.title ?? entry.title,
     question: spec.question ?? entry.question,
     interpretation: entry.interpretation ?? recipe.evidence ?? null,
+    ...(entry.fidelityProfile ? { fidelityProfile: entry.fidelityProfile } : {}),
     ...(entry.limitations?.length ? { limitations: entry.limitations } : {}),
     ...(entry.factorial ? { factorial: entry.factorial } : {}),
     historicalDoc,
@@ -1248,6 +1249,7 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
       scientificContext: {
         modelFidelity: definition.model.fidelity,
         interpretation: definition.interpretation,
+        ...(definition.fidelityProfile ? { fidelityProfile: definition.fidelityProfile } : {}),
         ...(Object.hasOwn(definition, "limitations") ? { limitations: definition.limitations } : {}),
       },
     },

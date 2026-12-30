@@ -4,7 +4,10 @@ Organization actor identity is the pair `(origin, id)`. Resident IDs remain the
 unqualified map keys used by existing human-facing code. An agent uses a
 separate internal key when its ID collides with another origin, including an
 outside contributor, preserving legacy keys and seeded trait draws for
-noncolliding actors. Registration order does not affect the resulting pair.
+noncolliding actors. These internal keys are map-local symbols, not strings or
+globally interned symbols, so every accepted string remains available as an ID.
+They are allocated only for stored actors and are rebuilt from records on
+restore. Registration order does not affect the resulting pair.
 
 If a resident joins after an agent with the same ID was registered, the agent
 is moved to its namespaced key before the resident is registered. Removing and

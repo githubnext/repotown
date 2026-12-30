@@ -51,6 +51,7 @@ test("testing check retains separate evidence without duplicating finding or res
   produceTestingDefects(ctx, p);
   assert.equal(testingSnapshot(ctx).confirmedDefects.length, 0);
   assert.equal(testingSnapshot(ctx).groundTruth, undefined);
+  assert.equal(ctx.testing.defects.get(p.key)[0].id, "p:bug:b");
   evaluateTestingOnPRCheck(ctx, p, { serial: 1 });
   assert.deepEqual(ctx.ledger.correctness, { test: 1, review: 0, knownPending: 1 });
   assert.equal(p.bugs[0].found, "test");
@@ -69,10 +70,28 @@ test("testing check retains separate evidence without duplicating finding or res
   produceTestingDefects(ctx, p);
   const benefit = ctx.testing.avoidedIncidentCost;
   assert.ok(benefit > 0);
+  assert.equal(benefit, ctx.testing.ledger.pricing.incidentBaseCost +
+    ctx.testing.resolvedDefects[0].severity * ctx.testing.ledger.pricing.incidentSeverityCost);
+  produceTestingDefects(ctx, p);
+  assert.equal(ctx.testing.avoidedIncidentCost, benefit);
+  assert.equal(ctx.testing.resolvedDefects.length, 1);
   initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
   produceTestingDefects(ctx, p);
   assert.equal(ctx.testing.avoidedIncidentCost, benefit);
   assert.equal(ctx.testing.resolvedDefects.length, 1);
+});
+
+test("testing records preserve positional fallback identity for quality bugs without IDs", () => {
+  const ctx = context(), p = pull();
+  p.bugs[0].id = undefined;
+  initializeTesting(ctx);
+  produceTestingDefects(ctx, p);
+  assert.equal(ctx.testing.defects.get(p.key)[0].id, "p:bug:0");
+  ctx.testing.defects.get(p.key)[0].testingDiscovery = true;
+  p.resolved = [p.bugs.shift()];
+  produceTestingDefects(ctx, p);
+  assert.equal(ctx.testing.resolvedDefects.length, 0);
+  assert.equal(ctx.testing.avoidedIncidentCost, 0);
 });
 
 test("quality findings require ledger counts and fail before updating observed quality", () => {

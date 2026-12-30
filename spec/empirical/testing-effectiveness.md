@@ -135,6 +135,16 @@ Each implementation change can introduce zero or more latent `Defect` entities. 
 | 9 | `cross-component` | Multi-step state ordering and architectural boundary interactions | Low–Moderate unless seeded | Low–Moderate | High ([Afzal et al. 2015](https://torkar.github.io/pdfs/ese-exp-test.pdf); [Enoiu et al. 2017](https://ieeexplore.ieee.org/abstract/document/7927994)) | High |
 | 10 | `regression` | Re-introduction of previously fixed behavior after refactoring or churn | High when regression asset stays active | High when asset is maintained; decays under starvation | Moderate | High |
 
+Playbook quality bugs retain their existing IDs in testing records: a record ID is
+`<pull id>:bug:<bug id>` (with the existing array-index fallback only when a bug
+has no ID). A resolved bug without an ID cannot be matched to that positional
+fallback once it leaves the active array; this legacy case requires an explicit
+identity migration. Repeated checks add evidence to that same record; they do not
+re-discover a quality bug or credit avoided incident cost more than once.
+Avoided incident cost is credited only when a testing-discovered defect is
+resolved. Quality and testing discoveries use the same discovery-recording
+mechanism, while testing evidence remains separate from the quality finding.
+
 ### 3.2 `TestAsset` lifecycle and cohorts
 
 Persistent executable checks and structured manual charters are represented as `TestAsset` entities grouped into **cohorts** sharing origin, target layer, and assumption lineage:

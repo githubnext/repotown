@@ -964,6 +964,7 @@ export function createStudiesService(config = {}) {
     return {
       studyId: fullPlan.studyId,
       templateId: fullPlan.templateId,
+      ...(fullPlan.fidelityProfile ? { fidelityProfile: fullPlan.fidelityProfile } : {}),
       ...(fullPlan.limitations?.length ? { limitations: fullPlan.limitations } : {}),
       totalTrials: fullPlan.trials.totalTrials,
       cachedMeasurements: fullPlan.trials.cachedMeasurements,

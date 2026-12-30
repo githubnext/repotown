@@ -157,6 +157,7 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
     studyId: definition.id,
     templateId: definition.template,
     title: definition.title,
+    ...(definition.fidelityProfile ? { fidelityProfile: definition.fidelityProfile } : {}),
     ...(definition.limitations?.length ? { limitations: definition.limitations } : {}),
     definitionSha256,
     arms: {

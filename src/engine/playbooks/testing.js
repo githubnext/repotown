@@ -364,6 +364,8 @@ export function saveTesting(testing) {
   });
 }
 
+const testingDefectId = (itemId, bugId) => `${itemId}:bug:${bugId}`;
+
 function effectiveReleasePressure(ctx) {
   return ctx.testing?.releasePressureOverride ?? ctx.config.testing.releasePressure;
 }
@@ -379,7 +381,7 @@ export function produceTestingDefects(ctx, p) {
   if (!t || p.kind !== "pull") return;
   const prior = new Map((t.defects.get(p.key) ?? []).map(d => [d.id, d]));
   for (const bug of p.resolved ?? []) {
-    const fixed = prior.get(`${p.id}:bug:${bug.id}`);
+    const fixed = prior.get(testingDefectId(p.id, bug.id));
     if (!fixed) continue;
     fixed.status = "fixed";
     fixed.fixedAt = ctx.now;
@@ -392,7 +394,7 @@ export function produceTestingDefects(ctx, p) {
   const authorIsAgent = Boolean(p.identity?.engine);
   const authorBom = authorIsAgent ? createAgentTestingBom("alpha", { model: p.identity.engine }) : null;
   const rows = (p.bugs ?? []).map((bug, idx) => {
-    const id = `${p.id}:bug:${bug.id ?? idx}`;
+    const id = testingDefectId(p.id, bug.id ?? idx);
     const existing = prior.get(id);
     if (existing) {
       existing.codeRevision = String(p.revision ?? 0);

@@ -29,8 +29,8 @@ import {
   STUDY_EVENT_TYPES,
 } from "../src/studies/api.mjs";
 import { executeTrialInWorker, isProcessAlive } from "../src/studies/store.mjs";
-import { extractParametersMetadata, introspectWorkerModel } from "../src/studies/definitions.mjs";
-import { studyDefinitionFingerprint } from "../src/studies/provenance.mjs";
+import { extractParametersMetadata, introspectWorkerModel, validateAndResolveStudy } from "../src/studies/definitions.mjs";
+import { buildProvenanceManifest, studyDefinitionFingerprint } from "../src/studies/provenance.mjs";
 import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -73,6 +73,86 @@ function detailedDefinition(row) {
   assert.ok("definition" in row && row.definition && typeof row.definition === "object");
   return /** @type {Record<string, any>} */ (row.definition);
 }
+
+test("fidelity profile is catalog-backed discovery metadata across Studies transports", async () => {
+  const cwd = join(REPO_ROOT, ".fidelity-profile-no-runs");
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const definition = await service.describe("enterprise-campaign-surge");
+  const profile = definition.fidelityProfile;
+  assert.match(profile.executionPath, /campaignSurgeTrial.*enterprise-twin/);
+  assert.match(profile.granularity, /shared host/);
+  assert.match(profile.time, /24 hourly ticks.*42 days/);
+  assert.match(profile.workload, /synthetic.*twenty repositories/i);
+  assert.equal(profile.basis, "spec/empirical/enterprise-campaign-surge.md");
+  const listing = await service.search({ query: "enterprise-campaign-surge", details: true });
+  const row = listing.studies.find(row => row.id === "enterprise-campaign-surge");
+  assert.ok(row);
+  assert.deepEqual(detailedDefinition(row).fidelityProfile, profile);
+  const variant = { id: "surge-short-profile", template: "enterprise-campaign-surge", seeds: [7], steps: 1, arms: ["000000"] };
+  assert.deepEqual((await service.describe(variant)).fidelityProfile, profile);
+  assert.equal((await service.plan(variant)).horizon.steps, 1);
+  assert.deepEqual((await service.schema(variant))["x-repotown-study"].scientificContext.fidelityProfile, profile);
+  assert.deepEqual((await service.estimate(variant)).fidelityProfile, profile);
+  assert.equal(Object.hasOwn(await service.describe("campaign-portfolio"), "fidelityProfile"), false);
+  assert.equal(Object.hasOwn(await service.plan("campaign-portfolio"), "fidelityProfile"), false);
+  assert.equal(Object.hasOwn((await service.schema("campaign-portfolio"))["x-repotown-study"].scientificContext, "fidelityProfile"), false);
+
+  const resolved = (await validateAndResolveStudy(variant, { cwd, repoRoot: REPO_ROOT })).resolved;
+  assert.ok(resolved);
+  const manifestArgs = {
+    runId: "profile-test", studyDef: resolved.definition, spec: variant,
+    design: resolved.design, trialsPlan: resolved.trialsPlan,
+    workerFilePath: join(REPO_ROOT, "public/cracktro/studies/enterprise-campaign-surge.js"),
+    recipeFilePath: join(REPO_ROOT, "public/cracktro/studies/enterprise-campaign-surge.json"),
+    repoRoot: REPO_ROOT,
+  };
+  const manifest = buildProvenanceManifest(manifestArgs);
+  const { fidelityProfile, ...oldDefinition } = resolved.definition;
+  const oldManifest = buildProvenanceManifest({ ...manifestArgs, studyDef: oldDefinition });
+  assert.equal(manifest.fingerprints.definitionSha256, oldManifest.fingerprints.definitionSha256);
+  assert.equal((await service.plan(variant)).definitionSha256, oldManifest.fingerprints.definitionSha256);
+  assert.equal(Object.hasOwn(manifest, "fidelityProfile"), false);
+  assert.equal(Object.hasOwn(manifest.studyMetadata ?? {}, "fidelityProfile"), false);
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const server = createStudiesMcpServer({ cwd, repoRoot: REPO_ROOT });
+  const serving = server.serveStdio({ input, output });
+  let buffer = "";
+  let id = 0;
+  const pending = new Map();
+  output.setEncoding("utf8");
+  output.on("data", chunk => {
+    buffer += chunk;
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const message = JSON.parse(line);
+      pending.get(message.id)?.(message);
+      pending.delete(message.id);
+    }
+  });
+  const rpc = (method, params) => new Promise(resolve => {
+    const requestId = ++id;
+    pending.set(requestId, resolve);
+    input.write(`${JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params })}\n`);
+  });
+  try {
+    await rpc("initialize", {});
+    for (const method of ["describe", "schema", "plan", "estimate"]) {
+      const expected = await service[method]("enterprise-campaign-surge");
+      const cli = await invokeCli(["studies", method, "enterprise-campaign-surge", "--json"], { cwd, repoRoot: REPO_ROOT });
+      assert.equal(cli.exitCode, EXIT_CODES.OK);
+      assert.deepEqual(JSON.parse(cli.stdout), expected);
+      const reply = await rpc("tools/call", { name: `study_${method}`, arguments: { study: "enterprise-campaign-surge" } });
+      assert.deepEqual(reply.result.structuredContent, expected);
+    }
+  } finally {
+    input.end();
+    await serving;
+  }
+});
 
 test("workload importer transport: real fixture creator, CLI defines local-file import, MCP exposes inline import", async () => {
   const workloadRecord = {

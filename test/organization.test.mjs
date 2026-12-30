@@ -172,6 +172,82 @@ test("agent and outside registrations remain distinct in either order and across
     assert.equal(resumed.org.actors.get("builder").learning, .33);
   }
 });
+test("arbitrary human IDs cannot collide with internal agent identity, including after restore", () => {
+  const special = "\0agent:builder";
+  for (const origin of ["resident", "outside"]) for (const specialFirst of [true, false]) {
+    let roster = ["ada"];
+    const ctx = { config: settings({ organization: { social: true } }), roster: () => roster,
+      now: 0, seed: 42, model: { name: item.repo, byId: new Map() } };
+    initializeOrganization(ctx, undefined, []);
+    const addSpecial = () => {
+      if (origin === "resident") {
+        roster = [...roster, special];
+        syncResidents(ctx);
+        return actorFor(ctx, special);
+      }
+      return register(ctx, special, "outside");
+    };
+    const specialActor = specialFirst ? addSpecial() : null;
+    const engine = register(ctx, "builder", "agent");
+    const human = register(ctx, "builder", "outside");
+    const other = specialActor ?? addSpecial();
+    const specialEngine = register(ctx, special, "agent");
+    assert.equal(other.id, special);
+    assert.equal(other.origin, origin);
+    assert.notEqual(engine, other);
+    assert.notEqual(human, engine);
+    engine.learning = .81;
+    human.learning = .42;
+    other.learning = .23;
+    specialEngine.learning = .64;
+    connect(ctx, "ada", "builder", "ui", "accepted", "resident", "agent");
+    connect(ctx, "ada", special, "ui", "accepted");
+
+    const save = () => JSON.parse(JSON.stringify({ ...ctx.org, actors: [...ctx.org.actors.values()],
+      components: [...ctx.org.components.values()] }));
+    const saved = save();
+    assert.deepEqual(save(), saved);
+    for (const rows of [saved.actors, [...saved.actors].reverse()]) {
+      const resumed = { ...ctx, org: undefined };
+      initializeOrganization(resumed, structuredClone({ ...saved, actors: rows }), []);
+      assert.equal(actorFor(resumed, "builder", "agent").learning, .81);
+      assert.equal(actorFor(resumed, "builder").learning, .42);
+      assert.equal(actorFor(resumed, special).learning, .23);
+      assert.equal(actorFor(resumed, special, "agent").learning, .64);
+      assert.equal(resumed.org.actors.get("ada").edges.length, 2);
+      assert.equal(resumed.org.actors.get("ada").edges.find(e => e.to === "builder").toOrigin, "agent");
+      assert.equal(register(resumed, special, origin), actorFor(resumed, special));
+      assert.equal(register(resumed, "builder", "agent"), actorFor(resumed, "builder", "agent"));
+    }
+  }
+});
+test("historical agent-only records restore alongside a resident with the former internal key", () => {
+  const special = "\0agent:builder";
+  let roster = ["ada", special];
+  const ctx = { config: settings({ organization: { social: true } }), roster: () => roster,
+    now: 0, seed: 42, model: { name: item.repo, byId: new Map() } };
+  initializeOrganization(ctx, undefined, []);
+  register(ctx, "builder", "agent").learning = .87;
+  actorFor(ctx, special).learning = .21;
+  connect(ctx, "ada", "builder", "ui", "accepted");
+  const saved = JSON.parse(JSON.stringify({ ...ctx.org, actors: [...ctx.org.actors.values()],
+    components: [...ctx.org.components.values()] }));
+  delete saved.sharedSkills;
+  roster = [...roster, "builder"];
+  const restore = input => {
+    const resumed = { ...ctx, org: undefined };
+    initializeOrganization(resumed, structuredClone(input), []);
+    assert.equal(actorFor(resumed, "builder", "agent").learning, .87);
+    assert.equal(actorFor(resumed, special).learning, .21);
+    assert.equal(actorFor(resumed, "builder").origin, "resident");
+    assert.equal(actorFor(resumed, "ada").edges[0].toOrigin, "agent");
+    return JSON.parse(JSON.stringify({ ...resumed.org, actors: [...resumed.org.actors.values()],
+      components: [...resumed.org.components.values()] }));
+  };
+  const checkpoint = restore(saved);
+  assert.deepEqual(restore(saved), checkpoint);
+  assert.deepEqual(restore(checkpoint), checkpoint);
+});
 test("legacy unqualified relationship edges keep targeting an outside actor on save restore", () => {
   let roster = ["ada"];
   const ctx = { config: settings({ organization: { social: true } }), roster: () => roster,
