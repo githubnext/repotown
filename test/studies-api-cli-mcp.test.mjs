@@ -315,6 +315,7 @@ test("scientific abstention vs support, audience explanations, compare, replay, 
   const powered = await service.run("dummy", {
     seeds: [7, 19, 42, 101, 137, 163],
     jobs: 2,
+    trajectory: true,
   });
   assert.equal(powered.status, "completed");
   assert.equal(powered.results.scientificOutcome.decision, "supported");
@@ -349,6 +350,8 @@ test("scientific abstention vs support, audience explanations, compare, replay, 
   const singleReplay = await service.replay(powered.runId, { trialIndex: 3 });
   assert.equal(singleReplay.replayedCount, 1);
   assert.equal(singleReplay.matchesOriginal, true);
+  assert.ok(singleReplay.trials[0].states.length > 1);
+  assert.deepEqual(singleReplay.trials[0].states, powered.trials[3].states);
 
   const verified = await service.verify(powered.runId, { jobs: 2 });
   assert.equal(verified.verified, true);

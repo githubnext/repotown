@@ -1814,6 +1814,7 @@ export function createStudiesService(config = {}) {
               config: item.config,
               steps: item.steps,
               batchSteps: item.batchSteps,
+              trajectory: Array.isArray(checkpoints.get(item.trialIndex)?.trial?.states),
             },
             { signal: options.signal },
           );
