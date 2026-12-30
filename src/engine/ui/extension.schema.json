@@ -470,7 +470,7 @@
     "navigationGroup": {
       "type": "object", "additionalProperties": false, "required": ["kind"],
       "properties": {
-        "kind": { "$ref": "#/definitions/townKind" }, "order": { "type": "number" }, "heading": { "$ref": "#/definitions/caption" },
+        "kind": { "anyOf": [{ "$ref": "#/definitions/townKind" }, { "const": "meeting" }] }, "order": { "type": "number" }, "heading": { "$ref": "#/definitions/caption" },
         "row": { "$ref": "#/definitions/caption" }
       }
     },
