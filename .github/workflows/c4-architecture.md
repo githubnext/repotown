@@ -23,7 +23,7 @@ network:
   allowed: []
 steps:
   - name: Check for open C4 architecture PRs
-    uses: actions/github-script@v9
+    uses: actions/github-script@v9.0.0
     with:
       script: |
         const fs = require('node:fs/promises');
@@ -42,7 +42,7 @@ steps:
         }
         await fs.mkdir('/tmp/gh-aw/agent', { recursive: true });
         await fs.writeFile('/tmp/gh-aw/agent/open-c4-prs.json', JSON.stringify(openPrs, null, 2));
-  - uses: actions/setup-node@v7
+  - uses: actions/setup-node@v7.2.0
     with:
       node-version: 26
       package-manager-cache: false
@@ -114,14 +114,9 @@ tools:
       - search_pull_requests
       - pull_request_read
   bash:
-    - "./repotown --help --json"
-    - "./repotown doctor --json"
-    - "./repotown studies --help --json"
-    - "./repotown studies capabilities --json"
-    - "node --test test/c4-architecture.test.mjs"
-    - "npm run statebyte"
-    - "npm run lint"
-    - "npm run typecheck"
+    - "./repotown:*"
+    - "node:*"
+    - "npm:*"
     - "git add:*"
     - "git commit:*"
     - "git checkout:*"

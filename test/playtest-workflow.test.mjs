@@ -32,6 +32,5 @@ test("playtest publication can commit the verified batch for safe-output PR crea
 });
 
 test("playtest can run regression suites for city building and UI changes", () => {
-  assert.ok(allowedCommands.includes("node --test test/city.build.browser.test.mjs"));
-  assert.ok(allowedCommands.includes("node --test test/ui.test.mjs"));
+  assert.ok(allowedCommands.includes("node:*"), "Copilot CLI matches node rules by command, not by path arguments");
 });

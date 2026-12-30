@@ -29,10 +29,10 @@ tools:
   bash: false
   edit: false
 skills:
-  - mattpocock/skills/skills/engineering/diagnosing-bugs@6634aff3416b6cd9cc6ac825ab68349096ff35eb
-  - mattpocock/skills/skills/engineering/tdd@6634aff3416b6cd9cc6ac825ab68349096ff35eb
-  - mattpocock/skills/skills/engineering/improve-codebase-architecture@6634aff3416b6cd9cc6ac825ab68349096ff35eb
-  - mattpocock/skills/skills/engineering/codebase-design@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+  - mattpocock/skills/skills/engineering/diagnosing-bugs@558baad362af1352fb24c7998d758ba15ed8d581
+  - mattpocock/skills/skills/engineering/tdd@558baad362af1352fb24c7998d758ba15ed8d581
+  - mattpocock/skills/skills/engineering/improve-codebase-architecture@558baad362af1352fb24c7998d758ba15ed8d581
+  - mattpocock/skills/skills/engineering/codebase-design@558baad362af1352fb24c7998d758ba15ed8d581
 safe-outputs:
   add-comment:
     target: "*"

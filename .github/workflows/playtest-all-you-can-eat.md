@@ -7,9 +7,12 @@ on:
   workflow_dispatch:
   skip-if-match: 'is:pr is:open "gh-aw-workflow-id: playtest-all-you-can-eat" in:body'
 if: github.ref_name == github.event.repository.default_branch
-engine: pi
+engine:
+  id: copilot
+  copilot-sdk: true
 model: router
 strict: true
+imports: [shared/known-work.md]
 timeout-minutes: 45
 permissions:
   contents: read
@@ -37,25 +40,10 @@ tools:
     toolsets: [issues, pull_requests]
     allowed: [search_issues, search_pull_requests, pull_request_read]
   bash:
-    - "date +%s"
-    - "node scripts/build.mjs"
-    - "node scripts/build.mjs --check"
-    - "node .github/scripts/playtest-server.mjs"
+    - "date"
+    - "node:*"
     - "kill:*"
-    - "npm ci"
-    - "node --test test/city.browser.test.mjs"
-    - "node --test test/city.build.browser.test.mjs"
-    - "node --test test/ui.test.mjs"
-    - "node --test test/ui.browser.test.mjs"
-    - "node --test test/playbooks.test.mjs"
-    - "node --test test/diagnose.test.mjs"
-    - "node --test test/play.browser.test.mjs"
-    - "node --test test/levels.test.mjs"
-    - "node --test test/director.test.mjs"
-    - "node --test test/cards.browser.test.mjs"
-    - "node --test test/card-games.browser.test.mjs"
-    - "npm run lint"
-    - "npm run typecheck"
+    - "npm:*"
     - "git add:*"
     - "git commit:*"
     - "git diff:*"
@@ -65,7 +53,7 @@ safe-outputs:
     max: 1
     title-prefix: "[playtest] "
     draft: true
-    expires: 7
+    expires: 7d
     fallback-as-issue: false
     patch-format: am
     protected-files: blocked

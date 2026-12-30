@@ -27,6 +27,8 @@ steps:
       package-manager-cache: false
   - name: Prepare NPC behavior choices
     run: |
+      npm ci
+      node scripts/build.mjs
       history=/tmp/gh-aw/repo-memory/default/attempts.json
       if [ ! -e "$history" ]; then
         printf '[]\n' > "$history"

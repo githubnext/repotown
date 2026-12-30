@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: false
 engine: copilot
 strict: true
+imports: [shared/known-work.md]
 timeout-minutes: 55
 max-ai-credits: 10000
 max-daily-ai-credits: 10000

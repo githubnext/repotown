@@ -2639,7 +2639,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "bank") s += `, ${e.secrets.length} secret${e.secrets.length === 1 ? "" : "s"}, ${e.variables.length} variable${e.variables.length === 1 ? "" : "s"}`;
-    if (e.kind === "queue") s += `, ${e.count} items`;
+    if (e.kind === "queue") s += `, ${e.count} item${e.count === 1 ? "" : "s"}`;
     if (e.kind === "deployment") s += `, ${message("airport.name")}`;
     if (e.kind === "scan") s += `${e.severity ? `, ${e.severity} severity` : ""}${e.rule ? `, ${e.tool} rule ${e.rule}` : ""}${e.path ? ` in ${e.path}${e.line ? `:${e.line}` : ""}` : ""}`;
     if (e.kind === "advisory") s += `${e.ghsa ? `, ${e.ghsa}` : ""}${e.severity ? `, ${e.severity} severity` : ""}${e.cve ? `, ${e.cve}` : e.cveState === "requested" ? ", CVE requested" : ""}`;
@@ -2781,7 +2781,7 @@ function view(container, input, options = {}, surface = {}) {
     if (prev !== text && info.textContent === prev && (e.sessionPrompt ? prev.startsWith("Simulated Copilot session: ") : last && last.item !== item)) announceText(text);
     followed = { id: e.id, text, item };
   }
-  const townSummary = () => `${model.name}: ${plan.lots.size} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`;
+  const townSummary = () => `${model.name}: ${plan.lots.size === 1 ? "1 building" : `${plan.lots.size} buildings`}, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`;
   function hideTooltip() {
     tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
     tooltipPreview?.remove(); tooltipPreview = null;

@@ -28,12 +28,14 @@ Larger total work alone is not a regression.
 Trace one repeatable cost to the owning source. To attribute server
 `transact` samples, run `node scripts/profile-transact.mjs` after the build. Report a bottleneck only
 with evidence beyond run-to-run noise, or a specific missing measurement
-that prevents attribution. Include the same-workload before/after experiment
-an implementer must run and deterministic correctness checks, not flaky
-wall-clock assertions. Do not edit the benchmark to manufacture a gain.
+that prevents attribution. For a fix, run the same-workload before/after
+experiment yourself and include both results in the PR. Guard it with
+deterministic correctness checks, not flaky wall-clock assertions. Do not
+edit the benchmark to manufacture a gain.
 
 Preserve workload, sampling boundaries, simulation rate, fidelity, schema,
 framing, ordering, revisions, prediction, acknowledgments, backpressure and
 convergence. Diagnostics must be opt-in, local, bounded and off the wire.
-An issue is a hypothesis, not a measured improvement. Use `noop` with concise
+Open a PR only for a measured improvement beyond run-to-run noise or a
+bounded, opt-in attribution diagnostic. Use `noop` with concise
 measurements when no actionable signal exists.

@@ -40,12 +40,8 @@ tools:
     max-file-count: 1
     max-file-size: 8192
   bash:
-    - "node scripts/clover-authoring.mjs --check-memory"
-    - "node scripts/build.mjs"
-    - "node scripts/build.mjs --check"
-    - "node --test:*"
-    - "npm run lint"
-    - "npm run typecheck"
+    - "node:*"
+    - "npm:*"
     - "git diff:*"
     - "git status:*"
 safe-outputs:
