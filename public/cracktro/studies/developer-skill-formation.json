@@ -1,6 +1,7 @@
 {
   "model": "./developer-skill-formation.js",
   "steps": 6,
+  "batchSteps": 1,
   "seeds": [223, 227, 229, 233, 239, 241, 251, 257],
   "arms": {
     "manual": {
@@ -20,6 +21,18 @@
       "reviewers": 1,
       "developerModel": true,
       "interactionStrategy": "tutor"
+    },
+    "neutral-manual": {
+      "policy": "open", "minutes": 15, "failure": false, "adopters": 0, "reviewers": 1,
+      "developerModel": true, "interactionStrategy": "manual", "learningAlternative": "neutral"
+    },
+    "neutral-tutor": {
+      "policy": "open", "minutes": 15, "failure": false, "adopters": 4, "reviewers": 1,
+      "developerModel": true, "interactionStrategy": "tutor", "learningAlternative": "neutral"
+    },
+    "neutral-delegator": {
+      "policy": "open", "minutes": 15, "failure": false, "adopters": 4, "reviewers": 1,
+      "developerModel": true, "interactionStrategy": "delegator", "learningAlternative": "neutral"
     },
     "delegator": {
       "policy": "open",

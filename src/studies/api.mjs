@@ -1410,6 +1410,10 @@ export function createStudiesService(config = {}) {
     if (dtA !== null && dtB !== null && Math.abs(dtA - dtB) > 1e-9) {
       incomparabilityReasons.push(`Different simulation step durations (dt=${dtA} vs dt=${dtB}).`);
     }
+    if (sumA.templateId === sumB.templateId && sharedMetrics.some(meta => meta.name === "observedDays")) {
+      const days = new Set([...trialsListA, ...trialsListB].map(row => row.state?.observedDays));
+      if (days.size > 1) incomparabilityReasons.push("Different simulated developer observation horizons.");
+    }
 
     const metricSemanticsMismatches = [];
     for (const metaA of sharedMetrics) {

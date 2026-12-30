@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "model": "augmented-developer",
   "oddSpecification": "spec/empirical/augmented-developer.md",
   "calibrationPrinciple": "A study supports only its observed population, task, tool generation, outcome and horizon. Evidence that a mechanism exists is not evidence that RepoTown's parameter values are identified.",
@@ -9,9 +9,43 @@
     "assumed-mechanism": "A plausible mechanism is encoded to connect activities, capabilities, beliefs and outcomes, without claiming that its parameters are empirically identified.",
     "unvalidated-hypothesis": "A competing hypothesis is retained for sensitivity analysis and prospective evaluation because existing evidence does not establish its direction or size."
   },
+  "evidenceClasses": {
+    "direct": "Measurement reported for the original study population.",
+    "derived": "Estimate calculated from contrasts, a fitted model or reported counts.",
+    "transferred": "Estimate applied outside its original task, population or measurement.",
+    "synthetic": "Simulation input or output; no empirical fit.",
+    "qualitative": "Reference pattern, not a numerical calibration target.",
+    "hypothesis": "Unvalidated behavioral hypothesis."
+  },
+  "simulationEvidence": {
+    "population": "Seeded RepoTown NPCs, four authors per matched town plus assigned reviewers.",
+    "uncertainty": "Parameter ranges are design choices, not confidence intervals. Paired seed intervals measure simulation variation conditional on assumptions.",
+    "transferLimitations": "No real cohort, no estimate of annual skill loss, no identified tooling multiplier. Held-out seeds and tasks are not independent empirical validation.",
+    "parameters": [
+      { "id": "capability-prior", "evidenceClass": "synthetic", "denominator": "Developer and dimension", "transformation": "0.12 + 0.68 shared draw + 0.20 dimension draw; draws in [0,1]." },
+      { "id": "learning", "evidenceClass": "synthetic", "denominator": "Completed activity", "transformation": "Seeded eta 0.06–0.14, dose h/(1+h) with h capped at 8 hours. Transfer weights, feedback, challenge and the 0.25 offloading coefficient are assumed." },
+      { "id": "retention", "evidenceClass": "synthetic", "denominator": "Simulated elapsed day", "transformation": "Daily forgetting f in [0.00005,0.00030]; multiply acquired gains by (1-f)^days. Delayed form uses 28 days without practice." },
+      { "id": "supervision", "evidenceClass": "synthetic", "denominator": "Author at each scheduler interval", "transformation": "Capacity = base (1 or 4) times (1 + tooling, 0 or 1). On overload add ceil(setup seconds times (1 - 1/load)) to clarification or verification." },
+      { "id": "participation", "evidenceClass": "synthetic", "denominator": "All completed author activity hours including machine editing", "transformation": "Sum hours times human share times engagement, divided by hours. Tutor splits verification equally between explanation and verification." },
+      { "id": "verification", "evidenceClass": "synthetic", "denominator": "Observed triggered defect", "transformation": "Conditional human recognition uses verification competence and 1-exp(-4h) for effective review hours h. Structured probes allow 0.5 hours each." },
+      { "id": "confidence", "evidenceClass": "synthetic", "denominator": "Distinct observable personal outcome", "transformation": "Seeded prior in [0.35,0.65]; move 0.12 times evidence strength toward outcome." },
+      { "id": "implementation", "evidenceClass": "synthetic", "denominator": "Human implementation or repair job", "transformation": "Scale speed by 1 + 0.30 times participation times (implementation capability - 0.5)." }
+    ],
+    "observables": [
+      { "evidenceClass": "synthetic", "metrics": ["merges", "cleanMerges", "escapedSeverity", "unfinishedDemand", "openPulls", "backlog", "delegations", "verified", "completedSessions", "verificationBacklog", "exposedSupervisors", "observedDays"], "denominator": "Town through observation cutoff", "transformation": "Counts or elapsed days; clean merges and sum of escaped severity use privileged simulation truth." },
+      { "evidenceClass": "synthetic", "metrics": ["humanHours", "agentHours", "reviewHours", "steeringHours", "reconstructionHours", "unattendedSessionHours", "inferenceCost"], "denominator": "Town through observation cutoff", "transformation": "Scheduler seconds / 3600 or token cost / 100000 simulated coins. Human subsets are not additive." },
+      { "evidenceClass": "synthetic", "metrics": ["supervisionLoad", "peakLoad", "overloadFraction", "cognitiveParticipation"], "denominator": "Elapsed author-seconds or completed activity hours", "transformation": "Time-weighted mean demand/capacity, maximum individual load, fraction above capacity, or effort-weighted engagement." },
+      { "evidenceClass": "synthetic", "metrics": ["heldOutSubmittedPullRequests", "heldOutMergedPulls", "heldOutOpenIssues", "heldOutHumanActivityHours", "heldOutCognitiveParticipation"], "denominator": "Four immediate assessment issues per town", "transformation": "Canonical town counts, hours and participation after three days." },
+      { "evidenceClass": "synthetic", "metrics": ["independentPerformance", "diagnosisRate", "explanationRate", "recognitionRate", "transferPerformance", "delayedRetention", "confidenceCalibration"], "denominator": "Four assigned authors per assessment form", "transformation": "Mean binary task success or mean pre-assessment confidence minus immediate success." },
+      { "evidenceClass": "synthetic", "metrics": ["latentImplementation", "latentVerification"], "denominator": "Four training authors", "transformation": "Mean privileged dimension value after retention, never scored as proficiency." }
+    ]
+  },
   "references": [
     {
       "id": "cui-2026-three-field-experiments",
+      "evidenceClass": "derived",
+      "denominator": "Completed tasks relative to the comparison baseline across three firms.",
+      "transformation": "Reported pooled instrumental-variable relative effect, not an access-assignment multiplier.",
       "title": "The Effects of Generative AI on High-Skilled Work: Evidence from Three Field Experiments with Software Developers",
       "publicationVersion": "Management Science 72(11), 9408–9420 (2026), DOI 10.1287/mnsc.2025.00535",
       "source": "https://doi.org/10.1287/mnsc.2025.00535",
@@ -38,6 +72,9 @@
     },
     {
       "id": "metr-2025-experienced-maintainers",
+      "evidenceClass": "derived",
+      "denominator": "AI-disallowed task duration; separate participant estimates of perceived speed.",
+      "transformation": "Reported within-developer duration contrast and self-report, not reciprocal throughput.",
       "title": "Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity",
       "publicationVersion": "arXiv:2507.09089v2 (2025)",
       "source": "https://arxiv.org/abs/2507.09089",
@@ -64,6 +101,9 @@
     },
     {
       "id": "metr-2026-measurement-update",
+      "evidenceClass": "derived",
+      "denominator": "Control task duration in each selected subgroup.",
+      "transformation": "Reported subgroup contrasts; no pooling or correction for unobserved selection.",
       "title": "We Are Changing Our Developer Productivity Experiment Design",
       "publicationVersion": "METR research update, February 24, 2026",
       "source": "https://metr.org/blog/2026-02-24-uplift-update/",
@@ -90,6 +130,9 @@
     },
     {
       "id": "demirer-2026-writing-vs-shipping",
+      "evidenceClass": "derived",
+      "denominator": "Counterfactual activity at each stage, not commits as a denominator for releases.",
+      "transformation": "Reported relative effects by outcome and tool generation; not stage conversion probabilities.",
       "title": "Writing Code vs. Shipping Code: Productivity Effects Across Generations of AI Coding Tools",
       "publicationVersion": "NBER Working Paper 35275 (June 2026)",
       "source": "https://www.nber.org/papers/w35275",
@@ -116,6 +159,7 @@
     },
     {
       "id": "risko-gilbert-2016-cognitive-offloading",
+      "evidenceClass": "qualitative",
       "title": "Cognitive Offloading",
       "publicationVersion": "Trends in Cognitive Sciences 20(9), 676–688 (2016), DOI 10.1016/j.tics.2016.07.002",
       "source": "https://pubmed.ncbi.nlm.nih.gov/27542527/",
@@ -141,6 +185,9 @@
     },
     {
       "id": "kazemitabaar-2023-novice-learning",
+      "evidenceClass": "derived",
+      "denominator": "Unassisted comparison group's completion and score, separately.",
+      "transformation": "Reported authoring ratios; non-significance on retention is not equivalence.",
       "title": "Studying the Effect of AI Code Generators on Supporting Novice Learners in Introductory Programming",
       "publicationVersion": "CHI 2023; arXiv:2302.07427v2",
       "source": "https://arxiv.org/abs/2302.07427v2",
@@ -167,6 +214,9 @@
     },
     {
       "id": "shen-tamkin-2026-skill-formation",
+      "evidenceClass": "derived",
+      "denominator": "Available immediate quiz points per participant.",
+      "transformation": "50% minus 67% = -17 percentage points, not a relative or annual loss.",
       "title": "How AI Assistance Impacts the Formation of Coding Skills",
       "publicationVersion": "Anthropic research report, January 29, 2026",
       "source": "https://www.anthropic.com/research/AI-assistance-coding-skills",
@@ -193,6 +243,9 @@
     },
     {
       "id": "chou-2026-agent-managers",
+      "evidenceClass": "direct",
+      "denominator": "Observed developer working time, not autonomous machine time.",
+      "transformation": "Reported share for prompting and checking combined, not a capacity estimate.",
       "title": "Developers as Managers of AI Agents: A Workplace Shadowing Study",
       "publicationVersion": "arXiv:2610.33588v1 (October 2026)",
       "source": "https://arxiv.org/abs/2610.33588",
@@ -219,6 +272,9 @@
     },
     {
       "id": "long-2026-parallelpilot",
+      "evidenceClass": "derived",
+      "denominator": "Baseline tickets completed in the within-participant evaluation.",
+      "transformation": "Reported relative and absolute throughput contrasts; not used to set supervision capacity.",
       "title": "ParallelPilot: Supporting Coordination and Monitoring in Parallel AI Coding",
       "publicationVersion": "arXiv:2609.33113v1 (September 2026)",
       "source": "https://arxiv.org/abs/2609.33113v1",
@@ -245,6 +301,7 @@
     },
     {
       "id": "lee-see-2004-trust-automation",
+      "evidenceClass": "qualitative",
       "title": "Trust in Automation: Designing for Appropriate Reliance",
       "publicationVersion": "Human Factors 46(1), 50–80 (2004), DOI 10.1518/hfes.46.1.50_30392",
       "source": "https://doi.org/10.1518/hfes.46.1.50_30392",
@@ -270,6 +327,9 @@
     },
     {
       "id": "perry-2023-insecure-code-assistants",
+      "evidenceClass": "qualitative",
+      "denominator": "Task-specific submissions and confidence reports.",
+      "transformation": "Direction only; significance levels are not probabilities of insecure code.",
       "title": "Do Users Write More Insecure Code with AI Assistants?",
       "publicationVersion": "Proceedings of CHI 2023, DOI 10.1145/3576915.3623157; arXiv:2211.03622",
       "source": "https://doi.org/10.1145/3576915.3623157",
@@ -296,6 +356,9 @@
     },
     {
       "id": "agentic-prs-2026-rejection-attribution",
+      "evidenceClass": "derived",
+      "denominator": "353 manually classified rejections, not all 9,799 PRs.",
+      "transformation": "126 / 353 = 35.7% rounded; missing reasons are not agent errors.",
       "title": "Why Are Agentic Pull Requests Merged or Rejected? An Empirical Study",
       "publicationVersion": "arXiv:2605.22534v1 (May 2026)",
       "source": "https://arxiv.org/abs/2605.22534",
@@ -324,6 +387,7 @@
   "candidateMechanisms": [
     {
       "id": "capability-dependent-human-effort",
+      "evidenceClass": "hypothesis",
       "description": "Independent implementation capability changes active human implementation or correction effort; a strategy changes only the share of the activity assigned to the human, and agent implementation speed is unaffected.",
       "equation": "humanEffortMultiplier = 1 + 0.30 * humanParticipation * (implementationCapability - 0.5)",
       "sourceIds": [
@@ -337,6 +401,7 @@
     },
     {
       "id": "engagement-feedback-capability-learning",
+      "evidenceClass": "hypothesis",
       "description": "Competing per-developer alternatives allow activity-driven learning, neutral learning, or reversion of acquired capability under low human participation; sponsorship, authorship and successful delivery alone do not grant full learning credit.",
       "equation": "engagement: deltaK = eta * dose(hours) * engagement * feedback * taskSuitability * transfer * (1 - K) - forgetting; neutral: omit activity-driven growth; offloading: engagement update minus 0.25 * eta * dose(hours) * (1 - humanParticipation) * max(0, K - baseline)",
       "sourceIds": [
@@ -352,6 +417,7 @@
     },
     {
       "id": "heterogeneous-adoption-and-selection",
+      "evidenceClass": "hypothesis",
       "description": "Adoption and task selection can depend on experience, beliefs, task type and concurrent work; assigned access and voluntary use are separate treatments.",
       "sourceIds": [
         "cui-2026-three-field-experiments",
@@ -362,10 +428,11 @@
       "evidenceCategory": "unvalidated-hypothesis",
       "calibrationTarget": "Compare randomized access, actual adoption and selected-task outcomes separately.",
       "parameterStatus": "No general adoption or selection coefficient is identified by the cited studies.",
-      "validationStatus": "Not yet represented by a longitudinal developer study."
+      "validationStatus": "Study H distinguishes assigned access from actual delegation; self-selection is not independently identified."
     },
     {
       "id": "supervision-capacity-and-tooling",
+      "evidenceClass": "hypothesis",
       "description": "Physical agent concurrency and effective human monitoring capacity are distinct; coordination tooling may lower switching and context-reconstruction costs.",
       "sourceIds": [
         "chou-2026-agent-managers",
@@ -374,10 +441,11 @@
       "evidenceCategory": "unvalidated-hypothesis",
       "calibrationTarget": "Vary concurrent obligations, monitoring quality and context-recovery time independently.",
       "parameterStatus": "Observed activity proportions and small-study effects are scenario-specific; no population-level capacity coefficient is established.",
-      "validationStatus": "Not yet represented in the canonical NPC supervision state."
+      "validationStatus": "Study J checks concurrent demand and reconstruction on the canonical human clock. No external validation."
     },
     {
       "id": "confidence-reliability-and-outcomes",
+      "evidenceClass": "hypothesis",
       "description": "Agent reliability beliefs, testing signal trust, personal confidence and measured correctness are distinct variables; incomplete evidence can produce miscalibration.",
       "sourceIds": [
         "lee-see-2004-trust-automation",

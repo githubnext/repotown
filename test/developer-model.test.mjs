@@ -18,9 +18,17 @@ import {
   validateDeveloperProfile,
 } from "../src/engine/developer-model.js";
 import town from "../public/engine/modules/index.js";
-import { advanceTrust, aiTrustTown, startUnassistedAssessment, trustObservation } from "../public/cracktro/studies/ai-trust-town.js";
+import { advanceTrust, aiTrustTown, trustObservation } from "../public/cracktro/studies/ai-trust-town.js";
+import { assessmentTown, developerTrial, scoreAssessment } from "../public/cracktro/studies/developer-town.js";
+import saturation from "../public/cracktro/studies/developer-supervision-saturation.json" with { type: "json" };
+import formation from "../public/cracktro/studies/developer-skill-formation.json" with { type: "json" };
+import { accountSupervision, supervisionMetrics } from "../src/engine/playbooks/supervision.js";
+import { saveOf } from "../public/engine/modules/picker.js";
 import { createLatentDefect, evaluateConditionalDetection } from "../src/engine/testing-model.js";
 import { settings } from "../src/engine/playbooks/settings.js";
+import { assignment } from "../src/engine/playbooks/attention.js";
+import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
+import studies from "../public/studies.json" with { type: "json" };
 
 test("developer activity strategies assign cognition without outcome bonuses", () => {
   const manual = interactionActivities("manual", "implementation");
@@ -190,6 +198,7 @@ test("developer measurements preserve matched assisted and independent outcomes"
   });
   const measurements = developerMeasurements(profile, {
     verifiedObjectives: 4,
+    delegatedTasks: 4,
     humanLaborHours: 8,
     supervisionHours: 2,
     reworkHours: 1,
@@ -204,6 +213,14 @@ test("developer measurements preserve matched assisted and independent outcomes"
   assert.ok(Math.abs(measurements.assistanceBenefit - 0.2) < 1e-12);
   assert.ok(Math.abs(measurements.agentDependency - 0.25) < 1e-12);
   assert.ok(Math.abs(measurements.confidenceCalibration - 0.3) < 1e-12);
+  assert.equal(developerMeasurements(profile, { assistedOutcome: .7, independentOutcome: 0 }).agentDependency, 1);
+  assert.equal(developerMeasurements(profile, { assistedOutcome: 0, independentOutcome: .7 }).agentDependency, null);
+  for (let at = 2; at <= 160; at++) recordDeveloperActivity(profile, {
+    activity: "implementation", at, effortHours: 1, humanParticipation: 1,
+    cognitiveEngagement: 0.8, engagement: 0.8, feedback: 1, challenge: 1,
+  });
+  assert.ok(Math.abs(developerMeasurements(profile).cognitiveParticipation - .8) < 1e-12);
+  assert.equal(developerMeasurements(profile, { verifiedObjectives: 167 }).humanLeverage, 1);
 });
 
 test("developer verification capability changes recognition without changing test triggering", () => {
@@ -245,6 +262,24 @@ test("implementation capability changes human effort while delegated implementat
   assert.equal(developerProductivityMultiplier(high, "delegator", "implementation"), 1);
 });
 
+test("known repair units are conserved when human correction speed changes", () => {
+  function repair(skill) {
+    const developerProfile = createDeveloperProfile(11, "ada");
+    developerProfile.capabilities.implementation = skill;
+    const item = { key: "p", domain: "api", files: [], extra: 0,
+      bugs: [{ id: "b", found: "review", blocking: true, units: 360000, components: ["api"] }] };
+    const ctx = { config: settings({ developerModel: true, organization: { knowledge: false, memory: false } }),
+      now: 0, payroll: { period: 1 }, items: new Map([["p", item]]),
+      org: { actors: new Map([["ada", { developerProfile, skills: [] }]]) } };
+    return assignment(ctx, { action: "repair", owner: "ada", target: "p", size: 1, key: ["p"],
+      familiarity: 50, localChecks: "test", model: { startDelayMinutes: [[0, 100]], workMinutes: [[10, 100]] } });
+  }
+  const low = repair(0), high = repair(1);
+  assert.deepEqual(low.findings, ["b"]);
+  assert.equal(low.units, high.units);
+  assert.ok(low.units / low.speed > high.units / high.speed);
+});
+
 test("Study H applies matched access treatments through canonical NPC activity", () => {
   const seed = 41;
   const config = {
@@ -261,7 +296,7 @@ test("Study H applies matched access treatments through canonical NPC activity",
   }));
 
   assert.deepEqual(trials.manual.issues, trials.delegated.issues);
-  assert.equal(trials.manual.observation.cognitiveParticipation, 1);
+  assert.ok(Math.abs(trials.manual.observation.cognitiveParticipation - 1) < 1e-12);
   assert.ok(trials.delegated.observation.cognitiveParticipation < trials.manual.observation.cognitiveParticipation);
   for (const trial of Object.values(trials)) {
     assert.ok(Number.isFinite(trial.observation.merges));
@@ -269,7 +304,7 @@ test("Study H applies matched access treatments through canonical NPC activity",
   }
 });
 
-test("Study I resumes the canonical town for matched manual assessment work", () => {
+test("Study I transplants learned capabilities into identical fresh manual assessment towns", () => {
   const seed = 41;
   const treatments = [
     { adopters: 0, interactionStrategy: "manual" },
@@ -283,18 +318,17 @@ test("Study I resumes the canonical town for matched manual assessment work", ()
       training.playbooks.enable(town.playbooks.find(book => book.id === manifest), developers);
     for (let step = 0; step < 3; step++) advanceTrust(town, training, seed, config, step);
 
-    const assessment = startUnassistedAssessment(town, training, scenario.game);
-    advanceTrust(town, assessment, seed, config, 3);
+    const assessment = assessmentTown(seed, config, training.playbooks.save());
+    assert.equal(assessment.playbooks.save().jobs.length, 0);
+    assert.equal(assessment.playbooks.snapshot().stats.submissions, 0);
     const issues = assessment.model.entities
-      .filter(entity => entity.kind === "issue" && entity.id.startsWith("day3-"))
+      .filter(entity => entity.kind === "issue")
       .map(({ id, label, work }) => ({ id, label, domain: work?.domain, regions: work?.regions }));
-    advanceTrust(town, assessment, seed, config, 4, undefined, { addDemand: false });
-    advanceTrust(town, assessment, seed, config, 5, undefined, { addDemand: false });
+    for (let i = 0; i < 3; i++) advanceTrust(town, assessment, seed, config, i, undefined, { addDemand: false });
     const activityRows = assessment.playbooks.organization().actors
       .flatMap(actor => actor.developerActivities?.history ?? [])
-      .filter(row => row.context?.target?.startsWith("day3-"));
-    const choices = assessment.playbooks.aiTrust().residents.flatMap(person => person.choices)
-      .filter(choice => choice.at >= 9 * 3600 + 3 * 86400);
+      .filter(row => row.context?.target?.startsWith("assessment-"));
+    const choices = assessment.playbooks.aiTrust().residents.flatMap(person => person.choices);
     return { issues, activityRows, choices, errors: assessment.errors };
   });
 
@@ -309,30 +343,116 @@ test("Study I resumes the canonical town for matched manual assessment work", ()
   }
 });
 
-test("Study J carries supervision capacity into canonical developer configuration", () => {
-  const unsaturatedConfig = {
-    policy: "open", minutes: 15, failure: false, adopters: 4, developerModel: true,
-    interactionStrategy: "parallel-delegation", supervisionCapacity: 4, coordinationTooling: 1,
-  };
-  const saturatedConfig = {
-    policy: "open", minutes: 15, failure: false, adopters: 4, developerModel: true,
-    interactionStrategy: "parallel-delegation", supervisionCapacity: 1, coordinationTooling: 0,
-  };
-  const unsaturated = aiTrustTown(41, unsaturatedConfig);
-  const saturated = aiTrustTown(41, saturatedConfig);
-  for (const [scenario, config] of [[unsaturated, unsaturatedConfig], [saturated, saturatedConfig]]) {
-    const world = town.createWorld(scenario.data, scenario.game);
+test("Study I counts merged submissions and neutral controls remove the training queue effect", () => {
+  const outcomes = ["neutral-manual", "neutral-tutor", "neutral-delegator"].map(arm => {
+    const trial = developerTrial(223, formation.arms[arm], true);
+    for (let i = 0; i < formation.steps; i++) trial.advance();
+    const result = trial.observe();
+    for (const { assessments } of result.scores) {
+      const time = task => assessments.find(a => a.task === task).at;
+      assert.equal(time("delayed-retention") - time("independent-implementation"), 28 * 86400);
+    }
+    assert.ok(result.heldOutMergedPulls > 0);
+    assert.equal(result.heldOutMergedPulls + result.heldOutOpenIssues, 4);
+    assert.ok(result.heldOutSubmittedPullRequests >= result.heldOutMergedPulls);
+    assert.ok(result.heldOutHumanActivityHours > 0);
+    return result.scores.map(row => row.assessments);
+  });
+  assert.deepEqual(outcomes[0], outcomes[1]);
+  assert.deepEqual(outcomes[0], outcomes[2]);
+  const evidence = { task: "independent-implementation", submitted: true, merged: false,
+    get capabilities() { throw new Error("hidden"); } };
+  assert.equal(scoreAssessment(evidence), 0);
+  evidence.merged = true;
+  assert.equal(scoreAssessment(evidence), 1);
+});
+
+test("Study I excludes missing assessments without excluding genuine negative confidence errors", () => {
+  const entry = studies.find(s => s.id === "developer-skill-formation");
+  const result = reduceStudyResults({
+    studyId: entry.id, templateId: entry.id, title: entry.title, question: entry.question,
+    executionStatus: "completed", armNames: ["manual"], seeds: [1, 2], referenceArm: "manual",
+    metricsMeta: buildMetricsMetadata(entry),
+    trials: [{ arm: "manual", seed: 1, state: { heldOutMergedPulls: -1, confidenceCalibration: -2 } },
+      { arm: "manual", seed: 2, state: { heldOutMergedPulls: 0, confidenceCalibration: -1 } }],
+  });
+  assert.equal(result.arms.manual.heldOutMergedPulls.mean, 0);
+  assert.equal(result.arms.manual.confidenceCalibration.mean, -1);
+});
+
+test("Study J distinguishes inadequate exposure, missing mechanism, low power and inconclusive delivery", () => {
+  const entry = studies.find(s => s.id === "developer-supervision-saturation");
+  function reason(exposedSupervisors, reconstructionHours, n = 4) {
+    const seeds = saturation.seeds.slice(0, n);
+    return reduceStudyResults({
+      studyId: entry.id, templateId: entry.id, title: entry.title, question: entry.question,
+      executionStatus: "completed", armNames: Object.keys(saturation.arms), seeds, referenceArm: "A",
+      metricsMeta: buildMetricsMetadata(entry), factorial: entry.factorial,
+      trials: seeds.flatMap(seed => Object.entries(saturation.arms).map(([arm, config]) => ({
+        arm, config, seed, state: { merges: 1, exposedSupervisors, reconstructionHours },
+      }))),
+    }).scientificOutcome.reason;
+  }
+  assert.match(reason(0, 0), /Insufficient treatment exposure/);
+  assert.match(reason(4, 0), /Disconnected mechanism/);
+  assert.match(reason(4, 1, 2), /Insufficient power/);
+  assert.match(reason(4, 1), /inconclusive/);
+});
+
+test("time-weighted supervision is individual, not a historical count or a population total", () => {
+  function run(concurrent, people) {
+    const actors = new Map(Array.from({ length: people }, (_, i) => [String(i),
+      { developerProfile: createDeveloperProfile(1, String(i)) }]));
+    const ctx = { config: settings({ developerModel: true }), org: { actors }, jobs: new Map(), now: 0 };
+    const state = actors.get("0").developerProfile.supervision;
+    for (let n = 0; n < 10; n += concurrent) {
+      for (const owner of actors.keys()) for (let i = 0; i < concurrent; i++)
+        ctx.jobs.set(`${owner}:${i}`, { owner, action: "delegate", phase: "edit" });
+      accountSupervision(ctx, [...ctx.jobs.values()], 60);
+      ctx.now += 60;
+      state.completed += concurrent;
+      ctx.jobs.clear();
+    }
+    ctx.now = 600;
+    return supervisionMetrics(ctx, "0", state);
+  }
+  const sequential = run(1, 1), parallel = run(10, 1);
+  assert.deepEqual(run(10, 4), parallel);
+  assert.equal(sequential.overloadSeconds, 0);
+  assert.equal(parallel.overloadSeconds, 60);
+  assert.equal(parallel.instantaneousLoad, 0);
+  assert.equal(parallel.peakLoad, 10);
+  assert.equal(parallel.timeWeightedMeanLoad, sequential.timeWeightedMeanLoad);
+  assert.equal(parallel.overloadFraction, .1);
+});
+
+test("Study J consumes one human clock during overload and preserves state across mid-session restore", () => {
+  function run(config, resume) {
+    const scenario = aiTrustTown(223, config);
+    let world = town.createWorld(scenario.data, scenario.game);
     for (const { manifest, developers } of scenario.playbooks)
       world.playbooks.enable(town.playbooks.find(book => book.id === manifest), developers);
-    advanceTrust(town, world, 41, config, 0);
+    world.step();
+    if (resume) {
+      const saved = saveOf(world);
+      assert.ok(saved.playbooks.jobs.length);
+      world = town.createWorld(saved.data, scenario.game, { lots: saved.lots, playbookState: saved.playbooks });
+    }
+    for (let i = 1; i < 80; i++) world.step();
+    const actors = world.playbooks.organization().actors.filter(a => a.employed);
+    const hours = actors.reduce((n, a) => n + a.supervision.supervisionHours, 0);
+    assert.ok(Math.abs(hours * 3600 - world.playbooks.snapshot().stats.steeringSeconds) < 1e-7);
+    for (const actor of actors) {
+      const s = actor.supervision;
+      assert.ok(s.supervisionHours <= s.humanEngineeringHours && s.humanEngineeringHours <= 8);
+      assert.ok(actor.developerActivities.history.every(r => r.evidence.action !== "code" || r.actor === "human"));
+      assert.ok(!("capabilities" in actor));
+    }
     assert.deepEqual(world.errors, []);
+    return actors;
   }
-  const unsaturatedAda = unsaturated.game.simulation.developers.ada;
-  const saturatedAda = saturated.game.simulation.developers.ada;
-  assert.equal(unsaturatedAda.supervisionCapacity, 4);
-  assert.equal(unsaturatedAda.coordinationTooling, 1);
-  assert.equal(saturatedAda.supervisionCapacity, 1);
-  assert.equal(saturatedAda.coordinationTooling, 0);
-  assert.equal(unsaturatedAda.interactionStrategy, "parallel-delegation");
-  assert.equal(saturatedAda.interactionStrategy, "parallel-delegation");
+  const loaded = run(saturation.arms.A, false);
+  assert.deepEqual(run(saturation.arms.A, true), loaded);
+  assert.ok(loaded.some(a => a.supervision.overloadSeconds > 0 && a.supervision.reconstructionHours > 0));
+  assert.ok(run(saturation.arms.D, false).every(a => !a.supervision.overloadSeconds && !a.supervision.reconstructionHours));
 });

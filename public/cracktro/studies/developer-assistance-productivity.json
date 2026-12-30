@@ -1,6 +1,7 @@
 {
   "model": "./developer-assistance-productivity.js",
   "steps": 4,
+  "batchSteps": 1,
   "seeds": [223, 227, 229, 233, 239, 241, 251, 257],
   "arms": {
     "manual": {
