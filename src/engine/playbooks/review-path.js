@@ -3,10 +3,10 @@ import { fail } from "../util.js";
 import { compare, draw, sample } from "./manifest.js";
 import { HOUR } from "./settings.js";
 import { H, same } from "./runners.js";
-import { isContributor } from "./review-requirements.js";
+import { humanGoal, isContributor } from "./review-requirements.js";
 
 export const byHead = (p, q) => compare(p.key, q.key) || compare(p.head, q.head);
-export const goal = p => Math.max(p.required, Number(p.route === "human" || p.route === "mixed"));
+export const goal = p => humanGoal(p.required, p.route);
 export const currentReviewPath = p => !!p.H && same(p.H, H(p));
 
 function path(ctx, p, e) {
@@ -18,12 +18,21 @@ function path(ctx, p, e) {
   return { route, offerAt, bot: route === "mixed" || route === "bot" };
 }
 
+function initialRoute(ctx, p, e) {
+  const { route, offerAt, bot } = path(ctx, p, e);
+  return { route, offerAt, humanGoal: humanGoal(p.required, route), botState: bot ? "pending" : "off" };
+}
+
+// An inspection may precede the first check batch. Do not enroll or start the bot clock.
+export function projectedReview(ctx, p, e) {
+  return p.H || p.humanGoal != null ? p : { ...p, ...initialRoute(ctx, p, e) };
+}
+
 export function enroll(ctx, p, e) {
   if (currentReviewPath(p)) return;
-  const { route, offerAt, bot } = path(ctx, p, e);
+  const { route, offerAt, humanGoal, botState } = initialRoute(ctx, p, e);
   Object.assign(p, { H: H(p), route, offerAt, enrolledAt: ctx.now, firstHumanAt: null, firstBotAt: null,
-    botState: bot ? "pending" : "off", botDue: bot ? offerAt ?? ctx.now + ctx.config.botDelayMinutes * 60 : null });
-  p.humanGoal = goal(p);
+    botState, botDue: botState === "pending" ? offerAt ?? ctx.now + ctx.config.botDelayMinutes * 60 : null, humanGoal });
 }
 
 export function validateRoute(ctx, p, e) {

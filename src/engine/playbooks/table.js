@@ -4,6 +4,7 @@ import { stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
 import { ACTIONS, definePlaybook, MAX_BYTES, meetingDays, STARTERS } from "./manifest.js";
 import { DAY, HOUR } from "./settings.js";
+import { reviewRequirements, routeMinimum } from "./review-requirements.js";
 import { firstRule, label } from "./tiles.js";
 import { renderGallery } from "./render.js";
 import { declaration, projectPlaybook, specs } from "./language.js";
@@ -611,14 +612,14 @@ export function workDetails(world, item) {
   if (item.kind === "pull" && !item.requiredChecks && item.requireCI != null) rows.push(["CI rule", item.requireCI ? "Required" : "Advisory"]);
   if (work.failedCheck) rows.push(["Failed CI step", work.failedCheck]);
   if (work.managed) {
-    const goal = work.humanGoal ?? work.required;
+    const { required: goal, approvals } = reviewRequirements(work);
     if (work.route) {
       rows.push(["Review route", work.route]);
       if (work.botState !== "off") rows.push(["Bot comment", work.botState]);
-      const added = goal - Number(work.route === "human" || work.route === "mixed");
+      const added = goal - routeMinimum(work.route);
       if (added > 0) rows.push(["Repository protection", `${added} additional human approval${added === 1 ? "" : "s"} required`]);
     }
-    rows.push(["Human approvals", goal ? `${work.votes.length} of ${goal}${work.votes.length ? `: ${work.votes.join(", ")}` : ""}` : "Not required"]);
+    rows.push(["Human approvals", goal ? `${approvals} of ${goal}${approvals ? `: ${work.votes.join(", ")}` : ""}` : "Not required"]);
     if (work.conflicts) rows.push(["Conflicts", `${work.conflicts} to reconcile`]);
   }
   const repair = work.repair;

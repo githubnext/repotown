@@ -1,10 +1,20 @@
 # Native review effort: quote and assignment
 
 The board selects the verification override once, only for a review with
-`identity.engine` and configured AI trust. M0 retains it; an author named
+`identity.engine`, configured AI trust and `reviewEffort: "verification"`
+(also the default when omitted). M0 retains it; an author named
 `copilot` alone does not qualify. The selected minutes travel on the offer:
 assignment does not re-read identity or trust configuration. Repricing and
 assigning an already quoted offer can therefore observe different settings.
+
+`reviewEffort: "baseline"` uses ordinary playbook work for both agent and
+human submissions. It does not remove `verificationMinutes` from perceived
+delegation cost. Native AI trust defaults to 60 productive minutes per size
+unit (1–1440). The AI Trust scenario starts at 30, then applies its policy
+and a positive worker `minutes` override; zero inherits the policy. Study H
+specifies 15. These are different configuration layers, not three estimates
+of elapsed service time. Inspect them with
+`./repotown studies schema developer-assistance-productivity --json`.
 
 The board uses the distribution's expected work in hundredths of minutes;
 assignment draws keyed work in minutes unless the offer contains the override.
@@ -25,6 +35,9 @@ further separate productive budget from elapsed service time. These terms are
 not interchangeable costs and should not be consolidated merely because
 both paths mention review effort.
 
+`test/developer-model.test.mjs` replays both [archived Study H treatments](empirical/verification-paradox.md)
+through the Node worker. The contract is exact equality at the recorded
+cutoff for all 15 published measurements, not internal event histories.
 `test/review-effort-characterization.test.mjs` covers the override's enablement,
 M0, identity, re-review size, expected versus sampled work and delay, and
 the quoted budget versus current assignment state. Existing

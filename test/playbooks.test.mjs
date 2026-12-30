@@ -324,6 +324,12 @@ test("review routes add human demand but a bot comment never approves or pays fo
     const posts = Number(["mixed", "bot"].includes(route)), events = [];
     for (const type of ["comment:added", "pull:reviewed", "pull:merged"]) w.on(type, e => events.push(e));
     w.playbooks.enable(short(review, 1), both);
+    const before = json(w.playbooks.save());
+    const inspection = w.playbooks.inspect("p");
+    assert.equal(inspection.humanGoal, votes);
+    assert.equal(!!inspection.reviewEligibility, votes > 0);
+    assert.equal(w.playbooks.reviewEligibility("p", "mona").eligible, votes > 0);
+    assert.deepEqual(json(w.playbooks.save()), before);
     ticks(w, 160);
     if (posts) {
       assert.equal(w.resolve("p").state, "open");
@@ -370,6 +376,8 @@ test("a response plan gates offers on the initial head only, including across sa
   const w = C.createWorld(data({ pulls: [{ ...green("p"), work: { responsePlan: { first: "bot", seconds: 600 } } }] }),
     game({ botDelayMinutes: 120, requiredReviewers: 0 }));
   w.playbooks.enable(short(review), both);
+  assert.equal(w.playbooks.reviewEligibility("p", "mona").reason, "Waiting for first review offer");
+  assert.ok(w.playbooks.inspect("p").reviewEligibility.reviewers.every(row => !row.offerAvailable));
   ticks(w, 10);
   assert.equal(claims(w.playbooks).length, 0);
   const copy = restore(json(saveOf(w)), w.game);
@@ -1745,21 +1753,51 @@ test("review eligibility explains a halted board without evaluating offers", () 
   assert.deepEqual(result, { halted, reviewers: [] });
 });
 
-test("review eligibility uses the cognition advisor used by scheduling", async () => {
+test("review inspection and scheduling agree on actor-specific offers and refusals", async () => {
   const input = data({ pulls: [{ ...green("p"), work: { domain: "api" } }] });
-  const options = game({ reviewCoins: 0, developers: { mona: { skills: { api: 90 }, minimumScore: 0 } } }, "review-cognition");
-  const simulation = { ...options.simulation, developers: {
-    mona: { skills: { api: 90 }, minimumScore: 0 },
-  } };
-  const w = C.createWorld(input, { ...options, simulation }, {
-    cognition: { provider: localDecisions("test-review", () => "YES"), decisionIds: ["npc.verify"] },
-  });
-  w.playbooks.enable(short(review), ["mona"]);
-  await w.cognition.idle();
+  const options = game({ developers: { mona: { skills: { api: 90 } } } }, "review-cognition");
+  const gated = short(review);
+  gated.contributes.at(-1).rule.townbyte = "offer = event_npc_verify == 1\npriority = event_priority";
+  for (const answer of ["YES", "NO"]) {
+    const w = C.createWorld(input, options, {
+      cognition: { provider: localDecisions("test-review", () => answer), decisionIds: ["npc.verify"] },
+    });
+    w.playbooks.enable(gated, ["mona"]);
+    await w.cognition.idle();
+    assert.equal(w.playbooks.inspect("p").managed, answer === "YES");
+    if (answer === "NO") {
+      w.playbooks.enable(short(repair), ["ducky"]);
+      await w.cognition.idle();
+    }
+    const before = w.cognition.metrics();
+    const inspected = w.playbooks.inspect("p");
+    assert.equal(inspected.managed, true);
+    assert.equal(w.playbooks.reviewEligibility("p", "mona").eligible, true);
+    assert.equal(inspected.reviewEligibility.reviewers[0].offerAvailable, answer === "YES");
+    assert.equal(inspected.reason, answer === "YES" ? "Waiting for review" : "TownByte declined");
+    assert.equal(w.cognition.metrics().consumed, before.consumed);
+    w.step();
+    assert.equal(w.playbooks.status("mona").doing?.action === "review", answer === "YES");
+    ticks(w, 100);
+    assert.equal(w.playbooks.snapshot().stats.reviews, Number(answer === "YES"));
+    assert.deepEqual(w.errors, []);
+  }
+});
 
-  const inspected = w.playbooks.inspect("p").reviewEligibility.reviewers.find(row => row.id === "mona");
-  assert.equal(inspected.offerAvailable, true);
-  assert.ok(w.cognition.metrics().resolved > 0);
+test("an actor declining the only matching rule cannot enroll or merge an exempt pull", async () => {
+  const gated = short(review);
+  gated.contributes.at(-1).rule.townbyte = "offer = event_npc_verify == 1\npriority = event_priority";
+  for (const agentReviewRoute of ["none", "bot"]) {
+    const w = C.createWorld(data({ pulls: [green("p")] }), game({ requiredReviewers: 0, agentReviewRoute, botDelayMinutes: 1 }), {
+      cognition: { provider: localDecisions("decline", () => "NO"), decisionIds: ["npc.verify"] },
+    });
+    w.playbooks.enable(gated, ["mona"]);
+    await w.cognition.idle();
+    ticks(w, 100);
+    assert.equal(w.resolve("p").state, "open");
+    assert.equal(w.playbooks.inspect("p").managed, false);
+    assert.equal(w.playbooks.snapshot().stats.botPosts, 0);
+  }
 });
 
 test("playbook CI and reload retain requested reviewers and explicit links, not stale inferred edges", () => {

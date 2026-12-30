@@ -364,8 +364,12 @@ test("MCP study_import_workload dispatches inline input to the mock service", as
 test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/schemas without importing public/engine/*", () => {
   const probeScript = `
     import Module from "node:module";
+    import studies from "./public/studies.json" with { type: "json" };
+    const assets = studies.find(row => row.id === "ai-trust").assets;
     Module.registerHooks({
       resolve(specifier, context, nextResolve) {
+        if (context.parentURL?.endsWith("/cracktro/studies/ai-trust.js") && !assets.includes(specifier.slice(2)))
+          throw new Error("UNDECLARED_AI_TRUST_ASSET:" + specifier);
         if (specifier.includes("public/engine/") || specifier.includes("/engine/city.js") || specifier.includes("/engine/modules/")) {
           throw new Error("FORBIDDEN_ENGINE_IMPORT:" + specifier);
         }
@@ -377,6 +381,8 @@ test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/sche
     const { studiesCommand } = await import("./src/cli/studies-cli.mjs");
     const svc = createStudiesService({ repoRoot: process.cwd(), cwd: process.cwd() });
     const list = await svc.list({ limit: 5 });
+    await svc.schema("ai-trust");
+    await svc.schema("developer-assistance-productivity");
     const desc = await svc.describe("campaign-portfolio");
     const schema = await svc.schema("campaign-portfolio");
     const valid = await svc.validate({ id: "my-camp", template: "campaign-portfolio", seeds: [7, 19, 41, 73] });
@@ -579,6 +585,30 @@ test("persisted pre-annotation manifests verify without acquiring newly scoped l
   assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "definition-fingerprint").ok, true);
   assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "results-reduction-integrity").ok, true);
   assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "deterministic-replay").ok, true);
+});
+
+test("developer Studies expose the native review policy without rewriting implicit treatments", async () => {
+  const service = createStudiesService({ cwd: REPO_ROOT, repoRoot: REPO_ROOT });
+  const template = "developer-assistance-productivity";
+  const spec = { id: "review-policy", template };
+  const policy = (await service.schema(template)).$defs.ParameterConfig.properties.reviewEffort;
+  assert.deepEqual(policy.enum, ["verification", "baseline"]);
+  assert.equal(policy.default, "verification");
+  assert.match(policy.description, /simulation\.aiTrust\.reviewEffort/);
+  const result = await service.search({ query: "simulation.aiTrust.reviewEffort", parameters: true });
+  assert.deepEqual(result.studies.map(row => row.id).sort(), [template, "developer-skill-formation", "developer-supervision-saturation"]);
+  const check = await validateAndResolveStudy(spec, { repoRoot: REPO_ROOT, cwd: REPO_ROOT });
+  assert.ok(check.resolved);
+  assert.equal(Object.hasOwn(check.resolved.recipe.arms.delegated, "reviewEffort"), false);
+  for (const reviewEffort of policy.enum)
+    assert.ok((await service.validate({ ...spec, parameters: { reviewEffort } })).valid);
+  assert.equal((await service.validate({ ...spec, parameters: { reviewEffort: "invalid" } })).valid, false);
+  const minutes = (await service.schema(template)).$defs.ParameterConfig.properties.minutes;
+  assert.equal(minutes.default, 15);
+  assert.match(minutes["x-unit"], /per size unit/);
+  assert.ok((await service.validate({ ...spec, parameters: { minutes: 0 } })).valid);
+  assert.equal((await service.validate({ ...spec, parameters: { minutes: 1441 } })).valid, false);
+  assert.equal((await service.schema("ai-trust")).$defs.ParameterConfig.properties.reviewEffort, undefined);
 });
 
 test("parameter discovery reuses canonical worker metadata across API, CLI, and MCP", async () => {

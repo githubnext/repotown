@@ -5,7 +5,7 @@ import { rapport } from "./relationships.js";
 import { preferenceFor } from "./organization.js";
 import { DAY, HOUR, WEEK, STEERING, URGENCY, competency, developer, localChecks, protectedPull, sizeOf } from "./settings.js";
 import { productScore } from "./product.js";
-import { aiTerms } from "./ai-trust.js";
+import { aiTerms, REVIEW_EFFORT } from "./ai-trust.js";
 import { supervisionDemand } from "./supervision.js";
 import { threshold } from "./townbyte.js";
 import { known } from "./quality.js";
@@ -18,7 +18,8 @@ import { blockingFailure, checksAllowMerge } from "../checks.js";
 import { observeDecision, compareUtility, QUANTUM, reviewerScores, reviewPaths } from "./decision.js";
 import { requestFor, response, sufficient, taskKey } from "./flow.js";
 import { SPEC_ACTIONS, specificationBlocked, specificationBlocker, specificationFindings } from "./specification.js";
-import { reviewRequirements, reviewerExclusion } from "./review-requirements.js";
+import { humanGoal, reviewRequirements, reviewerExclusion } from "./review-requirements.js";
+import { projectedReview } from "./review-path.js";
 
 export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" :
   SPEC_ACTIONS.includes(action) ? "artifact" : ["review", "repair", "ready"].includes(action) ? "pull" : "issue"}:${id}`;
@@ -147,15 +148,11 @@ function repairPlan(ctx, p, facts, policy = "adaptive", interruptible) {
 
 // Evaluates the same blockers as a review claim, before board-level arbitration.
 export function evaluateReview(ctx, d, p) {
-  const reason = eligibilityReason(ctx, d, p, "review", {});
+  const reason = eligible(ctx, d, p, "review");
   return { eligible: reason == null, reason };
 }
 
 export function eligible(ctx, d, p, action, options = {}) {
-  return action === "review" ? evaluateReview(ctx, d, p).reason : eligibilityReason(ctx, d, p, action, options);
-}
-
-function eligibilityReason(ctx, d, p, action, options) {
   if (ctx.portfolioLease && !ctx.portfolioLease.permits(d.id, action)) return "Outside portfolio assignment";
   const e = ctx.model.byId.get(p.id);
   if (!e || e.kind !== "hall" && e.state !== "open" && e.state !== "draft") return "No longer open";
@@ -212,8 +209,9 @@ function eligibilityReason(ctx, d, p, action, options) {
   if (!checksAllowMerge(e)) return e.checks ? "Waiting for green checks" : "Required CI check is missing";
   const exclusion = reviewerExclusion(p, d.id);
   if (exclusion) return exclusion;
-  if (reviewRequirements(p).met) return "Approval requirement met";
-  if (p.offerAt != null && (ctx.now < p.offerAt || p.botState === "pending")) return "Waiting for first review offer";
+  const head = projectedReview(ctx, p, e);
+  if (reviewRequirements(head).met) return "Approval requirement met";
+  if (head.offerAt != null && (ctx.now < head.offerAt || head.botState === "pending")) return "Waiting for first review offer";
   if (ctx.model.byId.get(p.author)?.kind === "person" && developer(ctx.config, p.author).team !== d.team &&
       !briefed(ctx, d, p))
     return "Waiting for a team briefing";
@@ -230,8 +228,8 @@ function price(ctx, d, binding, rule, p, preference, plan, forecast) {
   const pay = review ? config.reviewCoins + (ctx.now - p.opened >= config.bonusAfterHours * HOUR ? config.bonusCoins : 0) :
     action === "repair" && !plan.abandon ? config.repairCoins : action === "code" ? config.codeCoins : 0;
   const model = rule.model;
-  const verificationMinutes = review && p.identity?.engine && config.aiTrust?.reviewEffort !== "baseline" &&
-    config.aiTrust?.verificationMinutes;
+  const verificationMinutes = review && p.identity?.engine && config.aiTrust &&
+    (config.aiTrust.reviewEffort ?? REVIEW_EFFORT.default) === "verification" && config.aiTrust.verificationMinutes;
   const delay = expected(minutes(model, "startDelay"));
   const work = verificationMinutes ? verificationMinutes * 100 : expected(minutes(model, "work"));
   const steering = STEERING[d.proficiency];
@@ -297,7 +295,7 @@ function delegationOffers(ctx, person, item, offer) {
   const config = ctx.config.aiTrust, resident = ctx.ai.people.get(person.id);
   if (!resident || config.model === "M0") return [offer];
   const route = offer.reviewRoute ?? ctx.config.agentReviewRoute;
-  const minimum = Math.max(ctx.config.requiredReviewers, Number(route === "human" || route === "mixed"));
+  const minimum = humanGoal(ctx.config.requiredReviewers, route);
   const options = [minimum];
   if (config.additionalReview) {
     const reviewers = ctx.roster().filter(id => id !== person.id && competency(developer(ctx.config, id), item.domain) != null &&
@@ -421,6 +419,42 @@ function arbitrate(pending, grade, blocker, reserve, reviewCut) {
   }
 }
 
+function ruleScope(ctx, rule, cognition) {
+  const impact = ctx.architecture && [...rule.inputs].some(input => input.startsWith("event_impact_"));
+  const personal = impact || cognition && [...rule.inputs].some(input => input.startsWith("event_npc_") || input === "event_issue_impact");
+  return { impact, personal, pool: personal ? rule.candidates : rule.targets };
+}
+
+function personalOffer(ctx, rule, p, person, impact, assessments) {
+  const forecast = impact ? architectureEvidence(ctx, p, person, rule.action.id, rule.action.architecture) : null;
+  let inputs = [];
+  try {
+    const priority = rule.actorPriority(p.id, assessments, reads => { inputs = reads; }, forecast);
+    return { priority, inputs, forecast };
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return { error: `TownByte: ${error.message}` };
+  }
+}
+
+// A query match alone must not enroll (and potentially merge) a pull.
+export function targetsHead(ctx, book, rule, p) {
+  const { pool, personal, impact } = ruleScope(ctx, rule, ctx.advisor);
+  if (!pool.has(p.id) || threshold(rule)) return false;
+  return !personal || book.developers.some(({ id }) =>
+    personalOffer(ctx, rule, p, developer(ctx.config, id), impact, ctx.advisor?.read(id, p.id)).priority != null);
+}
+
+export function qualifiedStaff(ctx, item, action, cognition) {
+  const staff = new Set();
+  for (const book of ctx.books.values()) if (book.enabled && book.rules.some(rule =>
+    rule.action.id === action && ruleScope(ctx, rule, cognition).pool.has(item.id))) {
+    for (const d of book.developers) staff.add(d.id);
+  }
+  return ctx.roster().filter(id => staff.has(id) && competency(developer(ctx.config, id), item.domain) != null &&
+    (action !== "review" || !reviewerExclusion(item, id)));
+}
+
 // No reservation or sampling side effects. Preview and commit arbitrate over the same cut of the board.
 export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null, cognition = null, skills = null, reviewCut = null } = {}) {
   const occupied = new Map(ctx.jobs);
@@ -510,9 +544,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           reject(rule, `Scheduled ${rule.action.meeting.mandatory !== false ? "mandatory" : "optional"} ${rule.action.id}`);
           continue;
         }
-        const impact = ctx.architecture && [...rule.inputs].some(input => input.startsWith("event_impact_"));
-        const personal = impact || cognition && [...rule.inputs].some(input => input.startsWith("event_npc_") || input === "event_issue_impact");
-        const pool = personal ? rule.candidates : rule.targets;
+        const { impact, personal, pool } = ruleScope(ctx, rule, cognition);
         if (onlyTarget && !pool.has(onlyTarget)) continue;
         const gate = threshold(rule);
         if (gate || !pool.size) { reject(rule, gate ?? "No matching work"); continue; }
@@ -554,19 +586,13 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           }
           if (reason) { reject(rule, reason, target, DISABLED.has(reason) ? -0.5 : 0); continue; }
           const assessments = cognition?.read(id, target);
-          const forecast = impact ? architectureEvidence(ctx, p, person, action, rule.action.architecture) : null;
-          let inputs = [], terms = binding;
+          let inputs = [], terms = binding, forecast = null;
           if (personal) {
-            let priority;
-            try {
-              priority = rule.actorPriority(target, assessments, reads => { inputs = reads; }, forecast);
-            } catch (error) {
-              if (!(error instanceof RangeError)) throw error;
-              reject(rule, `TownByte: ${error.message}`, target, 3);
-              continue;
-            }
-            if (priority == null) { reject(rule, "TownByte declined", target); continue; }
-            terms = { ...binding, priority: binding.priority ?? priority };
+            const result = personalOffer(ctx, rule, p, person, impact, assessments);
+            if (result.error) { reject(rule, result.error, target, 3); continue; }
+            if (result.priority == null) { reject(rule, "TownByte declined", target); continue; }
+            ({ inputs, forecast } = result);
+            terms = { ...binding, priority: binding.priority ?? result.priority };
           }
           let offer = price(ctx, person, terms, rule, p, preference, plan, forecast);
           if (ai && action === "delegate") {

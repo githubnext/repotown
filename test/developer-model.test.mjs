@@ -22,6 +22,8 @@ import town from "../public/engine/modules/index.js";
 import { advanceTrust, aiTrustTown, trustObservation } from "../public/cracktro/studies/ai-trust-town.js";
 import { assessmentTown, developerTrial, scoreAssessment } from "../public/cracktro/studies/developer-town.js";
 import { developerSimulator } from "../public/cracktro/studies/developer-schema.js";
+import studyH from "../spec/empirical/verification-paradox-study-h.json" with { type: "json" };
+import equalEffort from "../spec/empirical/verification-paradox-equal-effort.json" with { type: "json" };
 import saturation from "../public/cracktro/studies/developer-supervision-saturation.json" with { type: "json" };
 import formation from "../public/cracktro/studies/developer-skill-formation.json" with { type: "json" };
 import { accountSupervision, supervisionMetrics } from "../src/engine/playbooks/supervision.js";
@@ -30,6 +32,7 @@ import { createLatentDefect, evaluateConditionalDetection } from "../src/engine/
 import { settings } from "../src/engine/playbooks/settings.js";
 import { assignment } from "../src/engine/playbooks/attention.js";
 import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
+import { executeTrialInWorker } from "../src/studies/store.mjs";
 import studies from "../public/studies.json" with { type: "json" };
 
 test("developer activity strategies assign cognition without outcome bonuses", () => {
@@ -419,6 +422,24 @@ test("Study H accepts an opt-in review effort counterfactual without changing it
     const invalid = aiTrustTown(41, { ...config, reviewEffort: "invalid" });
     town.createWorld(invalid.data, invalid.game);
   }, /reviewEffort/);
+});
+
+test("Study H reproduces both archived review policies at the published terminal cutoffs", async () => {
+  for (const { design, trials, runId, protocol } of [studyH, equalEffort]) {
+    const model = new URL("../public/cracktro/studies/developer-assistance-productivity.js", import.meta.url).href;
+    const arms = new Map(Object.entries(design.arms));
+    assert.equal(trials.length, design.totalTrials);
+    for (const { arm, seed, position, metrics } of trials) {
+      const label = `${runId}: ${arm}, seed ${seed}`;
+      const config = arms.get(arm);
+      assert.ok(config);
+      const trial = await executeTrialInWorker({ model, arm, seed, config, steps: design.steps, batchSteps: design.batchSteps });
+      assert.deepEqual(trial.position, position, label);
+      assert.equal(trial.state.measurementVersion, protocol.measurementVersion, label);
+      const observed = JSON.parse(trial.state.metrics);
+      assert.deepEqual(Object.fromEntries(Object.keys(metrics).map(key => [key, observed[key]])), metrics, label);
+    }
+  }
 });
 
 test("Study I transplants learned capabilities into identical fresh manual assessment towns", () => {

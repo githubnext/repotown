@@ -205,7 +205,10 @@ that any step already implements conservation:
    the public snapshot alone is not equivalent. Either extend that journal
    with bounded replay and a consistent worker checkpoint, or design a
    validated full private snapshot; compare size, replay cost and correctness
-   before choosing. Script coroutine/random-state replay is a separate
+   before choosing. Structural limits alone are insufficient: a prototype
+   round-tripped negative engineer `operationalHours`. Require resource and
+   reference validation before accepting private continuation state.
+   Script coroutine/random-state replay is a separate
    existing limitation and must not be presented as solved by production
    persistence.
 5. `test/production*.test.mjs`, `test/attention-accounting.test.mjs` and

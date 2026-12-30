@@ -118,9 +118,15 @@ and target rows with head and episode. IDs in each row are deduplicated:
   blocker. This is not a new reported gauge and does not imply a matching
   playbook, a free seat or an available, qualified reviewer. In particular,
   `readyForRereview` above additionally requires a revision.
-- **Reviewer eligibility** from `reviewEligibility` is the reviewer-specific
-  claim predicate before arbitration, not a promise of an offer. The cut's
-  `eligible` instead lists residents whose actual rules produced a priced,
+- **Reviewer eligibility** from `world.playbooks.reviewEligibility(id, person)`
+  is the reviewer-specific claim predicate before arbitration, not a promise
+  of an offer. `world.playbooks.inspect(id).reviewEligibility` previews one
+  resident at a time for open or draft pulls needing human approvals. It
+  includes candidate rules, even if a resident's TownByte decision declines.
+  The managed pull's wait explanation checks qualified, independent staffing
+  against outstanding approvals, then reuses these previews. Multiple
+  `offerAvailable` rows do not imply simultaneous capacity for one seat.
+- The cut's `eligible` lists residents whose actual rules produced a priced,
   willing, focus-permitted, actionable review offer after same-seat deduplication.
   For sequential board policy each resident sees earlier reservations. It is
   not an exhaustive cross-product of reviewers and PRs.

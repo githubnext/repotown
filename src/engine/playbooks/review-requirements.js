@@ -1,3 +1,6 @@
+export const routeMinimum = route => Number(route === "human" || route === "mixed");
+export const humanGoal = (required, route) => Math.max(required, routeMinimum(route));
+
 // Votes and reviewers belong to the current head; push paths clear them on revision.
 export function reviewRequirements(p) {
   const required = p.humanGoal ?? p.required, approvals = p.votes.length;

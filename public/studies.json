@@ -334,7 +334,7 @@
       "basis": "spec/empirical/ai-trust-odd.md"
     },
     "metrics": ["delegations", "verified", "trust", "distrust", "failures", "merges", "debt", "value", "backlog"],
-    "assets": ["ai-trust-town.js", "ai-trust-design.json"]
+    "assets": ["ai-trust-town.js", "ai-trust-design.json", "developer-schema.js"]
   },
   {
     "id": "developer-assistance-productivity",

@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trust.js";
 import {
   catalog, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
 } from "../../public/studies.js";
@@ -676,6 +677,20 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const workerFilePath = fileURLToPath(new URL(recipe.model, recipeUrl));
   const simDef = await introspectWorkerModel(pathToFileURL(workerFilePath).href);
   const parameterSpecs = extractParametersMetadata(simDef, recipe);
+  if (templateId === "ai-trust" || simDef?.types?.Config?.reviewEffort) {
+    for (const parameter of parameterSpecs) {
+      if (parameter.name === "reviewEffort") {
+        parameter.default ??= REVIEW_EFFORT.default;
+        parameter.enum = [...REVIEW_EFFORT.choices];
+        parameter.description = "simulation.aiTrust.reviewEffort: verification uses minutes for agent submissions; baseline uses the ordinary review playbook distribution. Neither changes perceived delegation cost.";
+      }
+      if (parameter.name === "minutes") {
+        parameter.unit = "productive minutes per size unit";
+        parameter.range.maximum = VERIFICATION_MINUTES.maximum;
+        parameter.description = `simulation.aiTrust.verificationMinutes: perceived delegation cost and default agent review work. Zero inherits the scenario policy; positive values override it. Native default outside Studies: ${VERIFICATION_MINUTES.default}.`;
+      }
+    }
+  }
   const gameplay = templateId === "going-viral" ? await import("../engine/gameplay-definition.js") : null;
   if (gameplay) {
     const defaults = gameplay.gameSettings(gameplay.goingViral, {});

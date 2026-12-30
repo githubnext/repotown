@@ -9,9 +9,10 @@ import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.j
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts,
-  recordVerdict, rememberedClaims, reviewEligibility as reviewOffers, seat, sessions, threshold } from "./board.js";
+  qualifiedStaff, recordVerdict, rememberedClaims, reviewEligibility as reviewOffers, seat, sessions, targetsHead, threshold } from "./board.js";
 import { reviewDispatchCut, reviewerEligibility } from "./review-queue-measurement.js";
-import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
+import { reviewRequirements } from "./review-requirements.js";
+import { byHead, enroll, goal, identity, overlap, projectedReview, validateRoute } from "./review-path.js";
 import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotals, runs, same, validatePool } from "./runners.js";
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
@@ -171,7 +172,8 @@ function policy(ctx, p) {
   if (p.managed) return true;
   if (ctx.model.byId.get(p.id)?.state === "draft") return false;
   for (const book of ctx.books.values()) if (book.enabled && book.rules.some(rule =>
-    (["review", "repair"].includes(rule.action.id) || SPEC_ACTIONS.includes(rule.action.id)) && rule.targets.has(p.id) && !threshold(rule))) return true;
+    (["review", "repair"].includes(rule.action.id) || SPEC_ACTIONS.includes(rule.action.id)) &&
+    targetsHead(ctx, book, rule, p))) return true;
   return false;
 }
 function pendingChecks(ctx) {
@@ -329,7 +331,7 @@ function projectChecks(view) {
 }
 function approved(p, pull) {
   return pull.state === "open" && p.managed && p.H && same(p.H, H(p)) && p.botState !== "pending" &&
-    checksAllowMerge(pull) && !p.extra && !needsRepair(p, pull) && p.votes.length >= (p.humanGoal ?? p.required);
+    checksAllowMerge(pull) && !p.extra && !needsRepair(p, pull) && reviewRequirements(p).met;
 }
 function unavailable(ctx, person, ready) {
   const id = person.id;
@@ -735,10 +737,13 @@ export function createPlaybooks(host, saved) {
   let ctx = saved == null || unassigned.size ? null : restore(host, step, saved), version = 0, catalogVersion = 0;
   if (!ctx && (host.game.simulation.architecture || host.game.simulation.deliberation || host.game.simulation.testing) && !host.history) ctx = fresh(host, step);
   const advisor = host.cognition ? createCognition(host.cognition, () => ctx) : null;
-  if (ctx) advisor?.notify("restored");
+  if (ctx && advisor) {
+    ctx.advisor = advisor;
+    advisor.notify("restored");
+  }
   const pinHead = id => {
     const p = ctx?.items.get(id);
-    return p?.kind === "pull" ? { id, H: H(p), humanGoal: p.humanGoal ?? p.required } : null;
+    return p?.kind === "pull" ? { id, H: H(p), humanGoal: reviewRequirements(p).required } : null;
   };
   const exempt = p => p?.managed && p.humanGoal === 0 && same(p.H, H(p));
   function queueReady(p) {
@@ -790,6 +795,7 @@ export function createPlaybooks(host, saved) {
   function current() {
     if (ctx) return ctx;
     const view = fresh(host, step);
+    view.advisor = advisor;
     for (const book of unassigned.values()) view.books.set(book.id, compile(host, host.model, book, [], false));
     return view;
   }
@@ -1173,9 +1179,10 @@ export function createPlaybooks(host, saved) {
       refreshGate(p);
       return;
     }
+    const requirements = reviewRequirements(p);
     if (ctx.objective && !ctx.jobs.has(seat("review", p.id)))
-      waitFor(p, ctx.now, !p.ci && checksAllowMerge(pull) && !needsRepair(p, pull) && p.votes.length < p.humanGoal ? "review" : null);
-    const positive = p.humanGoal > 0 && p.votes.length >= p.humanGoal && !needsRepair(p, pull);
+      waitFor(p, ctx.now, !p.ci && checksAllowMerge(pull) && !needsRepair(p, pull) && requirements.needed ? "review" : null);
+    const positive = requirements.required > 0 && requirements.met && !needsRepair(p, pull);
     if (pull.review === "approved" && !positive) publish(p, { review: "pending" });
     else if (positive && pull.review !== "approved") publish(p, { review: "approved" });
     refreshGate(p);
@@ -1476,7 +1483,7 @@ export function createPlaybooks(host, saved) {
     else ctx.stats.changes++;
     ctx.stats.reviews++;
     release(job, changes ? "Changes requested" : "Approved", true);
-    const positive = p.votes.length >= p.humanGoal;
+    const positive = reviewRequirements(p).met;
     publish(p, { review: changes ? "changes" : positive ? "approved" : "pending" },
       { type: "pull:reviewed", by: owner, verdict: changes ? "changes" : "approved", H: H(p), humanGoal: p.humanGoal });
     ctx.note?.("review", changes ? "changes" : "approved", { actor: owner, target });
@@ -1996,28 +2003,30 @@ export function createPlaybooks(host, saved) {
     const assessments = host.intelligence?.read(ctx.model.byId.get(id))?.assessments;
     const owners = [...ctx.jobs.values()].filter(job => job.target === id).map(j => j.owner);
     const managed = p.kind === "pull" && policy(ctx, p);
+    const pull = p.kind === "pull" && ctx.model.byId.get(id);
+    const head = pull && projectedReview(ctx, p, pull);
+    const requirements = head && reviewRequirements(head);
+    const offers = pull && ["open", "draft"].includes(pull.state) && requirements.needed
+      ? reviewOffers(ctx, id, d => unavailable(ctx, d, ready), advisor) : null;
     let reason = ctx.error;
     if (!reason && owners.length) reason = `Claimed by ${owners.join(", ")}`;
     if (!reason && ctx.model.byId.get(id).state === "draft") reason = "Draft not ready for review";
     if (!reason && p.architecture) reason = architectureGate(ctx, p);
-    if (!reason && managed) reason = waiting(p);
+    if (!reason && managed) reason = waiting(head, offers, requirements);
     if (!reason && p.alert?.outcome) reason = `${p.alert.outcome} - checks still failing`;
     const files = ctx.jobs.get(seat(p.kind === "pull" ? "repair" : "code", id))?.files ?? p.files;
     const job = ctx.jobs.get(seat("repair", id));
     const repair = p.repair && { ...publicRepair(p, ctx.now), owner: job?.action === "repair" ? job.owner : null,
       phase: job && activity(job).phase, flow: job && cognitive(job) && sufficient(ctx, job), paused: job && !agentJob(job) ?
         paused(job.owner) || (job.parked ? "Reviewing another PR" : attention(ctx, job.owner) !== job ? "Steering an agent" : null) : null };
-    const reviewGoal = p.humanGoal ?? p.required;
     return structuredClone({ managed, head: p.head, domain: p.domain, files, owners, reason, votes: p.votes, required: p.required,
-      ...(p.kind === "pull" && ["open", "draft"].includes(ctx.model.byId.get(id).state) && p.votes.length < reviewGoal && {
-        reviewEligibility: reviewOffers(ctx, id, d => unavailable(ctx, d, ready), advisor),
-      }),
+      ...(offers && { reviewEligibility: offers }),
       ...(p.architecture?.check?.head === p.head && { architectureChecks: p.architecture.violations }),
       ...(assessments && { assessments, assessmentRules: assessmentRules(id) }),
       specification: publicSpecification(p.specification),
       workingSpecification: publicSpecification(p.workingSpecification),
       git: publicGit(ctx).find(g => g.target === id || g.target === ctx.model.byId.get(id)?.closes) ?? null,
-      H: H(p), route: p.route, humanGoal: p.humanGoal, botState: p.botState, firstHumanAt: p.firstHumanAt,
+      H: H(p), route: p.route, humanGoal: managed ? requirements.required : p.humanGoal, botState: p.botState, firstHumanAt: p.firstHumanAt,
       firstBotAt: p.firstBotAt, offerAt: p.offerAt, queue: ctx.integration && p.kind === "pull" ? queueStatus(id) : null, repair,
       failedCheck: p.failedCheck, history: p.history,
       findings: known(p).map(({ id, type, found: source, category, kind, severity, blocking, remainingMinutes }) =>
@@ -2068,11 +2077,11 @@ export function createPlaybooks(host, saved) {
     record("requirement-changed", { target: id, behavior }, { by: "You" });
     return true;
   }
-  function waiting(p) {
+  function waiting(p, offers, requirements) {
     const id = p.id, pull = ctx.model.byId.get(id);
     if (p.ci && !checksAllowMerge(pull)) return "Waiting for CI";
     const repair = needsRepair(p, pull);
-    if (!repair && p.botState === "pending" && p.votes.length >= p.humanGoal) return "Waiting for bot comment";
+    if (!repair && p.botState === "pending" && requirements.met) return "Waiting for bot comment";
     if (!repair && !checksAllowMerge(pull)) return pull.checks ? "Waiting for green checks" : "Required CI check is missing";
     if (!repair && approved(p, pull)) {
       if (pull.stack?.blockingPR) return `Waiting for ${pull.stack.blockingPR}`;
@@ -2080,15 +2089,16 @@ export function createPlaybooks(host, saved) {
       return ctx.integration && protectedPull(ctx.model, pull) ? queueStatus(id).reason ?? "Waiting for merge queue" : "Waiting for merge";
     }
     const action = repair ? "repair" : "review";
-    const staff = new Set();
-    for (const book of ctx.books.values()) if (book.enabled && book.rules.some(r => r.action.id === action && r.targets.has(id))) {
-      for (const d of book.developers) staff.add(d.id);
-    }
-    const qualified = host.roster().filter(d => staff.has(d) && competency(developer(ctx.config, d), p.domain) != null &&
-      (repair || !p.contributors.includes(d) && !p.reviewers.includes(d)));
+    const qualified = qualifiedStaff(ctx, p, action, advisor);
     if (repair && !qualified.length) return "Repair needed: no qualified developer assigned";
-    if (!repair && p.votes.length + qualified.length < (p.humanGoal ?? p.required)) return "Not enough qualified reviewers";
-    const choices = decide(ctx, qualified, d => unavailable(ctx, d, ready), { onlyTarget: id, onlyAction: action });
+    if (!repair && qualified.length < requirements.outstanding) return "Not enough qualified reviewers";
+    if (!repair && offers) {
+      const rows = new Map(offers.reviewers.map(row => [row.id, row]));
+      const reviewers = qualified.map(id => rows.get(id));
+      if (reviewers.some(row => row.offerAvailable)) return "Waiting for review";
+      return [...new Set(reviewers.map(row => row.reason))].join("; ");
+    }
+    const choices = decide(ctx, qualified, d => unavailable(ctx, d, ready), { onlyTarget: id, onlyAction: action, cognition: advisor });
     if (choices.some(c => c.pick)) return repair ? "Repair needed" : "Waiting for review";
     const reasons = [...new Set(choices.map(c => c.reason))].join("; ");
     return repair ? `Repair needed: ${reasons}` : reasons;

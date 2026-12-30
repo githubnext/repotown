@@ -2079,7 +2079,9 @@ and risk penalty, not the growing total PR size. Use a `review` rule with
 Bind both review and repair if the town should be able to respond to
 findings. Give each PR a stable `work.head` and identify its `authorId` or
 agent `sponsor`. A review or repair rule enrolls matching open heads when
-its gate holds; personal and delegated submissions are also managed. A
+its gate holds. For actor-specific TownByte rules, at least one assigned
+resident's rule must accept the target; a query match alone does not enroll
+it. Personal and delegated submissions are also managed. A
 supplied green run has already elapsed but can reveal a modeled finding
 only if a `pull_request` workflow includes an automated test step.
 External red checks alone are not a diagnosed defect.

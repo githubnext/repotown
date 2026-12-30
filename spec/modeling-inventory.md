@@ -24,7 +24,7 @@ characterized; this inventory does not create a second parameter registry.
 | Attention, flow and supervision | `src/engine/playbooks/attention.js`, `flow.js`, `supervision.js` | Task and organization-project availability checks use similar conditions but different evaluation order. Distinct interruption and agent-session observations still need reconciliation across all human-clock consumers. CI waiting and independent agent execution are not continuous human attention. Fractional production capacity scales some work while independent human and production counters overlap; no shared human-clock conservation is claimed. |
 | Developer capability, practice and confidence | `src/engine/developer-model.js`, `playbooks/attention.js`, `organization.js` | The opt-in profile owns capability, practice, retention and confidence. Its productivity adjustment currently covers selected manual code and correction paths, not all work. Preserve actor attribution and the eight interaction strategies. |
 | Familiarity, skills and reliability beliefs | `playbooks/knowledge.js`, `skills.js`, `ai-trust.js`, `ai-metrics.js` | Component knowledge, skill-specific proficiency, ordinal playbook proficiency, confidence and trust are not interchangeable. Characterize each consumer before replacing any representation. |
-| Review eligibility and effort | `playbooks/review-requirements.js`, `board.js`, `attention.js`, `architecture.js`, `simulation.js`; developer and AI-trust studies | The shared review helper resolves human quorum and reviewer exclusions; the board still owns its other offer blockers. Pricing and assignment already share `reviewEffort`: pricing uses expected work and gates architecture effort on a forecast, while assignment samples work and reads the current plan. Productive inspection is separate. Queue snapshots are not completed reviews. |
+| Review eligibility and effort | `playbooks/review-requirements.js`, `board.js`, `ai-trust.js`, `attention.js`, `architecture.js`, `simulation.js`; developer and AI-trust studies | Route enrollment and delegation use the same minimum. Merge, child delivery, board inspection, UI and queue observations use the current head's human quorum. The board owns other offer blockers and selects the agent work policy once. The architecture effort formula is separate: pricing gates it on a forecast, assignment reads the current plan. Queue snapshots are not completed reviews. |
 | Defects, tests, evidence and repair | `src/engine/testing-model.js`, `playbooks/testing.js`, `quality.js`; `spec/repair-research.md` | Testing owns latent defect records and conditional detection for its model. Quality and testing share discovery-ledger updates while retaining their separate evidence transitions. Repair and security models have distinct records and assumptions; a universal defect identity and evidence mapping remain future work. Do not expose latent causes to operational actors. |
 | Software architecture impact | `src/engine/playbooks/architecture.js`, `src/engine/software/`; `spec/empirical/architecture-networks.md` | Architecture owns component graphs and change impact, not repository entities or general defect truth. |
 | Actions and imported workloads | `src/engine/workflow.js`, `src/engine/action-resources.js`, `src/studies/workload.mjs`; `spec/empirical/actions.md` | Actions execution and provisioning share service-model precedence; provisioning uses a mean while execution may sample. Imported fixed service times and endogenous agent work are different interventions; source provenance and exclusions must remain explicit. |
@@ -114,11 +114,26 @@ those snapshots must account for the corrected predicate.
 The town's `world.playbooks.reviewEligibility(pullId, personId)` exposes the
 same review-specific blocker as claim evaluation; it does not account for
 board arbitration, rule filters or a person's overall availability.
-For an agent-authored pull, enabled AI-trust `verificationMinutes` replaces
-the sampled work duration with productive minutes per size unit in both the
-offer estimate and assigned review; architecture effort is added separately.
-It is a work budget, not the elapsed review service time. The parameter's
-range and assumptions are documented in `spec/empirical/ai-trust-parameters.md`.
+`world.playbooks.inspect(pullId).reviewEligibility` instead previews each
+candidate's offer separately. The wait explanation now reuses those previews
+for outstanding reviews, including actor-specific TownByte rules. Previously
+it could report a staffing shortage despite an available personal offer,
+or start review without initializing the head's repair accounting. Enrollment
+now requires a matching rule, including at least one accepting actor for a
+personal rule. A candidate alone cannot authorize automatic landing. Before
+enrollment, inspection projects the route minimum and first-offer gate
+without initializing the head, running checks or consuming a decision.
+Neither API reports [actual dispatch](review-capacity.md#live-dispatch-cut).
+
+With AI trust enabled, `verificationMinutes` sets the default work budget for
+an agent-authored pull in productive minutes per size unit. The offer estimate
+and assigned review both use it; architecture effort is added separately.
+This is not elapsed service time. See the [parameter assumptions](empirical/ai-trust-parameters.md).
+The `reviewEffort: "baseline"` intervention restores the playbook work
+distribution without changing perceived delegation cost. AI Trust and
+developer Studies H–J share the first eleven worker fields. Only H–J expose
+the policy override; `./repotown studies search reviewEffort --parameters --json`
+reports its choices and effective default without changing archived arms.
 The [review effort characterization](review-effort-characterization.md)
 records where quoted expectations and assigned work intentionally diverge.
 
