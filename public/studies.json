@@ -364,6 +364,37 @@
     "assets": ["monday-morning-model.js"]
   },
   {
+    "id": "going-viral",
+    "title": "Going Viral",
+    "question": "Can selective automation keep product delivery ahead of rising operational demand?",
+    "odd": "going-viral.md",
+    "measurementVersion": 1,
+    "interpretation": "Synthetic gameplay only. Compare score with unfinished work, maintenance hours, incidents and terminal objective attainment. Missing and censored grader observations are −1; score may be negative. No human satisfaction inference.",
+    "metrics": ["score", "product", "outstanding", "credits", "incidents", "gameAccepted", "firstDecisionWeeks", "decisionDensity", "diversity", "repetitionShare", "administrativeShare", "waitingWeeks", "firstChapterWeeks", "reachability", "peakPressure", "scarceWeeks", "accountingViolations", "warningCoverage", "warningLeadRatio", "recoveryOptions", "recoveryCost", "recoveryWeeks", "unfairFailures", "retainedAssets", "downstreamQueue", "maintenanceHours", "migrations", "sustainability"],
+    "metricDefinitions": {
+      "score": { "direction": "higher", "unit": "points" },
+      "gameAccepted": { "direction": "higher", "unit": "binary" },
+      "reachability": { "direction": "higher", "unit": "binary" },
+      "decisionDensity": { "unit": "decisions/week" },
+      "diversity": { "unit": "actions" },
+      "peakPressure": { "unit": "jobs" },
+      "accountingViolations": { "direction": "lower", "unit": "weeks" },
+      "firstDecisionWeeks": { "direction": "lower" },
+      "waitingWeeks": { "direction": "lower" },
+      "warningCoverage": { "direction": "higher", "unit": "fraction" },
+      "warningLeadRatio": { "unit": "ratio" },
+      "recoveryOptions": { "unit": "actions" },
+      "retainedAssets": { "unit": "assets" },
+      "sustainability": { "direction": "higher", "unit": "fraction" },
+      "downstreamQueue": { "direction": "lower", "unit": "jobs" },
+      "maintenanceHours": { "direction": "lower" },
+      "recoveryWeeks": { "direction": "lower" },
+      "administrativeShare": { "direction": "lower" },
+      "repetitionShare": { "direction": "lower" }
+    },
+    "assets": []
+  },
+  {
     "id": "automation-economics",
     "title": "The Automation Tax",
     "question": "Which repository workflows still pay for themselves after a year of changes?",

@@ -760,7 +760,7 @@ export function createStudiesService(config = {}) {
         "run", "runs", "status", "events", "logs",
         "cancel", "resume", "retry",
         "results", "metrics", "compare", "explain", "diagnose",
-        "artifacts", "replay", "verify", "export", "share", "open",
+        "artifacts", "replay", "verify", "export", "share", "open", "workshop",
       ],
       advancedOperations: ADVANCED_OPERATIONS,
       executionModes: ["sync", "background", "browser-worker"],
@@ -1105,6 +1105,7 @@ export function createStudiesService(config = {}) {
       interpretation: summary.interpretation,
       ...(summary.limitations?.length ? { limitations: summary.limitations } : {}),
       ...(summary.factorialEffects ? { factorialEffects: summary.factorialEffects } : {}),
+      ...(summary.templateId === "going-viral" && { gameplay: summary.gameplay }),
       historical: Boolean(loaded.historical),
       ...(loaded.historical ? {
         references: loaded.references ?? summary.references ?? null,
@@ -2213,6 +2214,29 @@ export function createStudiesService(config = {}) {
     describe,
     schema,
     capabilities,
+    /** @param {{runId?: string, [key: string]: unknown}} input */
+    async workshop({ runId, ...input } = {}) {
+      const { replayWorkshop } = await import("../engine/gameplay.js");
+      let report;
+      try {
+        report = replayWorkshop(input).report;
+      } catch (error) {
+        throw validationStudyError(error.message);
+      }
+      if (runId == null) return report;
+      const record = store.loadRunRecord(runId);
+      if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 1)
+        throw validationStudyError("Select a matching gameplay study and measurement version.");
+      const { defineGame, gameSettings } = await import("../engine/gameplay-definition.js");
+      const synthetic = getOrderedCheckpointTrials(record).filter(trial => {
+        const cfg = record.manifest.design.arms[trial.arm];
+        return trial.seed === report.seed && trial.position?.step === report.current.week &&
+          isDeepStrictEqual(defineGame(JSON.parse(cfg.definition)), report.game) &&
+          isDeepStrictEqual(gameSettings(report.game, cfg), report.settings);
+      }).map(({ arm, state }) => ({ arm, state }));
+      if (!synthetic.length) throw validationStudyError("No synthetic rows match the game, settings, seed and cutoff.");
+      return { ...report, comparison: { runId, synthetic } };
+    },
     create,
     validate,
     register,

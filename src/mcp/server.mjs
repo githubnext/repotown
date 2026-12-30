@@ -133,6 +133,31 @@ const FIELDS_PROP = {
 export function buildMcpToolDefinitions() {
   return [
     {
+      name: "study_workshop",
+      description: "Inspect synthetic Going Viral and replay player choices in isolation. Read tasks[].choices; add {week, task, action, draft?} decisions to the previous input and increase week to advance. No live writes.",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          seed: { type: "integer", minimum: 0, maximum: 4294967295, default: 7 },
+          week: { type: "integer", minimum: 0, maximum: 52, default: 2 },
+          gameVersion: { type: "integer", minimum: 1, default: 1 },
+          definition: { type: "string", description: "JSON-encoded campaign.games contribution." },
+          settings: { type: "object", additionalProperties: false, properties: {
+            growth: { type: "integer", minimum: 0, maximum: 1000 },
+            decisions: { type: "integer", minimum: 1, maximum: 8 },
+            repetition: { type: "integer", minimum: 1, maximum: 52 },
+          } },
+          runId: { type: "string", description: "Show matching synthetic study rows separately from participant evidence." },
+          policy: { type: "string", enum: ["human", "llm"], default: "llm" },
+          decisions: { type: "array", maxItems: 416, items: { type: "object", required: ["week", "action"] } },
+          preview: { type: "object", required: ["task", "action"], description: "Test a proposed workflow without installing it." },
+          elapsedSeconds: { type: "integer", minimum: 0 },
+          evidence: { type: "object", description: "Human only: cohort code, scored probes and published instrument dimensions, no raw answers." },
+        },
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    {
       name: "study_list",
       description: "List built-in and locally registered RepoTown simulation studies with pagination, search, and field projection.",
       inputSchema: {
@@ -608,6 +633,8 @@ export function createStudiesMcpServer(options = {}) {
    */
   async function callTool(name, args, callCtx) {
     switch (name) {
+      case "study_workshop":
+        return service.workshop(args);
       case "study_list":
         return service.list({
           source: args.source,

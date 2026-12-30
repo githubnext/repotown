@@ -1,0 +1,26 @@
+{
+  "version": 1, "grader": "going-viral",
+  "inputs": {
+    "populations": { "selective": { "policy": "optimize" }, "local": { "policy": "heuristic" }, "central": { "policy": "shared" } },
+    "scenarios": { "ordinary": { "growth": 45 }, "slow": { "growth": 25 }, "surge": { "growth": 80 } }
+  },
+  "parameters": {
+    "decisions": { "distribution": "choice", "initial": 2, "values": [1, 2, 3] },
+    "repetition": { "distribution": "choice", "initial": 2, "values": [1, 2, 3, 4] }
+  },
+  "constraints": [],
+  "objectives": [
+    { "metric": "gamePoints", "direction": "max", "weight": 1, "maxRegression": 0 },
+    { "metric": "maintenanceHours", "direction": "min", "weight": 0.25, "maxRegression": 0 },
+    { "metric": "downstreamQueue", "direction": "min", "weight": 0, "maxRegression": 0 },
+    { "metric": "incidents", "direction": "min", "weight": 0, "maxRegression": 0 }
+  ],
+  "panels": {
+    "development": { "populations": ["selective"], "scenarios": ["ordinary"], "replications": 3 },
+    "validation": { "populations": ["local"], "scenarios": ["slow"], "replications": 3 },
+    "heldOut": { "populations": ["central"], "scenarios": ["surge"], "replications": 4 }
+  },
+  "seeds": { "search": 401, "population": 402, "environment": 403, "analysis": 404 },
+  "draws": 1000, "maxTrials": 42,
+  "search": { "algorithm": "hill", "evaluations": 5, "probes": 3, "restarts": 1 }
+}

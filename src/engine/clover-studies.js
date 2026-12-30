@@ -29,6 +29,7 @@ export const STUDY_SUBCOMMANDS = Object.freeze([
   { name: "optimize", description: "Open matched policy optimization with separate holdouts.", target: "none" },
   { name: "research", description: "Open the sequential Research Laboratory budget exercise.", target: "none" },
   { name: "twin", description: "Inspect or run The Enterprise Digital Twin policy study.", target: "none" },
+  { name: "workshop", description: "Inspect recurring work or preview a workflow: /studies workshop notes actions", target: "none" },
 ]);
 
 let cachedStudiesMod = null;
@@ -920,6 +921,21 @@ export function createCloverStudiesController({
     const trimmed = rawText.trim();
     const body = trimmed.replace(/^\/studies(?:\s+|$)/i, "").trim();
 
+    if (/^workshop(?:\s|$)/i.test(body)) {
+      const { replayWorkshop } = await import("./gameplay.js");
+      const args = body.slice("workshop".length).trim();
+      const [task, action, extra] = args.split(/\s+/);
+      const input = args.startsWith("{") ? JSON.parse(args) : args ? { preview: { task, action } } : {};
+      if (!args.startsWith("{") && extra) throw new Error("Use /studies workshop TASK TEMPLATE or a workshop JSON object.");
+      if (input.evidence) throw new Error("Keep participant evidence local. Use repotown studies workshop with a trace file.");
+      const { report } = replayWorkshop(input);
+      const summary = report.sample ? report.sample.samples.map(s => `${s.type}: ${s.decision}`).join(" · ") :
+        report.tasks.filter(t => t.requests).map(t => `${t.id}: ${t.requests} requests · ${t.asset?.stage ?? t.mode}`).join("\n");
+      const url = new URL("./going-viral.html", mod.studyLink({ id: "going-viral" }));
+      url.hash = encodeURIComponent(JSON.stringify(input));
+      return { text: `${report.game.title} · Week ${report.current.week} · ${report.status}\n${summary}`,
+        href: url.href, label: "Open Automation Workshop" };
+    }
     if (/^register\s+/i.test(body)) {
       const jsonText = body.replace(/^register\s+/i, "").trim();
       const spec = JSON.parse(jsonText);

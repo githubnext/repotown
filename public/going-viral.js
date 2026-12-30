@@ -1,0 +1,217 @@
+import town from "./engine/modules/index.js";
+import { createGameplay, previewWorkflow, replayWorkshop } from "./engine/modules/gameplay.js";
+import { templates } from "./engine/modules/gameplay-definition.js";
+import { whole } from "./engine/modules/playbooks/manifest.js";
+
+const $ = id => document.getElementById(id);
+const select = id => /** @type {HTMLSelectElement} */ ($(id));
+const details = id => /** @type {HTMLDetailsElement} */ ($(id));
+const source = /** @type {HTMLTextAreaElement} */ ($("source"));
+const target = select("target"), action = select("action");
+const labels = { manual: "Return to team rotation", mona: "Assign to Mona", ducky: "Assign to Ducky", vendor: "Outsource · $120/h",
+  assist: "AI assist · 50 credits/request", actions: "GitHub Actions", agentic: "Agentic workflow", shared: "Shared workflow",
+  campaign: "Central campaign", maintain: "Repair and redeploy", refactor: "Refactor", delegate: "Delegate repair",
+  disable: "Disable · return to manual", retire: "Retire via pull request", shadow: "Roll back to shadow",
+  canary: "Canary · 25%", production: "Activate production", dispatch: "Dispatch next request" };
+const params = new URLSearchParams(location.search);
+const dollars = n => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+function list(id, lines) {
+  $(id).replaceChildren(...lines.map(text => Object.assign(document.createElement("li"), { textContent: text })));
+}
+function attempt(fn) {
+  try {
+    $("error").textContent = "";
+    fn();
+  } catch (error) {
+    $("error").textContent = error.message;
+  }
+}
+let model, state, city, started, input, replay;
+const duty = () => state.tasks.find(t => t.id === target.value);
+const building = () => templates.includes(action.value) || action.value === "campaign";
+const template = () => action.value === "campaign" ? "shared" : action.value;
+const done = () => replay || state.current.week >= state.game.pacing.weeks;
+function projection() {
+  return { name: "studio/parcel", host: false,
+    issues: state.tasks.filter(t => t.requests).map(t => ({ id: t.id, title: `${t.title} · ${t.requests} requests`,
+      assignee: t.asset?.owner ?? (["mona", "ducky"].includes(t.mode) ? t.mode : t.owner),
+      body: `${t.repo} · ${t.hours} h per request. Standing duty, not the outstanding queue. Select a plan in the Automation Workshop.` })),
+    runs: state.tasks.filter(t => t.asset).map(t => ({ id: `run:${t.id}`, name: `${t.asset.kind} · ${t.title}`,
+      status: t.asset.pending ? "running" : t.asset.disabled ? "cancelled" : t.asset.backlog.length ? "failure" :
+        !t.asset.runs ? "queued" : t.asset.accepted + t.asset.rejected + t.asset.failures < t.asset.runs ? "running" : "success" })),
+    people: Object.entries(state.current.labor ?? {}).map(([id, person]) => ({ id, avatar: id === "vendor" ? "pip" : id,
+      label: `${id} · ${person.hours} h worked`, script: "idle" })) };
+}
+function renderCity() {
+  if ($("city").hidden) return;
+  if (city) { city.viewer.update(projection()); return; }
+  city = town.mount($("city"), { id: "workshop", data: projection(), readOnly: true, playbooks: false,
+    navigationButtons: false, counters: [], sound: false, players: false, islands: false,
+    game: { game: "town", playerActions: false,
+      features: { editor: false, npcEditor: false, minimap: false, sound: false, sessions: false, links: false, clover: false } },
+    onSelect(entity) {
+      if (!entity) return;
+      const id = entity.id.replace(/^run:/, "");
+      if (!state.tasks.some(t => t.id === id)) return;
+      target.value = id;
+      chooseDuty();
+    } });
+}
+function draft() {
+  return details("advanced").open ? JSON.parse(source.value) : {
+    trigger: select("trigger").value, owner: select("owner").value, approval: select("approval").value,
+    rollout: select("rollout").value, jobs: select("jobs").value.split(","),
+    permissions: ["contents:read", ...select("permission").value === "write" ? ["issues:write"] : []],
+  };
+}
+function preview() {
+  if (!building()) return;
+  $("apply").toggleAttribute("disabled", true);
+  $("sample").textContent = "";
+  const spec = draft();
+  const { samples, yaml, markdown } = previewWorkflow(duty(), template(), spec);
+  if (!details("advanced").open) source.value = JSON.stringify(spec, null, 2);
+  $("sample").textContent = samples.map(s => `${s.type} → ${s.decision} · ${s.reason}`).join("\n") +
+    (markdown ? `\n\nAgentic workflow\n${markdown}` : "") + `\n\nActions checks (before dependency pins)\n${yaml}`;
+  $("apply").toggleAttribute("disabled", done());
+}
+function choosePlan() {
+  const build = building(), fleet = action.value === "campaign";
+  $("builder").hidden = !build;
+  $("campaign").hidden = !fleet;
+  if (fleet) {
+    const box = $("campaign");
+    box.replaceChildren(box.querySelector("legend"));
+    for (const t of state.tasks.filter(t => t.id !== target.value && t.choices.includes("shared"))) {
+      const label = document.createElement("label");
+      const check = Object.assign(document.createElement("input"), { type: "checkbox", value: t.id });
+      label.append(check, `${t.repo} · ${t.title}`);
+      box.append(label);
+    }
+  }
+  details("advanced").open = false;
+  for (const id of ["trigger", "permission", "jobs"]) {
+    const locked = id === "jobs" ? template() === "shared" : template() === "agentic" || id === "trigger" && !duty().canDispatch;
+    select(id).disabled = locked;
+    if (locked) select(id).selectedIndex = 0;
+  }
+  $("apply").textContent = build ? "Propose pull request" : "Apply plan";
+  $("apply").toggleAttribute("disabled", done() || !action.value);
+  $("hint").textContent = build ? "CI and independent approval are required before deployment. Read-only output needs a human handoff. Shadow runs leave delivery manual." :
+    done() ? "Restart to play a new attempt." : action.value ? "Advance a week to see the effect on work." : "Advance a week to see new requests and deployments.";
+  if (template() === "shared") $("hint").textContent += " Shared callers also fund a platform template and its ongoing repairs.";
+  if (template() === "agentic") $("hint").textContent += " Copilot can propose a pull request, not approve it. Limit: 100 credits per run.";
+  preview();
+}
+function chooseDuty(requested = "") {
+  const t = duty(), a = t.asset;
+  const choices = done() ? [] : [...t.choices];
+  if (choices.includes("shared") && state.game.actions.includes("campaign") && state.tasks.some(other =>
+    other.pressure === "repositories") && state.tasks.some(other => other.repo !== t.repo && other.choices.includes("shared"))) choices.push("campaign");
+  action.replaceChildren(...choices.map(k => new Option(labels[k], k)));
+  action.disabled = !choices.length;
+  if (choices.includes(requested)) action.value = requested;
+  else if (choices.includes("actions")) action.value = "actions";
+  select("owner").value = t.owner;
+  for (const option of select("rollout").options) option.disabled = !t.rollouts.includes(option.value);
+  if (!t.rollouts.includes(select("rollout").value)) select("rollout").value = t.rollouts[0] ?? "";
+  $("duty").textContent = `${t.repo} · ${t.requests} requests · ${t.hours} h each · ${a?.owner ?? t.mode} · ` +
+    (a ? a.kind : t.requests < state.settings.repetition ? `Discover automation at ${state.settings.repetition} requests` : "Recurring duty");
+  $("stage").textContent = a ? `${a.stage} · ${a.plan.rollout}` : t.mode === "manual" ? "Manual" : t.mode;
+  $("asset").textContent = a ? `${a.id} · ${a.plan.trigger} · ${a.plan.actions.permissions.join(", ")} · ${a.plan.approval}. ` +
+    `${a.value} delivered / ${a.requests} requests · ${a.accepted} accepted / ${a.runs} attempts · ${a.coverage}% test coverage. ` +
+    `${a.runnerHours} runner h · ${a.credits} credits · ${a.maintenanceHours} h upkeep · ${dollars(a.cost)} spent · ${dollars(a.grossHours * 60 - a.cost)} estimated net.` +
+    (a.aw ? ` ${a.aw.engine} · ${a.aw.maxAic} credits/run · ${a.aw.outputs.join(", ")}.` : "") :
+    "No workflow installed for this duty. Leave it manual, assign an owner or propose automation once it repeats.";
+  $("dependencies").textContent = a ? `Dependencies: ${Object.entries(a.dependencies).map(([k, v]) => `${k}@${v}`).join(", ")}. ` +
+    `Scope: ${a.kind === "shared" ? `${state.assets.filter(b => b.kind === "shared" && b.head && !b.disabled).length} active callers share the template` : a.repo}.` : "";
+  $("exceptions").textContent = a ? `${a.failures} failed · ${a.rejected} rejected · ` +
+    (a.backlog.map(b => `${b.cause} (${b.minutes} min)`).join(", ") || "No open exceptions") : "";
+  list("history", (a?.history ?? []).toReversed().map(e => `W${e.week} · ${e.action} · ${e.owner} · ${e.cause ?? e.path ?? e.work ?? ""} ${e.reviewers?.join(", ") ?? ""}`));
+  list("inventory", state.assets.map(b => `${b.repo}/${b.id} · ${b.stage} · ${b.owner} · ${dollars(b.cost)} · ` +
+    `${dollars(b.costs.implementation ?? 0)} implementation · ${b.maintenanceHours} h upkeep`));
+  choosePlan();
+}
+function render(message = "", requested = null) {
+  state = model.snapshot();
+  const { game, current: m, tasks } = state;
+  $("title").textContent = game.title;
+  $("chapter").textContent = state.chapter;
+  $("clock").textContent = `Week ${m.week}/${game.pacing.weeks} · seed ${state.seed}`;
+  $("goals").textContent = state.objectives.map(o => `${o.metric}: ${o.value} / ${o.min ?? o.max} ${o.min != null ? "minimum" : "maximum"}`).join(" · ");
+  $("alert").textContent = ["warning", "crisis"].includes(state.status) ? `${state.status.toUpperCase()} · ${game.crisis.message}` : "";
+  $("advance").toggleAttribute("disabled", done());
+  $("save").toggleAttribute("disabled", replay);
+  $("mentor").textContent = game.ui.mentor ?? "";
+  $("slots").textContent = replay ? `Replay · ${state.policy}` : `${state.remaining} decisions left`;
+  $("status").textContent = message;
+  $("score").textContent = `${m.score ?? 0} points · ${m.product} shipped`;
+  $("load").textContent = `${m.outstanding} open duties · ${m.deliveryQueue} product changes · ${m.reviews} reviews · ${m.runners} queued runs`;
+  $("spend").textContent = `${dollars(m.cost)} automation · ${dollars(m.vendorCost)} outsourcing · ${m.credits} AI credits · ${m.debt} h debt`;
+  $("outcome").textContent = state.status;
+  list("curve", state.rows.map(r => `W${r.week} · ${r.product} shipped · ${r.outstanding} duties · ${r.deliveryQueue} product queued · ${r.reviews} reviews · ` +
+    state.decisions.filter(d => d.week === r.week - 1).map(d => `${d.task ?? "fleet"}: ${d.action}`).join(", ")));
+  list("signals", game.capabilities.map(c => `${c.title} · ${c.pressure}: ${m.signals?.[c.pressure] ?? "—"} / ${c.at} · ` +
+    (tasks.some(t => t.id === c.id) ? "Discovered" : "Not yet needed")));
+  list("evaluation", state.checks.map(c => `${c.name}: ${c.value ?? "pending"} · ${c.min != null ? "min" : "max"} ${c.min ?? c.max}` +
+    (c.pass == null ? "" : c.pass ? " · met" : " · not met")));
+  $("definition").textContent = JSON.stringify({ game, settings: state.settings, grades: state.grades }, null, 2);
+  const selected = requested?.task ?? target.value;
+  target.replaceChildren(...tasks.map(t => new Option(`${t.title} · ${t.requests}`, t.id)));
+  target.value = tasks.find(t => t.id === selected)?.id ?? tasks.find(t => t.choices.includes("actions"))?.id ?? tasks[0].id;
+  for (const key of ["city", "assets", "queues", "capabilities"]) $(key).hidden = !game.ui.inspectors.includes(key);
+  renderCity();
+  chooseDuty(requested?.action);
+  if (requested?.draft) {
+    source.value = JSON.stringify(requested.draft, null, 2);
+    details("advanced").open = true;
+    preview();
+  }
+}
+function start() {
+  replay = params.has("policy");
+  const seed = Number(params.get("seed") ?? 7);
+  input = location.hash ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : { seed };
+  started = performance.now() - 1000 * (input.elapsedSeconds ?? 0);
+  if (replay) {
+    input = JSON.parse(params.get("policy"));
+    model = createGameplay(seed, input);
+    const steps = whole(Number(params.get("days")), 0, 52, "weeks");
+    for (let i = 0; i < steps; i++) model.advance();
+  } else {
+    model = replayWorkshop({ policy: "human", ...input }).model;
+  }
+  render("", input.preview);
+}
+target.onchange = () => attempt(() => chooseDuty());
+action.onchange = () => attempt(choosePlan);
+$("builder").onchange = () => attempt(preview);
+source.oninput = () => attempt(preview);
+details("advanced").ontoggle = () => attempt(preview);
+$("apply").onclick = () => attempt(() => {
+  const command = action.value === "campaign" ? { action: "campaign", draft: draft(),
+    targets: [target.value, ...Array.from($("campaign").querySelectorAll("input:checked"), el => /** @type {HTMLInputElement} */ (el).value)] } :
+    { task: target.value, action: action.value, ...building() && { draft: draft() } };
+  model.act(command);
+  render(building() ? "Proposed. Advance to follow CI and review." : `${labels[action.value]} recorded.`);
+  $("advance").focus();
+});
+$("advance").onclick = () => attempt(() => { model.advance(); render(); });
+function attemptConfig() {
+  return { seed: state.seed, gameVersion: state.game.version, definition: input.definition, settings: state.settings };
+}
+$("restart").onclick = () => attempt(() => {
+  if (!state.game.policies.includes("human")) throw new Error("This game does not allow human players.");
+  const fresh = { ...attemptConfig(), week: Math.min(2, state.game.pacing.weeks - 1) };
+  history.replaceState(null, "", `going-viral.html#${encodeURIComponent(JSON.stringify(fresh))}`);
+  params.delete("policy");
+  start();
+});
+$("save").onclick = () => attempt(() => {
+  const trace = { ...attemptConfig(), policy: state.policy,
+    week: state.current.week, elapsedSeconds: Math.floor((performance.now() - started) / 1000), decisions: state.decisions };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(trace, null, 2)], { type: "application/json" }));
+  Object.assign(document.createElement("a"), { href: url, download: `${state.game.id}-${state.seed}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+attempt(start);

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "repotown.gameplay",
+  "contributes": [{
+    "point": "campaign.games",
+    "id": "going-viral",
+    "game": {
+      "version": 1,
+      "title": "Going Viral",
+      "simulator": "automation-economics@1",
+      "scenario": {
+        "customers": 80, "growth": 45, "runners": 2, "credits": 5000,
+        "automation": { "frequency": 85, "churn": 16, "evolution": 12, "complexity": 2 }
+      },
+      "capabilities": [
+        { "id": "support", "pressure": "customers", "at": 120, "title": "Route support requests", "hours": 5, "frequency": 95, "repo": "parcel" },
+        { "id": "hr", "pressure": "workforce", "at": 3, "title": "Provision new colleagues", "hours": 3, "frequency": 45, "repo": "platform" },
+        { "id": "product", "pressure": "changes", "at": 5, "title": "Prioritize product feedback", "hours": 4, "frequency": 70, "repo": "parcel" },
+        { "id": "finance", "pressure": "revenue", "at": 3000, "title": "Prepare revenue forecast", "hours": 3, "frequency": 55, "repo": "platform" },
+        { "id": "compliance", "pressure": "enterpriseCustomers", "at": 2, "title": "Collect compliance evidence", "hours": 4, "frequency": 60, "repo": "platform" },
+        { "id": "legal", "pressure": "contracts", "at": 3, "title": "Coordinate contract intake", "hours": 3, "frequency": 40, "repo": "platform" },
+        { "id": "security", "pressure": "exposure", "at": 1, "title": "Route security remediation", "hours": 4, "frequency": 70, "repo": "parcel" },
+        { "id": "operations", "pressure": "repositories", "at": 2, "title": "Coordinate fleet updates", "hours": 3, "frequency": 45, "repo": "platform" }
+      ],
+      "actions": ["manual", "mona", "ducky", "vendor", "assist", "actions", "agentic", "shared", "campaign", "dispatch", "shadow", "canary", "production", "maintain", "refactor", "delegate", "disable", "retire"],
+      "pacing": { "weeks": 16, "minutes": 20, "decisions": 2, "repetition": 2 },
+      "chapters": [
+        { "title": "Launch", "until": 4, "objective": { "metric": "product", "min": 4 } },
+        { "title": "Scale", "until": 10, "objective": { "metric": "product", "min": 12 } },
+        { "title": "Sustain", "until": 16, "objective": { "metric": "product", "min": 20 } }
+      ],
+      "objectives": [{ "metric": "outstanding", "max": 3 }, { "metric": "debt", "max": 8 }],
+      "crisis": { "metric": "deliveryQueue", "warn": 8, "fail": 13, "recover": 7, "leadWeeks": 2, "message": "Product work is backing up. Check reviews and upkeep before adding more workflows." },
+      "scoring": { "product": 10, "accepted": 1, "manual": 1, "outstanding": -2, "debt": -1, "vendorCost": -0.005 },
+      "ui": { "inspectors": ["city", "queues", "assets", "capabilities"], "mentor": "Start with manual work. Select a repeated issue in town to test a workflow. Shadow runs use capacity but never deliver twice." },
+      "policies": ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize"],
+      "graders": { "reachability": { "min": 1 }, "maintenanceHours": { "max": 40 }, "accountingViolations": { "max": 0 } }
+    }
+  }]
+}

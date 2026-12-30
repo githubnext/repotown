@@ -747,7 +747,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       const w = work.get(id), f = index.workflows.get(w.workflow);
       const file = workflowFiles.get(f?.id);
       const deployed = !f?.asset || file && file.branch === (index.repos.get(w.repo).defaultBranch ?? "main") &&
-        matchEvent(file.spec, { type: "issues", activity: "opened", onDefaultBranch: true }).decision === "matched";
+        matchEvent(file.spec, { type: w.dispatch ? "workflow_dispatch" : "issues", activity: "opened", onDefaultBranch: true }).decision === "matched";
       if (f && deployed && !f.suspended && time >= (f.at ?? 0) && (!f.repositories || f.repositories.includes(w.repo))) {
         const key = JSON.stringify(w.revision ? [config.seed, w.id, w.revision] : [config.seed, w.id]);
         const aw = f.asset?.aw;

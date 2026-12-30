@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Going Viral · RepoTown</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="portfolio.css">
+<link rel="stylesheet" href="going-viral.css">
+<header class="bar">
+  <a href="agent-arms-race.html"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Automation control room</a>
+  <h1 id="title">Going Viral</h1>
+  <div class="bar">
+    <a class="link" href="studies.html#going-viral">Compare policies</a>
+    <button id="save">Export trace</button>
+    <button id="restart">Restart as player</button>
+  </div>
+</header>
+<p role="alert" id="error"></p>
+<main>
+  <section aria-label="Enterprise">
+    <div class="bar">
+      <h2 id="chapter"></h2><output id="clock"></output>
+      <button class="primary" id="advance">Advance 1 week</button>
+    </div>
+    <p id="goals"></p>
+    <output id="alert" aria-live="polite"></output>
+    <div id="city"></div>
+    <article id="queues">
+      <div class="bar"><h2>Work in flight</h2><small id="score"></small></div>
+      <p id="load"></p><p id="spend"></p>
+      <details><summary>Weekly pressure and decisions</summary><ol id="curve"></ol></details>
+    </article>
+    <article id="capabilities">
+      <h2>Enterprise pressures</h2>
+      <ul id="signals"></ul>
+    </article>
+    <details><summary>Game definition and graders</summary><pre id="definition"></pre></details>
+  </section>
+  <section aria-label="Automation Workshop">
+    <div class="bar"><h2>Automation Workshop</h2><small id="slots"></small></div>
+    <p id="mentor"></p>
+    <article>
+      <label>Recurring work <select id="target"></select></label>
+      <p id="duty"></p>
+      <label>Plan <select id="action"></select></label>
+      <div id="builder">
+        <fieldset hidden id="campaign"><legend>Additional targets across the fleet</legend></fieldset>
+        <div class="filters">
+          <label>Trigger <select id="trigger"><option value="issues">Issue opened</option><option value="workflow_dispatch">Manual dispatch</option></select></label>
+          <label>Owner <select id="owner"><option>mona</option><option>ducky</option></select></label>
+          <label>Permissions <select id="permission"><option value="read">Read contents</option><option value="write">Also write issues</option></select></label>
+          <label>Approval <select id="approval"><option value="review">Independent review</option><option value="supervised">Plus supervision</option></select></label>
+          <label>Checks <select id="jobs"><option value="test">Test</option><option value="lint,test">Lint + test</option><option value="docs,test">Docs + test</option></select></label>
+          <label>Rollout <select id="rollout"><option value="shadow">Shadow only</option><option value="canary">Canary · 25%</option><option value="production">Production</option></select></label>
+        </div>
+        <details id="advanced"><summary>Advanced · edit workflow JSON</summary>
+          <label>Use this source instead of the form<textarea id="source" rows="10" spellcheck="false"></textarea></label>
+        </details>
+        <details id="preview"><summary>Test events and preview YAML</summary><pre id="sample"></pre></details>
+      </div>
+      <p id="hint"></p>
+      <button class="primary" id="apply">Propose pull request</button>
+      <output id="status" aria-live="polite"></output>
+    </article>
+    <article id="assets">
+      <div class="bar"><h2>Operations</h2><small id="stage"></small></div>
+      <p id="asset"></p><p id="dependencies"></p><p id="exceptions"></p>
+      <details><summary>Review, deployment and repair history</summary><ol id="history"></ol></details>
+      <details><summary>All assets, including retired workflows</summary><ul id="inventory"></ul></details>
+    </article>
+    <article>
+      <div class="bar"><h2>Game objectives</h2><small id="outcome"></small></div>
+      <ul id="evaluation"></ul>
+    </article>
+  </section>
+</main>
+<script type="module" src="going-viral.js"></script>
+</html>

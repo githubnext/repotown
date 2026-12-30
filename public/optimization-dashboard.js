@@ -276,6 +276,7 @@ export function optimizationDashboard(main, status, download) {
     h("option", { value: "director" }, "Adaptive director"), h("option", { value: "rollout" }, "Progressive deployment"),
     h("option", { value: "change" }, "The Cost of Change"),
     h("option", { value: "automation" }, "The Cost of Automation"),
+    h("option", { value: "going-viral" }, "Going Viral · discovery and pacing"),
     h("option", { value: "centralization" }, "The Centralization Dividend"),
     h("option", { value: "deliberation" }, "The Endless Pull Request"),
     h("option", { value: "observability" }, "Incident observability"),

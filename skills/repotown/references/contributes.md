@@ -16,6 +16,10 @@ Clover's [project prompt guidance](#extend-clovers-chat-prompt) also uses
 The [mastery registry](design.md#author-mastery-evidence) accepts
 `mastery.skills` and `mastery.evidence` in its own versioned contribution
 manifest, not as HUD extensions or executable content in a save.
+Likewise, [`campaign.games`](design.md#author-an-enterprise-game) uses a
+separate versioned catalog of enterprise game definitions. `defineGames`
+validates the catalog; `defineGame` validates one contribution. Neither
+installs a workflow, starts a study or changes the numbered tutorial levels.
 
 Playbook actions also support [spec/test/code scenarios](playbooks.md#model-specifications-tests-and-code):
 explicit specification and assertion work, `commitPush`, development-order

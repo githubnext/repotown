@@ -285,6 +285,7 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
+  if (entry.id === "going-viral") actions.append(h("a", { href: "./going-viral.html" }, "Open Automation Workshop"));
   const exercise = entry.id === "security-campaigns" ?
     await (await import("./cracktro/studies/security-operations.js")).securityOperations(runs[0], download) :
     entry.id === "campaign-portfolio" ?

@@ -88,6 +88,11 @@ retired standalone experiment scripts or fabricate unmeasured outcomes.
 
 ## 5. Equivalent MCP and Clover workflows
 
+- **Gameplay**: `./repotown studies workshop --json`, `study_workshop` and
+  `/studies workshop notes actions` inspect or preview an isolated Going Viral
+  attempt. Compare synthetic policies with `./repotown studies run going-viral`.
+  Keep de-identified human evidence in local trace files, not chat or shared
+  links. See the [playtest protocol](../../../spec/empirical/going-viral.md#participant-evidence).
 - **MCP (`./repotown mcp`)**: Use `study_list`, `study_describe`, `study_schema`,
   `study_validate`, `study_plan`, `study_estimate`, `study_run`, `study_runs`,
   `study_status`, `study_events`, `study_cancel`, `study_resume`,
