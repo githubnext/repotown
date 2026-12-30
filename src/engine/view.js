@@ -2711,6 +2711,7 @@ function view(container, input, options = {}, surface = {}) {
       }
     }
     refreshBuildings();
+    followSelectedSession();
     tickerIndex = Math.max(0, model.events.length - 1); tickerAt = 0; tickTicker(clock(), true); refreshLink();
   }
   let describedBars;
@@ -2765,6 +2766,15 @@ function view(container, input, options = {}, surface = {}) {
     hud.update(eventState(events[tickerIndex]));
   }
   function announceText(text) { info.textContent = text; }
+  // A selected simulated session's live status follows its state, but only while the status still shows that session's last description.
+  let followed = null;
+  function followSelectedSession() {
+    const e = selected && model.byId.get(selected);
+    if (!e?.sessionPrompt) { followed = null; return; }
+    const text = describe(e), prev = followed?.id === e.id ? followed.text : info.textContent;
+    if (prev !== text && info.textContent === prev && prev.startsWith("Simulated Copilot session: ")) announceText(text);
+    followed = { id: e.id, text };
+  }
   const townSummary = () => `${model.name}: ${plan.lots.size - 1} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`;
   function hideTooltip() {
     tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
