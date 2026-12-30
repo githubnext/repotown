@@ -37,11 +37,26 @@ test("C4 architecture specification covers all four C4 levels, valid Mermaid ali
     "src/engine/clover-studies.js",
     "src/server/studies-http.mjs",
     "src/runtime/serve.mjs",
+    "World & Simulation Orchestrator",
+    "Software Architecture Model",
+    "CracktroSim Trial Executor",
+    "browser-local state",
     "com.github.copilot/extensions/repotown/",
     "scripts/empirical/",
   ]) {
     assert.ok(doc.includes(requiredPhrase), `spec/architecture-c4.md must mention "${requiredPhrase}"`);
   }
+
+  assert.match(
+    doc,
+    /Deployment_Node\(gha_runners[\s\S]*Container\(ci_verify[\s\S]*Container\(awf_agents[\s\S]*Rel\(ci_verify,\s*pages_cdn/,
+    "GitHub Actions deployment must group CI and maintainer containers and publish to Pages",
+  );
+  assert.match(
+    doc,
+    /Rel\(diag_cli,\s*serve_http,\s*"Queries and drives an isolated loopback preview session"/,
+    "headless diagnostics must be documented as calling the preview server",
+  );
 
   // Extract fenced mermaid blocks and verify all C4 diagram types
   const mermaidBlocks = [...doc.matchAll(/```mermaid\n([\s\S]*?)```/g)].map(m => m[1]);

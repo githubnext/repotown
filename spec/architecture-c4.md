@@ -35,7 +35,8 @@ C4Context
   Rel(agent, repotown, "Invokes study_* MCP tools, CLI commands, and WebMCP queries", "stdio JSON-RPC / CLI / HTTP")
 
   Rel(repotown, github, "Polls/writes live repo state via gh, mines replay history, authenticates hosted OAuth, deploys Pages", "HTTPS / gh CLI")
-  BiRel(repotown, copilot, "Mounts canvas view & HTTP MCP bridge; runs loopback Clover chat & opt-in cognition", "Extension SDK / Loopback")
+  Rel(repotown, copilot, "Mounts the Copilot App canvas and HTTP MCP bridge", "Extension SDK / Loopback")
+  Rel(repotown, copilot, "Runs loopback Clover chat and opt-in cognition", "Copilot SDK")
   Rel(repotown, otel, "Exports opt-in town spans, study run telemetry, and hosted server metrics", "OTLP HTTP/gRPC")
 
   UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
@@ -65,7 +66,7 @@ C4Container
   System_Boundary(rt, "RepoTown") {
     Container(web_shell, "Public Web Shell & Apps", "HTML / CSS / Native ESM (public/)", "Landing tour, main game shell, studies.html catalog/runner, portfolio.html map, pages.html workshop, and standalone scenario pages.")
     Container(city_engine, "City Simulation & WebGL Engine", "JavaScript ESM (src/engine/ -> public/engine/)", "Isometric WebGL renderer, GitHub domain rules, NPC playbooks, TownByte, CardGames, replication client/server, and browser Clover UI.")
-    Container(cracktro_host, "Cracktro Deck & Study Worker Host", "Web Workers & worker_threads (public/cracktro/, scripts/study-worker.mjs)", "Shared CracktroSim runtime executing identical deterministic .js study models and .json recipes in browsers, slides, and Node.")
+    Container(cracktro_host, "Shared Study Trial Host", "Web Workers & worker_threads (public/cracktro/, scripts/study-worker.mjs)", "Shared CracktroSim runtime executing the same deterministic .js models and .json recipes in browser fallbacks, slides, CLI runs, and server-backed Clover.")
     Container(studies_core, "Canonical Studies Service", "Node.js ESM (src/studies/, public/study-metrics.js)", "Unified createStudiesService API, ODD & JSON Schema definitions, paired bootstrap & 5-way decision semantics, planner, and v1 archive reader.")
     ContainerDb(repotown_store, "Workspace Registry & Run Store", "Filesystem JSON / JSONL (.repotown/)", "Local study specs (.repotown/studies/), checkpointed run state, locks, events.jsonl, provenance (.repotown/runs/), and fitted playbooks.")
     Container(cli_mcp, "Unified repotown CLI & MCP Server", "Bash + Node.js ESM (repotown, src/cli/, src/mcp/)", "Portable Node-locator wrapper, declarative CLI (doctor, studies, mcp), and zero-dependency stdio MCP 2025-06-18 server.")
@@ -135,7 +136,7 @@ C4Component
   }
 
   Container_Boundary(exec_substrates, "Simulation & Empirical Substrates") {
-    Component(sim_workers, "CracktroSim Study Workers", "public/cracktro/sim.js, public/cracktro/studies/*.{js,json}, scripts/study-worker.mjs", "Deterministic seeded trial models using ctx.random(), shared identically across Web Workers and Node worker_threads.")
+    Component(sim_workers, "CracktroSim Trial Executor", "public/cracktro/sim.js, public/cracktro/studies/*.{js,json}, scripts/study-worker.mjs", "Canonical deterministic seeded trial contract using ctx.random(); browser Web Workers and Node worker_threads provide host-specific adapters.")
     Component(empirical_mods, "Empirical & Policy Engines", "scripts/empirical/*.mjs, scripts/forecast.mjs, scripts/optimize.mjs, public/forecast/, public/research/", "Wasserstein/ABC-SMC calibration, prefix continuation, prospective rollouts, cluster/switchback pilots, VoI research lab, and Enterprise Digital Twin.")
   }
 
@@ -166,13 +167,24 @@ C4Component
 
 `src/engine/` is pure, dependency-free browser/Node/worker ES module code. `scripts/build.mjs` bundles `src/engine/index.js` into `public/engine/city.js` and `public/engine/modules/*` for static hosting while tests and Node tools can also import source modules directly.
 
+The engine separates four overlapping notions that must not collapse into one
+"model": repository state models GitHub entities and projections; the world
+orchestrator schedules and snapshots all systems; independent domain models
+own opt-in learning, testing, production, community or enterprise state; and
+the software architecture model owns component graphs and merge-time change
+analysis. Observers may read projections, but domain-model decisions belong to
+their explicit adapters and never bypass the world or GitHub event rules.
+
 ```mermaid
 C4Component
   title Level 3.2 - City Simulation Engine & In-Game Clover (src/engine/)
 
   Container_Boundary(engine_boundary, "City Engine (src/engine/)") {
     Component(mount_api, "Engine Facade & Lifecycle", "index.js, mount.js, world.js, catalog.js, loader.js", "RepoTown.mount, createWorld, emptyCity, deterministic tick loop, save/restore, and scenario/level mounting.")
-    Component(gh_domain, "GitHub Repository Model", "github.js, issues.js, checks.js, workflow.js, deployments.js, advisories.js, quality.js, debt.js", "Enforces authentic GitHub rules: issue plots, PR buildings, check suites, Actions factories, Dependabot/CVE advisories, merge gates, and airport deployments.")
+    Component(world_sim, "World & Simulation Orchestrator", "world.js, playbooks/simulation.js, ecosystem/simulation.js", "Owns fixed-timestep ordering, deterministic event scheduling, save/restore snapshots, subsystem lifecycle, and cross-system observations.")
+    Component(gh_domain, "Repository State & GitHub Model", "model.js, github.js, issues.js, checks.js, workflow.js, deployments.js, advisories.js, quality.js, debt.js", "Owns repository entities and derives PR stacks, check and merge state, Actions, releases, advisories, deployments, and other GitHub-faithful repository projections.")
+    Component(domain_models, "Long-Running Domain Models", "developer-model.js, testing-model.js, production.js, enterprise*.js, software/*, spec/community-model.md", "Contains independent learning, testing, production, enterprise, portfolio, community, and software-architecture kernels with explicit adapters into world state.")
+    Component(architecture_model, "Software Architecture Model", "playbooks/architecture.js, software/graph.js, software/impact.js, software/metrics.js", "Owns software components, structural/behavioral graphs, impact forecasts, debt, change operations and merge-time architecture checks.")
     Component(playbooks_npc, "NPC Playbooks, StateByte & Cognition", "playbooks/*, playbooks/*.sb.json, cao.js, director.js", "Declarative NPC rules, executable StateByte task/session/merge-group machines, bounded cognition budgets, adaptive campaign director, and CAO allocation.")
     Component(developer_model, "Longitudinal Developer Model", "developer-model.js, playbooks/organization.js, supervision.js, attention.js, ai-trust.js, testing.js", "Opt-in learning, confidence, conditional recognition and per-owner supervision. Steering competes for the existing human clock; Studies H–J observe town outcomes and score separate assessment replicas.")
     Component(scale_models, "Islands, Portfolio & Enterprise Models", "islands.js, portfolio*.js, ecosystem/*, enterprise*.js, software/*", "Multi-repository cargo islands, shared staffing/runner coordinators, supply-chain security incidents, functional enterprises, and software dependency graphs.")
@@ -184,6 +196,11 @@ C4Component
   }
 
   Rel(mount_api, gh_domain, "Advances repository simulation state")
+  Rel(mount_api, world_sim, "Creates and steps the fixed-timestep simulation")
+  Rel(world_sim, gh_domain, "Updates repository projections and consumes GitHub domain state")
+  Rel(world_sim, domain_models, "Initializes and snapshots independent domain-model state")
+  Rel(domain_models, architecture_model, "Shares software facts with architecture forecasting where an extension opt-in enables it")
+  Rel(world_sim, architecture_model, "Pays merge-time adaptations and records architecture evidence")
   Rel(playbooks_npc, gh_domain, "Observes queues and submits developer/agent actions")
   Rel(playbooks_npc, developer_model, "Integrates live session demand, completed activity and observable feedback")
   Rel(developer_model, gh_domain, "Changes effort and reliance without reading latent check causes")
@@ -225,6 +242,7 @@ C4Component
   Rel(ext_entry, canvas_bridge, "Delegates launch URLs, HTTP MCP tools, Clover, and NPC fit")
   Rel(serve_http, clover_srv, "Routes /.repotown/clover on loopback")
   Rel(serve_http, studies_srv, "Routes /.repotown/studies on loopback")
+  Rel(diag_cli, serve_http, "Queries and drives an isolated loopback preview session")
   Rel(clover_srv, studies_srv, "Executes study_* tools and attaches studyCard UI payloads")
   Rel(serve_http, live_gh, "Mounts /.repotown/city and /.repotown/replay when enabled")
   Rel(serve_http, mp_room, "Starts separate multiplayer (4331) or room (4330) listeners")
@@ -342,7 +360,7 @@ classDiagram
 
 ### 4.2 Dynamic View — Cross-Surface Study Execution & Verification
 
-Whether initiated from `./repotown studies run`, `./repotown mcp` (`study_run`), or server-backed Clover (`/studies run`), trials execute deterministically in isolated workers and persist to `.repotown/runs/<runId>/` so any surface can inspect, resume, compare, or verify the run.
+Whether initiated from `./repotown studies run`, `./repotown mcp` (`study_run`), or server-backed Clover (`/studies run`), trials execute deterministically in isolated workers and persist to `.repotown/runs/<runId>/` so any surface can inspect, resume, compare, or verify the run. Static Pages and offline browser study surfaces use the same `CracktroSim` trial contract and Web Workers, but keep browser-local state as a limited fallback rather than a second persistent run format.
 
 ```mermaid
 C4Dynamic
@@ -418,5 +436,6 @@ Every structural change—and every automated update to this C4 specification—
 | **Execution vs. Scientific Decision** | Run lifecycle state (`completed`, `cancelled`, `failed`, …) is strictly distinct from scientific inference (`supported`, `rejected`, `inconclusive`, `insufficient-evidence`, `abstain`). Underpowered or overlapping runs never claim empirical support. | `src/studies/store.mjs`, `src/studies/semantics.mjs`, `src/engine/study-semantics.js` |
 | **GitHub-Faithful Emergence** | Simulation mechanics enforce authentic GitHub repository rules without silently fixing red checks, bypassing required reviews, or hardcoding outcomes. | `src/engine/github.js`, `src/engine/checks.js`, `src/engine/playbooks/`, `spec/*.tla`, `spec/*.lean` |
 | **Loopback & Capability Isolation** | Live GitHub writes (`--city-write`), Copilot SDK Clover (`/.repotown/clover`), Studies HTTP (`/.repotown/studies`), and presenter room controls stay bound to authenticated loopback capabilities; phone rooms and hosted OAuth never inherit host `gh` tokens. | `src/runtime/serve.mjs`, `src/server/local-access.mjs`, `src/room/`, `src/hosted.mjs`, `spec/CityRoom.tla`, `spec/CityClover.tla` |
+| **Model & Simulation Boundaries** | Repository entities, fixed-timestep world orchestration, independent domain models, and software architecture graphs remain separate ownerships. Browser/local state may mirror run presentation, but only `src/studies/` owns persistent study lifecycle and provenance. | `src/engine/model.js`, `src/engine/world.js`, `src/engine/playbooks/simulation.js`, `src/engine/playbooks/architecture.js`, `src/studies/` |
 | **Data & Bundle Hygiene** | Generated `public/engine/city.js` and `public/engine/modules/` stay untracked; private enterprise inputs stay outside the checkout with `0600` permissions; shared study exports use `--sanitized`. | `.gitignore`, `src/studies/provenance.mjs`, `src/engine-files.mjs` |
 | **Safe Agentic Maintenance** | `.github/workflows/*.md` run read-only in AWF sandboxes with `strict: true`, minimal `network.allowed`, and tightly scoped `safe-outputs` (`allowed-files`), compiled to `.lock.yml` via `gh aw compile --no-check-update`. | `.github/workflows/*.md`, `.github/workflows/*.lock.yml` |
