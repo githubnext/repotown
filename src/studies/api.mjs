@@ -920,6 +920,7 @@ export function createStudiesService(config = {}) {
     return {
       studyId: fullPlan.studyId,
       templateId: fullPlan.templateId,
+      ...(fullPlan.limitations?.length ? { limitations: fullPlan.limitations } : {}),
       totalTrials: fullPlan.trials.totalTrials,
       cachedMeasurements: fullPlan.trials.cachedMeasurements,
       uncachedTrials: fullPlan.trials.uncachedTrials,

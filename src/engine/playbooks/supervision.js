@@ -4,21 +4,28 @@ import { developer } from "./settings.js";
 
 // CI holds a physical slot but needs no human intervention. A clarification
 // or verification waiting for its owner still contributes to demand.
-export function supervisionDemand(ctx, id) {
+function demandFor(ctx, id, sessions) {
   const person = developer(ctx.config, id);
-  const sessions = [...(ctx.jobs?.values() ?? [])].filter(job => job.owner === id && agentJob(job));
   const waiting = sessions.filter(job => job.phase === "ci").length;
   const activeAgentSessions = sessions.length - waiting;
   const capacity = effectiveSupervisionCapacity(activeAgentSessions, person.supervisionCapacity, person.coordinationTooling);
   return { ...capacity, sessions, waiting, activeAgentSessions };
 }
 
+export function supervisionDemand(ctx, id) {
+  const sessions = [...(ctx.jobs?.values() ?? [])].filter(job => job.owner === id && agentJob(job));
+  return demandFor(ctx, id, sessions);
+}
+
 export function accountSupervision(ctx, active, dt) {
-  const owners = new Set();
-  for (const job of ctx.jobs.values()) if (agentJob(job)) owners.add(job.owner);
-  for (const id of owners) {
+  const byOwner = new Map();
+  for (const job of ctx.jobs.values()) if (agentJob(job)) {
+    if (!byOwner.has(job.owner)) byOwner.set(job.owner, []);
+    byOwner.get(job.owner).push(job);
+  }
+  for (const [id, sessions] of byOwner) {
     const state = ctx.org.actors.get(id).developerProfile.supervision;
-    const { sessions, supervisionLoad, saturated } = supervisionDemand(ctx, id);
+    const { supervisionLoad, saturated } = demandFor(ctx, id, sessions);
     state.loadSeconds += supervisionLoad * dt;
     state.peakLoad = Math.max(state.peakLoad, supervisionLoad);
     if (saturated) state.overloadSeconds += dt;

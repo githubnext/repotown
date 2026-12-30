@@ -291,6 +291,7 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   const surgeEstimate = await service.estimate("enterprise-campaign-surge");
   assert.equal(surgeEstimate.totalTrials, 1024);
   assert.equal(surgeEstimate.sequentialAllocationHint.applicable, false);
+  assert.deepEqual(surgeEstimate.limitations, surge.limitations);
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");
 
@@ -846,6 +847,39 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
     arguments: { study: "enterprise-campaign-surge" },
   });
   assert.deepEqual(mcpSchema.result.structuredContent, authoritativeSchema);
+
+  const authoritativePlan = await metadataService.plan("enterprise-campaign-surge");
+  assert.deepEqual(authoritativePlan.limitations, authoritativeDefinition.limitations);
+  const cliPlan = await invokeCli(
+    ["studies", "plan", "enterprise-campaign-surge", "--json"],
+    { cwd, repoRoot: REPO_ROOT },
+  );
+  assert.equal(cliPlan.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliPlan.stdout), authoritativePlan);
+  const mcpPlan = await sendRpc("tools/call", {
+    name: "study_plan",
+    arguments: { study: "enterprise-campaign-surge" },
+  });
+  assert.deepEqual(mcpPlan.result.structuredContent, authoritativePlan);
+
+  const authoritativeEstimate = await metadataService.estimate("enterprise-campaign-surge");
+  assert.deepEqual(authoritativeEstimate.limitations, authoritativeDefinition.limitations);
+  const cliEstimate = await invokeCli(
+    ["studies", "estimate", "enterprise-campaign-surge", "--json"],
+    { cwd, repoRoot: REPO_ROOT },
+  );
+  assert.equal(cliEstimate.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliEstimate.stdout), authoritativeEstimate);
+  const mcpEstimate = await sendRpc("tools/call", {
+    name: "study_estimate",
+    arguments: { study: "enterprise-campaign-surge" },
+  });
+  assert.deepEqual(mcpEstimate.result.structuredContent, authoritativeEstimate);
+
+  const noLimitationsPlan = await metadataService.plan("campaign-portfolio");
+  assert.equal(Object.hasOwn(noLimitationsPlan, "limitations"), false);
+  const noLimitationsEstimate = await metadataService.estimate("campaign-portfolio");
+  assert.equal(Object.hasOwn(noLimitationsEstimate, "limitations"), false);
 
   const schema = toolsRes.result.tools.find((/** @type {any} */ tool) => tool.name === "study_workshop").inputSchema.properties;
   assert.deepEqual(schema.settings.properties.developers.enum, [1, 2, 4]);

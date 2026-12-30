@@ -33,6 +33,8 @@ test("review observations preserve distinct queues, approvals, assignments and r
       backlog: 0, seats: 1, claims: 0, stage: "review", owner: null },
     { name: "approval complete", args: { item: { votes: ["r"] } },
       backlog: 0, seats: 0, claims: 0, stage: "ready", owner: null },
+    { name: "legacy approval requirement", args: { item: { humanGoal: undefined } },
+      backlog: 1, seats: 1, claims: 0, stage: "review", owner: null },
     { name: "approved but assigned", args: { item: { votes: ["r"] }, job: { action: "review", owner: "r" } },
       backlog: 0, seats: 0, claims: 1, stage: "ready", owner: "r" },
     { name: "bot outstanding", args: { item: { humanGoal: 0, botState: "pending" } },

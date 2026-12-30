@@ -174,7 +174,7 @@ Consistent with RepoTown's core GitHub fidelity policy, GitHub Actions executes 
 ### 3.5 Scales
 
 - **Time step:** One simulation step corresponds to one pull-request / CI cycle (or one scheduled work slot of 1 hour in calibrated portfolio timelines; multi-release ROI studies span 20–104 weekly regression cycles to match [Dobslaw et al. 2019](https://arxiv.org/abs/1907.03475)).
-- **Cost unit:** Normalized engineering-equivalent hours (combining human/NPC labor hours and exchange-rate-weighted GitHub Actions runner-minutes plus queue-delay opportunity cost, aligned with [The Automation Tax](automation-economics.md)).
+- **Time and economic units:** Work quantities are tracked in hours and runner service in seconds; the testing ledger records modeled cost amounts, displayed as USD-valued estimates under its configured rates. These are separate measures, not a conversion of observed human hours into actual payroll.
 - **Repository scope:** Single repository or multi-team shared-runner portfolio with configurable PR arrival rate, interface volatility $v_t \in [0, 1]$, specification clarity $s \in [0, 1]$, and runner concurrency pool.
 
 ---
@@ -290,7 +290,7 @@ $$
 
 ## 10. Submodel — Manual and automated lifecycle economics
 
-Over an evaluation horizon of $H$ execution cycles ($t = 1, \dots, H$), cumulative manual and automated testing costs are tracked explicitly in engineering-equivalent cost units:
+Over an evaluation horizon of $H$ execution cycles ($t = 1, \dots, H$), cumulative manual and automated testing costs are tracked as modeled USD-valued amounts under the configured rate policy:
 
 Ledger snapshots retain charged entry IDs to prevent duplicate charges after
 restore. Older snapshots without IDs preserve their totals but cannot
@@ -299,6 +299,19 @@ grows with distinct charges. Avoided incident value remains a counterfactual
 benefit, not expenditure; ledger engineering estimates are not automatically
 additional to observed human labor. Quality and testing share discovery-ledger
 increments, but retain their distinct evidence and detection transitions.
+
+The ledger stores per-category valued totals and charge IDs, not the labor-hour
+quantity behind each engineering charge. The testing simulation separately
+reports modeled workload-hour totals, while developer studies observe scheduler
+time; these aggregates have no shared charge identity or transaction-level
+mapping. Therefore they cannot currently be reconciled or added without
+double-counting risk. A causal reconciliation needs, at minimum, a shared
+transaction/charge ID, the associated activity and actor, its labor quantity
+and time interval, overlap/partition rules, and a common simulation horizon
+and version. Combining valuations additionally needs an explicit rate policy
+for labor and non-labor entries. Until those inputs exist, report hours and
+ledger costs separately; do not infer missing hours from cost totals or add
+ledger estimates to observed hours.
 
 $$
 C_M = C_{\text{design}} + \sum_{t=1}^{H} C_{\text{execution},t}

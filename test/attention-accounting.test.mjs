@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createDeveloperProfile } from "../src/engine/developer-model.js";
 import { interval } from "../src/engine/playbooks/attention.js";
+import { accountSupervision } from "../src/engine/playbooks/supervision.js";
 import { HOUR, settings } from "../src/engine/playbooks/settings.js";
 
 test("one human clock serves sessions in turn while agents run and CI waits, conserving interrupted effort", () => {
@@ -63,4 +64,28 @@ test("jobs and organization projects spend a resident's time under the same avai
     const spent = mask ? 0 : 60;
     assert.deepEqual([100 - job.left, 100 - project.left, ctx.org.invested], [spent, spent, spent], `mask ${mask}`);
   }
+});
+
+test("supervision accounts each owner's sessions once while preserving active and waiting distinctions", () => {
+  const actors = new Map(["ada", "grace"].map(id => [id, {
+    developerProfile: createDeveloperProfile(1, id),
+  }]));
+  const active = { owner: "ada", action: "delegate", phase: "edit" };
+  const ci = { owner: "ada", action: "delegate", phase: "ci" };
+  const unattended = { owner: "grace", action: "delegate", phase: "verify", steeringRequestedAt: 0 };
+  const personal = { owner: "grace", action: "code", phase: "edit" };
+  const ctx = {
+    config: settings({ developerModel: true }),
+    now: 60,
+    jobs: new Map([active, ci, unattended, personal].map((job, i) => [String(i), job])),
+    org: { actors },
+  };
+
+  accountSupervision(ctx, [active], 60);
+
+  const ada = actors.get("ada").developerProfile.supervision;
+  const grace = actors.get("grace").developerProfile.supervision;
+  assert.deepEqual([ada.loadSeconds, ada.agentSeconds, ada.overloadSeconds], [60, 60, 0]);
+  assert.deepEqual([grace.loadSeconds, grace.unattendedSeconds, grace.steeringDelays.length], [60, 60, 0]);
+  assert.equal(unattended.steeringRequestedAt, 0);
 });

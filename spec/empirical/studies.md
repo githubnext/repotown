@@ -125,7 +125,9 @@ declared limitations in `x-repotown-study.scientificContext`. Missing
 limitations are not evidence that a model has none. The same schema is
 available through `study_schema` on MCP. Study comparisons also include
 recorded study-level limitations by run ID when available; these are not yet
-qualified by mechanism or individual measurement.
+qualified by mechanism or individual measurement. Plans and estimates carry
+the definition's declared limitations when present, including through their
+CLI JSON and MCP responses.
 
 Completed runs separate **execution outcome** (`completed`, `cancelled`,
 `interrupted`, `failed`) from **scientific decision** (`supported`, `rejected`,

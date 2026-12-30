@@ -94,6 +94,12 @@ catalogs and their linked ODD documents, not this table, own the assumptions.
 | Testing costs and avoided incidents | Manual and automated lifecycle cost ledger and modeled counterfactual incident value | Avoided incident value is not expenditure. The testing ledger's engineering estimates require explicit reconciliation before being combined with observed developer hours. |
 | Enterprise review queue | Event-based occupancy over declared intervals and cutoffs | A time-weighted queue, a terminal snapshot, and a per-pull wait measure different populations and horizons. |
 
+For managed pulls without a saved `humanGoal`, the pipeline and AI metrics now
+use `required` as the human quorum, matching the existing outstanding-seat
+count. Earlier code could report such a pull ready despite outstanding human
+approvals. Historical observations are not rewritten; comparisons involving
+those snapshots must account for the corrected predicate.
+
 Component familiarity, retrieval, reviewer coverage and profile capabilities
 use different inputs and formulas; profile practice does not automatically
 change component knowledge. Characterization tests preserve those boundaries
@@ -124,6 +130,13 @@ adding draws to a shared stream may change later behavior, so new observations
 must be checked against seeded trajectories. Record the simulation time unit,
 cutoff and treatment pairing for each comparison rather than assuming they
 match across hosts.
+
+Town work snapshots retain the economy, quality and Actions stream states, but
+not the NPC script stream. NPC scripts and their coroutines restart on restore,
+and their draws resume from the initial seed rather than the pre-save stream
+position. Persisting the stream alone does not preserve a continuous
+trajectory: restarted scripts consume different numbers of draws. Full
+script-state and stream restoration needs a separately characterized change.
 
 The browser and Node study summaries use linearly interpolated medians and
 agree on ordinary finite inputs. Their historical implementations distinguish
