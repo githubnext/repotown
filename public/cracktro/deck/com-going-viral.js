@@ -1,7 +1,9 @@
 import recipe from "../studies/going-viral.json" with { type: "json" };
 import { trials } from "../studies/study.js";
+import games from "../../engine/modules/gameplay.contributes.json" with { type: "json" };
 
 const seed = 7;
+const { quality } = games.contributes.find(c => c.id === "going-viral").game.scenario;
 const pair = trials(recipe, new URL("../studies/going-viral.json", import.meta.url))
   .filter(run => run.seed === seed && [recipe.reference, "Tests"].includes(run.arm));
 
@@ -14,7 +16,7 @@ window.CracktroDeck.slide({
       background: var(--rt-panel-2); }
     .cr-head .kicker, .cr-head .cr-lede { color: var(--rt-muted); }
     .rt-body { grid-template-columns: 840px 1fr; gap: 32px; }
-    .rt-side { padding: 8px; gap: 12px; font-size: 24px; background: var(--rt-panel-2); }
+    .rt-side { padding: 8px; gap: 10px; font-size: 24px; background: var(--rt-panel-2); }
     .rt-tags { align-items: center; gap: 12px; }
     .rt-tags b { margin-right: auto; }
     .rt-btn[aria-pressed=true] { color: var(--rt-panel-2); text-decoration: underline; }
@@ -24,24 +26,38 @@ window.CracktroDeck.slide({
     .rt-table th { font: 600 22px/1.3 var(--sans); text-transform: none; letter-spacing: normal; }
     .rt-table tbody th { color: var(--rt-fg); }
     .rt-table td { font: 600 26px/1.4 var(--mono); }
-    .rt-table tr > * { vertical-align: middle; padding: 9px; }
+    .rt-table tr > * { vertical-align: middle; padding: 7px 9px; }
     .rt-table tr > :not(:first-child) { text-align: right; }
     .rt-table tr > :is(:nth-child(2), :nth-child(3)) { background: var(--rt-panel); width: 22%; }
-    .rt-table i, .timeline i { display: block; height: 8px; background: var(--rt-accent);
-      transform-origin: left; transform: scaleX(0); transition: transform .12s; }
-    .timeline { position: relative; display: flex; justify-content: space-between; padding-top: 14px;
+    .assumptions { display: grid; gap: 12px; padding: 16px; background: var(--rt-panel); }
+    .assumptions > div { display: grid; grid-template-columns: 7em 1fr 4ch; gap: 14px; align-items: center; }
+    .assumptions strong { font-family: var(--mono); text-align: right; }
+    .comparison.measured .assumptions, .comparison:not(.measured) .rt-table { display: none; }
+    :scope[data-cr-reframe] .comparison .assumptions { display: grid; position: absolute; width: 440px;
+      gap: 30px; padding: 24px; font: 700 38px/1.2 var(--sans); }
+    :scope[data-cr-reframe] .assumptions > div { grid-template-columns: 1fr auto; }
+    :scope[data-cr-reframe] .assumptions .track { grid-area: 2 / 1 / 3 / 3; height: 26px; }
+    .track { display: block; height: 12px; background: var(--rt-line); }
+    .track i, .timeline i { display: block; height: 100%; background: var(--rt-accent);
+      transform-origin: left; transform: scaleX(0); transition: transform .24s ease-out; }
+    .assumptions i { width: var(--chance); transform: none; }
+    .timeline { position: relative; display: flex; justify-content: space-between; padding-top: 22px;
       font: 600 20px/1.3 var(--sans); color: var(--rt-muted); }
-    .timeline::before, .timeline i { position: absolute; inset: 0 0 auto; }
-    .timeline::before { content: ""; height: 8px; background: var(--rt-line); }
+    .timeline::before, .timeline i { position: absolute; inset: 7px 0 auto; height: 10px; }
+    .timeline::before { content: ""; background: var(--rt-line); }
+    .window { position: absolute; inset: 0 auto auto 0; width: var(--checkpoint); height: 6px;
+      box-sizing: border-box; border: 2px solid currentColor; border-bottom: 0; }
     .timeline b { position: absolute; left: var(--checkpoint); transform: translateX(-50%); }
     .timeline b::before { content: ""; position: absolute; left: 50%; top: -17px; height: 14px;
       border-left: 4px solid var(--rt-fg); }
-    @media (forced-colors: active) { .rt-table i, .timeline i { background: CanvasText; } }
+    :scope.active :is(.window, .assumptions i) { animation: reveal .65s ease-out; }
+    @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+    @media (forced-colors: active) { .track i, .timeline i { background: CanvasText; } }
   `,
   build({ h, town, slide, table, button }) {
     const t = town({
       title: "Live town · separate example", delay: 0,
-      hint: "Play to inspect the test workflow. What’s holding up the pull request? Shift+Esc returns here.",
+      hint: "What’s holding up the PR? Play to inspect. Shift+Esc returns here.",
       config: {
         data: { name: "studio/parcel", host: false,
           issues: [{ id: "defects", number: 1, title: "Catch defects before deployment", state: "open" }],
@@ -52,15 +68,23 @@ window.CracktroDeck.slide({
     });
     t.resetButton.remove();
     const headers = ["Team", "Uptime", "Features/week", "Escapes", "Author h", "Runner h"];
-    const bar = () => h("i", { class: "cr-motion", "data-cr-chart-mark": "", "aria-hidden": "true" });
+    const mark = { class: "cr-motion", "data-cr-chart-mark": "", "aria-hidden": "true" };
+    const track = () => h("div", { class: "track" }, h("i", mark));
+    const detection = (label, chance) => h("div", { "--chance": `${chance}%` },
+      label, track(), h("strong", {}, `${chance}%`));
+    const assumptions = window.CracktroDeck.preview(h("div", { class: "assumptions", role: "img",
+      "aria-label": `Assumed chance to catch a PR defect: manual ${quality.manualDetection}%, active tests ${quality.testDetection}%` },
+      h("b", {}, "Assumed chance to catch a PR defect"),
+      detection("Manual", quality.manualDetection), detection("Tests (active)", quality.testDetection)), "visual");
     const results = table(headers, pair.map(({ arm }) => [arm, ...headers.slice(1).map((_, i) =>
-      [h("span", {}, "—"), i < 2 ? bar() : null])]));
-    results.setAttribute("data-cr-chart", "going-viral");
+      [h("span", {}, "—"), i < 2 ? track() : null])]));
     results.setAttribute("aria-label", "Worker rerun: full-window uptime, distinct working features per week, escaped defects and pull request testing hours by author and runner");
-    const elapsed = bar();
-    const timeline = window.CracktroDeck.preview(h("div", { class: "timeline", role: "img",
+    const chart = h("div", { class: "comparison", "data-cr-chart": "going-viral" }, assumptions, results);
+    const elapsed = h("i", mark);
+    const timeline = h("div", { class: "timeline", role: "img",
       "data-cr-chart": "study-window", "aria-label": `Week 16 checkpoint in a ${recipe.steps}-week launch` },
-      elapsed, h("span", {}, "Start"), h("b", {}, "Week 16"), h("span", {}, `Week ${recipe.steps}`)), "visual");
+      h("span", { ...mark, class: "window cr-motion" }), elapsed,
+      h("span", {}, "Start"), h("b", {}, "Week 16"), h("span", {}, `Week ${recipe.steps}`));
     timeline.style.setProperty("--checkpoint", `${100 * 16 / recipe.steps}%`);
     const checkpoint = h("p", { class: "rt-note checkpoint" });
     const percent = value => `${(100 * value).toFixed(2)}%`;
@@ -94,6 +118,7 @@ window.CracktroDeck.slide({
         b.disabled = play;
         b.setAttribute("aria-pressed", String(b.textContent === prediction));
       }
+      chart.classList.remove("measured");
       for (const label of results.querySelectorAll("td span")) label.textContent = "—";
       for (const mark of results.querySelectorAll("td i")) mark.style.transform = "scaleX(0)";
     }
@@ -136,6 +161,7 @@ window.CracktroDeck.slide({
         if (running) advance(true);
         return;
       }
+      chart.classList.add("measured");
       const velocityScale = Math.max(1, ...pair.map(({ arm }) => batch[arm].state.featureVelocity));
       pair.forEach(({ arm }, i) => {
         const { state } = batch[arm], cells = results.tBodies[0].rows[i].cells;
@@ -164,13 +190,13 @@ window.CracktroDeck.slide({
     const out = slide({
       group: "communities", kicker: "Going Viral · One synthetic launch, not a forecast",
       title: "Can automated tests keep a viral app online?",
-      lede: "Two developers, one year of changing demand. Compare manual pull request checks with GitHub Actions tests on the same launch.",
+      lede: "Two developers, one changing workload. Compare manual PR checks with GitHub Actions over a year.",
       towns: [t], side: [
         h("div", { class: "rt-tags", role: "group", "aria-label": question }, h("b", {}, question), guesses),
         h("div", { class: "rt-tags" }, step, run, reset, clock),
-        timeline, results, checkpoint, answer,
-        h("p", {}, "Uptime counts hours before launch as offline. Features/week counts distinct working features, not fixes or repeat deployments."),
-        h("p", { class: "rt-note" }, "PR tests use author hours by hand or runner hours with Actions. For both teams, a failed check on main blocks feature work until a repair PR passes. Escapes are defects that reach production."),
+        timeline, chart, checkpoint, answer,
+        h("p", {}, "Time before launch lowers uptime. Features/week counts distinct working features, not fixes or redeployments."),
+        h("p", { class: "rt-note" }, "Manual PR checks cost author hours; Actions tests cost runner hours. A failed main check blocks feature work until a new repair PR passes. Escapes are defects that reach production."),
         h("div", { class: "rt-tags" },
           h("a", { class: "rt-btn", href: "../going-viral.html", target: "_blank", rel: "noopener" }, "Play Going Viral ↗"),
           h("a", { class: "rt-btn", href: "https://github.com/githubnext/repotown/blob/main/spec/empirical/going-viral.md",
