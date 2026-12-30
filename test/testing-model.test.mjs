@@ -45,6 +45,29 @@ test("testing economics separate engineering effort, incident costs and avoided 
   assert.equal(proportional.automationRoi, 1);
 });
 
+test("counterfactual avoided value does not change conserved ledger expenditure", () => {
+  const ledger = createTestingLedger({ engineerHourlyCost: 80, opportunityMultiplier: 0.25 });
+  ledger.chargeEngineeringHours("design-1", "design", 2, 3);
+  ledger.charge("incident-1", "incidentRemediation", 30, 3);
+  const before = ledger.snapshot();
+
+  const withAvoidedValue = ledger.summary({ avoidedIncidentCost: 300 });
+  assert.equal(withAvoidedValue.manualTotal, 200);
+  assert.equal(withAvoidedValue.testingCost, 200);
+  assert.equal(withAvoidedValue.incidentCost, 30);
+  assert.equal(withAvoidedValue.lifetimeOwnershipCost, 230);
+  assert.equal(withAvoidedValue.netBenefit, 100);
+  assert.equal(withAvoidedValue.entriesCharged, 2);
+
+  const withoutAvoidedValue = ledger.summary();
+  assert.equal(withoutAvoidedValue.netBenefit, -200);
+  assert.equal(withoutAvoidedValue.testingCost, withAvoidedValue.testingCost);
+  assert.equal(withoutAvoidedValue.lifetimeOwnershipCost, withAvoidedValue.lifetimeOwnershipCost);
+  assert.equal(withoutAvoidedValue.entriesCharged, withAvoidedValue.entriesCharged);
+  assert.deepEqual(ledger.snapshot(), before);
+  assert.equal(ledger.checkConservation(), true);
+});
+
 test("sparse testing timelines measure break-even on uncharged ticks by measurement version", () => {
   const v1 = createTestingLedger({}, null, 1);
   v1.charge("implementation", "implementation", 100, 0);

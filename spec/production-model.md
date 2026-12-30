@@ -306,6 +306,16 @@ its own fraction of that time. Available feature hours do not imply a task
 was completed. Jobs keep reservations; autonomous CI can proceed. No
 second interruption charge is added by the playbook for a page.
 
+For scripted residents with partial efficiency, each eligible world tick
+accumulates the latest production efficiency as fractional credit; a whole
+credit permits one script tick. Looking up portal travelers does not spend
+credit. Travel requires full production capacity, rather than a fractional
+script slot, and is rechecked on teleport against the latest received
+production state. A city
+save does not persist the production simulation or script credit: restoring a
+city starts those anew, not as an exact continuation. Browser worker results
+may still be pending when availability is checked.
+
 Debt → deployed fragility → incidents → operational work → lost sleep and
 fatigue → reduced capacity → less time for maintenance → potentially more
 debt. The arrow back to debt is **not** a transition on incident detection:

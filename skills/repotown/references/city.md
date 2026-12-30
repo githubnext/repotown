@@ -901,7 +901,9 @@ bring one here from another town. The camera zooms in as they spring out
 of the spinning portal in a burst of sparks. Reduced motion skips the
 effect without changing the walk to town hall. Their script travels with them;
 visits, work items and playbook assignments stay local. Developers with
-active playbook work, meetings or on-call duties must finish first.
+active playbook work, meetings or less than full production capacity cannot
+travel, even if some fractional capacity remains. The list is observational;
+teleport checks availability again when selected.
 Switching towns with **Q** or **E** does not move anyone. Reloading
 returns the team to its home repository. Public GitHub towns and coding
 agents do not participate.

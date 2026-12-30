@@ -339,6 +339,19 @@ testing estimates overlap observed human work. Runner service seconds, valued
 compute charges and counterfactual avoided incident cost likewise remain
 separate measures, not additional human labor or realized expenditure.
 
+The focused conservation characterization in `test/testing-model.test.mjs`
+checks that changing the avoided-value input changes reported benefit but not
+the saved ledger, charged-entry count, testing cost, incident expenditure or
+single-charge conservation. This is intentionally a ledger-local observation,
+not a cross-model reconciliation: the charge API converts supplied engineering
+hours to a valued amount immediately, without a separate labor quantity,
+structured actor or work interval (a charge ID may encode some context, but
+does not provide a transaction mapping). No shared identity currently
+connects those estimates to scheduler-observed human time, nor proves which
+charges an avoided benefit offsets. Consequently, no duplicate cross-ledger
+charge or credit is established, and no reconciliation operation is safe to
+add yet.
+
 ### Break-even measurement versions
 
 The `testing-automation-roi` Study now declares measurement version **2**.
@@ -580,11 +593,55 @@ RepoTown operationalizes this model through **seven pre-registered comparative s
 - **Execution and accounting:** Both the primary and 80% marginal tracks use the same Actions scheduling, retry and billing rules: one workflow per automated attempt, one service charge at the configured runner price and one environment charge. Idle capacity is unpriced. Zero testing has no harness, seeded suite, execution or testing charges, but production incidents still cost money.
 - **Study A (`testing-strategy-comparison`):** Uses equal nominal weekly testing allocations, not identical realized costs. Manual-only and exploratory-only arms do not acquire CI assets or automated regression conversion. In town use `secondaryStrategies` to request additional modalities explicitly. A configured GitHub workflow may still fail independently of the testing policy.
 - **Study B (`testing-automation-roi`):** Tests whether cadence and churn change payback; see §1.3 for why this is not a replication of the weekly GUI study.
-- **Study C (`testing-automation-saturation`):** Tracks step-by-step $MDV$ as automated unit coverage rises from $20\%$ past $90\%$, contrasting pure structural expansion against switching marginal budget to specification invariants or human-seeded workflows once $MDV$ falls below threshold.
+- **Study C (`testing-automation-saturation`):** The protocol proposes tracking $MDV$ step by step as automated unit coverage rises from $20\%$ past $90\%$. Its checked-in 18-week recipe is a fixed automation ladder, not a threshold-triggered budget switch; the default run returns only its terminal aggregate, while `--trajectory` opts into per-week states.
 - **Study D (`testing-flakiness-trust`):** Quantifies the "retry-and-quarantine trap": automatic retries mask immediate red builds at the cost of $2\times\text{–}3\times$ tail latency and runner contention, while aggressive quarantine restores green signal trust at the cost of silently muting checks on real `concurrency-timing` and `state-transition` regressions.
 - **Study E (`testing-agent-independence`):** Varies shared assumptions and independent review. The direction and threshold of any change in specification escapes remain hypotheses.
 - **Study F (`testing-organizational-maturity`):** Tests whether adding automated or agent-generated tests *without* runner capacity, review gates, and maintenance allocation degrades net delivery quality via queue congestion and `maintenance-starvation-decay`.
 - **Study G (`testing-adaptive-allocation`):** Restricts the adaptive controller strictly to actor-observable telemetry (rerun pass flips, broken-selector failures, coverage plateaus, and reported post-merge escapes)—verifying whether observable proxies suffice to steer testing investment without privileged ground truth.
+
+### Executable recipe fidelity and provenance boundary
+
+The canonical protocols above describe the intended experiments. The catalog
+entries are seven distinct, runnable arm sets in
+`public/cracktro/studies/testing-{strategy-comparison,automation-roi,automation-saturation,flakiness-trust,agent-independence,organizational-maturity,adaptive-allocation}.json`.
+Their JavaScript wrappers use `testing-schema.js` and the shared
+`testingSimulation` implementation in `src/engine/testing-study.js`; they are
+not seven independent simulation engines. Read the catalog's
+`fidelityProfile` for the recipe-specific execution path, factors, resources
+and limitations. In particular, do not substitute the ODD factor table for
+what a checked-in recipe actually varies.
+
+Each recipe step advances the model by one week (168 hours), but default runs
+return only the terminal aggregate at the registered horizon—not a weekly
+time series. Use the optional `--trajectory` run flag to capture state after
+each step. Neither output is a per-test or per-defect event stream. The
+checked-in recipe horizons are A 16, B 24, C 18, D 18, E 16, F 20 and G 18
+weeks. The synthetic calendar generates revisions and latent defects from a
+seed; matched arms and the within-trial counterfactual tracks use common
+seeded inputs, while recipe settings such as release cadence, volatility or
+archetype can intentionally change those inputs. The modeled team is four
+engineers (160 engineering hours/week); the default testing budget is 24
+hours/week and default Linux runner capacity is six, with recipe-specific
+overrides. These are model resources, not measured staffing or hosted-runner
+observations.
+
+Some recipe/protocol differences are material to interpretation: A uses one
+default SaaS defect workload rather than the protocol's three defect-mix
+profiles; B uses numeric releases-per-week and has no explicit suite-coupling
+sweep; C is an 18-week fixed automation ladder rather than the protocol's
+20-week horizon; D stress-tests flakiness up to 34% and uses named quarantine
+policies; E is a six-arm selection, not the proposed provenance/filter/shared
+assumption factorial; F is seven archetype configurations rather than an
+independent runner-capacity/review-gate/specification factorial; and G does
+not instantiate the protocol's phased regime shifts. These recipe runs remain
+synthetic: empirical sources motivate parameter choices and questions, but
+they do not calibrate these outcomes into production forecasts.
+
+Catalog fidelity profiles are discovery metadata only. They are not trial
+inputs, run provenance or retroactive claims about previously saved runs;
+adding them must not alter existing definition fingerprints or manifests.
+Only a newly executed run's actual resolved definition and trial manifest
+describe that run.
 
 ### Reproduction via `./repotown`
 

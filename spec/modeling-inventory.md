@@ -71,10 +71,10 @@ Study metadata and provenance already reside in the catalog and Studies
 service. Comparisons carry explicitly recorded limitations by run; Enterprise
 Campaign Surge also declares measurement-scoped limitations. Catalog fidelity
 profiles now describe Campaign Surge, Actions Capacity, AI Trust and developer
-Studies H–J. These profiles are current discovery metadata, not historical run
-provenance. General mechanism-level propagation, complete per-measurement
-coverage and complete per-study fidelity profiles remain open. Existing
-protocols remain authoritative. Where a protocol lacks a
+Studies H–J, and Testing Studies A–G. These profiles are current discovery
+metadata, not historical run provenance. General mechanism-level propagation,
+complete per-measurement coverage and complete per-study fidelity profiles
+remain open. Existing protocols remain authoritative. Where a protocol lacks a
 unit, clock, random-stream owner, observation cutoff, resource constraint or
 validation scope, report it as unknown rather than infer equivalence. A failed
 mechanism validation should eventually qualify only conclusions depending on
@@ -97,8 +97,14 @@ catalogs and their linked ODD documents, not this table, own the assumptions.
 | Developer human, review, steering and reconstruction hours | Scheduler seconds converted to hours, accumulated through the town cutoff | Review, steering and reconstruction are subsets of human time; adding these to total human hours double-counts them. |
 | Developer agent hours and inference cost | Machine activity time and separately valued token consumption | These are not human labor or necessarily Actions runner service; concurrent elapsed times cannot simply be summed. |
 | Developer capabilities and recognition | Latent profile dimensions and conditional recognition after a defect is triggered and observed | Capability is not an observed test score. The testing ODD owns the trigger and oracle conditions; verification is not a second independent defect. |
-| Testing costs and avoided incidents | Manual and automated lifecycle cost ledger and modeled counterfactual incident value | Avoided incident value is not expenditure. The testing ledger's engineering estimates require explicit reconciliation before being combined with observed developer hours. |
+| Testing costs and avoided incidents | Manual and automated lifecycle cost ledger and modeled counterfactual incident value | Avoided incident value is not expenditure. Engineering charges retain valued amounts and charge IDs, not labor quantities or scheduler transaction identities; explicit reconciliation is required before combining them with observed developer hours. |
 | Enterprise review queue | Event-based occupancy over declared intervals and cutoffs | A time-weighted queue, a terminal snapshot, and a per-pull wait measure different populations and horizons. |
+
+Testing-ledger conservation covers its category amounts and charge timeline.
+It does not establish whether an engineering estimate overlaps scheduler
+labor or attribute an avoided incident benefit to a particular labor charge.
+Keep those observations separate until their work and benefit identities can
+be traced.
 
 For managed pulls without a saved `humanGoal`, the pipeline and AI metrics now
 use `required` as the human quorum, matching the existing outstanding-seat
@@ -160,6 +166,9 @@ and their draws resume from the initial seed rather than the pre-save stream
 position. Persisting the stream alone does not preserve a continuous
 trajectory: restarted scripts consume different numbers of draws. Full
 script-state and stream restoration needs a separately characterized change.
+Production also restarts on restore, including its fractional script-capacity
+credit. Portal availability queries no longer consume that credit; a resident
+with less than full published production capacity cannot leave through a portal.
 
 The browser and Node study summaries use linearly interpolated medians and
 agree on ordinary finite inputs. Their historical implementations distinguish
