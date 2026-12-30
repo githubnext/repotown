@@ -189,6 +189,26 @@ and enterprise performance comparisons before claiming scale equivalence.
 The [Studies protocol](empirical/studies.md) and each domain ODD/TRACE
 document remain the scientific record; no new runner is introduced here.
 
+### Ownership changes in this increment
+
+| Mechanism | Before | After | Remaining boundary |
+| --- | --- | --- | --- |
+| Open/draft pull count | Separate AI Trust and developer Study predicates | One shared count consumed by both | Not a review backlog or a time-weighted queue |
+| Human approval quorum and independence | Board, review path, pipeline and metrics evaluated overlapping conditions | Shared review requirements and contributor/reviewer exclusions | Other board blockers, assignment, bot paths and queue horizons remain distinct |
+| Review explanations | Claim blockers were internal to board evaluation | The board's review-specific evaluation is also available to town operators | A positive result is not an offer or an availability guarantee |
+| Discovery counters | Quality and testing incremented the same ledger counters separately | One counter update operation; each domain retains its evidence transition | No universal defect identity or cross-domain incident reconciliation |
+| Actions service selection | Provisioning and execution repeated precedence rules | One service-model selection operation | Forecast means, sampled execution and historical null handling remain distinct |
+| Supervision demand | Accounting repeatedly rescanned jobs for each owner | One owner grouping per interval using the shared demand calculation | Other human-clock and economic accounts still require reconciliation |
+| Testing charge identity | Snapshot retained totals but not charged IDs | Snapshot retains IDs and totals | Pre-change snapshots cannot identify earlier charges |
+| Studies context | Schema, planning, comparison and catalog exposed different subsets | Existing definition and declared limitations are available through schema, plans, comparisons and optional detailed catalog queries | Mechanism dependencies, calibrated fidelity and synthesized-default provenance are not fully represented |
+
+This removes one duplicated open-count predicate, one repeated service-model
+selection, one repeated discovery-counter update and overlapping quorum
+calculations. No distinct capability formula or configuration default was
+collapsed. The review readiness correction and missing-human-goal fallback
+are behavior changes; the other extractions retain their characterized
+semantics.
+
 ## Audit status
 
 Eight independent read-only audits covered developer behavior, work
@@ -206,7 +226,8 @@ same human review goal as eligibility rather than the repository minimum;
 this is an intentional correction and can change playbook choices for a
 revised pull request when those goals differ. Earlier results retain their
 original revision and must not be silently treated as corrected results.
-The full requested
-cross-model consolidation, machine-readable fidelity metadata, differential
-suite, performance comparison and limitation propagation remain subsequent
-increments.
+The full cross-model consolidation, complete machine-readable fidelity
+metadata, broader differential suite and mechanism-level limitation
+propagation remain subsequent increments. The PR reports initial matched
+performance probes and one Actions workload host comparison, not enterprise
+scale equivalence or validation of every execution path.
