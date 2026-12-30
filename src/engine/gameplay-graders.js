@@ -26,7 +26,7 @@ export const gameplayGraders = freeze({
   peakPressure: grade("jobs", "Maximum unfinished duties plus undelivered product changes on the weekly difficulty curve."),
   scarceWeeks: grade("weeks", "Weeks closing with unserved reviews or work queued for runners."),
   outcomeDiversity: panel("outcomes", "Distinct final (success, uptime, feature velocity) tuples.", 2),
-  accountingViolations: grade("weeks", "Weeks violating demand, service time or delivery accounting; not a proof of exploit resistance.", "attempt", 2),
+  accountingViolations: grade("weeks", "Weeks violating demand, service time, main checks or delivery accounting; not a proof of exploit resistance.", "attempt", 3),
   warningCoverage: grade("fraction", "Crisis onsets preceded by a warning on an earlier turn."),
   warningLeadRatio: grade("ratio", "Average warning lead divided by the configured intervention lead time."),
   recoveryOptions: grade("actions", "Mean distinct legal interventions on entering crisis, not guaranteed solutions."),
@@ -71,6 +71,8 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
       r.productDemand !== r.featureDemand + r.week || r.deliveryQueue + r.product !== r.productDemand ||
       r.features > r.rawFeatures || r.rawFeatures > r.featureDemand || r.features + r.unfinishedFeatures !== r.featureDemand ||
       r.product > r.deployments - r.escapes || r.outages !== r.recoveries + r.openOutages ||
+      r.mainBlockedHours > r.week * 40 || r.mainFailures + r.deployments > r.mainTestHours ||
+      r.mainTestHours + r.testRunnerHours > r.runnerHours ||
       r.availableHours + r.preDeploymentHours + r.outageHours !== r.week * 40).length,
     warningCoverage: fraction(episodes.filter(e => e.lead > 0).length, episodes.length),
     warningLeadRatio: mean(episodes.map(e => e.lead / e.required)),

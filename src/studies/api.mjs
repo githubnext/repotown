@@ -2239,7 +2239,7 @@ export function createStudiesService(config = {}) {
       }
       if (runId == null) return report;
       const record = store.loadRunRecord(runId);
-      if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 2)
+      if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 3)
         throw validationStudyError("Select a matching gameplay study and measurement version.");
       const { defineGame, gameSettings } = await import("../engine/gameplay-definition.js");
       const synthetic = getOrderedCheckpointTrials(record).filter(trial => {

@@ -528,6 +528,28 @@ cityTest("Going Viral distinguishes manual testing, automated checks and product
   assert.match(recovery.history, /Outage repaired.*Deployment caused an outage/);
 });
 
+cityTest("Going Viral separates a team-wide main failure and repair PR from downtime", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=23&developers=4` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    el("advance").click();
+    el("advance").click();
+    const blocked = el("main-status").textContent;
+    el("advance").click();
+    return { blocked, status: el("main-status").textContent, history: el("deliveries").textContent,
+      integration: el("integration").textContent, deployed: el("deployed").textContent, error: el("error").textContent };
+  });
+  assert.equal(result.error, "");
+  assert.match(result.blocked, /feature work paused for 4 developers.*repair PR work-/);
+  assert.match(result.status, /Main passed.*24 h blocked/);
+  assert.match(result.integration, /2 failed checks · 2 repair PRs · 96 developer-hours/);
+  assert.match(result.history, /team resumed.*Opened repair PR for work-.*Test failed on main/);
+  assert.match(result.deployed, /100\.0% since first deployment · 0 h down/);
+});
+
 cityTest("Going Viral runs the same launch through week 16 and year end without taking decisions", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

@@ -411,7 +411,7 @@ test("Going Viral reports separate effects without picking a winner from uptime 
   const seeds = [1, 2, 3, 4];
   const study = await resolveStudy({ id: "testing", template: "going-viral", arms: ["Manual", "Tests"], seeds });
   const rows = seeds.flatMap(seed => ["Manual", "Tests"].map(arm => ({
-    arm, seed, state: { measurementVersion: 2, uptime: arm === "Manual" ? 0.7 : 0.9, featureVelocity: 0.5, incidents: 0 },
+    arm, seed, state: { measurementVersion: study.entry.measurementVersion, uptime: arm === "Manual" ? 0.7 : 0.9, featureVelocity: 0.5, incidents: 0 },
   })));
   const report = compareStudyArms(study, rows, { metrics: ["uptime", "featureVelocity"] });
   assert.deepEqual(report.comparisons[0].metrics.map(m => m.decision.status), ["supported", "inconclusive"]);
@@ -489,6 +489,8 @@ test("/studies slash commands, context tracking, follow-ups, and run disambiguat
     assert.equal(JSON.parse(decodeURIComponent(new URL(preview.href).hash.slice(1))).policy, "human");
     const trace = await controller.handleCommand('/studies workshop {"week":2}');
     assert.match(trace.text, /% uptime since start · \d+\.\d{2} features\/week/);
+    const blocked = await controller.handleCommand('/studies workshop {"seed":23,"week":4,"settings":{"developers":4}}');
+    assert.match(blocked.text, /Main failed: team feature work paused until a repair PR passes/);
     assert.equal(JSON.parse(decodeURIComponent(new URL(trace.href).hash.slice(1))).policy, "llm");
     assert.equal(context.remainingBudget, 20);
     const listed = await controller.handleCommand("/studies");

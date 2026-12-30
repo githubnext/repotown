@@ -7,7 +7,8 @@ import { fail, oneOf } from "./util.js";
 
 const metrics = ["product", "accepted", "manual", "outstanding", "debt", "cost", "maintenance", "workflows",
   "incidents", "deliveryQueue", "reviews", "runners", "vendorCost", "credits", "exposure",
-  "uptime", "featureVelocity", "features", "escapes", "outageHours", "openOutages", "unfinishedFeatures"];
+  "uptime", "featureVelocity", "features", "escapes", "outageHours", "openOutages", "unfinishedFeatures",
+  "mainBlocked", "mainFailures", "mainBlockedHours", "mainDeveloperHours"];
 const pressures = ["customers", "workforce", "changes", "revenue", "enterpriseCustomers", "contracts", "exposure", "repositories"];
 export const developerCounts = [1, 2, 4];
 export const developers = ["mona", "ducky", "tusk", "patch"];

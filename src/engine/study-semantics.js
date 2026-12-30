@@ -277,7 +277,7 @@ export function compareStudyArms(study, rows, options = {}) {
   }
 
   const templateId = entry.template ?? entry.id;
-  const separateEndpoints = templateId === "going-viral" && entry.measurementVersion === 2;
+  const separateEndpoints = templateId === "going-viral" && entry.measurementVersion >= 2;
   const minSeedsReq = options.minSeeds ?? 4;
   const maxMissingCap = options.maxMissingRate ?? 0.5;
   const maxDiffMissingCap = options.maxDifferentialMissing ?? 0.35;

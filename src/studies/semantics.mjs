@@ -1200,7 +1200,7 @@ export function reduceStudyResults(input) {
         guardrailViolations: [],
       }
     : evaluateScientificOutcome({
-      separateEndpoints: templateId === "going-viral" && measurementVersion === 2,
+      separateEndpoints: templateId === "going-viral" && measurementVersion >= 2,
       executionStatus,
       armNames,
       referenceArm: effectiveRef,

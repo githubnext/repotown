@@ -21,7 +21,7 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
   const outages = new Set(), ready = [], repairs = [], history = [];
   const totals = { product: 0, productDemand: 0, featureDemand: 0, features: 0, deployments: 0, featureDeployments: 0, rawFeatures: 0,
     escapes: 0, manualCaught: 0, testsCaught: 0, reviewCaught: 0, manualTestHours: 0, testRunnerHours: 0,
-    mainTestHours: 0, mainFailures: 0, mainBlockedHours: 0, mainBlocked: 0,
+    mainTestHours: 0, mainFailures: 0, mainRepairPRs: 0, mainBlockedHours: 0, mainBlocked: 0,
     repairHours: 0, outages: 0, recoveries: 0, outageHours: 0, preDeploymentHours: 0, availableHours: 0 };
   let clock = 0;
 
@@ -42,8 +42,10 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
     const work = submit("product", effort, { actor: author, priority: attempt ? 4 : 1, incident, product: true,
       deploy: 1, mainTest, ...repairsMain && { repairsMain }, ...patch },
       null, { change, defect, severe, suite });
-    if (repairsMain) history.push({ at: clock, id, attempt, author, work, result: "repair", repairsMain,
-      testing: suite?.id ?? "manual" });
+    if (repairsMain) {
+      totals.mainRepairPRs++;
+      history.push({ at: clock, id, attempt, author, work, result: "repair", repairsMain, testing: suite?.id ?? "manual" });
+    }
   }
 
   function observe(until) {
@@ -110,7 +112,7 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
         }
       }
     }
-    history.push({ at, id, attempt, author, work: e.work, result, testing: suite?.id ?? "manual" });
+    history.push({ at, id, attempt, author, work: e.work, result, testing: result === "main" ? "main" : suite?.id ?? "manual" });
     if (q.repairPolicy === "author" && defect) {
       const escaped = e.type === "complete";
       const repairsMain = result === "main" ? e.work : escaped ? undefined : change.repairsMain;

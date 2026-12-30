@@ -1,7 +1,7 @@
 @scope (body) to (#city) {
   #advance, #slots { margin-left: auto }
   #alert:empty, #checkpoint:empty { display: none }
-  #alert:not(:empty) { display: block; border-left: 3px solid var(--ui-warning); padding-left: .7rem }
+  #alert:not(:empty), #main-status[data-blocked] { display: block; border-left: 3px solid var(--ui-warning); padding-left: .7rem }
   #score, #outcome { font-weight: 700 }
   .outcomes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem }
   .outcomes strong { font: 700 1.35rem/1.5 var(--display); font-variant-numeric: tabular-nums }

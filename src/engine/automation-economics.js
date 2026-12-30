@@ -527,7 +527,8 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       implementation: sum(assets.map(a => (a.costs.implementation ?? 0) / wage)),
       supervision: sum(assets.map(a => (a.costs.supervision ?? 0) / wage)),
       retired: assets.filter(a => a.stage === "retired").length,
-      ...quality && { ...quality, testCost: sum(assets.filter(a => a.task === "tests").map(a => a.cost)),
+      ...quality && { ...quality, mainDeveloperHours: quality.mainBlockedHours * staff.length,
+        testCost: sum(assets.filter(a => a.task === "tests").map(a => a.cost)),
         staffCost: pool.payroll, runnerHours: pool.service, runnerCost: pool.service * p.price } };
   }
   function advance(extraDemand = []) {

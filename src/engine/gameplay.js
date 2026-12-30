@@ -203,7 +203,7 @@ export function createGameplay(seed, config = {}) {
   function measures() {
     const { grades, checks } = result(), m = observed();
     const { uptime, featureVelocity, ...otherGrades } = grades;
-    return { measurementVersion: 2, gameVersion: game.version, week: rows.length, score: m.score ?? 0,
+    return { measurementVersion: 3, gameVersion: game.version, week: rows.length, score: m.score ?? 0,
       uptime: uptime ?? -1, featureVelocity: featureVelocity ?? -1,
       week16Uptime: rows[15]?.uptime ?? -1, week16FeatureVelocity: rows[15]?.featureVelocity ?? -1,
       featureDemand: m.featureDemand, productDemand: m.productDemand,
@@ -213,6 +213,8 @@ export function createGameplay(seed, config = {}) {
       outages: m.outages, recoveries: m.recoveries, openOutages: m.openOutages,
       escapes: m.escapes, manualCaught: m.manualCaught, testsCaught: m.testsCaught, reviewCaught: m.reviewCaught,
       manualTestHours: m.manualTestHours, testRunnerHours: m.testRunnerHours, repairHours: m.repairHours,
+      mainTestHours: m.mainTestHours, mainFailures: m.mainFailures, mainRepairPRs: m.mainRepairPRs,
+      mainBlocked: m.mainBlocked, mainBlockedHours: m.mainBlockedHours, mainDeveloperHours: m.mainDeveloperHours,
       testCost: m.testCost, automationCost: m.cost, staffHours: m.human, runnerHours: m.runnerHours,
       staffCost: m.staffCost, runnerCost: m.runnerCost, vendorCost: m.vendorCost,
       product: m.product, outstanding: m.outstanding, credits: m.credits, incidents: m.incidents,
