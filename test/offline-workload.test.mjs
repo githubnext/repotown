@@ -7,11 +7,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { offlineActionsWorkload } from "../public/cracktro/studies/actions-offline.js";
 import { validateWorkloadRecord } from "../public/cracktro/studies/offline-workload.js";
+import { runTrials } from "../scripts/study.mjs";
 import { createWorkloadStudy } from "../src/studies/workload.mjs";
 import { validateAndResolveStudy } from "../src/studies/definitions.mjs";
 import { buildMetricsMetadata, compareMetricSeries } from "../src/studies/semantics.mjs";
 import { createRunsStore, executeTrialInWorker } from "../src/studies/store.mjs";
-import { catalog } from "../public/studies.js";
+import { catalog, dashboard, resolveStudy } from "../public/studies.js";
 
 const revision = "4a2f286e8fe306aa959054086a99cd3d52702c9a";
 const from = "2026-12-29T15:32:00Z";
@@ -193,6 +194,48 @@ test("missing attempt credits remain missing; single-agent baseline is explicitl
   payload.sources[0].records[0].conclusion = "failure";
   config.workload = JSON.stringify(payload);
   assert.throws(() => replay(edited), /Unsupported/);
+});
+
+test("the Actions capacity dashboard summarizes the registered synthetic recipe without replay measurements", async () => {
+  const study = await resolveStudy({ id: "sample", template: "actions-capacity", seeds: [41] });
+  const rows = await runTrials(study.design, study.url, 2);
+  const summary = dashboard(study, rows);
+  assert.deepEqual(summary.map(row => row.arm), ["Two runners", "Four runners"]);
+  for (const [index, row] of rows.entries()) {
+    const metrics = study.entry.metrics;
+    const lastSynthetic = metrics.indexOf("violations") + 1;
+    assert.deepEqual(summary[index].observations.slice(0, lastSynthetic),
+      metrics.slice(0, lastSynthetic).map(metric => [row.state[metric]]));
+    assert.deepEqual(summary[index].observations.slice(lastSynthetic), [[], [], [], [], []]);
+  }
+  delete rows[0].state.cancellations;
+  assert.throws(() => dashboard(study, rows), /Missing numeric observation: cancellations/);
+});
+
+test("the Actions capacity dashboard keeps replay observations and does not total unknown credits", async () => {
+  const { id, template, steps, seeds, arms } = specFor([], { sources: [
+    { jsonl: jsonl([attempt({ seed: 41 })]), sourceRevision: revision },
+    { jsonl: jsonl([{ ...attempt(), ai_credits: null }, attempt({ run: 7, at: 60 })]), sourceRevision: revision },
+  ] });
+  const study = await resolveStudy({ id, template, steps, seeds, arms });
+  const rows = await runTrials(study.design, study.url, 2);
+  for (const { observations } of dashboard(study, rows)) {
+    const values = metric => observations[study.entry.metrics.indexOf(metric)];
+    assert.deepEqual(values("p95"), [0, 0]);
+    assert.deepEqual(values("workflowElapsed"), [35, 35]);
+    assert.deepEqual(values("agentStartDelay"), [2, 2]);
+    assert.deepEqual(values("runnerSeconds"), [39, 78]);
+    assert.deepEqual(values("inference"), [3.125]);
+    assert.deepEqual(values("knownCredits"), [3.125, 3.125]);
+    assert.deepEqual(values("missingCreditAttempts"), [0, 1]);
+    for (const metric of ["cancellations", "wasted", "cost", "utilization", "violations"])
+      assert.deepEqual(values(metric), []);
+  }
+  const missingElapsed = structuredClone(rows);
+  delete missingElapsed[0].state.workflowElapsed;
+  assert.throws(() => dashboard(study, missingElapsed), /Missing numeric observation: workflowElapsed/);
+  delete rows[0].state.inference;
+  assert.throws(() => dashboard(study, rows), /Missing numeric observation: inference/);
 });
 
 test("imported variants use normal Studies planning/worker execution and paired uncertainty intervals", async () => {
