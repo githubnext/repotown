@@ -54,6 +54,62 @@ The end-to-end scheduler regression compares this with an otherwise identical
 unreserved job and checks interruption and mid-project save/restore. This
 characterizes existing behavior without changing the model or random streams.
 
+#### Fractional production capacity is not a shared human clock
+
+The production host publishes the latest engineer `efficiency` as a
+dimensionless capacity. The world runs playbooks before advancing production;
+production samples at 15-minute intervals, so capacity is the latest published
+sample, not a simultaneous per-second reservation. Under ordinary monitoring,
+efficiency is `(1 - monitoring) * (1 - 0.6 * fatigue)`; it is not always
+the complement of operational time. Production `operationalHours` is an
+independently accumulated model quantity in hours: for example monitoring
+adds `monitoring / 4` per production step, with separate response, observability
+and rollout charges. Production `featureHours` is another production-model
+quantity, not the playbook's completed work.
+
+For an eligible human job, positive capacity admits the full scheduler interval.
+The actor's daily-reset `seconds` and supervision `humanSeconds` (excluding
+travel) count elapsed seconds, as do the applicable flow, productive, review,
+steering and repair clocks. Cognitive exposure instead uses capacity rounded
+to hundredths with a minimum of one; productive work units use
+`max(1, round(speed * capacity))` per second for unassisted jobs. Assisted
+execution has its own rate and is not human occupancy. An organization project
+similarly tests positive capacity for each employed participant, then reduces
+its integer `left` by full elapsed seconds and increments `invested` and each
+participant's actor seconds by full elapsed seconds. A project reserves both
+participants against human jobs, so project and job charges for the same
+participant do not overlap in that scheduler, although independent agents can
+continue.
+
+The seeded native-world regression `fractional-human-clock` characterizes
+the remaining cross-model overlap: with no fatigue, monitoring `.5`, a
+900-second interval of in-flow coding consumes 45,000 work units at speed
+100, records 900 productive, actor and human-engineering seconds, and adds
+0.125 operational hours (450 seconds). During a subsequent 900-second
+mentoring interval, the project advances 900 seconds, charges each of two
+participants 900 actor seconds and increments invested by 1,800 person-seconds;
+the owner's job and human-engineering clock do not advance, while production
+again adds 450 operational seconds. Thus the separately recorded 900 + 450
+exceeds 900 elapsed seconds for the owner. This is a comparison of overlapping
+model counters, not proof that either is a disjoint human-occupancy measure.
+The test also restores the project and actor clocks; production restarts at
+zero and initially publishes efficiency 1, so it does not claim production
+continuity or identical cross-model replay.
+
+No automatic correction is justified by these counters alone: treating
+efficiency as time allocation rather than effectiveness would change existing
+work, project, fatigue and study semantics, and neither the historical overlap
+nor the intended split is recorded. Project `left`, `invested` and actor
+seconds are validated as safe integers, so multiplying them by arbitrary
+capacity is not a safe accounting-only change. A future **versioned model and
+save migration** must explicitly choose the meaning and priority of production
+and project/job claims, multi-person project progress, time resolution and
+rounding or fractional representation, and worker synchronization and durable
+state. It must preserve or label old cumulative measures and define a
+cutover without inventing their missing overlap, then validate conservation
+and matched-study effects from that cutover. Until then no shared human-clock
+conservation invariant is claimed.
+
 Project participation currently increments actor seconds without updating the
 actor's last-active timestamp; ordinary jobs update both. Lifecycle dormancy
 can therefore treat sustained project work as inactive. Changing that behavior

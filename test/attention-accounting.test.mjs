@@ -258,3 +258,66 @@ test("a mentoring project and an emergency share the scheduler with active codin
   assert.deepEqual(world.errors, []);
   assert.deepEqual(resumed.errors, []);
 });
+
+test("native fractional production capacity scales coding but not human or project elapsed clocks", () => {
+  const options = { step: 1 / 72, seed: "fractional-human-clock",
+    production: { baseline: 0, order: ["ducky"], monitoring: .5 },
+    simulation: { organization: {}, developerModel: true, setupMinutes: 0, manualMinutes: 0,
+      meetings: [], focusMinutes: 1, flakePercent: 0 } };
+  const input = { ...C.emptyCity("sample/fractional-human-clock"), deployments: [{ id: "site" }],
+    issues: [{ id: "i", work: { domain: "ui", regions: ["menu"] } }] };
+  const book = structuredClone(C.playbooks.find(entry => entry.id === "town.code"));
+  const rule = book.contributes.find(row => row.rule).rule;
+  rule.model = { ...rule.model, workMinutes: [[300, 50], [301, 50]] };
+  delete rule.model.workHours;
+  const world = C.createWorld(input, options);
+  world.playbooks.enable(book, ["ducky"]);
+  const step = (w, n) => { for (let i = 0; i < n; i++) w.step(); };
+  const job = w => w.playbooks.save().jobs.find(([, row]) => row.owner === "ducky")[1];
+  const actor = (w, id = "ducky") => w.playbooks.save().organization.actors.find(row => row.id === id);
+  const engineer = w => w.production.engineers.find(row => row.id === "ducky");
+  step(world, 90);
+  assert.equal(world.playbooks.flow("ducky").cognitiveState, "inFlow");
+  assert.equal(engineer(world).efficiency, .5);
+
+  const before = { units: job(world).units, productive: job(world).productiveSeconds,
+    seconds: actor(world).seconds, human: actor(world).developerProfile.supervision.humanSeconds,
+    operational: engineer(world).operationalHours };
+  step(world, 15);
+  assert.equal(before.units - job(world).units, 900 * 50);
+  assert.equal(job(world).productiveSeconds - before.productive, 900);
+  assert.equal(actor(world).seconds - before.seconds, 900);
+  assert.equal(actor(world).developerProfile.supervision.humanSeconds - before.human, 900);
+  assert.equal((engineer(world).operationalHours - before.operational) * 3600, 450);
+
+  const board = world.playbooks;
+  const path = board.organization().components[0].path;
+  board.intervene("mentor", "ducky", { path, recipient: "mona" });
+  const saved = JSON.parse(JSON.stringify(saveOf(world)));
+  const resumed = C.createWorld(saved.data, options, { lots: saved.lots, playbookState: saved.playbooks });
+  assert.equal(resumed.production.at, 0);
+  assert.equal(engineer(resumed).operationalHours, 0);
+  assert.equal(engineer(resumed).efficiency, 1);
+  const projectBefore = board.organization();
+  const actorsBefore = board.save().organization.actors;
+  const jobBefore = job(world);
+  const operationalBefore = engineer(world).operationalHours;
+  step(world, 15);
+  step(resumed, 15);
+  const projectAfter = board.organization();
+  assert.equal(projectBefore.projects[0].left - projectAfter.projects[0].left, 900);
+  assert.equal(projectAfter.invested - projectBefore.invested, 1800);
+  assert.equal(job(world).units, jobBefore.units);
+  for (const id of ["ducky", "mona"]) {
+    const savedActor = actorsBefore.find(row => row.id === id);
+    assert.equal(actor(world, id).seconds - savedActor.seconds, 900);
+    assert.equal(actor(resumed, id).seconds, actor(world, id).seconds);
+  }
+  assert.equal(actor(world).developerProfile.supervision.humanSeconds,
+    actorsBefore.find(row => row.id === "ducky").developerProfile.supervision.humanSeconds);
+  assert.equal((engineer(world).operationalHours - operationalBefore) * 3600, 450);
+  assert.equal(engineer(resumed).operationalHours * 3600, 450);
+  assert.equal(resumed.playbooks.organization().projects[0].left, projectAfter.projects[0].left);
+  assert.deepEqual(world.errors, []);
+  assert.deepEqual(resumed.errors, []);
+});
