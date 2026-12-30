@@ -159,6 +159,22 @@ function studyLimitationsForComparison(entries) {
 }
 
 /**
+ * Report only limitations explicitly scoped to this measurement in each run.
+ * @param {Array<[string, Record<string, any> | null | undefined]>} entries
+ * @param {string} metricName
+ */
+function measurementLimitationsForComparison(entries, metricName) {
+  const byRun = {};
+  for (const [runId, summary] of entries) {
+    const metric = summary?.metrics?.find((/** @type {any} */ item) => item.name === metricName);
+    if (Array.isArray(metric?.limitations) && metric.limitations.length > 0) {
+      byRun[runId] = metric.limitations;
+    }
+  }
+  return Object.keys(byRun).length > 0 ? byRun : undefined;
+}
+
+/**
  * Recompute `reduceStudyResults` directly from `rec.manifest` + verified `rec.checkpoints`
  * so tampered `results.json` files on disk never corrupt `results()`, `compare()`, or `verify()`.
  * @param {Record<string, any>} rec
@@ -1285,7 +1301,15 @@ export function createStudiesService(config = {}) {
         const allowedMetricNames = new Set(metricsList.map((/** @type {any} */ m) => m.name));
         const histComparisons = sumA.comparisons.map((/** @type {any} */ c) => ({
           ...c,
-          metrics: Object.fromEntries(Object.entries(c.metrics).filter(([k]) => allowedMetricNames.has(k))),
+          metrics: Object.fromEntries(Object.entries(c.metrics)
+            .filter(([k]) => allowedMetricNames.has(k))
+            .map(([metricName, result]) => {
+              const limitations = measurementLimitationsForComparison([[runA, sumA]], metricName);
+              return [metricName, {
+                ...result,
+                ...(limitations ? { limitationsByRun: limitations } : {}),
+              }];
+            })),
         }));
         const studyLimitations = studyLimitationsForComparison([[runA, sumA]]);
         return {
@@ -1379,7 +1403,15 @@ export function createStudiesService(config = {}) {
       const comparisons = fullComparisons.map(c => ({
         ...c,
         metrics: Object.fromEntries(
-          Object.entries(c.metrics).filter(([mName]) => displayNames.has(mName)),
+          Object.entries(c.metrics)
+            .filter(([mName]) => displayNames.has(mName))
+            .map(([metricName, result]) => {
+              const limitations = measurementLimitationsForComparison([[runA, sumA]], metricName);
+              return [metricName, {
+                ...result,
+                ...(limitations ? { limitationsByRun: limitations } : {}),
+              }];
+            }),
         ),
       }));
 
@@ -1603,7 +1635,18 @@ export function createStudiesService(config = {}) {
       comparisons: comparisons.map(c => ({
         ...c,
         metrics: Object.fromEntries(
-          Object.entries(c.metrics).filter(([mName]) => displaySharedSet.has(mName)),
+          Object.entries(c.metrics)
+            .filter(([mName]) => displaySharedSet.has(mName))
+            .map(([metricName, result]) => {
+              const limitations = measurementLimitationsForComparison(
+                [[runA, sumA], [runB, sumB]],
+                metricName,
+              );
+              return [metricName, {
+                ...result,
+                ...(limitations ? { limitationsByRun: limitations } : {}),
+              }];
+            }),
         ),
       })),
       regressions: comparisons.flatMap(c =>

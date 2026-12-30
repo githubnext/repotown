@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import C from "../src/engine/index.js";
 import { createDeveloperProfile } from "../src/engine/developer-model.js";
 import { interval } from "../src/engine/playbooks/attention.js";
-import { accountSupervision } from "../src/engine/playbooks/supervision.js";
+import { accountSupervision, observeSupervisionIntervals } from "../src/engine/playbooks/supervision.js";
+import { saveOf } from "../src/engine/picker.js";
 import { HOUR, settings } from "../src/engine/playbooks/settings.js";
 
 test("one human clock serves sessions in turn while agents run and CI waits, conserving interrupted effort", () => {
@@ -81,11 +83,58 @@ test("supervision accounts each owner's sessions once while preserving active an
     org: { actors },
   };
 
+  const observed = observeSupervisionIntervals(ctx, [active], 60);
+  assert.deepEqual(observed.map(({ id, loadSeconds, sessions }) =>
+    [id, loadSeconds, sessions.map(({ job, unattended: waiting, agentExecution }) =>
+      [job.owner, waiting, agentExecution])]), [
+    ["ada", 60, [["ada", false, true], ["ada", false, false]]],
+    ["grace", 60, [["grace", true, false]]],
+  ]);
+  assert.deepEqual([actors.get("ada").developerProfile.supervision.loadSeconds,
+    actors.get("ada").developerProfile.supervision.agentSeconds,
+    actors.get("grace").developerProfile.supervision.unattendedSeconds], [0, 0, 0]);
+  assert.equal(unattended.steeringRequestedAt, 0);
+
   accountSupervision(ctx, [active], 60);
 
   const ada = actors.get("ada").developerProfile.supervision;
   const grace = actors.get("grace").developerProfile.supervision;
   assert.deepEqual([ada.loadSeconds, ada.agentSeconds, ada.overloadSeconds], [60, 60, 0]);
   assert.deepEqual([grace.loadSeconds, grace.unattendedSeconds, grace.steeringDelays.length], [60, 60, 0]);
+  assert.equal(ada.agentSeconds, observed.flatMap(row => row.sessions).filter(row => row.agentExecution).length * 60);
+  assert.equal(grace.unattendedSeconds, observed.flatMap(row => row.sessions).filter(row => row.unattended).length * 60);
   assert.equal(unattended.steeringRequestedAt, 0);
+});
+
+test("developer-model supervision intervals continue identically across a mid-session save", () => {
+  const options = { step: 1 / 72, seed: "supervision-interval-restore", simulation: {
+    developerModel: true, setupMinutes: 0, manualMinutes: 0, meetings: [], focusMinutes: 12, flakePercent: 0,
+  } };
+  const input = { ...C.emptyCity("sample/supervision-interval-restore"), issues: [{ id: "i" }] };
+  const book = structuredClone(C.playbooks.find(entry => entry.id === "town.delegate"));
+  book.contributes.at(-1).rule.model = {
+    version: 1, preferenceOffset: [[-1, 50], [1, 50]], startDelayMinutes: [[0, 50], [1, 50]],
+    workMinutes: [[120, 50], [121, 50]],
+    ...(book.contributes.at(-1).rule.model.outcome && { outcome: book.contributes.at(-1).rule.model.outcome }),
+  };
+  const world = C.createWorld(input, options);
+  world.playbooks.enable(book, ["ducky"]);
+  for (let i = 0; i < 10; i++) world.step();
+
+  const saved = JSON.parse(JSON.stringify(saveOf(world)));
+  const job = saved.playbooks.jobs.find(([, claim]) => claim.action === "delegate")[1];
+  const supervision = saved.playbooks.organization.actors.find(actor => actor.id === "ducky").developerProfile.supervision;
+  assert.equal(job.phase, "edit");
+  assert.ok(job.productiveSeconds > 0);
+  assert.ok(supervision.loadSeconds > 0 && supervision.agentSeconds > 0);
+
+  const restored = C.createWorld(saved.data, options, { lots: saved.lots, playbookState: saved.playbooks });
+  for (let i = 0; i < 25; i++) {
+    world.step();
+    restored.step();
+  }
+  assert.deepEqual(restored.playbooks.save(), world.playbooks.save());
+  assert.deepEqual(C.toState(restored.model), C.toState(world.model));
+  assert.deepEqual(restored.errors, []);
+  assert.deepEqual(world.errors, []);
 });

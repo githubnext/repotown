@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sampleAI } from "../src/engine/playbooks/ai-metrics.js";
 import { attachPipeline } from "../src/engine/playbooks/pipeline.js";
+import { measureReviewQueue } from "../src/engine/playbooks/review-queue-measurement.js";
 import { runnerPool } from "../src/engine/playbooks/runners.js";
 
 function measure({ state = "open", item = {}, pull = {}, job = null, adoption = false, managed = true } = {}) {
@@ -19,7 +20,8 @@ function measure({ state = "open", item = {}, pull = {}, job = null, adoption = 
   };
   sampleAI(ctx);
   attachPipeline(ctx, { production: null, awaitsAdoption: () => adoption });
-  return { backlog: ctx.ai.timeline[0].backlog, stock: ctx.pipeline.stock, row: ctx.pipeline.items[0] };
+  return { backlog: ctx.ai.timeline[0].backlog, stock: ctx.pipeline.stock, row: ctx.pipeline.items[0],
+    review: measureReviewQueue(ctx, { includeLegacyAIBacklog: true }) };
 }
 
 test("review observations preserve distinct queues, approvals, assignments and readiness", () => {
@@ -27,12 +29,17 @@ test("review observations preserve distinct queues, approvals, assignments and r
     { name: "awaiting review", args: {}, backlog: 1, seats: 1, claims: 0, stage: "review", owner: null },
     { name: "assigned review", args: { job: { action: "review", owner: "r" } },
       backlog: 0, seats: 1, claims: 1, stage: "review", owner: "r" },
+    { name: "active review", args: { job: { action: "review", owner: "r", phase: "working" } },
+      backlog: 0, seats: 1, claims: 1, stage: "review", owner: "r", active: 1 },
     { name: "assigned repair", args: { job: { action: "repair", owner: "r" } },
       backlog: 0, seats: 1, claims: 0, stage: "review", owner: "r" },
     { name: "route not enrolled", args: { item: { H: null } },
       backlog: 0, seats: 1, claims: 0, stage: "review", owner: null },
     { name: "approval complete", args: { item: { votes: ["r"] } },
       backlog: 0, seats: 0, claims: 0, stage: "ready", owner: null },
+    { name: "re-review ready but approval outstanding",
+      args: { item: { revision: 1 } }, backlog: 1, seats: 1, claims: 0, stage: "review", owner: null,
+      ready: 1 },
     { name: "legacy approval requirement", args: { item: { humanGoal: undefined } },
       backlog: 1, seats: 1, claims: 0, stage: "review", owner: null },
     { name: "approved but assigned", args: { item: { votes: ["r"] }, job: { action: "review", owner: "r" } },
@@ -50,12 +57,18 @@ test("review observations preserve distinct queues, approvals, assignments and r
     { name: "running CI", args: { item: { ci: { kind: "pr", queuedAt: 0, serial: 1 } } },
       backlog: 0, seats: 1, claims: 0, stage: "review", owner: null },
   ];
-  for (const { name, args, backlog, seats, claims, stage, owner, waits } of cases) {
+  for (const { name, args, backlog, seats, claims, stage, owner, waits, active = 0, ready = 0 } of cases) {
     const result = measure(args);
     assert.equal(result.backlog, backlog, name);
     assert.equal(result.stock.open, 1, name);
     assert.equal(result.stock.humanSeats, seats, name);
     assert.equal(result.stock.humanClaims, claims, name);
+    assert.equal(result.review.legacyAIBacklog, backlog, name);
+    assert.equal(result.review.reviewRequired, seats > 0 ? 1 : 0, name);
+    assert.equal(result.review.humanSeats, seats, name);
+    assert.equal(result.review.assignedReviewWork, claims, name);
+    assert.equal(result.review.activeReviewWork, active, name);
+    assert.equal(result.review.readyForRereview, ready, name);
     assert.equal(result.row.stage, stage, name);
     assert.equal(result.row.owner, owner, name);
     if (waits) assert.deepEqual(result.row.waits, waits, name);

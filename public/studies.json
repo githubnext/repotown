@@ -151,6 +151,7 @@
         "quantity": "Post-surge recovery time under competing cancellation and censoring",
         "classification": "unidentifiable",
         "basis": "The legacy recoveryDays counter starts during the surge; postSurgeRecoveryHours requires full post-day-21 service drain and is right-censored (-1) whenever cancellation clears surge backlog without service.",
+        "measurements": ["recoveryDays", "postSurgeRecoveryHours"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "six-week surge", "forecastHorizonDays": 42, "intendedUse": "exploratory model-internal contrast only; use Kaplan-Meier RMST under cancellation" }
       },
       {
@@ -158,6 +159,7 @@
         "quantity": "Unbiased completion-time distribution under weekly backlog cancellation",
         "classification": "unidentifiable",
         "basis": "Weekly Sunday cancellation removes older waiting items preferentially, creating informative competing-risk censoring; naive completed-only waits are biased downward, and Kaplan-Meier RMST provides a non-parametric lower-bound summary under independent censoring assumptions only.",
+        "measurements": ["reviewWaitP50", "reviewWaitP75", "reviewWaitP90", "reviewWaitP99", "reviewRmstHours"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "weekly-cancel backlog mode", "forecastHorizonDays": 42, "intendedUse": "report completed, canceled and KM-RMST together" }
       },
       {
@@ -165,6 +167,7 @@
         "quantity": "General product delivery, value and offered-work completion rate",
         "classification": "unidentifiable",
         "basis": "Clean counts are accepted sustained incident-free maintenance changes; proposals omit eligible and unfinished work, so no valid enterprise throughput denominator is available.",
+        "measurements": ["clean", "proposals"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "six-week surge", "forecastHorizonDays": 42, "intendedUse": "do not interpret clean counts as product delivery" }
       },
       {
@@ -172,6 +175,7 @@
         "quantity": "Runner occupancy, billed runner time and fleet utilization",
         "classification": "unidentifiable",
         "basis": "runnerHours sums sampled worker runtimes for completed executions, including failures; runnerLeaseUtilization and runnerServiceUtilization separate modeled lease occupancy from active execution, but neither measures billed cloud runner capacity.",
+        "measurements": ["runnerHours", "runnerLeaseUtilization", "runnerServiceUtilization"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "six-week surge", "forecastHorizonDays": 42, "intendedUse": "synthetic lease-versus-service sensitivity only" }
       },
       {
@@ -179,6 +183,7 @@
         "quantity": "Stationary steady-state Little's Law equivalence during a transient surge",
         "classification": "assumed",
         "basis": "Sample-path Little's Law (L_q = lambda_all * W_q_all) holds identically over [0, T] by conservation; completed-only steady-state L_q = lambda_completed * W_q_completed fails under surge transients and backlog cancellation.",
+        "measurements": ["littleLawRelError"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "non-stationary six-week surge", "forecastHorizonDays": 42, "intendedUse": "verify event accounting, not steady-state capacity formulas" }
       }
     ]

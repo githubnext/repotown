@@ -163,10 +163,17 @@ mechanism coverage from worker names, fidelity labels, or similar parameters.
 declared limitations in `x-repotown-study.scientificContext`. Missing
 limitations are not evidence that a model has none. The same schema is
 available through `study_schema` on MCP. Study comparisons also include
-recorded study-level limitations by run ID when available; these are not yet
-qualified by mechanism or individual measurement. Plans and estimates carry
-the definition's declared limitations when present, including through their
-CLI JSON and MCP responses.
+the recorded limitation inventory by run ID when available. This inventory
+includes scoped entries; it does not imply that each entry affects every
+measurement. A limitation may
+include `measurements`, an explicit list of metric IDs supported by that
+study's evidence; only those metric definitions and their comparisons carry
+the scoped limitation. Unscoped limitations remain study-level, and missing
+or empty metric annotations do not mean a measurement has no limitations.
+These associations are declared beside the limitation in the authoritative
+study definition, not inferred from worker names or a parallel mechanism
+registry. Plans and estimates carry declared study-level limitations when
+present, including through their CLI JSON and MCP responses.
 
 Completed runs separate **execution outcome** (`completed`, `cancelled`,
 `interrupted`, `failed`) from **scientific decision** (`supported`, `rejected`,

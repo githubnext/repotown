@@ -17,25 +17,43 @@ export function supervisionDemand(ctx, id) {
   return demandFor(ctx, id, sessions);
 }
 
-export function accountSupervision(ctx, active, dt) {
+// Observe only the intervals represented by supervision counters. This is not
+// a general human-occupancy or productivity ledger.
+export function observeSupervisionIntervals(ctx, active, dt) {
   const byOwner = new Map();
   for (const job of ctx.jobs.values()) if (agentJob(job)) {
     if (!byOwner.has(job.owner)) byOwner.set(job.owner, []);
     byOwner.get(job.owner).push(job);
   }
-  for (const [id, sessions] of byOwner) {
-    const state = ctx.org.actors.get(id).developerProfile.supervision;
+  const activeJobs = new Set(active);
+  return [...byOwner].map(([id, sessions]) => {
     const { supervisionLoad, saturated } = demandFor(ctx, id, sessions);
-    state.loadSeconds += supervisionLoad * dt;
+    return {
+      id, sessions: sessions.map(job => ({
+        job,
+        unattended: job.phase !== "ci" && !activeJobs.has(job),
+        agentExecution: job.phase !== "ci" && activeJobs.has(job) && inCoding(job),
+      })),
+      supervisionLoad,
+      loadSeconds: supervisionLoad * dt,
+      overloadSeconds: saturated ? dt : 0,
+    };
+  });
+}
+
+export function accountSupervision(ctx, active, dt) {
+  for (const { id, sessions, supervisionLoad, loadSeconds, overloadSeconds } of observeSupervisionIntervals(ctx, active, dt)) {
+    const state = ctx.org.actors.get(id).developerProfile.supervision;
+    state.loadSeconds += loadSeconds;
     state.peakLoad = Math.max(state.peakLoad, supervisionLoad);
-    if (saturated) state.overloadSeconds += dt;
-    for (const job of sessions) {
+    state.overloadSeconds += overloadSeconds;
+    for (const { job, unattended, agentExecution } of sessions) {
       if (job.phase === "ci") continue;
-      if (!active.includes(job)) {
+      if (unattended) {
         state.unattendedSeconds += dt;
         continue;
       }
-      if (inCoding(job)) {
+      if (agentExecution) {
         state.agentSeconds += dt;
         continue;
       }

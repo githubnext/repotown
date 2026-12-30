@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { recordDeveloperActivity } from "../src/engine/developer-model.js";
+import { emptyCity } from "../src/engine/picker.js";
+import { createWorld } from "../src/engine/world.js";
 import { index, observeDecision, reviewerScores, reviewPaths } from "../src/engine/playbooks/decision.js";
 import { expertise, knowledge, landKnowledge, practice, remember, retrieve, studyPath } from "../src/engine/playbooks/knowledge.js";
-import { draw } from "../src/engine/playbooks/manifest.js";
+import { draw, STARTERS } from "../src/engine/playbooks/manifest.js";
 import { initializeOrganization } from "../src/engine/playbooks/organization.js";
 import { DAY, WEEK, developer, settings } from "../src/engine/playbooks/settings.js";
 
@@ -65,6 +67,29 @@ test("landing attributes learning to active author and engine, with separately a
   assert.deepEqual(ctx.org.components.get(paths[0]).sources.map(s => [s.kind, s.author, s.at, s.version]),
     [["fix", "bo", ctx.now, 1], ["tests", "ada", ctx.now, 1]]);
   assert.deepEqual(ctx.org.components.get(paths[1]).sources.map(s => [s.kind, s.author]), [["tests", "ada"]]);
+});
+
+test("a resident and engine with the same ID currently share an actor and receive duplicate landing practice", () => {
+  const world = createWorld({ ...emptyCity("sample/collision"),
+    people: [{ id: "copilot", avatar: "mona", label: "Resident" }],
+    pulls: [{ id: "p", author: "copilot", checks: "success", work: { authorId: "copilot" } }],
+  }, { simulation: { organization: { knowledge: true } } });
+  world.playbooks.enable(STARTERS.find(book => book.id === "town.review"), ["copilot"]);
+  const saved = world.playbooks.save();
+  assert.equal(saved.organization.actors.find(actor => actor.id === "copilot").origin, "resident");
+  assert.equal(saved.items.find(([id]) => id === "p")[1].identity.engine, "copilot");
+
+  const { ctx, item } = fixture();
+  ctx.roster = () => ["copilot"];
+  delete ctx.org;
+  initializeOrganization(ctx);
+  Object.assign(item, { author: "copilot", identity: { engine: "copilot" } });
+  const actor = ctx.org.actors.get("copilot");
+  assert.equal(actor.origin, "resident");
+  landKnowledge(ctx, item);
+  const rate = actor.learning * ctx.config.organization.learningPercent / 100;
+  assert.equal(knowledge(ctx, "copilot", item), 1 - Math.exp(-rate));
+  assert.ok(knowledge(ctx, "copilot", item) > 1 - Math.exp(-rate / 2));
 });
 
 test("profile activity and component learning remain independent and opt-in", () => {

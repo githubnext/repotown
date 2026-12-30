@@ -1,12 +1,10 @@
 import { fail } from "../util.js";
-import { checksAllowMerge } from "../actions.js";
-import { needsRepair } from "./board.js";
 import { ENGINES, MAX_PEOPLE } from "../catalog.js";
 import { DOMAINS, draw, whole } from "./manifest.js";
 import { DAY, HOUR, competency, developer, responsible } from "./settings.js";
 import { belief, createTrust, learn } from "./ai-trust.js";
 import { connect, rapport } from "./relationships.js";
-import { reviewRequirements } from "./review-requirements.js";
+import { measureReviewQueue } from "./review-queue-measurement.js";
 
 const sum = (rows, key) => rows.reduce((n, row) => n + row[key], 0);
 const rate = (n, total) => total ? n / total : null;
@@ -209,14 +207,10 @@ function population(ctx) {
 
 function point(ctx, rows) {
   const uses = sum(rows, "delegations");
-  const open = [...ctx.items.values()].filter(p => {
-    if (p.kind !== "pull" || !p.H || !reviewRequirements(p).needed || p.ci || ctx.jobs.has(`pull:${p.id}`)) return false;
-    const pull = ctx.model.byId.get(p.id);
-    return pull.state === "open" && checksAllowMerge(pull) && !needsRepair(p, pull);
-  }).length;
+  const backlog = measureReviewQueue(ctx, { includeLegacyAIBacklog: true }).legacyAIBacklog;
   return { time: ctx.now, active: rows.filter(r => r.delegations).length, trust: mean(rows, "trust"), distrust: mean(rows, "distrust"),
     delegationRate: rate(uses, sum(rows, "opportunities")), verificationRate: rate(sum(rows, "verified"), uses),
-    failures: sum(rows.map(r => r.history), "failures"), escaped: sum(Object.values(ctx.ledger), "escaped"), backlog: open };
+    failures: sum(rows.map(r => r.history), "failures"), escaped: sum(Object.values(ctx.ledger), "escaped"), backlog };
 }
 
 export function sampleAI(ctx) {

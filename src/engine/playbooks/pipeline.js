@@ -7,6 +7,7 @@ import { front } from "./integration.js";
 import { protectedPull } from "./settings.js";
 import { H, runs, runnerTotals, same } from "./runners.js";
 import { reviewRequirements } from "./review-requirements.js";
+import { measureReviewQueue } from "./review-queue-measurement.js";
 
 const caps = { items: 128, runs: 128, groups: 100, rows: 32 };
 const bytes = new TextEncoder();
@@ -15,21 +16,12 @@ const openPull = e => e.kind === "pull" && (e.state === "open" || e.state === "d
 
 function stock(ctx, active = runs(ctx)) {
   const s = ctx.integration, pending = ctx.airport?.pending;
-  let open = 0, agentDrafts = 0, agentUnreviewed = 0, humanSeats = 0, humanClaims = 0;
-  for (const e of ctx.model.entities) if (openPull(e)) {
-    const agent = ENGINES.includes(e.author);
-    if (e.state === "draft") { if (agent) agentDrafts++; continue; }
-    open++;
-    const p = ctx.items.get(e.id);
-    if (!p?.managed) continue;
-    if (agent && p.firstHumanAt == null) agentUnreviewed++;
-    humanSeats += reviewRequirements(p).outstanding;
-  }
-  for (const j of ctx.jobs.values()) if (j.action === "review") humanClaims++;
+  const review = measureReviewQueue(ctx);
   const ciQueued = active.filter(r => r.start == null).length;
   const green = s?.groups.filter(g => g.phase === "green").length ?? null;
   const { available, reserved, paid, expired } = ctx.payroll;
-  return { open, agentDrafts, agentUnreviewed, humanSeats, humanClaims, ciQueued, ciRunning: active.length - ciQueued,
+  return { open: review.open, agentDrafts: review.agentDrafts, agentUnreviewed: review.agentUnreviewed,
+    humanSeats: review.humanSeats, humanClaims: review.assignedReviewWork, ciQueued, ciRunning: active.length - ciQueued,
     requests: s?.requests.length ?? null, entries: s?.queue.length ?? null, building: s ? s.groups.length - green : null,
     green, batches: s ? Number(!!s.fill) : null, deployBatches: pending ? Number(pending.ordinary > 0) : null,
     deployRequests: pending?.ordinary ?? null, emergency: pending?.emergency ?? null, available, reserved, paid, expired };

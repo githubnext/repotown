@@ -24,11 +24,14 @@ import {
 } from "../src/server/studies-http.mjs";
 import {
   createStudiesService,
+  recomputeResultsFromRecord,
   RUN_LIFECYCLE_STATES,
   STUDY_EVENT_TYPES,
 } from "../src/studies/api.mjs";
 import { executeTrialInWorker, isProcessAlive } from "../src/studies/store.mjs";
 import { extractParametersMetadata, introspectWorkerModel } from "../src/studies/definitions.mjs";
+import { studyDefinitionFingerprint } from "../src/studies/provenance.mjs";
+import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -322,6 +325,102 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.equal(surgeSchema["x-repotown-study"].scientificContext.modelFidelity, surge.model.fidelity);
   assert.equal(surgeSchema["x-repotown-study"].scientificContext.interpretation, surge.interpretation);
   assert.deepEqual(surgeSchema["x-repotown-study"].scientificContext.limitations, surge.limitations);
+});
+
+test("measurement limitation references must match canonical study metric IDs", () => {
+  assert.throws(
+    () => buildMetricsMetadata({
+      id: "reference-check",
+      metrics: ["knownMetric"],
+      limitations: [{ id: "bad-reference", measurements: ["misspelledMetric"] }],
+    }),
+    /references unknown metric\(s\): misspelledMetric/,
+  );
+});
+
+test("persisted pre-annotation manifests verify without acquiring newly scoped limitations", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-old-limitation-manifest-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const run = await service.run("enterprise-campaign-surge", {
+    seeds: [7],
+    steps: 1,
+    arms: ["100000", "100001"],
+    jobs: 1,
+  });
+  const runDir = join(cwd, ".repotown/runs", run.runId);
+  const manifestPath = join(runDir, "manifest.json");
+  const statePath = join(runDir, "state.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const currentDefinitionFingerprint = manifest.fingerprints.definitionSha256;
+  const scopedRecovery = manifest.studyMetadata.metricsMeta
+    .find((/** @type {any} */ metric) => metric.name === "recoveryDays")
+    .limitations.find((/** @type {any} */ limitation) => limitation.id === "recovery-validity");
+  assert.ok(scopedRecovery);
+  const currentResults = JSON.parse(await readFile(join(runDir, "results.json"), "utf8"));
+  assert.deepEqual(
+    currentResults.comparisons[0].metrics.recoveryDays.limitations.map((/** @type {any} */ limitation) => limitation.id),
+    ["recovery-validity"],
+  );
+  const currentComparison = await service.compare(run.runId);
+  assert.deepEqual(
+    currentComparison.comparisons[0].metrics.recoveryDays.limitationsByRun[run.runId],
+    [scopedRecovery],
+  );
+  const explanation = await service.explain(run.runId);
+  assert.ok(explanation.caveats.some((/** @type {string} */ caveat) =>
+    caveat.includes("[measurements: recoveryDays, postSurgeRecoveryHours]")));
+
+  // Recreate the persisted metadata shape from before metric-scoped annotations existed.
+  manifest.studyMetadata.metricsMeta = manifest.studyMetadata.metricsMeta.map(
+    (/** @type {any} */ metric) => {
+      const { limitations, ...legacyMetric } = metric;
+      return legacyMetric;
+    },
+  );
+  manifest.studyMetadata.limitations = manifest.studyMetadata.limitations.map(
+    (/** @type {any} */ limitation) => {
+      const { measurements, ...legacyLimitation } = limitation;
+      return legacyLimitation;
+    },
+  );
+  const legacyDefinitionFingerprint = studyDefinitionFingerprint({
+    templateId: manifest.templateId,
+    studyId: manifest.studyId,
+    measurementVersion: manifest.protocol.measurementVersion,
+    model: manifest.design.model,
+    steps: manifest.design.steps,
+    batchSteps: manifest.design.batchSteps,
+    seeds: manifest.design.seeds,
+    arms: manifest.design.arms,
+    question: manifest.protocol.question,
+    interpretation: manifest.studyMetadata.interpretation ?? null,
+    metrics: manifest.studyMetadata.metricsMeta,
+    factorial: manifest.studyMetadata.factorial ?? null,
+    limitations: manifest.studyMetadata.limitations,
+  });
+  assert.notEqual(legacyDefinitionFingerprint, currentDefinitionFingerprint);
+  manifest.fingerprints.definitionSha256 = legacyDefinitionFingerprint;
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+  const state = JSON.parse(await readFile(statePath, "utf8"));
+  state.definitionSha256 = legacyDefinitionFingerprint;
+  await writeFile(statePath, `${JSON.stringify(state, null, 2)}\n`);
+
+  const legacySummary = recomputeResultsFromRecord(await service.inspectRun(run.runId));
+  assert.equal(legacySummary.metrics.find((/** @type {any} */ metric) => metric.name === "recoveryDays").limitations, undefined);
+  assert.equal(legacySummary.comparisons[0].metrics.recoveryDays.limitations, undefined);
+  await writeFile(join(runDir, "results.json"), `${JSON.stringify(legacySummary, null, 2)}\n`);
+  const legacyApiResults = await service.results(run.runId);
+  assert.equal(legacyApiResults.metrics.find((/** @type {any} */ metric) => metric.name === "recoveryDays").limitations, undefined);
+  const legacyComparison = await service.compare(run.runId);
+  assert.equal(Object.hasOwn(legacyComparison.comparisons[0].metrics.recoveryDays, "limitationsByRun"), false);
+
+  const verification = await service.verify(run.runId, { jobs: 1 });
+  assert.equal(verification.verified, true);
+  assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "definition-fingerprint").ok, true);
+  assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "results-reduction-integrity").ok, true);
+  assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "deterministic-replay").ok, true);
 });
 
 test("detailed study listing reuses canonical definitions across API, CLI, and MCP", async t => {

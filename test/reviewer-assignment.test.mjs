@@ -7,6 +7,7 @@ import { decide, describe, eligible, evaluateReview, needsRepair, pruneReceipts,
 import { reviewerScores } from "../src/engine/playbooks/decision.js";
 import { filtersFor, projectPlaybook, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { definePlaybook, materialize, sample, STARTERS } from "../src/engine/playbooks/manifest.js";
+import { measureReviewQueue } from "../src/engine/playbooks/review-queue-measurement.js";
 import { developer, settings, WEEK } from "../src/engine/playbooks/settings.js";
 import { createArchitecture } from "../src/engine/software/graph.js";
 
@@ -20,7 +21,7 @@ function fixture(reviewerPolicy, developers = { a: person(20), b: person(90) }) 
   /** @type {Map<string, {id: string, kind: string, head: string, key: string, episode: number, priority: string,
    * opened: number, domain: string, regions: string[], contributors: string[], reviewers: string[], votes: string[],
    * required: number, humanGoal: number, offerAt: number, conflicts: number, extra: number, bugs: object[],
-   * revision?: number, ci?: object}>} */
+   * revision?: number, ci?: object, managed?: boolean, H?: unknown}>} */
   const items = new Map(entities.map((e, i) => [e.id, {
     id: e.id, kind: "pull", head: "base", key: JSON.stringify([model.name, e.id, 1, "base"]), episode: 1,
     priority: i ? "ux" : "security", opened: WEEK, domain: "ui", regions: ["left", "right"],
@@ -298,6 +299,17 @@ test("review evaluation explains the same exclusions as board offers", () => {
   verify("Waiting for first review offer");
   ctx.now++;
   verify(null);
+});
+
+test("shared queue observations retain reviewer-specific eligibility", () => {
+  const ctx = fixture("board"), p = ctx.items.get("one");
+  p.managed = true;
+  p.H = ["one", 1];
+  p.contributors.push("a");
+  const row = measureReviewQueue(ctx, { reviewerIds: ["a", "b"] }).rows.find(item => item.id === "one");
+  assert.equal(row.assigned, false);
+  assert.deepEqual(row.reviewers.a, { eligible: false, reason: "Contributor cannot review" });
+  assert.deepEqual(row.reviewers.b, { eligible: true, reason: null });
 });
 
 test("re-review readiness remains distinct from individual review eligibility", () => {

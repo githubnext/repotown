@@ -8,7 +8,8 @@ import { VALUE } from "../economy.js";
 import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
-import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, evaluateReview, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
+import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
+import { reviewerEligibility } from "./review-queue-measurement.js";
 import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
 import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotals, runs, same, validatePool } from "./runners.js";
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
@@ -2010,7 +2011,7 @@ export function createPlaybooks(host, saved) {
     const item = ctx.items.get(target);
     if (!item || item.kind !== "pull") fail("Review eligibility requires a known pull request");
     if (!ctx.roster().includes(reviewer)) fail("Review eligibility requires an active resident");
-    return evaluateReview(ctx, developer(ctx.config, reviewer), item);
+    return reviewerEligibility(ctx, item, reviewer);
   }
   function repairs(truth = false) {
     if (!ctx) return [];

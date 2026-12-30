@@ -992,6 +992,11 @@ sensitive, including their entity, actor, policy and model identifiers.
   attention; oldest ready request first. `proficiency` (`learning`,
   `practiced`, `experienced`) changes those durations and the chance of
   clarification, not coding skill. Verification submits a PR, not a vote.
+- In developer-model supervision metrics, `unattendedSessionHours` counts
+  non-CI agent sessions not selected for active work in a scheduler interval;
+  `agentExecutionHours` counts selected sessions in coding phases. These are
+  session measures, not a shared ledger for all human occupancy, job
+  productivity, or every kind of waiting.
 - `setupMinutes` and `manualMinutes` default to 15 each for human coding,
   repair and review. After travel, developers must [acquire task-specific
   flow](#protect-developer-flow). It enables progress, never a speed bonus.
