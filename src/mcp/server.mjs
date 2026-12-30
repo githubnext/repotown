@@ -716,7 +716,14 @@ export function createStudiesMcpServer(options = {}) {
 
       case "study_import_workload":
         {
-          const imported = await service.importWorkload(args);
+          const imported = await service.importWorkload({
+            id: args.id,
+            sources: args.sources,
+            filters: args.filters,
+            capacities: args.capacities,
+            horizonSeconds: args.horizonSeconds,
+            includeBaseline: args.includeBaseline,
+          });
           const registered = await service.register(imported.spec);
           return {
             id: registered.id,

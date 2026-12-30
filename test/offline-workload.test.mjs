@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { offlineActionsWorkload } from "../public/cracktro/studies/actions-offline.js";
@@ -8,7 +10,7 @@ import { validateWorkloadRecord } from "../public/cracktro/studies/offline-workl
 import { createWorkloadStudy } from "../src/studies/workload.mjs";
 import { validateAndResolveStudy } from "../src/studies/definitions.mjs";
 import { buildMetricsMetadata, compareMetricSeries } from "../src/studies/semantics.mjs";
-import { executeTrialInWorker } from "../src/studies/store.mjs";
+import { createRunsStore, executeTrialInWorker } from "../src/studies/store.mjs";
 import { catalog } from "../public/studies.js";
 
 const revision = "4a2f286e8fe306aa959054086a99cd3d52702c9a";
@@ -114,6 +116,8 @@ test("offline importer rejects malformed dependencies, cycles, nullable costs an
     record => { record.jobs[0].pickup_ms = null; },
     record => { delete record.ai_credits; },
     record => { record.created_at = "yesterday"; },
+    record => { record.created_at = "2026-02-30T00:00:00Z"; },
+    record => { record.created_at = "2026-12-29T24:00:00Z"; },
     record => { record.usage = { present: false, github_api_calls: 0 }; },
   ]) {
     const record = attempt();
@@ -128,6 +132,7 @@ test("offline importer rejects malformed dependencies, cycles, nullable costs an
   zero.jobs[0].duration_ms = 0;
   const state = replay(specFor([attempt(), zero]));
   assert.equal(JSON.parse(state.replay).provenance.exclusionCounts.unsupported_zero_service, 1);
+  assert.throws(() => specFor([zero]), /unsupported_zero_service/);
 });
 
 test("actual scheduler waits for both run 6 branches and conserves service and attempt credits", () => {
@@ -221,6 +226,33 @@ test("imported variants use normal Studies planning/worker execution and paired 
     assert.equal(comparison.nPairs, 4);
     assert.ok(Array.isArray(comparison.ci95));
     assert.deepEqual(comparison.ci95, [0, 0]); // One isolated chain cannot identify a queue policy advantage.
+  }
+});
+
+test("offline workload trials persist source provenance and paired results in the normal run store", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "repotown-offline-workload-"));
+  try {
+    const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+    const spec = specFor([attempt()], { horizonSeconds: 15 });
+    const check = await validateAndResolveStudy(spec, { cwd, repoRoot });
+    const store = createRunsStore({ cwd, repoRoot });
+    const run = await store.startRun(check.resolved, { jobs: 1 });
+    assert.equal(run.status, "completed");
+    assert.equal(run.trials.length, 2);
+    const record = store.loadRunRecord(run.runId);
+    assert.deepEqual(record.manifest.design.seeds, [42]);
+    for (const trial of record.trials) {
+      assert.equal(trial.state.runnerSeconds, 39);
+      assert.equal(trial.state.inference, 3.125);
+      assert.equal(JSON.parse(trial.state.replay).provenance.sourceRevision, revision);
+      assert.equal(JSON.parse(trial.config.workload).sources[0].provenance.selectedAttempts, 1);
+    }
+    assert.ok(record.manifest.fingerprints.seedManifestSha256);
+    assert.equal(record.results.comparisons.length, 1);
+    assert.equal(record.results.comparisons[0].metrics.workflowElapsed.nPairs, 1);
+    assert.equal(record.results.comparisons[0].metrics.workflowElapsed.ci95, null);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
   }
 });
 

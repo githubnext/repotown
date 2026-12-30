@@ -121,8 +121,9 @@ test("workload importer transport: real fixture creator, CLI defines local-file 
 test("MCP study_import_workload dispatches inline input to the mock service", async () => {
   const input = new PassThrough();
   const output = new PassThrough();
-  let received = null;
-  let registered = null;
+  /** @type {any} */ let received = null;
+  /** @type {any} */ let registered = null;
+  /** @type {any} */
   const mockService = {
     importWorkload(payload) {
       received = payload;

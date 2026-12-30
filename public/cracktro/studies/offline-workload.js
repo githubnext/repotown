@@ -10,8 +10,10 @@ const requireField = (condition, message) => { if (!condition) throw new Error(m
 
 export function workloadTime(value) {
   requireField(typeof value === "string" &&
-    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) &&
+    /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) &&
     Number.isFinite(Date.parse(value)), `Invalid RFC3339 timestamp: ${value}`);
+  requireField(new Date(`${value.slice(0, 10)}T00:00:00Z`).toISOString().slice(0, 10) === value.slice(0, 10),
+    `Invalid calendar date: ${value}`);
   return Date.parse(value);
 }
 

@@ -64,7 +64,8 @@ function importWorkload(input) {
       "Supplied scenario does not match the export");
     }
     const { selected, exclusions, counts } = selectWorkload(records, filters);
-    check(selected.length > 0, `No supported attempts selected for seed ${first.scenario_seed}`);
+    check(selected.length > 0,
+      `No supported attempts selected for seed ${first.scenario_seed}: ${JSON.stringify(counts)}`);
     const provenance = {
       schema: first.schema, schemaVersion: first.schema_version,
       generator: first.generator, generatorVersion: first.generator_version,

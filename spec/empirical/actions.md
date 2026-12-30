@@ -120,6 +120,9 @@ cutoff. `agentStartDelay` is the P95 of agent start minus workflow creation;
 the per-attempt ledger keeps workflow start and agent start separate.
 `runnerSeconds` is conserved physical service; `inference` is AI credits,
 not requests. No simulated credit causes an external inference call.
+An imported trial uses one worker step to replay the whole workload;
+the template's fixed-step `dt` is not its observation cutoff. Use the
+pinned `horizonSeconds` in the workload and replay ledger for that cutoff.
 
 **Compatibility check, not an accuracy claim.** The independently generated
 pinned export is not bundled. To check the issue's 58-workflow/419-job,
