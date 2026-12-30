@@ -1,4 +1,4 @@
-### Can automation keep up with a viral launch? {#com-going-viral}
+### Can automated tests keep a viral app online? {#com-going-viral}
 
 #### Notes
 
@@ -6,29 +6,29 @@ illustrative
 
 #### Summary
 
-When a growing user base brings more support work, should you build workflows or keep doing it by hand? Compare the product changes each team ships with the hours it spends on upkeep.
+Does automating pull request tests keep an app online or help ship more working features? Compare both outcomes with testing by hand, then check which defects reached production and how much testing time each team used.
 
 #### Keywords
 
-Going Viral, GitHub Actions, support requests, product delivery, selective automation, maintenance, game score, matched seeds
+Going Viral, GitHub Actions, manual testing, pull request tests, deployment uptime, feature velocity, escaped defects, testing hours, matched seeds
 
 #### Captions
 
-- Our app took off! Who’s going to route all those support requests?
-- Manual keeps doing it by hand. Selective looks for repeated work where a workflow could save more time than it takes to build.
-- So a green check means we can move on to the next feature?
-- Look at the pull request in town. It still needs a review. Even after it lands, somebody has to keep that workflow running.
-- Will we earn enough points to make that worthwhile?
-- Pick a team and run both through the same launch. Check what shipped alongside the upkeep hours, then compare this pair with the full study.
+- Our app took off! Should we automate our tests to keep it online?
+- Try both paths. The Manual team spends author time checking changes by hand. The Tests team starts that way, then adds a workflow that uses runner time.
+- Does a green check mean we’re ready to deploy?
+- Look at the pull request in town. It still needs a review. Even after testing and review, a defect can reach production.
+- So every defect that slips through costs us uptime?
+- Only severe ones cause outages. Predict uptime, then compare working features per week too. This is one simulated launch, not a forecast.
 
 #### Reading
 
 [
-  {"type":"text","text":"Your app takes off and more users need support. Manual handles recurring duties by hand. Selective estimates whether automating a repeated duty will save time. Predict which policy earns more points in 16 weeks."},
-  {"type":"text","text":"Choose Manual or Selective. Step advances both workers one week. Run continues to week 16. Stop freezes the comparison. Rerun repeats seed 7. Reset clears the prediction and starts fresh."},
-  {"type":"text","text":"Shipped counts product changes, worth 10 points each. Completing duties also earns points. Open duties and maintenance debt cost points. Compare the scores with the hours spent on workflow upkeep."},
-  {"type":"text","text":"Recorded synthetic study: across six matched seeds, the week 16 mean score difference, Selective minus Manual, was −63.67 points (paired 95% bootstrap interval: −93.17 to −33.82). The full study ran seven policies for 42 trials. This worker rerun uses one of those pairs, not an independent test. Game points don’t measure human enjoyment or real team performance."},
-  {"type":"text","text":"The live town is a separate example. Choose Play to inspect the pull request that proposes routing support requests with GitHub Actions. Shift+Esc returns to the comparison. Play Going Viral opens the game for your own decisions."}
+  {"type":"text","text":"The Manual team tests product changes by hand. The Tests team starts with manual testing, then sets up GitHub Actions to test pull requests. Both face the same synthetic launch in Going Viral v2."},
+  {"type":"text","text":"Predict which team will have higher uptime after 16 weeks: Manual, Tests or Tie. Step advances both workers one week. Run continues to week 16. Stop freezes the comparison. Rerun repeats seed 7. Reset clears the prediction and starts fresh."},
+  {"type":"text","text":"Uptime is the share of all observed work hours when the app was available. Time before the first deployment and time in outages both count as unavailable. Feature velocity divides the number of distinct working features delivered to an available service by the weeks elapsed. A repair or repeat deployment does not earn another feature."},
+  {"type":"text","text":"Manual checks use author hours. Automated checks use runner hours. An escape is a defect missed by testing and review that reaches production. Only severe escapes cause outages. Compare the two outcomes separately: this is one matched pair, not an estimate across launches."},
+  {"type":"text","text":"The live town is a separate example. Choose Play to inspect the pull request that proposes adding tests with GitHub Actions. Shift+Esc returns to the comparison. Play Going Viral opens the game for your own decisions."}
 ]
 
 #### Visualization
@@ -40,12 +40,13 @@ techniques: table, bar-chart, map
 composition: juxtaposed
 animation: progressive-reveal
 devices: direct-labels
-continuity: Compare the cost of building a workflow with the cost of handling the next request by hand.
+continuity: Compare testing by hand with a pull request workflow on the same launch, tracking availability and delivery separately.
 
 #### Evidence
 
 code: public/cracktro/studies/going-viral.json
 code: public/cracktro/studies/going-viral.js
 code: src/engine/gameplay.js
+code: src/engine/gameplay-delivery.js
 code: src/engine/gameplay.contributes.json
 docs: spec/empirical/going-viral.md

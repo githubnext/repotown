@@ -3,7 +3,7 @@ import { trials } from "../studies/study.js";
 
 const seed = 7;
 const pair = trials(recipe, new URL("../studies/going-viral.json", import.meta.url))
-  .filter(run => run.seed === seed && [recipe.reference, "Selective"].includes(run.arm));
+  .filter(run => run.seed === seed && [recipe.reference, "Tests"].includes(run.arm));
 
 window.CracktroDeck.slide({
   id: "com-going-viral", scope: true,
@@ -26,40 +26,36 @@ window.CracktroDeck.slide({
     .rt-table td { font: 600 26px/1.4 var(--mono); }
     .rt-table tr > * { vertical-align: middle; padding: 12px; }
     .rt-table tr > :not(:first-child) { text-align: right; }
-    .rt-table tr > :last-child { background: var(--rt-panel); width: 22%; }
-    .rt-table td:last-child::after { content: ""; display: block; height: 8px;
+    .rt-table tr > :is(:nth-child(2), :nth-child(3)) { background: var(--rt-panel); width: 22%; }
+    .rt-table td:is(:nth-child(2), :nth-child(3))::after { content: ""; display: block; height: 8px;
       width: var(--share, 0%); background: var(--rt-accent); }
   `,
   build({ h, town, slide, table, button }) {
     const t = town({
       title: "Live town · separate example", delay: 0,
-      hint: "Play to inspect the support workflow. What’s holding up the pull request? Shift+Esc returns here.",
+      hint: "Play to inspect the test workflow. What’s holding up the pull request? Shift+Esc returns here.",
       config: {
         data: { name: "studio/parcel", host: false,
-          issues: [{ id: "support", number: 1, title: "Route support requests as they arrive", state: "open" }],
-          pulls: [{ id: "route", number: 2, title: "Route support with Actions",
-            closes: "support", state: "open", checks: "success", review: "pending" }] },
-        game: { game: "town", seed }, view: { select: "route" },
+          issues: [{ id: "defects", number: 1, title: "Catch defects before deployment", state: "open" }],
+          pulls: [{ id: "tests", number: 2, title: "Test pull requests with Actions",
+            closes: "defects", state: "open", checks: "success", review: "pending" }] },
+        game: { game: "town", seed }, view: { select: "tests" },
       },
     });
     t.resetButton.remove();
-    const metrics = ["product", "outstanding", "maintenanceHours", "score"];
-    const results = table(["Policy", "Shipped", "Open duties", "Upkeep (h)", "Score"],
-      pair.map(({ arm }) => [arm, ...metrics.map(() => "—")]));
-    results.setAttribute("aria-label", "Worker rerun: product changes shipped, open duties, workflow upkeep hours and game points");
+    const headers = ["Team", "Uptime", "Features/week", "Escapes", "Author h", "Runner h"];
+    const results = table(headers, pair.map(({ arm }) => [arm, ...headers.slice(1).map(() => "—")]));
+    results.setAttribute("aria-label", "Worker rerun: full-window uptime, distinct working features per week, escaped defects and testing hours by author and runner");
     window.CracktroDeck.preview(results, "visual");
     const clock = h("span", { class: "rt-note clock" });
     const answer = h("p", { role: "status" });
-    const recorded = h("p", { class: "rt-note", hidden: true },
-      h("b", {}, "Recorded study · 6 matched synthetic seeds. "),
-      "At week 16, Selective minus Manual averaged −63.67 points (paired 95% bootstrap interval: −93.17 to −33.82).");
-    const question = `Who scores higher by week ${recipe.steps}?`;
+    const question = `Who has higher uptime at week ${recipe.steps}?`;
     let prediction, pending, running, due;
-    const guesses = pair.map(({ arm }) => button(arm, null, { onclick() {
-      prediction = arm;
-      for (const b of guesses) b.setAttribute("aria-pressed", String(b.textContent === arm));
+    const guesses = [...pair.map(({ arm }) => arm), "Tie"].map(choice => button(choice, null, { onclick() {
+      prediction = choice;
+      for (const b of guesses) b.setAttribute("aria-pressed", String(b.textContent === choice));
       step.disabled = run.disabled = pending;
-      answer.textContent = "Step one week or run to the end. Watch how much time goes into upkeep.";
+      answer.textContent = "Step one week or run to the end. Watch for defects that slip through.";
     } }));
     const step = button("Step", null, { title: "Advance one week", onclick: () => advance(false) });
     const run = button("Run", null, { class: "rt-btn rt-primary", onclick() {
@@ -71,7 +67,7 @@ window.CracktroDeck.slide({
     function clear(play = false) {
       if (!play) prediction = null;
       running = play;
-      pending = step.disabled = run.disabled = recorded.hidden = true;
+      pending = step.disabled = run.disabled = true;
       run.textContent = "Run";
       clock.textContent = "Starting workers…";
       answer.textContent = play ? "Replaying both policies…" : "Pick a prediction to start.";
@@ -122,19 +118,24 @@ window.CracktroDeck.slide({
         if (running) advance(true);
         return;
       }
-      const max = Math.max(1, batch.Manual.state.score, batch.Selective.state.score);
       pair.forEach(({ arm }, i) => {
         const { state } = batch[arm], cells = results.tBodies[0].rows[i].cells;
-        metrics.forEach((key, j) => { cells[j + 1].textContent = state[key]; });
-        cells[metrics.length].style.setProperty("--share", `${100 * state.score / max}%`);
+        cells[1].textContent = `${(100 * state.uptime).toFixed(1)}%`;
+        cells[2].textContent = state.featureVelocity.toFixed(2);
+        cells[1].style.setProperty("--share", `${100 * state.uptime}%`);
+        cells[2].style.setProperty("--share", `${100 * state.featureVelocity}%`);
+        cells[3].textContent = state.escapes;
+        cells[4].textContent = state.manualTestHours;
+        cells[5].textContent = state.testRunnerHours;
       });
-      const gap = batch.Selective.state.score - batch.Manual.state.score;
-      const leader = gap > 0 ? "Selective" : "Manual";
-      const points = Math.abs(gap);
-      const comparison = gap ? `${leader} leads by ${points} point${points === 1 ? "" : "s"}.` : "The scores are tied.";
+      function higher(metric) {
+        const gap = batch.Tests.state[metric] - batch.Manual.state[metric];
+        return gap > 0 ? "Tests" : gap < 0 ? "Manual" : "Tie";
+      }
+      const uptime = higher("uptime");
+      const comparison = `Uptime: ${uptime}. Features/week: ${higher("featureVelocity")}.`;
       if (week === recipe.steps) {
-        recorded.hidden = false;
-        stop(`${comparison} ${gap && prediction === leader ? "You called it!" : `You picked ${prediction}.`}`);
+        stop(`${comparison} ${prediction === uptime ? "You called the uptime result!" : `Your uptime pick: ${prediction}.`}`);
       } else {
         answer.textContent = comparison;
         if (running) due = window.CracktroDeck.now() + 250;
@@ -142,15 +143,15 @@ window.CracktroDeck.slide({
     }
     const out = slide({
       group: "communities", kicker: "Going Viral · Synthetic study",
-      title: "Can automation keep up with a viral launch?",
-      lede: "Your app takes off. Manual handles recurring work by hand. Selective builds workflows when it expects to save time.",
+      title: "Can automated tests keep a viral app online?",
+      lede: "Your app takes off. Both teams start by testing changes by hand. The Tests team adds GitHub Actions to check pull requests.",
       towns: [t], side: [
         h("div", { class: "rt-tags", role: "group", "aria-label": question }, h("b", {}, question), guesses),
         h("div", { class: "rt-tags" }, step, run, reset, clock),
         results, answer,
-        h("p", {}, "Ship a product change for 10 points. You also earn points for completing duties and lose them for open duties and maintenance debt."),
-        recorded,
-        h("p", { class: "rt-note" }, "Game points don’t measure human enjoyment or real team performance."),
+        h("p", {}, "Uptime is the share of time online. Hours before launch count as offline. Features/week counts only distinct working features."),
+        h("p", { class: "rt-note" }, "Manual checks use author hours. Actions tests use runner hours. An escape is a defect that reaches production. Only severe escapes cause outages."),
+        h("p", { class: "rt-note" }, "This is one simulated launch, not a forecast."),
         h("div", { class: "rt-tags" },
           h("a", { class: "rt-btn", href: "../going-viral.html", target: "_blank", rel: "noopener" }, "Play Going Viral ↗"),
           h("a", { class: "rt-btn", href: "https://github.com/githubnext/repotown/blob/main/spec/empirical/going-viral.md",
@@ -161,9 +162,9 @@ window.CracktroDeck.slide({
         remaining: () => pending || !t.win()?.town?.viewer || t.el.querySelector(".rt-frame").inert ? 1 : 0,
         tick(time) { if (running && !pending && time >= due) advance(true); },
       },
-      notes: `What: Two workers replay one of six matched synthetic seeds. The town shows a separate workflow proposal.
-Why: Building and repairing workflows competes with shipping product changes as support demand grows.
-When: Predict a winner, step a week, then run to week 16 and compare this pair with the recorded study.`,
+      notes: `What: Two workers replay the same synthetic launch. The town shows a separate pull request to add tests.
+Why: A defect can reach production without causing an outage. Compare uptime and working features per week separately.
+When: Predict uptime, step a week, then run to week 16. Compare escaped defects and the hours authors and runners spent testing.`,
     });
     clear();
     return window.CracktroSim.attach(out, {
