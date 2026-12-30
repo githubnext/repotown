@@ -1,3 +1,4 @@
+import { AVATAR_NAMES, ENGINE_NAMES, KIND_NAMES } from "../catalog.js";
 import { buildingTone } from "../minimap.js";
 import { factionTheme } from "../render/factions.js";
 import { LOT_SCENES } from "../render/lots.js";
@@ -147,16 +148,56 @@ export function tileModel(town, e) {
   return model(town, { lot, items: [e], ...printSize(e, lot) });
 }
 
-async function* models(towns) {
+/** List every printable piece: numbered buildings and NPCs, then one of each terrain tile. */
+export function modelPieces(towns) {
+  const pieces = [];
   for (const town of towns) for (const piece of [...town.tiles, ...town.npcs]) {
-    yield { name: `${piece.number}-${piece.person ? "npc" : piece.lot.kind}.3mf`, file: await model(town, piece) };
+    const item = piece.person ?? piece.items[0];
+    const avatar = piece.person && (AVATAR_NAMES[item.avatar] ?? ENGINE_NAMES[item.avatar]);
+    pieces.push({ town, piece, group: piece.person ? "npc" : "building", number: piece.number,
+      label: avatar || item.label || item.id || item.kind,
+      kind: piece.person ? (avatar && item.label) || "Person" : KIND_NAMES[item.kind] ?? item.kind, name: `${piece.number}-${piece.person ? "npc" : piece.lot.kind}.3mf` });
   }
   // Print additional copies as needed rather than duplicating every empty cell.
   for (const kind of ["road", ...LOT_SCENES, "park", "water", "plaza"]) {
     const size = kind === "water" || kind === "plaza" ? 2 : 1;
     const piece = { lot: { kind }, items: [{ kind }], width: size, depth: size };
-    yield { name: `terrain-${kind}.3mf`, file: await model(towns[0], piece) };
+    pieces.push({ town: towns[0], piece, group: "terrain", kind: "Tile", label: kind, name: `terrain-${kind}.3mf` });
   }
+  return pieces;
+}
+
+export const pieceModel = ({ town, piece }) => model(town, piece);
+
+/** Draw a piece's printed relief in a cabinet projection, back rows first, as a catalog thumbnail. */
+export function piecePreview({ town, piece }, canvas) {
+  const T = town.theme, base = piece.lot?.kind === "road" ? T.road : T.ground;
+  const { width, depth, nx, ny, heights, colors } = pieceGrid(town, piece, base);
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height, squash = 0.6, plinth = 1.6;
+  let top = 0;
+  for (const h of heights) top = Math.max(top, h);
+  top += plinth;
+  const s = Math.min(W * 0.86 / width, H * 0.86 / (depth * squash + top));
+  const ox = (W - width * s) / 2, oy = (H - (depth * squash + top) * s) / 2 + top * s;
+  const dx = width / nx * s, dy = depth / ny * squash * s;
+  const rgb = (k, light) => `rgb(${[0, 1, 2].map(j => Math.round(Math.min(1, Math.max(0, colors[k * 3 + j] * light)) * 255))})`;
+  ctx.clearRect(0, 0, W, H);
+  for (let y = ny; y >= 0; y--) for (let x = 0; x <= nx; x++) {
+    const k = y * (nx + 1) + x, h = (plinth + heights[k]) * s;
+    const left = heights[x ? k - 1 : k], right = heights[x < nx ? k + 1 : k];
+    const back = heights[y < ny ? k + nx + 1 : k], front = heights[y ? k - nx - 1 : k];
+    // Light from the back left: slopes facing it brighten, the rest darken.
+    const light = Math.min(1.25, Math.max(0.55, 1 + (left - right) * 0.06 + (back - front) * 0.06));
+    const sx = ox + x * dx, sy = oy + (ny - y) * dy;
+    ctx.fillStyle = rgb(k, 0.62);
+    ctx.fillRect(sx, sy - h, dx + 0.6, h + dy);
+    ctx.fillStyle = rgb(k, light);
+    ctx.fillRect(sx, sy - h, dx + 0.6, dy + 0.6);
+  }
+}
+
+async function* models(towns) {
+  for (const entry of modelPieces(towns)) yield { name: entry.name, file: await pieceModel(entry) };
 }
 
 export const gameModels = towns => zip(models(towns), "application/zip");
