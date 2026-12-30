@@ -174,6 +174,8 @@ own opt-in learning, testing, production, community or enterprise state; and
 the software architecture model owns component graphs and merge-time change
 analysis. Observers may read projections, but domain-model decisions belong to
 their explicit adapters and never bypass the world or GitHub event rules.
+The [modeling inventory](modeling-inventory.md) records current mechanism
+owners, known overlaps and the incremental consolidation sequence.
 
 ```mermaid
 C4Component
@@ -259,6 +261,12 @@ C4Component
 ### 4.1 Code-Level Domain Contracts & State Invariants
 
 At the code level, RepoTown enforces explicit structural contracts across its simulation workers, canonical Studies service, declarative CLI/MCP layers, and replication protocol. Notably, `RunRecord.status` (**execution lifecycle**) and `ScientificOutcome.decision` (**statistical inference**) are modeled as orthogonal types so a clean 2-seed smoke run completes with `status: "completed"` and `decision: "insufficient-evidence"`, never masquerading as a confirmed empirical finding.
+
+The playbook review-requirement helper resolves the current human quorum and
+reviewer exclusions; the board still enforces the remaining offer blockers.
+Actions provisioning and execution share service-model precedence, not their
+sampling policy. Study comparisons expose persisted study-level limitations
+without asserting that they apply to every measurement.
 
 ```mermaid
 classDiagram

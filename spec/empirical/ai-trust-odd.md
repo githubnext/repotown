@@ -104,6 +104,16 @@ that the engine actually shipped or fixed a bug.
 
 ## Replay and TRACE
 
+### Catalog recipe fidelity boundary
+
+The catalog's `fidelityProfile` summarizes the runnable four-day recipe, not
+the longer research panel: it uses the native RepoTown scheduler and AI Trust
+choices for four synthetic authors, but does not enable the longitudinal
+developer model. The ten-day, 37-arm panel is a separate script-driven
+protocol. Beliefs, task quality and failure reports are assumed inputs; the
+town does not model a measured developer population, and replay consistency is
+not empirical validation.
+
 ```sh
 npm run build
 npm run --silent study -- public/cracktro/studies/ai-trust.json --jobs 2

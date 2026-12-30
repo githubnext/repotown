@@ -1,9 +1,13 @@
-const Config = {
+export const trustConfig = {
   policy: [1, "string"], minutes: [2, "uint32"], failure: [3, "bool"],
   adopters: [4, "uint32", "optional"], reviewers: [5, "uint32", "optional"],
   productivity: [6, "uint32", "optional"], defectDensity: [7, "double", "optional"],
   populationSeed: [8, "uint32", "optional"], workloadSeed: [9, "uint32", "optional"],
   developerModel: [10, "bool", "optional"], interactionStrategy: [11, "string", "optional"],
+};
+
+const Config = {
+  ...trustConfig,
   supervisionCapacity: [12, "uint32", "optional"], coordinationTooling: [13, "double", "optional"],
   learningAlternative: [14, "string", "optional"], horizonDays: [15, "uint32", "optional"],
   reviewEffort: [16, "string", "optional"],

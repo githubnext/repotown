@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -23,10 +24,14 @@ import {
 } from "../src/server/studies-http.mjs";
 import {
   createStudiesService,
+  recomputeResultsFromRecord,
   RUN_LIFECYCLE_STATES,
   STUDY_EVENT_TYPES,
 } from "../src/studies/api.mjs";
 import { executeTrialInWorker, isProcessAlive } from "../src/studies/store.mjs";
+import { extractParametersMetadata, introspectWorkerModel, validateAndResolveStudy } from "../src/studies/definitions.mjs";
+import { buildProvenanceManifest, studyDefinitionFingerprint } from "../src/studies/provenance.mjs";
+import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -59,6 +64,173 @@ async function invokeCli(argv, opts) {
   });
   return { exitCode, stdout: out, stderr: err };
 }
+
+/**
+ * @param {object} row
+ * @returns {Record<string, any>}
+ */
+function detailedDefinition(row) {
+  assert.ok("definition" in row && row.definition && typeof row.definition === "object");
+  return /** @type {Record<string, any>} */ (row.definition);
+}
+
+test("fidelity profile is catalog-backed discovery metadata across Studies transports", async () => {
+  const cwd = join(REPO_ROOT, ".fidelity-profile-no-runs");
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const definition = await service.describe("enterprise-campaign-surge");
+  const profile = definition.fidelityProfile;
+  assert.match(profile.executionPath, /campaignSurgeTrial.*enterprise-twin/);
+  assert.match(profile.granularity, /shared host/);
+  assert.match(profile.time, /24 hourly ticks.*42 days/);
+  assert.match(profile.workload, /synthetic.*twenty repositories/i);
+  assert.equal(profile.basis, "spec/empirical/enterprise-campaign-surge.md");
+  const listing = await service.search({ query: "enterprise-campaign-surge", details: true });
+  const row = listing.studies.find(row => row.id === "enterprise-campaign-surge");
+  assert.ok(row);
+  assert.deepEqual(detailedDefinition(row).fidelityProfile, profile);
+  const variant = { id: "surge-short-profile", template: "enterprise-campaign-surge", seeds: [7], steps: 1, arms: ["000000"] };
+  assert.deepEqual((await service.describe(variant)).fidelityProfile, profile);
+  assert.equal((await service.plan(variant)).horizon.steps, 1);
+  assert.deepEqual((await service.schema(variant))["x-repotown-study"].scientificContext.fidelityProfile, profile);
+  assert.deepEqual((await service.estimate(variant)).fidelityProfile, profile);
+  assert.equal(Object.hasOwn(await service.describe("campaign-portfolio"), "fidelityProfile"), false);
+  assert.equal(Object.hasOwn(await service.plan("campaign-portfolio"), "fidelityProfile"), false);
+  assert.equal(Object.hasOwn((await service.schema("campaign-portfolio"))["x-repotown-study"].scientificContext, "fidelityProfile"), false);
+  const actionsProfile = (await service.describe("actions-capacity")).fidelityProfile;
+  assert.match(actionsProfile.time, /horizonSeconds.*drains/);
+  assert.match(actionsProfile.workload, /fixed-duration attempts/);
+  assert.deepEqual((await service.plan("actions-capacity")).fidelityProfile, actionsProfile);
+  assert.deepEqual((await service.schema("actions-capacity"))["x-repotown-study"].scientificContext.fidelityProfile, actionsProfile);
+
+  const fidelityStudies = [
+    {
+      id: "ai-trust",
+      executionPath: /ai-trust\.js.*native RepoTown town.*developerModel/,
+      granularity: /Four synthetic authors.*two teams.*reviewer/,
+      time: /four daily cutoffs.*ten-day, 37-arm panel/,
+      workload: /one seeded issue per author.*hour 24/,
+      basis: "spec/empirical/ai-trust-odd.md",
+    },
+    {
+      id: "developer-assistance-productivity",
+      executionPath: /developer-assistance-productivity\.js.*developerTrial.*native RepoTown towns/,
+      granularity: /four synthetic authors and two reviewers.*voluntary access/,
+      time: /four daily steps.*364.*day seven/,
+      workload: /Eight declared seeds.*one issue per author/,
+      basis: "spec/empirical/augmented-developer.md#study-h-assistance-productivity",
+    },
+    {
+      id: "developer-skill-formation",
+      executionPath: /developer-skill-formation\.js.*assessment enabled.*native RepoTown/,
+      granularity: /Four synthetic authors and one reviewer.*six matched/,
+      time: /six steps.*three training days.*28-day no-practice interval/,
+      workload: /one synthetic issue per author.*Separate synthetic/,
+      basis: "spec/empirical/augmented-developer.md#study-i-skill-formation-and-unassisted-performance",
+    },
+    {
+      id: "developer-supervision-saturation",
+      executionPath: /developer-supervision-saturation\.js.*native RepoTown towns/,
+      granularity: /Four synthetic author-supervisors.*four configured agent-session slots/,
+      time: /four daily steps.*364.*day seven/,
+      workload: /Eight declared seeds.*three issues per author/,
+      basis: "spec/empirical/augmented-developer.md#study-j-supervision-saturation",
+    },
+  ];
+  for (const expected of fidelityStudies) {
+    const definition = await service.describe(expected.id);
+    const profile = definition.fidelityProfile;
+    assert.ok(profile, `${expected.id} has catalog-backed fidelity metadata`);
+    assert.match(profile.executionPath, expected.executionPath);
+    assert.match(profile.granularity, expected.granularity);
+    assert.match(profile.time, expected.time);
+    assert.match(profile.workload, expected.workload);
+    assert.equal(profile.basis, expected.basis);
+
+    const listing = await service.search({ query: expected.id, details: true });
+    const row = listing.studies.find(row => row.id === expected.id);
+    assert.ok(row);
+    assert.deepEqual(detailedDefinition(row).fidelityProfile, profile);
+    assert.deepEqual((await service.schema(expected.id))["x-repotown-study"].scientificContext.fidelityProfile, profile);
+    assert.deepEqual((await service.plan(expected.id)).fidelityProfile, profile);
+    assert.deepEqual((await service.estimate(expected.id)).fidelityProfile, profile);
+
+    const resolved = (await validateAndResolveStudy(expected.id, { cwd, repoRoot: REPO_ROOT })).resolved;
+    assert.ok(resolved);
+    const { fidelityProfile, ...legacyDefinition } = resolved.definition;
+    assert.ok(fidelityProfile);
+    const manifestArgs = {
+      runId: `profile-${expected.id}`, studyDef: resolved.definition, spec: { template: expected.id },
+      design: resolved.design, trialsPlan: resolved.trialsPlan,
+      workerFilePath: join(REPO_ROOT, `public/cracktro/studies/${expected.id}.js`),
+      recipeFilePath: join(REPO_ROOT, `public/cracktro/studies/${expected.id}.json`),
+      repoRoot: REPO_ROOT,
+    };
+    const manifest = buildProvenanceManifest(manifestArgs);
+    const legacyManifest = buildProvenanceManifest({ ...manifestArgs, studyDef: legacyDefinition });
+    assert.equal(manifest.fingerprints.definitionSha256, legacyManifest.fingerprints.definitionSha256);
+    assert.equal((await service.plan(expected.id)).definitionSha256, legacyManifest.fingerprints.definitionSha256);
+    assert.equal(Object.hasOwn(manifest, "fidelityProfile"), false);
+    assert.equal(Object.hasOwn(manifest.studyMetadata ?? {}, "fidelityProfile"), false);
+  }
+
+  const resolved = (await validateAndResolveStudy(variant, { cwd, repoRoot: REPO_ROOT })).resolved;
+  assert.ok(resolved);
+  const manifestArgs = {
+    runId: "profile-test", studyDef: resolved.definition, spec: variant,
+    design: resolved.design, trialsPlan: resolved.trialsPlan,
+    workerFilePath: join(REPO_ROOT, "public/cracktro/studies/enterprise-campaign-surge.js"),
+    recipeFilePath: join(REPO_ROOT, "public/cracktro/studies/enterprise-campaign-surge.json"),
+    repoRoot: REPO_ROOT,
+  };
+  const manifest = buildProvenanceManifest(manifestArgs);
+  const { fidelityProfile, ...oldDefinition } = resolved.definition;
+  const oldManifest = buildProvenanceManifest({ ...manifestArgs, studyDef: oldDefinition });
+  assert.equal(manifest.fingerprints.definitionSha256, oldManifest.fingerprints.definitionSha256);
+  assert.equal((await service.plan(variant)).definitionSha256, oldManifest.fingerprints.definitionSha256);
+  assert.equal(Object.hasOwn(manifest, "fidelityProfile"), false);
+  assert.equal(Object.hasOwn(manifest.studyMetadata ?? {}, "fidelityProfile"), false);
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const server = createStudiesMcpServer({ cwd, repoRoot: REPO_ROOT });
+  const serving = server.serveStdio({ input, output });
+  let buffer = "";
+  let id = 0;
+  const pending = new Map();
+  output.setEncoding("utf8");
+  output.on("data", chunk => {
+    buffer += chunk;
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const message = JSON.parse(line);
+      pending.get(message.id)?.(message);
+      pending.delete(message.id);
+    }
+  });
+  const rpc = (method, params) => new Promise(resolve => {
+    const requestId = ++id;
+    pending.set(requestId, resolve);
+    input.write(`${JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params })}\n`);
+  });
+  try {
+    await rpc("initialize", {});
+    for (const study of ["enterprise-campaign-surge", "actions-capacity", ...fidelityStudies.map(({ id }) => id)]) {
+      for (const method of ["describe", "schema", "plan", "estimate"]) {
+        const expected = await service[method](study);
+        const cli = await invokeCli(["studies", method, study, "--json"], { cwd, repoRoot: REPO_ROOT });
+        assert.equal(cli.exitCode, EXIT_CODES.OK);
+        assert.deepEqual(JSON.parse(cli.stdout), expected);
+        const reply = await rpc("tools/call", { name: `study_${method}`, arguments: { study } });
+        assert.deepEqual(reply.result.structuredContent, expected);
+      }
+    }
+  } finally {
+    input.end();
+    await serving;
+  }
+});
 
 test("workload importer transport: real fixture creator, CLI defines local-file import, MCP exposes inline import", async () => {
   const workloadRecord = {
@@ -192,8 +364,12 @@ test("MCP study_import_workload dispatches inline input to the mock service", as
 test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/schemas without importing public/engine/*", () => {
   const probeScript = `
     import Module from "node:module";
+    import studies from "./public/studies.json" with { type: "json" };
+    const assets = studies.find(row => row.id === "ai-trust").assets;
     Module.registerHooks({
       resolve(specifier, context, nextResolve) {
+        if (context.parentURL?.endsWith("/cracktro/studies/ai-trust.js") && !assets.includes(specifier.slice(2)))
+          throw new Error("UNDECLARED_AI_TRUST_ASSET:" + specifier);
         if (specifier.includes("public/engine/") || specifier.includes("/engine/city.js") || specifier.includes("/engine/modules/")) {
           throw new Error("FORBIDDEN_ENGINE_IMPORT:" + specifier);
         }
@@ -205,6 +381,8 @@ test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/sche
     const { studiesCommand } = await import("./src/cli/studies-cli.mjs");
     const svc = createStudiesService({ repoRoot: process.cwd(), cwd: process.cwd() });
     const list = await svc.list({ limit: 5 });
+    await svc.schema("ai-trust");
+    await svc.schema("developer-assistance-productivity");
     const desc = await svc.describe("campaign-portfolio");
     const schema = await svc.schema("campaign-portfolio");
     const valid = await svc.validate({ id: "my-camp", template: "campaign-portfolio", seeds: [7, 19, 41, 73] });
@@ -291,6 +469,7 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   const surgeEstimate = await service.estimate("enterprise-campaign-surge");
   assert.equal(surgeEstimate.totalTrials, 1024);
   assert.equal(surgeEstimate.sequentialAllocationHint.applicable, false);
+  assert.deepEqual(surgeEstimate.limitations, surge.limitations);
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");
 
@@ -300,6 +479,385 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.deepEqual(schema.$defs.TemplateArmName.enum, ["One approval", "Two approvals"]);
   assert.ok(schema.$defs.ParameterConfig.properties.requiredReviewers);
   assert.equal(schema.$defs.ParameterConfig.properties.requiredReviewers.type, "integer");
+
+  const portfolioSchema = await service.schema("campaign-portfolio");
+  assert.equal(portfolioSchema["x-repotown-study"].scientificContext.modelFidelity, def.model.fidelity);
+  assert.equal(portfolioSchema["x-repotown-study"].scientificContext.interpretation, def.interpretation);
+  assert.equal(Object.hasOwn(portfolioSchema["x-repotown-study"].scientificContext, "limitations"), false);
+
+  const surgeSchema = await service.schema("enterprise-campaign-surge");
+  assert.equal(surgeSchema["x-repotown-study"].scientificContext.modelFidelity, surge.model.fidelity);
+  assert.equal(surgeSchema["x-repotown-study"].scientificContext.interpretation, surge.interpretation);
+  assert.deepEqual(surgeSchema["x-repotown-study"].scientificContext.limitations, surge.limitations);
+});
+
+test("measurement limitation references must match canonical study metric IDs", () => {
+  assert.throws(
+    () => buildMetricsMetadata({
+      id: "reference-check",
+      metrics: ["knownMetric"],
+      limitations: [{ id: "bad-reference", measurements: ["misspelledMetric"] }],
+    }),
+    /references unknown metric\(s\): misspelledMetric/,
+  );
+});
+
+test("persisted pre-annotation manifests verify without acquiring newly scoped limitations", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-old-limitation-manifest-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const run = await service.run("enterprise-campaign-surge", {
+    seeds: [7],
+    steps: 1,
+    arms: ["100000", "100001"],
+    jobs: 1,
+  });
+  const runDir = join(cwd, ".repotown/runs", run.runId);
+  const manifestPath = join(runDir, "manifest.json");
+  const statePath = join(runDir, "state.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const currentDefinitionFingerprint = manifest.fingerprints.definitionSha256;
+  const scopedRecovery = manifest.studyMetadata.metricsMeta
+    .find((/** @type {any} */ metric) => metric.name === "recoveryDays")
+    .limitations.find((/** @type {any} */ limitation) => limitation.id === "recovery-validity");
+  assert.ok(scopedRecovery);
+  const currentResults = JSON.parse(await readFile(join(runDir, "results.json"), "utf8"));
+  assert.deepEqual(
+    currentResults.comparisons[0].metrics.recoveryDays.limitations.map((/** @type {any} */ limitation) => limitation.id),
+    ["recovery-validity"],
+  );
+  const currentComparison = await service.compare(run.runId);
+  assert.deepEqual(
+    currentComparison.comparisons[0].metrics.recoveryDays.limitationsByRun[run.runId],
+    [scopedRecovery],
+  );
+  const explanation = await service.explain(run.runId);
+  assert.ok(explanation.caveats.some((/** @type {string} */ caveat) =>
+    caveat.includes("[measurements: recoveryDays, postSurgeRecoveryHours]")));
+
+  // Recreate the persisted metadata shape from before metric-scoped annotations existed.
+  manifest.studyMetadata.metricsMeta = manifest.studyMetadata.metricsMeta.map(
+    (/** @type {any} */ metric) => {
+      const { limitations, ...legacyMetric } = metric;
+      return legacyMetric;
+    },
+  );
+  manifest.studyMetadata.limitations = manifest.studyMetadata.limitations.map(
+    (/** @type {any} */ limitation) => {
+      const { measurements, ...legacyLimitation } = limitation;
+      return legacyLimitation;
+    },
+  );
+  const legacyDefinitionFingerprint = studyDefinitionFingerprint({
+    templateId: manifest.templateId,
+    studyId: manifest.studyId,
+    measurementVersion: manifest.protocol.measurementVersion,
+    model: manifest.design.model,
+    steps: manifest.design.steps,
+    batchSteps: manifest.design.batchSteps,
+    seeds: manifest.design.seeds,
+    arms: manifest.design.arms,
+    question: manifest.protocol.question,
+    interpretation: manifest.studyMetadata.interpretation ?? null,
+    metrics: manifest.studyMetadata.metricsMeta,
+    factorial: manifest.studyMetadata.factorial ?? null,
+    limitations: manifest.studyMetadata.limitations,
+  });
+  assert.notEqual(legacyDefinitionFingerprint, currentDefinitionFingerprint);
+  manifest.fingerprints.definitionSha256 = legacyDefinitionFingerprint;
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+  const state = JSON.parse(await readFile(statePath, "utf8"));
+  state.definitionSha256 = legacyDefinitionFingerprint;
+  await writeFile(statePath, `${JSON.stringify(state, null, 2)}\n`);
+
+  const legacySummary = recomputeResultsFromRecord(await service.inspectRun(run.runId));
+  assert.equal(legacySummary.metrics.find((/** @type {any} */ metric) => metric.name === "recoveryDays").limitations, undefined);
+  assert.equal(legacySummary.comparisons[0].metrics.recoveryDays.limitations, undefined);
+  await writeFile(join(runDir, "results.json"), `${JSON.stringify(legacySummary, null, 2)}\n`);
+  const legacyApiResults = await service.results(run.runId);
+  assert.equal(legacyApiResults.metrics.find((/** @type {any} */ metric) => metric.name === "recoveryDays").limitations, undefined);
+  const legacyComparison = await service.compare(run.runId);
+  assert.equal(Object.hasOwn(legacyComparison.comparisons[0].metrics.recoveryDays, "limitationsByRun"), false);
+
+  const verification = await service.verify(run.runId, { jobs: 1 });
+  assert.equal(verification.verified, true);
+  assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "definition-fingerprint").ok, true);
+  assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "results-reduction-integrity").ok, true);
+  assert.equal(verification.checks.find((/** @type {any} */ check) => check.id === "deterministic-replay").ok, true);
+});
+
+test("developer Studies expose the native review policy without rewriting implicit treatments", async () => {
+  const service = createStudiesService({ cwd: REPO_ROOT, repoRoot: REPO_ROOT });
+  const template = "developer-assistance-productivity";
+  const spec = { id: "review-policy", template };
+  const policy = (await service.schema(template)).$defs.ParameterConfig.properties.reviewEffort;
+  assert.deepEqual(policy.enum, ["verification", "baseline"]);
+  assert.equal(policy.default, "verification");
+  assert.match(policy.description, /simulation\.aiTrust\.reviewEffort/);
+  const result = await service.search({ query: "simulation.aiTrust.reviewEffort", parameters: true });
+  assert.deepEqual(result.studies.map(row => row.id).sort(), [template, "developer-skill-formation", "developer-supervision-saturation"]);
+  const check = await validateAndResolveStudy(spec, { repoRoot: REPO_ROOT, cwd: REPO_ROOT });
+  assert.ok(check.resolved);
+  assert.equal(Object.hasOwn(check.resolved.recipe.arms.delegated, "reviewEffort"), false);
+  for (const reviewEffort of policy.enum)
+    assert.ok((await service.validate({ ...spec, parameters: { reviewEffort } })).valid);
+  assert.equal((await service.validate({ ...spec, parameters: { reviewEffort: "invalid" } })).valid, false);
+  const minutes = (await service.schema(template)).$defs.ParameterConfig.properties.minutes;
+  assert.equal(minutes.default, 15);
+  assert.match(minutes["x-unit"], /per size unit/);
+  assert.ok((await service.validate({ ...spec, parameters: { minutes: 0 } })).valid);
+  assert.equal((await service.validate({ ...spec, parameters: { minutes: 1441 } })).valid, false);
+  assert.equal((await service.schema("ai-trust")).$defs.ParameterConfig.properties.reviewEffort, undefined);
+});
+
+test("parameter discovery reuses canonical worker metadata across API, CLI, and MCP", async () => {
+  const cwd = join(REPO_ROOT, ".parameter-discovery-no-runs");
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const query = "REQUIRED REVIEWERS";
+  const result = await service.search({ query, parameters: true, details: true });
+  const gate = result.studies.find(row => row.id === "review-gates");
+  assert.ok(gate);
+  assert.ok("parameterMatches" in gate);
+  const matches = /** @type {any} */ (gate.parameterMatches);
+  const definition = await service.describe(gate.id);
+  assert.deepEqual(matches.model, definition.model);
+  assert.deepEqual(matches.items, definition.parameters.items.filter(p => p.name === "requiredReviewers"));
+  assert.deepEqual(detailedDefinition(gate), definition);
+  assert.equal((await service.search({ query })).total, 0);
+  const page = await service.search({ query, parameters: true, limit: 1, offset: 1, fields: ["id", "parameterMatches"] });
+  assert.equal(page.total, result.total);
+  assert.deepEqual(page.studies, result.studies.slice(1, 2).map(row => ({
+    id: row.id, parameterMatches: /** @type {any} */ (row).parameterMatches,
+  })));
+  const reviews = await service.search({ query: "review", parameters: true });
+  assert.ok(reviews.total > 1);
+  const second = await service.search({ query: "review", parameters: true, limit: 1, offset: 1 });
+  assert.equal(second.total, reviews.total);
+  assert.deepEqual(second.studies, reviews.studies.slice(1, 2));
+  const combined = await service.list({ query: "review-gates", parameterQuery: query, fields: ["id"] });
+  assert.deepEqual(combined.studies, [{ id: "review-gates" }]);
+  const cli = await invokeCli(["studies", "search", query, "--parameters", "--details", "--json"], { cwd });
+  assert.equal(cli.exitCode, EXIT_CODES.OK, cli.stderr);
+  assert.deepEqual(JSON.parse(cli.stdout), result);
+  const text = await invokeCli(["studies", "search", query, "--parameters"], { cwd });
+  assert.equal(text.exitCode, EXIT_CODES.OK, text.stderr);
+  assert.match(text.stdout, /review-gates\.js: requiredReviewers/);
+  const unknown = await invokeCli(["studies", "search", "which model determines review duration?", "--parameters"], { cwd });
+  assert.equal(unknown.exitCode, EXIT_CODES.OK, unknown.stderr);
+  assert.match(unknown.stdout, /Mechanism ownership remains unknown/);
+
+  const mcp = createStudiesMcpServer({ cwd, repoRoot: REPO_ROOT, service });
+  /** @type {Record<string, any> | undefined} */
+  let response;
+  await mcp.handleMessage({
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "study_list", arguments: { parameterQuery: query, details: true } },
+  }, message => { response = message; });
+  assert.ok(response);
+  assert.equal(response.result.isError, false);
+  const { query: _query, ...listing } = result;
+  assert.deepEqual(response.result.structuredContent, listing);
+  assert.deepEqual((await service.search({ query: "which model determines review duration?", parameters: true })).studies, []);
+  await assert.rejects(service.list({ parameterQuery: "  " }), /non-empty/);
+});
+
+test("parameter discovery retains exact local source identity and surfaces invalid definitions", async t => {
+  const cwd = join(REPO_ROOT, `.parameter-discovery-${randomUUID()}`);
+  const dir = join(cwd, ".repotown", "studies");
+  await mkdir(dir, { recursive: true });
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const path = join(dir, "different-file-name.json");
+  await writeFile(path, JSON.stringify({
+    id: "local-review", template: "review-gates", parameters: { requiredReviewers: 2 },
+  }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT, allowExternalFiles: false });
+  const result = await service.list({ source: "local", parameterQuery: "requiredReviewers", details: true });
+  assert.equal(result.studies.length, 1);
+  assert.equal(detailedDefinition(result.studies[0]).source, "local");
+  assert.equal(detailedDefinition(result.studies[0]).parameters.overrides.requiredReviewers, 2);
+  assert.equal(result.studies[0].id, "local-review");
+  await writeFile(path, JSON.stringify({ id: "local-review", template: "not-a-template" }));
+  await assert.rejects(service.list({ source: "local", parameterQuery: "review", fields: ["id"] }), /not-a-template/);
+});
+
+test("detailed study listing reuses canonical definitions across API, CLI, and MCP", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-details-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const { studiesCommand } = await import("../src/cli/studies-cli.mjs");
+  const options = {
+    source: /** @type {const} */ ("builtin"),
+    limit: 1,
+    details: true,
+    fields: ["id", "definition"],
+  };
+  const expected = await service.list(options);
+  assert.equal(expected.studies.length, 1);
+  const firstDetailed = detailedDefinition(expected.studies[0]);
+  assert.ok(firstDetailed.model.workerPath);
+  assert.ok(Array.isArray(firstDetailed.parameters.items));
+  assert.equal(studiesCommand.subcommands.find(command => command.name === "list").options.details.type, "boolean");
+  assert.equal(
+    buildMcpToolDefinitions().find(tool => tool.name === "study_list").inputSchema.properties.details.type,
+    "boolean",
+  );
+
+  const ordinaryList = await service.list({ source: "builtin", limit: 1 });
+  assert.equal(Object.hasOwn(ordinaryList.studies[0], "definition"), false);
+
+  const mcp = createStudiesMcpServer({ cwd, repoRoot: REPO_ROOT, service });
+  /** @type {Record<string, any> | undefined} */
+  let mcpResponse;
+  await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: {
+      name: "study_list",
+      arguments: { ...options, fields: ["id", "definition"] },
+    },
+  }, message => { mcpResponse = message; });
+  assert.ok(mcpResponse);
+  assert.equal(mcpResponse.result.isError, false);
+  assert.deepEqual(mcpResponse.result.structuredContent, expected);
+
+  const cliResponse = await invokeCli([
+    "studies", "list", "--source", "builtin", "--limit", "1",
+    "--details", "--fields", "id,definition", "--json",
+  ], { cwd, repoRoot: REPO_ROOT });
+  assert.equal(cliResponse.exitCode, EXIT_CODES.OK, cliResponse.stderr);
+  assert.deepEqual(JSON.parse(cliResponse.stdout), expected);
+
+  const searchOptions = {
+    query: "campaign-portfolio",
+    details: true,
+    limit: 50,
+    fields: ["id", "definition"],
+  };
+  const expectedSearch = await service.search(searchOptions);
+  const cliSearch = await invokeCli([
+    "studies", "search", searchOptions.query, "--details",
+    "--fields", "id,definition", "--json",
+  ], { cwd, repoRoot: REPO_ROOT });
+  assert.equal(cliSearch.exitCode, EXIT_CODES.OK, cliSearch.stderr);
+  assert.deepEqual(JSON.parse(cliSearch.stdout), expectedSearch);
+
+  /** @type {Record<string, any> | undefined} */
+  let mcpSearchResponse;
+  await mcp.handleMessage({
+    jsonrpc: "2.0",
+    id: 2,
+    method: "tools/call",
+    params: {
+      name: "study_list",
+      arguments: searchOptions,
+    },
+  }, message => { mcpSearchResponse = message; });
+  assert.ok(mcpSearchResponse);
+  assert.equal(mcpSearchResponse.result.isError, false);
+  assert.deepEqual(mcpSearchResponse.result.structuredContent, await service.list(searchOptions));
+
+  const undeclared = await service.list({
+    query: "campaign-portfolio",
+    details: true,
+    fields: ["id", "definition"],
+  });
+  assert.equal(Object.hasOwn(detailedDefinition(undeclared.studies[0]), "limitations"), false);
+  const declared = await service.list({
+    query: "enterprise-campaign-surge",
+    details: true,
+    fields: ["id", "definition"],
+  });
+  assert.ok(Array.isArray(detailedDefinition(declared.studies[0]).limitations));
+});
+
+test("detailed catalog preserves local file identity and skips unrequested definitions", async t => {
+  const cwd = join(REPO_ROOT, `.study-discovery-${randomUUID()}`);
+  const dir = join(cwd, ".repotown", "studies");
+  await mkdir(dir, { recursive: true });
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const localSpec = { id: "local-variant", template: "dummy", seeds: [7, 19], steps: 2 };
+  const localPath = join(dir, "different-name.json");
+  await writeFile(localPath, JSON.stringify(localSpec));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT, allowExternalFiles: false });
+  const options = { source: /** @type {const} */ ("local"), details: true, fields: ["id", "definition"] };
+  const result = await service.list(options);
+  assert.equal(result.studies.length, 1);
+  const row = result.studies[0];
+  assert.equal(row.id, localSpec.id);
+  const definition = detailedDefinition(row);
+  assert.equal(definition.source, "local");
+  assert.equal(definition.id, localSpec.id);
+  assert.deepEqual(definition.design.seeds, localSpec.seeds);
+  const fileDefinition = await service.describe(localPath);
+  assert.equal(fileDefinition.source, "file");
+  const { source: _fileSource, ...fileFields } = fileDefinition;
+  const { source: _localSource, ...localFields } = definition;
+  assert.deepEqual(localFields, fileFields);
+
+  const cli = await invokeCli(["studies", "list", "--source", "local", "--details", "--fields", "id,definition", "--json"], { cwd });
+  assert.equal(cli.exitCode, EXIT_CODES.OK, cli.stderr);
+  assert.deepEqual(JSON.parse(cli.stdout), result);
+  const mcp = createStudiesMcpServer({ cwd, repoRoot: REPO_ROOT, service });
+  /** @param {Record<string, any>} args */
+  async function mcpList(args) {
+    /** @type {Record<string, any> | undefined} */
+    let response;
+    await mcp.handleMessage({
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "study_list", arguments: args },
+    }, message => { response = message; });
+    assert.ok(response);
+    return response.result;
+  }
+  assert.deepEqual((await mcpList(options)).structuredContent, { ...result, limit: 50 });
+
+  await writeFile(join(dir, "filename-only.json"), JSON.stringify({ template: "dummy", seeds: [7] }));
+  const filenameOnly = await service.list({ ...options, query: "filename-only" });
+  assert.equal(filenameOnly.studies[0].id, "filename-only");
+  assert.equal(detailedDefinition(filenameOnly.studies[0]).id, "filename-only");
+  assert.equal(detailedDefinition(filenameOnly.studies[0]).source, "local");
+  assert.equal((await mcpList({ ...options, query: "filename-only" })).isError, false);
+
+  await writeFile(join(dir, "collision.json"), JSON.stringify({ id: "dummy", template: "dummy", title: "collision-marker" }));
+  await assert.rejects(service.list({ ...options, query: "collision-marker" }), /conflicts with a built-in study/);
+  const collisionMcp = await mcpList({ ...options, query: "collision-marker" });
+  assert.equal(collisionMcp.isError, true);
+  assert.match(collisionMcp.structuredContent.error.message, /conflicts with a built-in study/);
+  const collisionCli = await invokeCli(["studies", "search", "collision-marker", "--details", "--json"], { cwd });
+  assert.notEqual(collisionCli.exitCode, EXIT_CODES.OK);
+  assert.match(collisionCli.stderr, /conflicts with a built-in study/);
+
+  await writeFile(join(dir, "invalid.json"), JSON.stringify({ id: "invalid-local", template: "not-a-template" }));
+  const projected = { source: /** @type {const} */ ("local"), query: "invalid-local", details: true, fields: ["id"] };
+  assert.deepEqual((await service.list(projected)).studies, [{ id: "invalid-local" }]);
+  assert.deepEqual((await mcpList(projected)).structuredContent.studies, [{ id: "invalid-local" }]);
+  const projectedCli = await invokeCli(["studies", "search", "invalid-local", "--details", "--fields", "id", "--json"], { cwd });
+  assert.equal(projectedCli.exitCode, EXIT_CODES.OK, projectedCli.stderr);
+  assert.deepEqual(JSON.parse(projectedCli.stdout).studies, [{ id: "invalid-local" }]);
+  await assert.rejects(service.list({ ...projected, fields: ["id", "definition"] }), /Unknown study template/);
+});
+
+test("study metadata exposes existing synthesized defaults and observed parameter bounds", async () => {
+  const worker = await introspectWorkerModel(new URL("../public/cracktro/studies/dummy.js", import.meta.url).href);
+  assert.equal(worker.dt, undefined);
+  const definition = await createStudiesService({ cwd: REPO_ROOT, repoRoot: REPO_ROOT }).describe("dummy");
+  assert.equal(definition.model.dt, 1);
+
+  const params = extractParametersMetadata(
+    { types: { Config: { retryDays: [1, "uint32"], optionalRate: [2, "double", "optional"] } } },
+    { arms: { Reference: {}, Other: { retryDays: 4 } }, reference: "Reference" },
+  );
+  const retry = params.find(p => p.name === "retryDays");
+  assert.equal(retry.default, 0);
+  assert.equal(retry.unit, "days");
+  assert.equal(retry.required, false);
+  assert.equal(retry.range.minimum, 0);
+  assert.equal(retry.range.observedMin, 4);
+  const optional = params.find(p => p.name === "optionalRate");
+  assert.equal(optional.default, null);
+  assert.equal(optional.range.observedMin, null);
 });
 
 test("create, validate, register, conflict detection, and pre-execution planning (#576)", async t => {
@@ -810,6 +1368,66 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   const templatesRes = await sendRpc("resources/templates/list", {});
   assert.equal(templatesRes.result.resourceTemplates.length, 6);
 
+  const metadataService = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const authoritativeDefinition = await metadataService.describe("enterprise-campaign-surge");
+  const cliDescription = await invokeCli(
+    ["studies", "describe", "enterprise-campaign-surge", "--json"],
+    { cwd, repoRoot: REPO_ROOT },
+  );
+  assert.equal(cliDescription.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliDescription.stdout), authoritativeDefinition);
+  const mcpDescription = await sendRpc("tools/call", {
+    name: "study_describe",
+    arguments: { study: "enterprise-campaign-surge" },
+  });
+  assert.deepEqual(mcpDescription.result.structuredContent, authoritativeDefinition);
+
+  const authoritativeSchema = await metadataService.schema("enterprise-campaign-surge");
+  const cliSchema = await invokeCli(
+    ["studies", "schema", "enterprise-campaign-surge", "--json"],
+    { cwd, repoRoot: REPO_ROOT },
+  );
+  assert.equal(cliSchema.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliSchema.stdout), authoritativeSchema);
+  const mcpSchema = await sendRpc("tools/call", {
+    name: "study_schema",
+    arguments: { study: "enterprise-campaign-surge" },
+  });
+  assert.deepEqual(mcpSchema.result.structuredContent, authoritativeSchema);
+
+  const authoritativePlan = await metadataService.plan("enterprise-campaign-surge");
+  assert.deepEqual(authoritativePlan.limitations, authoritativeDefinition.limitations);
+  const cliPlan = await invokeCli(
+    ["studies", "plan", "enterprise-campaign-surge", "--json"],
+    { cwd, repoRoot: REPO_ROOT },
+  );
+  assert.equal(cliPlan.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliPlan.stdout), authoritativePlan);
+  const mcpPlan = await sendRpc("tools/call", {
+    name: "study_plan",
+    arguments: { study: "enterprise-campaign-surge" },
+  });
+  assert.deepEqual(mcpPlan.result.structuredContent, authoritativePlan);
+
+  const authoritativeEstimate = await metadataService.estimate("enterprise-campaign-surge");
+  assert.deepEqual(authoritativeEstimate.limitations, authoritativeDefinition.limitations);
+  const cliEstimate = await invokeCli(
+    ["studies", "estimate", "enterprise-campaign-surge", "--json"],
+    { cwd, repoRoot: REPO_ROOT },
+  );
+  assert.equal(cliEstimate.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliEstimate.stdout), authoritativeEstimate);
+  const mcpEstimate = await sendRpc("tools/call", {
+    name: "study_estimate",
+    arguments: { study: "enterprise-campaign-surge" },
+  });
+  assert.deepEqual(mcpEstimate.result.structuredContent, authoritativeEstimate);
+
+  const noLimitationsPlan = await metadataService.plan("campaign-portfolio");
+  assert.equal(Object.hasOwn(noLimitationsPlan, "limitations"), false);
+  const noLimitationsEstimate = await metadataService.estimate("campaign-portfolio");
+  assert.equal(Object.hasOwn(noLimitationsEstimate, "limitations"), false);
+
   const schema = toolsRes.result.tools.find((/** @type {any} */ tool) => tool.name === "study_workshop").inputSchema.properties;
   assert.deepEqual(schema.settings.properties.developers.enum, [1, 2, 4]);
   const workshop = await sendRpc("tools/call", {
@@ -928,6 +1546,60 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
 
   assert.deepEqual(cliResults, apiResults);
   assert.deepEqual(mcpResults, apiResults);
+
+  const noLimitationsCompare = await apiService.compare(mcpRunData.runId);
+  assert.equal(Object.hasOwn(noLimitationsCompare, "studyLimitations"), false);
+  const cliNoLimitationsCompare = await invokeCli(["studies", "compare", mcpRunData.runId, "--json"], { cwd });
+  assert.equal(cliNoLimitationsCompare.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliNoLimitationsCompare.stdout), noLimitationsCompare);
+  const mcpNoLimitationsCompare = await sendRpc("tools/call", {
+    name: "study_compare",
+    arguments: { runA: mcpRunData.runId },
+  });
+  assert.deepEqual(mcpNoLimitationsCompare.result.structuredContent, noLimitationsCompare);
+
+  const limitedRun = await apiService.run("enterprise-campaign-surge", {
+    seeds: [7],
+    steps: 1,
+    arms: ["100000", "100001"],
+    jobs: 2,
+  });
+  const reportedLimitations = (await apiService.results(limitedRun.runId)).limitations;
+  assert.ok(Array.isArray(reportedLimitations) && reportedLimitations.length > 0);
+  const limitationCompare = await apiService.compare(limitedRun.runId);
+  assert.deepEqual(limitationCompare.studyLimitations, { [limitedRun.runId]: reportedLimitations });
+  const cliLimitationCompare = await invokeCli(["studies", "compare", limitedRun.runId, "--json"], { cwd });
+  assert.equal(cliLimitationCompare.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliLimitationCompare.stdout), limitationCompare);
+  const mcpLimitationCompare = await sendRpc("tools/call", {
+    name: "study_compare",
+    arguments: { runA: limitedRun.runId },
+  });
+  assert.deepEqual(mcpLimitationCompare.result.structuredContent, limitationCompare);
+
+  const secondLimitedRun = await apiService.run("enterprise-campaign-surge", {
+    seeds: [7],
+    steps: 1,
+    arms: ["100000", "100001"],
+    jobs: 2,
+  });
+  const crossRunLimitations = await apiService.compare(limitedRun.runId, secondLimitedRun.runId);
+  assert.equal(crossRunLimitations.comparability.comparable, true);
+  assert.deepEqual(crossRunLimitations.studyLimitations, {
+    [limitedRun.runId]: reportedLimitations,
+    [secondLimitedRun.runId]: reportedLimitations,
+  });
+  const cliCrossRunLimitations = await invokeCli(
+    ["studies", "compare", limitedRun.runId, secondLimitedRun.runId, "--json"],
+    { cwd },
+  );
+  assert.equal(cliCrossRunLimitations.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliCrossRunLimitations.stdout), crossRunLimitations);
+  const mcpCrossRunLimitations = await sendRpc("tools/call", {
+    name: "study_compare",
+    arguments: { runA: limitedRun.runId, runB: secondLimitedRun.runId },
+  });
+  assert.deepEqual(mcpCrossRunLimitations.result.structuredContent, crossRunLimitations);
 
   // 7. Read run resources (`summary`, `metrics`, `manifest`) via MCP `resources/read`
   for (const suffix of ["summary", "metrics", "manifest"]) {

@@ -164,6 +164,7 @@ export const ARCHETYPE_PROFILES = Object.freeze({
 
 const ALLOWED_STUDY_KEYS = [
   "strategy",
+  "measurementVersion",
   "designActor",
   "executionActor",
   "evaluationActor",
@@ -277,6 +278,8 @@ export function testingStudySettings(input = {}) {
   fields(input, ALLOWED_STUDY_KEYS, at);
   return {
     strategy: enumDefault(input.strategy, TESTING_STRATEGIES, "traditional-ci", `${at}.strategy`),
+    ...(wholeDefault(input.measurementVersion, 1, 2, 1, `${at}.measurementVersion`) === 2
+      ? { measurementVersion: 2 } : {}),
     designActor: enumDefault(input.designActor, DESIGN_ACTOR_OPTIONS, "auto", `${at}.designActor`),
     executionActor: enumDefault(input.executionActor, EXECUTION_ACTOR_OPTIONS, "auto", `${at}.executionActor`),
     evaluationActor: enumDefault(input.evaluationActor, EVALUATION_ACTOR_OPTIONS, "auto", `${at}.evaluationActor`),
@@ -1157,7 +1160,7 @@ function createTrack({ seed, settings, calendar, budgetScale }) {
     agentInferencePerCall: 0.45,
     environmentHourCost: 6.5,
     releaseDelayHourCost: 140,
-  });
+  }, null, settings.measurementVersion);
 
   // Seed existing suite assets (e.g., larger & flakier in legacy orgs, lean in startups).
   /** @type {Array<ReturnType<typeof createTestAsset>>} */
@@ -1510,6 +1513,7 @@ export function testingSimulation(seed, config = {}) {
 
     return {
       week: primary.week,
+      ...(settings.measurementVersion === 2 ? { measurementVersion: 2 } : {}),
       uniqueConfirmedDefects: core.detection.uniqueConfirmedDefects,
       severityWeightedDiscovery: Number(core.detection.severityWeightedDiscovery.toFixed(4)),
       detectionProbability: Number(core.detection.detectionProbability.toFixed(4)),

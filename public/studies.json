@@ -15,6 +15,13 @@
     "interpretation": "A full 2^6 synthetic mechanism-sensitivity panel across four teams and twenty repositories with stage-level lifecycle instrumentation. Sixteen matched seeds (1,024 trials) with Benjamini-Hochberg FDR and Holm-Bonferroni FWER multiplicity control support exploratory synthetic mechanism comparisons only. No factor is empirically calibrated; do not use this study for production forecasts or causal recommendations.",
     "exploreMode": "aggregate",
     "odd": "enterprise-campaign-surge.md",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/enterprise-campaign-surge.js invokes campaignSurgeTrial in src/engine/enterprise-twin.js, with observational instrumentation from src/engine/enterprise-measurement.js.",
+      "granularity": "Synthetic repositories and teams compete for modeled runner and reviewer capacity; lifecycle instrumentation records individual work-item stages. Team isolation is a concurrency gate on a shared host, not independent runner pools.",
+      "time": "Each study step advances one simulated day with 24 hourly ticks; reviews can use a fractional shift clock. The registered horizon is 42 days, but variants may use fewer steps. Intra-hour runner preemption and sub-hour queue dynamics remain unobserved.",
+      "workload": "Four synthetic teams contain twenty repositories. Demand is generated or frozen-synthetic according to the selected factor. The surge covers zero-based days 14–20: generated demand has probability 0.9 each day, while frozen-synthetic demand uses calendar-dependent probabilities. No enterprise event log or observed demand series is imported.",
+      "basis": "spec/empirical/enterprise-campaign-surge.md"
+    },
     "metrics": [
       "clean", "reviewQueue", "peak", "recoveryDays", "teamInequality", "credits", "cancellations",
       "attention", "hidden", "debt", "coverage", "saturation", "peakAfterSurge", "proposals",
@@ -137,7 +144,7 @@
         "quantity": "Demand profile called frozen synthetic demand",
         "classification": "assumed",
         "basis": "The demand trace is generated from a fixed calendar-shaped synthetic recipe, not observed historical data.",
-        "applicability": { "population": "synthetic repositories", "operatingRegime": "weekday surge", "forecastHorizonDays": 42, "intendedUse": "matched demand-source contrast" }
+        "applicability": { "population": "synthetic repositories", "operatingRegime": "seven-day synthetic surge", "forecastHorizonDays": 42, "intendedUse": "matched demand-source contrast" }
       },
       {
         "id": "cross-model-equivalence",
@@ -151,6 +158,7 @@
         "quantity": "Post-surge recovery time under competing cancellation and censoring",
         "classification": "unidentifiable",
         "basis": "The legacy recoveryDays counter starts during the surge; postSurgeRecoveryHours requires full post-day-21 service drain and is right-censored (-1) whenever cancellation clears surge backlog without service.",
+        "measurements": ["recoveryDays", "postSurgeRecoveryHours"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "six-week surge", "forecastHorizonDays": 42, "intendedUse": "exploratory model-internal contrast only; use Kaplan-Meier RMST under cancellation" }
       },
       {
@@ -158,6 +166,7 @@
         "quantity": "Unbiased completion-time distribution under weekly backlog cancellation",
         "classification": "unidentifiable",
         "basis": "Weekly Sunday cancellation removes older waiting items preferentially, creating informative competing-risk censoring; naive completed-only waits are biased downward, and Kaplan-Meier RMST provides a non-parametric lower-bound summary under independent censoring assumptions only.",
+        "measurements": ["reviewWaitP50", "reviewWaitP75", "reviewWaitP90", "reviewWaitP99", "reviewRmstHours"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "weekly-cancel backlog mode", "forecastHorizonDays": 42, "intendedUse": "report completed, canceled and KM-RMST together" }
       },
       {
@@ -165,6 +174,7 @@
         "quantity": "General product delivery, value and offered-work completion rate",
         "classification": "unidentifiable",
         "basis": "Clean counts are accepted sustained incident-free maintenance changes; proposals omit eligible and unfinished work, so no valid enterprise throughput denominator is available.",
+        "measurements": ["clean", "proposals"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "six-week surge", "forecastHorizonDays": 42, "intendedUse": "do not interpret clean counts as product delivery" }
       },
       {
@@ -172,6 +182,7 @@
         "quantity": "Runner occupancy, billed runner time and fleet utilization",
         "classification": "unidentifiable",
         "basis": "runnerHours sums sampled worker runtimes for completed executions, including failures; runnerLeaseUtilization and runnerServiceUtilization separate modeled lease occupancy from active execution, but neither measures billed cloud runner capacity.",
+        "measurements": ["runnerHours", "runnerLeaseUtilization", "runnerServiceUtilization"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "six-week surge", "forecastHorizonDays": 42, "intendedUse": "synthetic lease-versus-service sensitivity only" }
       },
       {
@@ -179,6 +190,7 @@
         "quantity": "Stationary steady-state Little's Law equivalence during a transient surge",
         "classification": "assumed",
         "basis": "Sample-path Little's Law (L_q = lambda_all * W_q_all) holds identically over [0, T] by conservation; completed-only steady-state L_q = lambda_completed * W_q_completed fails under surge transients and backlog cancellation.",
+        "measurements": ["littleLawRelError"],
         "applicability": { "population": "synthetic enterprise twin", "operatingRegime": "non-stationary six-week surge", "forecastHorizonDays": 42, "intendedUse": "verify event accounting, not steady-state capacity formulas" }
       }
     ]
@@ -314,14 +326,28 @@
     "title": "AI trust and delegation",
     "question": "After an API regression, who still delegates when independent review is required?",
     "odd": "ai-trust-odd.md",
+    "fidelityProfile": {
+      "executionPath": "The four-step recipe public/cracktro/studies/ai-trust.json runs ai-trust.js, which builds a native RepoTown town through aiTrustTown and town.createWorld. Native issue, delegation, review, repair, CI and runner rules are active; the recipe does not enable the longitudinal developerModel.",
+      "granularity": "Four synthetic authors in two teams and two independent reviewer/repair residents by default. Choices and trust/distrust updates occur through the native AI Trust playbook; starting beliefs, reports, task skills and defects are synthetic assumptions, not observed developer behavior.",
+      "time": "The catalog recipe observes four daily cutoffs, starting Monday at 09:00, and has no drain period. It is an interactive illustration, not the ten-day, 37-arm panel run by scripts/ai-trust-study.mjs; the two protocols must not be conflated.",
+      "workload": "The seed-7, two-arm recipe offers one seeded issue per author per workday and compares optional with guarded review after a synthetic API regression at hour 24. Choice opportunities and submitted work are endogenous; there is no imported repository history, participant data or measured trust.",
+      "basis": "spec/empirical/ai-trust-odd.md"
+    },
     "metrics": ["delegations", "verified", "trust", "distrust", "failures", "merges", "debt", "value", "backlog"],
-    "assets": ["ai-trust-town.js", "ai-trust-design.json"]
+    "assets": ["ai-trust-town.js", "ai-trust-design.json", "developer-schema.js"]
   },
   {
     "id": "developer-assistance-productivity",
     "title": "Developer Assistance Productivity",
     "question": "Under matched work, how does access to coding agents change merged output, unfinished demand and activity-level cognitive participation?",
     "odd": "augmented-developer.md#study-h-assistance-productivity",
+    "fidelityProfile": {
+      "executionPath": "developer-assistance-productivity.js invokes developerTrial through developer-schema.js and runs native RepoTown towns. The recipe enables developerModel and the AI Trust choice model, using native task, session, review, repair, CI and Actions scheduling; strategy effects and learning parameters are synthetic.",
+      "granularity": "Each town has four synthetic authors and two reviewers. The registered comparison is manual work versus voluntary access for all four authors; human activity, agent sessions, verification and waiting are measured from town state, not inferred from real developer observations.",
+      "time": "The registered recipe uses four daily steps (four simulated days). Variants may set horizonDays through 364; beyond day seven the worker changes to one issue per author each Monday, so extended runs are not constant-load extrapolations.",
+      "workload": "Eight declared seeds pair manual and access arms on keyed synthetic weekday demand, with one issue per author per workday during the four-day recipe. Access does not force delegation, and policy can change which work is submitted or merged; merges are not releases.",
+      "basis": "spec/empirical/augmented-developer.md#study-h-assistance-productivity"
+    },
     "historicalDoc": "augmented-developer.md",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -353,6 +379,13 @@
     "title": "Developer Skill Formation",
     "question": "How do manual, tutor and delegator strategies during matched work relate to subsequent unassisted task outcomes?",
     "odd": "augmented-developer.md#study-i-skill-formation-and-unassisted-performance",
+    "fidelityProfile": {
+      "executionPath": "developer-skill-formation.js uses developerSimulator with assessment enabled and developerTrial to create native RepoTown training and assessment towns. developerModel and synthetic AI Trust choices are active; structured diagnosis, explanation and recognition probes call a synthetic helper outside town queues, not an external proficiency test.",
+      "granularity": "Four synthetic authors and one reviewer train under six matched manual, tutor or delegator × engagement or neutral arms. Only modeled capability values transfer to fresh manual assessment towns; confidence, task histories and real human skill do not.",
+      "time": "The recipe has six steps: three training days and three separate three-day assessment forms. A modeled 28-day no-practice interval precedes the delayed form; it applies assumed forgetting and is not 28 days of observed human follow-up.",
+      "workload": "Eight declared seeds pair six arms; each training day supplies one synthetic issue per author, and each fresh immediate, delayed or transfer form repeats that demand. Separate synthetic diagnosis, explanation and recognition probes do not establish free-form coding mastery or real-world transfer.",
+      "basis": "spec/empirical/augmented-developer.md#study-i-skill-formation-and-unassisted-performance"
+    },
     "historicalDoc": "augmented-developer.md",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -431,6 +464,13 @@
     "title": "Developer Supervision Saturation",
     "question": "When does concurrent agent delegation exceed effective human supervision capacity?",
     "odd": "augmented-developer.md#study-j-supervision-saturation",
+    "fidelityProfile": {
+      "executionPath": "developer-supervision-saturation.js runs developerTrial in native RepoTown towns with developerModel, the AI Trust choice model, parallel delegation and native session, attention, review, repair and CI scheduling. Supervision capacity and tooling are explicit synthetic parameters, not measured human limits.",
+      "granularity": "Four synthetic author-supervisors, two reviewers and four configured agent-session slots are compared across capacity 1 or 4 and tooling 0 or 1. Load and unattended time are aggregated from per-supervisor town measurements.",
+      "time": "The registered recipe observes four daily steps (four simulated days). Its optional horizonDays extension is capped at 364; after day seven the worker injects one issue per author each Monday, so long horizons use a lighter workload.",
+      "workload": "Eight declared seeds compare the 2×2 capacity/tooling arms on matched synthetic demand, with three issues per author per workday in the fleet recipe. The short panel cannot identify a human supervision threshold or validate long-run saturation.",
+      "basis": "spec/empirical/augmented-developer.md#study-j-supervision-saturation"
+    },
     "historicalDoc": "augmented-developer.md",
     "exploreMode": "snapshot",
     "interpretation": "Canonical NPC activity is compared across matched supervision capacity and coordination tooling; outcomes remain synthetic mechanism evidence.",
@@ -815,6 +855,13 @@
     "title": "Shared Actions runners",
     "question": "Can two more Linux runners clear a shared queue of builds and automation?",
     "odd": "actions.md",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/actions-capacity.js selects the synthetic Actions workload or the offline workload adapter; both use the Actions runtime.",
+      "granularity": "Individual workflows and jobs share configured runner capacity. The registered synthetic arms compare two and four Linux runners across eight repositories; variants may change these settings.",
+      "time": "Synthetic trials observe four 30-minute steps without draining. Imported replay uses one worker step, observes at the workload's horizonSeconds, then drains selected arrivals for completion metrics.",
+      "workload": "The default workload uses seeded synthetic arrivals. An imported workload supplies fixed-duration attempts and dependencies; runner service excludes source queue, pickup and embedded inference time.",
+      "basis": "spec/empirical/actions.md"
+    },
     "metrics": ["backlog", "p95", "success", "cancellations", "wasted", "cost", "inference", "utilization", "violations", "workflowElapsed", "agentStartDelay", "runnerSeconds", "knownCredits", "missingCreditAttempts"],
     "metricDefinitions": {
       "p95": { "unit": "seconds", "direction": "lower", "description": "Eligible job wait. Offline replay uses nearest-rank P95 across all selected jobs after drain, including zero waits." },
@@ -1128,6 +1175,16 @@
     "question": "With equal weekly testing capacity, how do manual, exploratory, traditional CI, AI-generated, agentic exploratory and hybrid strategies compare in discovery, coverage and escaped incidents?",
     "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
     "interpretation": "Matched 16-week common-random-numbers comparison at equal budget. Distinguish codeCoverage from behavioralCoverage, mutationScore and actualDefectDetection; high coverage with weak oracles can coexist with poor defect detection. Missing latencies, costs per discovery and break-even weeks are -1.",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/testing-strategy-comparison.json selects testing-strategy-comparison.js, which calls testingSimulator from testing-schema.js; the shared worker invokes testingSimulation in src/engine/testing-study.js.",
+      "granularity": "Eight strategy arms update one synthetic SaaS team per seed each model week. Default trial results retain only the terminal aggregate; opt-in --trajectory captures per-week snapshots. The catalog does not export per-test or per-defect events.",
+      "time": "The recipe advances 16 steps of one modeled 168-hour week. Default runs return only the terminal aggregate at week 16; --trajectory opts into the weekly states. Sub-week hours support internal scheduling, not finer default observations.",
+      "workload": "Eight declared seeds pair arms on seeded common-random-number revision, change and latent-defect draws. The SaaS calendar generates roughly ten revisions per week and latent defects across the model's defect categories; no repository history or measured defect stream is imported.",
+      "resources": "The model fixes a four-engineer team at 160 engineering hours per week and each A arm receives the default 24 testing hours per week. Automated arms use modeled Linux Actions capacity (six slots by default); manual-only arms do not receive automated assets. Equal budget is not equal realized cost.",
+      "interventions": "The recipe contrasts scripted manual, manual exploration, human-authored CI, weak-oracle generated tests, hybrid regression plus exploration, same-agent AI-generated tests, cross-family/specification agentic exploration, and adaptive hybrid allocation.",
+      "limitations": "The ODD protocol describes three repository defect-mix profiles, but this recipe fixes the default SaaS archetype and does not vary a defect-mix factor. Strategies and defects are synthetic; the default result is a terminal aggregate, not a weekly series or observations of GitHub repositories or a real testing workforce.",
+      "basis": "spec/empirical/testing-effectiveness.md#14-experimental-study-suite-studies-ag"
+    },
     "metrics": [
       "uniqueConfirmedDefects", "severityWeightedDiscovery", "detectionProbability", "escapedDefects", "incidents",
       "regressionRecurrence", "avoidedDefects", "codeCoverage", "behavioralCoverage", "mutationScore",
@@ -1143,10 +1200,21 @@
   },
   {
     "id": "testing-automation-roi",
+    "measurementVersion": 2,
     "title": "Testing Automation Break-Even and ROI",
     "question": "Across release frequency, interface volatility, authoring cost, maintenance capacity and runner pricing, when does test automation repay its lifecycle cost?",
     "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
     "interpretation": "Matched 24-week lifecycle economics comparison anchored to Dobslaw et al. (2019). Compare automationRoi, netRoi, breakEven, projectedBreakEven, maintenanceBurden and testingCost. Break-even -1 means automation has not repaid implementation and maintenance outlays within the horizon.",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/testing-automation-roi.json selects testing-automation-roi.js, which calls testingSimulator from testing-schema.js; the shared worker invokes testingSimulation in src/engine/testing-study.js.",
+      "granularity": "Seven arms update seeded synthetic SaaS workloads each model week, including automation assets, maintenance, CI attempts and incident costs. Default trial results retain only the terminal aggregate; opt-in --trajectory captures per-week snapshots.",
+      "time": "The recipe advances 24 steps of one modeled 168-hour week. Default runs return only the terminal aggregate at week 24; --trajectory opts into the weekly states. Break-even is reported by week and is -1 when not realized within the horizon; sub-week timing is internal model detail.",
+      "workload": "Eight declared seeds use the generated revision and latent-defect calendar. Arms can change release cadence and volatility, which also change calendar generation; the counterfactual tracks within a trial share that trial's calendar. No industrial GUI history is replayed.",
+      "resources": "The model uses four engineers (160 engineering hours per week), a default 24-hour weekly testing budget, and a default six-slot modeled Linux runner pool. Recipe arms alter runner price and testing allocations; idle runner capacity is not equivalent to measured industrial utilization.",
+      "interventions": "The seven recipe arms compare a manual baseline with synthetic automation regimes spanning 1–14 releases per week, 10%–85% interface volatility, implementation-cost multipliers, maintenance shares, runner prices and test selection.",
+      "limitations": "The canonical protocol names per-PR/weekly/monthly cadence and suite coupling, but the catalog recipe uses numeric releases-per-week values and does not sweep an explicit coupling parameter. Dobslaw et al. motivates the question; these outputs are synthetic model economics, not a measured GUI break-even estimate.",
+      "basis": "spec/empirical/testing-effectiveness.md#14-experimental-study-suite-studies-ag"
+    },
     "metrics": [
       "automationRoi", "netRoi", "breakEven", "projectedBreakEven", "testingCost", "totalCost",
       "maintenanceBurden", "maintenanceBacklog", "assetDecay", "obsoleteTests", "avoidedDefects",
@@ -1160,9 +1228,19 @@
   {
     "id": "testing-automation-saturation",
     "title": "Testing Automation Saturation",
-    "question": "As automation share rises from 0% to 95% of testing capacity, where do maintenance debt, runner queues and exploratory starvation create diminishing or negative marginal returns?",
+    "question": "Across an 18-week automation-share ladder from 0% to 95% of testing capacity, where do maintenance debt, runner queues and exploratory starvation create diminishing or negative marginal returns?",
     "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
-    "interpretation": "Matched 20-week saturation sweep across progressive automation shares. Compare marginalDiscoveryValue, severityWeightedMdv, maintenanceBacklog, ciTurnaroundMinutes, runnerWaitMinutes, uniqueManualDiscoveries and escapedDefects.",
+    "interpretation": "Matched 18-week saturation sweep across progressive automation shares. Compare marginalDiscoveryValue, severityWeightedMdv, maintenanceBacklog, ciTurnaroundMinutes, runnerWaitMinutes, uniqueManualDiscoveries and escapedDefects.",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/testing-automation-saturation.json selects testing-automation-saturation.js, which calls testingSimulator from testing-schema.js; the shared worker invokes testingSimulation in src/engine/testing-study.js.",
+      "granularity": "Seven arms update seeded synthetic SaaS trials each model week. Default trial results retain only the terminal discovery, coverage, cost and queue aggregates; opt-in --trajectory captures per-week snapshots.",
+      "time": "The actual catalog recipe advances 18 steps of one modeled 168-hour week. Default runs return only the terminal aggregate at week 18; --trajectory opts into the weekly states. The longer horizon mentioned in the ODD is not this recipe's horizon.",
+      "workload": "Seeded common-random-number synthetic revisions and latent defects are generated by the shared SaaS calendar. The 95% coverage-only arm also weakens oracle strength; this is a model intervention, not an observed saturation threshold.",
+      "resources": "The fixed modeled team is four engineers (160 engineering hours per week) with the default 24-hour weekly test budget. Runner capacity is four Linux slots in the 0%–80% arms and three in both 95% arms; no real runner utilization is imported.",
+      "interventions": "The recipe compares 0%, 20%, 40%, 60%, 80% and 95% automation allocations, plus a second 95% weak-oracle coverage-only arm. Exploration and maintenance allocations change by arm along with strategy and, at 95%, runner capacity.",
+      "limitations": "The canonical protocol describes a 20-week saturation analysis and marginal shifts to specification oracles; the actual recipe is 18 weeks and its arms are fixed settings, not a within-run threshold-triggered budget switch. All workloads and saturation outcomes are synthetic.",
+      "basis": "spec/empirical/testing-effectiveness.md#14-experimental-study-suite-studies-ag"
+    },
     "metrics": [
       "marginalDiscoveryValue", "severityWeightedMdv", "uniqueConfirmedDefects", "severityWeightedDiscovery",
       "escapedDefects", "incidents", "regressionRecurrence", "avoidedDefects", "maintenanceBurden",
@@ -1179,6 +1257,16 @@
     "question": "How do test flakiness, retry policies, quarantine thresholds and triage capacity reshape developer signal trust, CI feedback latency and escaped incidents?",
     "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
     "interpretation": "Matched 18-week feedback-loop study anchored to Micco (2016). Compare signalTrust, flakinessRate, falsePositiveRate, failurePrecision, ignoredFailures, ciTurnaroundMinutes, investigationLatencyHours and escapedDefects.",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/testing-flakiness-trust.json selects testing-flakiness-trust.js, which calls testingSimulator from testing-schema.js; the shared worker invokes testingSimulation in src/engine/testing-study.js.",
+      "granularity": "Six arms update seeded synthetic SaaS trials each model week; test attempts and retries are internally modeled. Default trial results retain only terminal reliability, trust, triage and delivery aggregates; opt-in --trajectory captures per-week snapshots.",
+      "time": "The recipe advances 18 steps of one modeled 168-hour week. Default runs return only the terminal aggregate at week 18; --trajectory opts into the weekly states. CI turnaround is in minutes and investigation latency in hours, not a finer default observation interval.",
+      "workload": "All arms use generated revisions and latent defects from the seeded SaaS calendar, while per-arm test flakiness changes synthetic check outcomes. There is no imported CI telemetry or Google test corpus.",
+      "resources": "Each arm uses the fixed four-engineer team (160 hours per week) and default 24 testing hours per week. Runner capacity defaults to six Linux slots, except the three-retry arm's four slots; investigation capacity and maintenance shares vary in selected arms.",
+      "interventions": "The recipe varies base flakiness (1%, 12%, or 34%), retries (0, 1, or 3), quarantine policy (conservative, none, or proactive), investigation capacity and maintenance share across six scenarios.",
+      "limitations": "The canonical protocol's stated 0%–5% flake range and quarantine threshold are not the recipe's full intervention: it deliberately stress-tests up to 34% and selects named policies rather than a numeric threshold. Modeled trust and flake outcomes are not field estimates from Micco (2016).",
+      "basis": "spec/empirical/testing-effectiveness.md#14-experimental-study-suite-studies-ag"
+    },
     "metrics": [
       "signalTrust", "flakinessRate", "falsePositiveRate", "failurePrecision", "ignoredFailures",
       "escapedDefects", "incidents", "ciTurnaroundMinutes", "runnerWaitMinutes", "investigationLatencyHours",
@@ -1194,6 +1282,16 @@
     "question": "When coding agents author both implementation and tests, how do separate agents, cross-family models, independent specifications, property checks, human review and exploration reduce correlated failures?",
     "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
     "interpretation": "Matched 16-week study combining multi-stage candidate filtering (Alshahwan et al., 2024) with correlated implementation-oracle error hypotheses. Compare correlatedErrors, candidateAcceptanceRate, usefulGenerationRate, uniqueManualDiscoveries, escapedDefects and productionQuality.",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/testing-agent-independence.json selects testing-agent-independence.js, which calls testingSimulator from testing-schema.js; the shared worker invokes testingSimulation in src/engine/testing-study.js.",
+      "granularity": "Six arms update seeded synthetic SaaS trials each model week. Default trial results retain only terminal discovery, acceptance, correlation and escape aggregates; opt-in --trajectory captures per-week snapshots. Correlated-error counts and candidate rates are modeled, not external agent-session observations.",
+      "time": "The recipe advances 16 steps of one modeled 168-hour week. Default runs return only the terminal aggregate at week 16; --trajectory opts into the weekly states. Internal implementation, verification and review costs use the modeled ledger; there is no external agent-session timeline.",
+      "workload": "Seeded synthetic revisions and defects are generated by the shared calendar. Agent authorship, shared assumptions and test evidence are represented by configured model variables and synthetic author/testing artifacts, not real code-generation logs.",
+      "resources": "The model fixes four engineers at 160 engineering hours per week, a default 24-hour testing budget and six Linux runner slots. Agent share, assertion-review effort, automation and exploration allocations vary by arm.",
+      "interventions": "The six scenarios compare same-agent tests with low or high human review, a separate same-family agent, cross-family tests plus an independent specification, property validation and historical replay, and a hybrid human-exploration/independent-agent arm.",
+      "limitations": "The canonical protocol proposes provenance × filter-gate × shared-assumption-factor combinations; this recipe is six selected configurations, not that factorial sweep. TestGen-LLM evidence motivates the funnel, but the worker does not call an LLM or estimate real-world correlated specification errors.",
+      "basis": "spec/empirical/testing-effectiveness.md#14-experimental-study-suite-studies-ag"
+    },
     "metrics": [
       "correlatedErrors", "candidateAcceptanceRate", "usefulGenerationRate", "escapedDefects", "incidents",
       "uniqueConfirmedDefects", "severityWeightedDiscovery", "uniqueManualDiscoveries", "uniqueAutomatedDiscoveries",
@@ -1209,6 +1307,16 @@
     "question": "How does optimal testing investment differ across startups, high-frequency SaaS teams, mature enterprises, legacy codebases and safety-critical regulated environments?",
     "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
     "interpretation": "Matched 20-week comparison across organizational archetypes. Compare productionQuality, netRoi, automationRoi, breakEven, maintenanceBacklog, regressionRecurrence, escapedDefects and operationalRisk within compatible risk regimes.",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/testing-organizational-maturity.json selects testing-organizational-maturity.js, which calls testingSimulator from testing-schema.js; the shared worker invokes testingSimulation in src/engine/testing-study.js.",
+      "granularity": "Seven arms update modeled quality, economics, maintenance and risk each model week. Default trial results retain only terminal aggregates; opt-in --trajectory captures per-week snapshots. The recipe uses two startup settings, SaaS, enterprise, two legacy settings and regulated settings, not separate real organizations.",
+      "time": "The recipe advances 20 steps of one modeled 168-hour week. Default runs return only the terminal aggregate at week 20; --trajectory opts into the weekly states. Its horizon is five modeled months, not a continuous study of observed companies.",
+      "workload": "Each seed creates a synthetic revision and defect calendar from the selected archetype. Archetypes change modeled component count, revisions per week, incident cost, environment/requirements quality, volatility, regression coupling and legacy suite assets; no company or repository records are imported.",
+      "resources": "All scenarios retain the four-engineer team (160 engineering hours per week) and default six-slot Linux runner pool. Recipe testing budgets range from 16 to 36 hours per week, and release cadence ranges from one to twelve per week; runner capacity is not an arm factor.",
+      "interventions": "The seven configurations vary startup/SaaS/enterprise/legacy/regulated archetypes, strategy, test budget and modality shares. The two legacy arms contrast maintenance-starved and rehabilitated settings; the regulated arm adds stronger oracles, independent specification and property validation.",
+      "limitations": "The protocol lists runner capacity, review gates, specification discipline and protected maintenance as a multi-factor design; this recipe selects seven archetype configurations and does not independently factorially manipulate those factors. Safety-critical labels are synthetic assumptions, not regulatory validation.",
+      "basis": "spec/empirical/testing-effectiveness.md#14-experimental-study-suite-studies-ag"
+    },
     "metrics": [
       "productionQuality", "netRoi", "automationRoi", "breakEven", "projectedBreakEven", "testingCost",
       "totalCost", "escapedDefects", "incidents", "regressionRecurrence", "avoidedDefects", "maintenanceBacklog",
@@ -1224,6 +1332,16 @@
     "question": "What Pareto trade-offs emerge across quality, cost, delivery speed, human workload and operational risk when allocating human exploration, CI automation and agentic testing?",
     "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
     "interpretation": "Matched 18-week multi-objective comparison across five Pareto objectives (productionQuality, totalCost, ciTurnaroundMinutes, humanWorkloadHours, operationalRisk). Inspect the non-dominated frontier rather than optimizing a single scalar composite.",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/testing-adaptive-allocation.json selects testing-adaptive-allocation.js, which calls testingSimulator from testing-schema.js; the shared worker invokes testingSimulation in src/engine/testing-study.js.",
+      "granularity": "Seven arms update quality, cost, speed, workload and risk each model week for seeded synthetic SaaS trials. Default trial results retain only terminal aggregates; opt-in --trajectory captures per-week snapshots. The registered comparison keeps five objectives separate rather than combining them into one score.",
+      "time": "The recipe advances 18 steps of one modeled 168-hour week. Default runs return only the terminal aggregate at week 18; --trajectory opts into the weekly states. Adaptive allocation is evaluated within the sequence; the recipe has no separate greenfield, churn and stabilization phases.",
+      "workload": "Arms share the synthetic seeded SaaS revision/defect generator unless an arm's settings alter its draws. The controller receives model-maintained recent check failures, deadline pressure, maintenance backlog, escaped count and behavioral coverage as its adjustment inputs.",
+      "resources": "The model fixes four engineers at 160 engineering hours per week and defaults to 24 testing hours and six Linux runner slots; recipe budgets range from 16 to 34 hours. Runner capacity is not independently varied in this comparison.",
+      "interventions": "Seven arms compare static manual-heavy, automation-heavy and balanced allocations with quality-first, speed/cost-lean and low-human-workload adaptive configurations, including an adaptive MDV controller.",
+      "limitations": "The canonical protocol describes phased regime shifts; the actual recipe varies fixed arm settings on generated workloads rather than imposing those phases. The controller's synthetic feedback and Pareto outcomes do not establish that the policy improves real testing teams.",
+      "basis": "spec/empirical/testing-effectiveness.md#14-experimental-study-suite-studies-ag"
+    },
     "metrics": [
       "productionQuality", "totalCost", "ciTurnaroundMinutes", "humanWorkloadHours", "operationalRisk",
       "testingCost", "netRoi", "automationRoi", "marginalDiscoveryValue", "severityWeightedMdv",

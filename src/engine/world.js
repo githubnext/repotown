@@ -535,7 +535,7 @@ function createWorld(state, gameInput, options = {}) {
     if (runtime.size) {
       for (const r of runtime.values()) {
         const n = r.api.self, scripted = !r.player && !playbooks?.holds(n.id);
-        r.preempted = scripted && production && !production.available(n.id);
+        r.preempted = scripted && production && !production.allocate(n.id);
         if (scripted && !r.preempted) resume(n, r);
       }
       for (const r of runtime.values()) {
@@ -773,7 +773,7 @@ function createWorld(state, gameInput, options = {}) {
       if (added.length || leaving.size) emit("team:changed", { added, removed: [...leaving], by: "You" });
       return added;
     },
-    travelers: () => roster().filter(id => !playbooks?.busy(id) && (!production || production.available(id))),
+    travelers: () => roster().filter(id => !playbooks?.busy(id) && (!production || production.capacity(id) >= 1)),
     teleport(id, to) {
       if (!portal || !to?.portal || to === world || !world.travelers().includes(id))
         return "This developer is unavailable. Reopen the portal to choose another developer.";

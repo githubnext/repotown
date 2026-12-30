@@ -169,6 +169,7 @@ export function settings(input = {}) {
   const developerModel = input.developerModel ?? false;
   if (typeof developerModel !== "boolean") fail(`${at}.developerModel must be a boolean`);
   const values = limits(input, bounds, at);
+  // runnerSlots selects/configures the board's pooled model; Actions owns physical capacity.
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input || "actions" in input;
   if ("actions" in input) actionConfig(input.actions);
   const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);

@@ -230,6 +230,63 @@ test("elastic burst, correlated outage and delayed retries replay across every p
   }
 });
 
+test("outage retries and explicit reruns conserve grants across checkpoints", () => {
+  const r = createActionRuntime({ cleanup: 2, stepSeconds: 4, pools: [
+    { id: "worker", capacity: 1, ack: 1, price: .25, cpu: 2, outages: [{ start: 3, end: 4 }] },
+  ] });
+  const run = r.submit(event, "ci", spec({ jobs: [{ id: "test", steps: ["test"], retries: 1, retryDelay: 2 }] }));
+  const checkpoints = [];
+  for (const t of [.5, 2, 3.5, 5.5, 7]) {
+    r.advance(t);
+    r.check();
+    checkpoints.push(copy(r.snapshot()));
+  }
+  function complete(runtime) {
+    runtime.advance(10);
+    const original = runtime.get(run.id);
+    assert.deepEqual(original.jobs.map(j => [j.attempt, j.conclusion, j.usage]), [[1, "failure", 2], [2, "success", 4]]);
+    const next = runtime.rerun(run.id);
+    assert.equal(next.lineage, run.id);
+    assert.equal(next.attempt, 2);
+    const report = finish(runtime, 16);
+    assert.equal(report.totals.retries, 2);
+    assert.equal(report.totals.service, 10);
+    assert.equal(report.totals.cost, 2.5);
+    assert.equal(report.resources.assigned, 3);
+    assert.equal(report.resources.occupied, 13);
+    assert.equal(report.resources.occupied, report.resources.assigned + report.totals.service);
+    assert.equal(report.pools.worker.cpu, 26);
+    return copy(runtime.snapshot());
+  }
+  const expected = complete(r);
+  for (const saved of checkpoints) {
+    assert.deepEqual(complete(createActionRuntime({}, saved)), expected, `restore at ${saved.now}`);
+  }
+});
+
+test("sample-keyed job attempts and reruns do not depend on unrelated submission order", () => {
+  function trial(precede) {
+    const r = createActionRuntime({ seed: 41, capacity: 1, failureRate: .5,
+      stepSeconds: { samples: [2, 3, 5, 7, 11] } });
+    if (precede) r.submit(event, "unrelated", spec(), { sampleKey: "other" });
+    const run = r.submit(event, "ci", spec({ jobs: [{ id: "test", steps: ["test"], retries: 1 }] }),
+      { sampleKey: "offered-work" });
+    r.advance(100);
+    const restored = createActionRuntime({}, copy(r.snapshot()));
+    function replay(runtime) {
+      const again = runtime.rerun(run.id);
+      finish(runtime, 200);
+      return [runtime.get(run.id), runtime.get(again.id)].map(attempt =>
+        attempt.jobs.map(job => [job.attempt, job.conclusion, job.usage]));
+    }
+    const result = replay(r);
+    assert.deepEqual(replay(restored), result);
+    assert.deepEqual(copy(restored.snapshot()), copy(r.snapshot()));
+    return result;
+  }
+  assert.deepEqual(trial(false), trial(true));
+});
+
 test("reusable workflow, scheduled jitter, workflow_run chain and detailed artifact/cache effects", () => {
   const r = createActionRuntime({ epoch: 0, jitter: 4, fidelity: "detailed", seed: 42 });
   r.register("org/a", "shared", spec({ on: ["workflow_call"], jobs: [
@@ -514,6 +571,27 @@ test("campaign runner pressure counts positive capacity waits, not fresh arrival
   assert.equal(w.playbooks.snapshot().runners.pr.capacityWait, 1);
   w.step(); w.step();
   assert.equal(w.playbooks.snapshot().runners.pr.capacityWait, 0);
+});
+
+test("zero Actions capacity queues board checks without falling back to runnerSlots", () => {
+  const { w, game } = checkTown({ capacity: 0, stepSeconds: 60 }, [{ id: "test", steps: ["test"] }]);
+  w.step();
+  assert.equal(w.playbooks.save().config.runnerSlots, 4);
+  assert.equal(w.actions.snapshot().config.pools[0].capacity, 0);
+
+  const restored = createWorld(toState(w.model), game, { playbookState: copy(w.playbooks.save()) });
+  for (const world of [w, restored]) {
+    for (let i = 0; i < 3; i++) world.step();
+    const runs = world.actions.inspect().runs;
+    assert.equal(runs.length, 1);
+    const [run] = runs;
+    assert.equal(run.startedAt, undefined);
+    assert.equal(run.jobs[0].phase, "capacity");
+    assert.equal(world.actions.service, 0);
+    assert.equal(world.resolve("p").checks, "pending");
+    assert.equal(world.playbooks.snapshot().runners.pr.capacityWait, 1);
+    assert.deepEqual(world.errors, []);
+  }
 });
 
 test("superseding parallel checks charges both runners once, not just elapsed time", () => {

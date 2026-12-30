@@ -35,6 +35,7 @@ export const TESTING_INT_CONTROLS = [
   "adaptiveAllocation",
   "testSelectionPct",
   "maxHorizonWeeks",
+  "measurementVersion",
 ];
 
 export const TESTING_METRICS = [
@@ -94,7 +95,10 @@ export const Config = {
   ),
 };
 
-export const State = Object.fromEntries(TESTING_METRICS.map((k, i) => [k, [i + 1, "double"]]));
+export const State = {
+  ...Object.fromEntries(TESTING_METRICS.map((k, i) => [k, [i + 1, "double"]])),
+  measurementVersion: [TESTING_METRICS.length + 1, "double", "optional"],
+};
 
 /**
  * Create a CracktroSim fixed-step simulator descriptor for a testing study.

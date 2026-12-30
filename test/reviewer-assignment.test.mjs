@@ -2,17 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import C from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
-import { decide, describe, eligible, needsRepair, pruneReceipts, recordVerdict, threshold } from "../src/engine/playbooks/board.js";
+import { assignment } from "../src/engine/playbooks/attention.js";
+import { decide, describe, eligible, evaluateReview, needsRepair, pruneReceipts, recordVerdict, repairFacts, reviewReadiness, threshold } from "../src/engine/playbooks/board.js";
 import { reviewerScores } from "../src/engine/playbooks/decision.js";
 import { filtersFor, projectPlaybook, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
-import { definePlaybook, materialize, STARTERS } from "../src/engine/playbooks/manifest.js";
+import { definePlaybook, materialize, sample, STARTERS } from "../src/engine/playbooks/manifest.js";
+import { measureReviewQueue, reviewDispatchCut } from "../src/engine/playbooks/review-queue-measurement.js";
 import { developer, settings, WEEK } from "../src/engine/playbooks/settings.js";
+import { createArchitecture } from "../src/engine/software/graph.js";
 
 const starter = id => structuredClone(STARTERS.find(book => book.id === `town.${id}`));
 const person = skill => ({ skills: { ui: skill } });
+/** @param {Record<string, ReturnType<typeof person>>} developers */
 function fixture(reviewerPolicy, developers = { a: person(20), b: person(90) }) {
+  /** @type {Array<{id: string, kind: string, state: string, checks: string, author: string, repo: string, review?: string}>} */
   const entities = ["one", "two"].map(id => ({ id, kind: "pull", state: "open", checks: "success", author: "copilot", repo: "" }));
   const model = { name: "sample/review", entities, byId: new Map(entities.map(e => [e.id, e])) };
+  /** @type {Map<string, {id: string, kind: string, head: string, key: string, episode: number, priority: string,
+   * opened: number, domain: string, regions: string[], contributors: string[], reviewers: string[], votes: string[],
+   * required: number, humanGoal: number, offerAt: number, conflicts: number, extra: number, bugs: object[],
+   * revision?: number, ci?: object, managed?: boolean, H?: unknown}>} */
   const items = new Map(entities.map((e, i) => [e.id, {
     id: e.id, kind: "pull", head: "base", key: JSON.stringify([model.name, e.id, 1, "base"]), episode: 1,
     priority: i ? "ux" : "security", opened: WEEK, domain: "ui", regions: ["left", "right"],
@@ -27,6 +36,93 @@ function fixture(reviewerPolicy, developers = { a: person(20), b: person(90) }) 
     books: new Map([[book.id, active]]), jobs: new Map(), cooldowns: new Map(), minds: new Map(), merges: [], stats: {} };
 }
 const choices = ctx => decide(ctx, ctx.roster(), () => null);
+
+test("operator review eligibility exposes claim blockers without mutating the board", () => {
+  const world = C.createWorld({ ...C.emptyCity("sample/review"), pulls: [
+    { id: "p", number: 1, author: "mona", checks: "success" },
+  ] }, { seed: 1 });
+  assert.throws(() => world.playbooks.reviewEligibility("p", "ducky"), /active playbook board/);
+  world.playbooks.enable(starter("review"), ["ducky"]);
+  const before = JSON.stringify(world.playbooks.save());
+  assert.deepEqual(world.playbooks.reviewEligibility("p", "ducky"), { eligible: true, reason: null });
+  assert.deepEqual(world.playbooks.reviewEligibility("p", "mona"), {
+    eligible: false, reason: "Contributor cannot review",
+  });
+  assert.ok(world.playbooks.status("ducky").todo.some(row => row.action === "review" && row.target === "p"));
+  assert.throws(() => world.playbooks.reviewEligibility("missing", "ducky"), /known pull request/);
+  assert.throws(() => world.playbooks.reviewEligibility("p", "missing"), /active resident/);
+  assert.equal(JSON.stringify(world.playbooks.save()), before);
+  const saved = structuredClone(saveOf(world));
+  const restored = C.createWorld(saved.data, world.game, { lots: saved.lots, playbookState: saved.playbooks });
+  assert.deepEqual(restored.playbooks.reviewEligibility("p", "mona"), world.playbooks.reviewEligibility("p", "mona"));
+  const draft = C.createWorld({ ...C.emptyCity("sample/draft"), pulls: [
+    { id: "p", number: 1, author: "mona", checks: "success", state: "draft" },
+  ] });
+  draft.playbooks.enable(starter("review"), ["ducky"]);
+  assert.deepEqual(draft.playbooks.reviewEligibility("p", "ducky"), {
+    eligible: false, reason: "Draft not ready for review",
+  });
+});
+
+test("review prices use expected work while assignments sample work and add the same architecture effort", () => {
+  const ctx = fixture("board", { a: person(20) }), p = ctx.items.get("one");
+  ctx.books.get("town.review").rules[0].targets.delete("two");
+  ctx.config = settings({ architecture: true, developers: { a: person(20) }, bonusCoins: 0 });
+  ctx.architecture = createArchitecture(ctx.config.architecture);
+  ctx.payroll.period = 1;
+  const rule = ctx.books.get("town.review").rules[0];
+  rule.model = { ...rule.model, startDelayMinutes: [[1, 50], [3, 50]], workMinutes: [[10, 50], [30, 50]] };
+  Object.assign(p, { revision: 1, lastSize: 100, extra: 17 });
+  Object.assign(ctx.model.byId.get("one"), { size: 500 });
+  const pick = () => choices(ctx)[0].pick;
+  const withoutPlan = pick();
+  const jobWithoutPlan = assignment(ctx, withoutPlan);
+  Object.assign(p, { architecture: { intended: ["a", "b", "c"], adapted: ["a", "b"], teams: ["x", "y"],
+    operations: [], outcomes: [], payments: [] } });
+  const withPlan = pick();
+  const jobWithPlan = assignment(ctx, withPlan);
+  // Two adapted components, two additional intended components, and two teams cost 14 minutes.
+  assert.equal(withPlan.expectedMinutes100 - withoutPlan.expectedMinutes100, 1400);
+  assert.equal(jobWithPlan.effort - jobWithoutPlan.effort, 14 * 60);
+  assert.equal(withPlan.size, 2); // Re-review prices the last revision, not the original size.
+  assert.equal(jobWithPlan.effort, (sample(rule.model.workMinutes, ...withPlan.key, withPlan.rule, "work") * 2 + 14) * 60);
+  assert.equal(jobWithPlan.left, (sample(rule.model.startDelayMinutes, ...withPlan.key, withPlan.rule, "delay") +
+    ctx.config.setupMinutes) * 60);
+  assert.equal(jobWithPlan.units, (jobWithPlan.effort + 17) * 100);
+  assert.equal(withPlan.expectedMinutes100, (2 + 14 + 60 + ctx.config.setupMinutes + ctx.config.manualMinutes + 20 * 2) * 100);
+  assert.deepEqual(pick(), withPlan);
+});
+
+test("assignment reads the current review plan rather than a frozen board quote", () => {
+  const ctx = fixture("board", { a: person(20) }), p = ctx.items.get("one");
+  ctx.books.get("town.review").rules[0].targets.delete("two");
+  ctx.payroll.period = 1;
+  const withoutPlan = choices(ctx)[0].pick;
+  const baseline = assignment(ctx, withoutPlan);
+  Object.assign(p, { architecture: { intended: [], adapted: ["a"], teams: ["x"] } });
+  const job = assignment(ctx, withoutPlan);
+  assert.equal(job.effort - baseline.effort, 5 * 60);
+});
+
+test("agent verification overrides sampled review work but retains architecture effort", () => {
+  const ctx = fixture("board", { a: person(20) }), p = ctx.items.get("one");
+  ctx.books.get("town.review").rules[0].targets.delete("two");
+  ctx.config = settings({ architecture: true, aiTrust: { verificationMinutes: 7 }, developers: { a: person(20) }, bonusCoins: 0 });
+  ctx.architecture = createArchitecture(ctx.config.architecture);
+  ctx.payroll.period = 1;
+  const rule = ctx.books.get("town.review").rules[0];
+  rule.model = { ...rule.model, startDelayMinutes: [[1, 50], [3, 50]], workMinutes: [[10, 50], [30, 50]] };
+  Object.assign(p, { identity: { engine: "copilot" }, architecture: {
+    intended: ["a"], adapted: ["a"], teams: ["x"], operations: [], outcomes: [], payments: [],
+  } });
+  Object.assign(ctx.model.byId.get("one"), { size: 100 });
+  const offer = choices(ctx)[0].pick;
+  const job = assignment(ctx, offer);
+  assert.equal(offer.verificationMinutes, 7);
+  assert.equal(offer.expectedMinutes100, (2 + 5 + 60 + ctx.config.setupMinutes + ctx.config.manualMinutes + 7 * 2) * 100);
+  assert.equal(job.effort, (7 * 2 + 5) * 60);
+  assert.equal(job.left, (sample(rule.model.startDelayMinutes, ...offer.key, offer.rule, "delay") + ctx.config.setupMinutes) * 60);
+});
 
 test("review arbitration changes the winner, not pay or utility; losers can bid again", () => {
   const control = fixture("board"), ctx = fixture("expert");
@@ -47,6 +143,157 @@ test("review arbitration changes the winner, not pay or utility; losers can bid 
   assert.deepEqual(lost.todo, []);
   assert.equal(ctx.payroll.available, 2);
   assert.equal(ctx.jobs.size + ctx.cooldowns.size + ctx.minds.size, 0);
+});
+
+test("live review cuts deduplicate bids and distinguish eligibility, competition and availability", () => {
+  const ctx = fixture("expert"), control = fixture("expert");
+  const original = ctx.books.get("town.review");
+  ctx.books.set("duplicate", { ...original, rules: [...original.rules, ...original.rules] });
+  const cut = reviewDispatchCut(ctx);
+  const selected = decide(ctx, ctx.roster(), () => null, { claimsOnly: true, reviewCut: cut });
+  const reference = decide(control, control.roster(), () => null, { claimsOnly: true });
+  assert.deepEqual(selected.map(c => describe(c.pick)), reference.map(c => describe(c.pick)));
+  const rows = cut.result(ctx.roster()).targets;
+  assert.deepEqual(rows.map(({ id, eligible, selected, competing, assigned }) =>
+    ({ id, eligible, selected, competing, assigned })), [
+    { id: "one", eligible: ["a", "b"], selected: ["a", "b"], competing: ["a", "b"], assigned: [] },
+    { id: "two", eligible: ["a", "b"], selected: ["a"], competing: [], assigned: [] },
+  ]);
+  const unavailable = reviewDispatchCut(ctx);
+  decide(ctx, ctx.roster(), () => "Off shift", { claimsOnly: true, reviewCut: unavailable });
+  assert.deepEqual(unavailable.result(ctx.roster()), { at: ctx.now, participants: ["a", "b"],
+    available: [], noParticipantsAvailable: true, targets: [] });
+  ctx.payroll.available = 0;
+  const blocked = reviewDispatchCut(ctx);
+  decide(ctx, ctx.roster(), () => null, { claimsOnly: true, reviewCut: blocked });
+  assert.equal(blocked.result(ctx.roster()).noParticipantsAvailable, false);
+  for (const row of blocked.result(ctx.roster()).targets) {
+    assert.deepEqual(row.eligible, []);
+    assert.deepEqual(row.rejected, [{ reviewer: "a", reason: "Not enough payroll" },
+      { reviewer: "b", reason: "Not enough payroll" }]);
+  }
+  const sequential = fixture("board"), boardCut = reviewDispatchCut(sequential);
+  decide(sequential, sequential.roster(), () => null, { claimsOnly: true, reviewCut: boardCut });
+  assert.deepEqual(boardCut.result(sequential.roster()).targets.map(row => [row.id, row.selected, row.competing]),
+    [["one", ["a"], []], ["two", ["b"], []]]);
+});
+
+test("operator observes only real claims without changing the saved trajectory", () => {
+  const data = { ...C.emptyCity("sample/review"), people: [{ id: "a", avatar: "ducky" }, { id: "b", avatar: "mona" }],
+    pulls: [{ id: "p", author: "copilot", health: 100, checks: "success", work: { regions: ["left", "right"] } }] };
+  const game = { step: 1 / 72, seed: "dispatch-cut", simulation: { reviewerPolicy: "expert", setupMinutes: 0,
+    manualMinutes: 0, meetings: [], focusMinutes: 1, developers: { a: person(15), b: person(95) } } };
+  const observed = C.createWorld(data, game), control = C.createWorld(data, game), book = starter("review");
+  for (const w of [observed, control]) w.playbooks.enable(book, ["a", "b"]);
+  observed.playbooks.observeReviewDispatch(true);
+  assert.equal(observed.playbooks.reviewDispatch(), null);
+  observed.playbooks.preview(book, ["a", "b"]);
+  assert.equal(observed.playbooks.reviewDispatch(), null);
+  let captured;
+  for (let i = 0; i < 300 && !captured; i++) {
+    observed.step(); control.step();
+    captured = observed.playbooks.takeReviewDispatches().cuts.find(cut => cut.targets.some(row => row.assigned.length));
+  }
+  assert.ok(captured);
+  const row = captured.targets.find(target => target.id === "p");
+  assert.deepEqual(row.eligible, ["a", "b"]);
+  assert.deepEqual(row.selected, ["a", "b"]);
+  assert.deepEqual(row.competing, ["a", "b"]);
+  assert.deepEqual(row.assigned, ["b"]);
+  const before = observed.playbooks.reviewDispatch();
+  observed.playbooks.status("a");
+  observed.playbooks.preview(book, ["a", "b"]);
+  assert.deepEqual(observed.playbooks.reviewDispatch(), before);
+  for (let i = 0; i < 144; i++) { observed.step(); control.step(); }
+  assert.deepEqual({ ...saveOf(observed), saved: null }, { ...saveOf(control), saved: null });
+  const saved = structuredClone(saveOf(observed));
+  const restored = C.createWorld(saved.data, game, { lots: saved.lots, playbookState: saved.playbooks });
+  restored.playbooks.observeReviewDispatch(true);
+  assert.equal(restored.playbooks.reviewDispatch(), null);
+  observed.playbooks.observeReviewDispatch(false);
+  assert.equal(observed.playbooks.reviewDispatch(), null);
+});
+
+function observedRound({ pulls = [{ id: "p" }], participants = ["a"], simulation = {} } = {}) {
+  const data = { ...C.emptyCity("sample/review"),
+    people: [{ id: "a", avatar: "ducky" }, { id: "b", avatar: "mona" }],
+    pulls: pulls.map(p => ({ author: "copilot", checks: "success", ...p })) };
+  const world = C.createWorld(data, { step: 1 / 72, seed: "dispatch-round", simulation: { setupMinutes: 0,
+    manualMinutes: 0, meetings: [], developers: { a: person(80), b: person(80) }, ...simulation } });
+  world.playbooks.enable(starter("review"), participants);
+  world.playbooks.observeReviewDispatch(true);
+  let cuts = [];
+  for (let i = 0; i < 300 && !cuts.length; i++) {
+    world.step();
+    ({ cuts } = world.playbooks.takeReviewDispatches());
+  }
+  return { world, cuts, cut: cuts[0] };
+}
+const jobs = world => world.playbooks.save().jobs;
+
+test("a completed round without assignments still reports its cut", () => {
+  const { world, cut } = observedRound({ pulls: [{ id: "p", checks: "failure" }] });
+  assert.ok(cut);
+  assert.deepEqual(cut.available, ["a"]);
+  assert.equal(cut.noParticipantsAvailable, false);
+  assert.ok(cut.targets.every(t => !t.eligible.length && !t.selected.length && !t.assigned.length));
+  assert.equal(jobs(world).length, 0);
+});
+
+test("a round whose offers are all rejected reports each rejection", () => {
+  const { world, cut } = observedRound({ participants: ["a", "b"], simulation: { weeklyCoins: 0 } });
+  assert.ok(cut);
+  assert.deepEqual(cut.targets.map(({ id, eligible, assigned, rejected }) => ({ id, eligible, assigned, rejected })), [
+    { id: "p", eligible: [], assigned: [], rejected: [{ reviewer: "a", reason: "Not enough payroll" },
+      { reviewer: "b", reason: "Not enough payroll" }] },
+  ]);
+  assert.equal(jobs(world).length, 0);
+});
+
+test("a round with multiple choices keeps its assignments after a later no-pick round replaces the latest", () => {
+  const { world, cuts, cut } = observedRound({ pulls: [{ id: "p" }, { id: "q" }], participants: ["a", "b"] });
+  assert.ok(cut);
+  assert.deepEqual(cut.targets.flatMap(t => t.assigned).sort(), ["a", "b"]);
+  assert.equal(jobs(world).length, 2);
+  assert.equal(cuts.filter(c => c.at === cut.at).length, 1);
+  const latest = world.playbooks.reviewDispatch();
+  assert.deepEqual(latest, cuts.at(-1));
+  assert.ok(latest.at > cut.at);
+  assert.ok(latest.targets.every(t => !t.assigned.length));
+});
+
+test("the dispatch collector keeps the newest rounds and counts the ones it drops", () => {
+  const run = capacity => {
+    const world = C.createWorld({ ...C.emptyCity("sample/review"), people: [{ id: "a", avatar: "ducky" }],
+      pulls: [{ id: "p", author: "copilot", checks: "success" }] },
+    { step: 1 / 72, seed: "dispatch-drop", simulation: { setupMinutes: 0, manualMinutes: 0, meetings: [],
+      developers: { a: person(80) } } });
+    world.playbooks.enable(starter("review"), ["a"]);
+    world.playbooks.observeReviewDispatch(true, { capacity });
+    for (let i = 0; i < 300; i++) world.step();
+    return world;
+  };
+  const all = run(1024).playbooks.takeReviewDispatches(), world = run(1);
+  assert.equal(all.dropped, 0);
+  assert.ok(all.cuts.length > 1);
+  assert.deepEqual(world.playbooks.takeReviewDispatches(),
+    { capacity: 1, dropped: all.cuts.length - 1, cuts: all.cuts.slice(-1) });
+  assert.deepEqual(world.playbooks.takeReviewDispatches(), { capacity: 1, dropped: 0, cuts: [] });
+  world.playbooks.observeReviewDispatch(false);
+  assert.equal(world.playbooks.takeReviewDispatches(), null);
+  assert.throws(() => world.playbooks.observeReviewDispatch(true, { capacity: 0 }), /capacity/);
+});
+
+test("a round with no available participants reports that, not a lack of qualified reviewers", () => {
+  const away = { skills: { ui: 80 },
+    calendar: { absences: [{ start: "1970-01-05T00:00:00Z", end: "2100-01-01T00:00:00Z" }] } };
+  const { world, cut } = observedRound({ participants: ["a", "b"], simulation: { developers: { a: away, b: away } } });
+  assert.ok(cut);
+  assert.deepEqual(cut.participants, ["a", "b"]);
+  assert.deepEqual(cut.available, []);
+  assert.equal(cut.noParticipantsAvailable, true);
+  assert.deepEqual(cut.targets, []);
+  assert.deepEqual(world.playbooks.reviewEligibility("p", "a"), { eligible: true, reason: null });
 });
 
 test("only the human who finishes earns a receipt, preserved across save and preview", () => {
@@ -172,6 +419,118 @@ test("protection and first-offer deadlines gate reviews without bypassing eligib
   const [deferred] = choices(ctx);
   assert.equal(deferred.pick, null);
   assert.deepEqual(deferred.deferred.map(r => r.target), ["one", "two"]);
+});
+
+test("review evaluation explains the same exclusions as board offers", () => {
+  const ctx = fixture("board", { a: person(70) }), p = ctx.items.get("one"), e = ctx.model.byId.get(p.id);
+  const a = developer(ctx.config, "a");
+  const verify = reason => {
+    assert.deepEqual(evaluateReview(ctx, a, p), { eligible: reason == null, reason });
+    assert.equal(eligible(ctx, a, p, "review"), reason);
+    const [choice] = decide(ctx, ["a"], () => null, { onlyTarget: "one", onlyAction: "review" });
+    if (reason) {
+      assert.ok(!choice.pick);
+      assert.ok(choice.reasons.some(r => r.target === "one" && r.reason === reason));
+    } else assert.equal(choice.pick?.target, "one");
+  };
+  verify(null);
+  p.contributors.push("a", "a");
+  p.reviewers.push("a", "a");
+  verify("Contributor cannot review");
+  p.contributors.length = 0;
+  verify("Already reviewed this head");
+  p.reviewers.length = 0;
+  e.state = "draft";
+  verify("Draft not ready for review");
+  e.state = "open";
+  e.review = "changes";
+  verify("Changes requested");
+  e.review = null;
+  p.offerAt = ctx.now + 1;
+  verify("Waiting for first review offer");
+  ctx.now++;
+  verify(null);
+});
+
+test("shared queue observations retain reviewer-specific eligibility", () => {
+  const ctx = fixture("board"), p = ctx.items.get("one");
+  p.managed = true;
+  p.H = ["one", 1];
+  p.contributors.push("a");
+  const row = measureReviewQueue(ctx, { reviewerIds: ["a", "b"] }).rows.find(item => item.id === "one");
+  assert.equal(row.assigned, false);
+  assert.deepEqual(row.reviewers.a, { eligible: false, reason: "Contributor cannot review" });
+  assert.deepEqual(row.reviewers.b, { eligible: true, reason: null });
+});
+
+test("review observations distinguish eligibility, occupied work and blocked review without implying dispatchability", () => {
+  const ctx = fixture("expert");
+  const assigned = ctx.items.get("one");
+  assigned.managed = true;
+  assigned.H = ["one", 1];
+  ctx.jobs.set("pull:one", { action: "review", owner: "b", target: "one", phase: "working" });
+  Object.assign(ctx.items.get("two"), { managed: true, H: ["two", 1] });
+  ctx.model.byId.get("two").checks = "pending";
+
+  const before = JSON.stringify({ jobs: [...ctx.jobs], payroll: ctx.payroll, receipts: ctx.receipts });
+  const observation = measureReviewQueue(ctx, { reviewerIds: ["a", "b"] });
+  const claimed = observation.rows.find(row => row.id === "one");
+  const blocked = observation.rows.find(row => row.id === "two");
+
+  assert.equal(claimed.reviewRequired, true);
+  assert.equal(claimed.assigned, true);
+  assert.equal(claimed.active, true);
+  assert.equal(claimed.owner, "b");
+  assert.deepEqual(claimed.reviewers.a, { eligible: true, reason: null });
+  assert.deepEqual(claimed.reviewers.b, { eligible: true, reason: null });
+  assert.equal(decide(ctx, ["a"], () => null, { onlyTarget: "one", onlyAction: "review" })[0].pick, null);
+
+  assert.equal(blocked.reviewRequired, true);
+  assert.equal(blocked.assigned, false);
+  assert.deepEqual(blocked.reviewers.a, { eligible: false, reason: "Waiting for green checks" });
+  assert.equal(observation.humanSeats, 2);
+  assert.equal(observation.assignedReviewWork, 1);
+  assert.equal(observation.activeReviewWork, 1);
+  assert.equal(JSON.stringify({ jobs: [...ctx.jobs], payroll: ctx.payroll, receipts: ctx.receipts }), before);
+});
+
+test("re-review readiness remains distinct from individual review eligibility", () => {
+  const ctx = fixture("board", { a: person(70) }), p = ctx.items.get("one"), e = ctx.model.byId.get(p.id);
+  ctx.reports = [];
+  const a = developer(ctx.config, "a");
+  const verify = (reason, ready) => {
+    assert.deepEqual(reviewReadiness(p, e), { ready, reason });
+    assert.equal(repairFacts(ctx, a, p).readyForReview, ready);
+  };
+  p.revision = 0;
+  verify("No revision to re-review", false);
+  assert.equal(evaluateReview(ctx, a, p).eligible, true);
+  p.revision = 1;
+  p.contributors.push("a");
+  verify(null, true);
+  assert.equal(evaluateReview(ctx, a, p).reason, "Contributor cannot review");
+  p.ci = {};
+  verify("Waiting for CI", false);
+  p.ci = null;
+  e.review = "changes";
+  verify("Changes requested", false);
+  e.review = null;
+  e.checks = "pending";
+  verify("Waiting for green checks", false);
+  e.checks = "success";
+  p.votes.push("b");
+  verify("Approval requirement met", false);
+  // Human review may require more or fewer votes than the repository minimum.
+  p.humanGoal = 2;
+  p.contributors.length = 0;
+  verify(null, true);
+  assert.equal(evaluateReview(ctx, a, p).eligible, true);
+  p.humanGoal = 0;
+  verify("Approval requirement met", false);
+  p.humanGoal = undefined;
+  verify("Approval requirement met", false);
+  p.votes.length = 0;
+  verify(null, true);
 });
 
 test("pull author queries compose through forward references and guard offers with a strict ratio", () => {

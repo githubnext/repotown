@@ -14,6 +14,10 @@ merges and backlog in repository windows not used to fit it? This study
 compares populations of work items, not individual developers. It does not
 recommend staffing levels or estimate the causal effect of adding reviewers.
 
+The [modeling inventory](../modeling-inventory.md) records current mechanism
+owners, measurement boundaries and known execution-path differences. It does
+not establish that the models or their approximations are empirically valid.
+
 The [forecast ODD and rolling-origin check](forecast/README.md) reuse
 this training partition and score one-day predictive distributions on
 later repository windows. The four decision pilots are separate synthetic
@@ -132,7 +136,9 @@ cohorts. This benchmark lacks the object history required by that protocol.
 - **Conceptual model and implementation verification:** compare the linked
   mechanisms with the registry's implementation paths and the
   [playbook tests](../../test/playbooks.test.mjs). A correct transition
-  rule is not evidence that real contributors follow it.
+  rule is not evidence that real contributors follow it. The modeling
+  inventory documents which extracted operations have characterization or
+  differential tests and which ownership and replay boundaries remain open.
 - **Calibration and model analysis:** inspect the [results](results.json)
   for objective losses, sensitivity, identifiability and near-optimal
   ranges. A narrow range may reflect sparse search or tight bounds.

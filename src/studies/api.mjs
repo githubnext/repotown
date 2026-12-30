@@ -17,6 +17,7 @@ import {
   conflictStudyError,
   createStudyVariant,
   listStudyCatalog,
+  localCatalogInput,
   notFoundStudyError,
   registerStudySpec,
   StudyError,
@@ -143,6 +144,37 @@ function getOrderedCheckpointTrials(rec) {
 }
 
 /**
+ * Keep only explicitly reported study limitations; an omitted or empty list is not
+ * evidence that a study has no limitations.
+ * @param {Array<[string, Record<string, any> | null | undefined]>} entries
+ */
+function studyLimitationsForComparison(entries) {
+  const byRun = {};
+  for (const [runId, summary] of entries) {
+    if (Array.isArray(summary?.limitations) && summary.limitations.length > 0) {
+      byRun[runId] = summary.limitations;
+    }
+  }
+  return Object.keys(byRun).length > 0 ? byRun : undefined;
+}
+
+/**
+ * Report only limitations explicitly scoped to this measurement in each run.
+ * @param {Array<[string, Record<string, any> | null | undefined]>} entries
+ * @param {string} metricName
+ */
+function measurementLimitationsForComparison(entries, metricName) {
+  const byRun = {};
+  for (const [runId, summary] of entries) {
+    const metric = summary?.metrics?.find((/** @type {any} */ item) => item.name === metricName);
+    if (Array.isArray(metric?.limitations) && metric.limitations.length > 0) {
+      byRun[runId] = metric.limitations;
+    }
+  }
+  return Object.keys(byRun).length > 0 ? byRun : undefined;
+}
+
+/**
  * Recompute `reduceStudyResults` directly from `rec.manifest` + verified `rec.checkpoints`
  * so tampered `results.json` files on disk never corrupt `results()`, `compare()`, or `verify()`.
  * @param {Record<string, any>} rec
@@ -220,6 +252,8 @@ export function manifestHasCustomArmConfigs(manifest, repoRoot = DEFAULT_REPO_RO
  */
 export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_ROOT) {
   const templateId = manifest.templateId ?? manifest.studyId;
+  const version = templateId === "testing-automation-roi"
+    ? { measurementVersion: manifest.protocol?.measurementVersion ?? 1 } : {};
   const armNames = Object.keys(manifest.design?.arms ?? {});
   const seeds = manifest.design?.seeds ?? [];
   const steps = manifest.design?.steps;
@@ -236,7 +270,7 @@ export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_
   const sameArms = recipe ? isDeepStrictEqual(armNames, templateArmNames) : false;
 
   if (manifest.studyId === templateId && !hasCustomArmConfigs && sameSeeds && sameSteps && sameArms) {
-    return { id: templateId };
+    return { id: templateId, ...version };
   }
 
   const safeCustomId = catalog.has(manifest.studyId)
@@ -246,6 +280,7 @@ export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_
   return {
     id: safeCustomId,
     template: templateId,
+    ...version,
     seeds: [...seeds],
     steps,
     arms: hasCustomArmConfigs ? structuredClone(manifest.design.arms) : armNames,
@@ -661,13 +696,15 @@ export function createStudiesService(config = {}) {
    *   source?: "all" | "builtin" | "local",
    *   includeLocal?: boolean,
    *   query?: string,
+   *   parameterQuery?: string,
+   *   details?: boolean,
    *   limit?: number,
    *   offset?: number,
    *   fields?: string[] | string
    * }} [options]
    */
   async function list(options = {}) {
-    const all = await listStudyCatalog({
+    let all = await listStudyCatalog({
       cwd,
       repoRoot,
       env,
@@ -675,9 +712,40 @@ export function createStudiesService(config = {}) {
       includeLocal: options.includeLocal,
       query: options.query,
     });
+    const parameterQuery = options.parameterQuery?.trim().toLowerCase();
+    if (options.parameterQuery !== undefined && !parameterQuery) {
+      throw validationStudyError("Parameter search requires a non-empty `parameterQuery` string.");
+    }
+    const definitions = new Map();
+    if (parameterQuery) {
+      const matches = [];
+      for (const item of all) {
+        const catalogInput = localCatalogInput(item);
+        const definition = catalogInput
+          ? await describeCatalogInput(item.id, catalogInput)
+          : await describe(item.id);
+        const parameters = definition.parameters.items.filter(parameter =>
+          [parameter.name, parameter.label, parameter.description]
+            .some(value => String(value ?? "").toLowerCase().includes(parameterQuery)));
+        if (!parameters.length) continue;
+        const match = { ...item, parameterMatches: { model: definition.model, items: parameters } };
+        definitions.set(match, definition);
+        matches.push(match);
+      }
+      all = matches;
+    }
     const offset = Math.max(0, Number(options.offset ?? 0) || 0);
     const limit = Math.max(1, Math.min(200, Number(options.limit ?? 100) || 100));
-    const slice = all.slice(offset, offset + limit).map(item => projectFields(item, options.fields));
+    const page = all.slice(offset, offset + limit);
+    const includeDefinition = options.details && Object.hasOwn(projectFields({ definition: true }, options.fields), "definition");
+    const slice = await Promise.all(page.map(async item => {
+      if (!includeDefinition) return projectFields(item, options.fields);
+      const catalogInput = localCatalogInput(item);
+      const definition = definitions.get(item) ?? (catalogInput
+        ? await describeCatalogInput(item.id, catalogInput)
+        : await describe(item.id));
+      return projectFields({ ...item, definition }, options.fields);
+    }));
     return {
       studies: slice,
       total: all.length,
@@ -688,7 +756,7 @@ export function createStudiesService(config = {}) {
 
   /**
    * Keyword search across studies.
-   * @param {{ query: string, limit?: number, offset?: number, fields?: string[] | string }} options
+   * @param {{ query: string, parameters?: boolean, details?: boolean, limit?: number, offset?: number, fields?: string[] | string }} options
    */
   async function search(options) {
     const query = String(options?.query ?? "").trim();
@@ -696,7 +764,8 @@ export function createStudiesService(config = {}) {
       throw validationStudyError("Search requires a non-empty `query` string.");
     }
     const res = await list({
-      query,
+      ...(options.parameters ? { parameterQuery: query } : { query }),
+      details: options.details,
       limit: options.limit ?? 50,
       offset: options.offset ?? 0,
       fields: options.fields,
@@ -747,6 +816,19 @@ export function createStudiesService(config = {}) {
       }
       throw err;
     }
+  }
+
+  /**
+   * Resolve the exact local catalog entry rather than re-resolving its displayed ID.
+   * @param {string} id
+   * @param {NonNullable<ReturnType<typeof localCatalogInput>>} catalogInput
+   */
+  async function describeCatalogInput(id, catalogInput) {
+    const check = await validateAndResolveStudy(id, { ...baseContext, catalogInput });
+    if (!check.valid || !check.resolved) {
+      throw validationStudyError(check.errors.map(e => `${e.path}: ${e.message}`).join("; "), check.errors);
+    }
+    return check.resolved.definition;
   }
 
   /**
@@ -905,6 +987,8 @@ export function createStudiesService(config = {}) {
     return {
       studyId: fullPlan.studyId,
       templateId: fullPlan.templateId,
+      ...(fullPlan.fidelityProfile ? { fidelityProfile: fullPlan.fidelityProfile } : {}),
+      ...(fullPlan.limitations?.length ? { limitations: fullPlan.limitations } : {}),
       totalTrials: fullPlan.trials.totalTrials,
       cachedMeasurements: fullPlan.trials.cachedMeasurements,
       uncachedTrials: fullPlan.trials.uncachedTrials,
@@ -1244,8 +1328,17 @@ export function createStudiesService(config = {}) {
         const allowedMetricNames = new Set(metricsList.map((/** @type {any} */ m) => m.name));
         const histComparisons = sumA.comparisons.map((/** @type {any} */ c) => ({
           ...c,
-          metrics: Object.fromEntries(Object.entries(c.metrics).filter(([k]) => allowedMetricNames.has(k))),
+          metrics: Object.fromEntries(Object.entries(c.metrics)
+            .filter(([k]) => allowedMetricNames.has(k))
+            .map(([metricName, result]) => {
+              const limitations = measurementLimitationsForComparison([[runA, sumA]], metricName);
+              return [metricName, {
+                ...result,
+                ...(limitations ? { limitationsByRun: limitations } : {}),
+              }];
+            })),
         }));
+        const studyLimitations = studyLimitationsForComparison([[runA, sumA]]);
         return {
           mode: "intra-run",
           runA,
@@ -1262,6 +1355,7 @@ export function createStudiesService(config = {}) {
               .filter((/** @type {any} */ m) => m.directionallyRegressed)
               .map((/** @type {any} */ m) => ({ arm: c.candidateArm, metric: m.metric, delta: m.delta, ci95: m.ci95 })),
           ),
+          ...(studyLimitations ? { studyLimitations } : {}),
           scientificOutcome: sumA.scientificOutcome,
         };
       }
@@ -1336,10 +1430,19 @@ export function createStudiesService(config = {}) {
       const comparisons = fullComparisons.map(c => ({
         ...c,
         metrics: Object.fromEntries(
-          Object.entries(c.metrics).filter(([mName]) => displayNames.has(mName)),
+          Object.entries(c.metrics)
+            .filter(([mName]) => displayNames.has(mName))
+            .map(([metricName, result]) => {
+              const limitations = measurementLimitationsForComparison([[runA, sumA]], metricName);
+              return [metricName, {
+                ...result,
+                ...(limitations ? { limitationsByRun: limitations } : {}),
+              }];
+            }),
         ),
       }));
 
+      const studyLimitations = studyLimitationsForComparison([[runA, sumA]]);
       return {
         mode: "intra-run",
         runA,
@@ -1354,6 +1457,7 @@ export function createStudiesService(config = {}) {
             .filter((/** @type {any} */ m) => m.directionallyRegressed)
             .map((/** @type {any} */ m) => ({ arm: c.candidateArm, metric: m.metric, delta: m.delta, ci95: m.ci95 })),
         ),
+        ...(studyLimitations ? { studyLimitations } : {}),
         scientificOutcome: outcome,
       };
     }
@@ -1361,6 +1465,7 @@ export function createStudiesService(config = {}) {
     // Cross-run comparison: compare shared arms (or explicit armA vs armB) between runA (baseline) and runB (candidate)
     const sumB = recB.historical ? recB.results : recomputeResultsFromRecord(recB);
     const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
+    const studyLimitations = studyLimitationsForComparison([[runA, sumA], [runB, sumB]]);
     const allSharedMetrics = sumA.metrics.filter(
       (/** @type {any} */ m) => sumB.metrics.some((/** @type {any} */ mb) => mb.name === m.name),
     );
@@ -1553,10 +1658,22 @@ export function createStudiesService(config = {}) {
       studyA: sumA.studyId,
       studyB: sumB.studyId,
       comparability,
+      ...(studyLimitations ? { studyLimitations } : {}),
       comparisons: comparisons.map(c => ({
         ...c,
         metrics: Object.fromEntries(
-          Object.entries(c.metrics).filter(([mName]) => displaySharedSet.has(mName)),
+          Object.entries(c.metrics)
+            .filter(([mName]) => displaySharedSet.has(mName))
+            .map(([metricName, result]) => {
+              const limitations = measurementLimitationsForComparison(
+                [[runA, sumA], [runB, sumB]],
+                metricName,
+              );
+              return [metricName, {
+                ...result,
+                ...(limitations ? { limitationsByRun: limitations } : {}),
+              }];
+            }),
         ),
       })),
       regressions: comparisons.flatMap(c =>
@@ -2149,8 +2266,15 @@ export function createStudiesService(config = {}) {
         `Study "${spec.id}" (${resolvedSeedCount} seeds, ${armNames.length * resolvedSeedCount} trials) exceeds the 64-seed / 128-trial portable browser share-link limit; use 'repotown studies export <RUN_ID> --sanitized' instead.`,
       );
     }
-    const portable = {
+    const portable = check.resolved.definition.template === "testing-automation-roi"
+      ? buildPortableSpecFromManifest({
+        studyId: spec.id,
+        templateId: check.resolved.definition.template,
+        protocol: { measurementVersion: check.resolved.definition.version },
+        design: check.resolved.design,
+      }, repoRoot) : {
       id: spec.id,
+      ...(spec.measurementVersion !== undefined ? { measurementVersion: spec.measurementVersion } : {}),
       ...(spec.template && spec.template !== spec.id ? { template: spec.template } : {}),
       ...(spec.seeds ? { seeds: spec.seeds } : {}),
       ...(spec.steps ? { steps: spec.steps } : {}),

@@ -162,7 +162,7 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: "study_list",
-      description: "List built-in and locally registered RepoTown simulation studies with pagination, search, and field projection.",
+      description: "List built-in and locally registered RepoTown simulation studies with pagination, search, and field projection. Set details=true to include each study's canonical definition (worker model metadata, worker parameters, and any declared study-level limitations).",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -170,6 +170,8 @@ export function buildMcpToolDefinitions() {
           source: { type: "string", enum: ["all", "builtin", "local"], description: "Catalog source filter." },
           includeLocal: { type: "boolean", description: "Include `.repotown/studies` entries (default true)." },
           query: { type: "string", description: "Optional keyword filter across ID, title, question, ODD, and metrics." },
+          parameterQuery: { type: "string", minLength: 1, description: "Optional literal, case-insensitive search of canonical worker parameter names, labels, and descriptions. Returns parameterMatches with worker model metadata; not a mechanism-to-model mapping. Combined with query when both are supplied." },
+          details: { type: "boolean", description: "Include the canonical study definition for each result; limitations are omitted when not declared." },
           limit: { type: "integer", minimum: 1, maximum: MAX_MCP_PAGE_LIMIT, default: 50 },
           offset: { type: "integer", minimum: 0, default: 0 },
           fields: FIELDS_PROP,
@@ -698,6 +700,8 @@ export function createStudiesMcpServer(options = {}) {
           source: args.source,
           includeLocal: args.includeLocal,
           query: args.query,
+          parameterQuery: args.parameterQuery,
+          details: Boolean(args.details),
           limit: clampLimit(args.limit, 50),
           offset: clampOffset(args.offset),
           fields: args.fields,

@@ -29,16 +29,27 @@ export const MAX_BROWSER_TRIALS = 128;
 export const MAX_HOST_SEEDS = 512;
 export const MAX_HOST_TRIALS = 4096;
 
+export function studyEntryForSpec(spec, entry) {
+  if (spec.measurementVersion === undefined) return entry;
+  if (entry.id !== "testing-automation-roi" ||
+      (spec.measurementVersion !== 1 && spec.measurementVersion !== 2)) {
+    throw new Error("Unsupported Study measurement version.");
+  }
+  return { ...entry, measurementVersion: spec.measurementVersion };
+}
+
 // Shared entries can select trials, never supply a worker URL or executable code.
 export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials = MAX_HOST_TRIALS } = {}) {
   const spec = typeof input === "string" ? { id: input } : input;
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new Error("Expected a study entry.");
   const { id, template = id } = spec;
-  const entry = catalog.get(template);
-  if (!entry) throw new Error(`Unknown study: ${template}`);
-  if (typeof id !== "string" || !studyId.test(id) || (catalog.has(id) && Object.keys(spec).length !== 1) ||
-      Object.keys(spec).some(key => !["id", "template", "seeds", "steps", "arms"].includes(key))) {
-    throw new Error("Use a new lowercase study ID and only template, seeds, steps and arms.");
+  const catalogEntry = catalog.get(template);
+  if (!catalogEntry) throw new Error(`Unknown study: ${template}`);
+  const entry = studyEntryForSpec(spec, catalogEntry);
+  if (typeof id !== "string" || !studyId.test(id) ||
+      (catalog.has(id) && Object.keys(spec).some(key => key !== "id" && key !== "measurementVersion")) ||
+      Object.keys(spec).some(key => !["id", "template", "seeds", "steps", "arms", "measurementVersion"].includes(key))) {
+    throw new Error("Use a new lowercase study ID and only template, seeds, steps, arms and measurementVersion.");
   }
   const url = new URL(`./cracktro/studies/${template}.json`, import.meta.url);
   const { default: recipe } = await import(url.href, { with: { type: "json" } });
@@ -64,11 +75,20 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
   } else {
     throw new Error(`Choose distinct template arms and at most ${maxTrials} trials.`);
   }
+  if (template.startsWith("testing-") && Object.values(selected).some(config =>
+    config.measurementVersion !== undefined && config.measurementVersion !== (entry.measurementVersion ?? 1))) {
+    throw new Error("Testing measurement version must match the Study protocol.");
+  }
+  if (template === "testing-automation-roi" && entry.measurementVersion === 2) {
+    selected = Object.fromEntries(Object.entries(selected).map(([name, config]) =>
+      [name, { ...config, measurementVersion: 2 }]));
+  }
   const browserRunnable = seeds.length <= MAX_BROWSER_SEEDS &&
     Object.keys(selected).length * seeds.length <= MAX_BROWSER_TRIALS;
   const design = { model: recipe.model, seeds, steps, arms: selected, batchSteps: recipe.batchSteps };
   const runs = trials(design, url);
-  return { entry, spec, design, runs, url, browserRunnable };
+  const pinnedSpec = template === "testing-automation-roi" ? { ...spec, measurementVersion: entry.measurementVersion } : spec;
+  return { entry, spec: pinnedSpec, design, runs, url, browserRunnable };
 }
 
 export function studyValue(entry, value, metric = "") {
@@ -80,7 +100,9 @@ export function dashboard({ entry, design }, rows) {
     const samples = rows.filter(row => row.arm === arm);
     if (samples.length !== design.seeds.length || samples.some((row, i) =>
       row.seed !== design.seeds[i] || row.position.step !== design.steps)) throw new Error(`Incomplete trials for ${arm}`);
-    if (entry.measurementVersion && samples.some(row => row.state.measurementVersion !== entry.measurementVersion))
+    if (entry.measurementVersion && samples.some(row =>
+      (row.state.measurementVersion === undefined && entry.id === "testing-automation-roi"
+        ? 1 : row.state.measurementVersion) !== entry.measurementVersion))
       throw new Error(`Wrong measurement version for ${arm}`);
     const observations = entry.metrics.map(metric => {
       const values = samples.map(row => row.state[metric]);
@@ -93,8 +115,13 @@ export function dashboard({ entry, design }, rows) {
 }
 
 export function studyLink(spec) {
+  const template = spec.template ?? spec.id;
+  if (template === "testing-automation-roi") {
+    const entry = studyEntryForSpec(spec, catalog.get(template));
+    spec = { ...spec, measurementVersion: entry.measurementVersion ?? 1 };
+  }
   const url = new URL("./studies.html", import.meta.url);
-  url.hash = catalog.has(spec.id) ? spec.id : encodeURIComponent(JSON.stringify(spec));
+  url.hash = catalog.has(spec.id) && spec.measurementVersion === undefined ? spec.id : encodeURIComponent(JSON.stringify(spec));
   return url.href;
 }
 
@@ -122,7 +149,7 @@ export async function registerStudy(spec) {
   const study = await resolveStudy(spec, { maxSeeds: MAX_BROWSER_SEEDS, maxTrials: MAX_BROWSER_TRIALS });
   const saved = savedStudies();
   if (catalog.has(study.spec.id) || saved.some(item => item.id === study.spec.id)) throw new Error(`Study already registered: ${study.spec.id}`);
-  localStorage.setItem(storageKey, JSON.stringify([...saved, spec]));
+  localStorage.setItem(storageKey, JSON.stringify([...saved, study.spec]));
   return study;
 }
 
@@ -235,6 +262,41 @@ export function saveLocalRun(record) {
   } catch { /* storage quota or private mode */ }
 }
 
+function recoverLocalTestingRun(record) {
+  const spec = record.spec;
+  const template = spec?.template ?? record.template ?? record.templateId ?? spec?.id ?? record.studyId;
+  if (template !== "testing-automation-roi") return record;
+  const versions = new Set();
+  function observe(version) {
+    if (version === undefined) return;
+    if (version !== 1 && version !== 2) throw new Error("Unsupported persisted testing measurement version.");
+    versions.add(version);
+  }
+  for (const version of [spec?.measurementVersion, record.measurementVersion,
+    record.protocol?.measurementVersion, record.manifest?.protocol?.measurementVersion,
+    record.entry?.measurementVersion]) observe(version);
+  for (const config of Object.values(record.design?.arms ?? {})) observe(config?.measurementVersion);
+  for (const row of record.rows ?? []) {
+    if (!row.state || !["week", "testingCost", "automationRoi", "projectedBreakEven"]
+      .every(metric => Number.isFinite(row.state[metric]))) {
+      throw new Error("Cannot determine historical testing measurement version from incomplete observations.");
+    }
+    // The pre-versioned testing worker's observation shape is the v1 contract.
+    observe(row.state.measurementVersion === undefined ? 1 : row.state.measurementVersion);
+    observe(row.config?.measurementVersion);
+  }
+  if (versions.size !== 1) {
+    throw new Error("Cannot determine historical testing measurement version: missing or conflicting persisted evidence.");
+  }
+  const [measurementVersion] = versions;
+  if (spec !== undefined && (!spec || typeof spec !== "object" || Array.isArray(spec))) {
+    throw new Error("Cannot determine historical testing specification from malformed persisted input.");
+  }
+  const id = record.studyId ?? template;
+  const pinnedSpec = spec ?? { id, ...(id !== template ? { template } : {}) };
+  return { ...record, spec: { ...pinnedSpec, measurementVersion } };
+}
+
 /**
  * Load a persisted run by ID from the loopback Studies API or browser storage.
  * @param {string} runId
@@ -259,7 +321,10 @@ export async function loadStudyRun(runId, { win } = {}) {
     }
   }
   const local = savedLocalRuns().find(item => item.runId === runId);
-  if (local) return { source: "browser", run: local, spec: local.spec, rows: local.rows ?? [] };
+  if (local) {
+    const recovered = recoverLocalTestingRun(local);
+    return { source: "browser", run: recovered, spec: recovered.spec, rows: recovered.rows ?? [] };
+  }
   throw new Error(`Unknown study run: ${runId}`);
 }
 
@@ -371,7 +436,17 @@ function resultKey({ spec, design, entry }) {
 }
 
 export function lastRun(study) {
-  return JSON.parse(localStorage.getItem(resultKey(study)) ?? "null");
+  const current = localStorage.getItem(resultKey(study));
+  if (current !== null) return JSON.parse(current);
+  if (study.entry.id !== "testing-automation-roi" || study.entry.measurementVersion !== 1) return null;
+  const legacyKey = `repotown.study.results.${study.spec.id}.${JSON.stringify(study.design)}`;
+  const legacy = localStorage.getItem(legacyKey);
+  if (legacy === null) return null;
+  const rows = JSON.parse(legacy);
+  if (!Array.isArray(rows)) throw new Error("Invalid historical testing cache observations.");
+  recoverLocalTestingRun({ spec: study.spec, design: study.design, rows });
+  dashboard(study, rows);
+  return rows;
 }
 
 export async function showStudy(viewer, study, rowsOverride = null) {

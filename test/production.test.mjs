@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import C from "../public/engine/city.js";
 import { createProduction, flightAt, forecastProduction, intensities, restoreProduction } from "../src/engine/production.js";
-import { defineProduction, decideResponse } from "../src/engine/playbooks/on-call.js";
+import { defineProduction, decideResponse, staff } from "../src/engine/playbooks/on-call.js";
 import { observeTraffic } from "../src/engine/telemetry.js";
 
 const initial = { id: "initial", quality: 1, debt: 0, size: 0 };
@@ -12,6 +12,16 @@ function advance(sim, n = 1) {
   for (let i = 0; i < n; i++) sim.step();
   return sim.snapshot();
 }
+
+test("fatigue reduces effective capacity without adding operational hours", () => {
+  const engineers = ["a", "b"].map(id => ({ id, fatigue: .5, restHours: 0, switchLeft: 0,
+    operationalHours: 0, featureHours: 0, efficiency: 1 }));
+  staff(engineers, "a", null, 9 * 3600, defineProduction({ monitoring: .5 }));
+  assert.equal(engineers[0].efficiency, .35);
+  assert.equal(engineers[0].operationalHours, .125);
+  assert.equal(engineers[1].efficiency, .7);
+  assert.equal(engineers[1].operationalHours, 0);
+});
 
 test("production staffing uses resident calendars but on-call response remains available", () => {
   const calendars = { a: { shifts: [{ day: 0, start: 600, end: 1020 }] } };

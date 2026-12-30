@@ -74,6 +74,160 @@ jobs; setup, travel, off-hours and recovery are not active review.
 Interarrival and completed-service coefficients of variation are descriptive.
 Concentration is the sum of squared human verdict shares.
 
+Queue observations keep several different states separate:
+
+- `reviewRequired` and `humanSeats` count outstanding managed approvals,
+  including heads blocked by checks or repair and heads with a review claim.
+- `readyForRereview` is the repair playbook's re-review predicate; it is not
+  general review readiness or a dispatchability signal.
+- Per-reviewer `reviewers[id]` values come from `evaluateReview`: they expose
+  reviewer-specific, pre-arbitration eligibility and its first blocker.
+- `assignedReviewWork` counts review jobs; `activeReviewWork` counts jobs in
+  cognitive review phases. Assignment and active work are not queue-wait clocks.
+
+### Live dispatch cut
+
+For an in-process operator, `world.playbooks.observeReviewDispatch(true)` opts
+in. This is not a queue stock, a historical metric, or a counterfactual. A cut
+is captured once in the real `decide` call, not the advisor baseline, status or
+preview, and finalized after every choice in that round has been applied,
+whether or not anyone was assigned.
+
+Collection is pull-based. No callback runs during arbitration and no world
+event is emitted, so NPC scripts, event listeners, traces and room replicas
+never receive a cut, and observing does not change the simulation.
+
+- `takeReviewDispatches()` returns `{ capacity, dropped, cuts }` and clears it;
+  `cuts` are oldest first. It returns null while opted out.
+- Retention is bounded to `capacity` rounds (default 256; set with
+  `observeReviewDispatch(true, { capacity })`, 1 to 1024). When full, the oldest
+  cut is discarded and `dropped` counts it, since opting in or the last take. A
+  nonzero `dropped` means the cuts are incomplete.
+- `reviewDispatch()` reads the latest cut without consuming it, or null. An
+  assigning round can schedule another one simulated second later, within the
+  same `world.step()`, so use `takeReviewDispatches()` to see assignments.
+- Calling `observeReviewDispatch` again, with `true` or `false`, discards
+  unread cuts and resets `dropped`.
+
+The output contains the board time `at`, participating resident IDs, those
+passing the actual availability callback and steering check (`available`),
+and target rows with head and episode. IDs in each row are deduplicated:
+
+- **Review-ready**, in the ordinary pull-level sense, means an open managed
+  PR has outstanding human approvals, checks permit merge, and no known repair
+  blocker. This is not a new reported gauge and does not imply a matching
+  playbook, a free seat or an available, qualified reviewer. In particular,
+  `readyForRereview` above additionally requires a revision.
+- **Reviewer eligibility** from `world.playbooks.reviewEligibility(id, person)`
+  is the reviewer-specific claim predicate before arbitration, not a promise
+  of an offer. `world.playbooks.inspect(id).reviewEligibility` previews one
+  resident at a time for open or draft pulls needing human approvals. It
+  includes candidate rules, even if a resident's TownByte decision declines.
+  The managed pull's wait explanation checks qualified, independent staffing
+  against outstanding approvals, then reuses these previews. Multiple
+  `offerAvailable` rows do not imply simultaneous capacity for one seat.
+- The cut's `eligible` lists residents whose actual rules produced a priced,
+  willing, focus-permitted, actionable review offer after same-seat deduplication.
+  For sequential board policy each resident sees earlier reservations. It is
+  not an exhaustive cross-product of reviewers and PRs.
+- `selected` lists residents whose review offer was selected as their current
+  bid in any arbitration round, including losing bids and retry bids.
+  `competing` is the subset selected in a group with more than one bid for
+  that seat, including competition against non-review work. Sequential board
+  selections have no simultaneous competing group. These are not assignments.
+- `assigned` records actual review job insertion after all board arbitration
+  and organization gates, even if the job subsequently transitions or ends
+  immediately. It is the observed dispatch, not completed review or service.
+- `rejected` lists distinct reviewer/reason pairs actually encountered for a
+  targeted review rule or bid. A rejection can be an outranked duplicate or
+  lost seat, not necessarily a blocked PR; the same reviewer may also have an
+  eligible offer. Early busy/availability exits, unmatched queries and gated
+  rules do not enumerate target-level rejections, so absence is not evidence
+  that a PR was unblocked.
+- `noParticipantsAvailable` means no participating resident passed that
+  availability and steering check. It includes an empty participant set; it
+  does **not** establish that no qualified reviewer exists or that everyone
+  passing the check can take review work (busy, WIP and other gates still apply).
+  No decision cut is produced for globally off-duty, pending-check, overflow
+  or clean steps. An old cut is not a current availability reading.
+
+The cut is deliberately opt-in, local, and volatile. It is not saved,
+replicated, published in pipeline samples, or restored from a save. Current
+saved explanation rows are capped, coalesced and record selected claims or
+limited rejections, not all arbitration rounds, availability and losing bids.
+Consequently neither historical dispatch counts nor time-weighted queue
+occupancy can be recovered honestly from them. Durable study/replay metrics
+need a versioned save and wire schema, explicit retention and eviction,
+decision-round identities and resume semantics; adding fields to the existing
+validated pipeline stock would also change historical samples. Do not present
+this bounded collector as such a metric.
+
+#### Persistence gap and proposed contract
+
+The current architecture does not provide a durable dispatch measure, even
+when a world is saved while a review is active:
+
+- `saveOf` saves the board, but `playbooks.save()` omits this collector.
+  Restoring preserves the review job, not the cut which assigned it. An old
+  save lacking the collector is indistinguishable from a save made with
+  collection disabled or with unread cuts already taken. It is not evidence
+  of zero dispatches. `observingSince` is the board's start, not a dispatch
+  observation boundary.
+- `autosave` writes only after a world, board or ecosystem version change.
+  Collector opt-in, taking and eviction do not themselves advance those
+  versions. Merely adding the buffer to the save would not ensure that its
+  resets or last cuts are written.
+- Studies checkpoint completed trial results, not the in-process board buffer.
+  For example, the developer study publishes declared numeric observations;
+  trajectory mode stores sampled states, not every internal decision round.
+  A sample at a step boundary cannot place cuts within that step or recover
+  missing rounds. Saved pipeline explanation rows likewise are not the cuts.
+  Neither old artifacts nor a restored active job establish historical offers,
+  competing bids, availability or the observation interval.
+
+An independently mergeable future change must first establish the following
+contract; this section is a proposal, not a description of a shipped format:
+
+1. Use a separately versioned, explicitly opt-in diagnostic, outside world
+   events, NPC inputs, room replication and existing pipeline samples. Persist
+   a bounded buffer with both count and serialized-byte limits, validating
+   untrusted saved data, version, identities, ordering and bounds on restore.
+   Define behavior for a single oversized cut without silently truncating it.
+2. Record an observation generation and an exact start boundary, a monotonically
+   increasing round sequence independent of board time, and an explicit
+   through-boundary tied atomically to the saved world or study cutoff.
+   Specify the ordering of cuts and cutoff at equal simulation time. A cutoff
+   is complete only through that boundary, never through an extrapolated step.
+   Carry generation/sequence and provenance across a resumed save; forks must
+   be identifiable and must not be concatenated as one continuous run.
+3. Distinguish never enabled, enabled but empty, explicitly reset, disabled,
+   missing historical data and invalid/unsupported data. A historical save
+   without the extension starts a new observation only after explicit opt-in;
+   never synthesize an earlier start or zero count. Re-enabling creates a new
+   generation. Define `take` as either a durable acknowledgement or a read:
+   it must not make data disappear across a crash without recording the gap.
+4. Persist eviction/drop counts and the affected sequence range across saves,
+   and distinguish intentional reset/acknowledgement from capacity loss.
+   Consumers must mark any interval crossing a gap incomplete, not interpret
+   missing rounds as no offers or use cuts as time-weighted queue occupancy.
+   A cut count can only describe the retained, explicitly covered interval.
+5. Ensure collector-only changes trigger the appropriate durable write, and
+   make the board state, collector boundary and acknowledgement atomic. Define
+   failed-write, crash, resume, duplicate retry and partial artifact behavior;
+   checksums alone do not prove that observation was enabled or complete.
+   Study artifacts require an explicit versioned field and cutoff/lineage
+   metadata rather than a silent change to historical samples.
+6. Test opt-out and opt-in paired seeded trajectories and NPC/event isolation,
+   active-review save/resume, old saves, same-time boundaries, reset and take,
+   both storage limits, gaps, fork/retry and interrupted writes. Verify that
+   replay never assigns a past dispatch to a later observation window.
+
+The focused characterization in `test/review-dispatch-isolation.test.mjs`
+checks the present volatile behavior, including a productive review restored
+from a save and the absence of its assigning cut after a new opt-in. The
+contract deliberately does not assert that world saves or study artifacts
+already implement the proposed boundaries.
+
 Approval-only/silent is a proxy: approval with at most 30 active minutes
 (shortest small review plus verification), not evidence of actual comment
 content. Other approvals and all change requests are substantive. Coverage

@@ -229,6 +229,13 @@ force approval, review duration, comments or escaped defects in one direction.
 
 ## TRACE: next independent tests and limitations
 
+The worker regression in `test/developer-model.test.mjs` replays both bundles
+with their recorded arm configurations, seeds, batch sizes and horizons.
+It checks the measurement version, terminal position and all 480 published
+values exactly (two designs × two arms × eight seeds × 15 metrics). This
+detects drift from the published synthetic results, not disagreement with
+human data. The archived bundles remain unchanged.
+
 First retain per-person, per-PR and revision-level observations with timestamps,
 right-censoring and provenance. Distinguish requests, outstanding approvals
 and PRs; record all applicable blockers and explicitly state any mutually

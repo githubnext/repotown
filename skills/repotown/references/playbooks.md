@@ -923,6 +923,27 @@ actually read by each evaluated rule, that rule's offer and TownByte priority.
 playbooks; `previewSelected` describes the current preview, not a historical
 action or proof that an assessment caused it. These diagnostics omit raw
 evidence and limit rule evaluations to 32 entries.
+
+`world.playbooks.reviewEligibility(pullId, personId)` reports `{ eligible,
+reason }` for the same review-specific blockers used by a claim. It requires
+an active board, a known pull request and an active resident. This is a
+pre-arbitration evaluation, not a promise of an offer: rule filters,
+availability, existing work, pay and assignment can still prevent a claim.
+
+To inspect **actual** local decisions, opt in with
+`world.playbooks.observeReviewDispatch(true)` and pull completed rounds with
+`world.playbooks.takeReviewDispatches()`. It returns `{ capacity, dropped, cuts }`
+and clears them; only the newest `capacity` rounds (default 256) are kept, and
+`dropped` counts evicted ones. `reviewDispatch()` reads only the latest. Nothing
+is emitted to NPC scripts or other event listeners. A cut separates actionable
+offers, selected and competing bids, actual review assignments and encountered
+rejections. `noParticipantsAvailable` concerns only the live availability
+check, not reviewer qualifications. Cuts may be stale and are not saved or
+replicated; disable with `false`.
+It is not a historical queue or wait-time metric. In a source checkout, see
+“Live dispatch cut” in `spec/review-capacity.md` for exact populations and
+limitations.
+
 The authoritative server's `assessmentMetrics()` returns provider-level
 request, cache, failure, timeout, cancellation and latency counters, or `null`
 when the configured intelligence has no runtime metrics.
@@ -1006,6 +1027,11 @@ sensitive, including their entity, actor, policy and model identifiers.
   attention; oldest ready request first. `proficiency` (`learning`,
   `practiced`, `experienced`) changes those durations and the chance of
   clarification, not coding skill. Verification submits a PR, not a vote.
+- In developer-model supervision metrics, `unattendedSessionHours` counts
+  non-CI agent sessions not selected for active work in a scheduler interval;
+  `agentExecutionHours` counts selected sessions in coding phases. These are
+  session measures, not a shared ledger for all human occupancy, job
+  productivity, or every kind of waiting.
 - `setupMinutes` and `manualMinutes` default to 15 each for human coding,
   repair and review. After travel, developers must [acquire task-specific
   flow](#protect-developer-flow). It enables progress, never a speed bonus.
@@ -2053,7 +2079,9 @@ and risk penalty, not the growing total PR size. Use a `review` rule with
 Bind both review and repair if the town should be able to respond to
 findings. Give each PR a stable `work.head` and identify its `authorId` or
 agent `sponsor`. A review or repair rule enrolls matching open heads when
-its gate holds; personal and delegated submissions are also managed. A
+its gate holds. For actor-specific TownByte rules, at least one assigned
+resident's rule must accept the target; a query match alone does not enroll
+it. Personal and delegated submissions are also managed. A
 supplied green run has already elapsed but can reveal a modeled finding
 only if a `pull_request` workflow includes an automated test step.
 External red checks alone are not a diagnosed defect.

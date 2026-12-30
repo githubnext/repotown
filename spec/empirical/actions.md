@@ -205,6 +205,23 @@ simulation second. Physical failures and cancellations block the gate
 without becoming synthetic flakes in other workflows. Skipped steps cannot
 create test evidence or publish a Pages deployment.
 
+`runnerSlots` and Actions pool capacity are distinct controls. `runnerSlots`
+selects/configures the board's pooled model and remains 4 by default when
+Actions is configured; Actions owns physical runner allocation. The board
+submits its checks to that Actions runtime, so a pool with capacity 0 leaves
+jobs waiting for physical capacity rather than granting them from the board's
+`runnerSlots`. This is not a second physical pool. Automatically synchronizing
+the values is unsafe: zero is valid for Actions but invalid for `runnerSlots`,
+and suppressing the board's pooled mode would bypass its normal Actions-backed
+check path. The board-side slot value can also inform policy heuristics, so a
+future attempt to align those estimates with a zero-sized fleet needs an
+explicitly defined policy rather than changing the physical-capacity owner.
+
+`test/actions-host-differential.test.mjs` compares the direct Actions Capacity
+workload with its Node Studies worker at four matching half-hour cutoffs, two
+seeds and two capacities. It compares public workload states and the final
+clock, not private scheduler events or browser execution.
+
 ## Design concepts
 
 An automation sees only its trigger, inputs, dependencies and resources.
@@ -322,6 +339,8 @@ after a policy changes the number of attempts. Match exogenous inputs.
 
 Use `service.workflows[workflow][job]`, `service.jobs[job]`, `service.steps`
 or `stepSeconds` in descending precedence after explicit step seconds.
+Provisioning estimates and execution resolve this precedence through the same
+operation; estimates use means while execution follows its selected fidelity.
 Supply positive constants, `{samples:[...]}`, exponential or lognormal
 means. Demand coefficients multiply `event.demand` size, complexity,
 dependencies and tests plus changed-file count. Runner `speed`, `health`,

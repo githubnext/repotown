@@ -188,6 +188,15 @@ export function produce(ctx, p, pull) {
   interfaces(ctx, p, pull);
 }
 
+// Testing can run without the repair ledger; the quality model requires it.
+export function recordDefectDiscovery(ctx, bug, source, { requiredLedger = true } = {}) {
+  const counts = requiredLedger ? ctx.ledger[bug.type] : ctx.ledger?.[bug.type];
+  if (requiredLedger || counts) {
+    counts[source]++;
+    counts.knownPending++;
+  }
+}
+
 // Tests keep their tickets across reruns. Each completed review is a new pass.
 export function findDefects(ctx, p, reviewer = null, seconds = 0) {
   const c = ctx.config.repair;
@@ -210,8 +219,7 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
       b.detectedBy = reviewer?.id ?? "CI";
       if (b.architectureComponent) p.architecture.detections.push({ component: b.architectureComponent,
         source: b.found, by: b.detectedBy, at: ctx.now });
-      ctx.ledger[b.type][b.found]++;
-      ctx.ledger[b.type].knownPending++;
+      recordDefectDiscovery(ctx, b, b.found);
       found ||= b.blocking;
     }
   }
