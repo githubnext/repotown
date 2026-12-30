@@ -212,6 +212,7 @@ function initialize(p, pull, quality) {
   p.resolved = [];
   p.repair = {
     initialSize: pull.size, initialQuality: quality, initialObservedQuality: 100, observedQuality: 100,
+    attempts: [],
     requestedAt: null, firstRequest: null, lastSubmission: null,
     repairWaitSeconds: 0, reviewWaitSeconds: 0, ciSeconds: p.implementationCISeconds ?? 0, flowSeconds: 0, reviewSeconds: 0,
     humanSeconds: 0, agentSeconds: 0, preparationSeconds: 0, verificationSeconds: 0,
@@ -282,18 +283,54 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
       found ||= b.blocking;
     }
   }
+  verifyNativeRepairs(
+    p,
+    reviewer ? reviewer.id : "CI",
+    reviewer ? `review:${p.id}:r${p.revision ?? 0}:${reviewer.id}` : `ci:${p.id}:r${p.revision ?? 0}`,
+    ctx.now,
+  );
   updateQuality(p);
   return found;
+}
+
+export function verifyNativeRepairs(p, actorId, checkId, at) {
+  const attempts = p?.repair?.attempts;
+  if (!Array.isArray(attempts) || !attempts.length) return;
+  const revision = p.revision ?? 0;
+  const allBugs = [...(p.bugs ?? []), ...(p.resolved ?? [])];
+  for (const attempt of attempts) {
+    if (attempt.verificationStatus !== "pending" || revision < attempt.resultingRevision) continue;
+    const confirmedRegression = allBugs.some(b =>
+      b.identity?.originatingRepairId === attempt.repairId && b.found != null && !b.resolved);
+    const failed = attempt.incompleteDefectIds.length > 0 || confirmedRegression;
+    attempt.verificationStatus = failed ? "failed" : "passed";
+    attempt.verifiedAt = at;
+    attempt.verifiedBy = actorId;
+    attempt.verificationCheckId = checkId;
+    for (const b of p.resolved ?? []) {
+      if (b.resolvedByRepairId === attempt.repairId && b.verificationStatus === "pending") {
+        b.verificationStatus = attempt.verificationStatus;
+        b.verifiedAt = at;
+      }
+    }
+  }
 }
 
 export function revise(ctx, p, fixer, job) {
   const c = ctx.config.repair;
   const ability = job.assisted ? job.agentQuality ?? c.agentQuality : c.repairQuality ?? expertise(ctx, fixer, p);
-  const key = [ctx.seed, p.key, ++p.revision];
+  const fromRevision = p.revision;
+  const nextRevision = ++p.revision;
+  const key = [ctx.seed, p.key, nextRevision];
+  const repairId = `${p.id}:repair:r${nextRevision}:${fixer.id}`;
+  const targetDefectIds = (job.findings ?? []).map(id => defectIdentityId(p.id, id));
+  const resolvedDefectIds = [];
+  const incompleteDefectIds = [];
   p.lastSize = job.changedLines;
   p.bugs = p.bugs.filter(b => {
     if (!job.findings.includes(b.id)) return true;
     if (!b.found || !b.assigned || b.units || b.resolved) fail("Invalid repair settlement");
+    const canonicalId = b.identity?.defectId ?? defectIdentityId(p.id, b.id);
     const totals = ctx.ledger[b.type];
     if (draw(10000, ...key, b.id, "repair") >= ability * ctx.suites[b.type].repair) {
       totals.failed++;
@@ -301,12 +338,23 @@ export function revise(ctx, p, fixer, job) {
       b.assigned = false;
       b.units = Math.round(b.initialMinutes * MINUTE);
       b.remainingMinutes = b.initialMinutes;
+      incompleteDefectIds.push(canonicalId);
+      b.repairHistory = [...(b.repairHistory ?? []), {
+        repairId, revision: nextRevision, actorId: fixer.id, assisted: Boolean(job.assisted), outcome: "incomplete", at: ctx.now,
+      }];
       return true;
     }
     b.resolved = true;
     if (b.architectureComponent && !p.architecture.adapted.includes(b.architectureComponent))
       p.architecture.adapted.push(b.architectureComponent);
     b.resolvingRevision = p.revision;
+    b.resolvedByRepairId = repairId;
+    b.verificationStatus = "pending";
+    b.verifiedAt = null;
+    b.repairHistory = [...(b.repairHistory ?? []), {
+      repairId, revision: nextRevision, actorId: fixer.id, assisted: Boolean(job.assisted), outcome: "resolved", at: ctx.now,
+    }];
+    resolvedDefectIds.push(canonicalId);
     if (ctx.org && (ctx.config.organization.memory || ctx.config.organization.reputation)) b.resolvedBy = fixer.id;
     p.resolved.push(b);
     totals.removed++;
@@ -321,7 +369,38 @@ export function revise(ctx, p, fixer, job) {
     delete p.architecture.stale;
     p.architecture.refreshed = ctx.architecture.revision;
   }
-  introduce(ctx, p, ctx.model.byId.get(p.id), job.artifact && job.artifact !== "code" ? 0 : job.changedLines, ability);
+  const parentDefectId = targetDefectIds.length === 1
+    ? targetDefectIds[0]
+    : (resolvedDefectIds[0] ?? targetDefectIds[0] ?? null);
+  const beforeIntroduce = p.bugs.length;
+  introduce(
+    ctx,
+    p,
+    ctx.model.byId.get(p.id),
+    job.artifact && job.artifact !== "code" ? 0 : job.changedLines,
+    ability,
+    undefined,
+    { originatingRepairId: repairId, ...(parentDefectId ? { parentDefectId } : {}) },
+  );
+  const introducedDefectIds = p.bugs.slice(beforeIntroduce).map(b => b.identity.defectId);
+  (p.repair.attempts ??= []).push({
+    repairId,
+    targetId: p.id,
+    actorId: fixer.id,
+    assisted: Boolean(job.assisted),
+    fromRevision,
+    resultingRevision: nextRevision,
+    targetDefectIds,
+    resolvedDefectIds,
+    incompleteDefectIds,
+    introducedDefectIds,
+    effortSeconds: job.productiveSeconds ?? 0,
+    verificationStatus: resolvedDefectIds.length || targetDefectIds.length ? "pending" : "not-needed",
+    verifiedAt: null,
+    verifiedBy: null,
+    verificationCheckId: null,
+    at: ctx.now,
+  });
   updateQuality(p);
   p.repair.lastSubmission = ctx.now;
   p.repair.requestedAt = null;
@@ -336,6 +415,7 @@ export function revise(ctx, p, fixer, job) {
 export function validateDefects(p) {
   if (p.quality == null && !p.bugs.length && !p.repair) return;
   if (!p.repair || !Array.isArray(p.resolved) || p.bugs.length + p.resolved.length > MAX_DEFECTS ||
+      p.repair.attempts !== undefined && !Array.isArray(p.repair.attempts) ||
       !Number.isFinite(p.repair.initialSize) || p.repair.initialSize < 0 ||
       !["repairWaitSeconds", "reviewWaitSeconds", "ciSeconds", "flowSeconds", "reviewSeconds", "humanSeconds",
         "agentSeconds", "preparationSeconds", "verificationSeconds", "implementationSeconds", "reviews", "escalations"]
@@ -362,6 +442,8 @@ export function validateDefects(p) {
         b.evidence !== undefined && !Array.isArray(b.evidence) ||
         b.detectedAt != null && (!Number.isFinite(b.detectedAt) || b.detectedAt < 0) ||
         b.detectedRevision != null && (!Number.isInteger(b.detectedRevision) || b.detectedRevision < 0 || b.detectedRevision > p.revision) ||
+        b.verificationStatus !== undefined && !["not-needed", "pending", "passed", "failed"].includes(b.verificationStatus) ||
+        b.repairHistory !== undefined && !Array.isArray(b.repairHistory) ||
         typeof b.assigned !== "boolean" || !b.found && (b.assigned || b.attempts) ||
         !b.assigned && b.units !== initial || b.resolved !== p.resolved.includes(b) ||
         identity && (identity.defectId !== defectIdentityId(p.id, b.id) ||

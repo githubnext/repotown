@@ -321,6 +321,8 @@ export function initializeTesting(ctx, saved) {
       beliefs: new Map(structuredClone(saved.beliefs)),
       exploratoryInsights: new Map(structuredClone(saved.exploratoryInsights)),
       checkLog: structuredClone(saved.checkLog ?? []),
+      investigations: structuredClone(saved.investigations ?? []),
+      repairs: structuredClone(saved.repairs ?? []),
       agenticLog: structuredClone(saved.agenticLog ?? []),
       decisionsLog: structuredClone(saved.decisionsLog ?? []),
       decisionCounts: structuredClone(saved.decisionCounts ?? {}),
@@ -368,6 +370,8 @@ export function initializeTesting(ctx, saved) {
     beliefs,
     exploratoryInsights: new Map(),
     checkLog: [],
+    investigations: [],
+    repairs: [],
     agenticLog: [],
     decisionsLog: [],
     decisionCounts: {},
@@ -408,6 +412,8 @@ export function saveTesting(testing) {
     beliefs: [...testing.beliefs.entries()],
     exploratoryInsights: [...testing.exploratoryInsights.entries()],
     checkLog: testing.checkLog,
+    investigations: testing.investigations,
+    repairs: testing.repairs,
     agenticLog: testing.agenticLog,
     decisionsLog: testing.decisionsLog,
     decisionCounts: testing.decisionCounts,
@@ -423,6 +429,8 @@ const MAX_SETTLED_DEFECTS = 512;
 function ensureTestingPopulationState(t) {
   t.resolvedDefects ??= [];
   t.retiredDefects ??= [];
+  t.investigations ??= [];
+  t.repairs ??= [];
   t.introducedDefectIds ??= new Set();
   t.settledDefectIds ??= new Set();
   t.creditedAvoidedDefectIds ??= new Set();
@@ -476,11 +484,20 @@ export function produceTestingDefects(ctx, p) {
   }
   for (const bug of resolvedBugs.values()) {
     const id = bug.identity.defectId;
+    const alreadyFixed = t.resolvedDefects.find(d => d.id === id && d.status === "fixed");
+    if (alreadyFixed && bug.verificationStatus) {
+      alreadyFixed.verificationStatus = bug.verificationStatus;
+      alreadyFixed.verifiedAt = bug.verifiedAt ?? alreadyFixed.verifiedAt ?? null;
+    }
     const fixed = prior.get(id);
     if (!fixed || t.settledDefectIds.has(id)) continue;
     fixed.status = "fixed";
+    fixed.repairStatus = "fixed";
     fixed.fixedAt = ctx.now;
     fixed.resolvingRevision = bug.resolvingRevision;
+    fixed.resolvedByRepairId = bug.resolvedByRepairId ?? null;
+    fixed.verificationStatus = bug.verificationStatus ?? "pending";
+    fixed.verifiedAt = bug.verifiedAt ?? null;
     t.settledDefectIds.add(id);
     t.population.resolved++;
     retainSettledDefect(t, "resolvedDefects", fixed);
@@ -489,6 +506,7 @@ export function produceTestingDefects(ctx, p) {
       t.avoidedIncidentCost += t.ledger.pricing.incidentBaseCost + fixed.severity * t.ledger.pricing.incidentSeverityCost;
     }
   }
+  syncTestingRepairAttempts(t, p);
   const authorIsAgent = Boolean(p.identity?.engine);
   const authorBom = authorIsAgent ? createAgentTestingBom("alpha", { model: p.identity.engine }) : null;
   const rows = [...nativeBugs.values()].map((bug, idx) => {
@@ -520,11 +538,13 @@ export function produceTestingDefects(ctx, p) {
       severity,
       introducedAt: identity.introducedAt,
       codeRevision: p.revision ?? 0,
+      originDefectId: identity.parentDefectId ?? undefined,
+      originatingRepairId: identity.originatingRepairId ?? undefined,
       authorBom,
       authorAssumptionFault,
       discoverability: {
         category,
-        regression: Boolean(bug.regression),
+        regression: Boolean(bug.regression || bug.origin > 0 || identity.parentDefectId),
         affectedComponents: identity.affectedComponents,
         reproducibility: clamp01(0.45 + 0.45 * uniform("testing:repro", ctx.seed, p.key, idx)),
         observability: clamp01(0.4 + 0.45 * uniform("testing:obs", ctx.seed, p.key, idx)),
@@ -670,6 +690,7 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
   }
   if (!workflowFailure && !["runner-error", "env-error", "timed-out"].includes(checkExec.observable.symptom)) {
     for (const asset of suiteAssets) asset.executionCount = (asset.executionCount ?? 0) + 1;
+    verifyTestingRepairs(ctx, p, "CI", checkId);
   }
   const failure = workflowFailure ?? (checkExec.observable.conclusion === "failure"
     ? checkExec.observable.symptom === "assertion-failure" ? "test" : "flake" : null);
@@ -785,7 +806,10 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
       }
     }
   }
-  if (!expHours) return found;
+  if (!expHours) {
+    if (manualHours > 0) verifyTestingRepairs(ctx, p, reviewerId, `manual:${sessionId}`);
+    return found;
+  }
   const session = runExploratorySession({
     seed: ctx.seed,
     sessionId: `exp:${sessionId}`,
@@ -833,8 +857,10 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     if (t.assets.length > cfg.maxActiveAssets) {
       t.assets = compactTestAssetCohorts(t.assets, cfg.maxActiveAssets);
     }
+    verifyTestingRepairs(ctx, p, reviewerId, `exp:${sessionId}`);
     return true;
   }
+  verifyTestingRepairs(ctx, p, reviewerId, `exp:${sessionId}`);
   return found;
 }
 
@@ -902,12 +928,19 @@ export function applyMergeToTesting(ctx, p, merged) {
  * @param {string} ownerId
  * @param {number} seconds
  */
-export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId = null, investigation = false) {
+export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId = null, investigation = false, options = {}) {
   const t = ctx.testing;
   if (!t) return;
+  ensureTestingPopulationState(t);
   const check = checkId && t.checkLog.find(row => row.checkId === checkId);
-  if (investigation && (!check || check.target !== _p.id || check.revision !== (_p.revision ?? 0) ||
-      check.triagedBy || !(seconds > 0))) return;
+  const attempt = options.attempt ?? 0;
+  const triageKey = `${ownerId}:a${attempt}`;
+  if (investigation) {
+    if (!check || check.target !== _p.id || check.revision !== (_p.revision ?? 0) || !(seconds > 0)) return;
+    check.triagedAttempts ??= [];
+    if (check.triagedAttempts.includes(triageKey)) return;
+    if (check.triagedBy && check.triagedBy !== ownerId && !options.concurrent) return;
+  }
   const cfg = ctx.config.testing;
   const hours = Math.max(0, seconds / 3600);
   t.stats.engineeringHours += hours;
@@ -917,7 +950,11 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
     check.investigationHours = (check.investigationHours ?? 0) + triageHours;
   }
   if (investigation) {
-    check.triagedBy = ownerId;
+    check.triagedBy ??= ownerId;
+    check.triagedAt ??= ctx.now ?? 0;
+    check.triagedActors ??= [];
+    if (!check.triagedActors.includes(ownerId)) check.triagedActors.push(ownerId);
+    check.triagedAttempts.push(triageKey);
     return;
   }
 
@@ -940,37 +977,195 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
   }
 }
 
-export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefined, confidence = undefined) {
+function syncTestingRepairAttempts(t, p) {
+  const attempts = p?.repair?.attempts;
+  if (!Array.isArray(attempts) || !attempts.length) return;
+  for (const attempt of attempts) {
+    const existing = t.repairs.find(r => r.repairId === attempt.repairId);
+    if (existing) {
+      Object.assign(existing, structuredClone(attempt));
+    } else {
+      t.repairs.push(structuredClone(attempt));
+      if (t.repairs.length > MAX_SETTLED_DEFECTS) t.repairs.shift();
+    }
+  }
+}
+
+export function verifyTestingRepairs(ctx, p, actorId, checkId) {
+  const t = ctx.testing;
+  if (!t || !p) return;
+  ensureTestingPopulationState(t);
+  const revision = p.revision ?? 0;
+  const openDefects = t.defects.get(p.key) ?? [];
+  const allTestingDefects = [...openDefects, ...t.resolvedDefects];
+  for (const attempt of p.repair?.attempts ?? []) {
+    if (attempt.verificationStatus !== "pending" || revision < attempt.resultingRevision) continue;
+    const confirmedRegression = allTestingDefects.some(d =>
+      d.originatingRepairId === attempt.repairId && d.status === "confirmed") ||
+      (p.bugs ?? []).some(b => b.identity?.originatingRepairId === attempt.repairId && b.found != null && !b.resolved);
+    const failed = attempt.incompleteDefectIds.length > 0 || confirmedRegression;
+    attempt.verificationStatus = failed ? "failed" : "passed";
+    attempt.verifiedAt = ctx.now;
+    attempt.verifiedBy = actorId;
+    attempt.verificationCheckId = checkId;
+    for (const b of p.resolved ?? []) {
+      if (b.resolvedByRepairId === attempt.repairId && b.verificationStatus === "pending") {
+        b.verificationStatus = attempt.verificationStatus;
+        b.verifiedAt = ctx.now;
+      }
+    }
+    for (const d of t.resolvedDefects) {
+      if (d.resolvedByRepairId === attempt.repairId && d.verificationStatus === "pending") {
+        d.verificationStatus = attempt.verificationStatus;
+        d.verifiedAt = ctx.now;
+        d.verifiedByCheckId = checkId;
+      }
+    }
+  }
+  for (const d of t.resolvedDefects) {
+    if (d.status === "fixed" && d.verificationStatus === "pending" && d.identity?.originatingChangeId === String(p.id) &&
+        revision >= Number(d.resolvingRevision ?? 0)) {
+      const confirmedRegression = allTestingDefects.some(reg =>
+        reg.originDefectId === d.id && reg.status === "confirmed");
+      d.verificationStatus = confirmedRegression ? "failed" : "passed";
+      d.verifiedAt = ctx.now;
+      d.verifiedByCheckId = checkId;
+    }
+  }
+  syncTestingRepairAttempts(t, p);
+}
+
+export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefined, confidence = undefined, options = {}) {
   const t = ctx.testing;
   const check = run?.testingCheckId && t?.checkLog.find(row => row.checkId === run.testingCheckId);
-  if (!check || !t.beliefs.has(ownerId) || check.serial != null && (check.serial !== run.serial || !check.triagedBy) ||
-      check.conclusion && check.conclusion !== "failure" || check.triagedBy && check.triagedBy !== ownerId) return false;
+  if (!check || !t.beliefs.has(ownerId) || check.serial != null && (check.serial !== run.serial || !check.triagedBy)) return false;
+  if (check.conclusion && check.conclusion !== "failure") return false;
+  if (check.triagedBy && check.triagedBy !== ownerId && !options.concurrent && !check.triagedActors?.includes(ownerId)) return false;
+  ensureTestingPopulationState(t);
+
   const inferred = diagnoseTestingFailure(check);
   diagnosis ??= inferred?.diagnosis;
   confidence ??= inferred?.confidence;
-  if (inferred) {
+  if (inferred && diagnosis !== "inconclusive") {
     if (inferred.diagnosis === "environment" && diagnosis === "flake") diagnosis = "environment";
     confidence = Math.min(confidence, inferred.confidence);
   }
   check.investigationIds ??= [];
-  const investigationId = `${check.checkId}:investigate:${ownerId}`;
-  if (check.investigationIds.length) return false;
+  check.investigatedBy ??= [];
+  check.investigationHistory ??= [];
+
+  const hasPrior = check.investigationIds.length > 0;
+  const allowAdditional = Boolean(
+    options.supersede ||
+    (options.attempt != null && options.attempt >= check.investigationHistory.length) ||
+    (options.concurrent && !check.investigatedBy.includes(ownerId)),
+  );
+  if (hasPrior && !allowAdditional) return false;
+
+  const attempt = options.attempt ?? check.investigationHistory.length;
+  const investigationId = attempt === 0 && !check.investigationIds.includes(`${check.checkId}:investigate:${ownerId}`)
+    ? `${check.checkId}:investigate:${ownerId}`
+    : `${check.checkId}:investigate:${ownerId}:a${attempt}`;
+  if (check.investigationIds.includes(investigationId)) return false;
+
+  if (diagnosis === "inconclusive") {
+    const inconclusiveRecord = {
+      investigationId,
+      checkId: check.checkId,
+      targetId: check.target ?? null,
+      revision: check.revision ?? 0,
+      serial: check.serial ?? run?.serial ?? null,
+      attempt,
+      actorId: ownerId,
+      startedAt: check.triagedAt ?? ctx.now ?? 0,
+      completedAt: ctx.now ?? 0,
+      effortHours: check.investigationHours ?? 0,
+      diagnosis: "inconclusive",
+      cause: "inconclusive",
+      confidence: clamp01(Number.isFinite(confidence) ? confidence : 0),
+      confirmedEvidenceIds: [],
+      evidenceIds: [],
+      confirmedDefectIds: [],
+      defectIds: [],
+      supersedesInvestigationId: null,
+    };
+    check.investigationIds.push(investigationId);
+    check.investigationHistory.push(inconclusiveRecord);
+    if (!check.investigatedBy.includes(ownerId)) check.investigatedBy.push(ownerId);
+    check.investigationOutcome ??= "inconclusive";
+    check.investigationConfidence ??= inconclusiveRecord.confidence;
+    t.investigations.push(inconclusiveRecord);
+    if (t.investigations.length > MAX_SETTLED_DEFECTS) t.investigations.shift();
+    return true;
+  }
 
   const cause = diagnosis === "code" ? "genuine-defect" :
     diagnosis === "flake" ? "flaky-test" :
       ["environment", "dependency", "rate-limit", "timeout"].includes(diagnosis) ? "environment-failure" : null;
   if (!cause || !Number.isFinite(confidence) || confidence <= 0) return false;
-  check.investigationIds.push(investigationId);
-  check.investigationOutcome = diagnosis;
-  check.investigationConfidence = clamp01(confidence);
-  for (const defects of t.defects?.values() ?? []) for (const defect of defects) {
-    for (const row of defect.evidence) if (row.checkId === check.checkId) row.investigationId = investigationId;
+
+  const priorConclusive = [...check.investigationHistory].reverse().find(r => r.cause !== "inconclusive") ?? null;
+  const supersedesInvestigationId = (options.supersede || (priorConclusive && priorConclusive.diagnosis !== diagnosis))
+    ? priorConclusive?.investigationId ?? null
+    : null;
+
+  const evidenceIds = [];
+  const confirmedEvidenceIds = [];
+  const defectIds = [];
+  const confirmedDefectIds = [];
+  const allDefectLists = [...(t.defects?.values() ?? []), t.resolvedDefects ?? []];
+  for (const defects of allDefectLists) for (const defect of defects) {
+    let matched = false;
+    let confirmedMatched = false;
+    for (const row of defect.evidence ?? []) {
+      if (row.checkId === check.checkId) {
+        row.investigationId = investigationId;
+        row.investigationIds = [...new Set([...(row.investigationIds ?? []), investigationId])];
+        if (row.evidenceId) {
+          evidenceIds.push(row.evidenceId);
+          if (row.confirmedAt != null) confirmedEvidenceIds.push(row.evidenceId);
+        }
+        matched = true;
+        if (row.confirmedAt != null) confirmedMatched = true;
+      }
+    }
+    if (matched) defectIds.push(defect.id);
+    if (confirmedMatched) confirmedDefectIds.push(defect.id);
   }
+
+  const record = {
+    investigationId,
+    checkId: check.checkId,
+    targetId: check.target ?? null,
+    revision: check.revision ?? 0,
+    serial: check.serial ?? run?.serial ?? null,
+    attempt,
+    actorId: ownerId,
+    startedAt: check.triagedAt ?? ctx.now ?? 0,
+    completedAt: ctx.now ?? 0,
+    effortHours: check.investigationHours ?? 0,
+    diagnosis,
+    cause,
+    confidence: clamp01(confidence),
+    confirmedEvidenceIds,
+    evidenceIds,
+    confirmedDefectIds,
+    defectIds,
+    supersedesInvestigationId,
+  };
+  check.investigationIds.push(investigationId);
+  check.investigationHistory.push(record);
+  if (!check.investigatedBy.includes(ownerId)) check.investigatedBy.push(ownerId);
+  check.investigationOutcome = diagnosis;
+  check.investigationConfidence = record.confidence;
+  t.investigations.push(record);
+  if (t.investigations.length > MAX_SETTLED_DEFECTS) t.investigations.shift();
+
   updateTestingBeliefs(t.beliefs.get(ownerId), {
     type: "investigation-outcome",
     genuineDefect: cause === "genuine-defect",
     cause,
-    confidence: clamp01(confidence),
+    confidence: record.confidence,
   });
   return true;
 }
@@ -1293,7 +1488,27 @@ export function testingSnapshot(ctx, truth = false) {
       repairCandidates: repairCandidates.slice(0, 12),
     },
     confirmedDefects: visibleDefects,
-    recentChecks: t.checkLog.slice(-12).map(({ underlyingCause: _hidden, failure: _routing, ...observable }) => observable),
+    recentChecks: t.checkLog.slice(-12).map(({
+      underlyingCause: _hidden,
+      failure: _routing,
+      investigationHistory: _hist,
+      ...observable
+    }) => observable),
+    investigations: t.investigations.slice(-24).map(({
+      evidenceIds: _latentEv,
+      defectIds: _latentDef,
+      confirmedEvidenceIds,
+      confirmedDefectIds,
+      ...pubInv
+    }) => ({
+      ...pubInv,
+      evidenceIds: confirmedEvidenceIds ?? [],
+      defectIds: confirmedDefectIds ?? [],
+    })),
+    repairs: t.repairs.slice(-24).map(({
+      introducedDefectIds: _latentRegressions,
+      ...pubRepair
+    }) => pubRepair),
     economics: ledgerSummary,
     sustainability: fullMetrics.sustainability,
     agentic: {
@@ -1324,6 +1539,8 @@ export function testingSnapshot(ctx, truth = false) {
       undiscoveredOpenCount: allDefects.filter(d => d.status === "latent" || d.status === "suspected").length,
       escapedDefects: allDefects.filter(d => d.status === "escaped"),
       retiredDefects: t.retiredDefects,
+      investigations: t.investigations,
+      repairs: t.repairs,
       population: {
         repository: reconcileDefectPopulation({
           activeStart: 0,

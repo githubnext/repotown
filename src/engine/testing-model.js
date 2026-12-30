@@ -53,8 +53,12 @@ import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
  * @property {string | null} [firstDiscoverySource]
  * @property {boolean} [testingDiscovery]
  * @property {number | string | null} [resolvingRevision]
+ * @property {string | null} [originatingRepairId]
+ * @property {string | null} [resolvedByRepairId]
  * @property {"unassigned" | "in-progress" | "fixed"} [repairStatus]
  * @property {"not-needed" | "pending" | "passed" | "failed"} [verificationStatus]
+ * @property {number | null} [verifiedAt]
+ * @property {string | null} [verifiedByCheckId]
  *
  * @typedef {Object} TestAsset
  * @property {string} id
@@ -431,6 +435,8 @@ export function createLatentDefect(input = {}) {
     status: input.status ?? "latent",
     discoverability,
     ...(input.originDefectId ? { originDefectId: String(input.originDefectId) } : {}),
+    ...(input.originatingRepairId ? { originatingRepairId: String(input.originatingRepairId) } : {}),
+    ...(input.resolvedByRepairId ? { resolvedByRepairId: String(input.resolvedByRepairId) } : {}),
     ...(input.authorBom ? { authorBom: structuredClone(input.authorBom) } : {}),
     authorAssumptionFault: Boolean(input.authorAssumptionFault ?? false),
     discoveredBy: Array.isArray(input.discoveredBy) ? [...input.discoveredBy] : [],
@@ -442,6 +448,9 @@ export function createLatentDefect(input = {}) {
     retiredAt: input.retiredAt ?? null,
     incidentAt: input.incidentAt ?? null,
     firstDiscoverySource: input.firstDiscoverySource ?? null,
+    verificationStatus: input.verificationStatus ?? "not-needed",
+    verifiedAt: input.verifiedAt ?? null,
+    verifiedByCheckId: input.verifiedByCheckId ?? null,
   };
 }
 
