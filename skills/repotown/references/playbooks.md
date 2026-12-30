@@ -944,6 +944,13 @@ It is not a historical queue or wait-time metric. In a source checkout, see
 “Live dispatch cut” in `spec/review-capacity.md` for exact populations and
 limitations.
 
+For conserved historical accounting across a town run, `world.playbooks.snapshot()`
+exposes `humanAccounting` (`scheduledSeconds = occupiedSeconds + blockedSeconds + idleSeconds`
+partitioned across 14 primary activities and fractional production allocations)
+and `reviewLedger` (revision requests, 13 lifecycle timestamps, 14-category
+blocker residence durations, per-seat approval obligations, and
+`reconciliation` verifying `end = start + arrived - completed - withdrawn - superseded`).
+
 The authoritative server's `assessmentMetrics()` returns provider-level
 request, cache, failure, timeout, cancellation and latency counters, or `null`
 when the configured intelligence has no runtime metrics.

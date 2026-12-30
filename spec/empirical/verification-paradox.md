@@ -252,7 +252,34 @@ staffing and routing. Factorial interactions or order-robust contrasts are
 needed; sequential intervention deltas alone are not causal contributions.
 Include uncertainty, unfinished work and invalid or equivalent cells.
 
-The `verification-k1` through `verification-k8` catalog entries are scaffolds.
+The `verification-k1` and `verification-k2` entries (`measurementVersion: 3`)
+now consume canonical human-interval accounting (`src/engine/playbooks/human-accounting.js`)
+and obligation-level review queue reconciliation (`src/engine/playbooks/review-ledger.js`)
+on the shared Study H scenario without altering Study H's archived `measurementVersion: 2`
+results:
+
+- Across the four-day horizon (`192.00` scheduled engineering hours = `128.00`
+  author hours + `64.00` reviewer hours, `0 s` residual), moving from `manual`
+  to `delegated` lowers manual implementation from `103.14` to `12.82` hours
+  (`-90.32 h`), adds `1.43` delegation and `2.41` supervision hours (`3.84 h`
+  steering), increases reviewer-executed repair from `4.49` to `10.73` hours,
+  and keeps review occupation at `31.17` hours (`3.44 h` productive inspection
+  plus `27.73 h` preparation/concentration). Scheduled idle time rises from
+  `18.08` to `98.99` hours, comprising `13.06` hours while background agent
+  sessions execute and `85.93` hours of author-role capacity that cannot
+  clear reviewer-gated pull requests under fixed role assignments.
+- Review obligations satisfy $Q_{\text{end}} = Q_{\text{start}} + A - C - W - S$
+  with zero residual across PRs, revisions, and approval seats (`manual`:
+  `0 + 11.125 - 5.875 - 0 - 1.25 = 4.000`; `delegated`:
+  `0 + 32.375 - 10.375 - 0 - 6.000 = 16.000`, with `0` unattributed pending
+  obligations). In `delegated`, agent-authored PRs under `open` (`additionalReview: true`)
+  require two human approvals; when one of the two dedicated reviewers repairs
+  a PR, that reviewer becomes a contributor and is excluded from approving the
+  revised head, contributing `43.76` mean obligation-hours of `contributor-exclusion`
+  alongside `130.21` hours of `competing-assignment` and `391.75` hours of
+  `unavailable-reviewer` (off-shift/other work).
+
+The `verification-k3` through `verification-k8` catalog entries remain scaffolds.
 Each has a dedicated worker and recipe using Study H's manual and delegated
 arms, seeds and horizon. They expose different measures of the same scenario,
 not independent tests of the proposed interventions.
