@@ -933,7 +933,10 @@ export function createCloverStudiesController({
         report.tasks.filter(t => t.requests).map(t => `${t.id}: ${t.requests} requests · ${t.asset?.stage ?? t.mode}`).join("\n");
       const url = new URL("./going-viral.html", mod.studyLink({ id: "going-viral" }));
       url.hash = encodeURIComponent(JSON.stringify({ ...input, policy: report.policy }));
-      return { text: `${report.game.title} · Week ${report.current.week} · ${report.status}\n${summary}`,
+      const { week, uptime, featureVelocity } = report.current;
+      const delivery = week ? `${(100 * uptime).toFixed(1)}% uptime since start · ${featureVelocity.toFixed(2)} features/week` :
+        "No release time observed";
+      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${summary}`,
         href: url.href, label: "Open Automation Workshop" };
     }
     if (/^register\s+/i.test(body)) {

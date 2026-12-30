@@ -24,6 +24,25 @@
     </div>
     <p id="goals"></p>
     <output id="alert" aria-live="polite"></output>
+    <article id="delivery" aria-label="Production outcomes">
+      <div class="outcomes" aria-live="polite">
+        <div>
+          <h3>Service uptime since start</h3>
+          <strong id="uptime"></strong>
+          <p id="availability"></p><p id="deployed"></p>
+        </div>
+        <div>
+          <h3>Feature velocity</h3>
+          <strong id="velocity"></strong>
+          <p id="features"></p><p id="releases"></p>
+        </div>
+      </div>
+      <details>
+        <summary>Product pull requests and testing</summary>
+        <p id="testing"></p><p id="catches"></p>
+        <ol id="deliveries" aria-label="Delivery history, newest first"></ol>
+      </details>
+    </article>
     <div id="city"></div>
     <article id="queues">
       <div class="bar"><h2>Work in flight</h2><small id="score"></small></div>
@@ -50,7 +69,7 @@
           <label>Owner <select id="owner"><option>mona</option><option>ducky</option></select></label>
           <label>Permissions <select id="permission"><option value="read">Read contents</option><option value="write">Also write issues</option></select></label>
           <label>Approval <select id="approval"><option value="review">Independent review</option><option value="supervised">Plus supervision</option></select></label>
-          <label>Checks <select id="jobs"><option value="test">Test</option><option value="lint,test">Lint + test</option><option value="docs,test">Docs + test</option></select></label>
+          <label>Workflow checks <select id="jobs"><option value="test">Test</option><option value="lint,test">Lint + test</option><option value="docs,test">Docs + test</option></select></label>
           <label>Rollout <select id="rollout"><option value="shadow">Shadow only</option><option value="canary">Canary · 25%</option><option value="production">Production</option></select></label>
         </div>
         <details id="advanced"><summary>Advanced · edit workflow JSON</summary>

@@ -134,13 +134,13 @@ export function buildMcpToolDefinitions() {
   return [
     {
       name: "study_workshop",
-      description: "Inspect synthetic Going Viral and replay player choices in isolation. Read tasks[].choices; add {week, task, action, draft?} decisions to the previous input and increase week to advance. No live writes.",
+      description: "Inspect synthetic Going Viral and replay player choices in isolation. Read tasks[].choices; add {week, task, action, draft?} decisions to the previous input and increase week to advance. Compare current.uptime and current.featureVelocity; inspect deliveries for testing and repair outcomes. No live writes.",
       inputSchema: {
         type: "object", additionalProperties: false,
         properties: {
           seed: { type: "integer", minimum: 0, maximum: 4294967295, default: 7 },
           week: { type: "integer", minimum: 0, maximum: 52, default: 2 },
-          gameVersion: { type: "integer", minimum: 1, default: 1 },
+          gameVersion: { type: "integer", minimum: 1, default: 2 },
           definition: { type: "string", description: "JSON-encoded campaign.games contribution." },
           settings: { type: "object", additionalProperties: false, properties: {
             growth: { type: "integer", minimum: 0, maximum: 1000 },

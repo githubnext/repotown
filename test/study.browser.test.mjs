@@ -481,6 +481,51 @@ cityTest("Going Viral keeps authored duties distinct from the default branch and
   assert.ok(result.duties.includes("branch") && result.duties.includes("mona"));
 });
 
+cityTest("Going Viral distinguishes manual testing, automated checks and production recovery", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=7` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    const plan = el("action").value, manual = el("deliveries").textContent;
+    el("apply").click();
+    const pending = el("stage").textContent;
+    for (let i = 2; i < 16; i++) {
+      if (el("action").value === "maintain" && el("stage").textContent.includes("degraded")) el("apply").click();
+      el("advance").click();
+    }
+    return { plan, manual, pending, testing: el("testing").textContent, history: el("deliveries").textContent,
+      uptime: el("uptime").textContent, velocity: el("velocity").textContent, error: el("error").textContent };
+  });
+  assert.equal(result.error, "");
+  assert.equal(result.plan, "prTests");
+  assert.match(result.manual, /Caught in manual testing/);
+  assert.match(result.pending, /design/);
+  assert.match(result.testing, /\b[1-9]\d* test runner h/);
+  assert.match(result.history, /Caught by automated tests/);
+  assert.match(result.uptime, /\d+\.\d%/);
+  assert.match(result.velocity, /\d+\.\d{2} features\/week/);
+
+  const next = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=23` });
+  await next;
+  const recovery = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    el("advance").click();
+    el("advance").click();
+    const outage = el("uptime").textContent;
+    el("advance").click();
+    return { outage, uptime: el("uptime").textContent, deployed: el("deployed").textContent,
+      history: el("deliveries").textContent, error: el("error").textContent };
+  });
+  assert.equal(recovery.error, "");
+  assert.match(recovery.outage, /Outage/);
+  assert.doesNotMatch(recovery.uptime, /Outage/);
+  assert.match(recovery.deployed, /[1-9]\d* h down/);
+  assert.match(recovery.history, /Outage repaired.*Deployment caused an outage/);
+});
+
 cityTest("Going Viral previews a trigger, deploys to shadow, then activates without losing the asset", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();
@@ -514,7 +559,7 @@ cityTest("Going Viral previews a trigger, deploys to shadow, then activates with
   assert.match(result.stage, /production/);
   assert.match(result.history, /push.*notes-2.yml mona/);
   const replay = waitForNavigation();
-  const config = encodeURIComponent(JSON.stringify({ policy: "manual", gameVersion: 1, repetition: 1 }));
+  const config = encodeURIComponent(JSON.stringify({ policy: "manual", gameVersion: 2, repetition: 1 }));
   await send("Page.navigate", { url: `${origin}/going-viral.html?seed=7&days=5&policy=${config}` });
   await replay;
   const restart = await evaluate(({ document }) => {

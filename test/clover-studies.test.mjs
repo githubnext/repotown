@@ -472,6 +472,7 @@ test("/studies slash commands, context tracking, follow-ups, and run disambiguat
     assert.match(preview.href, /going-viral\.html#/);
     assert.equal(JSON.parse(decodeURIComponent(new URL(preview.href).hash.slice(1))).policy, "human");
     const trace = await controller.handleCommand('/studies workshop {"week":2}');
+    assert.match(trace.text, /% uptime since start · \d+\.\d{2} features\/week/);
     assert.equal(JSON.parse(decodeURIComponent(new URL(trace.href).hash.slice(1))).policy, "llm");
     assert.equal(context.remainingBudget, 20);
     const listed = await controller.handleCommand("/studies");
