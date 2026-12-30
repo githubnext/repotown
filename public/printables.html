@@ -6,65 +6,196 @@
 <title>Printables · RepoTown</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
-  :root { color-scheme:light dark; --ink:light-dark(#1f2328,#f0f6fc); --accent:light-dark(#1a7f37,#7ee787) }
-  body { margin:0 auto; max-width:760px; padding:24px; color:var(--ink); background:light-dark(#fff,#0d1117);
-    font:16px/1.5 var(--sans,"Mona Sans",system-ui,sans-serif); font-variant-ligatures:none }
-  header, figcaption { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
-  a { color:var(--accent); font-weight:600 }
-  button { background:#1a7f37; color:white; border:0; border-radius:8px; padding:8px 16px; font:inherit; font-weight:600; cursor:pointer }
-  button:hover { background:#116329 }
+  :root { color-scheme:light dark;
+    --canvas:light-dark(#ffffff,#0d1117); --inset:light-dark(#f6f8fa,#151b23); --border:light-dark(#d1d9e0,#3d444d);
+    --ink:light-dark(#1f2328,#f0f6fc); --body:light-dark(#1f2328,#e6edf3); --muted:light-dark(#59636e,#9198a1);
+    --accent:light-dark(#1a7f37,#3fb950); --accent-ink:light-dark(#1a7f37,#7ee787); --accent-hover:light-dark(#116329,#2ea043);
+    --sans:"Mona Sans",system-ui,sans-serif; --mono:"Monaspace Neon",ui-monospace,SFMono-Regular,Menlo,monospace }
+  * { box-sizing:border-box }
+  body { margin:0 auto; max-width:1180px; padding:24px; color:var(--body); background:var(--canvas);
+    font:16px/1.5 var(--sans); font-variant-ligatures:none }
+  a { color:var(--accent-ink); font-weight:600 }
+  header { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+  .hero { margin:24px 0 8px }
+  .eyebrow { margin:0; font:600 12px/1.5 var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
+  h1, h2, h3 { color:var(--ink); line-height:1.2 }
+  h1 { margin:4px 0 8px; font-size:clamp(32px,5vw,48px) }
+  h1 em { font-style:normal; color:var(--accent-ink) }
+  h2 { margin:0; font-size:24px }
+  h3 { margin:0; font-size:16px }
+  .hero p { margin:0; max-width:60ch; color:var(--muted) }
+  .button, button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:32px; padding:5px 14px;
+    border:1px solid transparent; border-radius:6px; background:#1f883d; color:#fff; font:600 14px/1.4 var(--sans);
+    text-decoration:none; cursor:pointer; white-space:nowrap }
+  .button:hover, button:hover { background:#1a7f37 }
+  .button.secondary, button.secondary { background:var(--inset); color:var(--ink); border-color:var(--border) }
+  .button.secondary:hover, button.secondary:hover { background:light-dark(#eff2f5,#212830) }
   button:disabled { opacity:.6; cursor:progress }
-  ul { list-style:none; padding:0; margin:12px 0; display:grid; gap:12px }
-  li { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 16px; border:1px solid light-dark(#d1d9e0,#3d444d); border-radius:12px }
-  li span { display:grid }
-  li small { color:light-dark(#59636e,#9198a1) }
+  :focus-visible { outline:2px solid light-dark(#0969da,#4493f8); outline-offset:2px }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0; padding:0; list-style:none }
+  .chips button { background:transparent; color:var(--body); border-color:var(--border); border-radius:999px; font-weight:500 }
+  .chips button:hover { background:var(--inset) }
+  .chips button[aria-pressed=true] { background:var(--ink); color:var(--canvas); border-color:var(--ink) }
+  .chips small { font:12px var(--mono); opacity:.8 }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); gap:16px; margin:0; padding:0; list-style:none }
+  .card { display:flex; flex-direction:column; margin:0; border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--canvas);
+    transition:border-color .15s, box-shadow .15s }
+  .card:hover { border-color:var(--accent); box-shadow:0 0 0 3px light-dark(#1a7f3722,#3fb95033) }
+  .card[hidden] { display:none }
+  #shop { margin-top:24px }
+  .preview { position:relative; margin:0; display:grid; place-items:center; aspect-ratio:4/3; background:var(--inset); border-bottom:1px solid var(--border); overflow:hidden }
+  .preview img, .preview canvas { position:absolute; inset:0; width:100%; height:100% }
+  .preview img { object-fit:cover; object-position:50% 22%; background:white }
+  .preview img.mark { position:static; width:46%; height:auto; object-fit:contain; background:none; filter:drop-shadow(0 8px 16px #0a241b55) }
+  .preview svg { width:62%; height:auto }
+  .badge { position:absolute; z-index:1; top:8px; left:8px; padding:2px 8px; border-radius:999px; background:var(--canvas); border:1px solid var(--border);
+    color:var(--muted); font:600 11px/1.5 var(--mono); letter-spacing:.04em; text-transform:uppercase }
+  .badge.number { left:auto; right:8px; color:var(--ink); text-transform:none }
+  .body { display:flex; flex-direction:column; gap:4px; flex:1; padding:12px 16px 16px }
+  .body p { margin:0; color:var(--muted); font-size:14px }
+  .body h3 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere }
+  .meta { color:var(--muted); font:12px/1.5 var(--mono) }
+  .actions { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:12px }
+  .price { color:var(--accent-ink); font:600 13px var(--mono) }
+  section { margin-top:48px }
+  .section-head { display:flex; align-items:end; justify-content:space-between; gap:16px; flex-wrap:wrap }
+  .section-head p { margin:4px 0 0; max-width:70ch; color:var(--muted) }
+  .toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+  .toolbar .chips { margin:16px 0 }
+  input[type=search] { min-width:min(100%,240px); min-height:32px; padding:5px 12px; border:1px solid var(--border); border-radius:6px;
+    background:var(--canvas); color:var(--body); font:14px var(--sans) }
+  [role=status] { display:block; min-height:1.5em; margin:8px 0; color:var(--muted); font-size:14px }
+  #pieces .preview { aspect-ratio:1 }
+  #pieces .body { padding:10px 12px 12px }
+  #pieces .actions { padding-top:8px }
   #town { position:fixed; left:-10000px; top:0; width:960px; height:640px }
-  h1 { margin:24px 0 0; line-height:1.2 }
-  h2 { margin:24px 0 0; font-size:20px; line-height:1.2 }
-  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:24px }
-  figure { margin:0 }
-  figcaption { margin:8px 0 12px }
-  img { display:block; width:100%; background:white; border-radius:12px; outline:1px solid light-dark(#d1d9e0,#3d444d) }
   @page { size:4in 7in; margin:0 }
   @media print {
-    body { padding:0; background:white }
-    header, h1, h2, p, figcaption, section, #town { display:none }
-    main { display:block }
-    figure + figure { break-before:page }
-    img { width:4in; height:7in; outline:none; border-radius:0 }
+    body { padding:0; background:white; max-width:none }
+    body > :not(#shop), #shop > :not(.grid), .card:not(.sheet), .sheet > :not(.preview), .badge { display:none !important }
+    .grid { display:block }
+    .card { border:0; border-radius:0 }
+    .sheet + .sheet { break-before:page }
+    .preview { display:block; aspect-ratio:auto; border:0 }
+    .preview img { position:static; width:4in; height:7in; object-fit:contain }
   }
+  @media (prefers-reduced-motion:reduce) { .card { transition:none } }
 </style>
 </head>
 <body>
-<header><a href="./">← RepoTown</a><button type="button" id="print">Print both sheets</button></header>
-<h1>Printables</h1>
-<p>Stickers, a 3D-printable mark and a tabletop version of RepoTown.</p>
-<h2>Stickers</h2>
-<p>Drop one PNG at a time into <a href="https://brencut.brennan.computer/">BrenCut</a>. The transparent space around each sticker defines its cut line. For regular printing, use 4 × 7 inch paper at 100% scale.</p>
-<main>
-  <figure>
-    <figcaption><strong>Characters</strong><a href="repotown-characters.png" download aria-label="Download characters PNG">Download PNG</a></figcaption>
-    <img src="repotown-characters.png" alt="Clover, Mona, Ducky, Tusk, Pip, Patch, Beacon, Howl and Waypoint with RepoTown wordmarks">
-  </figure>
-  <figure>
-    <figcaption><strong>Logos</strong><a href="repotown-logos.png" download aria-label="Download logos PNG">Download PNG</a></figcaption>
-    <img src="repotown-logos.png" alt="RepoTown wordmarks, branch-street marks and Clover app icons">
-  </figure>
-</main>
-<section>
-  <h2>3D-printable mark</h2>
-  <p>A 64 × 64 × 11 mm branch-street tile in four colors. Import it in your slicer, match its colors to your filaments, and print it flat side down without supports.</p>
-  <a href="repotown-mark.3mf" download>Download 3MF</a>
-</section>
-<section id="board-game">
-  <h2>Physical board game</h2>
-  <p>Print the Creative town as a board game. To print your own town instead, open it and choose <strong>Settings → Physical game</strong>.</p>
-  <ul>
-    <li><span><strong>Print the world</strong><small>Board PDF. Print at 100% and join the numbered sheets.</small></span><button type="button" data-download="board">PDF</button></li>
-    <li><span><strong>Print cards</strong><small>Nine cards per page. Match each building and NPC to its piece number.</small></span><button type="button" data-download="cards">PDF</button></li>
-    <li><span><strong>Download 3D models</strong><small>Multicolor 3MF tiles, NPCs and terrain on a 15 mm grid.</small></span><button type="button" data-download="models">ZIP</button></li>
+<header><a href="./">← RepoTown</a><button type="button" class="secondary" id="print">Print sticker sheets</button></header>
+<div class="hero">
+  <p class="eyebrow">RepoTown · free downloads</p>
+  <h1>Printables <em>shop</em></h1>
+  <p>Stickers, a 3D-printable mark and a tabletop version of RepoTown. Everything is free; pick a print and download it.</p>
+</div>
+
+<section id="shop" aria-labelledby="shop-title">
+  <h2 id="shop-title" class="eyebrow">Featured</h2>
+  <ul class="chips" aria-label="Filter printables">
+    <li><button type="button" data-filter="all" aria-pressed="true">All</button></li>
+    <li><button type="button" data-filter="stickers" aria-pressed="false">Stickers</button></li>
+    <li><button type="button" data-filter="3d" aria-pressed="false">3D prints</button></li>
+    <li><button type="button" data-filter="game" aria-pressed="false">Board game</button></li>
   </ul>
-  <small role="status"></small>
+  <ul class="grid">
+    <li class="card sheet" data-category="stickers">
+      <figure class="preview">
+        <span class="badge">Sticker sheet</span>
+        <img src="repotown-characters.png" alt="Clover, Mona, Ducky, Tusk, Pip, Patch, Beacon, Howl and Waypoint with RepoTown wordmarks">
+      </figure>
+      <div class="body">
+        <h3>Characters</h3>
+        <p>Clover, Mona, Ducky and the rest of the crew, ready to cut.</p>
+        <span class="meta">PNG · 4 × 7 in · 1200 × 2100</span>
+        <div class="actions"><span class="price">Free</span><a class="button" href="repotown-characters.png" download aria-label="Download characters PNG">Download PNG</a></div>
+      </div>
+    </li>
+    <li class="card sheet" data-category="stickers">
+      <figure class="preview">
+        <span class="badge">Sticker sheet</span>
+        <img src="repotown-logos.png" alt="RepoTown wordmarks, branch-street marks and Clover app icons">
+      </figure>
+      <div class="body">
+        <h3>Logos</h3>
+        <p>Wordmarks, branch-street marks and Clover app icons.</p>
+        <span class="meta">PNG · 4 × 7 in · 1200 × 2100</span>
+        <div class="actions"><span class="price">Free</span><a class="button" href="repotown-logos.png" download aria-label="Download logos PNG">Download PNG</a></div>
+      </div>
+    </li>
+    <li class="card" data-category="3d">
+      <div class="preview"><span class="badge">3D print</span><img class="mark" src="favicon.svg" alt="The RepoTown branch-street mark"></div>
+      <div class="body">
+        <h3>Branch-street mark</h3>
+        <p>A four-color tile. Match its colors to your filaments and print flat side down without supports.</p>
+        <span class="meta">3MF · 64 × 64 × 11 mm · 4 colors</span>
+        <div class="actions"><span class="price">Free</span><a class="button" href="repotown-mark.3mf" download aria-label="Download branch-street mark 3MF">Download 3MF</a></div>
+      </div>
+    </li>
+    <li class="card" data-category="game">
+      <div class="preview"><span class="badge">Board game</span>
+        <svg viewBox="0 0 120 90" aria-hidden="true"><g fill="none" stroke="#3fb950" stroke-width="2">
+          <rect x="6" y="6" width="108" height="78" rx="4" fill="#0a241b"/><path d="M6 45h108M60 6v78" stroke="#08872b"/></g>
+          <g fill="#5fed83"><rect x="16" y="14" width="14" height="14" rx="2"/><rect x="36" y="14" width="14" height="14" rx="2"/><rect x="72" y="54" width="14" height="14" rx="2"/></g>
+          <g fill="#8cf2a6"><rect x="72" y="14" width="30" height="14" rx="2"/><rect x="16" y="54" width="14" height="22" rx="2"/></g></svg>
+      </div>
+      <div class="body">
+        <h3>Print the world</h3>
+        <p>The Creative town as numbered board sheets. Print at 100% and join them.</p>
+        <span class="meta">PDF · A4 sheets · 15 mm grid</span>
+        <div class="actions"><span class="price">Free</span><button type="button" data-download="board">Download PDF</button></div>
+      </div>
+    </li>
+    <li class="card" data-category="game">
+      <div class="preview"><span class="badge">Board game</span>
+        <svg viewBox="0 0 120 90" aria-hidden="true">
+          <rect x="34" y="12" width="44" height="64" rx="4" fill="#0a241b" stroke="#08872b" stroke-width="2" transform="rotate(-12 56 44)"/>
+          <rect x="42" y="12" width="44" height="64" rx="4" fill="#0a241b" stroke="#0fbf3e" stroke-width="2"/>
+          <circle cx="64" cy="32" r="9" fill="#5fed83"/><path d="M50 50h28M50 58h20M50 66h24" stroke="#8cf2a6" stroke-width="3" stroke-linecap="round"/></svg>
+      </div>
+      <div class="body">
+        <h3>Print cards</h3>
+        <p>Nine cards per page. Match each building and NPC to its piece number.</p>
+        <span class="meta">PDF · 9 cards per page</span>
+        <div class="actions"><span class="price">Free</span><button type="button" data-download="cards">Download PDF</button></div>
+      </div>
+    </li>
+    <li class="card" data-category="game 3d">
+      <div class="preview"><span class="badge">Bundle</span>
+        <svg viewBox="0 0 120 90" aria-hidden="true">
+          <path d="M60 14l34 18-34 18-34-18z" fill="#5fed83"/><path d="M26 32v26l34 18V50z" fill="#08872b"/><path d="M94 32v26L60 76V50z" fill="#0fbf3e"/>
+          <path d="M60 22l18 10-18 10-18-10z" fill="#bfffd1"/></svg>
+      </div>
+      <div class="body">
+        <h3>All 3D models</h3>
+        <p>Every tile, NPC and terrain piece for the Creative town in one archive.</p>
+        <span class="meta">ZIP · multicolor 3MF · 15 mm grid</span>
+        <div class="actions"><span class="price">Free</span><button type="button" data-download="models">Download ZIP</button></div>
+      </div>
+    </li>
+  </ul>
+  <small role="status" id="shop-status"></small>
+</section>
+
+<section id="pieces" aria-labelledby="pieces-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Physical board game</p>
+      <h2 id="pieces-title">3D tabletop pieces</h2>
+      <p>Download any building, NPC or terrain tile on its own. To print your own town instead, open it and choose <strong>Settings → Physical game</strong>.</p>
+    </div>
+  </div>
+  <div class="toolbar">
+    <ul class="chips" aria-label="Filter pieces">
+      <li><button type="button" data-group="all" aria-pressed="true">All <small></small></button></li>
+      <li><button type="button" data-group="building" aria-pressed="false">Buildings <small></small></button></li>
+      <li><button type="button" data-group="npc" aria-pressed="false">NPCs <small></small></button></li>
+      <li><button type="button" data-group="terrain" aria-pressed="false">Terrain <small></small></button></li>
+    </ul>
+    <input type="search" placeholder="Search pieces" aria-label="Search pieces">
+  </div>
+  <small role="status" id="pieces-status">Building the Creative town…</small>
+  <ul class="grid"></ul>
 </section>
 <div id="town" aria-hidden="true" inert></div>
 <script>document.querySelector("#print").addEventListener("click", () => window.print());</script>

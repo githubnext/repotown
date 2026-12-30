@@ -168,15 +168,15 @@ cityTest("The title screen links to printable stickers and board game downloads"
   const loaded = waitForNavigation();
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
   await loaded;
-  const sheets = await evaluate(({ document }) => [...document.querySelectorAll("figure")].map(figure => {
-    const img = figure.querySelector("img");
+  const sheets = await evaluate(({ document }) => [...document.querySelectorAll(".sheet")].map(sheet => {
+    const img = sheet.querySelector("img");
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     const ctx = canvas.getContext("2d");
     ctx.drawImage(img, 0, 0);
     const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3];
-    return [figure.querySelector("a[download]").href === img.src, canvas.width, canvas.height, alpha(0, 0), alpha(600, 180)];
+    return [sheet.querySelector("a[download]").href === img.src, canvas.width, canvas.height, alpha(0, 0), alpha(600, 180)];
   }));
   assert.deepEqual(sheets, Array(2).fill([true, 1200, 2100, 0, 255]));
   const downloads = await evaluate(async ({ document, HTMLAnchorElement }) => {
@@ -184,14 +184,25 @@ cityTest("The title screen links to printable stickers and board game downloads"
     HTMLAnchorElement.prototype.click = function () {
       if (this.download) files.push(fetch(this.href).then(r => r.blob()).then(blob => [this.download, blob.type, blob.size > 1000]));
     };
+    const piece = () => document.querySelector("#pieces [data-piece]");
+    await new Promise(resolve => { const wait = () => piece() ? resolve() : setTimeout(wait, 50); wait(); });
+    document.querySelector("#pieces [data-group=npc]").click();
+    const npcs = [...document.querySelectorAll("#pieces .card")].filter(card => !card.hidden);
+    if (!npcs.length || npcs.some(card => card.dataset.group !== "npc")) throw new Error("Expected only NPC pieces");
     for (const button of document.querySelectorAll("[data-download]")) {
       button.click();
       await new Promise(resolve => { const wait = () => button.disabled ? setTimeout(wait, 50) : resolve(); setTimeout(wait, 50); });
     }
+    const button = npcs[0].querySelector("[data-piece]");
+    button.click();
+    await new Promise(resolve => { const wait = () => button.disabled ? setTimeout(wait, 50) : resolve(); setTimeout(wait, 50); });
     return Promise.all(files);
   });
+  const piece = downloads.pop();
   assert.deepEqual(downloads.map(([name, , big]) => [name, big]),
     [["repotown-board.pdf", true], ["repotown-cards.pdf", true], ["repotown-models.zip", true]]);
+  assert.match(piece[0], /^repotown-\d+-npc\.3mf$/);
+  assert.deepEqual(piece.slice(1), ["model/3mf", true]);
 });
 
 cityTest("The landing page links directly to the studies catalog", async ({ navigate, evaluate, send, waitForNavigation }) => {
