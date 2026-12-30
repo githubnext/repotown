@@ -487,7 +487,8 @@ function view(container, input, options = {}, surface = {}) {
   }) : null;
   function issueEdited(id, issue, changed) {
     sync(); sound?.ui("issue", { id });
-    announceText(`Saved ${issue?.ref || issue?.label || id}${live ? " on GitHub" : ""}.`);
+    const state = changed?.includes("state") && issue?.state;
+    announceText(`${state === "closed" ? "Closed" : state === "open" ? "Reopened" : "Saved"} ${issue?.ref || issue?.label || id}${live ? " on GitHub" : ""}.`);
     if (issue) options.onIssueEdit?.(issue, changed);
   }
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
@@ -3448,7 +3449,7 @@ function view(container, input, options = {}, surface = {}) {
         }
         previousFiles = revision.files;
       }
-      title.render(item, item.kind === "hall" ? model.name : item.label);
+      title.render(item, item.kind === "hall" ? model.name : item.kind === "person" && who(item.avatar) ? `${who(item.avatar)} (${item.label})` : item.label);
       if (extension) {
         extension.summary.textContent = item.summary;
         extension.json.textContent = JSON.stringify(tileManifest(item), null, 2);

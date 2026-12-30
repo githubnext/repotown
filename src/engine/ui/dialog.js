@@ -472,8 +472,10 @@ export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus
       if (open.hidden) dialog.close();
       agent = ENGINES.includes(item.author) ? item.author : "";
       const merging = !!merge && item.state === "open";
+      // Merging or closing removes the focused button; read focus before either hides.
+      const focused = mergeButton.ownerDocument.activeElement;
+      const lost = (focused === mergeButton || focused === closeButton) && !merging;
       closeButton.hidden = !close || !merging;
-      const lost = mergeButton.ownerDocument.activeElement === mergeButton && !merging;
       queue = merging && queueStatus?.(id);
       mergeKey = !merging ? "" : !queue ? mergeState(item) : !queue.H ? "assignment" :
         queue.queued ? (queue.reason === "Missing merge_group checks" ? "missing" : "queued") :
@@ -483,7 +485,7 @@ export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus
       mergeBox.dataset.state = mergeKey;
       captions();
       form.hidden = history.hidden && open.hidden;
-      // A merge removes the button; keep focus in the review bar on the new timeline entry.
+      // A merge or close removes the button; keep focus in the review bar on the new timeline entry.
       if (lost && !form.hidden) (history.hidden ? open : summary).focus({ preventScroll: true });
     },
   };
