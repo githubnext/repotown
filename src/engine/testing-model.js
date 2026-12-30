@@ -497,6 +497,7 @@ export function evaluateConditionalDetection(defect, context) {
   const envFidelity = unit(context.environmentFidelity, 0.80);
   const reqQuality = unit(context.requirementsQuality, 0.68);
   const expertise = unit(context.npcExpertise, 0.62);
+  const verification = unit(context.npcVerification, expertise);
   const familiarity = unit(context.componentFamiliarity, 0.58);
   const timeBudget = Math.max(0.05, Number.isFinite(context.availableTimeHours) ? context.availableTimeHours : 1);
   const fatigue = unit(context.explorationFatigue, 0);
@@ -563,8 +564,8 @@ export function evaluateConditionalDetection(defect, context) {
   let oraclePower;
   if (strategy.evaluation === "human") {
     const domainFit = clamp(1 - 1.15 * Math.max(0, disc.domainKnowledgeRequired - (0.65 * expertise + 0.35 * familiarity)), 0.15, 1);
-    const ambiguityHandling = 1 - 0.52 * disc.specificationAmbiguity * (1 - 0.85 * expertise);
-    oraclePower = (0.14 + 0.60 * expertise + 0.22 * familiarity) * domainFit * ambiguityHandling * (1 - 0.28 * fatigue);
+    const ambiguityHandling = 1 - 0.52 * disc.specificationAmbiguity * (1 - 0.85 * verification);
+    oraclePower = (0.14 + 0.60 * verification + 0.22 * familiarity) * domainFit * ambiguityHandling * (1 - 0.28 * fatigue);
   } else if (strategy.evaluation === "invariants") {
     const invariantFit = 1 - 0.58 * disc.specificationAmbiguity - 0.34 * disc.domainKnowledgeRequired * (1 - reqQuality);
     oraclePower = (0.22 + 0.78 * oracleQuality) * clamp(invariantFit, 0.12, 1);
@@ -1239,10 +1240,12 @@ export function createTestingBeliefState(initial = {}) {
  */
 export function updateTestingBeliefs(beliefs, event) {
   if (event.type === "investigation-outcome") {
+    const confidence = unit(event.confidence, 1);
+    if (!confidence) return beliefs;
     if (event.genuineDefect) {
       beliefs.truePositivesObserved++;
-      beliefs.signalTrust = clamp(beliefs.signalTrust + 0.09 * (1 - beliefs.signalTrust), 0.05, 0.99);
-      beliefs.protectionConfidence = clamp(beliefs.protectionConfidence + 0.05 * (1 - beliefs.protectionConfidence), 0.05, 0.98);
+      beliefs.signalTrust = clamp(beliefs.signalTrust + 0.09 * confidence * (1 - beliefs.signalTrust), 0.05, 0.99);
+      beliefs.protectionConfidence = clamp(beliefs.protectionConfidence + 0.05 * confidence * (1 - beliefs.protectionConfidence), 0.05, 0.98);
     } else {
       beliefs.falseAlarmsObserved++;
       const penalty = event.cause === "flaky-test"
@@ -1250,8 +1253,8 @@ export function updateTestingBeliefs(beliefs, event) {
         : event.cause === "broken-assertion"
           ? 0.045
           : 0.022;
-      beliefs.signalTrust = clamp(beliefs.signalTrust - penalty, 0.04, 0.99);
-      beliefs.perceivedAutomationRoi = clamp(beliefs.perceivedAutomationRoi - 0.04, 0.05, 0.98);
+      beliefs.signalTrust = clamp(beliefs.signalTrust - penalty * confidence, 0.04, 0.99);
+      beliefs.perceivedAutomationRoi = clamp(beliefs.perceivedAutomationRoi - 0.04 * confidence, 0.05, 0.98);
     }
   } else if (event.type === "uninvestigated-failure") {
     beliefs.falseAlarmsObserved++;
@@ -1353,6 +1356,7 @@ export function runExploratorySession({
   hours = 1.5,
   environmentFidelity = 0.84,
   requirementsQuality = 0.65,
+  npcVerification = undefined,
   documentationCapital = 0.50,
   sessionOrdinalOnRevision = 0,
   convertDiscoveries = true,
@@ -1380,6 +1384,7 @@ export function runExploratorySession({
       environmentFidelity,
       requirementsQuality: clamp(requirementsQuality + 0.18 * documentationCapital, 0, 0.98),
       npcExpertise: beliefs.domainExpertise,
+      npcVerification,
       componentFamiliarity: familiarity,
       availableTimeHours: perDefectHours,
       explorationFatigue: beliefs.explorationFatigue,

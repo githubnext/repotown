@@ -24,6 +24,7 @@ import agentSession from "./agent-session.sb.json" with { type: "json" };
 import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
 import { commitAndPush } from "./git.js";
 import { calendarFor, inReviewWindow, nextBoundary, nextReviewBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
+import { developerProductivityMultiplier } from "../developer-model.js";
 
 export { onDuty } from "./calendar.js";
 export const onDutyFor = (ctx, id) => onDuty(ctx.now, calendarFor(ctx.config, id));
@@ -217,7 +218,15 @@ export function assignment(ctx, offer) {
   const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
   const base = (offer.verificationMinutes ?? sample(minutes(model, "work"), ...samples, "work")) * 60 * size +
     (action === "review" ? reviewEffort(item) * 60 : 0);
-  const effort = action === "code" && ctx.org ? 60 * Math.ceil(base / 60 * (1 - .35 * knowledge(ctx, owner, item))) : base;
+  let effort = action === "code" && ctx.org ? 60 * Math.ceil(base / 60 * (1 - .35 * knowledge(ctx, owner, item))) : base;
+  if (ctx.config.developerModel && !offer.assisted && (action === "code" || action === "repair")) {
+    const profile = ctx.org?.actors.get(owner)?.developerProfile;
+    if (profile) {
+      const task = action === "repair" ? "correction" : "implementation";
+      effort = 60 * Math.max(1, Math.round(effort / 60 /
+        developerProductivityMultiplier(profile, person.interactionStrategy ?? "manual", task)));
+    }
+  }
   const agent = action === "delegate" || offer.assisted, cognitive = action !== "investigate", task = taskOf(offer);
   const steering = STEERING[person.proficiency];
   const job = {

@@ -282,3 +282,24 @@ assumed behavioral mechanisms, and unvalidated research hypotheses.
 | **F** | `testing-organizational-maturity` | Crosses GitHub Actions runner capacity, required review gates, specification discipline, and protected maintenance share to test when unserviced drift triggers `maintenance-starvation-decay`. |
 | **G** | `testing-adaptive-allocation` | Benchmarks an observable-symptom testing controller (using rerun pass flips, broken-selector rates, and reported escapes without privileged ground truth) against static budgets across repository regime shifts. |
 
+## The Augmented Developer
+
+The [Augmented Developer ODD+D](augmented-developer.md) and
+[developer behavior evidence catalog](developer-behavior-evidence.json) define
+the initial activity and longitudinal capability extension. Canonical NPC job
+completion records activity composition and human cognitive participation;
+that effort is partitioned from existing productive time. Verification
+capability affects only human recognition in the existing conditional defect
+detection model. The activity and learning parameters are assumed and
+uncalibrated.
+
+Study H, [Developer Assistance Productivity](augmented-developer.md#study-h-assistance-productivity),
+is a bounded matched comparison on the canonical AI-trust town worker. Study I,
+[Developer Skill Formation](augmented-developer.md#study-i-skill-formation),
+adds a three-day strategy treatment followed by fresh unassisted work in the
+same saved town. Its submission, merge, unfinished-demand and modeled activity
+measures separate authoring from delivery and are not direct capability scores. Studies J–N—supervision
+saturation, confidence calibration, verification independence, agent
+dependency and career evolution—remain unregistered. Do not treat unregistered
+questions as results or run them in a separate aggregate simulator.
+

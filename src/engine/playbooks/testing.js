@@ -466,6 +466,8 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
     independence: cfg.agentIndependence,
     executionOrdinal: t.stats.runs,
   });
+  const checkId = `${p.id}:r${p.revision ?? 0}:run${run?.serial ?? t.stats.runs}`;
+  if (run) run.testingCheckId = checkId;
 
   const detectedIds = new Set(checkExec.latent.detectedDefects);
 
@@ -499,10 +501,12 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
     if (detectedIds.has(d.id)) {
       anyDetected = true;
       if (d.status === "latent" || d.status === "suspected") {
+        const previouslyFound = Boolean(p.bugs?.[i]?.found);
         d.status = "confirmed";
         d.firstObservedAt ??= ctx.now;
         d.confirmedAt ??= ctx.now;
-        t.avoidedIncidentCost += t.ledger.rates.incidentBaseCost + d.severity * t.ledger.rates.incidentSeverityCost;
+        if (!previouslyFound)
+          t.avoidedIncidentCost += t.ledger.rates.incidentBaseCost + d.severity * t.ledger.rates.incidentSeverityCost;
       }
       if (!d.discoveredBy.includes(primaryStrategy.name)) {
         d.discoveredBy.push(primaryStrategy.name);
@@ -518,8 +522,10 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
   }
 
   t.checkLog.push({
+    checkId,
     at: ctx.now,
     target: p.id,
+    revision: p.revision ?? 0,
     conclusion: checkExec.observable.conclusion,
     symptom: checkExec.observable.symptom,
     durationSeconds: checkExec.observable.durationSeconds,
@@ -527,18 +533,9 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
     failingAssetIds: checkExec.observable.failingAssetIds,
     logClue: checkExec.observable.logClue,
     underlyingCause: checkExec.latent.underlyingCause,
-    investigationHours: checkExec.observable.conclusion === "failure" ? 0.2 : 0,
+    investigationHours: 0,
   });
   if (t.checkLog.length > 96) t.checkLog.shift();
-
-  const ownerId = p.author ?? p.sponsor;
-  if (ownerId && t.beliefs.has(ownerId) && checkExec.observable.conclusion === "failure") {
-    updateTestingBeliefs(t.beliefs.get(ownerId), {
-      type: "investigation-outcome",
-      genuineDefect: checkExec.latent.underlyingCause === "genuine-defect",
-      cause: checkExec.latent.underlyingCause,
-    });
-  }
 
   return anyDetected;
 }
@@ -576,6 +573,8 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
 
   const defects = t.defects.get(p.key) ?? [];
   if (!defects.length) return false;
+  const unrecognizedDefects = defects.filter((d, index) =>
+    (d.status === "latent" || d.status === "suspected") && !p.bugs?.[index]?.found);
 
   let belief = t.beliefs.get(reviewerId);
   if (!belief) {
@@ -590,12 +589,15 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     seed: ctx.seed,
     sessionId: `exp:${p.id}:${reviewerId}:${p.reviewers?.length ?? 0}`,
     tick: ctx.now,
-    defects,
+    defects: unrecognizedDefects,
     beliefs: belief,
     component,
     hours: Math.max(0.1, expHours),
     environmentFidelity: cfg.environmentFidelity,
     requirementsQuality: cfg.requirementsQuality,
+    ...(ctx.config.developerModel && {
+      npcVerification: ctx.org?.actors.get(reviewerId)?.developerProfile?.capabilities.verification,
+    }),
     documentationCapital: t.stats.documentationCapital,
     sessionOrdinalOnRevision: p.reviewers?.length ?? 0,
     convertDiscoveries: true,
@@ -693,16 +695,16 @@ export function applyMergeToTesting(ctx, p, merged) {
  * @param {string} ownerId
  * @param {number} seconds
  */
-export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds) {
+export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId = null) {
   const t = ctx.testing;
   if (!t) return;
   const cfg = ctx.config.testing;
   const hours = Math.max(0.05, seconds / 3600);
   t.stats.engineeringHours += hours;
   t.ledger.chargeEngineeringHours(`triage:${ownerId}:${t.chargeSeq++}`, "triage", hours * 0.5, ctx.now, true);
-  if (t.checkLog.length) {
-    t.checkLog[t.checkLog.length - 1].investigationHours =
-      (t.checkLog[t.checkLog.length - 1].investigationHours ?? 0) + hours * 0.5;
+  const check = checkId && t.checkLog.find(row => row.checkId === checkId);
+  if (check) {
+    check.investigationHours = (check.investigationHours ?? 0) + hours * 0.5;
   }
 
   const degraded = t.assets
@@ -722,6 +724,29 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds) {
       updateTestingBeliefs(t.beliefs.get(ownerId), { type: "maintenance-backlog", backlogRatio: ratio });
     }
   }
+}
+
+export function recordTestingInvestigation(ctx, ownerId, run, diagnosis, confidence = 1) {
+  const t = ctx.testing;
+  const check = run?.testingCheckId && t?.checkLog.find(row => row.checkId === run.testingCheckId);
+  if (!check || !t.beliefs.has(ownerId)) return false;
+  check.investigationIds ??= [];
+  const investigationId = `${ownerId}:${run.serial}`;
+  if (check.investigationIds.includes(investigationId)) return false;
+
+  const cause = diagnosis === "code" ? "genuine-defect" :
+    diagnosis === "flake" ? "flaky-test" :
+      ["environment", "dependency", "rate-limit", "timeout"].includes(diagnosis) ? "environment-failure" : null;
+  if (!cause || !Number.isFinite(confidence) || confidence <= 0) return false;
+  check.investigationIds.push(investigationId);
+  check.investigationOutcome = diagnosis;
+  updateTestingBeliefs(t.beliefs.get(ownerId), {
+    type: "investigation-outcome",
+    genuineDefect: cause === "genuine-defect",
+    cause,
+    confidence: clamp01(confidence),
+  });
+  return true;
 }
 
 /**

@@ -1,0 +1,23 @@
+{
+  "model": "./developer-assistance-productivity.js",
+  "steps": 4,
+  "seeds": [223, 227, 229, 233, 239, 241, 251, 257],
+  "arms": {
+    "manual": {
+      "policy": "open",
+      "minutes": 15,
+      "failure": false,
+      "adopters": 0,
+      "developerModel": true,
+      "interactionStrategy": "manual"
+    },
+    "delegated": {
+      "policy": "open",
+      "minutes": 15,
+      "failure": false,
+      "adopters": 4,
+      "developerModel": true,
+      "interactionStrategy": "delegator"
+    }
+  }
+}

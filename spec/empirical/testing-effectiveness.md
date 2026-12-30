@@ -452,6 +452,12 @@ RepoTown operationalizes this model through **seven pre-registered comparative s
 
 ### Study design notes
 
+- **Developer-model boundary:** Failed checks expose a symptom before an
+  investigation establishes a cause. Latent `checkExec` causes remain
+  privileged evaluation data and do not update NPC beliefs. Exploratory review
+  testing is evaluated even when ordinary review finds a defect, preserving
+  its effort and learning trace. Triage effort references the exact check
+  identifier instead of whichever check was logged most recently.
 - **Study A (`testing-strategy-comparison`):** Holds total engineering + compute budget equal across the 8 strategies so quality differences reflect allocation and oracle structure rather than hidden resource subsidies.
 - **Study B (`testing-automation-roi`):** Reproduces finite break-even horizons ($18\text{–}36$ cycles under weekly moderate-churn GUI regimes) and demonstrates break-even failure ($T^* = \infty$) when high interface churn $v_t$ meets brittle $\kappa$ under low execution frequency.
 - **Study C (`testing-automation-saturation`):** Tracks step-by-step $MDV$ as automated unit coverage rises from $20\%$ past $90\%$, contrasting pure structural expansion against switching marginal budget to specification invariants or human-seeded workflows once $MDV$ falls below threshold.

@@ -45,7 +45,9 @@ import { architectureGate, architectureReport, architectureSummary, architecture
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 import { applyMergeToTesting, evaluateExploratoryReviewTesting, evaluateTestingOnPRCheck, initializeTesting,
-  interveneTesting, produceTestingDefects, recordTestingTriageAndRepair, saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
+  interveneTesting, produceTestingDefects, recordTestingInvestigation, recordTestingTriageAndRepair, saveTesting,
+  stepTestingOrganization, testingSnapshot } from "./testing.js";
+import { recordCompletedDeveloperTask, recordDeveloperConfidenceEvidence } from "../developer-model.js";
 
 const TRACE = 100, SAVE_VERSION = 8;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
@@ -806,7 +808,52 @@ export function createPlaybooks(host, saved) {
     else payroll.expired += pay;
     if (job.cooldown) ctx.cooldowns.set(cooldownKey(rule, target), now + job.cooldown * 60);
     const p = ctx.items.get(target);
-    if (valid) participate(ctx, owner, action);
+    if (valid) {
+      participate(ctx, owner, action);
+      const profile = ctx.org?.actors.get(owner)?.developerProfile;
+      if (ctx.config.developerModel && action === "review" && result === "Changes requested" &&
+          p?.author && p.author !== owner && !p.identity?.engine) {
+        const authorProfile = ctx.org?.actors.get(p.author)?.developerProfile;
+        if (authorProfile) recordDeveloperConfidenceEvidence(authorProfile, {
+          id: `${p.id}:r${p.revision ?? 0}:review:${owner}`,
+          at: now,
+          outcome: "review-rejection",
+          strength: 0.25,
+        });
+      }
+      const task = action === "review" ? "review" :
+        action === "investigate" ? "investigation" :
+          SPEC_ACTIONS.includes(action) ? "specification" :
+            coding(action) || action === "delegate" ? (job.retry ? "correction" : "implementation") : null;
+      if (ctx.config.developerModel && profile && task) {
+        const strategy = job.interactionStrategy ?? developer(ctx.config, owner).interactionStrategy ??
+          (job.assisted || action === "delegate" ? "delegator" :
+            action === "review" && p?.identity?.engine ? "supervisor" : "manual");
+        const feedback = p?.failedCheck ? 0.8 :
+          result === "Changes requested" ? 0.75 :
+            result === "Approved" ? 0.65 : 0.45;
+        const challenge = Math.min(1, 0.3 + (p?.revision ? 0.2 : 0) + (p?.regions?.length ?? 0) * 0.05);
+        recordCompletedDeveloperTask(profile, {
+          task,
+          strategy,
+          effortSeconds: job.productiveSeconds ?? 0,
+          feedback,
+          challenge,
+          at: now,
+          context: p ? {
+            target: p.id,
+            domain: p.domain ?? "unknown",
+            components: p.regions ?? [],
+            revision: p.revision ?? 0,
+          } : undefined,
+          evidence: p ? {
+            action,
+            outcome: String(result ?? ""),
+            revision: p.revision ?? 0,
+          } : undefined,
+        });
+      }
+    }
     if (valid && ["review", "repair", "investigate", "writeTests", "explore"].includes(action))
       practice(ctx, owner, p, action === "review" ? .65 : 1);
     if (ctx.ai && valid) {
@@ -1149,12 +1196,13 @@ export function createPlaybooks(host, saved) {
   }
   function publishRepair(p, job) {
     const { owner, target } = job;
+    if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 300,
+      p.failedReadyRun?.testingCheckId ?? p.failedRun?.testingCheckId ?? null);
     cancelRun(ctx, p.readyRun);
     for (const key of ["readyRun", "readyCI", "readyResult", "openingResult", "failedRun", "failedReadyRun"]) delete p[key];
     forget(ctx, p);
     host.revoke(p.id);
     revise(ctx, p, developer(ctx.config, owner), job);
-    if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 300);
     if (ctx.objective) refreshChild(ctx, p);
     if (ctx.ai && job.assisted) p.agentRevision = p.revision;
     if (job.pushedHead) p.head = job.pushedHead;
@@ -1240,11 +1288,17 @@ export function createPlaybooks(host, saved) {
       return release(job, text, true);
     }
     if (action === "investigate") {
-      if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 180);
-      if (job.outcome !== "rerun") return release(job, job.outcome, true);
       const config = ctx.config.recovery, ledger = ctx.pool.recovery;
       const eligible = run => run?.test && (config ? ledger.episodes[run.episodeId].action === "investigate" : !run.attempt);
       const run = [p.failedReadyRun, p.failedRun].find(eligible);
+      if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 180,
+        run?.testingCheckId ?? null);
+      if (config && run && ctx.testing) {
+        const episode = ledger.episodes[run.episodeId];
+        recordTestingInvestigation(ctx, owner, run, episode?.failureClass,
+          Number.isFinite(episode?.confidence) ? episode.confidence / 100 : 1);
+      }
+      if (job.outcome !== "rerun") return release(job, job.outcome, true);
       if (!run) return release(job, "No eligible failed run", true);
       if (config) {
         const episode = ledger.episodes[run.episodeId];
@@ -1377,10 +1431,11 @@ export function createPlaybooks(host, saved) {
     recordVerdict(ctx, p, owner);
     if (p.repair) p.repair.reviews++;
     const effort = host.reviewEffort?.(owner, ctx.now, job.productiveSeconds) ?? job.productiveSeconds;
-    const changes = findDefects(ctx, p, d, effort) ||
-      (ctx.testing ? evaluateExploratoryReviewTesting(ctx, p, owner, effort) : false) ||
-      !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
-        p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
+    const foundByReview = findDefects(ctx, p, d, effort);
+    const foundByExploration = ctx.testing ? evaluateExploratoryReviewTesting(ctx, p, owner, effort) : false;
+    const foundArchitectureViolation = !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
+      p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
+    const changes = foundByReview || foundByExploration || foundArchitectureViolation;
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
     connect(ctx, p.author ?? p.sponsor, owner, p.domain, changes ? "assist" : "review");
     observeHead(ctx, p, owner, changes);

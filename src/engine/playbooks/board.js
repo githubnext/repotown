@@ -281,7 +281,16 @@ function delegationOffers(ctx, person, item, offer) {
     for (let n = minimum + 1; n <= Math.min(2, reviewers.length); n++) options.push(n);
   }
   return options.map(reviews => {
-    const terms = aiTerms(resident, config, item.domain, ctx.now, person.riskAversion, reviews, offer.draft, item.priority === "security");
+    const developerSettings = ctx.config.developerModel ? developer(ctx.config, person.id) : null;
+    const personalConfidence = developerSettings
+      ? ctx.org?.actors.get(person.id)?.developerProfile?.beliefs?.personalConfidence
+      : undefined;
+    const supervisionLoad = developerSettings
+      ? sessions(ctx, person.id).length /
+        (developerSettings.supervisionCapacity * (1 + developerSettings.coordinationTooling))
+      : undefined;
+    const terms = aiTerms(resident, config, item.domain, ctx.now, person.riskAversion, reviews, offer.draft,
+      item.priority === "security", personalConfidence, supervisionLoad);
     const bonus = Object.values(terms).reduce((n, x) => n + x, 0);
     return { ...offer, parts: { ...offer.parts, ...terms }, score: offer.score + bonus,
       numerator: offer.numerator + bonus * offer.expectedMinutes100, reviews,

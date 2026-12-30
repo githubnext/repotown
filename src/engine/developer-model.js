@@ -1,0 +1,334 @@
+import { clamp, fail, isObject } from "./util.js";
+import { draw } from "./playbooks/manifest.js";
+
+export const DEVELOPER_CAPABILITIES = Object.freeze([
+  "implementation",
+  "comprehension",
+  "debugging",
+  "architecture",
+  "specification",
+  "decomposition",
+  "verification",
+  "agentOperation",
+  "coordination",
+  "metacognition",
+]);
+
+export const DEVELOPMENT_ACTIVITIES = Object.freeze({
+  "problem-comprehension": { capabilities: { comprehension: 1, architecture: 0.2 } },
+  "requirements-clarification": { capabilities: { specification: 1, comprehension: 0.2 } },
+  "architecture-and-design": { capabilities: { architecture: 1, decomposition: 0.2 } },
+  decomposition: { capabilities: { decomposition: 1, specification: 0.2 } },
+  "context-preparation": { capabilities: { agentOperation: 0.2, comprehension: 0.4 } },
+  implementation: { capabilities: { implementation: 1, debugging: 0.15 } },
+  explanation: { capabilities: { comprehension: 0.5, metacognition: 0.5 } },
+  inspection: { capabilities: { comprehension: 0.25, verification: 0.75 } },
+  verification: { capabilities: { verification: 1, metacognition: 0.15 } },
+  diagnosis: { capabilities: { debugging: 0.75, architecture: 0.25 } },
+  correction: { capabilities: { implementation: 0.7, debugging: 0.3 } },
+  "knowledge-consolidation": { capabilities: { comprehension: 0.3, metacognition: 0.3 } },
+});
+
+const HUMAN = ["human", 1, 1];
+const SHARED = ["shared", 0.6, 0.65];
+const AGENT = ["agent", 0, 0];
+
+const strategyAssignments = {
+  manual: {
+    "problem-comprehension": HUMAN, "requirements-clarification": HUMAN, "architecture-and-design": HUMAN,
+    decomposition: HUMAN, "context-preparation": HUMAN, implementation: HUMAN, explanation: HUMAN,
+    inspection: HUMAN, verification: HUMAN, diagnosis: HUMAN, correction: HUMAN, "knowledge-consolidation": HUMAN,
+  },
+  autocomplete: {
+    "problem-comprehension": HUMAN, "requirements-clarification": HUMAN, "architecture-and-design": HUMAN,
+    decomposition: HUMAN, "context-preparation": SHARED, implementation: SHARED, explanation: HUMAN,
+    inspection: HUMAN, verification: HUMAN, diagnosis: HUMAN, correction: SHARED, "knowledge-consolidation": HUMAN,
+  },
+  interactive: Object.fromEntries(Object.keys(DEVELOPMENT_ACTIVITIES).map(id => [id, SHARED])),
+  tutor: {
+    "problem-comprehension": HUMAN, "requirements-clarification": HUMAN, "architecture-and-design": SHARED,
+    decomposition: HUMAN, "context-preparation": SHARED, implementation: SHARED, explanation: AGENT,
+    inspection: HUMAN, verification: HUMAN, diagnosis: SHARED, correction: SHARED, "knowledge-consolidation": HUMAN,
+  },
+  supervisor: {
+    "problem-comprehension": HUMAN, "requirements-clarification": HUMAN, "architecture-and-design": HUMAN,
+    decomposition: HUMAN, "context-preparation": HUMAN, implementation: AGENT, explanation: AGENT,
+    inspection: HUMAN, verification: HUMAN, diagnosis: HUMAN, correction: AGENT, "knowledge-consolidation": HUMAN,
+  },
+  delegator: {
+    "problem-comprehension": HUMAN, "requirements-clarification": HUMAN, "architecture-and-design": HUMAN,
+    decomposition: HUMAN, "context-preparation": HUMAN, implementation: AGENT, explanation: AGENT,
+    inspection: SHARED, verification: SHARED, diagnosis: SHARED, correction: AGENT, "knowledge-consolidation": SHARED,
+  },
+  "parallel-delegation": {
+    "problem-comprehension": HUMAN, "requirements-clarification": HUMAN, "architecture-and-design": HUMAN,
+    decomposition: HUMAN, "context-preparation": HUMAN, implementation: AGENT, explanation: AGENT,
+    inspection: SHARED, verification: SHARED, diagnosis: SHARED, correction: AGENT, "knowledge-consolidation": SHARED,
+  },
+  hybrid: Object.fromEntries(Object.keys(DEVELOPMENT_ACTIVITIES).map(id => [id, SHARED])),
+};
+
+export const DEVELOPER_INTERACTION_STRATEGIES = Object.freeze(Object.keys(strategyAssignments));
+export const DEVELOPER_LEARNING_ALTERNATIVES = Object.freeze(["engagement", "neutral", "offloading"]);
+
+const taskActivities = {
+  implementation: [
+    "problem-comprehension", "requirements-clarification", "architecture-and-design", "decomposition",
+    "context-preparation", "implementation", "inspection", "verification", "knowledge-consolidation",
+  ],
+  review: ["problem-comprehension", "inspection", "verification", "diagnosis", "explanation", "knowledge-consolidation"],
+  investigation: ["problem-comprehension", "inspection", "diagnosis", "explanation", "knowledge-consolidation"],
+  correction: ["problem-comprehension", "diagnosis", "correction", "verification", "knowledge-consolidation"],
+  specification: ["problem-comprehension", "requirements-clarification", "decomposition", "explanation", "knowledge-consolidation"],
+};
+
+const activityEvidence = {
+  "problem-comprehension": "problem-model",
+  "requirements-clarification": "acceptance-criteria",
+  "architecture-and-design": "design-decision",
+  decomposition: "task-breakdown",
+  "context-preparation": "agent-context",
+  implementation: "patch",
+  explanation: "change-explanation",
+  inspection: "review-observation",
+  verification: "verification-result",
+  diagnosis: "cause-hypothesis",
+  correction: "revised-patch",
+  "knowledge-consolidation": "retained-lesson",
+};
+
+const unit = value => clamp(value, 0, 1);
+const activityKey = id => Object.hasOwn(DEVELOPMENT_ACTIVITIES, id);
+const actors = ["human", "agent", "shared"];
+
+function validContext(context) {
+  return isObject(context) && typeof context.target === "string" && typeof context.domain === "string" &&
+    Array.isArray(context.components) && context.components.every(component => typeof component === "string") &&
+    Number.isSafeInteger(context.revision) && context.revision >= 0;
+}
+
+function validEvidence(evidence) {
+  return isObject(evidence) && typeof evidence.action === "string" &&
+    typeof evidence.outcome === "string" && Number.isSafeInteger(evidence.revision) && evidence.revision >= 0;
+}
+
+export function createDeveloperProfile(seed, id, now = 0, learningAlternative = "engagement", rates = {}) {
+  if (!DEVELOPER_LEARNING_ALTERNATIVES.includes(learningAlternative))
+    fail(`Unknown developer learning alternative: ${learningAlternative}`);
+  const rate = (value, fallback, name, maximum = 1) => {
+    if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > maximum))
+      fail(`Invalid developer ${name}`);
+    return value ?? fallback;
+  };
+  const shared = draw(10001, seed, "developer-capability-prior", id, "shared") / 10000;
+  const capabilities = Object.fromEntries(DEVELOPER_CAPABILITIES.map(key => {
+    const noise = draw(10001, seed, "developer-capability-prior", id, key) / 10000;
+    return [key, unit(0.12 + 0.68 * shared + 0.2 * noise)];
+  }));
+  return {
+    id,
+    capabilities,
+    baseline: { ...capabilities },
+    learningRate: rate(rates.learningRate, 0.06 + 0.08 * draw(10001, seed, "developer-learning-rate", id) / 10000, "learning rate"),
+    forgettingRateDaily: rate(rates.forgettingRateDaily,
+      0.00005 + 0.00025 * draw(10001, seed, "developer-forgetting-rate", id) / 10000, "forgetting rate", 0.1),
+    learningAlternative,
+    beliefs: {
+      personalConfidence: 0.35 + 0.3 * draw(10001, seed, "developer-confidence-prior", id) / 10000,
+      confidenceEvidence: [],
+    },
+    lastUpdated: now,
+    activityHours: {},
+    activityCounts: {},
+    history: [],
+  };
+}
+
+export function validateDeveloperProfile(profile, now = Number.MAX_SAFE_INTEGER) {
+  const bounded = value => Number.isFinite(value) && value >= 0 && value <= 1;
+  if (!isObject(profile) || typeof profile.id !== "string" || !profile.id ||
+      !isObject(profile.capabilities) || !isObject(profile.baseline) ||
+      !DEVELOPER_LEARNING_ALTERNATIVES.includes(profile.learningAlternative) ||
+      DEVELOPER_CAPABILITIES.some(key => !bounded(profile.capabilities[key]) || !bounded(profile.baseline[key])) ||
+      !bounded(profile.learningRate) || !bounded(profile.forgettingRateDaily) || profile.forgettingRateDaily > 0.1 ||
+      !isObject(profile.beliefs) || !bounded(profile.beliefs.personalConfidence) ||
+      !Array.isArray(profile.beliefs.confidenceEvidence) || profile.beliefs.confidenceEvidence.length > 32 ||
+      profile.beliefs.confidenceEvidence.some(row =>
+        typeof row.id !== "string" || !row.id || !Number.isSafeInteger(row.at) || row.at < 0 || row.at > now ||
+        !["verified-independent-delivery", "review-rejection"].includes(row.outcome) ||
+        !bounded(row.strength) || !bounded(row.before) || !bounded(row.after)) ||
+      !Number.isSafeInteger(profile.lastUpdated) || profile.lastUpdated < 0 || profile.lastUpdated > now ||
+      !isObject(profile.activityHours) || !isObject(profile.activityCounts) ||
+      Object.entries(profile.activityHours).some(([key, value]) => !activityKey(key) || !Number.isFinite(value) || value < 0) ||
+      Object.entries(profile.activityCounts).some(([key, value]) => !activityKey(key) || !Number.isSafeInteger(value) || value < 0) ||
+      !Array.isArray(profile.history) || profile.history.length > 64 ||
+      profile.history.some(row => !Number.isSafeInteger(row.at) || row.at < 0 || row.at > now ||
+        !activityKey(row.activity) || !Number.isFinite(row.effortHours) || row.effortHours < 0 ||
+        !bounded(row.engagement) || !bounded(row.feedback) || !bounded(row.challenge) ||
+        !actors.includes(row.actor) || !bounded(row.humanParticipation) || !bounded(row.cognitiveEngagement) ||
+        !Array.isArray(row.requiredCapabilities) ||
+        row.requiredCapabilities.some(key => !DEVELOPER_CAPABILITIES.includes(key)) ||
+        !Array.isArray(row.contextAvailability) || row.contextAvailability.some(key => typeof key !== "string") ||
+        !Array.isArray(row.dependsOn) || row.dependsOn.some(key => !activityKey(key)) ||
+        !isObject(row.learningOpportunities) ||
+        Object.entries(row.learningOpportunities).some(([key, value]) =>
+          !DEVELOPER_CAPABILITIES.includes(key) || !Number.isFinite(value) || value < 0 || value > 1) ||
+        typeof row.evidenceType !== "string" || row.costTreatment !== "existing-job-accounting" ||
+        row.context !== undefined && !validContext(row.context) ||
+        row.evidence !== undefined && !validEvidence(row.evidence) ||
+        !isObject(row.capabilities) || DEVELOPER_CAPABILITIES.some(key => !bounded(row.capabilities[key]))))
+    fail("Invalid developer capability profile");
+  return profile;
+}
+
+export function recordDeveloperConfidenceEvidence(profile, { id, at, outcome, strength = 1 }) {
+  validateDeveloperProfile(profile, at);
+  if (typeof id !== "string" || !id || !Number.isSafeInteger(at) || at < 0 ||
+      !["verified-independent-delivery", "review-rejection"].includes(outcome) ||
+      !Number.isFinite(strength) || strength <= 0 || strength > 1)
+    fail("Invalid developer confidence evidence");
+  if (profile.beliefs.confidenceEvidence.some(row => row.id === id)) return false;
+  const before = profile.beliefs.personalConfidence;
+  const target = outcome === "verified-independent-delivery" ? 1 : 0;
+  const after = unit(before + 0.12 * strength * (target - before));
+  profile.beliefs.personalConfidence = after;
+  profile.beliefs.confidenceEvidence.push({ id, at, outcome, strength, before, after });
+  if (profile.beliefs.confidenceEvidence.length > 32) profile.beliefs.confidenceEvidence.shift();
+  return true;
+}
+
+export function interactionActivities(strategy, task) {
+  const assignments = strategyAssignments[strategy];
+  const activities = taskActivities[task];
+  if (!assignments) fail(`Unknown developer interaction strategy: ${strategy}`);
+  if (!activities) fail(`Unknown developer task: ${task}`);
+  return activities.map((id, index) => {
+    const [actor, humanParticipation, cognitiveEngagement] = assignments[id];
+    return {
+      id,
+      actor,
+      humanParticipation,
+      cognitiveEngagement,
+      requiredCapabilities: Object.keys(DEVELOPMENT_ACTIVITIES[id].capabilities),
+      contextAvailability: ["task", "domain", "components", "revision"],
+      dependsOn: index ? [activities[index - 1]] : [],
+      evidenceType: activityEvidence[id],
+      learningOpportunities: { ...DEVELOPMENT_ACTIVITIES[id].capabilities },
+      costTreatment: "existing-job-accounting",
+    };
+  });
+}
+
+export function developerProductivityMultiplier(profile, strategy, task) {
+  validateDeveloperProfile(profile);
+  if (task !== "implementation" && task !== "correction")
+    fail(`Unknown human development task for productivity: ${task}`);
+  const activity = interactionActivities(strategy, task).find(row =>
+    row.id === (task === "implementation" ? "implementation" : "correction"));
+  const participation = activity?.humanParticipation ?? 0;
+  return 1 + 0.30 * participation * (profile.capabilities.implementation - 0.5);
+}
+
+function retain(profile, now) {
+  if (now < profile.lastUpdated) fail("Developer evidence cannot move backwards in time");
+  const days = (now - profile.lastUpdated) / 86400;
+  if (days) {
+    const retained = (1 - profile.forgettingRateDaily) ** days;
+    for (const key of DEVELOPER_CAPABILITIES) {
+      profile.capabilities[key] = unit(profile.baseline[key] +
+        (profile.capabilities[key] - profile.baseline[key]) * retained);
+    }
+    profile.lastUpdated = now;
+  }
+}
+
+export function recordDeveloperActivity(profile, event) {
+  validateDeveloperProfile(profile);
+  if (!activityKey(event.activity) || !Number.isSafeInteger(event.at) || event.at < profile.lastUpdated ||
+      !Number.isFinite(event.effortHours) || event.effortHours < 0 ||
+      ![event.engagement, event.feedback, event.challenge].every(Number.isFinite) ||
+      ![event.engagement, event.feedback, event.challenge].every(value => value >= 0 && value <= 1))
+    fail("Invalid developer activity evidence");
+
+  retain(profile, event.at);
+  const participation = unit(event.humanParticipation ?? event.engagement);
+  const actor = event.actor ?? (participation === 0 ? "agent" : participation === 1 ? "human" : "shared");
+  const cognitiveEngagement = unit(event.cognitiveEngagement ?? event.engagement);
+  const engagement = unit(event.engagement) * participation;
+  const feedback = unit(event.feedback);
+  const challenge = unit(event.challenge);
+  const requiredCapabilities = Object.keys(DEVELOPMENT_ACTIVITIES[event.activity].capabilities);
+  if (!actors.includes(actor) || event.context !== undefined && !validContext(event.context) ||
+      event.evidence !== undefined && !validEvidence(event.evidence))
+    fail("Invalid developer activity evidence");
+  const hours = Math.min(8, event.effortHours);
+  const dose = hours / (hours + 1);
+  for (const [capability, transfer] of Object.entries(DEVELOPMENT_ACTIVITIES[event.activity].capabilities)) {
+    const current = profile.capabilities[capability];
+    const growth = profile.learningAlternative === "neutral" ? 0 : profile.learningRate * dose * engagement * feedback *
+      (0.25 + 0.75 * challenge) * transfer * (1 - current);
+    const offloading = profile.learningAlternative === "offloading"
+      ? profile.learningRate * 0.25 * dose * (1 - participation) * Math.max(0, current - profile.baseline[capability])
+      : 0;
+    profile.capabilities[capability] = unit(current + growth - offloading);
+  }
+  profile.activityHours[event.activity] = (profile.activityHours[event.activity] ?? 0) + hours;
+  profile.activityCounts[event.activity] = (profile.activityCounts[event.activity] ?? 0) + 1;
+  profile.history.push({
+    at: event.at,
+    activity: event.activity,
+    actor,
+    humanParticipation: participation,
+    cognitiveEngagement,
+    effortHours: hours,
+    engagement,
+    feedback,
+    challenge,
+    requiredCapabilities,
+    contextAvailability: [...(event.contextAvailability ?? [])],
+    dependsOn: [...(event.dependsOn ?? [])],
+    learningOpportunities: { ...(event.learningOpportunities ?? DEVELOPMENT_ACTIVITIES[event.activity].capabilities) },
+    evidenceType: activityEvidence[event.activity],
+    costTreatment: "existing-job-accounting",
+    ...(event.context && { context: { ...event.context, components: [...event.context.components] } }),
+    ...(event.evidence && { evidence: { ...event.evidence } }),
+    strategy: event.strategy,
+    capabilities: { ...profile.capabilities },
+  });
+  if (profile.history.length > 64) profile.history.shift();
+  return profile;
+}
+
+export function recordCompletedDeveloperTask(profile, {
+  task,
+  strategy,
+  effortSeconds,
+  feedback = 0.5,
+  challenge = 0.5,
+  at,
+  context,
+  evidence,
+}) {
+  const activities = interactionActivities(strategy, task);
+  const hours = Math.max(0, effortSeconds) / 3600 / activities.length;
+  for (const activity of activities) {
+    recordDeveloperActivity(profile, {
+      activity: activity.id,
+      at,
+      effortHours: hours,
+      humanParticipation: activity.humanParticipation,
+      engagement: activity.cognitiveEngagement,
+      actor: activity.actor,
+      cognitiveEngagement: activity.cognitiveEngagement,
+      contextAvailability: activity.contextAvailability,
+      dependsOn: activity.dependsOn,
+      learningOpportunities: activity.learningOpportunities,
+      feedback,
+      challenge,
+      context,
+      evidence,
+      strategy,
+    });
+  }
+  return profile;
+}

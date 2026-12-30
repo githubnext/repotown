@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import town from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
-import { createTrust, learn, belief, trustSettings } from "../src/engine/playbooks/ai-trust.js";
+import { aiTerms, createTrust, learn, belief, trustSettings } from "../src/engine/playbooks/ai-trust.js";
 import { adoption, reliance } from "../src/engine/playbooks/ai-metrics.js";
 import { DAY } from "../src/engine/playbooks/settings.js";
 import { study } from "../scripts/study.mjs";
@@ -16,6 +16,17 @@ const prior = { preset: "professional", initialDistrust: .9, initialTrust: .9, u
 const report = { agent: "copilot", task: "api", work: "regression", revision: 1, outcome: "benchmarkFail",
   attribution: 1, severity: 1, credibility: 1 };
 const event = { ...report, observer: "d", direct: true, at: 10 };
+
+test("independent-performance confidence changes delegation preference separately from agent trust", () => {
+  const config = trustSettings({});
+  const person = createTrust(config, "ada", 1);
+  const lowConfidence = aiTerms(person, config, "api", 0, 1, 1, false, false, 0.2);
+  const highConfidence = aiTerms(person, config, "api", 0, 1, 1, false, false, 0.8);
+
+  assert.ok(lowConfidence.independentConfidence > highConfidence.independentConfidence);
+  assert.equal(lowConfidence.trust, highConfidence.trust);
+  assert.equal(lowConfidence.distrust, highConfidence.distrust);
+});
 
 test("bounded, asymmetric learning is local, deduplicated and based on elapsed time", () => {
   const config = trustSettings({ disposition: prior, spread: 0, halfLifeDays: 1 });

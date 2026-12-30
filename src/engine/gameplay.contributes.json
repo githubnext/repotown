@@ -48,9 +48,14 @@
     "game": {
       "version": 1,
       "title": "Testing Effectiveness",
-      "simulator": "automation-economics@1",
+      "simulator": "automation-economics@2",
       "scenario": {
-        "customers": 90, "growth": 35, "runners": 3, "credits": 6000,
+        "customers": 90, "growth": 35, "developers": 2, "runners": 3, "credits": 6000,
+        "features": { "slots": 2, "arrivalPercent": 40, "perHundredCustomers": 1, "minHours": 12, "maxHours": 52 },
+        "quality": {
+          "defectPercent": 25, "workflowDefectPercent": 25, "manualDetection": 45, "testDetection": 75, "reviewDetection": 25, "mainDetection": 50, "outagePercent": 40,
+          "manualHours": 3, "repairHours": 6, "responseHours": 6, "repairPolicy": "author"
+        },
         "automation": { "frequency": 80, "churn": 10, "evolution": 8, "complexity": 1, "capability": 88, "price": 2, "supervision": 1 }
       },
       "capabilities": [

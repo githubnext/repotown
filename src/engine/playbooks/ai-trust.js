@@ -14,7 +14,10 @@ const presets = {
 const traits = ["initialTrust", "initialDistrust", "autonomy", "verification", "experimentation"];
 const profileKeys = [...traits, "successSensitivity", "failureSensitivity", "social", "usefulness", "familiarityAI"];
 const rates = { alphaSuccess: .24, alphaFailure: .45, betaFailure: .5, betaRecovery: .09 };
-const weights = { productivity: 10, trust: 8, control: 4, risk: 5, distrust: 9, reviewCost: 4, supervision: 2 };
+const weights = {
+  productivity: 10, trust: 8, control: 4, risk: 5, distrust: 9, reviewCost: 4, supervision: 2,
+  independentConfidence: 4,
+};
 const unit = x => clamp(x, 0, 1);
 const bounded = (v, at, min = 0, max = 1) => {
   if (!Number.isFinite(v) || v < min || v > max) fail(`${at} must be from ${min} to ${max}`);
@@ -154,7 +157,7 @@ export function learn(person, config, e, now, update = boundedUpdate) {
 
 // All terms are integer board points. The existing reward rate already prices
 // the sponsor's time. Price only the *independent* reviewer's expected burden.
-export function aiTerms(person, config, task, now, riskAversion, reviews, draft, critical) {
+export function aiTerms(person, config, task, now, riskAversion, reviews, draft, critical, personalConfidence, supervisionLoad) {
   if (config.model === "M0") return {};
   const b = belief(person, config, "copilot", task, now), d = person.disposition, w = config.weights;
   const distrust = config.model === "M1" ? 0 : b.distrust;
@@ -167,6 +170,10 @@ export function aiTerms(person, config, task, now, riskAversion, reviews, draft,
     failureRisk: -Math.round(w.risk * (1 - b.reliability) * (1 + riskAversion / 5 + Number(critical)) * (1 - protection)),
     distrust: -Math.round(w.distrust * distrust * (1 - protection)),
     verification: -Math.round(w.reviewCost * reviews * b.verificationMinutes / 60),
-    supervision: -Math.round(w.supervision * (1 - d.autonomy) * (1 - d.familiarityAI)),
+    supervision: -Math.round(w.supervision * (1 - d.autonomy) * (1 - d.familiarityAI) *
+      (1 + (Number.isFinite(supervisionLoad) ? Math.max(0, supervisionLoad) : 0))),
+    ...(Number.isFinite(personalConfidence) && {
+      independentConfidence: Math.round(w.independentConfidence * (0.5 - personalConfidence)),
+    }),
   };
 }

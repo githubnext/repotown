@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import C from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
-import { accepted, advanceOrganization, changeRole, expertReviewer, initializeOrganization, participate, register } from "../src/engine/playbooks/organization.js";
+import {
+  accepted, advanceOrganization, changeRole, expertReviewer, initializeOrganization, organizationSnapshot, participate, register,
+} from "../src/engine/playbooks/organization.js";
 import { expertise, knowledge, landKnowledge, practice, remember, retrieve } from "../src/engine/playbooks/knowledge.js";
 import { DAY, settings } from "../src/engine/playbooks/settings.js";
 import { connect, rapport } from "../src/engine/playbooks/relationships.js";
@@ -37,10 +39,10 @@ const run = (w, days) => {
   for (let i = 0; i < Math.round(days * C.economy.dayLength / w.game.step); i++) w.step();
   assert.deepEqual(w.errors, []);
 };
-function town(organization, community = {}, rows = {}) {
+function town(organization, community = {}, rows = {}, developers = {}, simulation = {}) {
   const data = { ...C.emptyCity("sample/career"), people: [{ id: "ada", avatar: "mona" }], pulls: [], issues: [], ...rows };
   const w = C.createWorld(data, { seed: 42, step: 1 / 30, simulation: { community, meetings: [], flakePercent: 0,
-    ...(organization && { organization }) } });
+    developers, ...(organization && { organization }), ...simulation } });
   w.playbooks.enable(C.playbooks[1], ["ada"]);
   return w;
 }
@@ -143,6 +145,63 @@ test("an assigned stewardship rule delays the winning code claim and survives a 
   assert.deepEqual(w.playbooks.organization(), copy.playbooks.organization());
   assert.equal(w.playbooks.organization().components[0].sources[0].kind, "documentation");
   assert.ok(w.playbooks.snapshot().trace.some(r => r.type === "claimed" && r.time >= 10.5 * 3600));
+});
+test("configured interaction strategy reaches completed canonical NPC activity traces", () => {
+  const w = town({}, {}, { issues: [{ id: "task", work: { domain: "ui", regions: ["menu"] } }] },
+    { ada: { interactionStrategy: "tutor" } }, { developerModel: true });
+  w.playbooks.enable(C.playbooks.find(book => book.id === "town.code"), ["ada"]);
+  run(w, 1);
+  const history = actor(w, "ada").developerActivities.history;
+  assert.ok(history.length > 0);
+  assert.ok(history.every(row => row.strategy === "tutor"));
+  const implementation = history.find(row => row.activity === "implementation");
+  assert.ok(implementation);
+  assert.equal(implementation.actor, "shared");
+  assert.equal(implementation.humanParticipation, 0.6);
+  assert.equal(implementation.contextAvailability.includes("components"), true);
+  assert.equal(w.errors.length, 0);
+});
+test("per-developer learning assumptions are installed in canonical organization state", () => {
+  const ctx = { config: settings({ organization: {}, developers: {
+    ada: { learningAlternative: "offloading", learningRate: 0.25, forgettingRateDaily: 0 },
+  } }),
+    roster: () => ["ada"], now: 0, seed: 42, model: { name: item.repo } };
+  initializeOrganization(ctx);
+  assert.deepEqual({
+    alternative: ctx.org.actors.get("ada").developerProfile.learningAlternative,
+    learningRate: ctx.org.actors.get("ada").developerProfile.learningRate,
+    forgettingRateDaily: ctx.org.actors.get("ada").developerProfile.forgettingRateDaily,
+  }, { alternative: "offloading", learningRate: 0.25, forgettingRateDaily: 0 });
+});
+test("personal confidence learns only from human delivery evidence and stays separate from capabilities", () => {
+  const ctx = { config: settings({ organization: {}, developerModel: true }),
+    roster: () => ["ada"], now: 100, seed: 42, model: { name: item.repo } };
+  initializeOrganization(ctx);
+  const profile = ctx.org.actors.get("ada").developerProfile;
+  const before = profile.beliefs.personalConfidence;
+  const capabilities = structuredClone(profile.capabilities);
+  const pull = { id: "human-pr", revision: 1, author: "ada", domain: "ui", bugs: [], resolved: [] };
+
+  accepted(ctx, pull);
+  const after = profile.beliefs.personalConfidence;
+  accepted(ctx, pull);
+  assert.ok(after > before);
+  assert.equal(profile.beliefs.personalConfidence, after);
+  accepted(ctx, { ...pull, id: "agent-pr", identity: { engine: "copilot" } });
+  assert.equal(profile.beliefs.personalConfidence, after);
+  assert.deepEqual(profile.capabilities, capabilities);
+
+  const snapshot = organizationSnapshot(ctx).actors.find(actor => actor.id === "ada");
+  assert.equal(snapshot.developerBeliefs.personalConfidence, after);
+  assert.equal("capabilities" in snapshot, false);
+});
+test("legacy organization runs do not learn developer activities unless the model is enabled", () => {
+  const w = town({}, {}, { issues: [{ id: "task", work: { domain: "ui", regions: ["menu"] } }] });
+  w.playbooks.enable(C.playbooks.find(book => book.id === "town.code"), ["ada"]);
+  run(w, 1);
+  assert.deepEqual(actor(w, "ada").developerActivities.history, []);
+  assert.equal("developerBeliefs" in actor(w, "ada"), false);
+  assert.equal(w.errors.length, 0);
 });
 test("inactive residents stop bidding; a return preserves identity without changing permissions", () => {
   const w = town({ dormantDays: 1, exitPerTenThousand: 0, returnPercent: 0, maintainers: ["ada"] });

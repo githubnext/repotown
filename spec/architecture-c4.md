@@ -174,6 +174,7 @@ C4Component
     Component(mount_api, "Engine Facade & Lifecycle", "index.js, mount.js, world.js, catalog.js, loader.js", "RepoTown.mount, createWorld, emptyCity, deterministic tick loop, save/restore, and scenario/level mounting.")
     Component(gh_domain, "GitHub Repository Model", "github.js, issues.js, checks.js, workflow.js, deployments.js, advisories.js, quality.js, debt.js", "Enforces authentic GitHub rules: issue plots, PR buildings, check suites, Actions factories, Dependabot/CVE advisories, merge gates, and airport deployments.")
     Component(playbooks_npc, "NPC Playbooks, StateByte & Cognition", "playbooks/*, playbooks/*.sb.json, cao.js, director.js", "Declarative NPC rules, executable StateByte task/session/merge-group machines, bounded cognition budgets, adaptive campaign director, and CAO allocation.")
+    Component(developer_model, "Longitudinal Developer Model", "developer-model.js, playbooks/organization.js, attention.js, ai-trust.js, testing.js", "Opt-in cognitive activity compositions, capability learning alternatives, observable personal-confidence evidence, delegation preference, and human verification in conditional defect recognition.")
     Component(scale_models, "Islands, Portfolio & Enterprise Models", "islands.js, portfolio*.js, ecosystem/*, enterprise*.js, software/*", "Multi-repository cargo islands, shared staffing/runner coordinators, supply-chain security incidents, functional enterprises, and software dependency graphs.")
     Component(webgl_render, "Isometric WebGL Renderer & Shaders", "render/*, cinematography.js, mosaic.js, weather.js, sound.js", "Procedural isometric meshes, Primer-aligned palettes, X-ray factory shaders, episode road overlays, split-screen camera mosaics, and WebAudio.")
     Component(ui_contribs, "Primer UI, Dashboards & Contributes", "ui/*, levels.contributes.json, mastery.contributes.json, editor.js", "Accessible dialogs, TownSignal dashboards, Planetarium extension validator, tutorial/campaign levels, and keyboard/gamepad navigation.")
@@ -184,6 +185,8 @@ C4Component
 
   Rel(mount_api, gh_domain, "Advances repository simulation state")
   Rel(playbooks_npc, gh_domain, "Observes queues and submits developer/agent actions")
+  Rel(playbooks_npc, developer_model, "Records completed activity and observable feedback")
+  Rel(developer_model, gh_domain, "Changes effort and reliance without reading latent check causes")
   Rel(scale_models, gh_domain, "Coordinates cross-repo dependencies, runners, and incidents")
   Rel(mount_api, webgl_render, "Projects world state into 60fps WebGL frames")
   Rel(mount_api, ui_contribs, "Binds HUD, dialogs, layers, and declarative extensions")

@@ -318,6 +318,76 @@
     "assets": ["ai-trust-town.js", "ai-trust-design.json"]
   },
   {
+    "id": "developer-assistance-productivity",
+    "title": "Developer Assistance Productivity",
+    "question": "Under matched work, how does access to coding agents change merged output, unfinished demand and activity-level cognitive participation?",
+    "odd": "augmented-developer.md#study-h-assistance-productivity",
+    "historicalDoc": "augmented-developer.md",
+    "exploreMode": "snapshot",
+    "metrics": ["merges", "cognitiveParticipation", "backlog"],
+    "metricDefinitions": {
+      "cognitiveParticipation": {
+        "direction": "neutral",
+        "unit": "fraction",
+        "label": "Activity-level cognitive participation",
+        "denominator": "Total modeled development activity effort",
+        "description": "Effort-weighted human participation × cognitive engagement from assumed activity compositions; not an independent attention measure."
+      }
+    },
+    "assets": ["developer-assistance-productivity.js", "ai-trust-town.js", "ai-trust-design.json",
+      "developer-assistance-productivity.json"]
+  },
+  {
+    "id": "developer-skill-formation",
+    "title": "Developer Skill Formation",
+    "question": "How do manual, tutor and delegator strategies during matched work relate to subsequent unassisted task outcomes?",
+    "odd": "augmented-developer.md#study-i-skill-formation",
+    "historicalDoc": "augmented-developer.md",
+    "exploreMode": "snapshot",
+    "interpretation": "Three days of training strategy are followed by fresh, matched demand with agent delegation disabled. Report objective merges, unfinished issues and activity-derived human participation; these are synthetic canonical-path outcomes, not direct capability scores or real-world learning estimates.",
+    "metrics": ["heldOutSubmittedPullRequests", "heldOutMergedPulls", "heldOutOpenIssues",
+      "heldOutHumanActivityHours", "heldOutCognitiveParticipation"],
+    "metricDefinitions": {
+      "heldOutSubmittedPullRequests": {
+        "direction": "higher",
+        "unit": "pull requests",
+        "label": "Unassisted assessment submissions",
+        "denominator": "Matched fresh-demand assessment issues",
+        "description": "Count of pull requests submitted to address day-4 assessment issues, regardless of later merge."
+      },
+      "heldOutMergedPulls": {
+        "direction": "higher",
+        "unit": "pull requests",
+        "label": "Unassisted assessment merges",
+        "denominator": "Pull requests closing day-3 assessment issues",
+        "description": "Count of matched fresh-demand pull requests merged by the three-day unassisted follow-up cutoff."
+      },
+      "heldOutOpenIssues": {
+        "direction": "lower",
+        "unit": "issues",
+        "label": "Unfinished assessment issues",
+        "denominator": "Issues introduced for the day-4 assessment",
+        "description": "Assessment issues still open after the three-day unassisted follow-up; includes unstarted or unmerged work."
+      },
+      "heldOutHumanActivityHours": {
+        "direction": "lower",
+        "unit": "modeled hours",
+        "label": "Modeled human activity effort",
+        "denominator": "Assessment activity effort",
+        "description": "Existing productive effort weighted by declared human participation; a modeled allocation, not measured attention or payroll."
+      },
+      "heldOutCognitiveParticipation": {
+        "direction": "neutral",
+        "unit": "fraction",
+        "label": "Assessment cognitive participation",
+        "denominator": "Modeled assessment activity effort",
+        "description": "Effort-weighted human participation × cognitive engagement from assumed manual activity compositions."
+      }
+    },
+    "assets": ["developer-skill-formation.js", "ai-trust-town.js", "ai-trust-design.json",
+      "developer-skill-formation.json"]
+  },
+  {
     "id": "green-storm",
     "title": "Green Storm",
     "question": "How do retry policies affect recovery and runner demand under different loads?",

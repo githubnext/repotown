@@ -49,6 +49,11 @@ import {
   sanitizeTestingState,
   TESTING_STARTER_PROMPTS,
 } from "../src/engine/clover.js";
+import {
+  evaluateExploratoryReviewTesting,
+  recordTestingInvestigation,
+  recordTestingTriageAndRepair,
+} from "../src/engine/playbooks/testing.js";
 import { routeTestingStudy, TESTING_STUDIES } from "../src/engine/clover-studies.js";
 import { createGameplay } from "../src/engine/gameplay.js";
 import { defineGames } from "../src/engine/gameplay-definition.js";
@@ -387,6 +392,96 @@ test("GitHub Actions check execution separates observable symptoms from underlyi
   const simMeasures = runSim(7, { strategy: "traditional-ci", automationSharePct: 65 }, 6);
   assert.ok(simMeasures.ciTurnaroundMinutes > 0);
   assert.ok(simMeasures.testingCost > 0);
+});
+
+test("testing triage attributes investigation effort only to its causally identified check", () => {
+  const first = {
+    checkId: "pr-1:r1:run5",
+    target: "pr-1",
+    revision: 1,
+    investigationHours: 0,
+  };
+  const later = {
+    checkId: "pr-2:r1:run6",
+    target: "pr-2",
+    revision: 1,
+    investigationHours: 0,
+  };
+  const ctx = {
+    now: 60,
+    config: { testing: { maintenanceAllocation: 0 } },
+    testing: {
+      chargeSeq: 1,
+      stats: { engineeringHours: 0, maintenanceHours: 0 },
+      ledger: createTestingLedger(),
+      checkLog: [first, later],
+      assets: [],
+      beliefs: new Map(),
+    },
+  };
+
+  recordTestingTriageAndRepair(ctx, { id: "pr-1", revision: 2 }, "developer-1", 3600, first.checkId);
+
+  assert.equal(first.investigationHours, 0.5);
+  assert.equal(later.investigationHours, 0);
+  assert.equal(ctx.testing.stats.engineeringHours, 1);
+});
+
+test("testing beliefs learn only from a completed, identified investigation", () => {
+  const beliefs = createTestingBeliefState({ signalTrust: 0.82 });
+  const check = { checkId: "pr-1:r1:run5", investigationIds: [] };
+  const run = { serial: 5, testingCheckId: check.checkId };
+  const ctx = { testing: { checkLog: [check], beliefs: new Map([["developer-1", beliefs]]) } };
+
+  assert.equal(recordTestingInvestigation(ctx, "developer-1", run, "unknown", 1), false);
+  assert.equal(beliefs.signalTrust, 0.82);
+  assert.equal(recordTestingInvestigation(ctx, "developer-1", run, "flake", 0.5), true);
+  const afterInvestigation = beliefs.signalTrust;
+  assert.ok(afterInvestigation < 0.82);
+  assert.equal(check.investigationOutcome, "flake");
+  assert.equal(recordTestingInvestigation(ctx, "developer-1", run, "flake", 0.5), false);
+  assert.equal(beliefs.signalTrust, afterInvestigation);
+});
+
+test("exploratory review is accounted after another detector finds the defect without double-counting it", () => {
+  const ctx = {
+    seed: 33,
+    now: 120,
+    config: {
+      developers: { "developer-1": { skills: { core: 75 } } },
+      testing: { requirementsQuality: 0.7, exploratoryAllocation: 0.25, environmentFidelity: 0.85, maxActiveAssets: 48 },
+    },
+    org: { actors: new Map() },
+    testing: {
+      chargeSeq: 1,
+      nextAssetSeq: 1,
+      stats: { engineeringHours: 0, exploratoryHours: 0, manualHours: 0, documentationCapital: 0.45 },
+      ledger: createTestingLedger(),
+      defects: new Map(),
+      beliefs: new Map([["developer-1", createTestingBeliefState()]]),
+      exploratoryInsights: new Map(),
+      assets: [],
+      avoidedIncidentCost: 0,
+    },
+  };
+  const pr = {
+    id: "pr-1",
+    key: "pr-1:head",
+    kind: "pull",
+    revision: 1,
+    domain: "core",
+    regions: ["core"],
+    reviewers: [],
+    bugs: [{ id: "bug-1", blocking: true, found: "review" }],
+  };
+
+  assert.equal(evaluateExploratoryReviewTesting(ctx, pr, "developer-1", 1800), false);
+  assert.equal(ctx.testing.stats.exploratoryHours, 0.125);
+  assert.ok(ctx.testing.ledger.summary().categories.manualExecution > 0);
+  assert.ok(ctx.testing.stats.documentationCapital > 0.45);
+  assert.equal(ctx.testing.avoidedIncidentCost, 0);
+  assert.equal(pr.bugs[0].found, "review");
+  assert.equal(ctx.testing.assets.length, 0);
 });
 
 test("agentic testing pipeline enforces the 4-stage funnel and models correlated implementation-test errors", () => {
