@@ -407,6 +407,19 @@ test("study-semantics matches catalog sentinel rules, supports declarative overr
   assert.match(explained.text, /Synthetic RepoTown simulation under ODD assumptions/);
 });
 
+test("Going Viral reports separate effects without picking a winner from uptime alone", async () => {
+  const seeds = [1, 2, 3, 4];
+  const study = await resolveStudy({ id: "testing", template: "going-viral", arms: ["Manual", "Tests"], seeds });
+  const rows = seeds.flatMap(seed => ["Manual", "Tests"].map(arm => ({
+    arm, seed, state: { measurementVersion: 2, uptime: arm === "Manual" ? 0.7 : 0.9, featureVelocity: 0.5, incidents: 0 },
+  })));
+  const report = compareStudyArms(study, rows, { metrics: ["uptime", "featureVelocity"] });
+  assert.deepEqual(report.comparisons[0].metrics.map(m => m.decision.status), ["supported", "inconclusive"]);
+  assert.equal(report.comparisons[0].primaryMetric, null);
+  assert.equal(report.decision.status, "abstain");
+  assert.equal(report.bestCandidateArm, null);
+});
+
 test("/studies slash commands, context tracking, follow-ups, and run disambiguation work in browser-local mode without mutating town", async () => {
   const { localStore } = createMockDom();
   const prevDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");

@@ -242,6 +242,10 @@ test("Studies pins definitions, excludes human policy arms and reproduces seeded
   const pair = [{ arm: "one", seed: 7, state }, { arm: "two", seed: 7, state }];
   assert.equal(gradeStrategies(pair.slice(1), ["one", "two"], [7]), null);
   assert.equal(gradeStrategies([pair[0], pair[0]], ["one", "two"], [7]), null);
+  for (const metric of ["uptime", "featureVelocity"]) {
+    const missing = { ...pair[1], state: { ...state, [metric]: -1 } };
+    assert.equal(gradeStrategies([pair[0], missing], ["one", "two"], [7]), null);
+  }
   assert.equal(gradeStrategies(pair, ["one", "two"], [7]).dominance, 0);
   const faster = { ...state, score: state.score + 1, uptime: state.uptime - .01, featureVelocity: state.featureVelocity + .1 };
   assert.equal(gradeStrategies([pair[0], { ...pair[1], state: faster }], ["one", "two"], [7]).dominance, 0);

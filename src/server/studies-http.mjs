@@ -74,11 +74,11 @@ function mapCanonicalComparisonsToCard(canonicalResults, entry, metrics) {
       };
     });
 
-    const primaryMetric = sci.primaryMetric && metrics.includes(sci.primaryMetric)
+    const primaryMetric = sci.endpoints ? null : sci.primaryMetric && metrics.includes(sci.primaryMetric)
       ? sci.primaryMetric
       : (metrics[0] ?? null);
     const primaryEntry = metricEntries.find(x => x.metric === primaryMetric) ?? metricEntries[0];
-    const armDecisionMeta = comp.candidateArm === sci.bestCandidateArm
+    const armDecisionMeta = sci.endpoints || comp.candidateArm === sci.bestCandidateArm
       ? overallDecisionMeta
       : (DECISION_META[/** @type {keyof typeof DECISION_META} */ (primaryEntry?.decisionStatus ?? "abstain")] ?? overallDecisionMeta);
 

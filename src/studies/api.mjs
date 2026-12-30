@@ -1187,6 +1187,7 @@ export function createStudiesService(config = {}) {
   async function compare(runA, runB, options = {}) {
     const recA = await loadRunOrArchive(runA);
     const sumA = recA.historical ? recA.results : recomputeResultsFromRecord(recA);
+    const separateEndpoints = Boolean(sumA.scientificOutcome?.endpoints);
     const trialsListA = recA.historical ? recA.trials : getOrderedCheckpointTrials(recA);
     const metricSubset = options.metrics
       ? new Set((Array.isArray(options.metrics) ? options.metrics : String(options.metrics).split(",")).map(s => s.trim()).filter(Boolean))
@@ -1259,7 +1260,7 @@ export function createStudiesService(config = {}) {
       // Always evaluate all study guardrail metrics alongside requested metrics so metric projection
       // (e.g. `metrics: ["value"]`) can never suppress a guardrail regression or unassessable guardrail!
       const evalMetricsList = sumA.metrics.filter(
-        (/** @type {any} */ m) => displayNames.has(m.name) || m.role === "guardrail",
+        (/** @type {any} */ m) => displayNames.has(m.name) || m.role === "guardrail" || separateEndpoints && m.role === "primary",
       );
       const entryLike = { id: templateId, metrics: evalMetricsList.map((/** @type {any} */ m) => m.name) };
       const refTrials = trialsListA.filter((/** @type {any} */ t) => t.arm === refArm);
@@ -1298,6 +1299,7 @@ export function createStudiesService(config = {}) {
           referenceArm: refArm,
         }
         : evaluateScientificOutcome({
+          separateEndpoints,
           executionStatus: recA.state.status,
           armNames: [refArm, ...targetArms],
           referenceArm: refArm,
@@ -1345,7 +1347,7 @@ export function createStudiesService(config = {}) {
     }
     const displaySharedSet = new Set(displaySharedMetrics.map((/** @type {any} */ m) => m.name));
     const sharedMetrics = allSharedMetrics.filter(
-      (/** @type {any} */ m) => displaySharedSet.has(m.name) || m.role === "guardrail",
+      (/** @type {any} */ m) => displaySharedSet.has(m.name) || m.role === "guardrail" || separateEndpoints && m.role === "primary",
     );
 
     // Evaluate scientific comparability across templates, measurementVersions, step horizons (steps & dt), and metric semantics
@@ -1492,6 +1494,7 @@ export function createStudiesService(config = {}) {
     } else {
       const uniqueArmIds = [...new Set(comparisons.flatMap(c => [c.referenceArm, c.candidateArm]))];
       outcome = evaluateScientificOutcome({
+        separateEndpoints,
         executionStatus: bothCompleted ? "completed" : "incomplete",
         armNames: uniqueArmIds,
         referenceArm: comparisons[0].referenceArm,

@@ -446,10 +446,28 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
  *   metricsMeta: MetricMetadata[],
  *   armSummaries: Record<string, Record<string, ReturnType<typeof summarizeArmMetric>>>,
  *   comparisons: Array<{ candidateArm: string, referenceArm: string, metrics: Record<string, ReturnType<typeof compareMetricSeries>> }>,
+ *   separateEndpoints?: boolean,
  *   minPairedSeeds?: number
  * }} params
  */
-export function evaluateScientificOutcome({
+export function evaluateScientificOutcome(params) {
+  if (!params.separateEndpoints) return evaluateEndpoint(params);
+  const guardrails = params.metricsMeta.filter(m => m.role === "guardrail");
+  const endpoints = params.metricsMeta.filter(m => m.role === "primary").map(metric =>
+    evaluateEndpoint({ ...params, metricsMeta: [metric, ...guardrails] }));
+  return {
+    ...endpoints[0],
+    decision: /** @type {ScientificDecision} */ ("abstain"),
+    reason: `No composite winner. Separate endpoint decisions: ${endpoints.map(e => `${e.primaryMetric}: ${e.decision}`).join("; ")}. Inspect both paired intervals for the same arm.`,
+    primaryMetric: null,
+    referenceArm: params.referenceArm,
+    bestCandidateArm: null,
+    endpoints,
+  };
+}
+
+/** @param {Parameters<typeof evaluateScientificOutcome>[0]} params */
+function evaluateEndpoint({
   executionStatus,
   armNames,
   referenceArm,
@@ -1157,10 +1175,6 @@ export function reduceStudyResults(input) {
       };
     });
 
-  const endpoints = templateId === "going-viral" && measurementVersion === 2 && !versionMismatchCount
-    ? metricsMeta.filter(m => m.role === "primary").map(metric => evaluateScientificOutcome({
-      executionStatus, armNames, referenceArm: effectiveRef, metricsMeta: [metric], armSummaries, comparisons,
-    })) : [];
   const outcome = versionMismatchCount > 0
     ? {
       decision: /** @type {ScientificDecision} */ ("abstain"),
@@ -1173,15 +1187,6 @@ export function reduceStudyResults(input) {
       observedPairedSeeds: 0,
       guardrailViolations: [],
     }
-    : endpoints.length > 1
-      ? {
-        ...endpoints[0],
-        decision: /** @type {ScientificDecision} */ ("abstain"),
-        reason: `No composite winner. Separate endpoint decisions: ${endpoints.map(e => `${e.primaryMetric}: ${e.decision}`).join("; ")}. Inspect both paired intervals for the same arm.`,
-        primaryMetric: null,
-        bestCandidateArm: null,
-        endpoints,
-      }
     : factorial
       ? {
         decision: /** @type {ScientificDecision} */ ("abstain"),
@@ -1195,6 +1200,7 @@ export function reduceStudyResults(input) {
         guardrailViolations: [],
       }
     : evaluateScientificOutcome({
+      separateEndpoints: templateId === "going-viral" && measurementVersion === 2,
       executionStatus,
       armNames,
       referenceArm: effectiveRef,
@@ -1237,7 +1243,8 @@ export function reduceStudyResults(input) {
  */
 export function explainStudyResults(summary, { audience = "researcher", runId = null } = {}) {
   const outcome = summary.scientificOutcome;
-  const primary = summary.metrics.find(m => m.name === outcome.primaryMetric) ?? summary.metrics[0];
+  const endpoints = "endpoints" in outcome ? summary.metrics.filter(m => m.role === "primary") : null;
+  const primary = endpoints ? null : summary.metrics.find(m => m.name === outcome.primaryMetric) ?? summary.metrics[0];
   const refStats = primary ? summary.arms[summary.referenceArm]?.[primary.name] : null;
   const bestArm = outcome.bestCandidateArm
     ?? summary.comparisons[0]?.candidateArm
@@ -1272,7 +1279,18 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     caveats.push(`${limitation.classification}: ${limitation.quantity} — ${limitation.basis}`);
   }
 
-  if (audience === "player") {
+  if (endpoints) {
+    for (const comparison of summary.comparisons) {
+      const effects = endpoints.map(({ name }) => {
+        const m = comparison.metrics[name];
+        const percent = m.unit === "fraction";
+        const format = (/** @type {number} */ v) => percent ? (100 * v).toFixed(2) : v.toFixed(4);
+        const interval = m.ci95?.map(format).join(", ") ?? "unavailable";
+        return `${m.label}: ${m.delta == null ? "unavailable" : format(m.delta)} ${percent ? "percentage points" : m.unit} (95% CI [${interval}], n=${m.nPairs})`;
+      });
+      takeaways.push(`${comparison.candidateArm} - ${comparison.referenceArm}: ${effects.join("; ")}.`);
+    }
+  } else if (audience === "player") {
     headline = outcome.decision === "supported" && bestArm
       ? `In your simulated town, "${bestArm}" outperformed "${summary.referenceArm}" across matched scenarios.`
       : outcome.decision === "insufficient-evidence"

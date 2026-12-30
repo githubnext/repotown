@@ -6,8 +6,8 @@ const fraction = (n, d) => d ? n / d : null;
 const distinct = items => new Set(items).size;
 const sum = items => items.reduce((n, item) => n + item, 0);
 const mean = items => fraction(sum(items), items.length);
-const grade = (unit, definition, scope = "attempt") => ({ version: 1, unit, definition, scope });
-const panel = (unit, definition) => grade(unit, definition, "matched panel");
+const grade = (unit, definition, scope = "attempt", version = 1) => ({ version, unit, definition, scope });
+const panel = (unit, definition, version = 1) => grade(unit, definition, "matched panel", version);
 const learning = definition => grade("fraction", definition, "scored learning probes");
 
 export const gameplayGraders = freeze({
@@ -16,17 +16,17 @@ export const gameplayGraders = freeze({
   firstDecisionWeeks: grade("weeks", "Elapsed weeks before the first change to routing, staffing or an asset."),
   decisionDensity: grade("decisions/week", "State-changing player commands per observed week."),
   viableStrategies: panel("strategies", "Arms reaching the objective on at least half of matched seeds."),
-  dominance: panel("fraction", "Largest share of seeds on which one arm beats all others on both uptime and feature velocity."),
+  dominance: panel("fraction", "Largest share of seeds on which one arm beats all others on both uptime and feature velocity.", 2),
   diversity: grade("actions", "Distinct intervention types used."),
-  repetitionShare: grade("fraction", "Interventions repeating an action on the same duty or campaign target set."),
+  repetitionShare: grade("fraction", "Interventions repeating an action on the same duty or campaign target set.", "attempt", 2),
   administrativeShare: grade("fraction", "Interventions spent on ownership, routing, repair and retirement."),
   waitingWeeks: grade("weeks", "Weeks with pending work and no legal intervention at the start."),
   firstChapterWeeks: grade("weeks", "First week meeting the opening chapter objective."),
   reachability: grade("binary", "All terminal objectives met without unresolved failure at the horizon."),
   peakPressure: grade("jobs", "Maximum unfinished duties plus undelivered product changes on the weekly difficulty curve."),
   scarceWeeks: grade("weeks", "Weeks closing with unserved reviews or work queued for runners."),
-  outcomeDiversity: panel("outcomes", "Distinct final (success, uptime, feature velocity) tuples."),
-  accountingViolations: grade("weeks", "Weeks violating demand conservation or crediting phantom deliveries; not a proof of exploit resistance."),
+  outcomeDiversity: panel("outcomes", "Distinct final (success, uptime, feature velocity) tuples.", 2),
+  accountingViolations: grade("weeks", "Weeks violating demand, service time or delivery accounting; not a proof of exploit resistance.", "attempt", 2),
   warningCoverage: grade("fraction", "Crisis onsets preceded by a warning on an earlier turn."),
   warningLeadRatio: grade("ratio", "Average warning lead divided by the configured intervention lead time."),
   recoveryOptions: grade("actions", "Mean distinct legal interventions on entering crisis, not guaranteed solutions."),
@@ -98,7 +98,8 @@ export function gradeStrategies(trials, arms, seeds) {
     const group = trials.filter(t => t.seed === seed);
     if (group.length !== arms.length || arms.some(arm => !group.some(t => t.arm === arm))) return null;
     if (group.some(({ state }) => ![0, 1].includes(state?.reachability) ||
-      !Number.isFinite(state.uptime) || !Number.isFinite(state.featureVelocity))) return null;
+      !Number.isFinite(state.uptime) || state.uptime < 0 || state.uptime > 1 ||
+      !Number.isFinite(state.featureVelocity) || state.featureVelocity < 0)) return null;
     for (const { arm, state } of group) {
       reached.set(arm, reached.get(arm) + state.reachability);
       outcomes.add(JSON.stringify([state.reachability, state.uptime, state.featureVelocity]));
