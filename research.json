@@ -24,6 +24,14 @@
       "evidence": "Base 5404ce3ce18bf2d79fc9b3683bfef6ce056b9980. The setup PR #449 was merged on 2026-12-26. The visibility investigation #485 closed unmerged on 2026-12-28. Neither returned formal reviews or review threads, and memory had no pending proposal. The open listing showed #562, #564, #565, #566 and draft #567; page 2 was empty. No listed PR matched the grower markers. The GitHub tool filtered all changed-file entries for all five PRs.",
       "outcome": "Incomplete: PR summaries showed intent but did not establish file overlap. No mechanism was ranked or tested, and no source edits or proposal were made.",
       "rejected": "None; the overlap gate stopped screening before ranking. No negative mechanism finding."
+    },
+    {
+      "date": "2026-12-30",
+      "candidates": [],
+      "attempt": "Checked recent main commits, previous grower PRs and all open PR pages, including drafts, before mechanism selection.",
+      "evidence": "Base 856e5117383472220dccb67ddca3cfd6a507d41e. GitHub confirmed setup PR #449 merged on 2026-12-26 and investigation #485 closed unmerged on 2026-12-28. Neither returned formal reviews or review threads; memory had no pending proposal. The open listing showed #604 (review ledger and Verification K studies), draft #603 (Buildings navigation), and draft #602 (model ownership and review accounting); page 2 was empty. No grower proposal was identified. GitHub withheld changed-file entries for all three open PRs.",
+      "outcome": "Incomplete: the required open-PR file overlap check could not be verified. No mechanism was selected or tested, and no repository changes or PR were made.",
+      "rejected": "None; screening stopped before ranking. No negative mechanism finding."
     }
   ]
 }
