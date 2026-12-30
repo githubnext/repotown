@@ -349,6 +349,89 @@
       "developer-assistance-productivity.json"]
   },
   {
+    "id": "verification-k1",
+    "title": "K1 Review time conservation",
+    "question": "Do scheduled, active, idle, blocked and overlapping review time reconcile without double counting?",
+    "odd": "verification-paradox.md",
+    "historicalDoc": "verification-paradox.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["humanHours", "reviewHours", "scheduledPersonHours", "activePersonHours", "idlePersonHours", "blockedPersonHours", "overlapPersonHours"],
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
+    "id": "verification-k2",
+    "title": "K2 Review queue eligibility",
+    "question": "Which eligible, assignment, economic, staffing and capacity reasons explain pending review requests?",
+    "odd": "verification-paradox.md",
+    "historicalDoc": "verification-paradox.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["reviewRequests", "pendingReviewRequests", "reviewEvents", "backlog", "reviewResidenceHours"],
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
+    "id": "verification-k3",
+    "title": "K3 Review capacity saturation",
+    "question": "How do staffing, payroll, arrivals, repair competition and review effort change queue drainage and capacity saturation?",
+    "odd": "verification-paradox.md",
+    "historicalDoc": "verification-paradox.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["merges", "unfinishedDemand", "backlog", "reviewHours", "peakLoad", "reviewResidenceHours"],
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
+    "id": "verification-k4",
+    "title": "K4 Review scrutiny",
+    "question": "How does observed scrutiny vary when review quality and revision count are independently controlled?",
+    "odd": "verification-paradox.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["reviewEvents", "escapedSeverity", "cleanMerges", "reviewResidenceHours"],
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
+    "id": "verification-k5",
+    "title": "K5 Habituation and trust",
+    "question": "How do habituation, trust, repeat approvals and later discoveries change review judgment?",
+    "odd": "verification-paradox.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["trust", "reviewEvents", "escapedSeverity", "delegations"],
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
+    "id": "verification-k6",
+    "title": "K6 Fatigue and pressure",
+    "question": "How do fatigue and delivery pressure change interruption, verification and re-review behavior?",
+    "odd": "verification-paradox.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["overloadFraction", "peakLoad", "unattendedSessionHours", "reviewResidenceHours"],
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
+    "id": "verification-k7",
+    "title": "K7 Verification debt",
+    "question": "How does verification debt interact with canonical testing and defect ledgers?",
+    "odd": "verification-paradox.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["verificationBacklog", "escapedSeverity", "defectiveMerges", "cleanMerges"],
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
+    "id": "verification-k8",
+    "title": "K8 Organizational admission",
+    "question": "How do staffing, admission and independent validation policies change held-out organizational outcomes?",
+    "odd": "verification-paradox.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["merges", "cleanMerges", "unfinishedDemand", "reviewResidenceHours", "escapedSeverity"],
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
     "id": "developer-skill-formation",
     "title": "Developer Skill Formation",
     "question": "How do manual, tutor and delegator strategies during matched work relate to subsequent unassisted task outcomes?",

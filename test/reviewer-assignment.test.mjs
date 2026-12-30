@@ -7,6 +7,7 @@ import { reviewerScores } from "../src/engine/playbooks/decision.js";
 import { filtersFor, projectPlaybook, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { definePlaybook, materialize, STARTERS } from "../src/engine/playbooks/manifest.js";
 import { developer, settings, WEEK } from "../src/engine/playbooks/settings.js";
+import { createReviewLedger, recordReviewEvent, recordReviewRequest, reviewLedgerSnapshot } from "../src/engine/playbooks/review-ledger.js";
 
 const starter = id => structuredClone(STARTERS.find(book => book.id === `town.${id}`));
 const person = skill => ({ skills: { ui: skill } });
@@ -194,6 +195,28 @@ test("pull author queries compose through forward references and guard offers wi
   assert.deepEqual([...offer.targets.keys()], ["p"]);
   open.query.kind = "issue";
   assert.throws(() => definePlaybook(book), /authorKind/);
+});
+
+test("revision-aware review ledger retains per-person events and queue residence", () => {
+  const ledger = createReviewLedger();
+  const entity = { id: "pr-1", kind: "pull", state: "open", head: "base", repo: "demo/repo", author: "ada" };
+  const ctx = { now: 100, model: { name: "demo/repo", byId: new Map([[entity.id, entity]]) } };
+  const pull = { id: "pr-1", revision: 2, head: "head-2", author: "ada", required: 2, humanGoal: 2 };
+  const request = recordReviewRequest(ledger, ctx, pull, "Waiting for review");
+  recordReviewEvent(ledger, ctx, pull, "eli", "approved", 900);
+  ctx.now = 220;
+  const snapshot = reviewLedgerSnapshot(ledger, ctx.now);
+  assert.equal(snapshot.requests.length, 1);
+  assert.equal(snapshot.requests[0].revision, 2);
+  assert.equal(snapshot.requests[0].head, "head-2");
+  assert.equal(snapshot.requests[0].reasons[0], "Waiting for review");
+  assert.equal(snapshot.requests[0].residenceSeconds, 120);
+  assert.deepEqual(snapshot.events[0], {
+    at: 100, pull: "pr-1", revision: 2, head: "head-2", reviewer: "eli", verdict: "approved", effortSeconds: 900,
+  });
+  assert.equal(snapshot.time[0].person, "eli");
+  assert.equal(snapshot.time[0].activeSeconds, 900);
+  assert.equal(request.pull, "pr-1");
 });
 
 test("only code and delegate can request a review route, never change quorum", () => {

@@ -15,13 +15,18 @@ function launch({ data, game, playbooks }) {
 
 function snapshot(world) {
   const observed = trustObservation(world);
-  const { stats } = world.playbooks.snapshot();
+  const { stats, reviewLedger = { requests: [], events: [], time: [] } } = world.playbooks.snapshot();
   const actors = world.playbooks.organization().actors.filter(a => a.employed);
   const supervisors = actors.filter(a => authors.includes(a.id)).map(a => ({ id: a.id, ...a.supervision }));
   const openPulls = world.model.entities.filter(e => e.kind === "pull" && ["draft", "open"].includes(e.state)).length;
   const unfinishedDemand = world.model.entities.filter(e => e.kind === "issue" && e.state === "open").length;
+  const personTime = reviewLedger.time ?? [];
+  const sumSeconds = (key) => personTime.reduce((sum, row) => sum + (row[key] ?? 0), 0) / 3600;
+  const residence = reviewLedger.requests.reduce((sum, row) => sum + (row.residenceSeconds ?? 0), 0) /
+    Math.max(1, reviewLedger.requests.length * 3600);
   return {
-    merges: stats.merges, cleanMerges: stats.managedMerges - stats.defectiveMerges,
+    merges: stats.merges, cleanMerges: stats.managedMerges - stats.defectiveMerges, defectiveMerges: stats.defectiveMerges,
+    trust: observed.trust,
     escapedSeverity: world.playbooks.save().organization.escapedSeverity ?? 0,
     openPulls, unfinishedDemand, backlog: observed.backlog, cognitiveParticipation: observed.cognitiveParticipation,
     humanHours: sum(actors.map(a => a.supervision), "humanEngineeringHours"), reviewHours: stats.reviewSeconds / 3600,
@@ -36,6 +41,15 @@ function snapshot(world) {
     unattendedSessionHours: sum(supervisors, "unattendedSessionHours"),
     reconstructionHours: sum(supervisors, "reconstructionHours"),
     verificationBacklog: sum(supervisors, "verificationBacklog"), supervisors,
+    reviewRequests: reviewLedger.requests.length,
+    pendingReviewRequests: reviewLedger.requests.filter(row => !row.completedAt).length,
+    reviewEvents: reviewLedger.events.length,
+    reviewResidenceHours: residence,
+    scheduledPersonHours: sumSeconds("scheduledSeconds"),
+    activePersonHours: sumSeconds("activeSeconds"),
+    idlePersonHours: sumSeconds("idleSeconds"),
+    blockedPersonHours: sumSeconds("blockedSeconds"),
+    overlapPersonHours: sumSeconds("overlapSeconds"),
   };
 }
 
@@ -142,7 +156,8 @@ export function developerTrial(seed, config, assess) {
           // For extended observation use matched weekly bursts, not an
           // ever-growing intake beyond the town's live entity limit.
           advanceTrust(town, world, seed, config, elapsed, undefined,
-            elapsed < 7 ? {} : { addDemand: elapsed % 7 === 0, load: 1 });
+            elapsed < 7 && !config.fixedArrivals && !config.stopArrivals ? {} :
+              { addDemand: !config.fixedArrivals && !config.stopArrivals && elapsed % 7 === 0, load: 1 });
           elapsed++;
         }
         if (assess) {

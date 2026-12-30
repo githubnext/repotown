@@ -38,6 +38,7 @@ import { connect } from "./relationships.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
+import { createReviewLedger, recordReviewEvent, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot } from "./review-ledger.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
 import { createArchitecture } from "../software/graph.js";
 import { exposure, observeExposure } from "../software/exposure.js";
@@ -125,6 +126,7 @@ function fresh(host, step, restoring = false) {
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     observingSince: now, merges: [], history: host.history, receipts: [], overlaps: {},
+    reviewLedger: createReviewLedger(),
     pool: runnerPool(), actions: host.history ? null : host.actions, checkService: host.history ? null : host.checkService,
     integration: config.mergeQueue ? integration() : null,
     outcomes: new Map(), specificationOutcomes: new Map(), specificationMain: new Map(), capacitySeconds: 0,
@@ -457,6 +459,7 @@ function restore(host, step, input) {
   ctx.integration = saved.integration;
   ctx.receipts = saved.receipts;
   ctx.overlaps = saved.overlaps;
+  ctx.reviewLedger = restoreReviewLedger(saved.reviewLedger);
   ctx.quality = defineQuality(saved.quality);
   ctx.suites = suites(ctx.config);
   ctx.seed = saved.seed;
@@ -1464,6 +1467,7 @@ export function createPlaybooks(host, saved) {
     const foundArchitectureViolation = !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
       p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
     const changes = foundByReview || foundByExploration || foundArchitectureViolation;
+    recordReviewEvent(ctx.reviewLedger, ctx, p, owner, changes ? "changes" : "approved", job.productiveSeconds);
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
     connect(ctx, p.author ?? p.sponsor, owner, p.domain, changes ? "assist" : "review");
     observeHead(ctx, p, owner, changes);
@@ -1840,6 +1844,7 @@ export function createPlaybooks(host, saved) {
   function project(view, books) {
     const draft = { ...view, books, preview: true, emit: null, note: null, explanation: null,
       pool: structuredClone(view.pool), integration: structuredClone(view.integration), receipts: structuredClone(view.receipts),
+      reviewLedger: structuredClone(view.reviewLedger),
       minds: structuredClone(view.minds), ledger: structuredClone(view.ledger), stats: { ...view.stats },
       jobs: structuredClone(view.jobs), reports: structuredClone(view.reports), payroll: { ...view.payroll },
       items: new Map(view.items), epochs: new Map(view.epochs) };
@@ -2050,6 +2055,8 @@ export function createPlaybooks(host, saved) {
   }
   function waiting(p) {
     const id = p.id, pull = ctx.model.byId.get(id);
+    if (pull?.kind === "pull" && ["open", "draft"].includes(pull.state))
+      recordReviewRequest(ctx.reviewLedger, ctx, p);
     if (p.ci && !checksAllowMerge(pull)) return "Waiting for CI";
     const repair = needsRepair(p, pull);
     if (!repair && p.botState === "pending" && p.votes.length >= p.humanGoal) return "Waiting for bot comment";
@@ -2067,10 +2074,15 @@ export function createPlaybooks(host, saved) {
     const qualified = host.roster().filter(d => staff.has(d) && competency(developer(ctx.config, d), p.domain) != null &&
       (repair || !p.contributors.includes(d) && !p.reviewers.includes(d)));
     if (repair && !qualified.length) return "Repair needed: no qualified developer assigned";
-    if (!repair && p.votes.length + qualified.length < (p.humanGoal ?? p.required)) return "Not enough qualified reviewers";
+    if (!repair && p.votes.length + qualified.length < (p.humanGoal ?? p.required)) {
+      const reason = "Not enough qualified reviewers";
+      recordReviewRequest(ctx.reviewLedger, ctx, p, reason);
+      return reason;
+    }
     const choices = decide(ctx, qualified, d => unavailable(ctx, d, ready), { onlyTarget: id, onlyAction: action });
     if (choices.some(c => c.pick)) return repair ? "Repair needed" : "Waiting for review";
     const reasons = [...new Set(choices.map(c => c.reason))].join("; ");
+    if (!repair) recordReviewRequest(ctx.reviewLedger, ctx, p, reasons);
     return repair ? `Repair needed: ${reasons}` : reasons;
   }
   function delivery() {
@@ -2099,7 +2111,8 @@ export function createPlaybooks(host, saved) {
       ...(ctx.objective && { objective: objectiveSnapshot(ctx) }),
       ...(ctx.config.recovery && { recovery: recoverySnapshot(ctx, runs(ctx)) }),
       ...(ctx.testing && { testing: testingSnapshot(ctx, false) }),
-      overlaps: ctx.overlaps, receipts: ctx.receipts, flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
+      overlaps: ctx.overlaps, receipts: ctx.receipts, reviewLedger: reviewLedgerSnapshot(ctx.reviewLedger, ctx.now),
+      flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
       delivery: delivery(), community: communitySummary(ctx), repairs: repairs(),
       specifications: specifications(), git: git(),
       main: [...ctx.main.values()], meeting: briefing?.action === "dinner" ? null : briefing?.end ?? null, onDuty: onDuty(now),
@@ -2118,7 +2131,8 @@ export function createPlaybooks(host, saved) {
       ...(ctx.objective && { objective: ctx.objective }),
       ...(ctx.architecture && { architecture: ctx.architecture }),
       ...(ctx.discussion && { discussion: ctx.discussion }),
-      morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
+      morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps,
+      reviewLedger: ctx.reviewLedger, explanation: ctx.explanation ?? null,
       ...(host.portfolioLease && { blockedResidents: [...blocked] }),
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
       specificationOutcomes: [...ctx.specificationOutcomes],
