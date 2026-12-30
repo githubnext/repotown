@@ -187,8 +187,8 @@ C4Component
     Component(gh_domain, "Repository State & GitHub Model", "model.js, github.js, issues.js, checks.js, workflow.js, deployments.js, advisories.js, quality.js, debt.js", "Owns repository entities and derives PR stacks, check and merge state, Actions, releases, advisories, deployments, and other GitHub-faithful repository projections.")
     Component(domain_models, "Long-Running Domain Models", "developer-model.js, testing-model.js, production.js, enterprise*.js, software/*, spec/community-model.md", "Contains independent learning, testing, production, enterprise, portfolio, community, and software-architecture kernels with explicit adapters into world state.")
     Component(architecture_model, "Software Architecture Model", "playbooks/architecture.js, software/graph.js, software/impact.js, software/metrics.js", "Owns software components, structural/behavioral graphs, impact forecasts, debt, change operations and merge-time architecture checks.")
-    Component(playbooks_npc, "NPC Playbooks, StateByte & Cognition", "playbooks/*, playbooks/*.sb.json, cao.js, director.js", "Declarative NPC rules, executable StateByte task/session/merge-group machines, bounded cognition budgets, adaptive campaign director, and CAO allocation.")
-    Component(developer_model, "Longitudinal Developer Model", "developer-model.js, playbooks/organization.js, supervision.js, attention.js, ai-trust.js, testing.js", "Opt-in learning, confidence, conditional recognition and per-owner supervision. Steering competes for the existing human clock; Studies H–J observe town outcomes and score separate assessment replicas.")
+    Component(playbooks_npc, "NPC Playbooks, StateByte & Cognition", "playbooks/*, playbooks/*.sb.json, cao.js, director.js", "Declarative NPC rules, executable StateByte task/session/merge-group machines, canonical human-interval accounting, resource-claim invariants, revision/obligation review ledger, bounded cognition budgets, adaptive campaign director, and CAO allocation.")
+    Component(developer_model, "Longitudinal Developer Model", "developer-model.js, playbooks/organization.js, supervision.js, attention.js, human-accounting.js, study-observations.js, ai-trust.js, testing.js", "Opt-in learning, confidence, conditional recognition and per-owner supervision. Steering competes for the conserved human clock; Studies H–J and K1–K2 observe reconciled town outcomes and score separate assessment replicas.")
     Component(scale_models, "Islands, Portfolio & Enterprise Models", "islands.js, portfolio*.js, ecosystem/*, enterprise*.js, software/*", "Multi-repository cargo islands, shared staffing/runner coordinators, supply-chain security incidents, functional enterprises, and software dependency graphs.")
     Component(webgl_render, "Isometric WebGL Renderer & Shaders", "render/*, cinematography.js, mosaic.js, weather.js, sound.js", "Procedural isometric meshes, Primer-aligned palettes, X-ray factory shaders, episode road overlays, split-screen camera mosaics, and WebAudio.")
     Component(ui_contribs, "Primer UI, Dashboards & Contributes", "ui/*, levels.contributes.json, mastery.contributes.json, editor.js", "Accessible dialogs, TownSignal dashboards, Planetarium extension validator, tutorial/campaign levels, and keyboard/gamepad navigation.")
@@ -263,10 +263,16 @@ C4Component
 At the code level, RepoTown enforces explicit structural contracts across its simulation workers, canonical Studies service, declarative CLI/MCP layers, and replication protocol. Notably, `RunRecord.status` (**execution lifecycle**) and `ScientificOutcome.decision` (**statistical inference**) are modeled as orthogonal types so a clean 2-seed smoke run completes with `status: "completed"` and `decision: "insufficient-evidence"`, never masquerading as a confirmed empirical finding.
 
 The playbook review-requirement helper resolves the current human quorum and
-reviewer exclusions; the board still enforces the remaining offer blockers.
-Actions provisioning and execution share service-model precedence, not their
-sampling policy. Study comparisons expose persisted study-level limitations
-without asserting that they apply to every measurement.
+reviewer exclusions; the board still enforces the remaining offer blockers,
+while `src/engine/playbooks/resource-claims.js` shares pure human availability
+predicates and seat-keyed payroll reservation invariants across execution and
+inspection. `src/engine/playbooks/human-accounting.js`
+partitions scheduled human intervals into `occupied`, `blocked`, and `idle`
+without mutating scheduler decisions, and `src/engine/playbooks/review-ledger.js`
+reconciles revision and approval-seat obligations ($Q_{\text{end}} = Q_{\text{start}} + A - C - W - S$)
+with bounded retention. Actions provisioning and execution share service-model
+precedence, not their sampling policy. Study comparisons expose persisted
+study-level limitations without asserting that they apply to every measurement.
 
 ```mermaid
 classDiagram
@@ -315,10 +321,13 @@ classDiagram
     +string id
     +string unit
     +string population
+    +string observationInterval
     +string aggregation
     +string direction
     +string censoring
     +string missingness
+    +number version
+    +string sourceMechanism
     +boolean latent
   }
 

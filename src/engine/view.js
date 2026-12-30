@@ -2775,7 +2775,7 @@ function view(container, input, options = {}, surface = {}) {
     if (prev !== text && info.textContent === prev && prev.startsWith("Simulated Copilot session: ")) announceText(text);
     followed = { id: e.id, text };
   }
-  const townSummary = () => `${model.name}: ${plan.lots.size - 1} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`;
+  const townSummary = () => `${model.name}: ${plan.lots.size} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`;
   function hideTooltip() {
     tooltip.hidden = true; tooltipTarget?.removeAttribute("aria-describedby"); tooltipTarget = null;
     tooltipPreview?.remove(); tooltipPreview = null;

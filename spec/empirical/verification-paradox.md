@@ -252,7 +252,41 @@ staffing and routing. Factorial interactions or order-robust contrasts are
 needed; sequential intervention deltas alone are not causal contributions.
 Include uncertainty, unfinished work and invalid or equivalent cells.
 
-The `verification-k1` through `verification-k8` catalog entries are scaffolds.
+The `verification-k1` and `verification-k2` entries (`measurementVersion: 3`)
+now consume canonical human-interval accounting (`src/engine/playbooks/human-accounting.js`)
+and obligation-level review queue reconciliation (`src/engine/playbooks/review-ledger.js`)
+on the shared Study H scenario without altering Study H's archived `measurementVersion: 2`
+results:
+
+- Across the four-day horizon (`192.00` scheduled engineering hours = `128.00`
+  author hours + `64.00` reviewer hours, `0 s` residual), moving from `manual`
+  to `delegated` lowers manual implementation from `103.14` to `12.82` hours
+  (`-90.32 h`), adds `1.43` delegation and `2.41` supervision hours (`3.84 h`
+  steering), increases reviewer-executed repair from `4.49` to `10.73` hours,
+  and keeps review occupation at `31.17` hours (`3.44 h` productive inspection
+  plus `27.73 h` preparation/concentration). Scheduled idle time rises from
+  `18.08` to `98.99` hours, comprising `13.06` hours while background agent
+  sessions execute and `85.93` hours of author-role capacity that cannot
+  clear reviewer-gated pull requests under fixed role assignments.
+- Review obligations satisfy $Q_{\text{end}} = Q_{\text{start}} + A - C - W - S$
+  with zero residual across PRs, revisions, and approval seats (`manual`:
+  `0 + 11.125 - 5.875 - 0 - 1.25 = 4.000`; `delegated`:
+  `0 + 32.375 - 10.375 - 0 - 6.000 = 16.000`, with `0` unattributed pending
+  obligations). Revision-request waiting totals `615.27` wall-clock request-hours
+  (`907.96` seat-weighted obligation-hours) in `delegated` versus `245.47`
+  request-hours (`245.47` obligation-hours) in `manual`. Separating on-shift
+  operational waiting from 16-hour overnight closures shows `competing-assignment`
+  as the largest on-shift blocker in `delegated` (`133.11` on-shift request-hours),
+  followed by on-shift `unavailable-reviewer` (`28.73` request-hours versus
+  `394.00` wall-clock request-hours including off-shift nights),
+  `contributor-exclusion` (`14.09` on-shift / `43.76` wall-clock request-hours,
+  triggered when one of the two dedicated reviewers repairs an `additionalReview`
+  PR and becomes an excluded contributor), `ci-prerequisites` (`10.94` on-shift /
+  `23.92` wall-clock request-hours; `47.62` obligation-hours), and
+  `awaiting-revision` (`9.36` on-shift / `20.49` wall-clock request-hours;
+  `33.21` obligation-hours).
+
+The `verification-k3` through `verification-k8` catalog entries remain scaffolds.
 Each has a dedicated worker and recipe using Study H's manual and delegated
 arms, seeds and horizon. They expose different measures of the same scenario,
 not independent tests of the proposed interventions.

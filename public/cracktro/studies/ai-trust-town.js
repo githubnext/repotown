@@ -1,14 +1,15 @@
 import design from "./ai-trust-design.json" with { type: "json" };
 import { draw } from "../../engine/modules/playbooks/manifest.js";
+import { openPullCount } from "../../engine/modules/playbooks/review-queue-measurement.js";
+import { computeActivityCognitiveParticipation, secondsToHours } from "../../engine/modules/playbooks/study-observations.js";
 
+export { openPullCount };
 export const authors = ["ada", "bea", "cam", "dev"];
 const domains = ["api", "test", "db"];
 const day = 86400, start = 9 * 3600;
 const count = (rows, predicate) => rows.filter(predicate).length;
 const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const fraction = rows => rows.length ? count(rows, c => c.action === "delegate") / rows.length : null;
-
-export const openPullCount = entities => count(entities, e => e.kind === "pull" && ["draft", "open"].includes(e.state));
 
 function parameters({ policy, minutes, failure }) {
   if (!Object.hasOwn(design.arms, policy)) throw new Error(`Unknown AI study arm: ${policy}`);
@@ -109,13 +110,7 @@ export function trustObservation(world) {
   if (error || world.errors?.length) throw new Error(error ?? JSON.stringify(world.errors));
   const population = residents.filter(p => authors.includes(p.id));
   const organization = world.playbooks.organization();
-  const developers = organization?.actors.filter(actor => authors.includes(actor.id)) ?? [];
-  const exposure = developers.map(actor => ({
-    hours: Object.values(actor.developerActivities?.hours ?? {}).reduce((a, b) => a + b, 0),
-    share: actor.developerMeasurements?.cognitiveParticipation ?? 0,
-  }));
-  const activityHours = exposure.reduce((sum, row) => sum + row.hours, 0);
-  const cognitiveParticipation = activityHours ? exposure.reduce((n, r) => n + r.share * r.hours, 0) / activityHours : 0;
+  const cognitiveParticipation = computeActivityCognitiveParticipation(organization?.actors ?? [], authors);
   const ada = population.find(p => p.id === "ada"), current = timeline.at(-1);
   const choices = population.flatMap(p => p.choices).filter(c => c.eligible);
   const uses = choices.filter(c => c.action === "delegate");
@@ -142,7 +137,7 @@ export function trustObservation(world) {
     backlog: current.backlog, escaped: current.escaped, defective: stats.defectiveMerges, merges: stats.merges,
     cognitiveParticipation,
     open: openPullCount(world.model.entities),
-    payroll: payroll.paid, reviewHours: stats.reviewSeconds / 3600, steeringHours: stats.steeringSeconds / 3600 };
+    payroll: payroll.paid, reviewHours: secondsToHours(stats.reviewSeconds), steeringHours: secondsToHours(stats.steeringSeconds) };
   return { delegations: uses.length, verified: metrics.verified, trust: Math.round(100 * ada.trust),
     distrust: Math.round(100 * ada.distrust), failures: ada.history.failures, merges: stats.merges, debt: economy.debt,
     value: economy.value, net: economy.net, backlog: metrics.backlog, cognitiveParticipation, metrics: JSON.stringify(metrics) };

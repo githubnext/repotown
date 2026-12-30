@@ -205,6 +205,8 @@ const LOWER_METRICS = new Set([
   "unresolved", "unreviewed", "unseen", "unserved", "unsubmitted", "unsupported", "unverified", "upgradeLatency",
   "upstreamUnseen", "usersAtRisk", "validationBacklog", "validationDays", "violations", "volatility", "wait",
   "waiting", "wasted", "withdrawn",
+  "obligationEnd", "pendingReviewRequests",
+  "reviewObligationWaitingHours", "reviewWaitingHours", "unattributedObligations",
 ]);
 
 /** @type {Readonly<Record<string, Readonly<Record<string, MetricDirection>>>>} */
@@ -507,6 +509,33 @@ export function metricDirection(entry, metric) {
 }
 
 /**
+ * Infer canonical source mechanism owning a metric.
+ * @param {any} entry
+ * @param {string} metric
+ */
+export function metricSourceMechanism(entry, metric) {
+  const declared = entry?.metricDefinitions?.[metric] ?? entry?.metricDefs?.[metric] ?? entry?.semantics?.metrics?.[metric];
+  if (typeof declared?.sourceMechanism === "string" && declared.sourceMechanism.trim()) {
+    return declared.sourceMechanism.trim();
+  }
+  const studyId = entry?.template ?? entry?.id ?? "";
+  if (TESTING_STUDY_IDS.includes(studyId)) return "testing-model";
+  if (studyId.startsWith("actions-")) return "action-resources";
+  if (studyId.startsWith("enterprise-")) return "enterprise-twin";
+  if (studyId === "campaign-portfolio") return "campaign-portfolio";
+  if (/^(scheduled(?:Author|Reviewer|Other)?|implementation|delegation|supervision|reviewOccupation|productiveReview|repair|production|contextReconstruction|otherOccupied|blocked|idle|reusableCapacity|accountingResidual)Hours$/.test(metric)) {
+    return "playbooks/human-accounting";
+  }
+  if (/^(reviewRequests|pendingReviewRequests|reviewEvents|obligation|unattributedObligations|review(?:Obligation)?WaitingHours|reviewInspectionHours)/.test(metric)) {
+    return "playbooks/review-ledger";
+  }
+  if (/^(supervisionLoad|peakLoad|overloadFraction|unattendedSessionHours|exposedSupervisors|verificationBacklog)$/.test(metric)) {
+    return "playbooks/supervision";
+  }
+  return studyId || "simulation";
+}
+
+/**
  * Resolve full declarative metadata for a study metric.
  * @param {any} entry
  * @param {string} metric
@@ -529,14 +558,24 @@ export function metricDefinition(entry, metric) {
         : null;
   }
   const resolvedSentinel = sentinel ?? null;
+  const declaredLimitations = Array.isArray(entry?.limitations)
+    ? entry.limitations.filter(lim => Array.isArray(lim?.measurements) && lim.measurements.includes(metric))
+    : [];
   return {
+    id: metric,
     name: metric,
     label: typeof declared?.label === "string" && declared.label.trim() ? declared.label.trim() : metricLabel(metric),
     direction: metricDirection(entry, metric),
     unit: metricUnit(entry, metric),
     missingSentinel: resolvedSentinel,
     censored: resolvedSentinel !== null,
+    missingData: typeof declared?.missingData === "string" && declared.missingData.trim()
+      ? declared.missingData.trim()
+      : resolvedSentinel !== null ? `sentinel:${resolvedSentinel}` : "complete-finite-required",
     epistemicStatus: metricEpistemicStatus(entry, metric),
+    observationInterval: typeof declared?.observationInterval === "string" && declared.observationInterval.trim()
+      ? declared.observationInterval.trim()
+      : entry?.exploreMode === "trajectory" ? "step-trajectory" : "study-horizon",
     aggregation: typeof declared?.aggregation === "string" && declared.aggregation.trim()
       ? declared.aggregation.trim()
       : "terminal-trial-mean",
@@ -544,6 +583,9 @@ export function metricDefinition(entry, metric) {
       ? declared.population.trim()
       : "synthetic-town-seed",
     denominator: metricDenominator(entry, metric, resolvedSentinel),
+    version: Number.isInteger(declared?.version) ? declared.version : (entry?.measurementVersion ?? 1),
+    sourceMechanism: metricSourceMechanism(entry, metric),
+    ...(declaredLimitations.length ? { limitations: declaredLimitations } : {}),
   };
 }
 

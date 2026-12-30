@@ -4,7 +4,7 @@ import { accountChild, claimChild } from "./objective.js";
 import { CAFETERIA } from "../catalog.js";
 import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
 import { expertise, knowledge, practice } from "./knowledge.js";
-import { availableActor, investing } from "./organization.js";
+import { availableActor } from "./organization.js";
 import { connect } from "./relationships.js";
 import { interpret } from "./deliberation-town.js";
 import { quoteDebt } from "../debt.js";
@@ -26,6 +26,9 @@ import { commitAndPush } from "./git.js";
 import { calendarFor, inReviewWindow, nextBoundary, nextReviewBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
 import { developerProductivityMultiplier, retainDeveloperPractice } from "../developer-model.js";
 import { accountSupervision, supervisionDemand } from "./supervision.js";
+import { classifyJobPrimaryActivity, recordHumanWorkIntervals } from "./human-accounting.js";
+import { canAdvanceHumanInterval } from "./resource-claims.js";
+import { accountReviewLedgerInterval } from "./review-ledger.js";
 
 export { onDuty } from "./calendar.js";
 export const onDutyFor = (ctx, id) => onDuty(ctx.now, calendarFor(ctx.config, id));
@@ -469,23 +472,55 @@ function accountDuty(ctx, dt) {
   }
 }
 
-export function idle(ctx, end) {
-  accountDuty(ctx, end - ctx.now);
+export function idle(ctx, end, host = null) {
+  const dt = end - ctx.now;
+  recordHumanWorkIntervals(ctx, [], [], dt, host);
+  accountReviewLedgerInterval(ctx, [], dt, host);
+  accountDuty(ctx, dt);
   ctx.now = end;
 }
 
+export { observeHumanWorkIntervals } from "./human-accounting.js";
+
 // A projection of the scheduler's selected work, not a second resource ledger.
 // Engineering retains its historical meaning: human job time excluding travel.
-export function observeScheduledHumanWork(active, projects, dt) {
+export function observeScheduledHumanWork(active, projects, dt, ctx = null) {
   const rows = [];
   for (const project of projects) {
-    for (const id of [project.owner, project.recipient]) if (id)
-      rows.push({ id, project, seconds: dt, travelSeconds: 0, engineeringSeconds: 0 });
+    for (const id of [project.owner, project.recipient]) if (id) {
+      rows.push({
+        id,
+        actorId: id,
+        project,
+        seconds: dt,
+        elapsedSeconds: dt,
+        travelSeconds: 0,
+        engineeringSeconds: 0,
+        occupation: "occupied",
+        activity: "organizational-work",
+        allocatedFraction: 1,
+        productiveSeconds: dt,
+      });
+    }
   }
   for (const job of active) {
     if (suspended(job)) continue;
     const travelSeconds = travelLeft(job) ? dt : 0;
-    rows.push({ id: job.owner, job, seconds: dt, travelSeconds, engineeringSeconds: dt - travelSeconds });
+    const activity = classifyJobPrimaryActivity(ctx, job);
+    const productiveSeconds = !travelSeconds && (!job.left || (job.action === "delegate" && job.phase === "edit")) ? dt : 0;
+    rows.push({
+      id: job.owner,
+      actorId: job.owner,
+      job,
+      seconds: dt,
+      elapsedSeconds: dt,
+      travelSeconds,
+      engineeringSeconds: dt - travelSeconds,
+      occupation: "occupied",
+      activity,
+      allocatedFraction: 1,
+      productiveSeconds,
+    });
   }
   return rows;
 }
@@ -496,13 +531,13 @@ export function interval(ctx, end, host) {
     Math.max(ctx.now + 1, nextCheck));
   let dt = Math.min(end, deadline) - ctx.now;
   if (!ctx.jobs.size && !ctx.meeting && !ctx.org?.projects.length && dt > 0) {
-    idle(ctx, ctx.now + dt);
+    idle(ctx, ctx.now + dt, host);
     return deadline;
   }
   const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
   const projects = ctx.org?.projects.length ? ctx.org.projects.filter(j =>
     [j.owner, j.recipient].every(id => !id || !ctx.org.actors.get(id).employed ||
-      onDutyFor(ctx, id) && host.capacity(id) && !meeting(ctx, id) && !(ctx.minds.get(id)?.until > ctx.now))) : [];
+      canAdvanceHumanInterval(ctx, id, host.capacity, { allowInvesting: true }))) : [];
   for (const j of projects) dt = Math.min(dt, j.left);
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
@@ -511,8 +546,7 @@ export function interval(ctx, end, host) {
       if (job.ci.due != null) dt = Math.min(dt, job.ci.due - ctx.now);
       continue;
     }
-    if (job.parked || !suspended(job) && (!host.capacity(job.owner) || !onDutyFor(ctx, job.owner) || meeting(ctx, job.owner) || investing(ctx, job.owner) ||
-        ctx.minds.get(job.owner)?.until > ctx.now || attention(ctx, job.owner) !== job)) continue;
+    if (job.parked || !suspended(job) && (!canAdvanceHumanInterval(ctx, job.owner, host.capacity) || attention(ctx, job.owner) !== job)) continue;
     if (!job.returning && cognitive(job)) {
       const m = prepare(ctx, job);
       if (!m) { ctx.waiting.add(job.owner); continue; }
@@ -527,6 +561,8 @@ export function interval(ctx, end, host) {
     else dt = Math.min(dt, Math.ceil(job.units / workRate(ctx, job)));
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
+  recordHumanWorkIntervals(ctx, active, projects, dt, host);
+  accountReviewLedgerInterval(ctx, active, dt, host);
   accountDuty(ctx, dt);
   if (ctx.config.developerModel && ctx.org) accountSupervision(ctx, active, dt);
   for (const j of projects) {
