@@ -995,6 +995,17 @@ export function runAgenticTestPipeline(input = {}) {
 export function createTestingLedger(rates = {}, saved = null) {
   const pricing = { ...DEFAULT_RATES, ...rates };
   const seen = new Set();
+  if (saved?.chargedEntryIds !== undefined) {
+    if (!Array.isArray(saved.chargedEntryIds) ||
+        saved.chargedEntryIds.some(id => typeof id !== "string" || !id)) {
+      fail("Invalid saved testing charge IDs");
+    }
+    for (const id of saved.chargedEntryIds) seen.add(id);
+    if (seen.size !== saved.chargedEntryIds.length ||
+        !Number.isSafeInteger(saved.entriesCharged) || saved.entriesCharged < seen.size) {
+      fail("Invalid saved testing charge IDs");
+    }
+  }
   const categories = {
     design: 0,
     manualExecution: 0,
@@ -1018,7 +1029,8 @@ export function createTestingLedger(rates = {}, saved = null) {
     for (const row of saved.timeline) timeline.push({ ...row });
     checkConservation();
   }
-  const priorEntries = saved?.entriesCharged ?? 0;
+  // Legacy saves retain their count, but cannot recover IDs they never stored.
+  const priorEntries = (saved?.entriesCharged ?? 0) - seen.size;
 
   function charge(entryId, category, amount, tick = 0) {
     if (typeof entryId !== "string" || !entryId) fail("Testing ledger entryId is required");
@@ -1135,6 +1147,7 @@ export function createTestingLedger(rates = {}, saved = null) {
   }
 
   const snapshot = () => ({ categories: { ...categories }, entriesCharged: priorEntries + seen.size,
+    chargedEntryIds: [...seen],
     timeline: structuredClone(timeline) });
   return { pricing, charge, chargeEngineeringHours, summary, snapshot, checkConservation, hasCharged: id => seen.has(id) };
 }

@@ -66,6 +66,16 @@ export function needsRepair(p, e, findings = known(p)) {
       p.extra > 0 && p.votes.length >= (p.humanGoal ?? p.required));
 }
 
+// This is the repair playbook's re-review predicate, not reviewer eligibility.
+export function reviewReadiness(p, e, blocking = needsRepair(p, e)) {
+  const reason = !(p.revision > 0) ? "No revision to re-review" :
+    blocking ? "Changes requested" :
+    p.ci ? "Waiting for CI" :
+    !checksAllowMerge(e) ? (e.checks ? "Waiting for green checks" : "Required CI check is missing") :
+    !(p.votes.length < (p.humanGoal ?? p.required)) ? "Approval requirement met" : null;
+  return { ready: reason == null, reason };
+}
+
 export function pruneReceipts(ctx) {
   const { receipts } = ctx;
   let count = 0;
@@ -111,7 +121,7 @@ export function repairFacts(ctx, d, p, busy = assigned(ctx, d.id), agents = sess
     escalationEligible: blocking && expensive && competency(d, p.domain) >= 80,
     agentEligible: blocking && !!ctx.canDelegate && !ci && !p.ci && agents.length < d.sessionLimit && next?.remainingMinutes > 0 &&
       draw(100, ctx.seed, p.key, next.id, "agentCoverage") < config.agentCoverage,
-    readyForReview: p.revision > 0 && !blocking && !p.ci && checksAllowMerge(e) && p.votes.length < p.required,
+    readyForReview: reviewReadiness(p, e, blocking).ready,
     workload, findings: findings.length + behavioral.length, size: e.size ?? 0, observedQuality: p.repair?.observedQuality ?? null,
     iterations: p.revision, ageMinutes: Math.floor((ctx.now - (p.repair?.requestedAt ?? p.opened)) / 60),
     estimateMinutes, replacementMinutes, familiarity, expensive, nextMinutes: next?.remainingMinutes ?? (behavioral.length ? 1 : undefined),
@@ -134,7 +144,17 @@ function repairPlan(ctx, p, facts, policy = "adaptive", interruptible) {
   };
 }
 
+// Evaluates the same blockers as a review claim, before board-level arbitration.
+export function evaluateReview(ctx, d, p) {
+  const reason = eligibilityReason(ctx, d, p, "review", {});
+  return { eligible: reason == null, reason };
+}
+
 export function eligible(ctx, d, p, action, options = {}) {
+  return action === "review" ? evaluateReview(ctx, d, p).reason : eligibilityReason(ctx, d, p, action, options);
+}
+
+function eligibilityReason(ctx, d, p, action, options) {
   if (ctx.portfolioLease && !ctx.portfolioLease.permits(d.id, action)) return "Outside portfolio assignment";
   const e = ctx.model.byId.get(p.id);
   if (!e || e.kind !== "hall" && e.state !== "open" && e.state !== "draft") return "No longer open";

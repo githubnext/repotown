@@ -54,6 +54,43 @@ validation scope, report it as unknown rather than infer equivalence. A failed
 mechanism validation should eventually qualify only conclusions depending on
 that mechanism, not unrelated accounting observations.
 
+### Measurement and assumption boundaries
+
+The [developer evidence catalog](empirical/developer-behavior-evidence.json)
+is version 2 and the [testing evidence catalog](empirical/testing-evidence.json)
+is version 1. Both distinguish empirical support, calibrated parameters,
+assumed mechanisms and unvalidated hypotheses; a shared category name does not
+make populations, treatments or parameter values interchangeable. The
+catalogs and their linked ODD documents, not this table, own the assumptions.
+
+| Observation | Existing definition | Reconciliation boundary |
+| --- | --- | --- |
+| Developer human, review, steering and reconstruction hours | Scheduler seconds converted to hours, accumulated through the town cutoff | Review, steering and reconstruction are subsets of human time; adding these to total human hours double-counts them. |
+| Developer agent hours and inference cost | Machine activity time and separately valued token consumption | These are not human labor or necessarily Actions runner service; concurrent elapsed times cannot simply be summed. |
+| Developer capabilities and recognition | Latent profile dimensions and conditional recognition after a defect is triggered and observed | Capability is not an observed test score. The testing ODD owns the trigger and oracle conditions; verification is not a second independent defect. |
+| Testing costs and avoided incidents | Manual and automated lifecycle cost ledger and modeled counterfactual incident value | Avoided incident value is not expenditure. The testing ledger's engineering estimates require explicit reconciliation before being combined with observed developer hours. |
+| Enterprise review queue | Event-based occupancy over declared intervals and cutoffs | A time-weighted queue, a terminal snapshot, and a per-pull wait measure different populations and horizons. |
+
+Testing ledger snapshots now retain charged entry IDs, so a restored ledger
+does not charge a known entry twice. A historical snapshot without IDs still
+loads and retains its totals, but cannot recognize an entry charged before
+that snapshot; do not replay old charges against it. ID storage grows with the
+number of distinct charges.
+
+For clarification sessions that require travel, the current supervision
+latency timestamp is cleared when travel starts, while answering starts after
+arrival. Whether the reported latency is intended to mean response departure
+or answer start has not been validated; compare it with travel and blocked
+session measures only after specifying that boundary.
+
+CracktroSim uses a seeded Mulberry32 stream and saves its generator state in
+checkpoints. Its named statistics streams derive a seed without consuming the
+worker stream. This does not imply every domain model uses a separate stream:
+adding draws to a shared stream may change later behavior, so new observations
+must be checked against seeded trajectories. Record the simulation time unit,
+cutoff and treatment pairing for each comparison rather than assuming they
+match across hosts.
+
 ## Migration sequence
 
 Each increment must be independently reviewable and mergeable. It must retain
@@ -104,7 +141,15 @@ review effort paths, distinct defect records, overlapping skill terminology,
 and non-interchangeable economic valuations. These are investigation targets,
 not proof that each represents a bug or is safe to delete. In particular,
 review effort was already shared; its distinct pricing and assignment timing
-is now characterized, not collapsed. The full requested
+is now characterized, not collapsed. The AI trust and developer studies now
+share one count of open and draft pull requests; that count is not the
+eligibility-based review backlog. Review eligibility and repair re-review
+readiness now expose structured evaluations. Re-review readiness uses the
+same human review goal as eligibility rather than the repository minimum;
+this is an intentional correction and can change playbook choices for a
+revised pull request when those goals differ. Earlier results retain their
+original revision and must not be silently treated as corrected results.
+The full requested
 cross-model consolidation, machine-readable fidelity metadata, differential
 suite, performance comparison and limitation propagation remain subsequent
 increments.

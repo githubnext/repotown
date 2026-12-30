@@ -120,6 +120,11 @@ and computational budgets (`--budget-seconds`, `--max-trials`, `--jobs`) as
 distinct from simulated enterprise credits. Unknown estimates are reported
 explicitly.
 
+`schema` also exposes the existing model fidelity, interpretation and any
+declared limitations in `x-repotown-study.scientificContext`. Missing
+limitations are not evidence that a model has none. The same schema is
+available through `study_schema` on MCP.
+
 Completed runs separate **execution outcome** (`completed`, `cancelled`,
 `interrupted`, `failed`) from **scientific decision** (`supported`, `rejected`,
 `inconclusive`, `insufficient-evidence`, `abstain`). Declarative metric

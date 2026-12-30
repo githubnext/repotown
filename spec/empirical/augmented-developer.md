@@ -3,7 +3,8 @@
 [Studies guide](studies.md) ·
 [Developer behavior evidence catalog](developer-behavior-evidence.json) ·
 [Testing effectiveness ODD](testing-effectiveness.md) ·
-[AI trust and delegation ODD](ai-trust-odd.md)
+[AI trust and delegation ODD](ai-trust-odd.md) ·
+[Modeling ownership and measurement boundaries](../modeling-inventory.md)
 
 ## Overview
 

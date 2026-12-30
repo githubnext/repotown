@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   DEVELOPER_CAPABILITIES,
+  DEVELOPMENT_ACTIVITIES,
   DEVELOPER_INTERACTION_STRATEGIES,
   DEVELOPER_LEARNING_ALTERNATIVES,
   INDEPENDENT_ASSESSMENTS,
@@ -50,6 +51,81 @@ test("developer activity strategies assign cognition without outcome bonuses", (
   assert.equal(settings({}).developerModel, false);
   assert.equal(settings({ developerModel: true }).developerModel, true);
   assert.throws(() => settings({ developerModel: "enabled" }), /developerModel must be a boolean/);
+});
+
+test("strategy and task combinations preserve assignments, capability resolution and learning", () => {
+  const capabilities = {
+    "problem-comprehension": { comprehension: 1, architecture: 0.2 },
+    "requirements-clarification": { specification: 1, comprehension: 0.2 },
+    "architecture-and-design": { architecture: 1, decomposition: 0.2 },
+    decomposition: { decomposition: 1, specification: 0.2 },
+    "context-preparation": { agentOperation: 0.2, comprehension: 0.4 },
+    implementation: { implementation: 1, debugging: 0.15 },
+    explanation: { comprehension: 0.5, metacognition: 0.5 },
+    inspection: { comprehension: 0.25, verification: 0.75 },
+    verification: { verification: 1, metacognition: 0.15 },
+    diagnosis: { debugging: 0.75, architecture: 0.25 },
+    correction: { implementation: 0.7, debugging: 0.3 },
+    "knowledge-consolidation": { comprehension: 0.3, metacognition: 0.3 },
+  };
+  const ids = Object.keys(capabilities);
+  const tasks = {
+    implementation: [0, 1, 2, 3, 4, 5, 7, 8, 11],
+    review: [0, 7, 8, 9, 6, 11],
+    investigation: [0, 7, 9, 6, 11],
+    correction: [0, 9, 10, 8, 11],
+    specification: [0, 1, 3, 6, 11],
+  };
+  const assignments = {
+    manual:              "HHHHHHHHHHHH",
+    autocomplete:        "HHHHSSHHHHSH",
+    interactive:         "SSSSSSSSSSSS",
+    tutor:               "HHSHSSAHHSSH",
+    supervisor:          "HHHHHAAHHHAH",
+    delegator:           "HHHHHAASSSAS",
+    "parallel-delegation": "HHHHHAASSSAS",
+    hybrid:              "SSSSSSSSSSSS",
+  };
+  const participation = { H: ["human", 1, 1], S: ["shared", 0.6, 0.65], A: ["agent", 0, 0] };
+  assert.deepEqual(DEVELOPER_INTERACTION_STRATEGIES, Object.keys(assignments));
+  assert.deepEqual(DEVELOPMENT_ACTIVITIES, Object.fromEntries(ids.map(id => [id, { capabilities: capabilities[id] }])));
+  assert.throws(() => interactionActivities("manual", "unknown"), /Unknown developer task/);
+
+  for (const [strategy, codes] of Object.entries(assignments)) {
+    for (const [task, indices] of Object.entries(tasks)) {
+      const activities = interactionActivities(strategy, task);
+      assert.deepEqual(activities.map(row => row.id), indices.map(index => ids[index]), `${strategy}/${task} order`);
+      const expected = Object.fromEntries(DEVELOPER_CAPABILITIES.map(key => [key, 0.5]));
+      let humanHours = 0, cognitiveHours = 0;
+      const profile = createDeveloperProfile(1, "matrix", 0, "engagement", {
+        learningRate: 0.2, forgettingRateDaily: 0,
+      });
+      for (const key of DEVELOPER_CAPABILITIES) profile.capabilities[key] = profile.baseline[key] = 0.5;
+      activities.forEach((row, position) => {
+        const [actor, human, cognition] = participation[codes[indices[position]]];
+        assert.deepEqual([row.actor, row.humanParticipation, row.cognitiveEngagement], [actor, human, cognition],
+          `${strategy}/${task}/${row.id}`);
+        assert.deepEqual(row.requiredCapabilities, Object.keys(capabilities[row.id]));
+        assert.deepEqual(row.learningOpportunities, capabilities[row.id]);
+        assert.deepEqual(row.dependsOn, position ? [activities[position - 1].id] : []);
+        humanHours += human;
+        cognitiveHours += human * cognition;
+        for (const [key, weight] of Object.entries(capabilities[row.id]))
+          expected[key] += 0.2 * 0.5 * cognition * human * weight * (1 - expected[key]);
+      });
+      recordCompletedDeveloperTask(profile, {
+        task, strategy, effortSeconds: activities.length * 3600, at: 1, feedback: 1, challenge: 1,
+        context: { target: "pr-1", domain: "core", components: ["src"], revision: 1 },
+        evidence: { action: "code", outcome: "Merged", revision: 1 },
+      });
+      assert.deepEqual(profile.history.map(row => [row.activity, row.actor, row.humanParticipation, row.cognitiveEngagement]),
+        activities.map(row => [row.id, row.actor, row.humanParticipation, row.cognitiveEngagement]));
+      assert.ok(Math.abs(profile.humanActivityHours - humanHours) < 1e-12);
+      assert.ok(Math.abs(profile.cognitiveHours - cognitiveHours) < 1e-12);
+      for (const key of DEVELOPER_CAPABILITIES)
+        assert.ok(Math.abs(profile.capabilities[key] - expected[key]) < 1e-12, `${strategy}/${task}/${key}`);
+    }
+  }
 });
 
 test("longitudinal learning requires human engagement and remains distinct from assisted task output", () => {

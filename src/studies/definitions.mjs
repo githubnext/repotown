@@ -1199,6 +1199,11 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
       maxTrials: HARD_MAX_TRIALS,
       maxSteps: recipe.steps,
       metrics: definition.metrics.items,
+      scientificContext: {
+        modelFidelity: definition.model.fidelity,
+        interpretation: definition.interpretation,
+        ...(Object.hasOwn(definition, "limitations") ? { limitations: definition.limitations } : {}),
+      },
     },
   };
 }

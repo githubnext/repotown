@@ -8,6 +8,8 @@ const count = (rows, predicate) => rows.filter(predicate).length;
 const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const fraction = rows => rows.length ? count(rows, c => c.action === "delegate") / rows.length : null;
 
+export const openPullCount = entities => count(entities, e => e.kind === "pull" && ["draft", "open"].includes(e.state));
+
 function parameters({ policy, minutes, failure }) {
   if (!Object.hasOwn(design.arms, policy)) throw new Error(`Unknown AI study arm: ${policy}`);
   return { preset: "cautious", model: "M3", minutes: 30, reviews: 1, load: 1, ...design.arms[policy],
@@ -138,7 +140,7 @@ export function trustObservation(world) {
     indirectFailures: count(population.flatMap(p => p.events), e => !e.direct && ["incident", "test", "review"].includes(e.outcome)),
     backlog: current.backlog, escaped: current.escaped, defective: stats.defectiveMerges, merges: stats.merges,
     cognitiveParticipation,
-    open: count(world.model.entities, e => e.kind === "pull" && ["draft", "open"].includes(e.state)),
+    open: openPullCount(world.model.entities),
     payroll: payroll.paid, reviewHours: stats.reviewSeconds / 3600, steeringHours: stats.steeringSeconds / 3600 };
   return { delegations: uses.length, verified: metrics.verified, trust: Math.round(100 * ada.trust),
     distrust: Math.round(100 * ada.distrust), failures: ada.history.failures, merges: stats.merges, debt: economy.debt,

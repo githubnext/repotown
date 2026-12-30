@@ -4,7 +4,8 @@
 [Structured calibration catalog](testing-evidence.json) ·
 [The Automation Tax](automation-economics.md) ·
 [The Monoculture](monoculture.md) ·
-[AI trust and delegation](ai-trust-odd.md)
+[AI trust and delegation](ai-trust-odd.md) ·
+[Modeling ownership and measurement boundaries](../modeling-inventory.md)
 
 This document specifies RepoTown's agent-based scientific model of software testing effectiveness, oracle fidelity, flakiness, agentic test generation, and lifecycle automation economics following the Overview, Design concepts, and Details (ODD+D) protocol and Pattern-Oriented Modeling (POM). Machine-readable reference metadata, scenario calibration targets, and reproducible validation patterns live in [`spec/empirical/testing-evidence.json`](testing-evidence.json).
 
@@ -290,6 +291,13 @@ $$
 ## 10. Submodel — Manual and automated lifecycle economics
 
 Over an evaluation horizon of $H$ execution cycles ($t = 1, \dots, H$), cumulative manual and automated testing costs are tracked explicitly in engineering-equivalent cost units:
+
+Ledger snapshots retain charged entry IDs to prevent duplicate charges after
+restore. Older snapshots without IDs preserve their totals but cannot
+recognize a replay of a charge made before the snapshot. The restored-ID list
+grows with distinct charges. Avoided incident value remains a counterfactual
+benefit, not expenditure; ledger engineering estimates are not automatically
+additional to observed human labor.
 
 $$
 C_M = C_{\text{design}} + \sum_{t=1}^{H} C_{\text{execution},t}

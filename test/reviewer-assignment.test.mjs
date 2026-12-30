@@ -3,7 +3,7 @@ import test from "node:test";
 import C from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
 import { assignment } from "../src/engine/playbooks/attention.js";
-import { decide, describe, eligible, needsRepair, pruneReceipts, recordVerdict, threshold } from "../src/engine/playbooks/board.js";
+import { decide, describe, eligible, evaluateReview, needsRepair, pruneReceipts, recordVerdict, repairFacts, reviewReadiness, threshold } from "../src/engine/playbooks/board.js";
 import { reviewerScores } from "../src/engine/playbooks/decision.js";
 import { filtersFor, projectPlaybook, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { definePlaybook, materialize, sample, STARTERS } from "../src/engine/playbooks/manifest.js";
@@ -14,8 +14,13 @@ const starter = id => structuredClone(STARTERS.find(book => book.id === `town.${
 const person = skill => ({ skills: { ui: skill } });
 /** @param {Record<string, ReturnType<typeof person>>} developers */
 function fixture(reviewerPolicy, developers = { a: person(20), b: person(90) }) {
+  /** @type {Array<{id: string, kind: string, state: string, checks: string, author: string, repo: string, review?: string}>} */
   const entities = ["one", "two"].map(id => ({ id, kind: "pull", state: "open", checks: "success", author: "copilot", repo: "" }));
   const model = { name: "sample/review", entities, byId: new Map(entities.map(e => [e.id, e])) };
+  /** @type {Map<string, {id: string, kind: string, head: string, key: string, episode: number, priority: string,
+   * opened: number, domain: string, regions: string[], contributors: string[], reviewers: string[], votes: string[],
+   * required: number, humanGoal: number, offerAt: number, conflicts: number, extra: number, bugs: object[],
+   * revision?: number, ci?: object}>} */
   const items = new Map(entities.map((e, i) => [e.id, {
     id: e.id, kind: "pull", head: "base", key: JSON.stringify([model.name, e.id, 1, "base"]), episode: 1,
     priority: i ? "ux" : "security", opened: WEEK, domain: "ui", regions: ["left", "right"],
@@ -235,6 +240,76 @@ test("protection and first-offer deadlines gate reviews without bypassing eligib
   const [deferred] = choices(ctx);
   assert.equal(deferred.pick, null);
   assert.deepEqual(deferred.deferred.map(r => r.target), ["one", "two"]);
+});
+
+test("review evaluation explains the same exclusions as board offers", () => {
+  const ctx = fixture("board", { a: person(70) }), p = ctx.items.get("one"), e = ctx.model.byId.get(p.id);
+  const a = developer(ctx.config, "a");
+  const verify = reason => {
+    assert.deepEqual(evaluateReview(ctx, a, p), { eligible: reason == null, reason });
+    assert.equal(eligible(ctx, a, p, "review"), reason);
+    const [choice] = decide(ctx, ["a"], () => null, { onlyTarget: "one", onlyAction: "review" });
+    if (reason) {
+      assert.ok(!choice.pick);
+      assert.ok(choice.reasons.some(r => r.target === "one" && r.reason === reason));
+    } else assert.equal(choice.pick?.target, "one");
+  };
+  verify(null);
+  p.contributors.push("a", "a");
+  p.reviewers.push("a", "a");
+  verify("Contributor cannot review");
+  p.contributors.length = 0;
+  verify("Already reviewed this head");
+  p.reviewers.length = 0;
+  e.state = "draft";
+  verify("Draft not ready for review");
+  e.state = "open";
+  e.review = "changes";
+  verify("Changes requested");
+  e.review = null;
+  p.offerAt = ctx.now + 1;
+  verify("Waiting for first review offer");
+  ctx.now++;
+  verify(null);
+});
+
+test("re-review readiness remains distinct from individual review eligibility", () => {
+  const ctx = fixture("board", { a: person(70) }), p = ctx.items.get("one"), e = ctx.model.byId.get(p.id);
+  ctx.reports = [];
+  const a = developer(ctx.config, "a");
+  const verify = (reason, ready) => {
+    assert.deepEqual(reviewReadiness(p, e), { ready, reason });
+    assert.equal(repairFacts(ctx, a, p).readyForReview, ready);
+  };
+  p.revision = 0;
+  verify("No revision to re-review", false);
+  assert.equal(evaluateReview(ctx, a, p).eligible, true);
+  p.revision = 1;
+  p.contributors.push("a");
+  verify(null, true);
+  assert.equal(evaluateReview(ctx, a, p).reason, "Contributor cannot review");
+  p.ci = {};
+  verify("Waiting for CI", false);
+  p.ci = null;
+  e.review = "changes";
+  verify("Changes requested", false);
+  e.review = null;
+  e.checks = "pending";
+  verify("Waiting for green checks", false);
+  e.checks = "success";
+  p.votes.push("b");
+  verify("Approval requirement met", false);
+  // Human review may require more or fewer votes than the repository minimum.
+  p.humanGoal = 2;
+  p.contributors.length = 0;
+  verify(null, true);
+  assert.equal(evaluateReview(ctx, a, p).eligible, true);
+  p.humanGoal = 0;
+  verify("Approval requirement met", false);
+  p.humanGoal = undefined;
+  verify("Approval requirement met", false);
+  p.votes.length = 0;
+  verify(null, true);
 });
 
 test("pull author queries compose through forward references and guard offers with a strict ratio", () => {

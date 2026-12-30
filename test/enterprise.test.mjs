@@ -10,6 +10,19 @@ function run(input, slots = 32) {
   return sim.snapshot();
 }
 
+function assertEnterpriseAccounting(state) {
+  const { centers, profiles } = state.enterprise;
+  const periods = centers.flatMap(c => [...c.periods, c]);
+  const sum = rows => rows.reduce((a, b) => a + b, 0);
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
+  for (const period of periods) close(period.actual, sum(Object.values(period.costs)));
+  for (const center of centers) close(center.remaining, center.funding - center.actual - center.committed);
+  const ai = sum(periods.map(p => p.costs.ai ?? 0));
+  close(ai, sum(profiles.map(p => p.spent)));
+  close(ai, sum(state.pools.map(p => p.spent)));
+  close(ai, sum(state.work.map(w => w.execution?.credits ?? 0)));
+}
+
 test("the same global actors can switch occupations, not duplicate their service across islands", () => {
   const input = town.enterprisePortfolio();
   const sim = town.createPortfolio(input);
@@ -20,6 +33,8 @@ test("the same global actors can switch occupations, not duplicate their service
   copy.run(27);
   sim.run(27);
   const state = sim.snapshot();
+  assertEnterpriseAccounting(checkpoint);
+  assertEnterpriseAccounting(state);
   assert.deepEqual(copy.snapshot(), state);
   assert.deepEqual(town.replayPortfolio(json(state)).snapshot(), state);
   const { work, enterprise, events } = state;
@@ -154,6 +169,7 @@ test("a technical PM sponsors a native Copilot pull; a different resident review
   input.work.push({ id: "native", house: "studio", activity: "implement", actor: "alex", repo: "lib",
     methods: ["delegate"], agent: "copilot", reviewers: ["sam"], effort: 2 });
   const s = run(input, 120);
+  assertEnterpriseAccounting(s);
   const pull = s.towns[0].data.pulls[0];
   assert.equal(pull.author, "copilot");
   assert.equal(pull.work.sponsor, "alex");
@@ -163,6 +179,7 @@ test("a technical PM sponsors a native Copilot pull; a different resident review
   assert.ok(find(s.work, "native").execution.credits > 0);
   input.organizations[0].agents = 0;
   const blocked = run(input, 24);
+  assertEnterpriseAccounting(blocked);
   assert.equal(blocked.towns[0].data.pulls.length, 0);
   assert.equal(find(blocked.work, "native").paid, false);
   input.actors.push({ id: "another-app", kind: "app", installations: { lib: "write" } });

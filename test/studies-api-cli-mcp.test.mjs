@@ -300,6 +300,16 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.deepEqual(schema.$defs.TemplateArmName.enum, ["One approval", "Two approvals"]);
   assert.ok(schema.$defs.ParameterConfig.properties.requiredReviewers);
   assert.equal(schema.$defs.ParameterConfig.properties.requiredReviewers.type, "integer");
+
+  const portfolioSchema = await service.schema("campaign-portfolio");
+  assert.equal(portfolioSchema["x-repotown-study"].scientificContext.modelFidelity, def.model.fidelity);
+  assert.equal(portfolioSchema["x-repotown-study"].scientificContext.interpretation, def.interpretation);
+  assert.equal(Object.hasOwn(portfolioSchema["x-repotown-study"].scientificContext, "limitations"), false);
+
+  const surgeSchema = await service.schema("enterprise-campaign-surge");
+  assert.equal(surgeSchema["x-repotown-study"].scientificContext.modelFidelity, surge.model.fidelity);
+  assert.equal(surgeSchema["x-repotown-study"].scientificContext.interpretation, surge.interpretation);
+  assert.deepEqual(surgeSchema["x-repotown-study"].scientificContext.limitations, surge.limitations);
 });
 
 test("create, validate, register, conflict detection, and pre-execution planning (#576)", async t => {
@@ -809,6 +819,33 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
 
   const templatesRes = await sendRpc("resources/templates/list", {});
   assert.equal(templatesRes.result.resourceTemplates.length, 6);
+
+  const metadataService = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const authoritativeDefinition = await metadataService.describe("enterprise-campaign-surge");
+  const cliDescription = await invokeCli(
+    ["studies", "describe", "enterprise-campaign-surge", "--json"],
+    { cwd, repoRoot: REPO_ROOT },
+  );
+  assert.equal(cliDescription.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliDescription.stdout), authoritativeDefinition);
+  const mcpDescription = await sendRpc("tools/call", {
+    name: "study_describe",
+    arguments: { study: "enterprise-campaign-surge" },
+  });
+  assert.deepEqual(mcpDescription.result.structuredContent, authoritativeDefinition);
+
+  const authoritativeSchema = await metadataService.schema("enterprise-campaign-surge");
+  const cliSchema = await invokeCli(
+    ["studies", "schema", "enterprise-campaign-surge", "--json"],
+    { cwd, repoRoot: REPO_ROOT },
+  );
+  assert.equal(cliSchema.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliSchema.stdout), authoritativeSchema);
+  const mcpSchema = await sendRpc("tools/call", {
+    name: "study_schema",
+    arguments: { study: "enterprise-campaign-surge" },
+  });
+  assert.deepEqual(mcpSchema.result.structuredContent, authoritativeSchema);
 
   const schema = toolsRes.result.tools.find((/** @type {any} */ tool) => tool.name === "study_workshop").inputSchema.properties;
   assert.deepEqual(schema.settings.properties.developers.enum, [1, 2, 4]);
