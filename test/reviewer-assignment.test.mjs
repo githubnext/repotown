@@ -839,6 +839,60 @@ test("review ledger tracks multi-approval obligations, supersession, withdrawal,
   cfWorld.playbooks.inspect("pr-cf");
   cfWorld.playbooks.reviewEligibility("pr-cf", "eli");
   assert.equal(cfWorld.playbooks.snapshot().reviewLedger.requests.length, 0);
+
+  // Dynamic quorum transitions: 3 -> 2 (completes despite withdrawn seat), 3 -> 1 -> 2 (no phantom seat),
+  // 1 -> 0 -> 1 (reopens withdrawn request), and cross-PR lastBlockers isolation.
+  const qLedger = createReviewLedger();
+  const qEntities = new Map([
+    ["pr-q1", { id: "pr-q1", kind: "pull", state: "open", head: "h0", author: "ada", checks: "success" }],
+    ["pr-q2", { id: "pr-q2", kind: "pull", state: "open", head: "h0", author: "ada", checks: "success" }],
+  ]);
+  const qCtx = {
+    now: 40000,
+    reviewLedger: qLedger,
+    humanAccounting: { lastBlockers: { eli: "Waiting for green checks" } },
+    config: { reviewThreshold: 50, developers: { eli: { skills: { api: 80 } }, fay: { skills: { api: 80 } }, gus: { skills: { api: 80 } } }, reviewCoins: 10 },
+    payroll: { available: 100 },
+    roster: () => ["eli", "fay", "gus"],
+    jobs: new Map(),
+    minds: new Map(),
+    items: new Map(),
+    model: { name: "demo/repo", byId: qEntities },
+  };
+  const prQ1 = { id: "pr-q1", episode: 1, revision: 0, head: "h0", author: "ada", domain: "api", contributors: ["ada"], reviewers: [], votes: [], required: 3, humanGoal: 3 };
+  qCtx.items.set("pr-q1", prQ1);
+  // Unrelated target-specific lastBlocker ("Waiting for green checks") on eli must NOT leak onto green pr-q1!
+  assert.equal(classifyReviewQueueBlockers(qCtx, prQ1).includes("ci-prerequisites"), false);
+
+  recordReviewRequest(qLedger, qCtx, prQ1);
+  recordReviewEvent(qLedger, qCtx, prQ1, "eli", "approved", 30);
+  // Lower 3 -> 2, then second approval must complete request & pull!
+  prQ1.humanGoal = 2;
+  syncReviewRequestRequirements(qLedger, qCtx, prQ1);
+  recordReviewEvent(qLedger, qCtx, prQ1, "fay", "approved", 30);
+  assert.equal(reconcileReviewQueue(qLedger).revisions.end, 0);
+  assert.equal(reconcileReviewQueue(qLedger).pulls.end, 0);
+  // Lower 2 -> 1 -> 2 after 2 approvals: must stay completed with 0 open obligations!
+  prQ1.humanGoal = 1;
+  syncReviewRequestRequirements(qLedger, qCtx, prQ1);
+  prQ1.humanGoal = 2;
+  syncReviewRequestRequirements(qLedger, qCtx, prQ1);
+  assert.equal(reconcileReviewQueue(qLedger).obligations.end, 0);
+  assert.equal(reconcileReviewQueue(qLedger).pulls.end, 0);
+
+  // 1 -> 0 -> 1 reopens withdrawn request cleanly.
+  const prQ2 = { id: "pr-q2", episode: 1, revision: 0, head: "h0", author: "ada", domain: "api", contributors: ["ada"], reviewers: [], votes: [], required: 1, humanGoal: 1 };
+  qCtx.items.set("pr-q2", prQ2);
+  recordReviewRequest(qLedger, qCtx, prQ2);
+  prQ2.humanGoal = 0;
+  syncReviewRequestRequirements(qLedger, qCtx, prQ2);
+  assert.equal(reconcileReviewQueue(qLedger).obligations.end, 0);
+  prQ2.humanGoal = 1;
+  syncReviewRequestRequirements(qLedger, qCtx, prQ2);
+  assert.equal(reconcileReviewQueue(qLedger).obligations.end, 1);
+  assert.equal(reconcileReviewQueue(qLedger).pulls.residual, 0);
+  assert.equal(reconcileReviewQueue(qLedger).revisions.residual, 0);
+  assert.equal(reconcileReviewQueue(qLedger).obligations.residual, 0);
 });
 
 test("only code and delegate can request a review route, never change quorum", () => {

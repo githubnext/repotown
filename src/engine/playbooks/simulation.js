@@ -457,7 +457,7 @@ function restore(host, step, input) {
   ctx.integration = saved.integration;
   ctx.receipts = saved.receipts;
   ctx.overlaps = saved.overlaps;
-  ctx.reviewLedger = restoreReviewLedger(saved.reviewLedger);
+  ctx.reviewLedger = restoreReviewLedger(saved.reviewLedger, ctx.model.byId);
   ctx.quality = defineQuality(saved.quality);
   ctx.suites = suites(ctx.config);
   ctx.seed = saved.seed;

@@ -1,5 +1,6 @@
 import { checksAllowMerge } from "../actions.js";
 import { ENGINES } from "../catalog.js";
+import { agentJob } from "./coding.js";
 import { cognitive } from "./flow.js";
 import { evaluateHumanAvailability } from "./resource-claims.js";
 import { reviewRequirements } from "./review-requirements.js";
@@ -119,7 +120,7 @@ export function measureReviewQueue(ctx, { reviewerIds = [], includeLegacyAIBackl
         if (!elig.eligible) continue;
         eligibleReviewerSet.add(rId);
         const avail = evaluateHumanAvailability(ctx, rId, { capacityOf: ctx.capacity });
-        const hasOtherPersonal = [...ctx.jobs.values()].some(j => j.owner === rId && !j.parked && j.action !== "delegate");
+        const hasOtherPersonal = [...ctx.jobs.values()].some(j => j.owner === rId && !j.parked && !agentJob(j));
         if (avail.available && !hasOtherPersonal) {
           availableReviewerSet.add(rId);
           if (payrollOk) hasDispatchable = true;

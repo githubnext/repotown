@@ -191,7 +191,7 @@ export function explainTownResourceState(world, { authorIds = [], reviewerIds = 
         if (activeProject) return { reviewerId, available: false, reason: "Investing in community", doing: null, awaitingCI: null };
         return { reviewerId, available: false, reason: "Unassigned from active playbooks", doing: null, awaitingCI: null };
       }
-      const steeringSession = status.sessions?.find(s => s.phase !== "ci" && s.phase !== "edit" && s.phase !== "think");
+      const steeringSession = status.sessions?.find(s => ["brief", "ask", "verify"].includes(s.phase));
       const unavailableReason = activeProject
         ? "Investing in community"
         : status.reason === "Not participating" || status.reason === "Investing in community" || status.reason === "Waiting for a safe stop"

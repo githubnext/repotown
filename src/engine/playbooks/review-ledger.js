@@ -1,5 +1,7 @@
 import { checksAllowMerge } from "../checks.js";
 import { fail } from "../util.js";
+import { attention } from "./board.js";
+import { agentJob } from "./coding.js";
 import { cognitive, sufficient } from "./flow.js";
 import { developer } from "./settings.js";
 import { reviewerExclusion } from "./review-requirements.js";
@@ -44,6 +46,21 @@ function emptyFlowCounters() {
 function text(value) {
   return typeof value === "string" && value ? value : null;
 }
+
+export function normalizedReviewHead(pull, entity = null) {
+  const revision = Number.isInteger(pull?.revision) ? pull.revision : 0;
+  return text(pull?.head) ?? text(entity?.head) ?? `r${revision}`;
+}
+
+const ACTOR_WIDE_BLOCKER_REASONS = new Set([
+  "Not enough payroll",
+  "Session limit reached",
+  "Work in progress limit reached",
+  "Cooling down",
+  "Town capacity reached",
+  "Below willingness threshold",
+  "TownByte declined",
+]);
 
 function emptyLifecycle(requestedAt = null) {
   return {
@@ -316,7 +333,7 @@ export function syncReviewRequestRequirements(ledger, ctx, pull) {
   const idx = ensureIndex(ledger);
   const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
   const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
-  const head = text(pull.head) ?? text(entity.head) ?? `r${revision}`;
+  const head = normalizedReviewHead(pull, entity);
   const key = reviewRequestKey(pull.id, revision, head, episode);
   const existing = idx.byKey.get(key);
   const desiredRaw = Number(pull.humanGoal ?? pull.required ?? 0);
@@ -325,14 +342,18 @@ export function syncReviewRequestRequirements(ledger, ctx, pull) {
   if (!existing) {
     return desiredSeats >= 1 ? recordReviewRequest(ledger, ctx, pull) : null;
   }
-  if (existing.status === "superseded" || existing.status === "withdrawn") return existing;
-  if (desiredSeats === existing.approvalSeats) return existing;
+  if (existing.status === "superseded") return existing;
+  if (existing.status === "withdrawn" && desiredSeats === 0) return existing;
+  if (existing.status !== "withdrawn" && desiredSeats === existing.approvalSeats) return existing;
 
   const obligations = idx.obligationsByRequest.get(key) ?? [];
   const pullState = ledger.pulls[pull.id];
+  const completedCount = obligations.filter(o => o.status === "completed").length;
+  const openCount = obligations.filter(o => o.status === "open").length;
+  const activeSeatTotal = completedCount + openCount;
 
-  if (desiredSeats > existing.approvalSeats) {
-    const delta = desiredSeats - existing.approvalSeats;
+  if (desiredSeats > activeSeatTotal) {
+    const delta = desiredSeats - activeSeatTotal;
     const nextBase = obligations.length;
     for (let i = 1; i <= delta; i++) {
       const ob = {
@@ -354,67 +375,82 @@ export function syncReviewRequestRequirements(ledger, ctx, pull) {
     idx.obligationsByRequest.set(key, obligations);
     idx.obligationCount = ledger.obligations.length;
     ledger.reconciliation.obligations.arrived += delta;
-    existing.approvalSeats = desiredSeats;
-    existing.required = desiredSeats;
-    if (existing.status === "completed") {
-      existing.status = "open";
-      existing.terminalAt = null;
-      if (existing.lifecycle) existing.lifecycle.quorumReachedAt = null;
-      ledger.reconciliation.revisions.reopened++;
-      ledger.reconciliation.revisions.arrived++;
-      if (pullState && pullState.status !== "open") {
-        pullState.status = "open";
-        pullState.reopenedCount++;
-        pullState.completedAt = null;
-        pullState.terminatedAt = null;
-        ledger.reconciliation.pulls.reopened++;
-        ledger.reconciliation.pulls.arrived++;
+  } else if (desiredSeats < activeSeatTotal) {
+    let toWithdraw = activeSeatTotal - desiredSeats;
+    for (let i = obligations.length - 1; i >= 0 && toWithdraw > 0; i--) {
+      if (obligations[i].status === "open") {
+        obligations[i].status = "withdrawn";
+        obligations[i].terminatedAt = ctx.now;
+        ledger.reconciliation.obligations.withdrawn++;
+        toWithdraw--;
+      }
+    }
+  }
+
+  existing.approvalSeats = desiredSeats;
+  existing.required = desiredSeats;
+
+  if (desiredSeats === 0) {
+    if (existing.status === "open") {
+      existing.status = "withdrawn";
+      if (existing.lifecycle) existing.lifecycle.withdrawnAt ??= ctx.now;
+      freezeResidenceIfUnreviewed(existing, ctx.now);
+      ledger.reconciliation.revisions.withdrawn++;
+      if (pullState && pullState.status === "open") {
+        pullState.status = "withdrawn";
+        pullState.terminatedAt = ctx.now;
+        ledger.reconciliation.pulls.withdrawn++;
       }
     }
     return existing;
   }
 
-  // desiredSeats < existing.approvalSeats
-  let toWithdraw = existing.approvalSeats - desiredSeats;
-  for (let i = obligations.length - 1; i >= 0 && toWithdraw > 0; i--) {
-    if (obligations[i].status === "open") {
-      obligations[i].status = "withdrawn";
-      obligations[i].terminatedAt = ctx.now;
-      ledger.reconciliation.obligations.withdrawn++;
-      toWithdraw--;
-    }
-  }
-  existing.approvalSeats = desiredSeats;
-  existing.required = desiredSeats;
-
-  if (desiredSeats === 0 && existing.status === "open") {
-    existing.status = "withdrawn";
-    if (existing.lifecycle) existing.lifecycle.withdrawnAt ??= ctx.now;
-    freezeResidenceIfUnreviewed(existing, ctx.now);
-    ledger.reconciliation.revisions.withdrawn++;
-    if (pullState && pullState.status === "open") {
-      pullState.status = "withdrawn";
-      pullState.terminatedAt = ctx.now;
-      ledger.reconciliation.pulls.withdrawn++;
-    }
-  } else if (desiredSeats > 0 && existing.status === "open" &&
-      obligations.filter(o => o.status === "completed").length >= desiredSeats) {
-    // Withdraw any leftover open obligations if completed seats already exceed reduced quorum.
-    for (const ob of obligations) {
-      if (ob.status === "open") {
-        ob.status = "withdrawn";
-        ob.terminatedAt = ctx.now;
-        ledger.reconciliation.obligations.withdrawn++;
+  if (completedCount >= desiredSeats) {
+    if (existing.status === "open") {
+      existing.status = "completed";
+      existing.terminalAt ??= ctx.now;
+      if (existing.lifecycle) existing.lifecycle.quorumReachedAt ??= ctx.now;
+      ledger.reconciliation.revisions.completed++;
+      if (pullState && pullState.status === "open") {
+        pullState.status = "completed";
+        pullState.completedAt = ctx.now;
+        ledger.reconciliation.pulls.completed++;
+      }
+    } else if (existing.status === "withdrawn") {
+      existing.status = "completed";
+      existing.terminalAt = ctx.now;
+      if (existing.lifecycle) existing.lifecycle.quorumReachedAt ??= ctx.now;
+      ledger.reconciliation.revisions.reopened++;
+      ledger.reconciliation.revisions.arrived++;
+      ledger.reconciliation.revisions.completed++;
+      if (pullState && pullState.status !== "completed") {
+        if (pullState.status !== "open") {
+          pullState.reopenedCount++;
+          ledger.reconciliation.pulls.reopened++;
+          ledger.reconciliation.pulls.arrived++;
+        }
+        pullState.status = "completed";
+        pullState.completedAt = ctx.now;
+        ledger.reconciliation.pulls.completed++;
       }
     }
-    existing.status = "completed";
-    existing.terminalAt ??= ctx.now;
-    if (existing.lifecycle) existing.lifecycle.quorumReachedAt ??= ctx.now;
-    ledger.reconciliation.revisions.completed++;
-    if (pullState && pullState.status === "open") {
-      pullState.status = "completed";
-      pullState.completedAt = ctx.now;
-      ledger.reconciliation.pulls.completed++;
+    return existing;
+  }
+
+  // completedCount < desiredSeats -> request must be open!
+  if (existing.status === "completed" || existing.status === "withdrawn") {
+    existing.status = "open";
+    existing.terminalAt = null;
+    if (existing.lifecycle) existing.lifecycle.quorumReachedAt = null;
+    ledger.reconciliation.revisions.reopened++;
+    ledger.reconciliation.revisions.arrived++;
+    if (pullState && pullState.status !== "open") {
+      pullState.status = "open";
+      pullState.reopenedCount++;
+      pullState.completedAt = null;
+      pullState.terminatedAt = null;
+      ledger.reconciliation.pulls.reopened++;
+      ledger.reconciliation.pulls.arrived++;
     }
   }
   return existing;
@@ -427,7 +463,7 @@ export function recordReviewRequest(ledger, ctx, pull, reason = null) {
   const idx = ensureIndex(ledger);
   const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
   const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
-  const head = text(pull.head) ?? text(entity.head) ?? `r${revision}`;
+  const head = normalizedReviewHead(pull, entity);
   const key = reviewRequestKey(pull.id, revision, head, episode);
   const existing = idx.byKey.get(key);
   if (existing) {
@@ -546,7 +582,7 @@ export function recordReviewLifecycle(ledger, ctx, pull, stage, { reason = null 
   const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
   const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
   const entity = ctx.model?.byId?.get(pull.id);
-  const head = text(pull.head) ?? text(entity?.head) ?? `r${revision}`;
+  const head = normalizedReviewHead(pull, entity);
   const req = findReviewRequest(ledger, pull.id, revision, head, episode);
   if (!req) return null;
   const lf = req.lifecycle ??= emptyLifecycle(req.requestedAt);
@@ -591,7 +627,7 @@ export function recordReviewEvent(ledger, ctx, pull, owner, verdict, effortSecon
   const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
   const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
   const entity = ctx.model?.byId?.get(pull.id);
-  const head = text(pull.head) ?? text(entity?.head) ?? `r${revision}`;
+  const head = normalizedReviewHead(pull, entity);
   const pullState = ledger.pulls[pull.id];
   const candidateKey = reviewRequestKey(pull.id, revision, head, episode);
   // Stale historical verdicts for an older revision/episode must not recreate evicted open demand.
@@ -613,7 +649,7 @@ export function recordReviewEvent(ledger, ctx, pull, owner, verdict, effortSecon
     at: ctx.now,
     pull: pull.id,
     revision,
-    head: text(pull.head) ?? text(entity?.head),
+    head,
     reviewer,
     verdict: normalizedVerdict,
     effortSeconds: effort,
@@ -640,15 +676,23 @@ export function recordReviewEvent(ledger, ctx, pull, owner, verdict, effortSecon
           openSeat.satisfiedAt = ctx.now;
           request.satisfiedSeats = (request.satisfiedSeats ?? 0) + 1;
           ledger.reconciliation.obligations.completed++;
-          if (obligations.every(ob => ob.status === "completed")) {
+          const completedCount = obligations.filter(ob => ob.status === "completed").length;
+          if (completedCount >= request.approvalSeats) {
+            for (const ob of obligations) {
+              if (ob.status === "open") {
+                ob.status = "withdrawn";
+                ob.terminatedAt = ctx.now;
+                ledger.reconciliation.obligations.withdrawn++;
+              }
+            }
             request.status = "completed";
             request.terminalAt ??= ctx.now;
             lf.quorumReachedAt ??= ctx.now;
             ledger.reconciliation.revisions.completed++;
-            const pullState = ledger.pulls[pull.id];
-            if (pullState && pullState.status === "open") {
-              pullState.status = "completed";
-              pullState.completedAt = ctx.now;
+            const curPullState = ledger.pulls[pull.id];
+            if (curPullState && curPullState.status === "open") {
+              curPullState.status = "completed";
+              curPullState.completedAt = ctx.now;
               ledger.reconciliation.pulls.completed++;
             }
           }
@@ -742,10 +786,58 @@ export function closeReviewRequests(ledger, ctx, pullId, { replaced = false, wit
  * Pure, side-effect-free classification of all simultaneous blocker categories
  * explaining why an enrolled open review request is waiting at `ctx.now`.
  */
-export function classifyReviewQueueBlockers(ctx, item, host = null) {
+function buildReviewerSnapshot(ctx, host = null) {
+  const reviewRoster = new Set();
+  for (const book of ctx.books?.values() ?? []) {
+    if (!book.enabled) continue;
+    if (book.rules?.some(r => r.action?.id === "review")) {
+      for (const d of book.developers) reviewRoster.add(d.id);
+    }
+  }
+  const hasReviewBooks = reviewRoster.size > 0;
+  if (!hasReviewBooks) for (const id of ctx.roster?.() ?? []) reviewRoster.add(id);
+
+  const personalJobOwners = new Set();
+  const askTargets = new Set();
+  for (const job of ctx.jobs?.values() ?? []) {
+    if (!job.parked && !agentJob(job) && job.owner) personalJobOwners.add(job.owner);
+    if (job.phase === "ask" && job.target) askTargets.add(job.target);
+  }
+
+  const capacityOf = host?.capacity ?? ctx.capacity ?? (() => 1);
+  let anyReviewerOnShift = false;
+  const reviewers = [];
+  for (const rId of reviewRoster) {
+    const dev = developer(ctx.config, rId);
+    const avail = evaluateHumanAvailability(ctx, rId, { capacityOf });
+    if (hasReviewBooks) {
+      const statusAvail = evaluateHumanAvailability(ctx, rId, { mode: "status", capacityOf });
+      if (statusAvail.reasonCode !== "off-shift") anyReviewerOnShift = true;
+    }
+    const rawLast = ctx.humanAccounting?.lastBlockers?.[rId];
+    const actorWideBlocker = ACTOR_WIDE_BLOCKER_REASONS.has(rawLast)
+      ? normalizeReviewBlockerReason(rawLast)
+      : null;
+    reviewers.push({
+      id: rId,
+      dev,
+      avail,
+      hasActivePersonal: personalJobOwners.has(rId),
+      actorWideBlocker,
+    });
+  }
+  if (!hasReviewBooks) {
+    const tod = (ctx.now ?? 0) % 86400;
+    anyReviewerOnShift = tod >= 9 * 3600 && tod < 17 * 3600;
+  }
+  return { reviewers, askTargets, anyReviewerOnShift };
+}
+
+export function classifyReviewQueueBlockers(ctx, item, host = null, precomputed = null) {
   if (!ctx || !item) return ["dispatch-delay"];
   const entity = ctx.model?.byId?.get(item.id);
   if (!entity) return ["dispatch-delay"];
+  const snapshot = precomputed ?? buildReviewerSnapshot(ctx, host);
   const globalCodes = new Set();
   const exclusionCodes = new Set();
   const operationalCodes = new Set();
@@ -757,20 +849,9 @@ export function classifyReviewQueueBlockers(ctx, item, host = null) {
     globalCodes.add("awaiting-revision");
   if (ctx.discussion?.target === item.id && !["accepted", "implementing"].includes(ctx.discussion.state))
     globalCodes.add("awaiting-clarification");
-  for (const job of ctx.jobs?.values() ?? []) {
-    if (job.target === item.id && job.phase === "ask") globalCodes.add("awaiting-clarification");
-  }
+  if (snapshot.askTargets.has(item.id)) globalCodes.add("awaiting-clarification");
   if (item.offerAt != null && (ctx.now < item.offerAt || item.botState === "pending"))
     globalCodes.add("pending-offer");
-
-  const reviewRoster = new Set();
-  for (const book of ctx.books?.values() ?? []) {
-    if (!book.enabled) continue;
-    if (book.rules?.some(r => r.action?.id === "review")) {
-      for (const d of book.developers) reviewRoster.add(d.id);
-    }
-  }
-  if (!reviewRoster.size) for (const id of ctx.roster?.() ?? []) reviewRoster.add(id);
 
   let qualifiedEligibleCount = 0;
   let availableEligibleCount = 0;
@@ -778,16 +859,18 @@ export function classifyReviewQueueBlockers(ctx, item, host = null) {
     1,
     Number(item.humanGoal ?? item.required ?? 1) - (Array.isArray(item.votes) ? item.votes.length : 0),
   );
-  const capacityOf = host?.capacity ?? ctx.capacity ?? (() => 1);
+  const itemHead = normalizedReviewHead(item, entity);
   const briefed = (rId) => (ctx.reports ?? []).some(
-    r => r.key === item.key && r.head === item.head && r.to?.includes(rId) && r.expires > ctx.now,
+    r => r.key === item.key && (r.head === item.head || r.head === itemHead) && r.to?.includes(rId) && r.expires > ctx.now,
   );
   const authorEntity = item.author ? ctx.model?.byId?.get(item.author) : null;
   const authorTeam = authorEntity?.kind === "person" ? developer(ctx.config, item.author)?.team : null;
+  const exclusionItem = Array.isArray(item.contributors) && Array.isArray(item.reviewers)
+    ? item
+    : { contributors: [], reviewers: [], ...item };
 
-  for (const rId of reviewRoster) {
-    const dev = developer(ctx.config, rId);
-    const exclusion = reviewerExclusion({ contributors: [], reviewers: [], ...item }, rId);
+  for (const { id: rId, dev, avail, hasActivePersonal, actorWideBlocker } of snapshot.reviewers) {
+    const exclusion = reviewerExclusion(exclusionItem, rId);
     if (exclusion) {
       exclusionCodes.add(normalizeReviewBlockerReason(exclusion));
       continue;
@@ -802,21 +885,17 @@ export function classifyReviewQueueBlockers(ctx, item, host = null) {
     }
     qualifiedEligibleCount++;
 
-    const avail = evaluateHumanAvailability(ctx, rId, { capacityOf });
     if (!avail.available) {
       operationalCodes.add(avail.reasonCode === "steering-agent" ? "competing-assignment" : "unavailable-reviewer");
       continue;
     }
-    const hasActivePersonal = [...(ctx.jobs?.values() ?? [])].some(j => j.owner === rId && !j.parked && j.action !== "delegate");
     if (hasActivePersonal) {
       operationalCodes.add("competing-assignment");
       continue;
     }
     availableEligibleCount++;
 
-    const lastBlocker = ctx.humanAccounting?.lastBlockers?.[rId];
-    const mapped = normalizeReviewBlockerReason(lastBlocker);
-    if (mapped) operationalCodes.add(mapped);
+    if (actorWideBlocker) operationalCodes.add(actorWideBlocker);
   }
 
   const codes = new Set(globalCodes);
@@ -824,8 +903,6 @@ export function classifyReviewQueueBlockers(ctx, item, host = null) {
     const reviewPay = ctx.config?.reviewCoins ?? 0;
     if (ctx.payroll && reviewPay > ctx.payroll.available) operationalCodes.add("payroll-limitation");
     for (const c of operationalCodes) codes.add(c);
-    // Individual candidate exclusions only block the request when fewer eligible reviewers
-    // exist than outstanding required approval seats.
     if (qualifiedEligibleCount < outstandingSeats) {
       for (const c of exclusionCodes) codes.add(c);
     }
@@ -843,9 +920,6 @@ export function classifyReviewQueueBlockers(ctx, item, host = null) {
   if (qualifiedEligibleCount >= outstandingSeats) {
     return ordered;
   }
-  // When some eligible reviewers exist (0 < qualifiedEligibleCount < outstandingSeats) and all
-  // currently eligible reviewers face operational blockers, keep operational blockers primary
-  // while retaining the structural seat-shortage exclusion in simultaneous `currentBlockers`.
   if (qualifiedEligibleCount > 0 && operationalCodes.size > 0 && globalCodes.size === 0) {
     const nonExclusion = ordered.filter(
       c => c !== "contributor-exclusion" && c !== "previous-review" && c !== "missing-qualification" && c !== "team-briefing",
@@ -862,19 +936,26 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
   if (!ledger || !(dt > 0)) return;
   ensureIndex(ledger);
   if (!ledger.requests.length) return;
+  let hasOpen = false;
+  for (const r of ledger.requests) {
+    if (r.status === "open") { hasOpen = true; break; }
+  }
+  if (!hasOpen) return;
 
   const activeSet = new Set(activeJobs);
   const reviewJobByTarget = new Map();
   for (const job of ctx.jobs?.values() ?? []) {
     if (job.action === "review") reviewJobByTarget.set(job.target, job);
   }
+  const reviewerSnapshot = buildReviewerSnapshot(ctx, host);
 
   for (const req of ledger.requests) {
     if (req.status !== "open") continue;
     const item = ctx.items?.get(req.pull);
     const entity = ctx.model?.byId?.get(req.pull);
     if (!item || !entity || (entity.state !== "open" && entity.state !== "draft")) continue;
-    if (item.head && req.head && item.head !== req.head) continue;
+    const currentHead = normalizedReviewHead(item, entity);
+    if (req.head && currentHead !== req.head) continue;
 
     const lf = req.lifecycle ??= emptyLifecycle(req.requestedAt);
     if (entity.state === "open" && !item.ci && !item.readyRun && checksAllowMerge(entity) && entity.review !== "changes") {
@@ -882,7 +963,8 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
     }
 
     const job = reviewJobByTarget.get(req.pull);
-    if (job && job.head === req.head && activeSet.has(job) && !job.parked) {
+    const jobHead = job ? normalizedReviewHead({ head: job.head, revision: item.revision }, entity) : null;
+    if (job && jobHead === req.head && activeSet.has(job) && !job.parked) {
       const traveling = Boolean(job.returning || ((job.response?.phase ?? job.phase) === "traveling" && job.left));
       const inspecting = !traveling && !(cognitive(job) && !sufficient(ctx, job)) && !job.left;
       req.serviceOccupationSeconds += dt;
@@ -899,10 +981,13 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
     req.waitingSeconds += dt;
     req.obligationWaitingSeconds = (req.obligationWaitingSeconds ?? 0) + openSeats * dt;
     let blockers;
-    if (job && job.head === req.head) {
-      blockers = job.parked ? ["competing-assignment"] : ["unavailable-reviewer"];
+    if (job && jobHead === req.head) {
+      const currentFocus = attention(ctx, job.owner);
+      blockers = (job.parked || (currentFocus && currentFocus !== job && agentJob(currentFocus)))
+        ? ["competing-assignment"]
+        : ["unavailable-reviewer"];
     } else {
-      blockers = classifyReviewQueueBlockers(ctx, item, host);
+      blockers = classifyReviewQueueBlockers(ctx, item, host, reviewerSnapshot);
     }
     const primary = blockers[0] ?? selectPrimaryReviewBlocker(blockers);
     req.currentBlockers = blockers;
@@ -910,12 +995,7 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
     req.blockerSeconds[primary] = (req.blockerSeconds[primary] ?? 0) + dt;
     req.obligationBlockerSeconds ??= {};
     req.obligationBlockerSeconds[primary] = (req.obligationBlockerSeconds[primary] ?? 0) + openSeats * dt;
-    // Separate on-shift operational residence from overnight off-shift wall-clock closure.
-    const anyReviewerOnShift = [...(ctx.books?.values() ?? [])]
-      .filter(b => b.enabled && b.rules?.some(r => r.action?.id === "review"))
-      .flatMap(b => b.developers.map(d => d.id))
-      .some(rId => evaluateHumanAvailability(ctx, rId, { mode: "status", capacityOf: host?.capacity ?? ctx.capacity }).reasonCode !== "off-shift");
-    if (anyReviewerOnShift || (!ctx.books?.size && (ctx.now % 86400) >= 9 * 3600 && (ctx.now % 86400) < 17 * 3600)) {
+    if (reviewerSnapshot.anyReviewerOnShift) {
       req.onShiftBlockerSeconds ??= {};
       req.onShiftBlockerSeconds[primary] = (req.onShiftBlockerSeconds[primary] ?? 0) + dt;
     }
@@ -1005,7 +1085,7 @@ export function reviewLedgerSnapshot(ledger, now) {
   };
 }
 
-export function restoreReviewLedger(saved) {
+export function restoreReviewLedger(saved, modelById = null) {
   if (!saved) return createReviewLedger();
   if (!Array.isArray(saved.requests) || !Array.isArray(saved.events))
     fail("Invalid review ledger");
@@ -1020,13 +1100,20 @@ export function restoreReviewLedger(saved) {
 
     cloned.requests.forEach((raw, idx) => {
       const isLatestForPull = lastIndexByPull.get(raw.pull) === idx;
+      const entity = modelById?.get?.(raw.pull) ?? null;
+      const pullClosed = Boolean(entity && entity.state !== "open" && entity.state !== "draft");
+      const reqHead = normalizedReviewHead(raw, entity);
       const seats = Math.max(1, Number(raw.approvalSeats ?? raw.required ?? 1));
-      const matchingApprovals = cloned.events.filter(
-        ev => ev.pull === raw.pull && ev.revision === raw.revision && ev.head === raw.head && ev.verdict === "approved",
-      );
+      const matchingApprovals = cloned.events.filter(ev => {
+        if (ev.pull !== raw.pull || ev.revision !== raw.revision || ev.verdict !== "approved") return false;
+        const evHead = normalizedReviewHead(ev, entity);
+        return evHead === reqHead;
+      });
       const uniqueApprovers = [...new Set(matchingApprovals.map(ev => ev.reviewer).filter(Boolean))].slice(0, seats);
       const completed = uniqueApprovers.length >= seats;
-      const inferredStatus = raw.status ?? (completed ? "completed" : isLatestForPull ? "open" : "superseded");
+      const inferredStatus = raw.status ?? (
+        completed ? "completed" : !isLatestForPull ? "superseded" : pullClosed ? "withdrawn" : "open"
+      );
       const req = {
         ...raw,
         episode: Number.isInteger(raw.episode) ? raw.episode : 0,

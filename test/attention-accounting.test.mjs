@@ -505,4 +505,27 @@ test("empty playbook roster, long fractional horizons, security-review completio
   assert.equal(releasePayrollClaim(payroll, job, false), true);
   assert.deepEqual([payroll.available, payroll.reserved, payroll.paid], [100, 0, 0]);
   assert.throws(() => releasePayrollClaim(payroll, job, true), /already released/);
+
+  // 5. Disabling a playbook mid-job retains the active owner in humanAccounting with zero residual.
+  const midDisableWorld = C.createWorld({
+    ...C.emptyCity("sample/mid-disable"),
+    people: [
+      { id: "ada", avatar: "mona", script: "idle" },
+      { id: "eli", avatar: "ducky", script: "idle" },
+    ],
+    pulls: [{ id: "pr-empty-head", author: "mona", checks: "success" }],
+  }, { step: 1 / 72, seed: "mid-disable", simulation: { requiredReviewers: 1, meetings: [], focusMinutes: 1 } });
+  midDisableWorld.playbooks.enable(C.playbooks.find(b => b.id === "town.review"), ["eli"]);
+  for (let i = 0; i < 5; i++) midDisableWorld.step();
+  assert.ok(midDisableWorld.playbooks.save().jobs.length > 0, "review claimed before disable");
+  midDisableWorld.playbooks.disable("town.review");
+  for (let i = 0; i < 800; i++) midDisableWorld.step();
+  const midSnap = midDisableWorld.playbooks.snapshot();
+  assert.equal(midSnap.stats.reviews, 1);
+  assert.ok(midSnap.humanAccounting.byActivity.inspection > 0, "in-flight disabled-book review accounted");
+  assert.equal(midSnap.humanAccounting.residualSeconds, 0);
+  // Also verifies empty-head PR head normalization in reviewLedger!
+  assert.ok(midSnap.reviewLedger.requests[0].activeInspectionSeconds > 0);
+  assert.ok(midSnap.reviewLedger.requests[0].lifecycle.inspectionStartedAt != null);
+  assert.equal(midSnap.reviewLedger.events[0].head, midSnap.reviewLedger.requests[0].head);
 });

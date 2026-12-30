@@ -6,7 +6,7 @@ import { cognitive, sufficient } from "./flow.js";
 import { availableActor } from "./organization.js";
 import { responsible } from "./settings.js";
 import { SPEC_ACTIONS } from "./specification.js";
-import { sessions, suspended } from "./board.js";
+import { suspended } from "./board.js";
 
 export const HUMAN_OCCUPATIONS = Object.freeze(["occupied", "blocked", "idle"]);
 
@@ -137,12 +137,23 @@ function scheduledOverlap(ctx, id, start, end) {
 
 function scheduledStaffIds(ctx) {
   // When running inside an authoritative simulation context (`capacitySeconds` is tracked),
-  // match `simulation.js`'s `activeIds(ctx)` exactly: an empty playbook map schedules 0 staff.
+  // match `simulation.js`'s `tick()` staff set: enabled playbook developers plus any held
+  // resident finishing an existing job or attending an active meeting after playbook disablement.
   if (ctx?.books instanceof Map && Number.isFinite(ctx.capacitySeconds)) {
     const ids = new Set();
     for (const book of ctx.books.values()) {
       if (!book.enabled) continue;
       for (const dev of book.developers) ids.add(dev.id);
+    }
+    if (ctx.jobs?.size) {
+      for (const job of ctx.jobs.values()) {
+        if (job.owner && (!ctx.held || ctx.held.has(job.owner))) ids.add(job.owner);
+      }
+    }
+    if (ctx.meeting?.people?.length) {
+      for (const id of ctx.meeting.people) {
+        if (!ctx.held || ctx.held.has(id)) ids.add(id);
+      }
     }
     return [...ids].sort();
   }
@@ -195,6 +206,16 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
   for (const job of active) {
     if (!suspended(job) && job.owner && !activeJobByActor.has(job.owner))
       activeJobByActor.set(job.owner, job);
+  }
+  let parkedOwners = null;
+  let sessionCounts = null;
+  if (ctx.jobs?.size) {
+    parkedOwners = new Set();
+    sessionCounts = new Map();
+    for (const job of ctx.jobs.values()) {
+      if (job.parked && job.owner) parkedOwners.add(job.owner);
+      if (job.owner && agentJob(job)) sessionCounts.set(job.owner, (sessionCounts.get(job.owner) ?? 0) + 1);
+    }
   }
 
   const intervals = [];
@@ -417,8 +438,8 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
     } else if (isBlockingBoardReason(lastBlocker)) {
       blockedReasons.push(lastBlocker);
     }
-    const parkedJob = [...(ctx.jobs?.values() ?? [])].find(j => j.owner === id && j.parked);
-    if (!blockedReasons.length && parkedJob) blockedReasons.push("Suspended task awaiting resumption");
+    if (!blockedReasons.length && parkedOwners?.has(id))
+      blockedReasons.push("Suspended task awaiting resumption");
 
     if (blockedReasons.length) {
       intervals.push({
@@ -433,7 +454,6 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
         blockedReasons,
       });
     } else {
-      const ownerSessions = sessions(ctx, id);
       intervals.push({
         actorId: id,
         start,
@@ -443,7 +463,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
         allocatedFraction: allocFrac,
         elapsedSeconds: remSeconds,
         productiveSeconds: 0,
-        activeBackgroundSessions: ownerSessions.length,
+        activeBackgroundSessions: sessionCounts?.get(id) ?? 0,
       });
     }
   }
@@ -525,9 +545,7 @@ export function humanAccountingSnapshot(ledger, capacitySeconds = null) {
   if (!ledger) return null;
   const { totals } = ledger;
   const accounted = totals.occupiedSeconds + totals.blockedSeconds + totals.idleSeconds;
-  const referenceScheduled = !ledger.partialHistory && Number.isFinite(capacitySeconds)
-    ? capacitySeconds
-    : totals.scheduledSeconds;
+  const referenceScheduled = totals.scheduledSeconds;
   const residualSeconds = referenceScheduled - accounted;
   const tol = humanConservationTolerance(referenceScheduled);
   return {
@@ -535,6 +553,7 @@ export function humanAccountingSnapshot(ledger, capacitySeconds = null) {
     since: ledger.since,
     partialHistory: ledger.partialHistory,
     scheduledSeconds: referenceScheduled,
+    ...(Number.isFinite(capacitySeconds) && { tickCapacitySeconds: capacitySeconds }),
     intervalScheduledSeconds: totals.scheduledSeconds,
     occupiedSeconds: totals.occupiedSeconds,
     blockedSeconds: totals.blockedSeconds,
