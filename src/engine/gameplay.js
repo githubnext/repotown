@@ -161,7 +161,7 @@ export function createGameplay(seed, config = {}) {
     const active = assets.filter(a => a.head && !a.disabled).map(a => a.id);
     const row = { ...m, signals, waiting, reviews: awaitingReview, credits: pool.spent,
       runners: sim.activeWork().filter(w => w.phase === "queued").length,
-      labor, vendorCost: labor.vendor?.cost ?? 0, deliveryQueue: 2 * week - m.product,
+      labor, vendorCost: labor.vendor?.cost ?? 0, deliveryQueue: m.productDemand - m.product,
       requests: tasks.reduce((n, t) => n + (t.id === "tests" ? 0 : t.requests), 0),
       retained: chapters.some(c => c.until === week - 1) ? previousAssets.filter(id => active.includes(id)).length : null };
     previousAssets = active;
@@ -203,6 +203,8 @@ export function createGameplay(seed, config = {}) {
     const { uptime, featureVelocity, ...otherGrades } = grades;
     return { measurementVersion: 2, gameVersion: game.version, week: rows.length, score: m.score ?? 0,
       uptime: uptime ?? -1, featureVelocity: featureVelocity ?? -1,
+      week16Uptime: rows[15]?.uptime ?? -1, week16FeatureVelocity: rows[15]?.featureVelocity ?? -1,
+      featureDemand: m.featureDemand, productDemand: m.productDemand,
       deployedUptime: m.deployedUptime ?? -1, features: m.features, unfinishedFeatures: m.unfinishedFeatures,
       deployments: m.deployments, rawFeatures: m.rawFeatures, featureDeployments: m.featureDeployments,
       preDeploymentHours: m.preDeploymentHours, availableHours: m.availableHours, outageHours: m.outageHours,

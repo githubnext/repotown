@@ -484,7 +484,7 @@ cityTest("Going Viral keeps authored duties distinct from the default branch and
 cityTest("Going Viral distinguishes manual testing, automated checks and production recovery", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();
-  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=7` });
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=31` });
   await loaded;
   const result = await evaluate(({ document }) => {
     const el = id => document.getElementById(id);
@@ -510,22 +510,50 @@ cityTest("Going Viral distinguishes manual testing, automated checks and product
   assert.match(result.velocity, /\d+\.\d{2} features\/week/);
 
   const next = waitForNavigation();
-  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=23` });
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=5` });
   await next;
   const recovery = await evaluate(({ document }) => {
     const el = id => document.getElementById(id);
-    el("advance").click();
-    el("advance").click();
+    for (let i = 2; i < 7; i++) el("advance").click();
     const outage = el("uptime").textContent;
     el("advance").click();
     return { outage, uptime: el("uptime").textContent, deployed: el("deployed").textContent,
       history: el("deliveries").textContent, error: el("error").textContent };
   });
+
   assert.equal(recovery.error, "");
   assert.match(recovery.outage, /Outage/);
   assert.doesNotMatch(recovery.uptime, /Outage/);
   assert.match(recovery.deployed, /[1-9]\d* h down/);
   assert.match(recovery.history, /Outage repaired.*Deployment caused an outage/);
+});
+
+cityTest("Going Viral runs the same launch through week 16 and year end without taking decisions", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=7` });
+  await loaded;
+  const result = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    el("jump").click();
+    const checkpoint = el("checkpoint").textContent, first = el("clock").textContent;
+    el("jump").click();
+    const end = el("clock").textContent, retained = el("checkpoint").textContent;
+    const locked = el("advance").disabled && el("jump").disabled;
+    const history = el("curve").textContent, testing = el("testing").textContent;
+    el("restart").click();
+    return { first, checkpoint, end, retained, locked, history, testing,
+      reset: el("checkpoint").textContent, error: el("error").textContent };
+  });
+  assert.equal(result.error, "");
+  assert.match(result.first, /Week 16\/52/);
+  assert.match(result.checkpoint, /Week 16 checkpoint: .*% uptime .* features\/week/);
+  assert.equal(result.retained, result.checkpoint);
+  assert.match(result.end, /Week 52\/52/);
+  assert.ok(result.locked);
+  assert.match(result.history, /feature-\d+-\d+: (mona|ducky) \(\d+ h\)/);
+  assert.match(result.testing, /\b0 test runner h/);
+  assert.equal(result.reset, "");
 });
 
 cityTest("Going Viral previews a trigger, deploys to shadow, then activates without losing the asset", async ({ evaluate, send, waitForNavigation }) => {
@@ -561,12 +589,12 @@ cityTest("Going Viral previews a trigger, deploys to shadow, then activates with
   assert.match(result.stage, /production/);
   assert.match(result.history, /push.*notes-2.yml mona/);
   const replay = waitForNavigation();
-  const config = encodeURIComponent(JSON.stringify({ policy: "manual", gameVersion: 2, repetition: 1 }));
+  const config = encodeURIComponent(JSON.stringify({ policy: "manual", gameVersion: 3, repetition: 1 }));
   await send("Page.navigate", { url: `${origin}/going-viral.html?seed=7&days=5&policy=${config}` });
   await replay;
   const restart = await evaluate(({ document }) => {
     const el = id => document.getElementById(id);
-    const locked = ["apply", "advance", "save"].every(id => el(id).disabled);
+    const locked = ["apply", "advance", "jump", "save"].every(id => el(id).disabled);
     const cutoff = el("clock").textContent;
     el("restart").click();
     return { locked, cutoff, reset: el("clock").textContent, error: el("error").textContent,

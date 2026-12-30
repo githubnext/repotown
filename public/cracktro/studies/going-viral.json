@@ -1,20 +1,20 @@
 {
-  "id": "2026-12-30-going-viral-v2",
+  "id": "2026-12-30-going-viral-v3",
   "model": "./going-viral.js",
   "question": "How do PR tests and operational automation affect deployment uptime and working features per week?",
-  "steps": 16,
+  "steps": 52,
   "seeds": [7, 19, 23, 31, 43, 53],
   "reference": "Manual",
   "arms": {
-    "Manual": { "policy": "manual", "gameVersion": 2 },
-    "Tests": { "policy": "tests", "gameVersion": 2 },
-    "Selective": { "policy": "optimize", "gameVersion": 2 },
-    "Selective + tests": { "policy": "selectiveTests", "gameVersion": 2 },
-    "Random": { "policy": "random", "gameVersion": 2 },
-    "Local": { "policy": "heuristic", "gameVersion": 2 },
-    "Agentic": { "policy": "agentic", "gameVersion": 2 },
-    "Central": { "policy": "shared", "gameVersion": 2 },
-    "Early discovery": { "policy": "optimize", "gameVersion": 2, "repetition": 1 }
+    "Manual": { "policy": "manual", "gameVersion": 3 },
+    "Tests": { "policy": "tests", "gameVersion": 3 },
+    "Selective": { "policy": "optimize", "gameVersion": 3 },
+    "Selective + tests": { "policy": "selectiveTests", "gameVersion": 3 },
+    "Random": { "policy": "random", "gameVersion": 3 },
+    "Local": { "policy": "heuristic", "gameVersion": 3 },
+    "Agentic": { "policy": "agentic", "gameVersion": 3 },
+    "Central": { "policy": "shared", "gameVersion": 3 },
+    "Early discovery": { "policy": "optimize", "gameVersion": 3, "repetition": 1 }
   },
-  "evidence": "Matched synthetic portfolios, not human playtests. One 40-hour work week per step. Compare Tests vs Manual and Selective + tests vs Selective separately on both endpoints."
+  "evidence": "Matched synthetic portfolios, not human playtests. Check week 16 and week 52 of the same launch. One 40-hour work week per step. Compare Tests vs Manual and Selective + tests vs Selective separately on both endpoints."
 }

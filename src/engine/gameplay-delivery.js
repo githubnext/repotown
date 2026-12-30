@@ -19,7 +19,7 @@ export function validateQuality(q) {
 // authored revision, never to the scheduler's policy-dependent work serial.
 export function delivery(seed, q, submit, testAsset, chargeTest) {
   const outages = new Set(), ready = [], repairs = [], history = [];
-  const totals = { product: 0, features: 0, deployments: 0, featureDeployments: 0, rawFeatures: 0,
+  const totals = { product: 0, productDemand: 0, featureDemand: 0, features: 0, deployments: 0, featureDeployments: 0, rawFeatures: 0,
     escapes: 0, manualCaught: 0, testsCaught: 0, reviewCaught: 0, manualTestHours: 0, testRunnerHours: 0,
     repairHours: 0, outages: 0, recoveries: 0, outageHours: 0, preDeploymentHours: 0, availableHours: 0 };
   let clock = 0;
@@ -106,8 +106,10 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
     workflow(id, path) {
       return revision(id, productChecks, path, q.workflowDefectPercent);
     },
-    offer(week, author, effort, feature) {
-      schedule({ id: `${feature ? "feature" : "fix"}-${week}`, author, effort, feature, attempt: 0, incident: false });
+    offer(change) {
+      totals.productDemand++;
+      if (change.feature) totals.featureDemand++;
+      schedule({ ...change, attempt: 0, incident: false });
     },
     respond() {
       for (const change of repairs.splice(0)) schedule(change);
@@ -117,7 +119,7 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
       const exposed = time - totals.preDeploymentHours;
       return { ...totals, uptime: time ? totals.availableHours / time : 0,
         deployedUptime: exposed ? totals.availableHours / exposed : null,
-        featureVelocity: week ? totals.features / week : 0, unfinishedFeatures: week - totals.features,
+        featureVelocity: week ? totals.features / week : 0, unfinishedFeatures: totals.featureDemand - totals.features,
         openOutages: Number(outages.size > 0) };
     } };
 }

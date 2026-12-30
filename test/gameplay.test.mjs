@@ -28,7 +28,7 @@ test("the default PR suite detects more of the same defects than paid manual tes
       const ledger = delivery(seed, quality, (_, __, patch) => {
         if (!patch.files[0].test) caught++;
       }, () => suite);
-      ledger.offer(1, "mona", 10, true);
+      ledger.offer({ id: "feature-1-1", author: "mona", effort: 10, feature: true });
     }
     return caught / trials;
   }
@@ -49,11 +49,44 @@ test("manual checks spend author time; a paid review can independently catch mis
   assert.equal(manual.uptime, 0);
   assert.equal(manual.deployedUptime, null);
   assert.equal(manual.featureVelocity, 0);
-  assert.equal(manual.unfinishedFeatures, 10);
+  assert.equal(manual.unfinishedFeatures, manual.featureDemand);
   const review = qualityGame({ reviewDetection: 100 }).current;
   assert.ok(review.reviewCaught > 0 && review.manualTestHours >= review.reviewCaught * 3);
   assert.equal(review.deployments + review.escapes, 0);
   assert.equal(review.staffCost, review.human * 60);
+});
+
+test("feature bursts, size and ownership are matched across policies and repairs never add demand", () => {
+  const manual = replayWorkshop({ week: 16 }).report;
+  const automated = replayWorkshop({ week: 16, decisions: [automate] }).report;
+  const intake = manual.rows.map(r => r.intake);
+  assert.deepEqual(intake, automated.rows.map(r => r.intake));
+  assert.deepEqual(new Set(intake.map(batch => batch.filter(c => c.feature).length)), new Set([0, 1, 2]));
+  const features = intake.flat().filter(c => c.feature);
+  assert.equal(new Set(features.map(c => c.id)).size, features.length);
+  assert.deepEqual(new Set(features.map(c => c.author)), new Set(["mona", "ducky"]));
+  assert.ok(features.some(c => c.effort < 28) && features.some(c => c.effort > 36));
+  for (const { current: m, grades, deliveries } of [manual, automated]) {
+    assert.ok(deliveries.some(d => d.attempt > 0));
+    assert.equal(m.features + m.unfinishedFeatures, features.length);
+    assert.equal(m.product + m.deliveryQueue, intake.flat().length);
+    assert.equal(grades.sustainability, m.product / intake.flat().length);
+    assert.equal(grades.accountingViolations, 0);
+  }
+});
+
+test("customer growth adds feature opportunities without redrawing the existing tickets", () => {
+  const variant = structuredClone(catalog.contributes[0]);
+  const features = variant.game.scenario.features;
+  features.maxHours = features.minHours - 1;
+  assert.throws(() => defineGames({ ...catalog, contributes: [variant] }), /maxHours/);
+  Object.assign(features, { maxHours: 52, arrivalPercent: 0, perHundredCustomers: 100 });
+  const definition = JSON.stringify(variant);
+  const flat = replayWorkshop({ definition, settings: { growth: 0 } }).report;
+  const growing = replayWorkshop({ definition }).report;
+  assert.equal(flat.current.featureDemand, 0);
+  assert.equal(growing.current.featureDemand, features.slots);
+  assert.deepEqual(flat.rows.flatMap(r => r.intake), growing.rows.flatMap(r => r.intake.filter(c => !c.feature)));
 });
 
 test("only a reviewed PR test workflow runs product checks, and passing a test is not proof of quality", () => {
@@ -98,10 +131,10 @@ test("overlapping escaped changes cannot inflate delivery, restart service or do
 });
 
 test("recovery requires paid, retested and redeployed work; count a repaired feature once and never count routine fixes", () => {
-  const { model, report } = replayWorkshop({ seed: 19, week: 8 });
+  const { model, report } = replayWorkshop({ seed: 5, week: 7 });
   const failure = report.deliveries.find(d => d.result === "outage");
   assert.ok(failure.id.startsWith("feature-"));
-  assert.equal(report.current.outageHours, 320 - failure.at);
+  assert.equal(report.current.outageHours, 280 - failure.at);
   assert.equal(report.current.openOutages, 1);
   model.advance();
   const { deliveries, current: m } = model.snapshot();
@@ -112,12 +145,12 @@ test("recovery requires paid, retested and redeployed work; count a repaired fea
   assert.ok(m.repairHours >= 12);
   assert.equal(m.recoveries, 1);
   assert.equal(m.outageHours, recovery.at - failure.at);
-  assert.equal(m.uptime, (360 - m.preDeploymentHours - m.outageHours) / 360);
-  assert.equal(m.deployedUptime, m.availableHours / (360 - m.preDeploymentHours));
+  assert.equal(m.uptime, (320 - m.preDeploymentHours - m.outageHours) / 320);
+  assert.equal(m.deployedUptime, m.availableHours / (320 - m.preDeploymentHours));
   assert.equal(m.features, m.rawFeatures);
   assert.ok(m.features < m.featureDeployments && m.features < m.product);
-  assert.equal(m.featureVelocity, m.features / 9);
-  assert.deepEqual(deliveries, replayWorkshop({ seed: 19, week: 9 }).report.deliveries);
+  assert.equal(m.featureVelocity, m.features / 8);
+  assert.deepEqual(deliveries, replayWorkshop({ seed: 5, week: 8 }).report.deliveries);
 });
 
 test("authoring changes the contract, not observed work; attempts carry assets across chapters", () => {
@@ -160,7 +193,7 @@ test("previews stay inert; protected shadow execution charges resources without 
   assert.ok(shadow.runs && shadow.runnerHours && shadow.cost);
   assert.equal(shadow.value, 0);
   model.act({ task: "notes", action: "production" });
-  for (let i = 0; i < 3; i++) model.advance();
+  for (let i = 0; i < 4; i++) model.advance();
   assert.ok(model.snapshot().assets[0].value > 0);
   model.act({ task: "notes", action: "shadow" });
   assert.equal(model.snapshot().assets[0].plan.rollout, "shadow");
@@ -254,7 +287,16 @@ test("Studies pins definitions, excludes human policy arms and reproduces seeded
   for (const [name, value] of Object.entries(model.snapshot().grades)) {
     assert.equal(studyValue(entry, initial[name], name), value, name);
   }
-  for (let i = 0; i < 16; i++) model.advance();
+  for (let i = 0; i < 15; i++) model.advance();
+  assert.equal(studyValue(entry, model.measures().week16Uptime, "week16Uptime"), null);
+  assert.equal(studyValue(entry, model.measures().week16FeatureVelocity, "week16FeatureVelocity"), null);
+  model.advance();
+  const checkpoint = model.measures();
+  assert.equal(model.snapshot().grades.reachability, null);
+  for (let i = 16; i < 52; i++) model.advance();
+  assert.equal(state.week16Uptime, checkpoint.uptime);
+  assert.equal(state.week16FeatureVelocity, checkpoint.featureVelocity);
+  assert.equal(state.availableHours + state.preDeploymentHours + state.outageHours, 52 * 40);
   assert.deepEqual(state, model.measures());
   assert.equal(studyValue(entry, -1, "warningCoverage"), null);
   assert.equal(studyValue(entry, -1, "deployedUptime"), null);

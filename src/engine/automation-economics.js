@@ -42,9 +42,25 @@ export function automationSettings(input = {}) {
   return p;
 }
 
+function productIntake(week, draw, workshop, fixHours) {
+  const { slots, arrivalPercent, perHundredCustomers, minHours, maxHours } = workshop.features;
+  const customers = workshop.customers + (week - 1) * workshop.growth;
+  const chance = Math.min(100, arrivalPercent + Math.floor(customers / 100) * perHundredCustomers);
+  const author = id => people[Math.floor(draw(week, `${id}:owner`) * people.length)];
+  const intake = [];
+  for (let slot = 1; slot <= slots; slot++) {
+    const id = `feature-${week}-${slot}`;
+    if (draw(week, `${id}:arrival`) * 100 >= chance) continue;
+    const effort = minHours + Math.floor(draw(week, `${id}:hours`) * (maxHours - minHours + 1));
+    intake.push({ id, author: author(id), effort, feature: true });
+  }
+  intake.push({ id: `fix-${week}`, author: author("fix"), effort: fixHours, feature: false });
+  return intake;
+}
+
 // One immutable calendar per seed. Adding a run, a repair or a policy decision
 // cannot consume a draw from a subsequent week's demand or dependency releases.
-export function automationCalendar(seed, p) {
+export function automationCalendar(seed, p, workshop = null) {
   const draw = (week, name) => random(`automation:${seed}:${week}:${name}`)();
   return Array.from({ length: 52 }, (_, i) => {
     const week = i + 1;
@@ -61,8 +77,10 @@ export function automationCalendar(seed, p) {
       events.push({ name, security: name === "permissions" });
     }
     if (week === 27) events.push({ name: "obsolete", target: "digest", security: false });
+    const fixHours = 30 + Math.floor(draw(week, "fix") * 8);
     return { week, demand: demand.map(t => t.id), events,
-      product: [28 + Math.floor(draw(week, "feature") * 9), 30 + Math.floor(draw(week, "fix") * 8)] };
+      ...workshop?.quality ? { intake: productIntake(week, draw, workshop, fixHours) } :
+        { product: [28 + Math.floor(draw(week, "feature") * 9), fixHours] } };
   });
 }
 
@@ -95,7 +113,7 @@ function definition(kind, task, p, versions, week) {
 
 export function automationEconomics(seed, input = {}, host = null, workshop = null) {
   whole(seed, 0, 0xffffffff, "seed");
-  const p = automationSettings(input), calendar = automationCalendar(seed, p);
+  const p = automationSettings(input), calendar = automationCalendar(seed, p, workshop);
   const forecast = host?.predictive;
   const staff = host?.members ?? people;
   const tasks = [...duties, ...(workshop?.duties ?? []), ...workshop?.quality ? [{
@@ -501,7 +519,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       frequency: rate(incidents, week), breakEven, backlog, debt, displaced, product: shipped,
       value: value + (quality?.product ?? 0) * 10, manual, accepted,
       human, hours, exposure, runs, failures, rejected: total("rejected"), outstanding, concentration,
-      workflows: assets.filter(active).length, sustainability: rate(shipped, 2 * week),
+      workflows: assets.filter(active).length, sustainability: rate(shipped, quality?.productDemand ?? 2 * week),
       implementation: sum(assets.map(a => (a.costs.implementation ?? 0) / wage)),
       supervision: sum(assets.map(a => (a.costs.supervision ?? 0) / wage)),
       retired: assets.filter(a => a.stage === "retired").length,
@@ -521,22 +539,23 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       t.requests++;
       route(t);
     }
-    for (const [i, effort] of row.product.entries()) {
-      if (releases) releases.offer(week, people[i], effort, i === 0);
-      else submit("product", effort, { actor: people[i], priority: 1, ci: 2, product: true });
-    }
-    if (releases) {
+    if ("intake" in row) {
+      for (const change of row.intake) releases.offer(change);
       for (let hour = 0; hour < weekHours; hour++) {
         portfolio.step();
         releases.respond();
       }
-    } else portfolio.run(weekHours);
+    } else {
+      for (const [i, effort] of row.product.entries())
+        submit("product", effort, { actor: people[i], priority: 1, ci: 2, product: true });
+      portfolio.run(weekHours);
+    }
     exposure += sum(assets.filter(active).map(a => a.backlog.filter(b => b.security).length));
     concentration = Math.max(concentration, assets.filter(a => active(a) && a.kind === "shared").length);
     const m = measures();
     if (breakEven < 0 && m.gross && m.savings >= 0) m.breakEven = breakEven = week;
     curve.push(m);
-    return { ...m };
+    return "intake" in row ? { ...m, intake: row.intake } : { ...m };
   }
   // A continuation owns the clock and portfolio. Restore its existing files
   // without replaying builds, and send every new job to that same coordinator.

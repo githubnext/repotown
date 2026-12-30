@@ -21,6 +21,7 @@
     <div class="bar">
       <h2 id="chapter"></h2><output id="clock"></output>
       <button class="primary" id="advance">Advance 1 week</button>
+      <button id="jump" title="Advance with current plans and no new decisions"></button>
     </div>
     <p id="goals"></p>
     <output id="alert" aria-live="polite"></output>
@@ -37,6 +38,7 @@
           <p id="features"></p><p id="releases"></p>
         </div>
       </div>
+      <p id="checkpoint" aria-live="polite"></p>
       <details>
         <summary>Product pull requests and testing</summary>
         <p id="testing"></p><p id="catches"></p>
@@ -47,7 +49,7 @@
     <article id="queues">
       <div class="bar"><h2>Work in flight</h2><small id="score"></small></div>
       <p id="load"></p><p id="spend"></p>
-      <details><summary>Weekly pressure and decisions</summary><ol id="curve"></ol></details>
+      <details><summary>Weekly requests, owners and decisions</summary><ol id="curve"></ol></details>
     </article>
     <article id="capabilities">
       <h2>Enterprise pressures</h2>

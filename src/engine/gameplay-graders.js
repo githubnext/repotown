@@ -67,8 +67,9 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
     peakPressure: last ? Math.max(...rows.map(r => r.outstanding + r.deliveryQueue)) : null,
     scarceWeeks: rows.filter(r => r.reviews || r.runners).length,
     accountingViolations: rows.filter(r => r.manual + r.accepted + r.outstanding !== r.requests ||
-      r.outstanding < 0 || r.product > r.week * 2 || r.value !== r.product * 10 + r.accepted + r.manual ||
-      r.features > r.rawFeatures || r.rawFeatures > r.week || r.features + r.unfinishedFeatures !== r.week ||
+      r.outstanding < 0 || r.product > r.productDemand || r.value !== r.product * 10 + r.accepted + r.manual ||
+      r.productDemand !== r.featureDemand + r.week || r.deliveryQueue + r.product !== r.productDemand ||
+      r.features > r.rawFeatures || r.rawFeatures > r.featureDemand || r.features + r.unfinishedFeatures !== r.featureDemand ||
       r.product > r.deployments - r.escapes || r.outages !== r.recoveries + r.openOutages ||
       r.availableHours + r.preDeploymentHours + r.outageHours !== r.week * 40).length,
     warningCoverage: fraction(episodes.filter(e => e.lead > 0).length, episodes.length),
@@ -85,7 +86,7 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
       return prev && (r.outstanding < prev.outstanding && r.deliveryQueue > prev.deliveryQueue ||
         r.runners < prev.runners && r.reviews > prev.reviews);
     }).length,
-    sustainability: last ? last.product / (2 * last.week) : null,
+    sustainability: last ? fraction(last.product, last.productDemand) : null,
   };
 }
 

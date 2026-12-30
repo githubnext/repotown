@@ -36,6 +36,7 @@ const building = () => templates.includes(action.value) || action.value === "cam
 const proposing = () => building() || action.value === "prTests";
 const template = () => action.value === "campaign" ? "shared" : action.value;
 const done = () => replay || state.current.week >= state.game.pacing.weeks;
+const nextCheckpoint = () => state.current.week < 16 ? Math.min(16, state.game.pacing.weeks) : state.game.pacing.weeks;
 function projection() {
   return { name: "studio/parcel", host: false,
     issues: state.tasks.filter(t => t.requests).map(t => ({ id: `duty:${t.id}`, title: `${t.title} · ${t.requests} requests`,
@@ -153,7 +154,10 @@ function renderDelivery(m) {
   $("deployed").textContent = m.deployedUptime == null ? "No deployment time observed" :
     `${percent(m.deployedUptime)} since first deployment · ${m.outageHours} h down`;
   $("velocity").textContent = m.week ? `${m.featureVelocity.toFixed(2)} features/week` : "Not measured";
-  $("features").textContent = `${m.features} working · ${m.unfinishedFeatures} unfinished`;
+  $("features").textContent = `${m.features} working · ${m.unfinishedFeatures} unfinished · ${m.featureDemand} requested`;
+  const checkpoint = state.rows[15];
+  $("checkpoint").textContent = checkpoint ?
+    `Week 16 checkpoint: ${percent(checkpoint.uptime)} uptime · ${checkpoint.featureVelocity.toFixed(2)} features/week` : "";
   $("releases").textContent = `${m.deployments} deployments including fixes · ${m.recoveries} recoveries`;
   $("testing").textContent = `${m.manualTestHours} h manual testing · ${m.testRunnerHours} test runner h · ${m.repairHours} h repairs`;
   $("catches").textContent = `Defects caught: ${m.manualCaught} by hand, ${m.testsCaught} by automation, ${m.reviewCaught} in review. ` +
@@ -174,6 +178,8 @@ function render(message = "", requested = null) {
   }).join(" · ");
   $("alert").textContent = ["warning", "crisis"].includes(state.status) ? `${state.status.toUpperCase()} · ${game.crisis.message}` : "";
   $("advance").toggleAttribute("disabled", done());
+  $("jump").textContent = `Run to week ${nextCheckpoint()}`;
+  $("jump").toggleAttribute("disabled", done());
   $("save").toggleAttribute("disabled", replay);
   $("mentor").textContent = game.ui.mentor ?? "";
   $("slots").textContent = replay ? `Replay · ${state.policy}` : `${state.remaining} decisions left`;
@@ -184,7 +190,8 @@ function render(message = "", requested = null) {
   $("spend").textContent = `${dollars(m.cost)} automation · ${dollars(m.vendorCost)} outsourcing · ${m.credits} AI credits · ${m.debt} h debt`;
   $("outcome").textContent = state.status;
   list("curve", state.rows.map(r => `W${r.week} · ${percent(r.uptime)} uptime · ${r.featureVelocity.toFixed(2)} features/week · ` +
-    `${r.outstanding} duties · ${r.deliveryQueue} product queued · ${r.reviews} reviews · ` +
+    `${r.outstanding} duties · ${r.deliveryQueue} product queued · ${r.reviews} reviews\n` +
+    r.intake.map(c => `${c.id}: ${c.author} (${c.effort} h)`).join(" · ") + "\n" +
     state.decisions.filter(d => d.week === r.week - 1).map(d => `${d.task ?? "fleet"}: ${d.action}`).join(", ")));
   list("signals", game.capabilities.map(c => `${c.title} · ${c.pressure}: ${m.signals?.[c.pressure] ?? "—"} / ${c.at} · ` +
     (tasks.some(t => t.id === c.id) ? "Discovered" : "Not yet needed")));
@@ -234,6 +241,11 @@ $("apply").onclick = () => attempt(() => {
   $("advance").focus();
 });
 $("advance").onclick = () => attempt(() => { model.advance(); render(); });
+$("jump").onclick = () => attempt(() => {
+  const until = nextCheckpoint();
+  for (let week = state.current.week; week < until; week++) model.advance();
+  render(`Ran through week ${until} without new decisions.`);
+});
 function attemptConfig() {
   return { seed: state.seed, gameVersion: state.game.version, definition: input.definition, settings: state.settings };
 }

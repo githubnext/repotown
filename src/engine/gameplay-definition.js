@@ -55,8 +55,15 @@ export function defineGame(contribution) {
   oneOf(game.simulator, ["automation-economics@2"], "simulator");
   label(game.title, "game title");
   const { scenario, pacing, crisis, ui } = game;
-  fields(scenario, ["customers", "growth", "runners", "credits", "automation", "quality"], "scenario");
+  fields(scenario, ["customers", "growth", "runners", "credits", "automation", "quality", "features"], "scenario");
   validateQuality(scenario.quality);
+  const { features } = scenario;
+  fields(features, ["slots", "arrivalPercent", "perHundredCustomers", "minHours", "maxHours"], "scenario.features");
+  whole(features.slots, 1, 8, "feature slots");
+  whole(features.arrivalPercent, 0, 100, "feature arrivalPercent");
+  whole(features.perHundredCustomers, 0, 100, "feature perHundredCustomers");
+  whole(features.minHours, 1, 160, "feature minHours");
+  whole(features.maxHours, features.minHours, 160, "feature maxHours");
   whole(scenario.customers, 0, 100000, "customers");
   whole(scenario.growth, 0, 1000, "growth");
   whole(scenario.runners, 1, 8, "runners");

@@ -1,6 +1,6 @@
 @scope (body) to (#city) {
   #advance, #slots { margin-left: auto }
-  #alert:empty { display: none }
+  #alert:empty, #checkpoint:empty { display: none }
   #alert:not(:empty) { display: block; border-left: 3px solid var(--ui-warning); padding-left: .7rem }
   #score, #outcome { font-weight: 700 }
   .outcomes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem }
@@ -19,5 +19,5 @@
     padding: .6rem; color: inherit; background: var(--ui-inset); border: 1px solid var(--ui-line); border-radius: 6px;
     font: 13px/1.5 var(--mono);
   }
-  #apply:disabled, #advance:disabled { color: var(--ui-muted); background: var(--ui-inset); border-color: var(--ui-line); cursor: default }
+  #apply:disabled, #advance:disabled, #jump:disabled { color: var(--ui-muted); background: var(--ui-inset); border-color: var(--ui-line); cursor: default }
 }
