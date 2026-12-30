@@ -598,3 +598,59 @@ test("Study J consumes one human clock during overload and preserves state acros
   assert.ok(loaded.some(a => a.supervision.overloadSeconds > 0 && a.supervision.reconstructionHours > 0));
   assert.ok(run(saturation.arms.D, false).every(a => !a.supervision.overloadSeconds && !a.supervision.reconstructionHours));
 });
+
+test("Study H and Verification K1–K2 reconcile human time and review obligations with zero residual", async () => {
+  const { explainTownResourceState } = await import("../src/engine/playbooks/study-observations.js");
+  const k1Model = new URL("../public/cracktro/studies/verification-k1.js", import.meta.url).href;
+  const k2Model = new URL("../public/cracktro/studies/verification-k2.js", import.meta.url).href;
+  const k1Entry = studies.find(s => s.id === "verification-k1");
+  const k2Entry = studies.find(s => s.id === "verification-k2");
+  assert.equal(k1Entry.measurementVersion, 3);
+  assert.equal(k2Entry.measurementVersion, 3);
+
+  const seed = studyH.design.seeds[0];
+  const k1Manual = await executeTrialInWorker({
+    model: k1Model, arm: "manual", seed, config: studyH.design.arms.manual, steps: 4, batchSteps: 4,
+  });
+  const k2Delegated = await executeTrialInWorker({
+    model: k2Model, arm: "delegated", seed, config: studyH.design.arms.delegated, steps: 4, batchSteps: 4,
+  });
+  assert.equal(k1Manual.state.measurementVersion, 3);
+  assert.equal(k2Delegated.state.measurementVersion, 3);
+
+  for (const metric of k1Entry.metrics) assert.ok(Number.isFinite(k1Manual.state[metric]), `K1 metric ${metric}`);
+  for (const metric of k2Entry.metrics) assert.ok(Number.isFinite(k2Delegated.state[metric]), `K2 metric ${metric}`);
+
+  assert.equal(k1Manual.state.scheduledAuthorHours, 128);
+  assert.equal(k1Manual.state.scheduledReviewerHours, 64);
+  assert.equal(k1Manual.state.accountingResidualHours, 0);
+  assert.equal(k2Delegated.state.accountingResidualHours, 0);
+  assert.equal(k2Delegated.state.obligationResidual, 0);
+  assert.equal(k2Delegated.state.unattributedObligations, 0);
+  assert.equal(
+    k2Delegated.state.obligationStart + k2Delegated.state.obligationArrived -
+      k2Delegated.state.obligationCompleted - k2Delegated.state.obligationWithdrawn -
+      k2Delegated.state.obligationSuperseded,
+    k2Delegated.state.obligationEnd,
+  );
+  assert.ok(k2Delegated.state.idleHours > k1Manual.state.idleHours, "delegation shifts author time into idle/reusable capacity");
+  assert.ok(k2Delegated.state.reusableCapacityHours > 0 && k2Delegated.state.reusableCapacityHours < k2Delegated.state.idleHours);
+
+  // Verify Section 10 operator diagnostic questions are pure and read-only on a live town.
+  const scenario = aiTrustTown(seed, studyH.design.arms.delegated);
+  const world = town.createWorld(scenario.data, scenario.game);
+  for (const { manifest, developers } of scenario.playbooks)
+    world.playbooks.enable(town.playbooks.find(book => book.id === manifest), developers);
+  for (let i = 0; i < 80; i++) world.step();
+  const savedBefore = JSON.stringify(world.playbooks.save());
+  const explainer = explainTownResourceState(world, { authorIds: ["ada", "bea", "cam", "dev"], reviewerIds: ["eli", "fay"] });
+  assert.equal(explainer.conservesHumanTime().conserved, true);
+  assert.ok(explainer.developerDay("ada").scheduledHours > 0);
+  assert.equal(typeof explainer.reviewerAvailability("eli").available, "boolean");
+  assert.ok(Array.isArray(explainer.dispatchableReviewObligations()));
+  assert.ok(explainer.reviewerRepairShare().scheduledReviewerHours > 0);
+  assert.equal(explainer.engineeringHoursReconciliation().accountingResidualSeconds, 0);
+  assert.ok(explainer.deliveryBottleneck().reviewWaitingHours >= 0);
+  assert.ok(explainer.comparableMeasurements("native-town", "developer-study").includes("merges"));
+  assert.equal(JSON.stringify(world.playbooks.save()), savedBefore, "diagnostic queries must not mutate state");
+});
