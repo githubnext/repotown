@@ -9,6 +9,8 @@ import {
   observableDefects,
   createAgentTestingBom,
   evaluateConditionalDetection,
+  recordTestingEvidence,
+  diagnoseTestingFailure,
   createTestAsset,
   applyArchitecturalChange,
   maintainTestAsset,
@@ -34,6 +36,7 @@ function uniform(...parts) {
 
 const ALLOWED_SETTINGS = [
   "defaultStrategy",
+  "secondaryStrategies",
   "repositoryStrategy",
   "componentStrategies",
   "teamStrategies",
@@ -109,6 +112,10 @@ export function testingSettings(input = {}) {
   fields(raw, ALLOWED_SETTINGS, at);
 
   const defaultStrategy = resolveTestingStrategy(raw.defaultStrategy ?? "traditional-ci");
+  if (raw.secondaryStrategies !== undefined && (!Array.isArray(raw.secondaryStrategies) || raw.secondaryStrategies.length > 8)) {
+    fail(`${at}.secondaryStrategies must be an array of at most 8 strategies`);
+  }
+  const secondaryStrategies = (raw.secondaryStrategies ?? []).map(resolveTestingStrategy);
   const repositoryStrategy = raw.repositoryStrategy !== undefined
     ? resolveTestingStrategy(raw.repositoryStrategy)
     : undefined;
@@ -155,6 +162,7 @@ export function testingSettings(input = {}) {
 
   return Object.freeze({
     defaultStrategy,
+    secondaryStrategies,
     ...(repositoryStrategy && { repositoryStrategy }),
     componentStrategies,
     teamStrategies,
@@ -193,12 +201,20 @@ function ledgerRatesFromConfig(cfg) {
 function policyConfig(cfg) {
   const wrap = map => Object.fromEntries(Object.entries(map).map(([k, s]) => [k, { strategy: s }]));
   return {
-    defaults: { strategy: cfg.defaultStrategy },
+    defaults: { strategy: cfg.defaultStrategy, secondaryStrategies: cfg.secondaryStrategies },
     repositories: cfg.repositoryStrategy ? { default: { strategy: cfg.repositoryStrategy } } : {},
     components: wrap(cfg.componentStrategies),
     teams: wrap(cfg.teamStrategies),
     stages: wrap(cfg.stageStrategies),
   };
+}
+
+function strategiesFor(cfg, p) {
+  const policy = resolveTestingPolicy(policyConfig(cfg), {
+    repository: "default", team: p.team ?? p.domain, component: p.regions?.[0] ?? p.domain, stage: "pull_request",
+  });
+  const strategies = [policy.primary, ...policy.secondary];
+  return strategies.filter((s, i) => strategies.findIndex(other => other.name === s.name) === i);
 }
 
 function defectCategoryForBug(bug, seed, itemKey, index) {
@@ -225,19 +241,19 @@ function defaultInitialAssets(ctx, cfg) {
   }
   const regionList = [...regions].sort().slice(0, 6);
   if (!regionList.length) regionList.push("core");
-  const strategyName = cfg.defaultStrategy.name;
-  return regionList.map((region, idx) => createTestAsset({
-    id: `suite:${region}:${idx + 1}`,
-    strategy: strategyName === "scripted-manual" || strategyName === "exploratory" ? "traditional-ci" : cfg.defaultStrategy,
-    componentIds: [region],
-    createdAt: ctx.now,
-    implementationCost: 240,
-    executionCost: 2.2,
-    oracleQuality: clamp01(0.68 + 0.14 * uniform("testing:oracle", ctx.seed, region)),
-    relevance: clamp01(0.76 + 0.14 * uniform("testing:rel", ctx.seed, region)),
-    flakiness: clamp01(cfg.flakinessBase * (0.65 + 0.7 * uniform("testing:flake", ctx.seed, region))),
-    protectedDefectIds: idx % 2 === 0 ? [`seed-reg:${region}`] : [],
-  }));
+  return regionList.flatMap((region, idx) => strategiesFor(cfg, { domain: region })
+    .filter(s => s.execution !== "human").map((strategy, index) => createTestAsset({
+      id: `suite:${region}:${idx + 1}:${index}`,
+      strategy,
+      componentIds: [region],
+      createdAt: ctx.now,
+      implementationCost: 240,
+      executionCost: 2.2,
+      oracleQuality: clamp01(0.68 + 0.14 * uniform("testing:oracle", ctx.seed, region)),
+      relevance: clamp01(0.76 + 0.14 * uniform("testing:rel", ctx.seed, region)),
+      flakiness: clamp01(cfg.flakinessBase * (0.65 + 0.7 * uniform("testing:flake", ctx.seed, region))),
+      protectedDefectIds: idx % 2 === 0 ? [`seed-reg:${region}`] : [],
+    })));
 }
 
 /**
@@ -255,15 +271,11 @@ export function initializeTesting(ctx, saved) {
   if (saved !== undefined) {
     if (!isObject(saved) || !Array.isArray(saved.assets) || !Array.isArray(saved.defects) ||
         !Array.isArray(saved.resolvedDefects) || !Array.isArray(saved.beliefs) ||
-        !Array.isArray(saved.exploratoryInsights) || !isObject(saved.ledgerTotals) || !isObject(saved.stats)) {
+        !Array.isArray(saved.exploratoryInsights) || !isObject(saved.ledger) || !isObject(saved.ledger.categories) ||
+        !Array.isArray(saved.ledger.timeline) || !isObject(saved.stats)) {
       fail("Invalid saved testing state");
     }
-    const ledger = createTestingLedger(ledgerRatesFromConfig(cfg));
-    for (const [cat, amount] of Object.entries(saved.ledgerTotals)) {
-      if (typeof amount === "number" && amount > 0) {
-        ledger.charge(`restored:${cat}`, cat, amount, 0);
-      }
-    }
+    const ledger = createTestingLedger(ledgerRatesFromConfig(cfg), saved.ledger);
     ctx.testing = {
       nextAssetSeq: whole(saved.nextAssetSeq ?? 1, 1, 1000000, "saved testing asset seq"),
       chargeSeq: whole(saved.chargeSeq ?? 1, 1, 10000000, "saved testing charge seq"),
@@ -337,17 +349,17 @@ export function saveTesting(testing) {
     releasePressureOverride: testing.releasePressureOverride,
     assets: testing.assets,
     defects: [...testing.defects.entries()],
-    resolvedDefects: testing.resolvedDefects.slice(-256),
+    resolvedDefects: testing.resolvedDefects,
     beliefs: [...testing.beliefs.entries()],
     exploratoryInsights: [...testing.exploratoryInsights.entries()],
-    checkLog: testing.checkLog.slice(-64),
-    agenticLog: testing.agenticLog.slice(-64),
-    decisionsLog: testing.decisionsLog.slice(-64),
+    checkLog: testing.checkLog,
+    agenticLog: testing.agenticLog,
+    decisionsLog: testing.decisionsLog,
     decisionCounts: testing.decisionCounts,
     avoidedIncidentCost: testing.avoidedIncidentCost,
     stats: testing.stats,
     lastStepDay: testing.lastStepDay,
-    ledgerTotals: testing.ledger.summary().categories,
+    ledger: testing.ledger.snapshot(),
   });
 }
 
@@ -364,16 +376,33 @@ function effectiveReleasePressure(ctx) {
 export function produceTestingDefects(ctx, p) {
   const t = ctx.testing;
   if (!t || p.kind !== "pull") return;
-  if (t.defects.has(p.key)) return;
+  const prior = new Map((t.defects.get(p.key) ?? []).map(d => [d.id, d]));
+  for (const bug of p.resolved ?? []) {
+    const fixed = prior.get(`${p.id}:bug:${bug.id}`);
+    if (!fixed) continue;
+    fixed.status = "fixed";
+    fixed.fixedAt = ctx.now;
+    fixed.resolvingRevision = bug.resolvingRevision;
+    t.resolvedDefects.push(fixed);
+    if (fixed.testingDiscovery) {
+      t.avoidedIncidentCost += t.ledger.pricing.incidentBaseCost + fixed.severity * t.ledger.pricing.incidentSeverityCost;
+    }
+  }
   const authorIsAgent = Boolean(p.identity?.engine);
   const authorBom = authorIsAgent ? createAgentTestingBom("alpha", { model: p.identity.engine }) : null;
   const rows = (p.bugs ?? []).map((bug, idx) => {
+    const id = `${p.id}:bug:${bug.id ?? idx}`;
+    const existing = prior.get(id);
+    if (existing) {
+      existing.codeRevision = String(p.revision ?? 0);
+      return existing;
+    }
     const category = defectCategoryForBug(bug, ctx.seed, p.key, idx);
     const severity = bug.blocking ? 0.8 : 0.45;
     const authorAssumptionFault = authorIsAgent && uniform("testing:shared-agent", ctx.seed, p.key, idx) < 0.42;
     return createLatentDefect({
       seed: ctx.seed,
-      id: `${p.id}:bug:${bug.id ?? idx}`,
+      id,
       repository: p.repo ?? "default",
       ownerTeam: p.domain ?? "core",
       category,
@@ -399,6 +428,35 @@ export function produceTestingDefects(ctx, p) {
   t.defects.set(p.key, rows);
 }
 
+function publishFinding(ctx, p, defect, bug, source, actor) {
+  if (!bug || bug.found) return;
+  defect.testingDiscovery = true;
+  bug.found = source;
+  bug.detectedBy = actor;
+  const counts = ctx.ledger?.[bug.type];
+  if (counts) {
+    counts[source]++;
+    counts.knownPending++;
+  }
+  if (p.repair) p.repair.observedQuality = Math.max(0, p.repair.observedQuality -
+    4 * bug.severity * (bug.category === "functional" ? 2 : 1));
+  if (bug.architectureComponent) p.architecture.detections.push({
+    component: bug.architectureComponent, source, by: actor, at: ctx.now,
+  });
+}
+
+function retainCheck(ctx, row) {
+  const log = ctx.testing.checkLog;
+  log.push(row);
+  if (log.length <= 96) return;
+  const pinned = new Set([row.checkId]);
+  for (const item of ctx.items.values()) {
+    for (const run of [item.failedReadyRun, item.failedRun]) if (run?.testingCheckId) pinned.add(run.testingCheckId);
+  }
+  const index = log.findIndex(c => !pinned.has(c.checkId));
+  if (index >= 0) log.splice(index, 1);
+}
+
 /**
  * Execute persistent `TestAsset`s and conditional detection on a PR check run.
  *
@@ -406,54 +464,60 @@ export function produceTestingDefects(ctx, p) {
  * @param {any} p
  * @param {any} run
  * @param {boolean} [preview]
+ * @param {string|null} [workflowFailure]
  */
-export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
+export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowFailure = null) {
   const t = ctx.testing;
-  if (!t || preview || p.kind !== "pull") return false;
+  if (!t || preview || p.kind !== "pull") return workflowFailure;
+  const revision = p.revision ?? 0;
+  const serial = run?.serial ?? `import:${p.episode ?? 0}`;
+  const checkId = `${p.id}:r${revision}:run${serial}`;
+  const previous = t.checkLog.find(c => c.checkId === checkId);
+  if (previous) return previous.failure;
   produceTestingDefects(ctx, p);
   const cfg = ctx.config.testing;
   const defects = t.defects.get(p.key) ?? [];
-  for (const d of defects) d.codeRevision = p.revision ?? 0;
-
-  const matchingAssets = t.assets.filter(a => a.status === "active" &&
-    a.componentIds.some(c => p.regions?.includes(c) || c === p.domain || c.startsWith("core")));
-  const suiteAssets = matchingAssets.length
-    ? matchingAssets
-    : t.assets.filter(a => a.status === "active").slice(0, 3);
+  const strategies = strategiesFor(cfg, p).filter(s => s.execution !== "human");
+  if (!strategies.length && !workflowFailure) return null;
+  const suiteAssets = [];
+  for (const strategy of strategies) {
+    const assets = t.assets.filter(a => a.strategy.name === strategy.name && a.strategy.execution !== "human");
+    if (!assets.length) {
+      suiteAssets.push(createTestAsset({
+        id: `stage:${strategy.name}`, strategy, componentIds: p.regions?.length ? p.regions : [p.domain ?? "core"],
+        flakiness: cfg.flakinessBase,
+      }));
+    } else {
+      const matches = assets.filter(a => a.componentIds.some(c => p.regions?.includes(c) || c === p.domain || c.startsWith("core")));
+      suiteAssets.push(...(matches.length ? matches : assets.slice(0, 3)).filter(a => a.status === "active"));
+    }
+  }
+  if (!suiteAssets.length && !workflowFailure) return null;
+  if (run?.serial != null) run.testingCheckId = checkId;
 
   const durationSeconds = Math.max(15, run?.seconds ?? 60);
   const runnerUtil = clamp01((ctx.jobs?.size ?? 1) / Math.max(2, ctx.config.runnerSlots ?? 4));
   const queueDelaySeconds = Math.round(runnerUtil * 45);
-  const computeCost = durationSeconds * t.ledger.pricing.runnerSecondCost * Math.max(1, suiteAssets.length * 0.35);
-  const envCost = (durationSeconds / 3600) * cfg.environmentHourlyCost;
+  const computeCost = suiteAssets.length ? durationSeconds * t.ledger.pricing.runnerSecondCost * Math.max(1, suiteAssets.length * 0.35) : 0;
+  const envCost = suiteAssets.length ? (durationSeconds / 3600) * cfg.environmentHourlyCost : 0;
   t.ledger.charge(`pr-compute:${p.key}:r${p.revision}:${t.chargeSeq++}`, "compute", computeCost, ctx.now);
   t.ledger.charge(`pr-env:${p.key}:r${p.revision}:${t.chargeSeq++}`, "environment", envCost, ctx.now);
   t.stats.runs += 1;
-
-  const resolvedPolicy = resolveTestingPolicy(policyConfig(cfg), {
-    repository: p.repo ?? "default",
-    component: p.regions?.[0] ?? p.domain,
-    stage: "pull_request",
-  });
-  const primaryStrategy = resolvedPolicy.primary;
 
   const priorKnowledge = clamp01(
     ((p.regions ?? [p.domain ?? "core"]).reduce((acc, c) => acc + (t.exploratoryInsights.get(c) ?? 0), 0)) * 0.25
   );
 
-  const checkExec = evaluateCheckExecution({
+  const infrastructure = run?.incident || run?.operationFailure || run?.executionFailure;
+  const symptom = infrastructure ? "runner-error" : workflowFailure === "flake" ? "intermittent-failure" : "assertion-failure";
+  const checkExec = workflowFailure ? {
+    observable: { conclusion: "failure", symptom, durationSeconds, failingAssetIds: [], logClue: symptom },
+    latent: { underlyingCause: infrastructure ? "infrastructure-failure" :
+      workflowFailure === "flake" ? "flaky-test" : "genuine-defect", evidence: [] },
+  } : evaluateCheckExecution({
     seed: ctx.seed,
-    runKey: `${p.key}:r${p.revision ?? 0}:run${t.stats.runs}`,
-    assets: suiteAssets.length
-      ? suiteAssets
-      : [createTestAsset({
-        id: "transient-suite",
-        strategy: primaryStrategy.name === "scripted-manual" || primaryStrategy.name === "exploratory"
-          ? "traditional-ci"
-          : primaryStrategy.name,
-        componentIds: p.regions?.length ? p.regions : ["core"],
-        flakiness: cfg.flakinessBase,
-      })],
+    runKey: checkId,
+    assets: suiteAssets,
     defects,
     environmentFidelity: cfg.environmentFidelity,
     requirementsQuality: cfg.requirementsQuality,
@@ -461,65 +525,26 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
     timeoutPressure: runnerUtil * 0.25,
     priorExploratoryKnowledge: priorKnowledge,
     independence: cfg.agentIndependence,
-    executionOrdinal: t.stats.runs,
+    executionOrdinal: run?.attempt ?? 0,
   });
-  const checkId = `${p.id}:r${p.revision ?? 0}:run${run?.serial ?? t.stats.runs}`;
-  if (run) run.testingCheckId = checkId;
-
-  const detectedIds = new Set(checkExec.latent.detectedDefects);
-
-  // Also run secondary / agentic / manual PR-stage strategies when configured.
-  for (const sec of [primaryStrategy, ...resolvedPolicy.secondary]) {
-    if (sec.execution === "automated" && suiteAssets.length) continue;
-    const testBom = sec.design.includes("agent")
-      ? createAgentTestingBom(cfg.agentIndependence.differentModelFamilies ? "beta" : "alpha")
-      : null;
-    for (const d of defects) {
-      if (detectedIds.has(d.id)) continue;
-      const cond = evaluateConditionalDetection(d, {
-        seed: ctx.seed,
-        strategy: sec,
-        componentIds: p.regions?.length ? p.regions : [p.domain ?? "core"],
-        environmentFidelity: cfg.environmentFidelity,
-        requirementsQuality: cfg.requirementsQuality,
-        availableTimeHours: Math.max(0.05, durationSeconds / 3600),
-        priorExploratoryKnowledge: priorKnowledge,
-        agentBom: testBom,
-        independence: cfg.agentIndependence,
-        executionOrdinal: t.stats.runs,
-      });
-      if (cond.detected) detectedIds.add(d.id);
-    }
+  for (const event of checkExec.latent.evidence ?? []) {
+    const i = defects.findIndex(d => d.id === event.defectId);
+    recordTestingEvidence(defects[i], { ...event, checkId, observedAt: ctx.now,
+      confirmedAt: event.detected ? ctx.now : null });
+    if (event.detected) publishFinding(ctx, p, defects[i], p.bugs[i], "test", event.actor);
   }
-
-  let anyDetected = false;
-  for (let i = 0; i < defects.length; i++) {
-    const d = defects[i];
-    if (detectedIds.has(d.id)) {
-      anyDetected = true;
-      if (d.status === "latent" || d.status === "suspected") {
-        const previouslyFound = Boolean(p.bugs?.[i]?.found);
-        d.status = "confirmed";
-        d.firstObservedAt ??= ctx.now;
-        d.confirmedAt ??= ctx.now;
-        if (!previouslyFound)
-          t.avoidedIncidentCost += t.ledger.pricing.incidentBaseCost + d.severity * t.ledger.pricing.incidentSeverityCost;
-      }
-      if (!d.discoveredBy.includes(primaryStrategy.name)) {
-        d.discoveredBy.push(primaryStrategy.name);
-      }
-      if (p.bugs?.[i] && !p.bugs[i].found) {
-        p.bugs[i].found = "test";
-      }
-    }
+  if (!workflowFailure && !["runner-error", "env-error", "timed-out"].includes(checkExec.observable.symptom)) {
+    for (const asset of suiteAssets) asset.executionCount = (asset.executionCount ?? 0) + 1;
   }
-
-  for (const asset of suiteAssets) {
-    asset.executionCount = (asset.executionCount ?? 0) + 1;
-  }
-
-  t.checkLog.push({
+  const failure = workflowFailure ?? (checkExec.observable.conclusion === "failure"
+    ? checkExec.observable.symptom === "assertion-failure" ? "test" : "flake" : null);
+  retainCheck(ctx, {
     checkId,
+    serial,
+    failure,
+    attempt: run?.attempt ?? 0,
+    previousRun: run?.previousRun ?? null,
+    trigger: run?.trigger ?? "pull_request",
     at: ctx.now,
     target: p.id,
     revision: p.revision ?? 0,
@@ -532,9 +557,7 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
     underlyingCause: checkExec.latent.underlyingCause,
     investigationHours: 0,
   });
-  if (t.checkLog.length > 96) t.checkLog.shift();
-
-  return anyDetected;
+  return failure;
 }
 
 /**
@@ -545,17 +568,24 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
  * @param {any} p
  * @param {string} reviewerId
  * @param {number} effortSeconds
+ * @param {number} [effectiveSeconds]
  */
-export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSeconds) {
+export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSeconds, effectiveSeconds = undefined) {
   const t = ctx.testing;
   if (!t || p.kind !== "pull") return false;
   produceTestingDefects(ctx, p);
   const cfg = ctx.config.testing;
   const dev = developer(ctx.config, reviewerId);
   const expertise = clamp01((competency(dev, p.domain) ?? 65) / 100);
-  const hours = Math.max(0.08, effortSeconds / 3600);
-  const expHours = hours * cfg.exploratoryAllocation;
-  const manualHours = hours * (1 - cfg.exploratoryAllocation);
+  const review = effectiveSeconds == null && ctx.jobs && [...ctx.jobs.values()].find(j =>
+    j.action === "review" && j.owner === reviewerId && j.target === p.id);
+  const hours = Math.max(0, (review?.productiveSeconds ?? effortSeconds) / 3600);
+  const strategies = cfg.defaultStrategy ? strategiesFor(cfg, p) : [];
+  const manual = strategies.find(s => s.execution === "human" && s.design !== "adaptive-human");
+  const exploration = strategies.find(s => s.execution === "human" && s.design === "adaptive-human");
+  const share = manual && !exploration ? 0 : exploration && !manual ? 1 : cfg.exploratoryAllocation;
+  const expHours = hours * share;
+  const manualHours = hours - expHours;
 
   t.stats.engineeringHours += hours;
   t.stats.exploratoryHours += expHours;
@@ -563,15 +593,22 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
   t.ledger.chargeEngineeringHours(
     `review-explore:${p.key}:${reviewerId}:${t.chargeSeq++}`,
     "manualExecution",
-    expHours,
+    manualHours + expHours,
     ctx.now,
     true,
   );
 
   const defects = t.defects.get(p.key) ?? [];
-  if (!defects.length) return false;
-  const unrecognizedDefects = defects.filter((d, index) =>
-    (d.status === "latent" || d.status === "suspected") && !p.bugs?.[index]?.found);
+  const sessionId = `${p.id}:r${p.revision ?? 0}:${reviewerId}:${p.reviewers?.length ?? 0}`;
+  for (const [i, d] of defects.entries()) {
+    const bug = p.bugs[i];
+    if (bug.found && d.confirmedAt == null) recordTestingEvidence(d, {
+      strategy: bug.found === "review" ? "code-review" : "workflow", actor: bug.detectedBy ?? reviewerId,
+      channel: bug.found === "review" ? "manual" : "automated", checkId: `review:${sessionId}`,
+      observedAt: ctx.now, confirmedAt: ctx.now,
+    });
+  }
+  if (!hours) return false;
 
   let belief = t.beliefs.get(reviewerId);
   if (!belief) {
@@ -582,23 +619,45 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
   }
 
   const component = p.regions?.[0] ?? p.domain ?? "core";
+  const effectiveHours = Math.max(0, (effectiveSeconds ?? effortSeconds) / 3600);
+  const npcVerification = effectiveSeconds == null && ctx.config.developerModel
+    ? ctx.org?.actors.get(reviewerId)?.developerProfile?.capabilities.verification : undefined;
+  let found = false;
+  if (manualHours > 0 && manual) {
+    for (const [i, d] of defects.entries()) {
+      const result = evaluateConditionalDetection(d, {
+        seed: ctx.seed, strategy: manual, componentIds: [component], availableTimeHours: manualHours,
+        effectiveReviewHours: effectiveHours * (1 - share), npcExpertise: expertise, npcVerification,
+        requirementsQuality: cfg.requirementsQuality, environmentFidelity: cfg.environmentFidelity,
+      });
+      if (result.observed) recordTestingEvidence(d, {
+        strategy: manual.name, actor: reviewerId, channel: "manual", checkId: `manual:${sessionId}`,
+        observedAt: ctx.now, confirmedAt: result.detected ? ctx.now : null,
+      });
+      if (result.detected && !p.bugs[i].found) {
+        publishFinding(ctx, p, d, p.bugs[i], "review", reviewerId);
+        found = true;
+      }
+    }
+  }
+  if (!expHours) return found;
   const session = runExploratorySession({
     seed: ctx.seed,
-    sessionId: `exp:${p.id}:${reviewerId}:${p.reviewers?.length ?? 0}`,
+    sessionId: `exp:${sessionId}`,
+    actor: reviewerId,
     tick: ctx.now,
-    defects: unrecognizedDefects,
+    defects,
     beliefs: belief,
     component,
-    hours: Math.max(0.1, expHours),
+    hours: expHours,
+    effectiveReviewHours: effectiveHours * share,
+    npcVerification,
     environmentFidelity: cfg.environmentFidelity,
     requirementsQuality: cfg.requirementsQuality,
-    ...(ctx.config.developerModel && {
-      npcVerification: ctx.org?.actors.get(reviewerId)?.developerProfile?.capabilities.verification,
-    }),
     documentationCapital: t.stats.documentationCapital,
     sessionOrdinalOnRevision: p.reviewers?.length ?? 0,
-    convertDiscoveries: true,
-    strategy: "exploratory",
+    convertDiscoveries: strategies.some(s => s.execution !== "human"),
+    strategy: exploration ?? "exploratory",
   });
 
   t.stats.documentationCapital = clamp01(t.stats.documentationCapital + session.documentationGain);
@@ -608,10 +667,7 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     for (let i = 0; i < defects.length; i++) {
       const d = defects[i];
       if (!foundSet.has(d.id)) continue;
-      t.avoidedIncidentCost += t.ledger.pricing.incidentBaseCost + d.severity * t.ledger.pricing.incidentSeverityCost;
-      if (p.bugs?.[i] && !p.bugs[i].found) {
-        p.bugs[i].found = "review";
-      }
+      publishFinding(ctx, p, d, p.bugs[i], "review", reviewerId);
       for (const comp of d.discoverability.affectedComponents) {
         t.exploratoryInsights.set(comp, clamp01((t.exploratoryInsights.get(comp) ?? 0) + 0.14));
       }
@@ -631,7 +687,7 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     }
     return true;
   }
-  return false;
+  return found;
 }
 
 /**
@@ -643,8 +699,10 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
  */
 export function applyMergeToTesting(ctx, p, merged) {
   const t = ctx.testing;
-  if (!t || p.kind !== "pull") return;
+  if (!t || p.kind !== "pull" || p.testingSettled) return;
+  p.testingSettled = true;
   const cfg = ctx.config.testing;
+  if (merged) produceTestingDefects(ctx, p);
   const defects = t.defects.get(p.key) ?? [];
 
   if (merged) {
@@ -661,12 +719,7 @@ export function applyMergeToTesting(ctx, p, merged) {
     for (let i = 0; i < defects.length; i++) {
       const d = defects[i];
       const bug = p.bugs?.[i];
-      const fixed = bug ? bug.units === 0 || Boolean(bug.found && p.revision > 0) : d.status === "confirmed";
-      if (fixed) {
-        d.status = "fixed";
-        d.confirmedAt ??= ctx.now;
-        d.fixedAt = ctx.now;
-      } else if (d.status !== "confirmed" && d.status !== "fixed") {
+      if (!bug?.resolved) {
         d.status = "escaped";
         d.escapedAt = ctx.now;
         const remediation = t.ledger.pricing.incidentBaseCost + d.severity * t.ledger.pricing.incidentSeverityCost;
@@ -692,23 +745,30 @@ export function applyMergeToTesting(ctx, p, merged) {
  * @param {string} ownerId
  * @param {number} seconds
  */
-export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId = null) {
+export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId = null, investigation = false) {
   const t = ctx.testing;
   if (!t) return;
-  const cfg = ctx.config.testing;
-  const hours = Math.max(0.05, seconds / 3600);
-  t.stats.engineeringHours += hours;
-  t.ledger.chargeEngineeringHours(`triage:${ownerId}:${t.chargeSeq++}`, "triage", hours * 0.5, ctx.now, true);
   const check = checkId && t.checkLog.find(row => row.checkId === checkId);
+  if (investigation && (!check || check.target !== _p.id || check.revision !== (_p.revision ?? 0) ||
+      check.triagedBy || !(seconds > 0))) return;
+  const cfg = ctx.config.testing;
+  const hours = Math.max(0, seconds / 3600);
+  t.stats.engineeringHours += hours;
+  const triageHours = investigation ? hours : hours * 0.5;
+  t.ledger.chargeEngineeringHours(`triage:${ownerId}:${t.chargeSeq++}`, "triage", triageHours, ctx.now, true);
   if (check) {
-    check.investigationHours = (check.investigationHours ?? 0) + hours * 0.5;
+    check.investigationHours = (check.investigationHours ?? 0) + triageHours;
+  }
+  if (investigation) {
+    check.triagedBy = ownerId;
+    return;
   }
 
   const degraded = t.assets
     .filter(a => a.status !== "retired" && (a.maintenanceDebt > 0.25 || a.flakiness > 0.12))
     .sort((a, b) => (b.maintenanceDebt + b.flakiness) - (a.maintenanceDebt + a.flakiness))[0];
-  if (degraded) {
-    const maintHours = hours * cfg.maintenanceAllocation;
+  if (degraded && hours && cfg.maintenanceAllocation) {
+    const maintHours = hours * Math.min(0.5, cfg.maintenanceAllocation);
     t.stats.maintenanceHours += maintHours;
     maintainTestAsset(degraded, {
       now: ctx.now,
@@ -723,13 +783,21 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
   }
 }
 
-export function recordTestingInvestigation(ctx, ownerId, run, diagnosis, confidence = 1) {
+export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefined, confidence = undefined) {
   const t = ctx.testing;
   const check = run?.testingCheckId && t?.checkLog.find(row => row.checkId === run.testingCheckId);
-  if (!check || !t.beliefs.has(ownerId)) return false;
+  if (!check || !t.beliefs.has(ownerId) || check.serial != null && (check.serial !== run.serial || !check.triagedBy) ||
+      check.conclusion && check.conclusion !== "failure" || check.triagedBy && check.triagedBy !== ownerId) return false;
+  const inferred = diagnoseTestingFailure(check);
+  diagnosis ??= inferred?.diagnosis;
+  confidence ??= inferred?.confidence;
+  if (inferred) {
+    if (inferred.diagnosis === "environment" && diagnosis === "flake") diagnosis = "environment";
+    confidence = Math.min(confidence, inferred.confidence);
+  }
   check.investigationIds ??= [];
-  const investigationId = `${ownerId}:${run.serial}`;
-  if (check.investigationIds.includes(investigationId)) return false;
+  const investigationId = `${check.checkId}:investigate:${ownerId}`;
+  if (check.investigationIds.length) return false;
 
   const cause = diagnosis === "code" ? "genuine-defect" :
     diagnosis === "flake" ? "flaky-test" :
@@ -737,6 +805,10 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis, confide
   if (!cause || !Number.isFinite(confidence) || confidence <= 0) return false;
   check.investigationIds.push(investigationId);
   check.investigationOutcome = diagnosis;
+  check.investigationConfidence = clamp01(confidence);
+  for (const defects of t.defects?.values() ?? []) for (const defect of defects) {
+    for (const row of defect.evidence) if (row.checkId === check.checkId) row.investigationId = investigationId;
+  }
   updateTestingBeliefs(t.beliefs.get(ownerId), {
     type: "investigation-outcome",
     genuineDefect: cause === "genuine-defect",
@@ -763,7 +835,8 @@ export function stepTestingOrganization(ctx) {
   const meanBacklog = nonRetired.length
     ? nonRetired.reduce((s, a) => s + a.maintenanceDebt, 0) / nonRetired.length
     : 0;
-  const recentCheckFailed = t.checkLog.slice(-5).some(c => c.conclusion === "failure");
+  const recentFailure = t.checkLog.slice(-5).findLast(c => c.conclusion === "failure");
+  const recentCheckFailed = Boolean(recentFailure);
   const pressure = effectiveReleasePressure(ctx);
 
   for (const id of ctx.roster()) {
@@ -783,7 +856,7 @@ export function stepTestingOrganization(ctx) {
       maxRetries: 2,
       unguardedFixedDefects: t.resolvedDefects.filter(d => d.status === "fixed" && d.discoveredBy.length === 1).length,
       changeAmbiguity: 1 - cfg.requirementsQuality,
-      symptom: t.checkLog.at(-1)?.symptom ?? "failing-assertion",
+      symptom: recentFailure?.symptom,
       requiredChecks: true,
       allowBypass: pressure > 0.55,
     });
@@ -792,7 +865,8 @@ export function stepTestingOrganization(ctx) {
     if (t.decisionsLog.length > 128) t.decisionsLog.shift();
 
     if (decision === "repair-or-quarantine-test") {
-      const flakiest = t.assets.find(a => a.status === "active" && a.flakiness > 0.2);
+      const flakiest = t.assets.find(a => a.status === "active" && recentFailure?.investigationOutcome === "flake" &&
+        recentFailure.failingAssetIds.includes(a.id));
       if (flakiest) {
         quarantineTestAsset(flakiest, ctx.now);
       } else {
@@ -808,7 +882,9 @@ export function stepTestingOrganization(ctx) {
         }
       }
     } else if (decision === "invest-in-automation" || decision === "add-regression-protection") {
-      const strategyName = cfg.defaultStrategy.name;
+      const automated = strategiesFor(cfg, {}).find(s => s.execution !== "human");
+      if (!automated) continue;
+      const strategyName = automated.name;
       if (strategyName === "ai-generated" || strategyName === "agentic-exploratory") {
         const authorBom = createAgentTestingBom("alpha");
         const testBom = createAgentTestingBom(cfg.agentIndependence.differentModelFamilies ? "beta" : "alpha");
@@ -854,7 +930,7 @@ export function stepTestingOrganization(ctx) {
       } else {
         const asset = createTestAsset({
           id: `auto-suite:${t.nextAssetSeq++}`,
-          strategy: strategyName === "scripted-manual" || strategyName === "exploratory" ? "traditional-ci" : strategyName,
+          strategy: automated,
           componentIds: ["core-1"],
           createdAt: ctx.now,
           flakiness: cfg.flakinessBase,
@@ -941,6 +1017,7 @@ export function interveneTesting(ctx, action, options = {}) {
     const res = runExploratorySession({
       seed: ctx.seed,
       sessionId: `player-exp:${t.chargeSeq++}`,
+      actor: firstActor ?? "player",
       tick: ctx.now,
       defects: allOpen,
       beliefs: belief,
@@ -949,15 +1026,22 @@ export function interveneTesting(ctx, action, options = {}) {
       environmentFidelity: cfg.environmentFidelity,
       requirementsQuality: cfg.requirementsQuality,
       documentationCapital: t.stats.documentationCapital,
-      convertDiscoveries: true,
+      convertDiscoveries: strategiesFor(cfg, { domain: component }).some(s => s.execution !== "human"),
       strategy: "exploratory",
     });
     t.stats.exploratoryHours += hours;
     t.stats.engineeringHours += hours;
     t.ledger.chargeEngineeringHours(`player-exp-cost:${t.chargeSeq++}`, "manualExecution", hours, ctx.now, true);
+    const found = new Set(res.discoveredDefects);
+    for (const p of ctx.items.values()) {
+      for (const [i, d] of (t.defects.get(p.key) ?? []).entries()) {
+        if (found.has(d.id)) publishFinding(ctx, p, d, p.bugs[i], "review", firstActor ?? "player");
+      }
+    }
     for (const reg of res.createdRegressionAssets) {
       reg.id = `player-reg:${t.nextAssetSeq++}`;
       t.assets.push(reg);
+      t.ledger.charge(`player-convert:${reg.id}:${t.chargeSeq++}`, "implementation", reg.implementationCost, ctx.now);
     }
     return true;
   }
@@ -979,7 +1063,7 @@ export function testingSnapshot(ctx, truth = false) {
     ...[...t.defects.values()].flat(),
     ...t.resolvedDefects,
   ];
-  const visibleDefects = observableDefects(allDefects);
+  const visibleDefects = observableDefects(allDefects).filter(d => d.status !== "suspected");
   const confirmed = allDefects.filter(d => d.status === "confirmed" || d.status === "fixed");
   const ledgerSummary = t.ledger.summary({
     avoidedIncidentCost: t.avoidedIncidentCost,
@@ -1040,7 +1124,7 @@ export function testingSnapshot(ctx, truth = false) {
       repairCandidates: repairCandidates.slice(0, 12),
     },
     confirmedDefects: visibleDefects,
-    recentChecks: t.checkLog.slice(-12).map(({ underlyingCause: _hidden, ...observable }) => observable),
+    recentChecks: t.checkLog.slice(-12).map(({ underlyingCause: _hidden, failure: _routing, ...observable }) => observable),
     economics: ledgerSummary,
     sustainability: fullMetrics.sustainability,
     agentic: {
@@ -1072,6 +1156,7 @@ export function testingSnapshot(ctx, truth = false) {
       escapedDefects: allDefects.filter(d => d.status === "escaped"),
       checkUnderlyingCauses: t.checkLog.slice(-24),
       metrics: fullMetrics,
+      defects: allDefects,
     },
   });
 }

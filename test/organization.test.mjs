@@ -146,23 +146,23 @@ test("an assigned stewardship rule delays the winning code claim and survives a 
   assert.equal(w.playbooks.organization().components[0].sources[0].kind, "documentation");
   assert.ok(w.playbooks.snapshot().trace.some(r => r.type === "claimed" && r.time >= 10.5 * 3600));
 });
-test("configured interaction strategy reaches completed canonical NPC activity traces", () => {
+test("unassisted work stays human even when the developer prefers tutor assistance", () => {
   const w = town({}, {}, { issues: [{ id: "task", work: { domain: "ui", regions: ["menu"] } }] },
     { ada: { interactionStrategy: "tutor" } }, { developerModel: true });
   w.playbooks.enable(C.playbooks.find(book => book.id === "town.code"), ["ada"]);
   run(w, 1);
   const history = actor(w, "ada").developerActivities.history;
   assert.ok(history.length > 0);
-  assert.ok(history.every(row => row.strategy === "tutor"));
+  assert.ok(history.every(row => row.strategy === "manual"));
   const implementation = history.find(row => row.activity === "implementation");
   assert.ok(implementation);
-  assert.equal(implementation.actor, "shared");
-  assert.equal(implementation.humanParticipation, 0.6);
+  assert.equal(implementation.actor, "human");
+  assert.equal(implementation.humanParticipation, 1);
   assert.equal(implementation.contextAvailability.includes("components"), true);
   assert.equal(w.errors.length, 0);
 });
 test("per-developer learning assumptions are installed in canonical organization state", () => {
-  const ctx = { config: settings({ organization: {}, developers: {
+  const ctx = { config: settings({ developerModel: true, developers: {
     ada: { learningAlternative: "offloading", learningRate: 0.25, forgettingRateDaily: 0 },
   } }),
     roster: () => ["ada"], now: 0, seed: 42, model: { name: item.repo } };
@@ -199,7 +199,8 @@ test("legacy organization runs do not learn developer activities unless the mode
   const w = town({}, {}, { issues: [{ id: "task", work: { domain: "ui", regions: ["menu"] } }] });
   w.playbooks.enable(C.playbooks.find(book => book.id === "town.code"), ["ada"]);
   run(w, 1);
-  assert.deepEqual(actor(w, "ada").developerActivities.history, []);
+  assert.equal("developerActivities" in actor(w, "ada"), false);
+  assert.ok(w.playbooks.save().organization.actors.every(a => !a.developerProfile));
   assert.equal("developerBeliefs" in actor(w, "ada"), false);
   assert.equal(w.errors.length, 0);
 });

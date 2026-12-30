@@ -2,7 +2,39 @@
   "version": 1,
   "model": "testing-effectiveness",
   "oddSpecification": "spec/empirical/testing-effectiveness.md",
-  "calibrationPrinciple": "Published empirical measurements serve as scenario-specific calibration targets for comparable populations, artifact granularities, and tooling generations rather than universal simulation constants.",
+  "calibrationPrinciple": "Source measurements and scenario checks have different estimands. No matched independent validation data are available. Disjoint synthetic seeds test reproducibility, not external validity.",
+  "evidenceClasses": {
+    "direct": "Quantity reported for the source population; not an estimate for RepoTown.",
+    "derived": "Explicit arithmetic summary of reported source quantities.",
+    "transferred": "Proxy requiring a population, unit or task mapping.",
+    "synthetic": "Chosen numerical stress-test or tolerance, not a source measurement.",
+    "qualitative": "Directional finding only; any numerical illustration is assumed.",
+    "hypothesis": "Proposed mechanism without a direct estimate."
+  },
+  "uncertainty": "Except for the reported meta-analysis interval and named source ranges, targetRange values are illustrative sensitivity bounds, not confidence intervals. Scenario SDs are assumed scale and discrepancy, not estimated standard errors. Between-seed SD measures only simulation variability.",
+  "scenarioChecks": {
+    "alshahwan-2024-candidate-funnel": {
+      "evidenceClass": "transferred", "point": 0.1825, "assumedSd": [0.075, 0.05],
+      "mapping": "Accepted / all raw synthetic candidates. 0.25 × 0.73 assumes one recommendation per improving class and one candidate per class, across distinct evaluations. Not a published acceptance fraction."
+    },
+    "fraser-2015-coverage-without-oracle-gain": {
+      "evidenceClass": "synthetic", "point": 0.58, "assumedSd": [0.14, 0.1],
+      "mapping": "Mean component code coverage minus confirmed / introduced defects. No transformation from relative Java class coverage improvements or null discovery result."
+    },
+    "dobslaw-2019-favorable-break-even": {
+      "evidenceClass": "synthetic", "point": 8, "assumedSd": [4, 3],
+      "mapping": "Weeks to avoided-incident value covering automation spend in a frequent-release SaaS scenario, conditional on reaching parity by week 24. Not weekly GUI manual versus automation hours."
+    },
+    "micco-2016-flaky-false-alarm-share": {
+      "evidenceClass": "synthetic", "point": 0.34, "assumedSd": [0.12, 0.07],
+      "mapping": "Suite attempts with flake or broken assertion as primary cause / all suite attempts. Not the per-test flake rate, fraction of failures or fraction of pass-to-fail transitions. Infrastructure is separate."
+    },
+    "sunman-2022-hybrid-exploratory-priming": {
+      "evidenceClass": "synthetic", "point": 0.65, "assumedSd": [0.09, 0.06],
+      "mapping": "Oracle-weighted coverage averaged across simulated components; web crawler reach is qualitative motivation only."
+    }
+  },
+  "sharedAgentCorrelation": { "evidenceClass": "hypothesis", "estimate": null },
   "epistemicCategories": {
     "empirically-supported": "Qualitative directional regularities observed or replicated in primary empirical software-testing studies.",
     "calibrated-parameter": "Scenario-scoped parameter intervals or funnel conversion rates anchored to a documented empirical cohort and experimental regime.",
@@ -21,6 +53,7 @@
       "calibrationTargets": [
         {
           "id": "atg-coverage-efficiency-advantage",
+          "evidenceClass": "direct", "denominator": "Comparisons pooled by the review", "transformation": "Reported standardized effect and interval, not a coverage proportion.",
           "metric": "standardizedCoverageEfficiencyEffect",
           "scenario": "unit-level-human-vs-automated-test-generation",
           "pointEstimate": 0.57,
@@ -31,6 +64,7 @@
         },
         {
           "id": "manual-fault-detection-study-share",
+          "evidenceClass": "derived", "denominator": "21 reviewed studies", "transformation": "14 / 21 rounded to three decimals; not a defect probability.",
           "metric": "manualSuperiorFaultDetectionShare",
           "scenario": "unit-level-weak-oracle-comparison",
           "pointEstimate": 0.667,
@@ -61,22 +95,24 @@
       "calibrationTargets": [
         {
           "id": "assisted-branch-coverage-relative-gain",
+          "evidenceClass": "synthetic", "denominator": "Manual branch coverage within class", "transformation": "Illustrative relative gain inside the reported range; no pooled point inferred.",
           "metric": "relativeBranchCoverageGain",
           "scenario": "short-session-java-unit-testing-with-generator",
           "pointEstimate": 1.2,
           "targetRange": [0.015, 3.0],
           "unit": "relative-gain-ratio",
-          "epistemicStatus": "calibrated-parameter",
+          "epistemicStatus": "assumed-mechanism",
           "notes": "Up to 300% structural coverage increase depending on target class complexity."
         },
         {
           "id": "coverage-only-defect-discovery-delta",
+          "evidenceClass": "qualitative", "denominator": "Java class testing sessions", "transformation": "Zero is an illustrative null, not evidence of equivalence.",
           "metric": "netDefectDiscoveryDelta",
           "scenario": "implementation-derived-oracle-unit-testing",
           "pointEstimate": 0.0,
           "targetRange": [-0.1, 0.1],
           "unit": "relative-defect-delta",
-          "epistemicStatus": "calibrated-parameter",
+          "epistemicStatus": "assumed-mechanism",
           "notes": "Near-zero net defect discovery improvement when generated assertions capture existing buggy behavior and consume human inspection budget."
         }
       ],
@@ -100,6 +136,7 @@
       "calibrationTargets": [
         {
           "id": "dev-testing-time-reduction",
+          "evidenceClass": "direct", "denominator": "Unassisted student testing time", "transformation": "Reported percent reduction converted to signed fraction.",
           "metric": "authoringTestingTimeDelta",
           "scenario": "greenfield-unit-implementation-with-test-generator",
           "pointEstimate": -0.36,
@@ -110,6 +147,7 @@
         },
         {
           "id": "dev-branch-coverage-delta",
+          "evidenceClass": "direct", "denominator": "Student Java class tasks", "transformation": "Reported 13% expressed as a fraction; not a defect-detection change.",
           "metric": "branchCoverageDelta",
           "scenario": "greenfield-unit-implementation-with-test-generator",
           "pointEstimate": 0.13,
@@ -139,6 +177,7 @@
       "calibrationTargets": [
         {
           "id": "industrial-generation-time-reduction",
+          "evidenceClass": "direct", "denominator": "Manual creation time on industrial control programs", "transformation": "Reported approximate reduction expressed as a signed fraction.",
           "metric": "automatedGenerationTimeDelta",
           "scenario": "structured-control-logic-automated-generation",
           "pointEstimate": -0.9,
@@ -149,6 +188,7 @@
         },
         {
           "id": "semantic-timer-logic-oracle-gap",
+          "evidenceClass": "derived", "denominator": "Selected logic, negation and timer faults", "transformation": "Midpoint (12% + 13%) / 2; not a pooled field effect.",
           "metric": "manualVsAutomatedCategoryDetectionDelta",
           "scenario": "stateful-timing-and-logic-faults-at-matched-coverage",
           "pointEstimate": 0.125,
@@ -178,6 +218,7 @@
       "calibrationTargets": [
         {
           "id": "gui-weekly-breakeven-horizon",
+          "evidenceClass": "derived", "denominator": "Weeks of weekly manual GUI sessions in a single product replay", "transformation": "Midpoint (18 + 36) / 2 across two tool-specific modeled intersections of cumulative labor costs. Bounds are scenarios, not a confidence interval.",
           "metric": "breakEvenExecutionCycles",
           "scenario": "weekly-gui-regression-moderate-volatility",
           "pointEstimate": 27,
@@ -188,6 +229,7 @@
         },
         {
           "id": "early-horizon-implementation-cost-share",
+          "evidenceClass": "direct", "denominator": "Total GUI automation cost up to labor parity", "transformation": "Approximate reported fractions 20/23 and 38/44 hours.",
           "metric": "upfrontImplementationCostShare",
           "scenario": "initial-gui-automation-rollout",
           "pointEstimate": 0.87,
@@ -217,12 +259,13 @@
       "calibrationTargets": [
         {
           "id": "exploratory-vs-scripted-discovery-multiplier",
+          "evidenceClass": "qualitative", "denominator": "Scripted yield in matched 90-minute sessions", "transformation": "Direction only; 1.45 and interval are synthetic illustrations.",
           "metric": "sessionDefectDiscoveryMultiplier",
           "scenario": "time-boxed-functional-and-ambiguous-defect-exploration",
           "pointEstimate": 1.45,
           "targetRange": [1.2, 1.8],
           "unit": "discovery-rate-ratio",
-          "epistemicStatus": "calibrated-parameter",
+          "epistemicStatus": "assumed-mechanism",
           "notes": "Higher defect yield per unit human testing effort on interactive, multi-step, and specification-ambiguous fault categories without inflating false positives."
         }
       ],
@@ -246,6 +289,7 @@
       "calibrationTargets": [
         {
           "id": "per-run-flake-rate-anchor",
+          "evidenceClass": "direct", "denominator": "All Google test runs", "transformation": "Same-code pass and fail results, including possible infrastructure, expressed as a fraction.",
           "metric": "perRunFlakyOutcomeRate",
           "scenario": "large-scale-integration-and-system-ci-suite",
           "pointEstimate": 0.015,
@@ -256,6 +300,7 @@
         },
         {
           "id": "false-alarm-pass-to-fail-share",
+          "evidenceClass": "direct", "denominator": "Observed Google pass-to-fail transitions", "transformation": "Reported share involving flaky tests; not a suite false-positive rate.",
           "metric": "flakyShareOfPassToFailTransitions",
           "scenario": "high-cadence-ci-with-low-per-commit-breakage",
           "pointEstimate": 0.84,
@@ -281,47 +326,47 @@
       "authorsOrVenue": "Nadia Alshahwan, Jubin Chheda, Anastasia Finegenova, Beliz Gokkaya, Mark Harman, Inna Harper, Alexandru Marginean, Shubho Sengupta, and Eddy Wang — ACM FSE 2024 Companion / arXiv:2402.09171, 2024 (Automated Unit Test Improvement using Large Language Models at Meta)",
       "population": "Industrial production evaluation of TestGen-LLM extending Kotlin/Java unit test classes on Instagram (Reels, Stories) and Facebook repositories across automated pipelines and three engineering test-a-thons (1,979 target test classes).",
       "evidenceStrength": "industrial-field-deployment (direct production measurement of LLM candidate attrition and human engineer acceptance; no randomized longitudinal defect-escape control arm)",
-      "finding": "LLM-generated candidate tests require multi-stage automated filtering and human review: 75% built cleanly, 57% passed reliably across repeated runs (non-flaky), and 25% measurably increased line coverage; overall ~10%–11.5% of targeted classes received validated improvements, and engineers accepted 73% of surfaced filter-passing test recommendations for production deployment.",
+      "finding": "The detailed Reels/Stories evaluation reports test classes with at least one generated case building (75%), passing reliably (57%) or also increasing coverage (25%). Separate test-a-thons reported 11.5% of targeted classes improved and 73% of recommendations accepted. These are not successive per-candidate conditional probabilities.",
       "calibrationTargets": [
         {
           "id": "llm-build-pass-rate",
-          "metric": "candidateBuildPassFraction",
+          "evidenceClass": "direct", "denominator": "Evaluated Reels/Stories test classes", "transformation": "Fraction with at least one buildable extension.",
+          "metric": "classWithBuildPassFraction",
           "scenario": "llm-unit-test-extension-pipeline",
           "pointEstimate": 0.75,
           "targetRange": [0.6, 0.85],
-          "unit": "candidate-fraction",
-          "epistemicStatus": "calibrated-parameter",
-          "notes": "Fraction of raw LLM-generated test candidates that compile and build without syntax or dependency errors."
+          "unit": "class-fraction",
+          "epistemicStatus": "empirically-supported"
         },
         {
           "id": "llm-nonflaky-pass-rate",
-          "metric": "candidateReliablePassFraction",
+          "evidenceClass": "direct", "denominator": "Evaluated Reels/Stories test classes", "transformation": "Cumulative fraction with at least one reliable passing extension.",
+          "metric": "classWithReliablePassFraction",
           "scenario": "llm-unit-test-extension-pipeline",
           "pointEstimate": 0.57,
           "targetRange": [0.45, 0.7],
-          "unit": "candidate-fraction",
-          "epistemicStatus": "calibrated-parameter",
-          "notes": "Cumulative fraction of generated candidates passing deterministically across repeated executions (5x flake gate)."
+          "unit": "class-fraction",
+          "epistemicStatus": "empirically-supported"
         },
         {
           "id": "llm-coverage-gain-filter-rate",
-          "metric": "candidateIncrementalCoverageFraction",
+          "evidenceClass": "direct", "denominator": "Evaluated Reels/Stories test classes", "transformation": "Cumulative fraction with at least one reliable coverage-improving extension.",
+          "metric": "classWithIncrementalCoverageFraction",
           "scenario": "llm-unit-test-extension-pipeline",
           "pointEstimate": 0.25,
           "targetRange": [0.1, 0.35],
-          "unit": "candidate-fraction",
-          "epistemicStatus": "calibrated-parameter",
-          "notes": "Cumulative fraction of candidates surviving build, non-flakiness, and measurable incremental coverage filters."
+          "unit": "class-fraction",
+          "epistemicStatus": "empirically-supported"
         },
         {
           "id": "llm-human-review-acceptance-rate",
+          "evidenceClass": "direct", "denominator": "Recommendations in Instagram/Facebook test-a-thons", "transformation": "Reported acceptance fraction; not all generated tests.",
           "metric": "humanAcceptanceGivenFiltered",
           "scenario": "engineer-review-of-assured-llm-unit-tests",
           "pointEstimate": 0.73,
           "targetRange": [0.6, 0.85],
-          "unit": "filtered-candidate-fraction",
-          "epistemicStatus": "calibrated-parameter",
-          "notes": "73% human reviewer acceptance on assured candidates; skipping upstream filters floods reviewers with broken, flaky, or redundant diffs."
+          "unit": "recommendation-fraction",
+          "epistemicStatus": "empirically-supported"
         }
       ],
       "transferAssumptions": [
@@ -344,12 +389,13 @@
       "calibrationTargets": [
         {
           "id": "human-seeded-exploration-reach-boost",
+          "evidenceClass": "qualitative", "denominator": "Unguided crawler reach", "transformation": "Direction only; 1.3 and interval are synthetic illustrations.",
           "metric": "seededAutomatedReachMultiplier",
           "scenario": "hybrid-human-seeded-stateful-web-exploration",
           "pointEstimate": 1.3,
           "targetRange": [1.15, 1.55],
           "unit": "reach-efficiency-ratio",
-          "epistemicStatus": "calibrated-parameter",
+          "epistemicStatus": "assumed-mechanism",
           "notes": "Boost in automated P(T) per unit compute on stateful/UI workflows when seeded by prior human exploratory traces."
         }
       ],

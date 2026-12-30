@@ -1,5 +1,6 @@
 import { clamp, fail, isObject } from "./util.js";
 import { draw } from "./playbooks/manifest.js";
+import { createAgentTestingBom, createLatentDefect, evaluateConditionalDetection } from "./testing-model.js";
 
 export const DEVELOPER_CAPABILITIES = Object.freeze([
   "implementation",
@@ -81,6 +82,7 @@ export const INDEPENDENT_ASSESSMENTS = Object.freeze([
   "degraded-agent",
   "stronger-model-adoption",
   "generated-code-incident-recovery",
+  "delayed-retention",
 ]);
 
 const taskActivities = {
@@ -152,6 +154,13 @@ export function createDeveloperProfile(seed, id, now = 0, learningAlternative = 
     lastUpdated: now,
     activityHours: {},
     activityCounts: {},
+    humanActivityHours: 0,
+    cognitiveHours: 0,
+    supervision: {
+      since: now, loadSeconds: 0, peakLoad: 0, overloadSeconds: 0, unattendedSeconds: 0,
+      steeringSeconds: 0, reconstructionSeconds: 0, agentSeconds: 0, humanSeconds: 0, reworkSeconds: 0,
+      completed: 0, abandoned: 0, steeringDelays: [],
+    },
     history: [],
     assessments: [],
   };
@@ -159,6 +168,7 @@ export function createDeveloperProfile(seed, id, now = 0, learningAlternative = 
 
 export function validateDeveloperProfile(profile, now = Number.MAX_SAFE_INTEGER) {
   const bounded = value => Number.isFinite(value) && value >= 0 && value <= 1;
+  const nonnegative = value => Number.isFinite(value) && value >= 0;
   if (!isObject(profile) || typeof profile.id !== "string" || !profile.id ||
       !isObject(profile.capabilities) || !isObject(profile.baseline) ||
       !DEVELOPER_LEARNING_ALTERNATIVES.includes(profile.learningAlternative) ||
@@ -172,6 +182,13 @@ export function validateDeveloperProfile(profile, now = Number.MAX_SAFE_INTEGER)
         !bounded(row.strength) || !bounded(row.before) || !bounded(row.after)) ||
       !Number.isSafeInteger(profile.lastUpdated) || profile.lastUpdated < 0 || profile.lastUpdated > now ||
       !isObject(profile.activityHours) || !isObject(profile.activityCounts) ||
+      !nonnegative(profile.humanActivityHours) || !nonnegative(profile.cognitiveHours) ||
+      !isObject(profile.supervision) || profile.supervision.since > now ||
+      !["since", "loadSeconds", "peakLoad", "overloadSeconds", "unattendedSeconds", "steeringSeconds",
+        "reconstructionSeconds", "agentSeconds", "humanSeconds", "reworkSeconds", "completed", "abandoned"]
+        .every(k => nonnegative(profile.supervision[k])) ||
+      !Array.isArray(profile.supervision.steeringDelays) || profile.supervision.steeringDelays.length > 256 ||
+      !profile.supervision.steeringDelays.every(nonnegative) ||
       Object.entries(profile.activityHours).some(([key, value]) => !activityKey(key) || !Number.isFinite(value) || value < 0) ||
       Object.entries(profile.activityCounts).some(([key, value]) => !activityKey(key) || !Number.isSafeInteger(value) || value < 0) ||
       !Array.isArray(profile.history) || profile.history.length > 64 ||
@@ -205,9 +222,9 @@ export function validateDeveloperProfile(profile, now = Number.MAX_SAFE_INTEGER)
 export function effectiveSupervisionCapacity(activeAgentSessions, supervisionCapacity = 1, coordinationTooling = 0) {
   if (!Number.isSafeInteger(activeAgentSessions) || activeAgentSessions < 0 ||
       !Number.isFinite(supervisionCapacity) || supervisionCapacity <= 0 ||
-      !Number.isFinite(coordinationTooling) || coordinationTooling < 0)
+      !Number.isFinite(coordinationTooling) || coordinationTooling < 0 || coordinationTooling > 1)
     fail("Invalid developer supervision inputs");
-  const effectiveCapacity = supervisionCapacity * (1 + clamp(coordinationTooling, 0, 1));
+  const effectiveCapacity = supervisionCapacity * (1 + coordinationTooling);
   return {
     effectiveCapacity,
     supervisionLoad: activeAgentSessions / effectiveCapacity,
@@ -243,19 +260,41 @@ export function recordIndependentAssessment(profile, {
   return true;
 }
 
+// A disposable attempt uses the normal human detection stages. Return only
+// the submitted observation; the independent answer key lives in the study.
+export function attemptDeveloperProbe(profile, { task, component, seed, at }) {
+  const activity = {
+    "incorrect-patch-review": "verification",
+    "change-explanation": "explanation",
+    "regression-diagnosis": "diagnosis",
+  }[task];
+  if (!activity) fail("Unknown developer probe");
+  const copy = structuredClone(profile);
+  retainDeveloperPractice(copy, at);
+  const defect = createLatentDefect({ seed, id: `${task}:${component}`,
+    category: task === "regression-diagnosis" ? "regression" : "functional-logic",
+    authorBom: task === "regression-diagnosis" ? undefined : createAgentTestingBom("assessment"),
+    discoverability: { affectedComponents: [component], reproducibility: 1 } });
+  const hours = 0.5;
+  const result = evaluateConditionalDetection(defect, {
+    seed, strategy: "exploratory", componentIds: [component], componentFamiliarity: 0,
+    npcExpertise: copy.capabilities.comprehension, effectiveReviewHours: hours, availableTimeHours: hours,
+    npcVerification: activity === "diagnosis" ? copy.capabilities.debugging :
+      activity === "explanation" ? copy.capabilities.comprehension : copy.capabilities.verification,
+  });
+  const response = result.recognized ? { component, finding: defect.discoverability.category } : null;
+  recordDeveloperActivity(copy, { activity, at: at + hours * 3600, effortHours: hours,
+    engagement: 1, feedback: 0, challenge: 1, strategy: "manual" });
+  return { task, response, hours };
+}
+
 export function developerMeasurements(profile, observations = {}) {
   validateDeveloperProfile(profile);
   const activityHours = Object.values(profile.activityHours).reduce((sum, value) => sum + value, 0);
-  const humanActivityHours = profile.history.reduce((sum, row) =>
-    sum + row.effortHours * row.humanParticipation, 0);
-  const cognitiveParticipation = activityHours
-    ? profile.history.reduce((sum, row) =>
-      sum + row.effortHours * row.humanParticipation * row.cognitiveEngagement, 0) / activityHours
-    : 0;
-  const verifiedObjectives = Math.max(0, observations.verifiedObjectives ?? 0);
-  const humanLaborHours = Math.max(0, observations.humanLaborHours ?? humanActivityHours);
-  const supervisionHours = Math.max(0, observations.supervisionHours ?? 0);
-  const reworkHours = Math.max(0, observations.reworkHours ?? 0);
+  const cognitiveParticipation = activityHours ? unit(profile.cognitiveHours / activityHours) : 0;
+  const { verifiedObjectives, humanLaborHours = profile.humanActivityHours,
+    supervisionHours = profile.supervision.steeringSeconds / 3600, reworkHours,
+    delegatedTasks = profile.supervision.completed } = observations;
   const assistedOutcome = Number.isFinite(observations.assistedOutcome) ? clamp(observations.assistedOutcome, 0, 1) : null;
   const independentOutcome = Number.isFinite(observations.independentOutcome)
     ? clamp(observations.independentOutcome, 0, 1) : null;
@@ -264,14 +303,13 @@ export function developerMeasurements(profile, observations = {}) {
   const observedPerformance = Number.isFinite(observations.observedPerformance)
     ? clamp(observations.observedPerformance, 0, 1) : null;
   return {
-    humanLeverage: humanLaborHours > 0 ? verifiedObjectives / humanLaborHours : null,
-    supervisionBurden: verifiedObjectives > 0 ? supervisionHours / verifiedObjectives : null,
+    humanLeverage: humanLaborHours > 0 && verifiedObjectives != null ? verifiedObjectives / humanLaborHours : null,
+    supervisionBurden: delegatedTasks > 0 ? supervisionHours / delegatedTasks : null,
     cognitiveParticipation,
-    reworkAmplification: verifiedObjectives > 0 ? reworkHours / verifiedObjectives : null,
+    reworkAmplification: verifiedObjectives > 0 && reworkHours != null ? reworkHours / verifiedObjectives : null,
     assistanceBenefit: assistedOutcome !== null && independentOutcome !== null
       ? assistedOutcome - independentOutcome : null,
-    agentDependency: assistedOutcome !== null && independentOutcome !== null
-      ? independentOutcome === 0 ? null : 1 - independentOutcome / assistedOutcome : null,
+    agentDependency: assistedOutcome > 0 && independentOutcome !== null ? 1 - independentOutcome / assistedOutcome : null,
     confidenceCalibration: predictedConfidence !== null && observedPerformance !== null
       ? predictedConfidence - observedPerformance : null,
   };
@@ -325,7 +363,7 @@ export function developerProductivityMultiplier(profile, strategy, task) {
   return 1 + 0.30 * participation * (profile.capabilities.implementation - 0.5);
 }
 
-function retain(profile, now) {
+export function retainDeveloperPractice(profile, now) {
   if (now < profile.lastUpdated) fail("Developer evidence cannot move backwards in time");
   const days = (now - profile.lastUpdated) / 86400;
   if (days) {
@@ -346,7 +384,7 @@ export function recordDeveloperActivity(profile, event) {
       ![event.engagement, event.feedback, event.challenge].every(value => value >= 0 && value <= 1))
     fail("Invalid developer activity evidence");
 
-  retain(profile, event.at);
+  retainDeveloperPractice(profile, event.at);
   const participation = unit(event.humanParticipation ?? event.engagement);
   const actor = event.actor ?? (participation === 0 ? "agent" : participation === 1 ? "human" : "shared");
   const cognitiveEngagement = unit(event.cognitiveEngagement ?? event.engagement);
@@ -357,8 +395,9 @@ export function recordDeveloperActivity(profile, event) {
   if (!actors.includes(actor) || event.context !== undefined && !validContext(event.context) ||
       event.evidence !== undefined && !validEvidence(event.evidence))
     fail("Invalid developer activity evidence");
-  const hours = Math.min(8, event.effortHours);
-  const dose = hours / (hours + 1);
+  const hours = event.effortHours;
+  const practice = Math.min(8, hours);
+  const dose = practice / (practice + 1);
   for (const [capability, transfer] of Object.entries(DEVELOPMENT_ACTIVITIES[event.activity].capabilities)) {
     const current = profile.capabilities[capability];
     const growth = profile.learningAlternative === "neutral" ? 0 : profile.learningRate * dose * engagement * feedback *
@@ -369,6 +408,8 @@ export function recordDeveloperActivity(profile, event) {
     profile.capabilities[capability] = unit(current + growth - offloading);
   }
   profile.activityHours[event.activity] = (profile.activityHours[event.activity] ?? 0) + hours;
+  profile.humanActivityHours += hours * participation;
+  profile.cognitiveHours += hours * participation * cognitiveEngagement;
   profile.activityCounts[event.activity] = (profile.activityCounts[event.activity] ?? 0) + 1;
   profile.history.push({
     at: event.at,
@@ -399,6 +440,7 @@ export function recordCompletedDeveloperTask(profile, {
   task,
   strategy,
   effortSeconds,
+  steering = undefined,
   feedback = 0.5,
   challenge = 0.5,
   at,
@@ -406,6 +448,27 @@ export function recordCompletedDeveloperTask(profile, {
   evidence,
 }) {
   const activities = interactionActivities(strategy, task);
+  // The scheduler, not a strategy label, determines whose clock advanced.
+  if (steering) {
+    const phases = [
+      ["context-preparation", steering.brief],
+      ["requirements-clarification", steering.ask],
+      [task === "correction" ? "correction" : "implementation", effortSeconds],
+      ...(strategy === "tutor" ? [["explanation", steering.verify / 2]] : []),
+      ["verification", steering.verify / (strategy === "tutor" ? 2 : 1)],
+    ];
+    for (const [activity, seconds] of phases) {
+      if (!seconds) continue;
+      const machine = activity === "implementation" || activity === "correction";
+      const engagement = machine ? 0 : strategyAssignments[strategy][activity][2];
+      recordDeveloperActivity(profile, {
+        activity, at, strategy, effortHours: seconds / 3600, actor: machine ? "agent" : "human",
+        humanParticipation: machine ? 0 : 1, engagement, cognitiveEngagement: engagement,
+        feedback, challenge, context, evidence, contextAvailability: activities[0].contextAvailability,
+      });
+    }
+    return profile;
+  }
   const hours = Math.max(0, effortSeconds) / 3600 / activities.length;
   for (const activity of activities) {
     recordDeveloperActivity(profile, {

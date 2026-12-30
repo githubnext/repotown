@@ -11,6 +11,9 @@ import {
   applyMergeToTesting,
   evaluateTestingOnPRCheck,
   initializeTesting,
+  produceTestingDefects,
+  saveTesting,
+  testingSnapshot,
   testingSettings,
 } from "../src/engine/playbooks/testing.js";
 import {
@@ -24,6 +27,7 @@ import {
   createTestingBeliefState,
   createTestingLedger,
   DEFECT_CATEGORIES,
+  diagnoseTestingFailure,
   evaluateCheckExecution,
   evaluateConditionalDetection,
   EXECUTION_CAUSES,
@@ -47,7 +51,9 @@ import {
   EMPIRICAL_CALIBRATION_TARGETS,
   EPISTEMIC_CATEGORIES,
   REFERENCE_PATTERNS,
+  evaluateEmpiricalCalibration,
   runTestingValidationSuite,
+  verifyEvidenceCatalog,
 } from "../src/engine/testing-validation.js";
 import {
   answerTestingQuestion,
@@ -449,6 +455,154 @@ test("testing beliefs learn only from a completed, identified investigation", ()
   assert.equal(beliefs.signalTrust, afterInvestigation);
 });
 
+test("workflow flakes and modeled assertions retain distinct attempts across investigation, retry and restore", () => {
+  const book = structuredClone(C.playbooks[0]);
+  book.contributes.at(-1).rule.model = {
+    version: 1, preferenceOffset: [[-1, 50], [1, 50]], startDelayMinutes: [[0, 50], [1, 50]],
+    workMinutes: [[1, 50], [2, 50]], outcome: [["rerun", 99], ["blocked", 1]],
+  };
+  for (const flakePercent of [50, 0]) {
+    const options = { step: 1 / 72, seed: 1, simulation: {
+      setupMinutes: 0, manualMinutes: 0, meetings: [], focusMinutes: 1, flakePercent,
+      testing: { initialAssets: [{ id: "suite", brokenAssertion: 1, flakiness: 0 }] },
+      recovery: { policy: "classified" },
+    } };
+    const world = C.createWorld({
+      ...C.emptyCity("sample/playbooks"), runs: [{ id: "ci", status: "success" }],
+      pulls: [{ id: "p", author: "copilot", health: 100, work: { regions: ["x"] } }],
+    }, options);
+    world.playbooks.enable(C.playbooks[1], ["mona"]);
+    world.playbooks.pin(book);
+    for (let i = 0; i < 30; i++) world.step();
+    assert.equal(world.resolve("p").checks, "failure");
+    const saved = JSON.parse(JSON.stringify(saveOf(world)));
+    const before = world.playbooks.testing();
+    assert.equal(before.recentChecks[0].investigationHours, 0);
+    const replay = hiddenCause => {
+      const copy = structuredClone(saved);
+      copy.playbooks.testing.checkLog[0].underlyingCause = hiddenCause;
+      const w = C.createWorld(copy.data, options, { lots: copy.lots, playbookState: copy.playbooks });
+      w.playbooks.enable(book, ["ducky"]);
+      for (let i = 0; i < 160; i++) w.step();
+      assert.equal(w.resolve("p").checks, "failure");
+      return w.playbooks.testing();
+    };
+    const after = replay("genuine-defect");
+    assert.deepEqual(after, replay("broken-assertion"));
+    const [first, retry] = after.recentChecks;
+    assert.equal(first.investigationOutcome, flakePercent ? "flake" : "code");
+    assert.ok(first.investigationHours > 0 && first.investigationConfidence < 1);
+    assert.equal(first.investigationIds.length, 1);
+    assert.notEqual(after.organization.meanSignalTrust, before.organization.meanSignalTrust);
+    if (flakePercent) {
+      assert.notEqual(first.checkId, retry.checkId);
+      assert.equal(retry.previousRun, first.serial);
+      assert.equal(retry.investigationHours, 0);
+      assert.deepEqual(retry.failingAssetIds, ["suite"]);
+    } else assert.equal(retry, undefined);
+  }
+});
+
+test("concurrent failures pin causal check IDs and never learn from infrastructure or incomplete diagnoses", () => {
+  const ctx = { config: { testing: testingSettings() }, seed: 11, now: 15, items: new Map(), roster: () => ["a"] };
+  initializeTesting(ctx);
+  const p = { kind: "pull", id: "p", key: "p", bugs: [], revision: 0 };
+  ctx.items.set(p.id, p);
+  p.failedRun = { serial: 1, incident: { kind: "runner" } };
+  p.failedReadyRun = { serial: 2, trigger: "ready_for_review" };
+  for (const run of [p.failedRun, p.failedReadyRun]) evaluateTestingOnPRCheck(ctx, p, run, false, "flake");
+  for (let serial = 3; serial < 110; serial++) evaluateTestingOnPRCheck(ctx, p, { serial });
+  initializeTesting(ctx, saveTesting(ctx.testing));
+  const belief = ctx.testing.beliefs.get("a");
+  const initial = belief.signalTrust;
+  recordTestingTriageAndRepair(ctx, p, "a", 600, p.failedRun.testingCheckId, true);
+  recordTestingTriageAndRepair(ctx, p, "a", 600, p.failedRun.testingCheckId, true);
+  assert.equal(ctx.testing.stats.engineeringHours, 1 / 6);
+  assert.ok(recordTestingInvestigation(ctx, "a", p.failedRun));
+  assert.equal(belief.signalTrust, initial);
+  assert.equal(belief.infrastructureFailuresObserved, 1);
+  assert.equal(recordTestingInvestigation(ctx, "a", p.failedReadyRun, "unknown", 0), false);
+  assert.equal(belief.signalTrust, initial);
+  assert.equal(ctx.testing.checkLog.find(c => c.serial === 2).investigationHours, 0);
+  assert.equal(diagnoseTestingFailure({ conclusion: "success", symptom: "assertion-failure" }), null);
+});
+
+test("human-only policies neither seed nor run automatic assets; effective review time changes recognition only", () => {
+  for (const defaultStrategy of ["scripted-manual", "exploratory"]) {
+    const ctx = { config: { testing: testingSettings({ defaultStrategy }) }, now: 0, items: new Map(), roster: () => [] };
+    initializeTesting(ctx);
+    const p = { id: "p", key: "p", kind: "pull", bugs: [{ id: "b", blocking: true }] };
+    evaluateTestingOnPRCheck(ctx, p, { serial: 1 });
+    assert.equal(ctx.testing.assets.length, 0);
+    assert.equal(ctx.testing.checkLog.length, 0);
+    assert.equal(ctx.testing.ledger.summary().testingCost, 0);
+    assert.equal(p.bugs[0].found, undefined);
+    const defect = createLatentDefect({ id: "d" });
+    const outcome = effectiveReviewHours => evaluateConditionalDetection(defect, {
+      strategy: defaultStrategy, availableTimeHours: 1, effectiveReviewHours,
+    });
+    assert.equal(outcome(0).pTrigger, outcome(1).pTrigger);
+    assert.equal(outcome(0).pRecognizeGivenObserve, 0);
+    assert.ok(outcome(1).pRecognizeGivenObserve > 0);
+  }
+});
+
+test("secondary detection follows stable bug identity, retains overlapping evidence and credits only resolved defects", () => {
+  const testing = testingSettings({ secondaryStrategies: ["property-based"], initialAssets: [
+    { id: "primary", componentIds: ["other"], flakiness: 0 },
+    { id: "secondary", strategy: "property-based", componentIds: ["core"], oracleQuality: 1, flakiness: 0 },
+  ] });
+  const ctx = { config: { testing }, seed: 7, now: 10, items: new Map(), roster: () => [] };
+  initializeTesting(ctx);
+  const p = { kind: "pull", id: "p", key: "p", regions: ["core"], revision: 0,
+    bugs: Array.from({ length: 120 }, (_, id) => ({ id: String(id), units: 1, blocking: true, found: null })) };
+  evaluateTestingOnPRCheck(ctx, p, { serial: 1 });
+  const first = p.bugs.find(b => b.found);
+  const d = ctx.testing.defects.get(p.key).find(d => d.id === `p:bug:${first.id}`);
+  assert.deepEqual(d.discoveredBy, ["property-based"]);
+  assert.equal(d.evidence[0].assetId, "secondary");
+  assert.equal(d.evidence[0].revision, 0);
+  assert.equal(d.evidence[0].defectId, d.id);
+  assert.equal(d.evidence[0].actorId, "CI");
+  assert.equal(ctx.testing.avoidedIncidentCost, 0);
+  ctx.testing.assets[0].componentIds = ["core"];
+  evaluateTestingOnPRCheck(ctx, p, { serial: 2, attempt: 1 });
+  assert.ok(ctx.testing.defects.get(p.key).some(defect => defect.discoveredBy.length === 2));
+  p.resolved = [{ ...first, resolved: true, resolvingRevision: 1 }];
+  p.bugs = [{ id: "new", units: 1, blocking: true, found: null }, ...p.bugs.filter(b => b !== first).reverse()];
+  p.revision++;
+  produceTestingDefects(ctx, p);
+  produceTestingDefects(ctx, p);
+  assert.equal(ctx.testing.resolvedDefects.length, 1);
+  assert.equal(ctx.testing.resolvedDefects[0].id, d.id);
+  assert.equal(ctx.testing.defects.get(p.key)[0].id, "p:bug:new");
+  const avoided = ctx.testing.avoidedIncidentCost;
+  assert.ok(avoided > 0);
+  applyMergeToTesting(ctx, p, true);
+  const report = testingSnapshot(ctx, true);
+  assert.equal(report.economics.avoidedIncidentCost, avoided);
+  assert.equal(report.groundTruth.escapedDefects.length, p.bugs.length);
+});
+
+test("testing tracks bill one runtime workflow per attempt, and none without automated investment", () => {
+  for (const options of [{ strategy: "hybrid", baseFlakinessPct: 30 }, { testingBudgetHours: 0 },
+    { strategy: "exploratory", orgArchetype: "legacy" }, { strategy: "scripted-manual" }]) {
+    const sim = testingSimulation(7, options);
+    for (let week = 0; week < 4; week++) sim.advance();
+    const state = sim.inspect(true);
+    for (const t of state.accounting) {
+      assert.equal(t.attempts, t.runs);
+      assert.ok(Math.abs(t.costs.compute - t.runnerCost) < 1e-8);
+      if (t.budgetScale && options.strategy === "hybrid") assert.ok(t.runs > 0 && t.costs.compute > 0);
+      else assert.equal(t.runs + t.costs.compute + t.costs.environment + t.costs.implementation, 0);
+    }
+    const m = sim.measures();
+    assert.equal(m.uniqueConfirmedDefects + m.escapedDefects, state.defects.length);
+    assert.equal(m.uniqueConfirmedDefects, m.uniqueManualDiscoveries + m.uniqueAutomatedDiscoveries + m.overlappingDiscoveries);
+    assert.ok(sim.inspect().checks.every(c => !("underlyingCause" in c)));
+  }
+});
+
 test("exploratory review is accounted after another detector finds the defect without double-counting it", () => {
   const ctx = {
     seed: 33,
@@ -574,7 +728,8 @@ test("town checks use the configured suite, seeded defect mix and runner and inc
   applyMergeToTesting(ctx, pull, true);
   const { categories } = ctx.testing.ledger.summary();
   assert.equal(categories.compute, 2);
-  assert.equal(categories.incidentRemediation, missed * (60 + 0.8 * 140));
+  // Merging without a repair leaves even confirmed defects in production.
+  assert.equal(categories.incidentRemediation, pull.bugs.length * (60 + 0.8 * 140));
 });
 
 test("town simulation and Clover diagnostics preserve strict epistemic boundary between player view and ground truth", () => {
@@ -616,7 +771,7 @@ test("town simulation and Clover diagnostics preserve strict epistemic boundary 
   const restored = C.createWorld(saved.data, options, { lots: saved.lots, playbookState: saved.playbooks });
   assert.equal(restored.playbooks.testing(false).releasePressure, 0.72);
   assert.equal(restored.playbooks.testing(false).assets.activeCount, world.playbooks.testing(false).assets.activeCount);
-  assert.deepEqual(restored.playbooks.testing(false).economics.categories, world.playbooks.testing(false).economics.categories);
+  assert.deepEqual(restored.playbooks.testing(false).economics, world.playbooks.testing(false).economics);
 
   // Clover sanitizer strips injected ground-truth fields and answers all 6 starter prompts.
   const poisonedState = {
@@ -713,7 +868,18 @@ test("Studies A-G, 5-objective Pareto frontier, forecast specification, and camp
   }
 });
 
-test("scientific validation suite verifies 7 POM patterns, empirical calibration, history matching, sensitivity, and held-out interventions", () => {
+test("a censored automation horizon is neither a negative week nor a successful calibration", () => {
+  const target = EMPIRICAL_CALIBRATION_TARGETS.find(t => t.metric === "breakEven");
+  const config = { ...target.config, testingBudgetHours: 0 };
+  const report = evaluateEmpiricalCalibration({
+    seeds: [1], targets: [{ ...target, config }],
+  });
+  assert.equal(report.evaluations[0].simulatedMean, null);
+  assert.equal(report.evaluations[0].missingOrCensored, 1);
+  assert.deepEqual(report.failedTargets, [target.id]);
+});
+
+test("scientific validation reports synthetic scenario mismatches, history matching, sensitivity and held-out directions", () => {
   assert.equal(EPISTEMIC_CATEGORIES.length, 4);
   assert.equal(REFERENCE_PATTERNS.length, 7);
   assert.ok(EMPIRICAL_CALIBRATION_TARGETS.length >= 5);
@@ -723,13 +889,18 @@ test("scientific validation suite verifies 7 POM patterns, empirical calibration
   );
   const report = runTestingValidationSuite({ evidenceCatalog });
 
-  assert.equal(report.patterns.passedCount, 7, JSON.stringify(report.patterns.results?.filter(p => !p.passed)));
-  assert.equal(report.calibration.allCalibrated, true);
-  assert.ok(report.calibration.maxImplausibility <= 3.0);
+  assert.equal(report.patterns.passedCount + report.patterns.failedPatterns.length, 7);
+  assert.equal(report.calibration.independentEvidence, false);
+  assert.ok(report.calibration.evaluations.every(e => e.denominator && e.limitation && e.transformation &&
+    ["transferred", "synthetic"].includes(e.evidenceClass)));
   assert.ok(report.historyMatching.nroyCount > 0);
   assert.ok(Object.keys(report.sensitivity.indices).length >= 5);
   assert.ok(Array.isArray(report.sensitivity.identifiability.collinearPairs));
-  assert.equal(report.heldOutInterventions.allValidated, true);
+  assert.equal(report.heldOutInterventions.independentEvidence, false);
+  assert.equal(report.heldOutInterventions.allDirectionsReplicated,
+    report.heldOutInterventions.results.every(r => r.directionMatched));
   assert.equal(report.catalogCheck.valid, true);
+  evidenceCatalog.scenarioChecks["alshahwan-2024-candidate-funnel"].evidenceClass = "direct";
+  assert.equal(verifyEvidenceCatalog(evidenceCatalog).valid, false);
   assert.ok(report.limitations.length >= 4);
 });

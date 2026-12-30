@@ -13,13 +13,13 @@ import {
   createTestingBeliefState,
   createTestingLedger,
   DEFECT_CATEGORIES,
+  diagnoseTestingFailure,
   evaluateCheckExecution,
   evaluateConditionalDetection,
   maintainTestAsset,
   observableDefects,
   quarantineTestAsset,
-  reactivateTestAsset,
-  resolveTestingPolicy,
+  recordTestingEvidence,
   resolveTestingStrategy,
   retireTestAsset,
   runAgenticTestPipeline,
@@ -282,7 +282,8 @@ export function testingStudySettings(input = {}) {
     evaluationActor: enumDefault(input.evaluationActor, EVALUATION_ACTOR_OPTIONS, "auto", `${at}.evaluationActor`),
     orgArchetype: enumDefault(input.orgArchetype, ORG_ARCHETYPES, "saas", `${at}.orgArchetype`),
     testingBudgetHours: wholeDefault(input.testingBudgetHours, 0, 120, 24, `${at}.testingBudgetHours`),
-    automationSharePct: wholeDefault(input.automationSharePct, 0, 100, 55, `${at}.automationSharePct`),
+    automationSharePct: wholeDefault(input.automationSharePct, 0, 100,
+      ["scripted-manual", "exploratory"].includes(input.strategy) ? 0 : 55, `${at}.automationSharePct`),
     exploratorySharePct: wholeDefault(input.exploratorySharePct, 0, 100, 35, `${at}.exploratorySharePct`),
     maintenanceSharePct: wholeDefault(input.maintenanceSharePct, 0, 85, 20, `${at}.maintenanceSharePct`),
     releasePerWeek: wholeDefault(input.releasePerWeek, 1, 28, 4, `${at}.releasePerWeek`),
@@ -480,8 +481,7 @@ export function testingWorkloadCalendar(seed, settings) {
 
 /**
  * Execute one lightweight track (primary or CRN counterfactual) for a single week.
- * When `withActionsRuntime` is true, dispatches real GitHub Actions workflow runs
- * on `createActionRuntime` to model runner contention, retries, cancellations, and compute billing.
+ * Dispatch one Actions workflow per automated attempt on each funded track.
  *
  * @param {object} track
  * @param {object} weekEntry
@@ -532,27 +532,18 @@ function advanceTrackOneWeek(track, weekEntry) {
 
   const maintShare = clamp(track.dynamicMaintShare, 0, 0.85);
   const remainingShare = Math.max(0, 1 - maintShare);
-  const autoShare = clamp(track.dynamicAutoShare, 0, 1) * remainingShare;
+  const autoShare = settings.automationSharePct ? clamp(track.dynamicAutoShare, 0, 1) * remainingShare : 0;
   const humanTestingShare = Math.max(0, remainingShare - autoShare);
   const exploratoryFractionOfHuman = track.resolvedStrategy.name === "exploratory"
-    ? Math.max(0.75, settings.exploratorySharePct / 100)
+    ? 1
     : track.resolvedStrategy.name === "scripted-manual"
-      ? Math.min(0.15, settings.exploratorySharePct / 100)
+      ? 0
       : clamp(track.dynamicExploratoryShare, 0, 1);
 
   const plannedMaintenanceHours = baseHours * maintShare;
   const plannedAutoInvestmentHours = baseHours * autoShare;
   const plannedExploratoryHours = baseHours * humanTestingShare * exploratoryFractionOfHuman;
   const plannedScriptedManualHours = baseHours * humanTestingShare * (1 - exploratoryFractionOfHuman);
-
-  const strategyPolicy = {
-    defaultStrategy: {
-      name: settings.strategy,
-      ...(settings.designActor !== "auto" && { design: settings.designActor }),
-      ...(settings.executionActor !== "auto" && { execution: settings.executionActor }),
-      ...(settings.evaluationActor !== "auto" && { evaluation: settings.evaluationActor }),
-    },
-  };
 
   const independence = {
     separateAgents: settings.sameAgentForTests === 0,
@@ -575,11 +566,7 @@ function advanceTrackOneWeek(track, weekEntry) {
       );
 
   // 1. Automated / agentic test creation investment for this week.
-  const usesAutomatedAssets = (
-    track.resolvedStrategy.execution !== "human" ||
-    plannedAutoInvestmentHours >= 0.35
-  ) && !(track.resolvedStrategy.name === "scripted-manual" && settings.automationSharePct === 0)
-    && !(track.resolvedStrategy.name === "exploratory" && settings.automationSharePct === 0 && settings.convertExploratoryToRegression === 0);
+  const usesAutomatedAssets = plannedAutoInvestmentHours > 0;
 
   if (usesAutomatedAssets && week === 1 && budgetScale > 0) {
     const implMul = settings.implementationCostMultiplierPct / 100;
@@ -627,7 +614,7 @@ function advanceTrackOneWeek(track, weekEntry) {
           seed: hash(`${seed}:w${week}:cand:${c}`),
           candidateId: `ag-w${week}-${c + 1}`,
           agentCapability: track.resolvedStrategy.name === "agentic-exploratory" ? 0.82 : 0.74,
-          strategy: track.resolvedStrategy.name,
+          strategy: track.resolvedStrategy,
           componentIds: [targetComp, secondComp],
           tick: week * 7,
           authorBom,
@@ -678,7 +665,8 @@ function advanceTrackOneWeek(track, weekEntry) {
           track.assets.push(candidateRes.asset);
         }
       } else {
-        const assetStrat = resolvePolicyStrategyForAsset(strategyPolicy, targetComp);
+        const assetStrat = track.resolvedStrategy.execution === "human"
+          ? resolveTestingStrategy("traditional-ci") : track.resolvedStrategy;
         const protectedSlot = `origin:${targetComp}:slot-${((week + c) % 4) + 1}`;
         const created = createTestAsset({
           id: `ci-w${week}-${c + 1}`,
@@ -687,20 +675,20 @@ function advanceTrackOneWeek(track, weekEntry) {
           createdAt: week,
           implementationCost: unitCreationHours * ledger.pricing.engineerHourlyCost,
           oracleQuality: clamp(
-            oracleStrength * (assetStrat === "property-based" ? 1.12 : 1.0),
+            oracleStrength * (assetStrat.name === "property-based" ? 1.12 : 1.0),
             0.05,
             0.98,
           ),
           relevance: clamp(0.86 - 0.22 * existingCoverage, 0.35, 0.96),
           flakiness: clamp(
-            perAssetFlakiness * (assetStrat === "generative" ? 1.25 : 0.85) * (settings.quarantinePolicy === "proactive" ? 0.65 : 1.0),
+            perAssetFlakiness * (assetStrat.name === "generative" ? 1.25 : 0.85),
             0,
             0.65,
           ),
           redundancy: clamp(existingCoverage * 0.55, 0, 0.78),
           codeCoverage: clamp(0.56 - 0.16 * existingCoverage, 0.24, 0.82),
           behavioralCoverage: clamp(0.54 * oracleStrength * (1 - 0.25 * existingCoverage), 0.05, 0.82),
-          mutationScore: clamp(oracleStrength * (assetStrat === "property-based" ? 0.92 : 0.78), 0.04, 0.96),
+          mutationScore: clamp(oracleStrength * (assetStrat.name === "property-based" ? 0.92 : 0.78), 0.04, 0.96),
           protectedDefectIds: [protectedSlot],
         });
         track.assets.push(created);
@@ -746,10 +734,12 @@ function advanceTrackOneWeek(track, weekEntry) {
   let remainingMaintHours = plannedMaintenanceHours;
   if (remainingMaintHours > 0.10) {
     const hourlyRate = ledger.pricing.engineerHourlyCost;
+    const priority = a => a.maintenanceDebt / hourlyRate + (a.flakeStrikes ?? 0) * 0.1 +
+      (a.status === "quarantined" ? 0.5 : 0);
     const candidates = track.assets
       .map((a, idx) => ({ a, idx }))
-      .filter(({ a }) => a.status !== "retired" && (a.maintenanceDebt > 5 || (a.brokenAssertion ?? 0) > 0.03 || a.flakiness > 0.02 || a.status === "quarantined"))
-      .sort((x, y) => ((y.a.maintenanceDebt / hourlyRate) + (y.a.brokenAssertion ?? 0) + y.a.flakiness + (y.a.status === "quarantined" ? 0.5 : 0)) - ((x.a.maintenanceDebt / hourlyRate) + (x.a.brokenAssertion ?? 0) + x.a.flakiness + (x.a.status === "quarantined" ? 0.5 : 0)));
+      .filter(({ a }) => a.status !== "retired" && (a.maintenanceDebt > 5 || a.flakeStrikes || a.status === "quarantined"))
+      .sort((x, y) => priority(y.a) - priority(x.a));
 
     for (const { a, idx } of candidates) {
       if (remainingMaintHours <= 0.05) break;
@@ -761,14 +751,11 @@ function advanceTrackOneWeek(track, weekEntry) {
       const needed = Math.max(a.status === "quarantined" ? 0.65 : 0.20, debtHours + (a.status === "quarantined" ? 1.15 : 0));
       const spent = Math.min(remainingMaintHours, needed);
       const effortFraction = clamp(spent / needed, 0.15, 1);
-      const { asset: repaired } = maintainTestAsset(a, {
+      maintainTestAsset(a, {
         now: week,
         effortFraction,
         oracleImprovement: 0.04 * (settings.oracleStrengthPct / 100),
       });
-      track.assets[idx] = repaired.status === "quarantined" && effortFraction >= 0.75 && repaired.flakiness <= 0.012 && (repaired.brokenAssertion ?? 0) <= 0.05
-        ? reactivateTestAsset(repaired, week)
-        : repaired;
       remainingMaintHours -= spent;
       track.allocationHours.maintenance += spent;
       track.humanWorkloadHours += spent;
@@ -820,28 +807,22 @@ function advanceTrackOneWeek(track, weekEntry) {
     // 2a. Automated GitHub Actions workflow + check execution.
     if (selectedAssets.length > 0 && (rev.releaseGate || track.resolvedStrategy.execution !== "human")) {
       const totalCohortUnits = selectedAssets.reduce((s, a) => s + (a.cohortSize ?? 1), 0);
-      if (runtime && rev.releaseGate) {
-        runtime.advance(weekClockSeconds);
-        // Supersede previous in-flight run on rapid revision cadence when releasePerWeek is high.
-        const workflowName = totalCohortUnits > 28 ? "ci-heavy" : "ci";
-        runtime.publish({
-          organization: "studio",
-          enterprise: "example",
-          repository: "studio/product",
-          type: "pull_request",
-          activity: "synchronize",
-          actor: rev.authoredByAgent ? "bot" : "developer",
-          sha: rev.id,
-        }, workflowName);
-      }
-
       const maxRetries = settings.maxCheckRetries;
-      let finalAttemptResult = null;
-      let attemptsUsed = 0;
-      const openRevisionDefects = revDefects.filter(d => d.status === "latent");
+      runtime.advance(Math.max(weekClockSeconds, runtime.now));
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        attemptsUsed++;
+        const checkId = `${rev.id}:attempt:${attempt}`;
+        const [run] = runtime.publish({
+          organization: "studio", enterprise: "example", repository: "studio/product",
+          type: "pull_request", activity: "synchronize", actor: rev.authoredByAgent ? "bot" : "developer",
+          sha: rev.id,
+        }, totalCohortUnits > 28 ? "ci-heavy" : "ci");
+        runtime.advance(runtime.now);
+        while (!run.conclusion) runtime.advance(runtime.nextTime());
+        for (const job of run.jobs) if (job.startedAt != null && job.eligibleAt != null) {
+          track.queueSeconds += job.startedAt - job.eligibleAt;
+          track.startedJobs++;
+        }
         const queuePressure = clamp(
           (totalCohortUnits / Math.max(1, settings.runnerCapacity * 12)) - 0.55,
           0,
@@ -849,9 +830,9 @@ function advanceTrackOneWeek(track, weekEntry) {
         );
         const checkEval = evaluateCheckExecution({
           seed: hash(`${seed}:${rev.id}`),
-          runKey: `${rev.id}:attempt:${attempt}`,
+          runKey: checkId,
           assets: selectedAssets,
-          defects: openRevisionDefects,
+          defects: revDefects,
           environmentFidelity: clamp(profile.environmentFidelity + track.requirementsBonus * 0.25, 0.25, 0.98),
           requirementsQuality: clamp(profile.requirementsQuality + track.requirementsBonus, 0.20, 0.98),
           infrastructureFailureRate: 0.008,
@@ -860,13 +841,16 @@ function advanceTrackOneWeek(track, weekEntry) {
           independence,
           executionOrdinal: attempt,
         });
-        finalAttemptResult = checkEval;
-        checkTurnaroundSeconds += checkEval.observable.durationSeconds * (1 + 0.45 * queuePressure);
-
-        // Charge test environment cost per check attempt.
-        if (!runtime) {
-          const fallbackComputeUsd = checkEval.observable.durationSeconds * ledger.pricing.runnerSecondCost;
-          ledger.charge(`${rev.id}:a${attempt}:compute`, "compute", fallbackComputeUsd, week);
+        const turnaroundSeconds = Math.max(runtime.now - run.createdAt, checkEval.observable.durationSeconds);
+        checkTurnaroundSeconds += turnaroundSeconds;
+        const observedAt = runtime.now / 3600;
+        const check = {
+          checkId, revId: rev.id, week, attempt, runId: run.id, ...checkEval.observable, turnaroundSeconds,
+          underlyingCause: checkEval.latent.underlyingCause, investigationHours: 0,
+        };
+        track.checkHistory.push(check);
+        for (const event of checkEval.latent.evidence ?? []) {
+          recordTestingEvidence(revDefects.find(d => d.id === event.defectId), { ...event, checkId, observedAt });
         }
         ledger.charge(
           `${rev.id}:a${attempt}:env`,
@@ -875,28 +859,22 @@ function advanceTrackOneWeek(track, weekEntry) {
           week,
         );
 
-        if (checkEval.observable.conclusion === "success") break;
+        if (check.conclusion !== "failure") break;
         if (
           attempt < maxRetries &&
-          (checkEval.observable.symptom === "intermittent-failure" ||
-            checkEval.observable.symptom === "runner-error" ||
+          (check.symptom === "intermittent-failure" ||
+            check.symptom === "runner-error" ||
             track.beliefs.signalTrust < 0.86)
         ) {
           continue;
         }
-        break;
-      }
-
-      if (finalAttemptResult) {
-        const checkFailed = finalAttemptResult.observable.conclusion === "failure";
-        let investigationHours = 0;
-
-        if (checkFailed) {
+        const diagnosis = diagnoseTestingFailure(check);
+        if (diagnosis) {
           track.recentCheckFailures++;
           const actionChoice = chooseTestingAction(track.beliefs, {
             checkFailed: true,
-            symptom: finalAttemptResult.observable.symptom,
-            retriesUsed: maxRetries,
+            symptom: check.symptom,
+            retriesUsed: attempt,
             maxRetries,
             deadlinePressure: track.effectiveDeadlinePressure,
             maintenanceBacklogRatio: clamp(track.currentBacklogHours() / Math.max(4, baseHours), 0, 1),
@@ -912,12 +890,8 @@ function advanceTrackOneWeek(track, weekEntry) {
           const bypassedOrIgnored = actionChoice.decision === "accept-release-risk";
 
           if (!bypassedOrIgnored && investigationRemainingHours > 0.12) {
-            const neededHours = finalAttemptResult.latent.underlyingCause === "flaky-test"
-              ? 0.45
-              : finalAttemptResult.latent.underlyingCause === "broken-assertion"
-                ? 0.60
-                : 0.75;
-            investigationHours = Math.min(investigationRemainingHours, neededHours);
+            const investigationHours = Math.min(investigationRemainingHours, diagnosis.hours);
+            check.investigationHours = investigationHours;
             investigationRemainingHours -= investigationHours;
             track.allocationHours.triage += investigationHours;
             track.humanWorkloadHours += investigationHours;
@@ -929,61 +903,38 @@ function advanceTrackOneWeek(track, weekEntry) {
               true,
             );
 
-            const trueAlarm = finalAttemptResult.latent.underlyingCause === "genuine-defect";
+            if (investigationHours < diagnosis.hours) {
+              track.ignoredFailuresCount++;
+              break;
+            }
+            const investigationId = `${checkId}:triage`;
+            Object.assign(check, { investigationId, diagnosis: diagnosis.diagnosis, confidence: diagnosis.confidence });
             track.beliefs = updateTestingBeliefs(track.beliefs, {
               type: "investigation-outcome",
-              genuineDefect: trueAlarm,
-              cause: finalAttemptResult.latent.underlyingCause,
+              genuineDefect: diagnosis.diagnosis === "code",
+              cause: diagnosis.diagnosis === "flake" ? "flaky-test" :
+                diagnosis.diagnosis === "environment" ? "environment-failure" : "genuine-defect",
+              confidence: diagnosis.confidence,
             });
-
-            if (trueAlarm && finalAttemptResult.latent.detectedDefects.length > 0) {
-              const confirmHour = (week - 1) * 168 + 18 + Math.round(checkTurnaroundSeconds / 3600) + investigationHours;
-              const detectedIdSet = new Set(finalAttemptResult.latent.detectedDefects);
-              for (const d of revDefects) {
-                if (detectedIdSet.has(d.id)) {
-                  confirmDefectInTrack(d, "automated", confirmHour);
-                }
-              }
+            if (diagnosis.diagnosis === "code") {
+              for (const event of checkEval.latent.evidence ?? []) recordTestingEvidence(
+                revDefects.find(d => d.id === event.defectId), { ...event, checkId, observedAt, investigationId,
+                  confirmedAt: event.detected ? observedAt + investigationHours : null });
               revisionBlockedOrFixed = true;
-            } else if (!trueAlarm) {
-              // Triage repair + quarantine policy handling on flaky or broken test assets!
-              applyQuarantinePolicyToFailingAssets(
-                track,
-                finalAttemptResult.latent.flakyAssetIds,
-                finalAttemptResult.latent.brokenAssetIds,
-                week,
-              );
+            } else if (diagnosis.diagnosis === "flake") {
+              applyQuarantinePolicyToFailingAssets(track, check.failingAssetIds, week);
             }
           } else {
             // Failure signal ignored or bypassed under low trust / deadline pressure / exhausted triage!
             track.ignoredFailuresCount++;
-            track.beliefs = updateTestingBeliefs(track.beliefs, { type: "uninvestigated-failure" });
           }
-        } else if (finalAttemptResult.observable.conclusion === "success") {
-          track.beliefs = updateTestingBeliefs(track.beliefs, { type: "clean-check" });
         }
+        break;
+      }
 
-        track.checkHistory.push({
-          revId: rev.id,
-          week,
-          attempts: attemptsUsed,
-          conclusion: finalAttemptResult.observable.conclusion,
-          underlyingCause: finalAttemptResult.latent.underlyingCause,
-          durationSeconds: finalAttemptResult.observable.durationSeconds,
-          turnaroundSeconds: checkTurnaroundSeconds,
-          investigationHours,
-        });
-
-        // Release delay cost when check turnaround + retries exceed normal flow window.
-        if (checkTurnaroundSeconds > 420 && rev.releaseGate) {
-          const delayedHours = (checkTurnaroundSeconds - 420) / 3600;
-          ledger.charge(
-            `${rev.id}:release-delay`,
-            "releaseDelay",
-            delayedHours * ledger.pricing.releaseDelayHourCost * 0.25,
-            week,
-          );
-        }
+      if (checkTurnaroundSeconds > 420 && rev.releaseGate) {
+        const delayedHours = (checkTurnaroundSeconds - 420) / 3600;
+        ledger.charge(`${rev.id}:release-delay`, "releaseDelay", delayedHours * ledger.pricing.releaseDelayHourCost * 0.25, week);
       }
     }
 
@@ -1014,11 +965,12 @@ function advanceTrackOneWeek(track, weekEntry) {
           scenarioKey: `scripted-plan:${rev.componentId}:v${Math.floor(week / 4)}`,
           codeRevision: rev.behaviorDelta > 0.32 ? rev.id : `stable:${rev.componentId}`,
         });
-        if (det.detected) {
-          const confirmHour = (week - 1) * 168 + 32;
-          confirmDefectInTrack(defect, "manual", confirmHour);
-          revisionBlockedOrFixed = true;
-        }
+        const observedAt = Math.max(weekClockSeconds, runtime?.now ?? 0) / 3600 + execHours;
+        if (det.observed) recordTestingEvidence(defect, {
+          strategy: "scripted-manual", actor: "tester", channel: "manual", checkId: `${rev.id}:manual`,
+          observedAt, confirmedAt: det.detected ? observedAt : null,
+        });
+        if (det.detected) revisionBlockedOrFixed = true;
       }
     }
 
@@ -1032,16 +984,14 @@ function advanceTrackOneWeek(track, weekEntry) {
   if (runtime) {
     const weekEndSeconds = week * 7 * 86400;
     runtime.advance(weekEndSeconds);
-    runtime.check();
-    const inspected = runtime.inspect();
-    const cumulativeRunnerUsd = inspected.totals.cost + inspected.totals.infrastructure;
+    // One pool with no idle/start-up price: bill the runtime's actual service clock.
+    const cumulativeRunnerUsd = runtime.service * ledger.pricing.runnerSecondCost;
     const deltaUsd = Math.max(0, cumulativeRunnerUsd - track.lastChargedRuntimeUsd);
     track.lastChargedRuntimeUsd = cumulativeRunnerUsd;
     if (deltaUsd > 0) {
       ledger.charge(`w${week}:actions-pool`, "compute", deltaUsd, week);
     }
-    track.latestQueueWaitSeconds = inspected.resources?.eligibleWait ?? inspected.queueLatency?.mean ?? 0;
-    track.latestRuntimeLatencyP95 = inspected.queueLatency?.p95 ?? 0;
+    track.latestQueueWaitSeconds = track.queueSeconds / Math.max(1, track.startedJobs);
   }
 
   // 3. Exploratory testing sessions (human or agentic exploratory) across active defects!
@@ -1062,22 +1012,12 @@ function advanceTrackOneWeek(track, weekEntry) {
       : componentIds;
     const charterCount = clamp(Math.ceil(totalExploratoryHours / 3.0), 1, charterPool.length);
     const hoursPerCharter = totalExploratoryHours / charterCount;
-    const allowRegressionConversion =
-      settings.convertExploratoryToRegression === 1 &&
-      !(track.resolvedStrategy.name === "scripted-manual" && settings.automationSharePct === 0);
-
-    const currentWeekPool = track.defects.filter(
-      d => d.status === "latent" || d.status === "suspected" || (d.status === "confirmed" && d.introducedAt >= weekStartHour),
-    );
-    const alreadyConfirmedIds = new Set(currentWeekPool.filter(d => d.status === "confirmed").map(d => d.id));
-    for (const d of currentWeekPool) {
-      if (alreadyConfirmedIds.has(d.id)) d.status = "latent";
-    }
+    const allowRegressionConversion = usesAutomatedAssets && settings.convertExploratoryToRegression === 1;
+    const currentWeekPool = track.defects.filter(d => d.introducedAt >= weekStartHour);
 
     const sessionStrat = isAgenticExploratory ? "agentic-exploratory" : "exploratory";
     let totalDocGain = 0;
     let totalReqGain = 0;
-    const discoveredIdSet = new Set();
     const newRegressionAssets = [];
 
     for (let cIdx = 0; cIdx < charterCount; cIdx++) {
@@ -1085,7 +1025,8 @@ function advanceTrackOneWeek(track, weekEntry) {
       const expRes = runExploratorySession({
         seed: hash(`${seed}:exp:${week}:${cIdx}`),
         sessionId: `w${week}:${sessionComp}:${cIdx}`,
-        tick: (week - 1) * 168 + 44 + cIdx * 3,
+        tick: weekStartHour + 124 + cIdx * 3,
+        actor: isAgenticExploratory ? "agent" : "tester",
         defects: currentWeekPool,
         beliefs: track.beliefs,
         component: sessionComp,
@@ -1099,12 +1040,7 @@ function advanceTrackOneWeek(track, weekEntry) {
       });
       totalDocGain += expRes.documentationGain;
       totalReqGain += expRes.requirementsClarityGain;
-      for (const did of expRes.discoveredDefects) discoveredIdSet.add(did);
       for (const ra of expRes.createdRegressionAssets) newRegressionAssets.push(ra);
-    }
-
-    for (const d of currentWeekPool) {
-      if (alreadyConfirmedIds.has(d.id)) d.status = "confirmed";
     }
 
     if (isAgenticExploratory) {
@@ -1127,12 +1063,6 @@ function advanceTrackOneWeek(track, weekEntry) {
 
     track.documentationCapital = clamp(track.documentationCapital + totalDocGain, 0, 1.5);
     track.requirementsBonus = clamp(track.requirementsBonus + totalReqGain, 0, 0.32);
-
-    for (const d of currentWeekPool) {
-      if (discoveredIdSet.has(d.id)) {
-        confirmDefectInTrack(d, isAgenticExploratory ? "automated" : "manual", (week - 1) * 168 + 48);
-      }
-    }
 
     if (newRegressionAssets.length > 0) {
       track.exploratoryConversionCount += newRegressionAssets.length;
@@ -1162,8 +1092,9 @@ function advanceTrackOneWeek(track, weekEntry) {
   // 5. Uncaught defects from this week's revisions escape into production at release!
   const newlyEscaped = [];
   for (const d of track.defects) {
-    if (d.status === "latent") {
+    if (d.status === "latent" || d.status === "suspected") {
       d.status = "escaped";
+      d.escapedAt = week * 168;
       newlyEscaped.push(d);
     }
   }
@@ -1197,77 +1128,14 @@ function advanceTrackOneWeek(track, weekEntry) {
   track.week = week;
 }
 
-/**
- * Resolve asset-level strategy name from policy.
- * @param {object} policy
- * @param {string} componentId
- */
-function resolvePolicyStrategyForAsset(policy, componentId) {
-  const res = resolveTestingPolicy(policy, { component: componentId, stage: "pull_request" });
-  return TESTING_STRATEGIES.includes(/** @type {any} */ (res.name)) ? res.name : "traditional-ci";
-}
-
-/**
- * Mark a defect confirmed (or record overlapping multi-strategy discovery if already confirmed in the same revision window).
- * @param {any} defect
- * @param {"manual" | "automated"} channel
- * @param {number} confirmHour
- */
-function confirmDefectInTrack(defect, channel, confirmHour) {
-  if (!defect.discoveredBy.includes(channel)) {
-    defect.discoveredBy.push(channel);
-  }
-  if (defect.status === "latent") {
-    defect.status = "confirmed";
-    defect.confirmedAt = confirmHour;
-    defect.observableEvidence = {
-      channel,
-      confirmedAt: confirmHour,
-    };
-  }
-}
-
-/**
- * Apply configured quarantine policy to flaky or broken test assets after triage.
- * @param {any} track
- * @param {string[]} flakyIds
- * @param {string[]} brokenIds
- * @param {number} week
- */
-function applyQuarantinePolicyToFailingAssets(track, flakyIds, brokenIds, week) {
+function applyQuarantinePolicyToFailingAssets(track, failingIds, week) {
   const policy = track.settings.quarantinePolicy;
-  const maintAllocated = track.settings.maintenanceSharePct > 0;
-  const flakySet = new Set(flakyIds);
-  const brokenSet = new Set(brokenIds);
-
-  track.assets = track.assets.map(asset => {
-    if (asset.status !== "active") return asset;
-    // When engineers triage a broken assertion and maintenance isn't completely starved, they update the broken assertion on the PR.
-    let updated = asset;
-    if (brokenSet.has(asset.id)) {
-      const repairRatio = maintAllocated ? 0.18 : 0.72;
-      updated = {
-        ...asset,
-        brokenAssertion: clamp((asset.brokenAssertion ?? 0) * repairRatio, 0, 0.95),
-        maintenanceDebt: Math.max(0, asset.maintenanceDebt * (maintAllocated ? 0.65 : 0.92)),
-      };
-    }
-    if (policy === "none") return updated;
-    if (policy === "proactive" && (flakySet.has(updated.id) || brokenSet.has(updated.id))) {
-      if (updated.flakiness >= 0.008 || (updated.brokenAssertion ?? 0) >= 0.08) {
-        return quarantineTestAsset(updated, week);
-      }
-    }
-    if (policy === "conservative" && (flakySet.has(updated.id) || brokenSet.has(updated.id))) {
-      const strikes = (updated.flakeStrikes ?? 0) + (flakySet.has(updated.id) ? 1 : 0);
-      const withStrike = { ...updated, flakeStrikes: strikes };
-      if (strikes >= 2 || withStrike.flakiness >= 0.028 || ((withStrike.brokenAssertion ?? 0) >= 0.18 && withStrike.maintenanceDebt >= 25)) {
-        return quarantineTestAsset(withStrike, week);
-      }
-      return withStrike;
-    }
-    return updated;
-  });
+  if (policy === "none") return;
+  for (const asset of track.assets) {
+    if (asset.status !== "active" || !failingIds.includes(asset.id)) continue;
+    asset.flakeStrikes = (asset.flakeStrikes ?? 0) + 1;
+    if (policy === "proactive" || asset.flakeStrikes >= 2) quarantineTestAsset(asset, week);
+  }
 }
 
 /**
@@ -1277,9 +1145,8 @@ function applyQuarantinePolicyToFailingAssets(track, flakyIds, brokenIds, week) 
  * @param {ReturnType<typeof testingStudySettings>} params.settings
  * @param {ReturnType<typeof testingWorkloadCalendar>} params.calendar
  * @param {number} params.budgetScale
- * @param {boolean} params.withActionsRuntime
  */
-function createTrack({ seed, settings, calendar, budgetScale, withActionsRuntime }) {
+function createTrack({ seed, settings, calendar, budgetScale }) {
   const { profile, componentIds } = calendar;
   const resolvedStrategy = resolveStudyTestingStrategy(settings);
   const runnerUsdPerSecond = (settings.runnerPriceCentsPerMinute / 100) / 60;
@@ -1295,9 +1162,8 @@ function createTrack({ seed, settings, calendar, budgetScale, withActionsRuntime
   // Seed existing suite assets (e.g., larger & flakier in legacy orgs, lean in startups).
   /** @type {Array<ReturnType<typeof createTestAsset>>} */
   const assets = [];
-  const seedCount = budgetScale > 0 && settings.automationSharePct > 0
-    ? profile.legacySeedAssets
-    : (settings.orgArchetype === "legacy" && budgetScale > 0 ? Math.ceil(profile.legacySeedAssets / 2) : 0);
+  const funded = budgetScale * settings.testingBudgetHours * settings.automationSharePct > 0;
+  const seedCount = funded ? profile.legacySeedAssets : 0;
 
   const seedSuiteFlake = clamp(1 - Math.pow(1 - clamp(settings.baseFlakinessPct / 100, 0, 0.90), 1 / 18), 0, 0.65);
   for (let i = 0; i < seedCount; i++) {
@@ -1321,12 +1187,12 @@ function createTrack({ seed, settings, calendar, budgetScale, withActionsRuntime
   }
 
   let runtime = null;
-  if (withActionsRuntime) {
+  if (funded) {
     runtime = createActionRuntime({
       seed: `${seed}:actions`,
       policy: "fifo",
       fidelity: "job",
-      failureRate: 0.008,
+      failureRate: 0, // Failure and retry draws belong to the per-attempt testing model.
       traceLimit: 250,
       stepSeconds: { distribution: "lognormal", mean: 28, sigma: 0.35 },
       slo: 420,
@@ -1338,7 +1204,7 @@ function createTrack({ seed, settings, calendar, budgetScale, withActionsRuntime
         provision: 45,
         cooldown: 60,
         price: runnerUsdPerSecond,
-        idlePrice: runnerUsdPerSecond * 0.04,
+        idlePrice: 0,
         labels: ["ubuntu-latest"],
         cpu: 4,
         memory: 16,
@@ -1361,7 +1227,6 @@ function createTrack({ seed, settings, calendar, budgetScale, withActionsRuntime
         {
           id: "test",
           needs: ["build"],
-          retries: settings.maxCheckRetries,
           steps: ["test", "upload-artifact"],
           strategy: { matrix: { shard: [0, 1] } },
         },
@@ -1376,14 +1241,12 @@ function createTrack({ seed, settings, calendar, budgetScale, withActionsRuntime
         {
           id: "test",
           needs: ["build"],
-          retries: settings.maxCheckRetries,
           steps: ["test", "upload-artifact"],
           strategy: { matrix: { shard: [0, 1] } },
         },
         {
           id: "e2e",
           needs: ["build"],
-          retries: settings.maxCheckRetries,
           steps: ["playwright", "upload-artifact"],
           strategy: { matrix: { shard: [0, 1] } },
         },
@@ -1459,7 +1322,8 @@ function createTrack({ seed, settings, calendar, budgetScale, withActionsRuntime
     lastBehavioralCoverage: 0,
     lastChargedRuntimeUsd: 0,
     latestQueueWaitSeconds: 0,
-    latestRuntimeLatencyP95: 0,
+    queueSeconds: 0,
+    startedJobs: 0,
     week: 0,
     currentBacklogHours() {
       return this.assets
@@ -1486,7 +1350,6 @@ export function testingSimulation(seed, config = {}) {
     settings,
     calendar,
     budgetScale: 1.0,
-    withActionsRuntime: true,
   });
   // Counterfactual 1: Zero discretionary testing on identical CRN revision stream -> causal avoided defects & ROI.
   const counterfactualNone = createTrack({
@@ -1494,7 +1357,6 @@ export function testingSimulation(seed, config = {}) {
     settings: { ...settings, testingBudgetHours: 0, automationSharePct: 0, exploratorySharePct: 0, maintenanceSharePct: 0 },
     calendar,
     budgetScale: 0,
-    withActionsRuntime: false,
   });
   // Counterfactual 2: 80% marginal investment on identical CRN stream -> local Marginal Discovery Value (MDV).
   const counterfactualMarginal = createTrack({
@@ -1502,7 +1364,6 @@ export function testingSimulation(seed, config = {}) {
     settings,
     calendar,
     budgetScale: 0.80,
-    withActionsRuntime: false,
   });
 
   /** @type {number} */
@@ -1513,8 +1374,9 @@ export function testingSimulation(seed, config = {}) {
     let total = 0;
     for (const d of primary.defects) {
       if (d.status !== "confirmed" && d.status !== "fixed") continue;
-      if (!d.discoveredBy.includes("automated")) continue;
-      const share = d.discoveredBy.length > 1 ? 0.5 : 1.0;
+      const channels = new Set(d.evidence.filter(e => e.confirmedAt != null).map(e => e.channel));
+      if (!channels.has("automated")) continue;
+      const share = 1 / channels.size;
       const escCost = d.severity >= 0.42
         ? unitCost * (0.45 + d.severity)
         : unitCost * 0.18 * d.severity;
@@ -1630,18 +1492,17 @@ export function testingSimulation(seed, config = {}) {
     const operationalRisk = Number((escapedSeverity * 10 + primary.incidentsCount * 2.5).toFixed(4));
 
     const ciTurnaroundMinutes = Number(
-      ((core.feedback.meanCiTurnaroundSeconds + primary.latestQueueWaitSeconds * 0.35) / 60).toFixed(4),
+      (core.feedback.meanCiTurnaroundSeconds / 60).toFixed(4),
     );
     const runnerWaitMinutes = Number((primary.latestQueueWaitSeconds / 60).toFixed(4));
 
     // Classify unique vs overlapping discoveries across human (manual/exploratory) and automated/agentic channels!
-    const HUMAN_CHANNELS = new Set(["manual", "scripted-manual", "exploratory"]);
     let uniqueManualDiscoveries = 0;
     let uniqueAutomatedDiscoveries = 0;
     let overlappingDiscoveries = 0;
     for (const d of primaryConfirmed) {
-      const hasHuman = d.discoveredBy.some(ch => HUMAN_CHANNELS.has(ch));
-      const hasAuto = d.discoveredBy.some(ch => !HUMAN_CHANNELS.has(ch));
+      const hasHuman = d.evidence.some(e => e.confirmedAt != null && e.channel === "manual");
+      const hasAuto = d.evidence.some(e => e.confirmedAt != null && e.channel === "automated");
       if (hasHuman && hasAuto) overlappingDiscoveries++;
       else if (hasHuman) uniqueManualDiscoveries++;
       else if (hasAuto) uniqueAutomatedDiscoveries++;
@@ -1704,26 +1565,21 @@ export function testingSimulation(seed, config = {}) {
    */
   function inspect(privileged = false) {
     const visibleDefects = privileged ? primary.defects : observableDefects(primary.defects);
-    const visibleChecks = primary.checkHistory.map(c => privileged
-      ? c
-      : {
-          revId: c.revId,
-          week: c.week,
-          attempts: c.attempts,
-          conclusion: c.conclusion,
-          durationSeconds: c.durationSeconds,
-          turnaroundSeconds: c.turnaroundSeconds,
-          investigationHours: c.investigationHours,
-        });
+    const visibleChecks = primary.checkHistory.map(({ underlyingCause, ...c }) => privileged ? { ...c, underlyingCause } : c);
     return {
       settings,
       week: primary.week,
       beliefs: structuredClone(primary.beliefs),
-      assets: structuredClone(primary.assets),
+      assets: structuredClone(privileged ? primary.assets : primary.assets.map(
+        ({ encodesIncorrectBehavior, sharedAssumptionBlindSpot, brokenAssertion, ...asset }) => asset)),
       defects: structuredClone(visibleDefects),
-      checks: visibleChecks,
+      checks: structuredClone(visibleChecks),
       conservation: primary.ledger.checkConservation(),
       ...(privileged && {
+        accounting: [primary, counterfactualMarginal, counterfactualNone].map(t => ({
+          budgetScale: t.budgetScale, attempts: t.checkHistory.length, runs: t.runtime?.inspect().totals.runs ?? 0,
+          costs: t.ledger.summary().categories, runnerCost: t.runtime?.inspect().totals.cost ?? 0,
+        })),
         latentDefectCount: primary.defects.filter(d => d.status === "latent").length,
         escapedLatentUnconfirmed: primary.defects.filter(d => d.status === "escaped").length,
       }),

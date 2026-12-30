@@ -195,7 +195,7 @@ export function settings(input = {}) {
     ...("testing" in input && input.testing !== false && { testing: testingSettings(input.testing) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
     ...(adoption && { adoption }),
-    ...("organization" in input || adoption ? { organization: organizationSettings("organization" in input ?
+    ...("organization" in input || adoption || developerModel ? { organization: organizationSettings("organization" in input ?
       input.organization : { exitPerTenThousand: 0 }) } : {}),
     ...("objective" in input && { objective: objectiveSettings(input.objective) }),
     ...("agentUpgrade" in input && { agentUpgrade: agentUpgrade(input.agentUpgrade) }),
