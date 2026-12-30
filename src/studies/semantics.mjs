@@ -951,6 +951,10 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
         se: tTest.se,
         tStat: tTest.tStat,
         pValue: tTest.pValue,
+        bhQValue: /** @type {number | null} */ (null),
+        holmPValue: /** @type {number | null} */ (null),
+        statisticallySupported: false,
+        fwerSupported: false,
         ci95: bootstrapMeanCi95(seedEffects, `${seedKey}:main:${factor.id}:${metric}`),
         simultaneousCi95: bootstrapMeanCi95(
           seedEffects,
@@ -1013,6 +1017,10 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
           se: tTest.se,
           tStat: tTest.tStat,
           pValue: tTest.pValue,
+          bhQValue: /** @type {number | null} */ (null),
+          holmPValue: /** @type {number | null} */ (null),
+          statisticallySupported: false,
+          fwerSupported: false,
           ci95: bootstrapMeanCi95(seedEffects, `${seedKey}:interaction:${left.id}:${right.id}:${metric}`),
           simultaneousCi95: bootstrapMeanCi95(
             seedEffects,

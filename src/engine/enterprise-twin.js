@@ -63,11 +63,19 @@ export function enterpriseTrial(seed, input) {
   const recorder = createLifecycleRecorder();
   const queue = Array.from({ length: initial.reviewQueue }, (_, idx) => {
     const itemId = `initial-review-${idx + 1}`;
+    /** @type {Record<string, any>} */
+    const causal = {
+      itemId,
+      repositoryId: null,
+      teamId: teams[0] ?? null,
+      organizationId: teams[0] ?? null,
+      workerId: null,
+    };
     recorder.record({
-      at: 0, type: "queue_entered", stage: "review", itemId,
-      teamId: teams[0] ?? null, organizationId: teams[0] ?? null, reason: "initial_backlog",
+      ...causal,
+      at: 0, type: "queue_entered", stage: "review", reason: "initial_backlog",
     });
-    return { itemId, ready: 0, hours: 1, repo: null, team: teams[0] ?? null,
+    return { itemId, causal, ready: 0, hours: 1, repo: null, team: teams[0] ?? null,
       accepted: false, sustained: false, incident: false, recurrent: false, maintenance: 0 };
   });
   let day = 0, hour = 0, debt = initial.debt, pending = initial.hidden, next, trace, daily, cancellations = 0;
