@@ -658,13 +658,14 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   if (gameplay) {
     const defaults = gameplay.gameSettings(gameplay.goingViral, {});
     for (const parameter of parameterSpecs) {
-      const limits = { decisions: [1, 8], repetition: [1, 52], growth: [0, 1000], gameVersion: [1, 65535] }[parameter.name];
+      const limits = { decisions: [1, 8], repetition: [1, 52], growth: [0, 1000], developers: [1, 4], gameVersion: [1, 65535] }[parameter.name];
       if (limits) [parameter.range.minimum, parameter.range.maximum] = limits;
       if (Object.hasOwn(defaults, parameter.name)) {
-        parameter.unit = { decisions: "decisions/week", growth: "customers/week", repetition: "requests" }[parameter.name];
+        parameter.unit = { decisions: "decisions/week", growth: "customers/week", developers: "people", repetition: "requests" }[parameter.name];
         parameter.default = defaults[parameter.name];
       }
       if (parameter.name === "definition") parameter.description = "JSON-encoded campaign.games contribution (default: Going Viral).";
+      if (parameter.name === "developers") parameter.enum = gameplay.developerCounts;
       if (parameter.name === "policy") parameter.enum = gameplay.goingViral.policies.filter(p => !["human", "llm"].includes(p));
     }
   }
@@ -766,6 +767,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
         // Pin the full contribution in each persisted trial, including author overrides.
         armCfg.definition ??= gameplay.goingViralDefinition;
         const game = gameplay.defineGame(JSON.parse(armCfg.definition));
+        gameplay.gameSettings(game, armCfg);
         if (game.version !== armCfg.gameVersion || effectiveSteps > game.pacing.weeks)
           throw new Error("Game version or simulation horizon does not match the definition");
         if (!game.policies.includes(armCfg.policy) || ["llm", "human"].includes(armCfg.policy))

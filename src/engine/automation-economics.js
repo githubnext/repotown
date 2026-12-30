@@ -46,7 +46,7 @@ function productIntake(week, draw, workshop, fixHours) {
   const { slots, arrivalPercent, perHundredCustomers, minHours, maxHours } = workshop.features;
   const customers = workshop.customers + (week - 1) * workshop.growth;
   const chance = Math.min(100, arrivalPercent + Math.floor(customers / 100) * perHundredCustomers);
-  const author = id => people[Math.floor(draw(week, `${id}:owner`) * people.length)];
+  const author = id => workshop.roster[Math.floor(draw(week, `${id}:owner`) * workshop.roster.length)];
   const intake = [];
   for (let slot = 1; slot <= slots; slot++) {
     const id = `feature-${week}-${slot}`;
@@ -115,7 +115,9 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
   whole(seed, 0, 0xffffffff, "seed");
   const p = automationSettings(input), calendar = automationCalendar(seed, p, workshop);
   const forecast = host?.predictive;
-  const staff = host?.members ?? people;
+  const staff = host?.members ?? workshop?.roster ?? people;
+  // A solo author still needs independent review. The vendor cannot take coding work.
+  const reviewers = host?.reviewers ?? (workshop ? staff.length === 1 ? ["vendor"] : staff : people);
   const tasks = [...duties, ...(workshop?.duties ?? []), ...workshop?.quality ? [{
     id: "tests", title: "Test product pull requests", group: "tests", hours: workshop.quality.manualHours,
   }] : []].map((duty, i) => ({ ...duty,
@@ -126,9 +128,9 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
   let week = 0, serial = 0, breakEven = -1, value = 0, product = 0, manual = 0, exposure = 0, template;
   let displaced = 0, outstanding = 0, incidents = 0, concentration = 0;
   const config = { seed, day: 8, switchCost: 0,
-    organizations: [{ id: "studio", owners: ["mona"], members: workshop ? [...people, "vendor"] : people,
+    organizations: [{ id: "studio", owners: ["mona"], members: workshop ? [...staff, "vendor"] : people,
       baseRole: "write", runners: workshop?.runners ?? 2, agents: 1, credits: workshop?.credits ?? 100000 }],
-    actors: [...people.map(id => ({ id, wage })), ...workshop ? [{ id: "vendor", wage: vendorWage }] : [],
+    actors: [...staff.map(id => ({ id, wage })), ...workshop ? [{ id: "vendor", wage: vendorWage }] : [],
       { id: "factory", kind: "app", installations: { parcel: "write", ...workshop && { platform: "write" } } }],
     repositories: ["parcel", "platform"].map(id => ({ id, org: "studio", defaultBranch: "main", approvals: 1,
       ...workshop?.quality && { fidelity: "detailed" },
@@ -177,7 +179,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     const id = `${host?.prefix ?? ""}work-${String(++serial).padStart(workshop ? 5 : 0, "0")}`;
     jobs.set(id, { id, category, asset, ...detail });
     const patch = { repo: asset?.repo ?? host?.repo ?? "parcel", actor: asset?.owner ?? staff[0],
-      reviewers: host?.reviewers ?? people, effort, priority: 3, ...asset && { automationId: asset.id }, ...options };
+      reviewers, effort, priority: 3, ...asset && { automationId: asset.id }, ...options };
     portfolio.command({ ...authority, kind: "work", id, patch });
     host?.admit(id, patch, jobs.get(id));
     return id;
@@ -187,8 +189,10 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     if (!job) return;
     const { asset: a, category, maintenance, executor } = job;
     if (workshop && ["work", "approve", "reject"].includes(e.type) && e.actor !== "factory") {
-      const actor = labor[e.actor] ??= { hours: 0, cost: 0 };
+      const actor = labor[e.actor] ??= { hours: 0, cost: 0, reviews: 0, productHours: 0 };
       actor.hours++;
+      if (e.type !== "work") actor.reviews++;
+      else if (category === "product") actor.productHours++;
       actor.cost += e.actor === "vendor" ? vendorWage : wage;
     }
     if (releases && category === "product") {
@@ -210,10 +214,10 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       a.credits += e.credits;
       charge(a, "inference", e.credits / 100);
     }
-    if (a && ["work", "approve", "reject"].includes(e.type) && staff.includes(e.actor)) {
+    if (a && ["work", "approve", "reject"].includes(e.type) && (staff.includes(e.actor) || workshop && e.actor === "vendor")) {
       a.humanHours++;
       a.attention[e.actor] = (a.attention[e.actor] ?? 0) + 1;
-      charge(a, e.type === "work" ? category : "review", wage);
+      charge(a, e.type === "work" ? category : "review", e.actor === "vendor" ? vendorWage : wage);
       if (maintenance) a.maintenanceHours++;
       if (e.type === "work" && a.pending === e.work) a.stage = category;
     }

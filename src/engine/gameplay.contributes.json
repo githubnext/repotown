@@ -9,7 +9,7 @@
       "title": "Going Viral",
       "simulator": "automation-economics@2",
       "scenario": {
-        "customers": 80, "growth": 45, "runners": 2, "credits": 5000,
+        "customers": 80, "growth": 45, "developers": 2, "runners": 2, "credits": 5000,
         "features": { "slots": 2, "arrivalPercent": 40, "perHundredCustomers": 1, "minHours": 12, "maxHours": 52 },
         "quality": {
           "defectPercent": 25, "workflowDefectPercent": 25, "manualDetection": 45, "testDetection": 75, "reviewDetection": 25, "mainDetection": 50, "outagePercent": 40,
@@ -27,7 +27,7 @@
         { "id": "security", "pressure": "exposure", "at": 1, "title": "Route security remediation", "hours": 4, "frequency": 70, "repo": "parcel" },
         { "id": "operations", "pressure": "repositories", "at": 2, "title": "Coordinate fleet updates", "hours": 3, "frequency": 45, "repo": "platform" }
       ],
-      "actions": ["manual", "mona", "ducky", "vendor", "assist", "prTests", "actions", "agentic", "shared", "campaign", "dispatch", "shadow", "canary", "production", "maintain", "refactor", "delegate", "disable", "retire"],
+      "actions": ["manual", "mona", "ducky", "tusk", "patch", "vendor", "assist", "prTests", "actions", "agentic", "shared", "campaign", "dispatch", "shadow", "canary", "production", "maintain", "refactor", "delegate", "disable", "retire"],
       "pacing": { "weeks": 52, "minutes": 20, "decisions": 2, "repetition": 2 },
       "chapters": [
         { "title": "Launch", "until": 4, "objective": { "metric": "features", "min": 2 } },

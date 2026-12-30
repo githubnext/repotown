@@ -3,7 +3,7 @@ import { matchEvent } from "./action-language.js";
 import { agenticDuty, automationEconomics } from "./automation-economics.js";
 import { productChecks } from "./gameplay-delivery.js";
 import { toMarkdown } from "./workflow.js";
-import { defineGame, gameSettings, goingViral, satisfies, staffingModes, templates } from "./gameplay-definition.js";
+import { defineGame, developers, gameSettings, goingViral, satisfies, staffingModes, templates } from "./gameplay-definition.js";
 import { gameplayGraders, gradeAttempt, participantEvidence } from "./gameplay-graders.js";
 import { fields, whole } from "./playbooks/manifest.js";
 import { fail, oneOf, random } from "./util.js";
@@ -18,7 +18,7 @@ function workflowPlan(task, kind, draft) {
   fields(draft, ["owner", "trigger", "jobs", "permissions", "approval", "rollout"], "workflow");
   const { owner = task.owner, trigger = "issues", jobs = ["test"], permissions = ["contents:read"],
     approval = "review", rollout = task.rollouts[0] } = draft;
-  oneOf(owner, ["mona", "ducky"], "owner");
+  oneOf(owner, task.roster, "owner");
   oneOf(trigger, kind === "agentic" ? ["issues"] : ["issues", "workflow_dispatch"], "trigger");
   oneOf(rollout, task.rollouts, "rollout");
   if (trigger === "workflow_dispatch" && !task.canDispatch) fail("Dispatch not available");
@@ -47,7 +47,7 @@ export function previewWorkflow(task, kind, draft = undefined) {
 
 function pressure(scenario, row) {
   const customers = scenario.customers + scenario.growth * row.week;
-  return { customers, workforce: 2 + Number(row.vendorCost > 0), changes: row.product,
+  return { customers, workforce: scenario.roster.length + Number(scenario.roster.length > 1 && row.vendorCost > 0), changes: row.product,
     revenue: customers * 10, enterpriseCustomers: Math.floor(customers / 200), contracts: Math.floor(customers / 200),
     exposure: row.exposure + row.incidents, repositories: 2 };
 }
@@ -78,14 +78,16 @@ function policyMove(policy, options, week, weeks, draw) {
 }
 
 export function createGameplay(seed, config = {}) {
-  fields(config, ["policy", "gameVersion", "definition", "growth", "decisions", "repetition"], "gameplay");
+  fields(config, ["policy", "gameVersion", "definition", "growth", "developers", "decisions", "repetition"], "gameplay");
   const game = config.definition == null ? goingViral : defineGame(JSON.parse(config.definition));
   if (config.gameVersion != null && config.gameVersion !== game.version) fail("Wrong game version");
   const policy = oneOf(config.policy ?? "human", game.policies, "player policy");
   const interactive = ["human", "llm"].includes(policy);
   const { pacing, crisis, chapters } = game;
   const settings = gameSettings(game, config);
-  const scenario = { ...game.scenario, growth: settings.growth };
+  const roster = developers.slice(0, settings.developers);
+  const scenario = { ...game.scenario, growth: settings.growth, developers: settings.developers, roster };
+  const assignments = staffingModes.filter(mode => developers.includes(mode) ? roster.includes(mode) : mode !== "vendor" || roster.length > 1);
   const { decisions: slots, repetition: repeat } = settings;
   const staffing = new Map(), discovered = new Set(), used = new Set();
   const sim = automationEconomics(seed, { ...scenario.automation, policy: "player" }, null,
@@ -105,10 +107,10 @@ export function createGameplay(seed, config = {}) {
       const mode = staffing.get(t.id) ?? "manual";
       const available = t.id === "tests" ? asset ?
         sim.choices(t.id).filter(k => ["maintain", "disable", "retire"].includes(k)) : t.requests >= repeat ? ["prTests"] : [] :
-        asset ? sim.choices(t.id) : [...staffingModes.filter(m => m !== mode), ...(t.requests >= repeat ? templates : [])];
+        asset ? sim.choices(t.id) : [...assignments.filter(m => m !== mode), ...(t.requests >= repeat ? templates : [])];
       const choices = !t.requests || !remaining || used.has(t.id) || finished() ? [] :
         available.filter(action => game.actions.includes(action));
-      return { ...t, repo: t.repo ?? "parcel", mode, asset, choices, week: rows.length,
+      return { ...t, repo: t.repo ?? "parcel", mode, asset, choices, week: rows.length, roster,
         template: snapshot.assets.find(a => a.task === "template")?.id ?? `template-${rows.length}`,
         rollouts: ["production", "canary", "shadow"].filter(name => game.actions.includes(name)),
         canDispatch: game.actions.includes("dispatch") };
@@ -228,7 +230,7 @@ export function createGameplay(seed, config = {}) {
 export function replayWorkshop(input = {}) {
   fields(input, ["seed", "week", "policy", "gameVersion", "definition", "settings", "decisions", "preview", "elapsedSeconds", "evidence"], "workshop");
   const { seed = 7, week = 2, policy = "llm", gameVersion = goingViral.version, settings = {}, decisions = [], definition, preview, elapsedSeconds, evidence } = input;
-  fields(settings, ["growth", "decisions", "repetition"], "game settings");
+  fields(settings, ["growth", "developers", "decisions", "repetition"], "game settings");
   oneOf(policy, ["human", "llm"], "participant type");
   whole(week, 0, 52, "week");
   if (!Array.isArray(decisions) || decisions.length > 416) fail("Expected at most 416 decisions");

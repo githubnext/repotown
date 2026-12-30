@@ -8,7 +8,8 @@ const select = id => /** @type {HTMLSelectElement} */ ($(id));
 const details = id => /** @type {HTMLDetailsElement} */ ($(id));
 const source = /** @type {HTMLTextAreaElement} */ ($("source"));
 const target = select("target"), action = select("action");
-const labels = { manual: "Return to team rotation", mona: "Assign to Mona", ducky: "Assign to Ducky", vendor: "Outsource · $120/h",
+const labels = { manual: "Return to team rotation", mona: "Assign to Mona", ducky: "Assign to Ducky",
+  tusk: "Assign to Tusk", patch: "Assign to Patch", vendor: "Outsource · $120/h",
   assist: "AI assist · 50 credits/request", actions: "GitHub Actions", agentic: "Agentic workflow", shared: "Shared workflow",
   campaign: "Central campaign", maintain: "Repair and redeploy", refactor: "Refactor", delegate: "Delegate repair",
   disable: "Disable · return to manual", retire: "Retire via pull request", shadow: "Roll back to shadow",
@@ -40,7 +41,7 @@ const nextCheckpoint = () => state.current.week < 16 ? Math.min(16, state.game.p
 function projection() {
   return { name: "studio/parcel", host: false,
     issues: state.tasks.filter(t => t.requests).map(t => ({ id: `duty:${t.id}`, title: `${t.title} · ${t.requests} requests`,
-      assignee: t.asset?.owner ?? (["mona", "ducky"].includes(t.mode) ? t.mode : t.owner),
+      assignee: t.asset?.owner ?? (t.roster.includes(t.mode) ? t.mode : t.owner),
       body: `${t.repo} · ${t.hours} h per request. Standing duty, not the outstanding queue. Select a plan in the Automation Workshop.` })),
     runs: state.tasks.filter(t => t.asset).map(t => ({ id: `run:${t.id}`, name: `${t.asset.kind} · ${t.title}`,
       status: t.asset.pending ? "running" : t.asset.disabled ? "cancelled" : t.asset.backlog.length ? "failure" :
@@ -120,6 +121,7 @@ function chooseDuty(requested = "") {
   action.disabled = !choices.length;
   if (choices.includes(requested)) action.value = requested;
   else if (choices.includes("actions")) action.value = "actions";
+  select("owner").replaceChildren(...t.roster.map(id => new Option(id, id)));
   select("owner").value = t.owner;
   for (const option of select("rollout").options) option.disabled = !t.rollouts.includes(option.value);
   if (!t.rollouts.includes(select("rollout").value)) select("rollout").value = t.rollouts[0] ?? "";
@@ -182,6 +184,9 @@ function render(message = "", requested = null) {
   $("jump").toggleAttribute("disabled", done());
   $("save").toggleAttribute("disabled", replay);
   $("mentor").textContent = game.ui.mentor ?? "";
+  $("mentor").textContent += state.settings.developers === 1 ?
+    " One developer. Independent reviews use a vendor at $120/h, not extra coding capacity." :
+    ` ${state.settings.developers} developers share coding and reviews.`;
   $("slots").textContent = replay ? `Replay · ${state.policy}` : `${state.remaining} decisions left`;
   $("status").textContent = message;
   renderDelivery(m);
@@ -215,7 +220,8 @@ function render(message = "", requested = null) {
 function start() {
   replay = params.has("policy");
   const seed = Number(params.get("seed") ?? 7);
-  input = location.hash ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : { seed };
+  input = location.hash ? JSON.parse(decodeURIComponent(location.hash.slice(1))) :
+    { seed, ...params.has("developers") && { settings: { developers: Number(params.get("developers")) } } };
   started = performance.now() - 1000 * (input.elapsedSeconds ?? 0);
   if (replay) {
     input = JSON.parse(params.get("policy"));

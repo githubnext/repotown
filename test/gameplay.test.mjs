@@ -89,6 +89,33 @@ test("customer growth adds feature opportunities without redrawing the existing 
   assert.deepEqual(flat.rows.flatMap(r => r.intake), growing.rows.flatMap(r => r.intake.filter(c => !c.feature)));
 });
 
+test("one, two and four developers receive the same work; a paid solo reviewer cannot code", () => {
+  const teams = [1, 2, 4].map(developers =>
+    replayWorkshop({ settings: { developers }, week: 16, decisions: [automate] }).report);
+  const demand = team => team.rows.map(r => r.intake.map(({ id, effort }) => [id, effort]));
+  for (const team of teams) {
+    const { current: { labor, signals, staffCost }, settings: { developers }, deliveries, assets } = team;
+    assert.deepEqual(demand(team), demand(teams[1]));
+    assert.equal(signals.workforce, developers);
+    const authors = new Set(deliveries.map(d => d.author));
+    assert.equal(authors.size, developers);
+    assert.ok([...authors].every(id => labor[id].productHours > 0));
+    assert.equal(Object.values(labor).reduce((total, member) => total + member.cost, 0), staffCost);
+    const push = assets[0].history.find(e => e.action === "push");
+    assert.ok(push.reviewers.length && !push.reviewers.includes(push.owner));
+    if (developers === 1) {
+      assert.deepEqual(push.reviewers, ["vendor"]);
+      assert.equal(labor.vendor.productHours, 0);
+      assert.equal(labor.vendor.hours, labor.vendor.reviews);
+      assert.equal(labor.vendor.cost, labor.vendor.reviews * 120);
+      assert.equal(labor.mona.reviews, 0);
+    } else assert.equal(labor.vendor, undefined);
+  }
+  const settings = { developers: 1 };
+  assert.throws(() => replayWorkshop({ settings, preview: { task: "notes", action: "actions", draft: { owner: "ducky" } } }), /owner/);
+  assert.throws(() => replayWorkshop({ settings, decisions: [{ week: 2, task: "notes", action: "vendor" }] }), /Unavailable/);
+});
+
 test("only a reviewed PR test workflow runs product checks, and passing a test is not proof of quality", () => {
   const notes = qualityGame({ testDetection: 100 }, [propose]);
   assert.ok(notes.assets[0].runs);
@@ -297,7 +324,7 @@ test("Studies pins definitions, excludes human policy arms and reproduces seeded
   const def = await service.describe("going-viral");
   assert.deepEqual(JSON.parse(def.arms.definitions.Manual.definition), catalog.contributes[0]);
   assert.deepEqual(def.metrics.estimands.map(e => e.metric), ["uptime", "featureVelocity"]);
-  for (const parameters of [{ policy: "human" }, { gameVersion: 1 }, { decisions: 0 }, { growth: 1001 }]) {
+  for (const parameters of [{ policy: "human" }, { gameVersion: 1 }, { decisions: 0 }, { growth: 1001 }, { developers: 3 }]) {
     const check = await service.validate({ id: "invalid-viral", template: "going-viral", parameters });
     assert.equal(check.valid, false);
   }

@@ -9,7 +9,9 @@ const metrics = ["product", "accepted", "manual", "outstanding", "debt", "cost",
   "incidents", "deliveryQueue", "reviews", "runners", "vendorCost", "credits", "exposure",
   "uptime", "featureVelocity", "features", "escapes", "outageHours", "openOutages", "unfinishedFeatures"];
 const pressures = ["customers", "workforce", "changes", "revenue", "enterpriseCustomers", "contracts", "exposure", "repositories"];
-export const staffingModes = ["manual", "mona", "ducky", "vendor", "assist"];
+export const developerCounts = [1, 2, 4];
+export const developers = ["mona", "ducky", "tusk", "patch"];
+export const staffingModes = ["manual", ...developers, "vendor", "assist"];
 export const templates = ["actions", "shared", "agentic"];
 const actions = [...staffingModes, ...templates, "campaign", "dispatch", "shadow", "canary", "production",
   "maintain", "refactor", "delegate", "disable", "retire", "prTests"];
@@ -34,6 +36,7 @@ export function satisfies(value, rule) {
 }
 export function gameSettings(game, config) {
   return {
+    developers: oneOf(config.developers ?? game.scenario.developers, developerCounts, "developers"),
     growth: whole(config.growth ?? game.scenario.growth, 0, 1000, "growth"),
     decisions: whole(config.decisions ?? game.pacing.decisions, 1, 8, "decisions"),
     repetition: whole(config.repetition ?? game.pacing.repetition, 1, 52, "repetition"),
@@ -55,7 +58,8 @@ export function defineGame(contribution) {
   oneOf(game.simulator, ["automation-economics@2"], "simulator");
   label(game.title, "game title");
   const { scenario, pacing, crisis, ui } = game;
-  fields(scenario, ["customers", "growth", "runners", "credits", "automation", "quality", "features"], "scenario");
+  fields(scenario, ["customers", "growth", "developers", "runners", "credits", "automation", "quality", "features"], "scenario");
+  oneOf(scenario.developers, developerCounts, "developers");
   validateQuality(scenario.quality);
   const { features } = scenario;
   fields(features, ["slots", "arrivalPercent", "perHundredCustomers", "minHours", "maxHours"], "scenario.features");
