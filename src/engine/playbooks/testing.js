@@ -2,7 +2,6 @@ import { clamp, fail, hash, isObject } from "../util.js";
 import { fields, whole } from "./manifest.js";
 import { competency, developer } from "./settings.js";
 import {
-  TESTING_STRATEGIES,
   DEFECT_CATEGORIES,
   resolveTestingStrategy,
   resolveTestingPolicy,
@@ -30,7 +29,7 @@ import {
 const clamp01 = v => clamp(v, 0, 1);
 
 function uniform(...parts) {
-  return hash(JSON.stringify(parts)) / 4294967296;
+  return hash(JSON.stringify(parts));
 }
 
 const ALLOWED_SETTINGS = [
@@ -214,7 +213,7 @@ function defaultInitialAssets(ctx, cfg) {
   if (cfg.initialAssets.length) {
     return cfg.initialAssets.map((spec, index) => createTestAsset({
       ...spec,
-      strategy: typeof spec.strategy === "string" ? spec.strategy : cfg.defaultStrategy.name,
+      strategy: spec.strategy ?? cfg.defaultStrategy,
       createdAt: spec.createdAt ?? ctx.now,
       flakiness: spec.flakiness ?? cfg.flakinessBase,
       componentIds: spec.componentIds?.length ? spec.componentIds : [`core-${(index % 3) + 1}`],
@@ -226,12 +225,10 @@ function defaultInitialAssets(ctx, cfg) {
   }
   const regionList = [...regions].sort().slice(0, 6);
   if (!regionList.length) regionList.push("core");
-  const strategyName = Object.hasOwn(TESTING_STRATEGIES, cfg.defaultStrategy.name)
-    ? cfg.defaultStrategy.name
-    : "traditional-ci";
+  const strategyName = cfg.defaultStrategy.name;
   return regionList.map((region, idx) => createTestAsset({
     id: `suite:${region}:${idx + 1}`,
-    strategy: strategyName === "scripted-manual" || strategyName === "exploratory" ? "traditional-ci" : strategyName,
+    strategy: strategyName === "scripted-manual" || strategyName === "exploratory" ? "traditional-ci" : cfg.defaultStrategy,
     componentIds: [region],
     createdAt: ctx.now,
     implementationCost: 240,
@@ -350,7 +347,7 @@ export function saveTesting(testing) {
     avoidedIncidentCost: testing.avoidedIncidentCost,
     stats: testing.stats,
     lastStepDay: testing.lastStepDay,
-    ledgerTotals: { ...testing.ledger.totals },
+    ledgerTotals: testing.ledger.summary().categories,
   });
 }
 
@@ -427,7 +424,7 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
   const durationSeconds = Math.max(15, run?.seconds ?? 60);
   const runnerUtil = clamp01((ctx.jobs?.size ?? 1) / Math.max(2, ctx.config.runnerSlots ?? 4));
   const queueDelaySeconds = Math.round(runnerUtil * 45);
-  const computeCost = durationSeconds * t.ledger.rates.runnerSecondCost * Math.max(1, suiteAssets.length * 0.35);
+  const computeCost = durationSeconds * t.ledger.pricing.runnerSecondCost * Math.max(1, suiteAssets.length * 0.35);
   const envCost = (durationSeconds / 3600) * cfg.environmentHourlyCost;
   t.ledger.charge(`pr-compute:${p.key}:r${p.revision}:${t.chargeSeq++}`, "compute", computeCost, ctx.now);
   t.ledger.charge(`pr-env:${p.key}:r${p.revision}:${t.chargeSeq++}`, "environment", envCost, ctx.now);
@@ -502,7 +499,7 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false) {
         d.status = "confirmed";
         d.firstObservedAt ??= ctx.now;
         d.confirmedAt ??= ctx.now;
-        t.avoidedIncidentCost += t.ledger.rates.incidentBaseCost + d.severity * t.ledger.rates.incidentSeverityCost;
+        t.avoidedIncidentCost += t.ledger.pricing.incidentBaseCost + d.severity * t.ledger.pricing.incidentSeverityCost;
       }
       if (!d.discoveredBy.includes(primaryStrategy.name)) {
         d.discoveredBy.push(primaryStrategy.name);
@@ -609,7 +606,7 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     for (let i = 0; i < defects.length; i++) {
       const d = defects[i];
       if (!foundSet.has(d.id)) continue;
-      t.avoidedIncidentCost += t.ledger.rates.incidentBaseCost + d.severity * t.ledger.rates.incidentSeverityCost;
+      t.avoidedIncidentCost += t.ledger.pricing.incidentBaseCost + d.severity * t.ledger.pricing.incidentSeverityCost;
       if (p.bugs?.[i] && !p.bugs[i].found) {
         p.bugs[i].found = "review";
       }
@@ -670,7 +667,7 @@ export function applyMergeToTesting(ctx, p, merged) {
       } else if (d.status !== "confirmed" && d.status !== "fixed") {
         d.status = "escaped";
         d.escapedAt = ctx.now;
-        const remediation = t.ledger.rates.incidentBaseCost + d.severity * t.ledger.rates.incidentSeverityCost;
+        const remediation = t.ledger.pricing.incidentBaseCost + d.severity * t.ledger.pricing.incidentSeverityCost;
         t.ledger.charge(`incident:${d.id}:${t.chargeSeq++}`, "incidentRemediation", remediation, ctx.now);
         for (const belief of t.beliefs.values()) {
           updateTestingBeliefs(belief, { type: "escaped-defect", severity: d.severity });
@@ -802,7 +799,7 @@ export function stepTestingOrganization(ctx) {
           repository: ctx.model?.name ?? "default",
           strategy: strategyName,
           componentIds: ["core-1"],
-          rates: t.ledger.rates,
+          rates: t.ledger.pricing,
           authorBom,
           testBom,
           authorAssumptionFault: !cfg.agentIndependence.separateAgents && uniform("testing:org-fault", ctx.seed, day, id) < 0.35,
@@ -818,7 +815,7 @@ export function stepTestingOrganization(ctx) {
         t.ledger.charge(
           `agent-inf:${day}:${id}:${t.chargeSeq++}`,
           "inference",
-          cand.inferenceCalls * t.ledger.rates.agentInferencePerCall,
+          cand.inferenceCalls * t.ledger.pricing.agentInferencePerCall,
           ctx.now,
         );
         if (cand.reviewHours > 0) {
@@ -892,10 +889,9 @@ export function interveneTesting(ctx, action, options = {}) {
     return true;
   }
   if (action === "invest-strategy") {
-    const strategy = resolveTestingStrategy(options.strategy ?? cfg.defaultStrategy.name);
     const asset = createTestAsset({
       id: `player-suite:${t.nextAssetSeq++}`,
-      strategy: strategy.name,
+      strategy: options.strategy ?? cfg.defaultStrategy,
       componentIds: Array.isArray(options.componentIds) && options.componentIds.length ? options.componentIds : ["core-1"],
       createdAt: ctx.now,
       flakiness: cfg.flakinessBase,

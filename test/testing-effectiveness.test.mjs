@@ -8,6 +8,12 @@ import test from "node:test";
 import C from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
 import {
+  applyMergeToTesting,
+  evaluateTestingOnPRCheck,
+  initializeTesting,
+  testingSettings,
+} from "../src/engine/playbooks/testing.js";
+import {
   applyArchitecturalChange,
   chooseTestingAction,
   compactTestAssetCohorts,
@@ -454,6 +460,28 @@ test("agentic testing pipeline enforces the 4-stage funnel and models correlated
   assert.ok(sharedRate > indepRate, `expected shared correlated rate (${sharedRate}) > independent (${indepRate})`);
 });
 
+test("town checks use the configured suite, seeded defect mix and runner and incident prices", () => {
+  const testing = testingSettings({
+    defaultStrategy: "property-based", runnerCostPerMinute: 2, incidentRemediationCost: 100,
+  });
+  const ctx = { config: { testing }, seed: "checks", now: 0, items: new Map(), roster: () => [] };
+  initializeTesting(ctx);
+  assert.equal(ctx.testing.assets[0].strategy.name, "property-based");
+  const pull = {
+    kind: "pull", key: "pull:1", id: 1, revision: 0,
+    bugs: Array.from({ length: 20 }, (_, id) => ({ id, units: 1, blocking: true })),
+  };
+  evaluateTestingOnPRCheck(ctx, pull, { seconds: 60 });
+  const defects = ctx.testing.defects.get(pull.key);
+  assert.ok(new Set(defects.map(d => d.discoverability.category)).size > 1);
+  const missed = defects.filter(d => d.status === "latent").length;
+  assert.ok(missed > 0);
+  applyMergeToTesting(ctx, pull, true);
+  const { categories } = ctx.testing.ledger.summary();
+  assert.equal(categories.compute, 2);
+  assert.equal(categories.incidentRemediation, missed * (60 + 0.8 * 140));
+});
+
 test("town simulation and Clover diagnostics preserve strict epistemic boundary between player view and ground truth", () => {
   const options = {
     step: 1 / 72,
@@ -493,6 +521,7 @@ test("town simulation and Clover diagnostics preserve strict epistemic boundary 
   const restored = C.createWorld(saved.data, options, { lots: saved.lots, playbookState: saved.playbooks });
   assert.equal(restored.playbooks.testing(false).releasePressure, 0.72);
   assert.equal(restored.playbooks.testing(false).assets.activeCount, world.playbooks.testing(false).assets.activeCount);
+  assert.deepEqual(restored.playbooks.testing(false).economics.categories, world.playbooks.testing(false).economics.categories);
 
   // Clover sanitizer strips injected ground-truth fields and answers all 6 starter prompts.
   const poisonedState = {
