@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Printable stickers · RepoTown</title>
+<title>Printables · RepoTown</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
   :root { color-scheme:light dark; --ink:light-dark(#1f2328,#f0f6fc); --accent:light-dark(#1a7f37,#7ee787) }
@@ -13,6 +13,12 @@
   a { color:var(--accent); font-weight:600 }
   button { background:#1a7f37; color:white; border:0; border-radius:8px; padding:8px 16px; font:inherit; font-weight:600; cursor:pointer }
   button:hover { background:#116329 }
+  button:disabled { opacity:.6; cursor:progress }
+  ul { list-style:none; padding:0; margin:12px 0; display:grid; gap:12px }
+  li { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 16px; border:1px solid light-dark(#d1d9e0,#3d444d); border-radius:12px }
+  li span { display:grid }
+  li small { color:light-dark(#59636e,#9198a1) }
+  #town { position:fixed; left:-10000px; top:0; width:960px; height:640px }
   h1 { margin:24px 0 0; line-height:1.2 }
   h2 { margin:24px 0 0; font-size:20px; line-height:1.2 }
   main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:24px }
@@ -22,7 +28,7 @@
   @page { size:4in 7in; margin:0 }
   @media print {
     body { padding:0; background:white }
-    header, h1, p, figcaption, section { display:none }
+    header, h1, h2, p, figcaption, section, #town { display:none }
     main { display:block }
     figure + figure { break-before:page }
     img { width:4in; height:7in; outline:none; border-radius:0 }
@@ -30,8 +36,10 @@
 </style>
 </head>
 <body>
-<header><a href="./">← RepoTown</a><button type="button">Print both sheets</button></header>
-<h1>Printable stickers</h1>
+<header><a href="./">← RepoTown</a><button type="button" id="print">Print both sheets</button></header>
+<h1>Printables</h1>
+<p>Stickers, a 3D-printable mark and a tabletop version of RepoTown.</p>
+<h2>Stickers</h2>
 <p>Drop one PNG at a time into <a href="https://brencut.brennan.computer/">BrenCut</a>. The transparent space around each sticker defines its cut line. For regular printing, use 4 × 7 inch paper at 100% scale.</p>
 <main>
   <figure>
@@ -48,6 +56,18 @@
   <p>A 64 × 64 × 11 mm branch-street tile in four colors. Import it in your slicer, match its colors to your filaments, and print it flat side down without supports.</p>
   <a href="repotown-mark.3mf" download>Download 3MF</a>
 </section>
-<script>document.querySelector("button").addEventListener("click", () => window.print());</script>
+<section id="board-game">
+  <h2>Physical board game</h2>
+  <p>Print the Creative town as a board game. To print your own town instead, open it and choose <strong>Settings → Physical game</strong>.</p>
+  <ul>
+    <li><span><strong>Print the world</strong><small>Board PDF. Print at 100% and join the numbered sheets.</small></span><button type="button" data-download="board">PDF</button></li>
+    <li><span><strong>Print cards</strong><small>Nine cards per page. Match each building and NPC to its piece number.</small></span><button type="button" data-download="cards">PDF</button></li>
+    <li><span><strong>Download 3D models</strong><small>Multicolor 3MF tiles, NPCs and terrain on a 15 mm grid.</small></span><button type="button" data-download="models">ZIP</button></li>
+  </ul>
+  <small role="status"></small>
+</section>
+<div id="town" aria-hidden="true" inert></div>
+<script>document.querySelector("#print").addEventListener("click", () => window.print());</script>
+<script type="module" src="printables.js"></script>
 </body>
 </html>

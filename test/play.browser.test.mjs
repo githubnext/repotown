@@ -160,11 +160,11 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
   }), [["false", true, null], ["true", false, "on"], ["false", true, "off"]]);
 });
 
-cityTest("The title screen links to two transparent BrenCut sheets", async ({ navigate, evaluate, send, waitForNavigation }) => {
+cityTest("The title screen links to printable stickers and board game downloads", async ({ navigate, evaluate, send, waitForNavigation }) => {
   await navigate();
   await evaluate(({ document }) => document.querySelector("a.landing-studies").focus());
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown" });
-  assert.equal(await evaluate(({ document }) => document.activeElement.getAttribute("aria-label")), "Printable stickers");
+  assert.equal(await evaluate(({ document }) => document.activeElement.getAttribute("aria-label")), "Printables");
   const loaded = waitForNavigation();
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
   await loaded;
@@ -179,6 +179,19 @@ cityTest("The title screen links to two transparent BrenCut sheets", async ({ na
     return [figure.querySelector("a[download]").href === img.src, canvas.width, canvas.height, alpha(0, 0), alpha(600, 180)];
   }));
   assert.deepEqual(sheets, Array(2).fill([true, 1200, 2100, 0, 255]));
+  const downloads = await evaluate(async ({ document, HTMLAnchorElement }) => {
+    const files = [];
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) files.push(fetch(this.href).then(r => r.blob()).then(blob => [this.download, blob.type, blob.size > 1000]));
+    };
+    for (const button of document.querySelectorAll("[data-download]")) {
+      button.click();
+      await new Promise(resolve => { const wait = () => button.disabled ? setTimeout(wait, 50) : resolve(); setTimeout(wait, 50); });
+    }
+    return Promise.all(files);
+  });
+  assert.deepEqual(downloads.map(([name, , big]) => [name, big]),
+    [["repotown-board.pdf", true], ["repotown-cards.pdf", true], ["repotown-models.zip", true]]);
 });
 
 cityTest("The landing page links directly to the studies catalog", async ({ navigate, evaluate, send, waitForNavigation }) => {
