@@ -7,12 +7,11 @@ import { front } from "./integration.js";
 import { protectedPull } from "./settings.js";
 import { H, runs, runnerTotals, same } from "./runners.js";
 import { reviewRequirements } from "./review-requirements.js";
-import { measureReviewQueue } from "./review-queue-measurement.js";
+import { isOpenPull, measureReviewQueue } from "./review-queue-measurement.js";
 
 const caps = { items: 128, runs: 128, groups: 100, rows: 32 };
 const bytes = new TextEncoder();
 const count = n => Number.isSafeInteger(n) && n >= 0;
-const openPull = e => e.kind === "pull" && (e.state === "open" || e.state === "draft");
 
 function stock(ctx, active = runs(ctx)) {
   const s = ctx.integration, pending = ctx.airport?.pending;
@@ -150,7 +149,7 @@ export function samplePipeline(ctx, restoring = false) {
   const s = ctx.integration, active = runs(ctx), gauges = stock(ctx, active);
   if (!same(log.stock, gauges)) ctx.note("world", "external");
   const positions = new Map(s?.queue.map((e, i) => [e.id, i + 1]));
-  const items = ctx.model.entities.filter(openPull).sort((a, b) => compare(a.id, b.id)).map(e => itemRow(ctx, e, positions));
+  const items = ctx.model.entities.filter(isOpenPull).sort((a, b) => compare(a.id, b.id)).map(e => itemRow(ctx, e, positions));
   const targets = new Map();
   for (const p of ctx.items.values()) if (p.ci) targets.set(p.ci, p.id);
   for (const j of ctx.jobs.values()) if (j.ci) targets.set(j.ci, j.target);

@@ -8,6 +8,18 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Human accounting, resource claims and review lifecycle consolidation.**
+Playbook snapshots and saves now include `humanAccounting` (partitioning
+scheduled engineering capacity into `occupied`, `blocked`, and `idle` across
+14 primary activities with fractional production allocation and zero residual)
+and an extended `reviewLedger` with $O(1)$ indexing, bounded archival
+compaction, 13 explicit lifecycle timestamps, 14-category blocker residence
+durations, per-seat approval obligations, and $Q_{\text{end}} = Q_{\text{start}} + A - C - W - S$
+reconciliation. Historical `#604` review ledgers load without inferring
+unobserved timestamps. `verification-k1` and `verification-k2` advance to
+`measurementVersion: 3` with reconciled human and review-obligation metrics;
+archived `measurementVersion: 2` Study H bundles remain unchanged.
+
 **Testing ledger restore and review readiness.** Testing ledger snapshots now
 include charged entry IDs, preventing those entries from being charged again
 after restore. Older snapshots still load, but cannot identify charges made

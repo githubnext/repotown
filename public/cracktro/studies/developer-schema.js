@@ -19,13 +19,19 @@ const measures = ["merges", "cleanMerges", "escapedSeverity", "unfinishedDemand"
   "delegations", "verified", "humanHours", "reviewHours", "steeringHours", "agentHours", "inferenceCost",
   "cognitiveParticipation", "supervisionLoad", "peakLoad", "overloadFraction", "unattendedSessionHours",
   "reconstructionHours", "exposedSupervisors", "verificationBacklog", "observedDays", "completedSessions",
-  "trust", "defectiveMerges", "reviewRequests", "pendingReviewRequests", "reviewEvents"];
+  "trust", "defectiveMerges", "reviewRequests", "pendingReviewRequests", "reviewEvents",
+  "scheduledAuthorHours", "scheduledReviewerHours", "implementationHours", "delegationHours",
+  "supervisionHours", "reviewOccupationHours", "productiveReviewHours", "repairHours",
+  "productionHours", "contextReconstructionHours", "otherOccupiedHours", "blockedHours", "idleHours", "reusableCapacityHours",
+  "accountingResidualHours", "obligationStart", "obligationArrived", "obligationCompleted",
+  "obligationWithdrawn", "obligationSuperseded", "obligationEnd", "obligationResidual",
+  "unattributedObligations", "reviewWaitingHours", "reviewObligationWaitingHours", "reviewInspectionHours"];
 const assessment = ["heldOutSubmittedPullRequests", "heldOutMergedPulls", "heldOutOpenIssues",
   "heldOutHumanActivityHours", "heldOutCognitiveParticipation", "independentPerformance", "delayedRetention",
   "transferPerformance", "diagnosisRate", "explanationRate", "recognitionRate", "confidenceCalibration",
   "latentImplementation", "latentVerification"];
 
-export function developerSimulator(service, assess = false) {
+export function developerSimulator(service, assess = false, { measurementVersion = 2 } = {}) {
   const keys = assess ? measures.concat(assessment) : measures;
   const State = { metrics: [1, "string"], measurementVersion: [2, "uint32"],
     ...Object.fromEntries(keys.map((key, i) => [key, [i + 3, "double"]])) };
@@ -39,7 +45,7 @@ export function developerSimulator(service, assess = false) {
     step(trial) { trial.advance(); },
     publicState(trial) {
       const metrics = trial.observe();
-      return { metrics: JSON.stringify(metrics), measurementVersion: 2,
+      return { metrics: JSON.stringify(metrics), measurementVersion,
         ...Object.fromEntries(keys.map(k => [k, metrics[k] ?? (k === "confidenceCalibration" ? -2 : -1)])) };
     },
   };

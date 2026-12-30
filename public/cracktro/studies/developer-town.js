@@ -1,6 +1,7 @@
 import town from "../../engine/modules/index.js";
 import { attemptDeveloperProbe, recordIndependentAssessment, retainDeveloperPractice } from "../../engine/modules/developer-model.js";
-import { advanceTrust, aiTrustTown, arrivals, authors, openPullCount, trustObservation } from "./ai-trust-town.js";
+import { observeTownStudyCommon } from "../../engine/modules/playbooks/study-observations.js";
+import { advanceTrust, aiTrustTown, arrivals, authors, trustObservation } from "./ai-trust-town.js";
 
 const day = 86400;
 const sum = (rows, key) => rows.reduce((n, row) => n + row[key], 0);
@@ -15,19 +16,23 @@ function launch({ data, game, playbooks }) {
 
 function snapshot(world) {
   const observed = trustObservation(world);
-  const { stats, reviewLedger = { requests: [], events: [] } } = world.playbooks.snapshot();
-  const actors = world.playbooks.organization().actors.filter(a => a.employed);
+  const common = observeTownStudyCommon(world, { authorIds: authors });
+  const actors = common.employedActors;
   const supervisors = actors.filter(a => authors.includes(a.id)).map(a => ({ id: a.id, ...a.supervision }));
-  const openPulls = openPullCount(world.model.entities);
-  const unfinishedDemand = world.model.entities.filter(e => e.kind === "issue" && e.state === "open").length;
+  const hr = common.humanReconciliation;
+  const qr = common.reviewQueueReconciliation;
+  const obl = qr.obligations;
   return {
-    merges: stats.merges, cleanMerges: stats.managedMerges - stats.defectiveMerges, defectiveMerges: stats.defectiveMerges,
+    merges: common.merges, cleanMerges: common.cleanMerges, defectiveMerges: common.defectiveMerges,
     trust: observed.trust,
     escapedSeverity: world.playbooks.save().organization.escapedSeverity ?? 0,
-    openPulls, unfinishedDemand, backlog: observed.backlog, cognitiveParticipation: observed.cognitiveParticipation,
-    humanHours: sum(actors.map(a => a.supervision), "humanEngineeringHours"), reviewHours: stats.reviewSeconds / 3600,
-    steeringHours: stats.steeringSeconds / 3600, agentHours: sum(supervisors, "agentExecutionHours"),
-    inferenceCost: stats.tokenCost / 100000,
+    openPulls: common.openPulls, unfinishedDemand: common.unfinishedDemand,
+    backlog: observed.backlog, cognitiveParticipation: observed.cognitiveParticipation,
+    humanHours: sum(actors.map(a => a.supervision), "humanEngineeringHours"),
+    reviewHours: common.reviewHours,
+    steeringHours: common.steeringHours,
+    agentHours: sum(supervisors, "agentExecutionHours"),
+    inferenceCost: common.inferenceCost,
     delegations: sum(supervisors, "completedSessions") + sum(supervisors, "abandonedSessions") +
       sum(supervisors, "activeAgentSessions") + sum(supervisors, "waitingSessions"),
     verified: observed.verified, completedSessions: sum(supervisors, "completedSessions"),
@@ -37,10 +42,38 @@ function snapshot(world) {
     unattendedSessionHours: sum(supervisors, "unattendedSessionHours"),
     reconstructionHours: sum(supervisors, "reconstructionHours"),
     verificationBacklog: sum(supervisors, "verificationBacklog"), supervisors,
-    reviewRequests: reviewLedger.requests.length,
-    pendingReviewRequests: reviewLedger.requests.filter(row => row.firstReviewAt == null).length,
-    reviewEvents: reviewLedger.events.length,
-    reviewLedger,
+    reviewRequests: common.reviewRequests,
+    pendingReviewRequests: common.pendingReviewRequests,
+    reviewEvents: common.reviewEvents,
+    scheduledAuthorHours: hr?.scheduledAuthorHours ?? 0,
+    scheduledReviewerHours: hr?.scheduledReviewerHours ?? 0,
+    implementationHours: hr?.implementationHours ?? 0,
+    delegationHours: hr?.delegationHours ?? 0,
+    supervisionHours: hr?.supervisionHours ?? 0,
+    reviewOccupationHours: hr?.reviewOccupationHours ?? 0,
+    productiveReviewHours: hr?.productiveReviewHours ?? 0,
+    repairHours: hr?.repairHours ?? 0,
+    productionHours: hr?.productionHours ?? 0,
+    contextReconstructionHours: hr?.contextReconstructionHours ?? 0,
+    otherOccupiedHours: hr?.otherOccupiedHours ?? 0,
+    blockedHours: hr?.blockedHours ?? 0,
+    idleHours: hr?.idleHours ?? 0,
+    reusableCapacityHours: hr?.reusableCapacityHours ?? 0,
+    accountingResidualHours: hr?.accountingResidualHours ?? 0,
+    obligationStart: obl.start,
+    obligationArrived: obl.arrived,
+    obligationCompleted: obl.completed,
+    obligationWithdrawn: obl.withdrawn,
+    obligationSuperseded: obl.superseded,
+    obligationEnd: obl.end,
+    obligationResidual: obl.residual,
+    unattributedObligations: qr.unattributedObligations,
+    reviewWaitingHours: qr.reviewWaitingHours,
+    reviewObligationWaitingHours: qr.reviewObligationWaitingHours,
+    reviewInspectionHours: qr.reviewInspectionHours,
+    humanReconciliation: hr,
+    reviewQueueReconciliation: qr,
+    reviewLedger: common.reviewLedger,
   };
 }
 

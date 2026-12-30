@@ -20,18 +20,18 @@ characterized; this inventory does not create a second parameter registry.
 | --- | --- | --- |
 | GitHub entities, approvals and checks | `src/engine/model.js`; world and playbooks | Repository state remains authoritative; review decisions must not bypass GitHub state transitions. |
 | World time and lifecycle | `src/engine/world.js`; workflow, playbook and production hosts | World orchestrates steps. Workflow schedules, playbook calendars and production elapsed time still need cross-clock characterization. |
-| Work and assignments | `src/engine/playbooks/simulation.js`, `attention.js`, `src/engine/picker.js` | The playbook board stores jobs and assignments; picker avoids a second saved to-do list. Compare active, interrupted and waiting jobs across restore before changing ownership. |
-| Attention, flow and supervision | `src/engine/playbooks/attention.js`, `flow.js`, `supervision.js` | Task and organization-project availability checks use similar conditions but different evaluation order. Distinct interruption and agent-session observations still need reconciliation across all human-clock consumers. CI waiting and independent agent execution are not continuous human attention. Fractional production capacity scales some work while independent human and production counters overlap; no shared human-clock conservation is claimed. |
-| Developer capability, practice and confidence | `src/engine/developer-model.js`, `playbooks/attention.js`, `organization.js` | The opt-in profile owns capability, practice, retention and confidence. Its productivity adjustment currently covers selected manual code and correction paths, not all work. Preserve actor attribution and the eight interaction strategies. |
+| Work and assignments | `src/engine/playbooks/simulation.js`, `attention.js`, `resource-claims.js`, `src/engine/picker.js` | The playbook board stores jobs and assignments; `resource-claims.js` shares pure six-stage claim evaluation, human execution/inspection availability predicates and idempotent reservation/release guards without introducing a universal scheduler. |
+| Attention, flow and supervision | `src/engine/playbooks/attention.js`, `human-accounting.js`, `flow.js`, `supervision.js` | `human-accounting.js` and `observeScheduledHumanWork` partition scheduled human capacity across `interval()` and `idle()` into mutually exclusive `occupied`, `blocked` and `idle` intervals ($T_{\text{scheduled}} = T_{\text{occupied}} + T_{\text{blocked}} + T_{\text{idle}}$, $\sum_i a_i(t) \le 1$), reconciling fractional production allocation ($1 - \text{capacity}$) against playbook claims with zero residual while preserving historical execution trajectories. |
+| Developer capability, practice and confidence | `src/engine/developer-model.js`, `playbooks/attention.js`, `organization.js` | The opt-in profile owns capability, practice, retention and confidence. Its productivity adjustment currently covers selected manual code and correction paths, not all work. Cancelled jobs retain partial productive effort in `humanAccounting.cancelledProductiveSeconds` without fabricating completion-only learning evidence. Preserve actor attribution and the eight interaction strategies. |
 | Familiarity, skills and reliability beliefs | `playbooks/knowledge.js`, `skills.js`, `ai-trust.js`, `ai-metrics.js` | Component knowledge, skill-specific proficiency, ordinal playbook proficiency, confidence and trust are not interchangeable. Characterize each consumer before replacing any representation. |
-| Review eligibility and effort | `playbooks/review-requirements.js`, `board.js`, `ai-trust.js`, `attention.js`, `architecture.js`, `simulation.js`; developer and AI-trust studies | Route enrollment and delegation use the same minimum. Merge, child delivery, board inspection, UI and queue observations use the current head's human quorum. The board owns other offer blockers and selects the agent work policy once. The architecture effort formula is separate: pricing gates it on a forecast, assignment reads the current plan. Queue snapshots are not completed reviews. |
+| Review eligibility, lifecycle and effort | `playbooks/review-requirements.js`, `review-ledger.js`, `review-queue-measurement.js`, `board.js`, `ai-trust.js`, `attention.js`, `architecture.js`, `simulation.js`; developer and AI-trust studies | `review-ledger.js` indexes revision requests and per-seat approval obligations in $O(1)$, records 13 explicit lifecycle timestamps (preserving `firstReviewAt` as first verdict), attributes waiting residence across 14 blocker categories separately from active inspection and service occupation, bounds retained terminal history with archived aggregates, and reconciles $Q_{\text{end}} = Q_{\text{start}} + A - C - W - S$ independently for PRs, revisions and obligations. |
 | Defects, tests, evidence and repair | `src/engine/testing-model.js`, `playbooks/testing.js`, `quality.js`; `spec/repair-research.md` | Testing owns latent defect records and conditional detection for its model. Quality and testing share discovery-ledger updates while retaining their separate evidence transitions. Repair and security models have distinct records and assumptions; a universal defect identity and evidence mapping remain future work. Do not expose latent causes to operational actors. |
 | Software architecture impact | `src/engine/playbooks/architecture.js`, `src/engine/software/`; `spec/empirical/architecture-networks.md` | Architecture owns component graphs and change impact, not repository entities or general defect truth. |
 | Actions and imported workloads | `src/engine/workflow.js`, `src/engine/action-resources.js`, `src/studies/workload.mjs`; `spec/empirical/actions.md` | Actions execution and provisioning share service-model precedence; provisioning uses a mean while execution may sample. Imported fixed service times and endogenous agent work are different interventions; source provenance and exclusions must remain explicit. |
 | Agent sessions and inference | Playbook session and supervision state; Actions and portfolio models | Separate human steering, agent execution, runner service, inference and calendar time. Their present accounting is distributed; common transaction identity is not yet established. |
 | Economic transactions | Testing ledger, portfolio and enterprise accounting; `spec/empirical/testing-effectiveness.md`, `campaign-portfolio.md`, `enterprise.md` | Keep physical quantities, game units, valuations and counterfactual avoided costs distinct. Portfolio credit/runner valuation is not interchangeable with enterprise payroll or testing engineering estimates. No cross-ledger sum is justified without a reconciliation contract. Testing break-even v1 checks charge ticks only; v2 also detects crossings between charges. Both distribute the final avoided benefit retrospectively across the horizon, not as observed savings; the Study protocol preserves the version for replay. |
 | Enterprise allocation | `src/engine/enterprise.js`, `enterprise-management.js`, `campaign-portfolio.js`, `enterprise-twin.js` | The organization model and digital twin are different models. Campaign portfolio and twin use the CAO coordinator; the twin uses reconstructed state and sampled outcomes, not full individual town execution. |
-| Trial execution and observation | `public/cracktro/sim.js`, `src/studies/`, `src/engine/enterprise-measurement.js`, `public/study-metrics.js` | CracktroSim executes trials; Studies owns persistent lifecycle and provenance. Enterprise event reducers and study metric definitions are reusable, but their queue and horizon definitions are not automatically identical to town metrics. |
+| Trial execution and observation | `public/cracktro/sim.js`, `src/studies/`, `src/engine/playbooks/study-observations.js`, `src/engine/enterprise-measurement.js`, `public/study-metrics.js` | CracktroSim executes trials; Studies owns persistent lifecycle and provenance. `study-observations.js` centralizes town study projections, unit conversions, cognitive participation and operator diagnostics; `public/study-metrics.js` and `src/studies/semantics.mjs` attach stable metric IDs, units, populations, intervals, missing-data rules, versions, source mechanisms and scoped limitations. |
 | Gameplay and presentation | `src/engine/gameplay.js`, `src/engine/clover-studies.js`; `spec/empirical/going-viral.md` | Going Viral composes the Automation Tax model; its native quality and production boards do not run inside that portfolio. A live slide town and a study worker are separate even when seeded alike. |
 
 ### Mechanism contracts to characterize
@@ -271,6 +271,89 @@ revised pull request when those goals differ. Earlier results retain their
 original revision and must not be silently treated as corrected results.
 The full cross-model consolidation, complete machine-readable fidelity
 metadata, broader differential suite and mechanism-level limitation
-propagation remain subsequent increments. The PR reports initial matched
-performance probes and one Actions workload host comparison, not enterprise
-scale equivalence or validation of every execution path.
+propagation remain subsequent increments.
+
+## Phase 2A–2B consolidation: human accounting, resource claims and review lifecycle
+
+Phase 2A–2B completes canonical human interval accounting, shared resource
+availability and claim invariants, and revision/obligation review lifecycle
+reconciliation without altering archived historical simulation trajectories:
+
+- **Canonical human interval accounting (`src/engine/playbooks/human-accounting.js`, `attention.js`):**
+  Every scheduled engineering second across both active `interval()` steps and
+  fast-forwarded `idle()` windows is partitioned into `occupied`, `blocked`, or
+  `idle` across 14 primary responsibilities (`implementation`, `specification`,
+  `delegation`, `supervision`, `review-preparation`, `inspection`, `testing`,
+  `diagnosis`, `repair`, `production`, `organizational-work`, `meetings`,
+  `travel`, `context-reconstruction`) with `learning` and `cognitiveEngagement`
+  attributes. Under fractional production efficiency $c(t) \in [0, 1]$,
+  $a_{\text{production}}(t) = 1 - c(t)$ and $a_{\text{playbook}}(t) = c(t)$
+  reconcile `#602`'s 900 s / 450 s overlap to $450\text{ s} + 450\text{ s} = 900\text{ s}$
+  with zero residual while keeping legacy `actor.seconds` and `job.productiveSeconds`
+  intact.
+- **Shared resource availability and claim invariants (`src/engine/playbooks/resource-claims.js`):**
+  Execution (`interval`, `service`, `unavailable`) and inspection (`paused`,
+  `status`, `measureReviewQueue`) share pure side-effect-free human availability
+  predicates. Seat-keyed payroll reservation helpers enforce single-deduction
+  idempotence per ledger, exact release on cancellation, and rejection of
+  completion charges after release without introducing a parallel generic scheduler.
+- **Extended review ledger and queue conservation (`src/engine/playbooks/review-ledger.js`):**
+  Replaces linear request scans and full snapshots with `WeakMap`-indexed $O(1)$
+  lookup and bounded archival compaction (`maxTerminalRequests = 512`,
+  `maxEvents = 1024`), records 13 explicit lifecycle timestamps alongside
+  historical `firstReviewAt`, separates `waitingSeconds`,
+  `serviceOccupationSeconds`, and `activeInspectionSeconds`, attributes waiting
+  time across 14 blocker categories, and verifies
+  $Q_{\text{end}} = Q_{\text{start}} + A - C - W - S$ with zero residual across
+  PRs, revisions, and per-seat approval obligations.
+- **Study H and Verification K1–K2 reconciliation (`study-observations.js`, `developer-town.js`, `verification-k1`, `verification-k2`):**
+  Preserves all 480 archived Study H v2 terminal measurements while reducing
+  Study H's unreconciled human time from `5,181,183 s` to `0 s` and unattributed
+  pending review obligations from `156` to `0`. Verification `K1` and `K2`
+  advance to `measurementVersion: 3` consuming these reconciled fields; `K3–K8`
+  remain unimplemented behavioral scaffolds.
+
+### Cross-model 12-scenario resource characterization (`test/cross-model-resource-characterization.test.mjs`)
+
+| Reference scenario | Exercised families | Classification | Characterized boundary |
+| --- | --- | --- | --- |
+| One developer, one task | Native town, AI Trust, Developer Study, Testing | `unsupported comparison` (Testing) | Individual scheduled seconds conserve to 0 residual in town/study families; Testing allocates weekly discretionary budgets rather than individual shifts. |
+| One developer, two competing tasks | Native town, AI Trust, Developer Study, Enterprise twin, Campaign portfolio | `structural model difference` | Native town enforces exclusive personal seats per actor; twin and portfolio allocate pooled concurrency slots. |
+| One human supervising multiple agents | Native town, Developer Study | `exact-equivalence` | Human steering and context reconstruction serialize on one human clock while background sessions run concurrently without multiplying human capacity. |
+| Reviewer available, no work | Native town, AI Trust, Developer Study, Enterprise twin | `structural model difference` | Native town records exact `idleSeconds = scheduledSeconds`; enterprise twin observes zero queue occupancy without individual idle clocks. |
+| Review pending, no eligible reviewer | Native town, Campaign portfolio, Enterprise twin | `structural model difference` | Native town blocks via contributor-exclusion or domain qualification; portfolio and twin block when aggregate review capacity is zero. |
+| Review pending, busy reviewer | Native town, Enterprise twin | `intentional approximation` | Native town queues behind occupied reviewer seats with `competing-assignment` residence; twin drains hourly pooled review capacity. |
+| Reviewer occupied with repair | Native town, Developer Study, Campaign portfolio | `structural model difference` | Native town shares individual reviewer shifts between `town.repair` and `town.review`; portfolio competes over shared wallet and runner pools. |
+| Production incident during review | Native town | `unsupported comparison` (aggregates) | Native town models fractional monitoring and emergency incident preemption on the human clock; aggregate study models omit individual preemption. |
+| Review interrupted by clarification | Native town, Developer Study | `exact-equivalence` | Clarification preempts personal review onto steering/travel while conserving scheduled capacity. |
+| Zero runner capacity | Native town, Offline Actions, Campaign portfolio | `configuration difference` | `createActionRuntime(capacity: 0)` completes 0 jobs; `actionsWorkload(capacity: 0)` zeroes `linux` while retaining a 1-slot `gpu` pool; native town `simulation.runnerSlots` defaults to 4 policy slots while the physical Actions pool retains 0. |
+| Superseded PR revision | Native town, Developer Study, Campaign portfolio | `structural model difference` | Native town supersedes revision-specific obligations, freezes prior residence, and releases payroll; portfolio cancels weekly cohorts. |
+| Stop arrivals and drain | Native town, AI Trust, Developer Study, Enterprise twin, Offline Actions | `exact-equivalence` (town/trust/dev) | Matched town, AI Trust (`addDemand: false`), and Developer Study (`stopArrivals: true`) produce identical merges, backlogs, and zero human/queue residuals. |
+
+### Persistence and observational purity (`test/persistence-observational-purity.test.mjs`)
+
+Checkpoint save/restore mid-execution preserves `humanAccounting`,
+`reviewLedger` (including obligations, blocker durations and reconciliation),
+`payroll` reservations, `organization` developer profiles, supervision
+intervals, and `testing` charged entry IDs identically to continuous execution.
+Historical `#604` review-ledger snapshots and v1 testing ledgers without charge
+IDs load without fabricating unobserved timestamps or IDs. Two documented
+restart boundaries remain intentional: NPC script coroutines/RNG restart on
+city restore (`world.js`), and the city `productionHost` restarts at `0` while
+standalone `production.save()`/`restoreProduction()` replays exact command
+journals. Repeated calls to `inspect`, `reviewEligibility`, `status`, `flow`,
+`snapshot`, `measureReviewQueue`, `observeScheduledHumanWork`,
+`observeHumanWorkIntervals`, and `explainTownResourceState` are verified to
+produce zero state mutations, zero resource charges, and zero RNG draws.
+
+### Tracked follow-up consolidation sequence
+
+| Increment | Scope | Priority | Status |
+| --- | --- | --- | --- |
+| **2A–2B** | Human accounting, resource claims and review lifecycle | P0 | **Completed in current increment** |
+| **2C** | Defect identity, findings, investigation and developer evidence | P0 | Planned |
+| **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Planned |
+| **2E** | Economic transaction reconciliation and durable reservations | P1 | Planned |
+| **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |
+| **2G** | Scientific limitation propagation and model comparability | P1 | Planned |
+| **2H** | Remaining duplicate implementation removal | P1 | Planned |

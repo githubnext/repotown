@@ -596,7 +596,19 @@ test("developer Studies expose the native review policy without rewriting implic
   assert.equal(policy.default, "verification");
   assert.match(policy.description, /simulation\.aiTrust\.reviewEffort/);
   const result = await service.search({ query: "simulation.aiTrust.reviewEffort", parameters: true });
-  assert.deepEqual(result.studies.map(row => row.id).sort(), [template, "developer-skill-formation", "developer-supervision-saturation"]);
+  assert.deepEqual(result.studies.map(row => row.id).sort(), [
+    template,
+    "developer-skill-formation",
+    "developer-supervision-saturation",
+    "verification-k1",
+    "verification-k2",
+    "verification-k3",
+    "verification-k4",
+    "verification-k5",
+    "verification-k6",
+    "verification-k7",
+    "verification-k8",
+  ]);
   const check = await validateAndResolveStudy(spec, { repoRoot: REPO_ROOT, cwd: REPO_ROOT });
   assert.ok(check.resolved);
   assert.equal(Object.hasOwn(check.resolved.recipe.arms.delegated, "reviewEffort"), false);

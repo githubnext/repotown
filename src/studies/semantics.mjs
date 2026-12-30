@@ -22,6 +22,7 @@ export { seededPrng, sortedQuantile };
  * @typedef {"supported" | "rejected" | "inconclusive" | "insufficient-evidence" | "abstain"} ScientificDecision
  *
  * @typedef {{
+ *   id: string,
  *   name: string,
  *   label: string,
  *   unit: string,
@@ -29,10 +30,14 @@ export { seededPrng, sortedQuantile };
  *   role: MetricRole,
  *   sentinel: number | null,
  *   censoredWhenSentinel: boolean,
+ *   missingData: string,
  *   epistemicStatus: "latent" | "observed",
+ *   observationInterval: string,
  *   aggregation: string,
  *   population: string,
  *   denominator: string,
+ *   version: number,
+ *   sourceMechanism: string,
  *   wireType: string,
  *   description: string,
  *   limitations?: Array<Record<string, any>>
@@ -177,6 +182,7 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       Array.isArray(limitation?.measurements) && limitation.measurements.includes(name),
     );
     return {
+      id: name,
       name,
       label: baseDef.label,
       unit,
@@ -184,10 +190,14 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       role,
       sentinel,
       censoredWhenSentinel,
+      missingData: censoredWhenSentinel ? `right-censored-sentinel:${sentinel}` : baseDef.missingData,
       epistemicStatus: baseDef.epistemicStatus,
+      observationInterval: baseDef.observationInterval,
       aggregation: baseDef.aggregation,
       population: baseDef.population,
       denominator: baseDef.denominator,
+      version: baseDef.version,
+      sourceMechanism: baseDef.sourceMechanism,
       wireType,
       description: `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
       ...(limitations.length ? { limitations } : {}),
