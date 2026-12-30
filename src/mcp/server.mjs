@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, normalize, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { developerCounts, goingViral } from "../engine/gameplay-definition.js";
 import { ADVANCED_OPERATIONS } from "../studies/advanced.mjs";
 import {
   createStudiesService,
@@ -140,9 +141,10 @@ export function buildMcpToolDefinitions() {
         properties: {
           seed: { type: "integer", minimum: 0, maximum: 4294967295, default: 7 },
           week: { type: "integer", minimum: 0, maximum: 52, default: 2 },
-          gameVersion: { type: "integer", minimum: 1, default: 2 },
+          gameVersion: { type: "integer", minimum: 1, maximum: 65535, default: goingViral.version },
           definition: { type: "string", description: "JSON-encoded campaign.games contribution." },
           settings: { type: "object", additionalProperties: false, properties: {
+            developers: { type: "integer", enum: [...developerCounts] },
             growth: { type: "integer", minimum: 0, maximum: 1000 },
             decisions: { type: "integer", minimum: 1, maximum: 8 },
             repetition: { type: "integer", minimum: 1, maximum: 52 },
@@ -153,6 +155,7 @@ export function buildMcpToolDefinitions() {
           preview: { type: "object", required: ["task", "action"], description: "Test a proposed workflow without installing it." },
           elapsedSeconds: { type: "integer", minimum: 0 },
           evidence: { type: "object", description: "Human only: cohort code, scored probes and published instrument dimensions, no raw answers." },
+          fields: FIELDS_PROP,
         },
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -633,8 +636,24 @@ export function createStudiesMcpServer(options = {}) {
    */
   async function callTool(name, args, callCtx) {
     switch (name) {
-      case "study_workshop":
-        return service.workshop(args);
+      case "study_workshop": {
+        const { fields, ...trace } = args;
+        const report = await service.workshop(trace);
+        const result = projectFields(report, fields);
+        if (Buffer.byteLength(JSON.stringify(result)) <= MAX_MCP_RESPONSE_BYTES) return result;
+
+        // Annual traces can include the same asset histories in both tasks and assets.
+        // Preserve the current state and legal choices rather than cutting a week short.
+        if (!fields?.length) {
+          const { rows, assets, ...summary } = report;
+          const compact = { ...summary, truncated: true, truncation: {
+            omitted: { rows: rows.length, assets: assets.length },
+            hint: 'Replay the same input with fields: ["rows"] or fields: ["assets"] to inspect the omitted collections.',
+          } };
+          if (Buffer.byteLength(JSON.stringify(compact)) <= MAX_MCP_RESPONSE_BYTES) return compact;
+        }
+        throw validationStudyError("Workshop report exceeds the MCP response limit. Request fewer fields or an earlier week.");
+      }
       case "study_list":
         return service.list({
           source: args.source,

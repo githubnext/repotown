@@ -173,7 +173,10 @@ untrusted worker paths. This is separate from `campaign.levels`.
 Return the prior inputs plus the next decision and cutoff; this is stateless
 replay, not a remote session. `definition` accepts a JSON-encoded contribution
 in a trace or as a study arm parameter. `settings` in a trace accepts the
-same `growth`, `decisions` and `repetition` overrides as a study arm.
+same `developers` (1, 2 or 4), `growth`, `decisions` and `repetition`
+overrides as a study arm. If MCP marks a long replay `truncated`, repeat the
+same input with `fields: ["rows"]` or `fields: ["assets"]` to retrieve
+the omitted history. `fields` is an MCP option, not part of a saved trace.
 **Advanced** edits the same bounded
 workflow JSON as `draft`, not arbitrary runner code. Use **Export trace** for a
 human attempt. See `spec/empirical/going-viral.md` in a checkout for private

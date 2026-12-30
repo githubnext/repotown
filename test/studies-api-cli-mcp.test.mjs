@@ -12,6 +12,7 @@ import { EXIT_CODES } from "../src/cli/registry.mjs";
 import {
   boundPayloadSize,
   createStudiesMcpServer,
+  MAX_MCP_RESPONSE_BYTES,
   MCP_PROTOCOL_VERSION,
 } from "../src/mcp/server.mjs";
 import {
@@ -678,12 +679,35 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   const templatesRes = await sendRpc("resources/templates/list", {});
   assert.equal(templatesRes.result.resourceTemplates.length, 6);
 
+  const schema = toolsRes.result.tools.find((/** @type {any} */ tool) => tool.name === "study_workshop").inputSchema.properties;
+  assert.deepEqual(schema.settings.properties.developers.enum, [1, 2, 4]);
   const workshop = await sendRpc("tools/call", {
-    name: "study_workshop", arguments: { week: 3, decisions: [{ week: 2, task: "notes", action: "actions" }] },
+    name: "study_workshop", arguments: { gameVersion: schema.gameVersion.default, settings: { developers: 4 },
+      week: 3, decisions: [{ week: 2, task: "notes", action: "actions" }] },
   });
+  assert.equal(workshop.result.isError, false);
+  assert.equal(workshop.result.structuredContent.current.signals.workforce, 4);
   const asset = workshop.result.structuredContent.assets[0];
   assert.equal(asset.stage, "deployed");
   assert.ok(asset.history.some(e => e.action === "push" && e.reviewers.length));
+
+  const annual = {
+    week: 52, settings: { developers: 4, growth: 1000, decisions: 8, repetition: 1 },
+    decisions: ["triage", "notes", "digest", "links", "support", "hr", "finance", "compliance"]
+      .map(task => ({ week: 4, task, action: "actions" })),
+  };
+  const replay = await sendRpc("tools/call", { name: "study_workshop", arguments: annual });
+  const summary = replay.result.structuredContent;
+  assert.ok(Buffer.byteLength(replay.result.content[0].text) <= MAX_MCP_RESPONSE_BYTES);
+  assert.equal(summary.current.week, 52);
+  assert.equal(summary.truncated, true);
+  assert.deepEqual(summary.truncation.omitted, { rows: 52, assets: 8 });
+  const history = await sendRpc("tools/call", {
+    name: "study_workshop", arguments: { ...annual, fields: ["rows"] },
+  });
+  assert.deepEqual(Object.keys(history.result.structuredContent), ["rows"]);
+  assert.equal(history.result.structuredContent.rows.length, 52);
+  assert.deepEqual(history.result.structuredContent.rows.at(-1), summary.current);
 
   const oddResource = await sendRpc("resources/read", { uri: "repotown://studies/campaign-portfolio/odd" });
   assert.equal(oddResource.result.contents[0].mimeType, "text/markdown");
