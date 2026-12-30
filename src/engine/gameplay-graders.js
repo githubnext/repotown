@@ -16,7 +16,7 @@ export const gameplayGraders = freeze({
   viableStrategies: panel("strategies", "Arms reaching the objective on at least half of matched seeds."),
   dominance: panel("fraction", "Largest share of strictly won seeds by one arm; ties grant no win."),
   diversity: grade("actions", "Distinct intervention types used."),
-  repetitionShare: grade("fraction", "Interventions repeating a previously used duty/action pair."),
+  repetitionShare: grade("fraction", "Interventions repeating an action on the same duty or campaign target set."),
   administrativeShare: grade("fraction", "Interventions spent on ownership, routing, repair and retirement."),
   waitingWeeks: grade("weeks", "Weeks with pending work and no legal intervention at the start."),
   firstChapterWeeks: grade("weeks", "First week meeting the opening chapter objective."),
@@ -49,12 +49,13 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
   const completed = episodes.filter(e => e.end != null);
   const open = episodes.find(e => e.end == null);
   const changes = decisions.filter(d => d.week < rows.length);
+  const interventions = changes.map(d => `${d.action}:${d.targets ? d.targets.toSorted().join(",") : d.task}`);
   const administration = changes.filter(d => !["actions", "shared", "agentic", "campaign"].includes(d.action));
   return {
     firstDecisionWeeks: changes[0]?.week ?? null,
     decisionDensity: fraction(changes.length, rows.length),
     diversity: distinct(changes.map(d => d.action)),
-    repetitionShare: fraction(changes.length - distinct(changes.map(d => `${d.task}:${d.action}`)), changes.length),
+    repetitionShare: fraction(changes.length - distinct(interventions), changes.length),
     administrativeShare: fraction(administration.length, changes.length),
     waitingWeeks: rows.filter(r => r.waiting).length,
     firstChapterWeeks: rows.find(r => r.openingMet)?.week ?? null,

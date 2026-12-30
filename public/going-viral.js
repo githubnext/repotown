@@ -33,7 +33,7 @@ const template = () => action.value === "campaign" ? "shared" : action.value;
 const done = () => replay || state.current.week >= state.game.pacing.weeks;
 function projection() {
   return { name: "studio/parcel", host: false,
-    issues: state.tasks.filter(t => t.requests).map(t => ({ id: t.id, title: `${t.title} · ${t.requests} requests`,
+    issues: state.tasks.filter(t => t.requests).map(t => ({ id: `duty:${t.id}`, title: `${t.title} · ${t.requests} requests`,
       assignee: t.asset?.owner ?? (["mona", "ducky"].includes(t.mode) ? t.mode : t.owner),
       body: `${t.repo} · ${t.hours} h per request. Standing duty, not the outstanding queue. Select a plan in the Automation Workshop.` })),
     runs: state.tasks.filter(t => t.asset).map(t => ({ id: `run:${t.id}`, name: `${t.asset.kind} · ${t.title}`,
@@ -50,8 +50,7 @@ function renderCity() {
     game: { game: "town", playerActions: false,
       features: { editor: false, npcEditor: false, minimap: false, sound: false, sessions: false, links: false, clover: false } },
     onSelect(entity) {
-      if (!entity) return;
-      const id = entity.id.replace(/^run:/, "");
+      const id = entity?.id.match(/^(?:duty|run):(.+)$/)?.[1];
       if (!state.tasks.some(t => t.id === id)) return;
       target.value = id;
       chooseDuty();
