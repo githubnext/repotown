@@ -482,6 +482,9 @@ test("/studies slash commands, context tracking, follow-ups, and run disambiguat
   // 1. list, search, forecast, optimize, research, twin
     const preview = await controller.handleCommand("/studies workshop notes actions");
     assert.match(preview.text, /issues: matched/);
+    const tests = await controller.handleCommand("/studies workshop tests prTests");
+    assert.match(tests.text, /pull_request: matched/);
+    assert.doesNotMatch(tests.text, /issues: matched/);
     assert.match(preview.href, /going-viral\.html#/);
     assert.equal(JSON.parse(decodeURIComponent(new URL(preview.href).hash.slice(1))).policy, "human");
     const trace = await controller.handleCommand('/studies workshop {"week":2}');

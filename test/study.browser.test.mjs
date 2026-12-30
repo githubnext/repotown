@@ -489,17 +489,19 @@ cityTest("Going Viral distinguishes manual testing, automated checks and product
   const result = await evaluate(({ document }) => {
     const el = id => document.getElementById(id);
     const plan = el("action").value, manual = el("deliveries").textContent;
+    const sample = el("preview").hidden ? "" : el("sample").textContent;
     el("apply").click();
     const pending = el("stage").textContent;
     for (let i = 2; i < 16; i++) {
       if (el("action").value === "maintain" && el("stage").textContent.includes("degraded")) el("apply").click();
       el("advance").click();
     }
-    return { plan, manual, pending, testing: el("testing").textContent, history: el("deliveries").textContent,
+    return { plan, manual, sample, pending, testing: el("testing").textContent, history: el("deliveries").textContent,
       uptime: el("uptime").textContent, velocity: el("velocity").textContent, error: el("error").textContent };
   });
   assert.equal(result.error, "");
   assert.equal(result.plan, "prTests");
+  assert.match(result.sample, /pull_request → matched.*npm run build.*npm test/s);
   assert.match(result.manual, /Caught in manual testing/);
   assert.match(result.pending, /design/);
   assert.match(result.testing, /\b[1-9]\d* test runner h/);

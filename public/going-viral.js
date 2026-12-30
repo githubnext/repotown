@@ -69,12 +69,13 @@ function draft() {
   };
 }
 function preview() {
-  if (!building()) return;
+  $("preview").hidden = !proposing();
+  if (!proposing()) return;
   $("apply").toggleAttribute("disabled", true);
   $("sample").textContent = "";
-  const spec = draft();
+  const spec = building() ? draft() : undefined;
   const { samples, yaml, markdown } = previewWorkflow(duty(), template(), spec);
-  if (!details("advanced").open) source.value = JSON.stringify(spec, null, 2);
+  if (spec && !details("advanced").open) source.value = JSON.stringify(spec, null, 2);
   $("sample").textContent = samples.map(s => `${s.type} → ${s.decision} · ${s.reason}`).join("\n") +
     (markdown ? `\n\nAgentic workflow\n${markdown}` : "") + `\n\nActions checks (before dependency pins)\n${yaml}`;
   $("apply").toggleAttribute("disabled", done());

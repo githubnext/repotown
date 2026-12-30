@@ -8,8 +8,13 @@ import { gameplayGraders, gradeAttempt, participantEvidence } from "./gameplay-g
 import { fields, whole } from "./playbooks/manifest.js";
 import { fail, oneOf, random } from "./util.js";
 
-export function previewWorkflow(task, kind, draft = {}) {
+function workflowPlan(task, kind, draft) {
+  if (kind === "prTests") {
+    if (task.id !== "tests" || draft !== undefined) fail("Product PR tests use a fixed workflow");
+    return { owner: task.owner, trigger: "pull_request", approval: "review", rollout: "production", actions: productChecks };
+  }
   oneOf(kind, templates, "workflow template");
+  if (draft === undefined) draft = {};
   fields(draft, ["owner", "trigger", "jobs", "permissions", "approval", "rollout"], "workflow");
   const { owner = task.owner, trigger = "issues", jobs = ["test"], permissions = ["contents:read"],
     approval = "review", rollout = task.rollouts[0] } = draft;
@@ -26,12 +31,18 @@ export function previewWorkflow(task, kind, draft = {}) {
     fail("Only contents:read and optional deterministic issues:write are permitted");
   const actions = defineActions({ on: [trigger], jobs: kind === "shared" ?
     [{ id: "reuse", uses: `studio/platform/.github/workflows/${task.template}.yml@main` }] : jobs, permissions });
-  const samples = ["issues", "workflow_dispatch", "push"].map(type => ({
-    type, ...matchEvent(actions, { type, activity: "opened", onDefaultBranch: true }),
+  return { owner, trigger, approval, rollout, actions };
+}
+
+export function previewWorkflow(task, kind, draft = undefined) {
+  const plan = workflowPlan(task, kind, draft);
+  const events = kind === "prTests" ? ["pull_request", "issues", "push"] : ["issues", "workflow_dispatch", "push"];
+  const samples = events.map(type => ({
+    type, ...matchEvent(plan.actions, { type, activity: "opened", onDefaultBranch: true }),
   }));
-  return { plan: { owner, trigger, approval, rollout, actions }, samples,
+  return { plan, samples,
     ...kind === "agentic" && { markdown: toMarkdown({ name: task.title, workflow: agenticDuty(task) }) },
-    yaml: toYaml({ name: `${task.id}-${task.week}`, workflow: actions }) };
+    yaml: toYaml({ name: `${task.id}-${task.week}`, workflow: plan.actions }) };
 }
 
 function pressure(scenario, row) {
@@ -116,14 +127,12 @@ export function createGameplay(seed, config = {}) {
     const items = (campaign ? targets : [task]).map(id => {
       const t = options.find(row => row.id === id);
       if (!t?.choices.includes(kind)) fail(`Unavailable ${kind} for ${id}`);
-      return { t, plan: templates.includes(kind) ? previewWorkflow(t, kind, draft).plan : null };
+      return { t, plan: kind === "prTests" || templates.includes(kind) ? workflowPlan(t, kind, draft) : null };
     });
     if (campaign && new Set(items.map(({ t }) => t.repo)).size < 2) fail("Select duties in both repositories");
     for (const { t, plan } of items) {
-      if (kind === "prTests") sim.decide(t.id, "actions", { owner: t.owner, trigger: "pull_request", approval: "review",
-        rollout: "production", actions: productChecks });
-      else if (staffingModes.includes(kind)) staffing.set(t.id, kind);
-      else sim.decide(t.id, kind, plan);
+      if (staffingModes.includes(kind)) staffing.set(t.id, kind);
+      else sim.decide(t.id, kind === "prTests" ? "actions" : kind, plan);
       used.add(t.id);
     }
     remaining--;
