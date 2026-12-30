@@ -200,22 +200,30 @@ test("pull author queries compose through forward references and guard offers wi
 test("revision-aware review ledger retains per-person events and queue residence", () => {
   const ledger = createReviewLedger();
   const entity = { id: "pr-1", kind: "pull", state: "open", head: "base", repo: "demo/repo", author: "ada" };
-  const ctx = { now: 100, model: { name: "demo/repo", byId: new Map([[entity.id, entity]]) } };
+  const second = { id: "pr-2", kind: "pull", state: "open", head: "base-2", repo: "demo/repo", author: "bea" };
+  const ctx = { now: 100, model: { name: "demo/repo", byId: new Map([[entity.id, entity], [second.id, second]]) } };
   const pull = { id: "pr-1", revision: 2, head: "head-2", author: "ada", required: 2, humanGoal: 2 };
   const request = recordReviewRequest(ledger, ctx, pull, "Waiting for review");
+  ctx.now = 160;
   recordReviewEvent(ledger, ctx, pull, "eli", "approved", 900);
   ctx.now = 220;
+  recordReviewRequest(ledger, ctx, { id: "pr-2", revision: 0, required: 1, humanGoal: 1 }, "Waiting for review");
   const snapshot = reviewLedgerSnapshot(ledger, ctx.now);
-  assert.equal(snapshot.requests.length, 1);
+  assert.equal(snapshot.requests.length, 2);
   assert.equal(snapshot.requests[0].revision, 2);
   assert.equal(snapshot.requests[0].head, "head-2");
   assert.equal(snapshot.requests[0].reasons[0], "Waiting for review");
-  assert.equal(snapshot.requests[0].residenceSeconds, 120);
+  assert.equal(snapshot.requests[0].firstReviewAt, 160);
+  assert.equal(snapshot.requests[0].residenceSeconds, 60);
+  assert.equal(snapshot.requests[1].firstReviewAt, null);
+  assert.equal(snapshot.requests[1].residenceSeconds, 0);
+  assert.equal(snapshot.requests[0].rightCensored, false);
+  assert.equal(snapshot.requests[1].rightCensored, true);
   assert.deepEqual(snapshot.events[0], {
-    at: 100, pull: "pr-1", revision: 2, head: "head-2", reviewer: "eli", verdict: "approved", effortSeconds: 900,
+    at: 160, pull: "pr-1", revision: 2, head: "head-2", reviewer: "eli", verdict: "approved", effortSeconds: 900,
   });
-  assert.equal(snapshot.time[0].person, "eli");
-  assert.equal(snapshot.time[0].activeSeconds, 900);
+  assert.equal(snapshot.events[0].reviewer, "eli");
+  assert.equal(request.residenceSeconds, 60);
   assert.equal(request.pull, "pr-1");
 });
 

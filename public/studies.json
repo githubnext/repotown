@@ -350,35 +350,38 @@
   },
   {
     "id": "verification-k1",
-    "title": "K1 Review time conservation",
-    "question": "Do scheduled, active, idle, blocked and overlapping review time reconcile without double counting?",
+    "title": "K1 Review activity capture",
+    "question": "What review requests, first-review censoring and revision-level review events are observed?",
     "odd": "verification-paradox.md",
     "historicalDoc": "verification-paradox.md",
+    "interpretation": "Scaffold only: this entry currently runs the shared Study H scenario and does not reconcile person-level scheduled, idle or blocked time.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
-    "metrics": ["humanHours", "reviewHours", "scheduledPersonHours", "activePersonHours", "idlePersonHours", "blockedPersonHours", "overlapPersonHours"],
+    "metrics": ["reviewRequests", "pendingReviewRequests", "reviewEvents"],
     "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
   },
   {
     "id": "verification-k2",
     "title": "K2 Review queue eligibility",
-    "question": "Which eligible, assignment, economic, staffing and capacity reasons explain pending review requests?",
+    "question": "Which blocker reasons does the current review queue report for pending requests?",
     "odd": "verification-paradox.md",
     "historicalDoc": "verification-paradox.md",
+    "interpretation": "Scaffold only: the current queue reports a precedence-selected reason, not every applicable eligibility, assignment, economic and capacity blocker.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
-    "metrics": ["reviewRequests", "pendingReviewRequests", "reviewEvents", "backlog", "reviewResidenceHours"],
+    "metrics": ["reviewRequests", "pendingReviewRequests", "reviewEvents", "backlog"],
     "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
   },
   {
     "id": "verification-k3",
-    "title": "K3 Review capacity saturation",
-    "question": "How do staffing, payroll, arrivals, repair competition and review effort change queue drainage and capacity saturation?",
+    "title": "K3 Review capacity",
+    "question": "How do reviewer staffing, payroll and arrival controls change completed reviews and unresolved requests?",
     "odd": "verification-paradox.md",
     "historicalDoc": "verification-paradox.md",
+    "interpretation": "Scaffold only: the controls are available as parameters, but this entry does not define matched counterfactual arms or queue-drain tests.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
-    "metrics": ["merges", "unfinishedDemand", "backlog", "reviewHours", "peakLoad", "reviewResidenceHours"],
+    "metrics": ["merges", "unfinishedDemand", "backlog", "reviewHours"],
     "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
   },
   {
@@ -386,9 +389,10 @@
     "title": "K4 Review scrutiny",
     "question": "How does observed scrutiny vary when review quality and revision count are independently controlled?",
     "odd": "verification-paradox.md",
+    "interpretation": "Scaffold only: review quality and revision count are not independently controlled in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
-    "metrics": ["reviewEvents", "escapedSeverity", "cleanMerges", "reviewResidenceHours"],
+    "metrics": ["reviewEvents", "escapedSeverity", "cleanMerges"],
     "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
   },
   {
@@ -396,6 +400,7 @@
     "title": "K5 Habituation and trust",
     "question": "How do habituation, trust, repeat approvals and later discoveries change review judgment?",
     "odd": "verification-paradox.md",
+    "interpretation": "Scaffold only: habituation and later-discovery interventions are not implemented in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
     "metrics": ["trust", "reviewEvents", "escapedSeverity", "delegations"],
@@ -406,9 +411,10 @@
     "title": "K6 Fatigue and pressure",
     "question": "How do fatigue and delivery pressure change interruption, verification and re-review behavior?",
     "odd": "verification-paradox.md",
+    "interpretation": "Scaffold only: reviewer fatigue and pressure are not independently varied in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
-    "metrics": ["overloadFraction", "peakLoad", "unattendedSessionHours", "reviewResidenceHours"],
+    "metrics": ["overloadFraction", "peakLoad", "unattendedSessionHours"],
     "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
   },
   {
@@ -416,6 +422,7 @@
     "title": "K7 Verification debt",
     "question": "How does verification debt interact with canonical testing and defect ledgers?",
     "odd": "verification-paradox.md",
+    "interpretation": "Scaffold only: verification-debt interventions and their validation contract are not implemented in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
     "metrics": ["verificationBacklog", "escapedSeverity", "defectiveMerges", "cleanMerges"],
@@ -426,9 +433,10 @@
     "title": "K8 Organizational admission",
     "question": "How do staffing, admission and independent validation policies change held-out organizational outcomes?",
     "odd": "verification-paradox.md",
+    "interpretation": "Scaffold only: organizational admission interventions and held-out comparisons are not implemented in this entry.",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
-    "metrics": ["merges", "cleanMerges", "unfinishedDemand", "reviewResidenceHours", "escapedSeverity"],
+    "metrics": ["merges", "cleanMerges", "unfinishedDemand", "escapedSeverity"],
     "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json"]
   },
   {

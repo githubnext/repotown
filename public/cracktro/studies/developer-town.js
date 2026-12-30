@@ -15,15 +15,11 @@ function launch({ data, game, playbooks }) {
 
 function snapshot(world) {
   const observed = trustObservation(world);
-  const { stats, reviewLedger = { requests: [], events: [], time: [] } } = world.playbooks.snapshot();
+  const { stats, reviewLedger = { requests: [], events: [] } } = world.playbooks.snapshot();
   const actors = world.playbooks.organization().actors.filter(a => a.employed);
   const supervisors = actors.filter(a => authors.includes(a.id)).map(a => ({ id: a.id, ...a.supervision }));
   const openPulls = world.model.entities.filter(e => e.kind === "pull" && ["draft", "open"].includes(e.state)).length;
   const unfinishedDemand = world.model.entities.filter(e => e.kind === "issue" && e.state === "open").length;
-  const personTime = reviewLedger.time ?? [];
-  const sumSeconds = (key) => personTime.reduce((sum, row) => sum + (row[key] ?? 0), 0) / 3600;
-  const residence = reviewLedger.requests.reduce((sum, row) => sum + (row.residenceSeconds ?? 0), 0) /
-    Math.max(1, reviewLedger.requests.length * 3600);
   return {
     merges: stats.merges, cleanMerges: stats.managedMerges - stats.defectiveMerges, defectiveMerges: stats.defectiveMerges,
     trust: observed.trust,
@@ -42,14 +38,9 @@ function snapshot(world) {
     reconstructionHours: sum(supervisors, "reconstructionHours"),
     verificationBacklog: sum(supervisors, "verificationBacklog"), supervisors,
     reviewRequests: reviewLedger.requests.length,
-    pendingReviewRequests: reviewLedger.requests.filter(row => !row.completedAt).length,
+    pendingReviewRequests: reviewLedger.requests.filter(row => row.firstReviewAt == null).length,
     reviewEvents: reviewLedger.events.length,
-    reviewResidenceHours: residence,
-    scheduledPersonHours: sumSeconds("scheduledSeconds"),
-    activePersonHours: sumSeconds("activeSeconds"),
-    idlePersonHours: sumSeconds("idleSeconds"),
-    blockedPersonHours: sumSeconds("blockedSeconds"),
-    overlapPersonHours: sumSeconds("overlapSeconds"),
+    reviewLedger,
   };
 }
 

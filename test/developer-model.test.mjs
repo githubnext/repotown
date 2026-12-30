@@ -301,6 +301,10 @@ test("Study H applies matched access treatments through canonical NPC activity",
   assert.ok(trials.delegated.observation.cognitiveParticipation < trials.manual.observation.cognitiveParticipation);
   for (const trial of Object.values(trials)) {
     assert.ok(Number.isFinite(trial.observation.merges));
+    const { stats, reviewLedger } = trial.world.playbooks.snapshot();
+    assert.ok(reviewLedger.requests.length > 0);
+    assert.equal(reviewLedger.events.length, stats.reviews);
+    assert.ok(reviewLedger.events.every(event => event.reviewer && event.head));
     assert.deepEqual(trial.world.errors, []);
   }
 });

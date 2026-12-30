@@ -251,6 +251,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     if (managed) {
       const enrolling = !p.H;
       enroll(ctx, p, e);
+      if (enrolling) recordReviewRequest(ctx.reviewLedger, ctx, p);
       if (enrolling) ctx.note?.("review", "enrolled", { target: id });
     }
     if (p.readyRun && !p.ci && !p.agentCI) continue;
