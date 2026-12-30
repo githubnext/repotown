@@ -115,7 +115,7 @@ const AGENT = {
     return parts.flatMap((part, i) => (i ? [" \u00B7 ", keyed(part)] : [keyed(part)]));
   },
   result: (a, s, line) => ({ oct: "agent", tint: "agent", count: s.queued, running: s.running, title: s.running ? "Running" : "Click to run the crafted workflow",
-    aria: `Crafted ${a.farm ? "farm" : "agent factory"}: ${line} ${s.running ? "Running." : "Run it now."}` }),
+    aria: `Crafted ${a.farm ? "farm" : "agent factory"}: ${line} ${[s.running && "Running.", s.queued && `${s.queued === 1 ? "1 run" : `${s.queued} runs`} queued.`, !s.running && "Run it now."].filter(Boolean).join(" ")}` }),
   dispatch(world, a) {
     const ok = world.dispatch(a.id);
     return { ok, note: ok ? "" : world.workflowStatus(a.id).broken ? "Broken until next month: the AI Credits budget ran out" : "The run queue is full" };

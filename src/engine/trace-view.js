@@ -156,6 +156,10 @@ export function traceControls(viewer, bar) {
     stop.disabled = true;
     explain();
   }
+  // A rejected query stays flagged on its field, with the alert, until it is edited or a start is accepted.
+  const reject = message => { error.textContent = message; query.setAttribute("aria-invalid", "true"); };
+  const accept = () => { error.textContent = ""; query.removeAttribute("aria-invalid"); };
+  query.addEventListener("input", accept);
   button.onclick = () => dialog.showModal();
   close.onclick = () => dialog.close();
   dialog.addEventListener("close", cleanup);
@@ -171,9 +175,9 @@ export function traceControls(viewer, bar) {
       start.disabled = true;
       stop.disabled = false;
       explain();
-      error.textContent = "";
+      accept();
       status.textContent = "Recording (up to 600 frames). Stop to replay. NPC triggers wait for the next matching action.";
-    } catch (err) { error.textContent = err.message; }
+    } catch (err) { reject(err.message); }
   };
   stop.onclick = async () => {
     stop.disabled = true;
