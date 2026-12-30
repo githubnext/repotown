@@ -221,6 +221,45 @@ export function buildMcpToolDefinitions() {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     {
+      name: "study_import_workload",
+      description: "Import inline JSONL workload sources, validate the opt-in actions-capacity variant, and register it locally. No local file paths or arbitrary models.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "sources"],
+        properties: {
+          id: { type: "string", description: "New lowercase study ID." },
+          sources: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["jsonl", "sourceRevision"],
+              properties: {
+                jsonl: { type: "string", description: "Raw inline JSONL workload records." },
+                sourceRevision: { type: "string", description: "Revision or commit SHA for this source." },
+                scenario: { type: "object", description: "Optional source scenario metadata." },
+              },
+            },
+          },
+          filters: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              from: { type: "string", format: "date-time", description: "Inclusive RFC3339 start time." },
+              until: { type: "string", format: "date-time", description: "Exclusive RFC3339 end time." },
+              multiJobOnly: { type: "boolean", description: "Keep only multi-job workload records." },
+            },
+          },
+          capacities: { type: "array", items: { type: "integer", minimum: 1 }, minItems: 1 },
+          horizonSeconds: { type: "integer", minimum: 1 },
+          includeBaseline: { type: "boolean" },
+        },
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    {
       name: "study_plan",
       description: "Inspect a pre-execution study plan: arm parameter combinations, seed replications, trial ordering, cache hits, external inference check, and sequential allocation hints (#576).",
       inputSchema: {
@@ -674,6 +713,25 @@ export function createStudiesMcpServer(options = {}) {
 
       case "study_validate":
         return service.validate(sanitizeStudyTarget(args.spec));
+
+      case "study_import_workload":
+        {
+          const imported = await service.importWorkload({
+            id: args.id,
+            sources: args.sources,
+            filters: args.filters,
+            capacities: args.capacities,
+            horizonSeconds: args.horizonSeconds,
+            includeBaseline: args.includeBaseline,
+          });
+          const registered = await service.register(imported.spec);
+          return {
+            id: registered.id,
+            template: registered.template,
+            relativePath: registered.relativePath,
+            seedCount: Array.isArray(registered.spec?.seeds) ? registered.spec.seeds.length : 0,
+          };
+        }
 
       case "study_plan":
         return service.plan(sanitizeStudyTarget(args.study), {
