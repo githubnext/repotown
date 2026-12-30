@@ -10,8 +10,9 @@
   },
   "constraints": [],
   "objectives": [
-    { "metric": "gamePoints", "direction": "max", "weight": 1, "maxRegression": 0 },
-    { "metric": "maintenanceHours", "direction": "min", "weight": 0.25, "maxRegression": 0 },
+    { "metric": "featureVelocity", "direction": "max", "weight": 1, "maxRegression": 0 },
+    { "metric": "uptime", "direction": "max", "weight": 0, "maxRegression": 0 },
+    { "metric": "maintenanceHours", "direction": "min", "weight": 0, "maxRegression": 0 },
     { "metric": "downstreamQueue", "direction": "min", "weight": 0, "maxRegression": 0 },
     { "metric": "incidents", "direction": "min", "weight": 0, "maxRegression": 0 }
   ],

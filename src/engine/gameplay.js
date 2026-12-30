@@ -1,6 +1,7 @@
 import { defineActions, toYaml } from "./actions.js";
 import { matchEvent } from "./action-language.js";
 import { agenticDuty, automationEconomics } from "./automation-economics.js";
+import { productChecks } from "./gameplay-delivery.js";
 import { toMarkdown } from "./workflow.js";
 import { defineGame, gameSettings, goingViral, satisfies, staffingModes, templates } from "./gameplay-definition.js";
 import { gameplayGraders, gradeAttempt, participantEvidence } from "./gameplay-graders.js";
@@ -46,11 +47,17 @@ function policyMove(policy, options, week, weeks, draw) {
     const t = options[Math.floor(draw() * options.length)];
     return { task: t.id, action: t.choices[Math.floor(draw() * t.choices.length)] };
   }
+  if (policy === "tests" || policy === "selectiveTests") {
+    const t = options.find(t => t.id === "tests");
+    if (week >= 2 && t?.choices.includes("prTests")) return { task: t.id, action: "prTests" };
+    if (t?.asset?.backlog.length && t.choices.includes("maintain")) return { task: t.id, action: "maintain" };
+    if (policy === "tests") return null;
+  }
   const repair = options.find(t => t.asset?.backlog.length && t.choices.includes("maintain"));
   if (repair) return { task: repair.id, action: "maintain" };
   const action = ["shared", "agentic"].includes(policy) ? policy : "actions";
   const candidates = options.filter(t => t.choices.includes(action));
-  if (policy === "optimize") {
+  if (policy === "optimize" || policy === "selectiveTests") {
     // Maximize estimated remaining labor saved per slot using observed demand only.
     const gain = t => (weeks - week) * t.requests / week * (t.hours - 1) - t.build;
     candidates.sort((a, b) => gain(b) - gain(a));
@@ -85,7 +92,9 @@ export function createGameplay(seed, config = {}) {
     return snapshot.tasks.filter(t => !t.pressure || discovered.has(t.id)).map(t => {
       const asset = snapshot.assets.find(a => a.id === t.asset);
       const mode = staffing.get(t.id) ?? "manual";
-      const available = asset ? sim.choices(t.id) : [...staffingModes.filter(m => m !== mode), ...(t.requests >= repeat ? templates : [])];
+      const available = t.id === "tests" ? asset ?
+        sim.choices(t.id).filter(k => ["maintain", "disable", "retire"].includes(k)) : t.requests >= repeat ? ["prTests"] : [] :
+        asset ? sim.choices(t.id) : [...staffingModes.filter(m => m !== mode), ...(t.requests >= repeat ? templates : [])];
       const choices = !t.requests || !remaining || used.has(t.id) || finished() ? [] :
         available.filter(action => game.actions.includes(action));
       return { ...t, repo: t.repo ?? "parcel", mode, asset, choices, week: rows.length,
@@ -111,7 +120,9 @@ export function createGameplay(seed, config = {}) {
     });
     if (campaign && new Set(items.map(({ t }) => t.repo)).size < 2) fail("Select duties in both repositories");
     for (const { t, plan } of items) {
-      if (staffingModes.includes(kind)) staffing.set(t.id, kind);
+      if (kind === "prTests") sim.decide(t.id, "actions", { owner: t.owner, trigger: "pull_request", approval: "review",
+        rollout: "production", actions: productChecks });
+      else if (staffingModes.includes(kind)) staffing.set(t.id, kind);
       else sim.decide(t.id, kind, plan);
       used.add(t.id);
     }
@@ -142,7 +153,7 @@ export function createGameplay(seed, config = {}) {
     const row = { ...m, signals, waiting, reviews: awaitingReview, credits: pool.spent,
       runners: sim.activeWork().filter(w => w.phase === "queued").length,
       labor, vendorCost: labor.vendor?.cost ?? 0, deliveryQueue: 2 * week - m.product,
-      requests: tasks.reduce((n, t) => n + t.requests, 0),
+      requests: tasks.reduce((n, t) => n + (t.id === "tests" ? 0 : t.requests), 0),
       retained: chapters.some(c => c.until === week - 1) ? previousAssets.filter(id => active.includes(id)).length : null };
     previousAssets = active;
     const opening = chapters[0].objective;
@@ -175,14 +186,25 @@ export function createGameplay(seed, config = {}) {
     const state = sim.snapshot();
     return structuredClone({ game, seed, policy, remaining: finished() ? 0 : remaining, chapter: chapter().title,
       settings,
-      objectives: objectives(), ...result(), current: observed(), rows, decisions, episodes, tasks: opportunities(state), assets: state.assets });
+      objectives: objectives(), ...result(), current: observed(), rows, decisions, episodes, tasks: opportunities(state),
+      assets: state.assets, deliveries: state.deliveries });
   }
   function measures() {
     const { grades, checks } = result(), m = observed();
-    return { measurementVersion: 1, gameVersion: game.version, week: rows.length, score: m.score ?? 0,
+    const { uptime, featureVelocity, ...otherGrades } = grades;
+    return { measurementVersion: 2, gameVersion: game.version, week: rows.length, score: m.score ?? 0,
+      uptime: uptime ?? -1, featureVelocity: featureVelocity ?? -1,
+      deployedUptime: m.deployedUptime ?? -1, features: m.features, unfinishedFeatures: m.unfinishedFeatures,
+      deployments: m.deployments, rawFeatures: m.rawFeatures, featureDeployments: m.featureDeployments,
+      preDeploymentHours: m.preDeploymentHours, availableHours: m.availableHours, outageHours: m.outageHours,
+      outages: m.outages, recoveries: m.recoveries, openOutages: m.openOutages,
+      escapes: m.escapes, manualCaught: m.manualCaught, testsCaught: m.testsCaught, reviewCaught: m.reviewCaught,
+      manualTestHours: m.manualTestHours, testRunnerHours: m.testRunnerHours, repairHours: m.repairHours,
+      testCost: m.testCost, automationCost: m.cost, staffHours: m.human, runnerHours: m.runnerHours,
+      staffCost: m.staffCost, runnerCost: m.runnerCost, vendorCost: m.vendorCost,
       product: m.product, outstanding: m.outstanding, credits: m.credits, incidents: m.incidents,
       gameAccepted: !finished() || checks.some(c => c.pass == null) ? -1 : Number(checks.every(c => c.pass)),
-      ...Object.fromEntries(Object.entries(grades).map(([key, value]) => [key, value ?? -1])) };
+      ...Object.fromEntries(Object.entries(otherGrades).map(([key, value]) => [key, value ?? -1])) };
   }
   return { advance, measures, snapshot, act(command) {
     if (!interactive) fail("Study replays are read-only");
@@ -194,7 +216,7 @@ export function createGameplay(seed, config = {}) {
 // claimed outcomes. Recompute observations against the same portfolio.
 export function replayWorkshop(input = {}) {
   fields(input, ["seed", "week", "policy", "gameVersion", "definition", "settings", "decisions", "preview", "elapsedSeconds", "evidence"], "workshop");
-  const { seed = 7, week = 2, policy = "llm", gameVersion = 1, settings = {}, decisions = [], definition, preview, elapsedSeconds, evidence } = input;
+  const { seed = 7, week = 2, policy = "llm", gameVersion = goingViral.version, settings = {}, decisions = [], definition, preview, elapsedSeconds, evidence } = input;
   fields(settings, ["growth", "decisions", "repetition"], "game settings");
   oneOf(policy, ["human", "llm"], "participant type");
   whole(week, 0, 52, "week");

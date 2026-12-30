@@ -9,6 +9,96 @@ import { resolveStudy, studyValue } from "../public/studies.js";
 import { run } from "../scripts/study.mjs";
 
 const propose = { week: 2, task: "notes", action: "actions", draft: { rollout: "shadow" } };
+const automate = { week: 2, task: "tests", action: "prTests" };
+
+function qualityGame(quality, decisions = [], week = 10) {
+  const variant = structuredClone(catalog.contributes[0]);
+  Object.assign(variant.game.scenario.quality, { defectPercent: 100, workflowDefectPercent: 0,
+    manualDetection: 0, reviewDetection: 0, outagePercent: 100, repairPolicy: "none" }, quality);
+  return replayWorkshop({ definition: JSON.stringify(variant), week, decisions }).report;
+}
+
+test("manual checks spend author time; a paid review can independently catch misses, and no launch earns no uptime", () => {
+  assert.throws(() => qualityGame({ manualHours: 0 }), /manualHours/);
+  assert.throws(() => qualityGame({ testDetection: 101 }), /testDetection/);
+  const manual = qualityGame({ manualDetection: 100, reviewDetection: 100 }).current;
+  assert.ok(manual.manualCaught > 0);
+  assert.equal(manual.manualTestHours, manual.manualCaught * 3);
+  assert.equal(manual.reviewCaught + manual.testsCaught + manual.deployments, 0);
+  assert.equal(manual.preDeploymentHours, 400);
+  assert.equal(manual.uptime, 0);
+  assert.equal(manual.deployedUptime, null);
+  assert.equal(manual.featureVelocity, 0);
+  assert.equal(manual.unfinishedFeatures, 10);
+  const review = qualityGame({ reviewDetection: 100 }).current;
+  assert.ok(review.reviewCaught > 0 && review.manualTestHours >= review.reviewCaught * 3);
+  assert.equal(review.deployments + review.escapes, 0);
+  assert.equal(review.staffCost, review.human * 60);
+});
+
+test("only a reviewed PR test workflow runs product checks, and passing a test is not proof of quality", () => {
+  const notes = qualityGame({ testDetection: 100 }, [propose]);
+  assert.ok(notes.assets[0].runs);
+  assert.equal(notes.current.testRunnerHours, 0);
+  assert.ok(notes.deliveries.every(d => d.testing === "manual"));
+  const proposed = qualityGame({}, [automate], 2);
+  assert.equal(proposed.assets[0].head, undefined);
+  assert.equal(proposed.current.testRunnerHours, 0);
+  const { assets: [suite], current: m, deliveries } = qualityGame({ testDetection: 100 }, [automate]);
+  assert.ok(suite.history.some(e => e.action === "push" && !e.reviewers.includes(suite.owner) && e.reviewers.length));
+  assert.ok(m.manualTestHours > 0 && m.testsCaught > 0);
+  assert.ok(deliveries.filter(d => d.testing === suite.id).every(d => d.result === "test"));
+  assert.equal(m.testRunnerHours, m.testsCaught);
+  assert.equal(suite.costs.execution, m.testRunnerHours * 2);
+  assert.equal(m.testCost, m.cost);
+  assert.equal(m.runnerCost, m.runnerHours * 2);
+  const missed = qualityGame({ testDetection: 0 }, [automate]).current;
+  assert.ok(missed.testRunnerHours > 0 && missed.deployments > m.deployments);
+  assert.equal(missed.testsCaught, 0);
+  assert.equal(missed.deployments, missed.escapes);
+  const failedInstall = qualityGame({ workflowDefectPercent: 100, testDetection: 100 }, [automate]);
+  assert.ok(failedInstall.assets[0].backlog.length && failedInstall.current.testCost > 0);
+  assert.equal(failedInstall.current.testRunnerHours, 0);
+  assert.throws(() => qualityGame({}, [{ ...automate, task: "notes" }]), /Unavailable/);
+});
+
+test("overlapping escaped changes cannot inflate delivery, restart service or double-count downtime", () => {
+  const { current: m, deliveries, grades } = qualityGame({});
+  assert.ok(m.rawFeatures > 0 && m.escapes > 1);
+  assert.equal(m.preDeploymentHours, deliveries[0].at);
+  assert.equal(m.outageHours, 400 - deliveries[0].at);
+  assert.equal(m.outages, 1);
+  assert.equal(m.recoveries, 0);
+  assert.equal(m.openOutages, 1);
+  assert.equal(m.product + m.features + m.featureVelocity + m.uptime + m.repairHours, 0);
+  assert.equal(grades.accountingViolations, 0);
+  const partial = qualityGame({ outagePercent: 0 }).current;
+  assert.ok(partial.uptime > 0);
+  assert.equal(partial.features + partial.outages, 0);
+});
+
+test("recovery requires paid, retested and redeployed work; count a repaired feature once and never count routine fixes", () => {
+  const { model, report } = replayWorkshop({ seed: 19, week: 8 });
+  const failure = report.deliveries.find(d => d.result === "outage");
+  assert.ok(failure.id.startsWith("feature-"));
+  assert.equal(report.current.outageHours, 320 - failure.at);
+  assert.equal(report.current.openOutages, 1);
+  model.advance();
+  const { deliveries, current: m } = model.snapshot();
+  const recovery = deliveries.find(d => d.result === "restored");
+  assert.equal(recovery.id, failure.id);
+  assert.equal(recovery.author, failure.author);
+  assert.equal(recovery.testing, "manual");
+  assert.ok(m.repairHours >= 12);
+  assert.equal(m.recoveries, 1);
+  assert.equal(m.outageHours, recovery.at - failure.at);
+  assert.equal(m.uptime, (360 - m.preDeploymentHours - m.outageHours) / 360);
+  assert.equal(m.deployedUptime, m.availableHours / (360 - m.preDeploymentHours));
+  assert.equal(m.features, m.rawFeatures);
+  assert.ok(m.features < m.featureDeployments && m.features < m.product);
+  assert.equal(m.featureVelocity, m.features / 9);
+  assert.deepEqual(deliveries, replayWorkshop({ seed: 19, week: 9 }).report.deliveries);
+});
 
 test("authoring changes the contract, not observed work; attempts carry assets across chapters", () => {
   const variant = structuredClone(catalog.contributes[0]);
@@ -16,7 +106,7 @@ test("authoring changes the contract, not observed work; attempts carry assets a
   variant.game.version++;
   variant.game.scoring.product = 0;
   variant.game.actions = ["actions", "shadow"];
-  const options = { definition: JSON.stringify(variant), gameVersion: 2 };
+  const options = { definition: JSON.stringify(variant), gameVersion: variant.game.version };
   assert.throws(() => createGameplay(7, { ...options, gameVersion: 1 }), /version/);
   assert.throws(() => defineGames({ ...catalog, contributes: [variant, variant] }), /Duplicate/);
   assert.throws(() => replayWorkshop({ ...options, decisions: [{ ...propose, draft: { rollout: "production" } }] }), /rollout/);
@@ -78,6 +168,7 @@ test("retiring a canary removes its file through review and leaves the recurring
 
 test("a crisis needs a warning and a recovery observation before recovery time can be graded", () => {
   const variant = structuredClone(catalog.contributes[0]);
+  variant.game.scenario.quality.workflowDefectPercent = 0;
   Object.assign(variant.game.crisis, { metric: "debt", warn: 1, fail: 2, recover: 0 });
   const { model, report } = replayWorkshop({ definition: JSON.stringify(variant), week: 5, decisions: [propose] });
   assert.equal(report.status, "crisis");
@@ -131,7 +222,8 @@ test("Studies pins definitions, excludes human policy arms and reproduces seeded
   const service = createStudiesService();
   const def = await service.describe("going-viral");
   assert.deepEqual(JSON.parse(def.arms.definitions.Manual.definition), catalog.contributes[0]);
-  for (const parameters of [{ policy: "human" }, { gameVersion: 2 }, { decisions: 0 }, { growth: 1001 }]) {
+  assert.deepEqual(def.metrics.estimands.map(e => e.metric), ["uptime", "featureVelocity"]);
+  for (const parameters of [{ policy: "human" }, { gameVersion: 1 }, { decisions: 0 }, { growth: 1001 }]) {
     const check = await service.validate({ id: "invalid-viral", template: "going-viral", parameters });
     assert.equal(check.valid, false);
   }
@@ -145,9 +237,12 @@ test("Studies pins definitions, excludes human policy arms and reproduces seeded
   for (let i = 0; i < 16; i++) model.advance();
   assert.deepEqual(state, model.measures());
   assert.equal(studyValue(entry, -1, "warningCoverage"), null);
+  assert.equal(studyValue(entry, -1, "deployedUptime"), null);
   assert.equal(studyValue(entry, -1, "score"), -1);
   const pair = [{ arm: "one", seed: 7, state }, { arm: "two", seed: 7, state }];
   assert.equal(gradeStrategies(pair.slice(1), ["one", "two"], [7]), null);
   assert.equal(gradeStrategies([pair[0], pair[0]], ["one", "two"], [7]), null);
   assert.equal(gradeStrategies(pair, ["one", "two"], [7]).dominance, 0);
+  const faster = { ...state, score: state.score + 1, uptime: state.uptime - .01, featureVelocity: state.featureVelocity + .1 };
+  assert.equal(gradeStrategies([pair[0], { ...pair[1], state: faster }], ["one", "two"], [7]).dominance, 0);
 });

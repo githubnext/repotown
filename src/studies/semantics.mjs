@@ -1157,6 +1157,10 @@ export function reduceStudyResults(input) {
       };
     });
 
+  const endpoints = templateId === "going-viral" && measurementVersion === 2 && !versionMismatchCount
+    ? metricsMeta.filter(m => m.role === "primary").map(metric => evaluateScientificOutcome({
+      executionStatus, armNames, referenceArm: effectiveRef, metricsMeta: [metric], armSummaries, comparisons,
+    })) : [];
   const outcome = versionMismatchCount > 0
     ? {
       decision: /** @type {ScientificDecision} */ ("abstain"),
@@ -1169,6 +1173,15 @@ export function reduceStudyResults(input) {
       observedPairedSeeds: 0,
       guardrailViolations: [],
     }
+    : endpoints.length > 1
+      ? {
+        ...endpoints[0],
+        decision: /** @type {ScientificDecision} */ ("abstain"),
+        reason: `No composite winner. Separate endpoint decisions: ${endpoints.map(e => `${e.primaryMetric}: ${e.decision}`).join("; ")}. Inspect both paired intervals for the same arm.`,
+        primaryMetric: null,
+        bestCandidateArm: null,
+        endpoints,
+      }
     : factorial
       ? {
         decision: /** @type {ScientificDecision} */ ("abstain"),

@@ -856,24 +856,23 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     ? recipe.reference
     : Object.keys(resolvedArms)[0];
 
-  const primaryMetric = metricsMeta.find(m => m.role === "primary") ?? metricsMeta[0] ?? null;
+  const primary = metricsMeta.find(m => m.role === "primary") ?? metricsMeta[0] ?? null;
+  const endpoints = gameplay ? metricsMeta.filter(m => m.role === "primary") : [primary];
   const candidateArms = Object.keys(resolvedArms).filter(a => a !== referenceArm);
-  const hypotheses = [
-    {
-      id: "H1",
-      statement: spec.hypothesis
-        ?? (candidateArms.length > 0 && primaryMetric
-          ? `Across matched synthetic seeds, at least one candidate arm (${candidateArms.slice(0, 4).join(", ")}${candidateArms.length > 4 ? ", …" : ""}) improves ${primaryMetric.name} (${primaryMetric.direction}) relative to "${referenceArm}" without violating guardrail metrics.`
-          : entry.question),
-      nullHypothesis: candidateArms.length > 0 && primaryMetric
-        ? `Paired mean difference in ${primaryMetric.name} between candidate arm(s) and "${referenceArm}" is zero or unfavorable across matched seeds.`
-        : "No systematic difference across matched seeds.",
-      falsificationCriteria: odd.sections.purpose ?? entry.interpretation ?? `95% paired bootstrap confidence interval on ${primaryMetric?.name ?? "primary outcome"} includes zero or shows regression, or guardrail metrics degrade.`,
-      primaryMetric: primaryMetric?.name ?? null,
-      direction: primaryMetric?.direction ?? "neutral",
-      referenceArm,
-    },
-  ];
+  const hypotheses = endpoints.map((primaryMetric, index) => ({
+    id: `H${index + 1}`,
+    statement: spec.hypothesis
+      ?? (candidateArms.length > 0 && primaryMetric
+        ? `Across matched synthetic seeds, at least one candidate arm (${candidateArms.slice(0, 4).join(", ")}${candidateArms.length > 4 ? ", …" : ""}) improves ${primaryMetric.name} (${primaryMetric.direction}) relative to "${referenceArm}" without violating guardrail metrics.`
+        : entry.question),
+    nullHypothesis: candidateArms.length > 0 && primaryMetric
+      ? `Paired mean difference in ${primaryMetric.name} between candidate arm(s) and "${referenceArm}" is zero or unfavorable across matched seeds.`
+      : "No systematic difference across matched seeds.",
+    falsificationCriteria: odd.sections.purpose ?? entry.interpretation ?? `95% paired bootstrap confidence interval on ${primaryMetric?.name ?? "primary outcome"} includes zero or shows regression, or guardrail metrics degrade.`,
+    primaryMetric: primaryMetric?.name ?? null,
+    direction: primaryMetric?.direction ?? "neutral",
+    referenceArm,
+  }));
 
   const historicalDoc = studyHistoricalDoc(entry);
   const exploreMode = isSnapshotExplore(entry) ? "worker-snapshot" : "live-town-replay";
@@ -948,18 +947,14 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     },
     metrics: {
       items: metricsMeta,
-      estimands: primaryMetric
-        ? [
-          {
-            metric: primaryMetric.name,
-            estimand: "paired-seed-mean-difference",
-            referenceArm,
-            direction: primaryMetric.direction,
-            intervalMethod: "percentile-bootstrap-1000",
-            confidenceLevel: 0.95,
-          },
-        ]
-        : [],
+      estimands: endpoints.filter(Boolean).map(metric => ({
+        metric: metric.name,
+        estimand: "paired-seed-mean-difference",
+        referenceArm,
+        direction: metric.direction,
+        intervalMethod: "percentile-bootstrap-1000",
+        confidenceLevel: 0.95,
+      })),
     },
     resources: {
       workerIsolation: "node:worker_threads",

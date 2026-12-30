@@ -169,6 +169,9 @@ function compile(config) {
       "handoff", "doneAt", "movedFrom", "software", "execution"].some(k => Object.hasOwn(w, k)))
       fail("Runtime evidence must come from simulation");
     if (w.actions) defineActions(w.actions);
+    if (w.manualTestHours != null && (!count(w.manualTestHours, 1) || repo.fidelity !== "detailed" ||
+        repo.town || w.workflow || w.activity || !Array.isArray(w.files)))
+      fail("Manual tests require detailed, human-authored work with files");
     for (const id of [w.actor, ...w.candidates ?? [], ...w.reviewers ?? []]) requireId(actors, id);
     if (w.workflow && requireId(workflows, w.workflow).org !== repo.org) fail("Invalid workflow scope");
     if (w.automationId && (!workflows.get(w.automationId)?.asset ||
@@ -218,7 +221,7 @@ function poolState(id) {
 function ticket(w, repository) {
   const fidelity = repository.fidelity ?? "operational";
   // Aggregate service estimates replace individual durations, not identities or grants.
-  const effort = fidelity === "aggregate" ? repository.meanEffort ?? w.effort : w.effort;
+  const effort = fidelity === "aggregate" ? repository.meanEffort ?? w.effort : w.effort + (w.manualTestHours ?? 0);
   let ci = fidelity === "aggregate" && w.ci ? repository.meanCI ?? w.ci : w.ci ?? 0;
   let suite;
   if (fidelity === "detailed" && w.actions) {
@@ -618,7 +621,8 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     }
     if (review) {
       row.reviews++;
-      if (w.failed === false && w.rejectionRisk && random(`review:${config.seed}:${w.id}:${w.revision ?? 1}`)() < w.rejectionRisk) {
+      if (w.fidelity === "detailed" && w.files?.some(f => f.review === false) ||
+          w.failed === false && w.rejectionRisk && random(`review:${config.seed}:${w.id}:${w.revision ?? 1}`)() < w.rejectionRisk) {
         w.phase = "failed";
         emit("reject", w, { actor: a.id });
         return true;
@@ -631,16 +635,17 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       w.paid = true;
       p.spent = Math.round((p.spent + credits) * 100) / 100;
       if (aw) workflowSpend.set(w.workflow, { day, spent: (usage?.day === day ? usage.spent : 0) + credits });
-      emit("work", w, { actor: a.id, credits });
+      const manualTest = w.manualTestHours && w.remaining <= w.manualTestHours;
+      emit("work", w, { actor: a.id, credits, ...manualTest && { manualTest: true } });
       if (activity ? enterprise.execute(w, a.id, plan, time) : !--w.remaining) {
         row.contributions++;
         if (source) {
           row.knowledge = levelAt(row.knowledge, source.knowledge);
           emit("transfer", w, { actor: a.id, from: w.transferFrom });
         }
-        if (w.failed) {
+        if (w.failed || manualTest && w.files.some(f => !f.test)) {
           w.phase = "failed";
-          emit("failed", w, { failure: "workflow" });
+          emit("failed", w, { failure: manualTest ? "manual test" : "workflow" });
           community.settle(index, time, w, state, false, emit);
         }
         else if (w.ci) {

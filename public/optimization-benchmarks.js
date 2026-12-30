@@ -75,7 +75,7 @@ export function benchmarkGrader(run) {
       fields(settings, ["growth"], "game scenario");
       if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown player: ${population}`);
       fields(inputs.populations[population], ["policy"], "player");
-      const config = { gameVersion: 1, ...inputs.populations[population], ...settings, ...parameters };
+      const config = { gameVersion: 2, ...inputs.populations[population], ...settings, ...parameters };
       const { state, position } = await run({ model: model(grader), config, arm, seed, steps: 16 });
       if (position.step !== 16 || state.reachability < 0 || state.accountingViolations) fail("Invalid gameplay attempt");
       const { score: gamePoints, ...metrics } = state;
