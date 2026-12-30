@@ -111,6 +111,12 @@ credits **once per attempt**, outside the runtime's per-job inference charge.
 `knownCredits` and `missingCreditAttempts` identify incomplete cost totals;
 `inference` is absent, not zero, when any credit value is unknown.
 
+The catalog dashboard shows unavailable measurements as not observed. Synthetic
+trials do not report replay timing, runner service or credit coverage; offline
+trials do not report synthetic cancellations, wasted time, cost, utilization
+or violations. When offline credits are incomplete, only the total `inference`
+observation is unavailable; the known subtotal and missing attempt count remain.
+
 `backlog` counts both running and queued workflows at `horizonSeconds`, not
 future arrivals. Then drain all selected arrivals. Report **both** `p95`
 (job `startedAt - eligibleAt`, seconds) and `workflowElapsed`

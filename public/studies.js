@@ -95,6 +95,9 @@ export function studyValue(entry, value, metric = "") {
   return studyMetricValue(entry, value, metric);
 }
 
+const syntheticActionsMetrics = ["cancellations", "wasted", "cost", "utilization", "violations"];
+const offlineActionsMetrics = ["workflowElapsed", "agentStartDelay", "runnerSeconds", "knownCredits", "missingCreditAttempts"];
+
 export function dashboard({ entry, design }, rows) {
   return Object.keys(design.arms).map(arm => {
     const samples = rows.filter(row => row.arm === arm);
@@ -104,11 +107,17 @@ export function dashboard({ entry, design }, rows) {
       (row.state.measurementVersion === undefined && entry.id === "testing-automation-roi"
         ? 1 : row.state.measurementVersion) !== entry.measurementVersion))
       throw new Error(`Wrong measurement version for ${arm}`);
-    const observations = entry.metrics.map(metric => {
-      const values = samples.map(row => row.state[metric]);
-      if (!values.every(Number.isFinite)) throw new Error(`Missing numeric observation: ${metric}`);
-      return values.filter(n => studyValue(entry, n, metric) !== null);
-    });
+    const actionsCapacity = entry.id === "actions-capacity";
+    const offlineReplay = actionsCapacity && Boolean(design.arms[arm]?.workload);
+    const inapplicable = !actionsCapacity ? [] : offlineReplay ? syntheticActionsMetrics : offlineActionsMetrics;
+    const observations = entry.metrics.map(metric => samples.flatMap(({ state }) => {
+      const value = state[metric];
+      const unknownCredits = offlineReplay && metric === "inference" &&
+        Number.isInteger(state.missingCreditAttempts) && state.missingCreditAttempts > 0;
+      if (value === undefined && (inapplicable.includes(metric) || unknownCredits)) return [];
+      if (!Number.isFinite(value)) throw new Error(`Missing numeric observation: ${metric}`);
+      return studyValue(entry, value, metric) === null ? [] : [value];
+    }));
     const means = observations.map(values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : -1);
     return { arm, means, observations };
   });

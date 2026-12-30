@@ -17,8 +17,9 @@ CracktroSim.simulator({
       workload: [25, "string", "optional"], agentOnly: [26, "bool", "optional"],
     },
     State: {
-      backlog: [1, "uint32"], success: [2, "uint32"], cancellations: [3, "uint32"], p95: [4, "double"],
-      cost: [5, "double"], inference: [6, "double", "optional"], utilization: [7, "double"], wasted: [8, "double"], violations: [9, "uint32"],
+      backlog: [1, "uint32"], success: [2, "uint32"], cancellations: [3, "uint32", "optional"], p95: [4, "double"],
+      cost: [5, "double", "optional"], inference: [6, "double", "optional"], utilization: [7, "double", "optional"],
+      wasted: [8, "double", "optional"], violations: [9, "uint32", "optional"],
       occupied: [10, "double", "optional"], waiting: [11, "double", "optional"], eligibleWait: [12, "double", "optional"],
       starvation: [13, "uint32", "optional"], jain: [14, "double", "optional"], worst: [15, "double", "optional"],
       accepted: [16, "uint32", "optional"], merged: [17, "uint32", "optional"], value: [18, "double", "optional"],
