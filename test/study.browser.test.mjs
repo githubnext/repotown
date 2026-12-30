@@ -462,6 +462,57 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
   assert.equal(result.restored, true);
 });
 
+cityTest("Going Viral previews a trigger, deploys to shadow, then activates without losing the asset", async ({ evaluate, send, waitForNavigation }) => {
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=7` });
+  await loaded;
+  const result = await evaluate(({ document, Event }) => {
+    const el = id => document.getElementById(id);
+    const change = (id, value) => {
+      el(id).value = value;
+      el(id).dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    change("target", "notes");
+    change("trigger", "workflow_dispatch");
+    const sample = el("sample").textContent;
+    change("trigger", "issues");
+    el("apply").click();
+    const pending = el("stage").textContent;
+    el("advance").click();
+    el("advance").click();
+    const shadow = el("asset").textContent;
+    change("action", "production");
+    el("apply").click();
+    return { sample, pending, shadow, stage: el("stage").textContent, history: el("history").textContent,
+      error: el("error").textContent, city: !!document.querySelector("#city canvas") };
+  });
+  assert.equal(result.error, "");
+  assert.ok(result.city);
+  assert.match(result.sample, /issues → filtered.*\nworkflow_dispatch → matched/);
+  assert.match(result.pending, /design · shadow/);
+  assert.match(result.shadow, /0 delivered.*1 attempts/);
+  assert.match(result.stage, /production/);
+  assert.match(result.history, /push.*notes-2.yml mona/);
+  const replay = waitForNavigation();
+  const config = encodeURIComponent(JSON.stringify({ policy: "manual", gameVersion: 1, repetition: 1 }));
+  await send("Page.navigate", { url: `${origin}/going-viral.html?seed=7&days=5&policy=${config}` });
+  await replay;
+  const restart = await evaluate(({ document }) => {
+    const el = id => document.getElementById(id);
+    const locked = ["apply", "advance", "save"].every(id => el(id).disabled);
+    const cutoff = el("clock").textContent;
+    el("restart").click();
+    return { locked, cutoff, reset: el("clock").textContent, error: el("error").textContent,
+      playing: !el("advance").disabled, settings: JSON.parse(el("definition").textContent).settings };
+  });
+  assert.equal(restart.error, "");
+  assert.ok(restart.locked && restart.playing);
+  assert.match(restart.cutoff, /Week 5/);
+  assert.match(restart.reset, /Week 2/);
+  assert.equal(restart.settings.repetition, 1);
+});
+
 cityTest("The Automation Tax shows a reviewed push, restructuring debt and paid recovery", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

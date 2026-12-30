@@ -90,6 +90,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-learning-dividend](slides/com-learning-dividend.md)
 - [com-campaign-portfolio](slides/com-campaign-portfolio.md)
 - [com-security-campaigns](slides/com-security-campaigns.md)
+- [com-going-viral](slides/com-going-viral.md)
 - [com-gameplay-balance](slides/com-gameplay-balance.md)
 - [com-player-mastery](slides/com-player-mastery.md)
 - [com-organizational-leverage](slides/com-organizational-leverage.md)

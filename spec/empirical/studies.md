@@ -33,6 +33,7 @@ on [software adoption and demand](adoption.md),
 [The Digital Immune System](digital-immune-system.md) on recurrence, learning and control maintenance over two years,
 [The Monoculture](monoculture.md) on shared technology, verification independence and correlated losses,
 [The Automation Tax](automation-economics.md) on local ownership, maintenance and lifetime savings,
+[Going Viral](going-viral.md) on gameplay, automation decisions and human playtest evidence,
 [Composable NPC skills](npc-skills.md) on offline learning and transfer to The Friday Release,
 [After the cutoff](friday-followup.md) on matched calendar, cohort and sustained response experiments,
 [The Cost of Change](cost-of-change.md) on [software architecture](architecture-networks.md)

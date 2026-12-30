@@ -1,0 +1,140 @@
+import { fields, freeze, whole } from "./playbooks/manifest.js";
+import { fail, oneOf } from "./util.js";
+
+// A missing observation is not a zero. Only the numeric study wire uses -1.
+const fraction = (n, d) => d ? n / d : null;
+const distinct = items => new Set(items).size;
+const sum = items => items.reduce((n, item) => n + item, 0);
+const mean = items => fraction(sum(items), items.length);
+const grade = (unit, definition, scope = "attempt") => ({ version: 1, unit, definition, scope });
+const panel = (unit, definition) => grade(unit, definition, "matched panel");
+const learning = definition => grade("fraction", definition, "scored learning probes");
+
+export const gameplayGraders = freeze({
+  firstDecisionWeeks: grade("weeks", "Elapsed weeks before the first change to routing, staffing or an asset."),
+  decisionDensity: grade("decisions/week", "State-changing player commands per observed week."),
+  viableStrategies: panel("strategies", "Arms reaching the objective on at least half of matched seeds."),
+  dominance: panel("fraction", "Largest share of strictly won seeds by one arm; ties grant no win."),
+  diversity: grade("actions", "Distinct intervention types used."),
+  repetitionShare: grade("fraction", "Interventions repeating a previously used duty/action pair."),
+  administrativeShare: grade("fraction", "Interventions spent on ownership, routing, repair and retirement."),
+  waitingWeeks: grade("weeks", "Weeks with pending work and no legal intervention at the start."),
+  firstChapterWeeks: grade("weeks", "First week meeting the opening chapter objective."),
+  reachability: grade("binary", "All terminal objectives met without unresolved failure at the horizon."),
+  peakPressure: grade("jobs", "Maximum unfinished duties plus undelivered product changes on the weekly difficulty curve."),
+  scarceWeeks: grade("weeks", "Weeks closing with unserved reviews or work queued for runners."),
+  outcomeDiversity: panel("outcomes", "Distinct final (success, score, outstanding work) tuples."),
+  accountingViolations: grade("weeks", "Weeks violating demand conservation or crediting phantom deliveries; not a proof of exploit resistance."),
+  warningCoverage: grade("fraction", "Crisis onsets preceded by a warning on an earlier turn."),
+  warningLeadRatio: grade("ratio", "Average warning lead divided by the configured intervention lead time."),
+  recoveryOptions: grade("actions", "Mean distinct legal interventions on entering crisis, not guaranteed solutions."),
+  recoveryCost: grade("USD", "Mean additional automation and vendor spend during completed recoveries."),
+  recoveryWeeks: grade("weeks", "Mean duration of completed recoveries; unresolved episodes are censored."),
+  unfairFailures: grade("events", "Terminal crisis without sufficient warning or an available response."),
+  retainedAssets: grade("assets", "Active assets surviving the last observed chapter transition."),
+  downstreamQueue: grade("jobs", "Product changes still in flight at cutoff."),
+  maintenanceHours: grade("hours", "Paid human hours charged to workflow maintenance."),
+  migrations: grade("events", "Transitions where an upstream queue shrinks and a downstream queue grows."),
+  sustainability: grade("fraction", "Product changes delivered divided by total product demand."),
+  causalUnderstanding: learning("Correct explanations / scored explanations."),
+  counterfactualPrediction: learning("Correct predictions / scored predictions recorded before reveal."),
+  skillGain: learning("Post-test accuracy minus pre-test accuracy."),
+  transfer: learning("Accuracy on unfamiliar scenarios."),
+  assistanceReduction: learning("Pre-test minus post-test fraction of unnecessary hints."),
+  riskUnderstanding: learning("Correct automation risk and trade-off answers / scored answers."),
+});
+
+export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
+  const last = rows.at(-1);
+  const completed = episodes.filter(e => e.end != null);
+  const open = episodes.find(e => e.end == null);
+  const changes = decisions.filter(d => d.week < rows.length);
+  const administration = changes.filter(d => !["actions", "shared", "agentic", "campaign"].includes(d.action));
+  return {
+    firstDecisionWeeks: changes[0]?.week ?? null,
+    decisionDensity: fraction(changes.length, rows.length),
+    diversity: distinct(changes.map(d => d.action)),
+    repetitionShare: fraction(changes.length - distinct(changes.map(d => `${d.task}:${d.action}`)), changes.length),
+    administrativeShare: fraction(administration.length, changes.length),
+    waitingWeeks: rows.filter(r => r.waiting).length,
+    firstChapterWeeks: rows.find(r => r.openingMet)?.week ?? null,
+    reachability: finished ? Number(success) : null,
+    peakPressure: last ? Math.max(...rows.map(r => r.outstanding + r.deliveryQueue)) : null,
+    scarceWeeks: rows.filter(r => r.reviews || r.runners).length,
+    accountingViolations: rows.filter(r => r.manual + r.accepted + r.outstanding !== r.requests ||
+      r.outstanding < 0 || r.product > r.week * 2 || r.value !== r.product * 10 + r.accepted + r.manual).length,
+    warningCoverage: fraction(episodes.filter(e => e.lead > 0).length, episodes.length),
+    warningLeadRatio: mean(episodes.map(e => e.lead / e.required)),
+    recoveryOptions: mean(episodes.map(e => e.options)),
+    recoveryCost: mean(completed.map(e => e.cost)),
+    recoveryWeeks: mean(completed.map(e => e.end - e.start)),
+    unfairFailures: finished ? Number(!!open && (open.lead < open.required || !open.options)) : null,
+    retainedAssets: rows.findLast(r => r.retained != null)?.retained ?? null,
+    downstreamQueue: last?.deliveryQueue ?? null,
+    maintenanceHours: last?.maintenance ?? null,
+    migrations: rows.filter((r, i) => {
+      const prev = rows[i - 1];
+      return prev && (r.outstanding < prev.outstanding && r.deliveryQueue > prev.deliveryQueue ||
+        r.runners < prev.runners && r.reviews > prev.reviews);
+    }).length,
+    sustainability: last ? last.product / (2 * last.week) : null,
+  };
+}
+
+export function gradeStrategies(trials, arms, seeds) {
+  if (arms.length < 2 || !seeds.length || distinct(arms) !== arms.length || distinct(seeds) !== seeds.length ||
+      trials.length !== arms.length * seeds.length) return null;
+  const wins = new Map(arms.map(arm => [arm, 0])), reached = new Map(wins);
+  const outcomes = new Set();
+  for (const seed of seeds) {
+    const group = trials.filter(t => t.seed === seed);
+    if (group.length !== arms.length || arms.some(arm => !group.some(t => t.arm === arm))) return null;
+    if (group.some(({ state }) => ![0, 1].includes(state?.reachability) ||
+      !Number.isFinite(state.score) || !Number.isFinite(state.outstanding))) return null;
+    for (const { arm, state } of group) {
+      reached.set(arm, reached.get(arm) + state.reachability);
+      outcomes.add(JSON.stringify([state.reachability, state.score, state.outstanding]));
+      if (group.every(t => t.arm === arm || state.score > t.state.score)) wins.set(arm, wins.get(arm) + 1);
+    }
+  }
+  return { viableStrategies: [...reached.values()].filter(n => n * 2 >= seeds.length).length,
+    dominance: Math.max(...wins.values()) / seeds.length, outcomeDiversity: outcomes.size };
+}
+
+const instruments = {
+  "GUESS-18": ["usability", "narratives", "engrossment", "enjoyment", "creativeFreedom",
+    "audioAesthetics", "personalGratification", "socialConnectivity", "visualAesthetics"],
+  PENS: ["autonomy", "competence", "relatedness", "presence", "intuitiveControls"],
+};
+
+// Accept de-identified, externally scored dimensions. Never generate items,
+// impute answers, rescore licensed instruments or pool them with policy runs.
+export function participantEvidence({ cohort, questionnaires = [], probes = {} }) {
+  if (typeof cohort !== "string" || !/^[a-z0-9-]{1,48}$/.test(cohort)) fail("Expected a cohort code");
+  if (!Array.isArray(questionnaires) || questionnaires.length > 2) fail("Expected at most two instruments");
+  const scores = {};
+  for (const row of questionnaires) {
+    fields(row, ["instrument", "protocol", "dimensions"], "questionnaire");
+    const id = oneOf(row.instrument, Object.keys(instruments), "instrument");
+    if (scores[id] || typeof row.protocol !== "string" || !row.protocol.trim() || row.protocol.length > 160)
+      fail("Expected one published scoring protocol reference per instrument");
+    fields(row.dimensions, instruments[id], id);
+    const values = Object.values(row.dimensions);
+    if (!values.length || !values.every(Number.isFinite)) fail("Expected externally scored dimensions");
+    scores[id] = structuredClone(row);
+  }
+  const keys = ["causalUnderstanding", "counterfactualPrediction", "pre", "post", "transfer", "hintsBefore", "hintsAfter", "riskUnderstanding"];
+  fields(probes, keys, "probes");
+  const rate = key => {
+    const pair = probes[key];
+    if (pair == null) return null;
+    if (!Array.isArray(pair) || pair.length !== 2) fail(`Expected [correct, total] for ${key}`);
+    return whole(pair[0], 0, whole(pair[1], 1, 10000, key), key) / pair[1];
+  };
+  const difference = (a, b) => a == null || b == null ? null : a - b;
+  return { cohort, scores, educational: {
+    causalUnderstanding: rate("causalUnderstanding"), counterfactualPrediction: rate("counterfactualPrediction"),
+    skillGain: difference(rate("post"), rate("pre")), transfer: rate("transfer"),
+    assistanceReduction: difference(rate("hintsBefore"), rate("hintsAfter")), riskUnderstanding: rate("riskUnderstanding"),
+  } };
+}

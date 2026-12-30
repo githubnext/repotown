@@ -1,6 +1,7 @@
 // Declarative metric metadata, missingness/censoring normalization, deterministic bootstrap
 // intervals, scientific outcome decisions, and audience-tailored explanations.
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
+import { gradeStrategies } from "../engine/gameplay-graders.js";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
@@ -65,6 +66,7 @@ const DIAGNOSTIC_CLOCK_METRICS = new Set([
 ]);
 
 const CENSORED_TIME_METRICS = new Set([
+  "firstDecisionWeeks", "firstChapterWeeks", "recoveryWeeks",
   "breakEven", "detectionHours", "diagnosisHours", "recoveryHours", "detectionMinutes",
   "acknowledgementMinutes", "containmentMinutes", "recoveryMinutes", "authorizationMinutes",
   "firstReportMinutes", "sufficientMinutes", "recognitionMinutes", "firstDiagnosis",
@@ -1209,6 +1211,7 @@ export function reduceStudyResults(input) {
     arms: armSummaries,
     comparisons,
     scientificOutcome: outcome,
+    ...(templateId === "going-viral" && { gameplay: versionMismatchCount ? null : gradeStrategies(trials, armNames, seeds) }),
     ...(limitations.length ? { limitations } : {}),
     ...(factorialEffects ? { factorialEffects } : {}),
   };

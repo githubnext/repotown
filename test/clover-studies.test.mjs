@@ -407,7 +407,7 @@ test("study-semantics matches catalog sentinel rules, supports declarative overr
   assert.match(explained.text, /Synthetic RepoTown simulation under ODD assumptions/);
 });
 
-test("all 21 /studies slash commands, context tracking, follow-ups, and run disambiguation work in browser-local mode without mutating town", async () => {
+test("/studies slash commands, context tracking, follow-ups, and run disambiguation work in browser-local mode without mutating town", async () => {
   const { localStore } = createMockDom();
   const prevDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { value: localStore, configurable: true, writable: true });
@@ -467,6 +467,10 @@ test("all 21 /studies slash commands, context tracking, follow-ups, and run disa
   assert.match(legacyList.text, /dummy: Review capacity/);
 
   // 1. list, search, forecast, optimize, research, twin
+    const preview = await controller.handleCommand("/studies workshop notes actions");
+    assert.match(preview.text, /issues: matched/);
+    assert.match(preview.href, /going-viral\.html#/);
+    assert.equal(context.remainingBudget, 20);
     const listed = await controller.handleCommand("/studies");
     assert.match(listed.text, /dummy: Review capacity/);
     const explicitList = await controller.handleCommand("/studies list");

@@ -654,6 +654,20 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const workerFilePath = fileURLToPath(new URL(recipe.model, recipeUrl));
   const simDef = await introspectWorkerModel(pathToFileURL(workerFilePath).href);
   const parameterSpecs = extractParametersMetadata(simDef, recipe);
+  const gameplay = templateId === "going-viral" ? await import("../engine/gameplay-definition.js") : null;
+  if (gameplay) {
+    const defaults = gameplay.gameSettings(gameplay.goingViral, {});
+    for (const parameter of parameterSpecs) {
+      const limits = { decisions: [1, 8], repetition: [1, 52], growth: [0, 1000], gameVersion: [1, 65535] }[parameter.name];
+      if (limits) [parameter.range.minimum, parameter.range.maximum] = limits;
+      if (Object.hasOwn(defaults, parameter.name)) {
+        parameter.unit = { decisions: "decisions/week", growth: "customers/week", repetition: "requests" }[parameter.name];
+        parameter.default = defaults[parameter.name];
+      }
+      if (parameter.name === "definition") parameter.description = "JSON-encoded campaign.games contribution (default: Going Viral).";
+      if (parameter.name === "policy") parameter.enum = gameplay.goingViral.policies.filter(p => !["human", "llm"].includes(p));
+    }
+  }
 
   const overrides = context.overrides ?? {};
   const effectiveBudget = {
@@ -747,6 +761,19 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   // Validate each resolved arm's config against the worker's CracktroSim Config schema
   for (const [armName, armCfg] of Object.entries(resolvedArms)) {
     errors.push(...validateConfigAgainstParams(armCfg, parameterSpecs, `$.arms["${armName}"]`));
+    if (gameplay) {
+      try {
+        // Pin the full contribution in each persisted trial, including author overrides.
+        armCfg.definition ??= gameplay.goingViralDefinition;
+        const game = gameplay.defineGame(JSON.parse(armCfg.definition));
+        if (game.version !== armCfg.gameVersion || effectiveSteps > game.pacing.weeks)
+          throw new Error("Game version or simulation horizon does not match the definition");
+        if (!game.policies.includes(armCfg.policy) || ["llm", "human"].includes(armCfg.policy))
+          throw new Error("Use a supported synthetic policy. Participant evidence belongs in the workshop.");
+      } catch (error) {
+        errors.push({ path: `$.arms["${armName}"]`, message: error.message });
+      }
+    }
   }
 
   const armCount = Object.keys(resolvedArms).length;
@@ -951,7 +978,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       "results", "metrics", "compare", "explain", "diagnose",
       "replay", "verify", "export", "share", "open",
       ...(entry.forecastSteps || ["review-gates", "calibrated-enterprise", "reconstructed-enterprise"].includes(templateId) ? ["forecast"] : []),
-      ...(["adaptive-director", "rollout-policy", "observability", "cost-of-change", "endless-pull-request", "cost-of-automation"].includes(templateId) ? ["optimize"] : []),
+      ...(["adaptive-director", "rollout-policy", "observability", "cost-of-change", "endless-pull-request", "cost-of-automation", "going-viral"].includes(templateId) ? ["optimize"] : []),
+      ...(templateId === "going-viral" ? ["workshop"] : []),
       ...(templateId === "enterprise-digital-twin" ? ["twin"] : []),
     ],
     visualization: {

@@ -1,0 +1,18 @@
+{
+  "id": "2026-12-30-going-viral-v1",
+  "model": "./going-viral.js",
+  "question": "Can selective automation keep product delivery ahead of rising operational demand?",
+  "steps": 16,
+  "seeds": [7, 19, 23, 31, 43, 53],
+  "reference": "Manual",
+  "arms": {
+    "Manual": { "policy": "manual", "gameVersion": 1 },
+    "Random": { "policy": "random", "gameVersion": 1 },
+    "Local": { "policy": "heuristic", "gameVersion": 1 },
+    "Agentic": { "policy": "agentic", "gameVersion": 1 },
+    "Central": { "policy": "shared", "gameVersion": 1 },
+    "Selective": { "policy": "optimize", "gameVersion": 1 },
+    "Early discovery": { "policy": "optimize", "gameVersion": 1, "repetition": 1 }
+  },
+  "evidence": "Matched synthetic portfolios, not human playtests. One step per work week, two decisions per turn."
+}

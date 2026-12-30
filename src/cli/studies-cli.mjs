@@ -1,5 +1,7 @@
 // Full agent-first `repotown studies` CLI hierarchy backed by `createStudiesService`.
 // Reserves stdout strictly for machine-readable JSON/JSONL when `--json` or `--jsonl` is supplied.
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { ADVANCED_OPERATIONS } from "../studies/advanced.mjs";
 import {
   createStudiesService,
@@ -175,6 +177,19 @@ export const studiesCommand = {
     "repotown studies verify <RUN_ID>",
   ],
   subcommands: [
+    {
+      name: "workshop",
+      category: "Research",
+      summary: "Inspect Going Viral or replay a local automation decision trace with optional human evidence",
+      positionals: [{ name: "trace", required: false, description: "Workshop JSON file (omit for seed 7, week 2)" }],
+      examples: ["repotown studies workshop --json", "repotown studies workshop trace.json --json"],
+      async run({ positionals: [trace], values, cwd, repoRoot, stdout }) {
+        const service = createStudiesService({ cwd, repoRoot });
+        const input = trace ? JSON.parse(await readFile(resolve(cwd, trace), "utf8")) : {};
+        const result = await withCliErrors(() => service.workshop(input));
+        await emitOutput(result, { values, stdout, formatText: r => JSON.stringify(r, null, 2) });
+      },
+    },
     // ---------- Discovery ----------
     {
       name: "list",

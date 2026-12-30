@@ -101,7 +101,7 @@ test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/sche
   assert.equal(parsed.schemaDraft, "https://json-schema.org/draft/2020-12/schema");
   assert.equal(parsed.valid, true);
   assert.ok(parsed.coreOps >= 25);
-  assert.equal(parsed.mcpTools, 20);
+  assert.equal(parsed.mcpTools, 21);
   assert.ok(parsed.cliSubs >= 30);
 });
 
@@ -250,6 +250,23 @@ test("create, validate, register, conflict detection, and pre-execution planning
   assert.equal(typeof planAfter.estimates.duration.estimatedMs, "number");
   assert.equal(planAfter.trials.cachedMeasurements, 8);
   assert.equal(planAfter.trials.cachedRunId, completed.runId);
+});
+
+test("participant evidence joins matching gameplay checkpoints without changing the synthetic estimate", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "studies-workshop-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
+  const { runId } = await service.run("going-viral", { arms: ["Manual", "Early discovery"], steps: 2, seeds: [7] });
+  const before = await service.results(runId);
+  const joined = await service.workshop({ runId, policy: "human", evidence: { cohort: "pilot" } });
+  assert.ok("comparison" in joined);
+  assert.deepEqual(joined.comparison.synthetic.map(t => t.arm), ["Manual"]);
+  const alternate = await service.workshop({ runId, settings: { repetition: 1 } });
+  assert.ok("comparison" in alternate);
+  assert.deepEqual(alternate.comparison.synthetic.map(t => t.arm), ["Early discovery"]);
+  assert.equal(joined.participant.cohort, "pilot");
+  assert.deepEqual(await service.results(runId), before);
+  await assert.rejects(service.workshop({ runId, seed: 19 }), /No synthetic rows/);
 });
 
 test("scientific abstention vs support, audience explanations, compare, replay, verify, and historical archive", async t => {
@@ -572,7 +589,7 @@ test("sanitized reproduction export vs private 0600 outside-checkout isolation",
   assert.equal(fileStat.mode & 0o777, 0o600);
 });
 
-test("MCP server protocol, 20 tools, progress notifications, cancellation, resources, security, and API/CLI/MCP equivalence", async t => {
+test("MCP server protocol, workshop, progress notifications, cancellation, resources, security, and API/CLI/MCP equivalence", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "studies-mcp-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
 
@@ -626,13 +643,20 @@ test("MCP server protocol, 20 tools, progress notifications, cancellation, resou
     "study_plan", "study_estimate", "study_run", "study_runs",
     "study_status", "study_events", "study_cancel", "study_resume",
     "study_results", "study_compare", "study_diagnose", "study_replay",
-    "study_verify", "study_artifacts", "study_capabilities", "study_advanced",
+    "study_verify", "study_artifacts", "study_capabilities", "study_advanced", "study_workshop",
   ]) {
     assert.ok(toolNames.includes(required), `Missing MCP tool ${required}`);
   }
 
   const templatesRes = await sendRpc("resources/templates/list", {});
   assert.equal(templatesRes.result.resourceTemplates.length, 6);
+
+  const workshop = await sendRpc("tools/call", {
+    name: "study_workshop", arguments: { week: 3, decisions: [{ week: 2, task: "notes", action: "actions" }] },
+  });
+  const asset = workshop.result.structuredContent.assets[0];
+  assert.equal(asset.stage, "deployed");
+  assert.ok(asset.history.some(e => e.action === "push" && e.reviewers.length));
 
   const oddResource = await sendRpc("resources/read", { uri: "repotown://studies/campaign-portfolio/odd" });
   assert.equal(oddResource.result.contents[0].mimeType, "text/markdown");
