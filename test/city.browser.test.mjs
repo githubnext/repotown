@@ -137,6 +137,37 @@ cityTest("the live status follows the selected simulated session as it finishes,
   assert.match(result.other, /^Issue #1 /);
 });
 
+cityTest("the live status follows a selected playbook when a resident enables it, but never overwrites another announcement", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, requestAnimationFrame }) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const v = town.viewer, info = v.el.querySelector(".ccity-info");
+    await v.ui.ready;
+    const assign = (resident, label) => {
+      const book = v.model.entities.find(e => e.kind === "playbook" && e.label === label);
+      v.editPlaybooks(resident);
+      const grid = v.el.querySelector('[data-table="person"]');
+      grid.querySelector(`[data-inv="playbook:${book.id.replace(/^playbook:/, "")}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      grid.querySelector(".ccity-wf-result").click();
+      v.closeEditor();
+      return book.id;
+    };
+    const review = v.model.entities.find(e => e.kind === "playbook" && e.label === "Review open PRs");
+    v.select(review.id);
+    const before = info.textContent;
+    assign(v.model.people[0].id, "Review open PRs");
+    const after = info.textContent, state = v.model.byId.get(review.id).state;
+    v.select("bug");
+    v.announce("Saved a note.");
+    assign(v.model.people[0].id, "Investigate failing PRs");
+    return { before, after, state, other: info.textContent };
+  });
+  assert.match(result.before, /^Playbook Review open PRs: disabled/);
+  assert.equal(result.state, "enabled");
+  assert.match(result.after, /^Playbook Review open PRs: enabled/);
+  assert.equal(result.other, "Saved a note.");
+});
+
 cityTest("starting a simulated session from the inspector keeps keyboard focus in the town", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {

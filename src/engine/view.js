@@ -2765,15 +2765,21 @@ function view(container, input, options = {}, surface = {}) {
     if (!tickerAt) tickerAt = now;
     hud.update(eventState(events[tickerIndex]));
   }
-  function announceText(text) { info.textContent = text; }
-  // A selected simulated session's live status follows its state, but only while the status still shows that session's last description.
+  function announceText(text) { info.textContent = text; followed = null; }
+  /** Announces an item's description and remembers it, so a later state change can update the status. */
+  function announceItem(e) {
+    announceText(describe(e));
+    if (e.kind !== "person") followed = { id: e.id, text: info.textContent, item: describeItem(e) };
+  }
+  // A selected item's live status follows its state, but only while the status still shows that item's last description.
+  // Sessions follow every change; other items follow state changes only, so ticking metrics don't chatter.
   let followed = null;
   function followSelectedSession() {
     const e = selected && model.byId.get(selected);
-    if (!e?.sessionPrompt) { followed = null; return; }
-    const text = describe(e), prev = followed?.id === e.id ? followed.text : info.textContent;
-    if (prev !== text && info.textContent === prev && prev.startsWith("Simulated Copilot session: ")) announceText(text);
-    followed = { id: e.id, text };
+    if (!e || e.kind === "person") { followed = null; return; }
+    const text = describe(e), item = describeItem(e), last = followed?.id === e.id ? followed : null, prev = last ? last.text : info.textContent;
+    if (prev !== text && info.textContent === prev && (e.sessionPrompt ? prev.startsWith("Simulated Copilot session: ") : last && last.item !== item)) announceText(text);
+    followed = { id: e.id, text, item };
   }
   const townSummary = () => `${model.name}: ${plan.lots.size} buildings, ${model.people.length === 1 ? "1 person" : `${model.people.length} people`}.`;
   function hideTooltip() {
@@ -3823,7 +3829,7 @@ function view(container, input, options = {}, surface = {}) {
       firstDock = plan.river?.docks.indexOf(id) ?? -1;
       launchAt = simTime;
     }
-    announceText(e ? describe(e) : townSummary());
+    if (e) announceItem(e); else announceText(townSummary());
     if (e) sound?.ui("select", { id: e.id, kind: e.kind });
     if (e && center) focus(id);
     schedule(); options.onSelect?.(e || null);
