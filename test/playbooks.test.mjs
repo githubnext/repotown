@@ -9,6 +9,8 @@ import { EXAMPLES } from "../src/engine/playbooks/examples.js";
 import { decideTarget, offerTrigger } from "../src/engine/playbooks/townbyte.js";
 import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
+import { reviewEligibility } from "../src/engine/playbooks/board.js";
+import { localDecisions } from "../src/engine/net/cognition-providers.js";
 import { DAY, HOUR, WEEK, settings } from "../src/engine/playbooks/settings.js";
 import { burst, changeHistory, defectLedger, intensity, revise, suites } from "../src/engine/playbooks/quality.js";
 import { workDetails } from "../src/engine/playbooks/table.js";
@@ -676,6 +678,39 @@ function short(book, minutes = 5) {
     workMinutes: [[minutes, 50], [minutes + 1, 50]], ...(rule.model.outcome && { outcome: rule.model.outcome }) };
   return copy;
 }
+
+test("AI review effort can opt into the same sampled baseline as human review", () => {
+  const book = short(review, 7);
+  const run = (author, aiTrust, seed, size) => {
+    const simulation = { agentReviewRoute: "none", ...(aiTrust && { aiTrust }) };
+    const w = C.createWorld(data({ pulls: [{ ...green("p"), author, size }] }), game(simulation, seed));
+    const pick = w.playbooks.preview(book, ["mona"]).choices[0].pick;
+    assert.ok(pick);
+    w.playbooks.enable(book, ["mona"]);
+    w.step();
+    const job = w.playbooks.save().jobs[0][1];
+    return { effort: job.effort, expected: pick.expectedMinutes, key: job.key, rule: job.rule };
+  };
+  const observed = new Set();
+  for (const size of [10, 100]) for (let seed = 1; seed <= 12; seed++) {
+    const ai = { verificationMinutes: 15 };
+    const human = run("You", ai, seed, size);
+    const baseline = run("copilot", { ...ai, reviewEffort: "baseline" }, seed, size);
+    const ordinary = run("copilot", null, seed, size);
+    const original = run("copilot", ai, seed, size);
+    const explicit = run("copilot", { ...ai, reviewEffort: "verification" }, seed, size);
+    assert.deepEqual(baseline, human);
+    assert.deepEqual(baseline, ordinary);
+    assert.deepEqual(original, explicit);
+    const scale = size === 100 ? 2 : 1;
+    assert.equal(baseline.effort, quantile([[7, 50], [8, 50]], draw(100, ...baseline.key, baseline.rule, "work")) * 60 * scale);
+    assert.equal(original.effort, 15 * 60 * scale);
+    assert.equal(original.expected - baseline.expected, (15 - 7.5) * scale);
+    observed.add(baseline.effort / scale);
+  }
+  assert.deepEqual([...observed].sort((a, b) => a - b), [7 * 60, 8 * 60]);
+  assert.throws(() => C.createWorld(data({}), game({ aiTrust: { reviewEffort: "invalid" } })), /reviewEffort/);
+});
 
 test("personal and delegated submissions opt into drafts per playbook, including across saves", () => {
   for (const starter of ["town.code", "town.delegate", "town.codeDraft", "town.delegateDraft"]) {
@@ -1673,6 +1708,58 @@ test("qualified distinct humans are paid once per verdict; new heads cancel stal
   shortage.playbooks.enable(short(review), ["ducky"]);
   ticks(shortage, 100);
   assert.equal(shortage.playbooks.inspect("p").reason, "Not enough qualified reviewers");
+});
+
+test("PR inspection explains pending review offers with read-only board eligibility reasons", () => {
+  const w = C.createWorld(data({ pulls: [
+    { ...green("external"), work: { domain: "api" } },
+    { ...green("author"), work: { domain: "api", authorId: "mona" } },
+  ] }), game({ developers: { mona: { skills: { api: 90 } }, ducky: { skills: { ui: 90 } } } }));
+  const board = w.playbooks;
+  board.enable(short(review), both);
+  board.enable(C.playbooks.find(book => book.id === "town.standup"), ["mona"]);
+  const saved = json(board.save());
+
+  const external = board.inspect("external").reviewEligibility.reviewers;
+  assert.equal(external.find(row => row.id === "mona").offerAvailable, true);
+  assert.equal(external.find(row => row.id === "ducky").offerAvailable, false);
+  assert.ok(external.find(row => row.id === "ducky").blockers.some(row => row.reason === "Not qualified for api"));
+  assert.ok(external.every(row => row.blockers.every(blocker => !blocker.reason.startsWith("Scheduled "))));
+
+  const authored = board.inspect("author").reviewEligibility.reviewers;
+  assert.ok(authored.find(row => row.id === "mona").blockers.some(row => row.reason === "Contributor cannot review"));
+  assert.deepEqual(board.save(), saved);
+  for (const row of [...external, ...authored]) {
+    assert.equal(Object.hasOwn(row, "quality"), false);
+    assert.equal(Object.hasOwn(row, "bugs"), false);
+  }
+});
+
+test("review eligibility explains a halted board without evaluating offers", () => {
+  const halted = "Playbook proposal limit exceeded";
+  const result = reviewEligibility({
+    error: halted,
+    items: new Map([["p", { kind: "pull" }]]),
+    books: new Map(),
+  }, "p", () => assert.fail("halted board must not evaluate availability"));
+  assert.deepEqual(result, { halted, reviewers: [] });
+});
+
+test("review eligibility uses the cognition advisor used by scheduling", async () => {
+  const input = data({ pulls: [{ ...green("p"), work: { domain: "api" } }] });
+  const options = game({ reviewCoins: 0, developers: { mona: { skills: { api: 90 }, minimumScore: 0 } } }, "review-cognition");
+  const simulation = { ...options.simulation, developers: {
+    mona: { skills: { api: 90 }, minimumScore: 0 },
+  } };
+  const w = C.createWorld(input, { ...options, simulation }, {
+    cognition: { provider: localDecisions("test-review", () => "YES"), decisionIds: ["npc.verify"] },
+  });
+  w.playbooks.enable(short(review), ["mona"]);
+  await w.cognition.idle();
+
+  const inspected = w.playbooks.inspect("p").reviewEligibility.reviewers.find(row => row.id === "mona");
+  assert.equal(inspected.offerAvailable, true);
+  assert.ok(w.cognition.metrics().resolved > 0);
 });
 
 test("playbook CI and reload retain requested reviewers and explicit links, not stale inferred edges", () => {

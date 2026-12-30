@@ -6,6 +6,7 @@ const Config = {
   developerModel: [10, "bool", "optional"], interactionStrategy: [11, "string", "optional"],
   supervisionCapacity: [12, "uint32", "optional"], coordinationTooling: [13, "double", "optional"],
   learningAlternative: [14, "string", "optional"], horizonDays: [15, "uint32", "optional"],
+  reviewEffort: [16, "string", "optional"],
 };
 
 const measures = ["merges", "cleanMerges", "escapedSeverity", "unfinishedDemand", "openPulls", "backlog",
