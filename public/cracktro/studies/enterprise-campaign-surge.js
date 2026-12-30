@@ -1,7 +1,18 @@
 /* global CracktroSim */
-const metrics = ["day", "clean", "reviewQueue", "peak", "recoveryDays", "teamInequality", "credits",
+const metrics = [
+  "day", "clean", "reviewQueue", "peak", "recoveryDays", "teamInequality", "credits",
   "cancellations", "attention", "hidden", "debt", "coverage", "saturation", "peakAfterSurge",
-  "proposals", "accepted", "reviewed", "runnerHours", "maintenance", "recurrent"];
+  "proposals", "accepted", "reviewed", "runnerHours", "maintenance", "recurrent",
+  "reviewQueueTw", "reviewWipTw", "reviewWaitMean", "reviewWaitP50", "reviewWaitP75",
+  "reviewWaitP90", "reviewWaitP99", "reviewServiceMean", "reviewServiceP90",
+  "backlogAgeMean", "backlogAgeP90", "reviewUtilization", "reviewSaturationHours",
+  "reviewInterruptions", "runnerWaitMean", "runnerWaitP90", "runnerWaitP99",
+  "runnerServiceMean", "runnerLeaseUtilization", "runnerServiceUtilization",
+  "runnerSaturationHours", "throughputPerDay", "crossTeamDisplacementHours",
+  "displacedAdmissions", "strandedRejections", "postSurgeRecoveryHours",
+  "unfinishedAtSurgeEnd", "budgetExhaustionDay", "rightCensoredItems",
+  "reviewRmstHours", "littleLawRelError",
+];
 CracktroSim.simulator({
   service: "repotown.study.v1.EnterpriseCampaignSurge",
   model: "fixed-step",

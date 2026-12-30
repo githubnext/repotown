@@ -4,8 +4,8 @@
   "question": "Which interacting campaign assumptions change congestion, team displacement and recovery after a surge?",
   "steps": 42,
   "batchSteps": 7,
-  "budget": { "maxTrials": 512 },
-  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "budget": { "maxTrials": 1024 },
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191, 223, 257, 293, 331, 373, 409, 449, 491],
   "reference": "000000",
   "arms": {
     "000000": { "mask": 0 },

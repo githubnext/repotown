@@ -68,7 +68,8 @@ const CENSORED_TIME_METRICS = new Set([
   "breakEven", "detectionHours", "diagnosisHours", "recoveryHours", "detectionMinutes",
   "acknowledgementMinutes", "containmentMinutes", "recoveryMinutes", "authorizationMinutes",
   "firstReportMinutes", "sufficientMinutes", "recognitionMinutes", "firstDiagnosis",
-  "subsequentDiagnosis", "firstBreach", "firstHypothesis", "recoveryDays", "timeToDiversity", "timeToUpgrade",
+  "subsequentDiagnosis", "firstBreach", "firstHypothesis", "recoveryDays", "postSurgeRecoveryHours",
+  "budgetExhaustionDay", "timeToDiversity", "timeToUpgrade",
   "upgradeLatency", "exhaustion", "decisionMinutes", "leadMinutes",
 ]);
 
@@ -726,9 +727,141 @@ function factorialMetricValue(row, metric, entryLike) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function logGamma(z) {
+  const coeff = [
+    676.5203681218851, -1259.1392167224028, 771.32342877765313,
+    -176.61502916214059, 12.507343278686905, -0.13857109526572012,
+    9.9843695780195716e-6, 1.5056327351493116e-7,
+  ];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
+  const w = z - 1;
+  let x = 0.99999999999980993;
+  for (let i = 0; i < coeff.length; i++) x += coeff[i] / (w + i + 1);
+  const t = w + coeff.length - 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (w + 0.5) * Math.log(t) - t + Math.log(x);
+}
+
+function betaContinuedFraction(a, b, x) {
+  const eps = 3e-12;
+  const fpMin = 1e-30;
+  const qab = a + b, qap = a + 1, qam = a - 1;
+  let c = 1;
+  let d = 1 - qab * x / qap;
+  if (Math.abs(d) < fpMin) d = fpMin;
+  d = 1 / d;
+  let h = d;
+  for (let m = 1; m <= 200; m++) {
+    const m2 = 2 * m;
+    let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+    d = 1 + aa * d;
+    if (Math.abs(d) < fpMin) d = fpMin;
+    c = 1 + aa / c;
+    if (Math.abs(c) < fpMin) c = fpMin;
+    d = 1 / d;
+    h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+    d = 1 + aa * d;
+    if (Math.abs(d) < fpMin) d = fpMin;
+    c = 1 + aa / c;
+    if (Math.abs(c) < fpMin) c = fpMin;
+    d = 1 / d;
+    const del = d * c;
+    h *= del;
+    if (Math.abs(del - 1) < eps) break;
+  }
+  return h;
+}
+
+function regularizedIncompleteBeta(a, b, x) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const bt = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  if (x < (a + 1) / (a + b + 2)) return bt * betaContinuedFraction(a, b, x) / a;
+  return 1 - bt * betaContinuedFraction(b, a, 1 - x) / b;
+}
+
+/**
+ * Exact two-sided Student-t p-value for statistic `tStat` with `df` degrees of freedom.
+ * @param {number} tStat
+ * @param {number} df
+ */
+export function studentTTwoSidedP(tStat, df) {
+  if (!Number.isFinite(df) || df < 1) return null;
+  if (!Number.isFinite(tStat)) return 0;
+  if (tStat === 0) return 1;
+  const x = df / (df + tStat * tStat);
+  return Math.max(0, Math.min(1, regularizedIncompleteBeta(df / 2, 0.5, x)));
+}
+
+/**
+ * Two-sided paired Student-t test on independent seed-level effect contrasts.
+ * @param {readonly number[]} values
+ */
+function pairedTTest(values) {
+  const n = values.length;
+  if (n < 2) return { se: null, tStat: null, pValue: null };
+  const avg = mean(values);
+  const variance = values.reduce((acc, v) => acc + (v - avg) ** 2, 0) / (n - 1);
+  const se = Math.sqrt(variance / n);
+  if (se === 0) {
+    return { se: 0, tStat: Math.abs(avg) > 1e-12 ? Infinity : 0, pValue: Math.abs(avg) > 1e-12 ? 0 : 1 };
+  }
+  const tStat = avg / se;
+  return { se, tStat, pValue: studentTTwoSidedP(tStat, n - 1) };
+}
+
+/**
+ * Apply Benjamini-Hochberg FDR q-values and Holm-Bonferroni FWER adjusted p-values
+ * in place across a family of factorial effect objects.
+ * @param {Array<Record<string, any>>} family
+ */
+export function applyMultipleTestingAdjustments(family) {
+  const indexed = family
+    .map((item, idx) => ({ idx, p: item.pValue }))
+    .filter(entry => typeof entry.p === "number" && Number.isFinite(entry.p));
+  const m = indexed.length;
+  for (const item of family) {
+    item.bhQValue = null;
+    item.holmPValue = null;
+    item.statisticallySupported = false;
+    item.fwerSupported = false;
+  }
+  if (!m) return;
+  indexed.sort((a, b) => a.p - b.p || a.idx - b.idx);
+
+  // Benjamini-Hochberg step-up q-values (monotone non-decreasing in sorted p)
+  const bh = new Array(m);
+  let minQ = 1;
+  for (let i = m - 1; i >= 0; i--) {
+    const rawQ = (indexed[i].p * m) / (i + 1);
+    minQ = Math.min(minQ, rawQ);
+    bh[i] = Math.min(1, Math.max(0, minQ));
+  }
+
+  // Holm-Bonferroni step-down FWER p-values (monotone non-decreasing in sorted p)
+  const holm = new Array(m);
+  let maxP = 0;
+  for (let i = 0; i < m; i++) {
+    const rawP = indexed[i].p * (m - i);
+    maxP = Math.max(maxP, rawP);
+    holm[i] = Math.min(1, Math.max(0, maxP));
+  }
+
+  for (let i = 0; i < m; i++) {
+    const item = family[indexed[i].idx];
+    item.bhQValue = bh[i];
+    item.holmPValue = holm[i];
+    const ci = item.ci95;
+    const ciExcludesZero = Array.isArray(ci) && (ci[0] > 0 || ci[1] < 0);
+    item.statisticallySupported = bh[i] < 0.05 && ciExcludesZero;
+    item.fwerSupported = holm[i] < 0.05 && ciExcludesZero;
+  }
+}
+
 /**
  * Estimate paired factorial main effects and two-factor difference-in-differences.
  * Each seed contributes one estimate after averaging over the other factor cells.
+ * Applies Benjamini-Hochberg FDR, Holm-Bonferroni FWER, and censoring diagnostics.
  * @param {any} factorial
  * @param {Array<{ arm: string, seed: number | string, config?: Record<string, any>, state: Record<string, any> }>} trials
  * @param {Array<number | string>} seeds
@@ -769,7 +902,10 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
 
   const lookup = (seed, values) => cells.get(JSON.stringify([seed, ...values]));
   const metricValue = (row, metric) => row ? factorialMetricValue(row, metric, entryLike) : null;
+  const isRowCensored = (row, metric) => Boolean(row && row.state && row.state[metric] !== undefined && metricValue(row, metric) === null);
   const nFactors = factors.length;
+  const mainFamilySize = metrics.length * nFactors;
+  const interactionFamilySize = metrics.length * ((nFactors * (nFactors - 1)) / 2);
   const mainEffects = [];
   const interactions = [];
 
@@ -780,6 +916,7 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
       const blocksPerSeed = 1 << otherIndices.length;
       const seedEffects = [];
       let completeBlocks = 0;
+      let censoredBlocks = 0;
       for (const seed of seeds) {
         const contrasts = [];
         for (let block = 0; block < blocksPerSeed; block++) {
@@ -787,15 +924,23 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
             (block & (1 << otherIndices.indexOf(i))) === 0 ? f.low : f.high);
           const highValues = [...lowValues];
           highValues[factorIndex] = factor.high;
-          const low = metricValue(lookup(seed, lowValues), metric);
-          const high = metricValue(lookup(seed, highValues), metric);
-          if (low === null || high === null) continue;
+          const lowRow = lookup(seed, lowValues);
+          const highRow = lookup(seed, highValues);
+          const low = metricValue(lowRow, metric);
+          const high = metricValue(highRow, metric);
+          if (low === null || high === null) {
+            if (isRowCensored(lowRow, metric) || isRowCensored(highRow, metric)) censoredBlocks++;
+            continue;
+          }
           contrasts.push(high - low);
           completeBlocks++;
         }
         if (contrasts.length === blocksPerSeed) seedEffects.push(mean(contrasts));
       }
+      const totalBlocks = blocksPerSeed * seeds.length;
       const estimate = seedEffects.length ? mean(seedEffects) : null;
+      const tTest = pairedTTest(seedEffects);
+      const simDraws = Math.max(2000, Math.min(8000, mainFamilySize * 40));
       mainEffects.push({
         factorId: factor.id,
         factorName: factor.name ?? factor.id,
@@ -803,10 +948,21 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
         high: factor.high,
         metric,
         estimate,
+        se: tTest.se,
+        tStat: tTest.tStat,
+        pValue: tTest.pValue,
         ci95: bootstrapMeanCi95(seedEffects, `${seedKey}:main:${factor.id}:${metric}`),
+        simultaneousCi95: bootstrapMeanCi95(
+          seedEffects,
+          `${seedKey}:main-sim:${factor.id}:${metric}`,
+          simDraws,
+          0.05 / Math.max(1, mainFamilySize),
+        ),
         nSeeds: seedEffects.length,
         completeBlocks,
-        missingBlocks: blocksPerSeed * seeds.length - completeBlocks,
+        missingBlocks: totalBlocks - completeBlocks,
+        censoredBlocks,
+        censoringShare: totalBlocks > 0 ? censoredBlocks / totalBlocks : 0,
       });
     }
 
@@ -817,6 +973,7 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
         const blocksPerSeed = 1 << otherIndices.length;
         const seedEffects = [];
         let completeBlocks = 0;
+        let censoredBlocks = 0;
         for (const seed of seeds) {
           const contrasts = [];
           for (let block = 0; block < blocksPerSeed; block++) {
@@ -824,42 +981,81 @@ function estimateFactorialEffects(factorial, trials, seeds, entryLike, seedKey) 
               if (i === first || i === second) return factor.low;
               return (block & (1 << otherIndices.indexOf(i))) === 0 ? factor.low : factor.high;
             });
-            const ll = metricValue(lookup(seed, values), metric);
+            const llRow = lookup(seed, values);
             values[first] = left.high;
-            const hl = metricValue(lookup(seed, values), metric);
+            const hlRow = lookup(seed, values);
             values[second] = right.high;
-            const hh = metricValue(lookup(seed, values), metric);
+            const hhRow = lookup(seed, values);
             values[first] = left.low;
-            const lh = metricValue(lookup(seed, values), metric);
-            if ([ll, hl, hh, lh].some(value => value === null)) continue;
+            const lhRow = lookup(seed, values);
+            const ll = metricValue(llRow, metric);
+            const hl = metricValue(hlRow, metric);
+            const hh = metricValue(hhRow, metric);
+            const lh = metricValue(lhRow, metric);
+            if ([ll, hl, hh, lh].some(value => value === null)) {
+              if ([llRow, hlRow, hhRow, lhRow].some(r => isRowCensored(r, metric))) censoredBlocks++;
+              continue;
+            }
             contrasts.push(hh - hl - lh + ll);
             completeBlocks++;
           }
           if (contrasts.length === blocksPerSeed) seedEffects.push(mean(contrasts));
         }
+        const totalBlocks = blocksPerSeed * seeds.length;
+        const tTest = pairedTTest(seedEffects);
+        const simDraws = Math.max(2000, Math.min(8000, interactionFamilySize * 20));
         interactions.push({
           factorIds: [left.id, right.id],
           factorNames: [left.name ?? left.id, right.name ?? right.id],
           metric,
           estimand: "high-high minus high-low minus low-high plus low-low",
           estimate: seedEffects.length ? mean(seedEffects) : null,
+          se: tTest.se,
+          tStat: tTest.tStat,
+          pValue: tTest.pValue,
           ci95: bootstrapMeanCi95(seedEffects, `${seedKey}:interaction:${left.id}:${right.id}:${metric}`),
+          simultaneousCi95: bootstrapMeanCi95(
+            seedEffects,
+            `${seedKey}:interaction-sim:${left.id}:${right.id}:${metric}`,
+            simDraws,
+            0.05 / Math.max(1, interactionFamilySize),
+          ),
           nSeeds: seedEffects.length,
           completeBlocks,
-          missingBlocks: blocksPerSeed * seeds.length - completeBlocks,
+          missingBlocks: totalBlocks - completeBlocks,
+          censoredBlocks,
+          censoringShare: totalBlocks > 0 ? censoredBlocks / totalBlocks : 0,
         });
       }
     }
   }
 
+  applyMultipleTestingAdjustments(mainEffects);
+  applyMultipleTestingAdjustments(interactions);
+
   const allEffects = [...mainEffects, ...interactions];
+  const anyEstimated = allEffects.some(effect => effect.nSeeds >= 2 && effect.estimate !== null);
+  const allEstimated = allEffects.every(effect => effect.nSeeds >= 2 && effect.estimate !== null);
   return {
-    status: allEffects.every(effect => effect.nSeeds >= 2 && effect.estimate !== null)
+    status: allEstimated
       ? "estimated"
-      : "insufficient-complete-blocks",
+      : (anyEstimated && allEffects.some(e => e.censoredBlocks > 0)
+        ? "partially-censored"
+        : "insufficient-complete-blocks"),
     estimand: "paired high-minus-low effect averaged over all other factor combinations",
     interactionEstimand: "paired high-high minus high-low minus low-high plus low-low, averaged over other factors",
     intervalMethod: factorial.intervalMethod ?? "paired-percentile-bootstrap-1000",
+    multiplicity: {
+      method: "benjamini-hochberg-fdr+holm-bonferroni-fwer",
+      alpha: 0.05,
+      mainFamilySize: mainEffects.length,
+      interactionFamilySize: interactions.length,
+      supportedMainEffectsFdr: mainEffects.filter(e => e.statisticallySupported).length,
+      supportedMainEffectsFwer: mainEffects.filter(e => e.fwerSupported).length,
+      supportedInteractionsFdr: interactions.filter(e => e.statisticallySupported).length,
+      supportedInteractionsFwer: interactions.filter(e => e.fwerSupported).length,
+      partiallyCensoredEffects: allEffects.filter(e => e.censoredBlocks > 0).length,
+    },
     factors: factors.map(({ id, name, low, high }) => ({ id, name: name ?? id, low, high })),
     metrics: [...metrics],
     mainEffects,
@@ -1086,6 +1282,15 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     }
     if (bestArm && topComp) {
       takeaways.push(`Top contrast (${bestArm} - ${summary.referenceArm}): delta=${topComp.delta?.toFixed(4) ?? "null"}, CI95=[${topComp.ci95 ? topComp.ci95.map(v => v.toFixed(4)).join(", ") : "null"}], n=${topComp.nPairs}.`);
+    }
+    if (summary.factorialEffects?.multiplicity) {
+      const m = summary.factorialEffects.multiplicity;
+      takeaways.push(
+        `Factorial multiplicity (${m.method}, alpha=${m.alpha}): ${m.supportedMainEffectsFdr}/${m.mainFamilySize} main effects and ${m.supportedInteractionsFdr}/${m.interactionFamilySize} two-factor interactions supported after BH-FDR (${m.supportedMainEffectsFwer} main, ${m.supportedInteractionsFwer} interactions after Holm-Bonferroni FWER).`,
+      );
+      if (m.partiallyCensoredEffects > 0) {
+        caveats.push(`Factorial censoring: ${m.partiallyCensoredEffects} factorial effect contrasts had right-censored blocks excluded from complete-block averages; interpret alongside survival/RMST metrics.`);
+      }
     }
     if (summary.odd) {
       takeaways.push(`ODD protocol: spec/empirical/${summary.odd}`);

@@ -158,7 +158,7 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.ok(surge.odd.sections.decisionsAndEmergence);
   assert.equal(surge.metrics.items.find((/** @type {any} */ item) => item.name === "recoveryDays").censoredWhenSentinel, true);
   const surgeEstimate = await service.estimate("enterprise-campaign-surge");
-  assert.equal(surgeEstimate.totalTrials, 512);
+  assert.equal(surgeEstimate.totalTrials, 1024);
   assert.equal(surgeEstimate.sequentialAllocationHint.applicable, false);
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");
