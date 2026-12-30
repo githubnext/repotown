@@ -7,6 +7,7 @@ import { connect, relationship, validateRelationships } from "./relationships.js
 import { estimate, evidence, standingScore, validateEvidence } from "./reputation.js";
 import { organizationMetrics } from "./organization-metrics.js";
 import { supervisionMetrics } from "./supervision.js";
+import { actorFor, actorKey } from "./actor-identity.js";
 import { investments, priorities, productActions } from "./adoption-settings.js";
 import {
   createDeveloperProfile, developerMeasurements, recordDeveloperConfidenceEvidence, validateDeveloperProfile,
@@ -33,9 +34,40 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
           ![a.pulls, a.merges, a.reports, a.promotions, a.returns, a.seconds].every(x => Number.isSafeInteger(x) && x >= 0) ||
           !Array.isArray(a.career) || a.career.length > 24 || a.career.some(r => !time(r.at) || typeof r.event !== "string")))
       fail("Invalid organization save");
-    const actors = new Map(saved.actors.map(a => [a.id, a]));
-    if (actors.size !== saved.actors.length || ctx.roster().some(id => !actors.get(id)?.employed) ||
-        saved.actors.some(a => a.mentor && (!actors.has(a.mentor.id) || typeof a.mentor.path !== "string")))
+    const legacy = saved.sharedSkills === undefined;
+    const engines = new Set(["copilot", ...[...items].map(p => p.identity?.engine).filter(Boolean)]);
+    if (legacy) {
+      saved.sharedSkills = [];
+      for (const actor of saved.actors) {
+        const collision = actor.origin === "agent" ? actor.employed :
+          actor.origin === "resident" && engines.has(actor.id);
+        if (!collision || !ctx.roster().includes(actor.id)) continue;
+        if (Array.isArray(actor.skills) && actor.skills.length) {
+          saved.sharedSkills.push({ id: actor.id, skills: structuredClone(actor.skills) });
+          actor.skills = [];
+        }
+        if (actor.origin === "agent") actor.employed = false;
+      }
+    }
+    const nonAgentIds = new Set(saved.actors.filter(a => a.origin !== "agent").map(a => a.id));
+    for (const actor of saved.actors) if (actor.origin === "agent" && !actor.employed &&
+        ctx.roster().includes(actor.id) && !nonAgentIds.has(actor.id))
+      for (const source of saved.actors) for (const edge of Array.isArray(source.edges) ? source.edges : [])
+        if (edge.to === actor.id && edge.toOrigin == null) edge.toOrigin = "agent";
+    const actors = new Map();
+    const identityCtx = { ...ctx, org: { actors } };
+    for (const actor of saved.actors) {
+      const key = actorKey(identityCtx, actor.id, actor.origin, nonAgentIds.has(actor.id), true);
+      if (actors.has(key)) fail("Invalid contributor identity");
+      actors.set(key, actor);
+    }
+    if (saved.actors.some(a => a.mentor && (!actors.has(a.mentor.id) || typeof a.mentor.path !== "string")))
+      fail("Invalid contributor identity");
+    ctx.org = { ...saved, actors };
+    for (const id of ctx.roster()) {
+      if (!actors.has(id) && !register(ctx, id, "resident")) fail("Contributor limit reached");
+    }
+    if (ctx.roster().some(id => !actors.get(id)?.employed))
       fail("Invalid contributor identity");
     for (const actor of actors.values()) {
       if (actor.origin === "agent") continue;
@@ -57,7 +89,6 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
       }
       validateDeveloperProfile(profile, ctx.now);
     }
-    ctx.org = { ...saved, actors };
     restoreKnowledge(ctx.org, ctx.now);
     validateRelationships(ctx.org, ctx.now);
     validateEvidence(ctx.org, ctx.now);
@@ -70,9 +101,13 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
           !Number.isSafeInteger(j.left) || j.left < 0 || j.left > 28800 ||
           (j.action === "mentor" ? !actors.has(j.recipient) || j.recipient === j.owner : j.recipient !== null)))
       fail("Invalid community work");
+    if (!register(ctx, "copilot", "agent")) fail("Contributor limit reached");
+    for (const p of items) if (p.identity?.engine && !register(ctx, p.identity.engine, "agent"))
+      fail("Contributor limit reached");
     return;
   }
-  ctx.org = { actors: new Map(), components: new Map(), day: Math.floor(ctx.now / DAY), projects: [], invested: 0, history: [] };
+  ctx.org = { actors: new Map(), components: new Map(), sharedSkills: [], day: Math.floor(ctx.now / DAY),
+    projects: [], invested: 0, history: [] };
   syncResidents(ctx);
   register(ctx, "copilot", "agent");
   for (const p of items) {
@@ -102,7 +137,15 @@ export function syncResidents(ctx, previous = []) {
 export function register(ctx, id, origin = "outside") {
   if (!ctx.org || !id) return;
   const { actors } = ctx.org;
-  if (actors.has(id)) return actors.get(id);
+  if (origin !== "agent" && actors.get(id)?.origin === "agent") {
+    const agent = actors.get(id);
+    actors.delete(id);
+    actors.set(actorKey(ctx, id, "agent", true, true), agent);
+    for (const actor of actors.values()) for (const edge of actor.edges)
+      if (edge.to === id && edge.toOrigin == null) edge.toOrigin = "agent";
+  }
+  const key = actorKey(ctx, id, origin);
+  if (actors.has(key)) return actors.get(key);
   if (actors.size >= limit) return;
   const trait = key => draw(1001, ctx.seed, ctx.model.name, id, key) / 1000;
   const employed = origin === "resident", maintainer = employed && ctx.config.organization.maintainers.includes(id);
@@ -119,12 +162,12 @@ export function register(ctx, id, origin = "outside") {
       forgettingRateDaily: profile.forgettingRateDaily,
     });
   }
-  actors.set(id, a);
+  actors.set(actorKey(ctx, id, origin, false, true), a);
   return a;
 }
 
-export function availableActor(ctx, id) {
-  const a = ctx.org?.actors.get(id);
+export function availableActor(ctx, id, origin = "resident") {
+  const a = actorFor(ctx, id, origin);
   return !a || a.stage !== "departed" && a.stage !== "dormant";
 }
 
@@ -183,15 +226,15 @@ export function admit(ctx, id, n) {
     ctx.config.organization.onboardingPercent / 100 * (.65 + .5 * a.motivation) - .1 * a.commitments + .4 * accessible(ctx, id, guide)));
 }
 
-export function participate(ctx, id, event, seconds = 0) {
-  const a = ctx.org?.actors.get(id);
+export function participate(ctx, id, event, seconds = 0, origin = "resident") {
+  const a = actorFor(ctx, id, origin);
   if (!a) return;
   // A maintainer can merge an old PR after its author has stopped participating.
   if (event === "merged") {
     a.merges++;
     a.firstMerge ??= ctx.now;
   }
-  if (!availableActor(ctx, id)) return;
+  if (!availableActor(ctx, id, origin)) return;
   a.last = ctx.now;
   a.seconds += seconds;
   if (event === "issue") a.reports++;
@@ -244,7 +287,8 @@ export function preferenceFor(ctx, d, p, prefer) {
   if (!ctx.org || !prefer || p.kind === "hall") return 0;
   if (prefer === "unanswered") return ctx.org.actors.get(p.author)?.origin === "outside" &&
     !p.reviewers.length && !p.revision ? 20 : 0;
-  if (prefer === "reputation") return standingScore(ctx, p.author ?? p.identity?.engine, p.domain, "delivery", d.riskAversion / 5);
+  if (prefer === "reputation") return standingScore(ctx, p.author ?? p.identity?.engine, p.domain, "delivery",
+    d.riskAversion / 5, p.author ? "resident" : p.identity?.engine ? "agent" : "resident");
   return Math.round(15 * (prefer === "expert" ? 1 : -1) * knowledge(ctx, d.id, p));
 }
 
@@ -402,6 +446,7 @@ export function organizationSnapshot(ctx) {
   const snapshot = structuredClone({ now: ctx.now, projects, invested, history,
     components: [...components.values()].map(c => ({ ...c, sources: c.sources.map(s => ({ ...s, freshness: retained(ctx, s) })) })),
     actors: [...ctx.org.actors.values()].map(({ developerProfile, ...a }) => ({ ...a,
+    identity: { origin: a.origin, id: a.id },
     ...(developerProfile && { developerActivities: {
       hours: { ...developerProfile.activityHours },
       counts: { ...developerProfile.activityCounts },
@@ -421,7 +466,9 @@ export function organizationSnapshot(ctx) {
     }),
     edges: a.edges.map(e => relationship(ctx, a, e)),
     evidence: a.evidence.map(r => estimate(ctx, r)),
-    skills: a.skills.map(s => ({ path: s.path, value: retained(ctx, s) })),
+    skills: [...a.skills, ...(ctx.org.sharedSkills?.find(row => row.id === a.id)?.skills ?? [])
+      .filter(s => !a.skills.some(current => current.path === s.path))]
+      .map(s => ({ path: s.path, value: retained(ctx, s) })),
     roles: [a.stage, ...(a.reports ? ["reporter"] : []), ...(a.maintainer ? ["maintainer"] : [])]
       .filter((role, i, all) => all.indexOf(role) === i) })) });
   const metrics = organizationMetrics(snapshot);
@@ -432,10 +479,11 @@ export function organizationSnapshot(ctx) {
 
 export function accepted(ctx, p) {
   if (!ctx.org) return;
-  const id = p.identity?.engine ?? p.author;
-  const a = ctx.org.actors.get(id);
-  evidence(ctx, id, "delivery", p.domain, true);
-  evidence(ctx, id, "reliability", p.domain, true);
+  const agent = Boolean(p.identity?.engine), id = p.identity?.engine ?? p.author;
+  const origin = agent ? "agent" : "resident";
+  const a = actorFor(ctx, id, origin);
+  evidence(ctx, id, "delivery", p.domain, true, origin);
+  evidence(ctx, id, "reliability", p.domain, true, origin);
   if (ctx.config.developerModel && !p.identity?.engine && a?.developerProfile)
     recordDeveloperConfidenceEvidence(a.developerProfile, {
       id: `${p.id}:r${p.revision ?? 0}:merged`,
@@ -443,7 +491,7 @@ export function accepted(ctx, p) {
       outcome: "verified-independent-delivery",
       strength: 0.5,
     });
-  if (p.bugs.some(b => b.found)) evidence(ctx, id, "quality", p.domain, false);
+  if (p.bugs.some(b => b.found)) evidence(ctx, id, "quality", p.domain, false, origin);
   if (a?.mentor && reviewPaths(ctx, p).includes(a.mentor.path)) {
     evidence(ctx, a.mentor.id, "mentoring", p.domain, true);
     delete a.mentor;

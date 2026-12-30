@@ -1,6 +1,7 @@
 import { fail, oneOf, random } from "../util.js";
 import { sampleRun } from "../economy.js";
 import { checksAllowMerge } from "../checks.js";
+import { reviewRequirements } from "./review-requirements.js";
 import { DOMAINS, fields, freeze, whole } from "./manifest.js";
 
 export const policies = ["monolith", "module", "tiny", "critical-path", "ownership", "review-aware", "dynamic", "redundant"];
@@ -246,7 +247,7 @@ export function landChild(ctx, p, pull) {
   if (!row) return;
   const s = ctx.objective, o = ctx.config.objective;
   if (p.quality != null && !p.bugs.length) s.clean++;
-  if (row.evidence || !childGate(ctx, p) || !row.submitted || p.staleContract || p.votes.length < (p.humanGoal ?? p.required) ||
+  if (row.evidence || !childGate(ctx, p) || !row.submitted || p.staleContract || reviewRequirements(p).needed ||
       !checksAllowMerge(pull) || row.pull !== p.id) return;
   selectChild(ctx, p);
   const c = spec(ctx, row.id);

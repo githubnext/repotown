@@ -1,5 +1,6 @@
 import { clamp, fail, hash, isObject } from "../util.js";
 import { fields, whole } from "./manifest.js";
+import { recordDefectDiscovery } from "./quality.js";
 import { competency, developer } from "./settings.js";
 import {
   DEFECT_CATEGORIES,
@@ -363,6 +364,8 @@ export function saveTesting(testing) {
   });
 }
 
+const testingDefectId = (itemId, bugId) => `${itemId}:bug:${bugId}`;
+
 function effectiveReleasePressure(ctx) {
   return ctx.testing?.releasePressureOverride ?? ctx.config.testing.releasePressure;
 }
@@ -378,7 +381,7 @@ export function produceTestingDefects(ctx, p) {
   if (!t || p.kind !== "pull") return;
   const prior = new Map((t.defects.get(p.key) ?? []).map(d => [d.id, d]));
   for (const bug of p.resolved ?? []) {
-    const fixed = prior.get(`${p.id}:bug:${bug.id}`);
+    const fixed = prior.get(testingDefectId(p.id, bug.id));
     if (!fixed) continue;
     fixed.status = "fixed";
     fixed.fixedAt = ctx.now;
@@ -391,7 +394,7 @@ export function produceTestingDefects(ctx, p) {
   const authorIsAgent = Boolean(p.identity?.engine);
   const authorBom = authorIsAgent ? createAgentTestingBom("alpha", { model: p.identity.engine }) : null;
   const rows = (p.bugs ?? []).map((bug, idx) => {
-    const id = `${p.id}:bug:${bug.id ?? idx}`;
+    const id = testingDefectId(p.id, bug.id ?? idx);
     const existing = prior.get(id);
     if (existing) {
       existing.codeRevision = String(p.revision ?? 0);
@@ -433,11 +436,7 @@ function publishFinding(ctx, p, defect, bug, source, actor) {
   defect.testingDiscovery = true;
   bug.found = source;
   bug.detectedBy = actor;
-  const counts = ctx.ledger?.[bug.type];
-  if (counts) {
-    counts[source]++;
-    counts.knownPending++;
-  }
+  recordDefectDiscovery(ctx, bug, source, { requiredLedger: false });
   if (p.repair) p.repair.observedQuality = Math.max(0, p.repair.observedQuality -
     4 * bug.severity * (bug.category === "functional" ? 2 : 1));
   if (bug.architectureComponent) p.architecture.detections.push({

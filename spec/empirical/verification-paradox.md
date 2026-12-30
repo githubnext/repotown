@@ -229,6 +229,13 @@ force approval, review duration, comments or escaped defects in one direction.
 
 ## TRACE: next independent tests and limitations
 
+The worker regression in `test/developer-model.test.mjs` replays both bundles
+with their recorded arm configurations, seeds, batch sizes and horizons.
+It checks the measurement version, terminal position and all 480 published
+values exactly (two designs × two arms × eight seeds × 15 metrics). This
+detects drift from the published synthetic results, not disagreement with
+human data. The archived bundles remain unchanged.
+
 First retain per-person, per-PR and revision-level observations with timestamps,
 right-censoring and provenance. Distinguish requests, outstanding approvals
 and PRs; record all applicable blockers and explicitly state any mutually
@@ -244,6 +251,11 @@ complexity. Separate access, actual use, interaction strategy, review effort,
 staffing and routing. Factorial interactions or order-robust contrasts are
 needed; sequential intervention deltas alone are not causal contributions.
 Include uncertainty, unfinished work and invalid or equivalent cells.
+
+The `verification-k1` through `verification-k8` catalog entries are scaffolds.
+Each has a dedicated worker and recipe using Study H's manual and delegated
+arms, seeds and horizon. They expose different measures of the same scenario,
+not independent tests of the proposed interventions.
 
 Studies K1–K3 should first establish time conservation, queue eligibility and
 capacity saturation. K4–K8 should subsequently test scrutiny, habituation,

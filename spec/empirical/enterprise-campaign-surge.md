@@ -29,7 +29,7 @@ The model does not execute Google's Borg scheduler, GitHub's private Actions sch
 
 **Processes and scheduling.**
 
-Each day generates work, admits or retains backlog, schedules work against available capacity, records reviews and completions, and updates demand and feedback state. The surge is a fixed synthetic scenario (elevated weekday demand during days 14–21). The six binary factors are:
+Each day generates work, admits or retains backlog, schedules work against available capacity, records reviews and completions, and updates demand and feedback state. The fixed synthetic surge spans zero-based days 14–20. Generated demand uses probability 0.9 on every day of the surge; frozen-synthetic demand uses calendar-dependent probabilities. The six binary factors are:
 
 1. endogenous versus sampled queue delay (`queue-delay`, bit 0);
 2. pooled versus calendar-aware reviewer capacity (`review-capacity`, bit 1);

@@ -2,6 +2,9 @@ import { clamp, fail, oneOf } from "../util.js";
 import { ENGINES, MAX_PEOPLE } from "../catalog.js";
 import { DOMAINS, draw, fields, whole } from "./manifest.js";
 
+export const REVIEW_EFFORT = Object.freeze({ default: "verification", choices: Object.freeze(["verification", "baseline"]) });
+export const VERIFICATION_MINUTES = Object.freeze({ default: 60, minimum: 1, maximum: 1440 });
+
 // Scenario priors, not personality diagnoses or estimates from survey marginals.
 const presets = {
   enthusiastic: [.8, .25, .8, .25, .9],
@@ -42,17 +45,17 @@ export function validateDisposition(input, at) {
 export function trustSettings(input) {
   const at = "game.simulation.aiTrust";
   const defaults = { model: "M3", disposition: {}, spread: .1, correlation: 0, transfer: 0, halfLifeDays: 0,
-    control: .5, visibility: 1, sharing: .5, verificationMinutes: 60, draftOnly: false, domains: DOMAINS,
+    control: .5, visibility: 1, sharing: .5, verificationMinutes: VERIFICATION_MINUTES.default, draftOnly: false, domains: DOMAINS,
     mandatoryDays: 0, additionalReview: true, observations: [], rates, weights };
   fields(input, [...Object.keys(defaults), "reviewEffort"], at);
   const config = { ...defaults, ...input };
-  if ("reviewEffort" in config) oneOf(config.reviewEffort, ["verification", "baseline"], `${at}.reviewEffort`);
+  if ("reviewEffort" in config) oneOf(config.reviewEffort, REVIEW_EFFORT.choices, `${at}.reviewEffort`);
   validateDisposition(config.disposition, `${at}.disposition`);
   oneOf(config.model, ["M0", "M1", "M2", "M3", "M4"], `${at}.model`);
   for (const key of ["spread", "transfer", "control", "visibility", "sharing"]) bounded(config[key], `${at}.${key}`);
   bounded(config.correlation, "correlation", -1);
   for (const k of ["halfLifeDays", "mandatoryDays"]) whole(config[k], 0, 3650, k);
-  whole(config.verificationMinutes, 1, 1440, "verificationMinutes");
+  whole(config.verificationMinutes, VERIFICATION_MINUTES.minimum, VERIFICATION_MINUTES.maximum, "verificationMinutes");
   for (const k of ["draftOnly", "additionalReview"]) if (typeof config[k] !== "boolean") fail(`${k} must be boolean`);
   if (!Array.isArray(config.domains) || config.domains.length > DOMAINS.length) fail("Invalid agent permissions");
   for (const task of config.domains) oneOf(task, DOMAINS, at);

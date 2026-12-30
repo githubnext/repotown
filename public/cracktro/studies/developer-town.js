@@ -1,6 +1,6 @@
 import town from "../../engine/modules/index.js";
 import { attemptDeveloperProbe, recordIndependentAssessment, retainDeveloperPractice } from "../../engine/modules/developer-model.js";
-import { advanceTrust, aiTrustTown, arrivals, authors, trustObservation } from "./ai-trust-town.js";
+import { advanceTrust, aiTrustTown, arrivals, authors, openPullCount, trustObservation } from "./ai-trust-town.js";
 
 const day = 86400;
 const sum = (rows, key) => rows.reduce((n, row) => n + row[key], 0);
@@ -18,7 +18,7 @@ function snapshot(world) {
   const { stats, reviewLedger = { requests: [], events: [] } } = world.playbooks.snapshot();
   const actors = world.playbooks.organization().actors.filter(a => a.employed);
   const supervisors = actors.filter(a => authors.includes(a.id)).map(a => ({ id: a.id, ...a.supervision }));
-  const openPulls = world.model.entities.filter(e => e.kind === "pull" && ["draft", "open"].includes(e.state)).length;
+  const openPulls = openPullCount(world.model.entities);
   const unfinishedDemand = world.model.entities.filter(e => e.kind === "issue" && e.state === "open").length;
   return {
     merges: stats.merges, cleanMerges: stats.managedMerges - stats.defectiveMerges, defectiveMerges: stats.defectiveMerges,

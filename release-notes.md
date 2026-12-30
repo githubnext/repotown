@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Testing ledger restore and review readiness.** Testing ledger snapshots now
+include charged entry IDs, preventing those entries from being charged again
+after restore. Older snapshots still load, but cannot identify charges made
+before the snapshot; do not replay those charges. Re-review readiness now
+uses the configured human review goal, which can change playbook choices when
+that goal differs from the repository minimum. Keep earlier study results
+associated with their original revision.
+
 **Going Viral game and measurement v3.** Compare 1, 2 or 4 developers on
 matched, variable feature demand at week 16 and week 52. A failed integration
 test on `main` pauses the team's product work until a new repair PR passes.

@@ -180,7 +180,8 @@ export function productionHost(host, game, browser) {
     } else receive(advanceProduction(runtime, steps, !localGraph));
   }
   const capacity = id => state?.engineers.find(e => e.id === id)?.efficiency ?? 1;
-  function available(id) {
+  // Called once per eligible script tick; capacity reads must not spend credit.
+  function allocate(id) {
     const rate = capacity(id);
     if (!rate || rate === 1) return !!rate;
     const n = (credit.get(id) ?? 0) + rate;
@@ -188,7 +189,7 @@ export function productionHost(host, game, browser) {
     return n >= 1;
   }
   return {
-    sync, build, submit, tick, dispose, capacity, available,
+    sync, build, submit, tick, dispose, capacity, allocate,
     get waiting() { return waiting; },
     get state() { return state; },
     snapshot: () => published ??= freeze(structuredClone(state)),

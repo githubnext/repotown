@@ -128,10 +128,14 @@ export function sampleService(model, ticket, aggregate = false) {
   return fail("Invalid Actions service distribution");
 }
 
+export function serviceModel(config, run, job, step, options, service) {
+  return options.seconds ?? service.workflows?.[run.workflow]?.[job.id] ??
+    service.jobs?.[job.id] ?? service.steps?.[step] ?? config.stepSeconds;
+}
+
 export function stepDemand(config, run, job, pool, step, options, ticket) {
   const { service = {}, fidelity } = config;
-  const model = options.seconds ?? service.workflows?.[run.workflow]?.[job.id] ??
-    service.jobs?.[job.id] ?? service.steps?.[step] ?? config.stepSeconds;
+  const model = serviceModel(config, run, job, step, options, service);
   const sample = sampleService(model, ticket, fidelity === "aggregate");
   const demand = run.event.demand ?? {};
   const extra = ["size", "complexity", "dependencies", "tests"].reduce((n, k) =>

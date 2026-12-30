@@ -7,19 +7,27 @@ import { balance, costOfAdaptation, estimateImpact, missingContacts, planChange,
 import { capacityBlocker, checkChange, economicMetrics, landChange } from "../software/evolution.js";
 import { developer } from "./settings.js";
 import { accessible, remember, retained, studyPath } from "./knowledge.js";
+import { actorFor as organizationActor } from "./actor-identity.js";
 
 export const pathFor = (ctx, c) => JSON.stringify([c.repo ?? ctx.model.name, c.domain, c.region]);
 
-function actorFor(ctx, person, agent = false) {
-  const a = ctx.org?.actors.get(person.id);
-  return { id: person.id, team: person.team, agent,
+function planningActor(ctx, person, agent = false, agentId = "copilot") {
+  const id = agent ? agentId : person.id;
+  const origin = agent ? "agent" : "resident";
+  const a = organizationActor(ctx, id, origin);
+  return { id, team: person.team, agent,
     knowledge(c) {
       if (!a) return 0;
       const path = pathFor(ctx, c), skill = a.skills.find(s => s.path === path);
       const retainedSkill = skill && ctx.config.organization.knowledge ? retained(ctx, skill) : 0;
-      return retainedSkill + (1 - retainedSkill) * accessible(ctx, agent ? "copilot" : person.id, ctx.org.components.get(path));
+      const legacySkill = ctx.org.sharedSkills?.find(row => row.id === id)?.skills.find(s => s.path === path);
+      const legacy = !skill && legacySkill && ctx.config.organization.knowledge ? retained(ctx, legacySkill) : 0;
+      return Math.max(retainedSkill, legacy) +
+        (1 - Math.max(retainedSkill, legacy)) * accessible(ctx, id, ctx.org.components.get(path), origin);
     },
-    connected: team => a?.edges.some(e => e.collaboration > 0 && developer(ctx.config, e.to).team === team),
+    connected: team => a?.edges.some(e => e.collaboration > 0 &&
+      organizationActor(ctx, e.to, e.toOrigin ?? "resident")?.origin !== "agent" &&
+      developer(ctx.config, e.to).team === team),
   };
 }
 
@@ -76,7 +84,7 @@ export function packageChanges(ctx, contracts, initialize) {
 export function architectureEvidence(ctx, p, person, action = "code", choice = {}) {
   if (!ctx.architecture || !["issue", "pull"].includes(p.kind)) return null;
   const request = requestFor(ctx, p, choice);
-  const actor = actorFor(ctx, person, action === "delegate");
+  const actor = planningActor(ctx, person, action === "delegate");
   const prediction = estimateImpact(ctx.architecture, ctx.config.architecture, request, actor, seedFor(ctx, request.target));
   const index = indexOfGraph(ctx.architecture);
   const ids = [...new Set([...prediction.intended, ...prediction.predicted])].slice(0, 32);
@@ -96,7 +104,7 @@ export function architectureEvidence(ctx, p, person, action = "code", choice = {
 }
 
 function authorPlan(ctx, request, owner, agent, minutes) {
-  const actor = actorFor(ctx, developer(ctx.config, owner), agent);
+  const actor = planningActor(ctx, developer(ctx.config, owner), agent);
   return planChange(ctx.architecture, ctx.config.architecture, request, actor, seedFor(ctx, request.target), minutes, ctx.now);
 }
 
@@ -120,7 +128,9 @@ export function factoryQuote(ctx, target, owner, regions) {
 }
 
 export function externalPlan(ctx, p) {
-  const actor = actorFor(ctx, developer(ctx.config, p.author ?? p.sponsor ?? "external"), !!p.identity?.engine);
+  const agentId = p.identity?.engine ?? "copilot";
+  const actor = planningActor(ctx, developer(ctx.config, p.author ?? p.sponsor ?? "external"),
+    Boolean(p.identity?.engine), agentId);
   const request = requestFor(ctx, p, { adapt: "none" });
   const plan = planChange(ctx.architecture, ctx.config.architecture, request, { ...actor, external: true },
     seedFor(ctx, request.target), 1, ctx.now);
@@ -176,7 +186,8 @@ export function submitArchitecture(ctx, p, plan) {
   if (p.required > 1) p.managed = true;
   for (const id of plan.discovered) plan.detections.push({ component: id, source: "implementation", at: ctx.now });
   if (ctx.org && plan.activities.length) {
-    const actor = ctx.org.actors.get(plan.generated ? "copilot" : plan.actor);
+    const actor = organizationActor(ctx, plan.generated ? "copilot" : plan.actor,
+      plan.generated ? "agent" : "resident");
     const index = indexOfGraph(ctx.architecture);
     for (const id of [...plan.predicted, ...plan.discovered].slice(0, 8)) {
       const c = index.components.get(id);
@@ -252,7 +263,7 @@ export function architectureReport(ctx) {
   if (!ctx?.architecture) return null;
   const g = ctx.architecture, config = ctx.config.architecture, index = indexOfGraph(g);
   const contacts = new Set((config.communication ?? []).map(pair => JSON.stringify([...pair].sort())));
-  const actors = ctx.roster().map(id => actorFor(ctx, developer(ctx.config, id)));
+  const actors = ctx.roster().map(id => planningActor(ctx, developer(ctx.config, id)));
   for (const a of actors) for (const b of actors) if (a.team && b.team && a.team !== b.team && a.connected(b.team))
     contacts.add(JSON.stringify([a.team, b.team].sort()));
   let cross = 0, aligned = 0, owned = 0, expertise = 0, concentrated = 0;
@@ -285,7 +296,7 @@ export function architectureView(ctx, target, actorId) {
     if (!actorId) return null;
   }
   if (actorId != null && !actors.includes(actorId)) fail("Unknown architecture observer");
-  const person = actorFor(ctx, developer(ctx.config, actorId ?? "observer"));
+  const person = planningActor(ctx, developer(ctx.config, actorId ?? "observer"));
   const p = ctx.items.get(target);
   const landed = target && g.history.findLast(h => h.pull === target || h.target === target);
   const pending = p?.architecture ?? [...ctx.items.values()].find(q => q.architecture?.target === target)?.architecture;

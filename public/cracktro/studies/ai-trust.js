@@ -1,13 +1,11 @@
 /* global CracktroSim */
+import { trustConfig } from "./developer-schema.js";
+
 CracktroSim.simulator({
   service: "repotown.study.v1.AITrust",
   model: "fixed-step", capabilities: { deterministic: true }, dt: 1,
   types: {
-    Config: { policy: [1, "string"], minutes: [2, "uint32"], failure: [3, "bool"],
-      adopters: [4, "uint32", "optional"], reviewers: [5, "uint32", "optional"],
-      productivity: [6, "uint32", "optional"], defectDensity: [7, "double", "optional"],
-      populationSeed: [8, "uint32", "optional"], workloadSeed: [9, "uint32", "optional"],
-      developerModel: [10, "bool", "optional"], interactionStrategy: [11, "string", "optional"] },
+    Config: trustConfig,
     State: { delegations: [1, "uint32"], verified: [2, "uint32"], trust: [3, "uint32"], distrust: [4, "uint32"],
       failures: [5, "uint32"], merges: [6, "uint32"], debt: [7, "uint32"], value: [8, "double"],
       backlog: [9, "uint32"], metrics: [10, "string"], net: [11, "double"],

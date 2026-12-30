@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   DEVELOPER_CAPABILITIES,
+  DEVELOPMENT_ACTIVITIES,
   DEVELOPER_INTERACTION_STRATEGIES,
   DEVELOPER_LEARNING_ALTERNATIVES,
   INDEPENDENT_ASSESSMENTS,
@@ -21,6 +22,8 @@ import town from "../public/engine/modules/index.js";
 import { advanceTrust, aiTrustTown, trustObservation } from "../public/cracktro/studies/ai-trust-town.js";
 import { assessmentTown, developerTrial, scoreAssessment } from "../public/cracktro/studies/developer-town.js";
 import { developerSimulator } from "../public/cracktro/studies/developer-schema.js";
+import studyH from "../spec/empirical/verification-paradox-study-h.json" with { type: "json" };
+import equalEffort from "../spec/empirical/verification-paradox-equal-effort.json" with { type: "json" };
 import saturation from "../public/cracktro/studies/developer-supervision-saturation.json" with { type: "json" };
 import formation from "../public/cracktro/studies/developer-skill-formation.json" with { type: "json" };
 import { accountSupervision, supervisionMetrics } from "../src/engine/playbooks/supervision.js";
@@ -29,6 +32,7 @@ import { createLatentDefect, evaluateConditionalDetection } from "../src/engine/
 import { settings } from "../src/engine/playbooks/settings.js";
 import { assignment } from "../src/engine/playbooks/attention.js";
 import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
+import { executeTrialInWorker } from "../src/studies/store.mjs";
 import studies from "../public/studies.json" with { type: "json" };
 
 test("developer activity strategies assign cognition without outcome bonuses", () => {
@@ -51,6 +55,104 @@ test("developer activity strategies assign cognition without outcome bonuses", (
   assert.equal(settings({}).developerModel, false);
   assert.equal(settings({ developerModel: true }).developerModel, true);
   assert.throws(() => settings({ developerModel: "enabled" }), /developerModel must be a boolean/);
+});
+
+test("strategy and task combinations preserve assignments, capability resolution and learning", () => {
+  const capabilities = {
+    "problem-comprehension": { comprehension: 1, architecture: 0.2 },
+    "requirements-clarification": { specification: 1, comprehension: 0.2 },
+    "architecture-and-design": { architecture: 1, decomposition: 0.2 },
+    decomposition: { decomposition: 1, specification: 0.2 },
+    "context-preparation": { agentOperation: 0.2, comprehension: 0.4 },
+    implementation: { implementation: 1, debugging: 0.15 },
+    explanation: { comprehension: 0.5, metacognition: 0.5 },
+    inspection: { comprehension: 0.25, verification: 0.75 },
+    verification: { verification: 1, metacognition: 0.15 },
+    diagnosis: { debugging: 0.75, architecture: 0.25 },
+    correction: { implementation: 0.7, debugging: 0.3 },
+    "knowledge-consolidation": { comprehension: 0.3, metacognition: 0.3 },
+  };
+  const ids = Object.keys(capabilities);
+  const tasks = {
+    implementation: [0, 1, 2, 3, 4, 5, 7, 8, 11],
+    review: [0, 7, 8, 9, 6, 11],
+    investigation: [0, 7, 9, 6, 11],
+    correction: [0, 9, 10, 8, 11],
+    specification: [0, 1, 3, 6, 11],
+  };
+  const assignments = {
+    manual:              "HHHHHHHHHHHH",
+    autocomplete:        "HHHHSSHHHHSH",
+    interactive:         "SSSSSSSSSSSS",
+    tutor:               "HHSHSSAHHSSH",
+    supervisor:          "HHHHHAAHHHAH",
+    delegator:           "HHHHHAASSSAS",
+    "parallel-delegation": "HHHHHAASSSAS",
+    hybrid:              "SSSSSSSSSSSS",
+  };
+  const participation = { H: ["human", 1, 1], S: ["shared", 0.6, 0.65], A: ["agent", 0, 0] };
+  assert.deepEqual(DEVELOPER_INTERACTION_STRATEGIES, Object.keys(assignments));
+  assert.deepEqual(DEVELOPMENT_ACTIVITIES, Object.fromEntries(ids.map(id => [id, { capabilities: capabilities[id] }])));
+  assert.throws(() => interactionActivities("manual", "unknown"), /Unknown developer task/);
+
+  for (const [strategy, codes] of Object.entries(assignments)) {
+    for (const [task, indices] of Object.entries(tasks)) {
+      const activities = interactionActivities(strategy, task);
+      assert.deepEqual(activities.map(row => row.id), indices.map(index => ids[index]), `${strategy}/${task} order`);
+      const expected = Object.fromEntries(DEVELOPER_CAPABILITIES.map(key => [key, 0.5]));
+      let humanHours = 0, cognitiveHours = 0;
+      const profile = createDeveloperProfile(1, "matrix", 0, "engagement", {
+        learningRate: 0.2, forgettingRateDaily: 0,
+      });
+      for (const key of DEVELOPER_CAPABILITIES) profile.capabilities[key] = profile.baseline[key] = 0.5;
+      activities.forEach((row, position) => {
+        const [actor, human, cognition] = participation[codes[indices[position]]];
+        assert.deepEqual([row.actor, row.humanParticipation, row.cognitiveEngagement], [actor, human, cognition],
+          `${strategy}/${task}/${row.id}`);
+        assert.deepEqual(row.requiredCapabilities, Object.keys(capabilities[row.id]));
+        assert.deepEqual(row.learningOpportunities, capabilities[row.id]);
+        assert.deepEqual(row.dependsOn, position ? [activities[position - 1].id] : []);
+        humanHours += human;
+        cognitiveHours += human * cognition;
+        for (const [key, weight] of Object.entries(capabilities[row.id]))
+          expected[key] += 0.2 * 0.5 * cognition * human * weight * (1 - expected[key]);
+      });
+      recordCompletedDeveloperTask(profile, {
+        task, strategy, effortSeconds: activities.length * 3600, at: 1, feedback: 1, challenge: 1,
+        context: { target: "pr-1", domain: "core", components: ["src"], revision: 1 },
+        evidence: { action: "code", outcome: "Merged", revision: 1 },
+      });
+      assert.deepEqual(profile.history.map(row => [row.activity, row.actor, row.humanParticipation, row.cognitiveEngagement]),
+        activities.map(row => [row.id, row.actor, row.humanParticipation, row.cognitiveEngagement]));
+      assert.ok(Math.abs(profile.humanActivityHours - humanHours) < 1e-12);
+      assert.ok(Math.abs(profile.cognitiveHours - cognitiveHours) < 1e-12);
+      for (const key of DEVELOPER_CAPABILITIES)
+        assert.ok(Math.abs(profile.capabilities[key] - expected[key]) < 1e-12, `${strategy}/${task}/${key}`);
+    }
+  }
+});
+
+test("activity capability resolution keeps learning separate from evidence metadata", () => {
+  const activity = interactionActivities("manual", "specification")[1];
+  const profile = createDeveloperProfile(12, "capability-resolution", 0, "engagement", {
+    learningRate: 0.2, forgettingRateDaily: 0,
+  });
+  const before = { ...profile.capabilities };
+  const supplied = { implementation: 0.8 };
+  recordDeveloperActivity(profile, {
+    activity: activity.id, at: 1, effortHours: 1, engagement: 1, feedback: 1, challenge: 1,
+    learningOpportunities: supplied,
+  });
+
+  assert.deepEqual(profile.history[0].requiredCapabilities, ["specification", "comprehension"]);
+  assert.deepEqual(profile.history[0].learningOpportunities, { implementation: 0.8 });
+  assert.ok(profile.capabilities.specification > before.specification);
+  assert.ok(profile.capabilities.comprehension > before.comprehension);
+  assert.equal(profile.capabilities.implementation, before.implementation);
+  supplied.implementation = 0.1;
+  activity.learningOpportunities.specification = 0;
+  assert.equal(profile.history[0].learningOpportunities.implementation, 0.8);
+  assert.equal(interactionActivities("manual", "specification")[1].learningOpportunities.specification, 1);
 });
 
 test("longitudinal learning requires human engagement and remains distinct from assisted task output", () => {
@@ -324,6 +426,24 @@ test("Study H accepts an opt-in review effort counterfactual without changing it
     const invalid = aiTrustTown(41, { ...config, reviewEffort: "invalid" });
     town.createWorld(invalid.data, invalid.game);
   }, /reviewEffort/);
+});
+
+test("Study H reproduces both archived review policies at the published terminal cutoffs", async () => {
+  for (const { design, trials, runId, protocol } of [studyH, equalEffort]) {
+    const model = new URL("../public/cracktro/studies/developer-assistance-productivity.js", import.meta.url).href;
+    const arms = new Map(Object.entries(design.arms));
+    assert.equal(trials.length, design.totalTrials);
+    for (const { arm, seed, position, metrics } of trials) {
+      const label = `${runId}: ${arm}, seed ${seed}`;
+      const config = arms.get(arm);
+      assert.ok(config);
+      const trial = await executeTrialInWorker({ model, arm, seed, config, steps: design.steps, batchSteps: design.batchSteps });
+      assert.deepEqual(trial.position, position, label);
+      assert.equal(trial.state.measurementVersion, protocol.measurementVersion, label);
+      const observed = JSON.parse(trial.state.metrics);
+      assert.deepEqual(Object.fromEntries(Object.keys(metrics).map(key => [key, observed[key]])), metrics, label);
+    }
+  }
 });
 
 test("Study I transplants learned capabilities into identical fresh manual assessment towns", () => {

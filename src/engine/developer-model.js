@@ -338,16 +338,17 @@ export function interactionActivities(strategy, task) {
   if (!activities) fail(`Unknown developer task: ${task}`);
   return activities.map((id, index) => {
     const [actor, humanParticipation, cognitiveEngagement] = assignments[id];
+    const capabilities = DEVELOPMENT_ACTIVITIES[id].capabilities;
     return {
       id,
       actor,
       humanParticipation,
       cognitiveEngagement,
-      requiredCapabilities: Object.keys(DEVELOPMENT_ACTIVITIES[id].capabilities),
+      requiredCapabilities: Object.keys(capabilities),
       contextAvailability: ["task", "domain", "components", "revision"],
       dependsOn: index ? [activities[index - 1]] : [],
       evidenceType: activityEvidence[id],
-      learningOpportunities: { ...DEVELOPMENT_ACTIVITIES[id].capabilities },
+      learningOpportunities: { ...capabilities },
       costTreatment: "existing-job-accounting",
     };
   });
@@ -391,14 +392,15 @@ export function recordDeveloperActivity(profile, event) {
   const engagement = unit(event.engagement) * participation;
   const feedback = unit(event.feedback);
   const challenge = unit(event.challenge);
-  const requiredCapabilities = Object.keys(DEVELOPMENT_ACTIVITIES[event.activity].capabilities);
+  const activityCapabilities = DEVELOPMENT_ACTIVITIES[event.activity].capabilities;
+  const requiredCapabilities = Object.keys(activityCapabilities);
   if (!actors.includes(actor) || event.context !== undefined && !validContext(event.context) ||
       event.evidence !== undefined && !validEvidence(event.evidence))
     fail("Invalid developer activity evidence");
   const hours = event.effortHours;
   const practice = Math.min(8, hours);
   const dose = practice / (practice + 1);
-  for (const [capability, transfer] of Object.entries(DEVELOPMENT_ACTIVITIES[event.activity].capabilities)) {
+  for (const [capability, transfer] of Object.entries(activityCapabilities)) {
     const current = profile.capabilities[capability];
     const growth = profile.learningAlternative === "neutral" ? 0 : profile.learningRate * dose * engagement * feedback *
       (0.25 + 0.75 * challenge) * transfer * (1 - current);
@@ -424,7 +426,7 @@ export function recordDeveloperActivity(profile, event) {
     requiredCapabilities,
     contextAvailability: [...(event.contextAvailability ?? [])],
     dependsOn: [...(event.dependsOn ?? [])],
-    learningOpportunities: { ...(event.learningOpportunities ?? DEVELOPMENT_ACTIVITIES[event.activity].capabilities) },
+    learningOpportunities: { ...(event.learningOpportunities ?? activityCapabilities) },
     evidenceType: activityEvidence[event.activity],
     costTreatment: "existing-job-accounting",
     ...(event.context && { context: { ...event.context, components: [...event.context.components] } }),

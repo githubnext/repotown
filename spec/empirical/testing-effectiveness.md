@@ -4,7 +4,8 @@
 [Structured calibration catalog](testing-evidence.json) ·
 [The Automation Tax](automation-economics.md) ·
 [The Monoculture](monoculture.md) ·
-[AI trust and delegation](ai-trust-odd.md)
+[AI trust and delegation](ai-trust-odd.md) ·
+[Modeling ownership and measurement boundaries](../modeling-inventory.md)
 
 This document specifies RepoTown's agent-based scientific model of software testing effectiveness, oracle fidelity, flakiness, agentic test generation, and lifecycle automation economics following the Overview, Design concepts, and Details (ODD+D) protocol and Pattern-Oriented Modeling (POM). Machine-readable reference metadata, scenario calibration targets, and reproducible validation patterns live in [`spec/empirical/testing-evidence.json`](testing-evidence.json).
 
@@ -134,6 +135,22 @@ Each implementation change can introduce zero or more latent `Defect` entities. 
 | 9 | `cross-component` | Multi-step state ordering and architectural boundary interactions | Low–Moderate unless seeded | Low–Moderate | High ([Afzal et al. 2015](https://torkar.github.io/pdfs/ese-exp-test.pdf); [Enoiu et al. 2017](https://ieeexplore.ieee.org/abstract/document/7927994)) | High |
 | 10 | `regression` | Re-introduction of previously fixed behavior after refactoring or churn | High when regression asset stays active | High when asset is maintained; decays under starvation | Moderate | High |
 
+Playbook quality bugs retain their existing IDs in testing records: a record ID is
+`<pull id>:bug:<bug id>` (with the existing array-index fallback only when a bug
+has no ID). The quality save validator requires string bug IDs; the fallback
+is nevertheless reachable when the testing adapter receives a no-ID bug
+directly. Its `<pull id>:bug:<active-array-index>` index is not retained when
+that bug moves to `resolved`, so its testing record cannot then be matched.
+No historical saved no-ID quality bug has been established. Matching an
+unidentified resolved bug by order or content could assign evidence and
+avoided incident cost to the wrong defect. Until a versioned identity
+contract is established, do not transfer or credit a positional record after
+resolution. Repeated checks add evidence to the same active record; they do not
+re-discover a quality bug or credit avoided incident cost more than once.
+Avoided incident cost is credited only when a testing-discovered defect is
+resolved. Quality and testing discoveries use the same discovery-recording
+mechanism, while testing evidence remains separate from the quality finding.
+
 ### 3.2 `TestAsset` lifecycle and cohorts
 
 Persistent executable checks and structured manual charters are represented as `TestAsset` entities grouped into **cohorts** sharing origin, target layer, and assumption lineage:
@@ -173,7 +190,7 @@ Consistent with RepoTown's core GitHub fidelity policy, GitHub Actions executes 
 ### 3.5 Scales
 
 - **Time step:** One simulation step corresponds to one pull-request / CI cycle (or one scheduled work slot of 1 hour in calibrated portfolio timelines; multi-release ROI studies span 20–104 weekly regression cycles to match [Dobslaw et al. 2019](https://arxiv.org/abs/1907.03475)).
-- **Cost unit:** Normalized engineering-equivalent hours (combining human/NPC labor hours and exchange-rate-weighted GitHub Actions runner-minutes plus queue-delay opportunity cost, aligned with [The Automation Tax](automation-economics.md)).
+- **Time and economic units:** Work quantities are tracked in hours and runner service in seconds; the testing ledger records modeled cost amounts, displayed as USD-valued estimates under its configured rates. These are separate measures, not a conversion of observed human hours into actual payroll.
 - **Repository scope:** Single repository or multi-team shared-runner portfolio with configurable PR arrival rate, interface volatility $v_t \in [0, 1]$, specification clarity $s \in [0, 1]$, and runner concurrency pool.
 
 ---
@@ -289,7 +306,120 @@ $$
 
 ## 10. Submodel — Manual and automated lifecycle economics
 
-Over an evaluation horizon of $H$ execution cycles ($t = 1, \dots, H$), cumulative manual and automated testing costs are tracked explicitly in engineering-equivalent cost units:
+Over an evaluation horizon of $H$ execution cycles ($t = 1, \dots, H$), cumulative manual and automated testing costs are tracked as modeled USD-valued amounts under the configured rate policy:
+
+Ledger snapshots retain charged entry IDs to prevent duplicate charges after
+restore. Older snapshots without IDs preserve their totals but cannot
+recognize a replay of a charge made before the snapshot. The restored-ID list
+grows with distinct charges. Avoided incident value remains a counterfactual
+benefit, not expenditure; ledger engineering estimates are not automatically
+additional to observed human labor. Quality and testing share discovery-ledger
+increments, but retain their distinct evidence and detection transitions.
+
+The ledger stores per-category valued totals and charge IDs, not the labor-hour
+quantity behind each engineering charge. The testing simulation separately
+reports modeled workload-hour totals, while developer studies observe scheduler
+time; these aggregates have no shared charge identity or transaction-level
+mapping. Therefore they cannot currently be reconciled or added without
+double-counting risk. A causal reconciliation needs, at minimum, a shared
+transaction/charge ID, the associated activity and actor, its labor quantity
+and time interval, overlap/partition rules, and a common simulation horizon
+and version. Combining valuations additionally needs an explicit rate policy
+for labor and non-labor entries. Until those inputs exist, report hours and
+ledger costs separately; do not infer missing hours from cost totals or add
+ledger estimates to observed hours.
+
+The testing Study's `humanWorkloadHours` is modeled allocation, not scheduler
+observation. Its ledger IDs sometimes encode a revision or asset, while some
+live-town IDs also encode an actor; persisted IDs alone do not link individual
+amounts, quantities or work intervals to scheduler transactions. Some direct
+charges include implementation valuations rather than recorded labor quantities.
+The available scheduler labor aggregate therefore cannot establish which
+testing estimates overlap observed human work. Runner service seconds, valued
+compute charges and counterfactual avoided incident cost likewise remain
+separate measures, not additional human labor or realized expenditure.
+
+The focused conservation characterization in `test/testing-model.test.mjs`
+checks that changing the avoided-value input changes reported benefit but not
+the saved ledger, charged-entry count, testing cost, incident expenditure or
+single-charge conservation. This is intentionally a ledger-local observation,
+not a cross-model reconciliation: the charge API converts supplied engineering
+hours to a valued amount immediately, without a separate labor quantity,
+structured actor or work interval (a charge ID may encode some context, but
+does not provide a transaction mapping). No shared identity currently
+connects those estimates to scheduler-observed human time, nor proves which
+charges an avoided benefit offsets. Consequently, no duplicate cross-ledger
+charge or credit is established, and no reconciliation operation is safe to
+add yet.
+
+### Break-even measurement versions
+
+The `testing-automation-roi` Study now declares measurement version **2**.
+Its version is persisted in each trial's config as well as the Study manifest,
+and is transported through the worker schema to all three testing tracks.
+Conflicting per-arm version overrides are rejected rather than relabeled.
+Resume and deterministic replay execute the persisted trial configs, not the
+current catalog definition. Historical configs without a version select **v1**;
+their observations, ledger summaries and snapshots retain their original
+serialized shape. V2 ledger snapshots explicitly retain `measurementVersion: 2`;
+restoration rejects an explicitly conflicting version. Other testing Studies
+and live-town ledgers remain v1 unless explicitly selected otherwise.
+
+Browser presentation and share links pin this Study's persisted
+`protocol.measurementVersion` in the portable spec rather than substituting the
+current catalog version. V1 historical rows without a version field remain
+valid v1 observations; they are not rewritten. Version-pinned links retain the
+version even for a complete built-in recipe. Unsupported versions are rejected.
+Unversioned catalog IDs select the current definition, not an inferred
+historical protocol.
+
+Node validation, schema discovery, planning and execution accept the same
+top-level `measurementVersion: 1 | 2` pin for this Study. Normalized specs,
+definition fingerprints, new manifests, portable links and Clover
+seeds/steps/arms overrides retain that pin. A per-arm or parameter override
+cannot contradict it. New browser registrations and run records pin their
+resolved protocol explicitly.
+
+Pre-upgrade browser-local run records are recovered on read, without rewriting
+their stored rows or storage. Recovery reconciles explicit spec/protocol/design
+versions with the observations: a complete versionless testing observation
+shape is the legacy v1 contract, while v2 observations carry their version.
+Missing metadata with no observations, malformed observations, unsupported
+versions and conflicting evidence fail explicitly. A current catalog default
+is never used as evidence for an old run. Clover does not substitute its
+metadata-only testing fallback when this versioned Study fails resolution.
+
+Shares of this built-in Study with seed, horizon or arm overrides receive a
+valid variant ID rather than an overridden built-in ID. For an explicitly
+pinned v1 browser Study, `lastRun` also checks the pre-versioning cache key when
+the `.v1` key is absent. It validates the legacy observations against the
+selected protocol, arms, seeds and horizon before presenting them. It neither
+rewrites the old cache nor creates version metadata, and v2 never uses this
+fallback. An existing versioned cache always takes precedence.
+
+The ledger's `realizedBreakEvenTick` is a **retrospective estimate**, not a
+timestamped stream of avoided incidents. It spreads the final automated avoided
+incident value uniformly across ticks `0..lastChargedTick` (including empty
+ticks), and compares end-of-tick benefit with cumulative automated cost after
+that tick's charges. It requires positive implementation investment and
+positive cumulative automated cost. V1 historically credited just one benefit
+increment per charged tick and checked crossings only there. V2 finds the first
+crossing anywhere in that same horizon by solving constant-cost intervals
+between charges; runtime depends on charged ticks, not horizon length.
+Interval boundaries use exact integer arithmetic on the binary64 cost and
+benefit values, so quotient rounding cannot shift parity past a later charge.
+Later costs can erase an earlier crossing; this is first parity, not sustained
+payback. V2 requires finite nonnegative benefits and costs and nonnegative
+integer ticks below `Number.MAX_SAFE_INTEGER`; an unsupported version fails
+rather than selecting a measurement silently.
+
+The Study's separate `breakEven` metric is unchanged: the first observed
+weekly end-of-period automated avoided value covering accumulated automated
+investment, no earlier than week 2. Its `projectedBreakEven` uses that observed
+week once reached, otherwise the ledger projection (which uses the retrospective
+crossing when available). Neither estimate implements the non-inferior-discovery
+manual-versus-automated empirical criterion below. No detection, valuation,
+counterfactual, allocation or random-number mechanism changes in v2.
 
 $$
 C_M = C_{\text{design}} + \sum_{t=1}^{H} C_{\text{execution},t}
@@ -463,11 +593,63 @@ RepoTown operationalizes this model through **seven pre-registered comparative s
 - **Execution and accounting:** Both the primary and 80% marginal tracks use the same Actions scheduling, retry and billing rules: one workflow per automated attempt, one service charge at the configured runner price and one environment charge. Idle capacity is unpriced. Zero testing has no harness, seeded suite, execution or testing charges, but production incidents still cost money.
 - **Study A (`testing-strategy-comparison`):** Uses equal nominal weekly testing allocations, not identical realized costs. Manual-only and exploratory-only arms do not acquire CI assets or automated regression conversion. In town use `secondaryStrategies` to request additional modalities explicitly. A configured GitHub workflow may still fail independently of the testing policy.
 - **Study B (`testing-automation-roi`):** Tests whether cadence and churn change payback; see §1.3 for why this is not a replication of the weekly GUI study.
-- **Study C (`testing-automation-saturation`):** Tracks step-by-step $MDV$ as automated unit coverage rises from $20\%$ past $90\%$, contrasting pure structural expansion against switching marginal budget to specification invariants or human-seeded workflows once $MDV$ falls below threshold.
+- **Study C (`testing-automation-saturation`):** The protocol proposes tracking $MDV$ step by step as automated unit coverage rises from $20\%$ past $90\%$. Its checked-in 18-week recipe is a fixed automation ladder, not a threshold-triggered budget switch; the default run returns only its terminal aggregate, while `--trajectory` opts into per-week states.
 - **Study D (`testing-flakiness-trust`):** Quantifies the "retry-and-quarantine trap": automatic retries mask immediate red builds at the cost of $2\times\text{–}3\times$ tail latency and runner contention, while aggressive quarantine restores green signal trust at the cost of silently muting checks on real `concurrency-timing` and `state-transition` regressions.
 - **Study E (`testing-agent-independence`):** Varies shared assumptions and independent review. The direction and threshold of any change in specification escapes remain hypotheses.
 - **Study F (`testing-organizational-maturity`):** Tests whether adding automated or agent-generated tests *without* runner capacity, review gates, and maintenance allocation degrades net delivery quality via queue congestion and `maintenance-starvation-decay`.
 - **Study G (`testing-adaptive-allocation`):** Restricts the adaptive controller strictly to actor-observable telemetry (rerun pass flips, broken-selector failures, coverage plateaus, and reported post-merge escapes)—verifying whether observable proxies suffice to steer testing investment without privileged ground truth.
+
+### Executable recipe fidelity and provenance boundary
+
+The canonical protocols above describe the intended experiments. The catalog
+entries are seven distinct, runnable arm sets in
+`public/cracktro/studies/testing-{strategy-comparison,automation-roi,automation-saturation,flakiness-trust,agent-independence,organizational-maturity,adaptive-allocation}.json`.
+Their JavaScript wrappers use `testing-schema.js` and the shared
+`testingSimulation` implementation in `src/engine/testing-study.js`; they are
+not seven independent simulation engines. Read the catalog's
+`fidelityProfile` for the recipe-specific execution path, factors, resources
+and limitations. In particular, do not substitute the ODD factor table for
+what a checked-in recipe actually varies.
+
+Each recipe step advances the model by one week (168 hours), but default runs
+return only the terminal aggregate at the registered horizon—not a weekly
+time series. Use the optional `--trajectory` run flag to capture state after
+each step. Neither output is a per-test or per-defect event stream. The
+checked-in recipe horizons are A 16, B 24, C 18, D 18, E 16, F 20 and G 18
+weeks. The synthetic calendar generates revisions and latent defects from a
+seed; matched arms and the within-trial counterfactual tracks use common
+seeded inputs, while recipe settings such as release cadence, volatility or
+archetype can intentionally change those inputs. The modeled team is four
+engineers (160 engineering hours/week); the default testing budget is 24
+hours/week and default Linux runner capacity is six, with recipe-specific
+overrides. These are model resources, not measured staffing or hosted-runner
+observations.
+
+Some recipe/protocol differences are material to interpretation: A uses one
+default SaaS defect workload rather than the protocol's three defect-mix
+profiles; B uses numeric releases-per-week and has no explicit suite-coupling
+sweep; C is an 18-week fixed automation ladder rather than the protocol's
+20-week horizon; D stress-tests flakiness up to 34% and uses named quarantine
+policies; E is a six-arm selection, not the proposed provenance/filter/shared
+assumption factorial; F is seven archetype configurations rather than an
+independent runner-capacity/review-gate/specification factorial; and G does
+not instantiate the protocol's phased regime shifts. These recipe runs remain
+synthetic: empirical sources motivate parameter choices and questions, but
+they do not calibrate these outcomes into production forecasts.
+
+Catalog fidelity profiles are discovery metadata only. They are not trial
+inputs, run provenance or retroactive claims about previously saved runs;
+adding them must not alter existing definition fingerprints or manifests.
+Only a newly executed run's actual resolved definition and trial manifest
+describe that run.
+
+The canonical validation catalog identifies patterns and broadly associated
+Studies, but does not yet link validation outcomes through mechanisms to all
+actual recipe metric IDs. Do not propagate a failed or limited pattern to
+Study measurements from shared worker paths or approximate metric-name
+matches. See the [testing-study limitation propagation contract](testing-study-propagation.md)
+for the missing versioned linkage, authoritative owners, and migration
+criteria.
 
 ### Reproduction via `./repotown`
 

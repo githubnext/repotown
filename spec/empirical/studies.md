@@ -3,6 +3,8 @@
 For system context, container, component, code, and deployment diagrams connecting
 Studies, `./repotown`, `repotown mcp`, Clover, the WebGL engine, and the runtime
 server, see the [RepoTown C4 architecture](../architecture-c4.md).
+For model ownership, execution-path approximations and the consolidation
+sequence, see the [modeling inventory](../modeling-inventory.md).
 
 For probabilistic paths, paired sensitivities and held-out intervention
 tests, see the [forecast contract, examples and ODD](forecast/README.md).
@@ -86,6 +88,7 @@ From a built checkout or unpacked runtime, use the unified `repotown` CLI:
 ```sh
 ./repotown studies list
 ./repotown studies search maintenance
+./repotown studies list --details --fields id,definition --json
 ./repotown studies describe campaign-portfolio
 ./repotown studies schema campaign-portfolio
 ./repotown studies create my-study --from campaign-portfolio --seeds 7,19
@@ -118,6 +121,101 @@ external inference requirements (`false` for ordinary statistical studies),
 and computational budgets (`--budget-seconds`, `--max-trials`, `--jobs`) as
 distinct from simulated enterprise credits. Unknown estimates are reported
 explicitly.
+
+For cross-study inspection, `studies list --details` adds a `definition` object
+to each existing catalog row; `study_list` accepts the same `details: true`
+option. Catalog rows support top-level projection of `id`, `template`, `title`,
+`question`, `odd`, `oddPath`, `historicalDoc`, `exploreMode`, `metrics`,
+`measurementVersion`, and `source`; `definition` is available only with
+details. Local rows resolve their exact catalog file and return a definition
+with `source: "local"`; describing a file path directly reports
+`source: "file"`. An invalid local definition, including a built-in ID collision,
+fails the detailed query rather than substituting a built-in. A projection
+excluding `definition` does not resolve or validate definitions.
+The object uses the canonical definition resolver, including `model`,
+`parameters`, and optional `fidelityProfile` and `limitations` when the study
+explicitly declares them.
+The model fields are `workerPath`, `service`, `executionModel`, `dt`,
+`fidelity`, `deterministic`, and `historicalDoc`. Parameter metadata comes
+from the worker's existing configuration introspection; the definition also
+reports `parameters.overrides` and `parameters.constraints`.
+Use `--fields id,definition` (or MCP `fields: ["id", "definition"]`) to keep
+the response focused. Without `--details`, list rows keep their existing shape.
+Keyword search continues to match catalog summary fields, not the added
+definition metadata. Resolve only the page requested; use small pages for MCP
+responses, which can be truncated to fit its payload limit.
+
+For literal parameter discovery, use `./repotown studies search review --parameters --json`
+or MCP `study_list` with `parameterQuery: "review"`. This opt-in filter resolves
+canonical definitions and matches a case-insensitive substring in each top-level
+worker parameter's name, label or description (including declared template values).
+Each row adds `parameterMatches: { model, items }`, copied from that definition;
+`--details` still adds the full definition. Projection supports `parameterMatches`.
+Filtering precedes pagination. MCP may combine `query` (summary filter) with
+`parameterQuery`; use a narrow summary filter to avoid inspecting every definition.
+Parameter search must inspect all summary-filtered definitions to establish matches,
+even with a small page or a projection excluding metadata. Invalid definitions fail
+the query instead of silently disappearing. Ordinary summary search is unchanged.
+
+**“Which model determines review duration?” remains a mechanism-ownership
+discovery blocker.** There is no machine-readable authoritative mapping from that
+question to an engine mechanism, worker, formula or configuration path. The
+parameter search above is an inspection aid, not a natural-language answer:
+`review` can find reviewer counts or policy values, and an unmatched
+`review duration` does not mean that no review-duration model exists.
+Worker Config metadata does not enumerate every nested town setting or identify
+the code consuming it. Follow the returned worker and its ODD to inspect the
+specific execution path; do not treat these matches as ownership or equivalence
+claims. This increment deliberately adds no second mechanism/model registry,
+synonym table, or inferred causal mapping.
+
+`definition.model` describes the study worker and its execution metadata; it
+does not map that study to domain mechanisms or claim a validated fidelity
+level. Missing `limitations` means not declared, not “no limitations,” and
+absent or `null` metadata is not proof of absence. Some non-null metadata is
+synthesized: missing worker `service`, execution model, `dt`, and deterministic
+capability fall back respectively to `repotown.study.v1.<template>`,
+`fixed-step`, `1`, and `true`. Fidelity is a worker-path label selected from
+whether the catalog declares a historical document, not a measured fidelity
+level. Parameter types may be inferred from recipe values, units from names,
+and defaults from the reference arm or a type fallback. Numeric minimum and
+maximum may be scalar-type bounds; `observedMin` and `observedMax` describe
+recipe arm values, not validated intervention limits. Some studies add
+study-specific parameter metadata. These fallbacks are not evidence of
+empirical validity or complete domain constraints.
+There is no authoritative cross-study mechanism/model registry; do not infer
+mechanism coverage from worker names, fidelity labels, or similar parameters.
+The catalog's optional `fidelityProfile` records explicitly evidenced execution
+path, granularity, time and workload assumptions for enterprise-campaign-surge
+and actions-capacity, with ODD references. It describes the template, not external validity or a
+guarantee that a variant uses the registered horizon. An absent profile means
+unknown, not absent mechanisms. Profiles are current discovery metadata, not
+part of persisted run manifests or definition fingerprints; historical runs
+retain their original metadata and must not be interpreted as having recorded
+the current profile.
+The catalog's demand-source limitation now labels the scenario as a seven-day
+synthetic surge rather than a weekday surge. This correction changes new
+definition fingerprints; stored runs retain their recorded limitation text.
+
+`schema` also exposes the existing model fidelity, interpretation and any
+declared limitations and fidelity profile in `x-repotown-study.scientificContext`. Missing
+limitations are not evidence that a model has none. The same schema is
+available through `study_schema` on MCP. Study comparisons also include
+the recorded limitation inventory by run ID when available. This inventory
+includes scoped entries; it does not imply that each entry affects every
+measurement. A limitation may
+include `measurements`, an explicit list of metric IDs supported by that
+study's evidence; only those metric definitions and their comparisons carry
+the scoped limitation. Unscoped limitations remain study-level, and missing
+or empty metric annotations do not mean a measurement has no limitations.
+These associations are declared beside the limitation in the authoritative
+study definition, not inferred from worker names or a parallel mechanism
+registry. Plans and estimates carry declared study-level limitations when
+present, as do declared fidelity profiles, including through their CLI JSON and
+MCP responses.
+The testing-model evidence-to-Study propagation boundary and prerequisites
+for any future mechanism-scoped caveat are documented in
+[the testing-study propagation contract](testing-study-propagation.md).
 
 Completed runs separate **execution outcome** (`completed`, `cancelled`,
 `interrupted`, `failed`) from **scientific decision** (`supported`, `rejected`,

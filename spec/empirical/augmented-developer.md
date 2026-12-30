@@ -3,7 +3,8 @@
 [Studies guide](studies.md) ·
 [Developer behavior evidence catalog](developer-behavior-evidence.json) ·
 [Testing effectiveness ODD](testing-effectiveness.md) ·
-[AI trust and delegation ODD](ai-trust-odd.md)
+[AI trust and delegation ODD](ai-trust-odd.md) ·
+[Modeling ownership and measurement boundaries](../modeling-inventory.md)
 
 ## Overview
 
@@ -33,7 +34,9 @@ verification, agent operation, coordination and metacognition. Existing
 component-specific organizational knowledge remains separate. Current
 capability values are latent model state; an independent capability claim
 requires an independently executed and scored task, not direct access to a
-profile value.
+profile value. Activity definitions supply the weights used for learning;
+`learningOpportunities` recorded with an event is evidence metadata, not an
+override of those weights.
 
 ### Processes and scheduling
 
@@ -226,6 +229,14 @@ give H -0.4 merges and I zero difference in assessment merges. Neither
 simulation replication nor a held-out seed validates a human effect.
 
 ### Study H: assistance productivity
+
+The catalog's fidelity profiles for H–J describe the registered recipes and
+workers, not a population calibration. All three execute native RepoTown
+towns with synthetic developers and demand; the developer model and AI Trust
+choices are enabled, but neither a simulated capability nor a structured
+assessment is an observed human outcome. The profiles distinguish H/J's
+four-day recipes from I's training and fresh assessment forms, including its
+modeled 28-day no-practice interval.
 
 [`developer-assistance-productivity`](../../public/cracktro/studies/developer-assistance-productivity.json)
 compares no delegation playbook with access for all four authors, two

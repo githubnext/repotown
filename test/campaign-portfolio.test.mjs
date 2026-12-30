@@ -55,6 +55,32 @@ test("all allocations share the same bounded wallet, projections and review gate
   assert(stranded.runnerQueue > 0 && stranded.credits === 0);
 });
 
+test("campaign execution receipts reconcile with the shared wallet and physical runner costs", () => {
+  for (const options of [{ budget: 100 }, { budget: 8, replenish: 4, every: 24 },
+    { budget: 100, hosted: 0, selfHosted: 100 }]) {
+    const r = run(options, 2);
+    const executions = r.events.filter(e => e.stage === "executed");
+    const sum = rows => rows.reduce((a, b) => a + b, 0);
+    const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
+    assert.equal(new Set(executions.map(e => `${e.week}/${e.dispatch}`)).size, executions.length);
+    assert.equal(sum(executions.map(e => e.credits)), r.credits);
+    for (const campaign of r.campaigns) {
+      const events = executions.filter(e => e.campaign === campaign.id);
+      assert.equal(campaign.runs, events.length);
+      assert.equal(campaign.credits, sum(events.map(e => e.credits)));
+    }
+    for (const [kind, events] of [
+      ["execution", executions.filter(e => e.repo)],
+      ["orchestration", executions.filter(e => !e.repo)],
+    ]) {
+      close(r.costs[kind] ?? 0, sum(events.map(e => e.credits / 100 + e.seconds / 3600 * 2)));
+    }
+    close(r.runnerHours, sum(executions.map(e => e.seconds / 3600)) + (r.costs.ci ?? 0) / 2);
+    close(r.cost, sum(Object.values(r.costs)));
+    assert.equal(r.credits + r.unused, r.available);
+  }
+});
+
 test("campaign scopes, reservations and operational shocks are enforced before work", () => {
   const campaigns = [{ model: "repo-assist", id: "left", include: [1, 2], exclude: [1], reserve: 10 },
     { model: "repo-assist", id: "right", include: [3], requires: ["left"], reserve: 20 }];
@@ -137,6 +163,8 @@ test("complete overlap splits one benefit; independent and conditional interacti
 
 test("accelerated and quarter-hour traces match; worker count does not change ordered rows", async () => {
   assert.deepEqual(run({ every: 24, offset: 12 }), run({ every: 24, offset: 12, detailed: 1 }));
+  assert.deepEqual(run({ budget: 8, replenish: 4, outage: 3, every: 24 }, 2),
+    run({ budget: 8, replenish: 4, outage: 3, every: 24, detailed: 1 }, 2));
   const { design, url } = await resolveStudy({ id: "small-portfolio", template: "campaign-portfolio",
     arms: ["Human", "Independent", "Review"], seeds: [7, 19], steps: 1 });
   const rows = await runTrials(design, url, 1);

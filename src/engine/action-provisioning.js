@@ -1,4 +1,4 @@
-import { compatible, sampleService } from "./action-resources.js";
+import { compatible, sampleService, serviceModel } from "./action-resources.js";
 import { cronMatches } from "./action-language.js";
 import { percentile } from "./experiment-statistics.js";
 import { fail, oneOf } from "./util.js";
@@ -60,8 +60,7 @@ export function demandModel(config, labels) {
     const service = config.service ?? {};
     let seconds = config.setupSeconds + (pool.ack ?? 0);
     for (const [i, step] of job.steps.entries()) {
-      const model = job.stepOptions?.[i]?.seconds ?? service.workflows?.[run.workflow]?.[job.id] ??
-        service.jobs?.[job.id] ?? service.steps?.[step] ?? config.stepSeconds;
+      const model = serviceModel(config, run, job, step, job.stepOptions?.[i] ?? {}, service);
       seconds += sampleService(model, "mean", true) / ((pool.speed ?? 1) * (pool.health ?? 1));
     }
     return { pool, seconds: seconds * (1 - c.cancelRate) * (1 + (job.retries ? config.failureRate ?? 0 : 0)) };

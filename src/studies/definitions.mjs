@@ -5,8 +5,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trust.js";
 import {
-  catalog, isSnapshotExplore, shareLink, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
+  catalog, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
 } from "../../public/studies.js";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
 
@@ -49,6 +50,14 @@ export const conflictStudyError = (message, hint) =>
   new StudyError(message, { code: "ERR_CONFLICT", exitCode: 5, hint });
 export const budgetStudyError = (message, details, hint) =>
   new StudyError(message, { code: "ERR_BUDGET", exitCode: 6, details, hint });
+
+/** @type {WeakMap<object, {spec: any, source: "local", filePath: string}>} */
+const LOCAL_CATALOG_INPUTS = new WeakMap();
+
+/** @param {object} item */
+export function localCatalogInput(item) {
+  return LOCAL_CATALOG_INPUTS.get(item);
+}
 
 /** @type {Map<string, any>} */
 const MODEL_DEF_CACHE = new Map();
@@ -409,11 +418,12 @@ export async function listStudyCatalog(options = {}) {
         names.push(file.slice(0, -5));
       }
       for (const name of names.sort()) {
-        const raw = JSON.parse(await readFile(join(localDir, `${name}.json`), "utf8"));
+        const filePath = join(localDir, `${name}.json`);
+        const raw = JSON.parse(await readFile(filePath, "utf8"));
         const templateId = raw.template ?? raw.from ?? raw.id;
         const templateEntry = catalog.get(templateId);
         const historicalDoc = studyHistoricalDoc(templateEntry);
-        items.push({
+        const item = {
           id: raw.id ?? name,
           template: templateId,
           title: raw.title ?? (templateEntry ? `${templateEntry.title} (local)` : name),
@@ -423,9 +433,13 @@ export async function listStudyCatalog(options = {}) {
           historicalDoc,
           exploreMode: templateEntry && !isSnapshotExplore(templateEntry) ? "live-town-replay" : "worker-snapshot",
           metrics: templateEntry ? [...templateEntry.metrics] : [],
-          measurementVersion: templateEntry?.measurementVersion ?? 1,
+          measurementVersion: templateId === "testing-automation-roi" && raw.measurementVersion !== undefined
+            ? raw.measurementVersion : (templateEntry?.measurementVersion ?? 1),
           source: "local",
-        });
+        };
+        const spec = raw && typeof raw === "object" && !Array.isArray(raw) ? { ...raw, id: item.id } : raw;
+        LOCAL_CATALOG_INPUTS.set(item, { spec, source: "local", filePath });
+        items.push(item);
       }
     } catch (err) {
       if (/** @type {any} */ (err)?.code !== "ENOENT") throw err;
@@ -522,6 +536,7 @@ const ALLOWED_SPEC_KEYS = new Set([
   "budget",
   "privacy",
   "privateEnterprise",
+  "measurementVersion",
 ]);
 
 /**
@@ -533,6 +548,7 @@ const ALLOWED_SPEC_KEYS = new Set([
  *   repoRoot?: string,
  *   env?: Record<string, string | undefined>,
  *   allowExternalFiles?: boolean,
+ *   catalogInput?: {spec: any, source: "local", filePath: string},
  *   overrides?: {
  *     seed?: number,
  *     seeds?: number[],
@@ -553,7 +569,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
 
   let loaded;
   try {
-    loaded = await loadStudySpecInput(specOrId, context);
+    loaded = context.catalogInput ?? await loadStudySpecInput(specOrId, context);
   } catch (err) {
     if (err instanceof StudyError && err.code === "ERR_NOT_FOUND") throw err;
     return {
@@ -607,12 +623,19 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     spec.template = spec.from;
   }
   const templateId = spec.template ?? spec.id;
-  const entry = catalog.get(templateId);
-  if (!entry) {
+  const catalogEntry = catalog.get(templateId);
+  if (!catalogEntry) {
     errors.push({
       path: "$.template",
       message: `Unknown study template "${templateId ?? ""}". Choose one of the ${catalog.size} built-in templates.`,
     });
+    return { valid: false, errors, warnings, normalized: null, resolved: null };
+  }
+  let entry;
+  try {
+    entry = studyEntryForSpec(spec, catalogEntry);
+  } catch (error) {
+    errors.push({ path: "$.measurementVersion", message: error.message });
     return { valid: false, errors, warnings, normalized: null, resolved: null };
   }
 
@@ -628,7 +651,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       path: "$.id",
       message: `Invalid study ID "${id}". Must match /^[a-z][a-z0-9-]{0,47}$/.`,
     });
-  } else if (loaded.source !== "builtin" && catalog.has(id) && id !== templateId) {
+  } else if (loaded.source !== "builtin" && catalog.has(id) && (loaded.source === "local" || id !== templateId)) {
     errors.push({
       path: "$.id",
       message: `Study ID "${id}" conflicts with a built-in study. Choose a distinct lowercase ID.`,
@@ -654,6 +677,20 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const workerFilePath = fileURLToPath(new URL(recipe.model, recipeUrl));
   const simDef = await introspectWorkerModel(pathToFileURL(workerFilePath).href);
   const parameterSpecs = extractParametersMetadata(simDef, recipe);
+  if (templateId === "ai-trust" || simDef?.types?.Config?.reviewEffort) {
+    for (const parameter of parameterSpecs) {
+      if (parameter.name === "reviewEffort") {
+        parameter.default ??= REVIEW_EFFORT.default;
+        parameter.enum = [...REVIEW_EFFORT.choices];
+        parameter.description = "simulation.aiTrust.reviewEffort: verification uses minutes for agent submissions; baseline uses the ordinary review playbook distribution. Neither changes perceived delegation cost.";
+      }
+      if (parameter.name === "minutes") {
+        parameter.unit = "productive minutes per size unit";
+        parameter.range.maximum = VERIFICATION_MINUTES.maximum;
+        parameter.description = `simulation.aiTrust.verificationMinutes: perceived delegation cost and default agent review work. Zero inherits the scenario policy; positive values override it. Native default outside Studies: ${VERIFICATION_MINUTES.default}.`;
+      }
+    }
+  }
   const gameplay = templateId === "going-viral" ? await import("../engine/gameplay-definition.js") : null;
   if (gameplay) {
     const defaults = gameplay.gameSettings(gameplay.goingViral, {});
@@ -762,6 +799,13 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   // Validate each resolved arm's config against the worker's CracktroSim Config schema
   for (const [armName, armCfg] of Object.entries(resolvedArms)) {
     errors.push(...validateConfigAgainstParams(armCfg, parameterSpecs, `$.arms["${armName}"]`));
+    if (templateId.startsWith("testing-") && armCfg.measurementVersion !== undefined &&
+        armCfg.measurementVersion !== (entry.measurementVersion ?? 1)) {
+      errors.push({
+        path: `$.arms["${armName}"].measurementVersion`,
+        message: "Testing measurement version must match the Study protocol.",
+      });
+    }
     if (gameplay) {
       try {
         // Pin the full contribution in each persisted trial, including author overrides.
@@ -827,7 +871,9 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       seed,
       steps: effectiveSteps,
       batchSteps,
-      config,
+      config: templateId === "testing-automation-roi" && entry.measurementVersion === 2
+        ? { ...config, measurementVersion: 2 }
+        : config,
     })),
   );
 
@@ -836,6 +882,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   /** @type {Record<string, any>} */
   const normalized = {
     id,
+    ...(templateId === "testing-automation-roi" ? { measurementVersion: entry.measurementVersion } : {}),
     ...(id !== templateId || spec.template ? { template: templateId } : {}),
     ...(JSON.stringify(effectiveSeeds) !== JSON.stringify(recipe.seeds) ? { seeds: [...effectiveSeeds] } : {}),
     ...(effectiveSteps !== recipe.steps ? { steps: effectiveSteps } : {}),
@@ -879,6 +926,16 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const historicalDoc = studyHistoricalDoc(entry);
   const exploreMode = isSnapshotExplore(entry) ? "worker-snapshot" : "live-town-replay";
   const hasInteractiveSlide = !historicalDoc && entry.exploreMode !== "snapshot";
+  const browserId = templateId === "testing-automation-roi" && catalog.has(id) &&
+    (normalized.seeds || normalized.steps || normalized.arms) ? `${String(id).slice(0, 43)}-run` : id;
+  const browserSpec = {
+    id: browserId,
+    ...(browserId !== templateId ? { template: templateId } : {}),
+    ...(normalized.measurementVersion !== undefined ? { measurementVersion: normalized.measurementVersion } : {}),
+    ...(normalized.seeds ? { seeds: normalized.seeds } : {}),
+    ...(normalized.steps ? { steps: normalized.steps } : {}),
+    ...(normalized.arms ? { arms: normalized.arms } : {}),
+  };
 
   const definition = {
     id,
@@ -889,6 +946,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     title: spec.title ?? entry.title,
     question: spec.question ?? entry.question,
     interpretation: entry.interpretation ?? recipe.evidence ?? null,
+    ...(entry.fidelityProfile ? { fidelityProfile: entry.fidelityProfile } : {}),
     ...(entry.limitations?.length ? { limitations: entry.limitations } : {}),
     ...(entry.factorial ? { factorial: entry.factorial } : {}),
     historicalDoc,
@@ -983,22 +1041,18 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       slide: hasInteractiveSlide ? (entry.id === "dummy" ? "public/cracktro/studies/dummy.html" : `com-${entry.id}`) : null,
       exploreMode,
       historicalDoc,
-      dashboardUrl: `studies.html#${id}`,
+      dashboardUrl: templateId === "testing-automation-roi"
+        ? `studies.html${new URL(studyLink(browserSpec)).hash}` : `studies.html#${id}`,
       shareUrl: (() => {
         if (!isPortableArms) return null;
         try {
-          return shareLink({
-            id,
-            ...(id !== templateId ? { template: templateId } : {}),
-            ...(normalized.seeds ? { seeds: normalized.seeds } : {}),
-            ...(normalized.steps ? { steps: normalized.steps } : {}),
-            ...(Array.isArray(normalized.arms) ? { arms: normalized.arms } : {}),
-          });
+          return shareLink(browserSpec);
         } catch {
           return null;
         }
       })(),
-      localHref: isPortableArms ? studyLink({ id, ...(id !== templateId ? { template: templateId } : {}) }) : null,
+      localHref: isPortableArms ? studyLink(templateId === "testing-automation-roi" ? browserSpec
+        : { id, ...(id !== templateId ? { template: templateId } : {}) }) : null,
     },
   };
 
@@ -1083,6 +1137,14 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
     type: "object",
     additionalProperties: false,
     properties: {
+      ...(definition.template === "testing-automation-roi" ? {
+        measurementVersion: {
+          type: "integer",
+          enum: [1, 2],
+          default: definition.version,
+          description: "Pinned testing break-even measurement protocol; v1 preserves historical outputs.",
+        },
+      } : {}),
       id: {
         type: "string",
         pattern: "^[a-z][a-z0-9-]{0,47}$",
@@ -1199,6 +1261,12 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
       maxTrials: HARD_MAX_TRIALS,
       maxSteps: recipe.steps,
       metrics: definition.metrics.items,
+      scientificContext: {
+        modelFidelity: definition.model.fidelity,
+        interpretation: definition.interpretation,
+        ...(definition.fidelityProfile ? { fidelityProfile: definition.fidelityProfile } : {}),
+        ...(Object.hasOwn(definition, "limitations") ? { limitations: definition.limitations } : {}),
+      },
     },
   };
 }
@@ -1218,6 +1286,7 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
  *   budget?: Record<string, any>,
  *   out?: string,
  *   register?: boolean
+ *   measurementVersion?: number
  * }} input
  * @param {{ cwd?: string, repoRoot?: string }} [context]
  */
@@ -1236,6 +1305,7 @@ export async function createStudyVariant(input, context = {}) {
   const rawSpec = {
     id: input.id,
     template,
+    ...(input.measurementVersion !== undefined ? { measurementVersion: input.measurementVersion } : {}),
     ...(input.seeds !== undefined ? { seeds: input.seeds } : {}),
     ...(input.steps !== undefined ? { steps: input.steps } : {}),
     ...(input.arms !== undefined ? { arms: input.arms } : {}),

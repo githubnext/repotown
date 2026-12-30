@@ -34,7 +34,8 @@ export { seededPrng, sortedQuantile };
  *   population: string,
  *   denominator: string,
  *   wireType: string,
- *   description: string
+ *   description: string,
+ *   limitations?: Array<Record<string, any>>
  * }} MetricMetadata
  */
 
@@ -135,11 +136,34 @@ export function detectSentinel(entry, metric) {
 
 /**
  * Build declarative metadata for all metrics of a study.
- * @param {{ id: string, template?: string, metrics: string[], interpretation?: string }} entry
+ * @param {{
+ *   id: string,
+ *   template?: string,
+ *   metrics: string[],
+ *   interpretation?: string,
+ *   limitations?: Array<Record<string, any>>
+ * }} entry
  * @param {Record<string, any>} [stateFields]
  * @returns {MetricMetadata[]}
  */
 export function buildMetricsMetadata(entry, stateFields = {}) {
+  const declaredLimitations = Array.isArray(entry.limitations) ? entry.limitations : [];
+  const canonicalMetrics = new Set(entry.metrics ?? []);
+  for (const limitation of declaredLimitations) {
+    if (!Object.hasOwn(limitation ?? {}, "measurements")) continue;
+    if (!Array.isArray(limitation.measurements)) {
+      throw new TypeError(`Limitation "${limitation.id ?? "unknown"}" measurements must be an array.`);
+    }
+    const invalidMetrics = limitation.measurements.filter(
+      name => typeof name !== "string" || !canonicalMetrics.has(name),
+    );
+    if (invalidMetrics.length > 0) {
+      throw new TypeError(
+        `Limitation "${limitation.id ?? "unknown"}" references unknown metric(s): ${invalidMetrics.join(", ")}.`,
+      );
+    }
+  }
+
   const list = (entry.metrics ?? []).map((name, index) => {
     const baseDef = baseMetricDefinition(entry, name);
     const direction = toSemanticDirection(baseDef.direction);
@@ -149,6 +173,9 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
     const wireType = Array.isArray(spec) ? String(spec[1]) : "double";
     const unit = baseDef.unit;
     const role = inferMetricRole(name, index, direction);
+    const limitations = declaredLimitations.filter(limitation =>
+      Array.isArray(limitation?.measurements) && limitation.measurements.includes(name),
+    );
     return {
       name,
       label: baseDef.label,
@@ -163,6 +190,7 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       denominator: baseDef.denominator,
       wireType,
       description: `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
+      ...(limitations.length ? { limitations } : {}),
     };
   });
   if (list.length && !list.some(m => m.role === "primary")) {
@@ -1164,9 +1192,12 @@ export function reduceStudyResults(input) {
       for (const meta of metricsMeta) {
         const refMap = seriesByArmMetric[effectiveRef]?.[meta.name] ?? new Map();
         const candMap = seriesByArmMetric[candidateArm]?.[meta.name] ?? new Map();
-        metrics[meta.name] = compareMetricSeries(refMap, candMap, meta, {
+        const comparison = compareMetricSeries(refMap, candMap, meta, {
           seedKey: `pair:${templateId || studyId}:${effectiveRef}:${candidateArm}:${meta.name}`,
         });
+        metrics[meta.name] = meta.limitations?.length
+          ? { ...comparison, limitations: meta.limitations }
+          : comparison;
       }
       return {
         referenceArm: effectiveRef,
@@ -1299,7 +1330,8 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     caveats.push(`Unavailable/sentinel measurements omitted on: ${missingMetrics.join(", ")}.`);
   }
   for (const limitation of modelLimitations) {
-    caveats.push(`${limitation.classification}: ${limitation.quantity} — ${limitation.basis}`);
+    const scope = limitation.measurements?.length ? ` [measurements: ${limitation.measurements.join(", ")}]` : "";
+    caveats.push(`${limitation.classification}: ${limitation.quantity}${scope} — ${limitation.basis}`);
   }
 
   if (endpoints) {

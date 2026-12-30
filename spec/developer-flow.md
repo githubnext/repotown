@@ -33,6 +33,225 @@ test writing, checks and debugging share context. A new PR revision or a
 review of another developer's work cannot borrow it. A PR review decision
 still comes from the existing checks, findings and contributor rules.
 
+### Human accounting boundary
+
+The attention scheduler projects each selected interval's human jobs and
+organization-project participants before updating their existing counters.
+Agent execution and CI are not human occupancy. Travel occupies a resident
+but is excluded from the historical supervision `humanSeconds`; project
+time is included in actor seconds and invested time, not `humanSeconds`.
+Flow acquisition and recovery are included in human job time, while flow
+counters describe cognitive state, not extra time to add to that work.
+Supervision load and unattended time count session demand and may exceed
+one person's elapsed time. Steering includes reconstruction; neither is
+an additional charge to human job time.
+
+An organization project reserves both participants against human jobs even
+while an interruption prevents the project from advancing. Once both are
+available, project time advances once and charges each participant once;
+the reserved job keeps its remaining work and resumes after the project.
+The end-to-end scheduler regression compares this with an otherwise identical
+unreserved job and checks interruption and mid-project save/restore. This
+characterizes existing behavior without changing the model or random streams.
+
+#### Fractional production capacity is not a shared human clock
+
+The production host publishes the latest engineer `efficiency` as a
+dimensionless capacity. The world runs playbooks before advancing production;
+production samples at 15-minute intervals, so capacity is the latest published
+sample, not a simultaneous per-second reservation. Under ordinary monitoring,
+efficiency is `(1 - monitoring) * (1 - 0.6 * fatigue)`; it is not always
+the complement of operational time. Production `operationalHours` is an
+independently accumulated model quantity in hours: for example monitoring
+adds `monitoring / 4` per production step, with separate response, observability
+and rollout charges. Production `featureHours` is another production-model
+quantity, not the playbook's completed work.
+
+For an eligible human job, positive capacity admits the full scheduler interval.
+The actor's daily-reset `seconds` and supervision `humanSeconds` (excluding
+travel) count elapsed seconds, as do the applicable flow, productive, review,
+steering and repair clocks. Cognitive exposure instead uses capacity rounded
+to hundredths with a minimum of one; productive work units use
+`max(1, round(speed * capacity))` per second for unassisted jobs. Assisted
+execution has its own rate and is not human occupancy. An organization project
+similarly tests positive capacity for each employed participant, then reduces
+its integer `left` by full elapsed seconds and increments `invested` and each
+participant's actor seconds by full elapsed seconds. A project reserves both
+participants against human jobs, so project and job charges for the same
+participant do not overlap in that scheduler, although independent agents can
+continue.
+
+The seeded native-world regression `fractional-human-clock` characterizes
+the remaining cross-model overlap: with no fatigue, monitoring `.5`, a
+900-second interval of in-flow coding consumes 45,000 work units at speed
+100, records 900 productive, actor and human-engineering seconds, and adds
+0.125 operational hours (450 seconds). During a subsequent 900-second
+mentoring interval, the project advances 900 seconds, charges each of two
+participants 900 actor seconds and increments invested by 1,800 person-seconds;
+the owner's job and human-engineering clock do not advance, while production
+again adds 450 operational seconds. Thus the separately recorded 900 + 450
+exceeds 900 elapsed seconds for the owner. This is a comparison of overlapping
+model counters, not proof that either is a disjoint human-occupancy measure.
+The test also restores the project and actor clocks; production restarts at
+zero and initially publishes efficiency 1, so it does not claim production
+continuity or identical cross-model replay.
+
+No automatic correction is justified by these counters alone: treating
+efficiency as time allocation rather than effectiveness would change existing
+work, project, fatigue and study semantics, and neither the historical overlap
+nor the intended split is recorded. Project `left`, `invested` and actor
+seconds are validated as safe integers, so multiplying them by arbitrary
+capacity is not a safe accounting-only change. A future **versioned model and
+save migration** must explicitly choose the meaning and priority of production
+and project/job claims, multi-person project progress, time resolution and
+rounding or fractional representation, and worker synchronization and durable
+state. It must preserve or label old cumulative measures and define a
+cutover without inventing their missing overlap, then validate conservation
+and matched-study effects from that cutover. Until then no shared human-clock
+conservation invariant is claimed.
+
+#### Integration contract for a future shared clock
+
+This is a proposed integration contract, **not an implemented policy or a
+new ledger**. The requested conservation requirement does not specify how
+to trade a page, monitoring, a meeting, a project and a job against one
+another, nor how fatigue affects time versus output. Selecting a versioned
+allocation policy now would invent those assumptions. In particular, do
+not use `1 - efficiency` as operational occupancy: fatigue lowers
+efficiency without adding operational hours. The `fatigue reduces effective
+capacity` regression demonstrates this even for a non-owner.
+
+The inputs must distinguish an interval's operational *claim* from
+effectiveness and from cumulative `operationalHours`. `staff` charges
+monitoring, response and recovery differently; observability maintenance
+and investigation and human rollout approval subsequently alter the same
+engineer. For example, approval currently charges `dt * (1 - monitoring)`
+rather than the remaining effective hours. These existing quantities are
+model outputs, not a proven disjoint partition. Passive observability
+suppresses incident response and investigation but still calls `staff`,
+including monitoring. The production feedback workload independently spends
+`featureHours`; it is not the native playbook scheduler. A native-world
+policy must not silently change this standalone workload or claim it has
+been reconciled.
+
+A candidate policy needs, at minimum:
+
+1. A versioned, explicit interpretation and priority for monitoring,
+   incident response, maintenance, investigation, rollout approval,
+   meetings, travel, project participation and jobs, including off-duty
+   pages, recovery, fatigue, waiting and independent agents. Specify what
+   happens to each deferred action and whether monitoring is continuous,
+   interruptible or discretely scheduled. Separate elapsed occupancy from
+   work effectiveness; do not apply fatigue or monitoring twice.
+2. One time coordinate and boundary rule. Production advances in 0.25-hour
+   steps; the playbook scheduler uses integer simulated seconds and may
+   split at deadlines. The world runs playbooks first and applies the latest
+   published production sample, initially efficiency 1, then advances
+   production. The initial-efficiency regression characterizes the first
+   900-second sample boundary; it does not assert an allocated reservation.
+   A tick may cross multiple production
+   boundaries; sampling only the final value cannot recover their claims.
+   Define exactly when commands and claims take effect and synchronize the
+   worker before either side commits overlapping work. A delayed worker
+   result cannot be retroactively treated as a reservation.
+3. Atomic allocation for every employed participant in a project. A
+   two-person project advances only by the common granted time, charges each
+   participant once, and retains its reservation and remaining work when
+   either cannot participate. Define the existing behavior for an unemployed
+   participant explicitly rather than implicitly charging them. Preserve
+   independent agents and CI. Choose a deterministic resolution and rounding
+   rule that handles arbitrary configured monitoring and different step
+   sizes; persisted project `left`, `invested` and actor seconds currently
+   require safe integers. Do not round each participant independently into
+   inconsistent project progress.
+4. For each person and half-open interval, a disjoint allocation whose
+   nonnegative occupied durations total at most the elapsed duration.
+   Unallocated time is not automatically productive work. Existing actor,
+   supervision and production counters are projections with different
+   scopes, not operands in this invariant; project invested time is
+   person-time. Reuse the scheduler's selected work and production's
+   authoritative state, with no second cumulative charging ledger.
+
+The following sequence is independently reviewable but is **not** a claim
+that any step already implements conservation:
+
+1. `src/engine/playbooks/on-call.js`, `src/engine/production.js`: specify
+   and expose the selected policy's per-interval claims at the point where
+   staff, approval and observability decisions are actually made, including
+   exact ordering and capacity units. Retain the old production model for
+   historical/standalone workloads unless a version explicitly changes it.
+   Public snapshots or differences of cumulative counters are insufficient.
+2. `src/engine/production-host.js`, `src/engine/production-worker.js`,
+   `src/engine/world.js`: integrate the same boundaries and allocation
+   decisions for local and worker execution. Include pending commands,
+   interval remainders, initial sample and multi-step ticks; neither advance
+   playbooks on stale claims nor execute worker side effects twice.
+   Script credit and portal eligibility also use capacity and need an
+   explicit policy, rather than accidentally inheriting a new meaning.
+3. `src/engine/playbooks/attention.js`, `simulation.js`, `organization.js`:
+   apply granted intervals to selected jobs, meetings and jointly scheduled
+   projects, including focus, travel, steering, interruptions and completion
+   deadlines. Update existing counters only when their documented activity
+   actually occurs. Audit integer validation and overflow before changing
+   the resolution. Preserve portfolio leases and calendar boundaries.
+4. `src/engine/production.js`, `production-host.js`, `picker.js`,
+   `mount.js`, `world.js` and any other native-world save consumers: persist
+   and restore the policy version, authoritative production state, pending
+   host/worker work and boundary remainder atomically with the playbook
+   checkpoint. Ensure autosave notices production-only changes. Current
+   native worlds explicitly disable the standalone production command
+   journal; even standalone `save()` requires rollout or observability.
+   Its replay also reconstructs RNGs and the observation queue, so saving
+   the public snapshot alone is not equivalent. Either extend that journal
+   with bounded replay and a consistent worker checkpoint, or design a
+   validated full private snapshot; compare size, replay cost and correctness
+   before choosing. Structural limits alone are insufficient: a prototype
+   round-tripped negative engineer `operationalHours`. Require resource and
+   reference validation before accepting private continuation state.
+   Script coroutine/random-state replay is a separate
+   existing limitation and must not be presented as solved by production
+   persistence.
+5. `test/production*.test.mjs`, `test/attention-accounting.test.mjs` and
+   relevant save/worker tests: compare local and browser-worker outcomes
+   with delayed replies; test zero, full and fractional monitoring, fatigue
+   without monitoring, response, observability and approval, passive mode,
+   calendar and rotation edges, initial and multi-boundary ticks, and
+   arbitrary step sizes. Test simultaneous projects with unequal participant
+   availability, interruption, cancellation and completion. Assert the
+   interval invariant and unchanged agent/CI independence, then save at and
+   between boundaries with queued commands and compare uninterrupted and
+   restored trajectories. Test malformed versions, remainders and
+   checkpoints, and verify standalone workload behavior under its version.
+   Compare matched native workloads and disclose changes in throughput,
+   operational work, project time and fatigue rather than interpreting
+   conserved time as an empirical productivity gain.
+
+For older city saves, either continue the legacy policy and label its
+overlapping counters, or require an explicit forward-only cutover after
+production persistence is available. The latter must record the boundary,
+preserve old totals as legacy observations and apply the new invariant only
+after it. If production state is absent, restoring a new production instance
+is a discontinuity, not a reconstruction; require an explicit restart or
+reject exact-continuation requests. Never subtract historical counters to
+invent the missing allocation. Existing saved Study results similarly retain
+their original semantics.
+
+Project participation currently increments actor seconds without updating the
+actor's last-active timestamp; ordinary jobs update both. Lifecycle dormancy
+can therefore treat sustained project work as inactive. Changing that behavior
+would alter lifecycle outcomes and requires a separately characterized model
+revision rather than an accounting-only refactor.
+
+These observations cannot reconstruct a complete historical human-time
+partition. In particular, completion-time developer activity observations
+may apportion effort across activities, while retained history is bounded;
+the cumulative activity totals do not retain their overlap with scheduled
+travel, focus, meetings, projects or interruption intervals. Duty and
+blocked counters also have different eligibility and overlap rules. Without
+per-interval provenance, subtracting or summing these measures would invent
+quantities. The scheduler projection is ephemeral; it neither backfills
+history nor introduces another charging ledger.
+
 1. **Available** has no cognitive task. Setup and travel alone do not earn
    flow. A cognitive phase starts **concentrating**, or **recovering** from a
    matching trace. Recovery progress is the fraction of the gap from the
