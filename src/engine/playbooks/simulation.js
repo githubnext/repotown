@@ -40,7 +40,7 @@ import { connect } from "./relationships.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
-import { createReviewLedger, recordReviewEvent, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot } from "./review-ledger.js";
+import { closeReviewRequests, createReviewLedger, recordReviewEvent, recordReviewLifecycle, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot, supersedeReviewRequests } from "./review-ledger.js";
 import { createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, restoreHumanAccounting } from "./human-accounting.js";
 import { canAdvanceHumanInterval, evaluateHumanAvailability, pausedHumanReason, releasePayrollClaim, reservePayrollClaim } from "./resource-claims.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
@@ -893,6 +893,8 @@ export function createPlaybooks(host, saved) {
       const parked = [...ctx.jobs.values()].find(j => j.owner === owner && j.parked);
       if (parked) {
         delete parked.parked;
+        if (parked.action === "review")
+          recordReviewLifecycle(ctx.reviewLedger, ctx, ctx.items.get(parked.target), "resumed");
         host.skills?.event("resumed", { time: now, owner, target: parked.target });
         if (action === "repair") parked.resumed = true;
         if (host.roster().includes(owner) && !sessions(ctx, owner).some(visiting)) resumePersonal(owner);
@@ -1001,6 +1003,8 @@ export function createPlaybooks(host, saved) {
         }
         if (p) {
           if (e?.state === "merged") evaluateOutput(ctx, p, true, "merge");
+          if (p.kind === "pull")
+            closeReviewRequests(ctx.reviewLedger, ctx, id, { withdrawn: e?.state !== "merged" });
           forget(ctx, p);
           cancelRun(ctx, p.ci);
           cancelRun(ctx, p.readyRun);
@@ -1076,6 +1080,7 @@ export function createPlaybooks(host, saved) {
           host.revoke(id);
           retire(ctx, p, false);
           if (p.kind === "pull") {
+            closeReviewRequests(ctx.reviewLedger, ctx, id, { replaced: true });
             ctx.stats.replaced++;
             record("replaced", { target: id, H: H(p) });
           }
@@ -1227,6 +1232,7 @@ export function createPlaybooks(host, saved) {
   function publishRepair(p, job) {
     const { owner, target } = job;
     if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 300);
+    supersedeReviewRequests(ctx.reviewLedger, ctx, p.id);
     cancelRun(ctx, p.readyRun);
     for (const key of ["readyRun", "readyCI", "readyResult", "openingResult", "failedRun", "failedReadyRun"]) delete p[key];
     forget(ctx, p);
@@ -1439,6 +1445,7 @@ export function createPlaybooks(host, saved) {
     if (action === "repair") return publishRepair(p, job);
 
     function commitSpecification(p, owner, head) {
+      supersedeReviewRequests(ctx.reviewLedger, ctx, p.id);
       forget(ctx, p);
       host.revoke(p.id);
       p.revision++;
@@ -1678,6 +1685,8 @@ export function createPlaybooks(host, saved) {
         accept(ctx, personal, pick.request, true);
         if (personal) {
           personal.parked = true;
+          if (personal.action === "review")
+            recordReviewLifecycle(ctx.reviewLedger, ctx, ctx.items.get(personal.target), "interrupted");
           record("suspended", { owner: id, target: personal.target, for: pick.target });
         }
         for (const other of ctx.minds.values()) if (other.reviews.length)
@@ -1699,7 +1708,10 @@ export function createPlaybooks(host, saved) {
       }
       reservePayrollClaim(ctx.payroll, job);
       ctx.jobs.set(job.seat, job);
-      if (job.action === "review") reviewCut?.assigned(id, job.target);
+      if (job.action === "review") {
+        reviewCut?.assigned(id, job.target);
+        recordReviewLifecycle(ctx.reviewLedger, ctx, item, "assigned");
+      }
       if (ctx.discussion?.target === job.target && ctx.discussion.state === "accepted" && ["code", "delegate"].includes(job.action)) {
         ctx.discussion.state = "implementing";
         ctx.discussion.records.at(-1).state = "implementing";

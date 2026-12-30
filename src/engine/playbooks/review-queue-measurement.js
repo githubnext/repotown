@@ -1,12 +1,14 @@
 import { checksAllowMerge } from "../actions.js";
 import { ENGINES } from "../catalog.js";
 import { cognitive } from "./flow.js";
+import { evaluateHumanAvailability } from "./resource-claims.js";
 import { reviewRequirements } from "./review-requirements.js";
 import { developer } from "./settings.js";
 import { evaluateReview, needsRepair, reviewReadiness } from "./board.js";
 
-const isPull = entity => entity.kind === "pull";
-const isOpenPull = entity => isPull(entity) && (entity.state === "open" || entity.state === "draft");
+const isPull = entity => entity?.kind === "pull";
+export const isOpenPull = entity => isPull(entity) && (entity.state === "open" || entity.state === "draft");
+export const openPullCount = entities => (entities ?? []).filter(isOpenPull).length;
 
 export function reviewerEligibility(ctx, item, reviewerId) {
   return evaluateReview(ctx, developer(ctx.config, reviewerId), item);
@@ -60,17 +62,24 @@ export function reviewDispatchCut(ctx) {
 export function measureReviewQueue(ctx, { reviewerIds = [], includeLegacyAIBacklog = false } = {}) {
   const rows = [];
   let open = 0, agentDrafts = 0, agentUnreviewed = 0, reviewRequired = 0, humanSeats = 0, readyForRereview = 0;
+  let reviewReadyPulls = 0, dispatchableReviews = 0;
+  const eligibleReviewerSet = new Set(), availableReviewerSet = new Set();
   const entities = ctx.model.entities ?? [...ctx.model.byId.values()];
   const reviewJobs = [...ctx.jobs.values()].filter(job => job.action === "review");
   const jobByTarget = new Map();
   for (const [key, job] of ctx.jobs) if (job.action === "review")
     jobByTarget.set(job.target ?? key.replace(/^pull:/, ""), job);
+  const candidateReviewerIds = reviewerIds.length ? reviewerIds : [...new Set(
+    [...(ctx.books?.values() ?? [])]
+      .filter(b => b.enabled && b.rules?.some(r => r.action?.id === "review"))
+      .flatMap(b => b.developers.map(d => d.id)),
+  )];
   for (const entity of entities) {
     if (!isOpenPull(entity)) continue;
     const agent = ENGINES.includes(entity.author);
     if (entity.state === "draft") {
       if (agent) agentDrafts++;
-      rows.push({ id: entity.id, state: entity.state, managed: false, readyForRereview: false, reviewers: {} });
+      rows.push({ id: entity.id, state: entity.state, managed: false, reviewReady: false, readyForRereview: false, reviewers: {} });
       continue;
     }
 
@@ -79,25 +88,59 @@ export function measureReviewQueue(ctx, { reviewerIds = [], includeLegacyAIBackl
     const managed = !!item?.managed;
     const requirements = managed ? reviewRequirements(item) : null;
     const readiness = managed ? reviewReadiness(item, entity) : null;
+    const job = jobByTarget.get(entity.id);
+    const reviewReady = Boolean(
+      managed &&
+      item.H &&
+      requirements?.needed &&
+      !item.ci &&
+      !item.readyRun &&
+      checksAllowMerge(entity) &&
+      !needsRepair(item, entity),
+    );
     if (managed) {
       humanSeats += requirements.outstanding;
       if (requirements.needed) reviewRequired++;
       if (readiness.ready) readyForRereview++;
+      if (reviewReady) reviewReadyPulls++;
     }
     if (agent && item?.managed && item.firstHumanAt == null) agentUnreviewed++;
 
     const reviewers = {};
     if (managed) for (const id of reviewerIds)
       reviewers[id] = reviewerEligibility(ctx, item, id);
-    const job = jobByTarget.get(entity.id);
+
+    if (reviewReady && !job && candidateReviewerIds.length) {
+      let hasDispatchable = false;
+      const reviewPay = ctx.config?.reviewCoins ?? 0;
+      const payrollOk = !ctx.payroll || ctx.payroll.available >= reviewPay;
+      for (const rId of candidateReviewerIds) {
+        const elig = reviewers[rId] ?? reviewerEligibility(ctx, item, rId);
+        if (!elig.eligible) continue;
+        eligibleReviewerSet.add(rId);
+        const avail = evaluateHumanAvailability(ctx, rId, { capacityOf: ctx.capacity });
+        const hasOtherPersonal = [...ctx.jobs.values()].some(j => j.owner === rId && !j.parked && j.action !== "delegate");
+        if (avail.available && !hasOtherPersonal) {
+          availableReviewerSet.add(rId);
+          if (payrollOk) hasDispatchable = true;
+        }
+      }
+      if (hasDispatchable) dispatchableReviews++;
+    }
+
     rows.push({ id: entity.id, state: entity.state, managed, required: requirements?.required ?? null,
       approvals: requirements?.approvals ?? null, outstanding: requirements?.outstanding ?? 0,
-      reviewRequired: !!requirements?.needed, readyForRereview: !!readiness?.ready,
+      reviewRequired: !!requirements?.needed, reviewReady, readyForRereview: !!readiness?.ready,
       assigned: !!job, owner: job?.owner ?? null, active: !!job && cognitive(job), reviewers });
   }
 
-  const result = { open, agentDrafts, agentUnreviewed, reviewRequired, humanSeats, readyForRereview,
-    assignedReviewWork: reviewJobs.length, activeReviewWork: reviewJobs.filter(cognitive).length, rows };
+  const productiveReviewSeconds = ctx.humanAccounting?.totals?.byActivity?.inspection ?? ctx.stats?.reviewSeconds ?? 0;
+  const completedReviews = (ctx.reviewLedger?.events?.length ?? 0) + (ctx.reviewLedger?.archived?.events ?? 0) || (ctx.stats?.reviews ?? 0);
+  const result = { open, openPulls: open + agentDrafts, agentDrafts, agentUnreviewed, reviewRequired, humanSeats,
+    approvalObligations: humanSeats, reviewReadyPulls, eligibleReviewers: eligibleReviewerSet.size,
+    availableReviewers: availableReviewerSet.size, dispatchableReviews, readyForRereview,
+    assignedReviewWork: reviewJobs.length, activeReviewWork: reviewJobs.filter(cognitive).length,
+    productiveReviewSeconds, completedReviews, rows };
   if (includeLegacyAIBacklog) result.legacyAIBacklog = [...ctx.items.values()].filter(item => {
     if (item.kind !== "pull" || !item.H || !reviewRequirements(item).needed || item.ci ||
         ctx.jobs.has(`pull:${item.id}`)) return false;

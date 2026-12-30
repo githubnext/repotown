@@ -1,14 +1,14 @@
 import design from "./ai-trust-design.json" with { type: "json" };
 import { draw } from "../../engine/modules/playbooks/manifest.js";
+import { openPullCount } from "../../engine/modules/playbooks/review-queue-measurement.js";
 
+export { openPullCount };
 export const authors = ["ada", "bea", "cam", "dev"];
 const domains = ["api", "test", "db"];
 const day = 86400, start = 9 * 3600;
 const count = (rows, predicate) => rows.filter(predicate).length;
 const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const fraction = rows => rows.length ? count(rows, c => c.action === "delegate") / rows.length : null;
-
-export const openPullCount = entities => count(entities, e => e.kind === "pull" && ["draft", "open"].includes(e.state));
 
 function parameters({ policy, minutes, failure }) {
   if (!Object.hasOwn(design.arms, policy)) throw new Error(`Unknown AI study arm: ${policy}`);

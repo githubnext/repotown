@@ -28,6 +28,7 @@ import { developerProductivityMultiplier, retainDeveloperPractice } from "../dev
 import { accountSupervision, supervisionDemand } from "./supervision.js";
 import { classifyJobPrimaryActivity, recordHumanWorkIntervals } from "./human-accounting.js";
 import { canAdvanceHumanInterval } from "./resource-claims.js";
+import { accountReviewLedgerInterval } from "./review-ledger.js";
 
 export { onDuty } from "./calendar.js";
 export const onDutyFor = (ctx, id) => onDuty(ctx.now, calendarFor(ctx.config, id));
@@ -475,6 +476,7 @@ export function idle(ctx, end, host = null) {
   const dt = end - ctx.now;
   accountDuty(ctx, dt);
   recordHumanWorkIntervals(ctx, [], [], dt, host);
+  accountReviewLedgerInterval(ctx, [], dt, host);
   ctx.now = end;
 }
 
@@ -561,6 +563,7 @@ export function interval(ctx, end, host) {
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
   accountDuty(ctx, dt);
   recordHumanWorkIntervals(ctx, active, projects, dt, host);
+  accountReviewLedgerInterval(ctx, active, dt, host);
   if (ctx.config.developerModel && ctx.org) accountSupervision(ctx, active, dt);
   for (const j of projects) {
     j.left -= dt;

@@ -20,6 +20,7 @@ import { requestFor, response, sufficient, taskKey } from "./flow.js";
 import { SPEC_ACTIONS, specificationBlocked, specificationBlocker, specificationFindings } from "./specification.js";
 import { humanGoal, reviewRequirements, reviewerExclusion } from "./review-requirements.js";
 import { projectedReview } from "./review-path.js";
+import { recordReviewLifecycle } from "./review-ledger.js";
 
 export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" :
   SPEC_ACTIONS.includes(action) ? "artifact" : ["review", "repair", "ready"].includes(action) ? "pull" : "issue"}:${id}`;
@@ -558,7 +559,10 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           const claimant = heard.get(target) ?? (owner === id || p.kind === "hall" ? owner : null);
           const artifactWork = SPEC_ACTIONS.includes(action);
           const otherSeat = artifactWork ? (p.kind === "pull" ? "pull" : "issue") + `:${target}` : `artifact:${target}`;
-          let reason = claimant ? `Claimed by ${claimant}` : owner || occupied.has(otherSeat) ? "Work slot occupied" : eligible(ctx, person, p, action, rule.action);
+          const baseEligibleReason = eligible(ctx, person, p, action, rule.action);
+          if (!baseEligibleReason && action === "review" && claimsOnly && !ctx.preview && ctx.reviewLedger)
+            recordReviewLifecycle(ctx.reviewLedger, ctx, p, "eligibleCandidate");
+          let reason = claimant ? `Claimed by ${claimant}` : owner || occupied.has(otherSeat) ? "Work slot occupied" : baseEligibleReason;
           if (!reason && ctx.objective && (action === "delegate" || action === "code"))
             reason = dispatchBlock(ctx, target, person, occupied);
           if (!reason && ci && (action === "code" || action === "repair")) {
@@ -603,6 +607,8 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           if (offer.pay > available) reject(rule, "Not enough payroll", target, 3);
           else if (offer.numerator < person.minimumScore * offer.expectedMinutes100) reject(rule, "Below willingness threshold", target, 2);
           else {
+            if (action === "review" && claimsOnly && !ctx.preview && ctx.reviewLedger)
+              recordReviewLifecycle(ctx.reviewLedger, ctx, p, "offer");
             if (offer.preempt) {
               const facts = observations.get(p);
               offer.request = requestFor(ctx, id, "assignment", "repair", target, facts.urgent ? "urgent" : "routine",

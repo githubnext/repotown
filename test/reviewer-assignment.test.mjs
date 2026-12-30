@@ -9,7 +9,19 @@ import { filtersFor, projectPlaybook, sourcesFor, toManifest } from "../src/engi
 import { definePlaybook, materialize, sample, STARTERS } from "../src/engine/playbooks/manifest.js";
 import { measureReviewQueue, reviewDispatchCut } from "../src/engine/playbooks/review-queue-measurement.js";
 import { developer, settings, WEEK } from "../src/engine/playbooks/settings.js";
-import { createReviewLedger, recordReviewEvent, recordReviewRequest, reviewLedgerSnapshot } from "../src/engine/playbooks/review-ledger.js";
+import {
+  accountReviewLedgerInterval,
+  classifyReviewQueueBlockers,
+  closeReviewRequests,
+  createReviewLedger,
+  recordReviewEvent,
+  recordReviewLifecycle,
+  recordReviewRequest,
+  reconcileReviewQueue,
+  restoreReviewLedger,
+  reviewLedgerSnapshot,
+  supersedeReviewRequests,
+} from "../src/engine/playbooks/review-ledger.js";
 import { createArchitecture } from "../src/engine/software/graph.js";
 
 const starter = id => structuredClone(STARTERS.find(book => book.id === `town.${id}`));
@@ -584,6 +596,156 @@ test("revision-aware review ledger retains per-person events and queue residence
   assert.equal(snapshot.events[0].reviewer, "eli");
   assert.equal(request.residenceSeconds, 60);
   assert.equal(request.pull, "pr-1");
+});
+
+test("review ledger tracks multi-approval obligations, supersession, withdrawal, lifecycle timestamps, bounded compaction and legacy restore", () => {
+  const ledger = createReviewLedger({ maxTerminalRequests: 2, maxEvents: 3 });
+  const entities = new Map([
+    ["pr-1", { id: "pr-1", kind: "pull", state: "open", head: "h0", repo: "demo/repo", author: "ada", checks: "success" }],
+    ["pr-2", { id: "pr-2", kind: "pull", state: "open", head: "h0", repo: "demo/repo", author: "bea", checks: "success" }],
+    ["pr-3", { id: "pr-3", kind: "pull", state: "open", head: "h0", repo: "demo/repo", author: "cam", checks: "success" }],
+    ["pr-4", { id: "pr-4", kind: "pull", state: "open", head: "h0", repo: "demo/repo", author: "dev", checks: "pending", requireCI: true }],
+  ]);
+  const ctx = {
+    now: 100,
+    reviewLedger: ledger,
+    config: { reviewThreshold: 50, developers: { eli: { skills: { api: 80 } }, fay: { skills: { api: 80 } } }, reviewCoins: 10 },
+    payroll: { available: 100 },
+    roster: () => ["eli", "fay"],
+    jobs: new Map(),
+    minds: new Map(),
+    model: { name: "demo/repo", byId: entities },
+  };
+
+  // Multi-approval request (2 seats): distinct lifecycle timestamps, interruption, resumption, and revision supersession.
+  const pr1r0 = { id: "pr-1", revision: 0, head: "h0", author: "ada", domain: "api", contributors: ["ada"], reviewers: [], votes: [], required: 2, humanGoal: 2 };
+  ctx.items = new Map([["pr-1", pr1r0]]);
+  recordReviewRequest(ledger, ctx, pr1r0);
+  ctx.now = 110;
+  recordReviewLifecycle(ledger, ctx, pr1r0, "eligibleCandidate");
+  ctx.now = 115;
+  recordReviewLifecycle(ledger, ctx, pr1r0, "offer");
+  ctx.now = 120;
+  const revJob = { action: "review", owner: "eli", target: "pr-1", head: "h0", phase: "preparing", left: 10, parked: false };
+  ctx.jobs.set("pull:pr-1", revJob);
+  recordReviewLifecycle(ledger, ctx, pr1r0, "assigned");
+  accountReviewLedgerInterval(ctx, [revJob], 10);
+  ctx.now = 130;
+  revJob.phase = "working";
+  revJob.left = 0;
+  revJob.task = "t1";
+  ctx.minds.set("eli", { state: "inFlow", task: "t1", level: 1, threshold: 0.5 });
+  accountReviewLedgerInterval(ctx, [revJob], 20);
+  ctx.now = 150;
+  revJob.parked = true;
+  recordReviewLifecycle(ledger, ctx, pr1r0, "interrupted");
+  accountReviewLedgerInterval(ctx, [], 15);
+  ctx.now = 165;
+  revJob.parked = false;
+  recordReviewLifecycle(ledger, ctx, pr1r0, "resumed");
+  accountReviewLedgerInterval(ctx, [revJob], 25);
+  ctx.now = 190;
+  ctx.jobs.delete("pull:pr-1");
+
+  // First approval satisfies seat 1; duplicate approval by same reviewer does not satisfy seat 2.
+  recordReviewEvent(ledger, ctx, pr1r0, "eli", "approved", 45);
+  recordReviewEvent(ledger, ctx, pr1r0, "eli", "approved", 10);
+  let snap = reviewLedgerSnapshot(ledger, ctx.now);
+  assert.equal(snap.requests[0].satisfiedSeats, 1);
+  assert.equal(snap.requests[0].status, "open");
+  assert.equal(snap.requests[0].lifecycle.assignedAt, 120);
+  assert.equal(snap.requests[0].lifecycle.inspectionStartedAt, 130);
+  assert.equal(snap.requests[0].lifecycle.interruptedAt, 150);
+  assert.equal(snap.requests[0].lifecycle.resumedAt, 165);
+  assert.equal(snap.requests[0].lifecycle.firstVerdictAt, 190);
+  assert.equal(snap.requests[0].lifecycle.quorumReachedAt, null);
+  assert.equal(snap.requests[0].activeInspectionSeconds, 45);
+  assert.equal(snap.requests[0].serviceOccupationSeconds, 55);
+  assert.equal(snap.requests[0].waitingSeconds, 15);
+
+  // Supersede r0 before quorum: seat 1 is invalidated, seat 2 is superseded, residence stops growing.
+  ctx.now = 210;
+  supersedeReviewRequests(ledger, ctx, "pr-1");
+  const pr1r1 = { ...pr1r0, revision: 1, head: "h1" };
+  entities.get("pr-1").head = "h1";
+  ctx.items.set("pr-1", pr1r1);
+  recordReviewRequest(ledger, ctx, pr1r1);
+
+  // Historical verdict on r0 cannot satisfy r1; two distinct reviewers complete r1 quorum.
+  ctx.now = 240;
+  recordReviewEvent(ledger, ctx, pr1r0, "fay", "approved", 30);
+  assert.equal(reviewLedgerSnapshot(ledger, ctx.now).requests.find(r => r.head === "h1").satisfiedSeats, 0);
+  recordReviewEvent(ledger, ctx, pr1r1, "eli", "approved", 60);
+  ctx.now = 260;
+  recordReviewEvent(ledger, ctx, pr1r1, "fay", "approved", 75);
+
+  // Withdraw pr-2 before verdict; complete pr-3 to trigger bounded terminal request & event compaction; leave pr-4 right-censored.
+  const pr2 = { id: "pr-2", revision: 0, head: "h0", author: "bea", domain: "api", contributors: ["bea"], reviewers: [], votes: [], required: 1, humanGoal: 1 };
+  ctx.items.set("pr-2", pr2);
+  recordReviewRequest(ledger, ctx, pr2);
+  ctx.now = 280;
+  closeReviewRequests(ledger, ctx, "pr-2", { withdrawn: true });
+
+  const pr3 = { id: "pr-3", revision: 0, head: "h0", author: "cam", domain: "api", contributors: ["cam"], reviewers: [], votes: [], required: 1, humanGoal: 1 };
+  ctx.items.set("pr-3", pr3);
+  recordReviewRequest(ledger, ctx, pr3);
+  ctx.now = 300;
+  recordReviewEvent(ledger, ctx, pr3, "eli", "approved", 50);
+
+  const pr4 = { id: "pr-4", revision: 0, head: "h0", author: "dev", domain: "ui", contributors: ["dev"], reviewers: [], votes: [], ci: { due: 400 }, required: 1, humanGoal: 1 };
+  ctx.items.set("pr-4", pr4);
+  const blockers = classifyReviewQueueBlockers(ctx, pr4);
+  assert.ok(blockers.includes("ci-prerequisites"));
+  recordReviewRequest(ledger, ctx, pr4);
+  ctx.now = 350;
+  accountReviewLedgerInterval(ctx, [], 50);
+
+  const rec = reconcileReviewQueue(ledger);
+  assert.equal(rec.pulls.residual, 0);
+  assert.equal(rec.revisions.residual, 0);
+  assert.equal(rec.obligations.residual, 0);
+  assert.equal(rec.unattributedObligations, 0);
+  assert.equal(rec.obligations.invalidated, 1);
+  assert.equal(rec.obligations.superseded, 1);
+  assert.equal(rec.obligations.withdrawn, 1);
+  assert.equal(rec.obligations.end, 1);
+
+  snap = reviewLedgerSnapshot(ledger, 350);
+  assert.ok(snap.events.length <= 3, "bounded event retention");
+  assert.ok(snap.archived.events > 0);
+  const censored = snap.requests.find(r => r.pull === "pr-4");
+  assert.equal(censored.rightCensored, true);
+  assert.equal(censored.residenceSeconds, 50);
+  assert.equal(censored.blockerSeconds["ci-prerequisites"], 50);
+
+  // Round-trip save/restore of extended ledger preserves exact reconciliation.
+  const restored = restoreReviewLedger(JSON.parse(JSON.stringify(ledger)));
+  assert.deepEqual(reconcileReviewQueue(restored), rec);
+
+  // Historical #604 save without obligations/lifecycle loads without inferring unobserved timestamps.
+  const legacySave = {
+    requests: [{
+      key: JSON.stringify(["pr-legacy", 0, "h0"]),
+      pull: "pr-legacy",
+      revision: 0,
+      head: "h0",
+      requestedAt: 10,
+      author: "ada",
+      repo: "demo/repo",
+      required: 1,
+      approvalSeats: 1,
+      reasons: ["Waiting for CI"],
+      residenceSeconds: 0,
+      firstReviewAt: null,
+    }],
+    events: [],
+  };
+  const fromLegacy = restoreReviewLedger(legacySave);
+  const legacySnap = reviewLedgerSnapshot(fromLegacy, 70);
+  assert.equal(legacySnap.requests[0].lifecycle.assignedAt, null);
+  assert.equal(legacySnap.requests[0].lifecycle.inspectionStartedAt, null);
+  assert.equal(legacySnap.requests[0].residenceSeconds, 60);
+  assert.equal(legacySnap.reconciliation.obligations.residual, 0);
 });
 
 test("only code and delegate can request a review route, never change quorum", () => {
