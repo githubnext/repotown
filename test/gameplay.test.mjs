@@ -12,6 +12,16 @@ import { run } from "../scripts/study.mjs";
 const propose = { week: 2, task: "notes", action: "actions", draft: { rollout: "shadow" } };
 const automate = { week: 2, task: "tests", action: "prTests" };
 
+test("every declared campaign game validates and replays with its explicit scenario", () => {
+  assert.equal(defineGames(catalog).length, catalog.contributes.length);
+  for (const contribution of catalog.contributes) {
+    const report = replayWorkshop({ definition: JSON.stringify(contribution),
+      gameVersion: contribution.game.version, week: 1 }).report;
+    assert.equal(report.game.id, contribution.id);
+    assert.equal(report.current.week, 1);
+  }
+});
+
 function qualityGame(quality, decisions = [], week = 10) {
   const variant = structuredClone(catalog.contributes[0]);
   Object.assign(variant.game.scenario.quality, { defectPercent: 100, workflowDefectPercent: 0,

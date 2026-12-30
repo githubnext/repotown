@@ -28,7 +28,7 @@ export const PUBLIC_FILES = Object.freeze([
   "stickers.html", "repotown-characters.png", "repotown-logos.png", "repotown-mark.3mf",
   "studies.html", "studies.js", "studies.json", "study-metrics.js", "study-catalog.js", "study-town.js", "cracktro/sim.js", "cracktro/studies/study.js", "cracktro/studies/panel-trial.js",
   "forecast/correlation.js", "forecast/sampling.js", "forecast/design.js", "forecast/statistics.js", "forecast/engine.js",
-  "forecast/study.js", "forecast/decision.js", "forecast/examples.json", "forecast/dashboard.js",
+  "forecast/study.js", "forecast/decision.js", "forecast/examples.json", "forecast/testing-allocation.json", "forecast/dashboard.js",
   "calibration-dashboard.js", "calibration-example.json", "calibration-recovery.json", "calibration-rollout.json", "calibration-reviews.json",
   "calibration-reconstruction.json", "calibration-public.json", "adequacy-demo.json", "calibration-adequacy.json",
   "calibration-predictive.json", "policy-laboratory.json",

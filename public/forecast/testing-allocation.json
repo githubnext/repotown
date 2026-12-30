@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "study": "testing-adaptive-allocation",
+  "arm": "Adaptive MDV controller",
+  "kind": "projection",
+  "origin": "Synthetic multi-objective testing allocation projection; requires prospective calibration before operational policy selection",
+  "horizons": [6, 12, 18],
+  "controls": {
+    "exploratorySharePct": { "value": 30, "min": 5, "max": 60, "integer": true },
+    "automationSharePct": { "value": 48, "min": 15, "max": 85, "integer": true },
+    "agentSharePct": { "value": 25, "min": 0, "max": 60, "integer": true },
+    "maintenanceSharePct": { "value": 22, "min": 5, "max": 45, "integer": true }
+  },
+  "reference": {
+    "exploratorySharePct": 5,
+    "automationSharePct": 82,
+    "agentSharePct": 15,
+    "maintenanceSharePct": 13
+  },
+  "factors": {
+    "interfaceVolatilityPct": { "uncertainty": "parameter", "kind": "uniform", "mean": 28, "scale": 16, "integer": true },
+    "baseFlakinessPct": { "uncertainty": "parameter", "kind": "uniform", "mean": 12, "scale": 8, "integer": true }
+  },
+  "outcomes": {
+    "quality": { "metric": "productionQuality", "op": "terminal", "direction": "max", "unacceptable": 45 },
+    "cost": { "metric": "totalCost", "op": "terminal", "direction": "min" },
+    "turnaround": { "metric": "ciTurnaroundMinutes", "op": "terminal", "direction": "min" },
+    "workload": { "metric": "humanWorkloadHours", "op": "terminal", "direction": "min" },
+    "risk": { "metric": "operationalRisk", "op": "terminal", "direction": "min", "unacceptable": 60 }
+  },
+  "constraints": [
+    { "outcome": "quality", "maxProbability": 0.15 },
+    { "outcome": "risk", "maxProbability": 0.15 }
+  ],
+  "sampling": { "method": "mc", "blocks": 4, "seed": 733, "maxTrials": 80 },
+  "sensitivities": [
+    { "kind": "delta", "x": "exploratorySharePct", "steps": [10], "outcome": "quality" },
+    { "kind": "delta", "x": "automationSharePct", "steps": [10], "outcome": "cost" },
+    { "kind": "delta", "x": "agentSharePct", "steps": [10], "outcome": "workload" },
+    { "kind": "delta", "x": "maintenanceSharePct", "steps": [8], "outcome": "risk" }
+  ],
+  "risk": { "level": 0.9, "quantiles": [0.1, 0.5, 0.9] }
+}

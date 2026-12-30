@@ -10,12 +10,44 @@ const SHARED_DIVIDEND_MISSING = Object.freeze([
   "adoptionHours", "upgradeLatency", "repairEffort",
 ]);
 
+const TESTING_STUDY_IDS = Object.freeze([
+  "testing-strategy-comparison",
+  "testing-automation-roi",
+  "testing-automation-saturation",
+  "testing-flakiness-trust",
+  "testing-agent-independence",
+  "testing-organizational-maturity",
+  "testing-adaptive-allocation",
+]);
+
+const TESTING_MISSING_METRICS = Object.freeze({
+  breakEven: -1,
+  projectedBreakEven: -1,
+  costPerDiscovery: -1,
+  detectionLatencyHours: -1,
+  investigationLatencyHours: -1,
+});
+
+const TESTING_LATENT_SET = new Set([
+  "detectionProbability",
+  "actualDefectDetection",
+  "escapedDefects",
+  "avoidedDefects",
+  "mutationScore",
+  "behavioralCoverage",
+  "productionQuality",
+  "correlatedErrors",
+  "assetDecay",
+  "obsoleteTests",
+]);
+
 /**
  * Declarative missing-value and censoring rules by study template ID.
  * Missing sentinels represent unobserved or right-censored events, never zero.
  * @type {Readonly<Record<string, { all?: number, except?: readonly string[], metrics?: Readonly<Record<string, number>> }>>}
  */
 export const STUDY_MISSING_RULES = Object.freeze({
+  ...Object.fromEntries(TESTING_STUDY_IDS.map(id => [id, Object.freeze({ metrics: TESTING_MISSING_METRICS })])),
   "going-viral": Object.freeze({
     metrics: Object.freeze({ uptime: -1, deployedUptime: -1, featureVelocity: -1, week16Uptime: -1, week16FeatureVelocity: -1,
       firstDecisionWeeks: -1, firstChapterWeeks: -1, repetitionShare: -1, administrativeShare: -1,
@@ -93,73 +125,80 @@ export const STUDY_MISSING_RULES = Object.freeze({
 });
 
 const HIGHER_METRICS = new Set([
-  "accepted", "accuracy", "acquired", "activated", "active", "adopted", "adoptions", "applications",
-  "attribution", "attributionAccuracy", "autonomous", "autonomousDays", "benefit", "bounded",
-  "boundsFeasible", "capacityRecovered", "caught",
+  "accepted", "accuracy", "acquired", "activated", "active", "actualDefectDetection", "adopted", "adoptions", "applications",
+  "attribution", "attributionAccuracy", "automationRoi", "autonomous", "autonomousDays", "avoidedDefects", "behavioralCoverage",
+  "benefit", "bounded", "boundsFeasible", "candidateAcceptanceRate", "capacityRecovered", "caught",
   "certified", "clean", "cleanMerged", "cleanMerges", "cleanRetained", "cleanTrust", "closedRecall",
-  "competence", "completeness", "completed", "contained", "coverage", "dau", "delivered", "deliveredValue",
-  "deployments", "detected", "diagnosed", "discovered", "discoveryRate", "diversity", "documentation",
+  "competence", "completeness", "completed", "contained", "coverage", "dau", "defectsPerHour", "delivered",
+  "deliveredFeatures", "deliveredValue", "deployments", "detected", "detectionProbability", "diagnosed",
+  "discovered", "discoveryRate", "diversity", "documentation",
   "ecosystemBenefit", "edgePrecision", "edgeRecall", "effective", "effectiveCoverage", "efficiency",
-  "eliminated", "entityPrecision", "entityRecall", "ess", "fairness", "featureHours", "fit", "flowPct",
+  "eliminated", "entityPrecision", "entityRecall", "ess", "exploratoryConversionCount", "failurePrecision",
+  "fairness", "featureHours", "fit", "flowPct",
   "green", "gross", "growthRatio", "handsOff", "humanMerges", "identified", "independent", "independentCoverage",
   "informationGain", "informationPerCredit", "interpretationAccuracy", "intervalCovered", "jain",
-  "learning", "leverage", "managedMerges", "mau", "merged", "merges", "net", "novelty", "objectives", "ordinaryDeployments",
+  "learning", "leverage", "managedMerges", "marginalDiscoveryValue", "mau", "merged", "merges", "mutationScore",
+  "net", "netRoi", "novelty", "objectives", "ordinaryDeployments",
   "output", "outsideMerges", "pointEstimateAvailable", "postDeparture", "precision", "prevented", "privateBenefit", "privateReturn",
-  "product", "profit", "progression", "qualified", "rareCapture", "reactivated", "realizedValue", "recall",
+  "product", "productionQuality", "profit", "progression", "qualified", "rareCapture", "reactivated", "realizedValue", "recall",
   "recognized", "recovered", "recoveries", "redundancy", "releases", "reliability", "remediated",
   "remediationRate", "removed", "repaired", "reputation", "restored", "retained", "retention", "reuseRate",
-  "reviewed", "riskProfit", "satisfaction", "savings", "socialReturn", "stability", "stars", "success", "successRate",
+  "reviewed", "riskProfit", "satisfaction", "savings", "severityWeightedDiscovery", "severityWeightedMdv",
+  "signalTrust", "socialReturn", "stability", "stars", "success", "successRate",
   "sufficient", "suitability", "survival", "sustainability", "sustainable", "teamValue", "transfer", "transferRate", "truckFactor",
-  "trust", "understood", "useful", "validatedApplications", "value", "verificationRate", "verified", "verifiedRepairs",
+  "trust", "understood", "uniqueAutomatedDiscoveries", "uniqueConfirmedDefects", "uniqueManualDiscoveries",
+  "useful", "usefulGenerationRate", "validatedApplications", "value", "verificationRate", "verified", "verifiedRepairs",
   "wau", "welfare", "won", "workflowCompleted", "worst",
 ]);
 
 const LOWER_METRICS = new Set([
   "abandoned", "absoluteError", "acknowledgementMinutes", "activeMinutes", "actualDebt", "actualError",
   "adoptionDays", "adoptionHours", "affected", "agentMinutes", "alerts", "amplification", "annualLoss",
-  "authorizationMinutes", "backlog", "backlogGrowth", "bankruptcies", "beliefError", "billed", "blastError",
+  "assetDecay", "authorizationMinutes", "backlog", "backlogGrowth", "bankruptcies", "beliefError", "billed", "blastError",
   "blocked", "blockedHours", "bookHHI", "breakEven", "brier",
   "budgetExhausted", "calibrationError", "cancellations", "cancelled", "cappedHours", "cappedSeconds",
-  "censored", "churned", "ciMinutes", "cleanBacklog",
+  "censored", "churned", "ciMinutes", "ciTurnaroundMinutes", "cleanBacklog",
   "cleanHeld", "cleanMinutes", "cofailure", "cohortExposure", "cohortPending", "collisions",
   "combinedRatio", "compromised", "concentration", "conditionDays", "conflicts", "containmentMinutes",
-  "cost", "costPerAccepted", "costPerLesson", "costPerRecovery", "costPerRepo", "credits",
+  "correlatedErrors", "cost", "costPerAccepted", "costPerDiscovery", "costPerLesson", "costPerRecovery", "costPerRepo", "credits",
   "criticalMisses", "customerDays", "customerExposure", "customerMinutes", "damage", "debt",
   "debtDays", "decisionLoss", "decisionMinutes", "decisionRegret", "defaults", "defective",
   "defectiveMerges", "defensiveMinutes", "deferred", "deferredFixes", "delayed", "departed", "dependence",
-  "deploymentDays", "deskMinutes", "detectionHours", "detectionMinutes", "developerHours", "developerMinutes",
+  "deploymentDays", "deskMinutes", "detectionHours", "detectionLatencyHours", "detectionMinutes", "developerHours", "developerMinutes",
   "developmentQueue", "diagnosisHours", "discountedLoss", "displaced",
   "displacedDeployments", "distrust", "dormant", "duplicateHours", "duplicateRate", "duplicateRatio",
-  "duplicates", "effort", "elapsed", "eligibleWait", "employeeMinutes", "engineeringHours", "error", "escaped",
+  "duplicates", "effort", "elapsed", "eligibleWait", "employeeMinutes", "engineeringHours", "error", "escaped", "escapedDefects",
   "evidenceHHI", "excess", "excluded", "exhausted", "expenses",
   "expertQueue", "expertSaturation", "exposed", "exposure", "exposureMinutes", "externality",
   "failed", "failures", "falseAlarms", "falseAssurance", "falseAttribution", "falseHolds",
-  "falsePositive", "falsePositives", "falseReassurance", "falseSuspicion", "falseWarnings",
+  "falsePositive", "falsePositiveRate", "falsePositives", "falseReassurance", "falseSuspicion", "falseWarnings",
   "fatigue", "firstBreach", "firstCost", "firstDiagnosis", "firstExposure", "firstReportMinutes", "fixedExposure",
-  "followExposure", "followPending", "fragmentation", "frozenHours", "gap", "gpuWait", "harmful", "hazard",
-  "hhi", "hidden", "humanHours", "humanMinutes",
-  "impactBeforeDetection", "incomplete", "incompleteIntake", "incorrect", "incorrectCost",
+  "flakinessRate", "followExposure", "followPending", "fragmentation", "frozenHours", "gap", "gpuWait", "harmful", "hazard",
+  "hhi", "hidden", "humanHours", "humanMinutes", "humanWorkloadHours",
+  "ignoredFailures", "impactBeforeDetection", "incomplete", "incompleteIntake", "incorrect", "incorrectCost",
   "incidents", "infrastructure", "infrastructureDollars", "insurerHHI", "integrationQueue", "interest",
   "interference", "interruptions", "interventions", "introduced", "invalidRate", "investigationHours",
-  "investigatorMinutes", "irrecoverable", "jobFailures", "knowledgeDowntime",
+  "investigationLatencyHours", "investigatorMinutes", "irrecoverable", "jobFailures", "knowledgeDowntime",
   "lag", "lagMinutes", "latencyHours", "leadHours", "leadMinutes", "learningCost", "learningQueue",
   "localHours", "logScore", "loss", "lossHHI",
-  "lossRatio", "lost", "maintainerMinutes", "maintenance", "maintenanceCost", "maintenancePerConsumer", "measurementSpent",
+  "lossRatio", "lost", "maintainerMinutes", "maintenance", "maintenanceBacklog", "maintenanceBurden",
+  "maintenanceCost", "maintenancePerConsumer", "measurementSpent",
   "migrationCost", "missed", "missedFixes", "mistakes", "monday", "mondayDrift", "nightPages",
-  "observedError", "open", "openIncidents", "operating", "operationalHours", "operations", "oscillation", "outage", "outageMinutes",
+  "obsoleteTests", "observedError", "open", "openIncidents", "operating", "operationalHours", "operationalRisk",
+  "operations", "oscillation", "outage", "outageMinutes",
   "outstanding", "overshoot", "overtime", "p95", "paid", "passiveMinutes", "patchesPending", "patchMinutes", "peak",
   "peakBacklog", "peakLoss", "peakOpen", "peakRecovery", "pending", "perInstall", "perOutcome",
-  "perWorkflow", "platformBacklog", "platformHours", "premiums", "principal", "propagationCost", "queryDollars",
+  "perWorkflow", "platformBacklog", "platformHours", "premiums", "principal", "projectedBreakEven", "propagationCost", "queryDollars",
   "queue", "queued", "queueMinutes", "rebuildCost", "recognitionMinutes", "recoveryDays", "recoveryDebt",
-  "recoveryHours", "recoveryMinutes", "recurrences", "regression", "remediation", "remaining", "repairBacklog",
+  "recoveryHours", "recoveryMinutes", "recurrences", "regression", "regressionRecurrence", "remediation", "remaining", "repairBacklog",
   "repairDays", "repairEffort", "repairHours", "repairLoad", "repairSpent", "repairWait", "repeated",
   "repeatExposure", "repeatReports", "replacementCost", "repoHours", "reserveCost", "residentSeconds",
   "residual", "residualExposure", "responseHours", "retestBacklog", "reversals",
   "reviewHours", "reviewMinutes", "reviewQueue", "reviewSeconds", "reviewWait", "rework",
-  "rollbacks", "runFailures", "runnerHours", "runnerQueue", "runnerWait", "saturated", "securityDebt",
+  "rollbacks", "runFailures", "runnerHours", "runnerQueue", "runnerWait", "runnerWaitMinutes", "saturated", "securityDebt",
   "securitySpend", "severe", "sharedAncestry", "shortfall", "silentChurn", "spend", "spent",
   "squaredError", "startup", "stock", "subsequentCost", "subsequentDiagnosis", "sufficientMinutes",
-  "supplierHHI", "switches", "tailDependence", "telemetryDollars", "timeToDiversity", "timeToUpgrade",
+  "supplierHHI", "switches", "tailDependence", "telemetryDollars", "testingCost", "timeToDiversity", "timeToUpgrade",
   "tokenCost", "totalCost", "totalDollars", "triageLoad", "unanswered", "unattended", "uncompensated",
   "uncontained", "undiscovered", "undiscoveredDays", "unfinished", "uninsured", "unmet", "unnecessary",
   "unnecessaryEscalations", "unnecessaryQuarantines", "unnecessaryRebuilds", "unrecovered", "unreleased",
@@ -170,6 +209,11 @@ const LOWER_METRICS = new Set([
 
 /** @type {Readonly<Record<string, Readonly<Record<string, MetricDirection>>>>} */
 export const STUDY_DIRECTION_OVERRIDES = Object.freeze({
+  ...Object.fromEntries(TESTING_STUDY_IDS.map(id => [id, Object.freeze({
+    codeCoverage: "neutral",
+    overlappingDiscoveries: "neutral",
+    testingAllocation: "neutral",
+  })])),
   "security-economy": Object.freeze({ retained: "lower" }),
   "invisible-enterprise": Object.freeze({ logScore: "lower" }),
   "enterprise-campaign-surge": Object.freeze({
@@ -238,15 +282,16 @@ export const STUDY_DIRECTION_OVERRIDES = Object.freeze({
 
 /** @type {Readonly<Record<string, ReadonlySet<string>>>} */
 const STUDY_LATENT_METRICS = Object.freeze({
+  ...Object.fromEntries(TESTING_STUDY_IDS.map(id => [id, TESTING_LATENT_SET])),
   "silent-dependency": new Set(["breadth"]),
 });
 
 export const GUARDRAIL_METRICS = new Set([
-  "incidents", "openIncidents", "alerts", "violations", "criticalMisses", "escaped",
+  "incidents", "openIncidents", "alerts", "violations", "criticalMisses", "escaped", "escapedDefects",
   "defectiveMerges", "defective", "failures", "runFailures", "unresolved", "unrecovered",
   "uncontained", "customerExposure", "exposureMinutes", "customerMinutes", "customerDays",
   "outageMinutes", "outage", "loss", "peakLoss", "damage", "debt", "securityDebt", "actualDebt",
-  "falseSuspicion", "falsePositives", "falseAlarms", "irrecoverable",
+  "falseSuspicion", "falsePositives", "falseAlarms", "irrecoverable", "correlatedErrors", "operationalRisk",
 ]);
 
 /**

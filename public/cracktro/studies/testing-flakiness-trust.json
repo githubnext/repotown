@@ -1,0 +1,58 @@
+{
+  "id": "2026-12-30-testing-flakiness-trust",
+  "model": "./testing-flakiness-trust.js",
+  "question": "How do test flakiness, retry policies, quarantine thresholds and triage capacity reshape developer signal trust, CI feedback latency and escaped incidents?",
+  "steps": 18,
+  "batchSteps": 3,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "Hermetic reliable suite",
+  "arms": {
+    "Hermetic reliable suite": {
+      "strategy": "traditional-ci",
+      "baseFlakinessPct": 1,
+      "maxCheckRetries": 0,
+      "quarantinePolicy": "conservative",
+      "investigationCapacityPct": 100
+    },
+    "Moderate flake, no quarantine": {
+      "strategy": "traditional-ci",
+      "baseFlakinessPct": 12,
+      "maxCheckRetries": 0,
+      "quarantinePolicy": "none",
+      "investigationCapacityPct": 85
+    },
+    "High flake, unmitigated": {
+      "strategy": "traditional-ci",
+      "baseFlakinessPct": 34,
+      "maxCheckRetries": 0,
+      "quarantinePolicy": "none",
+      "investigationCapacityPct": 45,
+      "deadlinePressurePct": 65
+    },
+    "High flake, 3x blind retries": {
+      "strategy": "traditional-ci",
+      "baseFlakinessPct": 34,
+      "maxCheckRetries": 3,
+      "quarantinePolicy": "none",
+      "investigationCapacityPct": 55,
+      "runnerCapacity": 4
+    },
+    "High flake, proactive quarantine": {
+      "strategy": "traditional-ci",
+      "baseFlakinessPct": 34,
+      "maxCheckRetries": 1,
+      "quarantinePolicy": "proactive",
+      "investigationCapacityPct": 90,
+      "maintenanceSharePct": 25
+    },
+    "High flake, high triage + repair": {
+      "strategy": "traditional-ci",
+      "baseFlakinessPct": 34,
+      "maxCheckRetries": 1,
+      "quarantinePolicy": "conservative",
+      "investigationCapacityPct": 135,
+      "maintenanceSharePct": 35
+    }
+  },
+  "evidence": "Matched 18-week reliability and trust study anchored to Micco (2016). Compare signalTrust, falsePositiveRate, ignoredFailures, ciTurnaroundMinutes and incidents."
+}

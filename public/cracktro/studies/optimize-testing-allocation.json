@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "grader": "testing-adaptive-allocation",
+  "inputs": {
+    "populations": {
+      "saas-dev": { "orgArchetype": "saas", "releasePerWeek": 10 },
+      "enterprise-dev": { "orgArchetype": "enterprise", "releasePerWeek": 4 },
+      "saas-val": { "orgArchetype": "saas", "releasePerWeek": 14 },
+      "legacy-val": { "orgArchetype": "legacy", "releasePerWeek": 2 },
+      "startup-test": { "orgArchetype": "startup", "releasePerWeek": 8 },
+      "regulated-test": { "orgArchetype": "regulated", "releasePerWeek": 1 }
+    },
+    "scenarios": {
+      "moderate-churn": { "interfaceVolatilityPct": 22, "baseFlakinessPct": 7 },
+      "high-churn": { "interfaceVolatilityPct": 45, "baseFlakinessPct": 11 },
+      "flaky-ci": { "interfaceVolatilityPct": 28, "baseFlakinessPct": 20 },
+      "tight-deadline": { "interfaceVolatilityPct": 32, "deadlinePressurePct": 65 },
+      "volatile-release": { "interfaceVolatilityPct": 40, "baseFlakinessPct": 14 },
+      "strict-audit": { "interfaceVolatilityPct": 18, "oracleStrengthPct": 85 }
+    }
+  },
+  "parameters": {
+    "strategy": {
+      "distribution": "choice",
+      "values": ["exploratory", "traditional-ci", "ai-generated", "agentic-exploratory", "hybrid"],
+      "initial": "hybrid"
+    },
+    "testingBudgetHours": {
+      "distribution": "choice",
+      "values": [16, 24, 32],
+      "initial": 24
+    },
+    "automationSharePct": {
+      "distribution": "choice",
+      "values": [25, 50, 70],
+      "initial": 50
+    },
+    "exploratorySharePct": {
+      "distribution": "choice",
+      "values": [15, 30, 50],
+      "initial": 30
+    },
+    "maintenanceSharePct": {
+      "distribution": "choice",
+      "values": [10, 20, 30],
+      "initial": 20
+    },
+    "differentModelFamily": {
+      "distribution": "choice",
+      "values": [0, 1],
+      "initial": 0
+    },
+    "adaptiveAllocation": {
+      "distribution": "choice",
+      "values": [0, 1],
+      "initial": 0
+    }
+  },
+  "constraints": [
+    {
+      "when": { "name": "automationSharePct", "value": 70 },
+      "left": "exploratorySharePct",
+      "op": "<=",
+      "right": 15
+    }
+  ],
+  "objectives": [
+    { "metric": "productionQuality", "direction": "max", "weight": 1 },
+    { "metric": "totalCost", "direction": "min", "weight": 0 },
+    { "metric": "ciTurnaroundMinutes", "direction": "min", "weight": 0 },
+    { "metric": "humanWorkloadHours", "direction": "min", "weight": 0 },
+    { "metric": "operationalRisk", "direction": "min", "weight": 0 }
+  ],
+  "panels": {
+    "development": {
+      "populations": ["saas-dev", "enterprise-dev"],
+      "scenarios": ["moderate-churn", "high-churn"],
+      "replications": 2
+    },
+    "validation": {
+      "populations": ["saas-val", "legacy-val"],
+      "scenarios": ["flaky-ci", "tight-deadline"],
+      "replications": 2
+    },
+    "heldOut": {
+      "populations": ["startup-test", "regulated-test"],
+      "scenarios": ["volatile-release", "strict-audit"],
+      "replications": 3
+    }
+  },
+  "seeds": { "search": 841, "population": 842, "environment": 843, "analysis": 844 },
+  "draws": 1000,
+  "maxTrials": 144,
+  "search": { "algorithm": "pareto", "evaluations": 8, "probes": 2, "restarts": 1 }
+}

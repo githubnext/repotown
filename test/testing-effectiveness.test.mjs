@@ -1,0 +1,611 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import C from "../public/engine/city.js";
+import { saveOf } from "../src/engine/picker.js";
+import {
+  applyArchitecturalChange,
+  chooseTestingAction,
+  compactTestAssetCohorts,
+  computeAssumptionCorrelation,
+  createAgentTestingBom,
+  createLatentDefect,
+  createTestAsset,
+  createTestingBeliefState,
+  createTestingLedger,
+  DEFECT_CATEGORIES,
+  evaluateCheckExecution,
+  evaluateConditionalDetection,
+  EXECUTION_CAUSES,
+  maintainTestAsset,
+  quarantineTestAsset,
+  reactivateTestAsset,
+  resolveTestingPolicy,
+  resolveTestingStrategy,
+  retireTestAsset,
+  runAgenticTestPipeline,
+  runExploratorySession,
+  TESTING_STRATEGIES,
+  updateTestingBeliefs,
+} from "../src/engine/testing-model.js";
+import {
+  computePairwiseMdv,
+  discoverTestingParetoFrontier,
+  testingSimulation,
+} from "../src/engine/testing-study.js";
+import {
+  EMPIRICAL_CALIBRATION_TARGETS,
+  EPISTEMIC_CATEGORIES,
+  REFERENCE_PATTERNS,
+  runTestingValidationSuite,
+} from "../src/engine/testing-validation.js";
+import {
+  answerTestingQuestion,
+  diagnoseTestingQuestion,
+  sanitizeTestingState,
+  TESTING_STARTER_PROMPTS,
+} from "../src/engine/clover.js";
+import { routeTestingStudy, TESTING_STUDIES } from "../src/engine/clover-studies.js";
+import { createGameplay } from "../src/engine/gameplay.js";
+import { defineGames } from "../src/engine/gameplay-definition.js";
+import { createStudiesService } from "../src/studies/api.mjs";
+import { forecast } from "../public/forecast/engine.js";
+import { studyEvaluator } from "../public/forecast/study.js";
+import { run } from "../scripts/study.mjs";
+
+const TESTING_STUDY_IDS = [
+  "testing-strategy-comparison",
+  "testing-automation-roi",
+  "testing-automation-saturation",
+  "testing-flakiness-trust",
+  "testing-agent-independence",
+  "testing-organizational-maturity",
+  "testing-adaptive-allocation",
+];
+
+function runSim(seed, config, weeks = 14) {
+  const sim = testingSimulation(seed, config);
+  for (let w = 0; w < weeks; w++) sim.advance();
+  return sim.measures();
+}
+
+test("composable testing activities, 10 defect categories, conditional P(D), and deterministic non-redrawing", () => {
+  assert.equal(TESTING_STRATEGIES.length, 8);
+  assert.equal(DEFECT_CATEGORIES.length, 10);
+  assert.equal(EXECUTION_CAUSES.length, 8);
+
+  const hybrid = resolveTestingStrategy({
+    name: "hybrid",
+    design: "adaptive-agent",
+    execution: "automated",
+    evaluation: "invariants",
+  });
+  assert.equal(hybrid.evaluation, "invariants");
+  assert.equal(hybrid.design, "adaptive-agent");
+
+  const stagePolicy = resolveTestingPolicy({
+    defaults: { strategy: "traditional-ci" },
+    components: { payments: { strategy: "property-based" } },
+    stages: { release: { strategy: "exploratory" } },
+  }, { component: "payments", stage: "pull_request" });
+  assert.equal(stagePolicy.primary.name, "property-based");
+
+  const defect = createLatentDefect({
+    seed: 7,
+    id: "def-det-1",
+    codeRevision: "rev-1",
+    category: "functional-logic",
+    severity: 0.75,
+    discoverability: {
+      reproducibility: 1.0,
+      observability: 0.8,
+      triggerComplexity: 0.65,
+      domainKnowledgeRequired: 0.3,
+      specificationAmbiguity: 0.25,
+      affectedComponents: ["auth"],
+    },
+  });
+  assert.equal(defect.status, "latent");
+
+  const asset = createTestAsset({
+    id: "suite-auth",
+    strategy: "traditional-ci",
+    componentIds: ["auth"],
+    oracleQuality: 0.65,
+    relevance: 0.55,
+    flakiness: 0.0,
+    testRevision: 1,
+  });
+
+  const stageProbs = evaluateConditionalDetection(defect, {
+    seed: 7,
+    asset,
+    executionOrdinal: 0,
+  });
+  assert.ok(stageProbs.pTrigger > 0 && stageProbs.pTrigger <= 1);
+  assert.ok(stageProbs.pObserveGivenTrigger > 0 && stageProbs.pObserveGivenTrigger <= 1);
+  assert.ok(stageProbs.pRecognizeGivenObserve > 0 && stageProbs.pRecognizeGivenObserve <= 1);
+  assert.ok(
+    Math.abs(stageProbs.pDetect - stageProbs.pTrigger * stageProbs.pObserveGivenTrigger * stageProbs.pRecognizeGivenObserve) < 1e-12,
+  );
+  assert.equal(stageProbs.deterministic, true);
+
+  // Deterministic non-redrawing: an unchanged deterministic test against unchanged software
+  // must produce identical trigger/observe/recognize outcomes across execution ordinals.
+  let missedSeed = null;
+  for (let s = 1; s <= 200; s++) {
+    const res = evaluateConditionalDetection(defect, { seed: s, asset, executionOrdinal: 0 });
+    if (!res.detected) {
+      missedSeed = s;
+      break;
+    }
+  }
+  assert.notEqual(missedSeed, null);
+  for (let ordinal = 1; ordinal <= 25; ordinal++) {
+    const repeatRes = evaluateConditionalDetection(defect, {
+      seed: missedSeed,
+      asset,
+      executionOrdinal: ordinal,
+    });
+    assert.equal(repeatRes.detected, false);
+  }
+
+  // Exploratory (adaptive) sessions vary scenarios across execution ordinals while experiencing novelty decay.
+  const expFirst = evaluateConditionalDetection(defect, {
+    seed: missedSeed,
+    strategy: "exploratory",
+    executionOrdinal: 0,
+    sessionOrdinalOnRevision: 0,
+  });
+  const expLater = evaluateConditionalDetection(defect, {
+    seed: missedSeed,
+    strategy: "exploratory",
+    executionOrdinal: 3,
+    sessionOrdinalOnRevision: 3,
+  });
+  assert.equal(expFirst.deterministic, false);
+  assert.ok(expLater.pTrigger < expFirst.pTrigger);
+});
+
+test("high code coverage can coexist with poor defect detection when test oracles are weak", () => {
+  const weakOracle = runSim(73, {
+    strategy: "generative",
+    automationSharePct: 90,
+    exploratorySharePct: 0,
+    oracleStrengthPct: 18,
+  }, 14);
+  const strongOracle = runSim(73, {
+    strategy: "property-based",
+    automationSharePct: 75,
+    exploratorySharePct: 15,
+    oracleStrengthPct: 88,
+  }, 14);
+
+  assert.ok(weakOracle.codeCoverage >= 0.65, `expected high code coverage, got ${weakOracle.codeCoverage}`);
+  assert.ok(weakOracle.behavioralCoverage < strongOracle.behavioralCoverage);
+  assert.ok(weakOracle.mutationScore < strongOracle.mutationScore);
+  assert.ok(weakOracle.actualDefectDetection < strongOracle.actualDefectDetection);
+});
+
+test("exploratory testing discovers ambiguous defects, accumulates domain knowledge, and converts finds into regression assets", () => {
+  const ambiguousDefects = Array.from({ length: 12 }, (_, i) => createLatentDefect({
+    seed: 19 + i,
+    id: `ambig-${i}`,
+    codeRevision: "rev-ambig",
+    category: i % 2 === 0 ? "missing-requirements" : "usability-accessibility",
+    severity: 0.82,
+    discoverability: {
+      reproducibility: 0.88,
+      observability: 0.86,
+      triggerComplexity: 0.28,
+      domainKnowledgeRequired: 0.90,
+      specificationAmbiguity: 0.92,
+      affectedComponents: ["checkout"],
+    },
+  }));
+
+  const ciEval = evaluateConditionalDetection(ambiguousDefects[0], {
+    seed: 19,
+    strategy: "traditional-ci",
+  });
+  const expEval = evaluateConditionalDetection(ambiguousDefects[0], {
+    seed: 19,
+    strategy: "exploratory",
+    npcExpertise: 0.9,
+    domainKnowledge: 0.9,
+    componentFamiliarity: 0.88,
+  });
+  assert.ok(expEval.pDetect > ciEval.pDetect, `exploratory P(D)=${expEval.pDetect} should exceed CI P(D)=${ciEval.pDetect}`);
+
+  const beliefs = createTestingBeliefState({
+    domainExpertise: 0.9,
+    componentFamiliarity: { checkout: 0.88 },
+  });
+  const session = runExploratorySession({
+    seed: 19,
+    sessionId: "charter-checkout",
+    tick: 3,
+    defects: ambiguousDefects,
+    beliefs,
+    component: "checkout",
+    hours: 8.0,
+    convertDiscoveries: true,
+  });
+  assert.ok(session.documentationGain > 0);
+  assert.ok(session.requirementsClarityGain > 0);
+  assert.ok(session.knowledgeTransferGain > 0);
+  assert.ok(session.discoveredDefects.length > 0);
+  assert.equal(session.createdRegressionAssets.length, session.discoveredDefects.length);
+  assert.ok(session.createdRegressionAssets[0].protectedDefectIds.includes(session.discoveredDefects[0]));
+});
+
+test("test assets deteriorate under architectural churn, respond to maintenance/quarantine/retirement, and compact into cohorts", () => {
+  const asset = createTestAsset({
+    id: "asset-ui-1",
+    strategy: "traditional-ci",
+    componentIds: ["ui", "router"],
+    createdAt: 0,
+    oracleQuality: 0.82,
+    relevance: 0.86,
+    flakiness: 0.03,
+  });
+
+  for (let step = 1; step <= 6; step++) {
+    applyArchitecturalChange(asset, {
+      changedComponents: ["ui"],
+      interfaceVolatility: 0.75,
+      dependencyChurn: 0.55,
+      behaviorShift: 0.65,
+    });
+  }
+  const debtBeforeRepair = asset.maintenanceDebt;
+  assert.ok(debtBeforeRepair > 0.25);
+  assert.ok((asset.obsolescence ?? 0) > 0.15);
+  assert.ok(asset.relevance < 0.86);
+
+  quarantineTestAsset(asset, 6);
+  assert.equal(asset.status, "quarantined");
+
+  maintainTestAsset(asset, { now: 7, effortFraction: 0.92, oracleImprovement: 0.08 });
+  reactivateTestAsset(asset, 7);
+  assert.equal(asset.status, "active");
+  assert.ok(asset.maintenanceDebt < debtBeforeRepair * 0.12);
+
+  retireTestAsset(asset, 8);
+  assert.equal(asset.status, "retired");
+
+  // Cohort compaction bounds enterprise suite cardinality while preserving total cohort count.
+  const largeSuite = Array.from({ length: 180 }, (_, idx) => createTestAsset({
+    id: `bulk-${idx}`,
+    strategy: idx % 2 === 0 ? "traditional-ci" : "ai-generated",
+    componentIds: [idx % 3 === 0 ? "core" : "api"],
+    oracleQuality: 0.65,
+    relevance: 0.7,
+    flakiness: 0.04,
+  }));
+  const compacted = compactTestAssetCohorts(largeSuite, 32);
+  assert.ok(compacted.length <= 32);
+  const totalWeight = compacted.reduce((sum, item) => sum + (item.cohortSize ?? 1), 0);
+  assert.equal(totalWeight, 180);
+});
+
+test("economics ledger enforces single-entry cost conservation, positive vs negative ROI, break-even, and MDV", () => {
+  const profitable = createTestingLedger();
+  profitable.charge("impl-1", "implementation", 1200, 0);
+  assert.throws(() => profitable.charge("impl-1", "implementation", 1200, 0), /Duplicate testing cost charge/);
+  for (let t = 1; t <= 8; t++) {
+    profitable.charge(`comp-${t}`, "compute", 45, t);
+    profitable.charge(`maint-${t}`, "maintenance", 55, t);
+  }
+  assert.equal(profitable.checkConservation(), true);
+  const profSummary = profitable.summary({
+    avoidedIncidentCost: 4200,
+    uniqueConfirmedDefects: 14,
+    severityWeightedDefects: 9.5,
+  });
+  assert.equal(profSummary.testingCost, profSummary.manualTotal + profSummary.automatedTotal);
+  assert.ok(profSummary.roi > 0);
+  assert.ok(profSummary.automationRoi > 0);
+  assert.ok(profSummary.realizedBreakEvenTick >= 0);
+
+  const unprofitable = createTestingLedger();
+  unprofitable.charge("heavy-impl", "implementation", 9000, 0);
+  unprofitable.charge("heavy-maint", "maintenance", 2400, 1);
+  unprofitable.charge("heavy-triage", "triage", 1100, 1);
+  assert.equal(unprofitable.checkConservation(), true);
+  const lossSummary = unprofitable.summary({
+    avoidedIncidentCost: 600,
+    uniqueConfirmedDefects: 1,
+    severityWeightedDefects: 0.4,
+  });
+  assert.ok(lossSummary.roi < 0);
+  assert.equal(lossSummary.realizedBreakEvenTick, -1);
+
+  const mdvGain = computePairwiseMdv(
+    { uniqueConfirmedDefects: 12, severityWeightedDiscovery: 7.4, testingCost: 5500 },
+    { uniqueConfirmedDefects: 6, severityWeightedDiscovery: 3.8, testingCost: 4000 },
+  );
+  assert.ok(mdvGain.mdvPerThousandUsd > 0);
+  assert.ok(mdvGain.severityWeightedMdvPerThousandUsd > 0);
+});
+
+test("GitHub Actions check execution separates observable symptoms from underlying causes and flaky suites erode NPC signal trust", () => {
+  const flakyAsset = createTestAsset({
+    id: "flaky-e2e",
+    strategy: "traditional-ci",
+    componentIds: ["web"],
+    flakiness: 0.65,
+    oracleQuality: 0.7,
+    relevance: 0.7,
+  });
+
+  let sawFlakyOutcome = false;
+  for (let i = 0; i < 30; i++) {
+    const check = evaluateCheckExecution({
+      seed: 101 + i,
+      runKey: `run:${i}`,
+      assets: [flakyAsset],
+      defects: [],
+      environmentFidelity: 0.9,
+      executionOrdinal: i,
+    });
+    assert.equal("underlyingCause" in check.observable, false);
+    if (check.latent.underlyingCause === "flaky-test") {
+      sawFlakyOutcome = true;
+      assert.equal(check.observable.conclusion, "failure");
+    }
+  }
+  assert.equal(sawFlakyOutcome, true);
+
+  const beliefs = createTestingBeliefState({ signalTrust: 0.82 });
+  for (let i = 0; i < 10; i++) {
+    updateTestingBeliefs(beliefs, {
+      type: "investigation-outcome",
+      genuineDefect: false,
+      cause: "flaky-test",
+    });
+  }
+  assert.ok(beliefs.signalTrust < 0.45);
+
+  const decision = chooseTestingAction(beliefs, {
+    checkFailed: true,
+    deadlinePressure: 0.88,
+    maintenanceBacklogRatio: 0.6,
+    retriesUsed: 0,
+    maxRetries: 3,
+  });
+  assert.ok(
+    decision.decision === "retry-check" || decision.decision === "accept-release-risk",
+    `expected low-trust high-pressure bypass/retry, got ${decision.decision}`,
+  );
+
+  // Study simulation exercises the real GitHub Actions runtime.
+  const simMeasures = runSim(7, { strategy: "traditional-ci", automationSharePct: 65 }, 6);
+  assert.ok(simMeasures.ciTurnaroundMinutes > 0);
+  assert.ok(simMeasures.testingCost > 0);
+});
+
+test("agentic testing pipeline enforces the 4-stage funnel and models correlated implementation-test errors", () => {
+  const authorBom = createAgentTestingBom("alpha");
+  const sameCorr = computeAssumptionCorrelation(authorBom, authorBom, { separateAgents: false });
+  const indepBom = createAgentTestingBom("beta");
+  const indepCorr = computeAssumptionCorrelation(authorBom, indepBom, {
+    separateAgents: true,
+    differentModelFamilies: true,
+    independentSpecifications: true,
+    humanReview: true,
+    humanReviewRigor: 0.85,
+    propertyBasedValidation: true,
+    historicalDefectReplay: true,
+  });
+  assert.ok(sameCorr > indepCorr + 0.45);
+
+  let sharedAccepted = 0;
+  let sharedCorrelated = 0;
+  let indepAccepted = 0;
+  let indepCorrelated = 0;
+
+  for (let i = 0; i < 80; i++) {
+    const shared = runAgenticTestPipeline({
+      seed: 137,
+      candidateId: `shared-${i}`,
+      tick: i,
+      authorAssumptionFault: true,
+      authorBom,
+      testBom: authorBom,
+      independence: { separateAgents: false, humanReview: false },
+    });
+    if (shared.accepted) {
+      sharedAccepted++;
+      if (shared.asset.encodesIncorrectBehavior) sharedCorrelated++;
+    }
+
+    const independent = runAgenticTestPipeline({
+      seed: 137,
+      candidateId: `indep-${i}`,
+      tick: i,
+      authorAssumptionFault: true,
+      authorBom,
+      testBom: indepBom,
+      independence: {
+        separateAgents: true,
+        differentModelFamilies: true,
+        independentSpecifications: true,
+        humanReview: true,
+        humanReviewRigor: 0.85,
+        propertyBasedValidation: true,
+        historicalDefectReplay: true,
+      },
+    });
+    if (independent.accepted) {
+      indepAccepted++;
+      if (independent.asset.encodesIncorrectBehavior) indepCorrelated++;
+    }
+  }
+
+  assert.ok(sharedAccepted > 0 && sharedAccepted < 80, "4-stage funnel should filter candidates");
+  assert.ok(indepAccepted > 0 && indepAccepted < 80);
+  const sharedRate = sharedCorrelated / sharedAccepted;
+  const indepRate = indepCorrelated / indepAccepted;
+  assert.ok(sharedRate > indepRate, `expected shared correlated rate (${sharedRate}) > independent (${indepRate})`);
+});
+
+test("town simulation and Clover diagnostics preserve strict epistemic boundary between player view and ground truth", () => {
+  const options = {
+    step: 1 / 72,
+    seed: "testing-epistemic",
+    simulation: {
+      setupMinutes: 0,
+      manualMinutes: 0,
+      meetings: [],
+      focusMinutes: 1,
+      testing: { defaultStrategy: "traditional-ci" },
+    },
+  };
+  const world = C.createWorld(C.emptyCity("sample/testing"), options);
+  for (let step = 0; step < 24; step++) world.step();
+
+  const publicTesting = world.playbooks.testing(false);
+  const truthTesting = world.playbooks.testing(true);
+
+  assert.equal("groundTruth" in publicTesting, false);
+  assert.equal(
+    publicTesting.confirmedDefects.some(d => d.status === "latent" || d.status === "suspected"),
+    false,
+  );
+  assert.equal(
+    publicTesting.recentChecks.some(c => "underlyingCause" in c),
+    false,
+  );
+  assert.ok("groundTruth" in truthTesting);
+  assert.equal(typeof truthTesting.groundTruth.latentDefectCount, "number");
+
+  // Player interventions mutate testing configuration cleanly and round-trip through save/load.
+  assert.equal(world.playbooks.testingIntervene("invest-strategy", { strategy: "property-based" }), true);
+  assert.equal(world.playbooks.testingIntervene("set-release-pressure", { releasePressure: 0.72 }), true);
+  assert.equal(world.playbooks.testingIntervene("run-exploratory-session", { hours: 2.5 }), true);
+
+  const saved = JSON.parse(JSON.stringify(saveOf(world)));
+  const restored = C.createWorld(saved.data, options, { lots: saved.lots, playbookState: saved.playbooks });
+  assert.equal(restored.playbooks.testing(false).releasePressure, 0.72);
+  assert.equal(restored.playbooks.testing(false).assets.activeCount, world.playbooks.testing(false).assets.activeCount);
+
+  // Clover sanitizer strips injected ground-truth fields and answers all 6 starter prompts.
+  const poisonedState = {
+    ...truthTesting,
+    defects: [
+      { id: "secret-latent-bug", status: "latent", severity: 0.99, componentId: "vault" },
+      { id: "known-escaped-bug", status: "escaped", severity: 0.7, componentId: "checkout" },
+    ],
+  };
+  const sanitized = sanitizeTestingState(poisonedState);
+  assert.equal(sanitized.confirmedDefects.some(d => d.id === "secret-latent-bug"), false);
+  assert.equal(sanitized.confirmedDefects.some(d => d.id === "known-escaped-bug"), true);
+
+  for (const starter of TESTING_STARTER_PROMPTS) {
+    const diag = diagnoseTestingQuestion(starter.prompt, poisonedState);
+    assert.ok(diag, `expected diagnosis for: ${starter.prompt}`);
+    assert.equal(diag.studyId, starter.studyId);
+    assert.equal(diag.answer.includes("secret-latent-bug"), false);
+    assert.ok(answerTestingQuestion(starter.prompt, poisonedState).includes(`/studies run ${starter.studyId}`));
+    const routed = routeTestingStudy(starter.prompt);
+    assert.ok(routed, `expected study route for: ${starter.prompt}`);
+  }
+  assert.equal(TESTING_STUDIES.length, 7);
+});
+
+test("Studies A-G, 5-objective Pareto frontier, forecast specification, and campaign gameplay execute reproducibly", async () => {
+  const storageDir = await mkdtemp(join(tmpdir(), "repotown-testing-studies-"));
+  try {
+    const service = createStudiesService({ cwd: storageDir });
+    const listed = await service.list({ query: "testing-", limit: 50 });
+    const listedIds = new Set(listed.studies.map(s => s.id));
+    for (const id of TESTING_STUDY_IDS) {
+      assert.ok(listedIds.has(id), `missing study ${id} in catalog`);
+      const desc = await service.describe(id);
+      assert.equal(desc.id, id);
+      assert.ok(desc.arms.count >= 6);
+      const schema = await service.schema(id);
+      assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
+      const plan = await service.plan(id, { seeds: [7, 19], steps: 4 });
+      assert.ok(plan.trials.totalTrials >= 12);
+    }
+
+    // Run reproducible 2-seed verification on Study A and confirm identical deterministic replay.
+    const runA = await service.run("testing-strategy-comparison", { seeds: [7, 19], steps: 5, jobs: 2 });
+    const runB = await service.run("testing-strategy-comparison", { seeds: [7, 19], steps: 5, jobs: 2 });
+    assert.equal(runA.status, "completed");
+    assert.equal(runB.status, "completed");
+    const resultsA = await service.results(runA.runId);
+    const resultsB = await service.results(runB.runId);
+    assert.deepEqual(resultsA.arms, resultsB.arms);
+
+    // Verify 5-objective Pareto frontier discovery without single-score collapse.
+    const paretoFrontier = discoverTestingParetoFrontier({
+      seeds: [7, 19],
+      weeks: 6,
+    });
+    assert.ok(paretoFrontier.length >= 2, "expected multiple trade-off allocations on the 5-objective Pareto frontier");
+    for (const point of paretoFrontier) {
+      assert.ok("productionQuality" in point.metrics);
+      assert.ok("totalCost" in point.metrics);
+      assert.ok("deliveredFeatures" in point.metrics);
+      assert.ok("humanWorkloadHours" in point.metrics);
+      assert.ok("operationalRisk" in point.metrics);
+    }
+
+    // Verify Monte Carlo forecast specification on testing-adaptive-allocation.
+    const forecastSpec = JSON.parse(
+      readFileSync(new URL("../public/forecast/testing-allocation.json", import.meta.url), "utf8"),
+    );
+    const fastSpec = {
+      ...forecastSpec,
+      horizons: [4, 6],
+      sampling: { ...forecastSpec.sampling, blocks: 2, maxTrials: 24 },
+    };
+    const evaluate = await studyEvaluator(fastSpec, run);
+    const forecastReport = await forecast(fastSpec, evaluate, { source: "test", jobs: 2 });
+    assert.ok("greeks" in forecastReport);
+    assert.equal(forecastReport.blocks.length, 2);
+    assert.equal(forecastReport.greeks.length, fastSpec.sensitivities.length);
+
+    // Verify configurable campaign gameplay definition (`testing-effectiveness`).
+    const catalog = JSON.parse(
+      readFileSync(new URL("../src/engine/gameplay.contributes.json", import.meta.url), "utf8"),
+    );
+    const games = defineGames(catalog);
+    assert.ok(games.find(g => g.id === "testing-effectiveness"), "expected testing-effectiveness campaign game");
+    const entry = catalog.contributes.find(c => c.id === "testing-effectiveness");
+    const session = createGameplay(7, { definition: JSON.stringify(entry) });
+    const view = session.snapshot();
+    assert.equal(view.game.id, "testing-effectiveness");
+    assert.equal(view.game.chapters.length, 3);
+  } finally {
+    await rm(storageDir, { recursive: true, force: true });
+  }
+});
+
+test("scientific validation suite verifies 7 POM patterns, empirical calibration, history matching, sensitivity, and held-out interventions", () => {
+  assert.equal(EPISTEMIC_CATEGORIES.length, 4);
+  assert.equal(REFERENCE_PATTERNS.length, 7);
+  assert.ok(EMPIRICAL_CALIBRATION_TARGETS.length >= 5);
+
+  const evidenceCatalog = JSON.parse(
+    readFileSync(new URL("../spec/empirical/testing-evidence.json", import.meta.url), "utf8"),
+  );
+  const report = runTestingValidationSuite({ evidenceCatalog });
+
+  assert.equal(report.patterns.passedCount, 7, JSON.stringify(report.patterns.results?.filter(p => !p.passed)));
+  assert.equal(report.calibration.allCalibrated, true);
+  assert.ok(report.calibration.maxImplausibility <= 3.0);
+  assert.ok(report.historyMatching.nroyCount > 0);
+  assert.ok(Object.keys(report.sensitivity.indices).length >= 5);
+  assert.ok(Array.isArray(report.sensitivity.identifiability.collinearPairs));
+  assert.equal(report.heldOutInterventions.allValidated, true);
+  assert.equal(report.catalogCheck.valid, true);
+  assert.ok(report.limitations.length >= 4);
+});
