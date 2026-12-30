@@ -91,6 +91,34 @@ cityTest("A simulated session announces its status as a separate sentence from i
   assert.doesNotMatch(result.text, /[.!?],/);
 });
 
+cityTest("the live status follows the selected simulated session as it finishes, but never overwrites another announcement", async ({ evaluate, navigate }) => {
+  await navigate("?config=%7B%7D&cityTime");
+  const result = await evaluate(async ({ town, RepoTown, document, requestAnimationFrame }) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const v = town.viewer, info = v.el.querySelector(".ccity-info");
+    document.querySelector('button[data-pick="issues"]').click();
+    const row = [...document.querySelectorAll("button")].find(button => button.textContent.startsWith("#1 Fix the station clock"));
+    row.dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+    const start = document.querySelector("dialog[open] .ccity-session");
+    start.focus();
+    start.click();
+    v.el.querySelector(".ccity-chat form").requestSubmit();
+    const session = v.model.entities.find(e => e.sessionPrompt);
+    v.select(session.id);
+    const pending = info.textContent;
+    for (let seconds = 0; seconds < 120 && v.model.byId.get(session.id).state !== "success"; seconds++) RepoTown.advanceTime(v.debugId, { game: 1 });
+    const done = info.textContent, finished = v.model.byId.get(session.id).state;
+    v.select("bug");
+    const other = info.textContent;
+    return { pending, done, finished, other };
+  });
+  assert.match(result.pending, /Pending/);
+  assert.equal(result.finished, "success");
+  assert.match(result.done, /Completed/);
+  assert.doesNotMatch(result.done, /Pending/);
+  assert.match(result.other, /^Issue #1 /);
+});
+
 cityTest("starting a simulated session from the inspector keeps keyboard focus in the town", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ town, document, requestAnimationFrame }) => {
