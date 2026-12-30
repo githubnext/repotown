@@ -41,6 +41,23 @@ legacy compatibility or migration work. Prefer the simplest direct
 implementation for the current state and do not preserve old APIs, data
 formats, or behavior unless explicitly requested.
 
+## Draft pull requests and checkpoints
+
+For implementation work, open a draft pull request as soon as the first
+meaningful commit is pushed. Do not wait for the full change or test suite.
+Commit and push each coherent increment as you go, and checkpoint pending
+work before starting long-running checks or pausing the session. A local
+commit alone is not a checkpoint: push it so progress survives a disconnect.
+
+While the PR is a draft, run the smallest relevant check for each checkpoint
+(for example, a focused test or `git diff --check` for docs-only changes).
+Note failing or deferred checks and remaining work in the draft rather than
+waiting for full validation to save progress.
+
+Once implementation is complete, run the normal pre-review validation and
+mark the PR ready for review. Resume the regular PR loop: monitor required
+checks, address failures and review feedback, and push follow-up fixes.
+
 ## Pull request videos and screenshots
 
 For visible or interactive changes, record a short video showing the changed
