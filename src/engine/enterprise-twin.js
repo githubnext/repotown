@@ -1,6 +1,7 @@
 // Illustrative continuation host for the CAO coordinator. Decisions use
 // pre-dispatch signals; only the execution host sees the sampled outcomes.
 import { createCAO } from "./cao.js";
+import { createLifecycleRecorder, projectTemporalResolution, reduceEnterpriseFlow } from "./enterprise-measurement.js";
 import { sum } from "./experiment-statistics.js";
 import { random } from "./util.js";
 
@@ -59,10 +60,26 @@ export function enterpriseTrial(seed, input) {
   const teams = [...new Set(inventory.map(r => teamOf(r.name)))];
   const inFlight = [], tasks = new Map(), touched = new Set(), visits = new Map();
   const teamClean = new Map(), agentHistory = new Map();
-  const queue = Array.from({ length: initial.reviewQueue }, () => ({ ready: 0, hours: 1, repo: null,
-    accepted: false, sustained: false, incident: false, recurrent: false, maintenance: 0 }));
+  const recorder = createLifecycleRecorder();
+  const queue = Array.from({ length: initial.reviewQueue }, (_, idx) => {
+    const itemId = `initial-review-${idx + 1}`;
+    /** @type {Record<string, any>} */
+    const causal = {
+      itemId,
+      repositoryId: null,
+      teamId: teams[0] ?? null,
+      organizationId: teams[0] ?? null,
+      workerId: null,
+    };
+    recorder.record({
+      ...causal,
+      at: 0, type: "queue_entered", stage: "review", reason: "initial_backlog",
+    });
+    return { itemId, causal, ready: 0, hours: 1, repo: null, team: teams[0] ?? null,
+      accepted: false, sustained: false, incident: false, recurrent: false, maintenance: 0 };
+  });
   let day = 0, hour = 0, debt = initial.debt, pending = initial.hidden, next, trace, daily, cancellations = 0;
-  let peak = queue.length, overhead = 0;
+  let peak = queue.length, overhead = 0, reviewSaturationHours = 0, budgetExhaustionDay = -1, rejectSeq = 0;
   const totals = emptyFlows();
   const add = (repo, k, n = 1) => {
     totals[k] += n;
@@ -152,13 +169,64 @@ export function enterpriseTrial(seed, input) {
         if (e.stage === "executed") overhead += e.credits / 1000;
         return;
       }
-      const repo = targets.get(e.repo).repo;
+      const row = targets.get(e.repo);
+      const repo = row.repo;
+      const team = teamOf(repo);
+      const organization = row.organization ?? team;
       trace.push({ repo, campaign: e.campaign, stage: e.stage, hour, worker: e.worker ?? null,
         reason: e.reason ?? null, mode: e.mode ?? null, runtime: tasks.get(e.target)?.runtime ?? null });
-      if (e.stage === "rejected") add(repo, "rejected");
+      if (e.stage === "rejected") {
+        add(repo, "rejected");
+        const itemId = e.target ?? `rejected-${day}-${hour}-${++rejectSeq}`;
+        const causal = {
+          itemId, campaignId: e.campaign, repositoryId: repo, teamId: team, organizationId: organization,
+          workerId: e.worker ?? null, workflowId: e.workflow ?? "maintenance",
+          dispatchId: e.orchestration != null ? `orch-${e.orchestration}` : null,
+        };
+        recorder.record({ ...causal, at: hour, type: "arrived", stage: "admission" });
+        recorder.record({ ...causal, at: hour, type: "rejected", stage: "admission", reason: e.reason ?? "rejected" });
+        if (budgetExhaustionDay < 0 && (e.reason === "enterprise budget" || e.reason === "campaign budget")) {
+          budgetExhaustionDay = day;
+        }
+        return;
+      }
+      if (e.stage === "admitted") {
+        const task = tasks.get(e.target);
+        const resourceId = infrastructureMode === "isolated" ? `${team}/runners` : "fleet/runners";
+        const causal = {
+          itemId: e.target, campaignId: e.campaign, repositoryId: repo, teamId: team, organizationId: organization,
+          workerId: e.worker ?? null, workflowId: e.workflow ?? "maintenance",
+          runId: e.run ?? e.target, dispatchId: e.dispatch != null ? `dispatch-${e.dispatch}` : null,
+        };
+        if (task) {
+          task.admittedAt = hour;
+          task.causal = causal;
+          task.runnerResourceId = resourceId;
+        }
+        recorder.record({ ...causal, at: hour, type: "arrived", stage: "admission" });
+        recorder.record({ ...causal, at: hour, type: "admitted", stage: "admission" });
+        recorder.record({ ...causal, at: hour, type: "queue_entered", stage: "runner" });
+        recorder.record({ ...causal, at: hour, type: "resource_acquired", stage: "runner",
+          resourceType: "runner", resourceId, units: 1 });
+        return;
+      }
       if (e.stage !== "executed") return;
       const task = tasks.get(e.target);
       tasks.delete(e.target);
+      const causal = task.causal ?? {
+        itemId: e.target, campaignId: e.campaign, repositoryId: repo, teamId: team, organizationId: organization,
+        workerId: e.worker ?? null, workflowId: e.workflow ?? "maintenance",
+        runId: e.run ?? e.target, dispatchId: e.dispatch != null ? `dispatch-${e.dispatch}` : null,
+      };
+      const admittedAt = task.admittedAt ?? hour;
+      const waitEnd = Math.min(hour, admittedAt + task.wait);
+      const resourceId = task.runnerResourceId ?? (infrastructureMode === "isolated" ? `${team}/runners` : "fleet/runners");
+      recorder.record({ ...causal, at: waitEnd, type: "queue_exited", stage: "runner", durationHours: task.wait });
+      recorder.record({ ...causal, at: waitEnd, type: "service_started", stage: "runner" });
+      recorder.record({ ...causal, at: hour, type: "service_completed", stage: "runner",
+        durationHours: task.runtime, outcome: task.success ? (task.proposed ? "proposal" : "noop") : "failure" });
+      recorder.record({ ...causal, at: hour, type: "resource_released", stage: "runner",
+        resourceType: "runner", resourceId, units: 1 });
       touched.add(repo);
       visits.set(repo, (visits.get(repo) ?? 0) + 1);
       add(repo, "executions");
@@ -167,7 +235,10 @@ export function enterpriseTrial(seed, input) {
       add(repo, "tokens", task.tokens);
       if (!task.success || !task.proposed) return;
       add(repo, "proposals");
-      queue.push({ ...task, ready: hour + task.delay, hours: task.hours + Number(e.mode === "review") });
+      const ready = hour + task.delay;
+      const reviewHours = task.hours + Number(e.mode === "review");
+      queue.push({ ...task, itemId: causal.itemId, causal, ready, hours: reviewHours });
+      recorder.record({ ...causal, at: ready, type: "queue_entered", stage: "review" });
     },
   }, { empirical: adapter });
   function step() {
@@ -182,18 +253,47 @@ export function enterpriseTrial(seed, input) {
       cao.tick(hour);
       peak = Math.max(peak, queue.length);
     }
-    const processReviews = (items, capacity) => {
+    const processReviews = (items, capacity, poolSize, poolId) => {
       let available = capacity;
+      const shiftStart = Math.max(0, hour - 6);
+      const parallel = Math.max(1e-9, poolSize);
       for (const item of items) {
         if (item.ready >= hour || !available) continue;
+        const consumedBefore = capacity - available;
         const used = Math.min(available, item.hours);
         available -= used;
         item.hours -= used;
+        const wallStart = Math.min(hour, Math.max(item.ready, shiftStart + consumedBefore / parallel));
+        const wallEnd = Math.min(hour, wallStart + used / parallel);
+        const wallDur = Math.max(0, wallEnd - wallStart);
+        const causal = item.causal ?? {
+          itemId: item.itemId ?? `review-${day}-${hour}`,
+          repositoryId: item.repo ?? null,
+          teamId: item.repo ? teamOf(item.repo) : (item.team ?? teams[0] ?? null),
+          organizationId: item.repo ? (targets.get(item.repo)?.organization ?? teamOf(item.repo)) : (teams[0] ?? null),
+          workerId: item.worker ?? null,
+        };
+        recorder.record({ ...causal, at: wallStart, type: "queue_exited", stage: "review" });
+        recorder.record({ ...causal, at: wallStart, type: "service_started", stage: "review" });
+        recorder.record({ ...causal, at: wallStart, type: "resource_acquired", stage: "review",
+          resourceType: "reviewer", resourceId: poolId, units: 1 });
         if (item.repo) add(item.repo, "attention", used);
-        if (item.hours > 0) continue;
+        if (item.hours > 0) {
+          recorder.record({ ...causal, at: wallEnd, type: "service_interrupted", stage: "review",
+            durationHours: wallDur, effortHours: used, reason: "shift_end" });
+          recorder.record({ ...causal, at: wallEnd, type: "resource_released", stage: "review",
+            resourceType: "reviewer", resourceId: poolId, units: 1 });
+          recorder.record({ ...causal, at: wallEnd, type: "queue_entered", stage: "review", reason: "shift_resume" });
+          continue;
+        }
         queue.splice(queue.indexOf(item), 1);
         add(item.repo, "reviewed");
         const accepted = item.accepted && item.sustained && !item.incident;
+        recorder.record({ ...causal, at: wallEnd, type: "service_completed", stage: "review",
+          durationHours: wallDur, effortHours: used,
+          outcome: accepted ? "clean" : (item.accepted ? "accepted_with_issue" : "rejected_in_review") });
+        recorder.record({ ...causal, at: wallEnd, type: "resource_released", stage: "review",
+          resourceType: "reviewer", resourceId: poolId, units: 1 });
         if (item.accepted) add(item.repo, "accepted");
         if (accepted) {
           add(item.repo, "clean");
@@ -210,21 +310,38 @@ export function enterpriseTrial(seed, input) {
         if (item.incident) add(item.repo, "incidents");
         if (item.recurrent) add(item.repo, "recurrent");
         add(item.repo, "maintenance", item.maintenance);
+        if (item.maintenance > 0 || item.recurrent) {
+          recorder.record({ ...causal, parentId: causal.itemId, itemId: `${causal.itemId}:rework`,
+            at: wallEnd, type: "rework_scheduled", stage: "rework", effortHours: item.maintenance,
+            reason: item.recurrent ? "recurrent_defect" : "maintenance_followup" });
+        }
         debt += item.maintenance;
         pending = Math.max(0, pending - 1);
+      }
+      if (available <= 1e-9 && capacity > 0) {
+        reviewSaturationHours += 6 * (poolSize / Math.max(1, reviewers));
       }
     };
     if (!reviewerCalendar || day % 7 < 5) {
       if (reviewMode === "calendar") {
         const perTeam = reviewers / teams.length;
         for (const team of teams) {
-          processReviews(queue.filter(item => !item.repo || teamOf(item.repo) === team), perTeam * 6);
+          processReviews(queue.filter(item => !item.repo || teamOf(item.repo) === team), perTeam * 6, perTeam, `${team}/reviewers`);
         }
       } else {
-        processReviews(queue.slice(), reviewers * 6);
+        processReviews(queue.slice(), reviewers * 6, reviewers, "fleet/reviewers");
       }
     }
     if (backlogMode === "weekly-cancel" && day % 7 === 6) {
+      for (const item of queue) {
+        const causal = item.causal ?? {
+          itemId: item.itemId ?? `canceled-${day}-${hour}`,
+          repositoryId: item.repo ?? null,
+          teamId: item.repo ? teamOf(item.repo) : (item.team ?? teams[0] ?? null),
+        };
+        recorder.record({ ...causal, at: hour, type: "canceled", stage: "review",
+          reason: "weekly-cancel", outcome: "canceled" });
+      }
       cancellations += queue.length;
       queue.splice(0, queue.length);
     }
@@ -254,7 +371,29 @@ export function enterpriseTrial(seed, input) {
       teamInequality, cancellations,
       saturation: totals.rejected / Math.max(1, totals.executions + totals.rejected) };
   }
-  return { step, read };
+  function inspect(inspectOptions = {}) {
+    const horizonHours = Math.max(hour, 0);
+    const events = recorder.snapshotEvents(horizonHours);
+    const flow = reduceEnterpriseFlow(events, {
+      horizonHours,
+      teams,
+      runnerCapacity: concurrency,
+      reviewerCapacity: reviewers,
+      reviewerShiftHoursPerDay: 6,
+      reviewerCalendar,
+      reviewSaturationHours,
+      initialReviewQueue: initial.reviewQueue,
+      surgeWindowHours: inspectOptions.surgeWindowHours ?? [14 * 24, 21 * 24],
+      debt,
+      budgetExhaustionDay,
+      stationaryWindow: inspectOptions.stationaryWindow ?? null,
+    });
+    const temporal = inspectOptions.includeTemporal === false
+      ? null
+      : projectTemporalResolution(events, { horizonHours });
+    return { events, flow, temporal };
+  }
+  return { step, read, inspect };
 }
 
 export function twinTrial(seed, { limit }) {
@@ -319,6 +458,7 @@ export function campaignSurgeTrial(seed, config) {
     agentMode: factors.agentMode,
   });
   let peakAfterSurge = 0, peakDay = null, recoveryDays = -1;
+  let cachedInspectDay = -1, cachedInspect = null;
   function step() {
     model.step();
     const state = model.read();
@@ -330,12 +470,26 @@ export function campaignSurgeTrial(seed, config) {
     }
     return state;
   }
+  function inspect(inspectOptions = {}) {
+    const curDay = model.read().day;
+    if (!inspectOptions.stationaryWindow && inspectOptions.includeTemporal !== false && cachedInspectDay === curDay && cachedInspect) {
+      return cachedInspect;
+    }
+    const result = model.inspect(inspectOptions);
+    if (!inspectOptions.stationaryWindow && inspectOptions.includeTemporal !== false) {
+      cachedInspectDay = curDay;
+      cachedInspect = result;
+    }
+    return result;
+  }
   function read() {
-    return { ...model.read(), recoveryDays, peakAfterSurge, ...Object.fromEntries(
+    const base = model.read();
+    const { flow } = inspect({ includeTemporal: false });
+    return { ...base, ...flow.scalars, recoveryDays, peakAfterSurge, ...Object.fromEntries(
       Object.entries(factors).map(([name, value]) => [`factor${name[0].toUpperCase()}${name.slice(1)}`, value === "sampled" ||
         value === "calendar" || value === "frozen-synthetic" || value === "weekly-cancel" ||
         value === "isolated" || value === "adaptive" ? 1 : 0]),
     ) };
   }
-  return { step, read };
+  return { step, read, inspect };
 }

@@ -16,7 +16,7 @@ cityTest("enterprise campaign surge exposes factorial assumptions and model limi
     document.querySelectorAll("details").forEach(details => { details.open = true; });
     return document.body.innerText;
   });
-  assert.match(text, /512 attempts/);
+  assert.match(text, /1024 attempts|1,024 attempts/);
   assert.match(text, /Pooled versus calendar-aware reviewer capacity/);
   assert.match(text, /Clean maintenance changes/);
   assert.match(text, /not general product delivery/);
@@ -34,8 +34,13 @@ cityTest("enterprise campaign surge exposes factorial assumptions and model limi
   await send("Page.navigate", { url: `${origin}/studies.html#${demo}` });
   await demoLoaded;
   const demoText = await evaluate(async ({ document }) => {
-    const button = Array.from(document.querySelectorAll("button"))
-      .find(candidate => candidate.textContent === "Run study");
+    let button;
+    for (let i = 0; i < 200; i++) {
+      button = Array.from(document.querySelectorAll("button"))
+        .find(candidate => candidate.textContent === "Run study");
+      if (button) break;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
     button.click();
     for (let i = 0; i < 200 && !Array.from(document.querySelectorAll("button"))
       .some(candidate => candidate.textContent === "Run again"); i++) {

@@ -1,0 +1,21 @@
+{
+  "id": "enterprise-temporal-resolution",
+  "model": "./enterprise-temporal-resolution.js",
+  "question": "How does observation frequency (event, hourly, daily, weekly) bias measured congestion, peaks and transient detection on identical enterprise trajectories?",
+  "steps": 42,
+  "batchSteps": 7,
+  "budget": { "maxTrials": 128 },
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191, 223, 257, 293, 331, 373, 409, 449, 491],
+  "reference": "persistent-event",
+  "arms": {
+    "persistent-event": { "mask": 0, "resolution": "event" },
+    "persistent-hourly": { "mask": 0, "resolution": "hourly" },
+    "persistent-daily": { "mask": 0, "resolution": "daily" },
+    "persistent-weekly": { "mask": 0, "resolution": "weekly" },
+    "cancel-event": { "mask": 8, "resolution": "event" },
+    "cancel-hourly": { "mask": 8, "resolution": "hourly" },
+    "cancel-daily": { "mask": 8, "resolution": "daily" },
+    "cancel-weekly": { "mask": 8, "resolution": "weekly" }
+  },
+  "evidence": "Synthetic observation-resolution sensitivity study. Within each regime (mask=0 persistent vs mask=8 weekly-cancel), all four arms project the exact same 1-hour simulation trajectory per seed onto event, hourly, daily and weekly observation grids."
+}
