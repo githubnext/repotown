@@ -1,0 +1,110 @@
+# Modeling consolidation: inventory and migration
+
+This is the first, descriptive increment of the consolidation requested in
+the modeling audit. It records current owners and unresolved boundaries; it
+does **not** assert that different models already have equivalent semantics.
+The [C4 architecture](architecture-c4.md) retains four separate ownership
+boundaries: repository entities and projections, world orchestration,
+independent domain models, and software architecture graphs and change impact.
+Persistent study lifecycle and provenance belong to `src/studies/`.
+
+## Current ownership and intended direction
+
+“Direction” is a proposed ownership boundary, not a claim that the migration
+has happened. Each row points to an existing owner or protocol. A model's
+configuration, random draws, transitions and observations remain defined by
+its implementation and cited protocol until they are explicitly versioned and
+characterized; this inventory does not create a second parameter registry.
+
+| Mechanism | Current owner / consumers | Direction and unresolved overlap |
+| --- | --- | --- |
+| GitHub entities, approvals and checks | `src/engine/model.js`; world and playbooks | Repository state remains authoritative; review decisions must not bypass GitHub state transitions. |
+| World time and lifecycle | `src/engine/world.js`; workflow, playbook and production hosts | World orchestrates steps. Workflow schedules, playbook calendars and production elapsed time still need cross-clock characterization. |
+| Work and assignments | `src/engine/playbooks/simulation.js`, `attention.js`, `src/engine/picker.js` | The playbook board stores jobs and assignments; picker avoids a second saved to-do list. Compare active, interrupted and waiting jobs across restore before changing ownership. |
+| Attention, flow and supervision | `src/engine/playbooks/attention.js`, `flow.js`, `supervision.js` | Distinct task, interruption and agent-session observations must reconcile to one human clock. CI waiting and independent agent execution are not continuous human attention. Production capacity is another availability path to reconcile. |
+| Developer capability, practice and confidence | `src/engine/developer-model.js`, `playbooks/attention.js`, `organization.js` | The opt-in profile owns capability, practice, retention and confidence. Its productivity adjustment currently covers selected manual code and correction paths, not all work. Preserve actor attribution and the eight interaction strategies. |
+| Familiarity, skills and reliability beliefs | `playbooks/knowledge.js`, `skills.js`, `ai-trust.js`, `ai-metrics.js` | Component knowledge, skill-specific proficiency, ordinal playbook proficiency, confidence and trust are not interchangeable. Characterize each consumer before replacing any representation. |
+| Review eligibility and effort | `playbooks/board.js`, `attention.js`, `architecture.js`, `simulation.js`; developer and AI-trust studies | Board eligibility and reviewer ranking are different operations. Pricing and assignment already share `reviewEffort`: pricing uses expected work and gates architecture effort on a forecast, while assignment samples work and reads the current plan. Productive inspection is separate. Queue snapshots are not completed reviews. |
+| Defects, tests, evidence and repair | `src/engine/testing-model.js`, `playbooks/testing.js`, `quality.js`; `spec/repair-research.md` | Testing owns latent defect records and conditional detection for its model. Repair and security models have distinct records and assumptions; a universal defect identity and evidence mapping remain future work. Do not expose latent causes to operational actors. |
+| Software architecture impact | `src/engine/playbooks/architecture.js`, `src/engine/software/`; `spec/empirical/architecture-networks.md` | Architecture owns component graphs and change impact, not repository entities or general defect truth. |
+| Actions and imported workloads | `src/engine/workflow.js`, `src/studies/workload.mjs`; `spec/empirical/actions.md` | Individual Actions scheduling should reuse the Actions runtime. Imported fixed service times and endogenous agent work are different interventions; source provenance and exclusions must remain explicit. |
+| Agent sessions and inference | Playbook session and supervision state; Actions and portfolio models | Separate human steering, agent execution, runner service, inference and calendar time. Their present accounting is distributed; common transaction identity is not yet established. |
+| Economic transactions | Testing ledger, portfolio and enterprise accounting; `spec/empirical/testing-effectiveness.md`, `campaign-portfolio.md`, `enterprise.md` | Keep physical quantities, game units, valuations and counterfactual avoided costs distinct. Portfolio credit/runner valuation is not interchangeable with enterprise payroll or testing engineering estimates. No cross-ledger sum is justified without a reconciliation contract. |
+| Enterprise allocation | `src/engine/enterprise.js`, `enterprise-management.js`, `campaign-portfolio.js`, `enterprise-twin.js` | The organization model and digital twin are different models. Campaign portfolio and twin use the CAO coordinator; the twin uses reconstructed state and sampled outcomes, not full individual town execution. |
+| Trial execution and observation | `public/cracktro/sim.js`, `src/studies/`, `src/engine/enterprise-measurement.js`, `public/study-metrics.js` | CracktroSim executes trials; Studies owns persistent lifecycle and provenance. Enterprise event reducers and study metric definitions are reusable, but their queue and horizon definitions are not automatically identical to town metrics. |
+| Gameplay and presentation | `src/engine/gameplay.js`, `src/engine/clover-studies.js`; `spec/empirical/going-viral.md` | Going Viral composes the Automation Tax model; its native quality and production boards do not run inside that portfolio. A live slide town and a study worker are separate even when seeded alike. |
+
+## Execution contracts and scientific limitations
+
+| Path | Resolution and workload | Interpretation and compatibility |
+| --- | --- | --- |
+| Native town | Individual playbook jobs, world ticks, GitHub events and optional domain models | The reference for the mechanisms it actually enables, not a reference for disabled models. |
+| AI trust and developer H–J | Native town playbooks with study-specific treatments and measurements | Developer profiles and attention are opt-in. The [developer protocol](empirical/augmented-developer.md) describes the versioned assumptions and synthetic evidence. |
+| Testing A–G | Weekly testing investment and effectiveness | The [testing protocol](empirical/testing-effectiveness.md) defines conditional trigger, observation and recognition, correlated blind spots and model validation limits. Do not count repeated observations as independent discoveries. |
+| Enterprise twin and campaign portfolio | Aggregated campaign, resource and sampled outcome models | [Twin](empirical/enterprise-digital-twin.md) and [portfolio](empirical/campaign-portfolio.md) approximations are not full town executions. Equal seeds alone do not prove equivalence. |
+| Offline Actions replay | Imported attempts with fixed service times | Recomputes scheduling against runner capacity; it cannot establish endogenous agent behavior or real-world accuracy by itself. |
+| Going Viral | Versioned educational scenario over Automation Tax | Preserve game, underlying model and measurement versions; do not pool historical outputs whose definitions changed. See its [protocol](empirical/going-viral.md). |
+
+Study metadata and provenance already reside in the catalog and Studies
+service. Per-study fidelity profiles, supported-intervention declarations and
+mechanism-level limitation propagation are **not yet established** by this
+inventory. Existing protocols remain authoritative. Where a protocol lacks a
+unit, clock, random-stream owner, observation cutoff, resource constraint or
+validation scope, report it as unknown rather than infer equivalence. A failed
+mechanism validation should eventually qualify only conclusions depending on
+that mechanism, not unrelated accounting observations.
+
+## Migration sequence
+
+Each increment must be independently reviewable and mergeable. It must retain
+old artifacts and save behavior when the user's explicit compatibility
+requirements apply, without silently relabeling historical results.
+
+1. **Baseline and contracts.** Capture seeds, configurations, model and
+   measurement versions, event sequences, resource totals and observation
+   horizons for representative native, study and replay paths. Characterize
+   save/restore of active work and reviews, and deterministic random streams.
+2. **Human work and review.** Reconcile attention, supervision and production
+   claims over the same human clock; then extract review requirements,
+   reviewer-specific eligibility and reason codes, effort and versioned queue
+   definitions. Preserve ranking separately from eligibility and distinguish
+   estimated, occupied and productive review effort.
+3. **Quality and developer behavior.** Trace defect identity and evidence
+   across testing, review, repair and incidents. Preserve conditional and
+   deterministic detection, hidden truth, actual actor attribution and
+   independently versioned assumptions. Resolve capability and familiarity
+   only after characterizing existing manual and delegated paths.
+4. **Automation and economics.** Reuse the Actions scheduler where individual
+   attempts are modeled. Reconcile resource quantities and transaction identity
+   across testing, runner, agent, enterprise and portfolio ledgers; retain
+   distinct valuation and counterfactual policies.
+5. **Fidelity and scientific methods.** Declare profiles in existing Studies
+   metadata, compare compatible reduced scenarios, and propagate relevant
+   limitations into results and operator interfaces. Exact semantics require
+   exact comparisons; approximations require predeclared tolerances and
+   validation scope. Do not normalize unexplained divergence away.
+6. **Remove duplication.** Delete an old mechanism only after its consumers
+   migrate, seeded characterization and browser/Node contracts pass, and
+   material differences are classified as refactoring, corrected defect or
+   separately versioned scientific revision.
+
+Before each behavioral change, test resource conservation, review eligibility,
+latent-information boundaries, deterministic replay, persistence and the
+relevant measurement denominators and cutoffs. Include representative town
+and enterprise performance comparisons before claiming scale equivalence.
+The [Studies protocol](empirical/studies.md) and each domain ODD/TRACE
+document remain the scientific record; no new runner is introduced here.
+
+## Audit status
+
+Eight independent read-only audits covered developer behavior, work
+accounting, reviewing, testing and quality, automation, enterprise,
+scientific methods and presentation. They identified distributed clocks,
+review effort paths, distinct defect records, overlapping skill terminology,
+and non-interchangeable economic valuations. These are investigation targets,
+not proof that each represents a bug or is safe to delete. In particular,
+review effort was already shared; its distinct pricing and assignment timing
+is now characterized, not collapsed. The full requested
+cross-model consolidation, machine-readable fidelity metadata, differential
+suite, performance comparison and limitation propagation remain subsequent
+increments.

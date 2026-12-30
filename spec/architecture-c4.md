@@ -174,6 +174,8 @@ own opt-in learning, testing, production, community or enterprise state; and
 the software architecture model owns component graphs and merge-time change
 analysis. Observers may read projections, but domain-model decisions belong to
 their explicit adapters and never bypass the world or GitHub event rules.
+The [modeling inventory](modeling-inventory.md) records current mechanism
+owners, known overlaps and the incremental consolidation sequence.
 
 ```mermaid
 C4Component

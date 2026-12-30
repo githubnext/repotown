@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import C from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
+import { assignment } from "../src/engine/playbooks/attention.js";
 import { decide, describe, eligible, needsRepair, pruneReceipts, recordVerdict, threshold } from "../src/engine/playbooks/board.js";
 import { reviewerScores } from "../src/engine/playbooks/decision.js";
 import { filtersFor, projectPlaybook, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
-import { definePlaybook, materialize, STARTERS } from "../src/engine/playbooks/manifest.js";
+import { definePlaybook, materialize, sample, STARTERS } from "../src/engine/playbooks/manifest.js";
 import { developer, settings, WEEK } from "../src/engine/playbooks/settings.js";
+import { createArchitecture } from "../src/engine/software/graph.js";
 
 const starter = id => structuredClone(STARTERS.find(book => book.id === `town.${id}`));
 const person = skill => ({ skills: { ui: skill } });
+/** @param {Record<string, ReturnType<typeof person>>} developers */
 function fixture(reviewerPolicy, developers = { a: person(20), b: person(90) }) {
   const entities = ["one", "two"].map(id => ({ id, kind: "pull", state: "open", checks: "success", author: "copilot", repo: "" }));
   const model = { name: "sample/review", entities, byId: new Map(entities.map(e => [e.id, e])) };
@@ -27,6 +30,66 @@ function fixture(reviewerPolicy, developers = { a: person(20), b: person(90) }) 
     books: new Map([[book.id, active]]), jobs: new Map(), cooldowns: new Map(), minds: new Map(), merges: [], stats: {} };
 }
 const choices = ctx => decide(ctx, ctx.roster(), () => null);
+
+test("review prices use expected work while assignments sample work and add the same architecture effort", () => {
+  const ctx = fixture("board", { a: person(20) }), p = ctx.items.get("one");
+  ctx.books.get("town.review").rules[0].targets.delete("two");
+  ctx.config = settings({ architecture: true, developers: { a: person(20) }, bonusCoins: 0 });
+  ctx.architecture = createArchitecture(ctx.config.architecture);
+  ctx.payroll.period = 1;
+  const rule = ctx.books.get("town.review").rules[0];
+  rule.model = { ...rule.model, startDelayMinutes: [[1, 50], [3, 50]], workMinutes: [[10, 50], [30, 50]] };
+  Object.assign(p, { revision: 1, lastSize: 100, extra: 17 });
+  Object.assign(ctx.model.byId.get("one"), { size: 500 });
+  const pick = () => choices(ctx)[0].pick;
+  const withoutPlan = pick();
+  const jobWithoutPlan = assignment(ctx, withoutPlan);
+  Object.assign(p, { architecture: { intended: ["a", "b", "c"], adapted: ["a", "b"], teams: ["x", "y"],
+    operations: [], outcomes: [], payments: [] } });
+  const withPlan = pick();
+  const jobWithPlan = assignment(ctx, withPlan);
+  // Two adapted components, two additional intended components, and two teams cost 14 minutes.
+  assert.equal(withPlan.expectedMinutes100 - withoutPlan.expectedMinutes100, 1400);
+  assert.equal(jobWithPlan.effort - jobWithoutPlan.effort, 14 * 60);
+  assert.equal(withPlan.size, 2); // Re-review prices the last revision, not the original size.
+  assert.equal(jobWithPlan.effort, (sample(rule.model.workMinutes, ...withPlan.key, withPlan.rule, "work") * 2 + 14) * 60);
+  assert.equal(jobWithPlan.left, (sample(rule.model.startDelayMinutes, ...withPlan.key, withPlan.rule, "delay") +
+    ctx.config.setupMinutes) * 60);
+  assert.equal(jobWithPlan.units, (jobWithPlan.effort + 17) * 100);
+  assert.equal(withPlan.expectedMinutes100, (2 + 14 + 60 + ctx.config.setupMinutes + ctx.config.manualMinutes + 20 * 2) * 100);
+  assert.deepEqual(pick(), withPlan);
+});
+
+test("assignment reads the current review plan rather than a frozen board quote", () => {
+  const ctx = fixture("board", { a: person(20) }), p = ctx.items.get("one");
+  ctx.books.get("town.review").rules[0].targets.delete("two");
+  ctx.payroll.period = 1;
+  const withoutPlan = choices(ctx)[0].pick;
+  const baseline = assignment(ctx, withoutPlan);
+  Object.assign(p, { architecture: { intended: [], adapted: ["a"], teams: ["x"] } });
+  const job = assignment(ctx, withoutPlan);
+  assert.equal(job.effort - baseline.effort, 5 * 60);
+});
+
+test("agent verification overrides sampled review work but retains architecture effort", () => {
+  const ctx = fixture("board", { a: person(20) }), p = ctx.items.get("one");
+  ctx.books.get("town.review").rules[0].targets.delete("two");
+  ctx.config = settings({ architecture: true, aiTrust: { verificationMinutes: 7 }, developers: { a: person(20) }, bonusCoins: 0 });
+  ctx.architecture = createArchitecture(ctx.config.architecture);
+  ctx.payroll.period = 1;
+  const rule = ctx.books.get("town.review").rules[0];
+  rule.model = { ...rule.model, startDelayMinutes: [[1, 50], [3, 50]], workMinutes: [[10, 50], [30, 50]] };
+  Object.assign(p, { identity: { engine: "copilot" }, architecture: {
+    intended: ["a"], adapted: ["a"], teams: ["x"], operations: [], outcomes: [], payments: [],
+  } });
+  Object.assign(ctx.model.byId.get("one"), { size: 100 });
+  const offer = choices(ctx)[0].pick;
+  const job = assignment(ctx, offer);
+  assert.equal(offer.verificationMinutes, 7);
+  assert.equal(offer.expectedMinutes100, (2 + 5 + 60 + ctx.config.setupMinutes + ctx.config.manualMinutes + 7 * 2) * 100);
+  assert.equal(job.effort, (7 * 2 + 5) * 60);
+  assert.equal(job.left, (sample(rule.model.startDelayMinutes, ...offer.key, offer.rule, "delay") + ctx.config.setupMinutes) * 60);
+});
 
 test("review arbitration changes the winner, not pay or utility; losers can bid again", () => {
   const control = fixture("board"), ctx = fixture("expert");
