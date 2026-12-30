@@ -8,11 +8,17 @@ const select = id => /** @type {HTMLSelectElement} */ ($(id));
 const details = id => /** @type {HTMLDetailsElement} */ ($(id));
 const source = /** @type {HTMLTextAreaElement} */ ($("source"));
 const target = select("target"), action = select("action");
-const labels = { manual: "Return to team rotation", mona: "Assign to Mona", ducky: "Assign to Ducky", vendor: "Outsource · $120/h",
+const labels = { manual: "Return to team rotation", mona: "Assign to Mona", ducky: "Assign to Ducky",
+  tusk: "Assign to Tusk", patch: "Assign to Patch", vendor: "Outsource · $120/h",
   assist: "AI assist · 50 credits/request", actions: "GitHub Actions", agentic: "Agentic workflow", shared: "Shared workflow",
   campaign: "Central campaign", maintain: "Repair and redeploy", refactor: "Refactor", delegate: "Delegate repair",
   disable: "Disable · return to manual", retire: "Retire via pull request", shadow: "Roll back to shadow",
-  canary: "Canary · 25%", production: "Activate production", dispatch: "Dispatch next request" };
+  canary: "Canary · 25%", production: "Activate production", dispatch: "Dispatch next request",
+  prTests: "Automate product PR tests" };
+const results = { clean: "Deployed", manual: "Caught in manual testing", test: "Caught by automated tests",
+  main: "Test failed on main · not deployed", repair: "Opened repair PR", green: "Main passed · team resumed",
+  review: "Caught in review", outage: "Deployment caused an outage", escape: "Defect reached production", restored: "Outage repaired" };
+const percent = fraction => `${(100 * fraction).toFixed(1)}%`;
 const params = new URLSearchParams(location.search);
 const dollars = n => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 function list(id, lines) {
@@ -29,12 +35,14 @@ function attempt(fn) {
 let model, state, city, started, input, replay;
 const duty = () => state.tasks.find(t => t.id === target.value);
 const building = () => templates.includes(action.value) || action.value === "campaign";
+const proposing = () => building() || action.value === "prTests";
 const template = () => action.value === "campaign" ? "shared" : action.value;
 const done = () => replay || state.current.week >= state.game.pacing.weeks;
+const nextCheckpoint = () => state.current.week < 16 ? Math.min(16, state.game.pacing.weeks) : state.game.pacing.weeks;
 function projection() {
   return { name: "studio/parcel", host: false,
-    issues: state.tasks.filter(t => t.requests).map(t => ({ id: t.id, title: `${t.title} · ${t.requests} requests`,
-      assignee: t.asset?.owner ?? (["mona", "ducky"].includes(t.mode) ? t.mode : t.owner),
+    issues: state.tasks.filter(t => t.requests).map(t => ({ id: `duty:${t.id}`, title: `${t.title} · ${t.requests} requests`,
+      assignee: t.asset?.owner ?? (t.roster.includes(t.mode) ? t.mode : t.owner),
       body: `${t.repo} · ${t.hours} h per request. Standing duty, not the outstanding queue. Select a plan in the Automation Workshop.` })),
     runs: state.tasks.filter(t => t.asset).map(t => ({ id: `run:${t.id}`, name: `${t.asset.kind} · ${t.title}`,
       status: t.asset.pending ? "running" : t.asset.disabled ? "cancelled" : t.asset.backlog.length ? "failure" :
@@ -50,8 +58,7 @@ function renderCity() {
     game: { game: "town", playerActions: false,
       features: { editor: false, npcEditor: false, minimap: false, sound: false, sessions: false, links: false, clover: false } },
     onSelect(entity) {
-      if (!entity) return;
-      const id = entity.id.replace(/^run:/, "");
+      const id = entity?.id.match(/^(?:duty|run):(.+)$/)?.[1];
       if (!state.tasks.some(t => t.id === id)) return;
       target.value = id;
       chooseDuty();
@@ -65,12 +72,13 @@ function draft() {
   };
 }
 function preview() {
-  if (!building()) return;
+  $("preview").hidden = !proposing();
+  if (!proposing()) return;
   $("apply").toggleAttribute("disabled", true);
   $("sample").textContent = "";
-  const spec = draft();
+  const spec = building() ? draft() : undefined;
   const { samples, yaml, markdown } = previewWorkflow(duty(), template(), spec);
-  if (!details("advanced").open) source.value = JSON.stringify(spec, null, 2);
+  if (spec && !details("advanced").open) source.value = JSON.stringify(spec, null, 2);
   $("sample").textContent = samples.map(s => `${s.type} → ${s.decision} · ${s.reason}`).join("\n") +
     (markdown ? `\n\nAgentic workflow\n${markdown}` : "") + `\n\nActions checks (before dependency pins)\n${yaml}`;
   $("apply").toggleAttribute("disabled", done());
@@ -95,12 +103,14 @@ function choosePlan() {
     select(id).disabled = locked;
     if (locked) select(id).selectedIndex = 0;
   }
-  $("apply").textContent = build ? "Propose pull request" : "Apply plan";
+  $("apply").textContent = proposing() ? "Propose pull request" : "Apply plan";
   $("apply").toggleAttribute("disabled", done() || !action.value);
   $("hint").textContent = build ? "CI and independent approval are required before deployment. Read-only output needs a human handoff. Shadow runs leave delivery manual." :
     done() ? "Restart to play a new attempt." : action.value ? "Advance a week to see the effect on work." : "Advance a week to see new requests and deployments.";
   if (template() === "shared") $("hint").textContent += " Shared callers also fund a platform template and its ongoing repairs.";
   if (template() === "agentic") $("hint").textContent += " Copilot can propose a pull request, not approve it. Limit: 100 credits per run.";
+  if (action.value === "prTests") $("hint").textContent =
+    "Propose a build and test workflow for product pull requests. It needs review, runner time and upkeep. To keep testing by hand, advance without proposing.";
   preview();
 }
 function chooseDuty(requested = "") {
@@ -112,17 +122,14 @@ function chooseDuty(requested = "") {
   action.disabled = !choices.length;
   if (choices.includes(requested)) action.value = requested;
   else if (choices.includes("actions")) action.value = "actions";
+  select("owner").replaceChildren(...t.roster.map(id => new Option(id, id)));
   select("owner").value = t.owner;
   for (const option of select("rollout").options) option.disabled = !t.rollouts.includes(option.value);
   if (!t.rollouts.includes(select("rollout").value)) select("rollout").value = t.rollouts[0] ?? "";
   $("duty").textContent = `${t.repo} · ${t.requests} requests · ${t.hours} h each · ${a?.owner ?? t.mode} · ` +
     (a ? a.kind : t.requests < state.settings.repetition ? `Discover automation at ${state.settings.repetition} requests` : "Recurring duty");
   $("stage").textContent = a ? `${a.stage} · ${a.plan.rollout}` : t.mode === "manual" ? "Manual" : t.mode;
-  $("asset").textContent = a ? `${a.id} · ${a.plan.trigger} · ${a.plan.actions.permissions.join(", ")} · ${a.plan.approval}. ` +
-    `${a.value} delivered / ${a.requests} requests · ${a.accepted} accepted / ${a.runs} attempts · ${a.coverage}% test coverage. ` +
-    `${a.runnerHours} runner h · ${a.credits} credits · ${a.maintenanceHours} h upkeep · ${dollars(a.cost)} spent · ${dollars(a.grossHours * 60 - a.cost)} estimated net.` +
-    (a.aw ? ` ${a.aw.engine} · ${a.aw.maxAic} credits/run · ${a.aw.outputs.join(", ")}.` : "") :
-    "No workflow installed for this duty. Leave it manual, assign an owner or propose automation once it repeats.";
+  $("asset").textContent = assetSummary(t, a);
   $("dependencies").textContent = a ? `Dependencies: ${Object.entries(a.dependencies).map(([k, v]) => `${k}@${v}`).join(", ")}. ` +
     `Scope: ${a.kind === "shared" ? `${state.assets.filter(b => b.kind === "shared" && b.head && !b.disabled).length} active callers share the template` : a.repo}.` : "";
   $("exceptions").textContent = a ? `${a.failures} failed · ${a.rejected} rejected · ` +
@@ -132,24 +139,75 @@ function chooseDuty(requested = "") {
     `${dollars(b.costs.implementation ?? 0)} implementation · ${b.maintenanceHours} h upkeep`));
   choosePlan();
 }
+function assetSummary(t, a) {
+  if (t.id === "tests") return a ?
+    `${a.id} · pull_request · build and test · ${a.runs} runs · ${a.runnerHours} runner h · ${a.maintenanceHours} h upkeep · ${dollars(a.cost)} spent.` :
+    "The team tests product changes by hand. Checks on other workflows do not test product pull requests.";
+  return a ? `${a.id} · ${a.plan.trigger} · ${a.plan.actions.permissions.join(", ")} · ${a.plan.approval}. ` +
+    `${a.value} delivered / ${a.requests} requests · ${a.accepted} accepted / ${a.runs} attempts · ${a.coverage}% test coverage. ` +
+    `${a.runnerHours} runner h · ${a.credits} credits · ${a.maintenanceHours} h upkeep · ${dollars(a.cost)} spent · ${dollars(a.grossHours * 60 - a.cost)} estimated net.` +
+    (a.aw ? ` ${a.aw.engine} · ${a.aw.maxAic} credits/run · ${a.aw.outputs.join(", ")}.` : "") :
+    "No workflow installed for this duty. Leave it manual, assign an owner or propose automation once it repeats.";
+}
+function renderDelivery(m) {
+  const uptime = m.week ? percent(m.uptime) : "Not measured";
+  $("uptime").textContent = m.openOutages ? `${uptime} · Outage` : uptime;
+  $("uptime").toggleAttribute("data-outage", !!m.openOutages);
+  $("availability").textContent = `${m.availableHours} h up · ${m.preDeploymentHours} h before launch`;
+  $("deployed").textContent = m.deployedUptime == null ? "No deployment time observed" :
+    `${percent(m.deployedUptime)} since first deployment · ${m.outageHours} h down`;
+  $("velocity").textContent = m.week ? `${m.featureVelocity.toFixed(2)} features/week` : "Not measured";
+  $("features").textContent = `${m.features} working · ${m.unfinishedFeatures} unfinished · ${m.featureDemand} requested`;
+  const checkpoint = state.rows[15];
+  $("checkpoint").textContent = checkpoint ?
+    `Week 16 checkpoint: ${percent(checkpoint.uptime)} uptime · ${checkpoint.featureVelocity.toFixed(2)} features/week` : "";
+  $("releases").textContent = `${m.deployments} deployments including fixes · ${m.recoveries} recoveries`;
+  const team = state.settings.developers === 1 ? "1 developer" : `${state.settings.developers} developers`;
+  const repair = m.mainBlocked && state.deliveries.findLast(d => d.result === "repair" || d.result === "main");
+  const status = m.mainBlocked ? `Main failed · feature work paused for ${team}. ` +
+    (repair.result === "repair" ? `@${repair.author} opened repair PR ${repair.work}.` : "Waiting for a repair PR.") :
+    m.mainTestHours ? `Main passed · ${team} can work on features.` : `No main test yet · ${team}.`;
+  $("main-status").textContent = `${status} ${m.mainBlockedHours} h blocked so far.`;
+  $("main-status").toggleAttribute("data-blocked", !!m.mainBlocked);
+  $("testing").textContent = `${m.manualTestHours} h manual testing · ${m.testRunnerHours} test runner h · ${m.repairHours} h repairs`;
+  $("integration").textContent = `Main: ${m.mainTestHours} runner h · ${m.mainFailures} failed check${m.mainFailures === 1 ? "" : "s"} · ` +
+    `${m.mainRepairPRs} repair PR${m.mainRepairPRs === 1 ? "" : "s"} · ${m.mainDeveloperHours} developer-hours affected, including repair work`;
+  $("catches").textContent = `Defects caught: ${m.manualCaught} by hand, ${m.testsCaught} by automation, ${m.reviewCaught} in review. ` +
+    `${m.escapes} reached production.`;
+  list("deliveries", state.deliveries.toReversed().map(d =>
+    `Hour ${d.at} · ${d.id} · ${d.author} · ${d.work} · ${results[d.result]}` +
+    (d.repairsMain ? ` for ${d.repairsMain}` : "") + (d.testing === "main" ? "" : ` · ${d.testing}`)));
+}
 function render(message = "", requested = null) {
   state = model.snapshot();
   const { game, current: m, tasks } = state;
   $("title").textContent = game.title;
   $("chapter").textContent = state.chapter;
   $("clock").textContent = `Week ${m.week}/${game.pacing.weeks} · seed ${state.seed}`;
-  $("goals").textContent = state.objectives.map(o => `${o.metric}: ${o.value} / ${o.min ?? o.max} ${o.min != null ? "minimum" : "maximum"}`).join(" · ");
+  $("goals").textContent = "Targets: " + state.objectives.map(o => {
+    const format = o.metric === "uptime" ? percent : String;
+    const name = { openOutages: "open outages", outstanding: "open duties", debt: "h debt" }[o.metric] ?? o.metric;
+    return `${o.min != null ? "≥" : "≤"} ${format(o.min ?? o.max)} ${name}`;
+  }).join(" · ");
   $("alert").textContent = ["warning", "crisis"].includes(state.status) ? `${state.status.toUpperCase()} · ${game.crisis.message}` : "";
   $("advance").toggleAttribute("disabled", done());
+  $("jump").textContent = `Run to week ${nextCheckpoint()}`;
+  $("jump").toggleAttribute("disabled", done());
   $("save").toggleAttribute("disabled", replay);
   $("mentor").textContent = game.ui.mentor ?? "";
+  $("mentor").textContent += state.settings.developers === 1 ?
+    " One developer. Independent reviews use a vendor at $120/h, not extra coding capacity." :
+    ` ${state.settings.developers} developers share coding and reviews.`;
   $("slots").textContent = replay ? `Replay · ${state.policy}` : `${state.remaining} decisions left`;
   $("status").textContent = message;
-  $("score").textContent = `${m.score ?? 0} points · ${m.product} shipped`;
+  renderDelivery(m);
+  $("score").textContent = `${m.score ?? 0} points`;
   $("load").textContent = `${m.outstanding} open duties · ${m.deliveryQueue} product changes · ${m.reviews} reviews · ${m.runners} queued runs`;
   $("spend").textContent = `${dollars(m.cost)} automation · ${dollars(m.vendorCost)} outsourcing · ${m.credits} AI credits · ${m.debt} h debt`;
   $("outcome").textContent = state.status;
-  list("curve", state.rows.map(r => `W${r.week} · ${r.product} shipped · ${r.outstanding} duties · ${r.deliveryQueue} product queued · ${r.reviews} reviews · ` +
+  list("curve", state.rows.map(r => `W${r.week} · ${percent(r.uptime)} uptime · ${r.featureVelocity.toFixed(2)} features/week · ` +
+    `${r.outstanding} duties · ${r.deliveryQueue} product queued · ${r.reviews} reviews\n` +
+    r.intake.map(c => `${c.id}: ${c.author} (${c.effort} h)`).join(" · ") + "\n" +
     state.decisions.filter(d => d.week === r.week - 1).map(d => `${d.task ?? "fleet"}: ${d.action}`).join(", ")));
   list("signals", game.capabilities.map(c => `${c.title} · ${c.pressure}: ${m.signals?.[c.pressure] ?? "—"} / ${c.at} · ` +
     (tasks.some(t => t.id === c.id) ? "Discovered" : "Not yet needed")));
@@ -158,8 +216,10 @@ function render(message = "", requested = null) {
   $("definition").textContent = JSON.stringify({ game, settings: state.settings, grades: state.grades }, null, 2);
   const selected = requested?.task ?? target.value;
   target.replaceChildren(...tasks.map(t => new Option(`${t.title} · ${t.requests}`, t.id)));
-  target.value = tasks.find(t => t.id === selected)?.id ?? tasks.find(t => t.choices.includes("actions"))?.id ?? tasks[0].id;
+  target.value = tasks.find(t => t.id === selected)?.id ?? tasks.find(t => t.choices.includes("prTests"))?.id ??
+    tasks.find(t => t.choices.includes("actions"))?.id ?? tasks[0].id;
   for (const key of ["city", "assets", "queues", "capabilities"]) $(key).hidden = !game.ui.inspectors.includes(key);
+  $("delivery").hidden = $("queues").hidden;
   renderCity();
   chooseDuty(requested?.action);
   if (requested?.draft) {
@@ -171,7 +231,8 @@ function render(message = "", requested = null) {
 function start() {
   replay = params.has("policy");
   const seed = Number(params.get("seed") ?? 7);
-  input = location.hash ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : { seed };
+  input = location.hash ? JSON.parse(decodeURIComponent(location.hash.slice(1))) :
+    { seed, ...params.has("developers") && { settings: { developers: Number(params.get("developers")) } } };
   started = performance.now() - 1000 * (input.elapsedSeconds ?? 0);
   if (replay) {
     input = JSON.parse(params.get("policy"));
@@ -193,10 +254,15 @@ $("apply").onclick = () => attempt(() => {
     targets: [target.value, ...Array.from($("campaign").querySelectorAll("input:checked"), el => /** @type {HTMLInputElement} */ (el).value)] } :
     { task: target.value, action: action.value, ...building() && { draft: draft() } };
   model.act(command);
-  render(building() ? "Proposed. Advance to follow CI and review." : `${labels[action.value]} recorded.`);
+  render(proposing() ? "Proposed. Advance to follow CI and review." : `${labels[action.value]} recorded.`);
   $("advance").focus();
 });
 $("advance").onclick = () => attempt(() => { model.advance(); render(); });
+$("jump").onclick = () => attempt(() => {
+  const until = nextCheckpoint();
+  for (let week = state.current.week; week < until; week++) model.advance();
+  render(`Ran through week ${until} without new decisions.`);
+});
 function attemptConfig() {
   return { seed: state.seed, gameVersion: state.game.version, definition: input.definition, settings: state.settings };
 }

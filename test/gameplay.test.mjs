@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createGameplay, replayWorkshop } from "../src/engine/gameplay.js";
 import { defineGames } from "../src/engine/gameplay-definition.js";
+import { delivery, productChecks } from "../src/engine/gameplay-delivery.js";
 import { gradeStrategies } from "../src/engine/gameplay-graders.js";
 import catalog from "../src/engine/gameplay.contributes.json" with { type: "json" };
 import { createStudiesService } from "../src/studies/api.mjs";
@@ -9,6 +10,203 @@ import { resolveStudy, studyValue } from "../public/studies.js";
 import { run } from "../scripts/study.mjs";
 
 const propose = { week: 2, task: "notes", action: "actions", draft: { rollout: "shadow" } };
+const automate = { week: 2, task: "tests", action: "prTests" };
+
+function qualityGame(quality, decisions = [], week = 10) {
+  const variant = structuredClone(catalog.contributes[0]);
+  Object.assign(variant.game.scenario.quality, { defectPercent: 100, workflowDefectPercent: 0,
+    manualDetection: 0, reviewDetection: 0, mainDetection: 0, outagePercent: 100, repairPolicy: "none" }, quality);
+  return replayWorkshop({ definition: JSON.stringify(variant), week, decisions }).report;
+}
+
+test("the default PR suite detects more of the same defects than paid manual testing, but not all", () => {
+  const quality = { ...catalog.contributes[0].game.scenario.quality, defectPercent: 100 };
+  const trials = 1024;
+  function detected(suite) {
+    let caught = 0;
+    for (let seed = 1; seed <= trials; seed++) {
+      const ledger = delivery(seed, quality, (_, __, patch) => {
+        if (!patch.files[0].test) caught++;
+      }, () => suite);
+      ledger.offer({ id: "feature-1-1", author: "mona", effort: 10, feature: true });
+    }
+    return caught / trials;
+  }
+  const manual = detected(null), automated = detected({ actions: productChecks });
+  assert.ok(manual > 0 && manual < automated && automated < 1);
+  assert.ok(Math.abs(manual - quality.manualDetection / 100) < .05);
+  assert.ok(Math.abs(automated - quality.testDetection / 100) < .05);
+});
+
+test("manual checks spend author time; a paid review can independently catch misses, and no launch earns no uptime", () => {
+  assert.throws(() => qualityGame({ manualHours: 0 }), /manualHours/);
+  assert.throws(() => qualityGame({ testDetection: 101 }), /testDetection/);
+  const manual = qualityGame({ manualDetection: 100, reviewDetection: 100 }).current;
+  assert.ok(manual.manualCaught > 0);
+  assert.equal(manual.manualTestHours, manual.manualCaught * 3);
+  assert.equal(manual.reviewCaught + manual.testsCaught + manual.deployments, 0);
+  assert.equal(manual.preDeploymentHours, 400);
+  assert.equal(manual.uptime, 0);
+  assert.equal(manual.deployedUptime, null);
+  assert.equal(manual.featureVelocity, 0);
+  assert.equal(manual.unfinishedFeatures, manual.featureDemand);
+  const review = qualityGame({ reviewDetection: 100 }).current;
+  assert.ok(review.reviewCaught > 0 && review.manualTestHours >= review.reviewCaught * 3);
+  assert.equal(review.deployments + review.escapes, 0);
+  assert.equal(review.staffCost, review.human * 60);
+});
+
+test("feature bursts, size and ownership are matched across policies and repairs never add demand", () => {
+  const manual = replayWorkshop({ week: 16 }).report;
+  const automated = replayWorkshop({ week: 16, decisions: [automate] }).report;
+  const intake = manual.rows.map(r => r.intake);
+  assert.deepEqual(intake, automated.rows.map(r => r.intake));
+  assert.deepEqual(new Set(intake.map(batch => batch.filter(c => c.feature).length)), new Set([0, 1, 2]));
+  const features = intake.flat().filter(c => c.feature);
+  assert.equal(new Set(features.map(c => c.id)).size, features.length);
+  assert.deepEqual(new Set(features.map(c => c.author)), new Set(["mona", "ducky"]));
+  assert.ok(features.some(c => c.effort < 28) && features.some(c => c.effort > 36));
+  for (const { current: m, grades, deliveries } of [manual, automated]) {
+    assert.ok(deliveries.some(d => d.attempt > 0));
+    assert.equal(m.features + m.unfinishedFeatures, features.length);
+    assert.equal(m.product + m.deliveryQueue, intake.flat().length);
+    assert.equal(grades.sustainability, m.product / intake.flat().length);
+    assert.equal(grades.accountingViolations, 0);
+  }
+});
+
+test("customer growth adds feature opportunities without redrawing the existing tickets", () => {
+  const variant = structuredClone(catalog.contributes[0]);
+  const features = variant.game.scenario.features;
+  features.maxHours = features.minHours - 1;
+  assert.throws(() => defineGames({ ...catalog, contributes: [variant] }), /maxHours/);
+  Object.assign(features, { maxHours: 52, arrivalPercent: 0, perHundredCustomers: 100 });
+  const definition = JSON.stringify(variant);
+  const flat = replayWorkshop({ definition, settings: { growth: 0 } }).report;
+  const growing = replayWorkshop({ definition }).report;
+  assert.equal(flat.current.featureDemand, 0);
+  assert.equal(growing.current.featureDemand, features.slots);
+  assert.deepEqual(flat.rows.flatMap(r => r.intake), growing.rows.flatMap(r => r.intake.filter(c => !c.feature)));
+});
+
+test("one, two and four developers receive the same work; a paid solo reviewer cannot code", () => {
+  const teams = [1, 2, 4].map(developers =>
+    replayWorkshop({ settings: { developers }, week: 16, decisions: [automate] }).report);
+  const demand = team => team.rows.map(r => r.intake.map(({ id, effort }) => [id, effort]));
+  for (const team of teams) {
+    const { current: { labor, signals, staffCost }, settings: { developers }, deliveries, assets } = team;
+    assert.deepEqual(demand(team), demand(teams[1]));
+    assert.equal(signals.workforce, developers);
+    const authors = new Set(deliveries.map(d => d.author));
+    assert.equal(authors.size, developers);
+    assert.ok([...authors].every(id => labor[id].productHours > 0));
+    assert.equal(Object.values(labor).reduce((total, member) => total + member.cost, 0), staffCost);
+    const push = assets[0].history.find(e => e.action === "push");
+    assert.ok(push.reviewers.length && !push.reviewers.includes(push.owner));
+    if (developers === 1) {
+      assert.deepEqual(push.reviewers, ["vendor"]);
+      assert.equal(labor.vendor.productHours, 0);
+      assert.equal(labor.vendor.hours, labor.vendor.reviews);
+      assert.equal(labor.vendor.cost, labor.vendor.reviews * 120);
+      assert.equal(labor.mona.reviews, 0);
+    } else assert.equal(labor.vendor, undefined);
+  }
+  const settings = { developers: 1 };
+  assert.throws(() => replayWorkshop({ settings, preview: { task: "notes", action: "actions", draft: { owner: "ducky" } } }), /owner/);
+  assert.throws(() => replayWorkshop({ settings, decisions: [{ week: 2, task: "notes", action: "vendor" }] }), /Unavailable/);
+});
+
+test("only a reviewed PR test workflow runs product checks, and passing a test is not proof of quality", () => {
+  const notes = qualityGame({ testDetection: 100 }, [propose]);
+  assert.ok(notes.assets[0].runs);
+  assert.equal(notes.current.testRunnerHours, 0);
+  assert.ok(notes.deliveries.every(d => d.testing === "manual"));
+  const proposed = qualityGame({}, [automate], 2);
+  assert.equal(proposed.assets[0].head, undefined);
+  assert.equal(proposed.current.testRunnerHours, 0);
+  const { assets: [suite], current: m, deliveries } = qualityGame({ testDetection: 100 }, [automate]);
+  assert.ok(suite.history.some(e => e.action === "push" && !e.reviewers.includes(suite.owner) && e.reviewers.length));
+  assert.ok(m.manualTestHours > 0 && m.testsCaught > 0);
+  assert.ok(deliveries.filter(d => d.testing === suite.id).every(d => d.result === "test"));
+  assert.equal(m.testRunnerHours, m.testsCaught);
+  assert.equal(suite.costs.execution, m.testRunnerHours * 2);
+  assert.equal(m.testCost, m.cost);
+  assert.equal(m.runnerCost, m.runnerHours * 2);
+  const missed = qualityGame({ testDetection: 0 }, [automate]).current;
+  assert.ok(missed.testRunnerHours > 0 && missed.deployments > m.deployments);
+  assert.equal(missed.testsCaught, 0);
+  assert.equal(missed.deployments, missed.escapes);
+  const failedInstall = qualityGame({ workflowDefectPercent: 100, testDetection: 100 }, [automate]);
+  assert.ok(failedInstall.assets[0].backlog.length && failedInstall.current.testCost > 0);
+  assert.equal(failedInstall.current.testRunnerHours, 0);
+  assert.throws(() => qualityGame({}, [{ ...automate, task: "notes" }]), /Unavailable/);
+});
+
+test("main failures require new author PRs and are not production outages or pre-merge failures", () => {
+  const stopped = qualityGame({ mainDetection: 100 });
+  const blocked = stopped.current;
+  assert.equal(blocked.mainFailures, 1);
+  assert.equal(blocked.mainBlocked, 1);
+  assert.equal(blocked.mainRepairPRs, 0);
+  assert.equal(blocked.mainBlockedHours, 400 - stopped.deliveries[0].at);
+  assert.equal(blocked.deployments + blocked.outageHours + blocked.escapes, 0);
+  const caught = qualityGame({ manualDetection: 100, mainDetection: 100 }).current;
+  assert.equal(caught.mainFailures + caught.mainTestHours + caught.mainBlockedHours, 0);
+  for (const developers of [1, 2, 4]) {
+    const { deliveries, current, rows } = replayWorkshop({ seed: 23, settings: { developers }, week: 10 }).report;
+    const [failure, repair, secondFailure, retry, green] = deliveries.filter(d => ["main", "repair", "green"].includes(d.result));
+    assert.equal(repair.repairsMain, failure.work);
+    assert.notEqual(repair.work, failure.work);
+    assert.equal(repair.author, failure.author);
+    assert.equal(secondFailure.work, repair.work);
+    assert.equal(retry.repairsMain, secondFailure.work);
+    assert.equal(green.work, retry.work);
+    assert.equal(current.mainBlockedHours, green.at - failure.at);
+    assert.equal(current.mainDeveloperHours, developers * current.mainBlockedHours);
+    assert.equal(current.mainBlocked, 0);
+    assert.equal(current.mainRepairPRs, 2);
+    assert.ok(current.repairHours >= 12);
+    assert.equal(rows[Math.ceil(green.at / 40) - 1].outageHours, 0);
+  }
+});
+
+test("overlapping escaped changes cannot inflate delivery, restart service or double-count downtime", () => {
+  const { current: m, deliveries, grades } = qualityGame({});
+  assert.ok(m.rawFeatures > 0 && m.escapes > 1);
+  assert.equal(m.preDeploymentHours, deliveries[0].at);
+  assert.equal(m.outageHours, 400 - deliveries[0].at);
+  assert.equal(m.outages, 1);
+  assert.equal(m.recoveries, 0);
+  assert.equal(m.openOutages, 1);
+  assert.equal(m.product + m.features + m.featureVelocity + m.uptime + m.repairHours, 0);
+  assert.equal(grades.accountingViolations, 0);
+  const partial = qualityGame({ outagePercent: 0 }).current;
+  assert.ok(partial.uptime > 0);
+  assert.equal(partial.features + partial.outages, 0);
+});
+
+test("recovery requires paid, retested and redeployed work; count a repaired feature once and never count routine fixes", () => {
+  const { model, report } = replayWorkshop({ seed: 5, week: 7 });
+  const failure = report.deliveries.find(d => d.result === "outage");
+  assert.ok(failure.id.startsWith("feature-"));
+  assert.equal(report.current.outageHours, 280 - failure.at);
+  assert.equal(report.current.openOutages, 1);
+  model.advance();
+  const { deliveries, current: m } = model.snapshot();
+  const recovery = deliveries.find(d => d.result === "restored");
+  assert.equal(recovery.id, failure.id);
+  assert.equal(recovery.author, failure.author);
+  assert.equal(recovery.testing, "manual");
+  assert.ok(m.repairHours >= 12);
+  assert.equal(m.recoveries, 1);
+  assert.equal(m.outageHours, recovery.at - failure.at);
+  assert.equal(m.uptime, (320 - m.preDeploymentHours - m.outageHours) / 320);
+  assert.equal(m.deployedUptime, m.availableHours / (320 - m.preDeploymentHours));
+  assert.equal(m.features, m.rawFeatures);
+  assert.ok(m.features < m.featureDeployments && m.features < m.product);
+  assert.equal(m.featureVelocity, m.features / 8);
+  assert.deepEqual(deliveries, replayWorkshop({ seed: 5, week: 8 }).report.deliveries);
+});
 
 test("authoring changes the contract, not observed work; attempts carry assets across chapters", () => {
   const variant = structuredClone(catalog.contributes[0]);
@@ -16,7 +214,7 @@ test("authoring changes the contract, not observed work; attempts carry assets a
   variant.game.version++;
   variant.game.scoring.product = 0;
   variant.game.actions = ["actions", "shadow"];
-  const options = { definition: JSON.stringify(variant), gameVersion: 2 };
+  const options = { definition: JSON.stringify(variant), gameVersion: variant.game.version };
   assert.throws(() => createGameplay(7, { ...options, gameVersion: 1 }), /version/);
   assert.throws(() => defineGames({ ...catalog, contributes: [variant, variant] }), /Duplicate/);
   assert.throws(() => replayWorkshop({ ...options, decisions: [{ ...propose, draft: { rollout: "production" } }] }), /rollout/);
@@ -50,7 +248,7 @@ test("previews stay inert; protected shadow execution charges resources without 
   assert.ok(shadow.runs && shadow.runnerHours && shadow.cost);
   assert.equal(shadow.value, 0);
   model.act({ task: "notes", action: "production" });
-  for (let i = 0; i < 3; i++) model.advance();
+  for (let i = 0; i < 4; i++) model.advance();
   assert.ok(model.snapshot().assets[0].value > 0);
   model.act({ task: "notes", action: "shadow" });
   assert.equal(model.snapshot().assets[0].plan.rollout, "shadow");
@@ -78,6 +276,7 @@ test("retiring a canary removes its file through review and leaves the recurring
 
 test("a crisis needs a warning and a recovery observation before recovery time can be graded", () => {
   const variant = structuredClone(catalog.contributes[0]);
+  variant.game.scenario.quality.workflowDefectPercent = 0;
   Object.assign(variant.game.crisis, { metric: "debt", warn: 1, fail: 2, recover: 0 });
   const { model, report } = replayWorkshop({ definition: JSON.stringify(variant), week: 5, decisions: [propose] });
   assert.equal(report.status, "crisis");
@@ -106,6 +305,12 @@ test("observable pressures unlock work, delegation costs payroll and credits, an
   assert.ok(callers.every(a => a.actions.jobs[0].uses.includes(shared.id)));
 });
 
+test("distinct fleet campaigns do not count as repeated interventions", () => {
+  const decisions = [["notes", "operations"], ["links", "finance"]].map(targets => ({ week: 12, action: "campaign", targets }));
+  const { report } = replayWorkshop({ week: 13, decisions });
+  assert.equal(report.grades.repetitionShare, 0);
+});
+
 test("only scored human evidence supplies experience and learning grades, never synthetic returns", () => {
   const evidence = { cohort: "pilot", questionnaires: [
     { instrument: "PENS", protocol: "licensed scoring key", dimensions: { autonomy: 5, competence: 4, relatedness: 3 } },
@@ -125,19 +330,40 @@ test("Studies pins definitions, excludes human policy arms and reproduces seeded
   const service = createStudiesService();
   const def = await service.describe("going-viral");
   assert.deepEqual(JSON.parse(def.arms.definitions.Manual.definition), catalog.contributes[0]);
-  for (const parameters of [{ policy: "human" }, { gameVersion: 2 }, { decisions: 0 }, { growth: 1001 }]) {
+  assert.deepEqual(def.metrics.estimands.map(e => e.metric), ["uptime", "featureVelocity"]);
+  for (const parameters of [{ policy: "human" }, { gameVersion: 1 }, { decisions: 0 }, { growth: 1001 }, { developers: 3 }]) {
     const check = await service.validate({ id: "invalid-viral", template: "going-viral", parameters });
     assert.equal(check.valid, false);
   }
   const { runs, entry } = await resolveStudy({ id: "viral-smoke", template: "going-viral", arms: ["Selective"], seeds: [7] });
   const { state } = await run(runs[0]);
   const model = createGameplay(7, runs[0].config);
-  for (let i = 0; i < 16; i++) model.advance();
+  const initial = model.measures();
+  for (const [name, value] of Object.entries(model.snapshot().grades)) {
+    assert.equal(studyValue(entry, initial[name], name), value, name);
+  }
+  for (let i = 0; i < 15; i++) model.advance();
+  assert.equal(studyValue(entry, model.measures().week16Uptime, "week16Uptime"), null);
+  assert.equal(studyValue(entry, model.measures().week16FeatureVelocity, "week16FeatureVelocity"), null);
+  model.advance();
+  const checkpoint = model.measures();
+  assert.equal(model.snapshot().grades.reachability, null);
+  for (let i = 16; i < 52; i++) model.advance();
+  assert.equal(state.week16Uptime, checkpoint.uptime);
+  assert.equal(state.week16FeatureVelocity, checkpoint.featureVelocity);
+  assert.equal(state.availableHours + state.preDeploymentHours + state.outageHours, 52 * 40);
   assert.deepEqual(state, model.measures());
   assert.equal(studyValue(entry, -1, "warningCoverage"), null);
+  assert.equal(studyValue(entry, -1, "deployedUptime"), null);
   assert.equal(studyValue(entry, -1, "score"), -1);
   const pair = [{ arm: "one", seed: 7, state }, { arm: "two", seed: 7, state }];
   assert.equal(gradeStrategies(pair.slice(1), ["one", "two"], [7]), null);
   assert.equal(gradeStrategies([pair[0], pair[0]], ["one", "two"], [7]), null);
+  for (const metric of ["uptime", "featureVelocity"]) {
+    const missing = { ...pair[1], state: { ...state, [metric]: -1 } };
+    assert.equal(gradeStrategies([pair[0], missing], ["one", "two"], [7]), null);
+  }
   assert.equal(gradeStrategies(pair, ["one", "two"], [7]).dominance, 0);
+  const faster = { ...state, score: state.score + 1, uptime: state.uptime - .01, featureVelocity: state.featureVelocity + .1 };
+  assert.equal(gradeStrategies([pair[0], { ...pair[1], state: faster }], ["one", "two"], [7]).dominance, 0);
 });

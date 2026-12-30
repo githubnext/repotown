@@ -467,6 +467,68 @@ test("detailed failed tests stay red and cannot supply downstream evidence", () 
   assert.ok(!state.delivered.includes("migration"));
 });
 
+test("a scheduled repair cannot start before its target actually fails on main", () => {
+  const ticket = { repo: "app", actor: "devon", effort: 1, reviewers: ["kai"], product: true, deploy: 1 };
+  const sim = town.createPortfolio({
+    organizations: [{ id: "harbor", members: ["devon", "kai"], owners: ["devon"], baseRole: "write", runners: 1 }],
+    actors: [{ id: "devon" }, { id: "kai" }],
+    repositories: [{ id: "app", org: "harbor", fidelity: "detailed", approvals: 1 }],
+    work: [{ ...ticket, id: "change", at: 6, mainTest: false },
+      { ...ticket, id: "repair", repairsMain: "change", mainTest: true }],
+  });
+  sim.run(14);
+  const { events, redMain } = sim.snapshot();
+  const failure = events.find(e => e.type === "main-checks" && e.conclusion === "failure");
+  assert.ok(events.find(e => e.type === "work" && e.work === "repair").time > failure.time);
+  assert.deepEqual(events.filter(e => e.type === "deploy").map(e => e.work), ["repair"]);
+  assert.equal(redMain, undefined);
+});
+
+test("a failed main test stops the whole product team until a fresh reviewed repair passes on main", () => {
+  const members = ["devon", "kai", "mona", "ducky"];
+  const ticket = { repo: "app", actor: "devon", effort: 1, reviewers: members, product: true, deploy: 1 };
+  const sim = town.createPortfolio({
+    organizations: [{ id: "harbor", members, owners: ["devon"], baseRole: "write", runners: 1 }],
+    actors: members.map(id => ({ id })),
+    repositories: [{ id: "app", org: "harbor", fidelity: "detailed", approvals: 1 }, { id: "other", org: "harbor" }],
+    work: [{ ...ticket, id: "original", mainTest: false, priority: 3 },
+      { id: "independent", repo: "other", at: 5, actor: "kai", product: true, effort: 1 },
+      ...members.map(actor => ({ ...ticket, id: `feature-${actor}`, actor, effort: 20, mainTest: true }))],
+  });
+  sim.run(4);
+  const red = sim.snapshot();
+  assert.deepEqual(red.redMain, [["app", "original"]]);
+  assert.equal(red.events.filter(e => e.type === "deploy").length, 0);
+  assert.throws(() => sim.command({ kind: "retry", by: "devon", org: "harbor", id: "original" }), /new repair PR/);
+  const copy = town.restorePortfolio(JSON.parse(JSON.stringify(red)));
+  for (const world of [sim, copy]) {
+    world.run(5);
+    assert.equal(item(world.snapshot(), "independent").phase, "done");
+    for (const actor of members) assert.equal(item(world.snapshot(), `feature-${actor}`).remaining,
+      item(red, `feature-${actor}`).remaining);
+    world.command(change("rejected", { ...ticket, repairsMain: "original", mainTest: true,
+      files: [{ review: false }] }));
+    world.run(4);
+    assert.equal(item(world.snapshot(), "rejected").phase, "failed");
+    assert.deepEqual(world.snapshot().redMain, red.redMain);
+    world.command(change("repair", { ...ticket, repairsMain: "original", mainTest: true, ci: 1 }));
+    world.run(10);
+  }
+  const state = sim.snapshot();
+  assert.deepEqual(copy.snapshot(), state);
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  assert.throws(() => sim.command({ kind: "retry", by: "devon", org: "harbor", id: "original" }), /new repair PR/);
+  const checks = state.events.filter(e => e.type === "main-checks");
+  assert.deepEqual(checks.map(e => [e.work, e.conclusion]), [["original", "failure"], ["repair", "success"]]);
+  assert.ok(state.events.some(e => e.type === "approve" && e.work === "repair" && e.actor !== ticket.actor));
+  assert.equal(item(state, "repair").phase, "done");
+  for (const actor of members) {
+    const slots = state.events.filter(e => e.type === "work" && e.work === `feature-${actor}`);
+    assert.ok(slots.some(e => e.time > checks[1].time));
+    assert.ok(!slots.some(e => e.time > checks[0].time && e.time <= checks[1].time));
+  }
+});
+
 test("rollback retracts value and invalidates downstream work without duplicating costs on replay", () => {
   const sim = migration();
   sim.run(40);

@@ -407,6 +407,19 @@ test("study-semantics matches catalog sentinel rules, supports declarative overr
   assert.match(explained.text, /Synthetic RepoTown simulation under ODD assumptions/);
 });
 
+test("Going Viral reports separate effects without picking a winner from uptime alone", async () => {
+  const seeds = [1, 2, 3, 4];
+  const study = await resolveStudy({ id: "testing", template: "going-viral", arms: ["Manual", "Tests"], seeds });
+  const rows = seeds.flatMap(seed => ["Manual", "Tests"].map(arm => ({
+    arm, seed, state: { measurementVersion: study.entry.measurementVersion, uptime: arm === "Manual" ? 0.7 : 0.9, featureVelocity: 0.5, incidents: 0 },
+  })));
+  const report = compareStudyArms(study, rows, { metrics: ["uptime", "featureVelocity"] });
+  assert.deepEqual(report.comparisons[0].metrics.map(m => m.decision.status), ["supported", "inconclusive"]);
+  assert.equal(report.comparisons[0].primaryMetric, null);
+  assert.equal(report.decision.status, "abstain");
+  assert.equal(report.bestCandidateArm, null);
+});
+
 test("/studies slash commands, context tracking, follow-ups, and run disambiguation work in browser-local mode without mutating town", async () => {
   const { localStore } = createMockDom();
   const prevDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -469,7 +482,16 @@ test("/studies slash commands, context tracking, follow-ups, and run disambiguat
   // 1. list, search, forecast, optimize, research, twin
     const preview = await controller.handleCommand("/studies workshop notes actions");
     assert.match(preview.text, /issues: matched/);
+    const tests = await controller.handleCommand("/studies workshop tests prTests");
+    assert.match(tests.text, /pull_request: matched/);
+    assert.doesNotMatch(tests.text, /issues: matched/);
     assert.match(preview.href, /going-viral\.html#/);
+    assert.equal(JSON.parse(decodeURIComponent(new URL(preview.href).hash.slice(1))).policy, "human");
+    const trace = await controller.handleCommand('/studies workshop {"week":2}');
+    assert.match(trace.text, /% uptime since start · \d+\.\d{2} features\/week/);
+    const blocked = await controller.handleCommand('/studies workshop {"seed":23,"week":4,"settings":{"developers":4}}');
+    assert.match(blocked.text, /Main failed: team feature work paused until a repair PR passes/);
+    assert.equal(JSON.parse(decodeURIComponent(new URL(trace.href).hash.slice(1))).policy, "llm");
     assert.equal(context.remainingBudget, 20);
     const listed = await controller.handleCommand("/studies");
     assert.match(listed.text, /dummy: Review capacity/);

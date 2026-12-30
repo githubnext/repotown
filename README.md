@@ -130,7 +130,7 @@ or **0** to fit the whole town on screen.
 For offline research, see the [empirical calibration benchmark](spec/empirical/README.md).
 It compares study recipes against held-out repository windows without changing gameplay.
 Open [RepoTown studies](https://githubnext.github.io/repotown/studies.html) to compare arms, inspect individual trials and share a reproducible design.
-In [Going Viral](https://githubnext.github.io/repotown/going-viral.html), turn recurring duties into reviewed workflows, or leave them manual. [Compare the same policies](spec/empirical/going-viral.md) on matched towns and inspect the cost of upkeep.
+In [Going Viral](https://githubnext.github.io/repotown/going-viral.html), test product changes by hand or propose a GitHub Actions workflow. If `main` fails, the whole team pauses feature work until a repair PR passes. [Compare policies](spec/empirical/going-viral.md) for 1, 2 or 4 developers at weeks 16 and 52 by service uptime and working features delivered per week.
 Try [The Cost of Automation](spec/empirical/cost-of-automation.md) to compare local automation with centrally routed Repo Assist under shared runner and AI Credit limits.
 In Clover, try `/studies create my-review review-gates 7,19` then `/studies run my-review`, or ask Clover in plain English (for example, *"Run the campaign portfolio study"*).
 From a checkout, use `./repotown studies list`, `./repotown mcp`, or [register and run a study](spec/empirical/studies.md).

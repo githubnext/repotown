@@ -85,10 +85,14 @@ Clover treats Studies as a first-class workflow in both browser-local play
 `.repotown/runs/` and share authoritative IDs with `./repotown studies` and
 `./repotown mcp`). Running a study never mutates the active simulated town.
 
-Use `/studies workshop` for a synthetic, isolated turn or `/studies workshop notes actions`
-to preview sample events. `/studies workshop {"week":3,"decisions":[{"week":2,"task":"notes","action":"actions"}]}`
+Use `/studies workshop` for a synthetic, isolated turn. Preview the fixed
+product test workflow with `/studies workshop tests prTests` or an issue
+workflow with `/studies workshop notes actions`. Neither installs anything.
+`/studies workshop {"week":3,"decisions":[{"week":2,"task":"notes","action":"actions"}]}`
 replays those choices and opens the [Automation Workshop](design.md#author-an-enterprise-game).
-Keep participant evidence out of chat and links.
+The short commands start a human session. JSON traces default to `llm` unless
+they specify `policy`, and the link preserves that attribution. Keep participant
+evidence out of chat and links.
 
 Supported `/studies` slash commands (with Tab completion on subcommands and study IDs):
 

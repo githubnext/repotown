@@ -1,17 +1,22 @@
 import catalog from "./gameplay.contributes.json" with { type: "json" };
 import { automationSettings } from "./automation-economics.js";
+import { validateQuality } from "./gameplay-delivery.js";
 import { gameplayGraders } from "./gameplay-graders.js";
 import { fields, freeze, whole } from "./playbooks/manifest.js";
 import { fail, oneOf } from "./util.js";
 
 const metrics = ["product", "accepted", "manual", "outstanding", "debt", "cost", "maintenance", "workflows",
-  "incidents", "deliveryQueue", "reviews", "runners", "vendorCost", "credits", "exposure"];
+  "incidents", "deliveryQueue", "reviews", "runners", "vendorCost", "credits", "exposure",
+  "uptime", "featureVelocity", "features", "escapes", "outageHours", "openOutages", "unfinishedFeatures",
+  "mainBlocked", "mainFailures", "mainBlockedHours", "mainDeveloperHours"];
 const pressures = ["customers", "workforce", "changes", "revenue", "enterpriseCustomers", "contracts", "exposure", "repositories"];
-export const staffingModes = ["manual", "mona", "ducky", "vendor", "assist"];
+export const developerCounts = [1, 2, 4];
+export const developers = ["mona", "ducky", "tusk", "patch"];
+export const staffingModes = ["manual", ...developers, "vendor", "assist"];
 export const templates = ["actions", "shared", "agentic"];
 const actions = [...staffingModes, ...templates, "campaign", "dispatch", "shadow", "canary", "production",
-  "maintain", "refactor", "delegate", "disable", "retire"];
-const policies = ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize"];
+  "maintain", "refactor", "delegate", "disable", "retire", "prTests"];
+const policies = ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize", "tests", "selectiveTests"];
 function list(items, name, max = 32) {
   if (!Array.isArray(items) || !items.length || items.length > max) fail(`Expected 1-${max} ${name}`);
   return items;
@@ -32,6 +37,7 @@ export function satisfies(value, rule) {
 }
 export function gameSettings(game, config) {
   return {
+    developers: oneOf(config.developers ?? game.scenario.developers, developerCounts, "developers"),
     growth: whole(config.growth ?? game.scenario.growth, 0, 1000, "growth"),
     decisions: whole(config.decisions ?? game.pacing.decisions, 1, 8, "decisions"),
     repetition: whole(config.repetition ?? game.pacing.repetition, 1, 52, "repetition"),
@@ -50,10 +56,19 @@ export function defineGame(contribution) {
   fields(game, ["version", "title", "simulator", "scenario", "capabilities", "actions", "pacing", "chapters",
     "objectives", "crisis", "scoring", "ui", "policies", "graders"], id);
   whole(game.version, 1, 65535, "game version");
-  oneOf(game.simulator, ["automation-economics@1"], "simulator");
+  oneOf(game.simulator, ["automation-economics@2"], "simulator");
   label(game.title, "game title");
   const { scenario, pacing, crisis, ui } = game;
-  fields(scenario, ["customers", "growth", "runners", "credits", "automation"], "scenario");
+  fields(scenario, ["customers", "growth", "developers", "runners", "credits", "automation", "quality", "features"], "scenario");
+  oneOf(scenario.developers, developerCounts, "developers");
+  validateQuality(scenario.quality);
+  const { features } = scenario;
+  fields(features, ["slots", "arrivalPercent", "perHundredCustomers", "minHours", "maxHours"], "scenario.features");
+  whole(features.slots, 1, 8, "feature slots");
+  whole(features.arrivalPercent, 0, 100, "feature arrivalPercent");
+  whole(features.perHundredCustomers, 0, 100, "feature perHundredCustomers");
+  whole(features.minHours, 1, 160, "feature minHours");
+  whole(features.maxHours, features.minHours, 160, "feature maxHours");
   whole(scenario.customers, 0, 100000, "customers");
   whole(scenario.growth, 0, 1000, "growth");
   whole(scenario.runners, 1, 8, "runners");
@@ -73,7 +88,7 @@ export function defineGame(contribution) {
   fields(ui, ["inspectors", "mentor"], "ui");
   choices(ui.inspectors, ["city", "queues", "assets", "capabilities"], "inspector");
   if (ui.mentor != null) label(ui.mentor, "mentor message");
-  const ids = new Set(["triage", "notes", "digest", "links", "archive", "template"]);
+  const ids = new Set(["triage", "notes", "digest", "links", "archive", "template", "tests"]);
   if (!Array.isArray(game.capabilities) || game.capabilities.length > 16) fail("Expected up to 16 capabilities");
   for (const c of game.capabilities) {
     fields(c, ["id", "pressure", "at", "title", "hours", "frequency", "repo"], "capability");

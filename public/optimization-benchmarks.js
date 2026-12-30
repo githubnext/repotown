@@ -7,6 +7,7 @@ import observability from "./cracktro/studies/optimize-observability.json" with 
 import change from "./cracktro/studies/optimize-change.json" with { type: "json" };
 import automation from "./cracktro/studies/optimize-automation.json" with { type: "json" };
 import viral from "./cracktro/studies/optimize-going-viral.json" with { type: "json" };
+import viralStudy from "./cracktro/studies/going-viral.json" with { type: "json" };
 import centralization from "./cracktro/studies/optimize-centralization.json" with { type: "json" };
 import deliberation from "./cracktro/studies/optimize-deliberation.json" with { type: "json" };
 import robust from "./cracktro/studies/robust.json" with { type: "json" };
@@ -75,9 +76,9 @@ export function benchmarkGrader(run) {
       fields(settings, ["growth"], "game scenario");
       if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown player: ${population}`);
       fields(inputs.populations[population], ["policy"], "player");
-      const config = { gameVersion: 1, ...inputs.populations[population], ...settings, ...parameters };
-      const { state, position } = await run({ model: model(grader), config, arm, seed, steps: 16 });
-      if (position.step !== 16 || state.reachability < 0 || state.accountingViolations) fail("Invalid gameplay attempt");
+      const config = { gameVersion: viralStudy.arms.Manual.gameVersion, ...inputs.populations[population], ...settings, ...parameters };
+      const { state, position } = await run({ model: model(grader), config, arm, seed, steps: viralStudy.steps });
+      if (position.step !== viralStudy.steps || state.reachability < 0 || state.accountingViolations) fail("Invalid gameplay attempt");
       const { score: gamePoints, ...metrics } = state;
       return { ...metrics, gamePoints };
     }

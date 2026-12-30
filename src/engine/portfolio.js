@@ -166,9 +166,18 @@ function compile(config) {
       !channels.get(w.read.channel).repositories.includes(w.read.repo))) fail("Invalid reading scope");
     if (w.transferFrom) requireId(repos, w.transferFrom);
     if (["admission", "checkOnly", "passedChecks", "failed", "failure", "suite", "jobs", "ciRun", "lease", "previousRun", "writer", "revision",
-      "handoff", "doneAt", "movedFrom", "software", "execution"].some(k => Object.hasOwn(w, k)))
+      "handoff", "doneAt", "movedFrom", "software", "execution", "pushRun"].some(k => Object.hasOwn(w, k)))
       fail("Runtime evidence must come from simulation");
     if (w.actions) defineActions(w.actions);
+    if ("mainTest" in w && (typeof w.mainTest !== "boolean" || !w.product || repo.fidelity !== "detailed" ||
+        repo.town || w.workflow || w.activity || w.branch && w.branch !== (repo.defaultBranch ?? "main")))
+      fail("Main integration tests require detailed product work on the default branch");
+    if ("repairsMain" in w && (!("mainTest" in w) || w.repairsMain === w.id ||
+        items.get(w.repairsMain)?.repo !== w.repo || items.get(w.repairsMain).mainTest !== false))
+      fail("A main repair must be a new product PR for the failed change");
+    if (w.manualTestHours != null && (!count(w.manualTestHours, 1) || repo.fidelity !== "detailed" ||
+        repo.town || w.workflow || w.activity || !Array.isArray(w.files)))
+      fail("Manual tests require detailed, human-authored work with files");
     for (const id of [w.actor, ...w.candidates ?? [], ...w.reviewers ?? []]) requireId(actors, id);
     if (w.workflow && requireId(workflows, w.workflow).org !== repo.org) fail("Invalid workflow scope");
     if (w.automationId && (!workflows.get(w.automationId)?.asset ||
@@ -218,7 +227,7 @@ function poolState(id) {
 function ticket(w, repository) {
   const fidelity = repository.fidelity ?? "operational";
   // Aggregate service estimates replace individual durations, not identities or grants.
-  const effort = fidelity === "aggregate" ? repository.meanEffort ?? w.effort : w.effort;
+  const effort = fidelity === "aggregate" ? repository.meanEffort ?? w.effort : w.effort + (w.manualTestHours ?? 0);
   let ci = fidelity === "aggregate" && w.ci ? repository.meanCI ?? w.ci : w.ci ?? 0;
   let suite;
   if (fidelity === "detailed" && w.actions) {
@@ -227,7 +236,7 @@ function ticket(w, repository) {
   }
   if (!count(effort, 1) || !count(ci)) fail("Invalid aggregate estimates");
   const jobs = suite?.jobs.map(job => ({ ...job, phase: "queued", cursor: 0 }));
-  return { ...w, ...w.workflowChange && { branch: w.branch ?? repository.defaultBranch ?? "main" },
+  return { ...w, ...(w.workflowChange || w.mainTest != null) && { branch: w.branch ?? repository.defaultBranch ?? "main" },
     ...(suite && { suite, jobs }), fidelity, ci, phase: "scheduled", remaining: effort, approvals: [], blocked: 0,
     waiting: 0, reviewWait: 0, queue: 0, paid: false };
 }
@@ -241,6 +250,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
   const events = structuredClone(saved?.events ?? []), commands = structuredClone(saved?.commands ?? []);
   const workflowFiles = new Map(structuredClone(saved?.workflowFiles ?? []));
   const workflowSpend = new Map(structuredClone(saved?.workflowSpend ?? []));
+  const redMain = new Map(saved?.redMain);
   const delivered = new Set(saved?.delivered), active = new Set(), arrivals = new Map(), dependents = new Map();
   const work = byId(saved ? structuredClone(saved.work) : config.work.map(w => ticket(w, index.repos.get(w.repo))));
   const graph = saved ? restoreArchitecture(structuredClone(saved.architecture), config.architecture,
@@ -344,6 +354,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     }
     if (kind === "rollback" || kind === "retry") {
       const w = requireId(work, id);
+      if (kind === "retry" && w.pushRun && w.phase === "failed") fail("A failed main test requires a new repair PR");
       if (poolId(w) !== org || w.phase !== (kind === "rollback" ? "done" : "failed") ||
         !index.access.canWrite(by, w.repo)) fail("Invalid recovery action");
       commands.push({ time, change: structuredClone(change) });
@@ -374,6 +385,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
         fail("Outside staffing authority");
     } else if (kind === "work" && !row) {
       if (index.repos.get(patch.repo)?.org !== org || (patch.at ?? time) < time) fail("Invalid intake");
+      if (patch.repairsMain && redMain.get(patch.repo) !== patch.repairsMain) fail("No matching failed main test");
     } else if (kind === "work") {
       if (poolId(row) !== org || !["scheduled", "blocked", "ready", "review"].includes(work.get(id).phase) ||
         work.get(id).phase === "review" && Object.keys(patch).some(k => !["priority", "reviewers", "reviewTeam"].includes(k)) ||
@@ -618,7 +630,8 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     }
     if (review) {
       row.reviews++;
-      if (w.failed === false && w.rejectionRisk && random(`review:${config.seed}:${w.id}:${w.revision ?? 1}`)() < w.rejectionRisk) {
+      if (w.fidelity === "detailed" && w.files?.some(f => f.review === false) ||
+          w.failed === false && w.rejectionRisk && random(`review:${config.seed}:${w.id}:${w.revision ?? 1}`)() < w.rejectionRisk) {
         w.phase = "failed";
         emit("reject", w, { actor: a.id });
         return true;
@@ -631,16 +644,17 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       w.paid = true;
       p.spent = Math.round((p.spent + credits) * 100) / 100;
       if (aw) workflowSpend.set(w.workflow, { day, spent: (usage?.day === day ? usage.spent : 0) + credits });
-      emit("work", w, { actor: a.id, credits });
+      const manualTest = w.manualTestHours && w.remaining <= w.manualTestHours;
+      emit("work", w, { actor: a.id, credits, ...manualTest && { manualTest: true } });
       if (activity ? enterprise.execute(w, a.id, plan, time) : !--w.remaining) {
         row.contributions++;
         if (source) {
           row.knowledge = levelAt(row.knowledge, source.knowledge);
           emit("transfer", w, { actor: a.id, from: w.transferFrom });
         }
-        if (w.failed) {
+        if (w.failed || manualTest && w.files.some(f => !f.test)) {
           w.phase = "failed";
-          emit("failed", w, { failure: "workflow" });
+          emit("failed", w, { failure: manualTest ? "manual test" : "workflow" });
           community.settle(index, time, w, state, false, emit);
         }
         else if (w.ci) {
@@ -805,6 +819,12 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       const w = work.get(id), repo = index.repos.get(w.repo);
       if (w.lease) leases.push(w);
       if (repo.archived || w.phase === "failed") continue;
+      // Submitted PR checks can drain. A scheduled repair must wait for its
+      // specific failed head, then deploy only after main is green again.
+      if (w.product && w.phase !== "queued" && w.phase !== "running") {
+        const expectedFailure = w.phase === "release" ? undefined : w.repairsMain;
+        if (redMain.get(w.repo) !== expectedFailure) { w.blocked++; continue; }
+      }
       if (w.phase === "blocked") {
         if (!complete(w) && !w.speculative) { w.blocked++; continue; }
         w.phase = "ready";
@@ -837,7 +857,8 @@ export function createPortfolio(input, saved = null, observer = null, experiment
         }
         for (const actor of new Set(w.activity ? enterprise.writers(w, writers) : writers))
           if (w.activity || index.access.canWrite(actor, w.repo)) append(offers, actor, w);
-      } else if (w.phase === "accepted") {
+      } else if (w.phase === "push" || w.phase === "release") finish.push(w);
+      else if (w.phase === "accepted") {
         if (enterprise.writers(w, [w.actor]).length) finish.push(w);
       } else if (["queued", "running"].includes(w.phase)) checks.push(w);
       else if (w.phase === "review") {
@@ -874,9 +895,32 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     }
     for (const w of ready) if (!assigned.has(w.id)) w.waiting++;
     const completed = [];
+    const pushing = new Map(leases.filter(w => w.lease?.kind === "push").map(w => [w.repo, w.id]));
     for (const w of finish) {
       const pool = pools.get(poolId(w));
       const releasePolicy = index.repos.get(w.repo);
+      if (w.mainTest != null && w.phase !== "release") {
+        // Serialize merged heads so a later, unrelated green push cannot
+        // overtake a queued integration test or clear its failure.
+        if (pushing.has(w.repo) && pushing.get(w.repo) !== w.id) { w.blocked++; continue; }
+        pushing.set(w.repo, w.id);
+        if (w.phase !== "push") {
+          w.phase = "push";
+          emit("merge", w, { actor: w.actor, branch: w.branch, reviewers: [...w.approvals] });
+        }
+        actions.offer(w, "push", w.actor, (passed, conclusion) => {
+          if (!conclusion) return;
+          if (passed) {
+            redMain.delete(w.repo);
+            w.phase = "release";
+          } else {
+            redMain.set(w.repo, w.id);
+            w.phase = "failed";
+          }
+          emit("main-checks", w, { branch: w.branch, run: w.pushRun, conclusion });
+        });
+        continue;
+      }
       const exemption = w.incident && releasePolicy.emergencyRelease ? "emergency" :
         w.releaseRisk != null && releasePolicy.releaseRiskThreshold != null &&
           w.releaseRisk <= releasePolicy.releaseRiskThreshold ? "risk" : null;
@@ -982,7 +1026,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
   // Only skip when every effect is linear. Native towns and enterprise
   // management have independent clocks, even with no operational offers.
   function skipIdle(end) {
-    if (enterprise || towns.size || arrivals.has(time)) return false;
+    if (enterprise || towns.size || redMain.size || arrivals.has(time)) return false;
     const counters = [];
     for (const id of active) {
       const w = work.get(id);
@@ -1031,6 +1075,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     return structuredClone({ version: 1, time, initial, config, commands, events, active: [...active],
       ...workflowFiles.size && { workflowFiles: [...workflowFiles] },
       ...workflowSpend.size && { workflowSpend: [...workflowSpend] },
+      ...redMain.size && { redMain: [...redMain] },
       ...(enterprise && { enterprise: JSON.parse(JSON.stringify(enterprise.state)) }),
       ...(graph && { architecture: graph }),
       actions: actions.snapshot(), community: community.snapshot(), towns: [...towns.values()].map(town => town.save()),

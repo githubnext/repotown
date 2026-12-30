@@ -12,6 +12,7 @@ import { EXIT_CODES } from "../src/cli/registry.mjs";
 import {
   boundPayloadSize,
   createStudiesMcpServer,
+  MAX_MCP_RESPONSE_BYTES,
   MCP_PROTOCOL_VERSION,
 } from "../src/mcp/server.mjs";
 import {
@@ -252,12 +253,36 @@ test("create, validate, register, conflict detection, and pre-execution planning
   assert.equal(planAfter.trials.cachedRunId, completed.runId);
 });
 
+test("Going Viral shares the pinned default but not an authored game, and rejects malformed traces", async () => {
+  const service = createStudiesService();
+  assert.deepEqual((await service.share("going-viral")).spec, { id: "going-viral" });
+  assert.match((await service.open("going-viral", { printOnly: true })).url, /#going-viral$/);
+  const { arms } = await service.describe("going-viral");
+  const variant = JSON.parse(arms.definitions.Manual.definition);
+  variant.game.title = "Custom game";
+  const spec = { id: "custom-game", template: "going-viral", arms: { Manual: { definition: JSON.stringify(variant) } } };
+  assert.ok((await service.validate(spec)).valid);
+  await assert.rejects(service.share(spec), /custom parameter overrides/);
+  for (const json of ["false", "[]", "42", '""', "null"]) {
+    await assert.rejects(service.workshop(JSON.parse(json)), { code: "ERR_VALIDATION" });
+  }
+});
+
 test("participant evidence joins matching gameplay checkpoints without changing the synthetic estimate", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "studies-workshop-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
   const { runId } = await service.run("going-viral", { arms: ["Manual", "Early discovery"], steps: 2, seeds: [7] });
+  const { spec } = await service.share(runId);
+  assert.deepEqual(spec, { id: "going-viral-run", template: "going-viral", arms: ["Manual", "Early discovery"], steps: 2, seeds: [7] });
   const before = await service.results(runId);
+  const projected = await service.compare(runId, "Early discovery", { metrics: ["score"] });
+  assert.deepEqual(Object.keys(projected.comparisons[0].metrics), ["score"]);
+  assert.equal(projected.scientificOutcome.primaryMetric, null);
+  assert.deepEqual(projected.scientificOutcome.endpoints.map(e => e.primaryMetric), ["uptime", "featureVelocity"]);
+  const explanation = await service.explain(runId, { audience: "player" });
+  assert.equal(explanation.primaryMetric, null);
+  assert.match(explanation.takeaways.join(" "), /uptime: .*percentage points.*velocity: .*features\/week/);
   const joined = await service.workshop({ runId, policy: "human", evidence: { cohort: "pilot" } });
   assert.ok("comparison" in joined);
   assert.deepEqual(joined.comparison.synthetic.map(t => t.arm), ["Manual"]);
@@ -291,6 +316,7 @@ test("scientific abstention vs support, audience explanations, compare, replay, 
   const powered = await service.run("dummy", {
     seeds: [7, 19, 42, 101, 137, 163],
     jobs: 2,
+    trajectory: true,
   });
   assert.equal(powered.status, "completed");
   assert.equal(powered.results.scientificOutcome.decision, "supported");
@@ -325,6 +351,8 @@ test("scientific abstention vs support, audience explanations, compare, replay, 
   const singleReplay = await service.replay(powered.runId, { trialIndex: 3 });
   assert.equal(singleReplay.replayedCount, 1);
   assert.equal(singleReplay.matchesOriginal, true);
+  assert.ok(singleReplay.trials[0].states.length > 1);
+  assert.deepEqual(singleReplay.trials[0].states, powered.trials[3].states);
 
   const verified = await service.verify(powered.runId, { jobs: 2 });
   assert.equal(verified.verified, true);
@@ -651,12 +679,35 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   const templatesRes = await sendRpc("resources/templates/list", {});
   assert.equal(templatesRes.result.resourceTemplates.length, 6);
 
+  const schema = toolsRes.result.tools.find((/** @type {any} */ tool) => tool.name === "study_workshop").inputSchema.properties;
+  assert.deepEqual(schema.settings.properties.developers.enum, [1, 2, 4]);
   const workshop = await sendRpc("tools/call", {
-    name: "study_workshop", arguments: { week: 3, decisions: [{ week: 2, task: "notes", action: "actions" }] },
+    name: "study_workshop", arguments: { gameVersion: schema.gameVersion.default, settings: { developers: 4 },
+      week: 3, decisions: [{ week: 2, task: "notes", action: "actions" }] },
   });
+  assert.equal(workshop.result.isError, false);
+  assert.equal(workshop.result.structuredContent.current.signals.workforce, 4);
   const asset = workshop.result.structuredContent.assets[0];
   assert.equal(asset.stage, "deployed");
   assert.ok(asset.history.some(e => e.action === "push" && e.reviewers.length));
+
+  const annual = {
+    week: 52, settings: { developers: 4, growth: 1000, decisions: 8, repetition: 1 },
+    decisions: ["triage", "notes", "digest", "links", "support", "hr", "finance", "compliance"]
+      .map(task => ({ week: 4, task, action: "actions" })),
+  };
+  const replay = await sendRpc("tools/call", { name: "study_workshop", arguments: annual });
+  const summary = replay.result.structuredContent;
+  assert.ok(Buffer.byteLength(replay.result.content[0].text) <= MAX_MCP_RESPONSE_BYTES);
+  assert.equal(summary.current.week, 52);
+  assert.equal(summary.truncated, true);
+  assert.deepEqual(summary.truncation.omitted, { rows: 52, assets: 8 });
+  const history = await sendRpc("tools/call", {
+    name: "study_workshop", arguments: { ...annual, fields: ["rows"] },
+  });
+  assert.deepEqual(Object.keys(history.result.structuredContent), ["rows"]);
+  assert.equal(history.result.structuredContent.rows.length, 52);
+  assert.deepEqual(history.result.structuredContent.rows.at(-1), summary.current);
 
   const oddResource = await sendRpc("resources/read", { uri: "repotown://studies/campaign-portfolio/odd" });
   assert.equal(oddResource.result.contents[0].mimeType, "text/markdown");
@@ -969,6 +1020,9 @@ test("bidirectional equivalence across CLI, MCP, studies-http backend, and servi
   const rawRun = await backendA.getRawRun(cliRunId);
   assert.equal(rawRun.run.runId, cliRunId);
   assert.equal(rawRun.rows.length, 4);
+  const full = await service.run("dummy");
+  const rawFull = await backendA.getRawRun(full.runId);
+  assert.equal((await resolveStudy(rawFull.spec)).runs.length, rawFull.rows.length);
 
   // Survives instantiating a brand-new `createStudiesBackend({ cwd })`
   const backendB = createStudiesBackend({ cwd, repoRoot: REPO_ROOT });

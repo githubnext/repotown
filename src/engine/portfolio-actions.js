@@ -36,6 +36,7 @@ export function portfolioWorkflow(w) {
 }
 
 const estimate = id => ({ runsOn: "ubuntu-latest", jobs: [{ id, steps: [id], needs: [] }] });
+const mainCheck = defineActions({ on: ["push"], permissions: ["contents:read"], jobs: [{ id: "test", steps: ["test"] }] });
 
 // Portfolio slots are kernel time units. Actor, approval and release gates
 // belong to the coordinator; only the Actions runtime can grant a runner.
@@ -61,9 +62,10 @@ export function portfolioActions(seed, index, saved, { pools, poolId, emit }) {
   let runtime = createActionRuntime(configuration(seed, index), saved, hooks);
   function submit(w, kind, actor, spec, options) {
     const event = { repository: w.repo, organization: poolId(w), actor, kind, work: w.id,
-      parent: kind === "deploy" ? w.ciRun ?? null : w.previousRun ?? null,
+      parent: kind === "deploy" ? w.pushRun ?? w.ciRun ?? null : kind === "push" ? w.ciRun ?? null : w.previousRun ?? null,
       priority: w.priority ?? 0, incident: !!w.incident,
-      sha: `portfolio:${w.id}:${w.revision ?? 1}`, ...(kind === "pr" ? pull(w) :
+      sha: `portfolio:${w.id}:${w.revision ?? 1}`, ...(kind === "pr" ? pull(w) : kind === "push" ?
+        { type: "push", ref: `refs/heads/${w.branch}`, branch: w.branch, onDefaultBranch: true } :
         { type: kind === "agent" ? "issues" : "deployment", ref: w.branch ?? "main" }) };
     const run = runtime.submit(event, kind === "agent" ? w.workflow ?? kind : kind === "pr" ? w.id : kind, spec, options);
     counts(w, kind).requested += run.jobs.length;
@@ -99,13 +101,16 @@ export function portfolioActions(seed, index, saved, { pools, poolId, emit }) {
     delete w.lease;
   }
 
-  // An agent hour or deployment hour needs a fresh external lease. A
+  // An agent, main integration test or deployment hour needs a runner lease. A
   // pending request retains its place only while that lease remains valid.
   function offer(w, kind, actor, settle) {
     if (w.lease && (w.lease.actor !== actor || w.lease.kind !== kind)) cancel(w, "lease changed");
     if (!w.lease) {
-      const failure = kind === "agent" && w.remaining === 1 && (w.failed || w.execution?.failed);
-      const run = submit(w, kind, actor, estimate(kind), { durations: { [kind]: 1 }, ...(failure && { failStep: kind }) });
+      const push = kind === "push", step = push ? "test" : kind;
+      const failure = push ? !w.mainTest : kind === "agent" && w.remaining === 1 && (w.failed || w.execution?.failed);
+      const run = submit(w, kind, actor, push ? mainCheck : estimate(kind),
+        { durations: { [step]: 1 }, ...(failure && { failStep: step }) });
+      if (push) w.pushRun = run.id;
       w.lease = { id: run.id, kind, actor };
     }
     offers.set(w, settle);
@@ -159,7 +164,7 @@ export function portfolioActions(seed, index, saved, { pools, poolId, emit }) {
     for (const [w, settle] of offers) {
       const { id, kind } = w.lease, run = runtime.get(id);
       if (run.conclusion) delete w.lease;
-      settle(run.conclusion === "success" || kind === "agent" && run.conclusion === "failure");
+      settle(run.conclusion === "success" || kind === "agent" && run.conclusion === "failure", run.conclusion);
     }
     offers.clear();
   }

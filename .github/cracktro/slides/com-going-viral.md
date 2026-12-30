@@ -1,4 +1,4 @@
-### Can automation keep up with a viral launch? {#com-going-viral}
+### Can automated tests keep a viral app online? {#com-going-viral}
 
 #### Notes
 
@@ -6,29 +6,30 @@ illustrative
 
 #### Summary
 
-When a growing user base brings more support work, should you build workflows or keep doing it by hand? Compare the product changes each team ships with the hours it spends on upkeep.
+Does automating pull request tests keep an app online or help ship more working features? Compare testing by hand with GitHub Actions at week 16 and after a year of changing demand.
 
 #### Keywords
 
-Going Viral, GitHub Actions, support requests, product delivery, selective automation, maintenance, game score, matched seeds
+Going Viral, GitHub Actions, manual testing, pull request tests, deployment uptime, feature velocity, escaped defects, testing hours, matched seeds, week 16 checkpoint, annual workload
 
 #### Captions
 
-- Our app took off! Who’s going to route all those support requests?
-- Manual keeps doing it by hand. Selective looks for repeated work where a workflow could save more time than it takes to build.
-- So a green check means we can move on to the next feature?
-- Look at the pull request in town. It still needs a review. Even after it lands, somebody has to keep that workflow running.
-- Will we earn enough points to make that worthwhile?
-- Pick a team and run both through the same launch. Check what shipped alongside the upkeep hours, then compare this pair with the full study.
+- Our app took off! Should we automate our tests to keep it online?
+- Try both paths. The Manual team spends author time checking changes by hand. The Tests team starts that way, then adds a workflow that uses runner time.
+- Does a green check mean we’re ready to deploy?
+- The pull request in town still needs review. A failed check on main stops feature work until a repair pull request passes. Some defects still escape.
+- So every defect that slips through costs us uptime?
+- Only severe ones cause outages. Compare uptime and working features per week at week sixteen and year end. This is one simulated launch, not a forecast.
 
 #### Reading
 
 [
-  {"type":"text","text":"Your app takes off and more users need support. Manual handles recurring duties by hand. Selective estimates whether automating a repeated duty will save time. Predict which policy earns more points in 16 weeks."},
-  {"type":"text","text":"Choose Manual or Selective. Step advances both workers one week. Run continues to week 16. Stop freezes the comparison. Rerun repeats seed 7. Reset clears the prediction and starts fresh."},
-  {"type":"text","text":"Shipped counts product changes, worth 10 points each. Completing duties also earns points. Open duties and maintenance debt cost points. Compare the scores with the hours spent on workflow upkeep."},
-  {"type":"text","text":"Recorded synthetic study: across six matched seeds, the week 16 mean score difference, Selective minus Manual, was −63.67 points (paired 95% bootstrap interval: −93.17 to −33.82). The full study ran seven policies for 42 trials. This worker rerun uses one of those pairs, not an independent test. Game points don’t measure human enjoyment or real team performance."},
-  {"type":"text","text":"The live town is a separate example. Choose Play to inspect the pull request that proposes routing support requests with GitHub Actions. Shift+Esc returns to the comparison. Play Going Viral opens the game for your own decisions."}
+  {"type":"text","text":"The Manual team tests product pull requests by hand. The Tests team starts with manual testing, then proposes a GitHub Actions workflow. Each team has two developers. In Going Viral v3, zero, one or two new features can arrive each week. Both teams face the same request dates, sizes and owners."},
+  {"type":"text","text":"The opening bars show the model’s assumptions, not results. Given a defective revision, how likely is a manual check or an active test suite to catch it? The timeline marks the first 16 weeks of the full year."},
+  {"type":"text","text":"Predict who will have higher uptime after 52 weeks: Manual, Tests or Tie. Step advances both workers one week and replaces the assumptions with observed results. Run continues through week 16 to year end. Stop freezes the comparison. Rerun repeats seed 7. Reset clears the prediction and restores the assumptions."},
+  {"type":"text","text":"Uptime is the share of all observed work hours when the app was available. Time before the first deployment and time in outages both count as unavailable. Feature velocity divides the number of distinct working features delivered to an available service by the weeks elapsed. A repair or repeat deployment does not earn another feature."},
+  {"type":"text","text":"The hours in the table cover pull request tests: author time by hand and runner time with Actions. Both teams also run a separate check on main after merging. If it fails, developers stop feature work until a linked repair pull request passes. An escape is a defect that reaches production; only severe escapes cause outages. Compare outcomes separately: this is one matched pair, not an estimate across launches."},
+  {"type":"text","text":"The live town is a separate example. Choose Play to inspect the pull request that proposes adding tests with GitHub Actions. Shift+Esc returns to the comparison. Play Going Viral opens the game for your own decisions."}
 ]
 
 #### Visualization
@@ -36,16 +37,18 @@ Going Viral, GitHub Actions, support requests, product delivery, selective autom
 slide-type: data
 analytical-intent: comparison, temporal
 narrative-pattern: contrast, accumulation
-techniques: table, bar-chart, map
+techniques: table, bar-chart, timeline, map
 composition: juxtaposed
 animation: progressive-reveal
 devices: direct-labels
-continuity: Compare the cost of building a workflow with the cost of handling the next request by hand.
+continuity: Compare the same two-developer launch at week 16 and week 52, tracking availability and delivery separately.
 
 #### Evidence
 
 code: public/cracktro/studies/going-viral.json
 code: public/cracktro/studies/going-viral.js
 code: src/engine/gameplay.js
+code: src/engine/gameplay-delivery.js
+code: src/engine/automation-economics.js
 code: src/engine/gameplay.contributes.json
 docs: spec/empirical/going-viral.md

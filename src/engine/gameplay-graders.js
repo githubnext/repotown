@@ -6,25 +6,27 @@ const fraction = (n, d) => d ? n / d : null;
 const distinct = items => new Set(items).size;
 const sum = items => items.reduce((n, item) => n + item, 0);
 const mean = items => fraction(sum(items), items.length);
-const grade = (unit, definition, scope = "attempt") => ({ version: 1, unit, definition, scope });
-const panel = (unit, definition) => grade(unit, definition, "matched panel");
+const grade = (unit, definition, scope = "attempt", version = 1) => ({ version, unit, definition, scope });
+const panel = (unit, definition, version = 1) => grade(unit, definition, "matched panel", version);
 const learning = definition => grade("fraction", definition, "scored learning probes");
 
 export const gameplayGraders = freeze({
+  uptime: grade("fraction", "Hours deployed and available divided by all observed working hours, including time before launch."),
+  featureVelocity: grade("features/week", "Distinct working features delivered to an available service per observed week."),
   firstDecisionWeeks: grade("weeks", "Elapsed weeks before the first change to routing, staffing or an asset."),
   decisionDensity: grade("decisions/week", "State-changing player commands per observed week."),
   viableStrategies: panel("strategies", "Arms reaching the objective on at least half of matched seeds."),
-  dominance: panel("fraction", "Largest share of strictly won seeds by one arm; ties grant no win."),
+  dominance: panel("fraction", "Largest share of seeds on which one arm beats all others on both uptime and feature velocity.", 2),
   diversity: grade("actions", "Distinct intervention types used."),
-  repetitionShare: grade("fraction", "Interventions repeating a previously used duty/action pair."),
+  repetitionShare: grade("fraction", "Interventions repeating an action on the same duty or campaign target set.", "attempt", 2),
   administrativeShare: grade("fraction", "Interventions spent on ownership, routing, repair and retirement."),
   waitingWeeks: grade("weeks", "Weeks with pending work and no legal intervention at the start."),
   firstChapterWeeks: grade("weeks", "First week meeting the opening chapter objective."),
   reachability: grade("binary", "All terminal objectives met without unresolved failure at the horizon."),
   peakPressure: grade("jobs", "Maximum unfinished duties plus undelivered product changes on the weekly difficulty curve."),
   scarceWeeks: grade("weeks", "Weeks closing with unserved reviews or work queued for runners."),
-  outcomeDiversity: panel("outcomes", "Distinct final (success, score, outstanding work) tuples."),
-  accountingViolations: grade("weeks", "Weeks violating demand conservation or crediting phantom deliveries; not a proof of exploit resistance."),
+  outcomeDiversity: panel("outcomes", "Distinct final (success, uptime, feature velocity) tuples.", 2),
+  accountingViolations: grade("weeks", "Weeks violating demand, service time, main checks or delivery accounting; not a proof of exploit resistance.", "attempt", 3),
   warningCoverage: grade("fraction", "Crisis onsets preceded by a warning on an earlier turn."),
   warningLeadRatio: grade("ratio", "Average warning lead divided by the configured intervention lead time."),
   recoveryOptions: grade("actions", "Mean distinct legal interventions on entering crisis, not guaranteed solutions."),
@@ -49,12 +51,15 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
   const completed = episodes.filter(e => e.end != null);
   const open = episodes.find(e => e.end == null);
   const changes = decisions.filter(d => d.week < rows.length);
-  const administration = changes.filter(d => !["actions", "shared", "agentic", "campaign"].includes(d.action));
+  const interventions = changes.map(d => `${d.action}:${d.targets ? d.targets.toSorted().join(",") : d.task}`);
+  const administration = changes.filter(d => !["actions", "shared", "agentic", "campaign", "prTests"].includes(d.action));
   return {
+    uptime: last?.uptime ?? null,
+    featureVelocity: last?.featureVelocity ?? null,
     firstDecisionWeeks: changes[0]?.week ?? null,
     decisionDensity: fraction(changes.length, rows.length),
     diversity: distinct(changes.map(d => d.action)),
-    repetitionShare: fraction(changes.length - distinct(changes.map(d => `${d.task}:${d.action}`)), changes.length),
+    repetitionShare: fraction(changes.length - distinct(interventions), changes.length),
     administrativeShare: fraction(administration.length, changes.length),
     waitingWeeks: rows.filter(r => r.waiting).length,
     firstChapterWeeks: rows.find(r => r.openingMet)?.week ?? null,
@@ -62,7 +67,13 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
     peakPressure: last ? Math.max(...rows.map(r => r.outstanding + r.deliveryQueue)) : null,
     scarceWeeks: rows.filter(r => r.reviews || r.runners).length,
     accountingViolations: rows.filter(r => r.manual + r.accepted + r.outstanding !== r.requests ||
-      r.outstanding < 0 || r.product > r.week * 2 || r.value !== r.product * 10 + r.accepted + r.manual).length,
+      r.outstanding < 0 || r.product > r.productDemand || r.value !== r.product * 10 + r.accepted + r.manual ||
+      r.productDemand !== r.featureDemand + r.week || r.deliveryQueue + r.product !== r.productDemand ||
+      r.features > r.rawFeatures || r.rawFeatures > r.featureDemand || r.features + r.unfinishedFeatures !== r.featureDemand ||
+      r.product > r.deployments - r.escapes || r.outages !== r.recoveries + r.openOutages ||
+      r.mainBlockedHours > r.week * 40 || r.mainFailures + r.deployments > r.mainTestHours ||
+      r.mainTestHours + r.testRunnerHours > r.runnerHours ||
+      r.availableHours + r.preDeploymentHours + r.outageHours !== r.week * 40).length,
     warningCoverage: fraction(episodes.filter(e => e.lead > 0).length, episodes.length),
     warningLeadRatio: mean(episodes.map(e => e.lead / e.required)),
     recoveryOptions: mean(episodes.map(e => e.options)),
@@ -77,7 +88,7 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
       return prev && (r.outstanding < prev.outstanding && r.deliveryQueue > prev.deliveryQueue ||
         r.runners < prev.runners && r.reviews > prev.reviews);
     }).length,
-    sustainability: last ? last.product / (2 * last.week) : null,
+    sustainability: last ? fraction(last.product, last.productDemand) : null,
   };
 }
 
@@ -90,11 +101,13 @@ export function gradeStrategies(trials, arms, seeds) {
     const group = trials.filter(t => t.seed === seed);
     if (group.length !== arms.length || arms.some(arm => !group.some(t => t.arm === arm))) return null;
     if (group.some(({ state }) => ![0, 1].includes(state?.reachability) ||
-      !Number.isFinite(state.score) || !Number.isFinite(state.outstanding))) return null;
+      !Number.isFinite(state.uptime) || state.uptime < 0 || state.uptime > 1 ||
+      !Number.isFinite(state.featureVelocity) || state.featureVelocity < 0)) return null;
     for (const { arm, state } of group) {
       reached.set(arm, reached.get(arm) + state.reachability);
-      outcomes.add(JSON.stringify([state.reachability, state.score, state.outstanding]));
-      if (group.every(t => t.arm === arm || state.score > t.state.score)) wins.set(arm, wins.get(arm) + 1);
+      outcomes.add(JSON.stringify([state.reachability, state.uptime, state.featureVelocity]));
+      if (group.every(t => t.arm === arm || state.uptime > t.state.uptime && state.featureVelocity > t.state.featureVelocity))
+        wins.set(arm, wins.get(arm) + 1);
     }
   }
   return { viableStrategies: [...reached.values()].filter(n => n * 2 >= seeds.length).length,

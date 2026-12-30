@@ -9,6 +9,8 @@ import { extname, isAbsolute, join, normalize, relative, resolve, sep } from "no
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { catalog, shareLink } from "../../public/studies.js";
+import games from "../engine/gameplay.contributes.json" with { type: "json" };
+import { isObject } from "../engine/util.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
 import {
   buildStudyJsonSchema,
@@ -180,6 +182,16 @@ export function recomputeResultsFromRecord(rec) {
   return fresh;
 }
 
+function matchesTemplateArms(templateId, arms, defaults) {
+  // Studies pins the contribution; the portable recipe resolves that same default at runtime.
+  const definition = templateId === "going-viral" && JSON.stringify(games.contributes.find(c => c.id === templateId));
+  return Object.entries(arms).every(([name, config]) => {
+    if (!Object.hasOwn(defaults, name)) return false;
+    const expected = definition && config.definition !== undefined ? { definition, ...defaults[name] } : defaults[name];
+    return isDeepStrictEqual(config, expected);
+  });
+}
+
 /**
  * Check whether every arm in `manifest.design.arms` matches a built-in arm config in `public/cracktro/studies/<templateId>.json`.
  * @param {Record<string, any>} manifest
@@ -188,13 +200,12 @@ export function recomputeResultsFromRecord(rec) {
 export function manifestHasCustomArmConfigs(manifest, repoRoot = DEFAULT_REPO_ROOT) {
   const templateId = manifest.templateId ?? manifest.studyId;
   const designArms = manifest.design?.arms ?? {};
-  const armNames = Object.keys(designArms);
   try {
     const recipePath = join(repoRoot, "public/cracktro/studies", `${templateId}.json`);
     if (!existsSync(recipePath)) return true;
     const recipe = JSON.parse(readFileSync(recipePath, "utf8"));
     if (!recipe?.arms || typeof recipe.arms !== "object") return true;
-    return !armNames.every(name => Object.hasOwn(recipe.arms, name) && isDeepStrictEqual(designArms[name], recipe.arms[name]));
+    return !matchesTemplateArms(templateId, designArms, recipe.arms);
   } catch {
     return true;
   }
@@ -1176,6 +1187,7 @@ export function createStudiesService(config = {}) {
   async function compare(runA, runB, options = {}) {
     const recA = await loadRunOrArchive(runA);
     const sumA = recA.historical ? recA.results : recomputeResultsFromRecord(recA);
+    const separateEndpoints = Boolean(sumA.scientificOutcome?.endpoints);
     const trialsListA = recA.historical ? recA.trials : getOrderedCheckpointTrials(recA);
     const metricSubset = options.metrics
       ? new Set((Array.isArray(options.metrics) ? options.metrics : String(options.metrics).split(",")).map(s => s.trim()).filter(Boolean))
@@ -1248,7 +1260,7 @@ export function createStudiesService(config = {}) {
       // Always evaluate all study guardrail metrics alongside requested metrics so metric projection
       // (e.g. `metrics: ["value"]`) can never suppress a guardrail regression or unassessable guardrail!
       const evalMetricsList = sumA.metrics.filter(
-        (/** @type {any} */ m) => displayNames.has(m.name) || m.role === "guardrail",
+        (/** @type {any} */ m) => displayNames.has(m.name) || m.role === "guardrail" || separateEndpoints && m.role === "primary",
       );
       const entryLike = { id: templateId, metrics: evalMetricsList.map((/** @type {any} */ m) => m.name) };
       const refTrials = trialsListA.filter((/** @type {any} */ t) => t.arm === refArm);
@@ -1287,6 +1299,7 @@ export function createStudiesService(config = {}) {
           referenceArm: refArm,
         }
         : evaluateScientificOutcome({
+          separateEndpoints,
           executionStatus: recA.state.status,
           armNames: [refArm, ...targetArms],
           referenceArm: refArm,
@@ -1334,7 +1347,7 @@ export function createStudiesService(config = {}) {
     }
     const displaySharedSet = new Set(displaySharedMetrics.map((/** @type {any} */ m) => m.name));
     const sharedMetrics = allSharedMetrics.filter(
-      (/** @type {any} */ m) => displaySharedSet.has(m.name) || m.role === "guardrail",
+      (/** @type {any} */ m) => displaySharedSet.has(m.name) || m.role === "guardrail" || separateEndpoints && m.role === "primary",
     );
 
     // Evaluate scientific comparability across templates, measurementVersions, step horizons (steps & dt), and metric semantics
@@ -1481,6 +1494,7 @@ export function createStudiesService(config = {}) {
     } else {
       const uniqueArmIds = [...new Set(comparisons.flatMap(c => [c.referenceArm, c.candidateArm]))];
       outcome = evaluateScientificOutcome({
+        separateEndpoints,
         executionStatus: bothCompleted ? "completed" : "incomplete",
         armNames: uniqueArmIds,
         referenceArm: comparisons[0].referenceArm,
@@ -1800,6 +1814,7 @@ export function createStudiesService(config = {}) {
               config: item.config,
               steps: item.steps,
               batchSteps: item.batchSteps,
+              trajectory: Array.isArray(checkpoints.get(item.trialIndex)?.trial?.states),
             },
             { signal: options.signal },
           );
@@ -2093,10 +2108,7 @@ export function createStudiesService(config = {}) {
     const spec = check.normalized;
     const templateEntry = check.resolved.recipe;
     const resolvedArms = check.resolved.design.arms;
-    const matchesTemplateArms = Object.keys(resolvedArms).every(
-      name => Object.hasOwn(templateEntry.arms, name) && isDeepStrictEqual(resolvedArms[name], templateEntry.arms[name]),
-    );
-    if (!matchesTemplateArms) {
+    if (!matchesTemplateArms(check.resolved.definition.template, resolvedArms, templateEntry.arms)) {
       throw validationStudyError(
         `Study "${spec.id}" uses custom parameter overrides that cannot be encoded as a template-only share hash; use 'repotown studies export <RUN_ID> --sanitized' instead.`,
       );
@@ -2110,7 +2122,7 @@ export function createStudiesService(config = {}) {
     }
     const portable = {
       id: spec.id,
-      ...(spec.template ? { template: spec.template } : {}),
+      ...(spec.template && spec.template !== spec.id ? { template: spec.template } : {}),
       ...(spec.seeds ? { seeds: spec.seeds } : {}),
       ...(spec.steps ? { steps: spec.steps } : {}),
       ...(spec.arms ? { arms: armNames } : {}),
@@ -2214,8 +2226,10 @@ export function createStudiesService(config = {}) {
     describe,
     schema,
     capabilities,
-    /** @param {{runId?: string, [key: string]: unknown}} input */
-    async workshop({ runId, ...input } = {}) {
+    /** @param {{runId?: string, [key: string]: unknown}} trace */
+    async workshop(trace = {}) {
+      if (!isObject(trace)) throw validationStudyError("Workshop trace must be an object.");
+      const { runId, ...input } = trace;
       const { replayWorkshop } = await import("../engine/gameplay.js");
       let report;
       try {
@@ -2225,7 +2239,7 @@ export function createStudiesService(config = {}) {
       }
       if (runId == null) return report;
       const record = store.loadRunRecord(runId);
-      if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 1)
+      if (record.manifest.templateId !== "going-viral" || record.manifest.protocol.measurementVersion !== 3)
         throw validationStudyError("Select a matching gameplay study and measurement version.");
       const { defineGame, gameSettings } = await import("../engine/gameplay-definition.js");
       const synthetic = getOrderedCheckpointTrials(record).filter(trial => {

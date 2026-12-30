@@ -5,11 +5,16 @@
     "point": "campaign.games",
     "id": "going-viral",
     "game": {
-      "version": 1,
+      "version": 3,
       "title": "Going Viral",
-      "simulator": "automation-economics@1",
+      "simulator": "automation-economics@2",
       "scenario": {
-        "customers": 80, "growth": 45, "runners": 2, "credits": 5000,
+        "customers": 80, "growth": 45, "developers": 2, "runners": 2, "credits": 5000,
+        "features": { "slots": 2, "arrivalPercent": 40, "perHundredCustomers": 1, "minHours": 12, "maxHours": 52 },
+        "quality": {
+          "defectPercent": 25, "workflowDefectPercent": 25, "manualDetection": 45, "testDetection": 75, "reviewDetection": 25, "mainDetection": 50, "outagePercent": 40,
+          "manualHours": 3, "repairHours": 6, "responseHours": 6, "repairPolicy": "author"
+        },
         "automation": { "frequency": 85, "churn": 16, "evolution": 12, "complexity": 2 }
       },
       "capabilities": [
@@ -22,19 +27,20 @@
         { "id": "security", "pressure": "exposure", "at": 1, "title": "Route security remediation", "hours": 4, "frequency": 70, "repo": "parcel" },
         { "id": "operations", "pressure": "repositories", "at": 2, "title": "Coordinate fleet updates", "hours": 3, "frequency": 45, "repo": "platform" }
       ],
-      "actions": ["manual", "mona", "ducky", "vendor", "assist", "actions", "agentic", "shared", "campaign", "dispatch", "shadow", "canary", "production", "maintain", "refactor", "delegate", "disable", "retire"],
-      "pacing": { "weeks": 16, "minutes": 20, "decisions": 2, "repetition": 2 },
+      "actions": ["manual", "mona", "ducky", "tusk", "patch", "vendor", "assist", "prTests", "actions", "agentic", "shared", "campaign", "dispatch", "shadow", "canary", "production", "maintain", "refactor", "delegate", "disable", "retire"],
+      "pacing": { "weeks": 52, "minutes": 20, "decisions": 2, "repetition": 2 },
       "chapters": [
-        { "title": "Launch", "until": 4, "objective": { "metric": "product", "min": 4 } },
-        { "title": "Scale", "until": 10, "objective": { "metric": "product", "min": 12 } },
-        { "title": "Sustain", "until": 16, "objective": { "metric": "product", "min": 20 } }
+        { "title": "Launch", "until": 4, "objective": { "metric": "features", "min": 2 } },
+        { "title": "Scale", "until": 10, "objective": { "metric": "features", "min": 6 } },
+        { "title": "Sustain", "until": 16, "objective": { "metric": "features", "min": 10 } },
+        { "title": "Year end", "until": 52, "objective": { "metric": "features", "min": 32 } }
       ],
-      "objectives": [{ "metric": "outstanding", "max": 3 }, { "metric": "debt", "max": 8 }],
-      "crisis": { "metric": "deliveryQueue", "warn": 8, "fail": 13, "recover": 7, "leadWeeks": 2, "message": "Product work is backing up. Check reviews and upkeep before adding more workflows." },
+      "objectives": [{ "metric": "uptime", "min": 0.8 }, { "metric": "openOutages", "max": 0 }, { "metric": "outstanding", "max": 3 }, { "metric": "debt", "max": 8 }],
+      "crisis": { "metric": "deliveryQueue", "warn": 26, "fail": 42, "recover": 23, "leadWeeks": 2, "message": "Product work is backing up. Check reviews and upkeep before adding more workflows." },
       "scoring": { "product": 10, "accepted": 1, "manual": 1, "outstanding": -2, "debt": -1, "vendorCost": -0.005 },
       "ui": { "inspectors": ["city", "queues", "assets", "capabilities"], "mentor": "Start with manual work. Select a repeated issue in town to test a workflow. Shadow runs use capacity but never deliver twice." },
-      "policies": ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize"],
-      "graders": { "reachability": { "min": 1 }, "maintenanceHours": { "max": 40 }, "accountingViolations": { "max": 0 } }
+      "policies": ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize", "tests", "selectiveTests"],
+      "graders": { "reachability": { "min": 1 }, "maintenanceHours": { "max": 130 }, "accountingViolations": { "max": 0 } }
     }
   }]
 }

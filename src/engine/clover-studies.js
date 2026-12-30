@@ -925,15 +925,19 @@ export function createCloverStudiesController({
       const { replayWorkshop } = await import("./gameplay.js");
       const args = body.slice("workshop".length).trim();
       const [task, action, extra] = args.split(/\s+/);
-      const input = args.startsWith("{") ? JSON.parse(args) : args ? { preview: { task, action } } : {};
+      const input = args.startsWith("{") ? JSON.parse(args) : { policy: "human", ...(args && { preview: { task, action } }) };
       if (!args.startsWith("{") && extra) throw new Error("Use /studies workshop TASK TEMPLATE or a workshop JSON object.");
       if (input.evidence) throw new Error("Keep participant evidence local. Use repotown studies workshop with a trace file.");
       const { report } = replayWorkshop(input);
       const summary = report.sample ? report.sample.samples.map(s => `${s.type}: ${s.decision}`).join(" · ") :
         report.tasks.filter(t => t.requests).map(t => `${t.id}: ${t.requests} requests · ${t.asset?.stage ?? t.mode}`).join("\n");
       const url = new URL("./going-viral.html", mod.studyLink({ id: "going-viral" }));
-      url.hash = encodeURIComponent(JSON.stringify(input));
-      return { text: `${report.game.title} · Week ${report.current.week} · ${report.status}\n${summary}`,
+      url.hash = encodeURIComponent(JSON.stringify({ ...input, policy: report.policy }));
+      const { week, uptime, featureVelocity, mainBlocked, mainBlockedHours } = report.current;
+      const delivery = week ? `${(100 * uptime).toFixed(1)}% uptime since start · ${featureVelocity.toFixed(2)} features/week` :
+        "No release time observed";
+      const branch = mainBlocked ? "Main failed: team feature work paused until a repair PR passes" : "Main not blocked";
+      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}`,
         href: url.href, label: "Open Automation Workshop" };
     }
     if (/^register\s+/i.test(body)) {

@@ -1,17 +1,23 @@
 @scope (body) to (#city) {
   #advance, #slots { margin-left: auto }
-  #alert:not(:empty) { display: block; border-left: 3px solid var(--ui-warning); padding-left: .7rem }
+  #alert:empty, #checkpoint:empty { display: none }
+  #alert:not(:empty), #main-status[data-blocked] { display: block; border-left: 3px solid var(--ui-warning); padding-left: .7rem }
   #score, #outcome { font-weight: 700 }
+  .outcomes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem }
+  .outcomes strong { font: 700 1.35rem/1.5 var(--display); font-variant-numeric: tabular-nums }
+  .outcomes p { margin: 0 }
+  #delivery details { border-top: 1px solid var(--ui-line); margin-top: .6rem; padding-top: .2rem }
+  #uptime[data-outage] { color: var(--ui-warning) }
   #status { display: block; margin-top: .5rem }
   #builder, #builder details, #campaign { margin: .65rem 0 }
   #target, #action, textarea { width: 100% }
   #action { margin-bottom: .4rem }
   label { font-weight: 600 }
   summary { cursor: pointer; font-weight: 600; margin-top: .35rem }
-  pre, textarea, #curve, #history, #inventory {
+  pre, textarea, #curve, #history, #inventory, #deliveries:not(:empty) {
     display: block; max-height: 16rem; overflow: auto; white-space: pre-wrap;
     padding: .6rem; color: inherit; background: var(--ui-inset); border: 1px solid var(--ui-line); border-radius: 6px;
     font: 13px/1.5 var(--mono);
   }
-  #apply:disabled, #advance:disabled { color: var(--ui-muted); background: var(--ui-inset); border-color: var(--ui-line); cursor: default }
+  #apply:disabled, #advance:disabled, #jump:disabled { color: var(--ui-muted); background: var(--ui-inset); border-color: var(--ui-line); cursor: default }
 }

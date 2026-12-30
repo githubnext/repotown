@@ -44,8 +44,8 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   push and upkeep. Compare the year with manual delivery or run
   `/studies run automation-economics` for [six matched policies](references/playbooks.md#the-automation-tax).
 - **Play Going Viral:** open **Automation control room → Automation Workshop**.
-  Inspect a repeated request, test a workflow in shadow and watch the product
-  queue. [Author a game](references/design.md#author-an-enterprise-game) or
+  Test pull requests manually or propose a test workflow. Watch service uptime
+  and working features per week. [Author a game](references/design.md#author-an-enterprise-game) or
   compare manual, random and automation strategies with `/studies run going-viral`.
 - **Choose automation owners:** in [The Centralization Dividend](https://githubnext.github.io/repotown/studies.html#centralization-dividend),
   compare a migration with keeping Local. Vary staffing and add a runtime

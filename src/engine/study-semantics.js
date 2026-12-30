@@ -277,6 +277,7 @@ export function compareStudyArms(study, rows, options = {}) {
   }
 
   const templateId = entry.template ?? entry.id;
+  const separateEndpoints = templateId === "going-viral" && entry.measurementVersion >= 2;
   const minSeedsReq = options.minSeeds ?? 4;
   const maxMissingCap = options.maxMissingRate ?? 0.5;
   const maxDiffMissingCap = options.maxDifferentialMissing ?? 0.35;
@@ -363,7 +364,7 @@ export function compareStudyArms(study, rows, options = {}) {
     const primary = requestedResults.find(m => m.direction !== "neutral") ?? requestedResults[0];
     const regressions = allMetricResults.filter(m =>
       m !== primary &&
-      (requestedSet.has(m.metric) || isGuardrailMetric(m.metric, false)) &&
+      (!separateEndpoints && requestedSet.has(m.metric) || isGuardrailMetric(m.metric, false)) &&
       m.decision.status === "rejected",
     );
     const unassessableGuardrails = allMetricResults.filter(m => {
@@ -397,7 +398,19 @@ export function compareStudyArms(study, rows, options = {}) {
     ];
 
     let overallDecision = primary.decision;
-    if (overallDecision.status === "supported" && regressions.length) {
+    if (separateEndpoints) {
+      overallDecision = {
+        ...primary.decision,
+        ...DECISION_META.abstain,
+        metric: "",
+        metricLabel: "Separate endpoints",
+        direction: "neutral",
+        meanDelta: null,
+        pairedCi95: null,
+        rationale: "No composite winner. Compare service uptime and working features per week separately for the same policy.",
+        caveats: [],
+      };
+    } else if (overallDecision.status === "supported" && regressions.length) {
       const regressedNames = regressions.map(r => r.label.toLowerCase()).join(", ");
       overallDecision = {
         ...DECISION_META.inconclusive,
@@ -440,7 +453,7 @@ export function compareStudyArms(study, rows, options = {}) {
       candidateArm: arm,
       sharedSeeds: sharedSeeds.length,
       expectedSeeds: design.seeds.length,
-      primaryMetric: primary.metric,
+      primaryMetric: separateEndpoints ? null : primary.metric,
       decision: overallDecision,
       guardrailViolations,
       metrics: requestedResults,
