@@ -4552,6 +4552,26 @@ cityTest("picker rows open details with Alt+Enter like Buildings", async ({ eval
   assert.deepEqual(out, { hint: "Alt+Enter", enter: true, plain: false, prevented: true, details: true, title: "Fix the station clock #1" });
 });
 
+cityTest("Episode graph tiles open details with Alt+Enter like Buildings and keep Enter for editing", async ({ evaluate }) => {
+  const out = await evaluate(async ({ town, frames2 }) => {
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details"), get = selector => v.el.querySelector(selector);
+    v.update({ name: "octo/home", issues: [{ id: "bug", title: "Fix the station clock", number: 1 }],
+      pulls: [{ id: "fix", title: "Repair", closes: "bug" }] });
+    get('[title="Layers"]').click();
+    await frames2();
+    get('[data-graph="graph"]').click();
+    for (let i = 0; i < 240 && !get('[data-tile="0:bug"]'); i++) await frames2();
+    const tile = get('[data-tile="0:bug"]');
+    const hint = tile.getAttribute("aria-keyshortcuts");
+    tile.focus();
+    const plain = tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    const before = dialog.open;
+    const alt = tile.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true }));
+    return { hint, plain, before, prevented: !alt, details: dialog.open, title: dialog.querySelector("h2")?.textContent };
+  });
+  assert.deepEqual(out, { hint: "Alt+Enter", plain: true, before: false, prevented: true, details: true, title: "Fix the station clock #1" });
+});
+
 cityTest("Before the Observability Center is built its dashboard hides the empty tabs and toolbar", async ({ navigate, evaluate }) => {
   await navigate("?demo&production&cityTime&dashboard=repotown.otel:overview");
   const result = await evaluate(async ({ town }) => {

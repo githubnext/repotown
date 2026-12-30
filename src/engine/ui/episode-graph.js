@@ -321,6 +321,15 @@ export function episodeGraph(h, panel, scene, message, leave) {
       } }, h("span"));
       item.el.title = item.title;
       item.el.setAttribute("aria-label", item.title);
+      // Like Buildings and picker rows: Enter keeps its edit action, Alt+Enter inspects without opening the editor.
+      const local = !item.origin && item.town.local;
+      if (local) item.el.setAttribute("aria-keyshortcuts", "Alt+Enter");
+      else item.el.removeAttribute("aria-keyshortcuts");
+      item.el.onkeydown = local ? event => {
+        if (event.key !== "Enter" || !event.altKey || event.ctrlKey || event.metaKey) return;
+        event.preventDefault();
+        scene.inspect(item.e.id);
+      } : null;
       item.el.firstChild.textContent = item.label;
       if (!item.el.parentNode) overlay.append(item.el);
     }
