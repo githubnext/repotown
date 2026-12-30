@@ -519,6 +519,19 @@ this model. See the [parameter catalogue](https://github.com/githubnext/repotown
 [paired worker study](https://github.com/githubnext/repotown/blob/main/spec/empirical/ai-trust-odd.md)
 and [study dashboard](https://githubnext.github.io/repotown/studies.html#ai-trust).
 
+For an opt-in equal-effort counterfactual, set
+`simulation.aiTrust.reviewEffort` to `"baseline"`. Reviews of agent submissions
+then use the same playbook work-duration distribution and size scaling as
+human submissions, including its seeded sampling. The default `"verification"`
+instead uses `verificationMinutes` for agent submissions. The setting does not
+change the perceived delegation cost based on `verificationMinutes`, review
+overheads, or required approvals. It can change review offer scoring,
+willingness, assignments and completed review counts. Equal policies do not
+guarantee equal realized durations for different work items.
+For a custom Developer Assistance Productivity study, set `"reviewEffort":
+"baseline"` in the relevant arm configuration; leave the original recipe
+unchanged when comparing it with a separately configured counterfactual.
+
 ### Post to chat
 
 Open **Post a message in chat**, choose a **Message template** in Rules and save.
@@ -733,6 +746,14 @@ choose in stable ID order by default. An earlier ID can repeatedly win; there is
 fairness scheduler. Inspect `status(id).todo`, `rejected` and the winning
 claim's `parts`, `alternatives` and `when` to distinguish a poor offer from
 an impossible one.
+
+For an open or draft PR that still needs a human vote,
+`playbooks.inspect(id).reviewEligibility` lists residents assigned by enabled
+review playbooks targeting that PR. Each row says whether the current board
+pipeline can offer that resident a review and includes its observed blockers.
+This read-only, per-resident check does not reserve work, compare competing
+reviewers, or guarantee that a review will start. It uses ordinary eligibility
+observations and does not expose hidden defect truth.
 
 ### Event-driven NPC cognition
 

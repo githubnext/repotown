@@ -8,7 +8,8 @@ import { VALUE } from "../economy.js";
 import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
-import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
+import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts,
+  recordVerdict, rememberedClaims, reviewEligibility as reviewOffers, seat, sessions, threshold } from "./board.js";
 import { reviewDispatchCut, reviewerEligibility } from "./review-queue-measurement.js";
 import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
 import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotals, runs, same, validatePool } from "./runners.js";
@@ -2006,7 +2007,11 @@ export function createPlaybooks(host, saved) {
     const repair = p.repair && { ...publicRepair(p, ctx.now), owner: job?.action === "repair" ? job.owner : null,
       phase: job && activity(job).phase, flow: job && cognitive(job) && sufficient(ctx, job), paused: job && !agentJob(job) ?
         paused(job.owner) || (job.parked ? "Reviewing another PR" : attention(ctx, job.owner) !== job ? "Steering an agent" : null) : null };
+    const reviewGoal = p.humanGoal ?? p.required;
     return structuredClone({ managed, head: p.head, domain: p.domain, files, owners, reason, votes: p.votes, required: p.required,
+      ...(p.kind === "pull" && ["open", "draft"].includes(ctx.model.byId.get(id).state) && p.votes.length < reviewGoal && {
+        reviewEligibility: reviewOffers(ctx, id, d => unavailable(ctx, d, ready), advisor),
+      }),
       ...(p.architecture?.check?.head === p.head && { architectureChecks: p.architecture.violations }),
       ...(assessments && { assessments, assessmentRules: assessmentRules(id) }),
       specification: publicSpecification(p.specification),

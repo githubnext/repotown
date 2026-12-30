@@ -230,7 +230,8 @@ function price(ctx, d, binding, rule, p, preference, plan, forecast) {
   const pay = review ? config.reviewCoins + (ctx.now - p.opened >= config.bonusAfterHours * HOUR ? config.bonusCoins : 0) :
     action === "repair" && !plan.abandon ? config.repairCoins : action === "code" ? config.codeCoins : 0;
   const model = rule.model;
-  const verificationMinutes = review && p.identity?.engine && config.aiTrust?.verificationMinutes;
+  const verificationMinutes = review && p.identity?.engine && config.aiTrust?.reviewEffort !== "baseline" &&
+    config.aiTrust?.verificationMinutes;
   const delay = expected(minutes(model, "startDelay"));
   const work = verificationMinutes ? verificationMinutes * 100 : expected(minutes(model, "work"));
   const steering = STEERING[d.proficiency];
@@ -496,6 +497,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
       if (!binding) continue;
       for (const rule of book.rules) {
         const action = rule.action.id;
+        if (onlyAction && action !== onlyAction) continue;
         // A busy developer can start a session or interrupt for a review or repair.
         // Don't price the entire issue backlog on every focus transition.
         if (claimsOnly && busy) {
@@ -504,14 +506,14 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
             (!rule.action.policy || rule.action.policy === "adaptive" || rule.action.policy === "immediate");
           if (!interrupt && !(canSwitch && action === "review") && !(session && ctx.canDelegate && count < person.sessionLimit)) continue;
         }
-        if (isMeeting(rule.action.id)) {
+        if (isMeeting(action)) {
           reject(rule, `Scheduled ${rule.action.meeting.mandatory !== false ? "mandatory" : "optional"} ${rule.action.id}`);
           continue;
         }
         const impact = ctx.architecture && [...rule.inputs].some(input => input.startsWith("event_impact_"));
         const personal = impact || cognition && [...rule.inputs].some(input => input.startsWith("event_npc_") || input === "event_issue_impact");
         const pool = personal ? rule.candidates : rule.targets;
-        if (onlyAction && rule.action.id !== onlyAction || onlyTarget && !pool.has(onlyTarget)) continue;
+        if (onlyTarget && !pool.has(onlyTarget)) continue;
         const gate = threshold(rule);
         if (gate || !pool.size) { reject(rule, gate ?? "No matching work"); continue; }
         // Incremental insertions need not have the same order as a rebuild from a save.
@@ -666,4 +668,32 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
       choice.deferred = choice.deferred.filter(r => !occupied.has(seat("review", r.target)));
   }
   return choices;
+}
+
+export function reviewEligibility(ctx, target, canAct, cognition = null) {
+  const item = ctx?.items.get(target);
+  if (!item || item.kind !== "pull") return null;
+  const assigned = new Set(), reviewRules = new Set();
+  for (const book of ctx.books.values()) if (book.enabled) {
+    for (const rule of book.rules) if (rule.action.id === "review" &&
+        (rule.targets.has(target) || rule.candidates.has(target))) {
+      reviewRules.add(rule.id);
+      for (const person of book.developers) assigned.add(person.id);
+    }
+  }
+  const halted = ctx.error ?? null;
+  const reviewers = [...assigned].sort().map(id => {
+    if (halted) return { id, offerAvailable: false, reason: halted, blockers: [] };
+    const [choice] = decide(ctx, [id], canAct, { onlyTarget: target, onlyAction: "review", cognition });
+    const blockers = choice?.reasons.filter(row => reviewRules.has(row.rule))
+      .map(({ rule, reason }) => ({ rule, reason })) ?? [];
+    return {
+      id,
+      offerAvailable: !!choice?.pick,
+      ...(choice?.reason && { reason: choice.reason }),
+      blockers,
+      ...(choice?.rejectedCount > (choice?.reasons.length ?? 0) && { blockersTruncated: true }),
+    };
+  });
+  return { halted, reviewers };
 }

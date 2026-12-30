@@ -21,6 +21,7 @@ import {
 import town from "../public/engine/modules/index.js";
 import { advanceTrust, aiTrustTown, trustObservation } from "../public/cracktro/studies/ai-trust-town.js";
 import { assessmentTown, developerTrial, scoreAssessment } from "../public/cracktro/studies/developer-town.js";
+import { developerSimulator } from "../public/cracktro/studies/developer-schema.js";
 import saturation from "../public/cracktro/studies/developer-supervision-saturation.json" with { type: "json" };
 import formation from "../public/cracktro/studies/developer-skill-formation.json" with { type: "json" };
 import { accountSupervision, supervisionMetrics } from "../src/engine/playbooks/supervision.js";
@@ -401,6 +402,23 @@ test("Study H applies matched access treatments through canonical NPC activity",
     assert.ok(Number.isFinite(trial.observation.merges));
     assert.deepEqual(trial.world.errors, []);
   }
+});
+
+test("Study H accepts an opt-in review effort counterfactual without changing its defaults", () => {
+  const config = { policy: "open", minutes: 15, failure: false, adopters: 4, developerModel: true,
+    interactionStrategy: "delegator" };
+  assert.deepEqual(developerSimulator("test").types.Config.reviewEffort, [16, "string", "optional"]);
+  const original = aiTrustTown(41, config);
+  const baseline = aiTrustTown(41, { ...config, reviewEffort: "baseline" });
+  assert.equal(original.game.simulation.aiTrust.verificationMinutes, 15);
+  assert.equal(original.game.simulation.aiTrust.reviewEffort, undefined);
+  assert.equal(baseline.game.simulation.aiTrust.reviewEffort, "baseline");
+  assert.deepEqual(baseline.data, original.data);
+  assert.doesNotThrow(() => town.createWorld(baseline.data, baseline.game));
+  assert.throws(() => {
+    const invalid = aiTrustTown(41, { ...config, reviewEffort: "invalid" });
+    town.createWorld(invalid.data, invalid.game);
+  }, /reviewEffort/);
 });
 
 test("Study I transplants learned capabilities into identical fresh manual assessment towns", () => {
