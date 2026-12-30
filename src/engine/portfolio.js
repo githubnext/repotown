@@ -819,10 +819,12 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       const w = work.get(id), repo = index.repos.get(w.repo);
       if (w.lease) leases.push(w);
       if (repo.archived || w.phase === "failed") continue;
-      // Already submitted PR checks drain, but no developer may advance other
-      // product work while this repository's main branch is broken.
-      if (w.product && redMain.has(w.repo) && redMain.get(w.repo) !== w.repairsMain &&
-          w.phase !== "queued" && w.phase !== "running") { w.blocked++; continue; }
+      // Submitted PR checks can drain. A scheduled repair must wait for its
+      // specific failed head, then deploy only after main is green again.
+      if (w.product && w.phase !== "queued" && w.phase !== "running") {
+        const expectedFailure = w.phase === "release" ? undefined : w.repairsMain;
+        if (redMain.get(w.repo) !== expectedFailure) { w.blocked++; continue; }
+      }
       if (w.phase === "blocked") {
         if (!complete(w) && !w.speculative) { w.blocked++; continue; }
         w.phase = "ready";

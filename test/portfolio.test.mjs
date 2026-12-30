@@ -467,6 +467,23 @@ test("detailed failed tests stay red and cannot supply downstream evidence", () 
   assert.ok(!state.delivered.includes("migration"));
 });
 
+test("a scheduled repair cannot start before its target actually fails on main", () => {
+  const ticket = { repo: "app", actor: "devon", effort: 1, reviewers: ["kai"], product: true, deploy: 1 };
+  const sim = town.createPortfolio({
+    organizations: [{ id: "harbor", members: ["devon", "kai"], owners: ["devon"], baseRole: "write", runners: 1 }],
+    actors: [{ id: "devon" }, { id: "kai" }],
+    repositories: [{ id: "app", org: "harbor", fidelity: "detailed", approvals: 1 }],
+    work: [{ ...ticket, id: "change", at: 6, mainTest: false },
+      { ...ticket, id: "repair", repairsMain: "change", mainTest: true }],
+  });
+  sim.run(14);
+  const { events, redMain } = sim.snapshot();
+  const failure = events.find(e => e.type === "main-checks" && e.conclusion === "failure");
+  assert.ok(events.find(e => e.type === "work" && e.work === "repair").time > failure.time);
+  assert.deepEqual(events.filter(e => e.type === "deploy").map(e => e.work), ["repair"]);
+  assert.equal(redMain, undefined);
+});
+
 test("a failed main test stops the whole product team until a fresh reviewed repair passes on main", () => {
   const members = ["devon", "kai", "mona", "ducky"];
   const ticket = { repo: "app", actor: "devon", effort: 1, reviewers: members, product: true, deploy: 1 };

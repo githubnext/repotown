@@ -433,6 +433,15 @@ names only from successful jobs. `operational` submits one estimated `ci`
 job. `aggregate` substitutes repository `meanEffort` and `meanCI` for
 positive durations while retaining individual identities, queues and lineage.
 
+Detailed product work can set `mainTest` to the modeled result of a
+one-slot `push` check after merge and before deployment. A failure stops
+other product work in that repository, not already submitted CI or the
+running service. A retry cannot clear it. Submit a new PR with `repairsMain`
+set to the failed work ID. A repair declared in the initial workload waits
+for that specific failure; it cannot start from a predicted result. Only
+a successful integration check lifts the hold and permits deployment.
+See [Going Viral](empirical/going-viral.md#what-testing-and-delivery-mean).
+
 For these three modes, one runtime time unit represents one portfolio
 slot, not a literal second. Detailed steps each cost one slot, with no
 setup delay, even when a standalone simulation specifies other timings.
@@ -441,7 +450,7 @@ or provision new machines on demand. `snapshot().actions` stores the
 coordinator's runtime checkpoint. Look up `work[].ciRun` in
 `new Map(snapshot.actions.runs)` for job outcomes. Each `ci` event for
 non-native work identifies the run, job attempt, step, runner and lane;
-`kind` distinguishes `pr`, `agent` and `deploy`. `pools[].runs.counts`
+`kind` distinguishes `pr`, `push`, `agent` and `deploy`. `pools[].runs.counts`
 projects these attempts, while the top-level pool service also includes
 occupied native reservations. The map projects work, not editable live GitHub rows.
 The social and staffing parameters are hypotheses, not fitted estimates.
