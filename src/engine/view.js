@@ -4782,6 +4782,10 @@ function view(container, input, options = {}, surface = {}) {
       const item = model.byId.get(id);
       if (item && !modifiedClick(event, item)) clickItem(item);
     },
+    inspect(id) {
+      const item = model.byId.get(id);
+      if (item) showDetails(item);
+    },
     space() {
       const inset = insets();
       return { ...townSpace(), top: Math.max(inset.top, Math.min(height / 4, controls.offsetTop + controls.offsetHeight)),

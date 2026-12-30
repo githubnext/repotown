@@ -2475,7 +2475,8 @@ scroll or pinch to zoom, or use the usual rotate, zoom, fit and full-screen
 controls. Live updates keep your pan and zoom. Changed links reroute
 around settled tiles, and new tiles use free space before moving nearby
 repositories. Use **Fit** to see the whole town again. Select a local
-building to center it, then select it again to open it.
+building to center it, then select it again to open it. On a focused local
+tile, **Alt+Enter** opens its details without the editor, like **Buildings**.
 
 In **Layers**, change **Graph layout** from **Isometric** to a directional
 or force layout, or use the **Tour** arrows to step through connections.
