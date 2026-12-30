@@ -6,6 +6,212 @@ import {
   metricDefinition, normalizeDirection, summarizeStudyRun,
 } from "./study-semantics.js";
 
+/** @type {ReadonlyArray<{ id: string, title: string, category: string, odd: string, summary: string, question: string, arms: ReadonlyArray<string>, metrics: ReadonlyArray<string>, seeds: ReadonlyArray<number>, steps: number, keywords: ReadonlyArray<string> }>} */
+export const TESTING_STUDIES = Object.freeze([
+  Object.freeze({
+    id: "testing-strategy-comparison",
+    title: "Testing Strategy Comparison",
+    category: "testing",
+    odd: "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    summary: "Compare equal-budget manual, exploratory, traditional CI, weak-oracle CI, AI-generated, agentic exploratory, and adaptive hybrid strategies.",
+    question: "Which testing strategy delivers the strongest defect detection and production quality per unit of cost?",
+    arms: Object.freeze(["Scripted manual", "Manual exploratory", "Human-authored CI", "Weak-oracle CI", "Automated regression + exploration", "AI-generated testing", "Agentic exploratory", "Adaptive hybrid allocation"]),
+    metrics: Object.freeze(["actualDefectDetection", "escapedDefects", "productionQuality", "behavioralCoverage", "codeCoverage", "netRoi"]),
+    seeds: Object.freeze([7, 19, 41, 73, 101, 137, 163, 191]),
+    steps: 16,
+    keywords: Object.freeze(["exploratory", "strategy comparison", "compare strategies", "scripted-manual", "traditional-ci", "property-based", "generative", "agentic-exploratory", "hybrid", "improve quality", "marginal discovery"]),
+  }),
+  Object.freeze({
+    id: "testing-automation-roi",
+    title: "Testing Automation Break-Even and ROI",
+    category: "testing",
+    odd: "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    summary: "Evaluate upfront automated test creation cost, ongoing maintenance burden, avoided incident cost, break-even horizon and net ROI.",
+    question: "Which automation investments pay off once maintenance burden and avoided incidents are counted?",
+    arms: Object.freeze(["Manual baseline", "High-cadence stable", "Moderate SaaS cadence", "High interface volatility", "Low cadence costly implementation", "Maintenance-starved automation", "Expensive runners with selection"]),
+    metrics: Object.freeze(["automationRoi", "netRoi", "breakEven", "projectedBreakEven", "testingCost", "maintenanceBurden"]),
+    seeds: Object.freeze([7, 19, 41, 73, 101, 137, 163, 191]),
+    steps: 24,
+    keywords: Object.freeze(["automation roi", "paying off", "pay off", "payoff", "return on investment", "break-even", "breakeven", "avoided incident", "automation investment", "worth automating"]),
+  }),
+  Object.freeze({
+    id: "testing-automation-saturation",
+    title: "Testing Automation Saturation",
+    category: "testing",
+    odd: "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    summary: "Diagnose why escaped production defects can increase despite rising code coverage when behavioral coverage lags and assertions decay.",
+    question: "Why do production defects increase despite higher code coverage as automated suites saturate?",
+    arms: Object.freeze(["0% automation", "20% automation", "40% automation", "60% automation", "80% automation", "95% saturated automation", "95% coverage-only weak oracle"]),
+    metrics: Object.freeze(["marginalDiscoveryValue", "codeCoverage", "behavioralCoverage", "mutationScore", "escapedDefects", "obsoleteTests"]),
+    seeds: Object.freeze([7, 19, 41, 73, 101, 137, 163, 191]),
+    steps: 18,
+    keywords: Object.freeze(["higher coverage", "high coverage", "despite coverage", "code coverage", "behavioral coverage", "mutation score", "saturation", "saturat", "defects increasing", "defects rise", "shallow assertion"]),
+  }),
+  Object.freeze({
+    id: "testing-flakiness-trust",
+    title: "Testing Flakiness and Signal Trust",
+    category: "testing",
+    odd: "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    summary: "Model how flaky failures, false positives and quarantine policies affect failure precision, developer signal trust, ignored failures and escaped defects.",
+    question: "How do test flakiness, quarantine policy and test retirement shape signal trust and escaped regressions?",
+    arms: Object.freeze(["Hermetic reliable suite", "Moderate flake, no quarantine", "High flake, unmitigated", "High flake, 3x blind retries", "High flake, proactive quarantine", "High flake, high triage + repair"]),
+    metrics: Object.freeze(["signalTrust", "flakinessRate", "falsePositiveRate", "failurePrecision", "ignoredFailures", "escapedDefects"]),
+    seeds: Object.freeze([7, 19, 41, 73, 101, 137, 163, 191]),
+    steps: 18,
+    keywords: Object.freeze(["flakiness", "flaky", "quarantine", "signal trust", "false positive", "failure precision", "ignored failure", "repair or retire", "retire or repair", "noisy test", "obsolete test"]),
+  }),
+  Object.freeze({
+    id: "testing-agent-independence",
+    title: "Human and Agent Testing Complementarity",
+    category: "testing",
+    odd: "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    summary: "Measure correlated code-and-test generation errors, candidate acceptance rate, useful generation rate and independent oracle discovery.",
+    question: "How much defect detection is lost when test-generating agents share correlated blind spots with code authors?",
+    arms: Object.freeze(["Same agent, unreviewed", "Same agent + human review", "Separate agent, same family", "Cross-family + independent spec", "Independent agent + properties + replay", "Human exploratory + independent agent"]),
+    metrics: Object.freeze(["correlatedErrors", "candidateAcceptanceRate", "usefulGenerationRate", "uniqueAutomatedDiscoveries", "uniqueManualDiscoveries", "escapedDefects"]),
+    seeds: Object.freeze([7, 19, 41, 73, 101, 137, 163, 191]),
+    steps: 16,
+    keywords: Object.freeze(["agent independence", "correlated error", "independent oracle", "same model", "same agent", "ai-generated", "candidate acceptance", "useful generation", "blind spot", "shared failure"]),
+  }),
+  Object.freeze({
+    id: "testing-organizational-maturity",
+    title: "Organizational Maturity and Testing Regimes",
+    category: "testing",
+    odd: "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    summary: "Stress-test release frequency, CI gating discipline, flaky quarantine and maintenance capacity across organizational maturity levels.",
+    question: "What happens to escaped defects, regression recurrence and maintenance backlog when release frequency doubles?",
+    arms: Object.freeze(["Startup (exploratory lean)", "Startup (premature heavy CI)", "High-frequency SaaS", "Mature enterprise", "Legacy system (starved maintenance)", "Legacy system (rehabilitated)", "Regulated safety-critical"]),
+    metrics: Object.freeze(["productionQuality", "netRoi", "automationRoi", "escapedDefects", "regressionRecurrence", "maintenanceBacklog"]),
+    seeds: Object.freeze([7, 19, 41, 73, 101, 137, 163, 191]),
+    steps: 20,
+    keywords: Object.freeze(["double release", "release frequency", "release cadence", "organizational maturity", "ship twice", "twice as fast", "deployment frequency", "release pressure"]),
+  }),
+  Object.freeze({
+    id: "testing-adaptive-allocation",
+    title: "Adaptive Testing Allocation and Multi-Objective Frontiers",
+    category: "testing",
+    odd: "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    summary: "Rebalance engineering hours across manual scripted, exploratory, automated creation, maintenance and triage across quality, cost, speed, workload and risk.",
+    question: "How should engineering time rebalance across test creation, exploratory charters, maintenance and triage?",
+    arms: Object.freeze(["Static manual-heavy", "Static automation-heavy", "Static balanced", "Quality-first frontier", "Speed-and-cost lean frontier", "Low-human-workload agentic", "Adaptive MDV controller"]),
+    metrics: Object.freeze(["productionQuality", "totalCost", "ciTurnaroundMinutes", "humanWorkloadHours", "operationalRisk", "marginalDiscoveryValue"]),
+    seeds: Object.freeze([7, 19, 41, 73, 101, 137, 163, 191]),
+    steps: 18,
+    keywords: Object.freeze(["maintaining tests", "test maintenance", "maintenance burden", "maintenance backlog", "adaptive allocation", "allocate time", "engineering time", "triage hours", "asset decay"]),
+  }),
+]);
+
+const TESTING_STUDY_MAP = new Map(TESTING_STUDIES.map(study => [study.id, study]));
+
+function mergeTestingCatalog(entries = []) {
+  const seen = new Set(entries.map(entry => entry.id));
+  return [...entries, ...TESTING_STUDIES.filter(study => !seen.has(study.id))];
+}
+
+/**
+ * Deterministically route a natural-language testing question or keyword prompt to one of the 7 `testing-*` studies.
+ * @param {string} rawQuery
+ * @returns {{ id: string, study: (typeof TESTING_STUDIES)[number], score: number, action: "describe" | "plan" | "run", command: string } | null}
+ */
+export function routeTestingStudy(rawQuery) {
+  if (typeof rawQuery !== "string") return null;
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return null;
+  const action = /\b(describe|inspect|details?|about|what is)\b/.test(q) ? "describe"
+    : /\b(plan|estimate|budget)\b/.test(q) ? "plan" : "run";
+
+  for (const study of TESTING_STUDIES) {
+    if (q.includes(study.id)) {
+      return { id: study.id, study, score: 100, action, command: `/studies ${action} ${study.id}` };
+    }
+  }
+
+  /** @type {Array<[string, RegExp, number]>} */
+  const patterns = [
+    ["testing-automation-saturation", /\b(despite\s+(?:high(?:er)?\s+)?coverage|(?:code|higher|high)\s+coverage.*(?:defect|bug|escape|increas|ris)|(?:defect|bug|escape).*(?:despite|with|higher|high)\s+coverage|saturation|mutation\s+score|behavioral\s+coverage)\b/, 12],
+    ["testing-automation-roi", /\b(automation.*(?:pay(?:ing)?\s+off|roi|return|worth|break[- ]?even)|(?:pay(?:ing)?\s+off|roi|break[- ]?even).*automation|which\s+automation\s+investments?|avoided\s+incident\s+cost)\b/, 12],
+    ["testing-adaptive-allocation", /\b((?:how\s+much|share\s+of|hours?|engineering\s+time).*(?:maintain(?:ing)?\s+tests?|test\s+maintenance)|maintain(?:ing)?\s+tests?|maintenance\s+(?:burden|backlog|capacity|share)|adaptive\s+allocation|rebalance.*testing)\b/, 12],
+    ["testing-flakiness-trust", /\b((?:which|what)\s+tests?.*(?:repair|retire|quarantine|prune|remove)|repair\s+or\s+retire|retire\s+or\s+repair|flak(?:y|iness)|quarantine\s+polic|signal\s+trust|false\s+positive|ignored\s+failures?)\b/, 12],
+    ["testing-agent-independence", /\b(agent\s+independence|correlated\s+errors?|(?:same|independent)\s+(?:agent|model|oracle)|candidate\s+acceptance|useful\s+generation|ai[- ]generated\s+tests?)\b/, 12],
+    ["testing-organizational-maturity", /\b((?:double|doubling|2x|twice|increase).*(?:release|deploy|ship).*(?:frequenc|cadence|rate)?|release\s+(?:frequenc|cadence)|organizational\s+maturity)\b/, 12],
+    ["testing-strategy-comparison", /\b(exploratory\s+testing|additional\s+exploratory|testing\s+strateg(?:y|ies)|compare\s+testing|scripted[- ]manual|property[- ]based|agentic[- ]exploratory)\b/, 11],
+  ];
+
+  /** @type {Map<string, number>} */
+  const scores = new Map();
+  for (const [id, regex, weight] of patterns) {
+    if (regex.test(q)) scores.set(id, (scores.get(id) ?? 0) + weight);
+  }
+  for (const study of TESTING_STUDIES) {
+    for (const kw of study.keywords) {
+      if (q.includes(kw)) scores.set(study.id, (scores.get(study.id) ?? 0) + 4);
+    }
+    for (const metric of study.metrics) {
+      if (q.includes(metric.toLowerCase())) scores.set(study.id, (scores.get(study.id) ?? 0) + 3);
+    }
+  }
+
+  let bestId = null;
+  let bestScore = 0;
+  for (const [id, score] of scores) {
+    if (score > bestScore) {
+      bestId = id;
+      bestScore = score;
+    }
+  }
+  if (!bestId || bestScore < 4) return null;
+  const study = TESTING_STUDY_MAP.get(bestId);
+  if (!study) return null;
+  return { id: study.id, study, score: bestScore, action, command: `/studies ${action} ${study.id}` };
+}
+
+export const matchTestingStudy = routeTestingStudy;
+
+function buildFallbackTestingStudy(entry, specOrOverrides = {}) {
+  const seeds = Array.isArray(specOrOverrides.seeds) && specOrOverrides.seeds.length
+    ? specOrOverrides.seeds
+    : [...entry.seeds];
+  const steps = Number.isSafeInteger(specOrOverrides.steps) && specOrOverrides.steps > 0
+    ? specOrOverrides.steps
+    : entry.steps;
+  const selectedArms = Array.isArray(specOrOverrides.arms) && specOrOverrides.arms.length
+    ? specOrOverrides.arms.filter(arm => entry.arms.includes(arm))
+    : [...entry.arms];
+  const armList = selectedArms.length ? selectedArms : [...entry.arms];
+  /** @type {Record<string, Record<string, any>>} */
+  const arms = {};
+  for (const arm of armList) arms[arm] = { strategy: arm };
+  const id = typeof specOrOverrides.id === "string" && specOrOverrides.id ? specOrOverrides.id : entry.id;
+  const spec = {
+    id,
+    ...(id !== entry.id ? { template: entry.id } : {}),
+    seeds,
+    steps,
+    arms: armList,
+  };
+  const runs = armList.flatMap(arm => seeds.map(seed => ({
+    study: id,
+    arm,
+    seed,
+    steps,
+    config: arms[arm],
+  })));
+  return {
+    spec,
+    entry: {
+      id: entry.id,
+      title: entry.title,
+      question: entry.question,
+      odd: entry.odd,
+      summary: entry.summary,
+      category: entry.category,
+      metrics: [...entry.metrics],
+    },
+    design: { arms, seeds, steps },
+    runs,
+  };
+}
+
 /** @type {ReadonlyArray<{ name: string, description: string, target?: "study" | "run" | "both" | "create" | "none" }>} */
 export const STUDY_SUBCOMMANDS = Object.freeze([
   { name: "list", description: "List built-in and registered simulation studies.", target: "none" },
@@ -132,8 +338,9 @@ export function studyCompletions(rawInput, context, catalogEntries = []) {
 }
 
 function matchStudyItems(catalogEntries, prefix, buildValue) {
-  const starts = catalogEntries.filter(item => item.id.toLowerCase().startsWith(prefix));
-  const contains = prefix ? catalogEntries.filter(item =>
+  const allEntries = mergeTestingCatalog(catalogEntries);
+  const starts = allEntries.filter(item => item.id.toLowerCase().startsWith(prefix));
+  const contains = prefix ? allEntries.filter(item =>
     !starts.includes(item) && (item.id.toLowerCase().includes(prefix) || item.title.toLowerCase().includes(prefix)),
   ) : [];
   return [...starts, ...contains].slice(0, 20).map(item => ({
@@ -595,16 +802,27 @@ export function createCloverStudiesController({
 
   async function catalogChoices() {
     const mod = await loadStudiesRuntime();
-    const items = [...mod.catalog.values()].map(e => ({ id: e.id, title: e.title }));
+    const items = mergeTestingCatalog([...mod.catalog.values()]).map(e => ({ id: e.id, title: e.title }));
     if (hasBrowserStorage()) {
       try {
         for (const saved of mod.savedStudies()) {
-          const entry = mod.catalog.get(saved.template ?? saved.id);
+          const tpl = saved.template ?? saved.id;
+          const entry = mod.catalog.get(tpl) ?? TESTING_STUDY_MAP.get(tpl);
           items.push({ id: saved.id, title: entry ? `${entry.title} (local)` : saved.id });
         }
       } catch { /* ignore */ }
     }
     return items;
+  }
+
+  function safeStudyLinks(mod, spec) {
+    try {
+      return { shareUrl: mod.shareLink(spec), studyUrl: mod.studyLink(spec) };
+    } catch {
+      const base = mod.studyLink({ id: "dummy" }).replace(/#.*$/, "");
+      const url = `${base}#${encodeURIComponent(spec.id)}`;
+      return { shareUrl: url, studyUrl: url };
+    }
   }
 
   async function resolveLocalSpec(idOrSpec, overrides = {}) {
@@ -618,18 +836,34 @@ export function createCloverStudiesController({
       if (!saved && context.currentDraft?.id === baseSpec) saved = context.currentDraft;
       baseSpec = saved ?? baseSpec;
     }
-    const baseStudy = await mod.resolveStudy(baseSpec);
+    const lookupId = typeof baseSpec === "string" ? baseSpec : (baseSpec?.template ?? baseSpec?.id);
     const hasOverrides = overrides.seeds !== undefined || overrides.steps !== undefined || overrides.arms !== undefined;
-    if (!hasOverrides) return baseStudy;
-    const customSpec = {
-      id: mod.catalog.has(baseStudy.spec.id) ? `${baseStudy.spec.id}-custom` : baseStudy.spec.id,
-      template: baseStudy.entry.id,
-      seeds: overrides.seeds ?? baseStudy.design.seeds,
-      steps: overrides.steps ?? baseStudy.design.steps,
-      arms: overrides.arms ?? Object.keys(baseStudy.design.arms),
-    };
-    const resolved = await mod.resolveStudy(customSpec);
-    return { ...resolved, displayId: baseStudy.spec.id };
+    try {
+      const baseStudy = await mod.resolveStudy(baseSpec);
+      if (!hasOverrides) return baseStudy;
+      const customSpec = {
+        id: mod.catalog.has(baseStudy.spec.id) ? `${baseStudy.spec.id}-custom` : baseStudy.spec.id,
+        template: baseStudy.entry.id,
+        seeds: overrides.seeds ?? baseStudy.design.seeds,
+        steps: overrides.steps ?? baseStudy.design.steps,
+        arms: overrides.arms ?? Object.keys(baseStudy.design.arms),
+      };
+      const resolved = await mod.resolveStudy(customSpec);
+      return { ...resolved, displayId: baseStudy.spec.id };
+    } catch (err) {
+      const fallbackEntry = lookupId ? TESTING_STUDY_MAP.get(lookupId) : null;
+      if (!fallbackEntry) throw err;
+      const specObj = typeof baseSpec === "object" && baseSpec ? baseSpec : { id: lookupId };
+      const built = buildFallbackTestingStudy(fallbackEntry, {
+        ...specObj,
+        ...(overrides.seeds !== undefined ? { seeds: overrides.seeds } : {}),
+        ...(overrides.steps !== undefined ? { steps: overrides.steps } : {}),
+        ...(overrides.arms !== undefined ? { arms: overrides.arms } : {}),
+      });
+      return hasOverrides && built.spec.id === fallbackEntry.id
+        ? { ...built, spec: { ...built.spec, id: `${fallbackEntry.id}-custom`, template: fallbackEntry.id }, displayId: fallbackEntry.id }
+        : built;
+    }
   }
 
   function parseOverrides(flags) {
@@ -759,14 +993,15 @@ export function createCloverStudiesController({
     const listeners = new Set();
     if (callbacks.onUpdate) listeners.add(callbacks.onUpdate);
 
+    const links = safeStudyLinks(mod, study.spec);
     const makeCard = (comparison = null) => buildBrowserStudyCard(study, {
       run: record,
       comparison,
       selectedMetrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
       referenceArm: context.referenceArm ?? undefined,
-      shareUrl: mod.shareLink(study.spec),
-      studyUrl: mod.studyLink(study.spec),
-      dashboardUrl: mod.studyLink(study.spec),
+      shareUrl: links.shareUrl,
+      studyUrl: links.studyUrl,
+      dashboardUrl: links.studyUrl,
     });
 
     const initialCard = makeCard();
@@ -963,6 +1198,29 @@ export function createCloverStudiesController({
     const overrides = parseOverrides(flags);
     if (overrides.budget !== undefined) context.remainingBudget = overrides.budget;
 
+    const isNaturalTestingQuery =
+      (sub === "compare" && rest.length >= 2 && rest[0]?.toLowerCase() !== "vs" && rest[1]?.toLowerCase() !== "vs") ||
+      (["describe", "show", "plan", "run", "explain"].includes(sub) && rest.length >= 2 &&
+        !rest[0]?.includes("=") && !/^extrapolat/i.test(rest[1] ?? "") &&
+        !mod.catalog.has(rest[0]) && !TESTING_STUDY_MAP.has(rest[0]) && !localRunRecords.has(rest[0]) &&
+        context.currentDraft?.id !== rest[0]);
+    if (isNaturalTestingQuery) {
+      const routed = routeTestingStudy(body);
+      if (routed) {
+        const study = await resolveLocalSpec(routed.id, overrides);
+        syncContextToStudy(study, overrides);
+        const card = buildBrowserStudyCard(study, {
+          selectedMetrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
+          referenceArm: context.referenceArm ?? undefined,
+          ...safeStudyLinks(mod, study.spec),
+        });
+        return {
+          text: `${study.entry.title} (${study.spec.id}): ${study.entry.question}\nMatched testing study · ${study.runs.length} trials across ${Object.keys(study.design.arms).length} arms. Try /studies run ${study.spec.id} or /studies plan ${study.spec.id}.`,
+          card,
+        };
+      }
+    }
+
     if (sub === "forecast" && !rest.length) {
       const href = new URL("./studies.html?cityTime#forecast", mod.studyLink({ id: "dummy" })).href;
       return {
@@ -1006,7 +1264,7 @@ export function createCloverStudiesController({
     }
 
     if (sub === "list" && !rest.length) {
-      const lines = [...mod.catalog.values()].map(entry => `${entry.id}: ${entry.title}`);
+      const lines = mergeTestingCatalog([...mod.catalog.values()]).map(entry => `${entry.id}: ${entry.title}`);
       if (hasBrowserStorage()) {
         try {
           for (const saved of mod.savedStudies()) lines.push(`${saved.id}: ${saved.template} (local)`);
@@ -1024,10 +1282,16 @@ export function createCloverStudiesController({
       const query = rest.join(" ").trim();
       if (!query) throw new Error("Usage: /studies search <keyword>");
       const needle = query.toLowerCase();
-      const matches = [...mod.catalog.values()].filter(entry =>
-        [entry.id, entry.title, entry.question, entry.odd, ...entry.metrics]
+      const allEntries = mergeTestingCatalog([...mod.catalog.values()]);
+      const matches = allEntries.filter(entry =>
+        [entry.id, entry.title, entry.question, entry.odd, entry.summary, entry.category, ...(entry.arms ?? []), ...(entry.keywords ?? []), ...entry.metrics]
           .some(v => String(v ?? "").toLowerCase().includes(needle)),
       );
+      const routed = routeTestingStudy(query);
+      if (routed) {
+        const routedEntry = allEntries.find(entry => entry.id === routed.id) ?? routed.study;
+        if (!matches.some(entry => entry.id === routedEntry.id)) matches.unshift(routedEntry);
+      }
       if (!matches.length) {
         return { text: `No studies matched "${query}". Try /studies list to browse all studies.` };
       }
@@ -1057,10 +1321,16 @@ export function createCloverStudiesController({
       };
       let study;
       if (hasBrowserStorage()) {
-        study = await mod.registerStudy(spec);
+        try {
+          study = await mod.registerStudy(spec);
+        } catch (err) {
+          const fallbackEntry = TESTING_STUDY_MAP.get(template);
+          if (!fallbackEntry) throw err;
+          study = buildFallbackTestingStudy(fallbackEntry, spec);
+        }
       } else {
-        if (mod.catalog.has(id) || context.currentDraft?.id === id) throw new Error(`Study already registered: ${id}`);
-        study = await mod.resolveStudy(spec);
+        if (mod.catalog.has(id) || TESTING_STUDY_MAP.has(id) || context.currentDraft?.id === id) throw new Error(`Study already registered: ${id}`);
+        study = await resolveLocalSpec(spec);
       }
       if (serverApi) {
         await apiPost({ action: "create", spec: study.spec }).catch(() => {});
@@ -1069,10 +1339,7 @@ export function createCloverStudiesController({
       context.currentDraft = study.spec;
       context.referenceArm = Object.keys(study.design.arms)[0] ?? null;
       context.selectedMetrics = [];
-      const card = buildBrowserStudyCard(study, {
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
-      });
+      const card = buildBrowserStudyCard(study, safeStudyLinks(mod, study.spec));
       return {
         text: `${study.spec.id} · ${study.runs.length} trials · ${study.design.steps} steps\n${study.entry.question}\nRegistered locally. Try /studies run ${study.spec.id}`,
         card,
@@ -1096,8 +1363,7 @@ export function createCloverStudiesController({
         run: runObj,
         selectedMetrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
         referenceArm: context.referenceArm ?? undefined,
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
+        ...safeStudyLinks(mod, study.spec),
       });
       return {
         text: `${study.spec.id} · ${study.runs.length} trials · ${study.design.steps} steps\n${study.entry.question}`,
@@ -1114,8 +1380,7 @@ export function createCloverStudiesController({
       const card = buildBrowserStudyCard(study, {
         selectedMetrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
         referenceArm: context.referenceArm ?? undefined,
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
+        ...safeStudyLinks(mod, study.spec),
       });
       return {
         text: `Planned ${study.spec.id}: ${Object.keys(study.design.arms).length} arm(s) × ${study.design.seeds.length} seed(s) = ${study.runs.length} trial(s) (${study.design.steps} steps). ` +
@@ -1184,11 +1449,10 @@ export function createCloverStudiesController({
 
       const record = localRunRecords.get(runId);
       if (!record) throw new Error(`Unknown study run: ${runId}`);
-      const study = await mod.resolveStudy(record.spec);
+      const study = await resolveLocalSpec(record.spec);
       const card = buildBrowserStudyCard(study, {
         run: record,
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
+        ...safeStudyLinks(mod, study.spec),
       });
       const active = activeBrowserRuns.get(runId);
       if (sub === "watch" && active && callbacks.onUpdate) {
@@ -1230,11 +1494,10 @@ export function createCloverStudiesController({
       if (!record) throw new Error(`Unknown study run: ${runId}`);
       record.status = "cancelled";
       recordContextRun(record);
-      const study = await mod.resolveStudy(record.spec);
+      const study = await resolveLocalSpec(record.spec);
       const card = buildBrowserStudyCard(study, {
         run: record,
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
+        ...safeStudyLinks(mod, study.spec),
       });
       return {
         text: `Stopped ${record.studyId} (${record.completedTrials} / ${record.totalTrials} trials kept). Use /studies resume ${runId} to continue.`,
@@ -1270,7 +1533,7 @@ export function createCloverStudiesController({
 
       const record = localRunRecords.get(runId);
       if (!record) throw new Error(`Unknown study run: ${runId}`);
-      const study = await mod.resolveStudy(record.spec);
+      const study = await resolveLocalSpec(record.spec);
       return startBrowserExecution(study, record, callbacks);
     }
 
@@ -1300,7 +1563,7 @@ export function createCloverStudiesController({
       }
 
       const record = resolved.runId ? localRunRecords.get(resolved.runId) : null;
-      const study = record ? await mod.resolveStudy(record.spec) : await resolveLocalSpec(resolved.studyId);
+      const study = record ? await resolveLocalSpec(record.spec) : await resolveLocalSpec(resolved.studyId);
       syncContextToStudy(study, overrides);
       const rows = record?.rows ?? lookupSavedRows(mod, study);
       if (!rows || !rows.length) {
@@ -1314,8 +1577,7 @@ export function createCloverStudiesController({
         run: record ?? { runId: null, status: "completed", completedTrials: rows.length, totalTrials: study.runs.length, rows },
         selectedMetrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
         referenceArm: context.referenceArm ?? undefined,
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
+        ...safeStudyLinks(mod, study.spec),
       });
       return {
         text: summary.length ? formatMeansReply(study, summary) : `${study.spec.id} · ${rows.length} / ${study.runs.length} trials observed.`,
@@ -1359,7 +1621,7 @@ export function createCloverStudiesController({
       }
 
       const record = resolved.runId ? localRunRecords.get(resolved.runId) : null;
-      const study = record ? await mod.resolveStudy(record.spec) : await resolveLocalSpec(resolved.studyId);
+      const study = record ? await resolveLocalSpec(record.spec) : await resolveLocalSpec(resolved.studyId);
       syncContextToStudy(study, { referenceArm: vsArm, metrics: overrides.metrics });
       const rows = record?.rows ?? lookupSavedRows(mod, study);
       if (!rows || !rows.length) throw new Error(`No results yet. Try /studies run ${study.spec.id}`);
@@ -1376,8 +1638,7 @@ export function createCloverStudiesController({
         comparison: report,
         selectedMetrics: report.selectedMetrics,
         referenceArm: report.referenceArm,
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
+        ...safeStudyLinks(mod, study.spec),
       });
       return {
         text: `${report.title} (${report.studyId}) vs "${report.referenceArm}" · ${report.decision.label}: ${report.decision.rationale}`,
@@ -1415,7 +1676,7 @@ export function createCloverStudiesController({
       }
 
       const record = resolved.runId ? localRunRecords.get(resolved.runId) : null;
-      const study = record ? await mod.resolveStudy(record.spec) : await resolveLocalSpec(resolved.studyId);
+      const study = record ? await resolveLocalSpec(record.spec) : await resolveLocalSpec(resolved.studyId);
       syncContextToStudy(study, overrides);
       const rows = record?.rows ?? lookupSavedRows(mod, study) ?? [];
       const { report, text } = explainStudyResult(study, rows, {
@@ -1431,8 +1692,7 @@ export function createCloverStudiesController({
         comparison: report,
         selectedMetrics: report.selectedMetrics,
         referenceArm: report.referenceArm,
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
+        ...safeStudyLinks(mod, study.spec),
       });
       return { text, card };
     }
@@ -1441,7 +1701,7 @@ export function createCloverStudiesController({
       const target = rest[0] ?? context.currentDraft ?? context.currentStudy;
       if (!target) throw new Error("Specify a study ID to replay, e.g. /studies replay review-gates.");
       const record = typeof target === "string" ? localRunRecords.get(target) : undefined;
-      const study = record ? await mod.resolveStudy(record.spec) : await resolveLocalSpec(target);
+      const study = record ? await resolveLocalSpec(record.spec) : await resolveLocalSpec(target);
       context.currentStudy = study.spec.id;
       const armNames = Object.keys(study.design.arms);
       const arm = overrides.candidateArm ?? rest[1] ?? armNames[0];
@@ -1452,7 +1712,7 @@ export function createCloverStudiesController({
       if (!study.design.seeds.includes(seed)) {
         throw new Error(`Seed ${seed} is not in ${study.spec.id} (${study.design.seeds.join(", ")}).`);
       }
-      const href = buildReplayHref(mod.studyLink(study.spec), arm, seed);
+      const href = buildReplayHref(safeStudyLinks(mod, study.spec).studyUrl, arm, seed);
       return {
         text: `Replay ${study.spec.id} (${arm}, seed ${seed}, step ${study.design.steps}) in an isolated tab. Your active town is unchanged.`,
         href,
@@ -1465,10 +1725,40 @@ export function createCloverStudiesController({
       if (!target) throw new Error("Specify a study ID to share, e.g. /studies share review-gates.");
       const study = await resolveLocalSpec(target);
       context.currentStudy = study.spec.id;
+      const links = safeStudyLinks(mod, study.spec);
       return {
-        text: mod.shareLink(study.spec),
-        href: mod.studyLink(study.spec),
+        text: links.shareUrl,
+        href: links.studyUrl,
         label: "Study details and downloads",
+      };
+    }
+
+    if (!rest.length && (mod.catalog.has(sub) || TESTING_STUDY_MAP.has(sub))) {
+      const study = await resolveLocalSpec(sub, overrides);
+      syncContextToStudy(study, overrides);
+      const card = buildBrowserStudyCard(study, {
+        selectedMetrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
+        referenceArm: context.referenceArm ?? undefined,
+        ...safeStudyLinks(mod, study.spec),
+      });
+      return {
+        text: `${study.spec.id} · ${study.runs.length} trials · ${study.design.steps} steps\n${study.entry.question}\nTry /studies run ${study.spec.id} or /studies plan ${study.spec.id}.`,
+        card,
+      };
+    }
+
+    const routedTesting = routeTestingStudy(body);
+    if (routedTesting) {
+      const study = await resolveLocalSpec(routedTesting.id, overrides);
+      syncContextToStudy(study, overrides);
+      const card = buildBrowserStudyCard(study, {
+        selectedMetrics: context.selectedMetrics.length ? context.selectedMetrics : undefined,
+        referenceArm: context.referenceArm ?? undefined,
+        ...safeStudyLinks(mod, study.spec),
+      });
+      return {
+        text: `${study.spec.id}: ${study.entry.title}\n${study.entry.question}\nRecommended command: ${routedTesting.command}`,
+        card,
       };
     }
 

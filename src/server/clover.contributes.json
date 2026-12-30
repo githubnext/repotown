@@ -363,6 +363,23 @@
       }
     },
     {
+      "id": "testing-diagnostics",
+      "point": "clover.prompts",
+      "prompt": {
+        "target": "shared",
+        "text": "When answering testing effectiveness questions—why production defects increase despite higher coverage, which automation investments pay off, how much engineering time is spent maintaining tests, which tests to repair or retire, whether exploratory testing improves quality, or what happens if release frequency doubles—cite observable testing metrics, engineering hour allocations, policy settings and maintained test assets only. Never disclose, infer or read unconfirmed latent defects, hidden ground-truth counts or uninvestigated underlying causes; distinguish confirmed observations from unknown latent risk."
+      }
+    },
+    {
+      "id": "testing-studies",
+      "point": "clover.prompts",
+      "prompt": {
+        "target": "standalone",
+        "when": "hasStudies",
+        "text": "Route testing effectiveness study requests to the matching study IDs: testing-strategy-comparison, testing-automation-roi, testing-automation-saturation, testing-flakiness-trust, testing-agent-independence, testing-organizational-maturity and testing-adaptive-allocation."
+      }
+    },
+    {
       "id": "read-only",
       "point": "clover.prompts",
       "prompt": {

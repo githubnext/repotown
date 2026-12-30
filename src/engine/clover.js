@@ -14,7 +14,7 @@ import { scope as soc2Scope, soc2Findings, soc2Sources } from "./ui/soc2.js";
 import { OTEL_TABLES, otelRows } from "./minimap.js";
 import { compile, rows, table } from "./query.js";
 import {
-  createCloverStudiesController, createStudyConversationContext, renderStudyCard, studyCompletions,
+  createCloverStudiesController, createStudyConversationContext, renderStudyCard, routeTestingStudy, studyCompletions,
 } from "./clover-studies.js";
 
 function consumeWindowStudiesToken(win) {
@@ -54,6 +54,560 @@ const blockerQuestion = /^(?:why is (?:this(?: pr)?|it|(?:pr )?(#\d+)) blocked|w
 
 const otelHelp = "Query simulated OpenTelemetry locally with /otel SELECT … FROM otelMetrics. Try /otel for examples.";
 const soc2Help = "/soc2 checks the town locally. /soc2 on sets the SOC 2 goal and adds a monitoring tile. /soc2 off removes it.";
+const testingHelp = "Inspect observable testing effectiveness locally with /testing [question], or run /studies run testing-strategy-comparison.";
+
+/** @type {ReadonlyArray<{ id: string, label: string, prompt: string, studyId: string }>} */
+export const TESTING_STARTER_PROMPTS = Object.freeze([
+  Object.freeze({
+    id: "coverage-defects",
+    label: "Why are defects rising despite coverage?",
+    prompt: "Why are production defects increasing despite higher coverage?",
+    studyId: "testing-automation-saturation",
+  }),
+  Object.freeze({
+    id: "automation-roi",
+    label: "Which automation investments pay off?",
+    prompt: "Which automation investments are paying off?",
+    studyId: "testing-automation-roi",
+  }),
+  Object.freeze({
+    id: "test-maintenance",
+    label: "How much time is spent maintaining tests?",
+    prompt: "How much engineering time is spent maintaining tests?",
+    studyId: "testing-adaptive-allocation",
+  }),
+  Object.freeze({
+    id: "repair-or-retire",
+    label: "Which tests should we repair or retire?",
+    prompt: "Which tests should we repair or retire?",
+    studyId: "testing-flakiness-trust",
+  }),
+  Object.freeze({
+    id: "exploratory-quality",
+    label: "Would exploratory testing improve quality?",
+    prompt: "Would additional exploratory testing improve quality?",
+    studyId: "testing-strategy-comparison",
+  }),
+  Object.freeze({
+    id: "double-release-cadence",
+    label: "What if we double release frequency?",
+    prompt: "What happens if we double release frequency?",
+    studyId: "testing-organizational-maturity",
+  }),
+]);
+
+const TESTING_METRIC_KEYS = [
+  "codeCoverage", "behavioralCoverage", "mutationScore", "actualDefectDetection", "productionQuality",
+  "escapedDefects", "regressionRecurrence", "uniqueConfirmedDefects", "lifetimeCost", "testingCost",
+  "manualCost", "automatedCost", "avoidedIncidentCost", "netRoi", "breakEven", "maintenanceBurden",
+  "maintenanceBacklog", "assetDecay", "obsoleteTests", "flakiness", "falsePositiveRate", "failurePrecision",
+  "signalTrust", "ignoredFailures", "candidateAcceptanceRate", "usefulGenerationRate", "correlatedErrors",
+  "uniqueManualDiscoveries", "uniqueAutomatedDiscoveries", "overlappingDiscoveries", "marginalDiscoveryValue",
+  "releasePerWeek",
+];
+const ALLOCATION_KEYS = ["manualScripted", "exploratory", "automatedCreation", "maintenance", "triage"];
+const ALLOCATION_ALIASES = {
+  manualScripted: ["manualScripted", "manualScriptedHours", "manualHours", "manual"],
+  exploratory: ["exploratory", "exploratoryHours"],
+  automatedCreation: ["automatedCreation", "automationHours", "automationCreationHours", "automation"],
+  maintenance: ["maintenance", "maintenanceHours", "testMaintenanceHours"],
+  triage: ["triage", "triageHours", "investigationHours"],
+};
+const CONFIRMED_DEFECT_STATUSES = new Set(["confirmed", "fixed", "escaped", "investigated", "resolved", "detected"]);
+
+function isPlainRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function readObservableNumber(sources, keys, { allowNegative = false } = {}) {
+  for (const src of sources) {
+    if (!isPlainRecord(src)) continue;
+    for (const key of keys) {
+      if (!Object.hasOwn(src, key)) continue;
+      const val = src[key];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        if (!allowNegative && val < 0) continue;
+        return val;
+      }
+    }
+  }
+  return null;
+}
+
+function readObservableString(sources, keys) {
+  for (const src of sources) {
+    if (!isPlainRecord(src)) continue;
+    for (const key of keys) {
+      if (!Object.hasOwn(src, key)) continue;
+      const val = src[key];
+      if (typeof val === "string" && val.trim()) return val.trim();
+    }
+  }
+  return null;
+}
+
+/**
+ * Strip privileged scientific ground-truth fields (unconfirmed `status === "latent"` defects,
+ * `latentDefects`, `groundTruth`, and uninvestigated `underlyingCause`) by reading only
+ * whitelisted player-observable properties.
+ * @param {any} stateOrTesting
+ */
+export function sanitizeTestingState(stateOrTesting) {
+  const candidate = typeof stateOrTesting === "function" ? stateOrTesting(false) : stateOrTesting;
+  if (!isPlainRecord(candidate)) return null;
+  const nestedTesting = Object.hasOwn(candidate, "testing") && isPlainRecord(candidate.testing)
+    ? candidate.testing
+    : (Object.hasOwn(candidate, "model") && isPlainRecord(candidate.model) && Object.hasOwn(candidate.model, "testing") && isPlainRecord(candidate.model.testing)
+      ? candidate.model.testing
+      : null);
+  const raw = nestedTesting ?? candidate;
+  const metricsSrc = Object.hasOwn(raw, "metrics") && isPlainRecord(raw.metrics) ? raw.metrics : null;
+  const coverageSrc = Object.hasOwn(raw, "coverage") && isPlainRecord(raw.coverage) ? raw.coverage : null;
+  const economicsSrc = Object.hasOwn(raw, "economics") && isPlainRecord(raw.economics) ? raw.economics : null;
+  const sustainabilitySrc = Object.hasOwn(raw, "sustainability") && isPlainRecord(raw.sustainability) ? raw.sustainability : null;
+  const agenticSrc = Object.hasOwn(raw, "agentic") && isPlainRecord(raw.agentic) ? raw.agentic : null;
+  const organizationSrc = Object.hasOwn(raw, "organization") && isPlainRecord(raw.organization) ? raw.organization : null;
+  const orgHoursSrc = organizationSrc && Object.hasOwn(organizationSrc, "hours") && isPlainRecord(organizationSrc.hours) ? organizationSrc.hours : null;
+  const policySrc = Object.hasOwn(raw, "policy") && isPlainRecord(raw.policy) ? raw.policy : null;
+  const hoursSrc = Object.hasOwn(raw, "allocationHours") && isPlainRecord(raw.allocationHours) ? raw.allocationHours : null;
+  const assetsMetaSrc = Object.hasOwn(raw, "assets") && isPlainRecord(raw.assets) ? raw.assets : null;
+
+  /** @type {Record<string, number | null>} */
+  const metrics = {};
+  let metricCount = 0;
+  for (const key of TESTING_METRIC_KEYS) {
+    let val = null;
+    if (key === "netRoi") {
+      const automatedCost = readObservableNumber([metricsSrc, economicsSrc, raw], ["automatedCost", "testingCost", "totalTestingCost"]);
+      const rawRoi = readObservableNumber([metricsSrc, economicsSrc, raw], ["netRoi", "roi", "automationRoi"], { allowNegative: true });
+      val = rawRoi === -1 && (automatedCost === 0 || automatedCost === null) ? null : rawRoi;
+    } else if (key === "breakEven") {
+      val = readObservableNumber([metricsSrc, economicsSrc, raw], ["breakEven", "realizedBreakEvenTick", "projectedBreakEven"]);
+    } else if (key === "marginalDiscoveryValue") {
+      const rawMdv = readObservableNumber([metricsSrc, economicsSrc, raw], ["marginalDiscoveryValue"], { allowNegative: true });
+      val = rawMdv === -1 ? null : rawMdv;
+    } else if (key === "releasePerWeek") {
+      val = readObservableNumber([metricsSrc, policySrc, raw], ["releasePerWeek"]);
+    } else if (key === "codeCoverage" || key === "behavioralCoverage" || key === "mutationScore") {
+      val = readObservableNumber([metricsSrc, coverageSrc, raw], [key]);
+    } else if (key === "lifetimeCost") {
+      val = readObservableNumber([metricsSrc, economicsSrc, raw], ["lifetimeCost", "totalCost", "totalOwnershipCost", "lifetimeOwnershipCost"]);
+    } else if (key === "testingCost") {
+      val = readObservableNumber([metricsSrc, economicsSrc, raw], ["testingCost", "totalTestingCost"]);
+    } else if (key === "maintenanceBurden") {
+      val = readObservableNumber([metricsSrc, economicsSrc, sustainabilitySrc, raw], ["maintenanceBurden", "maintenanceShare"]);
+    } else if (key === "maintenanceBacklog") {
+      val = readObservableNumber([metricsSrc, sustainabilitySrc, raw], ["maintenanceBacklog", "totalMaintenanceDebt"]);
+    } else if (key === "assetDecay") {
+      val = readObservableNumber([metricsSrc, sustainabilitySrc, raw], ["assetDecay", "testAssetDecay", "meanDecay"]);
+    } else if (key === "obsoleteTests") {
+      val = readObservableNumber([metricsSrc, sustainabilitySrc, raw], ["obsoleteTests", "obsoleteCount"]);
+    } else if (key === "flakiness") {
+      val = readObservableNumber([metricsSrc, raw], ["flakiness", "flakinessRate", "meanFlakiness"]);
+    } else if (key === "signalTrust") {
+      val = readObservableNumber([metricsSrc, organizationSrc, raw], ["signalTrust", "meanSignalTrust"]);
+    } else if (key === "ignoredFailures") {
+      val = readObservableNumber([metricsSrc, organizationSrc, raw], ["ignoredFailures", "ignoredFailureRate"]);
+    } else if (key === "candidateAcceptanceRate" || key === "usefulGenerationRate") {
+      val = readObservableNumber([metricsSrc, agenticSrc, raw], [key]);
+    } else {
+      val = readObservableNumber([metricsSrc, economicsSrc, raw], [key]);
+    }
+    metrics[key] = val;
+    if (val !== null) metricCount++;
+  }
+
+  /** @type {Record<string, number | null>} */
+  const allocationHours = {};
+  let hoursCount = 0;
+  for (const key of ALLOCATION_KEYS) {
+    const val = readObservableNumber([hoursSrc, orgHoursSrc, metricsSrc, raw], ALLOCATION_ALIASES[key]);
+    allocationHours[key] = val;
+    if (val !== null) hoursCount++;
+  }
+
+  const policy = {
+    strategy: readObservableString([policySrc, raw], ["strategy", "defaultStrategy"]),
+    quarantinePolicy: readObservableString([policySrc, raw], ["quarantinePolicy"]),
+    automationSharePct: readObservableNumber([policySrc, raw], ["automationSharePct"]),
+    exploratorySharePct: readObservableNumber([policySrc, raw], ["exploratorySharePct"]),
+    maintenanceSharePct: readObservableNumber([policySrc, raw], ["maintenanceSharePct"]),
+    releasePerWeek: readObservableNumber([policySrc, metricsSrc, raw], ["releasePerWeek"]),
+  };
+  const hasPolicy = Object.values(policy).some(v => v !== null);
+
+  const rawAssets = Object.hasOwn(raw, "assets") && Array.isArray(raw.assets)
+    ? raw.assets
+    : (assetsMetaSrc && Object.hasOwn(assetsMetaSrc, "repairCandidates") && Array.isArray(assetsMetaSrc.repairCandidates)
+      ? assetsMetaSrc.repairCandidates
+      : []);
+  const assets = [];
+  for (const item of rawAssets.slice(0, 200)) {
+    if (!isPlainRecord(item)) continue;
+    const id = readObservableString([item], ["id"]);
+    if (!id) continue;
+    const componentIds = Object.hasOwn(item, "componentIds") && Array.isArray(item.componentIds)
+      ? item.componentIds.filter(c => typeof c === "string" && c.trim()).slice(0, 24)
+      : [];
+    const brokenRaw = Object.hasOwn(item, "brokenAssertion")
+      ? item.brokenAssertion
+      : (Object.hasOwn(item, "assertionBroken") ? item.assertionBroken : false);
+    const brokenAssertion = typeof brokenRaw === "boolean" ? brokenRaw : (typeof brokenRaw === "number" && brokenRaw > 0);
+    const strategyName = isPlainRecord(item.strategy)
+      ? readObservableString([item.strategy], ["name"])
+      : readObservableString([item], ["strategy"]);
+    assets.push({
+      id,
+      strategy: strategyName ?? "unknown",
+      status: readObservableString([item], ["status"]) ?? "active",
+      componentIds,
+      maintenanceDebt: readObservableNumber([item], ["maintenanceDebt"]) ?? 0,
+      obsolescence: readObservableNumber([item], ["obsolescence"]) ?? 0,
+      flakiness: readObservableNumber([item], ["flakiness"]) ?? 0,
+      brokenAssertion,
+      relevance: readObservableNumber([item], ["relevance"]) ?? 0.5,
+      oracleQuality: readObservableNumber([item], ["oracleQuality"]) ?? 0.5,
+      redundancy: readObservableNumber([item], ["redundancy"]) ?? 0,
+    });
+  }
+
+  const confirmedDefects = [];
+  for (const defectListKey of ["confirmedDefects", "defects"]) {
+    if (!Object.hasOwn(raw, defectListKey) || !Array.isArray(raw[defectListKey])) continue;
+    for (const entry of raw[defectListKey].slice(0, 200)) {
+      if (!isPlainRecord(entry) || !Object.hasOwn(entry, "status")) continue;
+      const status = typeof entry.status === "string" ? entry.status.trim().toLowerCase() : "";
+      if (!CONFIRMED_DEFECT_STATUSES.has(status)) continue;
+      confirmedDefects.push({
+        id: readObservableString([entry], ["id"]) ?? `defect-${confirmedDefects.length + 1}`,
+        status,
+        severity: readObservableNumber([entry], ["severity"]),
+        discoveredBy: readObservableString([entry], ["discoveredBy"]),
+        componentId: readObservableString([entry], ["componentId"]),
+      });
+    }
+    if (confirmedDefects.length) break;
+  }
+
+  const hasTelemetry = metricCount > 0 || hoursCount > 0 || hasPolicy || assets.length > 0 || confirmedDefects.length > 0;
+  return { hasTelemetry, metrics, allocationHours, policy, assets, confirmedDefects };
+}
+
+function fmtRate(val) {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "unobserved";
+  const pct = val <= 1 ? val * 100 : val;
+  return `${pct.toFixed(1)}%`;
+}
+
+function fmtPctValue(val) {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "unobserved";
+  return `${val.toFixed(1)}%`;
+}
+
+function fmtCountOrNum(val, decimals = 1) {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "unobserved";
+  return Number.isInteger(val) ? String(val) : val.toFixed(decimals);
+}
+
+function fmtCurrency(val) {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "unobserved";
+  return `$${Math.round(val).toLocaleString("en-US")}`;
+}
+
+function fmtRoi(val) {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "unobserved";
+  const pct = Math.abs(val) <= 10 ? val * 100 : val;
+  const sign = pct > 0 ? "+" : "";
+  return `${sign}${pct.toFixed(1)}% (${val >= 0 ? "+" : ""}${val.toFixed(2)}x)`;
+}
+
+function classifyTestingQuestion(question) {
+  if (typeof question !== "string") return null;
+  const q = question.trim().toLowerCase();
+  if (!q) return null;
+  if (/\b(?:why\b.*(?:defect|bug|incident|escape|regression)s?.*(?:coverage|test)|(?:despite|with|even\s+with)\s+(?:high(?:er)?|rising|increasing|more)\s+(?:code\s+)?coverage|(?:code\s+)?coverage.*(?:defect|bug|escape)s?\s+(?:increas|ris|grow|climb)|automation\s+saturation|behavioral\s+coverage\s+vs\s+code\s+coverage)\b/.test(q)) {
+    return { intent: "coverage-defects", studyId: "testing-automation-saturation" };
+  }
+  if (/\b(?:which\s+automation\s+investments?.*pay(?:ing)?\s+off|automation\s+(?:investments?\s+)?(?:pay(?:ing)?\s+off|roi|payoff|return|break[- ]?even|worth)|are\s+(?:our\s+)?(?:automated\s+tests?|automation\s+investments?)\s+paying\s+off|what\s+is\s+(?:our\s+|the\s+)?(?:testing|automation)\s+roi)\b/.test(q)) {
+    return { intent: "automation-roi", studyId: "testing-automation-roi" };
+  }
+  if (/\b(?:how\s+much\s+(?:engineering\s+)?(?:time|effort|capacity|hours?)\b.*(?:maintain(?:ing)?|upkeep|triage|fixing)\s+tests?|(?:engineering\s+)?(?:time|hours?|effort|share)\s+spent\s+(?:on\s+)?(?:maintain(?:ing)?\s+tests?|test\s+maintenance|flaky\s+triage)|test\s+maintenance\s+(?:time|burden|hours?|backlog|cost|share))\b/.test(q)) {
+    return { intent: "maintenance-time", studyId: "testing-adaptive-allocation" };
+  }
+  if (/\b(?:which\s+tests?\s+should\s+(?:we|i)\s+(?:repair|retire|quarantine|fix|remove|prune|delete)|repair\s+or\s+retire|retire\s+or\s+repair|tests?\s+to\s+(?:repair|retire|quarantine)|quarantine\s+or\s+retire)\b/.test(q)) {
+    return { intent: "repair-or-retire", studyId: "testing-flakiness-trust" };
+  }
+  if (/\b(?:would\s+(?:additional|more|extra|increasing)\s+exploratory\s+testing|exploratory\s+testing.*(?:improve|help|worth|impact|quality|value)|should\s+(?:we|i)\s+(?:add|increase|invest\s+in|run\s+more)\s+exploratory\s+testing|agentic[- ]exploratory\s+testing)\b/.test(q)) {
+    return { intent: "exploratory-quality", studyId: "testing-strategy-comparison" };
+  }
+  if (/\b(?:what\s+happens\s+if\s+(?:we|you)\s+double\s+release\s+(?:frequency|cadence|rate)|double\s+(?:our\s+|the\s+)?release\s+(?:frequency|cadence|rate)|doubling\s+release\s+(?:frequency|cadence)|ship(?:ping)?\s+twice\s+as\s+(?:often|fast|frequently)|2x\s+release\s+(?:frequency|cadence))\b/.test(q)) {
+    return { intent: "double-release-cadence", studyId: "testing-organizational-maturity" };
+  }
+  if (/\b(?:correlated\s+(?:test\s+)?errors?|agent\s+independence|same[- ]model\s+(?:oracle|test)|independent\s+test\s+oracle|ai[- ]generated\s+test\s+(?:quality|acceptance|blind\s+spots?))\b/.test(q)) {
+    return { intent: "agent-independence", studyId: "testing-agent-independence" };
+  }
+  return null;
+}
+
+function rankTestAssets(assets) {
+  const active = assets.filter(a => a.status !== "retired");
+  const retire = [];
+  const repair = [];
+  const quarantine = [];
+  for (const a of active) {
+    const shouldRetire = a.obsolescence > 0.45 ||
+      (a.redundancy >= 0.55 && a.flakiness >= 0.25 && a.relevance < 0.45) ||
+      (a.obsolescence > 0.35 && a.relevance < 0.3 && a.maintenanceDebt >= 0.4);
+    if (shouldRetire) {
+      const score = a.obsolescence + 0.5 * a.redundancy + 0.5 * a.flakiness + 0.3 * a.maintenanceDebt - 0.6 * a.relevance;
+      retire.push({ asset: a, score });
+      continue;
+    }
+    const needsRepair = a.relevance >= 0.45 && (a.brokenAssertion || a.maintenanceDebt >= 0.25 || a.status === "broken" || a.status === "degraded");
+    if (needsRepair) {
+      const score = a.relevance * (0.6 + 0.4 * a.oracleQuality) * ((a.brokenAssertion ? 0.6 : 0) + a.maintenanceDebt + 0.4 * a.flakiness);
+      repair.push({ asset: a, score });
+      continue;
+    }
+    if (a.flakiness >= 0.2 || a.status === "flaky" || a.status === "quarantined") {
+      const score = a.flakiness * (0.5 + 0.5 * a.relevance);
+      quarantine.push({ asset: a, score });
+    }
+  }
+  repair.sort((x, y) => y.score - x.score);
+  retire.sort((x, y) => y.score - x.score);
+  quarantine.sort((x, y) => y.score - x.score);
+  return { repair: repair.map(r => r.asset), retire: retire.map(r => r.asset), quarantine: quarantine.map(r => r.asset) };
+}
+
+function summarizeAssetStrategies(assets) {
+  /** @type {Map<string, { strategy: string, count: number, valueSum: number, dragSum: number, relevanceSum: number, debtSum: number, flakySum: number }>} */
+  const groups = new Map();
+  for (const a of assets) {
+    if (a.status === "retired") continue;
+    const g = groups.get(a.strategy) ?? { strategy: a.strategy, count: 0, valueSum: 0, dragSum: 0, relevanceSum: 0, debtSum: 0, flakySum: 0 };
+    g.count++;
+    g.valueSum += a.relevance * a.oracleQuality * (1 - 0.5 * a.obsolescence);
+    g.dragSum += a.maintenanceDebt + 0.7 * a.flakiness + 0.7 * a.obsolescence + 0.4 * a.redundancy;
+    g.relevanceSum += a.relevance;
+    g.debtSum += a.maintenanceDebt;
+    g.flakySum += a.flakiness;
+    groups.set(a.strategy, g);
+  }
+  return [...groups.values()].map(g => ({
+    strategy: g.strategy,
+    count: g.count,
+    netScore: (g.valueSum - 0.5 * g.dragSum) / g.count,
+    avgRelevance: g.relevanceSum / g.count,
+    avgDebt: g.debtSum / g.count,
+    avgFlakiness: g.flakySum / g.count,
+  })).sort((a, b) => b.netScore - a.netScore);
+}
+
+/**
+ * Produce a structured, epistemically safe testing diagnosis for one of the testing effectiveness questions.
+ * Never reads or discloses unconfirmed latent defects or hidden underlying causes.
+ * @param {string} question
+ * @param {any} stateOrTesting
+ */
+export function diagnoseTestingQuestion(question, stateOrTesting) {
+  const match = classifyTestingQuestion(question);
+  if (!match) return null;
+  const sanitized = sanitizeTestingState(stateOrTesting);
+  const command = `/studies run ${match.studyId}`;
+  if (!sanitized || !sanitized.hasTelemetry) {
+    const fallbackByIntent = {
+      "coverage-defects": `No active testing telemetry is recorded in this town yet. Escaped defects commonly rise alongside code coverage when assertions execute lines without checking behavioral invariants, obsolete or flaky checks erode developer signal trust, or generated tests share blind spots with code changes.\n- Compare saturation arms with ${command} or inspect behavioralCoverage, mutationScore, signalTrust and correlatedErrors once testing telemetry is active.`,
+      "automation-roi": `No active testing telemetry is recorded in this town yet. Automation pays off only when avoided incident cost exceeds automated creation, runner execution and ongoing maintenance burden over the suite's break-even horizon.\n- Evaluate matched investment shares with ${command}.`,
+      "maintenance-time": `No active testing telemetry is recorded in this town yet. Track allocationHours (maintenance and triage vs manualScripted, exploratory and automatedCreation), maintenanceBurden and maintenanceBacklog to see whether suite upkeep is crowding out new discovery.\n- Compare static and adaptive budgets with ${command}.`,
+      "repair-or-retire": `No active testing telemetry is recorded in this town yet. Prioritize repairing broken assertions on high-relevance, non-obsolete tests, quarantine flaky checks to protect signal trust, and retire assets with obsolescence > 45% or high redundancy and low relevance.\n- Compare quarantine and retirement policies with ${command}.`,
+      "exploratory-quality": `No active testing telemetry is recorded in this town yet. Exploratory charters add the highest marginal value when behavioralCoverage trails codeCoverage, escaped defects persist, or automated generation suffers correlated blind spots.\n- Compare strategies on matched workloads with ${command}.`,
+      "double-release-cadence": `No active testing telemetry is recorded in this town yet. Doubling release frequency roughly doubles change pass-through and flaky CI friction unless automated behavioral gates, flaky quarantine and maintenance capacity scale first.\n- Stress-test release cadence across maturity levels with ${command}.`,
+      "agent-independence": `No active testing telemetry is recorded in this town yet. Correlated errors occur when code and test agents share model assumptions, inflating candidate volume without independent oracle coverage.\n- Compare independent oracle arms with ${command}.`,
+    };
+    return { intent: match.intent, studyId: match.studyId, command, answer: fallbackByIntent[match.intent], sanitized };
+  }
+
+  const { metrics: m, allocationHours: h, policy: p, assets, confirmedDefects } = sanitized;
+  const totalHours = ALLOCATION_KEYS.reduce((sum, k) => sum + (h[k] ?? 0), 0);
+  const hasHours = ALLOCATION_KEYS.some(k => h[k] !== null);
+  const lines = [];
+
+  if (match.intent === "coverage-defects") {
+    const codeCov = m.codeCoverage;
+    const behCov = m.behavioralCoverage;
+    const gap = codeCov !== null && behCov !== null
+      ? ((codeCov <= 1 ? codeCov * 100 : codeCov) - (behCov <= 1 ? behCov * 100 : behCov))
+      : null;
+    const brokenCount = assets.filter(a => a.status !== "retired" && a.brokenAssertion).length;
+    const staleCount = assets.filter(a => a.status !== "retired" && a.obsolescence > 0.45).length;
+    lines.push(`**Production defects are escaping because code execution coverage outpaces oracle depth and signal trust** (confirmed observations only; uninvestigated latent defects remain unobserved).`);
+    lines.push(`- Coverage vs oracle gap: codeCoverage ${fmtRate(codeCov)}, behavioralCoverage ${fmtRate(behCov)}${gap !== null ? ` (${gap >= 0 ? "+" : ""}${gap.toFixed(1)} pp gap)` : ""}, mutationScore ${fmtRate(m.mutationScore)}, actualDefectDetection ${fmtRate(m.actualDefectDetection)}.`);
+    lines.push(`- Confirmed production impact: escapedDefects ${fmtCountOrNum(m.escapedDefects)}, regressionRecurrence ${fmtCountOrNum(m.regressionRecurrence)}, productionQuality ${fmtRate(m.productionQuality)}${confirmedDefects.length ? ` (${confirmedDefects.length} confirmed defect records)` : ""}.`);
+    lines.push(`- Suite erosion and blind spots: obsoleteTests ${fmtCountOrNum(m.obsoleteTests)}, assetDecay ${fmtRate(m.assetDecay)}, flakiness ${fmtRate(m.flakiness)}, signalTrust ${fmtRate(m.signalTrust)}, ignoredFailures ${fmtCountOrNum(m.ignoredFailures)}, correlatedErrors ${fmtRate(m.correlatedErrors)}${assets.length ? ` (${brokenCount} broken assertions, ${staleCount} obsolete assets)` : ""}.`);
+    lines.push(`- Next step: strengthen behavioral/property-based or exploratory oracles, quarantine noisy checks, and compare arms with ${command}.`);
+  } else if (match.intent === "automation-roi") {
+    const roi = m.netRoi;
+    const verdict = roi === null ? "Automation ROI depends on avoided incident cost vs upkeep"
+      : roi > 0.05 ? "Automation investments are net positive overall"
+      : roi >= -0.05 ? "Automation investments are near break-even"
+      : "Automation spend currently exceeds avoided incident cost";
+    const breakEvenText = m.breakEven !== null ? `tick ${fmtCountOrNum(m.breakEven, 0)}` : "not yet reached";
+    const byStrategy = summarizeAssetStrategies(assets);
+    lines.push(`**${verdict}**: netRoi ${fmtRoi(roi)}, break-even ${breakEvenText}${p.strategy ? ` (policy: ${p.strategy}${p.automationSharePct !== null ? `, ${fmtPctValue(p.automationSharePct)} automation share` : ""})` : ""}.`);
+    lines.push(`- Cost vs avoided loss: avoidedIncidentCost ${fmtCurrency(m.avoidedIncidentCost)}, automatedCost ${fmtCurrency(m.automatedCost)}, manualCost ${fmtCurrency(m.manualCost)}, testingCost ${fmtCurrency(m.testingCost)}, lifetimeCost ${fmtCurrency(m.lifetimeCost)}.`);
+    lines.push(`- Discovery efficiency: uniqueAutomatedDiscoveries ${fmtCountOrNum(m.uniqueAutomatedDiscoveries)}, overlappingDiscoveries ${fmtCountOrNum(m.overlappingDiscoveries)}, candidateAcceptanceRate ${fmtRate(m.candidateAcceptanceRate)}, usefulGenerationRate ${fmtRate(m.usefulGenerationRate)}, maintenanceBurden ${fmtRate(m.maintenanceBurden)}.`);
+    if (byStrategy.length) {
+      const top = byStrategy[0];
+      const bottom = byStrategy.length > 1 ? byStrategy.at(-1) : null;
+      lines.push(`- Maintained assets by strategy: best payoff in ${top.strategy} (${top.count} assets, relevance ${fmtRate(top.avgRelevance)}, debt ${fmtRate(top.avgDebt)}, flakiness ${fmtRate(top.avgFlakiness)})${bottom ? `; highest drag in ${bottom.strategy} (${bottom.count} assets, debt ${fmtRate(bottom.avgDebt)}, flakiness ${fmtRate(bottom.avgFlakiness)})` : ""}.`);
+    }
+    lines.push(`- Next step: concentrate automation in high-relevance behavioral gates, retire high-drag redundant suites, or run ${command}.`);
+  } else if (match.intent === "maintenance-time") {
+    const maint = h.maintenance ?? 0;
+    const triage = h.triage ?? 0;
+    const upkeep = maint + triage;
+    const maintShare = totalHours > 0 ? (maint / totalHours) * 100 : null;
+    const upkeepShare = totalHours > 0 ? (upkeep / totalHours) * 100 : null;
+    const highDebtAssets = assets.filter(a => a.status !== "retired" && (a.maintenanceDebt >= 0.3 || a.brokenAssertion)).length;
+    lines.push(`**Test maintenance and triage consume ${hasHours ? `${upkeep.toFixed(1)} h (${upkeepShare !== null ? `${upkeepShare.toFixed(1)}%` : "0.0%"} of ${totalHours.toFixed(1)} testing hours)` : `maintenanceBurden ${fmtRate(m.maintenanceBurden)}`}**.`);
+    if (hasHours) {
+      lines.push(`- Engineering hour breakdown: maintenance ${fmtCountOrNum(h.maintenance)} h${maintShare !== null ? ` (${maintShare.toFixed(1)}%)` : ""}, triage ${fmtCountOrNum(h.triage)} h, automatedCreation ${fmtCountOrNum(h.automatedCreation)} h, exploratory ${fmtCountOrNum(h.exploratory)} h, manualScripted ${fmtCountOrNum(h.manualScripted)} h.`);
+    }
+    lines.push(`- Debt and decay pressure: maintenanceBurden ${fmtRate(m.maintenanceBurden)}, maintenanceBacklog ${fmtCountOrNum(m.maintenanceBacklog)}, assetDecay ${fmtRate(m.assetDecay)}, obsoleteTests ${fmtCountOrNum(m.obsoleteTests)}${p.maintenanceSharePct !== null ? `, configured maintenanceSharePct ${fmtPctValue(p.maintenanceSharePct)}` : ""}${assets.length ? ` (${highDebtAssets}/${assets.filter(a => a.status !== "retired").length} active assets need upkeep)` : ""}.`);
+    lines.push(`- Next step: retire obsolete high-debt tests so maintenance hours stop crowding out discovery, and compare schedules with ${command}.`);
+  } else if (match.intent === "repair-or-retire") {
+    const { repair, retire, quarantine } = rankTestAssets(assets);
+    lines.push(`**Prioritize high-relevance broken suites for repair and retire obsolete or redundant noisy tests**${p.quarantinePolicy ? ` (quarantinePolicy: ${p.quarantinePolicy})` : ""}.`);
+    if (repair.length) {
+      const topRepair = repair.slice(0, 3).map(a => `${a.id} (${a.strategy}${a.componentIds.length ? ` on ${a.componentIds.join("/")}` : ""}: relevance ${fmtRate(a.relevance)}, debt ${fmtRate(a.maintenanceDebt)}${a.brokenAssertion ? ", broken assertion" : ""})`);
+      lines.push(`- Repair (${repair.length}): ${topRepair.join("; ")}.`);
+    } else {
+      lines.push("- Repair (0): no active high-relevance assets currently show broken assertions or elevated maintenance debt.");
+    }
+    if (retire.length) {
+      const topRetire = retire.slice(0, 3).map(a => `${a.id} (${a.strategy}: obsolescence ${fmtRate(a.obsolescence)}, redundancy ${fmtRate(a.redundancy)}, flakiness ${fmtRate(a.flakiness)}, relevance ${fmtRate(a.relevance)})`);
+      lines.push(`- Retire (${retire.length}): ${topRetire.join("; ")}.`);
+    } else {
+      lines.push(`- Retire (0): no tracked assets exceed the obsolescence (>45%) or redundant-flaky retirement threshold (suite obsoleteTests: ${fmtCountOrNum(m.obsoleteTests)}).`);
+    }
+    if (quarantine.length || m.flakiness !== null) {
+      const topQuar = quarantine.slice(0, 3).map(a => `${a.id} (flakiness ${fmtRate(a.flakiness)}, relevance ${fmtRate(a.relevance)})`);
+      lines.push(`- Quarantine / trust signals: ${quarantine.length ? `${topQuar.join("; ")} · ` : ""}suite flakiness ${fmtRate(m.flakiness)}, falsePositiveRate ${fmtRate(m.falsePositiveRate)}, failurePrecision ${fmtRate(m.failurePrecision)}, signalTrust ${fmtRate(m.signalTrust)}, ignoredFailures ${fmtCountOrNum(m.ignoredFailures)}.`);
+    }
+    lines.push(`- Next step: repair the top high-relevance checks first, retire obsolete drag, and evaluate trust recovery with ${command}.`);
+  } else if (match.intent === "exploratory-quality") {
+    const expHours = h.exploratory;
+    const expShare = totalHours > 0 && expHours !== null ? (expHours / totalHours) * 100 : p.exploratorySharePct;
+    const covGap = m.codeCoverage !== null && m.behavioralCoverage !== null
+      ? ((m.codeCoverage <= 1 ? m.codeCoverage * 100 : m.codeCoverage) - (m.behavioralCoverage <= 1 ? m.behavioralCoverage * 100 : m.behavioralCoverage))
+      : null;
+    const mdv = m.marginalDiscoveryValue;
+    const highValue = (mdv !== null && mdv > 0.15) || (covGap !== null && covGap > 12) ||
+      (m.correlatedErrors !== null && (m.correlatedErrors <= 1 ? m.correlatedErrors : m.correlatedErrors / 100) > 0.15) ||
+      ((expShare === null || expShare < 20) && (m.escapedDefects ?? 0) > 0);
+    lines.push(highValue
+      ? "**Yes — additional exploratory testing has strong expected quality upside** for unscripted interaction and specification gaps."
+      : "**Additional exploratory testing offers modest marginal upside right now** unless paired with CI maintenance and flaky-gate cleanup.");
+    lines.push(`- Exploratory posture: exploratory hours ${fmtCountOrNum(expHours)}${expShare !== null ? ` (${expShare.toFixed(1)}% share)` : ""}${p.strategy ? `, strategy ${p.strategy}` : ""}, marginalDiscoveryValue ${fmtCountOrNum(mdv, 2)}.`);
+    lines.push(`- Discovery complementarity: uniqueManualDiscoveries ${fmtCountOrNum(m.uniqueManualDiscoveries)}, uniqueAutomatedDiscoveries ${fmtCountOrNum(m.uniqueAutomatedDiscoveries)}, overlappingDiscoveries ${fmtCountOrNum(m.overlappingDiscoveries)}.`);
+    lines.push(`- Blind-spot indicators: codeCoverage ${fmtRate(m.codeCoverage)} vs behavioralCoverage ${fmtRate(m.behavioralCoverage)}, correlatedErrors ${fmtRate(m.correlatedErrors)}, escapedDefects ${fmtCountOrNum(m.escapedDefects)}, productionQuality ${fmtRate(m.productionQuality)}.`);
+    lines.push(`- Next step: target exploratory or agentic-exploratory charters at high-churn components and compare strategies with ${command}${m.correlatedErrors !== null ? " (or /studies run testing-agent-independence)" : ""}.`);
+  } else if (match.intent === "double-release-cadence") {
+    const currentCadence = m.releasePerWeek ?? p.releasePerWeek ?? 1;
+    const doubledCadence = currentCadence * 2;
+    const detect = m.actualDefectDetection !== null ? (m.actualDefectDetection <= 1 ? m.actualDefectDetection : m.actualDefectDetection / 100) : null;
+    const passThroughPct = detect !== null ? (1 - detect) * 100 : null;
+    const projectedEscapes = m.escapedDefects !== null ? m.escapedDefects * (detect !== null && detect < 0.75 ? 2.1 : 1.7) : null;
+    lines.push(`**Doubling release frequency from ${fmtCountOrNum(currentCadence)} to ${fmtCountOrNum(doubledCadence)} releases/week will amplify escaped regressions and CI triage load** unless gating trust and maintenance scale with cadence.`);
+    lines.push(`- Defect pass-through projection: actualDefectDetection ${fmtRate(m.actualDefectDetection)}${passThroughPct !== null ? ` (${passThroughPct.toFixed(1)}% unscreened pass-through)` : ""}, baseline escapedDefects ${fmtCountOrNum(m.escapedDefects)}${projectedEscapes !== null ? ` → ~${projectedEscapes.toFixed(1)} under unmitigated 2× cadence` : ""}, regressionRecurrence ${fmtCountOrNum(m.regressionRecurrence)}, productionQuality ${fmtRate(m.productionQuality)}.`);
+    lines.push(`- Gate and upkeep strain at 2× runs: flakiness ${fmtRate(m.flakiness)}, falsePositiveRate ${fmtRate(m.falsePositiveRate)}, signalTrust ${fmtRate(m.signalTrust)}, ignoredFailures ${fmtCountOrNum(m.ignoredFailures)}, maintenanceBurden ${fmtRate(m.maintenanceBurden)}, maintenanceBacklog ${fmtCountOrNum(m.maintenanceBacklog)}.`);
+    lines.push(`- Readiness levers: enforce flaky quarantine${p.quarantinePolicy ? ` (current: ${p.quarantinePolicy})` : ""}, raise behavioralCoverage (${fmtRate(m.behavioralCoverage)}) and maintenanceSharePct${p.maintenanceSharePct !== null ? ` (current: ${fmtPctValue(p.maintenanceSharePct)})` : ""}, and stress-test with ${command}.`);
+  } else {
+    lines.push(`**Independent test oracles reduce shared blind spots** when AI-generated checks mirror implementation assumptions.`);
+    lines.push(`- Generation and independence metrics: correlatedErrors ${fmtRate(m.correlatedErrors)}, candidateAcceptanceRate ${fmtRate(m.candidateAcceptanceRate)}, usefulGenerationRate ${fmtRate(m.usefulGenerationRate)}, uniqueAutomatedDiscoveries ${fmtCountOrNum(m.uniqueAutomatedDiscoveries)}, overlappingDiscoveries ${fmtCountOrNum(m.overlappingDiscoveries)}.`);
+    lines.push(`- Next step: pair AI-generated tests with property-based invariants or independent exploratory probes, and compare arms with ${command}.`);
+  }
+
+  return { intent: match.intent, studyId: match.studyId, command, answer: lines.join("\n"), sanitized };
+}
+
+/**
+ * Answer a natural-language testing effectiveness question quantitatively from observable town/study state,
+ * or return `null` when the question is not a testing effectiveness query.
+ * @param {string} question
+ * @param {any} stateOrTesting
+ * @returns {string | null}
+ */
+export function answerTestingQuestion(question, stateOrTesting) {
+  return diagnoseTestingQuestion(question, stateOrTesting)?.answer ?? null;
+}
+
+function getViewerTestingState(viewer) {
+  if (typeof viewer?.world?.playbooks?.testing === "function") return viewer.world.playbooks.testing(false);
+  if (typeof viewer?.world?.testing === "function") return viewer.world.testing(false);
+  return viewer?.model?.testing ?? viewer?.world?.testing ?? viewer?.world?.model?.testing ?? viewer?.testing ?? null;
+}
+
+function summarizeTestingItem(sanitized) {
+  if (!sanitized?.hasTelemetry) return "Testing telemetry: no observations yet";
+  const { metrics: m, policy: p, assets } = sanitized;
+  const parts = [
+    p.strategy && `strategy ${p.strategy}`,
+    m.codeCoverage !== null && `codeCoverage ${fmtRate(m.codeCoverage)}`,
+    m.behavioralCoverage !== null && `behavioralCoverage ${fmtRate(m.behavioralCoverage)}`,
+    m.escapedDefects !== null && `escapedDefects ${fmtCountOrNum(m.escapedDefects)}`,
+    m.netRoi !== null && `netRoi ${fmtRoi(m.netRoi)}`,
+    m.maintenanceBurden !== null && `maintenanceBurden ${fmtRate(m.maintenanceBurden)}`,
+    m.signalTrust !== null && `signalTrust ${fmtRate(m.signalTrust)}`,
+    assets.length > 0 && `${assets.filter(a => a.status !== "retired").length} active test assets`,
+  ].filter(Boolean);
+  return `Testing telemetry (confirmed observations only): ${parts.join(" · ") || "active"}`;
+}
+
+function testingCommandReply(viewer, rawArgs) {
+  const args = rawArgs.trim();
+  const testingState = getViewerTestingState(viewer);
+  if (args && !/^(?:help|questions|prompts|list)$/i.test(args)) {
+    const direct = answerTestingQuestion(args, testingState);
+    if (direct) return direct;
+    const routed = routeTestingStudy(args);
+    if (routed) {
+      return `${routed.study.title} (${routed.id}): ${routed.study.summary}\n- Run ${routed.command} to evaluate arms (${routed.study.arms.join(", ")}).`;
+    }
+  }
+  const sanitized = sanitizeTestingState(testingState);
+  const header = sanitized?.hasTelemetry
+    ? summarizeTestingItem(sanitized)
+    : "Testing diagnostics inspect confirmed, player-observable suite metrics without exposing latent defects.";
+  return [
+    header,
+    ...TESTING_STARTER_PROMPTS.map(item => `- /testing ${item.prompt}`),
+    "Run /studies list or /studies run testing-strategy-comparison to compare testing policies.",
+  ].join("\n");
+}
+
+function testingPromptCompletions(rawInput) {
+  const match = /^\/testing\s+(.*)$/i.exec(rawInput);
+  if (!match) return null;
+  const q = match[1].trim().toLowerCase();
+  return TESTING_STARTER_PROMPTS
+    .filter(item => !q || item.prompt.toLowerCase().includes(q) || item.label.toLowerCase().includes(q) || item.studyId.includes(q))
+    .map(item => ({
+      word: `/testing ${item.prompt}`,
+      value: `/testing ${item.prompt}`,
+      description: `${item.label} (${item.studyId})`,
+      kind: "Prompt",
+    }));
+}
+
+function testingStarterSuggestions(prefix) {
+  const q = prefix.trim().toLowerCase();
+  if (q.length < 4) return [];
+  return TESTING_STARTER_PROMPTS
+    .filter(item => item.prompt.toLowerCase().includes(q) || item.label.toLowerCase().includes(q))
+    .map(item => ({ word: item.label, search: null, value: item.prompt }));
+}
 function otelReply(viewer, sql) {
   if (!sql || /^help$/i.test(sql)) return [
     "Read retained observations with one RepoTown SQL SELECT. /otel tables lists the available tables.",
@@ -226,6 +780,7 @@ export async function cloverConsole(viewer, key, footer, {
       mentor && "Campaign: /mastery · /mastery profile [skill] · /mastery evidence [skill]",
       director && "The Growing Organization: /director · /difficulty · /contracts",
       "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
+      `Testing diagnostics: ${testingHelp}`,
       otelHelp,
       soc2Help,
       "Local Lab: /lab opens the control center · /lab draft JSON reviews a swarm or scenario",
@@ -295,6 +850,7 @@ export async function cloverConsole(viewer, key, footer, {
     (viewer.setWeather ?? viewer.world.setWeather)(value === "auto" ? null : value);
     return value === "auto" ? "Weather: auto. The simulation controls the sky again." : `Weather: ${value}.`;
   } });
+  localCommands.set("/testing", { level: PLAYER, run: value => testingCommandReply(viewer, value) });
   const commands = workshop ? [...builtins.keys(), "/clear", "/pages"] :
     [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies", "/otel", "/soc2", "/lab", ...(pagesUrl ? ["/pages"] : [])])];
   const commandDescriptions = {
@@ -306,6 +862,7 @@ export async function cloverConsole(viewer, key, footer, {
     "/cursor": "Read the keyboard cursor, inspect its tile, or move it. Try /cursor move right 3.",
     "/clear": "Clear the conversation.",
     "/weather": `Override the town weather (operator): ${[...weatherTypes, "auto"].join(", ")}.`,
+    "/testing": "Diagnose testing coverage, ROI, maintenance, flakiness, exploratory value and release cadence.",
     [GUIDE]: GUIDE_DESCRIPTION,
     "/levels": "List campaign lessons, optionally matching a search.",
     "/level": "Show a lesson’s brief and review criteria.",
@@ -539,12 +1096,12 @@ export async function cloverConsole(viewer, key, footer, {
     selectedSearch = search && { search, draft: input.value };
     updateSend();
     input.focus();
-    if (!search && (word === GUIDE || word === "/studies" || /^\/studies\s+[a-z]+$/i.test(word)) && (!cycling || matches.length === 1)) suggest();
+    if (!search && (word === GUIDE || word === "/studies" || word === "/testing" || /^\/studies\s+[a-z]+$/i.test(word)) && (!cycling || matches.length === 1)) suggest();
     else suggestions.replaceChildren();
   }
   function updateSend() {
     const trimmed = input.value.trim();
-    send.disabled = busy && !builtins.has(trimmed) && !/^\/studies(?:\s|$)/i.test(trimmed);
+    send.disabled = busy && !builtins.has(trimmed) && !/^\/(?:studies|testing)(?:\s|$)/i.test(trimmed);
   }
   function suggest() {
     selectedSearch = null;
@@ -557,6 +1114,8 @@ export async function cloverConsole(viewer, key, footer, {
     else if (!workshop && /^\/studies\s/i.test(input.value) && !menuDismissed) {
       ensureStudyCatalog();
       renderMenuItems(studyCompletions(input.value, studyContext, studyCatalogItems) ?? []);
+    } else if (!workshop && /^\/testing\s/i.test(input.value) && !menuDismissed) {
+      renderMenuItems(testingPromptCompletions(input.value) ?? []);
     } else closeMenu();
     if (workshop || slash || !/\p{L}/u.test(prefix)) {
       matches = [];
@@ -573,6 +1132,9 @@ export async function cloverConsole(viewer, key, footer, {
     matches = choices.filter(({ word, search }) => word.toLowerCase().startsWith(prefix) ||
       (search && prefix.length >= 2 && matchesSearch(search, prefix))).map(({ word, search }) =>
       ({ word, search, value: search ? `${GUIDE} ${word}` : word }));
+    if (!explicit && !matches.length && getViewerTestingState(viewer)) {
+      matches = testingStarterSuggestions(prefix);
+    }
     suggestions.replaceChildren(...matches.map(match => h("button", { type: "button", onclick: () => choose(match) }, match.word)));
   }
   function open(prefix = "") {
@@ -853,7 +1415,7 @@ export async function cloverConsole(viewer, key, footer, {
     event.preventDefault();
     const text = input.value.trim();
     const local = builtins.get(text);
-    const isStudiesCmd = !workshop && /^\/studies(?:\s|$)/i.test(text);
+    const isStudiesCmd = !workshop && /^\/(?:studies|testing)(?:\s|$)/i.test(text);
     if (!text || text === "/" || (busy && !local && !isStudiesCmd)) return;
     const search = selectedSearch?.draft === input.value && selectedSearch.search;
     if (history.at(-1) !== text) history.push(text);
@@ -963,6 +1525,15 @@ export async function cloverConsole(viewer, key, footer, {
     }
     const question = blockerQuestion.exec(request ?? text);
     if (question) return explainPull(text, question[1] ?? question[2]);
+    const testingRaw = getViewerTestingState(viewer);
+    if (request === null && !text.startsWith("/")) {
+      const testingReply = (testingRaw || !key) ? answerTestingQuestion(text, testingRaw) : null;
+      if (testingReply) {
+        message("You", text);
+        message("Clover", testingReply);
+        return;
+      }
+    }
     if (request !== null) {
       message("You", text);
       message("Clover", guideHelp);
@@ -982,7 +1553,20 @@ export async function cloverConsole(viewer, key, footer, {
       const { name, entities, people } = viewer.model;
       const items = [...entities, ...people].filter(e => e.kind !== "soc2")
         .map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
-      const { response, result } = await ask({ chat: chatId, prompt: text, town: { name, live: !!viewer.world.live, items } },
+      const sanitizedTesting = sanitizeTestingState(testingRaw);
+      if (sanitizedTesting?.hasTelemetry) {
+        items.push({
+          id: "testing-telemetry",
+          kind: "observatory",
+          ref: "testing",
+          label: summarizeTestingItem(sanitizedTesting),
+          state: "open",
+        });
+      }
+      const town = sanitizedTesting?.hasTelemetry
+        ? { name, live: !!viewer.world.live, items, testing: sanitizedTesting }
+        : { name, live: !!viewer.world.live, items };
+      const { response, result } = await ask({ chat: chatId, prompt: text, town },
         thought => reasoning(thought, waiting));
       if (response.status === 410 || response.status === 503) chatId = undefined;
       if (!response.ok) message("Clover", result.error);

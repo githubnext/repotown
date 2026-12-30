@@ -1,0 +1,638 @@
+{
+  "version": 1,
+  "model": "testing-effectiveness",
+  "oddSpecification": "spec/empirical/testing-effectiveness.md",
+  "calibrationPrinciple": "Published empirical measurements serve as scenario-specific calibration targets for comparable populations, artifact granularities, and tooling generations rather than universal simulation constants.",
+  "epistemicCategories": {
+    "empirically-supported": "Qualitative directional regularities observed or replicated in primary empirical software-testing studies.",
+    "calibrated-parameter": "Scenario-scoped parameter intervals or funnel conversion rates anchored to a documented empirical cohort and experimental regime.",
+    "assumed-mechanism": "Structural simulation rules connecting repository queues, interface drift, rerun telemetry, and bounded NPC belief updates in RepoTown.",
+    "unvalidated-hypothesis": "Mechanistic research hypotheses without direct empirical ground-truth estimates, evaluated through controlled sensitivity sweeps rather than point claims."
+  },
+  "references": [
+    {
+      "id": "kurmaku-2022-meta-analysis",
+      "title": "Human-based Test Design versus Automated Test Generation — Literature Review and Meta-Analysis",
+      "url": "https://www.es.mdu.se/pdf_publications/6349.pdf",
+      "authorsOrVenue": "Ted Kurmaku, Eduard Paul Enoiu, and Musa Kumrija — 15th Innovations in Software Engineering Conference (ISEC 2022), ACM, 2022",
+      "population": "Systematic literature review and meta-analysis of 21 empirical primary studies comparing manual human test design against automated test generation tools (including EvoSuite, Randoop, CodePro, and CompleteTest) across open-source Java/C benchmarks and industrial modules.",
+      "evidenceStrength": "systematic-review-meta-analysis (moderate-to-strong directional consistency across 21 studies; heterogeneous fault proxies and unit-scoped tasks)",
+      "finding": "Automated test generation consistently improves test generation speed, test count, and structural coverage (pooled coverage/efficiency effect ~0.57, 95% CI [0.37, 0.76]) without consistently improving fault detection: 14 of 21 primary studies reported higher fault detection or mutation scores for human-written tests, compared with only 2 favoring automated generation.",
+      "calibrationTargets": [
+        {
+          "id": "atg-coverage-efficiency-advantage",
+          "metric": "standardizedCoverageEfficiencyEffect",
+          "scenario": "unit-level-human-vs-automated-test-generation",
+          "pointEstimate": 0.57,
+          "targetRange": [0.37, 0.76],
+          "unit": "standardized-effect-size",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Positive structural reach and generation-speed advantage for automated generators on isolated code units."
+        },
+        {
+          "id": "manual-fault-detection-study-share",
+          "metric": "manualSuperiorFaultDetectionShare",
+          "scenario": "unit-level-weak-oracle-comparison",
+          "pointEstimate": 0.667,
+          "targetRange": [0.5, 0.8],
+          "unit": "study-proportion",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "14 of 21 reviewed comparisons favored manual tests on fault detection despite automated coverage gains, calibrating P(O | T) separation from P(T)."
+        }
+      ],
+      "transferAssumptions": [
+        "Unit-level mutation and seeded-fault gaps between structural reach P(T) and assertion sensitivity P(O | T) persist when tests execute inside pull-request CI pipelines.",
+        "Pre-LLM search-based and random generators represent the weak-oracle bound where assertions mirror current implementation behavior rather than external specifications."
+      ],
+      "limitations": [
+        "Primary studies predominantly evaluate isolated classes or functions rather than multi-service pull requests and integration workflows.",
+        "Fault detection is frequently proxied via synthetic mutation operators rather than longitudinal production escapes.",
+        "Synthesizes pre-LLM automated test generators rather than repository-aware language-model agents."
+      ]
+    },
+    {
+      "id": "fraser-2015-evosuite-testers",
+      "title": "Does Automated Test Generation Really Help Software Testers?",
+      "url": "https://www.evosuite.org/study/",
+      "authorsOrVenue": "Gordon Fraser, Matt Staats, Phil McMinn, Andrea Arcuri, and Frank Padberg — ACM Transactions on Software Engineering and Methodology (TOSEM) 24(4), Article 23, 2015",
+      "population": "Replicated controlled human-subject experiments (49 and 48 student, researcher, and practitioner testers) testing Java classes (Option, Rational, DocType, ArrayIntList) manually versus assisted by EvoSuite.",
+      "evidenceStrength": "replicated-controlled-experiment (high internal validity for tool-assisted white-box unit testing; bounded session duration and class scope)",
+      "finding": "Tool-assisted testers achieved structural coverage gains of up to ~300% (relative branch coverage gains of 1.5% to 329.2% and statement coverage gains of 6.6% to 156.3%) with no measurable overall improvement in discovering current defects or preventing regression faults; subjects spent roughly 3 minutes per generated test (20–30 minutes upfront) inspecting assertions.",
+      "calibrationTargets": [
+        {
+          "id": "assisted-branch-coverage-relative-gain",
+          "metric": "relativeBranchCoverageGain",
+          "scenario": "short-session-java-unit-testing-with-generator",
+          "pointEstimate": 1.2,
+          "targetRange": [0.015, 3.0],
+          "unit": "relative-gain-ratio",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Up to 300% structural coverage increase depending on target class complexity."
+        },
+        {
+          "id": "coverage-only-defect-discovery-delta",
+          "metric": "netDefectDiscoveryDelta",
+          "scenario": "implementation-derived-oracle-unit-testing",
+          "pointEstimate": 0.0,
+          "targetRange": [-0.1, 0.1],
+          "unit": "relative-defect-delta",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Near-zero net defect discovery improvement when generated assertions capture existing buggy behavior and consume human inspection budget."
+        }
+      ],
+      "transferAssumptions": [
+        "Human review attention spent verifying machine-generated scaffolding and tautological assertions crowds out independent fault-hypothesis design within fixed time budgets.",
+        "Assertions synthesized from the system under test exhibit low conditional oracle sensitivity P(O | T) against pre-existing specification deviations."
+      ],
+      "limitations": [
+        "Fixed short laboratory sessions (30–60 minutes) exclude multi-sprint regression reuse and developer familiarity with their own codebase.",
+        "Evaluates standalone open-source Java utility/data-structure classes rather than stateful networked applications."
+      ]
+    },
+    {
+      "id": "rojas-2015-unit-dev",
+      "title": "Automated Unit Test Generation during Software Development",
+      "url": "https://www.evosuite.org/files/2014/issta15_study.pdf",
+      "authorsOrVenue": "José Miguel Rojas, Gordon Fraser, and Andrea Arcuri — Proceedings of the International Symposium on Software Testing and Analysis (ISSTA 2015), ACM, pp. 338–349, 2015",
+      "population": "Controlled human-subject experiment with 41 graduate computer science students implementing and unit-testing Java classes from specifications, paired with qualitative think-aloud observations.",
+      "evidenceStrength": "controlled-experiment (moderate internal validity with think-aloud process tracing; student population on small greenfield classes)",
+      "finding": "Developers assisted by automated unit test generation spent 36% less time testing on average and achieved +13% higher branch coverage than unassisted developers, with uncertain improvement in resulting implementation quality and functional correctness.",
+      "calibrationTargets": [
+        {
+          "id": "dev-testing-time-reduction",
+          "metric": "authoringTestingTimeDelta",
+          "scenario": "greenfield-unit-implementation-with-test-generator",
+          "pointEstimate": -0.36,
+          "targetRange": [-0.45, -0.2],
+          "unit": "relative-time-change",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "36% average reduction in developer time spent writing unit tests during initial implementation."
+        },
+        {
+          "id": "dev-branch-coverage-delta",
+          "metric": "branchCoverageDelta",
+          "scenario": "greenfield-unit-implementation-with-test-generator",
+          "pointEstimate": 0.13,
+          "targetRange": [0.05, 0.22],
+          "unit": "coverage-proportion-delta",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "+13% higher branch coverage alongside inconclusive change in post-implementation defect escape rate."
+        }
+      ],
+      "transferAssumptions": [
+        "Authoring-time savings during initial PR creation lower upfront C_implementation without automatically raising specification-oracle fidelity.",
+        "Developers selectively copy or adapt generated inputs while occasionally accepting implementation-confirming assertions."
+      ],
+      "limitations": [
+        "Graduate student participants rather than experienced maintainers operating under team code-review gates.",
+        "Single-session greenfield tasks omit downstream suite maintenance, interface refactoring, and CI flakiness costs."
+      ]
+    },
+    {
+      "id": "enoiu-2017-industrial-control",
+      "title": "Industrial Control Software Testing",
+      "url": "https://ieeexplore.ieee.org/abstract/document/7927994",
+      "authorsOrVenue": "Eduard Enoiu, Adnan Čaušević, Daniel Sundmark, and Paul Pettersson — IEEE International Conference on Software Testing, Verification and Validation (ICST 2017), pp. 412–417, 2017 (A Comparative Study of Manual and Automated Testing for Industrial Control Software)",
+      "population": "61 real-world safety-critical industrial train control programs implemented in IEC 61131-3, comparing manual test suites engineered by industrial practitioners against automated CompleteTest suites.",
+      "evidenceStrength": "industrial-case-study (strong domain artifact realism and professional engineer baselines; mutation-based fault detection proxy)",
+      "finding": "Automated test generation reduced test creation time by approximately 90% and reached comparable decision coverage (~97% automated vs. ~96% manual, p = 0.192), but exhibited distinct fault-detection profiles: manual engineer suites outperformed automated suites on 56% of programs and detected 12%–13% more logical, negation, and timer-related faults.",
+      "calibrationTargets": [
+        {
+          "id": "industrial-generation-time-reduction",
+          "metric": "automatedGenerationTimeDelta",
+          "scenario": "structured-control-logic-automated-generation",
+          "pointEstimate": -0.9,
+          "targetRange": [-0.95, -0.8],
+          "unit": "relative-time-change",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Approximately 90% lower initial test creation cost when formalizable control interfaces permit automated input synthesis."
+        },
+        {
+          "id": "semantic-timer-logic-oracle-gap",
+          "metric": "manualVsAutomatedCategoryDetectionDelta",
+          "scenario": "stateful-timing-and-logic-faults-at-matched-coverage",
+          "pointEstimate": 0.125,
+          "targetRange": [0.03, 0.15],
+          "unit": "detection-rate-delta",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Manual domain-engineered assertions retain a 12%–13% advantage on logical, negation, and timing categories even at ~96%–97% decision coverage."
+        }
+      ],
+      "transferAssumptions": [
+        "Even when structural coverage saturates near 95%+, human domain assertions and machine-generated structural suites cover non-identical defect categories.",
+        "Timing, state-transition, and domain-logic invariants require stronger domain oracles than structural branch reach alone."
+      ],
+      "limitations": [
+        "Safety-critical cyclic PLC/IEC 61131-3 programs have bounded deterministic I/O loops unlike asynchronous web services or UI clients.",
+        "Fault sensitivity was evaluated via mutation analysis rather than multi-release field escapes."
+      ]
+    },
+    {
+      "id": "dobslaw-2019-gui-roi",
+      "title": "Estimating ROI for GUI Test Automation",
+      "url": "https://arxiv.org/abs/1907.03475",
+      "authorsOrVenue": "Felix Dobslaw, Robert Feldt, David Michaëlsson, Patrick Haar, Francisco G. de Oliveira Neto, and Richard Torkar — IEEE International Conference on Software Testing, Verification and Validation (ICST 2019) / arXiv:1907.03475, 2019",
+      "population": "Longitudinal version-history replay across consecutive releases of an industrial commercial web/GUI application comparing Selenium (DOM-based) and EyeAutomate (visual) GUI automation against manual regression execution.",
+      "evidenceStrength": "industrial-longitudinal-case-study (empirically measured implementation and version-to-version maintenance effort; single commercial product history)",
+      "finding": "Automation break-even horizons are strongly context- and cadence-dependent (~18 weeks with ~20h initial implementation for visual GUI tests vs. ~36 weeks with ~38h initial implementation for Selenium under weekly regression execution, and substantially longer under monthly execution), with upfront implementation accounting for ~87% of early-window cost and UI input/layout revisions triggering sharp maintenance spikes.",
+      "calibrationTargets": [
+        {
+          "id": "gui-weekly-breakeven-horizon",
+          "metric": "breakEvenExecutionCycles",
+          "scenario": "weekly-gui-regression-moderate-volatility",
+          "pointEstimate": 27,
+          "targetRange": [18, 36],
+          "unit": "regression-cycles",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "18–36 weekly regression executions required to amortize upfront GUI test implementation and ongoing version-churn repairs."
+        },
+        {
+          "id": "early-horizon-implementation-cost-share",
+          "metric": "upfrontImplementationCostShare",
+          "scenario": "initial-gui-automation-rollout",
+          "pointEstimate": 0.87,
+          "targetRange": [0.7, 0.92],
+          "unit": "cost-fraction",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Upfront authoring dominates early total cost while interface changes drive episodic maintenance bursts."
+        }
+      ],
+      "transferAssumptions": [
+        "Automated suite maintenance cost C_maintenance,t scales with the product of interface volatility and asset selector/contract coupling.",
+        "Higher execution cadence shortens wall-clock break-even only when per-run triage and churn-induced repair remain bounded below manual execution savings."
+      ],
+      "limitations": [
+        "Single commercial web application replayed retrospectively across historical commits.",
+        "Assumes comparable defect-detection power across compared GUI execution approaches and omits distributed CI runner contention."
+      ]
+    },
+    {
+      "id": "afzal-2015-exploratory",
+      "title": "Exploratory Testing Effectiveness",
+      "url": "https://torkar.github.io/pdfs/ese-exp-test.pdf",
+      "authorsOrVenue": "Wasif Afzal, Ahmad Nauman Ghazi, Juha Itkonen, Richard Torkar, Anneliese Andrews, and Khurram Bhatti — Empirical Software Engineering 20(3), pp. 844–878, 2015 (An Experiment on the Effectiveness and Efficiency of Exploratory Testing)",
+      "population": "Four controlled experiments across three industrial software sites (24 practitioners in Europe and Asia) and one university site (46 students; 70 participants total) comparing 90-minute Exploratory Testing (ET) sessions against scripted Test-Case-Based Testing (TCT).",
+      "evidenceStrength": "multi-site-controlled-experiment (strong comparative internal and practitioner ecological validity for manual functional testing)",
+      "finding": "Adaptive exploratory testing discovered significantly more total defects than scripted manual test-case execution within equal 90-minute budgets, outperforming scripted testing across detection-difficulty levels, technical fault classes, and higher severity tiers (normal, severe, critical) without increasing false defect reports.",
+      "calibrationTargets": [
+        {
+          "id": "exploratory-vs-scripted-discovery-multiplier",
+          "metric": "sessionDefectDiscoveryMultiplier",
+          "scenario": "time-boxed-functional-and-ambiguous-defect-exploration",
+          "pointEstimate": 1.45,
+          "targetRange": [1.2, 1.8],
+          "unit": "discovery-rate-ratio",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Higher defect yield per unit human testing effort on interactive, multi-step, and specification-ambiguous fault categories without inflating false positives."
+        }
+      ],
+      "transferAssumptions": [
+        "Human testers dynamically steering inputs from live application behavior achieve higher P(T) and P(O | T) on specification-ambiguity, UX, and state-sequence defects than static scripts.",
+        "Pure exploratory sessions leave no persistent executable CI check unless findings are subsequently codified into automated regression assets."
+      ],
+      "limitations": [
+        "Time-boxed 90-minute manual testing sessions do not measure multi-month regression retention.",
+        "Compares exploratory against manual scripted testing rather than hybrid CI-automated pipelines."
+      ]
+    },
+    {
+      "id": "micco-2016-flaky-google",
+      "title": "Flaky Tests at Google",
+      "url": "https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html",
+      "authorsOrVenue": "John Micco — Google Testing Blog, May 2016 (Flaky Tests at Google and How We Mitigate Them)",
+      "population": "Large-scale industrial continuous integration and presubmit test execution infrastructure at Google.",
+      "evidenceStrength": "industrial-observational-report (high operational scale and real-world CI telemetry; descriptive single-organization production report rather than controlled experiment)",
+      "finding": "Approximately 1.5% of all test run results reported flaky outcomes and roughly 84% of observed pass-to-fail transitions were caused by flaky tests rather than true regressions; unreliable tests dominate failure signals, multiply rerun latency (e.g., 3x retries stretching 15-minute feedback to 45 minutes), erode developer trust in red builds, and force quarantine trade-offs that can mask real concurrency regressions.",
+      "calibrationTargets": [
+        {
+          "id": "per-run-flake-rate-anchor",
+          "metric": "perRunFlakyOutcomeRate",
+          "scenario": "large-scale-integration-and-system-ci-suite",
+          "pointEstimate": 0.015,
+          "targetRange": [0.005, 0.05],
+          "unit": "run-proportion",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "~1.5% continual flaky run rate at scale, higher for larger/UI/integration tests and lower for hermetic unit tests."
+        },
+        {
+          "id": "false-alarm-pass-to-fail-share",
+          "metric": "flakyShareOfPassToFailTransitions",
+          "scenario": "high-cadence-ci-with-low-per-commit-breakage",
+          "pointEstimate": 0.84,
+          "targetRange": [0.6, 0.9],
+          "unit": "transition-proportion",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Even a 1%–2% per-run flake rate dominates observed red transitions (~84%) when true breakage per commit is rare, driving signalTrust erosion and C_triage,t."
+        }
+      ],
+      "transferAssumptions": [
+        "Observed pass-to-fail false-discovery share follows Bayes' rule from suite flake rate versus per-commit true regression rate, governing NPC signalTrust updates.",
+        "Automatic reruns trade immediate false-red reduction against higher C_compute,t, longer merge feedback latency, and muted visibility of genuine race conditions."
+      ],
+      "limitations": [
+        "Observational operational report from a monorepo with custom hermetic build tooling rather than typical polyrepo GitHub Actions workflows.",
+        "Behavioral trust erosion is reported qualitatively alongside aggregate flake telemetry rather than psychometric developer measurements."
+      ]
+    },
+    {
+      "id": "alshahwan-2024-testgen-llm",
+      "title": "TestGen-LLM at Meta",
+      "url": "https://arxiv.org/abs/2402.09171",
+      "authorsOrVenue": "Nadia Alshahwan, Jubin Chheda, Anastasia Finegenova, Beliz Gokkaya, Mark Harman, Inna Harper, Alexandru Marginean, Shubho Sengupta, and Eddy Wang — ACM FSE 2024 Companion / arXiv:2402.09171, 2024 (Automated Unit Test Improvement using Large Language Models at Meta)",
+      "population": "Industrial production evaluation of TestGen-LLM extending Kotlin/Java unit test classes on Instagram (Reels, Stories) and Facebook repositories across automated pipelines and three engineering test-a-thons (1,979 target test classes).",
+      "evidenceStrength": "industrial-field-deployment (direct production measurement of LLM candidate attrition and human engineer acceptance; no randomized longitudinal defect-escape control arm)",
+      "finding": "LLM-generated candidate tests require multi-stage automated filtering and human review: 75% built cleanly, 57% passed reliably across repeated runs (non-flaky), and 25% measurably increased line coverage; overall ~10%–11.5% of targeted classes received validated improvements, and engineers accepted 73% of surfaced filter-passing test recommendations for production deployment.",
+      "calibrationTargets": [
+        {
+          "id": "llm-build-pass-rate",
+          "metric": "candidateBuildPassFraction",
+          "scenario": "llm-unit-test-extension-pipeline",
+          "pointEstimate": 0.75,
+          "targetRange": [0.6, 0.85],
+          "unit": "candidate-fraction",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Fraction of raw LLM-generated test candidates that compile and build without syntax or dependency errors."
+        },
+        {
+          "id": "llm-nonflaky-pass-rate",
+          "metric": "candidateReliablePassFraction",
+          "scenario": "llm-unit-test-extension-pipeline",
+          "pointEstimate": 0.57,
+          "targetRange": [0.45, 0.7],
+          "unit": "candidate-fraction",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Cumulative fraction of generated candidates passing deterministically across repeated executions (5x flake gate)."
+        },
+        {
+          "id": "llm-coverage-gain-filter-rate",
+          "metric": "candidateIncrementalCoverageFraction",
+          "scenario": "llm-unit-test-extension-pipeline",
+          "pointEstimate": 0.25,
+          "targetRange": [0.1, 0.35],
+          "unit": "candidate-fraction",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Cumulative fraction of candidates surviving build, non-flakiness, and measurable incremental coverage filters."
+        },
+        {
+          "id": "llm-human-review-acceptance-rate",
+          "metric": "humanAcceptanceGivenFiltered",
+          "scenario": "engineer-review-of-assured-llm-unit-tests",
+          "pointEstimate": 0.73,
+          "targetRange": [0.6, 0.85],
+          "unit": "filtered-candidate-fraction",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "73% human reviewer acceptance on assured candidates; skipping upstream filters floods reviewers with broken, flaky, or redundant diffs."
+        }
+      ],
+      "transferAssumptions": [
+        "Agentic test generation consumes compute across rejected candidates and requires explicit compilation, flake, and differential-reach filters before human PR review.",
+        "Regression hardening against existing code locks in current behavior (protecting future refactors) while leaving pre-existing specification errors undetected unless paired with independent specification assertions."
+      ],
+      "limitations": [
+        "Evaluates offline hardening of existing production code rather than synchronous same-PR implementation-plus-test authoring by an autonomous coding agent.",
+        "Measures coverage improvement and engineer acceptance rather than downstream reduction in production incidents."
+      ]
+    },
+    {
+      "id": "sunman-2022-prerecorded-web",
+      "title": "Automated Web Application Testing Driven by Pre-recorded Test Cases",
+      "url": "https://www.sciencedirect.com/science/article/pii/S016412122200139X",
+      "authorsOrVenue": "Nezih Sunman, Yiğit Soydan, and Hasan Sözer — Journal of Systems and Software 193, Article 111441, 2022",
+      "population": "Empirical tool evaluation of AWET seeding automated web crawling (Crawljax) with human pre-recorded UI test cases and mined event-ordering constraints across web application benchmarks.",
+      "evidenceStrength": "benchmark-tool-evaluation (moderate comparative evidence for hybrid human-guided automated exploration on stateful web UIs)",
+      "finding": "Mining valid input values and event-sequence preconditions from human exploration / pre-recorded test cases significantly improves subsequent automated web crawling efficiency, state discovery, and structural coverage relative to unguided automated exploration or static script replay alone.",
+      "calibrationTargets": [
+        {
+          "id": "human-seeded-exploration-reach-boost",
+          "metric": "seededAutomatedReachMultiplier",
+          "scenario": "hybrid-human-seeded-stateful-web-exploration",
+          "pointEstimate": 1.3,
+          "targetRange": [1.15, 1.55],
+          "unit": "reach-efficiency-ratio",
+          "epistemicStatus": "calibrated-parameter",
+          "notes": "Boost in automated P(T) per unit compute on stateful/UI workflows when seeded by prior human exploratory traces."
+        }
+      ],
+      "transferAssumptions": [
+        "Human exploratory sessions produce domain workflow priors (valid inputs and state preconditions) that raise subsequent automated trigger reach P(T) on deep application states.",
+        "Seeded crawlers still require explicit domain assertions to detect non-crash semantic faults and periodic re-seeding as workflows evolve."
+      ],
+      "limitations": [
+        "Evaluated on benchmark web applications rather than large multi-team enterprise SaaS repositories.",
+        "Automated crawling primarily detects runtime exceptions, HTTP/DOM invariant violations, or crashes unless paired with custom functional oracles."
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "repeated-regression-amortization",
+      "name": "Repeated regression execution -> Automation amortizes initial investment under favorable conditions",
+      "expectedBehavior": "When regression checks execute repeatedly across releases under bounded interface volatility and low flakiness, cumulative automated cost C_A crosses below cumulative manual cost C_M after a finite break-even horizon T*, yielding positive net lifecycle savings.",
+      "epistemicStatus": "empirically-supported",
+      "metrics": [
+        "cumulativeManualCost",
+        "cumulativeAutomatedCost",
+        "breakEvenHorizonSteps",
+        "netAutomationSavings"
+      ],
+      "supportingReferenceIds": [
+        "dobslaw-2019-gui-roi",
+        "kurmaku-2022-meta-analysis",
+        "enoiu-2017-industrial-control"
+      ],
+      "studyIds": [
+        "testing-automation-roi",
+        "testing-adaptive-allocation"
+      ]
+    },
+    {
+      "id": "interface-volatility-maintenance",
+      "name": "High interface volatility -> Increased automation maintenance",
+      "expectedBehavior": "Increasing UI, API, or workflow contract churn raises per-period automated suite repair effort C_maintenance,t and broken-test rates, shifting break-even T* outward or rendering high-coupling automation net-negative relative to lower-coupling or manual alternatives.",
+      "epistemicStatus": "empirically-supported",
+      "metrics": [
+        "interfaceChurnRate",
+        "cumulativeMaintenanceCost",
+        "maintenanceShareOfAutomatedCost",
+        "brokenAssetRate",
+        "breakEvenHorizonSteps"
+      ],
+      "supportingReferenceIds": [
+        "dobslaw-2019-gui-roi"
+      ],
+      "studyIds": [
+        "testing-automation-roi",
+        "testing-organizational-maturity"
+      ]
+    },
+    {
+      "id": "weak-oracle-coverage-gap",
+      "name": "Weak test oracles -> High coverage can coexist with poor detection",
+      "expectedBehavior": "Expanding structural branch or statement reach P(T) using implementation-mirroring or assertion-weak tests yields large measured coverage gains while conditional oracle sensitivity P(O | T) stays low, producing flat unique defect discovery, low marginal discovery value (MDV), and persistent defect escapes.",
+      "epistemicStatus": "empirically-supported",
+      "metrics": [
+        "structuralCoverage",
+        "conditionalOracleSensitivity",
+        "uniqueConfirmedDefects",
+        "escapedDefectRate",
+        "marginalDiscoveryValue"
+      ],
+      "supportingReferenceIds": [
+        "kurmaku-2022-meta-analysis",
+        "fraser-2015-evosuite-testers",
+        "rojas-2015-unit-dev",
+        "enoiu-2017-industrial-control"
+      ],
+      "studyIds": [
+        "testing-strategy-comparison",
+        "testing-automation-saturation"
+      ]
+    },
+    {
+      "id": "exploratory-ambiguous-defect-discovery",
+      "name": "Exploratory expertise -> Improved discovery of ambiguous behavioral defects",
+      "expectedBehavior": "Adaptive human exploratory sessions discover more specification-ambiguity, multi-step interaction, and high-severity behavioral defects per unit testing budget than scripted manual checklists or unguided coverage automation, without inflating false defect reports, and increase subsequent seeded automation efficiency.",
+      "epistemicStatus": "empirically-supported",
+      "metrics": [
+        "ambiguousBehavioralDefectsFound",
+        "highSeverityDefectShare",
+        "falsePositiveReportRate",
+        "seededAutomationReachGain",
+        "marginalDiscoveryValue"
+      ],
+      "supportingReferenceIds": [
+        "afzal-2015-exploratory",
+        "sunman-2022-prerecorded-web"
+      ],
+      "studyIds": [
+        "testing-strategy-comparison",
+        "testing-adaptive-allocation"
+      ]
+    },
+    {
+      "id": "flakiness-triage-trust-erosion",
+      "name": "Increasing flakiness -> Higher investigation costs and weaker signal trust",
+      "expectedBehavior": "Rising non-deterministic failure rates cause flaky transitions to dominate observed pass-to-fail CI signals, increasing C_triage,t and rerun compute latency while eroding NPC signalTrust and triggering suite quarantine or failure dismissal that degrades operational reporting P(R | O, T).",
+      "epistemicStatus": "empirically-supported",
+      "metrics": [
+        "flakyTransitionShare",
+        "cumulativeTriageCost",
+        "rerunQueueDelay",
+        "meanNpcSignalTrust",
+        "quarantinedAssetShare",
+        "operationalReportingProbability"
+      ],
+      "supportingReferenceIds": [
+        "micco-2016-flaky-google",
+        "alshahwan-2024-testgen-llm"
+      ],
+      "studyIds": [
+        "testing-flakiness-trust",
+        "testing-organizational-maturity"
+      ]
+    },
+    {
+      "id": "shared-agent-assumption-correlation",
+      "name": "Shared agent assumptions -> Potentially correlated implementation and testing failures",
+      "expectedBehavior": "When the same coding agent, prompt context, or model lineage generates both implementation changes and verification tests for an underspecified task, shared latent assumptions induce positive correlation between implementation defects and test-oracle blind spots, maintaining high green CI pass rates while elevating escaped specification defects compared with independent or human-specified verification.",
+      "epistemicStatus": "unvalidated-hypothesis",
+      "metrics": [
+        "sharedAssumptionParameter",
+        "ciGreenPassRate",
+        "conditionalOracleSensitivityUnderSharedContext",
+        "escapedSpecificationDefectRate",
+        "independentAuditCatchRate"
+      ],
+      "supportingReferenceIds": [
+        "alshahwan-2024-testgen-llm",
+        "fraser-2015-evosuite-testers"
+      ],
+      "studyIds": [
+        "testing-agent-independence"
+      ]
+    },
+    {
+      "id": "maintenance-starvation-decay",
+      "name": "Maintenance starvation -> Deteriorating effective regression protection",
+      "expectedBehavior": "When feature delivery starves test maintenance and deflaking capacity, broken, stale, and quarantined TestAssets accumulate faster than repairs, causing effective regression detection P(D) to decay over time even while nominal repository test counts stay flat or increase.",
+      "epistemicStatus": "assumed-mechanism",
+      "metrics": [
+        "maintenanceAllocationShare",
+        "nominalTestAssetCount",
+        "effectiveActiveTestRatio",
+        "regressionDetectionProbability",
+        "postMergeRegressionEscapeRate"
+      ],
+      "supportingReferenceIds": [
+        "dobslaw-2019-gui-roi",
+        "micco-2016-flaky-google"
+      ],
+      "studyIds": [
+        "testing-organizational-maturity",
+        "testing-adaptive-allocation"
+      ]
+    }
+  ],
+  "studies": [
+    {
+      "id": "testing-strategy-comparison",
+      "code": "A",
+      "title": "Composable testing strategy comparison across defect profiles",
+      "primaryQuestion": "How do the 8 composable testing strategies trade off unique defect discovery, escaped severity, and total testing cost across repositories with distinct defect-category mixes?",
+      "targetPatterns": [
+        "weak-oracle-coverage-gap",
+        "exploratory-ambiguous-defect-discovery"
+      ],
+      "primaryMetrics": [
+        "uniqueConfirmedDefects",
+        "escapedSeverityWeightedDefects",
+        "totalTestingCost",
+        "marginalDiscoveryValue"
+      ],
+      "epistemicScope": "empirically-anchored-comparative"
+    },
+    {
+      "id": "testing-automation-roi",
+      "code": "B",
+      "title": "Automation break-even horizons under cadence and interface volatility",
+      "primaryQuestion": "Under what combinations of regression execution cadence and UI/API interface churn does automated testing amortize implementation, compute, maintenance, and triage costs relative to manual testing?",
+      "targetPatterns": [
+        "repeated-regression-amortization",
+        "interface-volatility-maintenance"
+      ],
+      "primaryMetrics": [
+        "cumulativeManualCost",
+        "cumulativeAutomatedCost",
+        "breakEvenHorizonSteps",
+        "maintenanceShareOfAutomatedCost"
+      ],
+      "epistemicScope": "calibrated-economic-regime-sweep"
+    },
+    {
+      "id": "testing-automation-saturation",
+      "code": "C",
+      "title": "Coverage saturation, oracle ceilings, and marginal discovery value",
+      "primaryQuestion": "How rapidly does marginal discovery value (MDV) decay as homogeneous coverage-oriented automation expands, and when does shifting budget to stronger oracles or exploratory seeding restore discovery efficiency?",
+      "targetPatterns": [
+        "weak-oracle-coverage-gap",
+        "exploratory-ambiguous-defect-discovery"
+      ],
+      "primaryMetrics": [
+        "structuralCoverage",
+        "uniqueConfirmedDefects",
+        "marginalDiscoveryValue",
+        "escapedDefectRate"
+      ],
+      "epistemicScope": "empirically-anchored-saturation-analysis"
+    },
+    {
+      "id": "testing-flakiness-trust",
+      "code": "D",
+      "title": "Flaky test noise, rerun policies, developer signal trust, and quarantine trade-offs",
+      "primaryQuestion": "How do suite flakiness and retry/quarantine rules alter triage expenditure, CI feedback latency, NPC signalTrust, and escaped concurrency or regression defects?",
+      "targetPatterns": [
+        "flakiness-triage-trust-erosion"
+      ],
+      "primaryMetrics": [
+        "flakyTransitionShare",
+        "cumulativeTriageCost",
+        "meanNpcSignalTrust",
+        "escapedDefectRate"
+      ],
+      "epistemicScope": "empirically-anchored-behavioral-mechanism"
+    },
+    {
+      "id": "testing-agent-independence",
+      "code": "E",
+      "title": "Agentic test generation funnels and correlated implementation-oracle assumptions",
+      "primaryQuestion": "How do multi-stage validation filters and independent specification/test contexts change review load and escaped specification defects across plausible levels of shared agent assumption correlation?",
+      "targetPatterns": [
+        "shared-agent-assumption-correlation",
+        "weak-oracle-coverage-gap"
+      ],
+      "primaryMetrics": [
+        "candidateSurvivalRate",
+        "reviewerTriageEffort",
+        "ciGreenPassRate",
+        "escapedSpecificationDefectRate"
+      ],
+      "epistemicScope": "hypothesis-sensitivity-sweep"
+    },
+    {
+      "id": "testing-organizational-maturity",
+      "code": "F",
+      "title": "Organizational testing maturity, CI capacity, review gates, and maintenance starvation",
+      "primaryQuestion": "How do runner capacity, required review gates, specification discipline, and protected maintenance budgets interact to sustain or erode effective regression protection as a repository scales?",
+      "targetPatterns": [
+        "maintenance-starvation-decay",
+        "interface-volatility-maintenance",
+        "flakiness-triage-trust-erosion"
+      ],
+      "primaryMetrics": [
+        "effectiveActiveTestRatio",
+        "regressionDetectionProbability",
+        "ciQueueWaitTime",
+        "postMergeRegressionEscapeRate"
+      ],
+      "epistemicScope": "structural-interaction-experiment"
+    },
+    {
+      "id": "testing-adaptive-allocation",
+      "code": "G",
+      "title": "Adaptive testing portfolio allocation from observable symptoms",
+      "primaryQuestion": "Can an observable-symptom policy (tracking pass-flip rates, maintenance spikes, and recent escapes without privileged ground truth) outperform static testing allocations across non-stationary repository phases?",
+      "targetPatterns": [
+        "repeated-regression-amortization",
+        "exploratory-ambiguous-defect-discovery",
+        "maintenance-starvation-decay"
+      ],
+      "primaryMetrics": [
+        "cumulativeQualityAdjustedNetValue",
+        "marginalDiscoveryValue",
+        "escapedSeverityWeightedDefects",
+        "totalTestingCost"
+      ],
+      "epistemicScope": "policy-evaluation-under-partial-observability"
+    }
+  ]
+}

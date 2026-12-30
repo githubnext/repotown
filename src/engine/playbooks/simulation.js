@@ -44,6 +44,8 @@ import { architectureGate, architectureReport, architectureSummary, architecture
   mergeArchitecture, packageChanges, restoreArchitecture, submitArchitecture, validatePlan } from "./architecture.js";
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
+import { applyMergeToTesting, evaluateExploratoryReviewTesting, evaluateTestingOnPRCheck, initializeTesting,
+  interveneTesting, produceTestingDefects, recordTestingTriageAndRepair, saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
 
 const TRACE = 100, SAVE_VERSION = 8;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
@@ -98,7 +100,7 @@ function fresh(host, step, restoring = false) {
   const { model, game } = host;
   let config = game.simulation;
   if (host.history) {
-    const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, architecture: _architecture, deliberation: _discussion, ...base } = config;
+    const { runnerSlots: _slots, mergeQueue: _queue, recovery: _recovery, architecture: _architecture, deliberation: _discussion, testing: _testing, ...base } = config;
     config = settings({ ...base, explain: false, reviewerPolicy: "board", conflictModel: "region", agentReviewRoute: "human", specifications: [] });
   }
   const elapsed = host.frame * step, now = simulationStart(config) + Math.floor(elapsed / SCALE);
@@ -146,6 +148,7 @@ function fresh(host, step, restoring = false) {
     ctx.objective = startObjective(config.objective, now);
   }
   initializeAI(ctx);
+  if (!restoring) initializeTesting(ctx);
   if (!restoring) initializeOrganization(ctx);
   if (!restoring && config.deliberation) initializeDiscussion(ctx);
   if (!restoring && config.adoption) ctx.adoption = population(ctx);
@@ -195,6 +198,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     // A configured test runs against the patch even without a review playbook.
     const assess = managed || !!p.architecture;
     if (assess && p.quality == null) produce(ctx, p, e);
+    if (ctx.testing && p.quality != null) produceTestingDefects(ctx, p);
     if (p.readyCI) {
       p.openingResult ??= e.checks === "failure" ? "failure" : p.ci ? null : "success";
       p.readyRun = startBuild(ctx, null, { ...p.readyCI, trigger: "ready_for_review" }, "pr", H(p));
@@ -207,6 +211,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
         checks => runSpecificationActions(p.specification, checks, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
       if (!failure && run.ranTests && assess) {
         findDefects(ctx, p);
+        if (ctx.testing) evaluateTestingOnPRCheck(ctx, p, run, preview);
         if (managed && !preview) observeHead(ctx, p);
       }
       if (!failure && run.ranTests && (checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
@@ -265,6 +270,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     const tests = !p.failedCheck && (timed ? timed.ranTests : suite?.test);
     if (tests && assess) {
       findDefects(ctx, p);
+      if (ctx.testing) evaluateTestingOnPRCheck(ctx, p, timed ?? suite, preview);
       if (managed && !preview) observeHead(ctx, p);
     }
     const behaviorFailure = !timed && suite?.test && p.specification && runSpecificationActions(p.specification, suite, p.head, ctx.now,
@@ -402,7 +408,7 @@ function validRoom(room, end) {
 function restore(host, step, input) {
   const saved = structuredClone(input), ctx = fresh(host, step, true);
   if (saved.version !== SAVE_VERSION || saved.repo !== ctx.model.name || saved.step !== step ||
-      !Array.isArray(saved.books) || !saved.books.length && !saved.config?.architecture && !saved.config?.deliberation || saved.books.length > MAX_BOOKS ||
+      !Array.isArray(saved.books) || !saved.books.length && !saved.config?.architecture && !saved.config?.deliberation && !saved.config?.testing || saved.books.length > MAX_BOOKS ||
       !(typeof saved.seed === "string" || Number.isFinite(saved.seed))) fail("Incompatible playbook save");
   ctx.config = settings(saved.config);
   ctx.nextCommit = saved.nextCommit;
@@ -452,6 +458,8 @@ function restore(host, step, input) {
   ctx.observingSince = whole(saved.observingSince, 0, ctx.now, "saved observation start");
   if (!!saved.aiTrust !== !!ctx.config.aiTrust) fail("Missing or unexpected saved AI state");
   initializeAI(ctx, saved.aiTrust);
+  if (!!saved.testing !== !!(ctx.config.testing && !ctx.history)) fail("Missing or unexpected saved testing state");
+  initializeTesting(ctx, saved.testing);
   if (!Array.isArray(saved.merges) || saved.merges.some(m =>
     !Number.isSafeInteger(m?.time) || m.time < Math.max(ctx.observingSince, ctx.now - WEEK) || m.time > ctx.now ||
     typeof m.repo !== "string" || !DOMAINS.includes(m.domain) || !Array.isArray(m.regions) ||
@@ -700,7 +708,7 @@ export function createPlaybooks(host, saved) {
     }
   }
   let ctx = saved == null || unassigned.size ? null : restore(host, step, saved), version = 0, catalogVersion = 0;
-  if (!ctx && (host.game.simulation.architecture || host.game.simulation.deliberation) && !host.history) ctx = fresh(host, step);
+  if (!ctx && (host.game.simulation.architecture || host.game.simulation.deliberation || host.game.simulation.testing) && !host.history) ctx = fresh(host, step);
   const advisor = host.cognition ? createCognition(host.cognition, () => ctx) : null;
   if (ctx) advisor?.notify("restored");
   const pinHead = id => {
@@ -924,6 +932,7 @@ export function createPlaybooks(host, saved) {
           cancelRun(ctx, p.ci);
           cancelRun(ctx, p.readyRun);
           retire(ctx, p, e?.state === "merged");
+          if (ctx.testing && p.kind === "pull") applyMergeToTesting(ctx, p, e?.state === "merged");
           if (p.kind === "pull" && e?.state !== "merged") host.revoke(id);
         }
         if (old?.kind === "pull" && (old.state === "open" || old.state === "draft") &&
@@ -1145,6 +1154,7 @@ export function createPlaybooks(host, saved) {
     forget(ctx, p);
     host.revoke(p.id);
     revise(ctx, p, developer(ctx.config, owner), job);
+    if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 300);
     if (ctx.objective) refreshChild(ctx, p);
     if (ctx.ai && job.assisted) p.agentRevision = p.revision;
     if (job.pushedHead) p.head = job.pushedHead;
@@ -1230,6 +1240,7 @@ export function createPlaybooks(host, saved) {
       return release(job, text, true);
     }
     if (action === "investigate") {
+      if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 180);
       if (job.outcome !== "rerun") return release(job, job.outcome, true);
       const config = ctx.config.recovery, ledger = ctx.pool.recovery;
       const eligible = run => run?.test && (config ? ledger.episodes[run.episodeId].action === "investigate" : !run.attempt);
@@ -1367,6 +1378,7 @@ export function createPlaybooks(host, saved) {
     if (p.repair) p.repair.reviews++;
     const effort = host.reviewEffort?.(owner, ctx.now, job.productiveSeconds) ?? job.productiveSeconds;
     const changes = findDefects(ctx, p, d, effort) ||
+      (ctx.testing ? evaluateExploratoryReviewTesting(ctx, p, owner, effort) : false) ||
       !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
         p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
@@ -1440,6 +1452,7 @@ export function createPlaybooks(host, saved) {
     }
     if (ctx.org?.projects.length) settleProjects(ctx, record);
     if (ctx.ai) deliverAI(ctx);
+    if (ctx.testing) stepTestingOrganization(ctx);
     settleBranchRuns(ctx);
     if (ctx.wake <= ctx.now) ctx.dirty = true;
     if (ctx.dirty && !host.history) {
@@ -1992,6 +2005,7 @@ export function createPlaybooks(host, saved) {
       ...(ctx.adoption && { adoption: adoptionSnapshot(ctx) }),
       ...(ctx.objective && { objective: objectiveSnapshot(ctx) }),
       ...(ctx.config.recovery && { recovery: recoverySnapshot(ctx, runs(ctx)) }),
+      ...(ctx.testing && { testing: testingSnapshot(ctx, false) }),
       overlaps: ctx.overlaps, receipts: ctx.receipts, flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
       delivery: delivery(), community: communitySummary(ctx), repairs: repairs(),
       specifications: specifications(), git: git(),
@@ -2005,6 +2019,7 @@ export function createPlaybooks(host, saved) {
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
     return structuredClone({ version: SAVE_VERSION, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       ...(ctx.ai && { aiTrust: saveAI(ctx.ai) }),
+      ...(ctx.testing && { testing: saveTesting(ctx.testing) }),
       ...(ctx.adoption && { adoption: ctx.adoption }),
       ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),
       ...(ctx.objective && { objective: ctx.objective }),
@@ -2115,6 +2130,18 @@ export function createPlaybooks(host, saved) {
     adoption: () => adoptionSnapshot(ctx), product, busy,
     organization: () => organizationSnapshot(ctx), intervene,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
+    testing: (truth = false) => testingSnapshot(ctx, truth === true),
+    testingIntervene: (action, options = {}) => {
+      requireEditor();
+      if (host.history || host.model.host) fail("Unavailable testing action");
+      const ok = interveneTesting(ctx, action, options);
+      if (ok) {
+        ctx.dirty = true;
+        version++;
+        record("testing", { action, ...options, by: "You" });
+      }
+      return ok;
+    },
     request, repairs, specifications, git, changeRequirement: changeSpecificationRequirement,
     flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null, scheduleOverlap,
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :

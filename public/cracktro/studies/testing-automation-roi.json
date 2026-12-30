@@ -1,0 +1,79 @@
+{
+  "id": "2026-12-30-testing-automation-roi",
+  "model": "./testing-automation-roi.js",
+  "question": "Under which combinations of release cadence, interface volatility, implementation cost, maintenance capacity and runner pricing does test automation break even?",
+  "steps": 24,
+  "batchSteps": 4,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "Manual baseline",
+  "arms": {
+    "Manual baseline": {
+      "strategy": "scripted-manual",
+      "automationSharePct": 0,
+      "exploratorySharePct": 25,
+      "maintenanceSharePct": 5,
+      "releasePerWeek": 4,
+      "interfaceVolatilityPct": 20
+    },
+    "High-cadence stable": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 75,
+      "exploratorySharePct": 10,
+      "maintenanceSharePct": 20,
+      "releasePerWeek": 14,
+      "interfaceVolatilityPct": 10,
+      "implementationCostMultiplierPct": 80,
+      "runnerPriceCentsPerMinute": 2
+    },
+    "Moderate SaaS cadence": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 70,
+      "exploratorySharePct": 10,
+      "maintenanceSharePct": 20,
+      "releasePerWeek": 4,
+      "interfaceVolatilityPct": 22,
+      "implementationCostMultiplierPct": 100,
+      "runnerPriceCentsPerMinute": 2
+    },
+    "High interface volatility": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 75,
+      "exploratorySharePct": 5,
+      "maintenanceSharePct": 20,
+      "releasePerWeek": 4,
+      "interfaceVolatilityPct": 85,
+      "implementationCostMultiplierPct": 120,
+      "runnerPriceCentsPerMinute": 2
+    },
+    "Low cadence costly implementation": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 80,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 10,
+      "releasePerWeek": 1,
+      "interfaceVolatilityPct": 70,
+      "implementationCostMultiplierPct": 230,
+      "runnerPriceCentsPerMinute": 18
+    },
+    "Maintenance-starved automation": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 85,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 0,
+      "releasePerWeek": 4,
+      "interfaceVolatilityPct": 55,
+      "implementationCostMultiplierPct": 110
+    },
+    "Expensive runners with selection": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 70,
+      "exploratorySharePct": 10,
+      "maintenanceSharePct": 20,
+      "releasePerWeek": 8,
+      "interfaceVolatilityPct": 20,
+      "runnerPriceCentsPerMinute": 24,
+      "testSelectionPct": 45
+    }
+  },
+  "evidence": "Matched 24-week economic regime sweep anchored to Dobslaw et al. (2019). Compare automationRoi, netRoi, breakEven (-1 when unamortized within horizon), projectedBreakEven and maintenanceBurden."
+}
