@@ -355,6 +355,63 @@
       "validationStatus": "Pattern recorded; no generalized confidence parameter calibrated."
     },
     {
+      "id": "habituation-at-the-gate-2026",
+      "evidenceClass": "direct",
+      "denominator": "11,429 reviews by 400 repeat reviewers; paired early-to-late comparison for approval and first-to-tenth experience-decile comparison for comments.",
+      "transformation": "Report the different observed approval and comment contrasts separately; neither directly measures inspection depth or escaped defects.",
+      "title": "Habituation at the Gate: Rising Approval and Declining Scrutiny in Human Review of AI Agent Code",
+      "publicationVersion": "arXiv:2606.22721v1 (2026)",
+      "source": "https://arxiv.org/abs/2606.22721",
+      "population": "Repeat reviewers of agent pull requests in public repositories.",
+      "observationPeriod": "Longitudinal early-to-late reviewer exposure; calendar dates not verified from accessible excerpts.",
+      "design": "Observational longitudinal comparison, not randomized reviewer assignment.",
+      "treatment": "Later review exposure to agent pull requests.",
+      "control": "Earlier review exposure for the same repeat reviewers.",
+      "observedEffect": "Paired early-to-late approval rose from 30.1% to 36.8%; mean inline comments fell from 1.01 to 0.79 per review between the first and tenth experience deciles. Reported median latency rose from 3.9 to 13.5 hours.",
+      "uncertainty": "The reported paired approval comparison has p < 0.000001, not a significance test of the comment contrast; confidence intervals were not verified in accessible excerpts.",
+      "applicability": "Selected repeat reviewers of public agent pull requests, not all reviewers or projects.",
+      "agentGeneration": "Agent pull requests in the paper's sampled repositories.",
+      "transferAssumptions": [
+        "Approval, comments and latency are distinct observational proxies, not direct measures of scrutiny.",
+        "Task mix, workload, reliability changes and trust calibration remain competing explanations."
+      ],
+      "calibrationTarget": "Qualitative competing-hypothesis test, not a numeric habituation rate.",
+      "limitations": [
+        "Only indexed excerpts of the primary source were accessible for this catalog entry.",
+        "Observational selection and missing inspection or correctness measures prevent a causal habituation estimate."
+      ],
+      "evidenceCategory": "empirically-supported",
+      "validationStatus": "Reported pattern recorded; full-text details and RepoTown transfer unverified."
+    },
+    {
+      "id": "agentic-review-adoption-trajectories-2026",
+      "evidenceClass": "direct",
+      "denominator": "1.02 million reviewed pull requests across 207 projects, stratified by adoption trajectory and tool era.",
+      "transformation": "Retain time-per-KLOC and review-smell prevalence as distinct observational outcomes.",
+      "title": "From Human-Centric to Agentic Code Review",
+      "publicationVersion": "arXiv:2607.13196v1 (2026)",
+      "source": "https://arxiv.org/abs/2607.13196",
+      "population": "Reviewed pull requests in 207 public software projects.",
+      "observationPeriod": "Pre-LLM, LLM and agent eras; calendar boundaries not verified from accessible excerpts.",
+      "design": "Observational comparisons of adoption trajectories and eras.",
+      "treatment": "Different observed trajectories of AI adoption.",
+      "control": "Earlier observed project eras, not a randomized control.",
+      "observedEffect": "Review time fell 2.5 and 4.5 days per KLOC in gradual and rapid adoption groups; reported review-smell prevalence varied across eras.",
+      "uncertainty": "Confidence intervals and adjustment details were not verified in accessible excerpts.",
+      "applicability": "The sampled projects and review-time and process-smell definitions, not independently verified review correctness.",
+      "agentGeneration": "The paper's LLM and agent eras; individual agent-era PRs need not involve an agent reviewer.",
+      "transferAssumptions": [
+        "Different adoption paths can coincide with different process outcomes without establishing causality."
+      ],
+      "calibrationTarget": "Qualitative adoption-trajectory hypotheses, not a numerical review-speed multiplier.",
+      "limitations": [
+        "Only indexed excerpts of the primary source were accessible for this catalog entry.",
+        "Changes in project and task composition may confound era comparisons."
+      ],
+      "evidenceCategory": "empirically-supported",
+      "validationStatus": "Reported patterns recorded; full-text details and RepoTown transfer unverified."
+    },
+    {
       "id": "agentic-prs-2026-rejection-attribution",
       "evidenceClass": "derived",
       "denominator": "353 manually classified rejections, not all 9,799 PRs.",

@@ -73,6 +73,7 @@ export function aiTrustTown(seed, config) {
         ...(arm.upgrade && { agentUpgrade: { hour: 48, mean: 98 } }),
         aiTrust: { model: arm.model, disposition, domains, draftOnly: !!arm.draft, control: arm.control ?? .5,
           mandatoryDays: arm.mandatoryDays ?? 0, additionalReview: !!arm.additionalReview, verificationMinutes: arm.minutes,
+          ...(config.reviewEffort !== undefined && { reviewEffort: config.reviewEffort }),
           sharing: arm.sharing ?? .7, transfer: arm.transfer ?? 0, halfLifeDays: arm.halfLifeDays ?? 0,
           rates: { alphaFailure: arm.alphaFailure ?? .45 }, observations: reports(arm) } } },
     playbooks: [

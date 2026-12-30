@@ -44,8 +44,9 @@ export function trustSettings(input) {
   const defaults = { model: "M3", disposition: {}, spread: .1, correlation: 0, transfer: 0, halfLifeDays: 0,
     control: .5, visibility: 1, sharing: .5, verificationMinutes: 60, draftOnly: false, domains: DOMAINS,
     mandatoryDays: 0, additionalReview: true, observations: [], rates, weights };
-  fields(input, Object.keys(defaults), at);
+  fields(input, [...Object.keys(defaults), "reviewEffort"], at);
   const config = { ...defaults, ...input };
+  if ("reviewEffort" in config) oneOf(config.reviewEffort, ["verification", "baseline"], `${at}.reviewEffort`);
   validateDisposition(config.disposition, `${at}.disposition`);
   oneOf(config.model, ["M0", "M1", "M2", "M3", "M4"], `${at}.model`);
   for (const key of ["spread", "transfer", "control", "visibility", "sharing"]) bounded(config[key], `${at}.${key}`);

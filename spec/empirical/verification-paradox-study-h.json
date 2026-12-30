@@ -1,0 +1,2006 @@
+{
+  "schemaVersion": "repotown.study.bundle.v1",
+  "sanitized": true,
+  "exportedAt": "2026-12-30T09:55:49.952Z",
+  "runId": "run-20261230095423-developer-assistance-pro-30d46def",
+  "studyId": "developer-assistance-productivity",
+  "templateId": "developer-assistance-productivity",
+  "title": "Developer Assistance Productivity",
+  "executionStatus": "completed",
+  "protocol": {
+    "question": "Under matched work, how does access to coding agents change merged output, unfinished demand and activity-level cognitive participation?",
+    "hypothesis": "Across matched synthetic seeds, at least one candidate arm (delegated) improves merges (higher-is-better) relative to \"manual\" without violating guardrail metrics.",
+    "oddPath": "spec/empirical/augmented-developer.md",
+    "oddSha256": "d707861f6227409d1aee9edf2ba59eb27119b2601c6fb2be170c072c38ca94d4",
+    "measurementVersion": 2,
+    "referenceArm": "manual"
+  },
+  "design": {
+    "model": "./developer-assistance-productivity.js",
+    "steps": 4,
+    "batchSteps": 1,
+    "seeds": [
+      223,
+      227,
+      229,
+      233,
+      239,
+      241,
+      251,
+      257
+    ],
+    "arms": {
+      "manual": {
+        "policy": "open",
+        "minutes": 15,
+        "failure": false,
+        "adopters": 0,
+        "developerModel": true,
+        "interactionStrategy": "manual"
+      },
+      "delegated": {
+        "policy": "open",
+        "minutes": 15,
+        "failure": false,
+        "adopters": 4,
+        "developerModel": true,
+        "interactionStrategy": "delegator"
+      }
+    },
+    "totalTrials": 16
+  },
+  "fingerprints": {
+    "definitionSha256": "f5340d530bbd6aed39a9b3ddfe3f1874286d0b9c8c6becc775b1f88966bb74ec",
+    "seedManifestSha256": "8e1aa11eea4ec32abd1a4639139a358b02cf12c0f3f0f863ad103f195d9b8295",
+    "workerSha256": "4128cd7f40a354cb30c2dd5a4314a00d7d1b93b494d9a4b4de3d3fede30af27a",
+    "recipeSha256": "04de632b4984f470419a9cefa454b319127470b8af761f48289cf61bfccff501",
+    "oddSha256": "d707861f6227409d1aee9edf2ba59eb27119b2601c6fb2be170c072c38ca94d4",
+    "implementationRevision": "RepoTown 450bc8bbe2fee700cb95f6f8bf2de1a25ccf4b78 · v26.15.1 · sha256:2aeea49370af959ea98037e1ff7c882126523d421aee3f393508702f03fb7408",
+    "gitCommit": "450bc8bbe2fee700cb95f6f8bf2de1a25ccf4b78"
+  },
+  "environment": {
+    "nodeVersion": "v26.15.1",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "privacy": {
+    "classification": "sanitized-reproduction-bundle",
+    "containsPrivateEvidence": false,
+    "redactionsApplied": [
+      "local-filesystem-paths",
+      "process-identifiers",
+      "raw-enterprise-receipts",
+      "worker-trace-blobs"
+    ]
+  },
+  "results": {
+    "studyId": "developer-assistance-productivity",
+    "templateId": "developer-assistance-productivity",
+    "title": "Developer Assistance Productivity",
+    "question": "Under matched work, how does access to coding agents change merged output, unfinished demand and activity-level cognitive participation?",
+    "interpretation": null,
+    "odd": "augmented-developer.md#study-h-assistance-productivity",
+    "executionStatus": "completed",
+    "referenceArm": "manual",
+    "armNames": [
+      "manual",
+      "delegated"
+    ],
+    "seeds": [
+      223,
+      227,
+      229,
+      233,
+      239,
+      241,
+      251,
+      257
+    ],
+    "trialCount": 16,
+    "expectedTrials": 16,
+    "metrics": [
+      {
+        "name": "merges",
+        "label": "Merges",
+        "unit": "count",
+        "direction": "higher-is-better",
+        "role": "primary",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Merges (count, higher-is-better)"
+      },
+      {
+        "name": "cleanMerges",
+        "label": "Defect-free merges",
+        "unit": "count",
+        "direction": "higher-is-better",
+        "role": "primary",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "latent",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Defect-free merges (count, higher-is-better)"
+      },
+      {
+        "name": "unfinishedDemand",
+        "label": "Unfinished demand",
+        "unit": "open issues",
+        "direction": "lower-is-better",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Unfinished demand (open issues, lower-is-better)"
+      },
+      {
+        "name": "openPulls",
+        "label": "Open pulls",
+        "unit": "count",
+        "direction": "neutral",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Open pulls (count, neutral)"
+      },
+      {
+        "name": "backlog",
+        "label": "Waiting for review",
+        "unit": "pull requests",
+        "direction": "lower-is-better",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Waiting for review (pull requests, lower-is-better)"
+      },
+      {
+        "name": "humanHours",
+        "label": "Human hours",
+        "unit": "hours",
+        "direction": "lower-is-better",
+        "role": "cost",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Human hours (hours, lower-is-better)"
+      },
+      {
+        "name": "agentHours",
+        "label": "Agent hours",
+        "unit": "hours",
+        "direction": "neutral",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Agent hours (hours, neutral)"
+      },
+      {
+        "name": "reviewHours",
+        "label": "Review hours",
+        "unit": "hours",
+        "direction": "lower-is-better",
+        "role": "cost",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Review hours (hours, lower-is-better)"
+      },
+      {
+        "name": "steeringHours",
+        "label": "Steering hours",
+        "unit": "hours",
+        "direction": "neutral",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Steering hours (hours, neutral)"
+      },
+      {
+        "name": "inferenceCost",
+        "label": "Inference cost",
+        "unit": "simulated coins",
+        "direction": "lower-is-better",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Inference cost (simulated coins, lower-is-better)"
+      },
+      {
+        "name": "escapedSeverity",
+        "label": "Escaped severity",
+        "unit": "severity points",
+        "direction": "lower-is-better",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "latent",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Escaped severity (severity points, lower-is-better)"
+      },
+      {
+        "name": "delegations",
+        "label": "Delegations",
+        "unit": "count",
+        "direction": "neutral",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Delegations (count, neutral)"
+      },
+      {
+        "name": "verified",
+        "label": "Delegations independently reviewed",
+        "unit": "pull requests",
+        "direction": "higher-is-better",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Delegations independently reviewed (pull requests, higher-is-better)"
+      },
+      {
+        "name": "cognitiveParticipation",
+        "label": "Activity-level cognitive participation",
+        "unit": "fraction",
+        "direction": "neutral",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "Total modeled development activity effort",
+        "wireType": "double",
+        "description": "Activity-level cognitive participation (fraction, neutral)"
+      },
+      {
+        "name": "observedDays",
+        "label": "Observed days",
+        "unit": "days",
+        "direction": "neutral",
+        "role": "diagnostic",
+        "sentinel": null,
+        "censoredWhenSentinel": false,
+        "epistemicStatus": "observed",
+        "aggregation": "terminal-trial-mean",
+        "population": "synthetic-town-seed",
+        "denominator": "all-trials",
+        "wireType": "double",
+        "description": "Observed days (days, neutral)"
+      }
+    ],
+    "arms": {
+      "manual": {
+        "merges": {
+          "metric": "merges",
+          "label": "Merges",
+          "unit": "count",
+          "direction": "higher-is-better",
+          "role": "primary",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 5.875,
+          "sd": 1.4577379737113252,
+          "min": 5,
+          "q25": 5,
+          "median": 5,
+          "q75": 6.25,
+          "p95": 8.299999999999999,
+          "max": 9,
+          "ci95": [
+            5,
+            7
+          ]
+        },
+        "cleanMerges": {
+          "metric": "cleanMerges",
+          "label": "Defect-free merges",
+          "unit": "count",
+          "direction": "higher-is-better",
+          "role": "primary",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 4.875,
+          "sd": 1.5526475085202969,
+          "min": 3,
+          "q25": 4,
+          "median": 4.5,
+          "q75": 5.25,
+          "p95": 7.299999999999999,
+          "max": 8,
+          "ci95": [
+            4,
+            5.875
+          ]
+        },
+        "unfinishedDemand": {
+          "metric": "unfinishedDemand",
+          "label": "Unfinished demand",
+          "unit": "open issues",
+          "direction": "lower-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 10.125,
+          "sd": 1.4577379737113252,
+          "min": 7,
+          "q25": 9.75,
+          "median": 11,
+          "q75": 11,
+          "p95": 11,
+          "max": 11,
+          "ci95": [
+            9.25,
+            10.875
+          ]
+        },
+        "openPulls": {
+          "metric": "openPulls",
+          "label": "Open pulls",
+          "unit": "count",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 4,
+          "sd": 1.3093073414159542,
+          "min": 2,
+          "q25": 3,
+          "median": 4,
+          "q75": 5,
+          "p95": 5.6499999999999995,
+          "max": 6,
+          "ci95": [
+            3.125,
+            4.75
+          ]
+        },
+        "backlog": {
+          "metric": "backlog",
+          "label": "Waiting for review",
+          "unit": "pull requests",
+          "direction": "lower-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 1.875,
+          "sd": 1.3562026818605375,
+          "min": 0,
+          "q25": 1,
+          "median": 1.5,
+          "q75": 3,
+          "p95": 3.6499999999999995,
+          "max": 4,
+          "ci95": [
+            1,
+            2.75
+          ]
+        },
+        "humanHours": {
+          "metric": "humanHours",
+          "label": "Human hours",
+          "unit": "hours",
+          "direction": "lower-is-better",
+          "role": "cost",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 141.78559027777777,
+          "sd": 6.664889039520161,
+          "min": 129.7086111111111,
+          "q25": 139.8320138888889,
+          "median": 142.3073611111111,
+          "q75": 147.4120138888889,
+          "p95": 148.34351388888888,
+          "max": 148.6197222222222,
+          "ci95": [
+            137.31902343750002,
+            145.8843515625
+          ]
+        },
+        "agentHours": {
+          "metric": "agentHours",
+          "label": "Agent hours",
+          "unit": "hours",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 0,
+          "sd": 0,
+          "min": 0,
+          "q25": 0,
+          "median": 0,
+          "q75": 0,
+          "p95": 0,
+          "max": 0,
+          "ci95": [
+            0,
+            0
+          ]
+        },
+        "reviewHours": {
+          "metric": "reviewHours",
+          "label": "Review hours",
+          "unit": "hours",
+          "direction": "lower-is-better",
+          "role": "cost",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 20.82263888888889,
+          "sd": 4.6045864050096075,
+          "min": 16.255,
+          "q25": 16.5,
+          "median": 20.457638888888887,
+          "q75": 23.540208333333332,
+          "p95": 27.293791666666664,
+          "max": 29.25,
+          "ci95": [
+            18.078854166666666,
+            23.90625
+          ]
+        },
+        "steeringHours": {
+          "metric": "steeringHours",
+          "label": "Steering hours",
+          "unit": "hours",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 0,
+          "sd": 0,
+          "min": 0,
+          "q25": 0,
+          "median": 0,
+          "q75": 0,
+          "p95": 0,
+          "max": 0,
+          "ci95": [
+            0,
+            0
+          ]
+        },
+        "inferenceCost": {
+          "metric": "inferenceCost",
+          "label": "Inference cost",
+          "unit": "simulated coins",
+          "direction": "lower-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 0,
+          "sd": 0,
+          "min": 0,
+          "q25": 0,
+          "median": 0,
+          "q75": 0,
+          "p95": 0,
+          "max": 0,
+          "ci95": [
+            0,
+            0
+          ]
+        },
+        "escapedSeverity": {
+          "metric": "escapedSeverity",
+          "label": "Escaped severity",
+          "unit": "severity points",
+          "direction": "lower-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 2.125,
+          "sd": 1.807721533549109,
+          "min": 0,
+          "q25": 0.75,
+          "median": 2,
+          "q75": 3.25,
+          "p95": 4.6499999999999995,
+          "max": 5,
+          "ci95": [
+            1,
+            3.25
+          ]
+        },
+        "delegations": {
+          "metric": "delegations",
+          "label": "Delegations",
+          "unit": "count",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 0,
+          "sd": 0,
+          "min": 0,
+          "q25": 0,
+          "median": 0,
+          "q75": 0,
+          "p95": 0,
+          "max": 0,
+          "ci95": [
+            0,
+            0
+          ]
+        },
+        "verified": {
+          "metric": "verified",
+          "label": "Delegations independently reviewed",
+          "unit": "pull requests",
+          "direction": "higher-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 0,
+          "sd": 0,
+          "min": 0,
+          "q25": 0,
+          "median": 0,
+          "q75": 0,
+          "p95": 0,
+          "max": 0,
+          "ci95": [
+            0,
+            0
+          ]
+        },
+        "cognitiveParticipation": {
+          "metric": "cognitiveParticipation",
+          "label": "Activity-level cognitive participation",
+          "unit": "fraction",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 0.9999999999999999,
+          "sd": 1.32697032177375e-16,
+          "min": 0.9999999999999997,
+          "q25": 0.9999999999999998,
+          "median": 0.9999999999999998,
+          "q75": 1,
+          "p95": 1,
+          "max": 1,
+          "ci95": [
+            0.9999999999999999,
+            1
+          ]
+        },
+        "observedDays": {
+          "metric": "observedDays",
+          "label": "Observed days",
+          "unit": "days",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 4,
+          "sd": 0,
+          "min": 4,
+          "q25": 4,
+          "median": 4,
+          "q75": 4,
+          "p95": 4,
+          "max": 4,
+          "ci95": [
+            4,
+            4
+          ]
+        }
+      },
+      "delegated": {
+        "merges": {
+          "metric": "merges",
+          "label": "Merges",
+          "unit": "count",
+          "direction": "higher-is-better",
+          "role": "primary",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 4.625,
+          "sd": 1.0606601717798212,
+          "min": 4,
+          "q25": 4,
+          "median": 4,
+          "q75": 5,
+          "p95": 6.299999999999999,
+          "max": 7,
+          "ci95": [
+            4.125,
+            5.5
+          ]
+        },
+        "cleanMerges": {
+          "metric": "cleanMerges",
+          "label": "Defect-free merges",
+          "unit": "count",
+          "direction": "higher-is-better",
+          "role": "primary",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 3,
+          "sd": 1.3093073414159542,
+          "min": 2,
+          "q25": 2,
+          "median": 2.5,
+          "q75": 3.5,
+          "p95": 5,
+          "max": 5,
+          "ci95": [
+            2.25,
+            3.875
+          ]
+        },
+        "unfinishedDemand": {
+          "metric": "unfinishedDemand",
+          "label": "Unfinished demand",
+          "unit": "open issues",
+          "direction": "lower-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 11.375,
+          "sd": 1.0606601717798212,
+          "min": 9,
+          "q25": 11,
+          "median": 12,
+          "q75": 12,
+          "p95": 12,
+          "max": 12,
+          "ci95": [
+            10.621875,
+            12
+          ]
+        },
+        "openPulls": {
+          "metric": "openPulls",
+          "label": "Open pulls",
+          "unit": "count",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 10.875,
+          "sd": 1.3562026818605375,
+          "min": 8,
+          "q25": 10.75,
+          "median": 11,
+          "q75": 12,
+          "p95": 12,
+          "max": 12,
+          "ci95": [
+            9.875,
+            11.625
+          ]
+        },
+        "backlog": {
+          "metric": "backlog",
+          "label": "Waiting for review",
+          "unit": "pull requests",
+          "direction": "lower-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 8.625,
+          "sd": 1.407885953173359,
+          "min": 6,
+          "q25": 8.5,
+          "median": 9,
+          "q75": 9.25,
+          "p95": 10,
+          "max": 10,
+          "ci95": [
+            7.625,
+            9.378124999999997
+          ]
+        },
+        "humanHours": {
+          "metric": "humanHours",
+          "label": "Human hours",
+          "unit": "hours",
+          "direction": "lower-is-better",
+          "role": "cost",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 62.31222222222221,
+          "sd": 8.90179133281502,
+          "min": 51.863888888888894,
+          "q25": 57.04430555555555,
+          "median": 60.44569444444444,
+          "q75": 66.3736111111111,
+          "p95": 75.65780555555556,
+          "max": 77.54916666666666,
+          "ci95": [
+            56.69483072916666,
+            68.40614583333333
+          ]
+        },
+        "agentHours": {
+          "metric": "agentHours",
+          "label": "Agent hours",
+          "unit": "hours",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 18.42815972222222,
+          "sd": 3.791020963502059,
+          "min": 12.837222222222223,
+          "q25": 15.845972222222223,
+          "median": 18.469583333333333,
+          "q75": 20.220069444444444,
+          "p95": 23.747569444444444,
+          "max": 24.475277777777777,
+          "ci95": [
+            15.999230034722222,
+            20.779180555555552
+          ]
+        },
+        "reviewHours": {
+          "metric": "reviewHours",
+          "label": "Review hours",
+          "unit": "hours",
+          "direction": "lower-is-better",
+          "role": "cost",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 6.629201388888889,
+          "sd": 1.5634246501284252,
+          "min": 4,
+          "q25": 5.75,
+          "median": 7.016805555555555,
+          "q75": 8,
+          "p95": 8,
+          "max": 8,
+          "ci95": [
+            5.529895833333333,
+            7.698611111111111
+          ]
+        },
+        "steeringHours": {
+          "metric": "steeringHours",
+          "label": "Steering hours",
+          "unit": "hours",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 3.839583333333333,
+          "sd": 0.30262574455892105,
+          "min": 3.4,
+          "q25": 3.5875,
+          "median": 3.95,
+          "q75": 4.083333333333333,
+          "p95": 4.133333333333334,
+          "max": 4.133333333333334,
+          "ci95": [
+            3.6457812499999998,
+            4.016666666666667
+          ]
+        },
+        "inferenceCost": {
+          "metric": "inferenceCost",
+          "label": "Inference cost",
+          "unit": "simulated coins",
+          "direction": "lower-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 1.940625,
+          "sd": 0.12367692647724209,
+          "min": 1.755,
+          "q25": 1.85625,
+          "median": 2.025,
+          "q75": 2.025,
+          "p95": 2.025,
+          "max": 2.025,
+          "ci95": [
+            1.85625,
+            2.025
+          ]
+        },
+        "escapedSeverity": {
+          "metric": "escapedSeverity",
+          "label": "Escaped severity",
+          "unit": "severity points",
+          "direction": "lower-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 3.25,
+          "sd": 2.434865792722759,
+          "min": 0,
+          "q25": 1,
+          "median": 3.5,
+          "q75": 5,
+          "p95": 6.299999999999999,
+          "max": 7,
+          "ci95": [
+            1.7468750000000002,
+            4.75
+          ]
+        },
+        "delegations": {
+          "metric": "delegations",
+          "label": "Delegations",
+          "unit": "count",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 14.375,
+          "sd": 0.9161253813129043,
+          "min": 13,
+          "q25": 13.75,
+          "median": 15,
+          "q75": 15,
+          "p95": 15,
+          "max": 15,
+          "ci95": [
+            13.75,
+            14.875
+          ]
+        },
+        "verified": {
+          "metric": "verified",
+          "label": "Delegations independently reviewed",
+          "unit": "pull requests",
+          "direction": "higher-is-better",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 9.125,
+          "sd": 1.9594095320493148,
+          "min": 7,
+          "q25": 7,
+          "median": 9.5,
+          "q75": 10.25,
+          "p95": 11.649999999999999,
+          "max": 12,
+          "ci95": [
+            7.875,
+            10.378124999999997
+          ]
+        },
+        "cognitiveParticipation": {
+          "metric": "cognitiveParticipation",
+          "label": "Activity-level cognitive participation",
+          "unit": "fraction",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 0.3241740104914954,
+          "sd": 0.16517283050564527,
+          "min": 0.12468227424749165,
+          "q25": 0.23252727257534167,
+          "median": 0.29876017941009014,
+          "q75": 0.391422605183861,
+          "p95": 0.5709845479258188,
+          "max": 0.6177209705372617,
+          "ci95": [
+            0.2138781841141231,
+            0.4386962040296369
+          ]
+        },
+        "observedDays": {
+          "metric": "observedDays",
+          "label": "Observed days",
+          "unit": "days",
+          "direction": "neutral",
+          "role": "diagnostic",
+          "count": 8,
+          "totalTrials": 8,
+          "missingCount": 0,
+          "censoredCount": 0,
+          "unavailableRate": 0,
+          "mean": 4,
+          "sd": 0,
+          "min": 4,
+          "q25": 4,
+          "median": 4,
+          "q75": 4,
+          "p95": 4,
+          "max": 4,
+          "ci95": [
+            4,
+            4
+          ]
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "referenceArm": "manual",
+        "candidateArm": "delegated",
+        "metrics": {
+          "merges": {
+            "metric": "merges",
+            "label": "Merges",
+            "unit": "count",
+            "direction": "higher-is-better",
+            "role": "primary",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 5.875,
+            "candidateMean": 4.625,
+            "delta": -1.25,
+            "relativeDelta": -0.2127659574468085,
+            "ci95": [
+              -2.375,
+              -0.125
+            ],
+            "sdDiff": 1.7525491637693282,
+            "standardizedEffect": -0.7132467526968196,
+            "wins": 1,
+            "losses": 7,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": true
+          },
+          "cleanMerges": {
+            "metric": "cleanMerges",
+            "label": "Defect-free merges",
+            "unit": "count",
+            "direction": "higher-is-better",
+            "role": "primary",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 4.875,
+            "candidateMean": 3,
+            "delta": -1.875,
+            "relativeDelta": -0.38461538461538464,
+            "ci95": [
+              -3.25,
+              -0.625
+            ],
+            "sdDiff": 1.9594095320493148,
+            "standardizedEffect": -0.956920934256642,
+            "wins": 1,
+            "losses": 7,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": true
+          },
+          "unfinishedDemand": {
+            "metric": "unfinishedDemand",
+            "label": "Unfinished demand",
+            "unit": "open issues",
+            "direction": "lower-is-better",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 10.125,
+            "candidateMean": 11.375,
+            "delta": 1.25,
+            "relativeDelta": 0.12345679012345678,
+            "ci95": [
+              0.125,
+              2.375
+            ],
+            "sdDiff": 1.7525491637693282,
+            "standardizedEffect": 0.7132467526968196,
+            "wins": 1,
+            "losses": 7,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": true
+          },
+          "openPulls": {
+            "metric": "openPulls",
+            "label": "Open pulls",
+            "unit": "count",
+            "direction": "neutral",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 4,
+            "candidateMean": 10.875,
+            "delta": 6.875,
+            "relativeDelta": 1.71875,
+            "ci95": [
+              5.75,
+              7.875
+            ],
+            "sdDiff": 1.6420805617960927,
+            "standardizedEffect": 4.186761697294673,
+            "wins": 8,
+            "losses": 0,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": false
+          },
+          "backlog": {
+            "metric": "backlog",
+            "label": "Waiting for review",
+            "unit": "pull requests",
+            "direction": "lower-is-better",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 1.875,
+            "candidateMean": 8.625,
+            "delta": 6.75,
+            "relativeDelta": 3.6,
+            "ci95": [
+              5.75,
+              7.625
+            ],
+            "sdDiff": 1.4880476182856899,
+            "standardizedEffect": 4.536145158967668,
+            "wins": 0,
+            "losses": 8,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": true
+          },
+          "humanHours": {
+            "metric": "humanHours",
+            "label": "Human hours",
+            "unit": "hours",
+            "direction": "lower-is-better",
+            "role": "cost",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 141.78559027777777,
+            "candidateMean": 62.31222222222221,
+            "delta": -79.47336805555555,
+            "relativeDelta": -0.5605179475562794,
+            "ci95": [
+              -86.49762760416667,
+              -70.63409201388889
+            ],
+            "sdDiff": 11.772458013958731,
+            "standardizedEffect": -6.750787979988811,
+            "wins": 8,
+            "losses": 0,
+            "ties": 0,
+            "directionallySupported": true,
+            "directionallyRegressed": false
+          },
+          "agentHours": {
+            "metric": "agentHours",
+            "label": "Agent hours",
+            "unit": "hours",
+            "direction": "neutral",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 0,
+            "candidateMean": 18.42815972222222,
+            "delta": 18.42815972222222,
+            "relativeDelta": null,
+            "ci95": [
+              16.03186545138889,
+              20.7784375
+            ],
+            "sdDiff": 3.791020963502059,
+            "standardizedEffect": 4.861001798628595,
+            "wins": 8,
+            "losses": 0,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": false
+          },
+          "reviewHours": {
+            "metric": "reviewHours",
+            "label": "Review hours",
+            "unit": "hours",
+            "direction": "lower-is-better",
+            "role": "cost",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 20.82263888888889,
+            "candidateMean": 6.629201388888889,
+            "delta": -14.1934375,
+            "relativeDelta": -0.6816349059183714,
+            "ci95": [
+              -17.170671006944445,
+              -11.371836805555555
+            ],
+            "sdDiff": 4.50101265535504,
+            "standardizedEffect": -3.153387601146485,
+            "wins": 8,
+            "losses": 0,
+            "ties": 0,
+            "directionallySupported": true,
+            "directionallyRegressed": false
+          },
+          "steeringHours": {
+            "metric": "steeringHours",
+            "label": "Steering hours",
+            "unit": "hours",
+            "direction": "neutral",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 0,
+            "candidateMean": 3.839583333333333,
+            "delta": 3.839583333333333,
+            "relativeDelta": null,
+            "ci95": [
+              3.6249999999999996,
+              4.020833333333333
+            ],
+            "sdDiff": 0.30262574455892105,
+            "standardizedEffect": 12.687563442196732,
+            "wins": 8,
+            "losses": 0,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": false
+          },
+          "inferenceCost": {
+            "metric": "inferenceCost",
+            "label": "Inference cost",
+            "unit": "simulated coins",
+            "direction": "lower-is-better",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 0,
+            "candidateMean": 1.940625,
+            "delta": 1.940625,
+            "relativeDelta": null,
+            "ci95": [
+              1.85625,
+              2.025
+            ],
+            "sdDiff": 0.12367692647724209,
+            "standardizedEffect": 15.69108365865719,
+            "wins": 0,
+            "losses": 8,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": true
+          },
+          "escapedSeverity": {
+            "metric": "escapedSeverity",
+            "label": "Escaped severity",
+            "unit": "severity points",
+            "direction": "lower-is-better",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 2.125,
+            "candidateMean": 3.25,
+            "delta": 1.125,
+            "relativeDelta": 0.5294117647058824,
+            "ci95": [
+              -0.375,
+              2.878124999999997
+            ],
+            "sdDiff": 2.4748737341529163,
+            "standardizedEffect": 0.4545686450484948,
+            "wins": 2,
+            "losses": 5,
+            "ties": 1,
+            "directionallySupported": false,
+            "directionallyRegressed": false
+          },
+          "delegations": {
+            "metric": "delegations",
+            "label": "Delegations",
+            "unit": "count",
+            "direction": "neutral",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 0,
+            "candidateMean": 14.375,
+            "delta": 14.375,
+            "relativeDelta": null,
+            "ci95": [
+              13.75,
+              14.875
+            ],
+            "sdDiff": 0.9161253813129043,
+            "standardizedEffect": 15.69108365865719,
+            "wins": 8,
+            "losses": 0,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": false
+          },
+          "verified": {
+            "metric": "verified",
+            "label": "Delegations independently reviewed",
+            "unit": "pull requests",
+            "direction": "higher-is-better",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 0,
+            "candidateMean": 9.125,
+            "delta": 9.125,
+            "relativeDelta": null,
+            "ci95": [
+              7.875,
+              10.5
+            ],
+            "sdDiff": 1.9594095320493148,
+            "standardizedEffect": 4.657015213382325,
+            "wins": 8,
+            "losses": 0,
+            "ties": 0,
+            "directionallySupported": true,
+            "directionallyRegressed": false
+          },
+          "cognitiveParticipation": {
+            "metric": "cognitiveParticipation",
+            "label": "Activity-level cognitive participation",
+            "unit": "fraction",
+            "direction": "neutral",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 0.9999999999999999,
+            "candidateMean": 0.3241740104914954,
+            "delta": -0.6758259895085044,
+            "relativeDelta": -0.6758259895085045,
+            "ci95": [
+              -0.784530209429369,
+              -0.5557984001087679
+            ],
+            "sdDiff": 0.16517283050564527,
+            "standardizedEffect": -4.091629279704122,
+            "wins": 0,
+            "losses": 8,
+            "ties": 0,
+            "directionallySupported": false,
+            "directionallyRegressed": false
+          },
+          "observedDays": {
+            "metric": "observedDays",
+            "label": "Observed days",
+            "unit": "days",
+            "direction": "neutral",
+            "role": "diagnostic",
+            "paired": true,
+            "nPairs": 8,
+            "sharedSeeds": 8,
+            "missingPairs": 0,
+            "referenceMean": 4,
+            "candidateMean": 4,
+            "delta": 0,
+            "relativeDelta": 0,
+            "ci95": [
+              0,
+              0
+            ],
+            "sdDiff": 0,
+            "standardizedEffect": null,
+            "wins": 0,
+            "losses": 0,
+            "ties": 8,
+            "directionallySupported": false,
+            "directionallyRegressed": false
+          }
+        }
+      }
+    ],
+    "scientificOutcome": {
+      "decision": "rejected",
+      "reason": "All candidate arm(s) regressed on primary metric \"merges\" or violated guardrails without primary benefit relative to \"manual\".",
+      "confidenceLevel": 0.95,
+      "primaryMetric": "merges",
+      "referenceArm": "manual",
+      "bestCandidateArm": null,
+      "minPairedSeedsRequired": 4,
+      "observedPairedSeeds": 8,
+      "guardrailViolations": []
+    },
+    "limitations": [
+      {
+        "id": "assistance-exposure",
+        "classification": "unidentifiable",
+        "quantity": "Causal effect of voluntary adoption",
+        "basis": "Access is assigned; individual use is endogenous. Merges are not releases."
+      }
+    ]
+  },
+  "trials": [
+    {
+      "arm": "manual",
+      "seed": 223,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 9,
+        "cleanMerges": 8,
+        "escapedSeverity": 1,
+        "unfinishedDemand": 7,
+        "openPulls": 3,
+        "backlog": 1,
+        "delegations": 0,
+        "verified": 0,
+        "humanHours": 129.7086111111111,
+        "reviewHours": 29.25,
+        "steeringHours": 0,
+        "agentHours": 0,
+        "inferenceCost": 0,
+        "cognitiveParticipation": 0.9999999999999998,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "manual",
+      "seed": 227,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 6,
+        "cleanMerges": 6,
+        "escapedSeverity": 0,
+        "unfinishedDemand": 10,
+        "openPulls": 3,
+        "backlog": 1,
+        "delegations": 0,
+        "verified": 0,
+        "humanHours": 134.6938888888889,
+        "reviewHours": 16.5,
+        "steeringHours": 0,
+        "agentHours": 0,
+        "inferenceCost": 0,
+        "cognitiveParticipation": 0.9999999999999999,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "manual",
+      "seed": 229,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 7,
+        "cleanMerges": 5,
+        "escapedSeverity": 3,
+        "unfinishedDemand": 9,
+        "openPulls": 5,
+        "backlog": 3,
+        "delegations": 0,
+        "verified": 0,
+        "humanHours": 141.54472222222222,
+        "reviewHours": 21.8125,
+        "steeringHours": 0,
+        "agentHours": 0,
+        "inferenceCost": 0,
+        "cognitiveParticipation": 0.9999999999999997,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "manual",
+      "seed": 233,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 5,
+        "cleanMerges": 5,
+        "escapedSeverity": 0,
+        "unfinishedDemand": 11,
+        "openPulls": 6,
+        "backlog": 4,
+        "delegations": 0,
+        "verified": 0,
+        "humanHours": 141.65777777777777,
+        "reviewHours": 16.5,
+        "steeringHours": 0,
+        "agentHours": 0,
+        "inferenceCost": 0,
+        "cognitiveParticipation": 1,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "manual",
+      "seed": 239,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 5,
+        "cleanMerges": 4,
+        "escapedSeverity": 4,
+        "unfinishedDemand": 11,
+        "openPulls": 4,
+        "backlog": 1,
+        "delegations": 0,
+        "verified": 0,
+        "humanHours": 147.2725,
+        "reviewHours": 16.255,
+        "steeringHours": 0,
+        "agentHours": 0,
+        "inferenceCost": 0,
+        "cognitiveParticipation": 0.9999999999999998,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "manual",
+      "seed": 241,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 5,
+        "cleanMerges": 4,
+        "escapedSeverity": 2,
+        "unfinishedDemand": 11,
+        "openPulls": 5,
+        "backlog": 3,
+        "delegations": 0,
+        "verified": 0,
+        "humanHours": 147.83055555555558,
+        "reviewHours": 23.660833333333333,
+        "steeringHours": 0,
+        "agentHours": 0,
+        "inferenceCost": 0,
+        "cognitiveParticipation": 1,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "manual",
+      "seed": 251,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 5,
+        "cleanMerges": 3,
+        "escapedSeverity": 5,
+        "unfinishedDemand": 11,
+        "openPulls": 4,
+        "backlog": 2,
+        "delegations": 0,
+        "verified": 0,
+        "humanHours": 148.6197222222222,
+        "reviewHours": 19.102777777777778,
+        "steeringHours": 0,
+        "agentHours": 0,
+        "inferenceCost": 0,
+        "cognitiveParticipation": 0.9999999999999998,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "manual",
+      "seed": 257,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 5,
+        "cleanMerges": 4,
+        "escapedSeverity": 2,
+        "unfinishedDemand": 11,
+        "openPulls": 2,
+        "backlog": 0,
+        "delegations": 0,
+        "verified": 0,
+        "humanHours": 142.95694444444445,
+        "reviewHours": 23.5,
+        "steeringHours": 0,
+        "agentHours": 0,
+        "inferenceCost": 0,
+        "cognitiveParticipation": 1,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "delegated",
+      "seed": 223,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 5,
+        "cleanMerges": 2,
+        "escapedSeverity": 7,
+        "unfinishedDemand": 11,
+        "openPulls": 11,
+        "backlog": 9,
+        "delegations": 15,
+        "verified": 10,
+        "humanHours": 51.863888888888894,
+        "reviewHours": 8,
+        "steeringHours": 4,
+        "agentHours": 18.36,
+        "inferenceCost": 2.025,
+        "cognitiveParticipation": 0.26066481994459834,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "delegated",
+      "seed": 227,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 5,
+        "cleanMerges": 5,
+        "escapedSeverity": 0,
+        "unfinishedDemand": 11,
+        "openPulls": 10,
+        "backlog": 7,
+        "delegations": 13,
+        "verified": 12,
+        "humanHours": 77.54916666666666,
+        "reviewHours": 8,
+        "steeringHours": 3.45,
+        "agentHours": 15.232222222222223,
+        "inferenceCost": 1.755,
+        "cognitiveParticipation": 0.6177209705372617,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "delegated",
+      "seed": 229,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 4,
+        "cleanMerges": 3,
+        "escapedSeverity": 1,
+        "unfinishedDemand": 12,
+        "openPulls": 12,
+        "backlog": 10,
+        "delegations": 14,
+        "verified": 7,
+        "humanHours": 58.45916666666666,
+        "reviewHours": 7.794444444444444,
+        "steeringHours": 3.6333333333333333,
+        "agentHours": 24.475277777777777,
+        "inferenceCost": 1.89,
+        "cognitiveParticipation": 0.32843691148775894,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "delegated",
+      "seed": 233,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 4,
+        "cleanMerges": 3,
+        "escapedSeverity": 1,
+        "unfinishedDemand": 12,
+        "openPulls": 11,
+        "backlog": 9,
+        "delegations": 13,
+        "verified": 7,
+        "humanHours": 72.14527777777778,
+        "reviewHours": 4,
+        "steeringHours": 3.4,
+        "agentHours": 12.837222222222223,
+        "inferenceCost": 1.755,
+        "cognitiveParticipation": 0.4841883345045679,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "delegated",
+      "seed": 239,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 7,
+        "cleanMerges": 5,
+        "escapedSeverity": 5,
+        "unfinishedDemand": 9,
+        "openPulls": 8,
+        "backlog": 6,
+        "delegations": 15,
+        "verified": 11,
+        "humanHours": 64.44972222222222,
+        "reviewHours": 8,
+        "steeringHours": 3.9,
+        "agentHours": 22.39611111111111,
+        "inferenceCost": 2.025,
+        "cognitiveParticipation": 0.12468227424749165,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "delegated",
+      "seed": 241,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 4,
+        "cleanMerges": 2,
+        "escapedSeverity": 3,
+        "unfinishedDemand": 12,
+        "openPulls": 12,
+        "backlog": 9,
+        "delegations": 15,
+        "verified": 9,
+        "humanHours": 53.30888888888889,
+        "reviewHours": 6,
+        "steeringHours": 4.133333333333334,
+        "agentHours": 18.579166666666666,
+        "inferenceCost": 2.025,
+        "cognitiveParticipation": 0.26908344733242134,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "delegated",
+      "seed": 251,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 4,
+        "cleanMerges": 2,
+        "escapedSeverity": 4,
+        "unfinishedDemand": 12,
+        "openPulls": 12,
+        "backlog": 10,
+        "delegations": 15,
+        "verified": 7,
+        "humanHours": 58.28944444444444,
+        "reviewHours": 5,
+        "steeringHours": 4.133333333333334,
+        "agentHours": 16.050555555555555,
+        "inferenceCost": 2.025,
+        "cognitiveParticipation": 0.36050069541029206,
+        "observedDays": 4
+      }
+    },
+    {
+      "arm": "delegated",
+      "seed": 257,
+      "position": {
+        "step": 4,
+        "time": 4
+      },
+      "metrics": {
+        "merges": 4,
+        "cleanMerges": 2,
+        "escapedSeverity": 5,
+        "unfinishedDemand": 12,
+        "openPulls": 11,
+        "backlog": 9,
+        "delegations": 15,
+        "verified": 10,
+        "humanHours": 62.43222222222222,
+        "reviewHours": 6.239166666666667,
+        "steeringHours": 4.066666666666666,
+        "agentHours": 19.494722222222222,
+        "inferenceCost": 2.025,
+        "cognitiveParticipation": 0.14811463046757162,
+        "observedDays": 4
+      }
+    }
+  ],
+  "artifactDigests": [
+    {
+      "name": "manifest.json",
+      "kind": "provenance-manifest",
+      "bytes": 16586,
+      "sha256": "ab319482a9133b41213f778ecaa0df1c7dafcb871b8546a7f2abbb5bfdee2866"
+    },
+    {
+      "name": "state.json",
+      "kind": "lifecycle-state",
+      "bytes": 3807,
+      "sha256": "b09ebbea76326a681383164074ccbe763179e6424b0737849bfd6d8c1eea8933"
+    },
+    {
+      "name": "events.jsonl",
+      "kind": "event-stream",
+      "bytes": 60050,
+      "sha256": "c56c400c35b2e2f5a1887a364526607c65cf386ad493ae3d658ca2a062b3d7a2"
+    },
+    {
+      "name": "trials.jsonl",
+      "kind": "trial-observations",
+      "bytes": 52814,
+      "sha256": "ac55f31d70947b1bdf69aab749d3ca2a5a6bfd4d501f3c2cca0f760ada6f403b"
+    },
+    {
+      "name": "results.json",
+      "kind": "aggregated-results",
+      "bytes": 38011,
+      "sha256": "50a41884445b10cdd235ec94007d9e1110d887d2d5ca15a3bc0936bec233fceb"
+    },
+    {
+      "name": "checkpoints/trial-0000.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3698,
+      "sha256": "373c93136b229897712dd9d50011ae08e09f01c589bee63f542e4653d22f4ebe"
+    },
+    {
+      "name": "checkpoints/trial-0001.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3698,
+      "sha256": "fa21df8ca7bb66aca25cdc50ecb52498b6756e9b634b85bda8641fd4f532724a"
+    },
+    {
+      "name": "checkpoints/trial-0002.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3706,
+      "sha256": "bb700eb61132388fd1964199cfb7cde5c08c13b899cefd4aa4500e0997c93fba"
+    },
+    {
+      "name": "checkpoints/trial-0003.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3666,
+      "sha256": "954c29914715661f7b8d4239af0f4e11ed90ac2257d53493c7979636a0bb0f46"
+    },
+    {
+      "name": "checkpoints/trial-0004.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3685,
+      "sha256": "282b9653506d2d780f96fe5a099acb4554277bafe053ce8e5e47c724ec25c683"
+    },
+    {
+      "name": "checkpoints/trial-0005.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3695,
+      "sha256": "bd6d98b6bb793ebe0c02f0ae2d39a2c9041364a2d8f781cce33c4028020e4a67"
+    },
+    {
+      "name": "checkpoints/trial-0006.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3728,
+      "sha256": "259047312b84743e4632f573a785bef83abf46d03936f206902c8af37e4aaf67"
+    },
+    {
+      "name": "checkpoints/trial-0007.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3667,
+      "sha256": "2a9f2980ba42911c533d44126cb86a049bceaf74f2f7c5a4a9e28a6922edcd0d"
+    },
+    {
+      "name": "checkpoints/trial-0008.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3918,
+      "sha256": "3f1a6e4b96189b16aa1eb5232b0d6d711a34538e7d76bb6629a38b6c7ae35116"
+    },
+    {
+      "name": "checkpoints/trial-0009.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3973,
+      "sha256": "a1b78e58e2bc9316568eff502f2c925e3511ea200f6a9b796360626afc441765"
+    },
+    {
+      "name": "checkpoints/trial-0010.json",
+      "kind": "trial-checkpoint",
+      "bytes": 4021,
+      "sha256": "f1ed2b738ccc91cb1a2121c3d81cf8d7318d00895a31eead34e96a3a92a98305"
+    },
+    {
+      "name": "checkpoints/trial-0011.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3959,
+      "sha256": "862a5170ce9bd83a5b613ef958f8aad5efa6890970bd322f4e0de06f86bb6023"
+    },
+    {
+      "name": "checkpoints/trial-0012.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3927,
+      "sha256": "2db6f873684dff6b95cdc234d380565f73ebfea069bb788be546fd8c559ec135"
+    },
+    {
+      "name": "checkpoints/trial-0013.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3973,
+      "sha256": "b4967f3b4aac3d151b5e0af9e856c75056beb7bb7c4dc721877834afdacd111f"
+    },
+    {
+      "name": "checkpoints/trial-0014.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3964,
+      "sha256": "b6172e97c11b61ceaf365b42cd884e1ca0b0322eaa5102becbdcf60bede1aeaf"
+    },
+    {
+      "name": "checkpoints/trial-0015.json",
+      "kind": "trial-checkpoint",
+      "bytes": 3956,
+      "sha256": "a4cdd68668412a74d18e96c19df22d3faa1f23b4048743623bdd0335b5360955"
+    }
+  ],
+  "reproduction": {
+    "cli": "repotown studies run developer-assistance-productivity --seeds 223,227,229,233,239,241,251,257 --steps 4 --json"
+  },
+  "bundleSha256": "f8c4c7960ff2ac0bd20889f30738145d95778e71dccb3354c4c22b6432b00cf0"
+}
