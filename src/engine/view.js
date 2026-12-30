@@ -2957,7 +2957,8 @@ function view(container, input, options = {}, surface = {}) {
       status.textContent = "";
       previous = { label, ref, url: gh?.url };
       if (!e || e.kind === "portal") { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
-      const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" || e.kind === "playbook" ? `Edit ${e.kind}: ` : "";
+      const kindName = e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud task" : KIND_NAMES[e.kind];
+      const purpose = inspector ? `${kindName} details: ` : e.kind === "issue" || e.kind === "playbook" ? `Edit ${e.kind}: ` : "";
       const copyButton = () => {
         const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
         const copy = h("button", { type: "button", "data-control": "item.copy", title: action, "aria-label": action }, octicon("copy", "currentColor"));
