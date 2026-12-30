@@ -18,6 +18,7 @@ import { blockingFailure, checksAllowMerge } from "../checks.js";
 import { observeDecision, compareUtility, QUANTUM, reviewerScores, reviewPaths } from "./decision.js";
 import { requestFor, response, sufficient, taskKey } from "./flow.js";
 import { SPEC_ACTIONS, specificationBlocked, specificationBlocker, specificationFindings } from "./specification.js";
+import { reviewRequirements, reviewerExclusion } from "./review-requirements.js";
 
 export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" :
   SPEC_ACTIONS.includes(action) ? "artifact" : ["review", "repair", "ready"].includes(action) ? "pull" : "issue"}:${id}`;
@@ -63,7 +64,7 @@ export function needsRepair(p, e, findings = known(p)) {
   return !!p.staleContract || !!p.architecture?.stale || specificationBlocked(p.specification, required) ||
     findings.some(b => b.blocking && (b.found === "review" || required)) || blockingFailure(e) ||
     !!(!e.requiredChecks && p.failedCheck && !checksAllowMerge(e) || e.review === "changes" ||
-      p.extra > 0 && p.votes.length >= (p.humanGoal ?? p.required));
+      p.extra > 0 && reviewRequirements(p).met);
 }
 
 // This is the repair playbook's re-review predicate, not reviewer eligibility.
@@ -72,7 +73,7 @@ export function reviewReadiness(p, e, blocking = needsRepair(p, e)) {
     blocking ? "Changes requested" :
     p.ci ? "Waiting for CI" :
     !checksAllowMerge(e) ? (e.checks ? "Waiting for green checks" : "Required CI check is missing") :
-    !(p.votes.length < (p.humanGoal ?? p.required)) ? "Approval requirement met" : null;
+    !reviewRequirements(p).needed ? "Approval requirement met" : null;
   return { ready: reason == null, reason };
 }
 
@@ -209,9 +210,9 @@ function eligibilityReason(ctx, d, p, action, options) {
   }
   if (blocked) return "Changes requested";
   if (!checksAllowMerge(e)) return e.checks ? "Waiting for green checks" : "Required CI check is missing";
-  if (p.contributors.includes(d.id)) return "Contributor cannot review";
-  if (p.reviewers.includes(d.id)) return "Already reviewed this head";
-  if (p.votes.length >= (p.humanGoal ?? p.required)) return "Approval requirement met";
+  const exclusion = reviewerExclusion(p, d.id);
+  if (exclusion) return exclusion;
+  if (reviewRequirements(p).met) return "Approval requirement met";
   if (p.offerAt != null && (ctx.now < p.offerAt || p.botState === "pending")) return "Waiting for first review offer";
   if (ctx.model.byId.get(p.author)?.kind === "person" && developer(ctx.config, p.author).team !== d.team &&
       !briefed(ctx, d, p))

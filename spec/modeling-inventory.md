@@ -21,18 +21,40 @@ characterized; this inventory does not create a second parameter registry.
 | GitHub entities, approvals and checks | `src/engine/model.js`; world and playbooks | Repository state remains authoritative; review decisions must not bypass GitHub state transitions. |
 | World time and lifecycle | `src/engine/world.js`; workflow, playbook and production hosts | World orchestrates steps. Workflow schedules, playbook calendars and production elapsed time still need cross-clock characterization. |
 | Work and assignments | `src/engine/playbooks/simulation.js`, `attention.js`, `src/engine/picker.js` | The playbook board stores jobs and assignments; picker avoids a second saved to-do list. Compare active, interrupted and waiting jobs across restore before changing ownership. |
-| Attention, flow and supervision | `src/engine/playbooks/attention.js`, `flow.js`, `supervision.js` | Distinct task, interruption and agent-session observations must reconcile to one human clock. CI waiting and independent agent execution are not continuous human attention. Production capacity is another availability path to reconcile. |
+| Attention, flow and supervision | `src/engine/playbooks/attention.js`, `flow.js`, `supervision.js` | Task and organization-project availability checks use similar conditions but different evaluation order. Distinct interruption and agent-session observations still need reconciliation across all human-clock consumers. CI waiting and independent agent execution are not continuous human attention. Production capacity is another availability path to reconcile. |
 | Developer capability, practice and confidence | `src/engine/developer-model.js`, `playbooks/attention.js`, `organization.js` | The opt-in profile owns capability, practice, retention and confidence. Its productivity adjustment currently covers selected manual code and correction paths, not all work. Preserve actor attribution and the eight interaction strategies. |
 | Familiarity, skills and reliability beliefs | `playbooks/knowledge.js`, `skills.js`, `ai-trust.js`, `ai-metrics.js` | Component knowledge, skill-specific proficiency, ordinal playbook proficiency, confidence and trust are not interchangeable. Characterize each consumer before replacing any representation. |
-| Review eligibility and effort | `playbooks/board.js`, `attention.js`, `architecture.js`, `simulation.js`; developer and AI-trust studies | Board eligibility and reviewer ranking are different operations. Pricing and assignment already share `reviewEffort`: pricing uses expected work and gates architecture effort on a forecast, while assignment samples work and reads the current plan. Productive inspection is separate. Queue snapshots are not completed reviews. |
-| Defects, tests, evidence and repair | `src/engine/testing-model.js`, `playbooks/testing.js`, `quality.js`; `spec/repair-research.md` | Testing owns latent defect records and conditional detection for its model. Repair and security models have distinct records and assumptions; a universal defect identity and evidence mapping remain future work. Do not expose latent causes to operational actors. |
+| Review eligibility and effort | `playbooks/review-requirements.js`, `board.js`, `attention.js`, `architecture.js`, `simulation.js`; developer and AI-trust studies | The shared review helper resolves human quorum and reviewer exclusions; the board still owns its other offer blockers. Pricing and assignment already share `reviewEffort`: pricing uses expected work and gates architecture effort on a forecast, while assignment samples work and reads the current plan. Productive inspection is separate. Queue snapshots are not completed reviews. |
+| Defects, tests, evidence and repair | `src/engine/testing-model.js`, `playbooks/testing.js`, `quality.js`; `spec/repair-research.md` | Testing owns latent defect records and conditional detection for its model. Quality and testing share discovery-ledger updates while retaining their separate evidence transitions. Repair and security models have distinct records and assumptions; a universal defect identity and evidence mapping remain future work. Do not expose latent causes to operational actors. |
 | Software architecture impact | `src/engine/playbooks/architecture.js`, `src/engine/software/`; `spec/empirical/architecture-networks.md` | Architecture owns component graphs and change impact, not repository entities or general defect truth. |
-| Actions and imported workloads | `src/engine/workflow.js`, `src/studies/workload.mjs`; `spec/empirical/actions.md` | Individual Actions scheduling should reuse the Actions runtime. Imported fixed service times and endogenous agent work are different interventions; source provenance and exclusions must remain explicit. |
+| Actions and imported workloads | `src/engine/workflow.js`, `src/engine/action-resources.js`, `src/studies/workload.mjs`; `spec/empirical/actions.md` | Actions execution and provisioning share service-model precedence; provisioning uses a mean while execution may sample. Imported fixed service times and endogenous agent work are different interventions; source provenance and exclusions must remain explicit. |
 | Agent sessions and inference | Playbook session and supervision state; Actions and portfolio models | Separate human steering, agent execution, runner service, inference and calendar time. Their present accounting is distributed; common transaction identity is not yet established. |
 | Economic transactions | Testing ledger, portfolio and enterprise accounting; `spec/empirical/testing-effectiveness.md`, `campaign-portfolio.md`, `enterprise.md` | Keep physical quantities, game units, valuations and counterfactual avoided costs distinct. Portfolio credit/runner valuation is not interchangeable with enterprise payroll or testing engineering estimates. No cross-ledger sum is justified without a reconciliation contract. |
 | Enterprise allocation | `src/engine/enterprise.js`, `enterprise-management.js`, `campaign-portfolio.js`, `enterprise-twin.js` | The organization model and digital twin are different models. Campaign portfolio and twin use the CAO coordinator; the twin uses reconstructed state and sampled outcomes, not full individual town execution. |
 | Trial execution and observation | `public/cracktro/sim.js`, `src/studies/`, `src/engine/enterprise-measurement.js`, `public/study-metrics.js` | CracktroSim executes trials; Studies owns persistent lifecycle and provenance. Enterprise event reducers and study metric definitions are reusable, but their queue and horizon definitions are not automatically identical to town metrics. |
 | Gameplay and presentation | `src/engine/gameplay.js`, `src/engine/clover-studies.js`; `spec/empirical/going-viral.md` | Going Viral composes the Automation Tax model; its native quality and production boards do not run inside that portfolio. A live slide town and a study worker are separate even when seeded alike. |
+
+### Mechanism contracts to characterize
+
+These are inventory-level contracts, not a promise that every caller exposes
+every field. The owner and protocol in the preceding table remain the source
+for parameter defaults, versioned assumptions and random-key definitions.
+An empty or unknown field in a protocol must not be filled by inference from
+another execution path.
+
+| Mechanism | Inputs and mutable state | Transitions, resources, randomness and observations |
+| --- | --- | --- |
+| Repository and world | Entity state, events, configuration and simulated time | The world steps hosts; repository transitions update GitHub entities and emit events. Domain adapters own their draws and resource claims; projections do not themselves authorize actions. |
+| Work and human attention | Assigned jobs, calendars, sessions, availability and interruption state | Jobs consume elapsed, occupied and productive time differently; supervision and travel have separate observations. Agent execution and CI waiting need not occupy human attention. Reconcile all owners before adding their counters. |
+| Developer and organization | Profile, actor, task, participation, evidence and component context | Completed activity can update practice and confidence; elapsed time can update retention. Capability priors and some decisions use seeded draws. Profile state is latent and assessments are separate observations. |
+| Knowledge, trust and preferences | Component history, personal or external outcomes, skill and policy settings | Knowledge, confidence, trust and preference update or influence decisions through different adapters. A belief is not a defect or performance observation. Units and evidence strength are domain-specific. |
+| Review | Current pull/head, review route, required human goal, contributors, reviewers, checks and work state | Offer eligibility, sampled inspection, findings and votes are separate transitions. Human review occupies time; review jobs may use seeded duration and detection draws. The board and study metrics observe different queue concepts. |
+| Testing and quality | Defect identity and latent discoverability, assets, revision, strategy and available effort | Tests and reviews produce evidence through their documented conditional detection channels. Testing assets can deteriorate and need maintenance; discovery and repair update distinct records and ledgers. Unchanged deterministic tests do not redraw. |
+| Software architecture | Component/dependency graph, proposed change and architecture policy | Impact analysis supplies constraints and effort to work and review. Graph changes and impact observations are not themselves a repository merge or a defect finding. |
+| Actions and agent execution | Workflow attempt, dependencies, labels, service model, runner pool, session and configuration | Runners queue and consume service; agent execution and inference are distinct from human supervision. Seeded service draws differ from imported fixed durations. Attempts, queue waits and costs are separate observations. |
+| Economic and enterprise allocation | Resource claims, funding, staffing, work and valuation policies | Domain ledgers and CAO allocation update their own balances and receipts. Human hours, credits and runner service retain their units; counterfactual avoided cost is not expenditure. Aggregate outcomes may be sampled rather than individually simulated. |
+| Studies and observations | Catalog definition, protocol, parameters, seeds, trial outputs and run manifest | CracktroSim executes trials; the Studies service records lifecycle and provenance. Reducers report metric definitions, cutoffs and limitations, not new behavioral decisions. Paired seeds alone do not guarantee common mechanisms. |
+| Gameplay and operators | Player choices, configured playbooks, study results and projections | Gameplay and Clover present and influence available operations; study projections do not silently apply interventions. Presentation consumes observations rather than owning simulation truth. |
 
 ## Execution contracts and scientific limitations
 
@@ -46,9 +68,10 @@ characterized; this inventory does not create a second parameter registry.
 | Going Viral | Versioned educational scenario over Automation Tax | Preserve game, underlying model and measurement versions; do not pool historical outputs whose definitions changed. See its [protocol](empirical/going-viral.md). |
 
 Study metadata and provenance already reside in the catalog and Studies
-service. Per-study fidelity profiles, supported-intervention declarations and
-mechanism-level limitation propagation are **not yet established** by this
-inventory. Existing protocols remain authoritative. Where a protocol lacks a
+service. Comparisons carry explicitly recorded study-level limitations by run;
+they do not yet propagate limitations by mechanism or measurement. Complete
+per-study fidelity profiles and supported-intervention declarations are
+**not yet established** by this inventory. Existing protocols remain authoritative. Where a protocol lacks a
 unit, clock, random-stream owner, observation cutoff, resource constraint or
 validation scope, report it as unknown rather than infer equivalence. A failed
 mechanism validation should eventually qualify only conclusions depending on
@@ -71,6 +94,17 @@ catalogs and their linked ODD documents, not this table, own the assumptions.
 | Testing costs and avoided incidents | Manual and automated lifecycle cost ledger and modeled counterfactual incident value | Avoided incident value is not expenditure. The testing ledger's engineering estimates require explicit reconciliation before being combined with observed developer hours. |
 | Enterprise review queue | Event-based occupancy over declared intervals and cutoffs | A time-weighted queue, a terminal snapshot, and a per-pull wait measure different populations and horizons. |
 
+Component familiarity, retrieval, reviewer coverage and profile capabilities
+use different inputs and formulas; profile practice does not automatically
+change component knowledge. Characterization tests preserve those boundaries
+until an explicitly versioned model revision establishes a shared meaning.
+Likewise, playbook CI flake percentage and testing-model flakiness are
+separately configured. Town `runnerSlots` and Actions pool capacity are
+separate inputs: in particular, an Actions capacity of zero currently
+corresponds to a playbook fallback of four slots while the Actions pool
+retains zero. Treat this as an unresolved configuration divergence, not an
+equivalent default.
+
 Testing ledger snapshots now retain charged entry IDs, so a restored ledger
 does not charge a known entry twice. A historical snapshot without IDs still
 loads and retains its totals, but cannot recognize an entry charged before
@@ -90,6 +124,12 @@ adding draws to a shared stream may change later behavior, so new observations
 must be checked against seeded trajectories. Record the simulation time unit,
 cutoff and treatment pairing for each comparison rather than assuming they
 match across hosts.
+
+The browser and Node study summaries use linearly interpolated medians and
+agree on ordinary finite inputs. Their historical implementations distinguish
+signed zero in memory (`+0` versus `-0`); do not replace one with the other
+without classifying that divergence. JSON serialization does not retain the
+sign of zero.
 
 ## Migration sequence
 

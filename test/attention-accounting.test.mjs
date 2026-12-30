@@ -43,3 +43,24 @@ test("one human clock serves sessions in turn while agents run and CI waits, con
   // second waits 160 seconds and first waits 60 in the meeting; CI adds nothing.
   assert.equal(clock.unattendedSeconds, 220);
 });
+
+test("jobs and organization projects spend a resident's time under the same availability", () => {
+  for (let mask = 0; mask < 16; mask++) {
+    const [offDuty, inMeeting, noCapacity, interrupted] = [1, 2, 4, 8].map(bit => !!(mask & bit));
+    const now = (offDuty ? 20 : 10) * HOUR;
+    const job = { owner: "ducky", action: "delegate", target: "i", phase: "verify", ready: 1, left: 100 };
+    const project = { owner: "mona", recipient: null, left: 100 };
+    const ids = [job.owner, project.owner];
+    const ctx = {
+      config: settings({}), now, wake: Infinity, jobs: new Map([[job.target, job]]),
+      held: new Set(), books: new Map(), items: new Map(), model: { byId: new Map() },
+      minds: new Map(interrupted ? ids.map(id => [id, { until: now + 1000 }]) : []),
+      meeting: inMeeting ? { action: "meeting", people: ids, end: now + 1000 } : null,
+      org: { projects: [project], invested: 0, actors: new Map(ids.map(id => [id, { employed: true, seconds: 0 }])) },
+      stats: { steeringSeconds: 0, travelSeconds: 0, meetingSeconds: 0 },
+    };
+    interval(ctx, now + 60, { capacity: () => noCapacity ? 0 : 1 });
+    const spent = mask ? 0 : 60;
+    assert.deepEqual([100 - job.left, 100 - project.left, ctx.org.invested], [spent, spent, spent], `mask ${mask}`);
+  }
+});

@@ -34,7 +34,9 @@ verification, agent operation, coordination and metacognition. Existing
 component-specific organizational knowledge remains separate. Current
 capability values are latent model state; an independent capability claim
 requires an independently executed and scored task, not direct access to a
-profile value.
+profile value. Activity definitions supply the weights used for learning;
+`learningOpportunities` recorded with an event is evidence metadata, not an
+override of those weights.
 
 ### Processes and scheduling
 

@@ -297,7 +297,8 @@ restore. Older snapshots without IDs preserve their totals but cannot
 recognize a replay of a charge made before the snapshot. The restored-ID list
 grows with distinct charges. Avoided incident value remains a counterfactual
 benefit, not expenditure; ledger engineering estimates are not automatically
-additional to observed human labor.
+additional to observed human labor. Quality and testing share discovery-ledger
+increments, but retain their distinct evidence and detection transitions.
 
 $$
 C_M = C_{\text{design}} + \sum_{t=1}^{H} C_{\text{execution},t}

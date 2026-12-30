@@ -143,6 +143,21 @@ function getOrderedCheckpointTrials(rec) {
 }
 
 /**
+ * Keep only explicitly reported study limitations; an omitted or empty list is not
+ * evidence that a study has no limitations.
+ * @param {Array<[string, Record<string, any> | null | undefined]>} entries
+ */
+function studyLimitationsForComparison(entries) {
+  const byRun = {};
+  for (const [runId, summary] of entries) {
+    if (Array.isArray(summary?.limitations) && summary.limitations.length > 0) {
+      byRun[runId] = summary.limitations;
+    }
+  }
+  return Object.keys(byRun).length > 0 ? byRun : undefined;
+}
+
+/**
  * Recompute `reduceStudyResults` directly from `rec.manifest` + verified `rec.checkpoints`
  * so tampered `results.json` files on disk never corrupt `results()`, `compare()`, or `verify()`.
  * @param {Record<string, any>} rec
@@ -1246,6 +1261,7 @@ export function createStudiesService(config = {}) {
           ...c,
           metrics: Object.fromEntries(Object.entries(c.metrics).filter(([k]) => allowedMetricNames.has(k))),
         }));
+        const studyLimitations = studyLimitationsForComparison([[runA, sumA]]);
         return {
           mode: "intra-run",
           runA,
@@ -1262,6 +1278,7 @@ export function createStudiesService(config = {}) {
               .filter((/** @type {any} */ m) => m.directionallyRegressed)
               .map((/** @type {any} */ m) => ({ arm: c.candidateArm, metric: m.metric, delta: m.delta, ci95: m.ci95 })),
           ),
+          ...(studyLimitations ? { studyLimitations } : {}),
           scientificOutcome: sumA.scientificOutcome,
         };
       }
@@ -1340,6 +1357,7 @@ export function createStudiesService(config = {}) {
         ),
       }));
 
+      const studyLimitations = studyLimitationsForComparison([[runA, sumA]]);
       return {
         mode: "intra-run",
         runA,
@@ -1354,6 +1372,7 @@ export function createStudiesService(config = {}) {
             .filter((/** @type {any} */ m) => m.directionallyRegressed)
             .map((/** @type {any} */ m) => ({ arm: c.candidateArm, metric: m.metric, delta: m.delta, ci95: m.ci95 })),
         ),
+        ...(studyLimitations ? { studyLimitations } : {}),
         scientificOutcome: outcome,
       };
     }
@@ -1361,6 +1380,7 @@ export function createStudiesService(config = {}) {
     // Cross-run comparison: compare shared arms (or explicit armA vs armB) between runA (baseline) and runB (candidate)
     const sumB = recB.historical ? recB.results : recomputeResultsFromRecord(recB);
     const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
+    const studyLimitations = studyLimitationsForComparison([[runA, sumA], [runB, sumB]]);
     const allSharedMetrics = sumA.metrics.filter(
       (/** @type {any} */ m) => sumB.metrics.some((/** @type {any} */ mb) => mb.name === m.name),
     );
@@ -1553,6 +1573,7 @@ export function createStudiesService(config = {}) {
       studyA: sumA.studyId,
       studyB: sumB.studyId,
       comparability,
+      ...(studyLimitations ? { studyLimitations } : {}),
       comparisons: comparisons.map(c => ({
         ...c,
         metrics: Object.fromEntries(

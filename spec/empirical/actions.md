@@ -322,6 +322,8 @@ after a policy changes the number of attempts. Match exogenous inputs.
 
 Use `service.workflows[workflow][job]`, `service.jobs[job]`, `service.steps`
 or `stepSeconds` in descending precedence after explicit step seconds.
+Provisioning estimates and execution resolve this precedence through the same
+operation; estimates use means while execution follows its selected fidelity.
 Supply positive constants, `{samples:[...]}`, exponential or lognormal
 means. Demand coefficients multiply `event.demand` size, complexity,
 dependencies and tests plus changed-file count. Runner `speed`, `health`,

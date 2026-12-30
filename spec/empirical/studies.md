@@ -123,7 +123,9 @@ explicitly.
 `schema` also exposes the existing model fidelity, interpretation and any
 declared limitations in `x-repotown-study.scientificContext`. Missing
 limitations are not evidence that a model has none. The same schema is
-available through `study_schema` on MCP.
+available through `study_schema` on MCP. Study comparisons also include
+recorded study-level limitations by run ID when available; these are not yet
+qualified by mechanism or individual measurement.
 
 Completed runs separate **execution outcome** (`completed`, `cancelled`,
 `interrupted`, `failed`) from **scientific decision** (`supported`, `rejected`,

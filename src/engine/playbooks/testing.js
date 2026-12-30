@@ -1,5 +1,6 @@
 import { clamp, fail, hash, isObject } from "../util.js";
 import { fields, whole } from "./manifest.js";
+import { recordDefectDiscovery } from "./quality.js";
 import { competency, developer } from "./settings.js";
 import {
   DEFECT_CATEGORIES,
@@ -433,11 +434,7 @@ function publishFinding(ctx, p, defect, bug, source, actor) {
   defect.testingDiscovery = true;
   bug.found = source;
   bug.detectedBy = actor;
-  const counts = ctx.ledger?.[bug.type];
-  if (counts) {
-    counts[source]++;
-    counts.knownPending++;
-  }
+  recordDefectDiscovery(ctx, bug, source, { requiredLedger: false });
   if (p.repair) p.repair.observedQuality = Math.max(0, p.repair.observedQuality -
     4 * bug.severity * (bug.category === "functional" ? 2 : 1));
   if (bug.architectureComponent) p.architecture.detections.push({

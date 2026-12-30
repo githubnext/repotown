@@ -966,6 +966,60 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   assert.deepEqual(cliResults, apiResults);
   assert.deepEqual(mcpResults, apiResults);
 
+  const noLimitationsCompare = await apiService.compare(mcpRunData.runId);
+  assert.equal(Object.hasOwn(noLimitationsCompare, "studyLimitations"), false);
+  const cliNoLimitationsCompare = await invokeCli(["studies", "compare", mcpRunData.runId, "--json"], { cwd });
+  assert.equal(cliNoLimitationsCompare.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliNoLimitationsCompare.stdout), noLimitationsCompare);
+  const mcpNoLimitationsCompare = await sendRpc("tools/call", {
+    name: "study_compare",
+    arguments: { runA: mcpRunData.runId },
+  });
+  assert.deepEqual(mcpNoLimitationsCompare.result.structuredContent, noLimitationsCompare);
+
+  const limitedRun = await apiService.run("enterprise-campaign-surge", {
+    seeds: [7],
+    steps: 1,
+    arms: ["100000", "100001"],
+    jobs: 2,
+  });
+  const reportedLimitations = (await apiService.results(limitedRun.runId)).limitations;
+  assert.ok(Array.isArray(reportedLimitations) && reportedLimitations.length > 0);
+  const limitationCompare = await apiService.compare(limitedRun.runId);
+  assert.deepEqual(limitationCompare.studyLimitations, { [limitedRun.runId]: reportedLimitations });
+  const cliLimitationCompare = await invokeCli(["studies", "compare", limitedRun.runId, "--json"], { cwd });
+  assert.equal(cliLimitationCompare.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliLimitationCompare.stdout), limitationCompare);
+  const mcpLimitationCompare = await sendRpc("tools/call", {
+    name: "study_compare",
+    arguments: { runA: limitedRun.runId },
+  });
+  assert.deepEqual(mcpLimitationCompare.result.structuredContent, limitationCompare);
+
+  const secondLimitedRun = await apiService.run("enterprise-campaign-surge", {
+    seeds: [7],
+    steps: 1,
+    arms: ["100000", "100001"],
+    jobs: 2,
+  });
+  const crossRunLimitations = await apiService.compare(limitedRun.runId, secondLimitedRun.runId);
+  assert.equal(crossRunLimitations.comparability.comparable, true);
+  assert.deepEqual(crossRunLimitations.studyLimitations, {
+    [limitedRun.runId]: reportedLimitations,
+    [secondLimitedRun.runId]: reportedLimitations,
+  });
+  const cliCrossRunLimitations = await invokeCli(
+    ["studies", "compare", limitedRun.runId, secondLimitedRun.runId, "--json"],
+    { cwd },
+  );
+  assert.equal(cliCrossRunLimitations.exitCode, EXIT_CODES.OK);
+  assert.deepEqual(JSON.parse(cliCrossRunLimitations.stdout), crossRunLimitations);
+  const mcpCrossRunLimitations = await sendRpc("tools/call", {
+    name: "study_compare",
+    arguments: { runA: limitedRun.runId, runB: secondLimitedRun.runId },
+  });
+  assert.deepEqual(mcpCrossRunLimitations.result.structuredContent, crossRunLimitations);
+
   // 7. Read run resources (`summary`, `metrics`, `manifest`) via MCP `resources/read`
   for (const suffix of ["summary", "metrics", "manifest"]) {
     const r = await sendRpc("resources/read", { uri: `repotown://runs/${mcpRunData.runId}/${suffix}` });

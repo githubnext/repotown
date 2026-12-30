@@ -3,9 +3,11 @@ import { fail } from "../util.js";
 import { compare, draw, sample } from "./manifest.js";
 import { HOUR } from "./settings.js";
 import { H, same } from "./runners.js";
+import { isContributor } from "./review-requirements.js";
 
 export const byHead = (p, q) => compare(p.key, q.key) || compare(p.head, q.head);
 export const goal = p => Math.max(p.required, Number(p.route === "human" || p.route === "mixed"));
+export const currentReviewPath = p => !!p.H && same(p.H, H(p));
 
 function path(ctx, p, e) {
   if (ctx.history) return { route: "human", offerAt: null, bot: false };
@@ -17,7 +19,7 @@ function path(ctx, p, e) {
 }
 
 export function enroll(ctx, p, e) {
-  if (p.H && same(p.H, H(p))) return;
+  if (currentReviewPath(p)) return;
   const { route, offerAt, bot } = path(ctx, p, e);
   Object.assign(p, { H: H(p), route, offerAt, enrolledAt: ctx.now, firstHumanAt: null, firstBotAt: null,
     botState: bot ? "pending" : "off", botDue: bot ? offerAt ?? ctx.now + ctx.config.botDelayMinutes * 60 : null });
@@ -33,14 +35,14 @@ export function validateRoute(ctx, p, e) {
   }
   const { route, offerAt, bot } = path(ctx, p, e);
   const time = t => Number.isSafeInteger(t) && t >= p.opened && t <= ctx.now;
-  if (!p.managed || !same(p.H, H(p)) || p.route !== route || !time(p.enrolledAt) || p.offerAt !== offerAt ||
+  if (!p.managed || !currentReviewPath(p) || p.route !== route || !time(p.enrolledAt) || p.offerAt !== offerAt ||
       p.humanGoal !== goal(p) || p.botDue !== (bot ? offerAt ?? p.enrolledAt + ctx.config.botDelayMinutes * 60 : null) ||
       p.botState !== (!bot ? "off" : p.firstBotAt == null ? "pending" : "posted") ||
       (p.firstBotAt != null && (!bot || !time(p.firstBotAt) || p.firstBotAt < p.botDue)) ||
       (p.firstHumanAt == null ? p.reviewers.length : !time(p.firstHumanAt) || p.firstHumanAt < p.enrolledAt ||
         p.firstHumanAt < offerAt || !p.reviewers.length) ||
       p.botState === "pending" && p.botDue < ctx.now ||
-      new Set(p.reviewers).size !== p.reviewers.length || p.reviewers.some(id => p.contributors.includes(id)))
+      new Set(p.reviewers).size !== p.reviewers.length || p.reviewers.some(id => isContributor(p, id)))
     fail("Invalid saved review route");
 }
 

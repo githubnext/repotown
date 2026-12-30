@@ -128,6 +128,29 @@ test("strategy and task combinations preserve assignments, capability resolution
   }
 });
 
+test("activity capability resolution keeps learning separate from evidence metadata", () => {
+  const activity = interactionActivities("manual", "specification")[1];
+  const profile = createDeveloperProfile(12, "capability-resolution", 0, "engagement", {
+    learningRate: 0.2, forgettingRateDaily: 0,
+  });
+  const before = { ...profile.capabilities };
+  const supplied = { implementation: 0.8 };
+  recordDeveloperActivity(profile, {
+    activity: activity.id, at: 1, effortHours: 1, engagement: 1, feedback: 1, challenge: 1,
+    learningOpportunities: supplied,
+  });
+
+  assert.deepEqual(profile.history[0].requiredCapabilities, ["specification", "comprehension"]);
+  assert.deepEqual(profile.history[0].learningOpportunities, { implementation: 0.8 });
+  assert.ok(profile.capabilities.specification > before.specification);
+  assert.ok(profile.capabilities.comprehension > before.comprehension);
+  assert.equal(profile.capabilities.implementation, before.implementation);
+  supplied.implementation = 0.1;
+  activity.learningOpportunities.specification = 0;
+  assert.equal(profile.history[0].learningOpportunities.implementation, 0.8);
+  assert.equal(interactionActivities("manual", "specification")[1].learningOpportunities.specification, 1);
+});
+
 test("longitudinal learning requires human engagement and remains distinct from assisted task output", () => {
   const manual = createDeveloperProfile(12, "manual", 0);
   const delegated = createDeveloperProfile(12, "delegated", 0);
