@@ -1,7 +1,7 @@
 import design from "./ai-trust-design.json" with { type: "json" };
 import { draw } from "../../engine/modules/playbooks/manifest.js";
 
-const authors = ["ada", "bea", "cam", "dev"];
+export const authors = ["ada", "bea", "cam", "dev"];
 const domains = ["api", "test", "db"];
 const day = 86400, start = 9 * 3600;
 const count = (rows, predicate) => rows.filter(predicate).length;
@@ -27,7 +27,7 @@ function reports(arm) {
   return [report(24, "incident", "api-rollback"), ...(arm.recovery ? [report(48, arm.recovery, "api-retest")] : [])];
 }
 
-function arrivals(seed, index, load) {
+export function arrivals(seed, index, load) {
   if (index % 7 >= 5) return [];
   return Array.from({ length: load * authors.length }, (_, i) => {
     const id = `day${index}-${i}`, domain = domains[draw(domains.length, "ai-demand-v1", seed, id)];
@@ -46,6 +46,14 @@ export function aiTrustTown(seed, config) {
     skills: Object.fromEntries(domains.map(task => [task, 70 + draw(26, config.populationSeed ?? seed, "ai-skill-v1", id, task)])),
     proficiency: i % 2 ? "experienced" : "practiced", riskAversion: i % 3, communicationPercent: 100,
     sessionLimit: arm.sessions ?? 1, minimumScore: i < 4 ? 9 : 0,
+    ...(config.developerModel && config.interactionStrategy && i < 4 &&
+      { interactionStrategy: config.interactionStrategy }),
+    ...(config.developerModel && config.learningAlternative && i < 4 &&
+      { learningAlternative: config.learningAlternative }),
+    ...(config.developerModel && config.supervisionCapacity && i < 4 &&
+      { supervisionCapacity: config.supervisionCapacity }),
+    ...(config.developerModel && config.coordinationTooling != null && i < 4 &&
+      { coordinationTooling: config.coordinationTooling }),
     ...(arm.onboard && { aiTrust: { preset: i ? "cautious" : "enthusiastic", social: 1, usefulness: i ? .45 : .95 } }),
   }]));
   const disposition = { preset: arm.preset, usefulness: arm.usefulness ?? .65 };
@@ -60,6 +68,8 @@ export function aiTrustTown(seed, config) {
         runnerSlots: 2, meetings: [], weeklyCoins: 400, flakePercent: 0,
         delegationSpeedPercent: config.productivity ?? 100,
         repair: { thoroughness: arm.detection ?? 100, defectDensity: config.defectDensity ?? 7 },
+        ...(config.developerModel && { developerModel: true, organization: { exitPerTenThousand: 0 },
+          testing: { defaultStrategy: "traditional-ci", secondaryStrategies: ["exploratory"], flakinessBase: 0 } }),
         ...(arm.upgrade && { agentUpgrade: { hour: 48, mean: 98 } }),
         aiTrust: { model: arm.model, disposition, domains, draftOnly: !!arm.draft, control: arm.control ?? .5,
           mandatoryDays: arm.mandatoryDays ?? 0, additionalReview: !!arm.additionalReview, verificationMinutes: arm.minutes,
@@ -79,8 +89,8 @@ export function aiTrustTown(seed, config) {
 // Both hosts inject exactly this demand before the next day's first claim.
 export function advanceTrust(town, world, seed, config, index, advance = () => {
   for (let i = 0; i < 80; i++) world.step();
-}) {
-  const issues = index ? arrivals(config.workloadSeed ?? seed, index, parameters(config).load) : [];
+}, { addDemand = true, load = parameters(config).load } = {}) {
+  const issues = index && addDemand ? arrivals(config.workloadSeed ?? seed, index, load) : [];
   if (issues.length) {
     const state = town.toState(world.model);
     state.issues.push(...issues);
@@ -95,6 +105,14 @@ export function trustObservation(world) {
   const { stats, payroll, error } = world.playbooks.snapshot();
   if (error || world.errors?.length) throw new Error(error ?? JSON.stringify(world.errors));
   const population = residents.filter(p => authors.includes(p.id));
+  const organization = world.playbooks.organization();
+  const developers = organization?.actors.filter(actor => authors.includes(actor.id)) ?? [];
+  const exposure = developers.map(actor => ({
+    hours: Object.values(actor.developerActivities?.hours ?? {}).reduce((a, b) => a + b, 0),
+    share: actor.developerMeasurements?.cognitiveParticipation ?? 0,
+  }));
+  const activityHours = exposure.reduce((sum, row) => sum + row.hours, 0);
+  const cognitiveParticipation = activityHours ? exposure.reduce((n, r) => n + r.share * r.hours, 0) / activityHours : 0;
   const ada = population.find(p => p.id === "ada"), current = timeline.at(-1);
   const choices = population.flatMap(p => p.choices).filter(c => c.eligible);
   const uses = choices.filter(c => c.action === "delegate");
@@ -119,9 +137,10 @@ export function trustObservation(world) {
     spread: count(population, p => p.id !== "ada" && p.voluntary),
     indirectFailures: count(population.flatMap(p => p.events), e => !e.direct && ["incident", "test", "review"].includes(e.outcome)),
     backlog: current.backlog, escaped: current.escaped, defective: stats.defectiveMerges, merges: stats.merges,
+    cognitiveParticipation,
     open: count(world.model.entities, e => e.kind === "pull" && ["draft", "open"].includes(e.state)),
     payroll: payroll.paid, reviewHours: stats.reviewSeconds / 3600, steeringHours: stats.steeringSeconds / 3600 };
   return { delegations: uses.length, verified: metrics.verified, trust: Math.round(100 * ada.trust),
     distrust: Math.round(100 * ada.distrust), failures: ada.history.failures, merges: stats.merges, debt: economy.debt,
-    value: economy.value, net: economy.net, backlog: metrics.backlog, metrics: JSON.stringify(metrics) };
+    value: economy.value, net: economy.net, backlog: metrics.backlog, cognitiveParticipation, metrics: JSON.stringify(metrics) };
 }

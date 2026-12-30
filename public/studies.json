@@ -318,6 +318,164 @@
     "assets": ["ai-trust-town.js", "ai-trust-design.json"]
   },
   {
+    "id": "developer-assistance-productivity",
+    "title": "Developer Assistance Productivity",
+    "question": "Under matched work, how does access to coding agents change merged output, unfinished demand and activity-level cognitive participation?",
+    "odd": "augmented-developer.md#study-h-assistance-productivity",
+    "historicalDoc": "augmented-developer.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "metrics": ["merges", "cleanMerges", "unfinishedDemand", "openPulls", "backlog", "humanHours", "agentHours",
+      "reviewHours", "steeringHours", "inferenceCost", "escapedSeverity", "delegations", "verified", "cognitiveParticipation", "observedDays"],
+    "limitations": [
+      { "id": "assistance-exposure", "classification": "unidentifiable", "quantity": "Causal effect of voluntary adoption", "basis": "Access is assigned; individual use is endogenous. Merges are not releases." }
+    ],
+    "metricDefinitions": {
+      "cleanMerges": { "epistemicStatus": "latent", "label": "Defect-free merges", "direction": "higher" },
+      "escapedSeverity": { "epistemicStatus": "latent", "unit": "severity points", "direction": "lower" },
+      "unfinishedDemand": { "unit": "open issues", "direction": "lower" },
+      "backlog": { "label": "Waiting for review", "unit": "pull requests" },
+      "inferenceCost": { "unit": "simulated coins", "direction": "lower" },
+      "verified": { "label": "Delegations independently reviewed", "unit": "pull requests" },
+      "cognitiveParticipation": {
+        "direction": "neutral",
+        "unit": "fraction",
+        "label": "Activity-level cognitive participation",
+        "denominator": "Total modeled development activity effort",
+        "description": "Effort-weighted human participation × cognitive engagement from assumed activity compositions; not an independent attention measure."
+      }
+    },
+    "assets": ["developer-assistance-productivity.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json",
+      "developer-assistance-productivity.json"]
+  },
+  {
+    "id": "developer-skill-formation",
+    "title": "Developer Skill Formation",
+    "question": "How do manual, tutor and delegator strategies during matched work relate to subsequent unassisted task outcomes?",
+    "odd": "augmented-developer.md#study-i-skill-formation-and-unassisted-performance",
+    "historicalDoc": "augmented-developer.md",
+    "exploreMode": "snapshot",
+    "measurementVersion": 2,
+    "interpretation": "Matched clean towns receive trained capabilities only. Outcomes are synthetic, not evidence of human mastery. Neutral controls suppress learning. The delayed replica receives no immediate test practice.",
+    "metrics": ["heldOutMergedPulls", "heldOutSubmittedPullRequests", "heldOutOpenIssues",
+      "heldOutHumanActivityHours", "heldOutCognitiveParticipation", "independentPerformance", "delayedRetention", "transferPerformance",
+      "diagnosisRate", "explanationRate", "recognitionRate", "confidenceCalibration", "latentImplementation", "latentVerification",
+      "merges", "cleanMerges", "unfinishedDemand", "openPulls", "backlog", "humanHours", "reviewHours", "steeringHours",
+      "agentHours", "inferenceCost", "escapedSeverity", "delegations", "verified", "observedDays"],
+    "limitations": [
+      { "id": "assessment", "quantity": "Human proficiency", "classification": "unidentifiable", "basis": "Delivery includes reviewer availability. Structured response probes use synthetic conditional detection, not free-form code comprehension or an external exam." },
+      { "id": "retention", "quantity": "Long-term retention rate", "classification": "unidentifiable", "basis": "The 28-day no-practice contrast uses assumed forgetting, not a longitudinal human cohort." }
+    ],
+    "metricDefinitions": {
+      "latentImplementation": { "epistemicStatus": "latent", "unit": "fraction", "direction": "neutral" },
+      "latentVerification": { "epistemicStatus": "latent", "unit": "fraction", "direction": "neutral" },
+      "cleanMerges": { "epistemicStatus": "latent", "direction": "higher" },
+      "escapedSeverity": { "epistemicStatus": "latent", "unit": "severity points", "direction": "lower" },
+      "backlog": { "label": "Waiting for review", "unit": "pull requests" },
+      "inferenceCost": { "unit": "simulated coins", "direction": "lower" },
+      "unfinishedDemand": { "unit": "open issues", "direction": "lower" },
+      "verified": { "label": "Delegations independently reviewed", "unit": "pull requests" },
+      "independentPerformance": { "unit": "fraction", "missingSentinel": -1, "direction": "higher" },
+      "delayedRetention": { "unit": "fraction", "missingSentinel": -1, "direction": "higher" },
+      "transferPerformance": { "unit": "fraction", "missingSentinel": -1, "direction": "higher" },
+      "diagnosisRate": { "unit": "fraction", "missingSentinel": -1 },
+      "explanationRate": { "unit": "fraction", "missingSentinel": -1 },
+      "recognitionRate": { "unit": "fraction", "missingSentinel": -1 },
+      "confidenceCalibration": { "unit": "signed error", "missingSentinel": -2, "direction": "neutral" },
+      "heldOutSubmittedPullRequests": {
+        "missingSentinel": -1,
+        "direction": "higher",
+        "unit": "pull requests",
+        "label": "Unassisted assessment submissions",
+        "denominator": "Matched fresh-demand assessment issues",
+        "description": "Submissions in the isolated immediate assessment, regardless of later merge."
+      },
+      "heldOutMergedPulls": {
+        "missingSentinel": -1,
+        "direction": "higher",
+        "unit": "pull requests",
+        "label": "Unassisted assessment merges",
+        "denominator": "Four unassisted assessment issues",
+        "description": "Count of matched fresh-demand pull requests merged by the three-day unassisted follow-up cutoff."
+      },
+      "heldOutOpenIssues": {
+        "missingSentinel": -1,
+        "direction": "lower",
+        "unit": "issues",
+        "label": "Unfinished assessment issues",
+        "denominator": "Issues introduced in the immediate assessment",
+        "description": "Assessment issues still open after the three-day unassisted follow-up; includes unstarted or unmerged work."
+      },
+      "heldOutHumanActivityHours": {
+        "missingSentinel": -1,
+        "direction": "lower",
+        "unit": "modeled hours",
+        "label": "Modeled human activity effort",
+        "denominator": "Assessment activity effort",
+        "description": "Non-travel human engineering time in the isolated immediate assessment, including unfinished work."
+      },
+      "heldOutCognitiveParticipation": {
+        "missingSentinel": -1,
+        "direction": "neutral",
+        "unit": "fraction",
+        "label": "Assessment cognitive participation",
+        "denominator": "Modeled assessment activity effort",
+        "description": "Effort-weighted human participation × cognitive engagement from assumed manual activity compositions."
+      }
+    },
+    "assets": ["developer-skill-formation.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json",
+      "developer-skill-formation.json"]
+  },
+  {
+    "id": "developer-supervision-saturation",
+    "title": "Developer Supervision Saturation",
+    "question": "When does concurrent agent delegation exceed effective human supervision capacity?",
+    "odd": "augmented-developer.md#study-j-supervision-saturation",
+    "historicalDoc": "augmented-developer.md",
+    "exploreMode": "snapshot",
+    "interpretation": "Canonical NPC activity is compared across matched supervision capacity and coordination tooling; outcomes remain synthetic mechanism evidence.",
+    "measurementVersion": 2,
+    "metrics": ["merges", "cleanMerges", "unfinishedDemand", "openPulls", "backlog", "delegations", "verified",
+      "humanHours", "reviewHours", "agentHours", "inferenceCost", "escapedSeverity", "steeringHours", "supervisionLoad",
+      "peakLoad", "overloadFraction", "unattendedSessionHours", "reconstructionHours", "exposedSupervisors",
+      "verificationBacklog", "completedSessions", "cognitiveParticipation", "observedDays"],
+    "factorial": {
+      "factors": [
+        { "id": "capacity", "field": "supervisionCapacity", "name": "Base supervision capacity", "low": 1, "high": 4 },
+        { "id": "tooling", "field": "coordinationTooling", "name": "Coordination tooling", "low": 0, "high": 1 }
+      ],
+      "metrics": ["merges", "cleanMerges", "unfinishedDemand", "humanHours", "steeringHours", "reconstructionHours",
+        "overloadFraction", "supervisionLoad", "unattendedSessionHours", "escapedSeverity", "inferenceCost"]
+    },
+    "limitations": [
+      { "id": "supervision", "quantity": "Human supervision capacity", "classification": "unidentifiable", "basis": "Capacity, tooling multiplier and reconstruction time are synthetic. Inspect exposure and paired contrasts before interpretation." }
+    ],
+    "metricDefinitions": {
+      "cleanMerges": { "epistemicStatus": "latent", "direction": "higher" },
+      "escapedSeverity": { "epistemicStatus": "latent", "unit": "severity points", "direction": "lower" },
+      "unfinishedDemand": { "unit": "open issues", "direction": "lower" },
+      "backlog": { "label": "Waiting for review", "unit": "pull requests" },
+      "inferenceCost": { "unit": "simulated coins", "direction": "lower" },
+      "verified": { "label": "Delegations independently reviewed", "unit": "pull requests" },
+      "overloadFraction": { "unit": "fraction", "direction": "lower", "denominator": "Elapsed author-seconds" },
+      "exposedSupervisors": { "unit": "authors", "direction": "neutral" },
+      "supervisionLoad": {
+        "direction": "neutral",
+        "unit": "agent sessions per effective capacity",
+        "label": "Supervision load",
+        "description": "Mean per-author load integrated over elapsed simulated time, including idle intervals. CI waits hold slots but not attention."
+      },
+      "cognitiveParticipation": {
+        "direction": "neutral",
+        "unit": "fraction",
+        "label": "Activity-level cognitive participation",
+        "description": "Effort-weighted human participation and cognitive engagement from canonical activity compositions."
+      }
+    },
+    "assets": ["developer-supervision-saturation.js", "developer-schema.js", "developer-town.js", "ai-trust-town.js", "ai-trust-design.json",
+      "developer-supervision-saturation.json"]
+  },
+  {
     "id": "green-storm",
     "title": "Green Storm",
     "question": "How do retry policies affect recovery and runner demand under different loads?",

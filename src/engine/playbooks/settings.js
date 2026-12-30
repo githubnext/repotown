@@ -15,6 +15,7 @@ import { architectureSettings, validateOperations } from "../software/graph.js";
 import { discussionSettings } from "./deliberation.js";
 import { testingSettings } from "./testing.js";
 import { normalizeCalendar, utcToSeconds, validateCalendar } from "./calendar.js";
+import { DEVELOPER_INTERACTION_STRATEGIES, DEVELOPER_LEARNING_ALTERNATIVES } from "../developer-model.js";
 
 export { HOUR, DAY, WEEK } from "./calendar.js";
 export const STEERING = freeze({
@@ -46,6 +47,10 @@ const queueBounds = {
 function limits(input, bounds, at) {
   return Object.fromEntries(Object.entries(bounds).map(([key, [initial, lo, hi]]) =>
     [key, whole(key in input ? input[key] : initial, lo, hi, `${at}.${key}`)]));
+}
+function bounded(value, at, lo = 0, hi = 1) {
+  if (!Number.isFinite(value) || value < lo || value > hi) fail(`${at} must be from ${lo} to ${hi}`);
+  return value;
 }
 function mergeQueue(input) {
   const at = "game.simulation.mergeQueue";
@@ -152,7 +157,7 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "actions", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation", "testing",
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation", "testing", "developerModel",
     "startSecond", "startDate", "calendar", "teamCalendars", "closures"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
@@ -161,6 +166,8 @@ export function settings(input = {}) {
   oneOf(reviewerPolicy, ["board", "expert", "load", "balanced", "distribute", "reputation", "random"], `${at}.reviewerPolicy`);
   if (typeof explain !== "boolean") fail(`${at}.explain must be a boolean`);
   if (typeof cafeteria !== "boolean") fail(`${at}.cafeteria must be a boolean`);
+  const developerModel = input.developerModel ?? false;
+  if (typeof developerModel !== "boolean") fail(`${at}.developerModel must be a boolean`);
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input || "actions" in input;
   if ("actions" in input) actionConfig(input.actions);
@@ -175,7 +182,7 @@ export function settings(input = {}) {
       fail(`${at}.teamCalendars must map team IDs to calendars`);
     for (const team of Object.keys(input.teamCalendars)) id(team, `${at}.teamCalendars`);
   }
-  const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+  const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain, developerModel,
     ...("actions" in input && { actions: structuredClone(input.actions) }),
     ...("startSecond" in input && { startSecond: whole(input.startSecond, 0, Number.MAX_SAFE_INTEGER - 604800, `${at}.startSecond`) }),
     ...("startDate" in input && { startDate: input.startDate }),
@@ -188,7 +195,7 @@ export function settings(input = {}) {
     ...("testing" in input && input.testing !== false && { testing: testingSettings(input.testing) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
     ...(adoption && { adoption }),
-    ...("organization" in input || adoption ? { organization: organizationSettings("organization" in input ?
+    ...("organization" in input || adoption || developerModel ? { organization: organizationSettings("organization" in input ?
       input.organization : { exitPerTenThousand: 0 }) } : {}),
     ...("objective" in input && { objective: objectiveSettings(input.objective) }),
     ...("agentUpgrade" in input && { agentUpgrade: agentUpgrade(input.agentUpgrade) }),
@@ -229,7 +236,7 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "responsibilities", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust", "calendar"], where);
+    fields(person, ["role", "responsibilities", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust", "calendar", "interactionStrategy", "learningAlternative", "learningRate", "forgettingRateDaily", "supervisionCapacity", "coordinationTooling"], where);
     if ("calendar" in person) validateCalendar(person.calendar, `${where}.calendar`);
     if ("responsibilities" in person) {
       list(person.responsibilities, 2, `${where}.responsibilities`);
@@ -249,6 +256,12 @@ export function settings(input = {}) {
     if ("team" in person) id(person.team, `${where}.team`);
     if ("buddies" in person) list(person.buddies, MAX_PEOPLE, `${where}.buddies`);
     if ("proficiency" in person) oneOf(person.proficiency, Object.keys(STEERING), `${where}.proficiency`);
+    if ("interactionStrategy" in person) oneOf(person.interactionStrategy, DEVELOPER_INTERACTION_STRATEGIES, `${where}.interactionStrategy`);
+    if ("learningAlternative" in person) oneOf(person.learningAlternative, DEVELOPER_LEARNING_ALTERNATIVES, `${where}.learningAlternative`);
+    if ("learningRate" in person) bounded(person.learningRate, `${where}.learningRate`);
+    if ("forgettingRateDaily" in person) bounded(person.forgettingRateDaily, `${where}.forgettingRateDaily`, 0, 0.1);
+    if ("supervisionCapacity" in person) whole(person.supervisionCapacity, 1, 32, `${where}.supervisionCapacity`);
+    if ("coordinationTooling" in person) bounded(person.coordinationTooling, `${where}.coordinationTooling`);
     if ("sessionLimit" in person) whole(person.sessionLimit, 0, 8, `${where}.sessionLimit`);
     if ("minimumScore" in person) whole(person.minimumScore, -100, 100, `${where}.minimumScore`);
     if ("riskAversion" in person) whole(person.riskAversion, 0, 10, `${where}.riskAversion`);
@@ -275,7 +288,8 @@ export function settings(input = {}) {
 export function developer(config, id) {
   const profile = Object.hasOwn(config.developers, id) ? config.developers[id] : {};
   return { id, role: "developer", team: "", buddies: [], riskAversion: 1, minimumScore: 0, affinity: {}, switchCost: 0,
-    sessionLimit: 2, proficiency: "practiced", communicationPercent: 80, familiarity: 50, ...profile };
+    sessionLimit: 2, proficiency: "practiced", communicationPercent: 80, familiarity: 50,
+    learningAlternative: "engagement", supervisionCapacity: 1, coordinationTooling: 0, ...profile };
 }
 export const responsible = (person, task) => person?.responsibilities?.includes(task) ??
   (task === "planning" ? person?.role === "pm" : person?.role !== "pm");

@@ -6,6 +6,7 @@ import { preferenceFor } from "./organization.js";
 import { DAY, HOUR, WEEK, STEERING, URGENCY, competency, developer, localChecks, protectedPull, sizeOf } from "./settings.js";
 import { productScore } from "./product.js";
 import { aiTerms } from "./ai-trust.js";
+import { supervisionDemand } from "./supervision.js";
 import { threshold } from "./townbyte.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
@@ -281,7 +282,13 @@ function delegationOffers(ctx, person, item, offer) {
     for (let n = minimum + 1; n <= Math.min(2, reviewers.length); n++) options.push(n);
   }
   return options.map(reviews => {
-    const terms = aiTerms(resident, config, item.domain, ctx.now, person.riskAversion, reviews, offer.draft, item.priority === "security");
+    const developerSettings = ctx.config.developerModel ? developer(ctx.config, person.id) : null;
+    const personalConfidence = developerSettings
+      ? ctx.org?.actors.get(person.id)?.developerProfile?.beliefs?.personalConfidence
+      : undefined;
+    const supervisionLoad = developerSettings ? supervisionDemand(ctx, person.id).supervisionLoad : undefined;
+    const terms = aiTerms(resident, config, item.domain, ctx.now, person.riskAversion, reviews, offer.draft,
+      item.priority === "security", personalConfidence, supervisionLoad);
     const bonus = Object.values(terms).reduce((n, x) => n + x, 0);
     return { ...offer, parts: { ...offer.parts, ...terms }, score: offer.score + bonus,
       numerator: offer.numerator + bonus * offer.expectedMinutes100, reviews,

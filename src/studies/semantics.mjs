@@ -207,7 +207,7 @@ export function extractMetricSeries(entry, samples, meta, plannedSeeds) {
       bySeed.set(seedKey, null);
       continue;
     }
-    const cleaned = studyMetricValue(entry, raw, meta.name);
+    const cleaned = raw === meta.sentinel ? null : studyMetricValue(entry, raw, meta.name);
     if (cleaned === null) {
       if (meta.censoredWhenSentinel) censoredCount++;
       else missingCount++;
@@ -1212,6 +1212,29 @@ export function reduceStudyResults(input) {
   const factorialEffects = factorial
     ? estimateFactorialEffects(factorial, trials, seeds, entryLike, `${templateId || studyId}:factorial`)
     : null;
+
+  if (templateId === "developer-supervision-saturation" && factorialEffects && !versionMismatchCount) {
+    const low = trials.filter(r => r.config?.supervisionCapacity === 1 && r.config.coordinationTooling === 0);
+    const exposed = low.filter(r => r.state.exposedSupervisors > 0);
+    const exercised = exposed.filter(r => r.state.reconstructionHours > 0);
+    const outcomeEffect = factorialEffects.mainEffects?.filter(e => e.metric === "merges") ?? [];
+    if (trials.length !== armNames.length * seeds.length || factorialEffects.status === "invalid-design" ||
+        armNames.length !== 4 || low.length !== seeds.length) {
+      outcome.reason = "Incomplete supervision factorial: all four matched cells are required.";
+    } else if (!exposed.length) {
+      outcome.reason = "Insufficient treatment exposure: no low-capacity supervisor exceeded capacity.";
+    } else if (!exercised.length) {
+      outcome.reason = "Disconnected mechanism: overload was observed but no context reconstruction consumed attention.";
+    } else if (exercised.length < outcome.minPairedSeedsRequired) {
+      outcome.decision = "insufficient-evidence";
+      outcome.reason = `Insufficient power: ${exercised.length} exposed seed blocks with intervention, minimum ${outcome.minPairedSeedsRequired}.`;
+    } else {
+      const label = outcomeEffect.some(e => e.fwerSupported) ? "A merge main effect survived multiplicity correction" :
+        "Merge main effects are inconclusive after multiplicity correction";
+      outcome.reason = `${label}. Reconstruction consumed attention in ${exercised.length}/${seeds.length} baseline blocks. ` +
+        "Inspect paired factorial intervals and interaction; no empirical winner.";
+    }
+  }
 
   return {
     studyId,

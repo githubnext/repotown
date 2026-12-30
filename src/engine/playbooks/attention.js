@@ -24,6 +24,8 @@ import agentSession from "./agent-session.sb.json" with { type: "json" };
 import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
 import { commitAndPush } from "./git.js";
 import { calendarFor, inReviewWindow, nextBoundary, nextReviewBoundary, onDuty, WORK_END, WORK_START } from "./calendar.js";
+import { developerProductivityMultiplier, retainDeveloperPractice } from "../developer-model.js";
+import { accountSupervision, supervisionDemand } from "./supervision.js";
 
 export { onDuty } from "./calendar.js";
 export const onDutyFor = (ctx, id) => onDuty(ctx.now, calendarFor(ctx.config, id));
@@ -217,7 +219,11 @@ export function assignment(ctx, offer) {
   const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
   const base = (offer.verificationMinutes ?? sample(minutes(model, "work"), ...samples, "work")) * 60 * size +
     (action === "review" ? reviewEffort(item) * 60 : 0);
-  const effort = action === "code" && ctx.org ? 60 * Math.ceil(base / 60 * (1 - .35 * knowledge(ctx, owner, item))) : base;
+  let effort = action === "code" && ctx.org ? 60 * Math.ceil(base / 60 * (1 - .35 * knowledge(ctx, owner, item))) : base;
+  const profile = ctx.config.developerModel && ctx.org?.actors.get(owner)?.developerProfile;
+  if (profile) retainDeveloperPractice(profile, ctx.now);
+  if (profile && action === "code")
+    effort = 60 * Math.max(1, Math.round(effort / 60 / developerProductivityMultiplier(profile, "manual", "implementation")));
   const agent = action === "delegate" || offer.assisted, cognitive = action !== "investigate", task = taskOf(offer);
   const steering = STEERING[person.proficiency];
   const job = {
@@ -252,6 +258,7 @@ export function assignment(ctx, offer) {
       job.left += ctx.config.repair.transferMinutes * 60;
     }
     assignFindings(job, item);
+    if (profile && !job.assisted) job.speed *= developerProductivityMultiplier(profile, "manual", "correction");
     if (item.architecture?.stale && (!job.artifact || job.artifact === "code")) {
       job.rebaseArchitecture = item.architecture.stale;
       job.rebaseTargets = item.architecture.invalidated;
@@ -264,6 +271,10 @@ export function assignment(ctx, offer) {
     job.patchLines = job.findingIndexes.reduce((n, index) => n + item.bugs[index].components.length, 0);
   }
   if (agent) {
+    if (profile) {
+      job.steering = { brief: 0, ask: 0, verify: 0 };
+      job.steeringRequestedAt = ctx.now;
+    }
     interrupt(ctx, owner, "voluntary", "delegate", target, steering.brief * 60);
     job.clarify = !job.assisted && draw(100, ...samples, "clarify") < steering.clarify;
   } else if (action === "chat") job.template = offer.template;
@@ -379,6 +390,13 @@ function agentPhase(ctx, job) {
     const profile = STEERING[developer(ctx.config, job.owner).proficiency];
     if (job.phase === "ask") job.response = { phase: personal.start };
     else job.left = profile[job.phase] * 60;
+    if (job.steering) {
+      job.steeringRequestedAt = ctx.now;
+      const { supervisionLoad, saturated } = supervisionDemand(ctx, job.owner);
+      // Reconstruct the excess share of context on the same human clock as steering.
+      job.reconstruct = saturated ? Math.ceil(ctx.config.setupMinutes * 60 * (1 - 1 / supervisionLoad)) : 0;
+      if (job.phase !== "ask") job.left += job.reconstruct;
+    }
     interrupt(ctx, job.owner, job.phase === "ask" ? "question" : "agent", job.phase, job.target,
       (job.phase === "ask" ? profile.answering : profile[job.phase]) * 60);
   }
@@ -408,7 +426,7 @@ export function transition(ctx, job, host) {
     ctx.dirty = true;
     if (job.response) {
       personal.step(task, "answer");
-      job.left = STEERING[developer(ctx.config, job.owner).proficiency].answering * 60;
+      job.left = STEERING[developer(ctx.config, job.owner).proficiency].answering * 60 + (job.reconstruct ?? 0);
       return;
     }
     advanceTask(job, coding(job.action) ? "code" : "work");
@@ -494,6 +512,7 @@ export function interval(ctx, end, host) {
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
   accountDuty(ctx, dt);
+  if (ctx.config.developerModel && ctx.org) accountSupervision(ctx, active, dt);
   for (const j of projects) {
     j.left -= dt;
     ctx.org.invested += dt * (j.recipient ? 2 : 1);
@@ -519,6 +538,11 @@ export function interval(ctx, end, host) {
       const actor = ctx.org.actors.get(job.owner);
       actor.seconds += dt;
       actor.last = ctx.now + dt;
+      if (!travel && actor.developerProfile) {
+        const clock = actor.developerProfile.supervision;
+        clock.humanSeconds += dt;
+        if (job.action === "repair") clock.reworkSeconds += dt;
+      }
     }
     if (!travel && ctx.objective) accountChild(ctx, job, dt);
     if (job.action === "review" && !travel && cognitive(job) && sufficient(ctx, job)) {
@@ -531,8 +555,9 @@ export function interval(ctx, end, host) {
       if (ctx.adoption.reports.some(r => r.id === issue && r.effect !== "feature"))
         ctx.adoption.metrics.maintenanceSeconds += dt;
     }
-    if (!travel && p?.recoveryId && ["investigate", "repair", "review"].includes(job.action))
-      recordWork(ctx, p.recoveryId, job.owner, job.assisted && suspended(job) ? "agent" : job.action, dt);
+    const recoveryId = job.investigationEpisode === undefined ? p?.recoveryId : job.investigationEpisode;
+    if (!travel && recoveryId && ["investigate", "repair", "review"].includes(job.action))
+      recordWork(ctx, recoveryId, job.owner, job.assisted && suspended(job) ? "agent" : job.action, dt);
     if (travel) {
       ctx.stats.travelSeconds += dt;
       host.move(job.owner, dt, travel);
@@ -541,7 +566,18 @@ export function interval(ctx, end, host) {
     } else if (cognitive(job) && !accumulate(ctx, job, dt)) {
       if (repair) repair.flowSeconds += dt;
     } else if (job.left) {
-      if (agentJob(job) && !suspended(job)) ctx.stats.steeringSeconds += dt;
+      if (agentJob(job) && !suspended(job)) {
+        ctx.stats.steeringSeconds += dt;
+        if (ctx.config.developerModel && ctx.org) {
+          const state = ctx.org.actors.get(job.owner).developerProfile.supervision;
+          const seconds = Math.min(job.reconstruct ?? 0, dt);
+          state.steeringSeconds += dt;
+          state.reconstructionSeconds += seconds;
+          job.reconstruct = (job.reconstruct ?? 0) - seconds;
+          job.steering ??= { brief: 0, ask: 0, verify: 0 };
+          job.steering[job.phase] += dt - seconds;
+        }
+      }
       if (repair) {
         if (["preparing", "brief", "think"].includes(job.phase)) repair.preparationSeconds += dt;
         else repair.verificationSeconds += dt;

@@ -41,6 +41,7 @@ import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
  * @property {Record<string, string>} [authorBom]
  * @property {boolean} [authorAssumptionFault]
  * @property {string[]} discoveredBy
+ * @property {Record<string, any>[]} evidence
  * @property {number | null} firstObservedAt
  * @property {number | null} confirmedAt
  * @property {number | null} fixedAt
@@ -402,11 +403,38 @@ export function createLatentDefect(input = {}) {
     ...(input.authorBom ? { authorBom: structuredClone(input.authorBom) } : {}),
     authorAssumptionFault: Boolean(input.authorAssumptionFault ?? false),
     discoveredBy: Array.isArray(input.discoveredBy) ? [...input.discoveredBy] : [],
+    evidence: structuredClone(input.evidence ?? []),
     firstObservedAt: input.firstObservedAt ?? null,
     confirmedAt: input.confirmedAt ?? null,
     fixedAt: input.fixedAt ?? null,
     escapedAt: input.escapedAt ?? null,
   };
+}
+
+// One observation per detector and attempt, not one new benefit per sighting.
+export function recordTestingEvidence(defect, observation) {
+  const revision = /^\d+$/.test(defect.codeRevision) ? Number(defect.codeRevision) : defect.codeRevision;
+  const { strategy, actor, channel, checkId, assetId = null, observedAt, confirmedAt = null,
+    investigationId = null } = observation;
+  const evidence = defect.evidence ??= [];
+  let row = evidence.find(e => e.revision === revision && e.checkId === checkId &&
+    e.strategy === strategy && e.assetId === assetId && e.actorId === actor);
+  if (!row) {
+    row = { defectId: defect.id, revision, strategy, actorId: actor, channel, checkId, assetId, observedAt, confirmedAt: null };
+    evidence.push(row);
+  }
+  if (investigationId) row.investigationId ??= investigationId;
+  defect.firstObservedAt ??= observedAt;
+  if (confirmedAt == null) {
+    if (defect.status === "latent") defect.status = "suspected";
+    return false;
+  }
+  const first = defect.confirmedAt == null;
+  row.confirmedAt ??= confirmedAt;
+  defect.confirmedAt ??= confirmedAt;
+  if (defect.status === "latent" || defect.status === "suspected") defect.status = "confirmed";
+  if (!defect.discoveredBy.includes(strategy)) defect.discoveredBy.push(strategy);
+  return first;
 }
 
 /**
@@ -426,6 +454,7 @@ export function observableDefects(defects) {
       category: d.status === "confirmed" || d.status === "fixed" ? d.discoverability.category : "unknown",
       affectedComponents: [...d.discoverability.affectedComponents],
       discoveredBy: [...d.discoveredBy],
+      evidence: structuredClone((d.evidence ?? []).filter(e => e.confirmedAt != null)),
       firstObservedAt: d.firstObservedAt,
       confirmedAt: d.confirmedAt,
       fixedAt: d.fixedAt,
@@ -497,8 +526,9 @@ export function evaluateConditionalDetection(defect, context) {
   const envFidelity = unit(context.environmentFidelity, 0.80);
   const reqQuality = unit(context.requirementsQuality, 0.68);
   const expertise = unit(context.npcExpertise, 0.62);
+  const verification = unit(context.npcVerification, expertise);
   const familiarity = unit(context.componentFamiliarity, 0.58);
-  const timeBudget = Math.max(0.05, Number.isFinite(context.availableTimeHours) ? context.availableTimeHours : 1);
+  const timeBudget = Math.max(0, Number.isFinite(context.availableTimeHours) ? context.availableTimeHours : 1);
   const fatigue = unit(context.explorationFatigue, 0);
   const priorExploratory = unit(context.priorExploratoryKnowledge, 0);
   const duplicatePenalty = asset?.duplicateOf ? (1 - 0.88 * unit(asset.redundancy, 0.9)) : (1 - 0.45 * unit(asset?.redundancy, 0));
@@ -563,8 +593,11 @@ export function evaluateConditionalDetection(defect, context) {
   let oraclePower;
   if (strategy.evaluation === "human") {
     const domainFit = clamp(1 - 1.15 * Math.max(0, disc.domainKnowledgeRequired - (0.65 * expertise + 0.35 * familiarity)), 0.15, 1);
-    const ambiguityHandling = 1 - 0.52 * disc.specificationAmbiguity * (1 - 0.85 * expertise);
-    oraclePower = (0.14 + 0.60 * expertise + 0.22 * familiarity) * domainFit * ambiguityHandling * (1 - 0.28 * fatigue);
+    const ambiguityHandling = 1 - 0.52 * disc.specificationAmbiguity * (1 - 0.85 * verification);
+    oraclePower = (0.14 + 0.60 * verification + 0.22 * familiarity) * domainFit * ambiguityHandling * (1 - 0.28 * fatigue);
+    if (context.effectiveReviewHours != null) {
+      oraclePower *= 1 - Math.exp(-4 * Math.max(0, context.effectiveReviewHours));
+    }
   } else if (strategy.evaluation === "invariants") {
     const invariantFit = 1 - 0.58 * disc.specificationAmbiguity - 0.34 * disc.domainKnowledgeRequired * (1 - reqQuality);
     oraclePower = (0.22 + 0.78 * oracleQuality) * clamp(invariantFit, 0.12, 1);
@@ -959,7 +992,7 @@ export function runAgenticTestPipeline(input = {}) {
  * Single-entry economic ledger for manual, exploratory, automated and agentic testing.
  * Enforces exact single-charge conservation per entryId.
  */
-export function createTestingLedger(rates = {}) {
+export function createTestingLedger(rates = {}, saved = null) {
   const pricing = { ...DEFAULT_RATES, ...rates };
   const seen = new Set();
   const categories = {
@@ -976,6 +1009,16 @@ export function createTestingLedger(rates = {}) {
   };
   /** @type {Array<{ tick: number, manualCost: number, automatedCost: number, incidentCost: number, uniqueDefects: number }>} */
   const timeline = [];
+  if (saved) {
+    for (const key of Object.keys(categories)) {
+      const amount = saved.categories[key];
+      if (!Number.isFinite(amount) || amount < 0) fail("Invalid saved testing costs");
+      categories[key] = amount;
+    }
+    for (const row of saved.timeline) timeline.push({ ...row });
+    checkConservation();
+  }
+  const priorEntries = saved?.entriesCharged ?? 0;
 
   function charge(entryId, category, amount, tick = 0) {
     if (typeof entryId !== "string" || !entryId) fail("Testing ledger entryId is required");
@@ -1078,7 +1121,7 @@ export function createTestingLedger(rates = {}) {
       projectedBreakEvenTick,
       marginalDiscoveryValue: mdv,
       severityWeightedMdv,
-      entriesCharged: seen.size,
+      entriesCharged: priorEntries + seen.size,
     };
   }
 
@@ -1091,7 +1134,9 @@ export function createTestingLedger(rates = {}) {
     return true;
   }
 
-  return { pricing, charge, chargeEngineeringHours, summary, checkConservation, hasCharged: id => seen.has(id) };
+  const snapshot = () => ({ categories: { ...categories }, entriesCharged: priorEntries + seen.size,
+    timeline: structuredClone(timeline) });
+  return { pricing, charge, chargeEngineeringHours, summary, snapshot, checkConservation, hasCharged: id => seen.has(id) };
 }
 
 /**
@@ -1149,7 +1194,8 @@ export function evaluateCheckExecution({
   const brokenAssetIds = [];
   const failingAssetIds = new Set();
 
-  const liveDefects = defects.filter(d => d.status === "latent" || d.status === "suspected");
+  const evidence = [];
+  const liveDefects = defects.filter(d => d.status !== "fixed" && d.status !== "escaped");
   for (const asset of activeAssets) {
     const assetKey = `${seed}|asset-exec|${runKey}|${asset.id}|${executionOrdinal}`;
     if (hash(`${assetKey}|broken`) < (asset.brokenAssertion ?? 0)) {
@@ -1174,7 +1220,11 @@ export function evaluateCheckExecution({
         availableTimeHours: Math.max(0.2, (asset.executionCost * 0.6) / Math.max(1, asset.cohortSize ?? 1)),
       });
       if (res.triggered) triggeredDefects.add(defect.id);
-      if (res.observed) observedDefects.add(defect.id);
+      if (res.observed) {
+        observedDefects.add(defect.id);
+        evidence.push({ defectId: defect.id, strategy: asset.strategy.name, assetId: asset.id,
+          actor: asset.strategy.execution === "agent" ? "agent" : "CI", channel: "automated", detected: res.detected });
+      }
       if (res.detected) {
         detectedDefects.add(defect.id);
         failingAssetIds.add(asset.id);
@@ -1206,6 +1256,7 @@ export function evaluateCheckExecution({
     },
     latent: {
       underlyingCause,
+      evidence,
       triggeredDefects: [...triggeredDefects],
       observedDefects: [...observedDefects],
       detectedDefects: [...detectedDefects],
@@ -1213,6 +1264,18 @@ export function evaluateCheckExecution({
       brokenAssetIds,
     },
   };
+}
+
+// Classification uses the observable log only. A diagnosis is not the answer key.
+export function diagnoseTestingFailure({ symptom, conclusion }) {
+  if (conclusion !== "failure") return null;
+  switch (symptom) {
+    case "intermittent-failure": return { diagnosis: "flake", confidence: 0.75, hours: 0.45 };
+    case "assertion-failure": return { diagnosis: "code", confidence: 0.65, hours: 0.75 };
+    case "runner-error": case "env-error": case "timed-out":
+      return { diagnosis: "environment", confidence: 0.85, hours: 0.6 };
+    default: return null;
+  }
 }
 
 /**
@@ -1239,10 +1302,16 @@ export function createTestingBeliefState(initial = {}) {
  */
 export function updateTestingBeliefs(beliefs, event) {
   if (event.type === "investigation-outcome") {
+    const confidence = unit(event.confidence, 1);
+    if (!confidence) return beliefs;
+    if (event.cause === "environment-failure") {
+      beliefs.infrastructureFailuresObserved = (beliefs.infrastructureFailuresObserved ?? 0) + 1;
+      return beliefs;
+    }
     if (event.genuineDefect) {
       beliefs.truePositivesObserved++;
-      beliefs.signalTrust = clamp(beliefs.signalTrust + 0.09 * (1 - beliefs.signalTrust), 0.05, 0.99);
-      beliefs.protectionConfidence = clamp(beliefs.protectionConfidence + 0.05 * (1 - beliefs.protectionConfidence), 0.05, 0.98);
+      beliefs.signalTrust = clamp(beliefs.signalTrust + 0.09 * confidence * (1 - beliefs.signalTrust), 0.05, 0.99);
+      beliefs.protectionConfidence = clamp(beliefs.protectionConfidence + 0.05 * confidence * (1 - beliefs.protectionConfidence), 0.05, 0.98);
     } else {
       beliefs.falseAlarmsObserved++;
       const penalty = event.cause === "flaky-test"
@@ -1250,13 +1319,9 @@ export function updateTestingBeliefs(beliefs, event) {
         : event.cause === "broken-assertion"
           ? 0.045
           : 0.022;
-      beliefs.signalTrust = clamp(beliefs.signalTrust - penalty, 0.04, 0.99);
-      beliefs.perceivedAutomationRoi = clamp(beliefs.perceivedAutomationRoi - 0.04, 0.05, 0.98);
+      beliefs.signalTrust = clamp(beliefs.signalTrust - penalty * confidence, 0.04, 0.99);
+      beliefs.perceivedAutomationRoi = clamp(beliefs.perceivedAutomationRoi - 0.04 * confidence, 0.05, 0.98);
     }
-  } else if (event.type === "uninvestigated-failure") {
-    beliefs.falseAlarmsObserved++;
-    beliefs.signalTrust = clamp(beliefs.signalTrust - 0.032, 0.04, 0.99);
-    beliefs.perceivedAutomationRoi = clamp(beliefs.perceivedAutomationRoi - 0.02, 0.05, 0.98);
   } else if (event.type === "clean-check") {
     if (beliefs.signalTrust < 0.86) {
       beliefs.signalTrust = clamp(beliefs.signalTrust + 0.008 * (0.86 - beliefs.signalTrust), 0.04, 0.99);
@@ -1353,6 +1418,9 @@ export function runExploratorySession({
   hours = 1.5,
   environmentFidelity = 0.84,
   requirementsQuality = 0.65,
+  npcVerification = undefined,
+  effectiveReviewHours = undefined,
+  actor = "tester",
   documentationCapital = 0.50,
   sessionOrdinalOnRevision = 0,
   convertDiscoveries = true,
@@ -1360,13 +1428,8 @@ export function runExploratorySession({
 }) {
   const resolvedStrategy = resolveTestingStrategy(strategy);
   const familiarity = beliefs.componentFamiliarity[component] ?? 0.55;
-  const candidates = defects
-    .filter(d => (d.status === "latent" || d.status === "suspected") && d.discoverability.affectedComponents.includes(component))
-    // Adaptive exploration prioritizes cross-feature, ambiguous, and higher-propagation behaviors.
-    .sort((a, b) =>
-      (b.discoverability.specificationAmbiguity + b.propagationRisk) -
-      (a.discoverability.specificationAmbiguity + a.propagationRisk),
-    );
+  const candidates = defects.filter(d => d.status !== "fixed" && d.status !== "escaped" &&
+    d.discoverability.affectedComponents.includes(component));
 
   const discovered = [];
   const observations = [];
@@ -1380,6 +1443,8 @@ export function runExploratorySession({
       environmentFidelity,
       requirementsQuality: clamp(requirementsQuality + 0.18 * documentationCapital, 0, 0.98),
       npcExpertise: beliefs.domainExpertise,
+      npcVerification,
+      effectiveReviewHours,
       componentFamiliarity: familiarity,
       availableTimeHours: perDefectHours,
       explorationFatigue: beliefs.explorationFatigue,
@@ -1387,22 +1452,13 @@ export function runExploratorySession({
       executionOrdinal: i + tick * 17,
       sessionOrdinalOnRevision,
     });
-    if (res.observed && !res.detected) {
-      if (defect.status === "latent") {
-        defect.status = "suspected";
-        defect.firstObservedAt ??= tick;
-      }
-      observations.push(defect.id);
-    }
-    if (res.detected) {
-      defect.status = "confirmed";
-      defect.firstObservedAt ??= tick;
-      defect.confirmedAt ??= tick;
-      if (!defect.discoveredBy.includes(resolvedStrategy.name)) {
-        defect.discoveredBy.push(resolvedStrategy.name);
-      }
-      discovered.push(defect);
-    }
+    if (!res.observed) continue;
+    const first = recordTestingEvidence(defect, {
+      strategy: resolvedStrategy.name, actor, channel: resolvedStrategy.execution === "human" ? "manual" : "automated",
+      checkId: sessionId, observedAt: tick, confirmedAt: res.detected ? tick : null,
+    });
+    if (!res.detected) observations.push(defect.id);
+    if (first) discovered.push(defect);
   }
 
   /** @type {TestAsset[]} */
@@ -1544,10 +1600,13 @@ export function computeTestingMetrics({
 
   // Reliability & feedback latency from check executions.
   const failedChecks = checkHistory.filter(c => c.conclusion === "failure");
-  const falsePositiveChecks = failedChecks.filter(c => c.underlyingCause !== "genuine-defect");
+  const falsePositiveChecks = failedChecks.filter(c => ["flaky-test", "broken-assertion"].includes(c.underlyingCause));
+  const infrastructureFailures = failedChecks.filter(c =>
+    ["timeout", "environment-mismatch", "infrastructure-failure"].includes(c.underlyingCause));
   const truePositiveChecks = failedChecks.filter(c => c.underlyingCause === "genuine-defect");
   const falsePositiveRate = checkHistory.length > 0 ? falsePositiveChecks.length / checkHistory.length : 0;
-  const failurePrecision = failedChecks.length > 0 ? truePositiveChecks.length / failedChecks.length : 1;
+  const testFailures = truePositiveChecks.length + falsePositiveChecks.length;
+  const failurePrecision = testFailures > 0 ? truePositiveChecks.length / testFailures : 1;
   const meanCiTurnaroundSeconds = checkHistory.length > 0
     ? sum(checkHistory.map(c => c.turnaroundSeconds ?? c.durationSeconds ?? 0)) / checkHistory.length
     : 0;
@@ -1611,6 +1670,8 @@ export function computeTestingMetrics({
     },
     reliability: {
       meanFlakiness: weightedAsset("flakiness"),
+      infrastructureFailures: infrastructureFailures.length,
+      flakyAttempts: failedChecks.filter(c => c.underlyingCause === "flaky-test").length,
       falsePositiveRate,
       failurePrecision,
     },

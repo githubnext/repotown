@@ -1,0 +1,467 @@
+{
+  "version": 2,
+  "model": "augmented-developer",
+  "oddSpecification": "spec/empirical/augmented-developer.md",
+  "calibrationPrinciple": "A study supports only its observed population, task, tool generation, outcome and horizon. Evidence that a mechanism exists is not evidence that RepoTown's parameter values are identified.",
+  "epistemicCategories": {
+    "empirically-supported": "A qualitative relationship is reported in an empirical study for its stated cohort and task.",
+    "calibrated-parameter": "A numeric target is measured for a defined population, treatment, control, outcome and uncertainty regime.",
+    "assumed-mechanism": "A plausible mechanism is encoded to connect activities, capabilities, beliefs and outcomes, without claiming that its parameters are empirically identified.",
+    "unvalidated-hypothesis": "A competing hypothesis is retained for sensitivity analysis and prospective evaluation because existing evidence does not establish its direction or size."
+  },
+  "evidenceClasses": {
+    "direct": "Measurement reported for the original study population.",
+    "derived": "Estimate calculated from contrasts, a fitted model or reported counts.",
+    "transferred": "Estimate applied outside its original task, population or measurement.",
+    "synthetic": "Simulation input or output; no empirical fit.",
+    "qualitative": "Reference pattern, not a numerical calibration target.",
+    "hypothesis": "Unvalidated behavioral hypothesis."
+  },
+  "simulationEvidence": {
+    "population": "Seeded RepoTown NPCs, four authors per matched town plus assigned reviewers.",
+    "uncertainty": "Parameter ranges are design choices, not confidence intervals. Paired seed intervals measure simulation variation conditional on assumptions.",
+    "transferLimitations": "No real cohort, no estimate of annual skill loss, no identified tooling multiplier. Held-out seeds and tasks are not independent empirical validation.",
+    "parameters": [
+      { "id": "capability-prior", "evidenceClass": "synthetic", "denominator": "Developer and dimension", "transformation": "0.12 + 0.68 shared draw + 0.20 dimension draw; draws in [0,1]." },
+      { "id": "learning", "evidenceClass": "synthetic", "denominator": "Completed activity", "transformation": "Seeded eta 0.06–0.14, dose h/(1+h) with h capped at 8 hours. Transfer weights, feedback, challenge and the 0.25 offloading coefficient are assumed." },
+      { "id": "retention", "evidenceClass": "synthetic", "denominator": "Simulated elapsed day", "transformation": "Daily forgetting f in [0.00005,0.00030]; multiply acquired gains by (1-f)^days. Delayed form uses 28 days without practice." },
+      { "id": "supervision", "evidenceClass": "synthetic", "denominator": "Author at each scheduler interval", "transformation": "Capacity = base (1 or 4) times (1 + tooling, 0 or 1). On overload add ceil(setup seconds times (1 - 1/load)) to clarification or verification." },
+      { "id": "participation", "evidenceClass": "synthetic", "denominator": "All completed author activity hours including machine editing", "transformation": "Sum hours times human share times engagement, divided by hours. Tutor splits verification equally between explanation and verification." },
+      { "id": "verification", "evidenceClass": "synthetic", "denominator": "Observed triggered defect", "transformation": "Conditional human recognition uses verification competence and 1-exp(-4h) for effective review hours h. Structured probes allow 0.5 hours each." },
+      { "id": "confidence", "evidenceClass": "synthetic", "denominator": "Distinct observable personal outcome", "transformation": "Seeded prior in [0.35,0.65]; move 0.12 times evidence strength toward outcome." },
+      { "id": "implementation", "evidenceClass": "synthetic", "denominator": "Human implementation or repair job", "transformation": "Scale speed by 1 + 0.30 times participation times (implementation capability - 0.5)." }
+    ],
+    "observables": [
+      { "evidenceClass": "synthetic", "metrics": ["merges", "cleanMerges", "escapedSeverity", "unfinishedDemand", "openPulls", "backlog", "delegations", "verified", "completedSessions", "verificationBacklog", "exposedSupervisors", "observedDays"], "denominator": "Town through observation cutoff", "transformation": "Counts or elapsed days; clean merges and sum of escaped severity use privileged simulation truth." },
+      { "evidenceClass": "synthetic", "metrics": ["humanHours", "agentHours", "reviewHours", "steeringHours", "reconstructionHours", "unattendedSessionHours", "inferenceCost"], "denominator": "Town through observation cutoff", "transformation": "Scheduler seconds / 3600 or token cost / 100000 simulated coins. Human subsets are not additive." },
+      { "evidenceClass": "synthetic", "metrics": ["supervisionLoad", "peakLoad", "overloadFraction", "cognitiveParticipation"], "denominator": "Elapsed author-seconds or completed activity hours", "transformation": "Time-weighted mean demand/capacity, maximum individual load, fraction above capacity, or effort-weighted engagement." },
+      { "evidenceClass": "synthetic", "metrics": ["heldOutSubmittedPullRequests", "heldOutMergedPulls", "heldOutOpenIssues", "heldOutHumanActivityHours", "heldOutCognitiveParticipation"], "denominator": "Four immediate assessment issues per town", "transformation": "Canonical town counts, hours and participation after three days." },
+      { "evidenceClass": "synthetic", "metrics": ["independentPerformance", "diagnosisRate", "explanationRate", "recognitionRate", "transferPerformance", "delayedRetention", "confidenceCalibration"], "denominator": "Four assigned authors per assessment form", "transformation": "Mean binary task success or mean pre-assessment confidence minus immediate success." },
+      { "evidenceClass": "synthetic", "metrics": ["latentImplementation", "latentVerification"], "denominator": "Four training authors", "transformation": "Mean privileged dimension value after retention, never scored as proficiency." }
+    ]
+  },
+  "references": [
+    {
+      "id": "cui-2026-three-field-experiments",
+      "evidenceClass": "derived",
+      "denominator": "Completed tasks relative to the comparison baseline across three firms.",
+      "transformation": "Reported pooled instrumental-variable relative effect, not an access-assignment multiplier.",
+      "title": "The Effects of Generative AI on High-Skilled Work: Evidence from Three Field Experiments with Software Developers",
+      "publicationVersion": "Management Science 72(11), 9408–9420 (2026), DOI 10.1287/mnsc.2025.00535",
+      "source": "https://doi.org/10.1287/mnsc.2025.00535",
+      "population": "4,867 software developers at Microsoft, Accenture and an anonymous Fortune 100 manufacturer.",
+      "observationPeriod": "Company experiments ran for four or eight months; treatment windows differed by company.",
+      "design": "Three randomized field experiments with instrumental-variable estimates of tool use.",
+      "treatment": "Access to GitHub Copilot-style code completion.",
+      "control": "No access to the coding assistant during the experiment window.",
+      "observedEffect": "The pooled preferred estimate was a 26.08% increase in completed tasks among users; shorter-tenure developers adopted more and had larger estimated gains.",
+      "uncertainty": "Standard error 10.3 percentage points for the pooled task estimate. The three experiments were individually noisy and heterogeneous.",
+      "applicability": "Employees doing ordinary software development at the three participating firms; effects do not establish an autonomous-agent effect or a universal experience gradient.",
+      "agentGeneration": "Copilot code-suggestion generation studied in the company experiments, not concurrent autonomous agents.",
+      "transferAssumptions": [
+        "Task completion is not equivalent to a clean release or independently retained capability.",
+        "Experience-dependent adoption may transfer only after task, tool and organizational differences are represented."
+      ],
+      "calibrationTarget": "A scenario-specific completed-task contrast for comparable developers, organizations and code-completion tools; not a hardcoded productivity bonus.",
+      "limitations": [
+        "Different firms, study windows and work systems contribute to the pooled estimate.",
+        "Access assignment, actual adoption and output measures are distinct quantities."
+      ],
+      "evidenceCategory": "calibrated-parameter",
+      "validationStatus": "Published result recorded; RepoTown calibration and held-out replication not performed."
+    },
+    {
+      "id": "metr-2025-experienced-maintainers",
+      "evidenceClass": "derived",
+      "denominator": "AI-disallowed task duration; separate participant estimates of perceived speed.",
+      "transformation": "Reported within-developer duration contrast and self-report, not reciprocal throughput.",
+      "title": "Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity",
+      "publicationVersion": "arXiv:2507.09089v2 (2025)",
+      "source": "https://arxiv.org/abs/2507.09089",
+      "population": "16 experienced open-source developers working in repositories they regularly contributed to; 246 repository tasks.",
+      "observationPeriod": "Tasks were observed February–June 2025; average task duration was about two hours.",
+      "design": "Randomized controlled task study with within-participant assignment of AI availability.",
+      "treatment": "Permission to use the then-current tools, primarily Cursor Pro with Claude 3.5/3.7 Sonnet.",
+      "control": "Complete comparable repository tasks without AI tools.",
+      "observedEffect": "AI-allowed tasks took 19% longer on average. After the study, participants estimated that AI had made them about 20% faster.",
+      "uncertainty": "Reported 95% interval for the measured slowdown was approximately 2% to 39%; small sample and broad interval.",
+      "applicability": "Experienced maintainers with substantial prior familiarity in selected open-source repositories and bounded tasks.",
+      "agentGeneration": "Early-2025 interactive coding assistants; not current autonomous multi-agent systems.",
+      "transferAssumptions": [
+        "Repository familiarity and verification cost can offset generation speed.",
+        "Post-task perceived benefit is a separate outcome from measured completion time."
+      ],
+      "calibrationTarget": "A negative or neutral short-task productivity effect is admissible for experienced maintainers; no universal sign is imposed.",
+      "limitations": [
+        "Sixteen participants and hand-selected familiar repositories limit population transfer.",
+        "A short bounded task does not measure long-run learning, release value or changing tool capability."
+      ],
+      "evidenceCategory": "calibrated-parameter",
+      "validationStatus": "Published result recorded; RepoTown calibration and held-out replication not performed."
+    },
+    {
+      "id": "metr-2026-measurement-update",
+      "evidenceClass": "derived",
+      "denominator": "Control task duration in each selected subgroup.",
+      "transformation": "Reported subgroup contrasts; no pooling or correction for unobserved selection.",
+      "title": "We Are Changing Our Developer Productivity Experiment Design",
+      "publicationVersion": "METR research update, February 24, 2026",
+      "source": "https://metr.org/blog/2026-02-24-uplift-update/",
+      "population": "A follow-up sample of experienced developers, including returning participants from METR's 2025 study and newly recruited developers.",
+      "observationPeriod": "Early-2026 follow-up to the February–June 2025 task experiment.",
+      "design": "Research-method update describing changed recruitment, compensation and concurrent-agent measurement limitations; not a clean replication estimate.",
+      "treatment": "Use of newer AI coding tools, with some participants running multiple agents concurrently.",
+      "control": "Task work without AI where observed; selection into submitted tasks was no longer comparable for all participants.",
+      "observedEffect": "The returning-participant subgroup estimate suggested an 18% speedup (95% interval -38% to +9%); newly recruited participants suggested a 4% speedup (95% interval -15% to +9%).",
+      "uncertainty": "Both intervals include no effect. METR states selection effects and unreliable elapsed-time attribution under concurrent agents make the follow-up weak evidence for effect size.",
+      "applicability": "Experienced developers volunteering for paid repository work under changing tool availability and study incentives.",
+      "agentGeneration": "Early-2026 systems, including concurrent agents for some participants; task-level agent attribution was compromised.",
+      "transferAssumptions": [
+        "Voluntary adoption and task selection can be endogenous to expected agent benefit.",
+        "Elapsed task time can be confounded by overlapping human and agent work."
+      ],
+      "calibrationTarget": "Selection, concurrent execution and measurement error sensitivity; do not calibrate a point productivity effect from this update.",
+      "limitations": [
+        "The follow-up changed compensation and recruitment and is not directly comparable with the initial experiment.",
+        "Retrospective and prospective selection effects weaken causal interpretation."
+      ],
+      "evidenceCategory": "empirically-supported",
+      "validationStatus": "Methodological warning recorded; not used as a numeric calibration target."
+    },
+    {
+      "id": "demirer-2026-writing-vs-shipping",
+      "evidenceClass": "derived",
+      "denominator": "Counterfactual activity at each stage, not commits as a denominator for releases.",
+      "transformation": "Reported relative effects by outcome and tool generation; not stage conversion probabilities.",
+      "title": "Writing Code vs. Shipping Code: Productivity Effects Across Generations of AI Coding Tools",
+      "publicationVersion": "NBER Working Paper 35275 (June 2026)",
+      "source": "https://www.nber.org/papers/w35275",
+      "population": "Developers observed in a multi-generation AI-tool adoption setting; not a randomized sample of all software developers.",
+      "observationPeriod": "Matched event-study windows around adoption of autocomplete, interactive coding agents and autonomous agents.",
+      "design": "Matched event study of developer activity and downstream production outcomes.",
+      "treatment": "Adoption of autocomplete, interactive agents or autonomous coding agents.",
+      "control": "Matched pre-adoption or non-adopting event-study comparisons.",
+      "observedEffect": "Reported cumulative commit activity effects were about 30% for autocomplete, 180% for interactive agents and 240% for autonomous agents; the 240% commit estimate attenuated to about 80% for projects and 30% for releases.",
+      "uncertainty": "The abstracted headline estimates do not supply common uncertainty intervals across all stages; consult the paper's tables before any quantitative calibration.",
+      "applicability": "The source's observed organizations, tools, adoption timing and production hierarchy; commit volume is not equivalent to quality-adjusted delivery.",
+      "agentGeneration": "Autocomplete through autonomous agents, grouped by the study's adoption cohorts.",
+      "transferAssumptions": [
+        "Human review, integration and release gates can attenuate activity gains.",
+        "Task volume and additional demand must be separated from fixed-demand completion time."
+      ],
+      "calibrationTarget": "A qualitative multi-stage attenuation pattern; use exact outcome-specific estimates and intervals only after extracting the final paper tables.",
+      "limitations": [
+        "Observational adoption and event-study assumptions do not eliminate all selection or concurrent organizational changes.",
+        "Activity measures and delivered production value are different estimands."
+      ],
+      "evidenceCategory": "empirically-supported",
+      "validationStatus": "Pattern recorded; numerical estimates not yet table-verified or calibrated."
+    },
+    {
+      "id": "risko-gilbert-2016-cognitive-offloading",
+      "evidenceClass": "qualitative",
+      "title": "Cognitive Offloading",
+      "publicationVersion": "Trends in Cognitive Sciences 20(9), 676–688 (2016), DOI 10.1016/j.tics.2016.07.002",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/27542527/",
+      "population": "Review and theoretical synthesis across cognitive offloading research; not a software developer cohort.",
+      "observationPeriod": "Literature available through 2016.",
+      "design": "Theoretical review proposing a metacognitive framework for choosing external resources over internal cognitive operations.",
+      "treatment": "Not a coding-agent intervention.",
+      "control": "Not applicable.",
+      "observedEffect": "Explains cognitive offloading as the use of external action or resources to reduce internal processing demand and discusses possible cognitive consequences.",
+      "uncertainty": "No software-specific effect estimate or parameter interval.",
+      "applicability": "Mechanism framing only; does not estimate coding skill formation, retention or transfer.",
+      "agentGeneration": "Not applicable.",
+      "transferAssumptions": [
+        "Delegation can change which cognitive operations a developer performs.",
+        "The direction and persistence of learning effects require direct software-development evidence."
+      ],
+      "calibrationTarget": "Activity assignment and human cognitive participation as model state, not an annual decay coefficient.",
+      "limitations": [
+        "General cognitive theory is not direct evidence about coding agents or professional developers."
+      ],
+      "evidenceCategory": "assumed-mechanism",
+      "validationStatus": "Used to motivate explicit activity representation; no developer-specific parameter calibrated."
+    },
+    {
+      "id": "kazemitabaar-2023-novice-learning",
+      "evidenceClass": "derived",
+      "denominator": "Unassisted comparison group's completion and score, separately.",
+      "transformation": "Reported authoring ratios; non-significance on retention is not equivalence.",
+      "title": "Studying the Effect of AI Code Generators on Supporting Novice Learners in Introductory Programming",
+      "publicationVersion": "CHI 2023; arXiv:2302.07427v2",
+      "source": "https://arxiv.org/abs/2302.07427v2",
+      "population": "69 novice learners aged 10–17 with no prior text-based programming experience.",
+      "observationPeriod": "Instruction and coding activities followed by an immediate post-test and a retention assessment one week later.",
+      "design": "Controlled study comparing access to Codex during introductory Python learning.",
+      "treatment": "AI code generator access during training; participants often tested generated output and used the tool selectively.",
+      "control": "No AI code generator during training.",
+      "observedEffect": "Codex access increased authoring completion by about 1.15x and authoring score by about 1.8x. It did not significantly reduce overall one-week retention or manual code-modification performance.",
+      "uncertainty": "The one-week retention difference was not statistically significant; effects were heterogeneous by prior programming competency.",
+      "applicability": "Young novice learners, introductory Python and structured short training tasks; not professional maintainers.",
+      "agentGeneration": "OpenAI Codex code generator available in 2022–2023.",
+      "transferAssumptions": [
+        "Active testing and prior knowledge may moderate learning outcomes.",
+        "A neutral short retention result does not establish neutral annual skill trajectories."
+      ],
+      "calibrationTarget": "Retain beneficial and null short-horizon learning hypotheses for novice, scaffolded tasks.",
+      "limitations": [
+        "Age, task scale, instruction and one-week horizon restrict transfer to workplace development.",
+        "The study does not estimate independent ability after years of use."
+      ],
+      "evidenceCategory": "calibrated-parameter",
+      "validationStatus": "Published result recorded; RepoTown calibration and professional-population replication not performed."
+    },
+    {
+      "id": "shen-tamkin-2026-skill-formation",
+      "evidenceClass": "derived",
+      "denominator": "Available immediate quiz points per participant.",
+      "transformation": "50% minus 67% = -17 percentage points, not a relative or annual loss.",
+      "title": "How AI Assistance Impacts the Formation of Coding Skills",
+      "publicationVersion": "Anthropic research report, January 29, 2026",
+      "source": "https://www.anthropic.com/research/AI-assistance-coding-skills",
+      "population": "52 developers learning a new asynchronous programming library.",
+      "observationPeriod": "Two bounded coding tasks followed by an immediate mastery quiz.",
+      "design": "Randomized between-subjects comparison with qualitative analysis of interaction strategies.",
+      "treatment": "AI assistant access in addition to search and task instructions.",
+      "control": "Search and task instructions without the AI assistant.",
+      "observedEffect": "The AI group averaged 50% on the immediate quiz versus 67% for hand-coding, a 17 percentage-point difference; average completion was about two minutes faster but not statistically significant. Explanation-seeking interaction patterns were associated with stronger mastery than passive delegation.",
+      "uncertainty": "The immediate quiz difference was statistically significant (reported Cohen's d = 0.738, p = 0.01); the study is small and the report's subgroup interaction patterns are descriptive.",
+      "applicability": "Developers learning one unfamiliar asynchronous library over two tasks; immediate mastery, not long-term retention or annual specialization.",
+      "agentGeneration": "The report's AI assistant generation in January 2026.",
+      "transferAssumptions": [
+        "Human explanation-seeking and independent implementation may preserve more active cognitive engagement than passive delegation.",
+        "Immediate mastery should not be equated with delayed retention or workplace performance."
+      ],
+      "calibrationTarget": "An immediate mastery comparison for similar new-library learning tasks, separated from task completion time.",
+      "limitations": [
+        "Single library and short horizon.",
+        "The interaction pattern categories do not establish causal mediation."
+      ],
+      "evidenceCategory": "calibrated-parameter",
+      "validationStatus": "Published result recorded; RepoTown calibration and delayed follow-up not performed."
+    },
+    {
+      "id": "chou-2026-agent-managers",
+      "evidenceClass": "direct",
+      "denominator": "Observed developer working time, not autonomous machine time.",
+      "transformation": "Reported share for prompting and checking combined, not a capacity estimate.",
+      "title": "Developers as Managers of AI Agents: A Workplace Shadowing Study",
+      "publicationVersion": "arXiv:2610.33588v1 (October 2026)",
+      "source": "https://arxiv.org/abs/2610.33588",
+      "population": "11 professional developers observed at work across approximately 15 hours; 255 submitted prompts and 4.6 hours of follow-up interviews.",
+      "observationPeriod": "Approximately 90-minute workplace sessions per participant.",
+      "design": "Mixed-methods workplace shadowing with coded activities, task transitions, prompts and interviews.",
+      "treatment": "Participants used AI coding agents on their own work; no randomized treatment.",
+      "control": "No concurrent control group.",
+      "observedEffect": "Prompt formulation and checking AI responses occupied 33.4% of observed time. The authors describe Supervisor, Delegator and Learner interaction patterns; task-switching ranged from 0 to 101.6 switches per hour.",
+      "uncertainty": "Small qualitative sample; observed proportions describe this cohort and should not be treated as population prevalence.",
+      "applicability": "Professional developers using agents in two workplace settings during short shadowed sessions.",
+      "agentGeneration": "Workplace coding agents available in 2026.",
+      "transferAssumptions": [
+        "Supervision, explanation and context recovery are distinct human activities.",
+        "Strategy labels are descriptive compositions, not productivity or learning bonuses."
+      ],
+      "calibrationTarget": "Activity composition and supervision burden ranges for exploratory sensitivity analysis only.",
+      "limitations": [
+        "Eleven participants and short observation windows.",
+        "No causal comparison or longitudinal skill measurement."
+      ],
+      "evidenceCategory": "empirically-supported",
+      "validationStatus": "Activity pattern recorded; not population-calibrated."
+    },
+    {
+      "id": "long-2026-parallelpilot",
+      "evidenceClass": "derived",
+      "denominator": "Baseline tickets completed in the within-participant evaluation.",
+      "transformation": "Reported relative and absolute throughput contrasts; not used to set supervision capacity.",
+      "title": "ParallelPilot: Supporting Coordination and Monitoring in Parallel AI Coding",
+      "publicationVersion": "arXiv:2609.33113v1 (September 2026)",
+      "source": "https://arxiv.org/abs/2609.33113v1",
+      "population": "Formative study N=14; counterbalanced within-subjects evaluation N=16 developers, with limited prior parallel-coding experience.",
+      "observationPeriod": "Short coding tasks in a controlled study.",
+      "design": "Formative qualitative study followed by a counterbalanced within-subjects tool comparison.",
+      "treatment": "ParallelPilot planning, logging and monitoring support layered on existing agent tools.",
+      "control": "Participants' baseline parallel-coding setup.",
+      "observedEffect": "ParallelPilot users had 63% higher ticket throughput, completed 1.50 more tickets on average and supervised about one more agent at peak.",
+      "uncertainty": "Small N=16; the reported effect applies to short tasks in this within-subjects design.",
+      "applicability": "Developers already using coding assistants and short parallel work items.",
+      "agentGeneration": "Contemporary parallel coding agents; tooling treatment is separate from the underlying model generation.",
+      "transferAssumptions": [
+        "Coordination tools can change context reconstruction and effective supervision burden independently of agent capability.",
+        "The throughput estimate should not be generalized to long-running maintenance work."
+      ],
+      "calibrationTarget": "Qualitative direction and a short-task sensitivity target for supervision-tooling costs, pending independent replication.",
+      "limitations": [
+        "Sixteen evaluation participants and short tasks.",
+        "Tool, task and practice effects may not transfer to production repositories."
+      ],
+      "evidenceCategory": "calibrated-parameter",
+      "validationStatus": "Published result recorded; independent replication and RepoTown calibration not performed."
+    },
+    {
+      "id": "lee-see-2004-trust-automation",
+      "evidenceClass": "qualitative",
+      "title": "Trust in Automation: Designing for Appropriate Reliance",
+      "publicationVersion": "Human Factors 46(1), 50–80 (2004), DOI 10.1518/hfes.46.1.50_30392",
+      "source": "https://doi.org/10.1518/hfes.46.1.50_30392",
+      "population": "Theoretical and empirical review across automation domains; not a coding-agent cohort.",
+      "observationPeriod": "Literature available through 2004.",
+      "design": "Interdisciplinary review of trust, automation characteristics, context and reliance.",
+      "treatment": "Not a coding-agent intervention.",
+      "control": "Not applicable.",
+      "observedEffect": "Trust guides reliance when full understanding is impractical; appropriate reliance depends on trust calibration and automation capability.",
+      "uncertainty": "No developer-specific numeric parameter or coding-agent effect estimate.",
+      "applicability": "Conceptual foundation for separating reliability beliefs, confidence, reliance and observed outcomes.",
+      "agentGeneration": "Not applicable.",
+      "transferAssumptions": [
+        "Automation trust can inform reliance without being identical to actual agent reliability.",
+        "Beliefs can be miscalibrated when observations are incomplete."
+      ],
+      "calibrationTarget": "Construct separation and belief-update hypotheses, not numeric trust rates.",
+      "limitations": [
+        "General automation theory predates coding agents and does not determine software-specific updating."
+      ],
+      "evidenceCategory": "assumed-mechanism",
+      "validationStatus": "Used as construct foundation; developer-agent parameters remain unvalidated."
+    },
+    {
+      "id": "perry-2023-insecure-code-assistants",
+      "evidenceClass": "qualitative",
+      "denominator": "Task-specific submissions and confidence reports.",
+      "transformation": "Direction only; significance levels are not probabilities of insecure code.",
+      "title": "Do Users Write More Insecure Code with AI Assistants?",
+      "publicationVersion": "Proceedings of CHI 2023, DOI 10.1145/3576915.3623157; arXiv:2211.03622",
+      "source": "https://doi.org/10.1145/3576915.3623157",
+      "population": "Participants solving short security-relevant programming tasks; multiple task-specific subgroups and outcomes.",
+      "observationPeriod": "One experimental session with post-task security-confidence questions.",
+      "design": "Controlled user study comparing coding with and without access to an AI assistant.",
+      "treatment": "Access to the studied AI assistant while solving programming tasks.",
+      "control": "No AI assistant.",
+      "observedEffect": "Assistant users produced less secure solutions on most studied tasks and were more likely to believe their insecure solutions were secure.",
+      "uncertainty": "Task-level results vary; reported significance includes p=0.017 for insecure solutions and p=0.041 for SQL-injection vulnerability in one task.",
+      "applicability": "Short security-sensitive programming exercises; not a general estimate of coding-agent quality.",
+      "agentGeneration": "The assistant generation evaluated in the 2023 study.",
+      "transferAssumptions": [
+        "Perceived security confidence can diverge from independently assessed correctness.",
+        "Security competence and general implementation capability should remain distinct."
+      ],
+      "calibrationTarget": "A qualitative possible confidence-correctness divergence in similar short security tasks.",
+      "limitations": [
+        "Task-specific study and tool generation.",
+        "Does not estimate how confidence changes through long-term work."
+      ],
+      "evidenceCategory": "empirically-supported",
+      "validationStatus": "Pattern recorded; no generalized confidence parameter calibrated."
+    },
+    {
+      "id": "agentic-prs-2026-rejection-attribution",
+      "evidenceClass": "derived",
+      "denominator": "353 manually classified rejections, not all 9,799 PRs.",
+      "transformation": "126 / 353 = 35.7% rounded; missing reasons are not agent errors.",
+      "title": "Why Are Agentic Pull Requests Merged or Rejected? An Empirical Study",
+      "publicationVersion": "arXiv:2605.22534v1 (May 2026)",
+      "source": "https://arxiv.org/abs/2605.22534",
+      "population": "9,799 agentic pull requests across several coding-agent providers; a manually inspected rejection subset of 353 PRs.",
+      "observationPeriod": "Public pull-request activity collected for the study's provider and repository sample.",
+      "design": "Observational analysis of public PR outcomes and manual classification of rejection reasons.",
+      "treatment": "Pull requests submitted by coding agents.",
+      "control": "No randomized human-authored comparison arm.",
+      "observedEffect": "Only 35.7% of the inspected rejections were classified as clear agent failures; 31.2% reflected workflow constraints and 33.1% had no observable decision rationale.",
+      "uncertainty": "The 35.7% is 126 of 353 manually classified rejections; category judgment and public-trace missingness limit inference.",
+      "applicability": "Agentic PRs in public repositories and the studied time/provider sample.",
+      "agentGeneration": "Multiple contemporary agentic PR providers.",
+      "transferAssumptions": [
+        "A rejection is not a direct correctness label for the agent.",
+        "Missing or organizationally constrained outcomes should not update reliability beliefs as known failures."
+      ],
+      "calibrationTarget": "A qualitative outcome-attribution and missing-evidence pattern; not a universal rejection rate.",
+      "limitations": [
+        "Public repositories omit private workflow context.",
+        "Manual categories are observational and cannot establish why every reviewer rejected a PR."
+      ],
+      "evidenceCategory": "empirically-supported",
+      "validationStatus": "Pattern recorded; no causal agent-reliability parameter calibrated."
+    }
+  ],
+  "candidateMechanisms": [
+    {
+      "id": "capability-dependent-human-effort",
+      "evidenceClass": "hypothesis",
+      "description": "Independent implementation capability changes active human implementation or correction effort; a strategy changes only the share of the activity assigned to the human, and agent implementation speed is unaffected.",
+      "equation": "humanEffortMultiplier = 1 + 0.30 * humanParticipation * (implementationCapability - 0.5)",
+      "sourceIds": [
+        "cui-2026-three-field-experiments",
+        "metr-2025-experienced-maintainers"
+      ],
+      "evidenceCategory": "assumed-mechanism",
+      "calibrationTarget": "Matched independent implementation and correction time on held-out tasks, stratified by prior capability and repository familiarity.",
+      "parameterStatus": "The ±15% endpoint effect is an assumed sensitivity range, not estimated by the cited productivity studies.",
+      "validationStatus": "Implemented behind game.simulation.developerModel; no independent RepoTown calibration or held-out validation."
+    },
+    {
+      "id": "engagement-feedback-capability-learning",
+      "evidenceClass": "hypothesis",
+      "description": "Competing per-developer alternatives allow activity-driven learning, neutral learning, or reversion of acquired capability under low human participation; sponsorship, authorship and successful delivery alone do not grant full learning credit.",
+      "equation": "engagement: deltaK = eta * dose(hours) * engagement * feedback * taskSuitability * transfer * (1 - K) - forgetting; neutral: omit activity-driven growth; offloading: engagement update minus 0.25 * eta * dose(hours) * (1 - humanParticipation) * max(0, K - baseline)",
+      "sourceIds": [
+        "risko-gilbert-2016-cognitive-offloading",
+        "kazemitabaar-2023-novice-learning",
+        "shen-tamkin-2026-skill-formation",
+        "chou-2026-agent-managers"
+      ],
+      "evidenceCategory": "assumed-mechanism",
+      "calibrationTarget": "Compare beneficial, neutral and detrimental skill-formation hypotheses by measured independent performance, immediate mastery and delayed retention.",
+      "parameterStatus": "Uncalibrated. The offloading reversion coefficient (0.25 times the individual learning rate), seeded per-profile rates and configurable learningRate/forgettingRateDaily values are model assumptions for sensitivity analysis, not estimates of annual skill change.",
+      "validationStatus": "Alternatives are configurable per developer in developer-model.js; Study H does not test learning, and no independent RepoTown calibration or held-out validation exists."
+    },
+    {
+      "id": "heterogeneous-adoption-and-selection",
+      "evidenceClass": "hypothesis",
+      "description": "Adoption and task selection can depend on experience, beliefs, task type and concurrent work; assigned access and voluntary use are separate treatments.",
+      "sourceIds": [
+        "cui-2026-three-field-experiments",
+        "metr-2025-experienced-maintainers",
+        "metr-2026-measurement-update",
+        "demirer-2026-writing-vs-shipping"
+      ],
+      "evidenceCategory": "unvalidated-hypothesis",
+      "calibrationTarget": "Compare randomized access, actual adoption and selected-task outcomes separately.",
+      "parameterStatus": "No general adoption or selection coefficient is identified by the cited studies.",
+      "validationStatus": "Study H distinguishes assigned access from actual delegation; self-selection is not independently identified."
+    },
+    {
+      "id": "supervision-capacity-and-tooling",
+      "evidenceClass": "hypothesis",
+      "description": "Physical agent concurrency and effective human monitoring capacity are distinct; coordination tooling may lower switching and context-reconstruction costs.",
+      "sourceIds": [
+        "chou-2026-agent-managers",
+        "long-2026-parallelpilot"
+      ],
+      "evidenceCategory": "unvalidated-hypothesis",
+      "calibrationTarget": "Vary concurrent obligations, monitoring quality and context-recovery time independently.",
+      "parameterStatus": "Observed activity proportions and small-study effects are scenario-specific; no population-level capacity coefficient is established.",
+      "validationStatus": "Study J checks concurrent demand and reconstruction on the canonical human clock. No external validation."
+    },
+    {
+      "id": "confidence-reliability-and-outcomes",
+      "evidenceClass": "hypothesis",
+      "description": "Agent reliability beliefs, testing signal trust, personal confidence and measured correctness are distinct variables; incomplete evidence can produce miscalibration.",
+      "sourceIds": [
+        "lee-see-2004-trust-automation",
+        "perry-2023-insecure-code-assistants",
+        "agentic-prs-2026-rejection-attribution"
+      ],
+      "evidenceCategory": "assumed-mechanism",
+      "calibrationTarget": "Use independent assessments and attributed observations to compare confidence calibration and appropriate reliance.",
+      "parameterStatus": "No common numeric belief-update parameter transfers across these studies. RepoTown's 0.12 update step, evidence-strength multiplier and independent-confidence delegation weight are assumed and uncalibrated.",
+      "validationStatus": "Personal confidence is separate, receives modest observable human-merge/review evidence updates, and affects delegation preference. Agent-reliability and testing-trust remain separate; no calibration or cross-belief validation is available."
+    }
+  ],
+  "openIdentificationQuestions": [
+    "Immediate mastery, delayed retention, independent performance and specialization cannot be inferred from task completion or one another.",
+    "Productivity effects from code completion, interactive agents and autonomous agents are not directly interchangeable.",
+    "Task-level productivity and release-level value may be attenuated by review, integration and operational gates.",
+    "The effects of skill forgetting, transfer, repeated assessment and specialization remain observationally unidentified by the cited short-horizon studies."
+  ]
+}

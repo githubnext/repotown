@@ -13,6 +13,10 @@ export const EPISTEMIC_CATEGORIES = Object.freeze([
   "unvalidated-hypothesis",
 ]);
 
+export const TESTING_EVIDENCE_CLASSES = Object.freeze([
+  "direct", "derived", "transferred", "synthetic", "qualitative", "hypothesis",
+]);
+
 export const TESTING_EPISTEMIC_REGISTRY = Object.freeze([
   Object.freeze({
     id: "coverage-detection-decoupling",
@@ -40,14 +44,14 @@ export const TESTING_EPISTEMIC_REGISTRY = Object.freeze([
   }),
   Object.freeze({
     id: "llm-candidate-assurance-funnel",
-    category: "calibrated-parameter",
-    summary: "Agent-generated candidate tests undergo build, non-flakiness, differential protection, and human review filtering (~10–25% net assured yield; ~73% review acceptance on assured candidates).",
+    category: "assumed-mechanism",
+    summary: "The candidate funnel transfers class-level and recommendation-level filtering qualitatively; its net per-candidate yield is not a measured Meta rate.",
     references: Object.freeze(["alshahwan-2024-testgen-llm"]),
   }),
   Object.freeze({
     id: "automated-authoring-speedup",
-    category: "calibrated-parameter",
-    summary: "Automated/generative authoring reduces per-asset creation time (36–90% in unit/control domains) while shifting effort toward assertion review and maintenance.",
+    category: "empirically-supported",
+    summary: "Authoring-time savings were reported for separate student and control-system tasks, not as a common per-asset savings interval.",
     references: Object.freeze(["rojas-2015-unit-dev", "enoiu-2017-industrial-control"]),
   }),
   Object.freeze({
@@ -82,6 +86,7 @@ export const TESTING_SCIENTIFIC_LIMITATIONS = Object.freeze([
   "Correlated implementation-and-test error rates for synchronous multi-agent PR authoring remain an unvalidated research hypothesis parameterized explicitly rather than fixed.",
   "Without independent oracle-quality or mutation telemetry, low oracleStrength and high specificationAmbiguity are partially non-identifiable from aggregate escaped-defect counts alone.",
   "Without separate churn and repair-effort logs, interfaceVolatility and maintenanceCapacity exhibit structural trade-off non-identifiability when observing net maintenanceBacklog alone.",
+  "No executable target is a matched external observation. Scenario points, ranges and discrepancy scales are assumptions; held-out seeds test synthetic replication only.",
 ]);
 
 function mean(xs) {
@@ -149,7 +154,8 @@ export const REFERENCE_PATTERNS = Object.freeze([
       oracleStrengthPct: 78,
     }),
     evaluate(baseline, treatment) {
-      const finiteBreakEven = treatment.rows.some(r => r.breakEven > 0) && treatment.mean.breakEven > 0;
+      const observed = treatment.rows.filter(r => r.breakEven > 0);
+      const finiteBreakEven = observed.length === treatment.rows.length;
       const positiveRoi = treatment.mean.automationRoi > 0;
       const fewerRegressions = treatment.mean.regressionRecurrence < baseline.mean.regressionRecurrence;
       return {
@@ -157,7 +163,8 @@ export const REFERENCE_PATTERNS = Object.freeze([
         checks: { finiteBreakEven, positiveRoi, fewerRegressions },
         metrics: {
           automationRoi: treatment.mean.automationRoi,
-          breakEvenWeeks: treatment.mean.breakEven,
+          breakEvenWeeks: observed.length ? mean(observed.map(r => r.breakEven)) : null,
+          censored: treatment.rows.length - observed.length,
           baselineRegressionRecurrence: baseline.mean.regressionRecurrence,
           automatedRegressionRecurrence: treatment.mean.regressionRecurrence,
         },
@@ -273,10 +280,10 @@ export const REFERENCE_PATTERNS = Object.freeze([
     evaluate(scripted, exploratory) {
       const moreConfirmedDefects = exploratory.mean.uniqueConfirmedDefects > scripted.mean.uniqueConfirmedDefects;
       const higherSeverityWeighted = exploratory.mean.severityWeightedDiscovery > scripted.mean.severityWeightedDiscovery;
-      const higherBehavioralCoverage = exploratory.mean.behavioralCoverage > scripted.mean.behavioralCoverage;
+      // Coverage here measures persistent automated assets, absent in both human-only arms.
       return {
-        passed: moreConfirmedDefects && higherSeverityWeighted && higherBehavioralCoverage,
-        checks: { moreConfirmedDefects, higherSeverityWeighted, higherBehavioralCoverage },
+        passed: moreConfirmedDefects && higherSeverityWeighted,
+        checks: { moreConfirmedDefects, higherSeverityWeighted },
         metrics: {
           scriptedConfirmedDefects: scripted.mean.uniqueConfirmedDefects,
           exploratoryConfirmedDefects: exploratory.mean.uniqueConfirmedDefects,
@@ -449,11 +456,15 @@ export function evaluateReferencePatterns({
   };
 }
 
-// Scenario-level empirical calibration targets anchored to the 9 literature references.
+// Scenario diagnostics, not measurements. Range and both SDs are assumed tolerances.
 export const EMPIRICAL_CALIBRATION_TARGETS = Object.freeze([
   Object.freeze({
     id: "alshahwan-2024-candidate-funnel",
     referenceId: "alshahwan-2024-testgen-llm",
+    evidenceClass: "transferred",
+    denominator: "All raw generated candidate tests in the simulation",
+    transformation: "0.25 × 0.73 = 0.1825 only under an assumed one-class/one-candidate/one-recommendation mapping.",
+    limitation: "Reels/Stories classes with any coverage gain and test-a-thon recommendations have different units and populations.",
     description: "Assured LLM test candidate acceptance rate after build, non-flakiness, protection, and human review filters",
     config: Object.freeze({ strategy: "ai-generated", agentSharePct: 80, humanAssertionReviewPct: 73, baseFlakinessPct: 12, oracleStrengthPct: 62 }),
     steps: 16,
@@ -466,6 +477,10 @@ export const EMPIRICAL_CALIBRATION_TARGETS = Object.freeze([
   Object.freeze({
     id: "fraser-2015-coverage-without-oracle-gain",
     referenceId: "fraser-2015-evosuite-testers",
+    evidenceClass: "synthetic",
+    denominator: "Mean component structural coverage minus confirmed defects / introduced defects",
+    transformation: "Difference of two simulated proportions; 0.58 is an assumed stress-test point.",
+    limitation: "Relative coverage changes in Java experiments do not estimate this absolute cross-metric gap.",
     description: "Coverage gap (codeCoverage minus actualDefectDetection) under weak implementation-derived assertions",
     config: Object.freeze({ strategy: "generative", oracleStrengthPct: 22, automationSharePct: 90, exploratorySharePct: 0 }),
     steps: 14,
@@ -479,6 +494,10 @@ export const EMPIRICAL_CALIBRATION_TARGETS = Object.freeze([
   Object.freeze({
     id: "dobslaw-2019-favorable-break-even",
     referenceId: "dobslaw-2019-gui-roi",
+    evidenceClass: "synthetic",
+    denominator: "Uncensored simulated SaaS runs, weeks since starting automation",
+    transformation: "First cumulative avoided-incident benefit crossing automation cost; -1 is right-censored. Eight weeks is assumed.",
+    limitation: "Weekly GUI labor-cost parity at 18 and 36 weeks is not an avoided-incident payback time.",
     description: "Finite automation break-even window (weeks) under frequent releases and moderate interface churn",
     config: Object.freeze({
       strategy: "traditional-ci",
@@ -497,7 +516,11 @@ export const EMPIRICAL_CALIBRATION_TARGETS = Object.freeze([
   Object.freeze({
     id: "micco-2016-flaky-false-alarm-share",
     referenceId: "micco-2016-flaky-google",
-    description: "Non-defect false-positive CI failure proportion in a flaky automated suite",
+    evidenceClass: "synthetic",
+    denominator: "All suite attempts, including retries",
+    transformation: "Flaky-test or broken-assertion failures / all attempts; 0.34 is an assumed stress-test point.",
+    limitation: "Neither flaky results / Google test runs nor flaky transitions / pass-to-fail transitions measure this share.",
+    description: "False test alarms per attempted check, excluding infrastructure failures from the numerator",
     config: Object.freeze({ strategy: "traditional-ci", baseFlakinessPct: 28, maxCheckRetries: 0, quarantinePolicy: "none" }),
     steps: 16,
     metric: "falsePositiveRate",
@@ -509,6 +532,10 @@ export const EMPIRICAL_CALIBRATION_TARGETS = Object.freeze([
   Object.freeze({
     id: "sunman-2022-hybrid-exploratory-priming",
     referenceId: "sunman-2022-prerecorded-web",
+    evidenceClass: "synthetic",
+    denominator: "Components represented by the simulated suite and workload",
+    transformation: "Mean oracle-weighted behavioral coverage; 0.65 is assumed.",
+    limitation: "Web crawler reach conditioned on recorded traces gives a qualitative direction, not an absolute coverage target.",
     description: "Behavioral coverage proportion when human exploratory sessions seed automated regression protection",
     config: Object.freeze({
       strategy: "hybrid",
@@ -541,7 +568,9 @@ export function evaluateEmpiricalCalibration({
   const evaluations = targets.map(t => {
     const res = runScenario(t.config, t.steps, seeds);
     const derive = /** @type {any} */ (t).derive;
-    const values = res.rows.map(r => (typeof derive === "function" ? derive(r) : Number(r[t.metric]) || 0));
+    const values = res.rows.map(r => (typeof derive === "function" ? derive(r) : r[t.metric]))
+      .filter(v => Number.isFinite(v) && !(t.metric === "breakEven" && v < 0));
+    const missingOrCensored = seeds.length - values.length;
     const simMean = mean(values);
     const simSd = sd(values);
     const implausibility = computeImplausibility({
@@ -556,22 +585,29 @@ export function evaluateEmpiricalCalibration({
       id: t.id,
       referenceId: t.referenceId,
       metric: t.metric,
-      simulatedMean: Number(simMean.toFixed(3)),
-      simulatedSd: Number(simSd.toFixed(3)),
+      evidenceClass: t.evidenceClass,
+      denominator: t.denominator,
+      transformation: t.transformation,
+      limitation: t.limitation,
+      uncertainty: { assumedTargetSd: t.obsSd, assumedDiscrepancySd: t.discrepancySd },
+      missingOrCensored,
+      simulatedMean: values.length ? Number(simMean.toFixed(3)) : null,
+      simulatedSd: values.length > 1 ? Number(simSd.toFixed(3)) : null,
       targetPoint: t.targetPoint,
       targetRange: t.targetRange,
-      inRange,
-      implausibility: Number(implausibility.toFixed(3)),
-      nonImplausible: implausibility <= implausibilityCutoff,
+      inRange: values.length > 0 && inRange,
+      implausibility: values.length ? Number(implausibility.toFixed(3)) : null,
+      nonImplausible: values.length > 0 && !missingOrCensored && implausibility <= implausibilityCutoff,
     };
   });
   const failedTargets = evaluations.filter(e => !e.nonImplausible || !e.inRange).map(e => e.id);
   return {
     seeds: [...seeds],
     implausibilityCutoff,
-    maxImplausibility: Math.max(0, ...evaluations.map(e => e.implausibility)),
+    maxImplausibility: Math.max(0, ...evaluations.map(e => e.implausibility ?? 0)),
     failedTargets,
-    allCalibrated: failedTargets.length === 0,
+    allScenarioChecksPassed: failedTargets.length === 0,
+    independentEvidence: false,
     evaluations,
   };
 }
@@ -678,6 +714,7 @@ export function runHistoryMatching({
   }
   return {
     candidates,
+    evidenceClass: "synthetic",
     implausibilityCutoff,
     nroyCount: nroy.length,
     nroyFraction: Number((nroy.length / Math.max(1, candidates)).toFixed(3)),
@@ -892,8 +929,10 @@ export function validateHeldOutInterventions({
   return {
     calibrationSeeds: [...calibrationSeeds],
     heldOutSeeds: [...heldOutSeeds],
+    evidenceClass: "synthetic",
+    independentEvidence: false,
     failedInterventions,
-    allValidated: failedInterventions.length === 0,
+    allDirectionsReplicated: failedInterventions.length === 0,
     results,
   };
 }
@@ -908,13 +947,23 @@ export function verifyEvidenceCatalog(evidenceCatalog) {
   const brokenRefs = REFERENCE_PATTERNS.flatMap(p =>
     p.supportingReferenceIds.filter(ref => !referenceIds.has(ref)).map(ref => `${p.id}->${ref}`),
   );
+  const invalidTargets = EMPIRICAL_CALIBRATION_TARGETS.filter(t => !referenceIds.has(t.referenceId) ||
+    evidenceCatalog.scenarioChecks?.[t.id]?.evidenceClass !== t.evidenceClass ||
+    evidenceCatalog.scenarioChecks?.[t.id]?.assumedSd?.[0] !== t.obsSd ||
+    evidenceCatalog.scenarioChecks?.[t.id]?.assumedSd?.[1] !== t.discrepancySd ||
+    evidenceCatalog.scenarioChecks?.[t.id]?.point !== t.targetPoint).map(t => t.id);
+  for (const source of evidenceCatalog.references) for (const target of source.calibrationTargets) {
+    if (!TESTING_EVIDENCE_CLASSES.includes(target.evidenceClass) || !target.denominator || !target.transformation)
+      invalidTargets.push(target.id);
+  }
   return {
     referenceCount: referenceIds.size,
     patternCount: catalogPatternIds.size,
     studyCount: Array.isArray(evidenceCatalog.studies) ? evidenceCatalog.studies.length : 0,
     missingPatterns,
     brokenRefs,
-    valid: referenceIds.size >= 9 && missingPatterns.length === 0 && brokenRefs.length === 0,
+    invalidTargets,
+    valid: referenceIds.size >= 9 && !missingPatterns.length && !brokenRefs.length && !invalidTargets.length,
   };
 }
 
@@ -936,6 +985,7 @@ export function runTestingValidationSuite(options = {}) {
 
   return {
     epistemicCategories: EPISTEMIC_CATEGORIES,
+    evidenceClasses: TESTING_EVIDENCE_CLASSES,
     epistemicRegistry: TESTING_EPISTEMIC_REGISTRY,
     patterns,
     calibration,

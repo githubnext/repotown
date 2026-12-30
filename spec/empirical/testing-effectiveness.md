@@ -14,7 +14,7 @@ This document specifies RepoTown's agent-based scientific model of software test
 
 Software engineering evidence consistently rejects two naive simulation shortcuts: treating structural code coverage as proportional to defect detection, and treating automated tests as zero-marginal-cost substitutes for human testing once written. RepoTown grounds its testing model in nine primary empirical sources spanning systematic meta-analysis, controlled human-subject experiments, longitudinal industrial ROI analysis, operational CI telemetry, LLM test-generation funnels, and hybrid human-seeded web exploration.
 
-**Core calibration discipline.** Published empirical measurements are **calibration targets for comparable scenario regimes**—matched on task scope, interface stability, oracle construction, and tool generation—never universal simulation constants applied blindly across every repository.
+**Evidence boundary.** The five executable calibration checks are scenario diagnostics. None measures the same population and estimand as an independent empirical sample. The catalog distinguishes **direct** source measurements, **derived** arithmetic summaries, **transferred** proxies needing additional assumptions, **synthetic** numerical benchmarks, **qualitative** directions, and **hypotheses** without a direct estimate. These labels describe provenance, independently of the model's four claim categories in §13.2.
 
 ### 1.1 Empirical reference corpus
 
@@ -63,7 +63,7 @@ Software engineering evidence consistently rejects two naive simulation shortcut
 8. **[TestGen-LLM at Meta](https://arxiv.org/abs/2402.09171)** — *Nadia Alshahwan, Jubin Chheda, Anastasia Finegenova, Beliz Gokkaya, Mark Harman, Inna Harper, Alexandru Marginean, Shubho Sengupta, and Eddy Wang (ACM FSE 2024 Companion / arXiv:2402.09171).*
    - **Applicable population:** Industrial deployment of TestGen-LLM extending Kotlin/Java unit test classes on Instagram and Facebook production codebases across product evaluations and three engineering test-a-thons (1,979 target test classes).
    - **Evidence strength:** Large-scale industrial field deployment (direct empirical measurement of LLM filter attrition and engineer review acceptance; no randomized defect-escape control arm).
-   - **Empirical finding:** AI-generated candidate tests require strict automated filtering and human acceptance: 75% built cleanly, 57% passed deterministically across repeated runs, and 25% measurably increased coverage; ~10%–11.5% of targeted classes were improved in test-a-thons, and engineers accepted 73% of surfaced assured candidates into production.
+   - **Empirical finding:** The detailed Reels/Stories evaluation counts classes with at least one extension building (75%), passing reliably (57%) or also increasing coverage (25%). Separate test-a-thons improved 11.5% of classes and reported acceptance of 73% of recommendations.
    - **Transfer assumptions & limitations:** Calibrates RepoTown's multi-stage agentic test generation funnel and paid human review stage. Evaluates offline regression hardening of existing production code rather than synchronous same-agent code-and-test authoring under specification ambiguity.
 
 9. **[Automated Web Application Testing Driven by Pre-recorded Test Cases](https://www.sciencedirect.com/science/article/pii/S016412122200139X)** — *Nezih Sunman, Yiğit Soydan, and Hasan Sözer (Journal of Systems and Software 193, 111441, 2022).*
@@ -83,10 +83,22 @@ Software engineering evidence consistently rejects two naive simulation shortcut
 | 5 | [Dobslaw et al. (2019)](https://arxiv.org/abs/1907.03475) | Longitudinal version history of commercial GUI app | Industrial longitudinal replay | Break-even $T^* \in [18, 36]$ weekly cycles; upfront cost ~87% early share; churn repair spikes | Maintenance scales with interface churn $\times$ coupling | Single GUI system; equal-detection assumption |
 | 6 | [Afzal et al. (2015)](https://torkar.github.io/pdfs/ese-exp-test.pdf) | 70 subjects (24 practitioners, 46 students) across 4 experiments | Multi-site controlled experiment | $1.2\times$–$1.8\times$ manual defect discovery in 90-min sessions, especially severe/ambiguous faults | Adaptive human exploration raises $P(T)$ & $P(O \mid T)$ | No persistent CI regression artifact without codification |
 | 7 | [Micco (2016)](https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html) | Google presubmit & CI test corpus | Large-scale operational telemetry | ~1.5% flaky run rate driving ~84% of pass-to-fail transitions; $3\times$ retry latency penalty | Bayes false-discovery ratio governs `signalTrust` & triage | Monorepo hermetic infrastructure; observational |
-| 8 | [Alshahwan et al. (2024)](https://arxiv.org/abs/2402.09171) | Meta Kotlin/Java repos (1,979 classes in test-a-thons) | Industrial field deployment | Funnel: 75% build $\to$ 57% non-flaky $\to$ 25% coverage-improving $\to$ 73% human acceptance | Unfiltered LLM tests impose build/flake/review waste | Offline regression hardening; no escape control arm |
+| 8 | [Alshahwan et al. (2024)](https://arxiv.org/html/2402.09171v1) | Reels/Stories evaluation; separate test-a-thons | Industrial field deployment | 75%, 57%, 25% of classes; 73% of recommendations | Different units and cohorts | Offline regression hardening; no escape control arm |
 | 9 | [Sunman et al. (2022)](https://www.sciencedirect.com/science/article/pii/S016412122200139X) | AWET + Crawljax on web application benchmarks | Controlled benchmark evaluation | $1.15\times$–$1.55\times$ automated crawl state/coverage reach when seeded by human traces | Human exploration priors guide automated workflow reach | Benchmark web apps; crash/invariant default oracles |
 
 ---
+
+### 1.3 What the executable checks compare
+
+| Check | Model estimand and assumed point | Mismatch with source |
+|---|---|---|
+| Generated acceptance (transferred) | Accepted / raw generated candidates. 0.25 × 0.73 = 0.1825 **only if** one candidate corresponds to each class and one recommendation to each improving class, with exchangeable populations. | Neither assumption follows from Meta's two cohorts. Do not multiply the three cumulative class proportions. |
+| Coverage gap (synthetic) | Mean component code coverage minus confirmed / introduced defects; 0.58. | Relative branch gains and an inconclusive detection contrast in Java sessions cannot identify this absolute difference of two proportions. |
+| Payback (synthetic) | First week cumulative avoided incident value attributed to automation covers automation spend; assumed 8 weeks at eight releases/week. Report uncensored mean and count still censored at week 24; never average `-1` as a week. | Dobslaw estimated **labor-cost** parity for two GUI tools at 18 and 36 weeks of weekly manual execution. Their 27-week midpoint is derived, not a pooled estimate or a SaaS target. |
+| False alarms (synthetic) | Primary flaky-test or broken-assertion failures / **all suite attempts**, including retries; 0.34. Runner, timeout and environment failures are separate. `flakinessRate` is the asset-weighted propensity, not this rate. | Google's ~1.5% is flaky results / test runs, including possible infrastructure; ~84% is transitions involving flaky tests / pass-to-fail transitions. Neither supplies the model denominator. |
+| Exploratory priming (synthetic) | Mean oracle-weighted component coverage; 0.65. | Recorded traces improving crawler reach motivate a direction, not this level. |
+
+The catalog gives assumed ranges and pairs of target/discrepancy SDs. They are not confidence intervals or empirical sampling errors. Between-seed SD describes only simulation variability. History matching screens synthetic scenarios, not a posterior fit. Held-out interventions use disjoint **synthetic** seeds from the same model, not independent field data. Direction mismatches and failed patterns are reported, not retuned away.
 
 ## 2. Overview — Purpose and scope
 
@@ -213,23 +225,18 @@ Within every simulation step $t$, phases execute in a fixed causal order so outc
 
 ## 5. Design concepts — Emergence, adaptation, and objectives
 
-**Decisions and emergence.** Bounded-rationality NPCs choose among nine testing actions from observable check outcomes, maintenance backlogs, and deadline pressure, causing coverage-detection decoupling, ROI tipping points, flakiness trust collapse, maintenance-starvation decay, and shared-assumption escapes to emerge endogenously without strategy-specific outcome bonuses.
+**Decisions and emergence.** NPCs choose testing actions from observable checks, maintenance backlogs and deadline pressure. The following are hypotheses, not guaranteed outcomes.
 
 - **Basic principles.** Testing effectiveness is the joint product of *reaching* faulty states, *recognizing* incorrect behavior with an independent oracle, and *acting* on reliable signals inside an economic budget. Automation shifts cost from per-execution human labor to upfront implementation, runner compute, churn-driven maintenance, and flake triage.
-- **Emergence.** Five macro-phenomena emerge without being scripted: (i) structural coverage climbing past 85%–95% while defect escape rates plateau (`weak-oracle-coverage-gap`); (ii) automation ROI flipping from positive to negative when UI/API volatility crosses the suite's maintenance threshold; (iii) small per-test flake rates ($\sim 1.5\%$) dominating red build transitions ($\sim 84\%$) as suite size grows; (iv) silent erosion of regression protection when feature pressure starves maintenance (`maintenance-starvation-decay`); and (v) green-build escapes when implementation and tests share erroneous specification assumptions.
+- **Reference patterns.** Check for high coverage with weak detection, volatility-dependent payback, flaky pass-to-fail transitions, loss of regression protection under maintenance pressure, and escapes under shared assumptions. A per-run flake fraction is not a false-positive fraction among failing builds.
 - **Adaptation and objectives.** Static study arms hold activity shares fixed to isolate causal effects. Adaptive NPCs and Study G (`testing-adaptive-allocation`) adjust activity weights toward estimated observable Marginal Discovery Value—shifting effort from saturated coverage generation toward exploratory charters, specification hardening, or deflaking when pass-flip noise or post-merge escapes rise.
 
 ---
 
 ## 6. Design concepts — Learning, signal trust, and sensing boundaries
 
-- **Learning and `signalTrust` dynamics.** After observing $N_{\text{red},t}$ failing check transitions in step $t$, of which $N_{\text{confirmed},t}$ trace to real code regressions and $N_{\text{false},t}$ flip green on rerun or trace to stale test scaffolding, actor $i$ updates `signalTrust` via bounded exponential recency weighting with learning rate $\eta \in (0, 1)$:
-
-$$
-\tau_{i,t+1} = (1 - \eta)\,\tau_{i,t} + \eta\,\frac{N_{\text{confirmed},t} + \alpha_0}{N_{\text{confirmed},t} + N_{\text{false},t} + \alpha_0 + \beta_0}
-$$
-
-  When $\tau_{i,t}$ drops below policy thresholds, actors default to automatic reruns before investigating, quarantine failing checks more aggressively, or override non-required red checks—directly lowering operational reporting $P(R \mid O, T)$ ([Micco 2016](https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html)).
+- **Learning and `signalTrust` dynamics.** A completed investigation classifies an observable symptom, not the underlying cause. An assertion failure can be misdiagnosed as code even when a broken test caused it. With confidence $c$, code raises trust by $0.09c(1-\tau)$ and a suspected flake lowers it by $0.085c$, subject to bounds. Infrastructure is recorded separately. No outcome update follows an unknown, uninvestigated, incomplete, or already-settled diagnosis. The coefficients are synthetic.
+- **Evidence.** A workflow and each retry have distinct check IDs. Observations retain defect, revision, actual strategy, actor, manual or automated channel, check/session, asset where applicable, observation and confirmation times, and investigation IDs. Failed attempts awaiting investigation survive log compaction and saves. Discoveries count once per defect; overlapping channels split avoided value rather than multiplying it. In town, only a successful repair earns avoided value. A detected but unresolved defect merged into production still incurs remediation. Studies assume confirmed defects are fixed before release; suspicions alone do not prevent escape.
 - **Strict sensing boundary.** Neither NPCs, adaptive policies, nor GitHub Actions workflows may read `latentDefects`, true $P(O \mid T)$, or $\theta_{\text{shared}}$. All runtime decisions condition exclusively on observable check conclusions, coverage reports, rerun flip counts, maintenance queue lengths, runner wait times, and confirmed bug reports.
 - **Interaction.** Testing activities share repository runner concurrency (`actions.js`) and engineering hours with feature coding and PR code review (`review-gates.md`). Heavy E2E suites or $3\times$ flake retries lengthen CI queues for every open PR in the organization.
 
@@ -246,7 +253,7 @@ $$
 
 **Initialization.** Matched comparative arms start from identical seeded repository snapshots and common-random-number (CRN) revision calendars (`testingWorkloadCalendar`), either greenfield or pre-populated with organizational archetype `TestAsset` cohorts and legacy maintenance debt.
 
-**Inputs.** Every parameter in `testing-evidence.json` and `testingStudySettings` is classified as `calibrated-parameter` (bounded to Section 1.2 scenario ranges), `domain-observable` (cadence, runner slots, pricing), `assumed-mechanism` (drift, cohort compaction, trust learning), or `unvalidated-hypothesis` (swept across plausible intervals such as $\theta_{\text{shared}}$).
+**Inputs.** Cadence, runner slots and pricing are scenario inputs. Drift, compaction and trust learning are assumed mechanisms. Shared assumptions are hypotheses. The source catalog records denominators, transformations and transfer limitations; its bounds are not mandatory parameter limits.
 
 ---
 
@@ -268,21 +275,9 @@ $$
 
    where $g_{\text{seed}}(a, k) \ge 1$ captures human-trace seeding boosts on stateful web/UI paths ([Sunman et al. 2022](https://www.sciencedirect.com/science/article/pii/S016412122200139X)) and $m_a$ is unserviced maintenance debt.
 
-2. **Conditional oracle sensitivity $P(O_{d,a} \mid T_{d,a})$:** Probability that, once erroneous behavior is triggered, the assertion or human tester distinguishes the faulty state from intended behavior:
+2. **Observation $P(O \mid T)$:** Observability, environment fidelity and reproducibility determine whether the triggered symptom can be seen.
 
-$$
-P(O_{d,a} \mid T_{d,a}) = o_{k(d), a}^{\text{base}} \cdot \bigl(1 - \mathbb{I}[\text{spec-dependent}(d)] \cdot \theta_{\text{corr}}(d, a)\bigr)
-$$
-
-   Implementation-derived regression assertions have high $o^{\text{base}}$ for future unintended mutations (`regression` checks) but low $o^{\text{base}}$ when generated directly from already-defective code ([Fraser et al. 2015](https://www.evosuite.org/study/); [Kurmaku et al. 2022](https://www.es.mdu.se/pdf_publications/6349.pdf)).
-
-3. **Operational reporting and actionability $P(R_{d,a} \mid O_{d,a}, T_{d,a})$:** Probability that a triggered oracle violation executes (is not `quarantined` or `retired`), completes before runner timeout, survives retry/dismissal filtering under current `signalTrust` $\tau_i$, and yields a confirmed actionable defect before merge:
-
-$$
-P(R_{d,a} \mid O_{d,a}, T_{d,a}) = \mathbb{I}[a \in \mathcal{S}_{\text{active}}] \cdot p_{\text{sched}}(a) \cdot h_{\text{triage}}(\tau_i, \phi_a, \text{gate})
-$$
-
-   Mandatory merge gates keep $h_{\text{triage}}$ near $1$ for deterministic failures, whereas non-blocking checks under low $\tau_i$ or aggressive auto-quarantine depress $P(R \mid O, T)$ ([Micco 2016](https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html)).
+3. **Recognition $P(R \mid O,T)$:** Oracle quality, human verification and correlated assumptions determine whether the symptom is recognized as incorrect. For effective review hours $h$, human recognition is scaled once by $1-\exp(-4h)$. Actual time funds execution; effective effort does not also depress trigger reach. Scheduling, quarantine, timeouts and triage are separate from this conditional probability.
 
 **Cohort-correlated suite aggregation.** Adding $n_c$ homogeneous assets within the same cohort $c$ does not compound independently against the same category ceiling; effective cohort reach and oracle sensitivity saturate toward cohort ceilings $(\bar{T}_{k,c}, \bar{O}_{k,c})$ with within-cohort redundancy $\rho_c \in (0, 1)$, while independent modalities $c \neq c'$ combine across distinct failure surfaces:
 
@@ -352,7 +347,7 @@ N_{\text{cand}} \xrightarrow{p_{\text{build}}} N_{\text{build}} \xrightarrow{p_{
 $$
 
 - **Automated filter compute:** Every candidate consumes generation tokens/compute; compiling candidates consume repeated test executions ($k_{\text{flake}} = 5$ runs in the assured profile) to screen out immediate flakiness; surviving candidates run differential coverage/reach measurement.
-- **Human review cost:** Surfaced candidates $N_{\text{improving}}$ require paid human/reviewer inspection $c_{\text{review}} \cdot N_{\text{improving}}$, accepting fraction $p_{\text{accept} \mid \text{reach}}$ (calibrated to $0.73$ in the Meta unit-hardening scenario, where cumulative survival to `improving` is $0.25$ via $0.75 \to 0.57 \to 0.25$).
+- **Human review cost:** Surfaced candidates require paid inspection. The simulated conditional acceptance rate depends on review rigor and oracle errors; the published recommendation acceptance rate is not a candidate-level parameter.
 - **Unfiltered failure mode:** Bypassing automated determinism or incremental-reach gates (`unfiltered-agentic-generation`) sends $N_{\text{build}}$ or $N_{\text{cand}}$ directly into PR review or the active suite, inflating reviewer fatigue, $C_{\text{triage},t}$, and suite flakiness $\phi$.
 
 ### 12.2 Correlated implementation–oracle assumption model (Research Hypothesis)
@@ -376,6 +371,14 @@ Because direct empirical estimates of $\theta_{\text{same}}$, $\theta_{\text{fam
 ---
 
 ## 13. Scientific validation and epistemic separation
+
+**Correction results.** With comparable Actions accounting in the primary
+and marginal tracks, the default synthetic validation suite did not reproduce
+the volatility/maintenance, weak-oracle comparison or maintenance-starvation
+patterns. The held-out agent-independence intervention also missed its expected
+direction. Inspect `failedPatterns`, `failedTargets` and `failedInterventions`;
+passing the regression tests does not mean every scientific check passed.
+The held-out seeds are simulations, not independent empirical observations.
 
 ### 13.1 Seven reproducible Pattern-Oriented Modeling (POM) reference patterns
 
@@ -403,8 +406,7 @@ To prevent circular reasoning or overclaiming simulation outputs as empirical fa
    - Low per-test flake rates ($\sim 1.5\%$) can account for the vast majority ($\sim 84\%$) of CI pass-to-fail transitions, inflating retry latency and eroding trust ([Micco 2016](https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html)).
    - Production LLM unit-test generation exhibits steep candidate attrition across build, determinism, and coverage filters before human acceptance ([Alshahwan et al. 2024](https://arxiv.org/abs/2402.09171)).
 
-2. **(b) Calibrated scenario parameters:**
-   - Scenario-scoped anchor ranges in `testing-evidence.json`—such as $18\text{–}36$ weekly GUI regression cycles to break even under moderate churn ([Dobslaw et al. 2019](https://arxiv.org/abs/1907.03475)), $-36\%$ unit-test authoring time during greenfield class development ([Rojas et al. 2015](https://www.evosuite.org/files/2014/issta15_study.pdf)), $-90\%$ generation time on formalizable control logic ([Enoiu et al. 2017](https://ieeexplore.ieee.org/abstract/document/7927994)), $\sim 1.5\%$ baseline system-CI flake rate ([Micco 2016](https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html)), and the $75\% \to 57\% \to 25\% \to (\times 73\%)$ TestGen-LLM assurance funnel ([Alshahwan et al. 2024](https://arxiv.org/abs/2402.09171)). These calibrate comparable synthetic scenarios and prior bounds, **not** invariant laws across all software domains.
+2. **(b) Scenario anchors:** Published quantities describe their original cohorts only. See §1.3 for the synthetic checks, not matched external calibration.
 
 3. **(c) Assumed behavioral mechanisms:**
    - Exponential drift $\exp(-\lambda_{\text{drift}} m_a)$ and discrete selector breakage linking interface churn $v_t$ to `maintenanceDebt` and `maintenance-starvation-decay` (POM Pattern 7).
@@ -452,11 +454,18 @@ RepoTown operationalizes this model through **seven pre-registered comparative s
 
 ### Study design notes
 
-- **Study A (`testing-strategy-comparison`):** Holds total engineering + compute budget equal across the 8 strategies so quality differences reflect allocation and oracle structure rather than hidden resource subsidies.
-- **Study B (`testing-automation-roi`):** Reproduces finite break-even horizons ($18\text{–}36$ cycles under weekly moderate-churn GUI regimes) and demonstrates break-even failure ($T^* = \infty$) when high interface churn $v_t$ meets brittle $\kappa$ under low execution frequency.
+- **Developer-model boundary:** Failed checks expose a symptom before an
+  investigation establishes a cause. Latent `checkExec` causes remain
+  privileged evaluation data and do not update NPC beliefs. Exploratory review
+  testing is evaluated even when ordinary review finds a defect, preserving
+  its effort and learning trace. Triage effort references the exact check
+  identifier instead of whichever check was logged most recently.
+- **Execution and accounting:** Both the primary and 80% marginal tracks use the same Actions scheduling, retry and billing rules: one workflow per automated attempt, one service charge at the configured runner price and one environment charge. Idle capacity is unpriced. Zero testing has no harness, seeded suite, execution or testing charges, but production incidents still cost money.
+- **Study A (`testing-strategy-comparison`):** Uses equal nominal weekly testing allocations, not identical realized costs. Manual-only and exploratory-only arms do not acquire CI assets or automated regression conversion. In town use `secondaryStrategies` to request additional modalities explicitly. A configured GitHub workflow may still fail independently of the testing policy.
+- **Study B (`testing-automation-roi`):** Tests whether cadence and churn change payback; see §1.3 for why this is not a replication of the weekly GUI study.
 - **Study C (`testing-automation-saturation`):** Tracks step-by-step $MDV$ as automated unit coverage rises from $20\%$ past $90\%$, contrasting pure structural expansion against switching marginal budget to specification invariants or human-seeded workflows once $MDV$ falls below threshold.
 - **Study D (`testing-flakiness-trust`):** Quantifies the "retry-and-quarantine trap": automatic retries mask immediate red builds at the cost of $2\times\text{–}3\times$ tail latency and runner contention, while aggressive quarantine restores green signal trust at the cost of silently muting checks on real `concurrency-timing` and `state-transition` regressions.
-- **Study E (`testing-agent-independence`):** Explicitly reports outcomes as conditional surfaces over $\theta_{\text{shared}}$; when $\theta_{\text{shared}} = 0$, clean same-agent tests match independent agent tests, whereas for $\theta_{\text{shared}} > 0.25$ apparent CI pass rates decouple sharply from specification-escape rates unless anchored by human specifications or independent review.
+- **Study E (`testing-agent-independence`):** Varies shared assumptions and independent review. The direction and threshold of any change in specification escapes remain hypotheses.
 - **Study F (`testing-organizational-maturity`):** Tests whether adding automated or agent-generated tests *without* runner capacity, review gates, and maintenance allocation degrades net delivery quality via queue congestion and `maintenance-starvation-decay`.
 - **Study G (`testing-adaptive-allocation`):** Restricts the adaptive controller strictly to actor-observable telemetry (rerun pass flips, broken-selector failures, coverage plateaus, and reported post-merge escapes)—verifying whether observable proxies suffice to steer testing investment without privileged ground truth.
 

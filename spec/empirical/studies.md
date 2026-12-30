@@ -282,3 +282,30 @@ assumed behavioral mechanisms, and unvalidated research hypotheses.
 | **F** | `testing-organizational-maturity` | Crosses GitHub Actions runner capacity, required review gates, specification discipline, and protected maintenance share to test when unserviced drift triggers `maintenance-starvation-decay`. |
 | **G** | `testing-adaptive-allocation` | Benchmarks an observable-symptom testing controller (using rerun pass flips, broken-selector rates, and reported escapes without privileged ground truth) against static budgets across repository regime shifts. |
 
+## The Augmented Developer
+
+The [Augmented Developer ODD+D](augmented-developer.md) and
+[developer behavior evidence catalog](developer-behavior-evidence.json) define
+the initial activity and longitudinal capability extension. Canonical NPC job
+completion records activity composition and human cognitive participation;
+that effort is partitioned from existing productive time. Verification
+capability affects only human recognition in the existing conditional defect
+detection model. The activity and learning parameters are assumed and
+uncalibrated.
+
+[H](augmented-developer.md#study-h-assistance-productivity) compares access
+with manual work. [I](augmented-developer.md#study-i-skill-formation-and-unassisted-performance)
+isolates unassisted performance in clean assessment towns with neutral-learning
+controls. [J](augmented-developer.md#study-j-supervision-saturation) crosses
+capacity and tooling. Keep all four J cells per seed and inspect the
+exposure diagnostic before interpreting paired `factorialEffects`. All three
+use the canonical AI Trust town with explicit CI and exploratory review.
+
+For example, `./repotown studies run developer-skill-formation --param horizonDays=84`
+extends training, not the duration of the held-out tasks. Use `studies results
+RUN_ID --json` for comparisons and `study_results` with `includeTrials: true`
+for individual observations in the trial state's `metrics` JSON. The same IDs
+work with `study_describe`, `study_run` and Clover `/studies run`. See the
+[v2 measurements and historical corrections](augmented-developer.md#matched-design-and-observation)
+before comparing archived results. K–N are not registered.
+

@@ -45,7 +45,9 @@ import { architectureGate, architectureReport, architectureSummary, architecture
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 import { applyMergeToTesting, evaluateExploratoryReviewTesting, evaluateTestingOnPRCheck, initializeTesting,
-  interveneTesting, produceTestingDefects, recordTestingTriageAndRepair, saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
+  interveneTesting, produceTestingDefects, recordTestingInvestigation, recordTestingTriageAndRepair, saveTesting,
+  stepTestingOrganization, testingSnapshot } from "./testing.js";
+import { recordCompletedDeveloperTask, recordDeveloperConfidenceEvidence } from "../developer-model.js";
 
 const TRACE = 100, SAVE_VERSION = 8;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
@@ -95,6 +97,14 @@ function item(ctx, e, initial = false) {
 function observeAlert(ctx, p, e) {
   if (e.checks === "failure" && !p.alert) p.alert = { since: ctx.now, episode: opening(ctx, p.id) };
   if (e.checks === "success") delete p.alert;
+}
+function eligibleFailure(ctx, run) {
+  return run?.test && (ctx.config.recovery ? ctx.pool.recovery.episodes[run.episodeId].action === "investigate" : !run.attempt);
+}
+function investigationRun(ctx, p, serial = undefined) {
+  const failures = [p.failedReadyRun, p.failedRun];
+  if (serial !== undefined) return failures.find(run => run && run.serial === serial);
+  return failures.find(run => eligibleFailure(ctx, run)) ?? (ctx.testing && failures.find(run => run?.testingCheckId));
 }
 function fresh(host, step, restoring = false) {
   const { model, game } = host;
@@ -198,7 +208,7 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     // A configured test runs against the patch even without a review playbook.
     const assess = managed || !!p.architecture;
     if (assess && p.quality == null) produce(ctx, p, e);
-    if (ctx.testing && p.quality != null) produceTestingDefects(ctx, p);
+    if (ctx.testing && !preview && p.quality != null) produceTestingDefects(ctx, p);
     if (p.readyCI) {
       p.openingResult ??= e.checks === "failure" ? "failure" : p.ci ? null : "success";
       p.readyRun = startBuild(ctx, null, { ...p.readyCI, trigger: "ready_for_review" }, "pr", H(p));
@@ -209,20 +219,24 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       const run = p.readyRun;
       let failure = finishAttempt(ctx, run, [p.key, p.head, "ready_for_review"], p.files, p.specification ?
         checks => runSpecificationActions(p.specification, checks, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
-      if (!failure && run.ranTests && assess) {
-        findDefects(ctx, p);
-        if (ctx.testing) evaluateTestingOnPRCheck(ctx, p, run, preview);
+      const workflowFailure = failure;
+      if (run.ranTests && ctx.testing && (assess || failure)) {
+        failure = evaluateTestingOnPRCheck(ctx, p, run, preview, failure);
+      }
+      if (!workflowFailure && run.ranTests && assess) {
+        if (!ctx.testing) findDefects(ctx, p);
         if (managed && !preview) observeHead(ctx, p);
       }
-      if (!failure && run.ranTests && (checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
-        failure = "test";
-        ctx.stats.prFindingRuns++;
+      if (!workflowFailure && run.ranTests && (failure || checkArchitecture(ctx, p, run) || p.bugs.some(b => b.blocking && b.found === "test"))) {
+        failure ??= "test";
+        if (failure === "flake") ctx.stats.prFlakes++;
+        else ctx.stats.prFindingRuns++;
         ctx.pool.counts.pr.failed++;
         recordFailure(ctx, run, failure);
       }
       if (failure && run.episodeId) p.recoveryId = run.episodeId;
-      if (failure === "flake") p.failedReadyRun = run;
-      else if (failure) p.failedCheck = failure;
+      if (failure === "flake" || failure && run.testingCheckId) p.failedReadyRun = run;
+      if (failure && failure !== "flake") p.failedCheck = failure;
       p.readyResult = failure ? "failure" : "success";
       if (!preview) resolveChecks(ctx, run, failure);
       p.readyRun = null;
@@ -248,6 +262,10 @@ function checkBatch(ctx, preview = false, passedTests = null) {
       if (p.repair) p.repair.ciSeconds += p.ci.seconds;
       p.ci = null;
       ctx.note?.("ci", "checked", { target: id, ref: ["run", timed.serial], cause: timed.cause });
+      if (ctx.testing && failure && timed.ranTests) {
+        evaluateTestingOnPRCheck(ctx, p, timed, preview, failure);
+        if (!preview) p.failedRun = timed;
+      }
       if (failure === "flake") {
         if (!preview) resolveChecks(ctx, timed, failure);
         if (suite.episodeId) p.recoveryId = suite.episodeId;
@@ -268,21 +286,24 @@ function checkBatch(ctx, preview = false, passedTests = null) {
     } else p.failedCheck = failedStep(suite, p.files);
     // A supplied green run has already elapsed, but may reveal a modeled finding.
     const tests = !p.failedCheck && (timed ? timed.ranTests : suite?.test);
+    let testingFailure = null;
     if (tests && assess) {
-      findDefects(ctx, p);
-      if (ctx.testing) evaluateTestingOnPRCheck(ctx, p, timed ?? suite, preview);
+      if (ctx.testing) testingFailure = evaluateTestingOnPRCheck(ctx, p, timed ?? suite, preview);
+      else findDefects(ctx, p);
       if (managed && !preview) observeHead(ctx, p);
     }
     const behaviorFailure = !timed && suite?.test && p.specification && runSpecificationActions(p.specification, suite, p.head, ctx.now,
       p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files, ctx.seed);
-    const finding = tests && (checkArchitecture(ctx, p, suite) || p.bugs.some(b => b.blocking && b.found === "test")) || behaviorFailure;
+    const finding = testingFailure || tests && (checkArchitecture(ctx, p, suite) || p.bugs.some(b => b.blocking && b.found === "test")) || behaviorFailure;
     if (timed && finding && !p.failedCheck) {
-      ctx.stats.prFindingRuns++;
+      if (testingFailure === "flake") ctx.stats.prFlakes++;
+      else ctx.stats.prFindingRuns++;
       ctx.pool.counts[timed.kind].failed++;
-      recordFailure(ctx, timed, "test");
+      recordFailure(ctx, timed, testingFailure || "test");
+      if (testingFailure) p.failedRun = timed;
     }
     p.openingResult = p.failedCheck || finding ? "failure" : "success";
-    if (timed && !preview) resolveChecks(ctx, timed, p.failedCheck || (finding ? "test" : null));
+    if (timed && !preview) resolveChecks(ctx, timed, p.failedCheck || testingFailure || (finding ? "test" : null));
     if (timed?.episodeId && p.openingResult === "failure") p.recoveryId = timed.episodeId;
     const checks = p.readyRun ? "pending" : p.openingResult === "failure" || p.readyResult === "failure" ? "failure" : "success";
     // Report what actually ran, even if the workflow was edited while this head was in CI.
@@ -806,7 +827,52 @@ export function createPlaybooks(host, saved) {
     else payroll.expired += pay;
     if (job.cooldown) ctx.cooldowns.set(cooldownKey(rule, target), now + job.cooldown * 60);
     const p = ctx.items.get(target);
-    if (valid) participate(ctx, owner, action);
+    const profile = ctx.org?.actors.get(owner)?.developerProfile;
+    if (profile && agentJob(job)) profile.supervision[valid ? "completed" : "abandoned"]++;
+    if (valid) {
+      participate(ctx, owner, action);
+      if (ctx.config.developerModel && action === "review" && result === "Changes requested" &&
+          p?.author && p.author !== owner && !p.identity?.engine) {
+        const authorProfile = ctx.org?.actors.get(p.author)?.developerProfile;
+        if (authorProfile) recordDeveloperConfidenceEvidence(authorProfile, {
+          id: `${p.id}:r${p.revision ?? 0}:review:${owner}`,
+          at: now,
+          outcome: "review-rejection",
+          strength: 0.25,
+        });
+      }
+      const task = action === "review" ? "review" :
+        action === "investigate" ? "investigation" :
+          SPEC_ACTIONS.includes(action) ? "specification" :
+            action === "repair" ? "correction" : action === "code" || action === "delegate" ? "implementation" : null;
+      if (ctx.config.developerModel && profile && task) {
+        const strategy = agentJob(job) ? developer(ctx.config, owner).interactionStrategy ?? "delegator" : "manual";
+        const feedback = p?.failedCheck ? 0.8 :
+          result === "Changes requested" ? 0.75 :
+            result === "Approved" ? 0.65 : 0.45;
+        const challenge = Math.min(1, 0.3 + (p?.revision ? 0.2 : 0) + (p?.regions?.length ?? 0) * 0.05);
+        recordCompletedDeveloperTask(profile, {
+          task,
+          strategy,
+          effortSeconds: job.productiveSeconds ?? 0,
+          steering: agentJob(job) ? job.steering ?? { brief: 0, ask: 0, verify: 0 } : undefined,
+          feedback,
+          challenge,
+          at: now,
+          context: p ? {
+            target: p.id,
+            domain: p.domain ?? "unknown",
+            components: p.regions ?? [],
+            revision: p.revision ?? 0,
+          } : undefined,
+          evidence: p ? {
+            action,
+            outcome: String(result ?? ""),
+            revision: p.revision ?? 0,
+          } : undefined,
+        });
+      }
+    }
     if (valid && ["review", "repair", "investigate", "writeTests", "explore"].includes(action))
       practice(ctx, owner, p, action === "review" ? .65 : 1);
     if (ctx.ai && valid) {
@@ -941,6 +1007,9 @@ export function createPlaybooks(host, saved) {
           record("closed", { target: id, ...(p && { H: H(p) }), reason: e.work?.closeReason ?? "unknown" });
         }
         if (p && e?.state === "merged") {
+          if (ctx.config.developerModel && ctx.org && p.kind === "pull") {
+            ctx.org.escapedSeverity = (ctx.org.escapedSeverity ?? 0) + p.bugs.reduce((n, b) => n + b.severity, 0);
+          }
           if (ctx.org && p.kind === "pull") {
             const author = p.author ?? p.sponsor;
             participate(ctx, author, "merged");
@@ -1149,12 +1218,13 @@ export function createPlaybooks(host, saved) {
   }
   function publishRepair(p, job) {
     const { owner, target } = job;
+    if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 300);
     cancelRun(ctx, p.readyRun);
     for (const key of ["readyRun", "readyCI", "readyResult", "openingResult", "failedRun", "failedReadyRun"]) delete p[key];
     forget(ctx, p);
     host.revoke(p.id);
     revise(ctx, p, developer(ctx.config, owner), job);
-    if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 300);
+    if (ctx.testing) produceTestingDefects(ctx, p);
     if (ctx.objective) refreshChild(ctx, p);
     if (ctx.ai && job.assisted) p.agentRevision = p.revision;
     if (job.pushedHead) p.head = job.pushedHead;
@@ -1180,7 +1250,10 @@ export function createPlaybooks(host, saved) {
       { session: job.key, workflow: job.workflowEpisode, localDebug: !!job.retry, repairs: p.recoveryId });
     if (ctx.note && p.ci) p.ci.cause = ctx.note("ci", "queued", { target, ref: ["run", p.ci.serial], cause: job.cause });
     if (!job.pushedHead) {
-      if (job.ciFailure === "flake") p.failedRun = job.ci;
+      if (job.ciFailure === "flake") {
+        p.failedRun = job.ci;
+        if (ctx.testing) evaluateTestingOnPRCheck(ctx, p, job.ci, false, job.ciFailure);
+      }
       else if (job.assisted && job.ci) p.agentCI = job.ci;
     }
     p.failedCheck = null;
@@ -1240,12 +1313,16 @@ export function createPlaybooks(host, saved) {
       return release(job, text, true);
     }
     if (action === "investigate") {
-      if (ctx.testing) recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds ?? 180);
-      if (job.outcome !== "rerun") return release(job, job.outcome, true);
       const config = ctx.config.recovery, ledger = ctx.pool.recovery;
-      const eligible = run => run?.test && (config ? ledger.episodes[run.episodeId].action === "investigate" : !run.attempt);
-      const run = [p.failedReadyRun, p.failedRun].find(eligible);
-      if (!run) return release(job, "No eligible failed run", true);
+      const run = investigationRun(ctx, p, job.investigationSerial);
+      if (ctx.testing && run?.testingCheckId && job.productiveSeconds > 0) {
+        recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds, run.testingCheckId, true);
+        const episode = config && ledger.episodes[run.episodeId];
+        if (episode) recordTestingInvestigation(ctx, owner, run, episode.failureClass, episode.confidence / 100);
+        else recordTestingInvestigation(ctx, owner, run);
+      }
+      if (job.outcome !== "rerun") return release(job, job.outcome, true);
+      if (!eligibleFailure(ctx, run)) return release(job, "No eligible failed run", true);
       if (config) {
         const episode = ledger.episodes[run.episodeId];
         const queued = runs(ctx).filter(r => r.start == null).length;
@@ -1259,6 +1336,7 @@ export function createPlaybooks(host, saved) {
       }
       release(job, "rerun", true);
       const retry = requestRun(ctx, { ...run, owner: null, attempt: run.attempt + 1 }, "pr", H(p));
+      delete retry.testingCheckId;
       retry.previousRun = run.serial;
       if (run.trigger === "ready_for_review") {
         p.readyRun = retry;
@@ -1267,7 +1345,7 @@ export function createPlaybooks(host, saved) {
       p.tested = false;
       if (run === p.failedReadyRun) delete p.failedReadyRun;
       else delete p.failedRun;
-      if (config && config.policy !== "one-immediate" || eligible(p.failedRun) || eligible(p.failedReadyRun)) delete p.alert;
+      if (config && config.policy !== "one-immediate" || eligibleFailure(ctx, p.failedRun) || eligibleFailure(ctx, p.failedReadyRun)) delete p.alert;
       retry.cause = ctx.note?.("ci", "queued", { target, ref: ["run", retry.serial] });
       ctx.stats.retries++;
       publish(p, { checks: "pending" });
@@ -1332,7 +1410,10 @@ export function createPlaybooks(host, saved) {
       pull.implementationSeconds = job.productiveSeconds;
       if (job.ci) pull.implementationCISeconds = job.ci.seconds;
       if (!job.pushedHead) {
-        if (job.ciFailure === "flake") pull.failedRun = job.ci;
+        if (job.ciFailure === "flake") {
+          pull.failedRun = job.ci;
+          if (ctx.testing) evaluateTestingOnPRCheck(ctx, pull, job.ci, false, job.ciFailure);
+        }
         else if (job.ci) pull.agentCI = job.ci;
       }
       if (checks === "pending") {
@@ -1377,10 +1458,11 @@ export function createPlaybooks(host, saved) {
     recordVerdict(ctx, p, owner);
     if (p.repair) p.repair.reviews++;
     const effort = host.reviewEffort?.(owner, ctx.now, job.productiveSeconds) ?? job.productiveSeconds;
-    const changes = findDefects(ctx, p, d, effort) ||
-      (ctx.testing ? evaluateExploratoryReviewTesting(ctx, p, owner, effort) : false) ||
-      !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
-        p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
+    const foundByReview = findDefects(ctx, p, d, effort);
+    const foundByExploration = ctx.testing ? evaluateExploratoryReviewTesting(ctx, p, owner, effort) : false;
+    const foundArchitectureViolation = !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
+      p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
+    const changes = foundByReview || foundByExploration || foundArchitectureViolation;
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
     connect(ctx, p.author ?? p.sponsor, owner, p.domain, changes ? "assist" : "review");
     observeHead(ctx, p, owner, changes);
@@ -1593,6 +1675,12 @@ export function createPlaybooks(host, saved) {
       if (pick.action === "review" || pick.action === "repair") waitFor(item, ctx.now, null);
       const skill = pick.skill && host.skills.commit(pick.skill.proposal, pick.skill.index);
       const job = assignment(ctx, pick);
+      if (ctx.testing && job.action === "investigate") {
+        // A second trigger can fail while this developer is investigating the first.
+        const run = investigationRun(ctx, item);
+        job.investigationSerial = run?.serial ?? null;
+        job.investigationEpisode = run?.episodeId ?? null;
+      }
       if (pick.request?.source === "review" && pick.request.acknowledged != null) {
         const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = pick.request;
         job.reviewTiming = { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait };

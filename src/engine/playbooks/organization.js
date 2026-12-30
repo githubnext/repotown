@@ -6,7 +6,11 @@ import { reviewPaths } from "./decision.js";
 import { connect, relationship, validateRelationships } from "./relationships.js";
 import { estimate, evidence, standingScore, validateEvidence } from "./reputation.js";
 import { organizationMetrics } from "./organization-metrics.js";
+import { supervisionMetrics } from "./supervision.js";
 import { investments, priorities, productActions } from "./adoption-settings.js";
+import {
+  createDeveloperProfile, developerMeasurements, recordDeveloperConfidenceEvidence, validateDeveloperProfile,
+} from "../developer-model.js";
 
 const stages = ["observer", "user", "reporter", "first-time", "recurring", "core", "maintainer", "dormant", "departed"];
 const limit = 4352;
@@ -33,6 +37,26 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
     if (actors.size !== saved.actors.length || ctx.roster().some(id => !actors.get(id)?.employed) ||
         saved.actors.some(a => a.mentor && (!actors.has(a.mentor.id) || typeof a.mentor.path !== "string")))
       fail("Invalid contributor identity");
+    for (const actor of actors.values()) {
+      if (actor.origin === "agent") continue;
+      if (!ctx.config.developerModel) {
+        delete actor.developerProfile;
+        continue;
+      }
+      const profile = actor.developerProfile;
+      if (profile && !profile.supervision && Array.isArray(profile.history)) {
+        // Version 8 only retained the last 64 rows: do not invent earlier exposure.
+        profile.supervision = createDeveloperProfile(ctx.seed, actor.id, ctx.now).supervision;
+        profile.humanActivityHours = profile.cognitiveHours = 0;
+        profile.activityHours = {};
+        for (const row of profile.history) {
+          profile.humanActivityHours += row.effortHours * row.humanParticipation;
+          profile.cognitiveHours += row.effortHours * row.humanParticipation * row.cognitiveEngagement;
+          profile.activityHours[row.activity] = (profile.activityHours[row.activity] ?? 0) + row.effortHours;
+        }
+      }
+      validateDeveloperProfile(profile, ctx.now);
+    }
     ctx.org = { ...saved, actors };
     restoreKnowledge(ctx.org, ctx.now);
     validateRelationships(ctx.org, ctx.now);
@@ -88,6 +112,13 @@ export function register(ctx, id, origin = "outside") {
     reports: 0, pulls: 0, merges: 0, promotions: 0, returns: 0, seconds: 0,
     motivation: .4 + .6 * trait("motivation"), commitments: trait("commitments"), burnout: 0,
     learning: .5 + .5 * trait("learning"), career: [{ at: ctx.now, event: stage }] };
+  if (ctx.config.developerModel && origin !== "agent") {
+    const profile = developer(ctx.config, id);
+    a.developerProfile = createDeveloperProfile(ctx.seed, id, ctx.now, profile.learningAlternative, {
+      learningRate: profile.learningRate,
+      forgettingRateDaily: profile.forgettingRateDaily,
+    });
+  }
   actors.set(id, a);
   return a;
 }
@@ -370,7 +401,24 @@ export function organizationSnapshot(ctx) {
   const { projects, invested, components, history } = ctx.org;
   const snapshot = structuredClone({ now: ctx.now, projects, invested, history,
     components: [...components.values()].map(c => ({ ...c, sources: c.sources.map(s => ({ ...s, freshness: retained(ctx, s) })) })),
-    actors: [...ctx.org.actors.values()].map(a => ({ ...a,
+    actors: [...ctx.org.actors.values()].map(({ developerProfile, ...a }) => ({ ...a,
+    ...(developerProfile && { developerActivities: {
+      hours: { ...developerProfile.activityHours },
+      counts: { ...developerProfile.activityCounts },
+      history: developerProfile.history.map(({ capabilities: _latent, ...row }) => row),
+    } }),
+    ...(ctx.config.developerModel && developerProfile && { developerBeliefs: {
+      personalConfidence: developerProfile.beliefs.personalConfidence,
+      confidenceEvidence: developerProfile.beliefs.confidenceEvidence.map(row => ({ ...row })),
+    } }),
+    ...(ctx.config.developerModel && developerProfile && {
+      developerMeasurements: developerMeasurements(developerProfile, {
+        humanLaborHours: developerProfile.supervision.humanSeconds / 3600,
+        reworkHours: developerProfile.supervision.reworkSeconds / 3600,
+      }),
+      supervision: supervisionMetrics(ctx, a.id, developerProfile.supervision),
+      assessments: developerProfile.assessments,
+    }),
     edges: a.edges.map(e => relationship(ctx, a, e)),
     evidence: a.evidence.map(r => estimate(ctx, r)),
     skills: a.skills.map(s => ({ path: s.path, value: retained(ctx, s) })),
@@ -388,6 +436,13 @@ export function accepted(ctx, p) {
   const a = ctx.org.actors.get(id);
   evidence(ctx, id, "delivery", p.domain, true);
   evidence(ctx, id, "reliability", p.domain, true);
+  if (ctx.config.developerModel && !p.identity?.engine && a?.developerProfile)
+    recordDeveloperConfidenceEvidence(a.developerProfile, {
+      id: `${p.id}:r${p.revision ?? 0}:merged`,
+      at: ctx.now,
+      outcome: "verified-independent-delivery",
+      strength: 0.5,
+    });
   if (p.bugs.some(b => b.found)) evidence(ctx, id, "quality", p.domain, false);
   if (a?.mentor && reviewPaths(ctx, p).includes(a.mentor.path)) {
     evidence(ctx, a.mentor.id, "mentoring", p.domain, true);
