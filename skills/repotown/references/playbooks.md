@@ -919,9 +919,9 @@ offers, selected and competing bids, actual review assignments and encountered
 rejections. `noParticipantsAvailable` concerns only the live availability
 check, not reviewer qualifications. Cuts may be stale and are not saved or
 replicated; disable with `false`.
-It is not a historical queue or wait-time metric. See
-[`spec/review-capacity.md`](../../../spec/review-capacity.md#live-dispatch-cut)
-for exact populations and limitations.
+It is not a historical queue or wait-time metric. In a source checkout, see
+“Live dispatch cut” in `spec/review-capacity.md` for exact populations and
+limitations.
 
 The authoritative server's `assessmentMetrics()` returns provider-level
 request, cache, failure, timeout, cancellation and latency counters, or `null`

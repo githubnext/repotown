@@ -212,6 +212,9 @@ study definition, not inferred from worker names or a parallel mechanism
 registry. Plans and estimates carry declared study-level limitations when
 present, as do declared fidelity profiles, including through their CLI JSON and
 MCP responses.
+The testing-model evidence-to-Study propagation boundary and prerequisites
+for any future mechanism-scoped caveat are documented in
+[the testing-study propagation contract](testing-study-propagation.md).
 
 Completed runs separate **execution outcome** (`completed`, `cancelled`,
 `interrupted`, `failed`) from **scientific decision** (`supported`, `rejected`,

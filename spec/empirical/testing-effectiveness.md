@@ -643,6 +643,14 @@ adding them must not alter existing definition fingerprints or manifests.
 Only a newly executed run's actual resolved definition and trial manifest
 describe that run.
 
+The canonical validation catalog identifies patterns and broadly associated
+Studies, but does not yet link validation outcomes through mechanisms to all
+actual recipe metric IDs. Do not propagate a failed or limited pattern to
+Study measurements from shared worker paths or approximate metric-name
+matches. See the [testing-study limitation propagation contract](testing-study-propagation.md)
+for the missing versioned linkage, authoritative owners, and migration
+criteria.
+
 ### Reproduction via `./repotown`
 
 Run and inspect the testing effectiveness studies through RepoTown's canonical CLI entry point (Node 26.15.1+):
