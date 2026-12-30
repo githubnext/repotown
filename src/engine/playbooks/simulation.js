@@ -1079,6 +1079,7 @@ export function createPlaybooks(host, saved) {
           cancelRun(ctx, p.readyRun);
           host.revoke(id);
           retire(ctx, p, false);
+          if (ctx.testing && p.kind === "pull") applyMergeToTesting(ctx, p, false);
           if (p.kind === "pull") {
             closeReviewRequests(ctx.reviewLedger, ctx, id, { replaced: true });
             ctx.stats.replaced++;

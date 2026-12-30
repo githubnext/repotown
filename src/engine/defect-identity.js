@@ -189,3 +189,103 @@ export function resolveNativeDefect(defect, byId) {
   if (!bug) fail(`Testing defect ${id} has no matching native defect`);
   return bug;
 }
+
+export const DEFECT_EXISTENCE_STATES = Object.freeze(["introduced", "active", "resolved", "retired"]);
+export const DEFECT_EVIDENCE_STATES = Object.freeze(["unobserved", "suspected", "confirmed"]);
+export const DEFECT_EXPOSURE_STATES = Object.freeze(["pre-merge", "merged"]);
+export const DEFECT_REPAIR_STATES = Object.freeze(["unassigned", "in-progress", "fixed"]);
+export const DEFECT_VERIFICATION_STATES = Object.freeze(["not-needed", "pending", "passed", "failed"]);
+export const DEFECT_OPERATIONAL_IMPACTS = Object.freeze(["none", "escaped-latent", "incident"]);
+
+/**
+ * Project orthogonal defect lifecycle dimensions from native quality and/or testing defect state.
+ *
+ * @param {{
+ *   bug?: any,
+ *   defect?: any,
+ *   merged?: boolean,
+ *   retired?: boolean,
+ *   justIntroduced?: boolean,
+ * }} [input]
+ */
+export function projectDefectLifecycle(input = {}) {
+  const { bug = null, defect = null, merged = false, retired = false, justIntroduced = false } = input;
+  const isRetired = Boolean(retired || defect?.status === "retired");
+  const isResolved = !isRetired && Boolean(bug?.resolved || defect?.status === "fixed");
+  const isMerged = !isRetired && Boolean(merged || defect?.status === "escaped" || defect?.escapedAt != null);
+
+  /** @type {"introduced" | "active" | "resolved" | "retired"} */
+  const existence = isRetired ? "retired" : isResolved ? "resolved" : justIntroduced ? "introduced" : "active";
+
+  /** @type {"unobserved" | "suspected" | "confirmed"} */
+  const evidence = bug?.found || defect?.confirmedAt != null || defect?.status === "confirmed" || defect?.status === "fixed"
+    ? "confirmed"
+    : defect?.firstObservedAt != null || defect?.status === "suspected"
+      ? "suspected"
+      : "unobserved";
+
+  /** @type {"pre-merge" | "merged"} */
+  const exposure = isMerged ? "merged" : "pre-merge";
+
+  /** @type {"unassigned" | "in-progress" | "fixed"} */
+  const repair = isResolved
+    ? "fixed"
+    : bug?.assigned || defect?.repairStatus === "in-progress"
+      ? "in-progress"
+      : "unassigned";
+
+  /** @type {"not-needed" | "pending" | "passed" | "failed"} */
+  const verification = defect?.verificationStatus ?? bug?.verificationStatus ?? (isResolved ? "pending" : "not-needed");
+
+  /** @type {"none" | "escaped-latent" | "incident"} */
+  const operationalImpact = defect?.incidentAt != null || defect?.operationalImpact === "incident"
+    ? "incident"
+    : isMerged && !isResolved
+      ? "escaped-latent"
+      : "none";
+
+  return {
+    existence,
+    evidence,
+    exposure,
+    repair,
+    verification,
+    operationalImpact,
+  };
+}
+
+/**
+ * Reconcile defect population conservation over an interval:
+ * `activeEnd === activeStart + introduced + reopened - resolved - retired`.
+ *
+ * @param {{
+ *   activeStart?: number,
+ *   introduced?: number,
+ *   reopened?: number,
+ *   resolved?: number,
+ *   retired?: number,
+ *   activeEnd?: number,
+ * }} [counts]
+ */
+export function reconcileDefectPopulation(counts = {}) {
+  const activeStart = Number(counts.activeStart ?? 0);
+  const introduced = Number(counts.introduced ?? 0);
+  const reopened = Number(counts.reopened ?? 0);
+  const resolved = Number(counts.resolved ?? 0);
+  const retired = Number(counts.retired ?? 0);
+  const activeEnd = Number(counts.activeEnd ?? 0);
+  const expectedActiveEnd = activeStart + introduced + reopened - resolved - retired;
+  const residual = activeEnd - expectedActiveEnd;
+  return {
+    activeStart,
+    introduced,
+    reopened,
+    resolved,
+    retired,
+    activeEnd,
+    expectedActiveEnd,
+    residual,
+    conserved: residual === 0,
+  };
+}
+

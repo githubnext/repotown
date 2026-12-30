@@ -36,7 +36,7 @@ import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
  * @property {number | null} introducedAt
  * @property {string} codeRevision
  * @property {number} propagationRisk
- * @property {"latent" | "suspected" | "confirmed" | "fixed" | "escaped"} status
+ * @property {"latent" | "suspected" | "confirmed" | "fixed" | "escaped" | "retired"} status
  * @property {DefectDiscoverability} discoverability
  * @property {import("./defect-identity.js").DefectIdentity} [identity]
  * @property {string} [originDefectId]
@@ -48,6 +48,13 @@ import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
  * @property {number | null} confirmedAt
  * @property {number | null} fixedAt
  * @property {number | null} escapedAt
+ * @property {number | null} [retiredAt]
+ * @property {number | null} [incidentAt]
+ * @property {string | null} [firstDiscoverySource]
+ * @property {boolean} [testingDiscovery]
+ * @property {number | string | null} [resolvingRevision]
+ * @property {"unassigned" | "in-progress" | "fixed"} [repairStatus]
+ * @property {"not-needed" | "pending" | "passed" | "failed"} [verificationStatus]
  *
  * @typedef {Object} TestAsset
  * @property {string} id
@@ -375,6 +382,11 @@ export function createDefectDiscoverability(input = {}) {
 /**
  * Sample a latent defect from architectural and revision context without exposing it to non-privileged callers.
  */
+/**
+ * Create a latent defect with explicit discoverability profile, category, and severity.
+ * @param {Record<string, any>} [input]
+ * @returns {LatentDefect}
+ */
 export function createLatentDefect(input = {}) {
   const seedKey = JSON.stringify([input.seed ?? 1, "defect", input.id ?? "d0", input.codeRevision ?? "r0"]);
   const rng = random(seedKey);
@@ -427,19 +439,49 @@ export function createLatentDefect(input = {}) {
     confirmedAt: input.confirmedAt ?? null,
     fixedAt: input.fixedAt ?? null,
     escapedAt: input.escapedAt ?? null,
+    retiredAt: input.retiredAt ?? null,
+    incidentAt: input.incidentAt ?? null,
+    firstDiscoverySource: input.firstDiscoverySource ?? null,
   };
 }
 
-// One observation per detector and attempt, not one new benefit per sighting.
+// One observation per detector, channel, and attempt, not one new benefit per sighting.
 export function recordTestingEvidence(defect, observation) {
   const revision = /^\d+$/.test(defect.codeRevision) ? Number(defect.codeRevision) : defect.codeRevision;
-  const { strategy, actor, channel, checkId, assetId = null, observedAt, confirmedAt = null,
-    investigationId = null } = observation;
+  const {
+    strategy,
+    actor,
+    channel = "automated",
+    checkId,
+    assetId = null,
+    attempt = 0,
+    confidence = undefined,
+    observedAt,
+    confirmedAt = null,
+    investigationId = null,
+  } = observation;
   const evidence = defect.evidence ??= [];
   let row = evidence.find(e => e.revision === revision && e.checkId === checkId &&
+    (e.attempt ?? 0) === attempt && e.channel === channel &&
     e.strategy === strategy && e.assetId === assetId && e.actorId === actor);
   if (!row) {
-    row = { defectId: defect.id, revision, strategy, actorId: actor, channel, checkId, assetId, observedAt, confirmedAt: null };
+    const evidenceId = observation.evidenceId ??
+      `${defect.id}@${revision}:${channel}:${strategy}:${assetId ?? "none"}:${actor}:${checkId}:${attempt}`;
+    row = {
+      evidenceId,
+      defectId: defect.id,
+      revision,
+      strategy,
+      actorId: actor,
+      channel,
+      checkId,
+      assetId,
+      attempt,
+      confidence: Number.isFinite(confidence) ? clamp(confidence, 0, 1) : (confirmedAt != null ? 1 : 0.5),
+      outcome: confirmedAt != null ? "confirmed" : "observed",
+      observedAt,
+      confirmedAt: null,
+    };
     evidence.push(row);
   }
   if (investigationId) row.investigationId ??= investigationId;
@@ -450,6 +492,8 @@ export function recordTestingEvidence(defect, observation) {
   }
   const first = defect.confirmedAt == null;
   row.confirmedAt ??= confirmedAt;
+  row.outcome = "confirmed";
+  if (!Number.isFinite(confidence) && row.confidence < 1) row.confidence = 1;
   defect.confirmedAt ??= confirmedAt;
   if (defect.status === "latent" || defect.status === "suspected") defect.status = "confirmed";
   if (!defect.discoveredBy.includes(strategy)) defect.discoveredBy.push(strategy);
@@ -458,12 +502,12 @@ export function recordTestingEvidence(defect, observation) {
 
 /**
  * Return only defects that have observable evidence (suspected, confirmed, fixed, or escaped incidents).
- * Latent defects are strictly excluded for NPCs, players, and operational agents.
+ * Latent defects and unobserved retired defects are strictly excluded for NPCs, players, and operational agents.
  * @param {LatentDefect[]} defects
  */
 export function observableDefects(defects) {
   return defects
-    .filter(d => d.status !== "latent")
+    .filter(d => d.status !== "latent" && !(d.status === "retired" && d.firstObservedAt == null && d.confirmedAt == null))
     .map(d => ({
       id: d.id,
       repository: d.repository,
@@ -478,6 +522,7 @@ export function observableDefects(defects) {
       confirmedAt: d.confirmedAt,
       fixedAt: d.fixedAt,
       escapedAt: d.escapedAt,
+      ...(d.retiredAt != null ? { retiredAt: d.retiredAt } : {}),
     }));
 }
 
@@ -532,8 +577,8 @@ export function evaluateConditionalDetection(defect, context) {
   const componentOverlap = affected.length
     ? affected.filter(c => coveredIds.includes(c)).length / affected.length
     : 1;
-  if (componentOverlap <= 0) {
-    return { pTrigger: 0, pObserveGivenTrigger: 0, pRecognizeGivenObserve: 0, pDetect: 0,
+  if (componentOverlap <= 0 || (Number.isFinite(context.availableTimeHours) && context.availableTimeHours <= 0)) {
+    return { pTrigger: 0, pObserveGivenTrigger: 0, pObserved: 0, pRecognizeGivenObserve: 0, pDetect: 0,
       triggered: false, observed: false, recognized: false, detected: false, deterministic: true, correlatedBlindSpot: false };
   }
 
@@ -588,7 +633,10 @@ export function evaluateConditionalDetection(defect, context) {
     adaptiveSkill +
     explorationTransfer
   ) * componentOverlap * (0.32 + 0.68 * relevance) * (0.38 + 0.62 * coverageSignal) * timeFactor;
-  const pTrigger = clamp(
+  const zeroAutomatedCoverage = strategy.execution !== "human" &&
+    (context.codeCoverage ?? asset?.codeCoverage) === 0 &&
+    (context.behavioralCoverage ?? asset?.behavioralCoverage) === 0;
+  const pTrigger = zeroAutomatedCoverage ? 0 : clamp(
     protectsOrigin ? Math.max(baseTrigger, 0.90 * (1 - obsolescence)) : baseTrigger * duplicatePenalty,
     0,
     0.99,
@@ -657,7 +705,7 @@ export function evaluateConditionalDetection(defect, context) {
     oraclePower = Math.max(oraclePower, 0.88 * oracleQuality);
   }
 
-  const pRecognizeGivenObserve = clamp(oraclePower, 0, 0.99);
+  const pRecognizeGivenObserve = oracleQuality <= 0 ? 0 : clamp(oraclePower, 0, 0.99);
 
   // Deterministic vs stochastic draw keying:
   // Unchanged deterministic executions on unchanged code Revision & testRevision must never redraw deterministic defects.
@@ -690,11 +738,13 @@ export function evaluateConditionalDetection(defect, context) {
   const observed = triggered && uObserve < pObserveGivenTrigger;
   const recognized = observed && uRecognize < pRecognizeGivenObserve;
 
+  const pObserved = effectiveTrigger * pObserveGivenTrigger;
   return {
     pTrigger: effectiveTrigger,
     pObserveGivenTrigger,
+    pObserved,
     pRecognizeGivenObserve,
-    pDetect: effectiveTrigger * pObserveGivenTrigger * pRecognizeGivenObserve,
+    pDetect: pObserved * pRecognizeGivenObserve,
     triggered,
     observed,
     recognized,
@@ -1301,7 +1351,7 @@ export function evaluateCheckExecution({
   const failingAssetIds = new Set();
 
   const evidence = [];
-  const liveDefects = defects.filter(d => d.status !== "fixed" && d.status !== "escaped");
+  const liveDefects = defects.filter(d => d.status !== "fixed" && d.status !== "escaped" && d.status !== "retired");
   for (const asset of activeAssets) {
     const assetKey = `${seed}|asset-exec|${runKey}|${asset.id}|${executionOrdinal}`;
     if (hash(`${assetKey}|broken`) < (asset.brokenAssertion ?? 0)) {
@@ -1328,8 +1378,16 @@ export function evaluateCheckExecution({
       if (res.triggered) triggeredDefects.add(defect.id);
       if (res.observed) {
         observedDefects.add(defect.id);
-        evidence.push({ defectId: defect.id, strategy: asset.strategy.name, assetId: asset.id,
-          actor: asset.strategy.execution === "agent" ? "agent" : "CI", channel: "automated", detected: res.detected });
+        evidence.push({
+          defectId: defect.id,
+          strategy: asset.strategy.name,
+          assetId: asset.id,
+          actor: asset.strategy.execution === "agent" ? "agent" : "CI",
+          channel: "automated",
+          attempt: executionOrdinal,
+          confidence: res.pRecognizeGivenObserve,
+          detected: res.detected,
+        });
       }
       if (res.detected) {
         detectedDefects.add(defect.id);
@@ -1534,7 +1592,7 @@ export function runExploratorySession({
 }) {
   const resolvedStrategy = resolveTestingStrategy(strategy);
   const familiarity = beliefs.componentFamiliarity[component] ?? 0.55;
-  const candidates = defects.filter(d => d.status !== "fixed" && d.status !== "escaped" &&
+  const candidates = defects.filter(d => d.status !== "fixed" && d.status !== "escaped" && d.status !== "retired" &&
     d.discoverability.affectedComponents.includes(component));
 
   const discovered = [];

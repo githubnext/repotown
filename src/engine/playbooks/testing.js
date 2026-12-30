@@ -1,7 +1,13 @@
 import { clamp, fail, hash, isObject } from "../util.js";
-import { indexNativeDefects, resolveNativeDefect, sameDefectIdentity } from "../defect-identity.js";
+import {
+  indexNativeDefects,
+  projectDefectLifecycle,
+  reconcileDefectPopulation,
+  resolveNativeDefect,
+  sameDefectIdentity,
+} from "../defect-identity.js";
 import { fields, whole } from "./manifest.js";
-import { recordDefectDiscovery } from "./quality.js";
+import { appendNativeDefectEvidence, recordDefectDiscovery } from "./quality.js";
 import { competency, developer } from "./settings.js";
 import {
   DEFECT_CATEGORIES,
@@ -278,13 +284,40 @@ export function initializeTesting(ctx, saved) {
       fail("Invalid saved testing state");
     }
     const ledger = createTestingLedger(ledgerRatesFromConfig(cfg), saved.ledger);
+    const defects = new Map(structuredClone(saved.defects));
+    const resolvedDefects = structuredClone(saved.resolvedDefects);
+    const retiredDefects = Array.isArray(saved.retiredDefects) ? structuredClone(saved.retiredDefects) : [];
+    const settledDefectIds = new Set(Array.isArray(saved.settledDefectIds)
+      ? saved.settledDefectIds
+      : [...resolvedDefects.map(d => d.id), ...retiredDefects.map(d => d.id)]);
+    const introducedDefectIds = new Set(Array.isArray(saved.introducedDefectIds)
+      ? saved.introducedDefectIds
+      : [...[...defects.values()].flat().map(d => d.id), ...settledDefectIds]);
+    const creditedAvoidedDefectIds = new Set(Array.isArray(saved.creditedAvoidedDefectIds)
+      ? saved.creditedAvoidedDefectIds
+      : resolvedDefects.filter(d => d.status === "fixed" && d.testingDiscovery).map(d => d.id));
+    const defaultPopulation = {
+      introduced: introducedDefectIds.size,
+      reopened: 0,
+      resolved: resolvedDefects.filter(d => d.status === "fixed").length,
+      escaped: resolvedDefects.filter(d => d.status === "escaped").length,
+      retired: retiredDefects.length,
+      archivedResolved: 0,
+      archivedEscaped: 0,
+      archivedRetired: 0,
+    };
     ctx.testing = {
       nextAssetSeq: whole(saved.nextAssetSeq ?? 1, 1, 1000000, "saved testing asset seq"),
       chargeSeq: whole(saved.chargeSeq ?? 1, 1, 10000000, "saved testing charge seq"),
       releasePressureOverride: saved.releasePressureOverride ?? null,
       assets: structuredClone(saved.assets),
-      defects: new Map(structuredClone(saved.defects)),
-      resolvedDefects: structuredClone(saved.resolvedDefects),
+      defects,
+      resolvedDefects,
+      retiredDefects,
+      introducedDefectIds,
+      settledDefectIds,
+      creditedAvoidedDefectIds,
+      population: isObject(saved.population) ? { ...defaultPopulation, ...saved.population } : defaultPopulation,
       beliefs: new Map(structuredClone(saved.beliefs)),
       exploratoryInsights: new Map(structuredClone(saved.exploratoryInsights)),
       checkLog: structuredClone(saved.checkLog ?? []),
@@ -318,6 +351,20 @@ export function initializeTesting(ctx, saved) {
     assets,
     defects: new Map(),
     resolvedDefects: [],
+    retiredDefects: [],
+    introducedDefectIds: new Set(),
+    settledDefectIds: new Set(),
+    creditedAvoidedDefectIds: new Set(),
+    population: {
+      introduced: 0,
+      reopened: 0,
+      resolved: 0,
+      escaped: 0,
+      retired: 0,
+      archivedResolved: 0,
+      archivedEscaped: 0,
+      archivedRetired: 0,
+    },
     beliefs,
     exploratoryInsights: new Map(),
     checkLog: [],
@@ -345,6 +392,7 @@ export function initializeTesting(ctx, saved) {
  * @param {any} testing
  */
 export function saveTesting(testing) {
+  ensureTestingPopulationState(testing);
   return structuredClone({
     nextAssetSeq: testing.nextAssetSeq,
     chargeSeq: testing.chargeSeq,
@@ -352,6 +400,11 @@ export function saveTesting(testing) {
     assets: testing.assets,
     defects: [...testing.defects.entries()],
     resolvedDefects: testing.resolvedDefects,
+    retiredDefects: testing.retiredDefects,
+    introducedDefectIds: [...testing.introducedDefectIds],
+    settledDefectIds: [...testing.settledDefectIds],
+    creditedAvoidedDefectIds: [...testing.creditedAvoidedDefectIds],
+    population: testing.population,
     beliefs: [...testing.beliefs.entries()],
     exploratoryInsights: [...testing.exploratoryInsights.entries()],
     checkLog: testing.checkLog,
@@ -363,6 +416,38 @@ export function saveTesting(testing) {
     lastStepDay: testing.lastStepDay,
     ledger: testing.ledger.snapshot(),
   });
+}
+
+const MAX_SETTLED_DEFECTS = 512;
+
+function ensureTestingPopulationState(t) {
+  t.resolvedDefects ??= [];
+  t.retiredDefects ??= [];
+  t.introducedDefectIds ??= new Set();
+  t.settledDefectIds ??= new Set();
+  t.creditedAvoidedDefectIds ??= new Set();
+  t.population ??= {
+    introduced: 0,
+    reopened: 0,
+    resolved: 0,
+    escaped: 0,
+    retired: 0,
+    archivedResolved: 0,
+    archivedEscaped: 0,
+    archivedRetired: 0,
+  };
+}
+
+function retainSettledDefect(t, listKey, defect) {
+  ensureTestingPopulationState(t);
+  const list = t[listKey];
+  list.push(defect);
+  while (list.length > MAX_SETTLED_DEFECTS) {
+    const evicted = list.shift();
+    if (listKey === "retiredDefects") t.population.archivedRetired++;
+    else if (evicted?.status === "escaped") t.population.archivedEscaped++;
+    else t.population.archivedResolved++;
+  }
 }
 
 function effectiveReleasePressure(ctx) {
@@ -378,6 +463,7 @@ function effectiveReleasePressure(ctx) {
 export function produceTestingDefects(ctx, p) {
   const t = ctx.testing;
   if (!t || p.kind !== "pull") return;
+  ensureTestingPopulationState(t);
   const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
   const resolvedBugs = indexNativeDefects(p, p.resolved ?? []);
   for (const id of nativeBugs.keys()) {
@@ -389,13 +475,17 @@ export function produceTestingDefects(ctx, p) {
     prior.set(defect.id, defect);
   }
   for (const bug of resolvedBugs.values()) {
-    const fixed = prior.get(bug.identity.defectId);
-    if (!fixed) continue;
+    const id = bug.identity.defectId;
+    const fixed = prior.get(id);
+    if (!fixed || t.settledDefectIds.has(id)) continue;
     fixed.status = "fixed";
     fixed.fixedAt = ctx.now;
     fixed.resolvingRevision = bug.resolvingRevision;
-    t.resolvedDefects.push(fixed);
-    if (fixed.testingDiscovery) {
+    t.settledDefectIds.add(id);
+    t.population.resolved++;
+    retainSettledDefect(t, "resolvedDefects", fixed);
+    if (fixed.testingDiscovery && !t.creditedAvoidedDefectIds.has(id)) {
+      t.creditedAvoidedDefectIds.add(id);
       t.avoidedIncidentCost += t.ledger.pricing.incidentBaseCost + fixed.severity * t.ledger.pricing.incidentSeverityCost;
     }
   }
@@ -410,12 +500,17 @@ export function produceTestingDefects(ctx, p) {
       }
       existing.identity ??= identity;
       existing.codeRevision = String(p.revision ?? 0);
+      if (bug.found) existing.firstDiscoverySource ??= bug.found === "review" ? "review" : "automated";
       return existing;
+    }
+    if (!t.introducedDefectIds.has(identity.defectId)) {
+      t.introducedDefectIds.add(identity.defectId);
+      t.population.introduced++;
     }
     const category = defectCategoryForBug(bug, ctx.seed, p.key, idx);
     const severity = bug.blocking ? 0.8 : 0.45;
     const authorAssumptionFault = authorIsAgent && uniform("testing:shared-agent", ctx.seed, p.key, idx) < 0.42;
-    return createLatentDefect({
+    const created = createLatentDefect({
       seed: ctx.seed,
       id: identity.defectId,
       identity,
@@ -440,13 +535,30 @@ export function produceTestingDefects(ctx, p) {
         ),
       },
     });
+    if (bug.found) created.firstDiscoverySource = bug.found === "review" ? "review" : "automated";
+    return created;
   });
   t.defects.set(p.key, rows);
 }
 
-function publishFinding(ctx, p, defect, bug, source, actor) {
-  if (!bug || bug.found) return;
+function publishFinding(ctx, p, defect, bug, source, actor, provenance = {}) {
+  if (!bug) return;
+  const channel = provenance.channel ?? (source === "review" ? "review" : "automated");
+  appendNativeDefectEvidence(bug, p, {
+    channel,
+    strategy: provenance.strategy ?? (source === "review" ? "exploratory" : "testing-suite"),
+    actorId: actor,
+    assetId: provenance.assetId ?? null,
+    checkId: provenance.checkId ?? `${source}:${p.id}:r${p.revision ?? 0}`,
+    attempt: provenance.attempt ?? 0,
+    at: ctx.now,
+  });
+  if (bug.found) {
+    defect.firstDiscoverySource ??= bug.found === "review" ? "review" : "automated";
+    return;
+  }
   defect.testingDiscovery = true;
+  defect.firstDiscoverySource = channel;
   bug.found = source;
   bug.detectedBy = actor;
   recordDefectDiscovery(ctx, bug, source, { requiredLedger: false });
@@ -546,7 +658,15 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
     if (!defect) fail(`Testing evidence references unknown defect ${event.defectId}`);
     recordTestingEvidence(defect, { ...event, checkId, observedAt: ctx.now,
       confirmedAt: event.detected ? ctx.now : null });
-    if (event.detected) publishFinding(ctx, p, defect, resolveNativeDefect(defect, nativeBugs), "test", event.actor);
+    if (event.detected) {
+      publishFinding(ctx, p, defect, resolveNativeDefect(defect, nativeBugs), "test", event.actor, {
+        channel: event.channel ?? "automated",
+        strategy: event.strategy,
+        assetId: event.assetId ?? null,
+        checkId,
+        attempt: event.attempt ?? (run?.attempt ?? 0),
+      });
+    }
   }
   if (!workflowFailure && !["runner-error", "env-error", "timed-out"].includes(checkExec.observable.symptom)) {
     for (const asset of suiteAssets) asset.executionCount = (asset.executionCount ?? 0) + 1;
@@ -619,9 +739,12 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
   for (const d of defects) {
     const bug = resolveNativeDefect(d, nativeBugs);
     if (bug.found && d.confirmedAt == null) recordTestingEvidence(d, {
-      strategy: bug.found === "review" ? "code-review" : "workflow", actor: bug.detectedBy ?? reviewerId,
-      channel: bug.found === "review" ? "manual" : "automated", checkId: `review:${sessionId}`,
-      observedAt: ctx.now, confirmedAt: ctx.now,
+      strategy: bug.found === "review" ? "code-review" : "workflow",
+      actor: bug.detectedBy ?? reviewerId,
+      channel: bug.found === "review" ? "review" : "automated",
+      checkId: `review:${sessionId}`,
+      observedAt: ctx.now,
+      confirmedAt: ctx.now,
     });
   }
   if (!hours) return false;
@@ -649,10 +772,15 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
       });
       if (result.observed) recordTestingEvidence(d, {
         strategy: manual.name, actor: reviewerId, channel: "manual", checkId: `manual:${sessionId}`,
+        confidence: result.pRecognizeGivenObserve,
         observedAt: ctx.now, confirmedAt: result.detected ? ctx.now : null,
       });
       if (result.detected && !bug.found) {
-        publishFinding(ctx, p, d, bug, "review", reviewerId);
+        publishFinding(ctx, p, d, bug, "review", reviewerId, {
+          channel: "manual",
+          strategy: manual.name,
+          checkId: `manual:${sessionId}`,
+        });
         found = true;
       }
     }
@@ -683,7 +811,11 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     const foundSet = new Set(session.discoveredDefects);
     for (const d of defects) {
       if (!foundSet.has(d.id)) continue;
-      publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", reviewerId);
+      publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", reviewerId, {
+        channel: "exploratory",
+        strategy: (exploration ?? { name: "exploratory" }).name ?? "exploratory",
+        checkId: `exp:${sessionId}`,
+      });
       for (const comp of d.discoverability.affectedComponents) {
         t.exploratoryInsights.set(comp, clamp01((t.exploratoryInsights.get(comp) ?? 0) + 0.14));
       }
@@ -716,9 +848,10 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
 export function applyMergeToTesting(ctx, p, merged) {
   const t = ctx.testing;
   if (!t || p.kind !== "pull" || p.testingSettled) return;
+  ensureTestingPopulationState(t);
   p.testingSettled = true;
   const cfg = ctx.config.testing;
-  if (merged) produceTestingDefects(ctx, p);
+  produceTestingDefects(ctx, p);
   const defects = t.defects.get(p.key) ?? [];
 
   if (merged) {
@@ -735,19 +868,27 @@ export function applyMergeToTesting(ctx, p, merged) {
     const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
     for (const d of defects) {
       const bug = resolveNativeDefect(d, nativeBugs);
-      if (!bug.resolved) {
+      if (!bug.resolved && !t.settledDefectIds.has(d.id)) {
         d.status = "escaped";
         d.escapedAt = ctx.now;
+        t.settledDefectIds.add(d.id);
+        t.population.escaped++;
         const remediation = t.ledger.pricing.incidentBaseCost + d.severity * t.ledger.pricing.incidentSeverityCost;
         t.ledger.charge(`incident:${d.id}:${t.chargeSeq++}`, "incidentRemediation", remediation, ctx.now);
         for (const belief of t.beliefs.values()) {
           updateTestingBeliefs(belief, { type: "escaped-defect", severity: d.severity });
         }
+        retainSettledDefect(t, "resolvedDefects", d);
       }
-      t.resolvedDefects.push(d);
     }
-    if (t.resolvedDefects.length > 512) {
-      t.resolvedDefects = t.resolvedDefects.slice(-512);
+  } else {
+    for (const d of defects) {
+      if (t.settledDefectIds.has(d.id)) continue;
+      d.status = "retired";
+      d.retiredAt = ctx.now;
+      t.settledDefectIds.add(d.id);
+      t.population.retired++;
+      retainSettledDefect(t, "retiredDefects", d);
     }
   }
   t.defects.delete(p.key);
@@ -1030,9 +1171,10 @@ export function interveneTesting(ctx, action, options = {}) {
     const allOpen = [...t.defects.values()].flat();
     const firstActor = ctx.roster()[0];
     const belief = (firstActor && t.beliefs.get(firstActor)) ?? createTestingBeliefState();
+    const playerSessionId = `player-exp:${t.chargeSeq++}`;
     const res = runExploratorySession({
       seed: ctx.seed,
-      sessionId: `player-exp:${t.chargeSeq++}`,
+      sessionId: playerSessionId,
       actor: firstActor ?? "player",
       tick: ctx.now,
       defects: allOpen,
@@ -1054,7 +1196,13 @@ export function interveneTesting(ctx, action, options = {}) {
       if (!defects.length) continue;
       const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
       for (const d of defects) {
-        if (found.has(d.id)) publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", firstActor ?? "player");
+        if (found.has(d.id)) {
+          publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", firstActor ?? "player", {
+            channel: "exploratory",
+            strategy: "exploratory",
+            checkId: playerSessionId,
+          });
+        }
       }
     }
     for (const reg of res.createdRegressionAssets) {
@@ -1077,9 +1225,11 @@ export function interveneTesting(ctx, action, options = {}) {
 export function testingSnapshot(ctx, truth = false) {
   const t = ctx?.testing;
   if (!t) return null;
+  ensureTestingPopulationState(t);
   const cfg = ctx.config.testing;
+  const openDefects = [...t.defects.values()].flat();
   const allDefects = [
-    ...[...t.defects.values()].flat(),
+    ...openDefects,
     ...t.resolvedDefects,
   ];
   const visibleDefects = observableDefects(allDefects).filter(d => d.status !== "suspected");
@@ -1173,6 +1323,37 @@ export function testingSnapshot(ctx, truth = false) {
       latentDefectCount: allDefects.length,
       undiscoveredOpenCount: allDefects.filter(d => d.status === "latent" || d.status === "suspected").length,
       escapedDefects: allDefects.filter(d => d.status === "escaped"),
+      retiredDefects: t.retiredDefects,
+      population: {
+        repository: reconcileDefectPopulation({
+          activeStart: 0,
+          introduced: t.population.introduced,
+          reopened: t.population.reopened,
+          resolved: t.population.resolved,
+          retired: t.population.retired,
+          activeEnd: openDefects.length + t.population.escaped,
+        }),
+        openChanges: {
+          ...reconcileDefectPopulation({
+            activeStart: 0,
+            introduced: t.population.introduced,
+            reopened: t.population.reopened,
+            resolved: t.population.resolved + t.population.escaped,
+            retired: t.population.retired,
+            activeEnd: openDefects.length,
+          }),
+          resolvedPreMerge: t.population.resolved,
+          escapedToMerge: t.population.escaped,
+        },
+        archived: {
+          resolved: t.population.archivedResolved,
+          escaped: t.population.archivedEscaped,
+          retired: t.population.archivedRetired,
+        },
+      },
+      lifecycleByDefect: Object.fromEntries(
+        [...allDefects, ...t.retiredDefects].map(d => [d.id, projectDefectLifecycle({ defect: d })])
+      ),
       checkUnderlyingCauses: t.checkLog.slice(-24),
       metrics: fullMetrics,
       defects: allDefects,

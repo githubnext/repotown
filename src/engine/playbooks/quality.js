@@ -93,7 +93,46 @@ function defect(ctx, p, pull, size, id, type, lineage = null) {
   return { id, identity, pr: p.id, origin: p.revision, type, kind: row.kind, category: row.category, components, severity,
     blocking: draw(100, ...key, "blocking") < c.blockingPercent,
     initialMinutes: units / MINUTE, remainingMinutes: units / MINUTE, units, attempts: 0,
-    found: null, detectedBy: null, assigned: false, resolved: false, resolvingRevision: null };
+    found: null, detectedBy: null, detectedAt: null, detectedRevision: null, evidence: [],
+    assigned: false, resolved: false, resolvingRevision: null };
+}
+
+export function appendNativeDefectEvidence(bug, p, observation) {
+  if (!bug || !p) return null;
+  const defectId = bug.identity?.defectId ?? defectIdentityId(p.id, bug.id ?? 0);
+  const revision = p.revision ?? 0;
+  const {
+    channel = "automated",
+    strategy = "native-suite",
+    actorId = "CI",
+    assetId = null,
+    checkId = `${channel}:${p.id}:r${revision}`,
+    attempt = 0,
+    at = 0,
+  } = observation;
+  const evidence = bug.evidence ??= [];
+  let row = evidence.find(e => e.revision === revision && e.checkId === checkId &&
+    (e.attempt ?? 0) === attempt && e.channel === channel &&
+    e.strategy === strategy && e.assetId === assetId && e.actorId === actorId);
+  if (!row) {
+    row = {
+      evidenceId: `${defectId}@${revision}:${channel}:${strategy}:${assetId ?? "none"}:${actorId}:${checkId}:${attempt}`,
+      defectId,
+      revision,
+      channel,
+      strategy,
+      actorId,
+      assetId,
+      checkId,
+      attempt,
+      observedAt: at,
+      confirmedAt: at,
+    };
+    evidence.push(row);
+  }
+  bug.detectedAt ??= at;
+  bug.detectedRevision ??= revision;
+  return row;
 }
 
 function introduce(ctx, p, pull, size, quality, child, lineage = null) {
@@ -228,6 +267,15 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
     if (detected) {
       b.found = reviewer ? "review" : "test";
       b.detectedBy = reviewer?.id ?? "CI";
+      appendNativeDefectEvidence(b, p, {
+        channel: reviewer ? "review" : "automated",
+        strategy: reviewer ? "code-review" : "native-suite",
+        actorId: b.detectedBy,
+        assetId: reviewer ? null : `suite:${b.type}`,
+        checkId: reviewer ? `review:${p.id}:r${p.revision ?? 0}:${reviewer.id}` : `ci:${p.id}:r${p.revision ?? 0}`,
+        attempt: reviewer ? (p.reviewers?.length ?? 0) : 0,
+        at: ctx.now,
+      });
       if (b.architectureComponent) p.architecture.detections.push({ component: b.architectureComponent,
         source: b.found, by: b.detectedBy, at: ctx.now });
       recordDefectDiscovery(ctx, b, b.found);
@@ -311,6 +359,9 @@ export function validateDefects(p) {
         ![1, 2, 3].includes(b.severity) || !["maintainability", "functional"].includes(b.category) ||
         !Array.isArray(b.components) || !b.components.length || b.components.some(id => !p.regions.includes(id)) ||
         ![null, "test", "review"].includes(b.found) || typeof b.blocking !== "boolean" ||
+        b.evidence !== undefined && !Array.isArray(b.evidence) ||
+        b.detectedAt != null && (!Number.isFinite(b.detectedAt) || b.detectedAt < 0) ||
+        b.detectedRevision != null && (!Number.isInteger(b.detectedRevision) || b.detectedRevision < 0 || b.detectedRevision > p.revision) ||
         typeof b.assigned !== "boolean" || !b.found && (b.assigned || b.attempts) ||
         !b.assigned && b.units !== initial || b.resolved !== p.resolved.includes(b) ||
         identity && (identity.defectId !== defectIdentityId(p.id, b.id) ||

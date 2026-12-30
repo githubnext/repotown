@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { findDefects } from "../src/engine/playbooks/quality.js";
-import { indexNativeDefects, resolveNativeDefect } from "../src/engine/defect-identity.js";
+import { indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
 import {
   applyMergeToTesting,
   evaluateExploratoryReviewTesting,
@@ -257,4 +257,128 @@ test("testing evidence for an already-known quality finding does not credit a se
   p.revision = 1;
   produceTestingDefects(ctx, p);
   assert.equal(ctx.testing.avoidedIncidentCost, 0);
+});
+
+test("defect population conservation, orthogonal lifecycle projections, and unmerged retirement hold without leaks", () => {
+  const ctx = context();
+  ctx.config.developers = { alice: { id: "alice", competency: 85 } };
+  initializeTesting(ctx);
+
+  // PR 1: 2 defects; one fixed pre-merge, one retired when PR closes unmerged.
+  const pr1 = {
+    kind: "pull", id: "pr-1", key: "pull:pr-1:0", regions: ["core"], revision: 0,
+    bugs: [
+      { id: "fix-me", type: "correctness", severity: 2, category: "functional", blocking: true, found: null, detectedBy: null, origin: 0 },
+      { id: "retire-me", type: "correctness", severity: 1, category: "maintainability", blocking: false, found: null, detectedBy: null, origin: 0 },
+    ],
+    resolved: [], repair: { initialQuality: 80, observedQuality: 100 },
+  };
+  produceTestingDefects(ctx, pr1);
+  evaluateTestingOnPRCheck(ctx, pr1, { serial: 1 });
+  evaluateExploratoryReviewTesting(ctx, pr1, "alice", 1800, 1800);
+
+  const [fixedBug] = pr1.bugs.splice(0, 1);
+  pr1.resolved.push({ ...fixedBug, resolved: true, resolvingRevision: 1 });
+  pr1.revision = 1;
+  applyMergeToTesting(ctx, pr1, false);
+
+  // PR 2: 1 defect escaping at merge.
+  const pr2 = {
+    kind: "pull", id: "pr-2", key: "pull:pr-2:0", regions: ["core"], revision: 0,
+    bugs: [
+      { id: "escape-me", type: "correctness", severity: 3, category: "functional", blocking: true, found: null, detectedBy: null, origin: 0 },
+    ],
+    resolved: [], repair: { initialQuality: 80, observedQuality: 100 },
+  };
+  produceTestingDefects(ctx, pr2);
+  applyMergeToTesting(ctx, pr2, true);
+
+  // PR 3: 1 active open defect.
+  const pr3 = {
+    kind: "pull", id: "pr-3", key: "pull:pr-3:0", regions: ["core"], revision: 0,
+    bugs: [
+      { id: "open-me", type: "correctness", severity: 1, category: "functional", blocking: false, found: null, detectedBy: null, origin: 0 },
+    ],
+    resolved: [], repair: { initialQuality: 80, observedQuality: 100 },
+  };
+  produceTestingDefects(ctx, pr3);
+
+  // Unobserved retired defects must never appear in public observable defects.
+  const pub = testingSnapshot(ctx, false);
+  assert.equal(pub.confirmedDefects.some(d => d.id === "pr-1:bug:retire-me"), false);
+
+  const truth = testingSnapshot(ctx, true).groundTruth;
+  assert.equal(truth.population.repository.introduced, 4);
+  assert.equal(truth.population.repository.resolved, 1);
+  assert.equal(truth.population.repository.retired, 1);
+  assert.equal(truth.population.repository.activeEnd, 2); // 1 open + 1 escaped
+  assert.equal(truth.population.repository.conserved, true);
+  assert.equal(truth.population.openChanges.conserved, true);
+
+  assert.deepEqual(truth.lifecycleByDefect["pr-1:bug:fix-me"].existence, "resolved");
+  assert.deepEqual(truth.lifecycleByDefect["pr-1:bug:fix-me"].repair, "fixed");
+  assert.deepEqual(truth.lifecycleByDefect["pr-1:bug:retire-me"].existence, "retired");
+  assert.deepEqual(truth.lifecycleByDefect["pr-1:bug:retire-me"].exposure, "pre-merge");
+  assert.deepEqual(truth.lifecycleByDefect["pr-2:bug:escape-me"].exposure, "merged");
+  assert.deepEqual(truth.lifecycleByDefect["pr-2:bug:escape-me"].operationalImpact, "escaped-latent");
+  assert.deepEqual(projectDefectLifecycle({ justIntroduced: true }).existence, "introduced");
+});
+
+test("multi-channel corroboration preserves single discovery credit and population conservation survives >512 compaction + restore", () => {
+  const ctx = context();
+  ctx.config.testing = testingSettings({
+    initialAssets: [
+      { id: "suite-a", strategy: "traditional-ci", componentIds: ["core"], behavioralCoverage: 1, assertionStrength: 1, scenarioBreadth: 1, flakiness: 0, oracleQuality: 1 },
+      { id: "suite-b", strategy: "property-based", componentIds: ["core"], behavioralCoverage: 1, assertionStrength: 1, scenarioBreadth: 1, flakiness: 0, oracleQuality: 1 },
+    ],
+  });
+  ctx.config.developers = { alice: { id: "alice", competency: 90 } };
+  initializeTesting(ctx);
+
+  // Corroboration across native CI, multiple testing checks, and exploratory session:
+  const p = pull();
+  ctx.items.set(p.id, p);
+  produceTestingDefects(ctx, p);
+  assert.equal(findDefects(ctx, p), true);
+  evaluateTestingOnPRCheck(ctx, p, { serial: 1 });
+  evaluateTestingOnPRCheck(ctx, p, { serial: 2 });
+  interveneTesting(ctx, "run-exploratory-session", { component: "core", hours: 20 });
+
+  const defect = ctx.testing.defects.get(p.key)[0];
+  assert.equal(defect.firstDiscoverySource, "automated");
+  assert.ok(defect.evidence.length >= 2);
+  assert.ok(p.bugs[0].evidence.length >= 2);
+  assert.equal(ctx.ledger.correctness.test + ctx.ledger.correctness.review, 1);
+
+  // External head replacement retires p's unmerged defects cleanly:
+  ctx.items.delete(p.id);
+  applyMergeToTesting(ctx, p, false);
+  assert.equal(ctx.testing.defects.has(p.key), false);
+
+  // Settle 1600 PRs across fixed, escaped, and retired paths to force compaction of all 3 archive buckets:
+  for (let i = 0; i < 1600; i++) {
+    const item = {
+      kind: "pull", id: `bulk-${i}`, key: `pull:bulk-${i}:0`, regions: ["core"], revision: 0,
+      bugs: [{ id: "b", type: "correctness", severity: 1, category: "functional", blocking: false, found: null, detectedBy: null, origin: 0 }],
+      resolved: [],
+      repair: { initialQuality: 80, observedQuality: 100 },
+    };
+    produceTestingDefects(ctx, item);
+    if (i % 3 === 0) {
+      const [bug] = item.bugs.splice(0, 1);
+      item.resolved.push({ ...bug, found: "test", detectedBy: "CI", resolved: true, resolvingRevision: 1 });
+      item.revision = 1;
+    }
+    applyMergeToTesting(ctx, item, i % 3 !== 2);
+  }
+
+  const saved = JSON.parse(JSON.stringify(saveTesting(ctx.testing)));
+  initializeTesting(ctx, saved);
+  const truth = testingSnapshot(ctx, true).groundTruth;
+  assert.ok(truth.population.archived.resolved > 0);
+  assert.ok(truth.population.archived.escaped > 0);
+  assert.ok(truth.population.archived.retired > 0);
+  assert.equal(truth.population.repository.conserved, true);
+  assert.equal(truth.population.repository.residual, 0);
+  assert.equal(truth.population.openChanges.conserved, true);
 });
