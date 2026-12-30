@@ -176,6 +176,12 @@ test("town views only configure known contexts and cannot supply commands", () =
     dialog: { target: "issue", control: "submit", order: 1, label: "Cancel" } }), new Set()), TypeError);
 });
 
+test("the bundled Buildings list reaches the Meeting room and Cafeteria like every other lot", () => {
+  const groups = hudManifest.contributes.filter(c => c.point === "navigation.groups").map(c => c.view);
+  assert.deepEqual(groups.filter(g => g.kind === "meeting").map(g => g.heading), ["Meeting rooms"]);
+  validate(manifest({ id: "rooms", point: "navigation.groups", view: { kind: "meeting", heading: "Rooms" } }), new Set());
+});
+
 test("issue template bodies accept bounded plain text", () => {
   const check = body => validate(manifest({ id: "draft", point: "issue.templates", view: { kind: "issue", body } }), new Set());
   for (const body of ["", " \n", "Review {label}\n", "x".repeat(4000)]) check(body);

@@ -200,6 +200,7 @@ function initialPrompt(item, live = null) {
   const subject = {
     hall: "CI on the default branch", run: "Actions run", deployment: "deployment to", feature: "feature",
     release: "release", queue: "work queue", memory: "repo memory branch", person: "work assigned to", agent: "agent session", playbook: "local playbook",
+    meeting: "shared room",
   }[kind];
   const ref = kind === "run" && number ? ` #${number}` : item.tag && item.tag !== label ? ` (${item.tag})` : "";
   return `Investigate ${subject} ${JSON.stringify(label)}${ref} in ${repo}${state ? ` (state: ${state})` : ""}.`;

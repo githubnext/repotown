@@ -99,6 +99,7 @@
     { "id": "nav.dependency", "point": "navigation.groups", "view": { "kind": "dependency", "heading": "Dependencies", "order": 110 } },
     { "id": "nav.playbook", "point": "navigation.groups", "view": { "kind": "playbook", "heading": "Playbooks", "order": 115 } },
     { "id": "nav.person", "point": "navigation.groups", "view": { "kind": "person", "heading": "People", "order": 120 } },
+    { "id": "nav.meeting", "point": "navigation.groups", "view": { "kind": "meeting", "heading": "Meeting rooms", "order": 125 } },
     { "id": "draft.person", "point": "issue.templates", "view": { "kind": "person", "assignee": "avatar" } },
     { "id": "draft.build", "point": "issue.templates", "view": { "kind": "hall", "state": "failure", "title": "Fix the failing {label} build", "labels": ["bug"] } },
     { "id": "draft.hall", "point": "issue.templates", "view": { "kind": "hall" } },
