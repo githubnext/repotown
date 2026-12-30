@@ -41,9 +41,9 @@ runtime dependencies or cloud infrastructure as an automatic solution.
 
 For an observed reliability or scale gap include the workload, bound,
 failure mode, protocol invariants and focused regression acceptance.
-Never publish exploit details or sensitive security evidence in an issue,
+Never publish exploit details or sensitive security evidence in a PR,
 `noop` or `report_incomplete`. For a suspected exploitable vulnerability,
-use `create_code_scanning_alert` once instead of `create_issue`, at the
+use `create_code_scanning_alert` once instead of `create_pull_request`, at the
 owning source line, with the finding key, affected boundary and the
 existing fixture that exercises it. Code scanning alerts are visible only
 to maintainers with security access. Do not include exploit steps.

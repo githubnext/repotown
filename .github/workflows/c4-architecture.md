@@ -114,14 +114,9 @@ tools:
       - search_pull_requests
       - pull_request_read
   bash:
-    - "./repotown --help --json"
-    - "./repotown doctor --json"
-    - "./repotown studies --help --json"
-    - "./repotown studies capabilities --json"
-    - "node --test test/c4-architecture.test.mjs"
-    - "npm run statebyte"
-    - "npm run lint"
-    - "npm run typecheck"
+    - "./repotown:*"
+    - "node:*"
+    - "npm:*"
     - "git add:*"
     - "git commit:*"
     - "git checkout:*"

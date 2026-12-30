@@ -372,11 +372,11 @@ handoff for a ready, same-repository PR per run. No repository variable is requi
 
 | Worker | Evidence and output |
 | --- | --- |
-| Daily City Playtest | SimCity/Minecraft-informed player journeys; one reproduced bug or evidence-backed missing-feature issue |
-| Daily City Accessibility | Keyboard, focus, semantics, motion and non-color feedback; one specific accessibility issue |
-| Daily City Performance | Three identical 1/8/32-repository benchmark runs; one attributable bottleneck or measurement-gap issue |
-| Daily City Backend | Existing synthetic multiplayer/room/hosted tests; one reproduced issue, private handoff for sensitive security findings, or `noop` if checks pass without reproduction |
-| Factory Dreamer | Bounded anonymous public run outcomes; one reversible improvement experiment, no self-modification |
+| Daily City Playtest | SimCity/Minecraft-informed player journeys; one reproduced bug fixed in a draft PR with a regression test |
+| Daily City Accessibility | Keyboard, focus, semantics, motion and non-color feedback; one specific accessibility fix in a draft PR |
+| Daily City Performance | Three identical 1/8/32-repository benchmark runs; one measured improvement or opt-in attribution diagnostic in a draft PR |
+| Daily City Backend | Existing synthetic multiplayer/room/hosted tests; one reproduced fix in a draft PR, private handoff for sensitive security findings, or `noop` if checks pass without reproduction |
+| Factory Dreamer | Bounded anonymous public run outcomes; one reversible improvement experiment proposed as a draft PR under `spec/factory-experiments/`, no self-modification |
 | Factory Coding Worker | One maintainer-approved issue; focused, verified draft PR |
 | Factory Design and Test Review | One advisory comment combining proposed ADR, test-quality and pinned Matt Pocock skills |
 | Factory PR Sous Chef | One bounded repair handoff on an opted-in stalled PR; no branch pushes, agent mentions or merging |

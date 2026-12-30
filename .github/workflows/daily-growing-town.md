@@ -10,6 +10,7 @@ concurrency:
   group: daily-growing-town
   cancel-in-progress: false
 strict: true
+imports: [shared/known-work.md]
 timeout-minutes: 35
 max-ai-credits: 10000
 max-daily-ai-credits: 10000
@@ -60,15 +61,9 @@ tools:
     toolsets: [issues, pull_requests]
     allowed: [search_issues, search_pull_requests, pull_request_read]
   bash:
-    - "node .github/scripts/playtest-server.mjs"
-    - "node .github/scripts/growing-town.mjs resume"
-    - "node .github/scripts/growing-town.mjs save"
+    - "node:*"
     - "kill:*"
-    - "node scripts/build.mjs"
-    - "node scripts/build.mjs --check"
-    - "node --test:*"
-    - "npm run lint"
-    - "npm run typecheck"
+    - "npm:*"
     - "git diff:*"
     - "git status:*"
 safe-outputs:

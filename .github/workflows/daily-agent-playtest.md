@@ -10,6 +10,7 @@ if: github.ref_name == github.event.repository.default_branch
 engine: pi
 model: router
 strict: true
+imports: [shared/known-work.md]
 timeout-minutes: 35
 max-ai-credits: 10000
 max-daily-ai-credits: 10000
