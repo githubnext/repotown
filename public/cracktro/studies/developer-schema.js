@@ -11,12 +11,15 @@ const Config = {
   supervisionCapacity: [12, "uint32", "optional"], coordinationTooling: [13, "double", "optional"],
   learningAlternative: [14, "string", "optional"], horizonDays: [15, "uint32", "optional"],
   reviewEffort: [16, "string", "optional"],
+  reviewStaffing: [17, "uint32", "optional"], payroll: [18, "uint32", "optional"],
+  fixedArrivals: [19, "bool", "optional"], stopArrivals: [20, "bool", "optional"],
 };
 
 const measures = ["merges", "cleanMerges", "escapedSeverity", "unfinishedDemand", "openPulls", "backlog",
   "delegations", "verified", "humanHours", "reviewHours", "steeringHours", "agentHours", "inferenceCost",
   "cognitiveParticipation", "supervisionLoad", "peakLoad", "overloadFraction", "unattendedSessionHours",
-  "reconstructionHours", "exposedSupervisors", "verificationBacklog", "observedDays", "completedSessions"];
+  "reconstructionHours", "exposedSupervisors", "verificationBacklog", "observedDays", "completedSessions",
+  "trust", "defectiveMerges", "reviewRequests", "pendingReviewRequests", "reviewEvents"];
 const assessment = ["heldOutSubmittedPullRequests", "heldOutMergedPulls", "heldOutOpenIssues",
   "heldOutHumanActivityHours", "heldOutCognitiveParticipation", "independentPerformance", "delayedRetention",
   "transferPerformance", "diagnosisRate", "explanationRate", "recognitionRate", "confidenceCalibration",

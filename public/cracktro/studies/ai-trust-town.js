@@ -39,7 +39,7 @@ export function arrivals(seed, index, load) {
 }
 
 export function aiTrustTown(seed, config) {
-  const { adopters = authors.length, reviewers: count = 2 } = config;
+  const { adopters = authors.length, reviewers: count = config.reviewStaffing ?? 2 } = config;
   if (adopters > authors.length || count < 1 || count > 4) throw new Error("Invalid AI study staffing");
   const reviewers = ["eli", "fay", "gus", "hal"].slice(0, count);
   const arm = parameters(config), ids = authors.concat(reviewers);
@@ -67,7 +67,7 @@ export function aiTrustTown(seed, config) {
       issues: arrivals(config.workloadSeed ?? seed, 0, arm.load) },
     game: { game: "town", seed, step: .25, quality: { copilot: { mean: arm.quality ?? 70, spread: 10 } },
       simulation: { developers, requiredReviewers: arm.reviews, agentReviewRoute: arm.reviews ? "human" : "none",
-        runnerSlots: 2, meetings: [], weeklyCoins: 400, flakePercent: 0,
+        runnerSlots: 2, meetings: [], weeklyCoins: config.payroll ?? 400, flakePercent: 0,
         delegationSpeedPercent: config.productivity ?? 100,
         repair: { thoroughness: arm.detection ?? 100, defectDensity: config.defectDensity ?? 7 },
         ...(config.developerModel && { developerModel: true, organization: { exitPerTenThousand: 0 },

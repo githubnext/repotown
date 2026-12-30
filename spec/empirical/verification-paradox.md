@@ -252,6 +252,11 @@ staffing and routing. Factorial interactions or order-robust contrasts are
 needed; sequential intervention deltas alone are not causal contributions.
 Include uncertainty, unfinished work and invalid or equivalent cells.
 
+The `verification-k1` through `verification-k8` catalog entries are scaffolds.
+Each has a dedicated worker and recipe using Study H's manual and delegated
+arms, seeds and horizon. They expose different measures of the same scenario,
+not independent tests of the proposed interventions.
+
 Studies K1–K3 should first establish time conservation, queue eligibility and
 capacity saturation. K4–K8 should subsequently test scrutiny, habituation,
 learning, automation and organizational interventions with independent
