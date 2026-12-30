@@ -41,7 +41,9 @@ and [matched policy comparisons](cost-analysis.md),
 [The Endless Pull Request](endless-pull-request.md) on deliberation and governance,
 the [community resilience study](community-resilience.md),
 the [PR approval study](review-gates.md),
-[AI trust and delegation study](ai-trust-odd.md), [player mastery study](player-mastery-study.md) and
+[AI trust and delegation study](ai-trust-odd.md),
+[software testing effectiveness and automation economics](testing-effectiveness.md),
+[player mastery study](player-mastery-study.md) and
 [gameplay balance study](gameplay-balance.md). For adaptive gameplay see
 [the director specification](gameplay-director.md) and
 [The Growing Organization experiment](adaptive-director.md). For crossed
@@ -257,3 +259,26 @@ predictions are implied. This does not replace the [empirical ODD](odd.md).
 Check conservation (arrived = reviewed + waiting), matched arrivals,
 serial/parallel agreement and browser replay against the CLI. Agreement
 verifies implementation, not the assumptions.
+
+## Testing effectiveness and automation economics (Studies A–G)
+
+See the [testing effectiveness ODD](testing-effectiveness.md) and
+[structured empirical calibration catalog](testing-evidence.json) for the
+full nine-source literature synthesis, the 10-category `DefectDiscoverability`
+taxonomy, the `TestAsset` cohort lifecycle, detection decomposition
+$P(D) = P(T) \cdot P(O \mid T) \cdot P(R \mid O, T)$, manual and automated
+cost ledgers ($C_M$, $C_A$), Marginal Discovery Value ($MDV$), the seven
+Pattern-Oriented Modeling (POM) reference patterns, and the four-tier
+epistemic separation between empirical findings, scenario calibration targets,
+assumed behavioral mechanisms, and unvalidated research hypotheses.
+
+| Study | ID | Research focus and primary contrast |
+|---|---|---|
+| **A** | `testing-strategy-comparison` | Compares the 8 composable testing strategies under equal budgets across logic-heavy, UI/workflow-heavy, and specification-ambiguous defect mixes on unique confirmed defects, escaped severity, and $MDV$. |
+| **B** | `testing-automation-roi` | Evaluates cumulative manual ($C_M$) versus automated ($C_A$) cost and break-even horizon $T^*$ across regression execution cadence, interface volatility, and selector/contract coupling. |
+| **C** | `testing-automation-saturation` | Measures $MDV$ decay and escaped-defect plateaus under structural branch-coverage expansion versus marginal reallocation to specification assertions or exploratory seeding. |
+| **D** | `testing-flakiness-trust` | Quantifies how non-deterministic pass-to-fail rates, automatic retry rules, and quarantine policies affect triage cost, CI queue latency, NPC `signalTrust`, and escaped concurrency/regression defects. |
+| **E** | `testing-agent-independence` | Sweeps multi-stage LLM candidate filtering and shared implementation–oracle assumption correlation ($\theta_{\text{shared}}$) across same-agent, clean-context, cross-family, and human-specified verification (explicitly marked as a hypothesis-generating sensitivity analysis). |
+| **F** | `testing-organizational-maturity` | Crosses GitHub Actions runner capacity, required review gates, specification discipline, and protected maintenance share to test when unserviced drift triggers `maintenance-starvation-decay`. |
+| **G** | `testing-adaptive-allocation` | Benchmarks an observable-symptom testing controller (using rerun pass flips, broken-selector rates, and reported escapes without privileged ground truth) against static budgets across repository regime shifts. |
+

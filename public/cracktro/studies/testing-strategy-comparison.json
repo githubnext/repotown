@@ -1,0 +1,77 @@
+{
+  "id": "2026-12-30-testing-strategy-comparison",
+  "model": "./testing-strategy-comparison.js",
+  "question": "Under equal engineering budgets, how do manual, exploratory, CI, generative, agentic and hybrid testing compare on defect discovery and escaped incidents?",
+  "steps": 16,
+  "batchSteps": 4,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "Scripted manual",
+  "arms": {
+    "Scripted manual": {
+      "strategy": "scripted-manual",
+      "automationSharePct": 0,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 5
+    },
+    "Manual exploratory": {
+      "strategy": "exploratory",
+      "automationSharePct": 0,
+      "exploratorySharePct": 85,
+      "maintenanceSharePct": 5,
+      "exploratoryExpertisePct": 78,
+      "convertExploratoryToRegression": 0
+    },
+    "Human-authored CI": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 80,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 20,
+      "oracleStrengthPct": 80
+    },
+    "Weak-oracle CI": {
+      "strategy": "generative",
+      "automationSharePct": 85,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 15,
+      "oracleStrengthPct": 18
+    },
+    "Automated regression + exploration": {
+      "strategy": "hybrid",
+      "automationSharePct": 50,
+      "exploratorySharePct": 30,
+      "maintenanceSharePct": 20,
+      "oracleStrengthPct": 80,
+      "exploratoryExpertisePct": 75,
+      "convertExploratoryToRegression": 1
+    },
+    "AI-generated testing": {
+      "strategy": "ai-generated",
+      "automationSharePct": 75,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 20,
+      "agentSharePct": 75,
+      "sameAgentForTests": 1,
+      "humanAssertionReviewPct": 55
+    },
+    "Agentic exploratory": {
+      "strategy": "agentic-exploratory",
+      "automationSharePct": 45,
+      "exploratorySharePct": 35,
+      "maintenanceSharePct": 20,
+      "agentSharePct": 70,
+      "differentModelFamily": 1,
+      "independentSpec": 1
+    },
+    "Adaptive hybrid allocation": {
+      "strategy": "hybrid",
+      "automationSharePct": 50,
+      "exploratorySharePct": 30,
+      "maintenanceSharePct": 20,
+      "oracleStrengthPct": 80,
+      "exploratoryExpertisePct": 75,
+      "convertExploratoryToRegression": 1,
+      "adaptiveAllocation": 1
+    }
+  },
+  "evidence": "Matched common-random-number 16-week SaaS workload at equal 24h/week testing budget across eight composable strategies. Inspect codeCoverage alongside behavioralCoverage, actualDefectDetection, uniqueManualDiscoveries, uniqueAutomatedDiscoveries and escapedDefects."
+}

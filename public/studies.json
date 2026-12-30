@@ -956,6 +956,117 @@
     "assets": []
   },
   {
+    "id": "testing-strategy-comparison",
+    "title": "Testing Strategy Comparison",
+    "question": "With equal weekly testing capacity, how do manual, exploratory, traditional CI, AI-generated, agentic exploratory and hybrid strategies compare in discovery, coverage and escaped incidents?",
+    "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    "interpretation": "Matched 16-week common-random-numbers comparison at equal budget. Distinguish codeCoverage from behavioralCoverage, mutationScore and actualDefectDetection; high coverage with weak oracles can coexist with poor defect detection. Missing latencies, costs per discovery and break-even weeks are -1.",
+    "metrics": [
+      "uniqueConfirmedDefects", "severityWeightedDiscovery", "detectionProbability", "escapedDefects", "incidents",
+      "regressionRecurrence", "avoidedDefects", "codeCoverage", "behavioralCoverage", "mutationScore",
+      "actualDefectDetection", "productionQuality", "defectsPerHour", "costPerDiscovery", "marginalDiscoveryValue",
+      "severityWeightedMdv", "detectionLatencyHours", "investigationLatencyHours", "ciTurnaroundMinutes", "runnerWaitMinutes",
+      "flakinessRate", "falsePositiveRate", "failurePrecision", "testingCost", "totalCost", "netRoi", "automationRoi",
+      "breakEven", "projectedBreakEven", "maintenanceBurden", "assetDecay", "obsoleteTests", "maintenanceBacklog",
+      "uniqueManualDiscoveries", "uniqueAutomatedDiscoveries", "overlappingDiscoveries", "exploratoryConversionCount",
+      "candidateAcceptanceRate", "usefulGenerationRate", "correlatedErrors", "signalTrust", "ignoredFailures",
+      "testingAllocation", "deliveredFeatures", "humanWorkloadHours", "operationalRisk"
+    ],
+    "assets": ["testing-schema.js"]
+  },
+  {
+    "id": "testing-automation-roi",
+    "title": "Testing Automation Break-Even and ROI",
+    "question": "Across release frequency, interface volatility, authoring cost, maintenance capacity and runner pricing, when does test automation repay its lifecycle cost?",
+    "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    "interpretation": "Matched 24-week lifecycle economics comparison anchored to Dobslaw et al. (2019). Compare automationRoi, netRoi, breakEven, projectedBreakEven, maintenanceBurden and testingCost. Break-even -1 means automation has not repaid implementation and maintenance outlays within the horizon.",
+    "metrics": [
+      "automationRoi", "netRoi", "breakEven", "projectedBreakEven", "testingCost", "totalCost",
+      "maintenanceBurden", "maintenanceBacklog", "assetDecay", "obsoleteTests", "avoidedDefects",
+      "regressionRecurrence", "escapedDefects", "incidents", "productionQuality", "ciTurnaroundMinutes",
+      "runnerWaitMinutes", "uniqueConfirmedDefects", "costPerDiscovery", "marginalDiscoveryValue",
+      "severityWeightedMdv", "codeCoverage", "behavioralCoverage", "mutationScore", "actualDefectDetection",
+      "signalTrust", "deliveredFeatures", "humanWorkloadHours", "operationalRisk"
+    ],
+    "assets": ["testing-schema.js"]
+  },
+  {
+    "id": "testing-automation-saturation",
+    "title": "Testing Automation Saturation",
+    "question": "As automation share rises from 0% to 95% of testing capacity, where do maintenance debt, runner queues and exploratory starvation create diminishing or negative marginal returns?",
+    "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    "interpretation": "Matched 20-week saturation sweep across progressive automation shares. Compare marginalDiscoveryValue, severityWeightedMdv, maintenanceBacklog, ciTurnaroundMinutes, runnerWaitMinutes, uniqueManualDiscoveries and escapedDefects.",
+    "metrics": [
+      "marginalDiscoveryValue", "severityWeightedMdv", "uniqueConfirmedDefects", "severityWeightedDiscovery",
+      "escapedDefects", "incidents", "regressionRecurrence", "avoidedDefects", "maintenanceBurden",
+      "maintenanceBacklog", "assetDecay", "obsoleteTests", "ciTurnaroundMinutes", "runnerWaitMinutes",
+      "codeCoverage", "behavioralCoverage", "mutationScore", "actualDefectDetection", "productionQuality",
+      "uniqueManualDiscoveries", "uniqueAutomatedDiscoveries", "overlappingDiscoveries", "testingCost",
+      "totalCost", "netRoi", "automationRoi", "signalTrust", "ignoredFailures", "testingAllocation", "operationalRisk"
+    ],
+    "assets": ["testing-schema.js"]
+  },
+  {
+    "id": "testing-flakiness-trust",
+    "title": "Flaky Tests, Triage Capacity and Developer Trust",
+    "question": "How do test flakiness, retry policies, quarantine thresholds and triage capacity reshape developer signal trust, CI feedback latency and escaped incidents?",
+    "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    "interpretation": "Matched 18-week feedback-loop study anchored to Micco (2016). Compare signalTrust, flakinessRate, falsePositiveRate, failurePrecision, ignoredFailures, ciTurnaroundMinutes, investigationLatencyHours and escapedDefects.",
+    "metrics": [
+      "signalTrust", "flakinessRate", "falsePositiveRate", "failurePrecision", "ignoredFailures",
+      "escapedDefects", "incidents", "ciTurnaroundMinutes", "runnerWaitMinutes", "investigationLatencyHours",
+      "detectionLatencyHours", "maintenanceBacklog", "maintenanceBurden", "assetDecay", "uniqueConfirmedDefects",
+      "regressionRecurrence", "productionQuality", "testingCost", "totalCost", "netRoi", "humanWorkloadHours",
+      "operationalRisk"
+    ],
+    "assets": ["testing-schema.js"]
+  },
+  {
+    "id": "testing-agent-independence",
+    "title": "Agentic Testing and Correlated Assumptions",
+    "question": "When coding agents author both implementation and tests, how do separate agents, cross-family models, independent specifications, property checks, human review and exploration reduce correlated failures?",
+    "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    "interpretation": "Matched 16-week study combining multi-stage candidate filtering (Alshahwan et al., 2024) with correlated implementation-oracle error hypotheses. Compare correlatedErrors, candidateAcceptanceRate, usefulGenerationRate, uniqueManualDiscoveries, escapedDefects and productionQuality.",
+    "metrics": [
+      "correlatedErrors", "candidateAcceptanceRate", "usefulGenerationRate", "escapedDefects", "incidents",
+      "uniqueConfirmedDefects", "severityWeightedDiscovery", "uniqueManualDiscoveries", "uniqueAutomatedDiscoveries",
+      "overlappingDiscoveries", "codeCoverage", "behavioralCoverage", "mutationScore", "actualDefectDetection",
+      "productionQuality", "testingCost", "totalCost", "netRoi", "automationRoi", "maintenanceBurden",
+      "signalTrust", "humanWorkloadHours", "operationalRisk"
+    ],
+    "assets": ["testing-schema.js"]
+  },
+  {
+    "id": "testing-organizational-maturity",
+    "title": "Testing Strategy Across Organizational Maturity",
+    "question": "How does optimal testing investment differ across startups, high-frequency SaaS teams, mature enterprises, legacy codebases and safety-critical regulated environments?",
+    "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    "interpretation": "Matched 20-week comparison across organizational archetypes. Compare productionQuality, netRoi, automationRoi, breakEven, maintenanceBacklog, regressionRecurrence, escapedDefects and operationalRisk within compatible risk regimes.",
+    "metrics": [
+      "productionQuality", "netRoi", "automationRoi", "breakEven", "projectedBreakEven", "testingCost",
+      "totalCost", "escapedDefects", "incidents", "regressionRecurrence", "avoidedDefects", "maintenanceBacklog",
+      "maintenanceBurden", "assetDecay", "obsoleteTests", "uniqueConfirmedDefects", "uniqueManualDiscoveries",
+      "uniqueAutomatedDiscoveries", "ciTurnaroundMinutes", "signalTrust", "deliveredFeatures",
+      "humanWorkloadHours", "operationalRisk"
+    ],
+    "assets": ["testing-schema.js"]
+  },
+  {
+    "id": "testing-adaptive-allocation",
+    "title": "Adaptive Multi-Objective Testing Allocation",
+    "question": "What Pareto trade-offs emerge across quality, cost, delivery speed, human workload and operational risk when allocating human exploration, CI automation and agentic testing?",
+    "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",
+    "interpretation": "Matched 18-week multi-objective comparison across five Pareto objectives (productionQuality, totalCost, ciTurnaroundMinutes, humanWorkloadHours, operationalRisk). Inspect the non-dominated frontier rather than optimizing a single scalar composite.",
+    "metrics": [
+      "productionQuality", "totalCost", "ciTurnaroundMinutes", "humanWorkloadHours", "operationalRisk",
+      "testingCost", "netRoi", "automationRoi", "marginalDiscoveryValue", "severityWeightedMdv",
+      "uniqueConfirmedDefects", "escapedDefects", "incidents", "regressionRecurrence", "avoidedDefects",
+      "uniqueManualDiscoveries", "uniqueAutomatedDiscoveries", "exploratoryConversionCount",
+      "maintenanceBurden", "maintenanceBacklog", "signalTrust", "testingAllocation", "deliveredFeatures"
+    ],
+    "assets": ["testing-schema.js", "optimize-testing-allocation.json"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

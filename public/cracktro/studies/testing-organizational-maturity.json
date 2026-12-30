@@ -1,0 +1,79 @@
+{
+  "id": "2026-12-30-testing-organizational-maturity",
+  "model": "./testing-organizational-maturity.js",
+  "question": "How does optimal testing investment differ across startups, high-frequency SaaS teams, mature enterprises, legacy codebases and safety-critical regulated environments?",
+  "steps": 20,
+  "batchSteps": 4,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "High-frequency SaaS",
+  "arms": {
+    "Startup (exploratory lean)": {
+      "orgArchetype": "startup",
+      "strategy": "hybrid",
+      "testingBudgetHours": 16,
+      "automationSharePct": 35,
+      "exploratorySharePct": 45,
+      "maintenanceSharePct": 20,
+      "releasePerWeek": 6
+    },
+    "Startup (premature heavy CI)": {
+      "orgArchetype": "startup",
+      "strategy": "traditional-ci",
+      "testingBudgetHours": 16,
+      "automationSharePct": 85,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 15,
+      "releasePerWeek": 6
+    },
+    "High-frequency SaaS": {
+      "orgArchetype": "saas",
+      "strategy": "hybrid",
+      "testingBudgetHours": 26,
+      "automationSharePct": 55,
+      "exploratorySharePct": 25,
+      "maintenanceSharePct": 20,
+      "releasePerWeek": 12
+    },
+    "Mature enterprise": {
+      "orgArchetype": "enterprise",
+      "strategy": "hybrid",
+      "testingBudgetHours": 32,
+      "automationSharePct": 55,
+      "exploratorySharePct": 20,
+      "maintenanceSharePct": 25,
+      "releasePerWeek": 4
+    },
+    "Legacy system (starved maintenance)": {
+      "orgArchetype": "legacy",
+      "strategy": "traditional-ci",
+      "testingBudgetHours": 24,
+      "automationSharePct": 75,
+      "exploratorySharePct": 15,
+      "maintenanceSharePct": 5,
+      "releasePerWeek": 2
+    },
+    "Legacy system (rehabilitated)": {
+      "orgArchetype": "legacy",
+      "strategy": "hybrid",
+      "testingBudgetHours": 24,
+      "automationSharePct": 40,
+      "exploratorySharePct": 25,
+      "maintenanceSharePct": 35,
+      "quarantinePolicy": "proactive",
+      "releasePerWeek": 2
+    },
+    "Regulated safety-critical": {
+      "orgArchetype": "regulated",
+      "strategy": "property-based",
+      "testingBudgetHours": 36,
+      "automationSharePct": 55,
+      "exploratorySharePct": 25,
+      "maintenanceSharePct": 20,
+      "oracleStrengthPct": 92,
+      "independentSpec": 1,
+      "propertyValidation": 1,
+      "releasePerWeek": 1
+    }
+  },
+  "evidence": "Matched 20-week organizational archetype comparison across startups, SaaS, enterprise, legacy and regulated profiles. Compare productionQuality, netRoi, maintenanceBacklog, regressionRecurrence and operationalRisk."
+}

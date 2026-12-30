@@ -1,0 +1,63 @@
+{
+  "id": "2026-12-30-testing-automation-saturation",
+  "model": "./testing-automation-saturation.js",
+  "question": "As automation share rises from 0% to 95%, when do runner contention, maintenance burden and exploration crowd-out create diminishing or negative marginal returns?",
+  "steps": 18,
+  "batchSteps": 3,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "0% automation",
+  "arms": {
+    "0% automation": {
+      "strategy": "exploratory",
+      "automationSharePct": 0,
+      "exploratorySharePct": 80,
+      "maintenanceSharePct": 5,
+      "runnerCapacity": 4
+    },
+    "20% automation": {
+      "strategy": "hybrid",
+      "automationSharePct": 20,
+      "exploratorySharePct": 60,
+      "maintenanceSharePct": 20,
+      "runnerCapacity": 4
+    },
+    "40% automation": {
+      "strategy": "hybrid",
+      "automationSharePct": 40,
+      "exploratorySharePct": 40,
+      "maintenanceSharePct": 20,
+      "runnerCapacity": 4
+    },
+    "60% automation": {
+      "strategy": "hybrid",
+      "automationSharePct": 60,
+      "exploratorySharePct": 22,
+      "maintenanceSharePct": 18,
+      "runnerCapacity": 4
+    },
+    "80% automation": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 80,
+      "exploratorySharePct": 8,
+      "maintenanceSharePct": 12,
+      "runnerCapacity": 4
+    },
+    "95% saturated automation": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 95,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 5,
+      "runnerCapacity": 3,
+      "deadlinePressurePct": 55
+    },
+    "95% coverage-only weak oracle": {
+      "strategy": "generative",
+      "automationSharePct": 95,
+      "exploratorySharePct": 0,
+      "maintenanceSharePct": 5,
+      "oracleStrengthPct": 18,
+      "runnerCapacity": 3
+    }
+  },
+  "evidence": "Matched 18-week progressive automation ladder on shared 3-4 slot runner pools. Inspect marginalDiscoveryValue, ciTurnaroundMinutes, maintenanceBurden, codeCoverage and escapedDefects."
+}

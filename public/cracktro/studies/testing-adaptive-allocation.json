@@ -1,0 +1,75 @@
+{
+  "id": "2026-12-30-testing-adaptive-allocation",
+  "model": "./testing-adaptive-allocation.js",
+  "question": "What Pareto trade-offs emerge across quality, cost, delivery speed, human workload and operational risk when allocating human exploration, CI automation and agentic testing?",
+  "steps": 18,
+  "batchSteps": 3,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "Static balanced",
+  "arms": {
+    "Static manual-heavy": {
+      "strategy": "exploratory",
+      "automationSharePct": 15,
+      "exploratorySharePct": 70,
+      "maintenanceSharePct": 15,
+      "adaptiveAllocation": 0
+    },
+    "Static automation-heavy": {
+      "strategy": "traditional-ci",
+      "automationSharePct": 82,
+      "exploratorySharePct": 5,
+      "maintenanceSharePct": 13,
+      "adaptiveAllocation": 0
+    },
+    "Static balanced": {
+      "strategy": "hybrid",
+      "automationSharePct": 50,
+      "exploratorySharePct": 30,
+      "maintenanceSharePct": 20,
+      "adaptiveAllocation": 0
+    },
+    "Quality-first frontier": {
+      "strategy": "hybrid",
+      "testingBudgetHours": 34,
+      "automationSharePct": 50,
+      "exploratorySharePct": 30,
+      "maintenanceSharePct": 20,
+      "oracleStrengthPct": 88,
+      "independentSpec": 1,
+      "propertyValidation": 1,
+      "adaptiveAllocation": 1
+    },
+    "Speed-and-cost lean frontier": {
+      "strategy": "ai-generated",
+      "testingBudgetHours": 16,
+      "automationSharePct": 60,
+      "exploratorySharePct": 20,
+      "maintenanceSharePct": 20,
+      "testSelectionPct": 55,
+      "differentModelFamily": 1,
+      "adaptiveAllocation": 1
+    },
+    "Low-human-workload agentic": {
+      "strategy": "agentic-exploratory",
+      "testingBudgetHours": 20,
+      "automationSharePct": 55,
+      "exploratorySharePct": 25,
+      "maintenanceSharePct": 20,
+      "agentSharePct": 80,
+      "differentModelFamily": 1,
+      "independentSpec": 1,
+      "adaptiveAllocation": 1
+    },
+    "Adaptive MDV controller": {
+      "strategy": "hybrid",
+      "testingBudgetHours": 24,
+      "automationSharePct": 48,
+      "exploratorySharePct": 30,
+      "maintenanceSharePct": 22,
+      "oracleStrengthPct": 82,
+      "convertExploratoryToRegression": 1,
+      "adaptiveAllocation": 1
+    }
+  },
+  "evidence": "Matched 18-week multi-objective comparison across five Pareto dimensions (productionQuality, totalCost, ciTurnaroundMinutes, humanWorkloadHours, operationalRisk) without collapsing to a single scalar score."
+}

@@ -42,5 +42,43 @@
       "policies": ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize", "tests", "selectiveTests"],
       "graders": { "reachability": { "min": 1 }, "maintenanceHours": { "max": 130 }, "accountingViolations": { "max": 0 } }
     }
+  }, {
+    "point": "campaign.games",
+    "id": "testing-effectiveness",
+    "game": {
+      "version": 1,
+      "title": "Testing Effectiveness",
+      "simulator": "automation-economics@1",
+      "scenario": {
+        "customers": 90, "growth": 35, "runners": 3, "credits": 6000,
+        "automation": { "frequency": 80, "churn": 10, "evolution": 8, "complexity": 1, "capability": 88, "price": 2, "supervision": 1 }
+      },
+      "capabilities": [
+        { "id": "scripted-manual", "pressure": "customers", "at": 120, "title": "Execute scripted manual regression checks", "hours": 4, "frequency": 55, "repo": "parcel" },
+        { "id": "exploratory", "pressure": "changes", "at": 3, "title": "Run exploratory charter sessions", "hours": 3, "frequency": 45, "repo": "parcel" },
+        { "id": "traditional-ci", "pressure": "repositories", "at": 2, "title": "Gate pull requests with traditional CI suites", "hours": 4, "frequency": 65, "repo": "platform" },
+        { "id": "property-based", "pressure": "changes", "at": 6, "title": "Check behavioral invariants with property-based tests", "hours": 3, "frequency": 40, "repo": "parcel" },
+        { "id": "generative", "pressure": "customers", "at": 220, "title": "Generate fuzz and boundary input corpora", "hours": 3, "frequency": 35, "repo": "platform" },
+        { "id": "ai-generated", "pressure": "changes", "at": 10, "title": "Synthesize AI-generated regression candidates", "hours": 3, "frequency": 40, "repo": "parcel" },
+        { "id": "agentic-exploratory", "pressure": "exposure", "at": 1, "title": "Dispatch independent agentic exploratory probes", "hours": 3, "frequency": 45, "repo": "parcel" },
+        { "id": "hybrid", "pressure": "enterpriseCustomers", "at": 2, "title": "Coordinate hybrid human-and-automated verification", "hours": 4, "frequency": 45, "repo": "platform" },
+        { "id": "flaky-quarantine", "pressure": "exposure", "at": 2, "title": "Quarantine flaky checks and restore signal trust", "hours": 3, "frequency": 40, "repo": "platform" },
+        { "id": "suite-maintenance", "pressure": "workforce", "at": 3, "title": "Reserve test maintenance capacity and retire obsolete checks", "hours": 3, "frequency": 45, "repo": "platform" },
+        { "id": "release-cadence", "pressure": "revenue", "at": 2600, "title": "Manage release pressure and deployment frequency gates", "hours": 3, "frequency": 45, "repo": "parcel" }
+      ],
+      "actions": ["manual", "mona", "ducky", "vendor", "assist", "actions", "agentic", "shared", "campaign", "dispatch", "shadow", "canary", "production", "maintain", "refactor", "delegate", "disable", "retire"],
+      "pacing": { "weeks": 16, "minutes": 20, "decisions": 2, "repetition": 2 },
+      "chapters": [
+        { "title": "Baseline Oracles", "until": 4, "objective": { "metric": "product", "min": 4 } },
+        { "title": "Scale Automation", "until": 10, "objective": { "metric": "product", "min": 11 } },
+        { "title": "Double Release Cadence", "until": 16, "objective": { "metric": "product", "min": 18 } }
+      ],
+      "objectives": [{ "metric": "outstanding", "max": 3 }, { "metric": "debt", "max": 8 }],
+      "crisis": { "metric": "deliveryQueue", "warn": 9, "fail": 15, "recover": 8, "leadWeeks": 2, "message": "Release pressure is outpacing verification trust. Quarantine flaky suites, pay down test maintenance debt, or rebalance exploratory and automated gates." },
+      "scoring": { "product": 10, "accepted": 2, "manual": 1, "incidents": -4, "outstanding": -2, "debt": -1.5, "vendorCost": -0.005 },
+      "ui": { "inspectors": ["city", "queues", "assets", "capabilities"], "mentor": "Balance automated suites, exploratory charters, maintenance capacity and flaky-test quarantine before increasing release frequency. High activity without oracle quality erodes signal trust." },
+      "policies": ["human", "llm", "manual", "random", "heuristic", "agentic", "shared", "optimize"],
+      "graders": { "reachability": { "min": 1 }, "maintenanceHours": { "max": 140 }, "accountingViolations": { "max": 0 } }
+    }
   }]
 }

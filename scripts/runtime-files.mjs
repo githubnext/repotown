@@ -31,6 +31,7 @@ export const RUNTIME_FILES = [...new Set([
   "scripts/check-approvals.mjs", "scripts/policy/statistics.mjs",
   "spec/empirical/cohort.json", "spec/empirical/results.json", "spec/empirical/calibrated-enterprise.md",
   "spec/empirical/enterprise-calibration.md",
+  "spec/empirical/testing-effectiveness.md", "spec/empirical/testing-evidence.json", "spec/empirical/studies.md",
   ...engineFiles.filter(file => file.endsWith(".json")).map(file => `src/engine/${file}`),
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),

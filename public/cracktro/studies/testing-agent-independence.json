@@ -1,0 +1,74 @@
+{
+  "id": "2026-12-30-testing-agent-independence",
+  "model": "./testing-agent-independence.js",
+  "question": "When coding agents author both implementation and tests, how do separate agents, cross-family models, independent specifications, property checks, human review and exploration reduce correlated failures?",
+  "steps": 16,
+  "batchSteps": 4,
+  "seeds": [7, 19, 41, 73, 101, 137, 163, 191],
+  "reference": "Same agent, unreviewed",
+  "arms": {
+    "Same agent, unreviewed": {
+      "strategy": "ai-generated",
+      "agentSharePct": 85,
+      "sameAgentForTests": 1,
+      "differentModelFamily": 0,
+      "independentSpec": 0,
+      "humanAssertionReviewPct": 15,
+      "exploratorySharePct": 0
+    },
+    "Same agent + human review": {
+      "strategy": "ai-generated",
+      "agentSharePct": 85,
+      "sameAgentForTests": 1,
+      "differentModelFamily": 0,
+      "independentSpec": 0,
+      "humanAssertionReviewPct": 85,
+      "exploratorySharePct": 0
+    },
+    "Separate agent, same family": {
+      "strategy": "ai-generated",
+      "agentSharePct": 85,
+      "sameAgentForTests": 0,
+      "differentModelFamily": 0,
+      "independentSpec": 0,
+      "humanAssertionReviewPct": 65,
+      "exploratorySharePct": 0
+    },
+    "Cross-family + independent spec": {
+      "strategy": "ai-generated",
+      "agentSharePct": 85,
+      "sameAgentForTests": 0,
+      "differentModelFamily": 1,
+      "independentSpec": 1,
+      "humanAssertionReviewPct": 75,
+      "exploratorySharePct": 0
+    },
+    "Independent agent + properties + replay": {
+      "strategy": "ai-generated",
+      "agentSharePct": 85,
+      "sameAgentForTests": 0,
+      "differentModelFamily": 1,
+      "independentSpec": 1,
+      "humanAssertionReviewPct": 80,
+      "propertyValidation": 1,
+      "historicalDefectReplay": 1,
+      "exploratorySharePct": 0
+    },
+    "Human exploratory + independent agent": {
+      "strategy": "hybrid",
+      "designActor": "adaptive-human",
+      "executionActor": "automated",
+      "evaluationActor": "assertions",
+      "agentSharePct": 85,
+      "sameAgentForTests": 0,
+      "differentModelFamily": 1,
+      "independentSpec": 1,
+      "humanAssertionReviewPct": 85,
+      "propertyValidation": 1,
+      "exploratorySharePct": 32,
+      "automationSharePct": 48,
+      "maintenanceSharePct": 20
+    }
+  },
+  "evidence": "Matched 16-week agentic testing independence study combining TestGen-LLM candidate attrition (Alshahwan et al., 2024) with correlated assumption hypotheses. Compare correlatedErrors, candidateAcceptanceRate, usefulGenerationRate, uniqueManualDiscoveries and escapedDefects."
+}

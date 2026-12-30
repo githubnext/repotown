@@ -10,6 +10,7 @@ import viral from "./cracktro/studies/optimize-going-viral.json" with { type: "j
 import viralStudy from "./cracktro/studies/going-viral.json" with { type: "json" };
 import centralization from "./cracktro/studies/optimize-centralization.json" with { type: "json" };
 import deliberation from "./cracktro/studies/optimize-deliberation.json" with { type: "json" };
+import testingAllocation from "./cracktro/studies/optimize-testing-allocation.json" with { type: "json" };
 import robust from "./cracktro/studies/robust.json" with { type: "json" };
 import online from "./cracktro/studies/online.json" with { type: "json" };
 
@@ -24,6 +25,7 @@ function extend(base, recipe) {
 }
 
 export const benchmarks = new Map(Object.entries({ director, rollout, observability, change, deliberation, automation, centralization, "going-viral": viral,
+  "testing-allocation": testingAllocation,
   "robust-director": extend(director, robust.director), "robust-rollout": extend(rollout, robust.rollout) }));
 for (const [name, { scenarios, ...settings }] of Object.entries(online)) {
   const { robust: { reference }, inputs, ...base } = benchmarks.get(`robust-${name}`);
@@ -138,6 +140,14 @@ export function benchmarkGrader(run) {
           state.offers && !(state.suitability >= 0 && state.suitability <= 1)) fail("Invalid director observation");
       return { ...state, ...(policy && { policyTrace: JSON.parse(state.policyTrace) }),
         suitableOffers: state.offers ? state.offers * state.suitability : 0 };
+    }
+    if (grader === testingAllocation.grader) {
+      fields(parameters, Object.keys(testingAllocation.parameters), "testing allocation policy");
+      if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown organization profile: ${population}`);
+      const config = { ...inputs.populations[population], ...settings, ...parameters };
+      const { state, position } = await run({ model: model(grader), config, arm, seed, steps: 18, batchSteps: 3 });
+      if (position.step !== 18) fail("Incomplete testing allocation trial");
+      return state;
     }
     if (grader !== rollout.grader) fail(`Unknown grader: ${grader}`);
     if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown build population: ${population}`);

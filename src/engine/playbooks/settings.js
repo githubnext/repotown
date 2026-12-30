@@ -13,6 +13,7 @@ import { specificationSettings } from "./specification.js";
 import { trustSettings, validateDisposition } from "./ai-trust.js";
 import { architectureSettings, validateOperations } from "../software/graph.js";
 import { discussionSettings } from "./deliberation.js";
+import { testingSettings } from "./testing.js";
 import { normalizeCalendar, utcToSeconds, validateCalendar } from "./calendar.js";
 
 export { HOUR, DAY, WEEK } from "./calendar.js";
@@ -151,7 +152,7 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "actions", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation",
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation", "testing",
     "startSecond", "startDate", "calendar", "teamCalendars", "closures"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
@@ -184,6 +185,7 @@ export function settings(input = {}) {
       .map(([team, calendar]) => [team, normalizeCalendar(calendar, `${at}.teamCalendars.${team}`, closures)])) }),
     ...("deliberation" in input && input.deliberation !== false && { deliberation: discussionSettings(input.deliberation) }),
     ...("architecture" in input && input.architecture !== false && { architecture: architectureSettings(input.architecture) }),
+    ...("testing" in input && input.testing !== false && { testing: testingSettings(input.testing) }),
     ...("ecosystem" in input && { ecosystem: ecosystemSettings(input.ecosystem) }),
     ...(adoption && { adoption }),
     ...("organization" in input || adoption ? { organization: organizationSettings("organization" in input ?
