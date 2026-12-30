@@ -67,7 +67,7 @@ safe-outputs:
     max: 1
     title-prefix: "[playtest] "
     draft: true
-    expires: 7
+    expires: 7d
     fallback-as-issue: false
     patch-format: am
     protected-files: blocked
