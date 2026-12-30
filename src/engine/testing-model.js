@@ -1,3 +1,4 @@
+import { createDefectIdentity, validateDefectIdentity } from "./defect-identity.js";
 import { sum } from "./experiment-statistics.js";
 import { commonCause, domains, overlap } from "./technology.js";
 import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
@@ -32,11 +33,12 @@ import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
  * @property {string} repository
  * @property {string} [ownerTeam]
  * @property {number} severity
- * @property {number} introducedAt
+ * @property {number | null} introducedAt
  * @property {string} codeRevision
  * @property {number} propagationRisk
  * @property {"latent" | "suspected" | "confirmed" | "fixed" | "escaped"} status
  * @property {DefectDiscoverability} discoverability
+ * @property {import("./defect-identity.js").DefectIdentity} [identity]
  * @property {string} [originDefectId]
  * @property {Record<string, string>} [authorBom]
  * @property {boolean} [authorAssumptionFault]
@@ -389,13 +391,30 @@ export function createLatentDefect(input = {}) {
     regression: input.discoverability?.regression ?? (category === "regression" || Boolean(input.originDefectId)),
     affectedComponents: input.discoverability?.affectedComponents ?? input.affectedComponents ?? ["core"],
   });
+  const id = String(input.id ?? `defect:${Math.floor(rng() * 1e9)}`);
+  const repository = String(input.repository ?? "app/service");
+  const codeRevision = String(input.codeRevision ?? "rev:1");
+  const introducedAt = input.introducedAt === null ? null : Number.isFinite(input.introducedAt) ? input.introducedAt : 0;
+  const identity = input.identity
+    ? validateDefectIdentity(input.identity)
+    : createDefectIdentity({
+      defectId: id,
+      repositoryId: repository || "default",
+      originatingChangeId: String(input.originatingChangeId ?? (repository || "default")),
+      originatingRevision: codeRevision || "0",
+      introducedAt,
+      affectedComponents: discoverability.affectedComponents,
+      parentDefectId: input.originDefectId ? String(input.originDefectId) : input.parentDefectId,
+      originatingRepairId: input.originatingRepairId,
+    });
   return {
-    id: String(input.id ?? `defect:${Math.floor(rng() * 1e9)}`),
-    repository: String(input.repository ?? "app/service"),
+    id,
+    identity,
+    repository,
     ownerTeam: String(input.ownerTeam ?? "core-team"),
     severity: clamp(input.severity ?? (0.20 + 0.75 * Math.pow(rng(), 1.25)), 0.05, 1),
-    introducedAt: Number.isFinite(input.introducedAt) ? input.introducedAt : 0,
-    codeRevision: String(input.codeRevision ?? "rev:1"),
+    introducedAt,
+    codeRevision,
     propagationRisk: unit(input.propagationRisk, discoverability.affectedComponents.length > 1 ? 0.65 : 0.28),
     status: input.status ?? "latent",
     discoverability,

@@ -1,4 +1,5 @@
 import { clamp, fail, hash, isObject } from "../util.js";
+import { indexNativeDefects, resolveNativeDefect, sameDefectIdentity } from "../defect-identity.js";
 import { fields, whole } from "./manifest.js";
 import { recordDefectDiscovery } from "./quality.js";
 import { competency, developer } from "./settings.js";
@@ -364,8 +365,6 @@ export function saveTesting(testing) {
   });
 }
 
-const testingDefectId = (itemId, bugId) => `${itemId}:bug:${bugId}`;
-
 function effectiveReleasePressure(ctx) {
   return ctx.testing?.releasePressureOverride ?? ctx.config.testing.releasePressure;
 }
@@ -379,9 +378,18 @@ function effectiveReleasePressure(ctx) {
 export function produceTestingDefects(ctx, p) {
   const t = ctx.testing;
   if (!t || p.kind !== "pull") return;
-  const prior = new Map((t.defects.get(p.key) ?? []).map(d => [d.id, d]));
-  for (const bug of p.resolved ?? []) {
-    const fixed = prior.get(testingDefectId(p.id, bug.id));
+  const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
+  const resolvedBugs = indexNativeDefects(p, p.resolved ?? []);
+  for (const id of nativeBugs.keys()) {
+    if (resolvedBugs.has(id)) fail(`Duplicate native defect identity ${id} across active and resolved lists`);
+  }
+  const prior = new Map();
+  for (const defect of t.defects.get(p.key) ?? []) {
+    if (prior.has(defect.id)) fail(`Duplicate testing defect identity ${defect.id}`);
+    prior.set(defect.id, defect);
+  }
+  for (const bug of resolvedBugs.values()) {
+    const fixed = prior.get(bug.identity.defectId);
     if (!fixed) continue;
     fixed.status = "fixed";
     fixed.fixedAt = ctx.now;
@@ -393,10 +401,14 @@ export function produceTestingDefects(ctx, p) {
   }
   const authorIsAgent = Boolean(p.identity?.engine);
   const authorBom = authorIsAgent ? createAgentTestingBom("alpha", { model: p.identity.engine }) : null;
-  const rows = (p.bugs ?? []).map((bug, idx) => {
-    const id = testingDefectId(p.id, bug.id ?? idx);
-    const existing = prior.get(id);
+  const rows = [...nativeBugs.values()].map((bug, idx) => {
+    const identity = bug.identity;
+    const existing = prior.get(identity.defectId);
     if (existing) {
+      if (existing.identity && !sameDefectIdentity(existing.identity, identity)) {
+        fail(`Testing defect identity mismatch for ${identity.defectId}`);
+      }
+      existing.identity ??= identity;
       existing.codeRevision = String(p.revision ?? 0);
       return existing;
     }
@@ -405,19 +417,20 @@ export function produceTestingDefects(ctx, p) {
     const authorAssumptionFault = authorIsAgent && uniform("testing:shared-agent", ctx.seed, p.key, idx) < 0.42;
     return createLatentDefect({
       seed: ctx.seed,
-      id,
-      repository: p.repo ?? "default",
+      id: identity.defectId,
+      identity,
+      repository: identity.repositoryId,
       ownerTeam: p.domain ?? "core",
       category,
       severity,
-      introducedAt: ctx.now,
+      introducedAt: identity.introducedAt,
       codeRevision: p.revision ?? 0,
       authorBom,
       authorAssumptionFault,
       discoverability: {
         category,
         regression: Boolean(bug.regression),
-        affectedComponents: p.regions?.length ? p.regions : [p.domain ?? "core"],
+        affectedComponents: identity.affectedComponents,
         reproducibility: clamp01(0.45 + 0.45 * uniform("testing:repro", ctx.seed, p.key, idx)),
         observability: clamp01(0.4 + 0.45 * uniform("testing:obs", ctx.seed, p.key, idx)),
         triggerComplexity: clamp01(0.25 + 0.55 * uniform("testing:trig", ctx.seed, p.key, idx)),
@@ -526,11 +539,14 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
     independence: cfg.agentIndependence,
     executionOrdinal: run?.attempt ?? 0,
   });
+  const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
+  const defectsById = new Map(defects.map(d => [d.id, d]));
   for (const event of checkExec.latent.evidence ?? []) {
-    const i = defects.findIndex(d => d.id === event.defectId);
-    recordTestingEvidence(defects[i], { ...event, checkId, observedAt: ctx.now,
+    const defect = defectsById.get(event.defectId);
+    if (!defect) fail(`Testing evidence references unknown defect ${event.defectId}`);
+    recordTestingEvidence(defect, { ...event, checkId, observedAt: ctx.now,
       confirmedAt: event.detected ? ctx.now : null });
-    if (event.detected) publishFinding(ctx, p, defects[i], p.bugs[i], "test", event.actor);
+    if (event.detected) publishFinding(ctx, p, defect, resolveNativeDefect(defect, nativeBugs), "test", event.actor);
   }
   if (!workflowFailure && !["runner-error", "env-error", "timed-out"].includes(checkExec.observable.symptom)) {
     for (const asset of suiteAssets) asset.executionCount = (asset.executionCount ?? 0) + 1;
@@ -597,10 +613,11 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     true,
   );
 
+  const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
   const defects = t.defects.get(p.key) ?? [];
   const sessionId = `${p.id}:r${p.revision ?? 0}:${reviewerId}:${p.reviewers?.length ?? 0}`;
-  for (const [i, d] of defects.entries()) {
-    const bug = p.bugs[i];
+  for (const d of defects) {
+    const bug = resolveNativeDefect(d, nativeBugs);
     if (bug.found && d.confirmedAt == null) recordTestingEvidence(d, {
       strategy: bug.found === "review" ? "code-review" : "workflow", actor: bug.detectedBy ?? reviewerId,
       channel: bug.found === "review" ? "manual" : "automated", checkId: `review:${sessionId}`,
@@ -623,7 +640,8 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     ? ctx.org?.actors.get(reviewerId)?.developerProfile?.capabilities.verification : undefined;
   let found = false;
   if (manualHours > 0 && manual) {
-    for (const [i, d] of defects.entries()) {
+    for (const d of defects) {
+      const bug = resolveNativeDefect(d, nativeBugs);
       const result = evaluateConditionalDetection(d, {
         seed: ctx.seed, strategy: manual, componentIds: [component], availableTimeHours: manualHours,
         effectiveReviewHours: effectiveHours * (1 - share), npcExpertise: expertise, npcVerification,
@@ -633,8 +651,8 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
         strategy: manual.name, actor: reviewerId, channel: "manual", checkId: `manual:${sessionId}`,
         observedAt: ctx.now, confirmedAt: result.detected ? ctx.now : null,
       });
-      if (result.detected && !p.bugs[i].found) {
-        publishFinding(ctx, p, d, p.bugs[i], "review", reviewerId);
+      if (result.detected && !bug.found) {
+        publishFinding(ctx, p, d, bug, "review", reviewerId);
         found = true;
       }
     }
@@ -663,10 +681,9 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
 
   if (session.discoveredDefects.length > 0) {
     const foundSet = new Set(session.discoveredDefects);
-    for (let i = 0; i < defects.length; i++) {
-      const d = defects[i];
+    for (const d of defects) {
       if (!foundSet.has(d.id)) continue;
-      publishFinding(ctx, p, d, p.bugs[i], "review", reviewerId);
+      publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", reviewerId);
       for (const comp of d.discoverability.affectedComponents) {
         t.exploratoryInsights.set(comp, clamp01((t.exploratoryInsights.get(comp) ?? 0) + 0.14));
       }
@@ -715,10 +732,10 @@ export function applyMergeToTesting(ctx, p, merged) {
       });
     }
 
-    for (let i = 0; i < defects.length; i++) {
-      const d = defects[i];
-      const bug = p.bugs?.[i];
-      if (!bug?.resolved) {
+    const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
+    for (const d of defects) {
+      const bug = resolveNativeDefect(d, nativeBugs);
+      if (!bug.resolved) {
         d.status = "escaped";
         d.escapedAt = ctx.now;
         const remediation = t.ledger.pricing.incidentBaseCost + d.severity * t.ledger.pricing.incidentSeverityCost;
@@ -1033,8 +1050,11 @@ export function interveneTesting(ctx, action, options = {}) {
     t.ledger.chargeEngineeringHours(`player-exp-cost:${t.chargeSeq++}`, "manualExecution", hours, ctx.now, true);
     const found = new Set(res.discoveredDefects);
     for (const p of ctx.items.values()) {
-      for (const [i, d] of (t.defects.get(p.key) ?? []).entries()) {
-        if (found.has(d.id)) publishFinding(ctx, p, d, p.bugs[i], "review", firstActor ?? "player");
+      const defects = t.defects.get(p.key) ?? [];
+      if (!defects.length) continue;
+      const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
+      for (const d of defects) {
+        if (found.has(d.id)) publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", firstActor ?? "player");
       }
     }
     for (const reg of res.createdRegressionAssets) {

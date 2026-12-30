@@ -31,7 +31,11 @@ export function assignFindings(job, p) {
 
 export function workOnFinding(job, p, units) {
   while (units && job.cursor < job.findings.length) {
-    const b = p.bugs[job.findingIndexes[job.cursor]];
+    const id = job.findings[job.cursor];
+    const indexed = p.bugs[job.findingIndexes?.[job.cursor]];
+    const b = indexed && (id == null || indexed.id === id)
+      ? indexed
+      : p.bugs.find(candidate => candidate.id === id);
     if (!b?.found || b.resolved) fail("Repair requires an unresolved finding");
     const done = Math.min(units, b.units);
     b.units -= done;

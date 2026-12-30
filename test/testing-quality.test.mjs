@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { findDefects } from "../src/engine/playbooks/quality.js";
+import { indexNativeDefects, resolveNativeDefect } from "../src/engine/defect-identity.js";
 import {
+  applyMergeToTesting,
+  evaluateExploratoryReviewTesting,
   evaluateTestingOnPRCheck,
   initializeTesting,
+  interveneTesting,
   produceTestingDefects,
   saveTesting,
   testingSettings,
@@ -81,7 +85,7 @@ test("testing check retains separate evidence without duplicating finding or res
   assert.equal(ctx.testing.resolvedDefects.length, 1);
 });
 
-test("adapter no-ID positional testing identity survives testing restore but cannot follow a resolved bug", () => {
+test("adapter no-ID defect identity survives restore and follows a resolved bug", () => {
   const ctx = context(), p = pull();
   ctx.seed = 0;
   p.bugs[0].id = undefined;
@@ -110,18 +114,85 @@ test("adapter no-ID positional testing identity survives testing restore but can
   const resolved = JSON.parse(JSON.stringify(p));
   produceTestingDefects(ctx, resolved);
   produceTestingDefects(ctx, resolved);
-  assert.equal(ctx.testing.resolvedDefects.length, 0);
-  assert.equal(ctx.testing.avoidedIncidentCost, 0);
+  assert.equal(ctx.testing.resolvedDefects.length, 1);
+  assert.equal(ctx.testing.resolvedDefects[0].identity.defectId, record.id);
+  const benefit = ctx.testing.avoidedIncidentCost;
+  assert.ok(benefit > 0);
   assert.equal(ctx.testing.defects.get(resolved.key).length, 0);
   assert.deepEqual(ctx.ledger.correctness, { test: 1, review: 0, knownPending: 1 });
 
   initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
   produceTestingDefects(ctx, resolved);
   produceTestingDefects(ctx, resolved);
-  assert.equal(ctx.testing.resolvedDefects.length, 0);
-  assert.equal(ctx.testing.avoidedIncidentCost, 0);
+  assert.equal(ctx.testing.resolvedDefects.length, 1);
+  assert.equal(ctx.testing.avoidedIncidentCost, benefit);
   assert.equal(ctx.testing.defects.get(resolved.key).length, 0);
   assert.deepEqual(ctx.ledger.correctness, { test: 1, review: 0, knownPending: 1 });
+});
+
+test("testing defect identity stays attached across reordering, partial repair, revisions, review, exploration, and merge", () => {
+  const ctx = context(), p = pull();
+  ctx.config.developers = { alice: { id: "alice", competency: 75 } };
+  p.bugs[0].blocking = false;
+  p.bugs.push({
+    ...p.bugs[0], id: "other", blocking: true, found: null, detectedBy: null,
+  });
+  ctx.items.set(p.key, p);
+  initializeTesting(ctx);
+  produceTestingDefects(ctx, p);
+  const original = new Map(ctx.testing.defects.get(p.key).map(defect => [defect.id, defect.identity]));
+
+  p.bugs.reverse();
+  p.revision = 1;
+  produceTestingDefects(ctx, p);
+  const current = ctx.testing.defects.get(p.key);
+  const byId = indexNativeDefects(p, p.bugs);
+  assert.deepEqual(current.map(defect => defect.id).sort(), [...original.keys()].sort());
+  for (const defect of current) {
+    assert.deepEqual(defect.identity, original.get(defect.id));
+    assert.equal(defect.codeRevision, "1");
+    assert.equal(defect.identity.originatingRevision, "0");
+    assert.equal(resolveNativeDefect(defect, byId).id, defect.id.slice(`${p.id}:bug:`.length));
+  }
+
+  // Reorder p.bugs AFTER produceTestingDefects and verify review/exploratory/merge resolve by identity, not index.
+  p.bugs.reverse();
+  evaluateExploratoryReviewTesting(ctx, p, "alice", 7200, 7200);
+  interveneTesting(ctx, "run-exploratory-session", { component: "core", hours: 4 });
+  for (const d of ctx.testing.defects.get(p.key)) {
+    const nativeBug = p.bugs.find(b => b.id === d.id.slice(`${p.id}:bug:`.length));
+    if (d.testingDiscovery) assert.equal(nativeBug.found, "review");
+  }
+
+  const fixedIdx = p.bugs.findIndex(b => b.id === "other");
+  const [fixedBug] = p.bugs.splice(fixedIdx, 1);
+  p.resolved.push({ ...fixedBug, resolved: true, resolvingRevision: 2 });
+  p.revision = 2;
+  produceTestingDefects(ctx, p);
+  assert.deepEqual(ctx.testing.defects.get(p.key).map(defect => defect.identity.defectId),
+    [p.bugs[0].identity.defectId]);
+
+  applyMergeToTesting(ctx, p, true);
+  assert.ok(ctx.testing.resolvedDefects.some(d => d.id === "p:bug:b" && d.status === "escaped"));
+});
+
+test("defect identity rejects ambiguous, duplicate, and mismatched native associations", () => {
+  const p = pull();
+  assert.throws(() => indexNativeDefects(p, [{}, {}]), /without stable IDs/);
+  assert.throws(() => indexNativeDefects(p, [{ id: "same" }, { id: "same" }]), /Duplicate native defect identity/);
+  assert.throws(() => resolveNativeDefect({ id: "missing" }, new Map()), /no matching native defect/);
+
+  const anonymous = {};
+  indexNativeDefects({ id: "change", regions: ["core"] }, [{ id: "named" }, anonymous]);
+  assert.equal(anonymous.identity.defectId, "change:bug:1");
+  const resolvedIndex = indexNativeDefects({ id: "change", regions: ["core"], revision: 1 }, [anonymous]);
+  assert.equal(anonymous.identity.defectId, "change:bug:1");
+  assert.equal(resolveNativeDefect({ id: "change:bug:1", identity: anonymous.identity }, resolvedIndex), anonymous);
+
+  const ctx = context();
+  initializeTesting(ctx);
+  ctx.testing.defects.set(p.key, [{ id: "duplicate" }, { id: "duplicate" }]);
+  assert.throws(() => produceTestingDefects(ctx, p), /Duplicate testing defect identity/);
 });
 
 test("quality findings require ledger counts and fail before updating observed quality", () => {

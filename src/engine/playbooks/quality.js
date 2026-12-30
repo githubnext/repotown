@@ -7,6 +7,7 @@ import { DAY, HOUR, WEEK, developer } from "./settings.js";
 import { expertise } from "./knowledge.js";
 import { indexOfGraph } from "../software/graph.js";
 import { costOfAdaptation } from "../software/planning.js";
+import { createDefectIdentity, defectIdentityId, validateDefectIdentity } from "../defect-identity.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const known = p => p.bugs.filter(b => b.found);
@@ -64,7 +65,7 @@ export function defectCount(lambda, rng, dispersion = 0, limit = MAX_DEFECTS) {
   return n;
 }
 
-function defect(ctx, p, pull, size, id, type) {
+function defect(ctx, p, pull, size, id, type, lineage = null) {
   const c = ctx.config.repair, key = id.startsWith("objective:") ? [ctx.seed, id] : [ctx.seed, p.key, id];
   const row = sample(c.categories.map(r => [r, r.weight]), ...key, "kind");
   const rng = random(JSON.stringify([...key, "workload"]));
@@ -79,13 +80,23 @@ function defect(ctx, p, pull, size, id, type) {
   const minutes = row.meanMinutes * Math.exp(c.sigma * z - c.sigma ** 2 / 2) * complexity;
   const units = clamp(Math.round(minutes * MINUTE), 1, 10080 * MINUTE);
   const severity = sample([[1, 60], [2, 30], [3, 10]], ...key, "severity");
-  return { id, pr: p.id, origin: p.revision, type, kind: row.kind, category: row.category, components, severity,
+  const identity = createDefectIdentity({
+    defectId: defectIdentityId(p.id, id),
+    repositoryId: p.repo ?? "default",
+    originatingChangeId: String(p.id),
+    originatingRevision: p.revision,
+    introducedAt: ctx.now,
+    affectedComponents: components,
+    ...(lineage?.parentDefectId ? { parentDefectId: lineage.parentDefectId } : {}),
+    ...(lineage?.originatingRepairId ? { originatingRepairId: lineage.originatingRepairId } : {}),
+  });
+  return { id, identity, pr: p.id, origin: p.revision, type, kind: row.kind, category: row.category, components, severity,
     blocking: draw(100, ...key, "blocking") < c.blockingPercent,
     initialMinutes: units / MINUTE, remainingMinutes: units / MINUTE, units, attempts: 0,
     found: null, detectedBy: null, assigned: false, resolved: false, resolvingRevision: null };
 }
 
-function introduce(ctx, p, pull, size, quality, child) {
+function introduce(ctx, p, pull, size, quality, child, lineage = null) {
   const key = [ctx.seed, p.key, p.revision];
   const faults = child?.outputs.filter((_, i) => child.tickets[i] >= quality);
   const count = faults?.length ?? defectCount(intensity(ctx.config, size, quality, p.history), random(JSON.stringify([...key, "count"])),
@@ -96,7 +107,7 @@ function introduce(ctx, p, pull, size, quality, child) {
     const type = sample(Object.entries(defects.mix[p.domain]), ...categoryKey, "category");
     ctx.ledger[type][p.revision ? "regressions" : "initial"]++;
     ctx.ledger[type].pending++;
-    const bug = defect(ctx, p, pull, size, id, type);
+    const bug = defect(ctx, p, pull, size, id, type, lineage);
     if (p.architecture && bug.category === "functional") {
       const { components } = indexOfGraph(ctx.architecture);
       const candidates = p.architecture.intended.filter(key => components.has(key) && !components.get(key).retired);
@@ -287,6 +298,8 @@ export function validateDefects(p) {
   const ids = new Set();
   let completed = 0;
   for (const b of [...p.bugs, ...p.resolved]) {
+    const identity = b.identity ? validateDefectIdentity(b.identity) : null;
+    const uniqueComponents = Array.isArray(b.components) ? [...new Set(b.components)] : [];
     const initial = Math.round(b.initialMinutes * MINUTE);
     if (typeof b.id !== "string" || ids.has(b.id) || b.pr !== p.id || !Number.isSafeInteger(initial) || initial <= 0 ||
         initial > 10080 * MINUTE || b.initialMinutes !== initial / MINUTE || !Object.hasOwn(defects.profiles, b.type) ||
@@ -300,6 +313,12 @@ export function validateDefects(p) {
         ![null, "test", "review"].includes(b.found) || typeof b.blocking !== "boolean" ||
         typeof b.assigned !== "boolean" || !b.found && (b.assigned || b.attempts) ||
         !b.assigned && b.units !== initial || b.resolved !== p.resolved.includes(b) ||
+        identity && (identity.defectId !== defectIdentityId(p.id, b.id) ||
+          identity.repositoryId !== (p.repo ?? "default") ||
+          identity.originatingChangeId !== String(p.id) ||
+          identity.originatingRevision !== String(b.origin) ||
+          identity.affectedComponents.length !== uniqueComponents.length ||
+          !uniqueComponents.every((component, index) => identity.affectedComponents[index] === component)) ||
         b.resolvedBy !== undefined && (!b.resolved || typeof b.resolvedBy !== "string" || !b.resolvedBy) ||
         (b.resolved ? !b.found || b.units || !(b.resolvingRevision > b.origin && b.resolvingRevision <= p.revision) : b.resolvingRevision !== null))
       fail("Invalid saved repair finding");
