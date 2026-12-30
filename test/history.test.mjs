@@ -117,7 +117,7 @@ test("compile folds history before since and beyond frames into the start, and k
 test("readGit and the CLI mine a real repository into a valid playlist", () => {
   const dir = mkdtempSync(join(tmpdir(), "repotown-history-"));
   try {
-    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: "2026-03-01T10:00:00Z", GIT_COMMITTER_DATE: "2026-03-01T10:00:00Z" } });
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CONFIG_COUNT: "0", GIT_AUTHOR_DATE: "2026-03-01T10:00:00Z", GIT_COMMITTER_DATE: "2026-03-01T10:00:00Z" } });
     git("init", "-q", "-b", "main");
     git("config", "user.name", "Octo"); git("config", "user.email", "octo@example.com"); git("config", "commit.gpgsign", "false");
     writeFileSync(join(dir, "a.txt"), "one\n"); git("add", "."); git("commit", "-qm", "Initial commit");
