@@ -6,7 +6,7 @@ export const productChecks = defineActions({ on: ["pull_request"], permissions: 
   jobs: [{ id: "verify", steps: ["build", "test"] }] });
 
 export function validateQuality(q) {
-  const probabilities = ["defectPercent", "workflowDefectPercent", "manualDetection", "testDetection", "reviewDetection", "outagePercent"];
+  const probabilities = ["defectPercent", "workflowDefectPercent", "manualDetection", "testDetection", "reviewDetection", "mainDetection", "outagePercent"];
   const hours = ["manualHours", "repairHours", "responseHours"];
   fields(q, [...probabilities, ...hours, "repairPolicy"], "scenario.quality");
   for (const key of probabilities) whole(q[key], 0, 100, key);
@@ -21,6 +21,7 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
   const outages = new Set(), ready = [], repairs = [], history = [];
   const totals = { product: 0, productDemand: 0, featureDemand: 0, features: 0, deployments: 0, featureDeployments: 0, rawFeatures: 0,
     escapes: 0, manualCaught: 0, testsCaught: 0, reviewCaught: 0, manualTestHours: 0, testRunnerHours: 0,
+    mainTestHours: 0, mainFailures: 0, mainBlockedHours: 0, mainBlocked: 0,
     repairHours: 0, outages: 0, recoveries: 0, outageHours: 0, preDeploymentHours: 0, availableHours: 0 };
   let clock = 0;
 
@@ -29,22 +30,26 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
     const defect = hit("defect", risk);
     const test = !defect || !hit(suite ? "actions" : "manual", suite ? q.testDetection : q.manualDetection);
     const review = !defect || !hit("review", q.reviewDetection);
-    return { defect, severe: defect && hit("outage", q.outagePercent),
+    return { defect, severe: defect && hit("outage", q.outagePercent), mainTest: !defect || !hit("main", q.mainDetection),
       patch: { files: [{ path, build: true, test, review }],
         ...suite ? { actions: suite } : { manualTestHours: q.manualHours, ci: 1 } } };
   }
 
   function schedule(change) {
-    const { id, author, effort, attempt, incident } = change;
+    const { id, author, effort, attempt, incident, repairsMain } = change;
     const suite = testAsset();
-    const { defect, severe, patch } = revision(`${id}:${attempt}`, suite?.actions, "src/parcel.js", q.defectPercent);
-    submit("product", effort, { actor: author, priority: attempt ? 4 : 1, incident, product: true, deploy: 1, ...patch },
+    const { defect, severe, patch, mainTest } = revision(`${id}:${attempt}`, suite?.actions, "src/parcel.js", q.defectPercent);
+    const work = submit("product", effort, { actor: author, priority: attempt ? 4 : 1, incident, product: true,
+      deploy: 1, mainTest, ...repairsMain && { repairsMain }, ...patch },
       null, { change, defect, severe, suite });
+    if (repairsMain) history.push({ at: clock, id, attempt, author, work, result: "repair", repairsMain,
+      testing: suite?.id ?? "manual" });
   }
 
   function observe(until) {
     const key = !totals.deployments ? "preDeploymentHours" : outages.size ? "outageHours" : "availableHours";
     totals[key] += until - clock;
+    if (totals.mainBlocked) totals.mainBlockedHours += until - clock;
     clock = until;
   }
 
@@ -56,13 +61,24 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
       if (e.manualTest) totals.manualTestHours++;
       else if (attempt) totals.repairHours++;
     }
-    if (e.type === "ci" && e.step === "test") {
+    if (e.type === "ci" && e.kind === "push") totals.mainTestHours++;
+    else if (e.type === "ci" && e.step === "test") {
       totals.testRunnerHours++;
       chargeTest(suite);
     }
-    if (!["reject", "failed", "complete"].includes(e.type)) return;
+    if (!["reject", "failed", "complete", "main-checks"].includes(e.type)) return;
     let result;
-    if (e.type === "reject") {
+    if (e.type === "main-checks") {
+      observe(at);
+      if (e.conclusion === "success") {
+        if (totals.mainBlocked) history.push({ at, id, attempt, author, work: e.work, result: "green", testing: "main" });
+        totals.mainBlocked = 0;
+        return;
+      }
+      totals.mainBlocked = 1;
+      totals.mainFailures++;
+      result = "main";
+    } else if (e.type === "reject") {
       totals.reviewCaught++;
       result = "review";
     } else if (e.type === "failed") {
@@ -97,8 +113,10 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
     history.push({ at, id, attempt, author, work: e.work, result, testing: suite?.id ?? "manual" });
     if (q.repairPolicy === "author" && defect) {
       const escaped = e.type === "complete";
+      const repairsMain = result === "main" ? e.work : escaped ? undefined : change.repairsMain;
+      if (repairsMain) observe(at);
       repairs.push({ ...change, attempt: attempt + 1, deployed: change.deployed || escaped,
-        incident: outages.has(id), effort: q.repairHours + (escaped ? q.responseHours : 0) });
+        repairsMain, incident: !!repairsMain || outages.has(id), effort: q.repairHours + (escaped ? q.responseHours : 0) });
     }
   }
 

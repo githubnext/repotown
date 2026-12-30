@@ -467,6 +467,43 @@ test("detailed failed tests stay red and cannot supply downstream evidence", () 
   assert.ok(!state.delivered.includes("migration"));
 });
 
+test("a failed main test stops the whole product team until a fresh reviewed repair passes on main", () => {
+  const members = ["devon", "kai", "mona", "ducky"];
+  const ticket = { repo: "app", actor: "devon", effort: 1, reviewers: members, product: true, deploy: 1 };
+  const sim = town.createPortfolio({
+    organizations: [{ id: "harbor", members, owners: ["devon"], baseRole: "write", runners: 1 }],
+    actors: members.map(id => ({ id })),
+    repositories: [{ id: "app", org: "harbor", fidelity: "detailed", approvals: 1 }],
+    work: [{ ...ticket, id: "original", mainTest: false, priority: 3 },
+      ...members.map(actor => ({ ...ticket, id: `feature-${actor}`, actor, effort: 20, mainTest: true }))],
+  });
+  sim.run(4);
+  const red = sim.snapshot();
+  assert.deepEqual(red.redMain, [["app", "original"]]);
+  assert.equal(red.events.filter(e => e.type === "deploy").length, 0);
+  assert.throws(() => sim.command({ kind: "retry", by: "devon", org: "harbor", id: "original" }), /new repair PR/);
+  const copy = town.restorePortfolio(JSON.parse(JSON.stringify(red)));
+  for (const world of [sim, copy]) {
+    world.run(5);
+    for (const actor of members) assert.equal(item(world.snapshot(), `feature-${actor}`).remaining,
+      item(red, `feature-${actor}`).remaining);
+    world.command(change("repair", { ...ticket, repairsMain: "original", mainTest: true, ci: 1 }));
+    world.run(10);
+  }
+  const state = sim.snapshot();
+  assert.deepEqual(copy.snapshot(), state);
+  assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  const checks = state.events.filter(e => e.type === "main-checks");
+  assert.deepEqual(checks.map(e => [e.work, e.conclusion]), [["original", "failure"], ["repair", "success"]]);
+  assert.ok(state.events.some(e => e.type === "approve" && e.work === "repair" && e.actor !== ticket.actor));
+  assert.equal(item(state, "repair").phase, "done");
+  for (const actor of members) {
+    const slots = state.events.filter(e => e.type === "work" && e.work === `feature-${actor}`);
+    assert.ok(slots.some(e => e.time > checks[1].time));
+    assert.ok(!slots.some(e => e.time > checks[0].time && e.time <= checks[1].time));
+  }
+});
+
 test("rollback retracts value and invalidates downstream work without duplicating costs on replay", () => {
   const sim = migration();
   sim.run(40);

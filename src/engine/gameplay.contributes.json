@@ -12,7 +12,7 @@
         "customers": 80, "growth": 45, "runners": 2, "credits": 5000,
         "features": { "slots": 2, "arrivalPercent": 40, "perHundredCustomers": 1, "minHours": 12, "maxHours": 52 },
         "quality": {
-          "defectPercent": 25, "workflowDefectPercent": 25, "manualDetection": 45, "testDetection": 75, "reviewDetection": 25, "outagePercent": 40,
+          "defectPercent": 25, "workflowDefectPercent": 25, "manualDetection": 45, "testDetection": 75, "reviewDetection": 25, "mainDetection": 50, "outagePercent": 40,
           "manualHours": 3, "repairHours": 6, "responseHours": 6, "repairPolicy": "author"
         },
         "automation": { "frequency": 85, "churn": 16, "evolution": 12, "complexity": 2 }
