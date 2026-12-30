@@ -56,6 +56,24 @@ cityTest("Clearing the selection announces the town's people as well as its buil
   assert.equal(result.cleared, result.first);
 });
 
+cityTest("The town summary counts the town hall like the minimap and the Buildings list", async ({ evaluate }) => {
+  const result = await evaluate(async window => {
+    const { RepoTown, document } = window;
+    const city = RepoTown.mount(document.body, { data: { name: "sample/count", host: false, runs: [{ id: "ci", name: "Clock checks", status: "failure" }] },
+      game: { game: "town", seed: "count-round" }, motion: false });
+    try {
+      await city.viewer.ui.ready;
+      const summary = city.el.querySelector(".ccity-info").textContent;
+      const rows = city.el.querySelectorAll("[aria-label='Buildings'] button").length;
+      return { summary, rows };
+    } finally {
+      city.destroy();
+    }
+  });
+  assert.ok(result.rows >= 2, "the Buildings list names the hall and the run");
+  assert.match(result.summary, new RegExp(`: ${result.rows} buildings, `));
+});
+
 cityTest("Escape inside the Lab dialog is left to the dialog so it can close", async ({ evaluate, navigate }) => {
   await navigate("?config=%7B%7D&cityTime");
   const result = await evaluate(async ({ document, requestAnimationFrame }) => {
@@ -2013,7 +2031,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.equal(architecture.hallButton, true);
   assert.ok(architecture.roof > 100, "Town Hall's accent roof renders in the empty plaza");
   assert.equal(architecture.plazaPick, "branch");
-  assert.equal(architecture.emptyButtons, 1);
+  assert.equal(architecture.emptyButtons, 3, "the empty plaza lists the Town Hall plus the Meeting room and Cafeteria");
   assert.equal(architecture.opened, true);
   assert.equal(architecture.rendered.renderer, "webgl");
   assert.ok(architecture.rendered.triangles > 10000, "the full architectural gallery renders geometry");
