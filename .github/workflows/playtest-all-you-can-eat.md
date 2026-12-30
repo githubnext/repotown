@@ -44,6 +44,8 @@ tools:
     - "kill:*"
     - "npm ci"
     - "node --test test/city.browser.test.mjs"
+    - "node --test test/city.build.browser.test.mjs"
+    - "node --test test/ui.test.mjs"
     - "node --test test/ui.browser.test.mjs"
     - "node --test test/playbooks.test.mjs"
     - "node --test test/diagnose.test.mjs"
@@ -65,6 +67,7 @@ safe-outputs:
     draft: true
     expires: 7
     fallback-as-issue: false
+    patch-format: am
     protected-files: blocked
     exclude-lock-yml: true
     allowed-files:
