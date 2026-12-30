@@ -230,19 +230,21 @@ export const studiesCommand = {
     {
       name: "search",
       category: "Discovery",
-      summary: "Search studies by keyword across ID, title, question, ODD, and metrics",
+      summary: "Search study summaries, or canonical worker parameter metadata with --parameters",
       positionals: [{ name: "query", required: true, description: "Search keyword or phrase" }],
       options: {
+        parameters: { type: "boolean", description: "Search canonical worker parameter names, labels, and descriptions, not mechanism ownership" },
         details: { type: "boolean", description: "Include each matching study's canonical definition (model, parameters, and any declared limitations)" },
         limit: { type: "string", valueName: "N", description: "Maximum results to return" },
         offset: { type: "string", valueName: "N", description: "Zero-based pagination offset" },
-        fields: { type: "string", valueName: "FIELDS", description: "Comma-separated summary fields, or definition for canonical metadata when --details is set" },
+        fields: { type: "string", valueName: "FIELDS", description: "Comma-separated summary fields, parameterMatches, or definition (with --details)" },
       },
-      examples: ["repotown studies search maintenance", "repotown studies search security --details --fields id,definition --json"],
+      examples: ["repotown studies search maintenance", "repotown studies search review --parameters --json", "repotown studies search security --details --fields id,definition --json"],
       async run({ positionals: [query], values, cwd, repoRoot, stdout }) {
         const service = createStudiesService({ cwd, repoRoot });
         const result = await withCliErrors(() => service.search({
           query,
+          parameters: values.parameters,
           details: values.details,
           limit: parseNumberFlag(values.limit, "--limit", { integer: true, min: 1 }),
           offset: parseNumberFlag(values.offset, "--offset", { integer: true, min: 0 }),
@@ -256,8 +258,12 @@ export const studiesCommand = {
           values,
           stdout,
           formatText: r => r.studies.length
-            ? r.studies.map((/** @type {any} */ s) => `${s.id}\t${s.title} — ${s.question}`).join("\n")
-            : `No studies matching "${query}".`,
+            ? r.studies.map((/** @type {any} */ s) => s.parameterMatches
+              ? `${s.id}\t${s.parameterMatches.model.workerPath}: ${s.parameterMatches.items.map(p => p.name).join(", ")}`
+              : `${s.id}\t${s.title} — ${s.question}`).join("\n")
+            : values.parameters
+              ? `No worker parameters matching "${query}". Mechanism ownership remains unknown.`
+              : `No studies matching "${query}".`,
         });
       },
     },

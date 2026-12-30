@@ -188,3 +188,73 @@ test("developer-model supervision intervals continue identically across a mid-se
   assert.deepEqual(restored.errors, []);
   assert.deepEqual(world.errors, []);
 });
+
+test("a mentoring project and an emergency share the scheduler with active coding across restore", () => {
+  const options = { step: 1 / 72, seed: "project-human-clock", simulation: {
+    organization: {}, developerModel: true, setupMinutes: 0, manualMinutes: 0,
+    meetings: [], focusMinutes: 1, flakePercent: 0,
+  } };
+  const input = { ...C.emptyCity("sample/project-human-clock"),
+    issues: [{ id: "i", work: { domain: "ui", regions: ["menu"] } }] };
+  const book = structuredClone(C.playbooks.find(entry => entry.id === "town.code"));
+  const rule = book.contributes.find(row => row.rule).rule;
+  rule.model = { ...rule.model, workMinutes: [[300, 50], [301, 50]] };
+  delete rule.model.workHours;
+  const world = C.createWorld(input, options);
+  world.playbooks.enable(book, ["ducky"]);
+  const step = (w, n) => { for (let i = 0; i < n; i++) w.step(); };
+  step(world, 100);
+  const board = world.playbooks;
+  assert.equal(board.flow("ducky").cognitiveState, "inFlow");
+  const checkpoint = JSON.parse(JSON.stringify(saveOf(world)));
+  const restore = save => C.createWorld(save.data, options, { lots: save.lots, playbookState: save.playbooks });
+  const control = restore(checkpoint);
+  const path = board.organization().components[0].path;
+  board.intervene("mentor", "ducky", { path, recipient: "mona" });
+  const job = b => b.save().jobs.find(([, row]) => row.owner === "ducky")[1];
+  const engineering = b => b.save().organization.actors.find(row => row.id === "ducky")
+    .developerProfile.supervision.humanSeconds;
+  const units = job(board).units;
+  const before = board.organization();
+  const humanBefore = engineering(board);
+  step(world, 10);
+  step(control, 10);
+  assert.equal(job(board).units, units);
+  assert.ok(job(control.playbooks).units < units);
+  assert.equal(engineering(board), humanBefore);
+  assert.ok(engineering(control.playbooks) > humanBefore);
+  assert.equal(before.projects[0].left - board.organization().projects[0].left, 600);
+  assert.equal(board.organization().invested - before.invested, 1200);
+  for (const id of ["ducky", "mona"]) {
+    const actor = state => state.actors.find(row => row.id === id);
+    assert.equal(actor(board.organization()).seconds - actor(before).seconds, 600);
+  }
+  board.request("ducky", { source: "incident", activity: "respond", target: "incident",
+    urgency: "emergency", seconds: 300 });
+  world.step();
+  assert.equal(board.flow("ducky").cognitiveState, "interrupted");
+  const saved = JSON.parse(JSON.stringify(saveOf(world)));
+  const resumed = restore(saved);
+  const left = board.organization().projects[0].left;
+  const interrupted = board.organization();
+  step(world, 3);
+  step(resumed, 3);
+  assert.equal(board.organization().projects[0].left, left);
+  assert.equal(board.organization().invested, interrupted.invested);
+  for (const id of ["ducky", "mona"]) {
+    const actor = state => state.actors.find(row => row.id === id);
+    assert.equal(actor(board.organization()).seconds, actor(interrupted).seconds);
+  }
+  assert.equal(engineering(board), humanBefore);
+  assert.equal(job(board).units, units);
+  assert.deepEqual(resumed.playbooks.save(), board.save());
+  step(world, 100);
+  step(resumed, 100);
+  assert.deepEqual(resumed.playbooks.save(), board.save());
+  assert.deepEqual(C.toState(resumed.model), C.toState(world.model));
+  assert.equal(board.organization().projects.length, 0);
+  assert.ok(job(board).units < units);
+  assert.ok(engineering(board) > humanBefore);
+  assert.deepEqual(world.errors, []);
+  assert.deepEqual(resumed.errors, []);
+});

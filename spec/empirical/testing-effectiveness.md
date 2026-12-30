@@ -137,18 +137,16 @@ Each implementation change can introduce zero or more latent `Defect` entities. 
 
 Playbook quality bugs retain their existing IDs in testing records: a record ID is
 `<pull id>:bug:<bug id>` (with the existing array-index fallback only when a bug
-has no ID). That fallback is `<pull id>:bug:<active-array-index>`; the index is
-not retained when the quality bug moves to `resolved`, so its testing record
-cannot be matched after that transition. The legacy shape has no persisted
-identity or source index from which to recover the attribution, and matching
-resolved bugs by order or content could assign evidence and avoided incident
-cost to the wrong defect. Assigning a stable identity before resolution and
-recovering historical testing records would change saved identity and the
-seeded testing-defect keys; it needs an explicit versioned migration and
-scientific/reproducibility review. Until then, preserve the current behavior:
-do not transfer or credit a positional record after resolution. Repeated checks
-add evidence to the same active record; they do not re-discover a quality bug
-or credit avoided incident cost more than once.
+has no ID). The quality save validator requires string bug IDs; the fallback
+is nevertheless reachable when the testing adapter receives a no-ID bug
+directly. Its `<pull id>:bug:<active-array-index>` index is not retained when
+that bug moves to `resolved`, so its testing record cannot then be matched.
+No historical saved no-ID quality bug has been established. Matching an
+unidentified resolved bug by order or content could assign evidence and
+avoided incident cost to the wrong defect. Until a versioned identity
+contract is established, do not transfer or credit a positional record after
+resolution. Repeated checks add evidence to the same active record; they do not
+re-discover a quality bug or credit avoided incident cost more than once.
 Avoided incident cost is credited only when a testing-discovered defect is
 resolved. Quality and testing discoveries use the same discovery-recording
 mechanism, while testing evidence remains separate from the quality finding.

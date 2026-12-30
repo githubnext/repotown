@@ -326,6 +326,13 @@
     "title": "AI trust and delegation",
     "question": "After an API regression, who still delegates when independent review is required?",
     "odd": "ai-trust-odd.md",
+    "fidelityProfile": {
+      "executionPath": "The four-step recipe public/cracktro/studies/ai-trust.json runs ai-trust.js, which builds a native RepoTown town through aiTrustTown and town.createWorld. Native issue, delegation, review, repair, CI and runner rules are active; the recipe does not enable the longitudinal developerModel.",
+      "granularity": "Four synthetic authors in two teams and two independent reviewer/repair residents by default. Choices and trust/distrust updates occur through the native AI Trust playbook; starting beliefs, reports, task skills and defects are synthetic assumptions, not observed developer behavior.",
+      "time": "The catalog recipe observes four daily cutoffs, starting Monday at 09:00, and has no drain period. It is an interactive illustration, not the ten-day, 37-arm panel run by scripts/ai-trust-study.mjs; the two protocols must not be conflated.",
+      "workload": "The seed-7, two-arm recipe offers one seeded issue per author per workday and compares optional with guarded review after a synthetic API regression at hour 24. Choice opportunities and submitted work are endogenous; there is no imported repository history, participant data or measured trust.",
+      "basis": "spec/empirical/ai-trust-odd.md"
+    },
     "metrics": ["delegations", "verified", "trust", "distrust", "failures", "merges", "debt", "value", "backlog"],
     "assets": ["ai-trust-town.js", "ai-trust-design.json"]
   },
@@ -334,6 +341,13 @@
     "title": "Developer Assistance Productivity",
     "question": "Under matched work, how does access to coding agents change merged output, unfinished demand and activity-level cognitive participation?",
     "odd": "augmented-developer.md#study-h-assistance-productivity",
+    "fidelityProfile": {
+      "executionPath": "developer-assistance-productivity.js invokes developerTrial through developer-schema.js and runs native RepoTown towns. The recipe enables developerModel and the AI Trust choice model, using native task, session, review, repair, CI and Actions scheduling; strategy effects and learning parameters are synthetic.",
+      "granularity": "Each town has four synthetic authors and two reviewers. The registered comparison is manual work versus voluntary access for all four authors; human activity, agent sessions, verification and waiting are measured from town state, not inferred from real developer observations.",
+      "time": "The registered recipe uses four daily steps (four simulated days). Variants may set horizonDays through 364; beyond day seven the worker changes to one issue per author each Monday, so extended runs are not constant-load extrapolations.",
+      "workload": "Eight declared seeds pair manual and access arms on keyed synthetic weekday demand, with one issue per author per workday during the four-day recipe. Access does not force delegation, and policy can change which work is submitted or merged; merges are not releases.",
+      "basis": "spec/empirical/augmented-developer.md#study-h-assistance-productivity"
+    },
     "historicalDoc": "augmented-developer.md",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -365,6 +379,13 @@
     "title": "Developer Skill Formation",
     "question": "How do manual, tutor and delegator strategies during matched work relate to subsequent unassisted task outcomes?",
     "odd": "augmented-developer.md#study-i-skill-formation-and-unassisted-performance",
+    "fidelityProfile": {
+      "executionPath": "developer-skill-formation.js uses developerSimulator with assessment enabled and developerTrial to create native RepoTown training and assessment towns. developerModel and synthetic AI Trust choices are active; structured diagnosis, explanation and recognition probes call a synthetic helper outside town queues, not an external proficiency test.",
+      "granularity": "Four synthetic authors and one reviewer train under six matched manual, tutor or delegator × engagement or neutral arms. Only modeled capability values transfer to fresh manual assessment towns; confidence, task histories and real human skill do not.",
+      "time": "The recipe has six steps: three training days and three separate three-day assessment forms. A modeled 28-day no-practice interval precedes the delayed form; it applies assumed forgetting and is not 28 days of observed human follow-up.",
+      "workload": "Eight declared seeds pair six arms; each training day supplies one synthetic issue per author, and each fresh immediate, delayed or transfer form repeats that demand. Separate synthetic diagnosis, explanation and recognition probes do not establish free-form coding mastery or real-world transfer.",
+      "basis": "spec/empirical/augmented-developer.md#study-i-skill-formation-and-unassisted-performance"
+    },
     "historicalDoc": "augmented-developer.md",
     "exploreMode": "snapshot",
     "measurementVersion": 2,
@@ -443,6 +464,13 @@
     "title": "Developer Supervision Saturation",
     "question": "When does concurrent agent delegation exceed effective human supervision capacity?",
     "odd": "augmented-developer.md#study-j-supervision-saturation",
+    "fidelityProfile": {
+      "executionPath": "developer-supervision-saturation.js runs developerTrial in native RepoTown towns with developerModel, the AI Trust choice model, parallel delegation and native session, attention, review, repair and CI scheduling. Supervision capacity and tooling are explicit synthetic parameters, not measured human limits.",
+      "granularity": "Four synthetic author-supervisors, two reviewers and four configured agent-session slots are compared across capacity 1 or 4 and tooling 0 or 1. Load and unattended time are aggregated from per-supervisor town measurements.",
+      "time": "The registered recipe observes four daily steps (four simulated days). Its optional horizonDays extension is capped at 364; after day seven the worker injects one issue per author each Monday, so long horizons use a lighter workload.",
+      "workload": "Eight declared seeds compare the 2×2 capacity/tooling arms on matched synthetic demand, with three issues per author per workday in the fleet recipe. The short panel cannot identify a human supervision threshold or validate long-run saturation.",
+      "basis": "spec/empirical/augmented-developer.md#study-j-supervision-saturation"
+    },
     "historicalDoc": "augmented-developer.md",
     "exploreMode": "snapshot",
     "interpretation": "Canonical NPC activity is compared across matched supervision capacity and coordination tooling; outcomes remain synthetic mechanism evidence.",

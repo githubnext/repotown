@@ -81,7 +81,7 @@ test("testing check retains separate evidence without duplicating finding or res
   assert.equal(ctx.testing.resolvedDefects.length, 1);
 });
 
-test("legacy no-ID positional testing identity survives restore but cannot follow a resolved quality bug", () => {
+test("adapter no-ID positional testing identity survives testing restore but cannot follow a resolved bug", () => {
   const ctx = context(), p = pull();
   ctx.seed = 0;
   p.bugs[0].id = undefined;

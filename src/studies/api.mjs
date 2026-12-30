@@ -696,6 +696,7 @@ export function createStudiesService(config = {}) {
    *   source?: "all" | "builtin" | "local",
    *   includeLocal?: boolean,
    *   query?: string,
+   *   parameterQuery?: string,
    *   details?: boolean,
    *   limit?: number,
    *   offset?: number,
@@ -703,7 +704,7 @@ export function createStudiesService(config = {}) {
    * }} [options]
    */
   async function list(options = {}) {
-    const all = await listStudyCatalog({
+    let all = await listStudyCatalog({
       cwd,
       repoRoot,
       env,
@@ -711,6 +712,28 @@ export function createStudiesService(config = {}) {
       includeLocal: options.includeLocal,
       query: options.query,
     });
+    const parameterQuery = options.parameterQuery?.trim().toLowerCase();
+    if (options.parameterQuery !== undefined && !parameterQuery) {
+      throw validationStudyError("Parameter search requires a non-empty `parameterQuery` string.");
+    }
+    const definitions = new Map();
+    if (parameterQuery) {
+      const matches = [];
+      for (const item of all) {
+        const catalogInput = localCatalogInput(item);
+        const definition = catalogInput
+          ? await describeCatalogInput(item.id, catalogInput)
+          : await describe(item.id);
+        const parameters = definition.parameters.items.filter(parameter =>
+          [parameter.name, parameter.label, parameter.description]
+            .some(value => String(value ?? "").toLowerCase().includes(parameterQuery)));
+        if (!parameters.length) continue;
+        const match = { ...item, parameterMatches: { model: definition.model, items: parameters } };
+        definitions.set(match, definition);
+        matches.push(match);
+      }
+      all = matches;
+    }
     const offset = Math.max(0, Number(options.offset ?? 0) || 0);
     const limit = Math.max(1, Math.min(200, Number(options.limit ?? 100) || 100));
     const page = all.slice(offset, offset + limit);
@@ -718,9 +741,9 @@ export function createStudiesService(config = {}) {
     const slice = await Promise.all(page.map(async item => {
       if (!includeDefinition) return projectFields(item, options.fields);
       const catalogInput = localCatalogInput(item);
-      const definition = catalogInput
+      const definition = definitions.get(item) ?? (catalogInput
         ? await describeCatalogInput(item.id, catalogInput)
-        : await describe(item.id);
+        : await describe(item.id));
       return projectFields({ ...item, definition }, options.fields);
     }));
     return {
@@ -733,7 +756,7 @@ export function createStudiesService(config = {}) {
 
   /**
    * Keyword search across studies.
-   * @param {{ query: string, details?: boolean, limit?: number, offset?: number, fields?: string[] | string }} options
+   * @param {{ query: string, parameters?: boolean, details?: boolean, limit?: number, offset?: number, fields?: string[] | string }} options
    */
   async function search(options) {
     const query = String(options?.query ?? "").trim();
@@ -741,7 +764,7 @@ export function createStudiesService(config = {}) {
       throw validationStudyError("Search requires a non-empty `query` string.");
     }
     const res = await list({
-      query,
+      ...(options.parameters ? { parameterQuery: query } : { query }),
       details: options.details,
       limit: options.limit ?? 50,
       offset: options.offset ?? 0,

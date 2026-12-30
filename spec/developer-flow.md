@@ -46,6 +46,14 @@ Supervision load and unattended time count session demand and may exceed
 one person's elapsed time. Steering includes reconstruction; neither is
 an additional charge to human job time.
 
+An organization project reserves both participants against human jobs even
+while an interruption prevents the project from advancing. Once both are
+available, project time advances once and charges each participant once;
+the reserved job keeps its remaining work and resumes after the project.
+The end-to-end scheduler regression compares this with an otherwise identical
+unreserved job and checks interruption and mid-project save/restore. This
+characterizes existing behavior without changing the model or random streams.
+
 Project participation currently increments actor seconds without updating the
 actor's last-active timestamp; ordinary jobs update both. Lifecycle dormancy
 can therefore treat sustained project work as inactive. Changing that behavior

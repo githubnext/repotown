@@ -143,6 +143,31 @@ the response focused. Without `--details`, list rows keep their existing shape.
 Keyword search continues to match catalog summary fields, not the added
 definition metadata. Resolve only the page requested; use small pages for MCP
 responses, which can be truncated to fit its payload limit.
+
+For literal parameter discovery, use `./repotown studies search review --parameters --json`
+or MCP `study_list` with `parameterQuery: "review"`. This opt-in filter resolves
+canonical definitions and matches a case-insensitive substring in each top-level
+worker parameter's name, label or description (including declared template values).
+Each row adds `parameterMatches: { model, items }`, copied from that definition;
+`--details` still adds the full definition. Projection supports `parameterMatches`.
+Filtering precedes pagination. MCP may combine `query` (summary filter) with
+`parameterQuery`; use a narrow summary filter to avoid inspecting every definition.
+Parameter search must inspect all summary-filtered definitions to establish matches,
+even with a small page or a projection excluding metadata. Invalid definitions fail
+the query instead of silently disappearing. Ordinary summary search is unchanged.
+
+**“Which model determines review duration?” remains a mechanism-ownership
+discovery blocker.** There is no machine-readable authoritative mapping from that
+question to an engine mechanism, worker, formula or configuration path. The
+parameter search above is an inspection aid, not a natural-language answer:
+`review` can find reviewer counts or policy values, and an unmatched
+`review duration` does not mean that no review-duration model exists.
+Worker Config metadata does not enumerate every nested town setting or identify
+the code consuming it. Follow the returned worker and its ODD to inspect the
+specific execution path; do not treat these matches as ownership or equivalence
+claims. This increment deliberately adds no second mechanism/model registry,
+synonym table, or inferred causal mapping.
+
 `definition.model` describes the study worker and its execution metadata; it
 does not map that study to domain mechanisms or claim a validated fidelity
 level. Missing `limitations` means not declared, not “no limitations,” and

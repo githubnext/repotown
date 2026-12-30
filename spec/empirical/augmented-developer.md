@@ -230,6 +230,14 @@ simulation replication nor a held-out seed validates a human effect.
 
 ### Study H: assistance productivity
 
+The catalog's fidelity profiles for H–J describe the registered recipes and
+workers, not a population calibration. All three execute native RepoTown
+towns with synthetic developers and demand; the developer model and AI Trust
+choices are enabled, but neither a simulated capability nor a structured
+assessment is an observed human outcome. The profiles distinguish H/J's
+four-day recipes from I's training and fresh assessment forms, including its
+modeled 28-day no-practice interval.
+
 [`developer-assistance-productivity`](../../public/cracktro/studies/developer-assistance-productivity.json)
 compares no delegation playbook with access for all four authors, two
 reviewers and four days. Use is endogenous. In
