@@ -225,10 +225,10 @@ Within every simulation step $t$, phases execute in a fixed causal order so outc
 
 ## 5. Design concepts — Emergence, adaptation, and objectives
 
-**Decisions and emergence.** Bounded-rationality NPCs choose among nine testing actions from observable check outcomes, maintenance backlogs, and deadline pressure, causing coverage-detection decoupling, ROI tipping points, flakiness trust collapse, maintenance-starvation decay, and shared-assumption escapes to emerge endogenously without strategy-specific outcome bonuses.
+**Decisions and emergence.** NPCs choose testing actions from observable checks, maintenance backlogs and deadline pressure. The following are hypotheses, not guaranteed outcomes.
 
 - **Basic principles.** Testing effectiveness is the joint product of *reaching* faulty states, *recognizing* incorrect behavior with an independent oracle, and *acting* on reliable signals inside an economic budget. Automation shifts cost from per-execution human labor to upfront implementation, runner compute, churn-driven maintenance, and flake triage.
-- **Emergence.** Five macro-phenomena emerge without being scripted: (i) structural coverage climbing past 85%–95% while defect escape rates plateau (`weak-oracle-coverage-gap`); (ii) automation ROI flipping from positive to negative when UI/API volatility crosses the suite's maintenance threshold; (iii) small per-test flake rates ($\sim 1.5\%$) dominating red build transitions ($\sim 84\%$) as suite size grows; (iv) silent erosion of regression protection when feature pressure starves maintenance (`maintenance-starvation-decay`); and (v) green-build escapes when implementation and tests share erroneous specification assumptions.
+- **Reference patterns.** Check for high coverage with weak detection, volatility-dependent payback, flaky pass-to-fail transitions, loss of regression protection under maintenance pressure, and escapes under shared assumptions. A per-run flake fraction is not a false-positive fraction among failing builds.
 - **Adaptation and objectives.** Static study arms hold activity shares fixed to isolate causal effects. Adaptive NPCs and Study G (`testing-adaptive-allocation`) adjust activity weights toward estimated observable Marginal Discovery Value—shifting effort from saturated coverage generation toward exploratory charters, specification hardening, or deflaking when pass-flip noise or post-merge escapes rise.
 
 ---
@@ -372,6 +372,14 @@ Because direct empirical estimates of $\theta_{\text{same}}$, $\theta_{\text{fam
 
 ## 13. Scientific validation and epistemic separation
 
+**Correction results.** With comparable Actions accounting in the primary
+and marginal tracks, the default synthetic validation suite did not reproduce
+the volatility/maintenance, weak-oracle comparison or maintenance-starvation
+patterns. The held-out agent-independence intervention also missed its expected
+direction. Inspect `failedPatterns`, `failedTargets` and `failedInterventions`;
+passing the regression tests does not mean every scientific check passed.
+The held-out seeds are simulations, not independent empirical observations.
+
 ### 13.1 Seven reproducible Pattern-Oriented Modeling (POM) reference patterns
 
 `src/engine/testing-validation.js` and the study suite validate model behavior against **7 qualitative and semi-quantitative reference patterns** cataloged in [`spec/empirical/testing-evidence.json`](testing-evidence.json). A model parameterization is admissible only when it reproduces the empirically supported patterns simultaneously under matched seeds without hardcoding any outcome:
@@ -457,7 +465,7 @@ RepoTown operationalizes this model through **seven pre-registered comparative s
 - **Study B (`testing-automation-roi`):** Tests whether cadence and churn change payback; see §1.3 for why this is not a replication of the weekly GUI study.
 - **Study C (`testing-automation-saturation`):** Tracks step-by-step $MDV$ as automated unit coverage rises from $20\%$ past $90\%$, contrasting pure structural expansion against switching marginal budget to specification invariants or human-seeded workflows once $MDV$ falls below threshold.
 - **Study D (`testing-flakiness-trust`):** Quantifies the "retry-and-quarantine trap": automatic retries mask immediate red builds at the cost of $2\times\text{–}3\times$ tail latency and runner contention, while aggressive quarantine restores green signal trust at the cost of silently muting checks on real `concurrency-timing` and `state-transition` regressions.
-- **Study E (`testing-agent-independence`):** Explicitly reports outcomes as conditional surfaces over $\theta_{\text{shared}}$; when $\theta_{\text{shared}} = 0$, clean same-agent tests match independent agent tests, whereas for $\theta_{\text{shared}} > 0.25$ apparent CI pass rates decouple sharply from specification-escape rates unless anchored by human specifications or independent review.
+- **Study E (`testing-agent-independence`):** Varies shared assumptions and independent review. The direction and threshold of any change in specification escapes remain hypotheses.
 - **Study F (`testing-organizational-maturity`):** Tests whether adding automated or agent-generated tests *without* runner capacity, review gates, and maintenance allocation degrades net delivery quality via queue congestion and `maintenance-starvation-decay`.
 - **Study G (`testing-adaptive-allocation`):** Restricts the adaptive controller strictly to actor-observable telemetry (rerun pass flips, broken-selector failures, coverage plateaus, and reported post-merge escapes)—verifying whether observable proxies suffice to steer testing investment without privileged ground truth.
 

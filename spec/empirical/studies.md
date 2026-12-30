@@ -293,13 +293,19 @@ capability affects only human recognition in the existing conditional defect
 detection model. The activity and learning parameters are assumed and
 uncalibrated.
 
-Study H, [Developer Assistance Productivity](augmented-developer.md#study-h-assistance-productivity),
-is a bounded matched comparison on the canonical AI-trust town worker. Study I,
-[Developer Skill Formation](augmented-developer.md#study-i-skill-formation),
-adds a three-day strategy treatment followed by fresh unassisted work in the
-same saved town. Its submission, merge, unfinished-demand and modeled activity
-measures separate authoring from delivery and are not direct capability scores. Studies J–N—supervision
-saturation, confidence calibration, verification independence, agent
-dependency and career evolution—remain unregistered. Do not treat unregistered
-questions as results or run them in a separate aggregate simulator.
+[H](augmented-developer.md#study-h-assistance-productivity) compares access
+with manual work. [I](augmented-developer.md#study-i-skill-formation-and-unassisted-performance)
+isolates unassisted performance in clean assessment towns with neutral-learning
+controls. [J](augmented-developer.md#study-j-supervision-saturation) crosses
+capacity and tooling. Keep all four J cells per seed and inspect the
+exposure diagnostic before interpreting paired `factorialEffects`. All three
+use the canonical AI Trust town with explicit CI and exploratory review.
+
+For example, `./repotown studies run developer-skill-formation --param horizonDays=84`
+extends training, not the duration of the held-out tasks. Use `studies results
+RUN_ID --json` for comparisons and `study_results` with `includeTrials: true`
+for individual observations in the trial state's `metrics` JSON. The same IDs
+work with `study_describe`, `study_run` and Clover `/studies run`. See the
+[v2 measurements and historical corrections](augmented-developer.md#matched-design-and-observation)
+before comparing archived results. K–N are not registered.
 

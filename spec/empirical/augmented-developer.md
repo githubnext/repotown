@@ -37,12 +37,16 @@ profile value.
 
 ### Processes and scheduling
 
-The canonical NPC path first assigns and performs existing work. When `game.simulation.developerModel` is enabled and an NPC
-job completes, the activity model records a composition of cognitive
-activities, partitions the job's already-counted productive seconds across
-those activities, and updates the assigned human's capability state from
-participation, engagement, challenge and feedback. It does not reserve
-additional time, charge a second labor ledger or grant a delivery bonus.
+`game.simulation.developerModel` enables organization support and creates
+profiles for human actors. A completed personal job records manual practice
+even if its owner prefers a tutor. A delegated job records machine editing,
+human briefing, clarification and verification from their separate clocks.
+Tutor splits verification between explanation and verification. Repair counts
+as correction, not implementation. Only completed activity earns practice;
+all scheduled non-travel engineering time, even for unfinished jobs, counts
+towards labor. Lifetime totals outlive the 64-row activity trace. Restoring an
+older profile starts supervision at restore time and reconstructs participation
+only for the retained rows. Disabled organization saves need no profile.
 
 When enabled, normalized implementation capability also scales active human
 implementation/correction effort by an assumed maximum of ±15% around the
@@ -93,7 +97,7 @@ observable human-authored merges and review rejections; it can influence
 delegation preference but is not a calibrated estimate of skill. Agent
 reliability, testing signal trust and component familiarity retain their
 existing meanings and update through their existing evidence paths. Measured
-confidence calibration and cross-belief causal attribution remain open work.
+confidence error is reported in I; cross-belief causal attribution remains open.
 
 ### Learning candidates and epistemic scope
 
@@ -153,7 +157,35 @@ the source of work time.
 NPC beliefs must use observable checks and completed investigation evidence.
 Latent check causes are available only to privileged scientific evaluation.
 Triage references the causal check identifier, pull request and revision;
-unrelated recent checks are not candidates for attribution.
+unrelated recent checks are not candidates for attribution. Each retry has
+its own ID. An unknown diagnosis need not change signal trust; a plausible
+diagnosis may be wrong. Multiple detectors can supply evidence without
+creating another defect or paying avoided incident credit twice.
+
+### Concurrent supervision
+
+Briefing, machine coding, clarification and verification count toward an
+owner's demand. A blocked request is a subset of active sessions, not a
+second session. CI waiting occupies a physical slot but contributes no
+supervision load. Valid completions and abandoned jobs are historical exits.
+For each scheduler interval, load is active demand divided by
+`base capacity * (1 + tooling)`. The denominator of mean load and overload
+fraction includes idle time. Overload means strictly above one. Peak is the
+maximum individual interval load. `unattendedSessionHours` sums non-CI
+session time not advancing, so concurrent waits can overlap. Steering P95
+uses the last 256 serviced request delays in seconds, excluding pending
+requests. Verification backlog counts sessions still in verification.
+
+On entering clarification or verification above capacity, the owner must
+reconstruct context for `ceil(setupSeconds * (1 - 1/load))`. This consumes
+the same exclusive attention as ordinary engineering, investigation and
+review. It does not buy practice, extra reviewers or another defect penalty.
+Machines can edit concurrently; the human cannot. The scheduler may delay
+service past cutoff or invalidate work. There is no forced abandonment rate.
+Independent PR review is distinct from owner steering. The configured
+exploratory detector uses actual review time and scales conditional human
+recognition by `1 - exp(-4 * effectiveHours)`. Owner sign-off is not a second
+independent review. None of these coefficients is estimated by ParallelPilot.
 
 ### Submodels and implementation
 
@@ -169,102 +201,150 @@ unrelated recent checks are not candidates for attribution.
 | Agent reliability and use decisions | `src/engine/playbooks/ai-trust.js` | Existing distinct belief, not equated with personal confidence |
 | Testing signal trust and testing economics | `src/engine/playbooks/testing.js`, `src/engine/testing-model.js` | Existing Studies A–G mechanisms |
 
+### Matched design and observation
+
+Measurement v2 uses four authors, fixed reviewer staffing within each study,
+two runner slots, the same calendar, seeded population, tasks, agent quality,
+defect process, initial beliefs and infrastructure across matched arms.
+Traditional CI and exploratory review are explicit. The *process* is matched,
+not realized defects or work order: policy changes which work gets done.
+`unfinishedDemand` counts unresolved issues, including those with pending
+PRs. `openPulls` includes drafts. `backlog` is only eligible PRs waiting for
+review. These overlap; do not sum them. Work unfinished at cutoff is censored
+for eventual delivery, not evidence of permanent failure. `verified` counts
+delegations independently reviewed, not approvals or defect-free merges.
+Review and steering hours are subsets of human hours. Agent hours are
+machine execution, inference is token cost divided by 100,000 in town coins.
+Clean merges and severity summed over escaped defects use privileged truth.
+
+The Studies planner allocated H/I pilots to 223, 227, 229. The corrected
+comparisons below rerun all eight registered seeds, including the reserved
+233, 239, 241, 251, 257, with no arm pruning. J retains every factorial cell.
+Intervals are paired 95% seed bootstrap intervals; pooled results include
+pilot seeds and are not independent confirmation. The reserved five alone
+give H -0.4 merges and I zero difference in assessment merges. Neither
+simulation replication nor a held-out seed validates a human effect.
+
 ### Study H: assistance productivity
 
 [`developer-assistance-productivity`](../../public/cracktro/studies/developer-assistance-productivity.json)
-uses the canonical AI-trust town worker with paired seeds and a four-day fixed
-workload. The manual arm has no delegation playbook; the assisted arm enables
-the same delegation playbook for all four developers. Both arms enable the
-longitudinal model, with Manual and Delegator activity compositions,
-respectively. Terminal observations include merged work, unfinished work and an
-effort-weighted cognitive-participation index derived from the configured
-activity compositions. That index is a model assumption, not measured human
-attention or a labor-hours estimate.
+compares no delegation playbook with access for all four authors, two
+reviewers and four days. Use is endogenous. In
+`run-20261230092928-developer-assistance-pro-f29965da`:
 
-The recipe is a short synthetic mechanism check, not an estimate of a real
-productivity effect. Its short horizon does not establish skill formation,
-longitudinal specialization or voluntary adoption. It does not estimate
-human-leverage per labor hour. Reproduce
-the registered paired comparison with `/studies run developer-assistance-productivity`.
+| Arm | Merges / clean | Unresolved / open PRs / waiting | Delegations / verified | Human / review / steering h | Agent h / coins | Escaped severity | Participation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Manual | 5.875 / 4.875 | 10.125 / 4 / 1.875 | 0 / 0 | 141.79 / 20.82 / 0 | 0 / 0 | 2.125 | 1.000 |
+| Access | 4.625 / 3 | 11.375 / 10.875 / 8.625 | 14.375 / 9.125 | 62.31 / 6.63 / 3.84 | 18.43 / 1.94 | 3.25 | 0.324 |
 
-The refreshed 8-seed run
-`run-20261230085146-developer-assistance-pro-926ac3bc` rejected the delegated
-arm on merged output: it averaged 4.500 merges and 7.875 open pull requests,
-versus Manual's 5.875 merges and 2.125 open pull requests. This is the model's
-synthetic result under assumed capabilities and confidence priors, not
-empirical evidence that coding agents reduce productivity.
+Access reduced human hours by 79.47 [70.63, 86.50] but also reduced merges
+by 1.25 [0.125, 2.375]. The severity difference of +1.125 [-0.375, 2.878]
+is uncertain. Seed 239 gained two merges; seed 233 lost one. The older
+`run-20261230085146-developer-assistance-pro-926ac3bc` reported 5.875 vs
+4.500 merges and mislabeled 2.125 vs 7.875 waiting PRs as open PRs.
+Neither the old queue comparison nor these results measure releases.
 
 ### Study I: skill formation and unassisted performance
 
 [`developer-skill-formation`](../../public/cracktro/studies/developer-skill-formation.json)
-uses the same canonical AI-trust town for three days of Manual, Tutor or
-Delegator activity, then resumes the saved world with agent delegation removed,
-the same developers assigned the ordinary `town.code` playbook, and fresh
-matched work on day four. It follows that unassisted demand for three days
-without injecting more issues. The resumed game preserves organizational and
-capability state; the study does not read those latent values for its outcome.
-It reports submitted and merged assessment pull requests, remaining
-assessment issues and activity-derived human participation. The latter is not
-measured attention, and completion does not prove mastery. This is a short
-mechanism experiment, not evidence of long-term retention or a literature
-replication.
+crosses Manual, Tutor and Delegator with engagement or neutral learning.
+Three training days and one reviewer are the default. Only author capability
+values transfer to equally staffed, empty manual towns. Learning and further
+forgetting are frozen for assessed authors. Three separate three-day forms
+measure immediate delivery, the same tasks after 28 no-practice days, and
+transfer to new UI components with baseline API skill. Each assigns one issue
+per author. Score submitted and merged by cutoff from the resulting PR, never
+from latent skill or a link that disappears on merge. Each form starts fresh.
 
-The refreshed 8-seed run
-`run-20261230085154-developer-skill-formatio-1e86926b` supported only the
-synthetic submitted-PR contrast: Tutor averaged 3.250 submissions versus
-Manual's 1.875 (paired 95% CI for the difference [0.625, 2.000]); Delegator
-also averaged 3.250. No assessment PR merged in any arm, and modeled human
-activity effort was higher in Tutor and Delegator than Manual. Therefore this
-is evidence that the current assumed activity model can generate an
-authoring-versus-delivery gap, not evidence that agents improve independent
-developer capability or real-world productivity.
+Three additional half-hour synthetic probes use conditional detection on
+unfamiliar regressions and generated patches. The scorer compares submitted
+component and finding category to a held-out key. These test structured
+diagnosis, explanation and incorrect-suggestion recognition, not free-form
+debugging or validated mastery. Probe effort is outside training accounts.
+Signed calibration is pre-test personal confidence minus immediate binary
+delivery. Missing assessments are excluded, not scored zero. Trial `metrics`
+retains per-author responses as scores and separate latent trajectory means.
+
+In `run-20261230092954-developer-skill-formatio-a8215d56` all six arms
+submitted 4 and merged 1.375 assessment PRs on average (paired differences
+0 [0, 0]). Immediate and delayed success were both 34.375%, transfer 43.75%;
+diagnosis, explanation and recognition were 9.375%, 3.125% and 6.25%.
+The coarse outcomes did not discriminate learning alternatives. They do not
+establish equivalence. Manual/Tutor/Delegator latent implementation means
+were .6112/.6069/.6069, verification .5987/.5925/.5929, versus neutral
+.6059/.5888. Signed confidence errors were +.185/+.171/+.171.
+
+Training merges averaged 2.125/4.25/4.25 (Delegator minus Manual +2.125
+[0.875, 3.5]); human hours 90.95/32.70/32.70 and escaped severity
+1.75/4.25/4.25. This contrasts with H under different staffing and duration;
+it does not identify which difference caused the reversal. Retract the
+earlier Tutor submission advantage and zero-merge claim from
+`run-20261230085154-developer-skill-formatio-1e86926b`: training queues
+survived and selecting by `closes` excluded successful submissions.
 
 ### Study J: supervision saturation
 
 [`developer-supervision-saturation`](../../public/cracktro/studies/developer-supervision-saturation.json)
-uses the canonical AI-trust town with matched delegation access and parallel
-delegation activity assignments. One arm has low individual supervision
-capacity and no coordination tooling; the other has higher capacity and
-coordination tooling. The matched outcomes are merged output, backlog,
-delegations, verified work, steering hours and effort-weighted cognitive
-participation. Supervision load is physical agent-session demand divided by
-effective human supervision capacity; it is not a human fatigue measurement.
-The study exposes when concurrent delegation exceeds the configured canonical
-supervision path, while preserving the same jobs, checks and accounting.
+uses `fleet` with four physical slots and three arrivals per author per workday
+in week one. The trial preserves individual `supervisors` before averaging.
+In `run-20261230092927-developer-supervision-sa-b86b0810`:
 
-The first reproducible run
-`run-20261230090119-developer-supervision-sa-88116aa2` was inconclusive on
-merged output: unsaturated and saturated arms both averaged 4.500 merges and
-7.875 backlog items. Both also averaged 14.125 delegations and 8.375 verified
-work items. Modeled supervision load was 1.766 versus 14.125; deterministic
-replay passed. This is a synthetic mechanism result and does not establish that
-coordination tooling or supervision capacity changes release delivery.
+| Arm (base, tooling) | Mean / peak load | Overloaded | Steering / reconstruction / unattended h | Merges / clean | Unresolved / waiting | Verified | Human / review / agent h | Coins / severity |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A (1, 0) | .269 / 3 | 8.85% | 19.94 / 7.22 / 11.66 | 10.75 / 6.50 | 37.25 / 33.625 | 12.125 | 69.13 / 6.38 / 61.66 | 6.43 / 7 |
+| B (1, 1) | .126 / 1.5 | 5.39% | 15.38 / 2.60 / 9.43 | 9.25 / 5.625 | 38.75 / 35.5 | 11.25 | 63.48 / 5.97 / 61.90 | 6.46 / 5.375 |
+| C (4, 0) | .060 / .75 | 0% | 12.73 / 0 / 7.46 | 8.875 / 5.875 | 39.125 / 35.625 | 10.875 | 62.46 / 5.73 / 61.61 | 6.45 / 5.125 |
+| D (4, 1) | .030 / .375 | 0% | 12.73 / 0 / 7.46 | 8.875 / 5.875 | 39.125 / 35.625 | 10.875 | 62.46 / 5.73 / 61.61 | 6.45 / 5.125 |
+
+All four A authors experienced overload in every seed. High minus low main
+effects average over the other factor. Capacity changed steering by -4.93 h
+[-5.21, -4.60], tooling by -2.28 h [-2.40, -2.15], interaction D-C-B+A by
++4.56 h [4.30, 4.79]. Merge effects were -1.125 [-2.875, .438], -.75
+[-1.563, .125] and +1.50 [-.375, 3.125]. None survived Holm correction.
+The reducer abstains from empirical claims and distinguishes incomplete
+cells, no overload, overload without reconstruction, fewer than four exposed
+blocks (a replication floor, not a power calculation), and inconclusive effects.
+
+The [v1 recipe](fixtures/developer-supervision-saturation-v1.json) requires
+revision `34d4eca`. In `run-20261230090119-developer-supervision-sa-88116aa2`
+both arms averaged 4.5 merges. The single physical slot precluded overload;
+1.766 vs 14.125 was cumulative team delegations divided by individual
+capacity. Discard that comparison, not just its units.
 
 ### Known scope and validation limits
 
-This initial implementation does not yet include a standardized multi-task
-held-out assessment battery, delayed retention tests or autonomous adoption.
-It now includes configurable effective supervision capacity and coordination
-tooling, plus independently scored assessment records that never derive scores
-from latent developer capabilities. Personal-confidence calibration and
-cross-belief causal attribution remain open work. Studies H–J are bounded
-canonical-path mechanism comparisons; Studies K–N are not yet registered.
-Consequently, its capability values are latent mechanisms, not assessment
-scores or evidence that a simulated developer learned. The activity trace is
-observable, but it is not itself a measure of mastery.
-
-Add remaining studies only when their treatments execute the same canonical
-NPC mechanisms and their outputs include matched tasks, uncertainty, costs and
-unfinished work. No disconnected aggregate worker or literature-reproduction
-claim is registered by this ODD.
+H–J share native town attention, AI Trust choices, review, testing and
+learning. AI Trust alone does not opt in. Testing A–G share conditional
+detection, evidence and economics but model weekly investment, not individual
+town schedules. Their primary and marginal tracks use the same Actions runtime.
+Do not add testing-ledger estimates to observed human hours. Going Viral
+retains its pinned gameplay configuration without the developer model;
+its gameplay outcomes are not longitudinal assessments. Migrating historical
+scenarios and designing K–N are separate work.
 
 ## TRACE checks
 
-Run the focused model tests with:
+Reproduce from revision `ee5108d` with the registered recipes:
 
 ```sh
+./repotown studies run developer-assistance-productivity
+./repotown studies run developer-skill-formation
+./repotown studies run developer-supervision-saturation
+./repotown studies results RUN_ID --json
+./repotown studies verify RUN_ID
 node --test test/developer-model.test.mjs test/testing-effectiveness.test.mjs
 ```
+
+Use `--param horizonDays=84` rather than changing worker steps. Defaults are
+four days for H/J, three training days plus assessment for I. For 7, 28, 84,
+182 and 364 days use the same first week followed by one issue per author
+each Monday. These horizons probe immediate delivery, coordination, practice,
+dependence and organizational outcomes respectively. Later intake is lighter
+to bound town size; do not assume continuous saturation. Longer checks used
+seed 223 only: H at 7 days had 20 issues, I at 28/84/182 had 32/64/120
+training issues and four immediate submissions each, J arm A at 364 had
+252 merges and 12 unresolved of 264. These are execution checks, not powered
+longitudinal comparisons. The measured H–J runs above replayed deterministically.
 
 These tests verify deterministic strategy composition, engagement-dependent
 learning, retention behavior, verification's conditional-recognition effect,
