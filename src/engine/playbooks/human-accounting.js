@@ -136,6 +136,16 @@ function scheduledOverlap(ctx, id, start, end) {
 }
 
 function scheduledStaffIds(ctx) {
+  // When running inside an authoritative simulation context (`capacitySeconds` is tracked),
+  // match `simulation.js`'s `activeIds(ctx)` exactly: an empty playbook map schedules 0 staff.
+  if (ctx?.books instanceof Map && Number.isFinite(ctx.capacitySeconds)) {
+    const ids = new Set();
+    for (const book of ctx.books.values()) {
+      if (!book.enabled) continue;
+      for (const dev of book.developers) ids.add(dev.id);
+    }
+    return [...ids].sort();
+  }
   if (ctx?.books?.size) {
     const ids = new Set();
     for (const book of ctx.books.values()) {
@@ -156,6 +166,9 @@ function scheduledStaffIds(ctx) {
   for (const job of ctx?.jobs?.values() ?? []) if (job.owner) ids.add(job.owner);
   return [...ids].sort();
 }
+
+export const humanConservationTolerance = scheduled =>
+  Math.max(1e-6, 1e-11 * Math.max(1, Math.abs(Number(scheduled) || 0)));
 
 function isBlockingBoardReason(reason) {
   return Boolean(reason) && !IDLE_REASONS.has(reason);
@@ -516,6 +529,7 @@ export function humanAccountingSnapshot(ledger, capacitySeconds = null) {
     ? capacitySeconds
     : totals.scheduledSeconds;
   const residualSeconds = referenceScheduled - accounted;
+  const tol = humanConservationTolerance(referenceScheduled);
   return {
     version: ledger.version,
     since: ledger.since,
@@ -533,16 +547,17 @@ export function humanAccountingSnapshot(ledger, capacitySeconds = null) {
     cognitiveSeconds: totals.cognitiveSeconds,
     cancelledProductiveSeconds: totals.cancelledProductiveSeconds,
     cancelledJobs: totals.cancelledJobs,
-    residualSeconds: Math.abs(residualSeconds) < 1e-9 ? 0 : residualSeconds,
+    residualSeconds: Math.abs(residualSeconds) <= tol ? 0 : residualSeconds,
     byActivity: { ...totals.byActivity },
     blockedByReason: { ...totals.blockedByReason },
     actors: Object.fromEntries(Object.entries(ledger.actors).map(([id, a]) => {
       const actorAccounted = a.occupiedSeconds + a.blockedSeconds + a.idleSeconds;
       const actorResidual = a.scheduledSeconds - actorAccounted;
+      const actorTol = humanConservationTolerance(a.scheduledSeconds);
       return [id, {
         ...a,
         reusableIdleSeconds: Math.max(0, a.idleSeconds - a.idleWithActiveSessionsSeconds),
-        residualSeconds: Math.abs(actorResidual) < 1e-9 ? 0 : actorResidual,
+        residualSeconds: Math.abs(actorResidual) <= actorTol ? 0 : actorResidual,
         byActivity: { ...a.byActivity },
         blockedByReason: { ...a.blockedByReason },
       }];
@@ -565,9 +580,11 @@ export function reconcileHumanAccounting(snapshot, { authorIds = [], reviewerIds
   const reviewerSet = new Set(reviewerIds);
   let scheduledAuthorSeconds = 0;
   let scheduledReviewerSeconds = 0;
+  let scheduledOtherSeconds = 0;
   for (const [id, actor] of Object.entries(snapshot.actors ?? {})) {
     if (authorSet.has(id)) scheduledAuthorSeconds += actor.scheduledSeconds;
     else if (reviewerSet.has(id)) scheduledReviewerSeconds += actor.scheduledSeconds;
+    else scheduledOtherSeconds += actor.scheduledSeconds;
   }
   const byAct = snapshot.byActivity ?? {};
   const reviewOccupationSeconds = (byAct["review-preparation"] ?? 0) + (byAct.inspection ?? 0);
@@ -593,11 +610,13 @@ export function reconcileHumanAccounting(snapshot, { authorIds = [], reviewerIds
     snapshot.blockedSeconds +
     snapshot.idleSeconds;
   const residual = totalScheduled - accounted;
+  const tol = humanConservationTolerance(totalScheduled);
 
   return {
     scheduledHours: hours(totalScheduled),
     scheduledAuthorHours: hours(scheduledAuthorSeconds),
     scheduledReviewerHours: hours(scheduledReviewerSeconds),
+    scheduledOtherHours: hours(scheduledOtherSeconds),
     implementationHours: hours(byAct.implementation),
     delegationHours: hours(byAct.delegation),
     supervisionHours: hours(byAct.supervision),
@@ -612,8 +631,8 @@ export function reconcileHumanAccounting(snapshot, { authorIds = [], reviewerIds
     idleWithActiveSessionsHours: hours(snapshot.idleWithActiveSessionsSeconds),
     reusableCapacityHours: hours(snapshot.reusableIdleSeconds),
     cancelledProductiveHours: hours(snapshot.cancelledProductiveSeconds),
-    accountingResidualHours: Math.abs(residual) < 1e-9 ? 0 : hours(residual),
-    accountingResidualSeconds: Math.abs(residual) < 1e-9 ? 0 : residual,
+    accountingResidualHours: Math.abs(residual) <= tol ? 0 : hours(residual),
+    accountingResidualSeconds: Math.abs(residual) <= tol ? 0 : residual,
   };
 }
 
@@ -638,7 +657,8 @@ export function restoreHumanAccounting(saved, now = 0, observingSince = now) {
     validNonNeg(row.productiveSeconds) &&
     typeof row.byActivity === "object" && row.byActivity !== null &&
     HUMAN_ACTIVITIES.every(k => validNonNeg(row.byActivity[k] ?? 0)) &&
-    Math.abs(row.scheduledSeconds - (row.occupiedSeconds + row.blockedSeconds + row.idleSeconds)) < 1e-6;
+    Math.abs(row.scheduledSeconds - (row.occupiedSeconds + row.blockedSeconds + row.idleSeconds)) <=
+      humanConservationTolerance(row.scheduledSeconds);
   if (!checkRow(saved.totals)) fail("Invalid saved human accounting totals");
   for (const [id, row] of Object.entries(saved.actors)) {
     if (row?.actorId !== id || !checkRow(row))

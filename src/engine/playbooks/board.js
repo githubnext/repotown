@@ -457,7 +457,7 @@ export function qualifiedStaff(ctx, item, action, cognition) {
 }
 
 // No reservation or sampling side effects. Preview and commit arbitrate over the same cut of the board.
-export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null, cognition = null, skills = null, reviewCut = null } = {}) {
+export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, recordLifecycle = false, study = null, cognition = null, skills = null, reviewCut = null } = {}) {
   const occupied = new Map(ctx.jobs);
   const targets = new Map(), pending = [], announced = new Map();
   const policy = ctx.config.reviewerPolicy ?? "board";
@@ -560,7 +560,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           const artifactWork = SPEC_ACTIONS.includes(action);
           const otherSeat = artifactWork ? (p.kind === "pull" ? "pull" : "issue") + `:${target}` : `artifact:${target}`;
           const baseEligibleReason = eligible(ctx, person, p, action, rule.action);
-          if (!baseEligibleReason && action === "review" && claimsOnly && !ctx.preview && ctx.reviewLedger)
+          if (!baseEligibleReason && action === "review" && recordLifecycle && !ctx.preview && ctx.reviewLedger)
             recordReviewLifecycle(ctx.reviewLedger, ctx, p, "eligibleCandidate");
           let reason = claimant ? `Claimed by ${claimant}` : owner || occupied.has(otherSeat) ? "Work slot occupied" : baseEligibleReason;
           if (!reason && ctx.objective && (action === "delegate" || action === "code"))
@@ -607,7 +607,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           if (offer.pay > available) reject(rule, "Not enough payroll", target, 3);
           else if (offer.numerator < person.minimumScore * offer.expectedMinutes100) reject(rule, "Below willingness threshold", target, 2);
           else {
-            if (action === "review" && claimsOnly && !ctx.preview && ctx.reviewLedger)
+            if (action === "review" && recordLifecycle && !ctx.preview && ctx.reviewLedger)
               recordReviewLifecycle(ctx.reviewLedger, ctx, p, "offer");
             if (offer.preempt) {
               const facts = observations.get(p);

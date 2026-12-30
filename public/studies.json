@@ -395,6 +395,7 @@
       "reviewOccupationHours",
       "productiveReviewHours",
       "repairHours",
+      "contextReconstructionHours",
       "blockedHours",
       "idleHours",
       "reusableCapacityHours",

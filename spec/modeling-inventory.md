@@ -293,10 +293,10 @@ reconciliation without altering archived historical simulation trajectories:
   intact.
 - **Shared resource availability and claim invariants (`src/engine/playbooks/resource-claims.js`):**
   Execution (`interval`, `service`, `unavailable`) and inspection (`paused`,
-  `status`, `measureReviewQueue`) share pure side-effect-free availability
-  predicates. Payroll and capacity reservation helpers enforce single-deduction
-  idempotence, exact release on cancellation, preserved completed effort across
-  interruption, and rejection of completion charges after release.
+  `status`, `measureReviewQueue`) share pure side-effect-free human availability
+  predicates. Seat-keyed payroll reservation helpers enforce single-deduction
+  idempotence per ledger, exact release on cancellation, and rejection of
+  completion charges after release without introducing a parallel generic scheduler.
 - **Extended review ledger and queue conservation (`src/engine/playbooks/review-ledger.js`):**
   Replaces linear request scans and full snapshots with `WeakMap`-indexed $O(1)$
   lookup and bounded archival compaction (`maxTerminalRequests = 512`,

@@ -22,10 +22,10 @@ const measures = ["merges", "cleanMerges", "escapedSeverity", "unfinishedDemand"
   "trust", "defectiveMerges", "reviewRequests", "pendingReviewRequests", "reviewEvents",
   "scheduledAuthorHours", "scheduledReviewerHours", "implementationHours", "delegationHours",
   "supervisionHours", "reviewOccupationHours", "productiveReviewHours", "repairHours",
-  "productionHours", "otherOccupiedHours", "blockedHours", "idleHours", "reusableCapacityHours",
+  "productionHours", "contextReconstructionHours", "otherOccupiedHours", "blockedHours", "idleHours", "reusableCapacityHours",
   "accountingResidualHours", "obligationStart", "obligationArrived", "obligationCompleted",
   "obligationWithdrawn", "obligationSuperseded", "obligationEnd", "obligationResidual",
-  "unattributedObligations", "reviewWaitingHours", "reviewInspectionHours"];
+  "unattributedObligations", "reviewWaitingHours", "reviewObligationWaitingHours", "reviewInspectionHours"];
 const assessment = ["heldOutSubmittedPullRequests", "heldOutMergedPulls", "heldOutOpenIssues",
   "heldOutHumanActivityHours", "heldOutCognitiveParticipation", "independentPerformance", "delayedRetention",
   "transferPerformance", "diagnosisRate", "explanationRate", "recognitionRate", "confidenceCalibration",

@@ -474,9 +474,9 @@ function accountDuty(ctx, dt) {
 
 export function idle(ctx, end, host = null) {
   const dt = end - ctx.now;
-  accountDuty(ctx, dt);
   recordHumanWorkIntervals(ctx, [], [], dt, host);
   accountReviewLedgerInterval(ctx, [], dt, host);
+  accountDuty(ctx, dt);
   ctx.now = end;
 }
 
@@ -561,9 +561,9 @@ export function interval(ctx, end, host) {
     else dt = Math.min(dt, Math.ceil(job.units / workRate(ctx, job)));
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
-  accountDuty(ctx, dt);
   recordHumanWorkIntervals(ctx, active, projects, dt, host);
   accountReviewLedgerInterval(ctx, active, dt, host);
+  accountDuty(ctx, dt);
   if (ctx.config.developerModel && ctx.org) accountSupervision(ctx, active, dt);
   for (const j of projects) {
     j.left -= dt;

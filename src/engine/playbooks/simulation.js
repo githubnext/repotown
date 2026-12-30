@@ -40,7 +40,7 @@ import { connect } from "./relationships.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
-import { closeReviewRequests, createReviewLedger, recordReviewEvent, recordReviewLifecycle, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot, supersedeReviewRequests } from "./review-ledger.js";
+import { closeReviewRequests, createReviewLedger, recordReviewEvent, recordReviewLifecycle, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot, supersedeReviewRequests, syncReviewRequestRequirements } from "./review-ledger.js";
 import { createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, restoreHumanAccounting } from "./human-accounting.js";
 import { canAdvanceHumanInterval, evaluateHumanAvailability, pausedHumanReason, releasePayrollClaim, reservePayrollClaim } from "./resource-claims.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
@@ -830,7 +830,7 @@ export function createPlaybooks(host, saved) {
     if (job.phase === "ci" && !job.pushRun) cancelRun(ctx, job.ci);
     const { payroll, now } = ctx, { owner, target, action, rule, pay } = job;
     releaseFocus(ctx, job, valid);
-    releasePayrollClaim(payroll, job, valid);
+    releasePayrollClaim(payroll, job, valid, ctx.jobs);
     if (!valid) recordCancelledHumanWork(ctx.humanAccounting, job);
     if (job.cooldown) ctx.cooldowns.set(cooldownKey(rule, target), now + job.cooldown * 60);
     const p = ctx.items.get(target);
@@ -1113,7 +1113,10 @@ export function createPlaybooks(host, saved) {
       }
       p.priority = e.work?.priority ?? "maintenance";
       p.required = e.work?.requiredReviewers ?? ctx.config.requiredReviewers;
-      if (p.H) p.humanGoal = goal(p);
+      if (p.H) {
+        p.humanGoal = goal(p);
+        syncReviewRequestRequirements(ctx.reviewLedger, ctx, p);
+      }
       if (p.ci && !e.requiredChecks && e.checks !== "pending") {
         cancelRun(ctx, p.ci);
         p.ci = null;
@@ -1649,7 +1652,7 @@ export function createPlaybooks(host, saved) {
     const baseline = advisor && new Map(decide(ctx, ids, canAct, { claimsOnly: true }).map(row => [row.id, row.pick]));
     const reviewCut = reviewDispatches ? reviewDispatchCut(ctx) : null;
     for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, canAct,
-      { claimsOnly: true, study: host.study, cognition: advisor, skills: host.skills, reviewCut })) {
+      { claimsOnly: true, recordLifecycle: true, study: host.study, cognition: advisor, skills: host.skills, reviewCut })) {
       recordHumanBoardBlocker(ctx.humanAccounting, id, pick ? null : reason);
       if (ctx.org && pick && (investing(ctx, id) || !assigned(ctx, id) && steward(ctx, pick, record))) continue;
       if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
@@ -1706,7 +1709,7 @@ export function createPlaybooks(host, saved) {
         const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = pick.request;
         job.reviewTiming = { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait };
       }
-      reservePayrollClaim(ctx.payroll, job);
+      reservePayrollClaim(ctx.payroll, job, ctx.jobs);
       ctx.jobs.set(job.seat, job);
       if (job.action === "review") {
         reviewCut?.assigned(id, job.target);

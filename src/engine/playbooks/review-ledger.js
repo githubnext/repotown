@@ -75,15 +75,19 @@ export function createReviewLedger(options = {}) {
       obligations: emptyFlowCounters(),
     },
     archived: {
+      terminalPulls: 0,
       terminalRequests: 0,
       terminalObligations: 0,
       events: 0,
       residenceSeconds: 0,
       waitingSeconds: 0,
+      obligationWaitingSeconds: 0,
       activeInspectionSeconds: 0,
       serviceOccupationSeconds: 0,
       effortSeconds: 0,
       blockerSeconds: {},
+      onShiftBlockerSeconds: {},
+      obligationBlockerSeconds: {},
     },
     limits: {
       maxTerminalRequests: options.maxTerminalRequests ?? DEFAULT_MAX_TERMINAL_REQUESTS,
@@ -136,16 +140,24 @@ function ensureIndex(ledger) {
     obligations: emptyFlowCounters(),
   };
   ledger.archived ??= {
+    terminalPulls: 0,
     terminalRequests: 0,
     terminalObligations: 0,
     events: 0,
     residenceSeconds: 0,
     waitingSeconds: 0,
+    obligationWaitingSeconds: 0,
     activeInspectionSeconds: 0,
     serviceOccupationSeconds: 0,
     effortSeconds: 0,
     blockerSeconds: {},
+    onShiftBlockerSeconds: {},
+    obligationBlockerSeconds: {},
   };
+  ledger.archived.terminalPulls ??= 0;
+  ledger.archived.obligationWaitingSeconds ??= 0;
+  ledger.archived.onShiftBlockerSeconds ??= {};
+  ledger.archived.obligationBlockerSeconds ??= {};
   ledger.limits ??= {
     maxTerminalRequests: DEFAULT_MAX_TERMINAL_REQUESTS,
     maxEvents: DEFAULT_MAX_EVENTS,
@@ -223,10 +235,15 @@ function compactLedgerIfNeeded(ledger) {
           ledger.archived.terminalRequests++;
           ledger.archived.residenceSeconds += req.residenceSeconds ?? 0;
           ledger.archived.waitingSeconds += req.waitingSeconds ?? 0;
+          ledger.archived.obligationWaitingSeconds += req.obligationWaitingSeconds ?? 0;
           ledger.archived.activeInspectionSeconds += req.activeInspectionSeconds ?? 0;
           ledger.archived.serviceOccupationSeconds += req.serviceOccupationSeconds ?? 0;
           for (const [code, sec] of Object.entries(req.blockerSeconds ?? {}))
             ledger.archived.blockerSeconds[code] = (ledger.archived.blockerSeconds[code] ?? 0) + sec;
+          for (const [code, sec] of Object.entries(req.onShiftBlockerSeconds ?? {}))
+            ledger.archived.onShiftBlockerSeconds[code] = (ledger.archived.onShiftBlockerSeconds[code] ?? 0) + sec;
+          for (const [code, sec] of Object.entries(req.obligationBlockerSeconds ?? {}))
+            ledger.archived.obligationBlockerSeconds[code] = (ledger.archived.obligationBlockerSeconds[code] ?? 0) + sec;
         } else {
           keptRequests.push(req);
         }
@@ -242,7 +259,25 @@ function compactLedgerIfNeeded(ledger) {
           }
         }
         ledger.obligations = keptObligations;
-        buildIndex(ledger);
+        const idx = buildIndex(ledger);
+        const pullEntries = Object.entries(ledger.pulls);
+        if (pullEntries.length > maxTerm * 2) {
+          let terminalPullCount = 0;
+          for (const [pId, pRow] of pullEntries) {
+            if (pRow.status !== "open" && !idx.byPull.has(pId)) terminalPullCount++;
+          }
+          if (terminalPullCount > maxTerm) {
+            let dropPulls = terminalPullCount - maxTerm;
+            for (const [pId, pRow] of pullEntries) {
+              if (dropPulls <= 0) break;
+              if (pRow.status !== "open" && !idx.byPull.has(pId)) {
+                delete ledger.pulls[pId];
+                ledger.archived.terminalPulls++;
+                dropPulls--;
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -255,18 +290,134 @@ function compactLedgerIfNeeded(ledger) {
   }
 }
 
-export function reviewRequestKey(pullId, revision, head) {
-  return JSON.stringify([pullId, revision, head]);
+export function reviewRequestKey(pullId, revision, head, episode = 0) {
+  return Number.isInteger(episode) && episode > 1
+    ? JSON.stringify([pullId, revision, head, episode])
+    : JSON.stringify([pullId, revision, head]);
 }
 
-export function findReviewRequest(ledger, pullId, revision, head) {
+export function findReviewRequest(ledger, pullId, revision, head, episode = 0) {
   if (!ledger || !pullId) return null;
   const idx = ensureIndex(ledger);
   if (revision !== undefined && head !== undefined) {
-    return idx.byKey.get(reviewRequestKey(pullId, revision, head)) ?? null;
+    return idx.byKey.get(reviewRequestKey(pullId, revision, head, episode)) ??
+      idx.byKey.get(reviewRequestKey(pullId, revision, head, 0)) ??
+      null;
   }
   const list = idx.byPull.get(pullId);
   return list?.at(-1) ?? null;
+}
+
+export function syncReviewRequestRequirements(ledger, ctx, pull) {
+  if (!ledger || !ctx || !pull) return null;
+  const entity = ctx.model?.byId?.get(pull.id);
+  if (!entity || entity.kind !== "pull" || (entity.state !== "open" && entity.state !== "draft"))
+    return null;
+  const idx = ensureIndex(ledger);
+  const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
+  const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
+  const head = text(pull.head) ?? text(entity.head) ?? `r${revision}`;
+  const key = reviewRequestKey(pull.id, revision, head, episode);
+  const existing = idx.byKey.get(key);
+  const desiredRaw = Number(pull.humanGoal ?? pull.required ?? 0);
+  const desiredSeats = Number.isFinite(desiredRaw) ? Math.max(0, Math.trunc(desiredRaw)) : 0;
+
+  if (!existing) {
+    return desiredSeats >= 1 ? recordReviewRequest(ledger, ctx, pull) : null;
+  }
+  if (existing.status === "superseded" || existing.status === "withdrawn") return existing;
+  if (desiredSeats === existing.approvalSeats) return existing;
+
+  const obligations = idx.obligationsByRequest.get(key) ?? [];
+  const pullState = ledger.pulls[pull.id];
+
+  if (desiredSeats > existing.approvalSeats) {
+    const delta = desiredSeats - existing.approvalSeats;
+    const nextBase = obligations.length;
+    for (let i = 1; i <= delta; i++) {
+      const ob = {
+        id: `${key}#${nextBase + i}`,
+        requestKey: key,
+        pull: pull.id,
+        revision,
+        head,
+        seatIndex: nextBase + i,
+        status: "open",
+        createdAt: ctx.now,
+        reviewer: null,
+        satisfiedAt: null,
+        terminatedAt: null,
+      };
+      ledger.obligations.push(ob);
+      obligations.push(ob);
+    }
+    idx.obligationsByRequest.set(key, obligations);
+    idx.obligationCount = ledger.obligations.length;
+    ledger.reconciliation.obligations.arrived += delta;
+    existing.approvalSeats = desiredSeats;
+    existing.required = desiredSeats;
+    if (existing.status === "completed") {
+      existing.status = "open";
+      existing.terminalAt = null;
+      if (existing.lifecycle) existing.lifecycle.quorumReachedAt = null;
+      ledger.reconciliation.revisions.reopened++;
+      ledger.reconciliation.revisions.arrived++;
+      if (pullState && pullState.status !== "open") {
+        pullState.status = "open";
+        pullState.reopenedCount++;
+        pullState.completedAt = null;
+        pullState.terminatedAt = null;
+        ledger.reconciliation.pulls.reopened++;
+        ledger.reconciliation.pulls.arrived++;
+      }
+    }
+    return existing;
+  }
+
+  // desiredSeats < existing.approvalSeats
+  let toWithdraw = existing.approvalSeats - desiredSeats;
+  for (let i = obligations.length - 1; i >= 0 && toWithdraw > 0; i--) {
+    if (obligations[i].status === "open") {
+      obligations[i].status = "withdrawn";
+      obligations[i].terminatedAt = ctx.now;
+      ledger.reconciliation.obligations.withdrawn++;
+      toWithdraw--;
+    }
+  }
+  existing.approvalSeats = desiredSeats;
+  existing.required = desiredSeats;
+
+  if (desiredSeats === 0 && existing.status === "open") {
+    existing.status = "withdrawn";
+    if (existing.lifecycle) existing.lifecycle.withdrawnAt ??= ctx.now;
+    freezeResidenceIfUnreviewed(existing, ctx.now);
+    ledger.reconciliation.revisions.withdrawn++;
+    if (pullState && pullState.status === "open") {
+      pullState.status = "withdrawn";
+      pullState.terminatedAt = ctx.now;
+      ledger.reconciliation.pulls.withdrawn++;
+    }
+  } else if (desiredSeats > 0 && existing.status === "open" &&
+      obligations.filter(o => o.status === "completed").length >= desiredSeats) {
+    // Withdraw any leftover open obligations if completed seats already exceed reduced quorum.
+    for (const ob of obligations) {
+      if (ob.status === "open") {
+        ob.status = "withdrawn";
+        ob.terminatedAt = ctx.now;
+        ledger.reconciliation.obligations.withdrawn++;
+      }
+    }
+    existing.status = "completed";
+    existing.terminalAt ??= ctx.now;
+    if (existing.lifecycle) existing.lifecycle.quorumReachedAt ??= ctx.now;
+    ledger.reconciliation.revisions.completed++;
+    if (pullState && pullState.status === "open") {
+      pullState.status = "completed";
+      pullState.completedAt = ctx.now;
+      ledger.reconciliation.pulls.completed++;
+    }
+  }
+  return existing;
 }
 
 export function recordReviewRequest(ledger, ctx, pull, reason = null) {
@@ -275,10 +426,12 @@ export function recordReviewRequest(ledger, ctx, pull, reason = null) {
   if (!entity || entity.kind !== "pull") return null;
   const idx = ensureIndex(ledger);
   const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
+  const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
   const head = text(pull.head) ?? text(entity.head) ?? `r${revision}`;
-  const key = reviewRequestKey(pull.id, revision, head);
+  const key = reviewRequestKey(pull.id, revision, head, episode);
   const existing = idx.byKey.get(key);
   if (existing) {
+    syncReviewRequestRequirements(ledger, ctx, pull);
     if (reason && !existing.reasons.includes(reason)) existing.reasons.push(reason);
     const code = normalizeReviewBlockerReason(reason);
     if (code && !existing.observedBlockers.includes(code)) existing.observedBlockers.push(code);
@@ -296,6 +449,7 @@ export function recordReviewRequest(ledger, ctx, pull, reason = null) {
   const row = {
     key,
     pull: pull.id,
+    episode,
     revision,
     head,
     status: "open",
@@ -310,7 +464,10 @@ export function recordReviewRequest(ledger, ctx, pull, reason = null) {
     currentBlockers: [...initialBlockers],
     primaryBlocker: initialBlockers[0] ?? null,
     blockerSeconds: {},
+    onShiftBlockerSeconds: {},
+    obligationBlockerSeconds: {},
     waitingSeconds: 0,
+    obligationWaitingSeconds: 0,
     activeInspectionSeconds: 0,
     serviceOccupationSeconds: 0,
     effortSeconds: 0,
@@ -359,6 +516,8 @@ export function recordReviewRequest(ledger, ctx, pull, reason = null) {
       status: "open",
       firstRequestedAt: ctx.now,
       latestKey: key,
+      latestRevision: revision,
+      latestEpisode: episode,
       reopenedCount: 0,
       completedAt: null,
       terminatedAt: null,
@@ -366,6 +525,8 @@ export function recordReviewRequest(ledger, ctx, pull, reason = null) {
     ledger.reconciliation.pulls.arrived++;
   } else {
     pullState.latestKey = key;
+    pullState.latestRevision = Math.max(pullState.latestRevision ?? 0, revision);
+    pullState.latestEpisode = Math.max(pullState.latestEpisode ?? 0, episode);
     if (pullState.status !== "open") {
       pullState.status = "open";
       pullState.reopenedCount++;
@@ -383,9 +544,10 @@ export function recordReviewRequest(ledger, ctx, pull, reason = null) {
 export function recordReviewLifecycle(ledger, ctx, pull, stage, { reason = null } = {}) {
   if (!ledger || !ctx || !pull) return null;
   const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
+  const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
   const entity = ctx.model?.byId?.get(pull.id);
   const head = text(pull.head) ?? text(entity?.head) ?? `r${revision}`;
-  const req = findReviewRequest(ledger, pull.id, revision, head);
+  const req = findReviewRequest(ledger, pull.id, revision, head, episode);
   if (!req) return null;
   const lf = req.lifecycle ??= emptyLifecycle(req.requestedAt);
   const now = ctx.now;
@@ -425,15 +587,33 @@ function freezeResidenceIfUnreviewed(req, now) {
 
 export function recordReviewEvent(ledger, ctx, pull, owner, verdict, effortSeconds = 0) {
   if (!ledger || !ctx || !pull) return null;
-  const request = recordReviewRequest(ledger, ctx, pull);
+  ensureIndex(ledger);
+  const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
+  const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
+  const entity = ctx.model?.byId?.get(pull.id);
+  const head = text(pull.head) ?? text(entity?.head) ?? `r${revision}`;
+  const pullState = ledger.pulls[pull.id];
+  const candidateKey = reviewRequestKey(pull.id, revision, head, episode);
+  // Stale historical verdicts for an older revision/episode must not recreate evicted open demand.
+  const isStaleHistorical = Boolean(
+    pullState && (
+      (pullState.latestEpisode ?? 0) > episode ||
+      ((pullState.latestEpisode ?? 0) === episode && (pullState.latestRevision ?? 0) > revision) ||
+      ((pullState.latestEpisode ?? 0) === episode && (pullState.latestRevision ?? 0) === revision &&
+        pullState.latestKey && pullState.latestKey !== candidateKey)
+    ),
+  );
+  const request = isStaleHistorical
+    ? findReviewRequest(ledger, pull.id, revision, head, episode)
+    : recordReviewRequest(ledger, ctx, pull);
   const normalizedVerdict = text(verdict);
   const reviewer = text(owner);
   const effort = Math.max(0, Number(effortSeconds) || 0);
   const event = {
     at: ctx.now,
     pull: pull.id,
-    revision: Number.isInteger(pull.revision) ? pull.revision : 0,
-    head: text(pull.head) ?? text(ctx.model?.byId?.get(pull.id)?.head),
+    revision,
+    head: text(pull.head) ?? text(entity?.head),
     reviewer,
     verdict: normalizedVerdict,
     effortSeconds: effort,
@@ -566,22 +746,23 @@ export function classifyReviewQueueBlockers(ctx, item, host = null) {
   if (!ctx || !item) return ["dispatch-delay"];
   const entity = ctx.model?.byId?.get(item.id);
   if (!entity) return ["dispatch-delay"];
-  const codes = new Set();
+  const globalCodes = new Set();
+  const exclusionCodes = new Set();
+  const operationalCodes = new Set();
 
-  if (entity.state === "draft") codes.add("draft-state");
-  if (item.ci || item.readyRun || !checksAllowMerge(entity)) codes.add("ci-prerequisites");
+  if (entity.state === "draft") globalCodes.add("draft-state");
+  if (item.ci || item.readyRun || !checksAllowMerge(entity)) globalCodes.add("ci-prerequisites");
   if (entity.review === "changes" || item.failedCheck || item.staleContract ||
       item.architecture?.stale || (item.bugs ?? []).some(b => b.blocking && b.found))
-    codes.add("awaiting-revision");
+    globalCodes.add("awaiting-revision");
   if (ctx.discussion?.target === item.id && !["accepted", "implementing"].includes(ctx.discussion.state))
-    codes.add("awaiting-clarification");
+    globalCodes.add("awaiting-clarification");
   for (const job of ctx.jobs?.values() ?? []) {
-    if (job.target === item.id && job.phase === "ask") codes.add("awaiting-clarification");
+    if (job.target === item.id && job.phase === "ask") globalCodes.add("awaiting-clarification");
   }
   if (item.offerAt != null && (ctx.now < item.offerAt || item.botState === "pending"))
-    codes.add("pending-offer");
+    globalCodes.add("pending-offer");
 
-  // If no global PR gate blocks review, inspect reviewer candidates.
   const reviewRoster = new Set();
   for (const book of ctx.books?.values() ?? []) {
     if (!book.enabled) continue;
@@ -593,6 +774,10 @@ export function classifyReviewQueueBlockers(ctx, item, host = null) {
 
   let qualifiedEligibleCount = 0;
   let availableEligibleCount = 0;
+  const outstandingSeats = Math.max(
+    1,
+    Number(item.humanGoal ?? item.required ?? 1) - (Array.isArray(item.votes) ? item.votes.length : 0),
+  );
   const capacityOf = host?.capacity ?? ctx.capacity ?? (() => 1);
   const briefed = (rId) => (ctx.reports ?? []).some(
     r => r.key === item.key && r.head === item.head && r.to?.includes(rId) && r.expires > ctx.now,
@@ -602,56 +787,69 @@ export function classifyReviewQueueBlockers(ctx, item, host = null) {
 
   for (const rId of reviewRoster) {
     const dev = developer(ctx.config, rId);
-    const exclusion = reviewerExclusion(item, rId);
+    const exclusion = reviewerExclusion({ contributors: [], reviewers: [], ...item }, rId);
     if (exclusion) {
-      codes.add(normalizeReviewBlockerReason(exclusion));
+      exclusionCodes.add(normalizeReviewBlockerReason(exclusion));
       continue;
     }
     if (dev.skills && dev.skills[item.domain] == null) {
-      codes.add("missing-qualification");
+      exclusionCodes.add("missing-qualification");
       continue;
     }
     if (authorTeam && authorTeam !== dev.team && !briefed(rId)) {
-      codes.add("team-briefing");
+      exclusionCodes.add("team-briefing");
       continue;
     }
     qualifiedEligibleCount++;
 
     const avail = evaluateHumanAvailability(ctx, rId, { capacityOf });
     if (!avail.available) {
-      codes.add(avail.reasonCode === "steering-agent" ? "competing-assignment" : "unavailable-reviewer");
+      operationalCodes.add(avail.reasonCode === "steering-agent" ? "competing-assignment" : "unavailable-reviewer");
       continue;
     }
     const hasActivePersonal = [...(ctx.jobs?.values() ?? [])].some(j => j.owner === rId && !j.parked && j.action !== "delegate");
     if (hasActivePersonal) {
-      codes.add("competing-assignment");
+      operationalCodes.add("competing-assignment");
       continue;
     }
     availableEligibleCount++;
 
     const lastBlocker = ctx.humanAccounting?.lastBlockers?.[rId];
     const mapped = normalizeReviewBlockerReason(lastBlocker);
-    if (mapped) codes.add(mapped);
+    if (mapped) operationalCodes.add(mapped);
   }
 
+  const codes = new Set(globalCodes);
   if (qualifiedEligibleCount > 0) {
-    // Structural exclusions on some reviewers did not prevent all reviewers; keep structural
-    // exclusions as secondary only if no reviewer was available, or retain all observed blockers.
     const reviewPay = ctx.config?.reviewCoins ?? 0;
-    if (ctx.payroll && reviewPay > ctx.payroll.available) codes.add("payroll-limitation");
-    if (availableEligibleCount > 0 && codes.size === 0) codes.add("dispatch-delay");
-  } else if (codes.size === 0) {
-    codes.add("missing-qualification");
+    if (ctx.payroll && reviewPay > ctx.payroll.available) operationalCodes.add("payroll-limitation");
+    for (const c of operationalCodes) codes.add(c);
+    // Individual candidate exclusions only block the request when fewer eligible reviewers
+    // exist than outstanding required approval seats.
+    if (qualifiedEligibleCount < outstandingSeats) {
+      for (const c of exclusionCodes) codes.add(c);
+    }
+    if (availableEligibleCount > 0 && globalCodes.size === 0 && operationalCodes.size === 0) {
+      codes.add("dispatch-delay");
+    }
+  } else {
+    for (const c of exclusionCodes) codes.add(c);
+    if (codes.size === 0) codes.add("missing-qualification");
   }
 
   if (codes.size === 0) codes.add("dispatch-delay");
 
-  // Order deterministically by REVIEW_BLOCKER_CATEGORIES; if qualifiedEligibleCount > 0,
-  // prioritize operational/capacity blockers ahead of individual peer exclusions so a single
-  // excluded author does not mask why eligible reviewers waited.
   const ordered = REVIEW_BLOCKER_CATEGORIES.filter(c => codes.has(c));
-  if (qualifiedEligibleCount > 0) {
-    const nonExclusion = ordered.filter(c => c !== "contributor-exclusion" && c !== "previous-review" && c !== "missing-qualification");
+  if (qualifiedEligibleCount >= outstandingSeats) {
+    return ordered;
+  }
+  // When some eligible reviewers exist (0 < qualifiedEligibleCount < outstandingSeats) and all
+  // currently eligible reviewers face operational blockers, keep operational blockers primary
+  // while retaining the structural seat-shortage exclusion in simultaneous `currentBlockers`.
+  if (qualifiedEligibleCount > 0 && operationalCodes.size > 0 && globalCodes.size === 0) {
+    const nonExclusion = ordered.filter(
+      c => c !== "contributor-exclusion" && c !== "previous-review" && c !== "missing-qualification" && c !== "team-briefing",
+    );
     if (nonExclusion.length) {
       return [...nonExclusion, ...ordered.filter(c => !nonExclusion.includes(c))];
     }
@@ -697,7 +895,9 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
       continue;
     }
 
+    const openSeats = Math.max(1, (req.approvalSeats ?? 1) - (req.satisfiedSeats ?? 0));
     req.waitingSeconds += dt;
+    req.obligationWaitingSeconds = (req.obligationWaitingSeconds ?? 0) + openSeats * dt;
     let blockers;
     if (job && job.head === req.head) {
       blockers = job.parked ? ["competing-assignment"] : ["unavailable-reviewer"];
@@ -708,6 +908,17 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
     req.currentBlockers = blockers;
     req.primaryBlocker = primary;
     req.blockerSeconds[primary] = (req.blockerSeconds[primary] ?? 0) + dt;
+    req.obligationBlockerSeconds ??= {};
+    req.obligationBlockerSeconds[primary] = (req.obligationBlockerSeconds[primary] ?? 0) + openSeats * dt;
+    // Separate on-shift operational residence from overnight off-shift wall-clock closure.
+    const anyReviewerOnShift = [...(ctx.books?.values() ?? [])]
+      .filter(b => b.enabled && b.rules?.some(r => r.action?.id === "review"))
+      .flatMap(b => b.developers.map(d => d.id))
+      .some(rId => evaluateHumanAvailability(ctx, rId, { mode: "status", capacityOf: host?.capacity ?? ctx.capacity }).reasonCode !== "off-shift");
+    if (anyReviewerOnShift || (!ctx.books?.size && (ctx.now % 86400) >= 9 * 3600 && (ctx.now % 86400) < 17 * 3600)) {
+      req.onShiftBlockerSeconds ??= {};
+      req.onShiftBlockerSeconds[primary] = (req.onShiftBlockerSeconds[primary] ?? 0) + dt;
+    }
     for (const code of blockers) {
       if (!req.observedBlockers.includes(code)) req.observedBlockers.push(code);
     }
@@ -756,6 +967,8 @@ export function reviewLedgerSnapshot(ledger, now) {
   }
   ensureIndex(ledger);
   const blockerSeconds = { ...(ledger.archived?.blockerSeconds ?? {}) };
+  const onShiftBlockerSeconds = { ...(ledger.archived?.onShiftBlockerSeconds ?? {}) };
+  const obligationBlockerSeconds = { ...(ledger.archived?.obligationBlockerSeconds ?? {}) };
   const requests = ledger.requests.map(request => {
     const openAndUnreviewed = request.firstReviewAt == null && request.status === "open" && request.terminalAt == null;
     const residenceSeconds = openAndUnreviewed
@@ -763,12 +976,18 @@ export function reviewLedgerSnapshot(ledger, now) {
       : request.residenceSeconds;
     for (const [code, sec] of Object.entries(request.blockerSeconds ?? {}))
       blockerSeconds[code] = (blockerSeconds[code] ?? 0) + sec;
+    for (const [code, sec] of Object.entries(request.onShiftBlockerSeconds ?? {}))
+      onShiftBlockerSeconds[code] = (onShiftBlockerSeconds[code] ?? 0) + sec;
+    for (const [code, sec] of Object.entries(request.obligationBlockerSeconds ?? {}))
+      obligationBlockerSeconds[code] = (obligationBlockerSeconds[code] ?? 0) + sec;
     return {
       ...request,
       reasons: [...(request.reasons ?? [])],
       observedBlockers: [...(request.observedBlockers ?? [])],
       currentBlockers: [...(request.currentBlockers ?? [])],
       blockerSeconds: { ...(request.blockerSeconds ?? {}) },
+      onShiftBlockerSeconds: { ...(request.onShiftBlockerSeconds ?? {}) },
+      obligationBlockerSeconds: { ...(request.obligationBlockerSeconds ?? {}) },
       lifecycle: request.lifecycle ? { ...request.lifecycle } : emptyLifecycle(request.requestedAt),
       residenceSeconds,
       rightCensored: openAndUnreviewed,
@@ -780,6 +999,8 @@ export function reviewLedgerSnapshot(ledger, now) {
     obligations: ledger.obligations.map(ob => ({ ...ob })),
     reconciliation: reconcileReviewQueue(ledger),
     blockerSeconds,
+    onShiftBlockerSeconds,
+    obligationBlockerSeconds,
     archived: structuredClone(ledger.archived),
   };
 }
@@ -790,27 +1011,36 @@ export function restoreReviewLedger(saved) {
     fail("Invalid review ledger");
   const cloned = structuredClone(saved);
   // Historical #604 saves have requests + events without obligations or reconciliation.
-  // Reconstruct exact state without inferring unobserved lifecycle timestamps.
+  // Reconstruct chronological per-pull revision state without inferring unobserved timestamps.
   if (!Array.isArray(cloned.obligations) || !cloned.reconciliation) {
     const migrated = createReviewLedger(cloned.limits);
     migrated.events = cloned.events;
-    for (const raw of cloned.requests) {
+    const lastIndexByPull = new Map();
+    cloned.requests.forEach((raw, idx) => lastIndexByPull.set(raw.pull, idx));
+
+    cloned.requests.forEach((raw, idx) => {
+      const isLatestForPull = lastIndexByPull.get(raw.pull) === idx;
       const seats = Math.max(1, Number(raw.approvalSeats ?? raw.required ?? 1));
       const matchingApprovals = cloned.events.filter(
         ev => ev.pull === raw.pull && ev.revision === raw.revision && ev.head === raw.head && ev.verdict === "approved",
       );
       const uniqueApprovers = [...new Set(matchingApprovals.map(ev => ev.reviewer).filter(Boolean))].slice(0, seats);
       const completed = uniqueApprovers.length >= seats;
+      const inferredStatus = raw.status ?? (completed ? "completed" : isLatestForPull ? "open" : "superseded");
       const req = {
         ...raw,
-        status: raw.status ?? (completed ? "completed" : "open"),
+        episode: Number.isInteger(raw.episode) ? raw.episode : 0,
+        status: inferredStatus,
         satisfiedSeats: raw.satisfiedSeats ?? uniqueApprovers.length,
         observedBlockers: Array.isArray(raw.observedBlockers) ? raw.observedBlockers :
           (raw.reasons ?? []).map(normalizeReviewBlockerReason).filter(Boolean),
         currentBlockers: Array.isArray(raw.currentBlockers) ? raw.currentBlockers : [],
         primaryBlocker: raw.primaryBlocker ?? null,
         blockerSeconds: raw.blockerSeconds ? { ...raw.blockerSeconds } : {},
+        onShiftBlockerSeconds: raw.onShiftBlockerSeconds ? { ...raw.onShiftBlockerSeconds } : {},
+        obligationBlockerSeconds: raw.obligationBlockerSeconds ? { ...raw.obligationBlockerSeconds } : {},
         waitingSeconds: Number(raw.waitingSeconds ?? 0),
+        obligationWaitingSeconds: Number(raw.obligationWaitingSeconds ?? 0),
         activeInspectionSeconds: Number(raw.activeInspectionSeconds ?? 0),
         serviceOccupationSeconds: Number(raw.serviceOccupationSeconds ?? 0),
         effortSeconds: Number(raw.effortSeconds ?? 0),
@@ -822,9 +1052,14 @@ export function restoreReviewLedger(saved) {
       };
       migrated.requests.push(req);
       migrated.reconciliation.revisions.arrived++;
-      if (req.status === "completed") migrated.reconciliation.revisions.completed++;
-      else if (req.status === "withdrawn") migrated.reconciliation.revisions.withdrawn++;
-      else if (req.status === "superseded") migrated.reconciliation.revisions.superseded++;
+      if (req.status === "completed") {
+        migrated.reconciliation.revisions.completed++;
+        if (!isLatestForPull) migrated.reconciliation.revisions.invalidated++;
+      } else if (req.status === "withdrawn") {
+        migrated.reconciliation.revisions.withdrawn++;
+      } else if (req.status === "superseded") {
+        migrated.reconciliation.revisions.superseded++;
+      }
 
       for (let i = 1; i <= seats; i++) {
         const approver = uniqueApprovers[i - 1] ?? null;
@@ -841,29 +1076,59 @@ export function restoreReviewLedger(saved) {
           reviewer: approver,
           satisfiedAt: approver ? (raw.firstReviewAt ?? null) : null,
           terminatedAt: !approver && obStatus !== "open" ? (raw.terminalAt ?? null) : null,
+          ...(!isLatestForPull && approver ? { invalidatedAt: raw.terminalAt ?? null } : {}),
         });
         migrated.reconciliation.obligations.arrived++;
-        if (obStatus === "completed") migrated.reconciliation.obligations.completed++;
-        else if (obStatus === "withdrawn") migrated.reconciliation.obligations.withdrawn++;
-        else if (obStatus === "superseded") migrated.reconciliation.obligations.superseded++;
+        if (obStatus === "completed") {
+          migrated.reconciliation.obligations.completed++;
+          if (!isLatestForPull) migrated.reconciliation.obligations.invalidated++;
+        } else if (obStatus === "withdrawn") {
+          migrated.reconciliation.obligations.withdrawn++;
+        } else if (obStatus === "superseded") {
+          migrated.reconciliation.obligations.superseded++;
+        }
       }
 
-      if (!migrated.pulls[req.pull]) {
+      const prevPull = migrated.pulls[req.pull];
+      if (!prevPull) {
         migrated.pulls[req.pull] = {
           pull: req.pull,
-          status: req.status,
+          status: req.status === "completed" ? "completed" : req.status === "open" ? "open" : (isLatestForPull ? req.status : "open"),
           firstRequestedAt: req.requestedAt ?? 0,
           latestKey: req.key,
+          latestRevision: req.revision ?? 0,
+          latestEpisode: req.episode ?? 0,
           reopenedCount: 0,
           completedAt: req.status === "completed" ? (raw.firstReviewAt ?? null) : null,
-          terminatedAt: req.status !== "open" && req.status !== "completed" ? (raw.terminalAt ?? null) : null,
+          terminatedAt: req.status !== "open" && req.status !== "completed" && isLatestForPull ? (raw.terminalAt ?? null) : null,
         };
         migrated.reconciliation.pulls.arrived++;
-        if (req.status === "completed") migrated.reconciliation.pulls.completed++;
-        else if (req.status === "withdrawn") migrated.reconciliation.pulls.withdrawn++;
-        else if (req.status === "superseded") migrated.reconciliation.pulls.superseded++;
+        if (migrated.pulls[req.pull].status === "completed") migrated.reconciliation.pulls.completed++;
+        else if (migrated.pulls[req.pull].status === "withdrawn") migrated.reconciliation.pulls.withdrawn++;
+        else if (migrated.pulls[req.pull].status === "superseded") migrated.reconciliation.pulls.superseded++;
+      } else {
+        prevPull.latestKey = req.key;
+        prevPull.latestRevision = Math.max(prevPull.latestRevision ?? 0, req.revision ?? 0);
+        prevPull.latestEpisode = Math.max(prevPull.latestEpisode ?? 0, req.episode ?? 0);
+        if (prevPull.status !== "open") {
+          prevPull.status = "open";
+          prevPull.reopenedCount++;
+          prevPull.completedAt = null;
+          prevPull.terminatedAt = null;
+          migrated.reconciliation.pulls.reopened++;
+          migrated.reconciliation.pulls.arrived++;
+        }
+        if (req.status === "completed") {
+          prevPull.status = "completed";
+          prevPull.completedAt = raw.firstReviewAt ?? null;
+          migrated.reconciliation.pulls.completed++;
+        } else if (isLatestForPull && (req.status === "withdrawn" || req.status === "superseded")) {
+          prevPull.status = req.status;
+          prevPull.terminatedAt = raw.terminalAt ?? null;
+          migrated.reconciliation.pulls[req.status]++;
+        }
       }
-    }
+    });
     buildIndex(migrated);
     return migrated;
   }

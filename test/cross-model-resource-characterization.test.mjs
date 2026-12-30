@@ -156,6 +156,17 @@ test("Section 8 cross-model resource characterization covers all 12 reference sc
     const adaHuman = snap.humanAccounting.actors.ada;
     assert.equal(adaHuman.residualSeconds, 0);
     assert.ok(adaHuman.occupiedSeconds <= adaHuman.scheduledSeconds, "concurrent agents never multiply human capacity");
+    const adaSup = world.playbooks.organization().actors.find(a => a.id === "ada").supervision;
+    assert.ok(adaSup.peakLoad >= 2, "multiple concurrent agent sessions actually occurred");
+
+    const studyMulti = developerTrial(223, {
+      policy: "fleet", minutes: 15, failure: false, adopters: 4,
+      developerModel: true, interactionStrategy: "delegator", supervisionCapacity: 1, horizonDays: 4,
+    }, false);
+    for (let s = 0; s < 4; s++) studyMulti.advance();
+    const studyMultiObs = studyMulti.observe();
+    assert.ok(studyMultiObs.peakLoad > 1, "study multi-agent supervision witness");
+    assert.equal(studyMultiObs.accountingResidualHours, 0);
 
     recordScenario(
       "one-human-multiple-agents",
@@ -378,13 +389,27 @@ test("Section 8 cross-model resource characterization covers all 12 reference sc
     const snap = world.playbooks.snapshot();
     assert.equal(snap.humanAccounting.residualSeconds, 0);
     assert.equal(snap.humanAccounting.actors.eli.residualSeconds, 0);
+    assert.ok(
+      (snap.humanAccounting.actors.eli.byActivity.delegation + snap.humanAccounting.actors.eli.byActivity.supervision) > 0 &&
+      (snap.humanAccounting.actors.eli.byActivity["review-preparation"] + snap.humanAccounting.actors.eli.byActivity.inspection) > 0,
+      "cross-activity ownership between review and agent steering/clarification exercised",
+    );
+
+    const studyClarify = developerTrial(223, {
+      policy: "open", minutes: 15, failure: false, adopters: 4,
+      developerModel: true, interactionStrategy: "delegator", horizonDays: 4,
+    }, false);
+    for (let s = 0; s < 4; s++) studyClarify.advance();
+    const studyClarifyObs = studyClarify.observe();
+    assert.ok(studyClarifyObs.supervisionHours > 0 && studyClarifyObs.reviewOccupationHours > 0);
+    assert.equal(studyClarifyObs.accountingResidualHours, 0);
 
     recordScenario(
       "review-interrupted-by-clarification",
       "Cross-activity ownership",
       ["native-town", "developer-study"],
       "exact-equivalence",
-      "Agent clarification preempts personal review onto steering/travel without exceeding scheduled capacity.",
+      "Agent clarification and steering share one human clock with review without exceeding scheduled capacity.",
     );
   }
 

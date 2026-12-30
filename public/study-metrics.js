@@ -205,8 +205,8 @@ const LOWER_METRICS = new Set([
   "unresolved", "unreviewed", "unseen", "unserved", "unsubmitted", "unsupported", "unverified", "upgradeLatency",
   "upstreamUnseen", "usersAtRisk", "validationBacklog", "validationDays", "violations", "volatility", "wait",
   "waiting", "wasted", "withdrawn",
-  "accountingResidualHours", "obligationEnd", "obligationResidual", "pendingReviewRequests",
-  "reviewWaitingHours", "unattributedObligations",
+  "obligationEnd", "pendingReviewRequests",
+  "reviewObligationWaitingHours", "reviewWaitingHours", "unattributedObligations",
 ]);
 
 /** @type {Readonly<Record<string, Readonly<Record<string, MetricDirection>>>>} */
@@ -523,10 +523,10 @@ export function metricSourceMechanism(entry, metric) {
   if (studyId.startsWith("actions-")) return "action-resources";
   if (studyId.startsWith("enterprise-")) return "enterprise-twin";
   if (studyId === "campaign-portfolio") return "campaign-portfolio";
-  if (/^(scheduled|implementation|delegation|supervision|reviewOccupation|productiveReview|repair|production|contextReconstruction|otherOccupied|blocked|idle|reusableCapacity|accountingResidual)Hours$/.test(metric)) {
+  if (/^(scheduled(?:Author|Reviewer|Other)?|implementation|delegation|supervision|reviewOccupation|productiveReview|repair|production|contextReconstruction|otherOccupied|blocked|idle|reusableCapacity|accountingResidual)Hours$/.test(metric)) {
     return "playbooks/human-accounting";
   }
-  if (/^(reviewRequests|pendingReviewRequests|reviewEvents|obligation|unattributedObligations|reviewWaitingHours|reviewInspectionHours)/.test(metric)) {
+  if (/^(reviewRequests|pendingReviewRequests|reviewEvents|obligation|unattributedObligations|review(?:Obligation)?WaitingHours|reviewInspectionHours)/.test(metric)) {
     return "playbooks/review-ledger";
   }
   if (/^(supervisionLoad|peakLoad|overloadFraction|unattendedSessionHours|exposedSupervisors|verificationBacklog)$/.test(metric)) {

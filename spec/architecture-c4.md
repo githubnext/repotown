@@ -264,8 +264,9 @@ At the code level, RepoTown enforces explicit structural contracts across its si
 
 The playbook review-requirement helper resolves the current human quorum and
 reviewer exclusions; the board still enforces the remaining offer blockers,
-while `src/engine/playbooks/resource-claims.js` shares pure six-stage claim
-predicates across execution and inspection. `src/engine/playbooks/human-accounting.js`
+while `src/engine/playbooks/resource-claims.js` shares pure human availability
+predicates and seat-keyed payroll reservation invariants across execution and
+inspection. `src/engine/playbooks/human-accounting.js`
 partitions scheduled human intervals into `occupied`, `blocked`, and `idle`
 without mutating scheduler decisions, and `src/engine/playbooks/review-ledger.js`
 reconciles revision and approval-seat obligations ($Q_{\text{end}} = Q_{\text{start}} + A - C - W - S$)

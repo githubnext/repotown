@@ -4,23 +4,15 @@ import C from "../src/engine/index.js";
 import { createDeveloperProfile } from "../src/engine/developer-model.js";
 import { interval, observeHumanWorkIntervals, observeScheduledHumanWork } from "../src/engine/playbooks/attention.js";
 import {
+  humanConservationTolerance,
   createHumanAccounting,
   humanAccountingSnapshot,
   reconcileHumanAccounting,
   restoreHumanAccounting,
 } from "../src/engine/playbooks/human-accounting.js";
 import {
-  consumeResourceClaim,
-  createResourceClaimLedger,
-  evaluateClaimStages,
-  interruptResourceClaim,
-  queryResourceAvailability,
   releasePayrollClaim,
-  releaseResourceClaim,
   reservePayrollClaim,
-  reserveResourceClaim,
-  restoreResourceClaimLedger,
-  resumeResourceClaim,
 } from "../src/engine/playbooks/resource-claims.js";
 import { accountSupervision, observeSupervisionIntervals } from "../src/engine/playbooks/supervision.js";
 import { saveOf } from "../src/engine/picker.js";
@@ -423,65 +415,93 @@ test("canonical human interval accounting conserves scheduled time across delega
   assert.deepEqual(humanAccountingSnapshot(restored), humanAccountingSnapshot(traced));
 });
 
-test("resource claim operations enforce exclusivity, idempotence, interruption conservation, pure queries and restore identity", () => {
-  const staged = evaluateClaimStages({
-    eligibility: () => ({ ok: true }),
-    availability: () => ({ ok: false, reasonCode: "busy", reason: "Work slot occupied" }),
-    willingness: () => { throw new Error("must not evaluate willingness when unavailable"); },
+test("empty playbook roster, long fractional horizons, security-review completion and payroll claims conserve invariants", () => {
+  // 1. Empty playbook roster with testing + organization enabled schedules 0 staff (0 residual).
+  const emptyWorld = C.createWorld(C.emptyCity("sample/empty-roster"), {
+    step: 1 / 72,
+    seed: "empty-roster",
+    simulation: { testing: {}, organization: {}, meetings: [], flakePercent: 0 },
   });
-  assert.deepEqual(staged, {
-    claimable: false,
-    stage: "availability",
-    reasonCode: "busy",
-    reason: "Work slot occupied",
-  });
+  for (let i = 0; i < 5; i++) emptyWorld.step();
+  const emptyHuman = emptyWorld.playbooks.snapshot().humanAccounting;
+  assert.equal(emptyHuman.scheduledSeconds, 0);
+  assert.equal(emptyHuman.idleSeconds, 0);
+  assert.equal(emptyHuman.residualSeconds, 0);
 
-  const ledger = createResourceClaimLedger(1, { exclusive: true });
-  const beforeQuery = JSON.stringify(ledger);
-  assert.equal(queryResourceAvailability(ledger, 1).available, true);
-  assert.equal(JSON.stringify(ledger), beforeQuery, "availability query must be side-effect-free");
+  // 2. Long fractional-capacity accumulation (400,000 intervals at 0.33) survives restore validation cleanly.
+  const longLedger = createHumanAccounting(0);
+  longLedger.actors.ada = {
+    actorId: "ada",
+    scheduledSeconds: 0,
+    occupiedSeconds: 0,
+    blockedSeconds: 0,
+    idleSeconds: 0,
+    idleWithActiveSessionsSeconds: 0,
+    portfolioLeasedSeconds: 0,
+    productiveSeconds: 0,
+    learningSeconds: 0,
+    cognitiveSeconds: 0,
+    cancelledProductiveSeconds: 0,
+    cancelledJobs: 0,
+    byActivity: Object.fromEntries([
+      "implementation", "specification", "delegation", "supervision", "review-preparation",
+      "inspection", "testing", "diagnosis", "repair", "production", "organizational-work",
+      "meetings", "travel", "context-reconstruction",
+    ].map(k => [k, 0])),
+    blockedByReason: {},
+  };
+  for (let i = 0; i < 400000; i++) {
+    const prod = 60 * (1 - 0.33);
+    const impl = 60 * 0.33;
+    longLedger.actors.ada.scheduledSeconds += 60;
+    longLedger.actors.ada.occupiedSeconds += prod + impl;
+    longLedger.actors.ada.byActivity.production += prod;
+    longLedger.actors.ada.byActivity.implementation += impl;
+    longLedger.totals.scheduledSeconds += 60;
+    longLedger.totals.occupiedSeconds += prod + impl;
+    longLedger.totals.byActivity.production += prod;
+    longLedger.totals.byActivity.implementation += impl;
+  }
+  assert.ok(humanConservationTolerance(longLedger.totals.scheduledSeconds) > 1e-6);
+  const restoredLong = restoreHumanAccounting(JSON.parse(JSON.stringify(longLedger)), 400000 * 60, 0);
+  assert.equal(humanAccountingSnapshot(restoredLong).residualSeconds, 0);
 
-  const first = reserveResourceClaim(ledger, { id: "claim-1", owner: "ada", target: "pr-1", amount: 1, at: 10 });
-  assert.equal(first.ok, true);
-  assert.equal(ledger.reservedCapacity, 1);
+  // 3. Final security-review interval records inspection before accountDuty clears securityWork.
+  let finishedSecurity = null;
+  const secLedger = createHumanAccounting(10 * HOUR);
+  const secCtx = {
+    config: settings({}),
+    now: 10 * HOUR,
+    wake: Infinity,
+    jobs: new Map(),
+    held: new Set(["ada"]),
+    books: new Map(),
+    minds: new Map([["ada", {
+      until: 10 * HOUR + 60,
+      securityWork: "sec-1",
+      totals: { duty: 0, blocked: 0 },
+    }]]),
+    finishReview(id, ok) { finishedSecurity = [id, ok]; },
+    capacity: () => 1,
+    humanAccounting: secLedger,
+  };
+  interval(secCtx, 10 * HOUR + 60, { capacity: () => 1 });
+  assert.deepEqual(finishedSecurity, ["sec-1", true]);
+  assert.equal(secLedger.totals.byActivity.inspection, 60);
+  assert.equal(secLedger.totals.blockedSeconds, 0);
+  assert.equal(secLedger.totals.occupiedSeconds, 60);
 
-  // Reserve-once idempotence and incompatible simultaneous claim rejection.
-  const duplicate = reserveResourceClaim(ledger, { id: "claim-1", owner: "ada", target: "pr-1", amount: 1, at: 12 });
-  assert.equal(duplicate.ok, true);
-  assert.equal(duplicate.idempotent, true);
-  assert.equal(ledger.reservedCapacity, 1);
-
-  const competing = reserveResourceClaim(ledger, { id: "claim-2", owner: "bea", target: "pr-1", amount: 1, at: 15 });
-  assert.equal(competing.ok, false);
-  assert.equal(competing.reasonCode, "exclusive-occupied");
-  assert.equal(ledger.reservedCapacity, 1);
-
-  // Interruption preserves completed effort across save/restore.
-  consumeResourceClaim(ledger, "claim-1", 120);
-  interruptResourceClaim(ledger, "claim-1", { at: 130, reason: "incident", releaseCapacity: true });
-  assert.equal(ledger.reservedCapacity, 0);
-
-  const restored = restoreResourceClaimLedger(JSON.parse(JSON.stringify(ledger)));
-  assert.equal(restored.active["claim-1"].consumedEffort, 120);
-  assert.equal(resumeResourceClaim(restored, "claim-1", { at: 200 }).ok, true);
-  assert.equal(restored.reservedCapacity, 1);
-  consumeResourceClaim(restored, "claim-1", 60);
-
-  // Cancellation releases exact reservation once; subsequent completion cannot charge it.
-  const cancelled = releaseResourceClaim(restored, "claim-1", { valid: false, reason: "superseded", at: 260 });
-  assert.equal(cancelled.ok, true);
-  assert.equal(cancelled.settled.consumedEffort, 180);
-  assert.equal(restored.reservedCapacity, 0);
-  assert.equal(releaseResourceClaim(restored, "claim-1", { valid: false, at: 265 }).idempotent, true);
-  assert.throws(() => consumeResourceClaim(restored, "claim-1", 10), /already released/);
-  assert.throws(() => releaseResourceClaim(restored, "claim-1", { valid: true, at: 270 }), /already released/);
-
-  // Payroll reservation cannot be charged after cancellation release.
+  // 4. Seat-keyed payroll reservation is idempotent per payroll ledger, clone-isolated, and rejects post-release charge.
   const payroll = { period: 0, issued: 100, available: 100, reserved: 0, paid: 0, expired: 0 };
-  const job = { pay: 25, period: 0 };
+  const job = { seat: "pull:pr-1", pay: 25, period: 0 };
   assert.equal(reservePayrollClaim(payroll, job), true);
-  assert.equal(reservePayrollClaim(payroll, job), false);
+  assert.equal(reservePayrollClaim(payroll, { ...job }), false, "duplicate seat on same payroll rejected");
   assert.deepEqual([payroll.available, payroll.reserved], [75, 25]);
+
+  const clonedPayroll = structuredClone(payroll);
+  const clonedJobs = new Map([["pull:pr-1", structuredClone(job)]]);
+  assert.equal(reservePayrollClaim(clonedPayroll, { ...job }, clonedJobs), false, "cloned active seat recognized");
+
   assert.equal(releasePayrollClaim(payroll, job, false), true);
   assert.deepEqual([payroll.available, payroll.reserved, payroll.paid], [100, 0, 0]);
   assert.throws(() => releasePayrollClaim(payroll, job, true), /already released/);

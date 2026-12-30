@@ -65,12 +65,20 @@ export function observeTownStudyCommon(world, { authorIds = [], reviewerIds = []
   const totalEvents = reviewLedger.events.length + (archived.events ?? 0);
   const waitingSeconds = (archived.waitingSeconds ?? 0) +
     reviewLedger.requests.reduce((sum, r) => sum + (r.waitingSeconds ?? 0), 0);
+  const obligationWaitingSeconds = (archived.obligationWaitingSeconds ?? 0) +
+    reviewLedger.requests.reduce((sum, r) => sum + (r.obligationWaitingSeconds ?? 0), 0);
   const inspectionSeconds = (archived.activeInspectionSeconds ?? 0) +
     reviewLedger.requests.reduce((sum, r) => sum + (r.activeInspectionSeconds ?? 0), 0);
   const serviceSeconds = (archived.serviceOccupationSeconds ?? 0) +
     reviewLedger.requests.reduce((sum, r) => sum + (r.serviceOccupationSeconds ?? 0), 0);
   const blockerHours = Object.fromEntries(
     Object.entries(reviewLedger.blockerSeconds ?? {}).map(([code, sec]) => [code, secondsToHours(sec)]),
+  );
+  const onShiftBlockerHours = Object.fromEntries(
+    Object.entries(reviewLedger.onShiftBlockerSeconds ?? {}).map(([code, sec]) => [code, secondsToHours(sec)]),
+  );
+  const obligationBlockerHours = Object.fromEntries(
+    Object.entries(reviewLedger.obligationBlockerSeconds ?? {}).map(([code, sec]) => [code, secondsToHours(sec)]),
   );
 
   const reviewQueueReconciliation = {
@@ -79,9 +87,12 @@ export function observeTownStudyCommon(world, { authorIds = [], reviewerIds = []
     obligations: rec.obligations,
     unattributedObligations: rec.unattributedObligations ?? 0,
     reviewWaitingHours: secondsToHours(waitingSeconds),
+    reviewObligationWaitingHours: secondsToHours(obligationWaitingSeconds),
     reviewInspectionHours: secondsToHours(inspectionSeconds),
     reviewServiceOccupationHours: secondsToHours(serviceSeconds),
     blockerHours,
+    onShiftBlockerHours,
+    obligationBlockerHours,
   };
 
   return {
@@ -170,9 +181,24 @@ export function explainTownResourceState(world, { authorIds = [], reviewerIds = 
       };
     },
     reviewerAvailability(reviewerId) {
+      const knownPerson = world.model.people?.some(p => p.id === reviewerId) ||
+        world.model.byId?.get(reviewerId)?.kind === "person";
+      if (!knownPerson) return { reviewerId, available: false, reason: "Unknown reviewer" };
+      const orgProjects = world.playbooks.organization()?.projects ?? [];
+      const activeProject = orgProjects.find(j => j.owner === reviewerId || j.recipient === reviewerId);
       const status = world.playbooks.status(reviewerId);
-      if (!status) return { reviewerId, available: false, reason: "Unknown reviewer" };
-      const unavailableReason = status.paused ?? (status.doing ? `Occupied with ${status.doing.action} on ${status.doing.target}` : null);
+      if (!status) {
+        if (activeProject) return { reviewerId, available: false, reason: "Investing in community", doing: null, awaitingCI: null };
+        return { reviewerId, available: false, reason: "Unassigned from active playbooks", doing: null, awaitingCI: null };
+      }
+      const steeringSession = status.sessions?.find(s => s.phase !== "ci" && s.phase !== "edit" && s.phase !== "think");
+      const unavailableReason = activeProject
+        ? "Investing in community"
+        : status.reason === "Not participating" || status.reason === "Investing in community" || status.reason === "Waiting for a safe stop"
+          ? status.reason
+          : status.paused ?? (status.doing
+            ? `Occupied with ${status.doing.action} on ${status.doing.target}`
+            : steeringSession ? "Steering an agent" : null);
       return {
         reviewerId,
         available: unavailableReason === null,
@@ -227,15 +253,21 @@ export function explainTownResourceState(world, { authorIds = [], reviewerIds = 
       return common.humanReconciliation;
     },
     deliveryBottleneck() {
-      const blockers = common.reviewQueueReconciliation.blockerHours ?? {};
-      const entries = Object.entries(blockers).sort((a, b) => b[1] - a[1]);
+      const onShift = common.reviewQueueReconciliation.onShiftBlockerHours ?? {};
+      const wallClock = common.reviewQueueReconciliation.blockerHours ?? {};
+      const onShiftEntries = Object.entries(onShift).sort((a, b) => b[1] - a[1]);
+      const wallEntries = Object.entries(wallClock).sort((a, b) => b[1] - a[1]);
       return {
-        topReviewBlocker: entries[0]?.[0] ?? null,
-        topReviewBlockerHours: entries[0]?.[1] ?? 0,
+        topReviewBlocker: onShiftEntries[0]?.[0] ?? wallEntries[0]?.[0] ?? null,
+        topReviewBlockerHours: onShiftEntries[0]?.[1] ?? wallEntries[0]?.[1] ?? 0,
+        topWallClockReviewBlocker: wallEntries[0]?.[0] ?? null,
+        topWallClockReviewBlockerHours: wallEntries[0]?.[1] ?? 0,
         reviewWaitingHours: common.reviewQueueReconciliation.reviewWaitingHours,
+        reviewObligationWaitingHours: common.reviewQueueReconciliation.reviewObligationWaitingHours,
         ciDebtHours: secondsToHours(snap.stats.ciDebtSeconds),
         payrollAvailable: snap.payroll.available,
-        blockerHours: blockers,
+        onShiftBlockerHours: onShift,
+        blockerHours: wallClock,
       };
     },
     conservesHumanTime() {

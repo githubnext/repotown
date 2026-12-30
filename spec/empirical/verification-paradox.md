@@ -272,12 +272,19 @@ results:
   with zero residual across PRs, revisions, and approval seats (`manual`:
   `0 + 11.125 - 5.875 - 0 - 1.25 = 4.000`; `delegated`:
   `0 + 32.375 - 10.375 - 0 - 6.000 = 16.000`, with `0` unattributed pending
-  obligations). In `delegated`, agent-authored PRs under `open` (`additionalReview: true`)
-  require two human approvals; when one of the two dedicated reviewers repairs
-  a PR, that reviewer becomes a contributor and is excluded from approving the
-  revised head, contributing `43.76` mean obligation-hours of `contributor-exclusion`
-  alongside `130.21` hours of `competing-assignment` and `391.75` hours of
-  `unavailable-reviewer` (off-shift/other work).
+  obligations). Revision-request waiting totals `615.27` wall-clock request-hours
+  (`907.96` seat-weighted obligation-hours) in `delegated` versus `245.47`
+  request-hours (`245.47` obligation-hours) in `manual`. Separating on-shift
+  operational waiting from 16-hour overnight closures shows `competing-assignment`
+  as the largest on-shift blocker in `delegated` (`133.11` on-shift request-hours),
+  followed by on-shift `unavailable-reviewer` (`28.73` request-hours versus
+  `394.00` wall-clock request-hours including off-shift nights),
+  `contributor-exclusion` (`14.09` on-shift / `43.76` wall-clock request-hours,
+  triggered when one of the two dedicated reviewers repairs an `additionalReview`
+  PR and becomes an excluded contributor), `ci-prerequisites` (`10.94` on-shift /
+  `23.92` wall-clock request-hours; `47.62` obligation-hours), and
+  `awaiting-revision` (`9.36` on-shift / `20.49` wall-clock request-hours;
+  `33.21` obligation-hours).
 
 The `verification-k3` through `verification-k8` catalog entries remain scaffolds.
 Each has a dedicated worker and recipe using Study H's manual and delegated

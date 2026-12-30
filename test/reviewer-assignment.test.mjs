@@ -21,6 +21,7 @@ import {
   restoreReviewLedger,
   reviewLedgerSnapshot,
   supersedeReviewRequests,
+  syncReviewRequestRequirements,
 } from "../src/engine/playbooks/review-ledger.js";
 import { createArchitecture } from "../src/engine/software/graph.js";
 
@@ -746,6 +747,98 @@ test("review ledger tracks multi-approval obligations, supersession, withdrawal,
   assert.equal(legacySnap.requests[0].lifecycle.inspectionStartedAt, null);
   assert.equal(legacySnap.requests[0].residenceSeconds, 60);
   assert.equal(legacySnap.reconciliation.obligations.residual, 0);
+
+  // Multi-revision #604 save migration: r0 approved + r1 open keeps pull open on r1;
+  // r0 unapproved + r1 open supersedes r0 rather than leaving two open revisions.
+  const multiRevLegacy = restoreReviewLedger({
+    requests: [
+      { key: '["pr-a",0,"h0"]', pull: "pr-a", revision: 0, head: "h0", requestedAt: 10, approvalSeats: 1, reasons: [], residenceSeconds: 5, firstReviewAt: 15 },
+      { key: '["pr-a",1,"h1"]', pull: "pr-a", revision: 1, head: "h1", requestedAt: 20, approvalSeats: 1, reasons: [], residenceSeconds: 0, firstReviewAt: null },
+      { key: '["pr-b",0,"h0"]', pull: "pr-b", revision: 0, head: "h0", requestedAt: 10, approvalSeats: 1, reasons: [], residenceSeconds: 0, firstReviewAt: null },
+      { key: '["pr-b",1,"h1"]', pull: "pr-b", revision: 1, head: "h1", requestedAt: 25, approvalSeats: 1, reasons: [], residenceSeconds: 0, firstReviewAt: null },
+    ],
+    events: [
+      { at: 15, pull: "pr-a", revision: 0, head: "h0", reviewer: "eli", verdict: "approved", effortSeconds: 60 },
+    ],
+  });
+  const multiRec = reconcileReviewQueue(multiRevLegacy);
+  assert.equal(multiRec.pulls.end, 2, "both pr-a and pr-b remain open on r1");
+  assert.equal(multiRec.revisions.end, 2, "only r1 of each PR is open");
+  assert.equal(multiRec.obligations.end, 2);
+  assert.equal(multiRec.pulls.residual, 0);
+  assert.equal(multiRec.revisions.residual, 0);
+  assert.equal(multiRec.obligations.residual, 0);
+  assert.equal(multiRec.obligations.invalidated, 1);
+  assert.equal(multiRec.obligations.superseded, 1);
+
+  // Reopen with incremented episode, dynamic humanGoal sync (1 -> 2 -> 0), excluded-candidate non-blocking,
+  // stale historical verdict after compaction, and bounded pulls map.
+  const dynLedger = createReviewLedger({ maxTerminalRequests: 2, maxEvents: 4 });
+  const dynEntities = new Map([["pr-x", { id: "pr-x", kind: "pull", state: "open", head: "h0", author: "ada", checks: "success" }]]);
+  const dynCtx = {
+    now: 36000,
+    reviewLedger: dynLedger,
+    config: { reviewThreshold: 50, developers: { ada: { skills: { api: 80 } }, eli: { skills: { api: 80 } }, fay: { skills: { api: 80 } } }, reviewCoins: 10 },
+    payroll: { available: 100 },
+    roster: () => ["ada", "eli", "fay"],
+    jobs: new Map(),
+    minds: new Map(),
+    items: new Map(),
+    model: { name: "demo/repo", byId: dynEntities },
+  };
+  const prX = { id: "pr-x", episode: 1, revision: 0, head: "h0", author: "ada", domain: "api", contributors: ["ada"], reviewers: [], votes: [], required: 1, humanGoal: 1 };
+  dynCtx.items.set("pr-x", prX);
+  // Ada is excluded, but Eli and Fay are eligible & available -> primary blocker is dispatch-delay, NOT contributor-exclusion!
+  assert.deepEqual(classifyReviewQueueBlockers(dynCtx, prX), ["dispatch-delay"]);
+
+  recordReviewRequest(dynLedger, dynCtx, prX);
+  // Increase humanGoal 1 -> 2, then satisfy 1 seat, then reduce 2 -> 1 (completing quorum!), then close & reopen at episode 2!
+  prX.humanGoal = 2;
+  syncReviewRequestRequirements(dynLedger, dynCtx, prX);
+  assert.equal(reconcileReviewQueue(dynLedger).obligations.end, 2);
+  recordReviewEvent(dynLedger, dynCtx, prX, "eli", "approved", 60);
+  assert.equal(reconcileReviewQueue(dynLedger).obligations.end, 1);
+  prX.humanGoal = 1;
+  syncReviewRequestRequirements(dynLedger, dynCtx, prX);
+  assert.equal(reconcileReviewQueue(dynLedger).obligations.end, 0);
+  assert.equal(reconcileReviewQueue(dynLedger).pulls.end, 0);
+
+  closeReviewRequests(dynLedger, dynCtx, "pr-x", { withdrawn: true });
+  const prXReopened = { ...prX, episode: 2, votes: [], humanGoal: 2 };
+  dynCtx.items.set("pr-x", prXReopened);
+  recordReviewRequest(dynLedger, dynCtx, prXReopened);
+  assert.equal(reconcileReviewQueue(dynLedger).obligations.end, 2, "reopened episode creates fresh obligations");
+
+  // Complete 15 distinct PRs to verify bounded `ledger.pulls` compaction and stale historical event safety.
+  for (let i = 0; i < 15; i++) {
+    const id = `pr-bulk-${i}`;
+    dynEntities.set(id, { id, kind: "pull", state: "open", head: "h0", author: "ada", checks: "success" });
+    const item = { id, episode: 1, revision: 0, head: "h0", author: "ada", domain: "api", contributors: ["ada"], reviewers: [], votes: [], required: 1, humanGoal: 1 };
+    recordReviewRequest(dynLedger, dynCtx, item);
+    recordReviewEvent(dynLedger, dynCtx, item, "eli", "approved", 30);
+  }
+  assert.ok(Object.keys(dynLedger.pulls).length <= 8, "terminal pull records are bounded by compaction");
+  // Recording a stale historical verdict on episode 1 of pr-x must NOT complete episode 2!
+  recordReviewEvent(dynLedger, dynCtx, { ...prX, episode: 1 }, "fay", "approved", 20);
+  assert.equal(reconcileReviewQueue(dynLedger).obligations.end, 2, "stale historical verdict cannot complete current episode");
+  assert.equal(reconcileReviewQueue(dynLedger).obligations.residual, 0);
+
+  // Counterfactual baseline `decide(..., { claimsOnly: true })` without `recordLifecycle: true`
+  // must never write `firstEligibleCandidateAt` or `firstOfferAt` on open requests.
+  const cfWorld = C.createWorld({
+    ...C.emptyCity("sample/cf-baseline-purity"),
+    people: [
+      { id: "ada", avatar: "mona", script: "idle" },
+      { id: "eli", avatar: "ducky", script: "idle" },
+    ],
+    pulls: [{ id: "pr-cf", author: "mona", checks: "success", work: { domain: "api", authorId: "ada", head: "h0", regions: ["r1"] } }],
+  }, { step: 1 / 72, seed: "cf-purity", simulation: { requiredReviewers: 1, meetings: [] } });
+  const declineBook = structuredClone(C.playbooks.find(b => b.id === "town.review"));
+  // Set minimumScore impossibly high so enrollment occurs on step, then inspect/reviewEligibility run decide without offering.
+  cfWorld.playbooks.enable(declineBook, [{ id: "eli", priority: 1 }]);
+  cfWorld.playbooks.inspect("pr-cf");
+  cfWorld.playbooks.reviewEligibility("pr-cf", "eli");
+  assert.equal(cfWorld.playbooks.snapshot().reviewLedger.requests.length, 0);
 });
 
 test("only code and delegate can request a review route, never change quorum", () => {

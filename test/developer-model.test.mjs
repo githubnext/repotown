@@ -636,7 +636,13 @@ test("Study H and Verification K1–K2 reconcile human time and review obligatio
   assert.ok(k2Delegated.state.idleHours > k1Manual.state.idleHours, "delegation shifts author time into idle/reusable capacity");
   assert.ok(k2Delegated.state.reusableCapacityHours > 0 && k2Delegated.state.reusableCapacityHours < k2Delegated.state.idleHours);
 
-  // Verify Section 10 operator diagnostic questions are pure and read-only on a live town.
+  // Verify Section 10 operator diagnostic questions are pure, read-only, and reflect mentoring unavailability.
+  const { metricDefinition } = await import("../public/study-metrics.js");
+  assert.equal(metricDefinition(k1Entry, "accountingResidualHours").direction, "neutral");
+  assert.equal(metricDefinition(k2Entry, "obligationResidual").direction, "neutral");
+  assert.equal(metricDefinition(k1Entry, "scheduledAuthorHours").sourceMechanism, "playbooks/human-accounting");
+  assert.equal(metricDefinition(k1Entry, "scheduledReviewerHours").sourceMechanism, "playbooks/human-accounting");
+
   const scenario = aiTrustTown(seed, studyH.design.arms.delegated);
   const world = town.createWorld(scenario.data, scenario.game);
   for (const { manifest, developers } of scenario.playbooks)
@@ -647,10 +653,19 @@ test("Study H and Verification K1–K2 reconcile human time and review obligatio
   assert.equal(explainer.conservesHumanTime().conserved, true);
   assert.ok(explainer.developerDay("ada").scheduledHours > 0);
   assert.equal(typeof explainer.reviewerAvailability("eli").available, "boolean");
+  assert.equal(explainer.reviewerAvailability("nonexistent").reason, "Unknown reviewer");
   assert.ok(Array.isArray(explainer.dispatchableReviewObligations()));
   assert.ok(explainer.reviewerRepairShare().scheduledReviewerHours > 0);
   assert.equal(explainer.engineeringHoursReconciliation().accountingResidualSeconds, 0);
   assert.ok(explainer.deliveryBottleneck().reviewWaitingHours >= 0);
   assert.ok(explainer.comparableMeasurements("native-town", "developer-study").includes("merges"));
   assert.equal(JSON.stringify(world.playbooks.save()), savedBefore, "diagnostic queries must not mutate state");
+
+  // Mentoring/organizational reservation marks reviewer unavailable in explainTownResourceState.
+  const compPath = world.playbooks.organization().components[0]?.path;
+  if (compPath) {
+    world.playbooks.intervene("mentor", "eli", { path: compPath, recipient: "ada" });
+    assert.equal(explainer.reviewerAvailability("eli").available, false);
+    assert.equal(explainer.reviewerAvailability("eli").reason, "Investing in community");
+  }
 });
