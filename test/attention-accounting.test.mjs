@@ -2,7 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import C from "../src/engine/index.js";
 import { createDeveloperProfile } from "../src/engine/developer-model.js";
-import { interval, observeScheduledHumanWork } from "../src/engine/playbooks/attention.js";
+import { interval, observeHumanWorkIntervals, observeScheduledHumanWork } from "../src/engine/playbooks/attention.js";
+import {
+  createHumanAccounting,
+  humanAccountingSnapshot,
+  reconcileHumanAccounting,
+  restoreHumanAccounting,
+} from "../src/engine/playbooks/human-accounting.js";
+import {
+  consumeResourceClaim,
+  createResourceClaimLedger,
+  evaluateClaimStages,
+  interruptResourceClaim,
+  queryResourceAvailability,
+  releasePayrollClaim,
+  releaseResourceClaim,
+  reservePayrollClaim,
+  reserveResourceClaim,
+  restoreResourceClaimLedger,
+  resumeResourceClaim,
+} from "../src/engine/playbooks/resource-claims.js";
 import { accountSupervision, observeSupervisionIntervals } from "../src/engine/playbooks/supervision.js";
 import { saveOf } from "../src/engine/picker.js";
 import { HOUR, settings } from "../src/engine/playbooks/settings.js";
@@ -318,6 +337,152 @@ test("native fractional production capacity scales coding but not human or proje
   assert.equal((engineer(world).operationalHours - operationalBefore) * 3600, 450);
   assert.equal(engineer(resumed).operationalHours * 3600, 450);
   assert.equal(resumed.playbooks.organization().projects[0].left, projectAfter.projects[0].left);
+  const accounting = world.playbooks.snapshot().humanAccounting;
+  assert.equal(accounting.residualSeconds, 0);
+  assert.ok(accounting.byActivity.production >= 900);
+  assert.ok(accounting.byActivity.implementation >= 450);
+  assert.equal(accounting.byActivity["organizational-work"], 450);
   assert.deepEqual(world.errors, []);
   assert.deepEqual(resumed.errors, []);
+});
+
+test("canonical human interval accounting conserves scheduled time across delegation, CI wait, review phases and cancellation", () => {
+  const options = {
+    step: 1 / 72,
+    seed: "canonical-human-conservation",
+    simulation: {
+      developerModel: true,
+      organization: {},
+      meetings: [{ start: 660, minutes: 30 }],
+      flakePercent: 0,
+      runnerSlots: 1,
+    },
+  };
+  const input = {
+    ...C.emptyCity("sample/canonical-human-conservation"),
+    people: [
+      { id: "ada", avatar: "mona", script: "idle" },
+      { id: "eli", avatar: "ducky", script: "idle" },
+    ],
+    runs: [{ id: "ci", workflow: { on: ["pull_request"], jobs: ["build", "test"] } }],
+    issues: [
+      { id: "i-1", work: { domain: "api", assigneeId: "ada", regions: ["auth"] } },
+      { id: "i-2", work: { domain: "api", assigneeId: "ada", regions: ["billing"] } },
+    ],
+  };
+  const world = C.createWorld(input, options);
+  world.playbooks.enable(C.playbooks.find(b => b.id === "town.delegate"), ["ada"]);
+  world.playbooks.enable(C.playbooks.find(b => b.id === "town.review"), ["eli"]);
+  world.playbooks.enable(C.playbooks.find(b => b.id === "town.repair"), ["eli"]);
+
+  for (let i = 0; i < 60; i++) world.step();
+
+  // Exercise pure interval observation: repeated calls do not mutate state or advance accounting.
+  const saveBeforeObserve = JSON.stringify(world.playbooks.save());
+  const firstSnap = world.playbooks.snapshot().humanAccounting;
+  const secondSnap = world.playbooks.snapshot().humanAccounting;
+  assert.deepEqual(secondSnap, firstSnap);
+  assert.equal(JSON.stringify(world.playbooks.save()), saveBeforeObserve);
+
+  for (let i = 0; i < 180; i++) world.step();
+  const snap = world.playbooks.snapshot();
+  const human = snap.humanAccounting;
+  assert.equal(human.residualSeconds, 0);
+  assert.equal(human.scheduledSeconds, human.occupiedSeconds + human.blockedSeconds + human.idleSeconds);
+  for (const actor of Object.values(human.actors)) {
+    assert.equal(actor.residualSeconds, 0);
+    assert.equal(actor.scheduledSeconds, actor.occupiedSeconds + actor.blockedSeconds + actor.idleSeconds);
+  }
+  const report = reconcileHumanAccounting(human, { authorIds: ["ada"], reviewerIds: ["eli"] });
+  assert.equal(report.accountingResidualSeconds, 0);
+  assert.equal(report.accountingResidualHours, 0);
+  assert.ok(report.delegationHours > 0);
+  assert.ok(report.otherOccupiedHours > 0, "meetings/travel/testing captured");
+
+  // Verify restore validation and trace bounds on standalone human accounting.
+  const traced = createHumanAccounting(10 * HOUR, { traceLimit: 2 });
+  const ctx = {
+    config: settings({ developerModel: true }),
+    now: 10 * HOUR,
+    wake: Infinity,
+    jobs: new Map(),
+    held: new Set(["ada"]),
+    books: new Map(),
+    minds: new Map(),
+    humanAccounting: traced,
+  };
+  for (let step = 0; step < 3; step++) {
+    const rows = observeHumanWorkIntervals(ctx, [], [], 60, { capacity: () => 0.5 });
+    const fractionSum = rows.filter(r => r.actorId === "ada").reduce((s, r) => s + r.allocatedFraction, 0);
+    assert.ok(fractionSum <= 1 + 1e-9);
+    interval(ctx, ctx.now + 60, { capacity: () => 0.5 });
+  }
+  assert.equal(traced.intervals.length, 2);
+  assert.ok(traced.droppedIntervals > 0);
+  const restored = restoreHumanAccounting(JSON.parse(JSON.stringify(traced)), ctx.now, 10 * HOUR);
+  assert.deepEqual(humanAccountingSnapshot(restored), humanAccountingSnapshot(traced));
+});
+
+test("resource claim operations enforce exclusivity, idempotence, interruption conservation, pure queries and restore identity", () => {
+  const staged = evaluateClaimStages({
+    eligibility: () => ({ ok: true }),
+    availability: () => ({ ok: false, reasonCode: "busy", reason: "Work slot occupied" }),
+    willingness: () => { throw new Error("must not evaluate willingness when unavailable"); },
+  });
+  assert.deepEqual(staged, {
+    claimable: false,
+    stage: "availability",
+    reasonCode: "busy",
+    reason: "Work slot occupied",
+  });
+
+  const ledger = createResourceClaimLedger(1, { exclusive: true });
+  const beforeQuery = JSON.stringify(ledger);
+  assert.equal(queryResourceAvailability(ledger, 1).available, true);
+  assert.equal(JSON.stringify(ledger), beforeQuery, "availability query must be side-effect-free");
+
+  const first = reserveResourceClaim(ledger, { id: "claim-1", owner: "ada", target: "pr-1", amount: 1, at: 10 });
+  assert.equal(first.ok, true);
+  assert.equal(ledger.reservedCapacity, 1);
+
+  // Reserve-once idempotence and incompatible simultaneous claim rejection.
+  const duplicate = reserveResourceClaim(ledger, { id: "claim-1", owner: "ada", target: "pr-1", amount: 1, at: 12 });
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.idempotent, true);
+  assert.equal(ledger.reservedCapacity, 1);
+
+  const competing = reserveResourceClaim(ledger, { id: "claim-2", owner: "bea", target: "pr-1", amount: 1, at: 15 });
+  assert.equal(competing.ok, false);
+  assert.equal(competing.reasonCode, "exclusive-occupied");
+  assert.equal(ledger.reservedCapacity, 1);
+
+  // Interruption preserves completed effort across save/restore.
+  consumeResourceClaim(ledger, "claim-1", 120);
+  interruptResourceClaim(ledger, "claim-1", { at: 130, reason: "incident", releaseCapacity: true });
+  assert.equal(ledger.reservedCapacity, 0);
+
+  const restored = restoreResourceClaimLedger(JSON.parse(JSON.stringify(ledger)));
+  assert.equal(restored.active["claim-1"].consumedEffort, 120);
+  assert.equal(resumeResourceClaim(restored, "claim-1", { at: 200 }).ok, true);
+  assert.equal(restored.reservedCapacity, 1);
+  consumeResourceClaim(restored, "claim-1", 60);
+
+  // Cancellation releases exact reservation once; subsequent completion cannot charge it.
+  const cancelled = releaseResourceClaim(restored, "claim-1", { valid: false, reason: "superseded", at: 260 });
+  assert.equal(cancelled.ok, true);
+  assert.equal(cancelled.settled.consumedEffort, 180);
+  assert.equal(restored.reservedCapacity, 0);
+  assert.equal(releaseResourceClaim(restored, "claim-1", { valid: false, at: 265 }).idempotent, true);
+  assert.throws(() => consumeResourceClaim(restored, "claim-1", 10), /already released/);
+  assert.throws(() => releaseResourceClaim(restored, "claim-1", { valid: true, at: 270 }), /already released/);
+
+  // Payroll reservation cannot be charged after cancellation release.
+  const payroll = { period: 0, issued: 100, available: 100, reserved: 0, paid: 0, expired: 0 };
+  const job = { pay: 25, period: 0 };
+  assert.equal(reservePayrollClaim(payroll, job), true);
+  assert.equal(reservePayrollClaim(payroll, job), false);
+  assert.deepEqual([payroll.available, payroll.reserved], [75, 25]);
+  assert.equal(releasePayrollClaim(payroll, job, false), true);
+  assert.deepEqual([payroll.available, payroll.reserved, payroll.paid], [100, 0, 0]);
+  assert.throws(() => releasePayrollClaim(payroll, job, true), /already released/);
 });

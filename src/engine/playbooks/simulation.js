@@ -17,7 +17,7 @@ import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotal
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
-import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, MINUTE, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assignFindings, consequences, publicRepair, repairRow, waitFor, workOnFinding } from "./repairs.js";
@@ -41,6 +41,8 @@ import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus,
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { createReviewLedger, recordReviewEvent, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot } from "./review-ledger.js";
+import { createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, restoreHumanAccounting } from "./human-accounting.js";
+import { canAdvanceHumanInterval, evaluateHumanAvailability, pausedHumanReason, releasePayrollClaim, reservePayrollClaim } from "./resource-claims.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
 import { createArchitecture } from "../software/graph.js";
 import { exposure, observeExposure } from "../software/exposure.js";
@@ -129,6 +131,7 @@ function fresh(host, step, restoring = false) {
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     observingSince: now, merges: [], history: host.history, receipts: [], overlaps: {},
     reviewLedger: createReviewLedger(),
+    humanAccounting: createHumanAccounting(now),
     pool: runnerPool(), actions: host.history ? null : host.actions, checkService: host.history ? null : host.checkService,
     integration: config.mergeQueue ? integration() : null,
     outcomes: new Map(), specificationOutcomes: new Map(), specificationMain: new Map(), capacitySeconds: 0,
@@ -337,16 +340,7 @@ function approved(p, pull) {
     checksAllowMerge(pull) && !p.extra && !needsRepair(p, pull) && reviewRequirements(p).met;
 }
 function unavailable(ctx, person, ready) {
-  const id = person.id;
-  if (!availableActor(ctx, id)) return "Not participating";
-  if (investing(ctx, id)) return "Investing in community";
-  if (!ready(id)) return "Waiting for a safe stop";
-  if (!onDutyFor(ctx, id)) return "Off shift";
-  if (ctx.minds.get(id)?.until > ctx.now) return "Handling an interruption";
-  if (meeting(ctx, id)) return "In a meeting";
-  const doing = attention(ctx, id);
-  if (doing && agentJob(doing)) return "Steering an agent";
-  return null;
+  return evaluateHumanAvailability(ctx, person.id, { ready, capacityOf: ctx.capacity }).reason;
 }
 function clockWake(ctx) {
   if (ctx.nextChoice <= ctx.now) ctx.nextChoice = null;
@@ -485,6 +479,7 @@ function restore(host, step, input) {
       r.paths.some(path => typeof path !== "string") || verdicts.add(JSON.stringify([r.owner, r.H])).size !== i + 1))
     fail("Invalid saved reviewer receipts");
   ctx.observingSince = whole(saved.observingSince, 0, ctx.now, "saved observation start");
+  ctx.humanAccounting = restoreHumanAccounting(saved.humanAccounting, ctx.now, ctx.observingSince);
   if (!!saved.aiTrust !== !!ctx.config.aiTrust) fail("Missing or unexpected saved AI state");
   initializeAI(ctx, saved.aiTrust);
   if (!!saved.testing !== !!(ctx.config.testing && !ctx.history)) fail("Missing or unexpected saved testing state");
@@ -835,10 +830,8 @@ export function createPlaybooks(host, saved) {
     if (job.phase === "ci" && !job.pushRun) cancelRun(ctx, job.ci);
     const { payroll, now } = ctx, { owner, target, action, rule, pay } = job;
     releaseFocus(ctx, job, valid);
-    payroll.reserved -= pay;
-    if (valid) payroll.paid += pay;
-    else if (payroll.period === job.period) payroll.available += pay;
-    else payroll.expired += pay;
+    releasePayrollClaim(payroll, job, valid);
+    if (!valid) recordCancelledHumanWork(ctx.humanAccounting, job);
     if (job.cooldown) ctx.cooldowns.set(cooldownKey(rule, target), now + job.cooldown * 60);
     const p = ctx.items.get(target);
     const profile = ctx.org?.actors.get(owner)?.developerProfile;
@@ -1628,7 +1621,7 @@ export function createPlaybooks(host, saved) {
     if (ctx.discussion) stepDiscussion(ctx, advisor, record);
     for (const id of ctx.held) {
       const m = ctx.minds.get(id);
-      if (m?.pending.length && onDutyFor(ctx, id) && availableActor(ctx, id) && !meeting(ctx, id) && host.capacity(id)) service(ctx, id, assigned(ctx, id));
+      if (m?.pending.length && canAdvanceHumanInterval(ctx, id, host.capacity, { allowInvesting: true, allowInterruption: true })) service(ctx, id, assigned(ctx, id));
     }
     clockWake(ctx);
     ctx.dirty = false;
@@ -1650,6 +1643,7 @@ export function createPlaybooks(host, saved) {
     const reviewCut = reviewDispatches ? reviewDispatchCut(ctx) : null;
     for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, canAct,
       { claimsOnly: true, study: host.study, cognition: advisor, skills: host.skills, reviewCut })) {
+      recordHumanBoardBlocker(ctx.humanAccounting, id, pick ? null : reason);
       if (ctx.org && pick && (investing(ctx, id) || !assigned(ctx, id) && steward(ctx, pick, record))) continue;
       if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
       const m = ctx.minds.get(id);
@@ -1703,8 +1697,7 @@ export function createPlaybooks(host, saved) {
         const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = pick.request;
         job.reviewTiming = { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait };
       }
-      ctx.payroll.available -= job.pay;
-      ctx.payroll.reserved += job.pay;
+      reservePayrollClaim(ctx.payroll, job);
       ctx.jobs.set(job.seat, job);
       if (job.action === "review") reviewCut?.assigned(id, job.target);
       if (ctx.discussion?.target === job.target && ctx.discussion.state === "accepted" && ["code", "delegate"].includes(job.action)) {
@@ -1809,7 +1802,7 @@ export function createPlaybooks(host, saved) {
     }
     ctx.fraction = ticks % SCALE;
     if (ctx.integration && idleGroupVersion !== ctx.checkService?.groupVersion) ctx.dirty = true;
-    if (!ctx.dirty && ctx.now < idleUntil && idleActionsVersion === ctx.actions?.version) idle(ctx, Math.min(end, idleUntil));
+    if (!ctx.dirty && ctx.now < idleUntil && idleActionsVersion === ctx.actions?.version) idle(ctx, Math.min(end, idleUntil), host);
     while (ctx.now < end) {
       if (ctx.ai) sampleAI(ctx);
       stepBoard();
@@ -1865,7 +1858,7 @@ export function createPlaybooks(host, saved) {
   function project(view, books) {
     const draft = { ...view, books, preview: true, emit: null, note: null, explanation: null,
       pool: structuredClone(view.pool), integration: structuredClone(view.integration), receipts: structuredClone(view.receipts),
-      reviewLedger: structuredClone(view.reviewLedger),
+      reviewLedger: structuredClone(view.reviewLedger), humanAccounting: structuredClone(view.humanAccounting),
       minds: structuredClone(view.minds), ledger: structuredClone(view.ledger), stats: { ...view.stats },
       jobs: structuredClone(view.jobs), reports: structuredClone(view.reports), payroll: { ...view.payroll },
       items: new Map(view.items), epochs: new Map(view.epochs) };
@@ -1957,10 +1950,7 @@ export function createPlaybooks(host, saved) {
     return { action: job.action, target: job.target, cognitiveState: state,
       phase: !job.returning && state && state !== "inFlow" ? state : humanPhase(job) };
   };
-  const paused = id => ctx.meeting?.action === "dinner" && ctx.meeting.diners.includes(id) ?
-    (host.arrived(id, CAFETERIA) && ctx.now < ctx.meeting.room.leave ? "Eating dinner" : "Walking to or from dinner") :
-    !onDutyFor(ctx, id) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" :
-    ctx.minds.get(id)?.until > ctx.now ? "Handling an interruption" : null;
+  const paused = id => pausedHumanReason(ctx, id, host);
   // The map needs current work without ranking offers or copying the inspector history each frame.
   function currentWork(id) {
     if (!ctx?.jobs.size || paused(id) && ctx.minds.get(id)?.state !== "interrupted") return null;
@@ -2137,6 +2127,7 @@ export function createPlaybooks(host, saved) {
       ...(ctx.config.recovery && { recovery: recoverySnapshot(ctx, runs(ctx)) }),
       ...(ctx.testing && { testing: testingSnapshot(ctx, false) }),
       overlaps: ctx.overlaps, receipts: ctx.receipts, reviewLedger: reviewLedgerSnapshot(ctx.reviewLedger, ctx.now),
+      humanAccounting: humanAccountingSnapshot(ctx.humanAccounting, ctx.capacitySeconds),
       flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
       delivery: delivery(), community: communitySummary(ctx), repairs: repairs(),
       specifications: specifications(), git: git(),
@@ -2157,7 +2148,7 @@ export function createPlaybooks(host, saved) {
       ...(ctx.architecture && { architecture: ctx.architecture }),
       ...(ctx.discussion && { discussion: ctx.discussion }),
       morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps,
-      reviewLedger: ctx.reviewLedger, explanation: ctx.explanation ?? null,
+      reviewLedger: ctx.reviewLedger, humanAccounting: ctx.humanAccounting, explanation: ctx.explanation ?? null,
       ...(host.portfolioLease && { blockedResidents: [...blocked] }),
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
       specificationOutcomes: [...ctx.specificationOutcomes],
