@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { catalog, resolveStudy } from "../public/studies.js";
+import entries from "../public/studies.json" with { type: "json" };
 import { run, runTrials } from "../scripts/study.mjs";
 import {
   archive,
@@ -267,8 +268,6 @@ test("legacy experiment modules, inputs and archive catalog flags are retired ac
       assert(!forbidden.test(text), `Legacy experiment reference in ${folder}/${file}`);
     }
   }
-  const entries = JSON.parse(readFileSync(join(root, "public/studies.json"), "utf8"));
-  assert.equal(entries.length, 69);
   for (const entry of entries) {
     assert(!Object.hasOwn(entry, "archive"), `Unexpected archive key on ${entry.id}`);
   }
@@ -285,8 +284,9 @@ test("legacy experiment modules, inputs and archive catalog flags are retired ac
   }
 });
 
-test("all 69 studies resolve to their own dedicated ./<id>.js worker model", async () => {
-  assert.equal(catalog.size, 69);
+test("all registered studies resolve to their own dedicated ./<id>.js worker model", async () => {
+  assert.deepEqual([...catalog.keys()].sort(), entries.map(({ id }) => id).sort(),
+    "The catalog must contain each declared study exactly once");
   for (const id of catalog.keys()) {
     const workerPath = join(root, `public/cracktro/studies/${id}.js`);
     const recipePath = join(root, `public/cracktro/studies/${id}.json`);

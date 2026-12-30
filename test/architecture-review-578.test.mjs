@@ -71,12 +71,10 @@ test("campaign surge replay is deterministic and exposes its factorial state", (
   const replay = run(0);
   const combined = run(63);
   assert.deepEqual(replay, baseline);
-  assert.equal(baseline.day, 42);
-  assert.equal(baseline.factorQueueMode, 0);
-  assert.equal(combined.factorQueueMode, 1);
-  assert.equal(combined.factorAgentMode, 1);
+  assert.partialDeepStrictEqual(baseline, { day: 42, factorQueueMode: 0 });
+  assert.partialDeepStrictEqual(combined, { factorQueueMode: 1, factorAgentMode: 1 });
   assert.ok(combined.cancellations > baseline.cancellations);
-  assert.ok(combined.credits >= 0);
+  assert.ok("credits" in combined && typeof combined.credits === "number" && combined.credits >= 0);
   assert.ok(combined.reviewQueue >= 0);
   assert.ok(Number.isFinite(combined.teamInequality));
 });
@@ -109,6 +107,7 @@ test("registered factorial metadata estimates paired main effects and two-factor
     { id: "capacity", name: "Capacity", field: "capacity", low: "low", high: "high" },
     { id: "adaptation", name: "Adaptation", field: "adaptation", low: "fixed", high: "adaptive" },
   ];
+  /** @type {[capacity: string, adaptation: string, arm: string, x: number, y: number][]} */
   const cells = [
     ["low", "fixed", "00", 0, 0],
     ["high", "fixed", "10", 1, 0],
