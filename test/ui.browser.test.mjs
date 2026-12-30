@@ -3,6 +3,58 @@ import { readFile } from "node:fs/promises";
 import { cityTest } from "./city-browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 
+cityTest("closing or reopening an issue from its editor announces that, not a generic save", async ({ evaluate }) => {
+  const out = await evaluate(async ({ town, frames2 }) => {
+    const v = town.viewer;
+    v.update({ name: "town/issue-state", issues: [{ id: "bug", number: 1, title: "Fix the clock" }] });
+    const info = v.el.querySelector(".ccity-info");
+    const state = () => v.el.querySelector(".ccity-is-state");
+    const out = [];
+    v.editIssue("bug"); await frames2();
+    state().click(); await frames2();
+    out.push(info.textContent, v.world.model.byId.get("bug").state);
+    v.editIssue("bug"); await frames2();
+    state().click(); await frames2();
+    out.push(info.textContent, v.world.model.byId.get("bug").state);
+    v.editIssue("bug"); await frames2();
+    const title = v.el.querySelector(".ccity-is input");
+    title.value = "Fix the station clock"; title.dispatchEvent(new Event("input"));
+    v.el.querySelector(".ccity-is-file").click(); await frames2();
+    out.push(info.textContent);
+    return out;
+  });
+  assert.deepEqual(out, ["Closed #1.", "closed", "Reopened #1.", "open", "Saved #1."]);
+});
+
+cityTest("closing a pull request keeps keyboard focus in its review bar", async ({ evaluate }) => {
+  const out = await evaluate(async ({ town, document, frames2 }) => {
+    const v = town.viewer;
+    v.update({ name: "town/close", pulls: [
+      { id: "fix", number: 3, title: "Fix it", review: "approved", checks: "success" },
+      { id: "alt", number: 4, title: "Alt", review: "approved", checks: "success" }] });
+    v.inspect("fix");
+    const root = v.el.querySelector(".ccity-review"), close = v.el.querySelector('.ccity-details [data-control="pull.close"]');
+    close.focus();
+    close.click();
+    v.world.step(); await frames2();
+    const summary = root.querySelector("summary");
+    return [v.world.model.byId.get("fix").state, close.hidden, summary.innerText, document.activeElement === summary,
+      v.world.model.byId.get("alt").state];
+  });
+  assert.deepEqual(out, ["closed", true, "You closed this pull request (1)", true, "open"]);
+});
+
+cityTest("a resident's details dialog is named after the resident, not the internal person ID", async ({ evaluate }) => {
+  const out = await evaluate(({ town }) => {
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    v.update({ name: "sample/person", people: [{ id: "m", label: "Maintainer", avatar: "mona" }] });
+    v.inspect("m");
+    const h2 = dialog.querySelector("h2");
+    return { name: h2.getAttribute("aria-label"), text: h2.textContent };
+  });
+  assert.deepEqual(out, { name: "Person details: Mona (Maintainer)", text: "Mona (Maintainer)" });
+});
+
 cityTest("Planetarium cut scenes are discoverable, playable and stoppable without changing the PR", async ({ navigate, evaluate }) => {
   const data = { name: "local/film", pulls: [{ id: "patch", title: "Fix", state: "draft" }],
     planetariums: [{ id: "north", name: "Cinema", contributes: [{ id: "watch", point: "city.cutScenes",
