@@ -8,7 +8,7 @@ import { estimate, evidence, standingScore, validateEvidence } from "./reputatio
 import { organizationMetrics } from "./organization-metrics.js";
 import { investments, priorities, productActions } from "./adoption-settings.js";
 import {
-  createDeveloperProfile, recordDeveloperConfidenceEvidence, validateDeveloperProfile,
+  createDeveloperProfile, developerMeasurements, recordDeveloperConfidenceEvidence, validateDeveloperProfile,
 } from "../developer-model.js";
 
 const stages = ["observer", "user", "reporter", "first-time", "recurring", "core", "maintainer", "dormant", "departed"];
@@ -394,6 +394,7 @@ export function organizationSnapshot(ctx) {
       personalConfidence: developerProfile.beliefs.personalConfidence,
       confidenceEvidence: developerProfile.beliefs.confidenceEvidence.map(row => ({ ...row })),
     } }),
+    ...(ctx.config.developerModel && developerProfile && { developerMeasurements: developerMeasurements(developerProfile) }),
     edges: a.edges.map(e => relationship(ctx, a, e)),
     evidence: a.evidence.map(r => estimate(ctx, r)),
     skills: a.skills.map(s => ({ path: s.path, value: retained(ctx, s) })),

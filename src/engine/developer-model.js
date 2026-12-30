@@ -71,6 +71,18 @@ const strategyAssignments = {
 export const DEVELOPER_INTERACTION_STRATEGIES = Object.freeze(Object.keys(strategyAssignments));
 export const DEVELOPER_LEARNING_ALTERNATIVES = Object.freeze(["engagement", "neutral", "offloading"]);
 
+export const INDEPENDENT_ASSESSMENTS = Object.freeze([
+  "independent-implementation",
+  "change-explanation",
+  "regression-diagnosis",
+  "incorrect-patch-review",
+  "unfamiliar-code-modification",
+  "agent-outage",
+  "degraded-agent",
+  "stronger-model-adoption",
+  "generated-code-incident-recovery",
+]);
+
 const taskActivities = {
   implementation: [
     "problem-comprehension", "requirements-clarification", "architecture-and-design", "decomposition",
@@ -141,6 +153,7 @@ export function createDeveloperProfile(seed, id, now = 0, learningAlternative = 
     activityHours: {},
     activityCounts: {},
     history: [],
+    assessments: [],
   };
 }
 
@@ -176,9 +189,92 @@ export function validateDeveloperProfile(profile, now = Number.MAX_SAFE_INTEGER)
         typeof row.evidenceType !== "string" || row.costTreatment !== "existing-job-accounting" ||
         row.context !== undefined && !validContext(row.context) ||
         row.evidence !== undefined && !validEvidence(row.evidence) ||
-        !isObject(row.capabilities) || DEVELOPER_CAPABILITIES.some(key => !bounded(row.capabilities[key]))))
+        !isObject(row.capabilities) || DEVELOPER_CAPABILITIES.some(key => !bounded(row.capabilities[key]))) ||
+      !Array.isArray(profile.assessments) || profile.assessments.length > 32 ||
+      profile.assessments.some(row => typeof row.id !== "string" || !row.id ||
+        !Number.isSafeInteger(row.at) || row.at < 0 || row.at > now ||
+        !INDEPENDENT_ASSESSMENTS.includes(row.task) ||
+        !bounded(row.score) ||
+        typeof row.assistance !== "boolean" ||
+        !isObject(row.controls) || typeof row.controls.repeatedTesting !== "boolean" ||
+        typeof row.controls.practiceEffect !== "boolean"))
     fail("Invalid developer capability profile");
   return profile;
+}
+
+export function effectiveSupervisionCapacity(activeAgentSessions, supervisionCapacity = 1, coordinationTooling = 0) {
+  if (!Number.isSafeInteger(activeAgentSessions) || activeAgentSessions < 0 ||
+      !Number.isFinite(supervisionCapacity) || supervisionCapacity <= 0 ||
+      !Number.isFinite(coordinationTooling) || coordinationTooling < 0)
+    fail("Invalid developer supervision inputs");
+  const effectiveCapacity = supervisionCapacity * (1 + clamp(coordinationTooling, 0, 1));
+  return {
+    effectiveCapacity,
+    supervisionLoad: activeAgentSessions / effectiveCapacity,
+    saturated: activeAgentSessions > effectiveCapacity,
+  };
+}
+
+export function recordIndependentAssessment(profile, {
+  id,
+  at,
+  task,
+  assistance,
+  score,
+  controls = { repeatedTesting: false, practiceEffect: false },
+}) {
+  validateDeveloperProfile(profile, at);
+  if (typeof id !== "string" || !id ||
+      !Number.isSafeInteger(at) || at < 0 || !INDEPENDENT_ASSESSMENTS.includes(task) ||
+      typeof assistance !== "boolean" || !Number.isFinite(score) || score < 0 || score > 1 ||
+      !isObject(controls) || typeof controls.repeatedTesting !== "boolean" ||
+      typeof controls.practiceEffect !== "boolean")
+    fail("Invalid independent developer assessment");
+  if (profile.assessments.some(row => row.id === id)) return false;
+  profile.assessments.push({
+    id,
+    at,
+    task,
+    assistance,
+    score,
+    controls: { repeatedTesting: controls.repeatedTesting, practiceEffect: controls.practiceEffect },
+  });
+  if (profile.assessments.length > 32) profile.assessments.shift();
+  return true;
+}
+
+export function developerMeasurements(profile, observations = {}) {
+  validateDeveloperProfile(profile);
+  const activityHours = Object.values(profile.activityHours).reduce((sum, value) => sum + value, 0);
+  const humanActivityHours = profile.history.reduce((sum, row) =>
+    sum + row.effortHours * row.humanParticipation, 0);
+  const cognitiveParticipation = activityHours
+    ? profile.history.reduce((sum, row) =>
+      sum + row.effortHours * row.humanParticipation * row.cognitiveEngagement, 0) / activityHours
+    : 0;
+  const verifiedObjectives = Math.max(0, observations.verifiedObjectives ?? 0);
+  const humanLaborHours = Math.max(0, observations.humanLaborHours ?? humanActivityHours);
+  const supervisionHours = Math.max(0, observations.supervisionHours ?? 0);
+  const reworkHours = Math.max(0, observations.reworkHours ?? 0);
+  const assistedOutcome = Number.isFinite(observations.assistedOutcome) ? clamp(observations.assistedOutcome, 0, 1) : null;
+  const independentOutcome = Number.isFinite(observations.independentOutcome)
+    ? clamp(observations.independentOutcome, 0, 1) : null;
+  const predictedConfidence = Number.isFinite(observations.predictedConfidence)
+    ? clamp(observations.predictedConfidence, 0, 1) : null;
+  const observedPerformance = Number.isFinite(observations.observedPerformance)
+    ? clamp(observations.observedPerformance, 0, 1) : null;
+  return {
+    humanLeverage: humanLaborHours > 0 ? verifiedObjectives / humanLaborHours : null,
+    supervisionBurden: verifiedObjectives > 0 ? supervisionHours / verifiedObjectives : null,
+    cognitiveParticipation,
+    reworkAmplification: verifiedObjectives > 0 ? reworkHours / verifiedObjectives : null,
+    assistanceBenefit: assistedOutcome !== null && independentOutcome !== null
+      ? assistedOutcome - independentOutcome : null,
+    agentDependency: assistedOutcome !== null && independentOutcome !== null
+      ? independentOutcome === 0 ? null : 1 - independentOutcome / assistedOutcome : null,
+    confidenceCalibration: predictedConfidence !== null && observedPerformance !== null
+      ? predictedConfidence - observedPerformance : null,
+  };
 }
 
 export function recordDeveloperConfidenceEvidence(profile, { id, at, outcome, strength = 1 }) {

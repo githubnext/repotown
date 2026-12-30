@@ -49,6 +49,10 @@ export function aiTrustTown(seed, config) {
     sessionLimit: arm.sessions ?? 1, minimumScore: i < 4 ? 9 : 0,
     ...(config.developerModel && config.interactionStrategy && i < 4 &&
       { interactionStrategy: config.interactionStrategy }),
+    ...(config.developerModel && config.supervisionCapacity && i < 4 &&
+      { supervisionCapacity: config.supervisionCapacity }),
+    ...(config.developerModel && config.coordinationTooling != null && i < 4 &&
+      { coordinationTooling: config.coordinationTooling }),
     ...(arm.onboard && { aiTrust: { preset: i ? "cautious" : "enthusiastic", social: 1, usefulness: i ? .45 : .95 } }),
   }]));
   const disposition = { preset: arm.preset, usefulness: arm.usefulness ?? .65 };

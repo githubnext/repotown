@@ -388,6 +388,32 @@
       "developer-skill-formation.json"]
   },
   {
+    "id": "developer-supervision-saturation",
+    "title": "Developer Supervision Saturation",
+    "question": "When does concurrent agent delegation exceed effective human supervision capacity?",
+    "odd": "augmented-developer.md#study-j-supervision-saturation",
+    "historicalDoc": "augmented-developer.md",
+    "exploreMode": "snapshot",
+    "interpretation": "Canonical NPC activity is compared across matched supervision capacity and coordination tooling; outcomes remain synthetic mechanism evidence.",
+    "metrics": ["merges", "backlog", "delegations", "verified", "steeringHours", "supervisionLoad", "cognitiveParticipation"],
+    "metricDefinitions": {
+      "supervisionLoad": {
+        "direction": "neutral",
+        "unit": "agent sessions per effective capacity",
+        "label": "Supervision load",
+        "description": "Active delegated sessions divided by supervision capacity scaled by coordination tooling."
+      },
+      "cognitiveParticipation": {
+        "direction": "neutral",
+        "unit": "fraction",
+        "label": "Activity-level cognitive participation",
+        "description": "Effort-weighted human participation and cognitive engagement from canonical activity compositions."
+      }
+    },
+    "assets": ["developer-supervision-saturation.js", "ai-trust-town.js", "ai-trust-design.json",
+      "developer-supervision-saturation.json"]
+  },
+  {
     "id": "green-storm",
     "title": "Green Storm",
     "question": "How do retry policies affect recovery and runner demand under different loads?",

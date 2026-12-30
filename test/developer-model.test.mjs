@@ -5,9 +5,13 @@ import {
   DEVELOPER_CAPABILITIES,
   DEVELOPER_INTERACTION_STRATEGIES,
   DEVELOPER_LEARNING_ALTERNATIVES,
+  INDEPENDENT_ASSESSMENTS,
   createDeveloperProfile,
+  developerMeasurements,
   developerProductivityMultiplier,
+  effectiveSupervisionCapacity,
   interactionActivities,
+  recordIndependentAssessment,
   recordDeveloperConfidenceEvidence,
   recordCompletedDeveloperTask,
   recordDeveloperActivity,
@@ -143,6 +147,65 @@ test("personal confidence uses deduplicated observable evidence, not capability 
   }), /Invalid developer confidence evidence/);
 });
 
+test("supervision and independent assessments use observable controls, not latent capability", () => {
+  const profile = createDeveloperProfile(88, "assessed");
+  const saturated = effectiveSupervisionCapacity(8, 2, 0);
+  const coordinated = effectiveSupervisionCapacity(8, 4, 1);
+  assert.equal(saturated.saturated, true);
+  assert.equal(coordinated.saturated, false);
+
+  assert.equal(recordIndependentAssessment(profile, {
+    id: "assessment-1",
+    at: 1,
+    task: "independent-implementation",
+    assistance: false,
+    score: 0.72,
+    controls: { repeatedTesting: false, practiceEffect: false },
+  }), true);
+  assert.equal(recordIndependentAssessment(profile, {
+    id: "assessment-1",
+    at: 1,
+    task: "independent-implementation",
+    assistance: false,
+    score: 0.72,
+  }), false);
+  assert.ok(INDEPENDENT_ASSESSMENTS.includes("agent-outage"));
+  assert.equal(profile.assessments[0].score, 0.72);
+  assert.deepEqual(profile.assessments[0].controls, { repeatedTesting: false, practiceEffect: false });
+  assert.throws(() => recordIndependentAssessment(profile, {
+    id: "bad-assessment",
+    at: 2,
+    task: "latent-capability",
+    assistance: false,
+    score: 0.5,
+  }), /Invalid independent developer assessment/);
+  validateDeveloperProfile(profile, 1);
+});
+
+test("developer measurements preserve matched assisted and independent outcomes", () => {
+  const profile = createDeveloperProfile(88, "measured");
+  recordDeveloperActivity(profile, {
+    activity: "implementation", at: 1, effortHours: 8, humanParticipation: 1,
+    cognitiveEngagement: 0.8, engagement: 0.8, feedback: 1, challenge: 1,
+  });
+  const measurements = developerMeasurements(profile, {
+    verifiedObjectives: 4,
+    humanLaborHours: 8,
+    supervisionHours: 2,
+    reworkHours: 1,
+    assistedOutcome: 0.8,
+    independentOutcome: 0.6,
+    predictedConfidence: 0.9,
+    observedPerformance: 0.6,
+  });
+  assert.equal(measurements.humanLeverage, 0.5);
+  assert.equal(measurements.supervisionBurden, 0.5);
+  assert.equal(measurements.reworkAmplification, 0.25);
+  assert.ok(Math.abs(measurements.assistanceBenefit - 0.2) < 1e-12);
+  assert.ok(Math.abs(measurements.agentDependency - 0.25) < 1e-12);
+  assert.ok(Math.abs(measurements.confidenceCalibration - 0.3) < 1e-12);
+});
+
 test("developer verification capability changes recognition without changing test triggering", () => {
   const defect = createLatentDefect({
     seed: 8,
@@ -244,4 +307,32 @@ test("Study I resumes the canonical town for matched manual assessment work", ()
     assert.ok(choices.every(choice => choice.action !== "delegate"));
     assert.deepEqual(errors, []);
   }
+});
+
+test("Study J carries supervision capacity into canonical developer configuration", () => {
+  const unsaturatedConfig = {
+    policy: "open", minutes: 15, failure: false, adopters: 4, developerModel: true,
+    interactionStrategy: "parallel-delegation", supervisionCapacity: 4, coordinationTooling: 1,
+  };
+  const saturatedConfig = {
+    policy: "open", minutes: 15, failure: false, adopters: 4, developerModel: true,
+    interactionStrategy: "parallel-delegation", supervisionCapacity: 1, coordinationTooling: 0,
+  };
+  const unsaturated = aiTrustTown(41, unsaturatedConfig);
+  const saturated = aiTrustTown(41, saturatedConfig);
+  for (const [scenario, config] of [[unsaturated, unsaturatedConfig], [saturated, saturatedConfig]]) {
+    const world = town.createWorld(scenario.data, scenario.game);
+    for (const { manifest, developers } of scenario.playbooks)
+      world.playbooks.enable(town.playbooks.find(book => book.id === manifest), developers);
+    advanceTrust(town, world, 41, config, 0);
+    assert.deepEqual(world.errors, []);
+  }
+  const unsaturatedAda = unsaturated.game.simulation.developers.ada;
+  const saturatedAda = saturated.game.simulation.developers.ada;
+  assert.equal(unsaturatedAda.supervisionCapacity, 4);
+  assert.equal(unsaturatedAda.coordinationTooling, 1);
+  assert.equal(saturatedAda.supervisionCapacity, 1);
+  assert.equal(saturatedAda.coordinationTooling, 0);
+  assert.equal(unsaturatedAda.interactionStrategy, "parallel-delegation");
+  assert.equal(saturatedAda.interactionStrategy, "parallel-delegation");
 });

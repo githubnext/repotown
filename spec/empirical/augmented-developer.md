@@ -219,13 +219,36 @@ is evidence that the current assumed activity model can generate an
 authoring-versus-delivery gap, not evidence that agents improve independent
 developer capability or real-world productivity.
 
+### Study J: supervision saturation
+
+[`developer-supervision-saturation`](../../public/cracktro/studies/developer-supervision-saturation.json)
+uses the canonical AI-trust town with matched delegation access and parallel
+delegation activity assignments. One arm has low individual supervision
+capacity and no coordination tooling; the other has higher capacity and
+coordination tooling. The matched outcomes are merged output, backlog,
+delegations, verified work, steering hours and effort-weighted cognitive
+participation. Supervision load is physical agent-session demand divided by
+effective human supervision capacity; it is not a human fatigue measurement.
+The study exposes when concurrent delegation exceeds the configured canonical
+supervision path, while preserving the same jobs, checks and accounting.
+
+The first reproducible run
+`run-20261230090119-developer-supervision-sa-88116aa2` was inconclusive on
+merged output: unsaturated and saturated arms both averaged 4.500 merges and
+7.875 backlog items. Both also averaged 14.125 delegations and 8.375 verified
+work items. Modeled supervision load was 1.766 versus 14.125; deterministic
+replay passed. This is a synthetic mechanism result and does not establish that
+coordination tooling or supervision capacity changes release delivery.
+
 ### Known scope and validation limits
 
 This initial implementation does not yet include a standardized multi-task
-held-out assessment battery, delayed retention tests, autonomous adoption, a
-multi-agent supervision queue, personal-confidence calibration or cross-belief
-causal attribution. Studies H–I are bounded canonical-path mechanism
-comparisons; Studies J–N are not yet registered.
+held-out assessment battery, delayed retention tests or autonomous adoption.
+It now includes configurable effective supervision capacity and coordination
+tooling, plus independently scored assessment records that never derive scores
+from latent developer capabilities. Personal-confidence calibration and
+cross-belief causal attribution remain open work. Studies H–J are bounded
+canonical-path mechanism comparisons; Studies K–N are not yet registered.
 Consequently, its capability values are latent mechanisms, not assessment
 scores or evidence that a simulated developer learned. The activity trace is
 observable, but it is not itself a measure of mastery.
