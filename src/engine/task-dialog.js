@@ -84,9 +84,9 @@ function conversation(h, octicon, cloud, resolveFacts) {
     h("div", { class: "ccity-chat-title" }, heading, top), context, log, form);
   el.addEventListener("close", () => { if (!el.open) showContext(null); });
   function mode(existing, waiting = false) {
-    log.hidden = hint.hidden = !existing;
+    log.hidden = !existing;
     top.hidden = !existing || log.scrollTop <= 0;
-    hint.textContent = waiting ? "Waiting for a branch ready for follow-ups" : `${keyLabel("Shift+Enter", prompt.ownerDocument.defaultView)} for a new line`;
+    hint.textContent = waiting ? "Waiting for a branch ready for follow-ups" : `Enter to send, ${keyLabel("Shift+Enter", prompt.ownerDocument.defaultView)} for a new line`;
     prompt.placeholder = existing ? (cloud ? "Follow up on the same branch\u2026" : "Message Copilot\u2026") : "What should Copilot work on?";
     label.textContent = existing ? (cloud ? "Send follow-up" : "Send") : (cloud ? "Start cloud task" : "Start session");
   }
@@ -129,7 +129,7 @@ function conversation(h, octicon, cloud, resolveFacts) {
     if (bottom) log.scrollTop = log.scrollHeight;
   }
   prompt.addEventListener("keydown", event => {
-    if (log.hidden || event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     if (!event.repeat && !send.disabled) form.requestSubmit();
   });

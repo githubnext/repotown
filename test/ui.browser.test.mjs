@@ -55,6 +55,23 @@ cityTest("a resident's details dialog is named after the resident, not the inter
   assert.deepEqual(out, { name: "Person details: Mona (Maintainer)", text: "Mona (Maintainer)" });
 });
 
+cityTest("a simulated Copilot session's details dialog is named like its Buildings row, not an agentic workflow", async ({ evaluate }) => {
+  const out = await evaluate(({ town }) => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), dialog = v.el.querySelector(".ccity-details");
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Clock" }] });
+    v.el.querySelector('.ccity-sr [data-id="i"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
+    v.el.querySelector("dialog[open] .ccity-session").click();
+    chat.querySelector("textarea").value = "Fix the clock";
+    chat.querySelector("form").requestSubmit();
+    const lab = v.model.entities.find(e => e.lab);
+    v.inspect(lab.id);
+    const row = v.el.querySelector('.ccity-sr [data-id="' + lab.id + '"]');
+    return { name: dialog.querySelector("h2").getAttribute("aria-label"), row: row.textContent.slice(0, 40) };
+  });
+  assert.match(out.name, /^Simulated Copilot session details: Fix the clock/);
+  assert.match(out.row, /^Simulated Copilot session: Fix the clock/);
+});
+
 cityTest("Planetarium cut scenes are discoverable, playable and stoppable without changing the PR", async ({ navigate, evaluate }) => {
   const data = { name: "local/film", pulls: [{ id: "patch", title: "Fix", state: "draft" }],
     planetariums: [{ id: "north", name: "Cinema", contributes: [{ id: "watch", point: "city.cutScenes",
@@ -3740,6 +3757,30 @@ cityTest("session prompt contributions prefill editable simulated drafts and fol
     generalFirst: "General #4", fallback: "Work on pull request octo/test#9.",
     reloaded: "A Clock $& <b> octo/test #4 open", rejected: "A Clock $& <b> octo/test #4 open",
     removed: "Work on issue octo/test#4.", lastDraft: "Suggested Clock $& <b>", sent: "Suggested Clock $& <b> Player decides." });
+});
+
+cityTest("Enter starts a new simulated session and Shift+Enter adds a line, as in follow-ups", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
+    v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Clock" }] });
+    v.el.querySelector('.ccity-sr [data-id="i"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
+    v.el.querySelector("dialog[open] .ccity-session").click();
+    const hint = chat.querySelector(".ccity-chat-hint");
+    const out = { hint: !hint.hidden && hint.textContent };
+    const key = shiftKey => {
+      const event = new KeyboardEvent("keydown", { key: "Enter", shiftKey, bubbles: true, cancelable: true });
+      prompt.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    prompt.value = "Fix the clock";
+    out.shift = [key(true), v.model.entities.some(e => e.lab)];
+    out.enter = [key(false), v.model.entities.some(e => e.lab)];
+    return out;
+  });
+  assert.match(result.hint, /Enter to send/);
+  assert.match(result.hint, /Shift\+Enter for a new line/);
+  assert.deepEqual(result.shift, [false, false]);
+  assert.deepEqual(result.enter, [true, true]);
 });
 
 cityTest("scoped simulated prompts outrank newer generic prompts only for their own action", async ({ evaluate }) => {

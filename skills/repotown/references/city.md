@@ -3258,7 +3258,8 @@ median (4 AIC), separate from the workflow budget. The lab tooltip, details
 and chat show the saved `sessionAic` total. Updating a pending or running
 job does not incur an extra charge. These are not GitHub billing amounts.
 
-Click the lab to open its chat.
+Click the lab to open its chat. In a new session, **Enter** starts it and
+**Shift+Enter** adds a line; an empty message is not sent.
 Choose **Send** or press **Enter** to follow up, or **Shift+Enter** to
 start a new line. A follow-up keeps a pending lab's place, restarts the
 four seconds of work for a running lab, or returns a finished lab to the
