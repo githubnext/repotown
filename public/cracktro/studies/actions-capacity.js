@@ -14,10 +14,11 @@ CracktroSim.simulator({
       outages: [17, "bool", "optional"], cancelRate: [18, "double", "optional"], retries: [19, "uint32", "optional"],
       reserve: [20, "uint32", "optional"], ageSeconds: [21, "double", "optional"], backfillSeconds: [22, "double", "optional"],
       mix: [23, "double", "optional"], shared: [24, "bool", "optional"],
+      workload: [25, "string", "optional"], agentOnly: [26, "bool", "optional"],
     },
     State: {
       backlog: [1, "uint32"], success: [2, "uint32"], cancellations: [3, "uint32"], p95: [4, "double"],
-      cost: [5, "double"], inference: [6, "double"], utilization: [7, "double"], wasted: [8, "double"], violations: [9, "uint32"],
+      cost: [5, "double"], inference: [6, "double", "optional"], utilization: [7, "double"], wasted: [8, "double"], violations: [9, "uint32"],
       occupied: [10, "double", "optional"], waiting: [11, "double", "optional"], eligibleWait: [12, "double", "optional"],
       starvation: [13, "uint32", "optional"], jain: [14, "double", "optional"], worst: [15, "double", "optional"],
       accepted: [16, "uint32", "optional"], merged: [17, "uint32", "optional"], value: [18, "double", "optional"],
@@ -26,11 +27,18 @@ CracktroSim.simulator({
       shortWait: [25, "double", "optional"], neighborWait: [26, "double", "optional"], gpuStarved: [27, "uint32", "optional"],
       retries: [28, "uint32", "optional"], cancelledExecution: [29, "double", "optional"], allocation: [30, "string", "optional"],
       grantJain: [31, "double", "optional"], throughput: [32, "double", "optional"],
+      workflowElapsed: [33, "double", "optional"], agentStartDelay: [34, "double", "optional"],
+      runnerSeconds: [35, "double", "optional"], knownCredits: [36, "double", "optional"],
+      missingCreditAttempts: [37, "uint32", "optional"], replay: [38, "string", "optional"],
     },
   },
   config: "Config",
   state: "State",
   async init(config, { seed }) {
+    if (config.workload) {
+      const { offlineActionsWorkload } = await import("./actions-offline.js");
+      return offlineActionsWorkload(config, seed);
+    }
     const { actionsWorkload } = await import("./actions-workload.js");
     return actionsWorkload(config, seed);
   },

@@ -11,6 +11,7 @@ import { runRepotownCli } from "../src/cli/repotown.mjs";
 import { EXIT_CODES } from "../src/cli/registry.mjs";
 import {
   boundPayloadSize,
+  buildMcpToolDefinitions,
   createStudiesMcpServer,
   MAX_MCP_RESPONSE_BYTES,
   MCP_PROTOCOL_VERSION,
@@ -59,6 +60,134 @@ async function invokeCli(argv, opts) {
   return { exitCode, stdout: out, stderr: err };
 }
 
+test("workload importer transport: real fixture creator, CLI defines local-file import, MCP exposes inline import", async () => {
+  const workloadRecord = {
+    schema: "gh-cao-offline-workload",
+    schema_version: 1,
+    generator: "github-history-simulator",
+    generator_version: "2",
+    scenario: "fixture",
+    scenario_seed: 7,
+    as_of: "2026-01-01T00:00:00Z",
+    repository: "example/repo",
+    run_id: 1,
+    attempt: 1,
+    attempt_id: 1,
+    created_at: "2026-01-01T00:00:00Z",
+    run_started_at: "2026-01-01T00:00:01Z",
+    run_completed_at: "2026-01-01T00:10:00Z",
+    status: "completed",
+    conclusion: "success",
+    agent_start_status: "started",
+    failure_stage: null,
+    request_count: 2,
+    inference_time_ms: 100,
+    ai_credits: 1,
+    usage: { present: true, github_api_calls: 3 },
+    jobs: [
+      { id: 1, name: "safe_outputs", dependencies: [], dependency_ids: [], created_at: "2026-01-01T00:00:02Z", started_at: "2026-01-01T00:00:03Z", completed_at: "2026-01-01T00:01:03Z", queue_ms: 100, pickup_ms: 100, duration_ms: 60000 },
+      { id: 2, name: "agent", dependencies: ["safe_outputs"], dependency_ids: [1], created_at: "2026-01-01T00:01:03Z", started_at: "2026-01-01T00:01:04Z", completed_at: "2026-01-01T00:09:04Z", queue_ms: 100, pickup_ms: 100, duration_ms: 480000 },
+      { id: 3, name: "conclusion", dependencies: ["safe_outputs", "agent"], dependency_ids: [1, 2], created_at: "2026-01-01T00:09:04Z", started_at: "2026-01-01T00:09:05Z", completed_at: "2026-01-01T00:10:00Z", queue_ms: 100, pickup_ms: 100, duration_ms: 55000 },
+    ],
+  };
+  const { createWorkloadStudy } = await import("../src/studies/workload.mjs");
+  const spec = createWorkloadStudy({
+    id: "workload-import-test",
+    sources: [{
+      jsonl: `${JSON.stringify(workloadRecord)}\n`,
+      sourceRevision: "4a2f3c1d0b2e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
+    }],
+    capacities: [1, 2],
+  });
+  assert.equal(spec.id, "workload-import-test");
+  assert.equal(spec.template, "actions-capacity");
+  assert.deepEqual(spec.seeds, [7]);
+
+  const { studiesCommand } = await import("../src/cli/studies-cli.mjs");
+  const cliImport = studiesCommand.subcommands.find((sub) => sub.name === "import-workload");
+  assert.ok(cliImport);
+  assert.equal(cliImport.positionals[0].variadic, true);
+  assert.ok(cliImport.options.id);
+  assert.ok(cliImport.options["source-revision"]);
+
+  const tool = buildMcpToolDefinitions().find((entry) => entry.name === "study_import_workload");
+  assert.ok(tool);
+  assert.deepEqual(tool.inputSchema.required, ["id", "sources"]);
+  assert.equal(tool.inputSchema.properties.sources.items.required.includes("sourceRevision"), true);
+  assert.equal(tool.annotations.readOnlyHint, false);
+  assert.equal(tool.annotations.idempotentHint, false);
+});
+
+test("MCP study_import_workload dispatches inline input to the mock service", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let received = null;
+  let registered = null;
+  const mockService = {
+    importWorkload(payload) {
+      received = payload;
+      return { spec: { id: payload.id, template: "actions-capacity", seeds: [7, 19] } };
+    },
+    register(spec) {
+      registered = spec;
+      return {
+        id: spec.id,
+        template: spec.template,
+        relativePath: `.repotown/studies/${spec.id}.json`,
+        spec,
+      };
+    },
+  };
+  const mcp = createStudiesMcpServer({ cwd: process.cwd(), repoRoot: REPO_ROOT, service: mockService });
+  const servePromise = mcp.serveStdio({ input, output });
+  output.setEncoding("utf8");
+  let buffer = "";
+  let nextId = 1;
+  const waiters = new Map();
+  output.on("data", chunk => {
+    buffer += chunk;
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const message = JSON.parse(line);
+      if (message.id !== undefined && waiters.has(message.id)) {
+        waiters.get(message.id)(message);
+        waiters.delete(message.id);
+      }
+    }
+  });
+  const send = (method, params) => {
+    const id = nextId++;
+    const pending = new Promise(resolve => waiters.set(id, resolve));
+    input.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    return pending;
+  };
+  await send("initialize", {});
+  const response = await send("tools/call", {
+    name: "study_import_workload",
+    arguments: {
+      id: "gha-workload",
+      sources: [{ jsonl: "{\"run_id\":\"1\"}\n", sourceRevision: "4a2f3c1d0b2e4f5a6b7c8d9e0f1a2b3c4d5e6f70" }],
+      capacities: [1, 4],
+      includeBaseline: true,
+    },
+  });
+  assert.equal(response.result.isError, false);
+  assert.equal(received.id, "gha-workload");
+  assert.equal(received.sources[0].sourceRevision, "4a2f3c1d0b2e4f5a6b7c8d9e0f1a2b3c4d5e6f70");
+  assert.deepEqual(received.capacities, [1, 4]);
+  assert.equal(registered.id, "gha-workload");
+  assert.deepEqual(response.result.structuredContent, {
+    id: "gha-workload",
+    template: "actions-capacity",
+    relativePath: ".repotown/studies/gha-workload.json",
+    seedCount: 2,
+  });
+  input.end();
+  await servePromise;
+});
+
 test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/schemas without importing public/engine/*", () => {
   const probeScript = `
     import Module from "node:module";
@@ -102,7 +231,7 @@ test("offline/unbuilt invariant: API, CLI, and MCP load and inspect catalog/sche
   assert.equal(parsed.schemaDraft, "https://json-schema.org/draft/2020-12/schema");
   assert.equal(parsed.valid, true);
   assert.ok(parsed.coreOps >= 25);
-  assert.equal(parsed.mcpTools, 21);
+  assert.equal(parsed.mcpTools, 22);
   assert.ok(parsed.cliSubs >= 30);
 });
 
@@ -668,6 +797,7 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   const toolNames = toolsRes.result.tools.map((/** @type {any} */ tool) => tool.name);
   for (const required of [
     "study_list", "study_describe", "study_schema", "study_validate",
+    "study_import_workload",
     "study_plan", "study_estimate", "study_run", "study_runs",
     "study_status", "study_events", "study_cancel", "study_resume",
     "study_results", "study_compare", "study_diagnose", "study_replay",

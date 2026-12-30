@@ -23,6 +23,135 @@ For enterprise runner groups, budgets, chargeback and the three control
 planes, see [enterprise capacity and The Enterprise
 Commons](enterprise-capacity.md).
 
+### Opt-in offline gh-cao workloads
+
+`./repotown studies import-workload` converts offline JSONL into an ordinary
+`actions-capacity` Study variant. It does not change the default workload,
+NPC choices, player decisions or repository outcomes, port probability
+models, or start a Go service. The CLI and MCP share the same importer.
+Only `gh-cao-offline-workload` schema **1** and
+`github-history-simulator` generator **"2"** are supported; they are checked
+independently. The enterprise WASM demo is not this workload source.
+
+Generate the export offline using gh-cao revision
+`4a2f286e8fe306aa959054086a99cd3d52702c9a` and its
+[pinned contract](https://github.com/githubnext/gh-cao/blob/4a2f286e8fe306aa959054086a99cd3d52702c9a/specs/simulator-workload-export.md).
+In that checkout's `server` directory, use:
+
+```json
+{
+  "name": "repotown-runner-preview",
+  "repositories": 6,
+  "seed": 42,
+  "history": {"days": 1, "runs_per_day": 120, "as_of": "2026-12-29T20:00:00Z"}
+}
+```
+
+```sh
+go run ./cmd/cao-dashboard simulate-workload --scenario scenario.json --output workload.jsonl
+```
+
+The expected SHA-256 is
+`d0dc79f4aab396f360d801358e1bce21745e0ca12c9e1a4929a4a521081c754b`.
+In RepoTown, import the last 20 arrival waves, then plan and run:
+
+```sh
+./repotown studies import-workload /tmp/workload.jsonl \
+  --id cao-preview \
+  --source-revision 4a2f286e8fe306aa959054086a99cd3d52702c9a \
+  --scenario /tmp/scenario.json \
+  --from-time 2026-12-29T15:32:00Z --until-time 2026-12-29T19:32:00Z \
+  --horizon-seconds 14400 --capacities 1,2,3,4,6,8 \
+  --out /tmp/cao-preview.json
+./repotown studies validate /tmp/cao-preview.json
+./repotown studies plan /tmp/cao-preview.json
+./repotown studies run /tmp/cao-preview.json --jobs 2
+./repotown studies results RUN_ID
+./repotown studies verify RUN_ID
+```
+
+MCP's `study_import_workload` accepts
+`{id, sources: [{jsonl, sourceRevision, scenario?}], filters: {from?, until?, multiJobOnly?}, capacities?, horizonSeconds?, includeBaseline?}`.
+It registers the variant locally and returns a compact study identifier for
+`study_plan`, `study_run`, `study_results` and `study_compare`. It never reads
+agent-supplied filesystem paths or resolves custom workers. The API's
+`service.importWorkload(input)` instead returns `{spec}` without writing it.
+The CLI can read multiple local JSONL files, one independently exported
+scenario per seed. `--scenario` supplies the full scenario for a single
+source; without it provenance explicitly records only the exported scenario
+name, seed and as-of instant, not an invented scenario configuration.
+Imports are bounded to 32 MiB of JSONL, 20,000 attempts, 100,000 jobs and
+128 MiB of planned replay payloads across trials. Use a narrower arrival
+window or fewer capacities for large paired-seed panels. Revision and full
+scenario metadata are caller-supplied claims, not authenticated exporter
+attestations; the digest identifies the exact input bytes.
+
+**Selection and provenance.** The default selection is completed successes
+with multiple jobs and a started agent. `from` is inclusive, `until` exclusive.
+Each result's `replay` JSON includes the exact input-byte digest, source
+revision, separate schema/generator versions, scenario, paired seed,
+filters and every excluded attempt's identity, reason, status and usage.
+The same payload is pinned in the run manifest's arm/trial configuration.
+Setup failures, agent failures, cancelled-before-agent retries, skipped or
+unfinished records, missing agent jobs and unsupported zero-service jobs
+are explicitly excluded, never converted into successes. Cancelled retries
+keep missing usage and zero costs; nullable usage on other records stays
+distinct from zero. Source unknown fields are ignored.
+
+**Scheduling and measurement.** One shared, initially empty runner pool uses
+the selected capacity and `github` (oldest workflow) or `fifo` (oldest ready
+job) policy, with a seven-day queue timeout. Sort arrivals by creation time,
+then run ID; offer every tie before advancing the scheduler again. Preserve
+`(repository, run_id, attempt)` and all dependency edges. In particular,
+`conclusion` waits for both `safe_outputs` and `push_evals_state` when present.
+Runner service is **only** `duration_ms / 1000`: never add source queue,
+pickup or embedded inference time. The replay checks dependency order,
+successful completion and service conservation, then counts exported AI
+credits **once per attempt**, outside the runtime's per-job inference charge.
+`knownCredits` and `missingCreditAttempts` identify incomplete cost totals;
+`inference` is absent, not zero, when any credit value is unknown.
+
+`backlog` counts both running and queued workflows at `horizonSeconds`, not
+future arrivals. Then drain all selected arrivals. Report **both** `p95`
+(job `startedAt - eligibleAt`, seconds) and `workflowElapsed`
+(workflow `endedAt - createdAt`, seconds). Both use nearest rank over their
+full selected populations, including zero waits and completions after the
+cutoff. `agentStartDelay` is the P95 of agent start minus workflow creation;
+the per-attempt ledger keeps workflow start and agent start separate.
+`runnerSeconds` is conserved physical service; `inference` is AI credits,
+not requests. No simulated credit causes an external inference call.
+
+**Compatibility check, not an accuracy claim.** The independently generated
+pinned export is not bundled. To check the issue's 58-workflow/419-job,
+12-configuration comparison, including the published rounded P95s, 10.68
+runner-hours and 208.36 credits, supply it explicitly:
+
+```sh
+REPOTOWN_CAO_WORKLOAD=/tmp/workload.jsonl node --test test/offline-workload.test.mjs
+```
+
+Without that file, the pinned-export test is reported as skipped; synthetic
+contract, scheduler, service, credit and paired-seed tests still run.
+
+For convergence, independently export several scenarios with distinct seeds,
+hold every other scenario parameter fixed, import them together, and inspect
+paired policy-difference bootstrap intervals using
+`./repotown studies compare RUN_ID --arm-a "Chains / github / 2" --arm-b "Chains / fifo / 2"`.
+Inspect both latency metrics and cutoff backlog; do not treat shorter job
+waits as proof of shorter workflows. Predeclare sample sizes and a meaningful
+interval-width target, inspect nested seed panels, and reserve independent
+seeds for confirmation rather than stopping at the first favorable interval.
+
+`--include-baseline` adds explicitly labeled agent-job-only arms with the
+same arrivals and attempt costs, but only the exported agent service and no
+setup, evaluation or safe-output jobs. Their service is deliberately not the
+chain's total service. This is a comparator, not a reconstruction of current
+gameplay. No held-out real Actions data is supplied here. Before claiming
+better accuracy, freeze both models and compare them separately on held-out
+real waits, workflow elapsed time, agent starts and costs, documenting missing
+or censored observations and uncertainty. This importer does not establish
+real-world accuracy, faster statistical convergence or a recommended fleet.
+
 For synthetic material integrity, pass `{ lineage: buildLineage(conditions) }`
 as the runtime's third argument and supply `event.build` with `resources`,
 `store`, `signer` and optional `dependencies`, `caches`, prior artifact
