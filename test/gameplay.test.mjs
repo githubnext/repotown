@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createGameplay, replayWorkshop } from "../src/engine/gameplay.js";
 import { defineGames } from "../src/engine/gameplay-definition.js";
+import { delivery, productChecks } from "../src/engine/gameplay-delivery.js";
 import { gradeStrategies } from "../src/engine/gameplay-graders.js";
 import catalog from "../src/engine/gameplay.contributes.json" with { type: "json" };
 import { createStudiesService } from "../src/studies/api.mjs";
@@ -17,6 +18,25 @@ function qualityGame(quality, decisions = [], week = 10) {
     manualDetection: 0, reviewDetection: 0, outagePercent: 100, repairPolicy: "none" }, quality);
   return replayWorkshop({ definition: JSON.stringify(variant), week, decisions }).report;
 }
+
+test("the default PR suite detects more of the same defects than paid manual testing, but not all", () => {
+  const quality = { ...catalog.contributes[0].game.scenario.quality, defectPercent: 100 };
+  const trials = 1024;
+  function detected(suite) {
+    let caught = 0;
+    for (let seed = 1; seed <= trials; seed++) {
+      const ledger = delivery(seed, quality, (_, __, patch) => {
+        if (!patch.files[0].test) caught++;
+      }, () => suite);
+      ledger.offer(1, "mona", 10, true);
+    }
+    return caught / trials;
+  }
+  const manual = detected(null), automated = detected({ actions: productChecks });
+  assert.ok(manual > 0 && manual < automated && automated < 1);
+  assert.ok(Math.abs(manual - quality.manualDetection / 100) < .05);
+  assert.ok(Math.abs(automated - quality.testDetection / 100) < .05);
+});
 
 test("manual checks spend author time; a paid review can independently catch misses, and no launch earns no uptime", () => {
   assert.throws(() => qualityGame({ manualHours: 0 }), /manualHours/);

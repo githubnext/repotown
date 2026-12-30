@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Going Viral game and measurement v2.** Start new attempts with
+`gameVersion: 2`. Custom `campaign.games` contributions now use
+`automation-economics@2` and require `scenario.quality` (see the built-in
+definition). Enable `prTests` to offer a product test workflow. Compare uptime
+and working features/week separately; v1 points and traces are not comparable.
+See the [protocol and paired evidence](spec/empirical/going-viral.md).
+
 **Unified RepoTown CLI, canonical Studies API, MCP server and Clover Studies.**
 Use `./repotown` (or `repotown` when linked via `package.json` `bin`) instead
 of standalone script entry points. `scripts/experiments.mjs`,

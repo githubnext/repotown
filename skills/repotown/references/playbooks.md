@@ -1373,6 +1373,14 @@ accepted duties and product delivery against manual work on the same seed.
 to compare the developer and maintainer policies. See the source checkout's
 `spec/empirical/automation-economics.md` for assumptions and paired results.
 
+The **Going Viral** workshop adds product PRs with separate paid manual tests,
+independent review and deployment. Select **Test product pull requests** to
+propose a `pull_request` test suite. An Issues-triggered duty does not test
+the product. Run `./repotown studies run going-viral --arms Manual,Tests`
+to compare deployment uptime and working feature velocity on the same seeds.
+See `spec/empirical/going-viral.md` for `scenario.quality`, the author repair
+policy and the distinction from native town playbooks.
+
 ## Manage technical debt
 
 Debt is **simulated remediation work in minutes**, not a measurement of a
