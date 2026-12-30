@@ -925,14 +925,14 @@ export function createCloverStudiesController({
       const { replayWorkshop } = await import("./gameplay.js");
       const args = body.slice("workshop".length).trim();
       const [task, action, extra] = args.split(/\s+/);
-      const input = args.startsWith("{") ? JSON.parse(args) : args ? { preview: { task, action } } : {};
+      const input = args.startsWith("{") ? JSON.parse(args) : { policy: "human", ...(args && { preview: { task, action } }) };
       if (!args.startsWith("{") && extra) throw new Error("Use /studies workshop TASK TEMPLATE or a workshop JSON object.");
       if (input.evidence) throw new Error("Keep participant evidence local. Use repotown studies workshop with a trace file.");
       const { report } = replayWorkshop(input);
       const summary = report.sample ? report.sample.samples.map(s => `${s.type}: ${s.decision}`).join(" · ") :
         report.tasks.filter(t => t.requests).map(t => `${t.id}: ${t.requests} requests · ${t.asset?.stage ?? t.mode}`).join("\n");
       const url = new URL("./going-viral.html", mod.studyLink({ id: "going-viral" }));
-      url.hash = encodeURIComponent(JSON.stringify(input));
+      url.hash = encodeURIComponent(JSON.stringify({ ...input, policy: report.policy }));
       return { text: `${report.game.title} · Week ${report.current.week} · ${report.status}\n${summary}`,
         href: url.href, label: "Open Automation Workshop" };
     }

@@ -252,11 +252,28 @@ test("create, validate, register, conflict detection, and pre-execution planning
   assert.equal(planAfter.trials.cachedRunId, completed.runId);
 });
 
+test("Going Viral shares the pinned default but not an authored game, and rejects malformed traces", async () => {
+  const service = createStudiesService();
+  assert.deepEqual((await service.share("going-viral")).spec, { id: "going-viral" });
+  assert.match((await service.open("going-viral", { printOnly: true })).url, /#going-viral$/);
+  const { arms } = await service.describe("going-viral");
+  const variant = JSON.parse(arms.definitions.Manual.definition);
+  variant.game.title = "Custom game";
+  const spec = { id: "custom-game", template: "going-viral", arms: { Manual: { definition: JSON.stringify(variant) } } };
+  assert.ok((await service.validate(spec)).valid);
+  await assert.rejects(service.share(spec), /custom parameter overrides/);
+  for (const json of ["false", "[]", "42", '""', "null"]) {
+    await assert.rejects(service.workshop(JSON.parse(json)), { code: "ERR_VALIDATION" });
+  }
+});
+
 test("participant evidence joins matching gameplay checkpoints without changing the synthetic estimate", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "studies-workshop-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const service = createStudiesService({ cwd, repoRoot: REPO_ROOT });
   const { runId } = await service.run("going-viral", { arms: ["Manual", "Early discovery"], steps: 2, seeds: [7] });
+  const { spec } = await service.share(runId);
+  assert.deepEqual(spec, { id: "going-viral-run", template: "going-viral", arms: ["Manual", "Early discovery"], steps: 2, seeds: [7] });
   const before = await service.results(runId);
   const joined = await service.workshop({ runId, policy: "human", evidence: { cohort: "pilot" } });
   assert.ok("comparison" in joined);
@@ -969,6 +986,9 @@ test("bidirectional equivalence across CLI, MCP, studies-http backend, and servi
   const rawRun = await backendA.getRawRun(cliRunId);
   assert.equal(rawRun.run.runId, cliRunId);
   assert.equal(rawRun.rows.length, 4);
+  const full = await service.run("dummy");
+  const rawFull = await backendA.getRawRun(full.runId);
+  assert.equal((await resolveStudy(rawFull.spec)).runs.length, rawFull.rows.length);
 
   // Survives instantiating a brand-new `createStudiesBackend({ cwd })`
   const backendB = createStudiesBackend({ cwd, repoRoot: REPO_ROOT });

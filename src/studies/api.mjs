@@ -9,6 +9,8 @@ import { extname, isAbsolute, join, normalize, relative, resolve, sep } from "no
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { catalog, shareLink } from "../../public/studies.js";
+import games from "../engine/gameplay.contributes.json" with { type: "json" };
+import { isObject } from "../engine/util.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
 import {
   buildStudyJsonSchema,
@@ -180,6 +182,16 @@ export function recomputeResultsFromRecord(rec) {
   return fresh;
 }
 
+function matchesTemplateArms(templateId, arms, defaults) {
+  // Studies pins the contribution; the portable recipe resolves that same default at runtime.
+  const definition = templateId === "going-viral" && JSON.stringify(games.contributes.find(c => c.id === templateId));
+  return Object.entries(arms).every(([name, config]) => {
+    if (!Object.hasOwn(defaults, name)) return false;
+    const expected = definition && config.definition !== undefined ? { definition, ...defaults[name] } : defaults[name];
+    return isDeepStrictEqual(config, expected);
+  });
+}
+
 /**
  * Check whether every arm in `manifest.design.arms` matches a built-in arm config in `public/cracktro/studies/<templateId>.json`.
  * @param {Record<string, any>} manifest
@@ -188,13 +200,12 @@ export function recomputeResultsFromRecord(rec) {
 export function manifestHasCustomArmConfigs(manifest, repoRoot = DEFAULT_REPO_ROOT) {
   const templateId = manifest.templateId ?? manifest.studyId;
   const designArms = manifest.design?.arms ?? {};
-  const armNames = Object.keys(designArms);
   try {
     const recipePath = join(repoRoot, "public/cracktro/studies", `${templateId}.json`);
     if (!existsSync(recipePath)) return true;
     const recipe = JSON.parse(readFileSync(recipePath, "utf8"));
     if (!recipe?.arms || typeof recipe.arms !== "object") return true;
-    return !armNames.every(name => Object.hasOwn(recipe.arms, name) && isDeepStrictEqual(designArms[name], recipe.arms[name]));
+    return !matchesTemplateArms(templateId, designArms, recipe.arms);
   } catch {
     return true;
   }
@@ -2093,10 +2104,7 @@ export function createStudiesService(config = {}) {
     const spec = check.normalized;
     const templateEntry = check.resolved.recipe;
     const resolvedArms = check.resolved.design.arms;
-    const matchesTemplateArms = Object.keys(resolvedArms).every(
-      name => Object.hasOwn(templateEntry.arms, name) && isDeepStrictEqual(resolvedArms[name], templateEntry.arms[name]),
-    );
-    if (!matchesTemplateArms) {
+    if (!matchesTemplateArms(check.resolved.definition.template, resolvedArms, templateEntry.arms)) {
       throw validationStudyError(
         `Study "${spec.id}" uses custom parameter overrides that cannot be encoded as a template-only share hash; use 'repotown studies export <RUN_ID> --sanitized' instead.`,
       );
@@ -2110,7 +2118,7 @@ export function createStudiesService(config = {}) {
     }
     const portable = {
       id: spec.id,
-      ...(spec.template ? { template: spec.template } : {}),
+      ...(spec.template && spec.template !== spec.id ? { template: spec.template } : {}),
       ...(spec.seeds ? { seeds: spec.seeds } : {}),
       ...(spec.steps ? { steps: spec.steps } : {}),
       ...(spec.arms ? { arms: armNames } : {}),
@@ -2214,8 +2222,10 @@ export function createStudiesService(config = {}) {
     describe,
     schema,
     capabilities,
-    /** @param {{runId?: string, [key: string]: unknown}} input */
-    async workshop({ runId, ...input } = {}) {
+    /** @param {{runId?: string, [key: string]: unknown}} trace */
+    async workshop(trace = {}) {
+      if (!isObject(trace)) throw validationStudyError("Workshop trace must be an object.");
+      const { runId, ...input } = trace;
       const { replayWorkshop } = await import("../engine/gameplay.js");
       let report;
       try {

@@ -462,6 +462,25 @@ cityTest("calibration shows synthetic uncertainty and never falls back to exampl
   assert.equal(result.restored, true);
 });
 
+cityTest("Going Viral keeps authored duties distinct from the default branch and residents", async ({ evaluate, send, waitForNavigation }) => {
+  const { goingViralDefinition } = await import("../src/engine/gameplay-definition.js");
+  const variant = JSON.parse(goingViralDefinition);
+  variant.game.capabilities = ["branch", "mona"].map(id => ({ ...variant.game.capabilities[0], id, at: 1, frequency: 100 }));
+  const trace = { definition: JSON.stringify(variant), gameVersion: variant.game.version };
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/going-viral.html#${encodeURIComponent(JSON.stringify(trace))}` });
+  await loaded;
+  const result = await evaluate(({ document }) => ({
+    error: document.getElementById("error").textContent, city: !!document.querySelector("#city canvas"),
+    duties: Array.from(document.querySelectorAll("#target option"), o => o.value),
+    actions: document.querySelectorAll("#action option").length,
+  }));
+  assert.equal(result.error, "");
+  assert.ok(result.city && result.actions);
+  assert.ok(result.duties.includes("branch") && result.duties.includes("mona"));
+});
+
 cityTest("Going Viral previews a trigger, deploys to shadow, then activates without losing the asset", async ({ evaluate, send, waitForNavigation }) => {
   const origin = await evaluate(w => w.location.origin);
   const loaded = waitForNavigation();

@@ -106,6 +106,12 @@ test("observable pressures unlock work, delegation costs payroll and credits, an
   assert.ok(callers.every(a => a.actions.jobs[0].uses.includes(shared.id)));
 });
 
+test("distinct fleet campaigns do not count as repeated interventions", () => {
+  const decisions = [["notes", "operations"], ["links", "finance"]].map(targets => ({ week: 12, action: "campaign", targets }));
+  const { report } = replayWorkshop({ week: 13, decisions });
+  assert.equal(report.grades.repetitionShare, 0);
+});
+
 test("only scored human evidence supplies experience and learning grades, never synthetic returns", () => {
   const evidence = { cohort: "pilot", questionnaires: [
     { instrument: "PENS", protocol: "licensed scoring key", dimensions: { autonomy: 5, competence: 4, relatedness: 3 } },
@@ -132,6 +138,10 @@ test("Studies pins definitions, excludes human policy arms and reproduces seeded
   const { runs, entry } = await resolveStudy({ id: "viral-smoke", template: "going-viral", arms: ["Selective"], seeds: [7] });
   const { state } = await run(runs[0]);
   const model = createGameplay(7, runs[0].config);
+  const initial = model.measures();
+  for (const [name, value] of Object.entries(model.snapshot().grades)) {
+    assert.equal(studyValue(entry, initial[name], name), value, name);
+  }
   for (let i = 0; i < 16; i++) model.advance();
   assert.deepEqual(state, model.measures());
   assert.equal(studyValue(entry, -1, "warningCoverage"), null);

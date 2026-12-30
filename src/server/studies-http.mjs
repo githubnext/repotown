@@ -8,7 +8,6 @@ import {
 import {
   buildPortableSpecFromManifest,
   createStudiesService,
-  manifestHasCustomArmConfigs,
   recomputeResultsFromRecord,
   StudyError,
 } from "../studies/api.mjs";
@@ -914,25 +913,8 @@ export function createStudiesBackend({
    * @param {string} runId
    */
   async function getRawRun(runId) {
-    const rec = inspectCanonicalRun(runId);
-    const m = rec.manifest;
-    const hasCustomArmConfigs = manifestHasCustomArmConfigs(m, service.repoRoot);
-    const base = await getResults({ runId, includeRows: true });
-    const rawSpec = {
-      ...base.spec,
-      id: catalog.has(base.spec.id) && (hasCustomArmConfigs || Object.keys(base.spec).length > 1)
-        ? `${String(m.templateId ?? m.studyId).slice(0, 43)}-run`
-        : base.spec.id,
-      ...(hasCustomArmConfigs || base.spec.template ? { template: m.templateId ?? m.studyId } : {}),
-      seeds: [...m.design.seeds],
-      steps: m.design.steps,
-      arms: hasCustomArmConfigs ? structuredClone(m.design.arms) : Object.keys(m.design.arms),
-    };
-    return {
-      ...base,
-      spec: rawSpec,
-      design: structuredClone(m.design),
-    };
+    // The portable spec already preserves overrides. Adding them to a bare catalog ID makes it invalid.
+    return getResults({ runId, includeRows: true });
   }
 
   /** @param {Record<string, any>} [options] */

@@ -18,6 +18,7 @@ const SHARED_DIVIDEND_MISSING = Object.freeze([
 export const STUDY_MISSING_RULES = Object.freeze({
   "going-viral": Object.freeze({
     metrics: Object.freeze({ firstDecisionWeeks: -1, firstChapterWeeks: -1, repetitionShare: -1, administrativeShare: -1,
+      decisionDensity: -1, peakPressure: -1, downstreamQueue: -1, maintenanceHours: -1, sustainability: -1,
       warningCoverage: -1, warningLeadRatio: -1, recoveryOptions: -1, recoveryCost: -1, recoveryWeeks: -1,
       unfairFailures: -1, retainedAssets: -1, reachability: -1, gameAccepted: -1 }),
   }),
