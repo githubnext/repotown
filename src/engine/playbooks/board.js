@@ -378,7 +378,7 @@ function compareBids({ offer: a }, { offer: b }) {
   return compare(a.owner, b.owner) || compare(a.rule, b.rule);
 }
 
-function arbitrate(pending, grade, blocker, reserve) {
+function arbitrate(pending, grade, blocker, reserve, reviewCut) {
   // A cursor advances only on rejection. If a winner cannot reserve, the other
   // bidders can still try the same seat (e.g. after a local announcement).
   while (pending.length) {
@@ -391,6 +391,7 @@ function arbitrate(pending, grade, blocker, reserve) {
     }
     const winners = [...groups.values()].map(group => group.sort(compareBids))
       .sort(([a], [b]) => compare(a.person.id, b.person.id));
+    if (reviewCut) for (const group of winners) reviewCut.selected(group);
     for (const [winner, second] of winners) {
       const { choice, person, offer } = winner;
       if (blocker(person, offer)) continue;
@@ -420,7 +421,7 @@ function arbitrate(pending, grade, blocker, reserve) {
 }
 
 // No reservation or sampling side effects. Preview and commit arbitrate over the same cut of the board.
-export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null, cognition = null, skills = null } = {}) {
+export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null, cognition = null, skills = null, reviewCut = null } = {}) {
   const occupied = new Map(ctx.jobs);
   const targets = new Map(), pending = [], announced = new Map();
   const policy = ctx.config.reviewerPolicy ?? "board";
@@ -455,6 +456,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     const choice = { id, todo: [], pick: null, reasons: [], rejectedCount: 0, reason: null, deferred: null };
     const agents = sessions(ctx, id), busy = assigned(ctx, id), count = agents.length;
     const blocked = canAct(person) || (agents.some(job => !suspended(job)) ? "Steering an agent" : null);
+    reviewCut?.availability(id, blocked);
     const parked = [...ctx.jobs.values()].some(j => j.owner === id && j.parked);
     const interruptible = (busy?.action === "code" || busy?.action === "review") && !busy.returning &&
       busy.phase !== "traveling" && !blocked && !parked;
@@ -473,6 +475,8 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     let waitPriority = -1;
     const observations = new Map();
     function reject(rule, reason, target = null, priority = 0) {
+      if (reviewCut && target != null && (rule.action?.id ?? rule.action) === "review")
+        reviewCut.rejected(id, target, reason);
       // Keep the most actionable blocker even when the diagnostic sample fills up.
       if (priority > waitPriority) {
         choice.reason = reason;
@@ -641,11 +645,13 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
       reject(wins ? prior : offer, `Outranked by ${wins ? offer.rule : prior.rule}`, offer.target);
     }
     const todo = [...unique.values()].sort(order);
+    if (reviewCut && !blocked) for (const offer of todo) if (actionable(offer)) reviewCut.eligible(id, offer);
     const requests = !blocked && (!busy || canSwitch) ? [...deferred.values()].sort((a, b) => a.created - b.created) : null;
     const pick = forced ?? (!blocked && policy === "board" ? todo.find(actionable) : null);
     Object.assign(choice, { todo, pick, deferred: requests,
       reason: pick ? null : blocked || (busy && todo.length ? "Busy" : choice.reason ?? "No matching work") });
     if (pick) {
+      reviewCut?.selected([{ person, offer: pick }]);
       if (pick.action === "review" && policy !== "board") pick.arbitration = { ...grade(person, pick.target), runnerUp: null };
       reserve(person, pick);
     } else if (!blocked && policy !== "board") {
@@ -655,7 +661,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     return choice;
   });
   if (pending.length) {
-    arbitrate(pending, grade, blocker, reserve);
+    arbitrate(pending, grade, blocker, reserve, reviewCut);
     for (const choice of choices) if (choice.deferred)
       choice.deferred = choice.deferred.filter(r => !occupied.has(seat("review", r.target)));
   }

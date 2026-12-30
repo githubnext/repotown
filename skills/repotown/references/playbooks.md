@@ -909,6 +909,20 @@ an active board, a known pull request and an active resident. This is a
 pre-arbitration evaluation, not a promise of an offer: rule filters,
 availability, existing work, pay and assignment can still prevent a claim.
 
+To inspect **actual** local decisions, opt in with
+`world.playbooks.observeReviewDispatch(true)` and pull completed rounds with
+`world.playbooks.takeReviewDispatches()`. It returns `{ capacity, dropped, cuts }`
+and clears them; only the newest `capacity` rounds (default 256) are kept, and
+`dropped` counts evicted ones. `reviewDispatch()` reads only the latest. Nothing
+is emitted to NPC scripts or other event listeners. A cut separates actionable
+offers, selected and competing bids, actual review assignments and encountered
+rejections. `noParticipantsAvailable` concerns only the live availability
+check, not reviewer qualifications. Cuts may be stale and are not saved or
+replicated; disable with `false`.
+It is not a historical queue or wait-time metric. See
+[`spec/review-capacity.md`](../../../spec/review-capacity.md#live-dispatch-cut)
+for exact populations and limitations.
+
 The authoritative server's `assessmentMetrics()` returns provider-level
 request, cache, failure, timeout, cancellation and latency counters, or `null`
 when the configured intelligence has no runtime metrics.

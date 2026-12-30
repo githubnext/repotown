@@ -96,6 +96,11 @@ test("fidelity profile is catalog-backed discovery metadata across Studies trans
   assert.equal(Object.hasOwn(await service.describe("campaign-portfolio"), "fidelityProfile"), false);
   assert.equal(Object.hasOwn(await service.plan("campaign-portfolio"), "fidelityProfile"), false);
   assert.equal(Object.hasOwn((await service.schema("campaign-portfolio"))["x-repotown-study"].scientificContext, "fidelityProfile"), false);
+  const actionsProfile = (await service.describe("actions-capacity")).fidelityProfile;
+  assert.match(actionsProfile.time, /horizonSeconds.*drains/);
+  assert.match(actionsProfile.workload, /fixed-duration attempts/);
+  assert.deepEqual((await service.plan("actions-capacity")).fidelityProfile, actionsProfile);
+  assert.deepEqual((await service.schema("actions-capacity"))["x-repotown-study"].scientificContext.fidelityProfile, actionsProfile);
 
   const resolved = (await validateAndResolveStudy(variant, { cwd, repoRoot: REPO_ROOT })).resolved;
   assert.ok(resolved);

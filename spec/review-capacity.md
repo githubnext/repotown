@@ -85,15 +85,76 @@ Queue observations keep several different states separate:
 - `assignedReviewWork` counts review jobs; `activeReviewWork` counts jobs in
   cognitive review phases. Assignment and active work are not queue-wait clocks.
 
-There is deliberately no `dispatchable` count. The canonical `decide` round
-arbitrates offers using the exact participating reviewer set and a live
-availability callback (including shift, capacity and safe-stop state), along
-with their playbooks, competing work, payroll and reviewer policy. The queue
-observer does not own those inputs at the decision boundary. A synthetic
-eligibility check is only pre-arbitration and cannot establish that the board
-would select the review; invoking a second decision round would instead run a
-counterfactual alongside the real one. Report the measured states above, and
-do not label reviewer eligibility as immediate dispatchability.
+### Live dispatch cut
+
+For an in-process operator, `world.playbooks.observeReviewDispatch(true)` opts
+in. This is not a queue stock, a historical metric, or a counterfactual. A cut
+is captured once in the real `decide` call, not the advisor baseline, status or
+preview, and finalized after every choice in that round has been applied,
+whether or not anyone was assigned.
+
+Collection is pull-based. No callback runs during arbitration and no world
+event is emitted, so NPC scripts, event listeners, traces and room replicas
+never receive a cut, and observing does not change the simulation.
+
+- `takeReviewDispatches()` returns `{ capacity, dropped, cuts }` and clears it;
+  `cuts` are oldest first. It returns null while opted out.
+- Retention is bounded to `capacity` rounds (default 256; set with
+  `observeReviewDispatch(true, { capacity })`, 1 to 1024). When full, the oldest
+  cut is discarded and `dropped` counts it, since opting in or the last take. A
+  nonzero `dropped` means the cuts are incomplete.
+- `reviewDispatch()` reads the latest cut without consuming it, or null. An
+  assigning round can schedule another one simulated second later, within the
+  same `world.step()`, so use `takeReviewDispatches()` to see assignments.
+- Calling `observeReviewDispatch` again, with `true` or `false`, discards
+  unread cuts and resets `dropped`.
+
+The output contains the board time `at`, participating resident IDs, those
+passing the actual availability callback and steering check (`available`),
+and target rows with head and episode. IDs in each row are deduplicated:
+
+- **Review-ready**, in the ordinary pull-level sense, means an open managed
+  PR has outstanding human approvals, checks permit merge, and no known repair
+  blocker. This is not a new reported gauge and does not imply a matching
+  playbook, a free seat or an available, qualified reviewer. In particular,
+  `readyForRereview` above additionally requires a revision.
+- **Reviewer eligibility** from `reviewEligibility` is the reviewer-specific
+  claim predicate before arbitration, not a promise of an offer. The cut's
+  `eligible` instead lists residents whose actual rules produced a priced,
+  willing, focus-permitted, actionable review offer after same-seat deduplication.
+  For sequential board policy each resident sees earlier reservations. It is
+  not an exhaustive cross-product of reviewers and PRs.
+- `selected` lists residents whose review offer was selected as their current
+  bid in any arbitration round, including losing bids and retry bids.
+  `competing` is the subset selected in a group with more than one bid for
+  that seat, including competition against non-review work. Sequential board
+  selections have no simultaneous competing group. These are not assignments.
+- `assigned` records actual review job insertion after all board arbitration
+  and organization gates, even if the job subsequently transitions or ends
+  immediately. It is the observed dispatch, not completed review or service.
+- `rejected` lists distinct reviewer/reason pairs actually encountered for a
+  targeted review rule or bid. A rejection can be an outranked duplicate or
+  lost seat, not necessarily a blocked PR; the same reviewer may also have an
+  eligible offer. Early busy/availability exits, unmatched queries and gated
+  rules do not enumerate target-level rejections, so absence is not evidence
+  that a PR was unblocked.
+- `noParticipantsAvailable` means no participating resident passed that
+  availability and steering check. It includes an empty participant set; it
+  does **not** establish that no qualified reviewer exists or that everyone
+  passing the check can take review work (busy, WIP and other gates still apply).
+  No decision cut is produced for globally off-duty, pending-check, overflow
+  or clean steps. An old cut is not a current availability reading.
+
+The cut is deliberately opt-in, local, and volatile. It is not saved,
+replicated, published in pipeline samples, or restored from a save. Current
+saved explanation rows are capped, coalesced and record selected claims or
+limited rejections, not all arbitration rounds, availability and losing bids.
+Consequently neither historical dispatch counts nor time-weighted queue
+occupancy can be recovered honestly from them. Durable study/replay metrics
+need a versioned save and wire schema, explicit retention and eviction,
+decision-round identities and resume semantics; adding fields to the existing
+validated pipeline stock would also change historical samples. Do not present
+this bounded collector as such a metric.
 
 Approval-only/silent is a proxy: approval with at most 30 active minutes
 (shortest small review plus verification), not evidence of actual comment

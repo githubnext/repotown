@@ -81,17 +81,47 @@ test("testing check retains separate evidence without duplicating finding or res
   assert.equal(ctx.testing.resolvedDefects.length, 1);
 });
 
-test("testing records preserve positional fallback identity for quality bugs without IDs", () => {
+test("legacy no-ID positional testing identity survives restore but cannot follow a resolved quality bug", () => {
   const ctx = context(), p = pull();
+  ctx.seed = 0;
   p.bugs[0].id = undefined;
   initializeTesting(ctx);
   produceTestingDefects(ctx, p);
+  const [record] = ctx.testing.defects.get(p.key);
+  assert.equal(record.id, "p:bug:0");
+  evaluateTestingOnPRCheck(ctx, p, { serial: 1 });
+  assert.equal(p.bugs[0].found, "test");
+  assert.equal(record.testingDiscovery, true);
+  assert.deepEqual(ctx.ledger.correctness, { test: 1, review: 0, knownPending: 1 });
+
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  evaluateTestingOnPRCheck(ctx, p, { serial: 1 });
+  evaluateTestingOnPRCheck(ctx, p, { serial: 2 });
+  assert.equal(ctx.testing.defects.get(p.key).length, 1);
   assert.equal(ctx.testing.defects.get(p.key)[0].id, "p:bug:0");
-  ctx.testing.defects.get(p.key)[0].testingDiscovery = true;
-  p.resolved = [p.bugs.shift()];
-  produceTestingDefects(ctx, p);
+  assert.equal(ctx.testing.defects.get(p.key)[0].evidence.length, 2);
+  assert.equal(ctx.testing.defects.get(p.key)[0].testingDiscovery, true);
+  assert.deepEqual(ctx.ledger.correctness, { test: 1, review: 0, knownPending: 1 });
+
+  const [bug] = p.bugs.splice(0, 1);
+  p.revision = 1;
+  p.resolved = [{ ...bug, resolved: true, resolvingRevision: 1 }];
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  const resolved = JSON.parse(JSON.stringify(p));
+  produceTestingDefects(ctx, resolved);
+  produceTestingDefects(ctx, resolved);
   assert.equal(ctx.testing.resolvedDefects.length, 0);
   assert.equal(ctx.testing.avoidedIncidentCost, 0);
+  assert.equal(ctx.testing.defects.get(resolved.key).length, 0);
+  assert.deepEqual(ctx.ledger.correctness, { test: 1, review: 0, knownPending: 1 });
+
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  produceTestingDefects(ctx, resolved);
+  produceTestingDefects(ctx, resolved);
+  assert.equal(ctx.testing.resolvedDefects.length, 0);
+  assert.equal(ctx.testing.avoidedIncidentCost, 0);
+  assert.equal(ctx.testing.defects.get(resolved.key).length, 0);
+  assert.deepEqual(ctx.ledger.correctness, { test: 1, review: 0, knownPending: 1 });
 });
 
 test("quality findings require ledger counts and fail before updating observed quality", () => {

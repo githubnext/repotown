@@ -12,15 +12,48 @@ export function reviewerEligibility(ctx, item, reviewerId) {
   return evaluateReview(ctx, developer(ctx.config, reviewerId), item);
 }
 
+// A single live decision cut. Sets deduplicate repeated rules and arbitration rounds.
+export function reviewDispatchCut(ctx) {
+  const targets = new Map(), available = [];
+  const row = id => {
+    if (!targets.has(id)) {
+      const item = ctx.items.get(id);
+      targets.set(id, { id, head: item?.head ?? null, episode: item?.episode ?? null,
+        eligible: new Set(), selected: new Set(), competing: new Set(), assigned: new Set(), rejected: new Set() });
+    }
+    return targets.get(id);
+  };
+  return {
+    availability(id, blocked) { if (!blocked) available.push(id); },
+    eligible(id, offer) { if (offer.action === "review") row(offer.target).eligible.add(id); },
+    rejected(id, target, reason) { row(target).rejected.add(JSON.stringify([id, reason])); },
+    selected(group) {
+      const reviews = group.filter(bid => bid.offer.action === "review");
+      for (const { person, offer } of reviews) {
+        row(offer.target).selected.add(person.id);
+        if (group.length > 1) row(offer.target).competing.add(person.id);
+      }
+    },
+    assigned(id, target) { row(target).assigned.add(id); },
+    result(participants) {
+      return { at: ctx.now, participants: [...participants], available,
+        noParticipantsAvailable: available.length === 0,
+        targets: [...targets.values()].map(({ id, head, episode, eligible, selected, competing, assigned, rejected }) => ({
+          id, head, episode, eligible: [...eligible].sort(), selected: [...selected].sort(),
+          competing: [...competing].sort(), assigned: [...assigned].sort(),
+          rejected: [...rejected].sort().map(entry => { const [reviewer, reason] = JSON.parse(entry); return { reviewer, reason }; }),
+        })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) };
+    },
+  };
+}
+
 /**
  * Observe the review queue without collapsing distinct work states into one backlog.
  * `readyForRereview` retains the repair playbook's re-review-readiness definition, not
  * reviewer eligibility or merge readiness. Eligibility is reviewer-specific and does
- * not imply the board will dispatch that resident. This observer cannot truthfully
- * report dispatchability: the board's `decide` arbitration needs the exact participating
- * residents and live availability callback at its choice boundary. Reconstructing either
- * here would measure a counterfactual, while running arbitration here would duplicate the
- * decision round. Active work counts cognitive review phases; it is not an elapsed-time
+ * not imply the board will dispatch that resident. This snapshot cannot reconstruct
+ * dispatchability; the separate opt-in live decision cut records actual offers.
+ * Active work counts cognitive review phases; it is not an elapsed-time
  * or service-clock measure.
  * The legacy AI backlog predicate is retained as an adapter for its historical metric.
  */

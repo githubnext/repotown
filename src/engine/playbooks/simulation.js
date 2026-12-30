@@ -9,7 +9,7 @@ import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.j
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
-import { reviewerEligibility } from "./review-queue-measurement.js";
+import { reviewDispatchCut, reviewerEligibility } from "./review-queue-measurement.js";
 import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review-path.js";
 import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotals, runs, same, validatePool } from "./runners.js";
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
@@ -716,6 +716,8 @@ function restore(host, step, input) {
 /** One local board per world. There is no polling timer or shared RNG stream. */
 export function createPlaybooks(host, saved) {
   const step = simulationStep(host.game.step);
+  // Operator diagnostics are pulled from here, never emitted: world events reach NPC scripts.
+  let reviewDispatches = null, lastReviewDispatch = null, reviewDispatchContext = null;
   // Until the first assignment, store only declarations. Designing a playbook must not
   // start the simulation clock, open failure episodes or change the next decision.
   const unassigned = new Map();
@@ -1632,8 +1634,9 @@ export function createPlaybooks(host, saved) {
     ctx.waiting.clear();
     const canAct = person => unavailable(ctx, person, ready);
     const baseline = advisor && new Map(decide(ctx, ids, canAct, { claimsOnly: true }).map(row => [row.id, row.pick]));
+    const reviewCut = reviewDispatches ? reviewDispatchCut(ctx) : null;
     for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, canAct,
-      { claimsOnly: true, study: host.study, cognition: advisor, skills: host.skills })) {
+      { claimsOnly: true, study: host.study, cognition: advisor, skills: host.skills, reviewCut })) {
       if (ctx.org && pick && (investing(ctx, id) || !assigned(ctx, id) && steward(ctx, pick, record))) continue;
       if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
       const m = ctx.minds.get(id);
@@ -1690,6 +1693,7 @@ export function createPlaybooks(host, saved) {
       ctx.payroll.available -= job.pay;
       ctx.payroll.reserved += job.pay;
       ctx.jobs.set(job.seat, job);
+      if (job.action === "review") reviewCut?.assigned(id, job.target);
       if (ctx.discussion?.target === job.target && ctx.discussion.state === "accepted" && ["code", "delegate"].includes(job.action)) {
         ctx.discussion.state = "implementing";
         ctx.discussion.records.at(-1).state = "implementing";
@@ -1721,6 +1725,13 @@ export function createPlaybooks(host, saved) {
         const event = transition(ctx, job, host);
         if (event) release(job, event, false);
       }
+    }
+    if (reviewCut) {
+      lastReviewDispatch = reviewCut.result(ids);
+      reviewDispatchContext = ctx;
+      const { cuts, capacity } = reviewDispatches;
+      cuts.push(structuredClone(lastReviewDispatch));
+      if (cuts.length > capacity) { cuts.shift(); reviewDispatches.dropped++; }
     }
   }
 
@@ -2212,6 +2223,19 @@ export function createPlaybooks(host, saved) {
   }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, reviewEligibility, snapshot, delivery, save, room,
+    observeReviewDispatch(enabled, { capacity = 256 } = {}) {
+      if (typeof enabled !== "boolean") fail("Expected a boolean");
+      if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1024) fail("capacity must be an integer from 1 to 1024");
+      reviewDispatches = enabled ? { capacity, dropped: 0, cuts: [] } : null;
+      lastReviewDispatch = reviewDispatchContext = null;
+    },
+    reviewDispatch: () => reviewDispatches && reviewDispatchContext === ctx ? structuredClone(lastReviewDispatch) : null,
+    takeReviewDispatches() {
+      if (!reviewDispatches) return null;
+      const { capacity, dropped, cuts } = reviewDispatches;
+      reviewDispatches = { capacity, dropped: 0, cuts: [] };
+      return { capacity, dropped, cuts };
+    },
     architecture: (target = undefined, actor = undefined) => architectureView(ctx, target, actor),
     discussion: (actor = undefined) => ctx?.discussion ? discussionView(ctx.discussion, actor) : null,
     deliberationMetrics: () => discussionMetrics(ctx?.discussion), discuss,

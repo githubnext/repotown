@@ -827,6 +827,13 @@
     "title": "Shared Actions runners",
     "question": "Can two more Linux runners clear a shared queue of builds and automation?",
     "odd": "actions.md",
+    "fidelityProfile": {
+      "executionPath": "public/cracktro/studies/actions-capacity.js selects the synthetic Actions workload or the offline workload adapter; both use the Actions runtime.",
+      "granularity": "Individual workflows and jobs share configured runner capacity. The registered synthetic arms compare two and four Linux runners across eight repositories; variants may change these settings.",
+      "time": "Synthetic trials observe four 30-minute steps without draining. Imported replay uses one worker step, observes at the workload's horizonSeconds, then drains selected arrivals for completion metrics.",
+      "workload": "The default workload uses seeded synthetic arrivals. An imported workload supplies fixed-duration attempts and dependencies; runner service excludes source queue, pickup and embedded inference time.",
+      "basis": "spec/empirical/actions.md"
+    },
     "metrics": ["backlog", "p95", "success", "cancellations", "wasted", "cost", "inference", "utilization", "violations", "workflowElapsed", "agentStartDelay", "runnerSeconds", "knownCredits", "missingCreditAttempts"],
     "metricDefinitions": {
       "p95": { "unit": "seconds", "direction": "lower", "description": "Eligible job wait. Offline replay uses nearest-rank P95 across all selected jobs after drain, including zero waits." },

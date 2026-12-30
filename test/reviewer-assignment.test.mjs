@@ -7,7 +7,7 @@ import { decide, describe, eligible, evaluateReview, needsRepair, pruneReceipts,
 import { reviewerScores } from "../src/engine/playbooks/decision.js";
 import { filtersFor, projectPlaybook, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { definePlaybook, materialize, sample, STARTERS } from "../src/engine/playbooks/manifest.js";
-import { measureReviewQueue } from "../src/engine/playbooks/review-queue-measurement.js";
+import { measureReviewQueue, reviewDispatchCut } from "../src/engine/playbooks/review-queue-measurement.js";
 import { developer, settings, WEEK } from "../src/engine/playbooks/settings.js";
 import { createArchitecture } from "../src/engine/software/graph.js";
 
@@ -143,6 +143,157 @@ test("review arbitration changes the winner, not pay or utility; losers can bid 
   assert.deepEqual(lost.todo, []);
   assert.equal(ctx.payroll.available, 2);
   assert.equal(ctx.jobs.size + ctx.cooldowns.size + ctx.minds.size, 0);
+});
+
+test("live review cuts deduplicate bids and distinguish eligibility, competition and availability", () => {
+  const ctx = fixture("expert"), control = fixture("expert");
+  const original = ctx.books.get("town.review");
+  ctx.books.set("duplicate", { ...original, rules: [...original.rules, ...original.rules] });
+  const cut = reviewDispatchCut(ctx);
+  const selected = decide(ctx, ctx.roster(), () => null, { claimsOnly: true, reviewCut: cut });
+  const reference = decide(control, control.roster(), () => null, { claimsOnly: true });
+  assert.deepEqual(selected.map(c => describe(c.pick)), reference.map(c => describe(c.pick)));
+  const rows = cut.result(ctx.roster()).targets;
+  assert.deepEqual(rows.map(({ id, eligible, selected, competing, assigned }) =>
+    ({ id, eligible, selected, competing, assigned })), [
+    { id: "one", eligible: ["a", "b"], selected: ["a", "b"], competing: ["a", "b"], assigned: [] },
+    { id: "two", eligible: ["a", "b"], selected: ["a"], competing: [], assigned: [] },
+  ]);
+  const unavailable = reviewDispatchCut(ctx);
+  decide(ctx, ctx.roster(), () => "Off shift", { claimsOnly: true, reviewCut: unavailable });
+  assert.deepEqual(unavailable.result(ctx.roster()), { at: ctx.now, participants: ["a", "b"],
+    available: [], noParticipantsAvailable: true, targets: [] });
+  ctx.payroll.available = 0;
+  const blocked = reviewDispatchCut(ctx);
+  decide(ctx, ctx.roster(), () => null, { claimsOnly: true, reviewCut: blocked });
+  assert.equal(blocked.result(ctx.roster()).noParticipantsAvailable, false);
+  for (const row of blocked.result(ctx.roster()).targets) {
+    assert.deepEqual(row.eligible, []);
+    assert.deepEqual(row.rejected, [{ reviewer: "a", reason: "Not enough payroll" },
+      { reviewer: "b", reason: "Not enough payroll" }]);
+  }
+  const sequential = fixture("board"), boardCut = reviewDispatchCut(sequential);
+  decide(sequential, sequential.roster(), () => null, { claimsOnly: true, reviewCut: boardCut });
+  assert.deepEqual(boardCut.result(sequential.roster()).targets.map(row => [row.id, row.selected, row.competing]),
+    [["one", ["a"], []], ["two", ["b"], []]]);
+});
+
+test("operator observes only real claims without changing the saved trajectory", () => {
+  const data = { ...C.emptyCity("sample/review"), people: [{ id: "a", avatar: "ducky" }, { id: "b", avatar: "mona" }],
+    pulls: [{ id: "p", author: "copilot", health: 100, checks: "success", work: { regions: ["left", "right"] } }] };
+  const game = { step: 1 / 72, seed: "dispatch-cut", simulation: { reviewerPolicy: "expert", setupMinutes: 0,
+    manualMinutes: 0, meetings: [], focusMinutes: 1, developers: { a: person(15), b: person(95) } } };
+  const observed = C.createWorld(data, game), control = C.createWorld(data, game), book = starter("review");
+  for (const w of [observed, control]) w.playbooks.enable(book, ["a", "b"]);
+  observed.playbooks.observeReviewDispatch(true);
+  assert.equal(observed.playbooks.reviewDispatch(), null);
+  observed.playbooks.preview(book, ["a", "b"]);
+  assert.equal(observed.playbooks.reviewDispatch(), null);
+  let captured;
+  for (let i = 0; i < 300 && !captured; i++) {
+    observed.step(); control.step();
+    captured = observed.playbooks.takeReviewDispatches().cuts.find(cut => cut.targets.some(row => row.assigned.length));
+  }
+  assert.ok(captured);
+  const row = captured.targets.find(target => target.id === "p");
+  assert.deepEqual(row.eligible, ["a", "b"]);
+  assert.deepEqual(row.selected, ["a", "b"]);
+  assert.deepEqual(row.competing, ["a", "b"]);
+  assert.deepEqual(row.assigned, ["b"]);
+  const before = observed.playbooks.reviewDispatch();
+  observed.playbooks.status("a");
+  observed.playbooks.preview(book, ["a", "b"]);
+  assert.deepEqual(observed.playbooks.reviewDispatch(), before);
+  for (let i = 0; i < 144; i++) { observed.step(); control.step(); }
+  assert.deepEqual({ ...saveOf(observed), saved: null }, { ...saveOf(control), saved: null });
+  const saved = structuredClone(saveOf(observed));
+  const restored = C.createWorld(saved.data, game, { lots: saved.lots, playbookState: saved.playbooks });
+  restored.playbooks.observeReviewDispatch(true);
+  assert.equal(restored.playbooks.reviewDispatch(), null);
+  observed.playbooks.observeReviewDispatch(false);
+  assert.equal(observed.playbooks.reviewDispatch(), null);
+});
+
+function observedRound({ pulls = [{ id: "p" }], participants = ["a"], simulation = {} } = {}) {
+  const data = { ...C.emptyCity("sample/review"),
+    people: [{ id: "a", avatar: "ducky" }, { id: "b", avatar: "mona" }],
+    pulls: pulls.map(p => ({ author: "copilot", checks: "success", ...p })) };
+  const world = C.createWorld(data, { step: 1 / 72, seed: "dispatch-round", simulation: { setupMinutes: 0,
+    manualMinutes: 0, meetings: [], developers: { a: person(80), b: person(80) }, ...simulation } });
+  world.playbooks.enable(starter("review"), participants);
+  world.playbooks.observeReviewDispatch(true);
+  let cuts = [];
+  for (let i = 0; i < 300 && !cuts.length; i++) {
+    world.step();
+    ({ cuts } = world.playbooks.takeReviewDispatches());
+  }
+  return { world, cuts, cut: cuts[0] };
+}
+const jobs = world => world.playbooks.save().jobs;
+
+test("a completed round without assignments still reports its cut", () => {
+  const { world, cut } = observedRound({ pulls: [{ id: "p", checks: "failure" }] });
+  assert.ok(cut);
+  assert.deepEqual(cut.available, ["a"]);
+  assert.equal(cut.noParticipantsAvailable, false);
+  assert.ok(cut.targets.every(t => !t.eligible.length && !t.selected.length && !t.assigned.length));
+  assert.equal(jobs(world).length, 0);
+});
+
+test("a round whose offers are all rejected reports each rejection", () => {
+  const { world, cut } = observedRound({ participants: ["a", "b"], simulation: { weeklyCoins: 0 } });
+  assert.ok(cut);
+  assert.deepEqual(cut.targets.map(({ id, eligible, assigned, rejected }) => ({ id, eligible, assigned, rejected })), [
+    { id: "p", eligible: [], assigned: [], rejected: [{ reviewer: "a", reason: "Not enough payroll" },
+      { reviewer: "b", reason: "Not enough payroll" }] },
+  ]);
+  assert.equal(jobs(world).length, 0);
+});
+
+test("a round with multiple choices keeps its assignments after a later no-pick round replaces the latest", () => {
+  const { world, cuts, cut } = observedRound({ pulls: [{ id: "p" }, { id: "q" }], participants: ["a", "b"] });
+  assert.ok(cut);
+  assert.deepEqual(cut.targets.flatMap(t => t.assigned).sort(), ["a", "b"]);
+  assert.equal(jobs(world).length, 2);
+  assert.equal(cuts.filter(c => c.at === cut.at).length, 1);
+  const latest = world.playbooks.reviewDispatch();
+  assert.deepEqual(latest, cuts.at(-1));
+  assert.ok(latest.at > cut.at);
+  assert.ok(latest.targets.every(t => !t.assigned.length));
+});
+
+test("the dispatch collector keeps the newest rounds and counts the ones it drops", () => {
+  const run = capacity => {
+    const world = C.createWorld({ ...C.emptyCity("sample/review"), people: [{ id: "a", avatar: "ducky" }],
+      pulls: [{ id: "p", author: "copilot", checks: "success" }] },
+    { step: 1 / 72, seed: "dispatch-drop", simulation: { setupMinutes: 0, manualMinutes: 0, meetings: [],
+      developers: { a: person(80) } } });
+    world.playbooks.enable(starter("review"), ["a"]);
+    world.playbooks.observeReviewDispatch(true, { capacity });
+    for (let i = 0; i < 300; i++) world.step();
+    return world;
+  };
+  const all = run(1024).playbooks.takeReviewDispatches(), world = run(1);
+  assert.equal(all.dropped, 0);
+  assert.ok(all.cuts.length > 1);
+  assert.deepEqual(world.playbooks.takeReviewDispatches(),
+    { capacity: 1, dropped: all.cuts.length - 1, cuts: all.cuts.slice(-1) });
+  assert.deepEqual(world.playbooks.takeReviewDispatches(), { capacity: 1, dropped: 0, cuts: [] });
+  world.playbooks.observeReviewDispatch(false);
+  assert.equal(world.playbooks.takeReviewDispatches(), null);
+  assert.throws(() => world.playbooks.observeReviewDispatch(true, { capacity: 0 }), /capacity/);
+});
+
+test("a round with no available participants reports that, not a lack of qualified reviewers", () => {
+  const away = { skills: { ui: 80 },
+    calendar: { absences: [{ start: "1970-01-05T00:00:00Z", end: "2100-01-01T00:00:00Z" }] } };
+  const { world, cut } = observedRound({ participants: ["a", "b"], simulation: { developers: { a: away, b: away } } });
+  assert.ok(cut);
+  assert.deepEqual(cut.participants, ["a", "b"]);
+  assert.deepEqual(cut.available, []);
+  assert.equal(cut.noParticipantsAvailable, true);
+  assert.deepEqual(cut.targets, []);
+  assert.deepEqual(world.playbooks.reviewEligibility("p", "a"), { eligible: true, reason: null });
 });
 
 test("only the human who finishes earns a receipt, preserved across save and preview", () => {

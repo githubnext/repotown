@@ -137,10 +137,18 @@ Each implementation change can introduce zero or more latent `Defect` entities. 
 
 Playbook quality bugs retain their existing IDs in testing records: a record ID is
 `<pull id>:bug:<bug id>` (with the existing array-index fallback only when a bug
-has no ID). A resolved bug without an ID cannot be matched to that positional
-fallback once it leaves the active array; this legacy case requires an explicit
-identity migration. Repeated checks add evidence to that same record; they do not
-re-discover a quality bug or credit avoided incident cost more than once.
+has no ID). That fallback is `<pull id>:bug:<active-array-index>`; the index is
+not retained when the quality bug moves to `resolved`, so its testing record
+cannot be matched after that transition. The legacy shape has no persisted
+identity or source index from which to recover the attribution, and matching
+resolved bugs by order or content could assign evidence and avoided incident
+cost to the wrong defect. Assigning a stable identity before resolution and
+recovering historical testing records would change saved identity and the
+seeded testing-defect keys; it needs an explicit versioned migration and
+scientific/reproducibility review. Until then, preserve the current behavior:
+do not transfer or credit a positional record after resolution. Repeated checks
+add evidence to the same active record; they do not re-discover a quality bug
+or credit avoided incident cost more than once.
 Avoided incident cost is credited only when a testing-discovered defect is
 resolved. Quality and testing discoveries use the same discovery-recording
 mechanism, while testing evidence remains separate from the quality finding.
@@ -322,6 +330,16 @@ and version. Combining valuations additionally needs an explicit rate policy
 for labor and non-labor entries. Until those inputs exist, report hours and
 ledger costs separately; do not infer missing hours from cost totals or add
 ledger estimates to observed hours.
+
+The testing Study's `humanWorkloadHours` is modeled allocation, not scheduler
+observation. Its ledger IDs sometimes encode a revision or asset, while some
+live-town IDs also encode an actor; persisted IDs alone do not link individual
+amounts, quantities or work intervals to scheduler transactions. Some direct
+charges include implementation valuations rather than recorded labor quantities.
+The available scheduler labor aggregate therefore cannot establish which
+testing estimates overlap observed human work. Runner service seconds, valued
+compute charges and counterfactual avoided incident cost likewise remain
+separate measures, not additional human labor or realized expenditure.
 
 ### Break-even measurement versions
 

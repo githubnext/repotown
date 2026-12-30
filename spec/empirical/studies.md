@@ -160,8 +160,8 @@ empirical validity or complete domain constraints.
 There is no authoritative cross-study mechanism/model registry; do not infer
 mechanism coverage from worker names, fidelity labels, or similar parameters.
 The catalog's optional `fidelityProfile` records explicitly evidenced execution
-path, granularity, time and workload assumptions for enterprise-campaign-surge,
-with an ODD reference. It describes the template, not external validity or a
+path, granularity, time and workload assumptions for enterprise-campaign-surge
+and actions-capacity, with ODD references. It describes the template, not external validity or a
 guarantee that a variant uses the registered horizon. An absent profile means
 unknown, not absent mechanisms. Profiles are current discovery metadata, not
 part of persisted run manifests or definition fingerprints; historical runs
