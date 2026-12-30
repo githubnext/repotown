@@ -657,8 +657,17 @@
     "title": "Shared Actions runners",
     "question": "Can two more Linux runners clear a shared queue of builds and automation?",
     "odd": "actions.md",
-    "metrics": ["backlog", "p95", "success", "cancellations", "wasted", "cost", "inference", "utilization", "violations"],
-    "assets": ["actions-workload.js", "runner-commons.js", "commons-exercise.js"]
+    "metrics": ["backlog", "p95", "success", "cancellations", "wasted", "cost", "inference", "utilization", "violations", "workflowElapsed", "agentStartDelay", "runnerSeconds", "knownCredits", "missingCreditAttempts"],
+    "metricDefinitions": {
+      "p95": { "unit": "seconds", "direction": "lower", "description": "Eligible job wait. Offline replay uses nearest-rank P95 across all selected jobs after drain, including zero waits." },
+      "inference": { "unit": "credits", "direction": "neutral", "description": "AI credits. Offline replay counts exported credits once per attempt and leaves the total missing if any attempt has unknown credits." },
+      "workflowElapsed": { "unit": "seconds", "direction": "lower", "aggregation": "nearest-rank P95 across all selected workflows after drain", "description": "Offline replay only: endedAt minus createdAt, including completions after the observation cutoff." },
+      "agentStartDelay": { "unit": "seconds", "direction": "lower", "aggregation": "nearest-rank P95 across all selected agent starts", "description": "Offline replay only: agent startedAt minus workflow createdAt; distinct from workflow start." },
+      "runnerSeconds": { "unit": "seconds", "direction": "neutral", "description": "Offline replay only: total runner service, excluding source queue, pickup and additional inference time." },
+      "knownCredits": { "unit": "credits", "direction": "neutral", "description": "Offline replay only: sum of known AI credits, once per attempt; not a total when missingCreditAttempts is nonzero." },
+      "missingCreditAttempts": { "unit": "count", "direction": "neutral", "description": "Offline replay only: attempts whose exported AI credits are null, not zero." }
+    },
+    "assets": ["actions-workload.js", "runner-commons.js", "commons-exercise.js", "actions-offline.js", "offline-workload.js"]
   },
   {
     "id": "trusted-maintainer",

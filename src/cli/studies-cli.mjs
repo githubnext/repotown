@@ -330,6 +330,69 @@ export const studiesCommand = {
 
     // ---------- Authoring & Planning ----------
     {
+      name: "import-workload",
+      category: "Authoring",
+      summary: "Import local JSONL workload sources into a validated actions-capacity study variant",
+      positionals: [{ name: "file", required: true, variadic: true, description: "Local JSONL workload source file (repeatable)" }],
+      options: {
+        id: { type: "string", valueName: "ID", description: "New lowercase study ID" },
+        "source-revision": { type: "string", valueName: "SHA", description: "Source revision recorded for every JSONL file" },
+        "from-time": { type: "string", valueName: "RFC3339", description: "Inclusive workload start time" },
+        "until-time": { type: "string", valueName: "RFC3339", description: "Exclusive workload end time" },
+        "horizon-seconds": { type: "string", valueName: "N", description: "Simulation horizon in seconds" },
+        capacities: { type: "string", valueName: "1,2,3", description: "Comma-separated capacity variants" },
+        "include-baseline": { type: "boolean", description: "Include the agent-job-only baseline arm" },
+        scenario: { type: "string", valueName: "FILE", description: "Optional scenario JSON file shared by all source JSONL files" },
+      },
+      examples: [
+        "repotown studies import-workload jobs.jsonl --id gh-cao --source-revision 4a2f3c1d0b2e4f5a6b7c8d9e0f1a2b3c4d5e6f70 --json",
+        "repotown studies import-workload jobs-a.jsonl jobs-b.jsonl --id gh-cao --source-revision 4a2f3c1d0b2e4f5a6b7c8d9e0f1a2b3c4d5e6f70 --capacities 1,2,4 --out study.json",
+      ],
+      async run({ positionals: files, values, cwd, repoRoot, stdout }) {
+        if (!values.id) throw usageError("Missing required --id <ID> option.");
+        if (!values["source-revision"]) throw usageError("Missing required --source-revision <SHA> option.");
+        if (!files.length) throw usageError("Provide at least one JSONL workload file.");
+
+        const sources = [];
+        const scenario = values.scenario
+          ? JSON.parse(await readFile(resolve(cwd, values.scenario), "utf8"))
+          : undefined;
+        for (const file of files) {
+          sources.push({
+            jsonl: await readFile(resolve(cwd, file), "utf8"),
+            sourceRevision: values["source-revision"],
+            ...(scenario !== undefined ? { scenario } : {}),
+          });
+        }
+        const capacities = values.capacities === undefined
+          ? undefined
+          : parseSeedList(values.capacities, "--capacities").map(Number);
+        if (capacities?.some(capacity => capacity < 1)) {
+          throw usageError("Invalid --capacities. Every capacity must be >= 1.");
+        }
+
+        const service = createStudiesService({ cwd, repoRoot });
+        const result = await withCliErrors(() => service.importWorkload({
+          id: values.id,
+          sources,
+          filters: (values["from-time"] || values["until-time"])
+            ? {
+              ...(values["from-time"] ? { from: values["from-time"] } : {}),
+              ...(values["until-time"] ? { until: values["until-time"] } : {}),
+            }
+            : undefined,
+          capacities,
+          horizonSeconds: parseNumberFlag(values["horizon-seconds"], "--horizon-seconds", { integer: true, min: 1 }),
+          includeBaseline: Boolean(values["include-baseline"]),
+        }));
+        await emitOutput(result.spec, {
+          values,
+          stdout,
+          formatText: spec => `Imported workload study "${spec.id}" (${sources.length} source(s)).`,
+        });
+      },
+    },
+    {
       name: "create",
       category: "Authoring",
       summary: "Create and validate a new study variant definition from a template",

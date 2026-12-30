@@ -768,6 +768,7 @@ export function createStudiesService(config = {}) {
       coreOperations: [
         "list", "search", "describe", "schema", "capabilities",
         "create", "validate", "register", "plan", "estimate",
+        "importWorkload",
         "run", "runs", "status", "events", "logs",
         "cancel", "resume", "retry",
         "results", "metrics", "compare", "explain", "diagnose",
@@ -823,6 +824,30 @@ export function createStudiesService(config = {}) {
       warnings: check.warnings,
       normalized: check.normalized,
     };
+  }
+
+  /**
+   * Import opt-in workload data and create a validated actions-capacity study variant.
+   * @param {{
+   *   id: string,
+   *   sources: Array<{ jsonl: string, sourceRevision: string, scenario?: Record<string, any> }>,
+   *   filters?: { from?: string, until?: string, multiJobOnly?: boolean },
+   *   capacities?: number[],
+   *   horizonSeconds?: number,
+   *   includeBaseline?: boolean
+   * }} input
+   */
+  async function importWorkload(input) {
+    const { createWorkloadStudy } = await import("./workload.mjs");
+    const spec = createWorkloadStudy(input);
+    const check = await validate(spec);
+    if (!check.valid) {
+      throw validationStudyError(
+        `Imported workload study failed validation: ${check.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`,
+        check.errors,
+      );
+    }
+    return { spec: check.normalized ?? spec };
   }
 
   /**
@@ -2253,6 +2278,7 @@ export function createStudiesService(config = {}) {
     },
     create,
     validate,
+    importWorkload,
     register,
     plan,
     estimate,
