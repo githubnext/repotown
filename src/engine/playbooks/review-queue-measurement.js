@@ -16,8 +16,12 @@ export function reviewerEligibility(ctx, item, reviewerId) {
  * Observe the review queue without collapsing distinct work states into one backlog.
  * `readyForRereview` retains the repair playbook's re-review-readiness definition, not
  * reviewer eligibility or merge readiness. Eligibility is reviewer-specific and does
- * not imply the board will dispatch that resident. Active work counts cognitive review
- * phases; it is not an elapsed-time or service-clock measure.
+ * not imply the board will dispatch that resident. This observer cannot truthfully
+ * report dispatchability: the board's `decide` arbitration needs the exact participating
+ * residents and live availability callback at its choice boundary. Reconstructing either
+ * here would measure a counterfactual, while running arbitration here would duplicate the
+ * decision round. Active work counts cognitive review phases; it is not an elapsed-time
+ * or service-clock measure.
  * The legacy AI backlog predicate is retained as an adapter for its historical metric.
  */
 export function measureReviewQueue(ctx, { reviewerIds = [], includeLegacyAIBacklog = false } = {}) {

@@ -312,6 +312,37 @@ test("shared queue observations retain reviewer-specific eligibility", () => {
   assert.deepEqual(row.reviewers.b, { eligible: true, reason: null });
 });
 
+test("review observations distinguish eligibility, occupied work and blocked review without implying dispatchability", () => {
+  const ctx = fixture("expert");
+  const assigned = ctx.items.get("one");
+  assigned.managed = true;
+  assigned.H = ["one", 1];
+  ctx.jobs.set("pull:one", { action: "review", owner: "b", target: "one", phase: "working" });
+  Object.assign(ctx.items.get("two"), { managed: true, H: ["two", 1] });
+  ctx.model.byId.get("two").checks = "pending";
+
+  const before = JSON.stringify({ jobs: [...ctx.jobs], payroll: ctx.payroll, receipts: ctx.receipts });
+  const observation = measureReviewQueue(ctx, { reviewerIds: ["a", "b"] });
+  const claimed = observation.rows.find(row => row.id === "one");
+  const blocked = observation.rows.find(row => row.id === "two");
+
+  assert.equal(claimed.reviewRequired, true);
+  assert.equal(claimed.assigned, true);
+  assert.equal(claimed.active, true);
+  assert.equal(claimed.owner, "b");
+  assert.deepEqual(claimed.reviewers.a, { eligible: true, reason: null });
+  assert.deepEqual(claimed.reviewers.b, { eligible: true, reason: null });
+  assert.equal(decide(ctx, ["a"], () => null, { onlyTarget: "one", onlyAction: "review" })[0].pick, null);
+
+  assert.equal(blocked.reviewRequired, true);
+  assert.equal(blocked.assigned, false);
+  assert.deepEqual(blocked.reviewers.a, { eligible: false, reason: "Waiting for green checks" });
+  assert.equal(observation.humanSeats, 2);
+  assert.equal(observation.assignedReviewWork, 1);
+  assert.equal(observation.activeReviewWork, 1);
+  assert.equal(JSON.stringify({ jobs: [...ctx.jobs], payroll: ctx.payroll, receipts: ctx.receipts }), before);
+});
+
 test("re-review readiness remains distinct from individual review eligibility", () => {
   const ctx = fixture("board", { a: person(70) }), p = ctx.items.get("one"), e = ctx.model.byId.get(p.id);
   ctx.reports = [];

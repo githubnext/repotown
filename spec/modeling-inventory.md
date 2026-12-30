@@ -68,8 +68,9 @@ another execution path.
 | Going Viral | Versioned educational scenario over Automation Tax | Preserve game, underlying model and measurement versions; do not pool historical outputs whose definitions changed. See its [protocol](empirical/going-viral.md). |
 
 Study metadata and provenance already reside in the catalog and Studies
-service. Comparisons carry explicitly recorded study-level limitations by run;
-they do not yet propagate limitations by mechanism or measurement. Complete
+service. Comparisons carry explicitly recorded limitations by run; Enterprise
+Campaign Surge also declares measurement-scoped limitations. General
+mechanism-level propagation and complete per-measurement coverage remain open. Complete
 per-study fidelity profiles and supported-intervention declarations are
 **not yet established** by this inventory. Existing protocols remain authoritative. Where a protocol lacks a
 unit, clock, random-stream owner, observation cutoff, resource constraint or

@@ -2,10 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import C from "../src/engine/index.js";
 import { createDeveloperProfile } from "../src/engine/developer-model.js";
-import { interval } from "../src/engine/playbooks/attention.js";
+import { interval, observeScheduledHumanWork } from "../src/engine/playbooks/attention.js";
 import { accountSupervision, observeSupervisionIntervals } from "../src/engine/playbooks/supervision.js";
 import { saveOf } from "../src/engine/picker.js";
 import { HOUR, settings } from "../src/engine/playbooks/settings.js";
+
+test("scheduled human work projects the selected clocks without charging them", () => {
+  const steering = { owner: "ada", action: "delegate", phase: "verify" };
+  const travel = { owner: "grace", action: "code", phase: "traveling", left: 60 };
+  const agent = { owner: "ada", action: "delegate", phase: "edit" };
+  const project = { owner: "lin", recipient: "mona", left: 100 };
+  const input = structuredClone({ steering, travel, agent, project });
+  const rows = observeScheduledHumanWork([steering, travel, agent], [project], 60);
+  assert.deepEqual(rows.map(({ id, seconds, travelSeconds, engineeringSeconds }) =>
+    [id, seconds, travelSeconds, engineeringSeconds]), [
+    ["lin", 60, 0, 0], ["mona", 60, 0, 0],
+    ["ada", 60, 0, 60], ["grace", 60, 60, 0],
+  ]);
+  assert.equal(rows[0].project, project);
+  assert.equal(rows[2].job, steering);
+  assert.deepEqual({ steering, travel, agent, project }, input);
+});
 
 test("one human clock serves sessions in turn while agents run and CI waits, conserving interrupted effort", () => {
   const profile = createDeveloperProfile(1, "ducky"), clock = profile.supervision;
@@ -59,13 +76,46 @@ test("jobs and organization projects spend a resident's time under the same avai
       held: new Set(), books: new Map(), items: new Map(), model: { byId: new Map() },
       minds: new Map(interrupted ? ids.map(id => [id, { until: now + 1000 }]) : []),
       meeting: inMeeting ? { action: "meeting", people: ids, end: now + 1000 } : null,
-      org: { projects: [project], invested: 0, actors: new Map(ids.map(id => [id, { employed: true, seconds: 0 }])) },
+      org: { projects: [project], invested: 0, actors: new Map(ids.map(id =>
+        [id, { employed: true, seconds: 0, developerProfile: createDeveloperProfile(1, id) }])) },
       stats: { steeringSeconds: 0, travelSeconds: 0, meetingSeconds: 0 },
     };
     interval(ctx, now + 60, { capacity: () => noCapacity ? 0 : 1 });
     const spent = mask ? 0 : 60;
     assert.deepEqual([100 - job.left, 100 - project.left, ctx.org.invested], [spent, spent, spent], `mask ${mask}`);
+    assert.deepEqual(ids.map(id => ctx.org.actors.get(id).seconds), [spent, spent], `mask ${mask}`);
+    assert.deepEqual(ids.map(id => ctx.org.actors.get(id).developerProfile.supervision.humanSeconds),
+      [spent, 0], `mask ${mask}`);
   }
+});
+
+test("a project reserves both participants while the owner's agent continues independently", () => {
+  const people = ["ada", "grace"];
+  const actors = new Map(people.map(id => [id, {
+    employed: true, seconds: 0, developerProfile: createDeveloperProfile(1, id),
+  }]));
+  const verify = { owner: "ada", action: "delegate", target: "verify", phase: "verify", ready: 1, left: 100 };
+  const agent = { owner: "ada", action: "delegate", target: "agent", phase: "edit", left: 100, productiveSeconds: 0 };
+  const other = { owner: "grace", action: "delegate", target: "other", phase: "verify", ready: 1, left: 100 };
+  const project = { owner: "ada", recipient: "grace", left: 60 };
+  const ctx = {
+    config: settings({ developerModel: true }), now: 10 * HOUR, wake: Infinity,
+    jobs: new Map([verify, agent, other].map(job => [job.target, job])),
+    held: new Set(), books: new Map(), minds: new Map(), items: new Map(), model: { byId: new Map() },
+    org: { projects: [project], invested: 0, actors },
+    stats: { steeringSeconds: 0, travelSeconds: 0, meetingSeconds: 0 },
+  };
+  interval(ctx, ctx.now + 60, { capacity: () => 1 });
+  assert.deepEqual([verify.left, other.left, agent.left, project.left], [100, 100, 40, 0]);
+  assert.deepEqual(people.map(id => actors.get(id).seconds), [60, 60]);
+  assert.deepEqual(people.map(id => actors.get(id).developerProfile.supervision.humanSeconds), [0, 0]);
+  assert.equal(ctx.org.invested, 120);
+
+  ctx.org.projects = [];
+  interval(ctx, ctx.now + 40, { capacity: () => 1 });
+  assert.deepEqual([verify.left, other.left, agent.left], [60, 60, 0]);
+  assert.deepEqual(people.map(id => actors.get(id).seconds), [100, 100]);
+  assert.deepEqual(people.map(id => actors.get(id).developerProfile.supervision.humanSeconds), [40, 40]);
 });
 
 test("supervision accounts each owner's sessions once while preserving active and waiting distinctions", () => {

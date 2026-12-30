@@ -74,6 +74,27 @@ jobs; setup, travel, off-hours and recovery are not active review.
 Interarrival and completed-service coefficients of variation are descriptive.
 Concentration is the sum of squared human verdict shares.
 
+Queue observations keep several different states separate:
+
+- `reviewRequired` and `humanSeats` count outstanding managed approvals,
+  including heads blocked by checks or repair and heads with a review claim.
+- `readyForRereview` is the repair playbook's re-review predicate; it is not
+  general review readiness or a dispatchability signal.
+- Per-reviewer `reviewers[id]` values come from `evaluateReview`: they expose
+  reviewer-specific, pre-arbitration eligibility and its first blocker.
+- `assignedReviewWork` counts review jobs; `activeReviewWork` counts jobs in
+  cognitive review phases. Assignment and active work are not queue-wait clocks.
+
+There is deliberately no `dispatchable` count. The canonical `decide` round
+arbitrates offers using the exact participating reviewer set and a live
+availability callback (including shift, capacity and safe-stop state), along
+with their playbooks, competing work, payroll and reviewer policy. The queue
+observer does not own those inputs at the decision boundary. A synthetic
+eligibility check is only pre-arbitration and cannot establish that the board
+would select the review; invoking a second decision round would instead run a
+counterfactual alongside the real one. Report the measured states above, and
+do not label reviewer eligibility as immediate dispatchability.
+
 Approval-only/silent is a proxy: approval with at most 30 active minutes
 (shortest small review plus verification), not evidence of actual comment
 content. Other approvals and all change requests are substantive. Coverage

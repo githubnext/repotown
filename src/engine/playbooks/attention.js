@@ -474,6 +474,22 @@ export function idle(ctx, end) {
   ctx.now = end;
 }
 
+// A projection of the scheduler's selected work, not a second resource ledger.
+// Engineering retains its historical meaning: human job time excluding travel.
+export function observeScheduledHumanWork(active, projects, dt) {
+  const rows = [];
+  for (const project of projects) {
+    for (const id of [project.owner, project.recipient]) if (id)
+      rows.push({ id, project, seconds: dt, travelSeconds: 0, engineeringSeconds: 0 });
+  }
+  for (const job of active) {
+    if (suspended(job)) continue;
+    const travelSeconds = travelLeft(job) ? dt : 0;
+    rows.push({ id: job.owner, job, seconds: dt, travelSeconds, engineeringSeconds: dt - travelSeconds });
+  }
+  return rows;
+}
+
 export function interval(ctx, end, host) {
   const nextCheck = Math.ceil(ctx.checkService?.nextTime() ?? Infinity);
   const deadline = Math.min(calendarDeadline(ctx), ctx.wake, Math.ceil(ctx.actions?.nextTime() ?? Infinity),
@@ -516,8 +532,7 @@ export function interval(ctx, end, host) {
   for (const j of projects) {
     j.left -= dt;
     ctx.org.invested += dt * (j.recipient ? 2 : 1);
-    ctx.org.actors.get(j.owner).seconds += dt;
-    if (j.recipient) ctx.org.actors.get(j.recipient).seconds += dt;
+    for (const row of observeScheduledHumanWork([], [j], dt)) ctx.org.actors.get(row.id).seconds += row.seconds;
     if (!j.left) ctx.dirty = true;
   }
   const m = ctx.meeting;
@@ -534,14 +549,15 @@ export function interval(ctx, end, host) {
   }
   for (const job of active) {
     const travel = travelLeft(job);
-    if (ctx.org && !suspended(job)) {
-      const actor = ctx.org.actors.get(job.owner);
-      actor.seconds += dt;
+    const human = ctx.org && observeScheduledHumanWork([job], [], dt)[0];
+    if (human) {
+      const actor = ctx.org.actors.get(human.id);
+      actor.seconds += human.seconds;
       actor.last = ctx.now + dt;
-      if (!travel && actor.developerProfile) {
+      if (human.engineeringSeconds && actor.developerProfile) {
         const clock = actor.developerProfile.supervision;
-        clock.humanSeconds += dt;
-        if (job.action === "repair") clock.reworkSeconds += dt;
+        clock.humanSeconds += human.engineeringSeconds;
+        if (job.action === "repair") clock.reworkSeconds += human.engineeringSeconds;
       }
     }
     if (!travel && ctx.objective) accountChild(ctx, job, dt);

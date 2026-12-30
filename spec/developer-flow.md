@@ -33,6 +33,35 @@ test writing, checks and debugging share context. A new PR revision or a
 review of another developer's work cannot borrow it. A PR review decision
 still comes from the existing checks, findings and contributor rules.
 
+### Human accounting boundary
+
+The attention scheduler projects each selected interval's human jobs and
+organization-project participants before updating their existing counters.
+Agent execution and CI are not human occupancy. Travel occupies a resident
+but is excluded from the historical supervision `humanSeconds`; project
+time is included in actor seconds and invested time, not `humanSeconds`.
+Flow acquisition and recovery are included in human job time, while flow
+counters describe cognitive state, not extra time to add to that work.
+Supervision load and unattended time count session demand and may exceed
+one person's elapsed time. Steering includes reconstruction; neither is
+an additional charge to human job time.
+
+Project participation currently increments actor seconds without updating the
+actor's last-active timestamp; ordinary jobs update both. Lifecycle dormancy
+can therefore treat sustained project work as inactive. Changing that behavior
+would alter lifecycle outcomes and requires a separately characterized model
+revision rather than an accounting-only refactor.
+
+These observations cannot reconstruct a complete historical human-time
+partition. In particular, completion-time developer activity observations
+may apportion effort across activities, while retained history is bounded;
+the cumulative activity totals do not retain their overlap with scheduled
+travel, focus, meetings, projects or interruption intervals. Duty and
+blocked counters also have different eligibility and overlap rules. Without
+per-interval provenance, subtracting or summing these measures would invent
+quantities. The scheduler projection is ephemeral; it neither backfills
+history nor introduces another charging ledger.
+
 1. **Available** has no cognitive task. Setup and travel alone do not earn
    flow. A cognitive phase starts **concentrating**, or **recovering** from a
    matching trace. Recovery progress is the fraction of the gap from the
