@@ -156,6 +156,72 @@ decision-round identities and resume semantics; adding fields to the existing
 validated pipeline stock would also change historical samples. Do not present
 this bounded collector as such a metric.
 
+#### Persistence gap and proposed contract
+
+The current architecture does not provide a durable dispatch measure, even
+when a world is saved while a review is active:
+
+- `saveOf` saves the board, but `playbooks.save()` omits this collector.
+  Restoring preserves the review job, not the cut which assigned it. An old
+  save lacking the collector is indistinguishable from a save made with
+  collection disabled or with unread cuts already taken. It is not evidence
+  of zero dispatches. `observingSince` is the board's start, not a dispatch
+  observation boundary.
+- `autosave` writes only after a world, board or ecosystem version change.
+  Collector opt-in, taking and eviction do not themselves advance those
+  versions. Merely adding the buffer to the save would not ensure that its
+  resets or last cuts are written.
+- Studies checkpoint completed trial results, not the in-process board buffer.
+  For example, the developer study publishes declared numeric observations;
+  trajectory mode stores sampled states, not every internal decision round.
+  A sample at a step boundary cannot place cuts within that step or recover
+  missing rounds. Saved pipeline explanation rows likewise are not the cuts.
+  Neither old artifacts nor a restored active job establish historical offers,
+  competing bids, availability or the observation interval.
+
+An independently mergeable future change must first establish the following
+contract; this section is a proposal, not a description of a shipped format:
+
+1. Use a separately versioned, explicitly opt-in diagnostic, outside world
+   events, NPC inputs, room replication and existing pipeline samples. Persist
+   a bounded buffer with both count and serialized-byte limits, validating
+   untrusted saved data, version, identities, ordering and bounds on restore.
+   Define behavior for a single oversized cut without silently truncating it.
+2. Record an observation generation and an exact start boundary, a monotonically
+   increasing round sequence independent of board time, and an explicit
+   through-boundary tied atomically to the saved world or study cutoff.
+   Specify the ordering of cuts and cutoff at equal simulation time. A cutoff
+   is complete only through that boundary, never through an extrapolated step.
+   Carry generation/sequence and provenance across a resumed save; forks must
+   be identifiable and must not be concatenated as one continuous run.
+3. Distinguish never enabled, enabled but empty, explicitly reset, disabled,
+   missing historical data and invalid/unsupported data. A historical save
+   without the extension starts a new observation only after explicit opt-in;
+   never synthesize an earlier start or zero count. Re-enabling creates a new
+   generation. Define `take` as either a durable acknowledgement or a read:
+   it must not make data disappear across a crash without recording the gap.
+4. Persist eviction/drop counts and the affected sequence range across saves,
+   and distinguish intentional reset/acknowledgement from capacity loss.
+   Consumers must mark any interval crossing a gap incomplete, not interpret
+   missing rounds as no offers or use cuts as time-weighted queue occupancy.
+   A cut count can only describe the retained, explicitly covered interval.
+5. Ensure collector-only changes trigger the appropriate durable write, and
+   make the board state, collector boundary and acknowledgement atomic. Define
+   failed-write, crash, resume, duplicate retry and partial artifact behavior;
+   checksums alone do not prove that observation was enabled or complete.
+   Study artifacts require an explicit versioned field and cutoff/lineage
+   metadata rather than a silent change to historical samples.
+6. Test opt-out and opt-in paired seeded trajectories and NPC/event isolation,
+   active-review save/resume, old saves, same-time boundaries, reset and take,
+   both storage limits, gaps, fork/retry and interrupted writes. Verify that
+   replay never assigns a past dispatch to a later observation window.
+
+The focused characterization in `test/review-dispatch-isolation.test.mjs`
+checks the present volatile behavior, including a productive review restored
+from a save and the absence of its assigning cut after a new opt-in. The
+contract deliberately does not assert that world saves or study artifacts
+already implement the proposed boundaries.
+
 Approval-only/silent is a proxy: approval with at most 30 active minutes
 (shortest small review plus verification), not evidence of actual comment
 content. Other approvals and all change requests are substantive. Coverage

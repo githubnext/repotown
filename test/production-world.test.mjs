@@ -7,6 +7,20 @@ const game = { seed: 42, step: .25, defaultScript: "wander",
   production: { baseline: 0, order: ["mona"], monitoring: .5 } };
 const town = () => createWorld({ ...emptyCity("sample/production"), deployments: [{ id: "site" }] }, game);
 
+test("production initially publishes full efficiency until the first quarter-hour sample", () => {
+  const world = createWorld({ ...emptyCity("sample/production"), deployments: [{ id: "site" }] },
+    { ...game, step: 1 / 72 });
+  const engineer = () => world.production.engineers.find(e => e.id === "mona");
+  for (let i = 0; i < 14; i++) world.step();
+  assert.equal(world.production.at, 0);
+  assert.equal(engineer().efficiency, 1);
+  assert.equal(engineer().operationalHours, 0);
+  world.step();
+  assert.equal(world.production.at, .25);
+  assert.equal(engineer().efficiency, .5);
+  assert.equal(engineer().operationalHours, .125);
+});
+
 test("travel observations do not change fractional-capacity script scheduling", () => {
   const quiet = town(), observed = town();
   quiet.step(); observed.step();
@@ -53,7 +67,7 @@ test("portal eligibility handles zero and full production capacity", () => {
   }
 });
 
-test("observations do not affect city saves or restored scheduling", () => {
+test("observations do not affect city saves or paired restored scheduling", () => {
   const quiet = town(), observed = town();
   for (let i = 0; i < 7; i++) { quiet.step(); observed.step(); }
   for (let i = 0; i < 5; i++) observed.travelers();
@@ -67,6 +81,7 @@ test("observations do not affect city saves or restored scheduling", () => {
     lots: s.lots, playbookState: s.playbooks, actionState: s.actions,
   });
   const restored = [restore(a), restore(b)];
+  assert.ok(quiet.production.at > 0);
   assert.equal(restored[0].production.at, 0);
   for (let i = 0; i < 30; i++) {
     quiet.step(); observed.step();

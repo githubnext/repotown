@@ -110,6 +110,129 @@ cutover without inventing their missing overlap, then validate conservation
 and matched-study effects from that cutover. Until then no shared human-clock
 conservation invariant is claimed.
 
+#### Integration contract for a future shared clock
+
+This is a proposed integration contract, **not an implemented policy or a
+new ledger**. The requested conservation requirement does not specify how
+to trade a page, monitoring, a meeting, a project and a job against one
+another, nor how fatigue affects time versus output. Selecting a versioned
+allocation policy now would invent those assumptions. In particular, do
+not use `1 - efficiency` as operational occupancy: fatigue lowers
+efficiency without adding operational hours. The `fatigue reduces effective
+capacity` regression demonstrates this even for a non-owner.
+
+The inputs must distinguish an interval's operational *claim* from
+effectiveness and from cumulative `operationalHours`. `staff` charges
+monitoring, response and recovery differently; observability maintenance
+and investigation and human rollout approval subsequently alter the same
+engineer. For example, approval currently charges `dt * (1 - monitoring)`
+rather than the remaining effective hours. These existing quantities are
+model outputs, not a proven disjoint partition. Passive observability
+suppresses incident response and investigation but still calls `staff`,
+including monitoring. The production feedback workload independently spends
+`featureHours`; it is not the native playbook scheduler. A native-world
+policy must not silently change this standalone workload or claim it has
+been reconciled.
+
+A candidate policy needs, at minimum:
+
+1. A versioned, explicit interpretation and priority for monitoring,
+   incident response, maintenance, investigation, rollout approval,
+   meetings, travel, project participation and jobs, including off-duty
+   pages, recovery, fatigue, waiting and independent agents. Specify what
+   happens to each deferred action and whether monitoring is continuous,
+   interruptible or discretely scheduled. Separate elapsed occupancy from
+   work effectiveness; do not apply fatigue or monitoring twice.
+2. One time coordinate and boundary rule. Production advances in 0.25-hour
+   steps; the playbook scheduler uses integer simulated seconds and may
+   split at deadlines. The world runs playbooks first and applies the latest
+   published production sample, initially efficiency 1, then advances
+   production. The initial-efficiency regression characterizes the first
+   900-second sample boundary; it does not assert an allocated reservation.
+   A tick may cross multiple production
+   boundaries; sampling only the final value cannot recover their claims.
+   Define exactly when commands and claims take effect and synchronize the
+   worker before either side commits overlapping work. A delayed worker
+   result cannot be retroactively treated as a reservation.
+3. Atomic allocation for every employed participant in a project. A
+   two-person project advances only by the common granted time, charges each
+   participant once, and retains its reservation and remaining work when
+   either cannot participate. Define the existing behavior for an unemployed
+   participant explicitly rather than implicitly charging them. Preserve
+   independent agents and CI. Choose a deterministic resolution and rounding
+   rule that handles arbitrary configured monitoring and different step
+   sizes; persisted project `left`, `invested` and actor seconds currently
+   require safe integers. Do not round each participant independently into
+   inconsistent project progress.
+4. For each person and half-open interval, a disjoint allocation whose
+   nonnegative occupied durations total at most the elapsed duration.
+   Unallocated time is not automatically productive work. Existing actor,
+   supervision and production counters are projections with different
+   scopes, not operands in this invariant; project invested time is
+   person-time. Reuse the scheduler's selected work and production's
+   authoritative state, with no second cumulative charging ledger.
+
+The following sequence is independently reviewable but is **not** a claim
+that any step already implements conservation:
+
+1. `src/engine/playbooks/on-call.js`, `src/engine/production.js`: specify
+   and expose the selected policy's per-interval claims at the point where
+   staff, approval and observability decisions are actually made, including
+   exact ordering and capacity units. Retain the old production model for
+   historical/standalone workloads unless a version explicitly changes it.
+   Public snapshots or differences of cumulative counters are insufficient.
+2. `src/engine/production-host.js`, `src/engine/production-worker.js`,
+   `src/engine/world.js`: integrate the same boundaries and allocation
+   decisions for local and worker execution. Include pending commands,
+   interval remainders, initial sample and multi-step ticks; neither advance
+   playbooks on stale claims nor execute worker side effects twice.
+   Script credit and portal eligibility also use capacity and need an
+   explicit policy, rather than accidentally inheriting a new meaning.
+3. `src/engine/playbooks/attention.js`, `simulation.js`, `organization.js`:
+   apply granted intervals to selected jobs, meetings and jointly scheduled
+   projects, including focus, travel, steering, interruptions and completion
+   deadlines. Update existing counters only when their documented activity
+   actually occurs. Audit integer validation and overflow before changing
+   the resolution. Preserve portfolio leases and calendar boundaries.
+4. `src/engine/production.js`, `production-host.js`, `picker.js`,
+   `mount.js`, `world.js` and any other native-world save consumers: persist
+   and restore the policy version, authoritative production state, pending
+   host/worker work and boundary remainder atomically with the playbook
+   checkpoint. Ensure autosave notices production-only changes. Current
+   native worlds explicitly disable the standalone production command
+   journal; even standalone `save()` requires rollout or observability.
+   Its replay also reconstructs RNGs and the observation queue, so saving
+   the public snapshot alone is not equivalent. Either extend that journal
+   with bounded replay and a consistent worker checkpoint, or design a
+   validated full private snapshot; compare size, replay cost and correctness
+   before choosing. Script coroutine/random-state replay is a separate
+   existing limitation and must not be presented as solved by production
+   persistence.
+5. `test/production*.test.mjs`, `test/attention-accounting.test.mjs` and
+   relevant save/worker tests: compare local and browser-worker outcomes
+   with delayed replies; test zero, full and fractional monitoring, fatigue
+   without monitoring, response, observability and approval, passive mode,
+   calendar and rotation edges, initial and multi-boundary ticks, and
+   arbitrary step sizes. Test simultaneous projects with unequal participant
+   availability, interruption, cancellation and completion. Assert the
+   interval invariant and unchanged agent/CI independence, then save at and
+   between boundaries with queued commands and compare uninterrupted and
+   restored trajectories. Test malformed versions, remainders and
+   checkpoints, and verify standalone workload behavior under its version.
+   Compare matched native workloads and disclose changes in throughput,
+   operational work, project time and fatigue rather than interpreting
+   conserved time as an empirical productivity gain.
+
+For older city saves, either continue the legacy policy and label its
+overlapping counters, or require an explicit forward-only cutover after
+production persistence is available. The latter must record the boundary,
+preserve old totals as legacy observations and apply the new invariant only
+after it. If production state is absent, restoring a new production instance
+is a discontinuity, not a reconstruction; require an explicit restart or
+reject exact-continuation requests. Never subtract historical counters to
+invent the missing allocation. Existing saved Study results similarly retain
+their original semantics.
+
 Project participation currently increments actor seconds without updating the
 actor's last-active timestamp; ordinary jobs update both. Lifecycle dormancy
 can therefore treat sustained project work as inactive. Changing that behavior
