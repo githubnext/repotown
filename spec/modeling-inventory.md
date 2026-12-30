@@ -69,16 +69,19 @@ another execution path.
 
 Study metadata and provenance already reside in the catalog and Studies
 service. Comparisons carry explicitly recorded limitations by run; Enterprise
-Campaign Surge also declares measurement-scoped limitations and a catalog
-fidelity profile. The profile is current discovery metadata, not historical
-run provenance. General
-mechanism-level propagation and complete per-measurement coverage remain open. Complete
-per-study fidelity profiles and supported-intervention declarations are
-**not yet established** by this inventory. Existing protocols remain authoritative. Where a protocol lacks a
+Campaign Surge also declares measurement-scoped limitations. Catalog fidelity
+profiles now describe Campaign Surge, Actions Capacity, AI Trust and developer
+Studies H–J. These profiles are current discovery metadata, not historical run
+provenance. General mechanism-level propagation, complete per-measurement
+coverage and complete per-study fidelity profiles remain open. Existing
+protocols remain authoritative. Where a protocol lacks a
 unit, clock, random-stream owner, observation cutoff, resource constraint or
 validation scope, report it as unknown rather than infer equivalence. A failed
 mechanism validation should eventually qualify only conclusions depending on
 that mechanism, not unrelated accounting observations.
+`./repotown studies search review --parameters` and MCP `study_list` with
+`parameterQuery` expose matching existing Study parameter metadata; they do
+not establish mechanism ownership.
 
 ### Measurement and assumption boundaries
 
@@ -110,6 +113,8 @@ the sampled work duration with productive minutes per size unit in both the
 offer estimate and assigned review; architecture effort is added separately.
 It is a work budget, not the elapsed review service time. The parameter's
 range and assumptions are documented in `spec/empirical/ai-trust-parameters.md`.
+The [review effort characterization](review-effort-characterization.md)
+records where quoted expectations and assigned work intentionally diverge.
 
 Component familiarity, retrieval, reviewer coverage and profile capabilities
 use different inputs and formulas; profile practice does not automatically

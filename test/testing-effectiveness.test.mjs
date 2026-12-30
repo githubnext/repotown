@@ -462,6 +462,29 @@ test("testing beliefs learn only from a completed, identified investigation", ()
   assert.equal(beliefs.signalTrust, afterInvestigation);
 });
 
+test("operational investigation and follow-up choices ignore latent check causes", () => {
+  const investigate = underlyingCause => {
+    const beliefs = createTestingBeliefState();
+    const check = {
+      checkId: "pr-1:r1:run5",
+      conclusion: "failure",
+      symptom: "assertion-failure",
+      underlyingCause,
+      investigationIds: [],
+    };
+    const ctx = { testing: { checkLog: [check], beliefs: new Map([["developer-1", beliefs]]) } };
+    assert.equal(recordTestingInvestigation(ctx, "developer-1", { testingCheckId: check.checkId }), true);
+    return {
+      diagnosis: check.investigationOutcome,
+      beliefs,
+      nextAction: chooseTestingAction(beliefs, { checkFailed: true, symptom: check.symptom }),
+    };
+  };
+
+  assert.deepEqual(investigate("genuine-defect"), investigate("flaky-test"));
+  assert.equal(investigate("flaky-test").diagnosis, "code");
+});
+
 test("workflow flakes and modeled assertions retain distinct attempts across investigation, retry and restore", () => {
   const book = structuredClone(C.playbooks[0]);
   book.contributes.at(-1).rule.model = {
