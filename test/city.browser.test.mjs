@@ -52,7 +52,7 @@ cityTest("Clearing the selection announces the town's people as well as its buil
       city.destroy();
     }
   });
-  assert.match(result.first, /buildings, 1 person\./);
+  assert.match(result.first, /buildings?, 1 person\./);
   assert.equal(result.cleared, result.first);
 });
 
@@ -72,6 +72,34 @@ cityTest("The town summary counts the town hall like the minimap and the Buildin
   });
   assert.ok(result.rows >= 2, "the Buildings list names the hall and the run");
   assert.match(result.summary, new RegExp(`: ${result.rows} buildings, `));
+});
+
+cityTest("The town summary says '1 building' in a one-building town", async ({ evaluate, navigate }) => {
+  await navigate("?practice&level=poem-generator&cityTime");
+  const text = await evaluate(async ({ town, document }) => {
+    await town.viewer.ui.ready;
+    return document.querySelector(".ccity-info").textContent;
+  });
+  assert.match(text, /: 1 building, 1 person\./);
+});
+
+cityTest("A work queue with one item is described as '1 item'", async ({ evaluate }) => {
+  const result = await evaluate(async window => {
+    const { RepoTown, document } = window;
+    const label = async (items) => {
+      const city = RepoTown.mount(document.body, { data: { name: "sample/queue", host: false, queues: [{ id: "q", name: "Review queue", items }] },
+        game: { game: "town", seed: "queue-round" }, motion: false });
+      try {
+        await city.viewer.ui.ready;
+        return [...city.el.querySelectorAll("[aria-label='Buildings'] button")].map(b => b.getAttribute("aria-label") || b.textContent).find(t => /Review queue/.test(t));
+      } finally {
+        city.destroy();
+      }
+    };
+    return { one: await label([{ id: "a", title: "Fix clock" }]), two: await label([{ id: "a", title: "Fix clock" }, { id: "b", title: "Add tests" }]) };
+  });
+  assert.match(result.one, /waiting, 1 item$/);
+  assert.match(result.two, /waiting, 2 items$/);
 });
 
 cityTest("Escape inside the Lab dialog is left to the dialog so it can close", async ({ evaluate, navigate }) => {
