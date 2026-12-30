@@ -98,6 +98,14 @@ function observeAlert(ctx, p, e) {
   if (e.checks === "failure" && !p.alert) p.alert = { since: ctx.now, episode: opening(ctx, p.id) };
   if (e.checks === "success") delete p.alert;
 }
+function eligibleFailure(ctx, run) {
+  return run?.test && (ctx.config.recovery ? ctx.pool.recovery.episodes[run.episodeId].action === "investigate" : !run.attempt);
+}
+function investigationRun(ctx, p, serial = undefined) {
+  const failures = [p.failedReadyRun, p.failedRun];
+  if (serial !== undefined) return failures.find(run => run && run.serial === serial);
+  return failures.find(run => eligibleFailure(ctx, run)) ?? (ctx.testing && failures.find(run => run?.testingCheckId));
+}
 function fresh(host, step, restoring = false) {
   const { model, game } = host;
   let config = game.simulation;
@@ -1306,9 +1314,7 @@ export function createPlaybooks(host, saved) {
     }
     if (action === "investigate") {
       const config = ctx.config.recovery, ledger = ctx.pool.recovery;
-      const eligible = run => run?.test && (config ? ledger.episodes[run.episodeId].action === "investigate" : !run.attempt);
-      const failures = [p.failedReadyRun, p.failedRun];
-      const run = failures.find(eligible) ?? (ctx.testing && failures.find(r => r?.testingCheckId));
+      const run = investigationRun(ctx, p, job.investigationSerial);
       if (ctx.testing && run?.testingCheckId && job.productiveSeconds > 0) {
         recordTestingTriageAndRepair(ctx, p, owner, job.productiveSeconds, run.testingCheckId, true);
         const episode = config && ledger.episodes[run.episodeId];
@@ -1316,7 +1322,7 @@ export function createPlaybooks(host, saved) {
         else recordTestingInvestigation(ctx, owner, run);
       }
       if (job.outcome !== "rerun") return release(job, job.outcome, true);
-      if (!eligible(run)) return release(job, "No eligible failed run", true);
+      if (!eligibleFailure(ctx, run)) return release(job, "No eligible failed run", true);
       if (config) {
         const episode = ledger.episodes[run.episodeId];
         const queued = runs(ctx).filter(r => r.start == null).length;
@@ -1339,7 +1345,7 @@ export function createPlaybooks(host, saved) {
       p.tested = false;
       if (run === p.failedReadyRun) delete p.failedReadyRun;
       else delete p.failedRun;
-      if (config && config.policy !== "one-immediate" || eligible(p.failedRun) || eligible(p.failedReadyRun)) delete p.alert;
+      if (config && config.policy !== "one-immediate" || eligibleFailure(ctx, p.failedRun) || eligibleFailure(ctx, p.failedReadyRun)) delete p.alert;
       retry.cause = ctx.note?.("ci", "queued", { target, ref: ["run", retry.serial] });
       ctx.stats.retries++;
       publish(p, { checks: "pending" });
@@ -1669,6 +1675,12 @@ export function createPlaybooks(host, saved) {
       if (pick.action === "review" || pick.action === "repair") waitFor(item, ctx.now, null);
       const skill = pick.skill && host.skills.commit(pick.skill.proposal, pick.skill.index);
       const job = assignment(ctx, pick);
+      if (ctx.testing && job.action === "investigate") {
+        // A second trigger can fail while this developer is investigating the first.
+        const run = investigationRun(ctx, item);
+        job.investigationSerial = run?.serial ?? null;
+        job.investigationEpisode = run?.episodeId ?? null;
+      }
       if (pick.request?.source === "review" && pick.request.acknowledged != null) {
         const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = pick.request;
         job.reviewTiming = { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait };

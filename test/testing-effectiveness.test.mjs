@@ -481,9 +481,20 @@ test("workflow flakes and modeled assertions retain distinct attempts across inv
     const replay = hiddenCause => {
       const copy = structuredClone(saved);
       copy.playbooks.testing.checkLog[0].underlyingCause = hiddenCause;
-      const w = C.createWorld(copy.data, options, { lots: copy.lots, playbookState: copy.playbooks });
+      let w = C.createWorld(copy.data, options, { lots: copy.lots, playbookState: copy.playbooks });
       w.playbooks.enable(book, ["ducky"]);
-      for (let i = 0; i < 160; i++) w.step();
+      let restored = false;
+      for (let i = 0; i < 160; i++) {
+        w.step();
+        if (restored) continue;
+        const checkpoint = saveOf(w);
+        const claim = checkpoint.playbooks.jobs.find(([, j]) => j.action === "investigate")?.[1];
+        if (!claim) continue;
+        assert.equal(claim.investigationSerial, before.recentChecks[0].serial);
+        w = C.createWorld(checkpoint.data, options, { lots: checkpoint.lots, playbookState: checkpoint.playbooks });
+        restored = true;
+      }
+      assert.ok(restored);
       assert.equal(w.resolve("p").checks, "failure");
       return w.playbooks.testing();
     };

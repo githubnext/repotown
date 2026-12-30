@@ -555,8 +555,9 @@ export function interval(ctx, end, host) {
       if (ctx.adoption.reports.some(r => r.id === issue && r.effect !== "feature"))
         ctx.adoption.metrics.maintenanceSeconds += dt;
     }
-    if (!travel && p?.recoveryId && ["investigate", "repair", "review"].includes(job.action))
-      recordWork(ctx, p.recoveryId, job.owner, job.assisted && suspended(job) ? "agent" : job.action, dt);
+    const recoveryId = job.investigationEpisode === undefined ? p?.recoveryId : job.investigationEpisode;
+    if (!travel && recoveryId && ["investigate", "repair", "review"].includes(job.action))
+      recordWork(ctx, recoveryId, job.owner, job.assisted && suspended(job) ? "agent" : job.action, dt);
     if (travel) {
       ctx.stats.travelSeconds += dt;
       host.move(job.owner, dt, travel);
