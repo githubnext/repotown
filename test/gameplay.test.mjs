@@ -143,24 +143,31 @@ test("only a reviewed PR test workflow runs product checks, and passing a test i
 });
 
 test("main failures require new author PRs and are not production outages or pre-merge failures", () => {
-  const blocked = qualityGame({ mainDetection: 100 }).current;
+  const stopped = qualityGame({ mainDetection: 100 });
+  const blocked = stopped.current;
   assert.equal(blocked.mainFailures, 1);
   assert.equal(blocked.mainBlocked, 1);
-  assert.ok(blocked.mainBlockedHours > 0);
+  assert.equal(blocked.mainRepairPRs, 0);
+  assert.equal(blocked.mainBlockedHours, 400 - stopped.deliveries[0].at);
   assert.equal(blocked.deployments + blocked.outageHours + blocked.escapes, 0);
   const caught = qualityGame({ manualDetection: 100, mainDetection: 100 }).current;
   assert.equal(caught.mainFailures + caught.mainTestHours + caught.mainBlockedHours, 0);
-  const { deliveries, current } = replayWorkshop({ seed: 23, week: 6 }).report;
-  const [failure, repair, secondFailure, retry, green] = deliveries.filter(d => ["main", "repair", "green"].includes(d.result));
-  assert.equal(repair.repairsMain, failure.work);
-  assert.notEqual(repair.work, failure.work);
-  assert.equal(repair.author, failure.author);
-  assert.equal(secondFailure.work, repair.work);
-  assert.equal(retry.repairsMain, secondFailure.work);
-  assert.equal(green.work, retry.work);
-  assert.equal(current.mainBlockedHours, green.at - failure.at);
-  assert.equal(current.mainBlocked, 0);
-  assert.ok(current.repairHours >= 12);
+  for (const developers of [1, 2, 4]) {
+    const { deliveries, current, rows } = replayWorkshop({ seed: 23, settings: { developers }, week: 10 }).report;
+    const [failure, repair, secondFailure, retry, green] = deliveries.filter(d => ["main", "repair", "green"].includes(d.result));
+    assert.equal(repair.repairsMain, failure.work);
+    assert.notEqual(repair.work, failure.work);
+    assert.equal(repair.author, failure.author);
+    assert.equal(secondFailure.work, repair.work);
+    assert.equal(retry.repairsMain, secondFailure.work);
+    assert.equal(green.work, retry.work);
+    assert.equal(current.mainBlockedHours, green.at - failure.at);
+    assert.equal(current.mainDeveloperHours, developers * current.mainBlockedHours);
+    assert.equal(current.mainBlocked, 0);
+    assert.equal(current.mainRepairPRs, 2);
+    assert.ok(current.repairHours >= 12);
+    assert.equal(rows[Math.ceil(green.at / 40) - 1].outageHours, 0);
+  }
 });
 
 test("overlapping escaped changes cannot inflate delivery, restart service or double-count downtime", () => {

@@ -8,11 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
-**Going Viral game and measurement v2.** Start new attempts with
-`gameVersion: 2`. Custom `campaign.games` contributions now use
-`automation-economics@2` and require `scenario.quality` (see the built-in
-definition). Enable `prTests` to offer a product test workflow. Compare uptime
-and working features/week separately; v1 points and traces are not comparable.
+**Going Viral game and measurement v3.** Compare 1, 2 or 4 developers on
+matched, variable feature demand at week 16 and week 52. A failed integration
+test on `main` pauses the team's product work until a new repair PR passes.
+Branch delays are separate from production outages. Custom `campaign.games`
+contributions use `automation-economics@2` and require `scenario.developers`,
+`scenario.features` and `scenario.quality` including `mainDetection`.
+Enable `prTests` to offer automated PR testing. Start new `gameVersion: 3`
+attempts; do not pool earlier traces or measurements with the annual model.
 See the [protocol and paired evidence](spec/empirical/going-viral.md).
 
 **Unified RepoTown CLI, canonical Studies API, MCP server and Clover Studies.**

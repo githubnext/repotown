@@ -354,7 +354,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     }
     if (kind === "rollback" || kind === "retry") {
       const w = requireId(work, id);
-      if (kind === "retry" && redMain.get(w.repo) === id) fail("A failed main test requires a new repair PR");
+      if (kind === "retry" && w.pushRun && w.phase === "failed") fail("A failed main test requires a new repair PR");
       if (poolId(w) !== org || w.phase !== (kind === "rollback" ? "done" : "failed") ||
         !index.access.canWrite(by, w.repo)) fail("Invalid recovery action");
       commands.push({ time, change: structuredClone(change) });
@@ -1024,7 +1024,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
   // Only skip when every effect is linear. Native towns and enterprise
   // management have independent clocks, even with no operational offers.
   function skipIdle(end) {
-    if (enterprise || towns.size || arrivals.has(time)) return false;
+    if (enterprise || towns.size || redMain.size || arrivals.has(time)) return false;
     const counters = [];
     for (const id of active) {
       const w = work.get(id);

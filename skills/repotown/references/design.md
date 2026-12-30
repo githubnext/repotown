@@ -113,6 +113,12 @@ including defects that escaped testing and review. Compare uptime over the
 entire observation window with uptime since first deployment. Only working
 features count toward velocity, not repairs or additional deployments.
 
+Use `?seed=23&developers=4` to see a failed `main` check at week 4. Advance
+without proposing a workflow. The whole team pauses product work, not the
+running service. The author opens a repair PR. The first repair also fails;
+the next passes in week 5. **Run to week 16** and **Run to week 52** keep
+the same attempt and do not make decisions for you.
+
 Workflow checks for recurring duties are separate from product testing.
 Select **Prepare release notes** in the city
 or the recurring work picker. Compare an issue trigger with manual dispatch
@@ -130,9 +136,14 @@ draft, `defineGames` for the whole catalog. No scripts, live repositories or
 untrusted worker paths. This is separate from `campaign.levels`.
 
 - `scenario` controls synthetic starting customers, weekly acquisition, runners,
-  credits and validated Automation Tax inputs. `scenario.quality` sets defect,
-  detection and outage probabilities, manual testing effort and the repair
-  policy. `capabilities` attach recurring
+  credits and validated Automation Tax inputs. `developers` selects a team of
+  1, 2 (default) or 4. The solo developer buys independent review, not coding
+  capacity. `features` sets weekly slots, arrival probability, growth per
+  hundred customers and the range of author hours. `scenario.quality` sets
+  defect, detection and outage probabilities, manual effort and repair policy.
+  `mainDetection` applies only to defects missed by PR checks and review.
+  Use `mainBlocked` or `mainBlockedHours` for a branch-health objective.
+  `capabilities` attach recurring
   requests to observed pressure, not chapter number. Each has a target repo,
   threshold, weekly probability in percent and manual effort in hours.
 - `actions` enables staffing, workflow templates and rollout modes. `pacing`
@@ -150,7 +161,7 @@ untrusted worker paths. This is separate from `campaign.levels`.
 
 ```json
 {
-  "policy": "llm", "gameVersion": 2, "seed": 7, "week": 4,
+  "policy": "llm", "gameVersion": 3, "seed": 7, "week": 4,
   "decisions": [
     { "week": 2, "task": "notes", "action": "actions",
       "draft": { "trigger": "issues", "jobs": ["test"], "rollout": "shadow" } }

@@ -165,18 +165,18 @@ function renderDelivery(m) {
   const team = state.settings.developers === 1 ? "1 developer" : `${state.settings.developers} developers`;
   const repair = m.mainBlocked && state.deliveries.findLast(d => d.result === "repair" || d.result === "main");
   const status = m.mainBlocked ? `Main failed · feature work paused for ${team}. ` +
-    (repair.result === "repair" ? `${repair.author} opened repair PR ${repair.work}.` : "Waiting for a repair PR.") :
+    (repair.result === "repair" ? `@${repair.author} opened repair PR ${repair.work}.` : "Waiting for a repair PR.") :
     m.mainTestHours ? `Main passed · ${team} can work on features.` : `No main test yet · ${team}.`;
   $("main-status").textContent = `${status} ${m.mainBlockedHours} h blocked so far.`;
   $("main-status").toggleAttribute("data-blocked", !!m.mainBlocked);
   $("testing").textContent = `${m.manualTestHours} h manual testing · ${m.testRunnerHours} test runner h · ${m.repairHours} h repairs`;
-  $("integration").textContent = `Main: ${m.mainTestHours} runner h · ${m.mainFailures} failed checks · ` +
-    `${m.mainRepairPRs} repair PRs · ${m.mainDeveloperHours} developer-hours affected, including repair work`;
+  $("integration").textContent = `Main: ${m.mainTestHours} runner h · ${m.mainFailures} failed check${m.mainFailures === 1 ? "" : "s"} · ` +
+    `${m.mainRepairPRs} repair PR${m.mainRepairPRs === 1 ? "" : "s"} · ${m.mainDeveloperHours} developer-hours affected, including repair work`;
   $("catches").textContent = `Defects caught: ${m.manualCaught} by hand, ${m.testsCaught} by automation, ${m.reviewCaught} in review. ` +
     `${m.escapes} reached production.`;
   list("deliveries", state.deliveries.toReversed().map(d =>
     `Hour ${d.at} · ${d.id} · ${d.author} · ${d.work} · ${results[d.result]}` +
-    (d.repairsMain ? ` for ${d.repairsMain}` : "") + ` · ${d.testing}`));
+    (d.repairsMain ? ` for ${d.repairsMain}` : "") + (d.testing === "main" ? "" : ` · ${d.testing}`)));
 }
 function render(message = "", requested = null) {
   state = model.snapshot();

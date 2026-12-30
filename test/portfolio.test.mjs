@@ -473,8 +473,9 @@ test("a failed main test stops the whole product team until a fresh reviewed rep
   const sim = town.createPortfolio({
     organizations: [{ id: "harbor", members, owners: ["devon"], baseRole: "write", runners: 1 }],
     actors: members.map(id => ({ id })),
-    repositories: [{ id: "app", org: "harbor", fidelity: "detailed", approvals: 1 }],
+    repositories: [{ id: "app", org: "harbor", fidelity: "detailed", approvals: 1 }, { id: "other", org: "harbor" }],
     work: [{ ...ticket, id: "original", mainTest: false, priority: 3 },
+      { id: "independent", repo: "other", at: 5, actor: "kai", product: true, effort: 1 },
       ...members.map(actor => ({ ...ticket, id: `feature-${actor}`, actor, effort: 20, mainTest: true }))],
   });
   sim.run(4);
@@ -485,14 +486,21 @@ test("a failed main test stops the whole product team until a fresh reviewed rep
   const copy = town.restorePortfolio(JSON.parse(JSON.stringify(red)));
   for (const world of [sim, copy]) {
     world.run(5);
+    assert.equal(item(world.snapshot(), "independent").phase, "done");
     for (const actor of members) assert.equal(item(world.snapshot(), `feature-${actor}`).remaining,
       item(red, `feature-${actor}`).remaining);
+    world.command(change("rejected", { ...ticket, repairsMain: "original", mainTest: true,
+      files: [{ review: false }] }));
+    world.run(4);
+    assert.equal(item(world.snapshot(), "rejected").phase, "failed");
+    assert.deepEqual(world.snapshot().redMain, red.redMain);
     world.command(change("repair", { ...ticket, repairsMain: "original", mainTest: true, ci: 1 }));
     world.run(10);
   }
   const state = sim.snapshot();
   assert.deepEqual(copy.snapshot(), state);
   assert.deepEqual(town.replayPortfolio(state).snapshot(), state);
+  assert.throws(() => sim.command({ kind: "retry", by: "devon", org: "harbor", id: "original" }), /new repair PR/);
   const checks = state.events.filter(e => e.type === "main-checks");
   assert.deepEqual(checks.map(e => [e.work, e.conclusion]), [["original", "failure"], ["repair", "success"]]);
   assert.ok(state.events.some(e => e.type === "approve" && e.work === "repair" && e.actor !== ticket.actor));
