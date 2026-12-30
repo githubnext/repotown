@@ -313,6 +313,75 @@ for labor and non-labor entries. Until those inputs exist, report hours and
 ledger costs separately; do not infer missing hours from cost totals or add
 ledger estimates to observed hours.
 
+### Break-even measurement versions
+
+The `testing-automation-roi` Study now declares measurement version **2**.
+Its version is persisted in each trial's config as well as the Study manifest,
+and is transported through the worker schema to all three testing tracks.
+Conflicting per-arm version overrides are rejected rather than relabeled.
+Resume and deterministic replay execute the persisted trial configs, not the
+current catalog definition. Historical configs without a version select **v1**;
+their observations, ledger summaries and snapshots retain their original
+serialized shape. V2 ledger snapshots explicitly retain `measurementVersion: 2`;
+restoration rejects an explicitly conflicting version. Other testing Studies
+and live-town ledgers remain v1 unless explicitly selected otherwise.
+
+Browser presentation and share links pin this Study's persisted
+`protocol.measurementVersion` in the portable spec rather than substituting the
+current catalog version. V1 historical rows without a version field remain
+valid v1 observations; they are not rewritten. Version-pinned links retain the
+version even for a complete built-in recipe. Unsupported versions are rejected.
+Unversioned catalog IDs select the current definition, not an inferred
+historical protocol.
+
+Node validation, schema discovery, planning and execution accept the same
+top-level `measurementVersion: 1 | 2` pin for this Study. Normalized specs,
+definition fingerprints, new manifests, portable links and Clover
+seeds/steps/arms overrides retain that pin. A per-arm or parameter override
+cannot contradict it. New browser registrations and run records pin their
+resolved protocol explicitly.
+
+Pre-upgrade browser-local run records are recovered on read, without rewriting
+their stored rows or storage. Recovery reconciles explicit spec/protocol/design
+versions with the observations: a complete versionless testing observation
+shape is the legacy v1 contract, while v2 observations carry their version.
+Missing metadata with no observations, malformed observations, unsupported
+versions and conflicting evidence fail explicitly. A current catalog default
+is never used as evidence for an old run. Clover does not substitute its
+metadata-only testing fallback when this versioned Study fails resolution.
+
+Shares of this built-in Study with seed, horizon or arm overrides receive a
+valid variant ID rather than an overridden built-in ID. For an explicitly
+pinned v1 browser Study, `lastRun` also checks the pre-versioning cache key when
+the `.v1` key is absent. It validates the legacy observations against the
+selected protocol, arms, seeds and horizon before presenting them. It neither
+rewrites the old cache nor creates version metadata, and v2 never uses this
+fallback. An existing versioned cache always takes precedence.
+
+The ledger's `realizedBreakEvenTick` is a **retrospective estimate**, not a
+timestamped stream of avoided incidents. It spreads the final automated avoided
+incident value uniformly across ticks `0..lastChargedTick` (including empty
+ticks), and compares end-of-tick benefit with cumulative automated cost after
+that tick's charges. It requires positive implementation investment and
+positive cumulative automated cost. V1 historically credited just one benefit
+increment per charged tick and checked crossings only there. V2 finds the first
+crossing anywhere in that same horizon by solving constant-cost intervals
+between charges; runtime depends on charged ticks, not horizon length.
+Interval boundaries use exact integer arithmetic on the binary64 cost and
+benefit values, so quotient rounding cannot shift parity past a later charge.
+Later costs can erase an earlier crossing; this is first parity, not sustained
+payback. V2 requires finite nonnegative benefits and costs and nonnegative
+integer ticks below `Number.MAX_SAFE_INTEGER`; an unsupported version fails
+rather than selecting a measurement silently.
+
+The Study's separate `breakEven` metric is unchanged: the first observed
+weekly end-of-period automated avoided value covering accumulated automated
+investment, no earlier than week 2. Its `projectedBreakEven` uses that observed
+week once reached, otherwise the ledger projection (which uses the retrospective
+crossing when available). Neither estimate implements the non-inferior-discovery
+manual-versus-automated empirical criterion below. No detection, valuation,
+counterfactual, allocation or random-number mechanism changes in v2.
+
 $$
 C_M = C_{\text{design}} + \sum_{t=1}^{H} C_{\text{execution},t}
 $$

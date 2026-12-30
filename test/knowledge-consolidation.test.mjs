@@ -6,7 +6,7 @@ import { createWorld } from "../src/engine/world.js";
 import { index, observeDecision, reviewerScores, reviewPaths } from "../src/engine/playbooks/decision.js";
 import { expertise, knowledge, landKnowledge, practice, remember, retrieve, studyPath } from "../src/engine/playbooks/knowledge.js";
 import { draw, STARTERS } from "../src/engine/playbooks/manifest.js";
-import { initializeOrganization } from "../src/engine/playbooks/organization.js";
+import { initializeOrganization, register } from "../src/engine/playbooks/organization.js";
 import { DAY, WEEK, developer, settings } from "../src/engine/playbooks/settings.js";
 
 function fixture(options = {}) {
@@ -69,7 +69,7 @@ test("landing attributes learning to active author and engine, with separately a
   assert.deepEqual(ctx.org.components.get(paths[1]).sources.map(s => [s.kind, s.author]), [["tests", "ada"]]);
 });
 
-test("a resident and engine with the same ID currently share an actor and receive duplicate landing practice", () => {
+test("a resident and engine with the same ID keep distinct actors and landing practice", () => {
   const world = createWorld({ ...emptyCity("sample/collision"),
     people: [{ id: "copilot", avatar: "mona", label: "Resident" }],
     pulls: [{ id: "p", author: "copilot", checks: "success", work: { authorId: "copilot" } }],
@@ -77,6 +77,8 @@ test("a resident and engine with the same ID currently share an actor and receiv
   world.playbooks.enable(STARTERS.find(book => book.id === "town.review"), ["copilot"]);
   const saved = world.playbooks.save();
   assert.equal(saved.organization.actors.find(actor => actor.id === "copilot").origin, "resident");
+  assert.deepEqual(saved.organization.actors.filter(actor => actor.id === "copilot").map(actor => actor.origin),
+    ["resident", "agent"]);
   assert.equal(saved.items.find(([id]) => id === "p")[1].identity.engine, "copilot");
 
   const { ctx, item } = fixture();
@@ -88,8 +90,100 @@ test("a resident and engine with the same ID currently share an actor and receiv
   assert.equal(actor.origin, "resident");
   landKnowledge(ctx, item);
   const rate = actor.learning * ctx.config.organization.learningPercent / 100;
-  assert.equal(knowledge(ctx, "copilot", item), 1 - Math.exp(-rate));
-  assert.ok(knowledge(ctx, "copilot", item) > 1 - Math.exp(-rate / 2));
+  const engine = [...ctx.org.actors.values()].find(a => a.id === "copilot" && a.origin === "agent");
+  assert.ok(engine);
+  assert.equal(knowledge(ctx, "copilot", item), 1 - Math.exp(-rate / 2));
+  assert.equal(knowledge(ctx, "copilot", item, "agent"), 1 - Math.exp(-rate / 2));
+  assert.notEqual(actor.skills, engine.skills);
+});
+
+test("legacy colliding saved skills stay explicitly shared while post-migration practice separates", () => {
+  const legacy = fixture();
+  legacy.ctx.roster = () => ["copilot"];
+  delete legacy.ctx.org;
+  initializeOrganization(legacy.ctx);
+  const resident = legacy.ctx.org.actors.get("copilot");
+  resident.skills = legacy.paths.map(path => ({ path, value: .4, version: 0, at: legacy.ctx.now }));
+  const { actors: _actors, components: _components, sharedSkills: _sharedSkills, ...organization } = legacy.ctx.org;
+  const saved = { ...organization, actors: [structuredClone(resident)],
+    components: structuredClone([...legacy.ctx.org.components.values()]) };
+
+  const restored = fixture();
+  restored.ctx.roster = () => ["copilot"];
+  restored.item.author = "copilot";
+  restored.item.identity = { engine: "copilot" };
+  initializeOrganization(restored.ctx, saved);
+  const human = restored.ctx.org.actors.get("copilot");
+  const engine = [...restored.ctx.org.actors.values()].find(a => a.id === "copilot" && a.origin === "agent");
+  assert.ok(engine);
+  assert.deepEqual(human.skills, []);
+  assert.deepEqual(engine.skills, []);
+  assert.equal(knowledge(restored.ctx, "copilot", restored.item), .4);
+  assert.equal(knowledge(restored.ctx, "copilot", restored.item, "agent"), .4);
+
+  practice(restored.ctx, "copilot", restored.item, 1, "agent");
+  assert.ok(knowledge(restored.ctx, "copilot", restored.item, "agent") > .4);
+  assert.equal(knowledge(restored.ctx, "copilot", restored.item), .4);
+  assert.equal(restored.ctx.org.sharedSkills.length, 1);
+
+  const checkpoint = { ...restored.ctx.org, actors: structuredClone([...restored.ctx.org.actors.values()]),
+    components: structuredClone([...restored.ctx.org.components.values()]) };
+  const resumed = fixture();
+  resumed.ctx.roster = () => ["copilot"];
+  resumed.item.author = "copilot";
+  resumed.item.identity = { engine: "copilot" };
+  initializeOrganization(resumed.ctx, checkpoint);
+  assert.equal(knowledge(resumed.ctx, "copilot", resumed.item), .4);
+  assert.equal(knowledge(resumed.ctx, "copilot", resumed.item, "agent"),
+    knowledge(restored.ctx, "copilot", restored.item, "agent"));
+  assert.equal(resumed.ctx.org.actors.get("copilot").skills.length, 0);
+});
+
+test("legacy roster-promotion saves keep ambiguous agent history shared and do not promote it to a resident", () => {
+  const legacy = fixture();
+  const promoted = legacy.ctx.org.actors.get("copilot");
+  promoted.employed = true;
+  promoted.pulls = 3;
+  promoted.skills = legacy.paths.map(path => ({ path, value: .3, version: 0, at: legacy.ctx.now }));
+  const { actors: _actors, components: _components, sharedSkills: _sharedSkills, ...organization } = legacy.ctx.org;
+  const saved = { ...organization, actors: [structuredClone(promoted)],
+    components: structuredClone([...legacy.ctx.org.components.values()]) };
+
+  const restored = fixture();
+  restored.ctx.roster = () => ["copilot"];
+  initializeOrganization(restored.ctx, saved);
+  const human = restored.ctx.org.actors.get("copilot");
+  const engine = [...restored.ctx.org.actors.values()].find(a => a.id === "copilot" && a.origin === "agent");
+  assert.equal(human.origin, "resident");
+  assert.equal(human.pulls, 0);
+  assert.equal(engine.employed, false);
+  assert.equal(engine.pulls, 3);
+  assert.equal(knowledge(restored.ctx, "copilot", restored.item), .3);
+  assert.equal(knowledge(restored.ctx, "copilot", restored.item, "agent"), .3);
+});
+
+test("legacy employed outside actors keep ambiguous skills instead of being assigned to an engine", () => {
+  const legacy = fixture();
+  const outside = register(legacy.ctx, "copilot", "outside");
+  outside.employed = true;
+  outside.skills = legacy.paths.map(path => ({ path, value: .3, version: 0, at: legacy.ctx.now }));
+  const { actors: _actors, components: _components, sharedSkills: _sharedSkills, ...organization } = legacy.ctx.org;
+  const saved = { ...organization, actors: [structuredClone(outside)],
+    components: structuredClone([...legacy.ctx.org.components.values()]) };
+
+  const restored = fixture();
+  restored.ctx.roster = () => ["copilot"];
+  restored.item.author = "copilot";
+  restored.item.identity = { engine: "copilot" };
+  initializeOrganization(restored.ctx, saved);
+  const retainedOutside = restored.ctx.org.actors.get("copilot");
+  const engine = [...restored.ctx.org.actors.values()].find(a => a.id === "copilot" && a.origin === "agent");
+  assert.equal(retainedOutside.origin, "outside");
+  assert.equal(retainedOutside.employed, true);
+  assert.equal(knowledge(restored.ctx, "copilot", restored.item), .3);
+  assert.equal(knowledge(restored.ctx, "copilot", restored.item, "agent"), 0);
+  assert.deepEqual(restored.ctx.org.sharedSkills, []);
+  assert.deepEqual(engine.skills, []);
 });
 
 test("profile activity and component learning remain independent and opt-in", () => {

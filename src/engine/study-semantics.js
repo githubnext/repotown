@@ -80,7 +80,9 @@ export function summarizeStudyRun(study, rows, { allowPartial = false, draws = 1
         throw new Error(`Incomplete trials for ${arm}`);
       }
     }
-    if (entry.measurementVersion && samples.some(row => row.state?.measurementVersion !== entry.measurementVersion)) {
+    if (entry.measurementVersion && samples.some(row =>
+      (row.state?.measurementVersion === undefined && templateId === "testing-automation-roi"
+        ? 1 : row.state?.measurementVersion) !== entry.measurementVersion)) {
       throw new Error(`Wrong measurement version for ${arm}`);
     }
     const byMetric = Object.fromEntries(metrics.map(metric => {

@@ -844,6 +844,8 @@ export function createCloverStudiesController({
       const customSpec = {
         id: mod.catalog.has(baseStudy.spec.id) ? `${baseStudy.spec.id}-custom` : baseStudy.spec.id,
         template: baseStudy.entry.id,
+        ...(baseStudy.spec.measurementVersion !== undefined
+          ? { measurementVersion: baseStudy.spec.measurementVersion } : {}),
         seeds: overrides.seeds ?? baseStudy.design.seeds,
         steps: overrides.steps ?? baseStudy.design.steps,
         arms: overrides.arms ?? Object.keys(baseStudy.design.arms),
@@ -852,7 +854,7 @@ export function createCloverStudiesController({
       return { ...resolved, displayId: baseStudy.spec.id };
     } catch (err) {
       const fallbackEntry = lookupId ? TESTING_STUDY_MAP.get(lookupId) : null;
-      if (!fallbackEntry) throw err;
+      if (!fallbackEntry || lookupId === "testing-automation-roi") throw err;
       const specObj = typeof baseSpec === "object" && baseSpec ? baseSpec : { id: lookupId };
       const built = buildFallbackTestingStudy(fallbackEntry, {
         ...specObj,
@@ -1329,7 +1331,7 @@ export function createCloverStudiesController({
           study = await mod.registerStudy(spec);
         } catch (err) {
           const fallbackEntry = TESTING_STUDY_MAP.get(template);
-          if (!fallbackEntry) throw err;
+          if (!fallbackEntry || template === "testing-automation-roi") throw err;
           study = buildFallbackTestingStudy(fallbackEntry, spec);
         }
       } else {

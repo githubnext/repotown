@@ -992,8 +992,18 @@ export function runAgenticTestPipeline(input = {}) {
  * Single-entry economic ledger for manual, exploratory, automated and agentic testing.
  * Enforces exact single-charge conservation per entryId.
  */
-export function createTestingLedger(rates = {}, saved = null) {
+export function createTestingLedger(rates = {}, saved = null, measurementVersion = undefined) {
   const pricing = { ...DEFAULT_RATES, ...rates };
+  const resolvedMeasurementVersion = saved
+    ? (saved.measurementVersion === undefined ? 1 : saved.measurementVersion)
+    : (measurementVersion === undefined ? 1 : measurementVersion);
+  if (resolvedMeasurementVersion !== 1 && resolvedMeasurementVersion !== 2) {
+    fail("Unsupported testing ledger measurement version");
+  }
+  if (measurementVersion !== undefined && measurementVersion !== resolvedMeasurementVersion) {
+    fail("Conflicting testing ledger measurement version");
+  }
+  const versionFields = resolvedMeasurementVersion === 2 ? { measurementVersion: 2 } : {};
   const seen = new Set();
   if (saved?.chargedEntryIds !== undefined) {
     if (!Array.isArray(saved.chargedEntryIds) ||
@@ -1026,17 +1036,38 @@ export function createTestingLedger(rates = {}, saved = null) {
       if (!Number.isFinite(amount) || amount < 0) fail("Invalid saved testing costs");
       categories[key] = amount;
     }
-    for (const row of saved.timeline) timeline.push({ ...row });
+    const savedTicks = new Set();
+    for (const row of saved.timeline) {
+      if (resolvedMeasurementVersion === 2) {
+        validateTick(row.tick);
+        if (savedTicks.has(row.tick) ||
+            [row.manualCost, row.automatedCost, row.incidentCost].some(amount => !Number.isFinite(amount) || amount < 0)) {
+          fail("Invalid saved testing timeline");
+        }
+        savedTicks.add(row.tick);
+      }
+      timeline.push({ ...row });
+    }
     checkConservation();
   }
   // Legacy saves retain their count, but cannot recover IDs they never stored.
   const priorEntries = (saved?.entriesCharged ?? 0) - seen.size;
+
+  function validateTick(tick) {
+    if (!Number.isSafeInteger(tick) || tick < 0 || tick >= Number.MAX_SAFE_INTEGER) {
+      fail("Invalid testing ledger tick");
+    }
+  }
 
   function charge(entryId, category, amount, tick = 0) {
     if (typeof entryId !== "string" || !entryId) fail("Testing ledger entryId is required");
     if (seen.has(entryId)) fail(`Duplicate testing cost charge: ${entryId}`);
     if (!(category in categories)) fail(`Unknown testing cost category: ${category}`);
     if (!Number.isFinite(amount) || amount < 0) fail(`Invalid testing cost amount for ${category}: ${amount}`);
+    if (resolvedMeasurementVersion === 2) {
+      validateTick(tick);
+      if (!Number.isFinite(sum(Object.values(categories)) + amount)) fail("Testing ledger cost overflow");
+    }
     seen.add(entryId);
     categories[category] += amount;
     let bucket = timeline.find(b => b.tick === tick);
@@ -1064,6 +1095,11 @@ export function createTestingLedger(rates = {}, saved = null) {
     baselineDefects = 0,
     baselineSeverityDefects = 0,
   } = {}) {
+    if (resolvedMeasurementVersion === 2 &&
+        [avoidedIncidentCost, automatedAvoidedIncidentCost === undefined ? 0 : automatedAvoidedIncidentCost]
+          .some(amount => !Number.isFinite(amount) || amount < 0)) {
+      fail("Invalid testing ledger avoided incident cost");
+    }
     const manualTotal = categories.design + categories.manualExecution;
     const automatedTotal =
       categories.implementation +
@@ -1091,11 +1127,44 @@ export function createTestingLedger(rates = {}, saved = null) {
     let cumBenefit = 0;
     let realizedBreakEvenTick = -1;
     if (categories.implementation > 0) {
-      for (const step of sorted) {
-        cumAuto += step.automatedCost;
-        cumBenefit += avoidedPerTick;
-        if (realizedBreakEvenTick < 0 && cumAuto > 0 && cumBenefit >= cumAuto) {
-          realizedBreakEvenTick = step.tick;
+      if (resolvedMeasurementVersion === 1) {
+        for (const step of sorted) {
+          cumAuto += step.automatedCost;
+          cumBenefit += avoidedPerTick;
+          if (realizedBreakEvenTick < 0 && cumAuto > 0 && cumBenefit >= cumAuto) {
+            realizedBreakEvenTick = step.tick;
+          }
+        }
+      } else {
+        // Costs are constant between charges; solve the retrospective linear benefit
+        // crossing within each interval without iterating over empty calendar ticks.
+        // Compare exact binary64 values as integers so rounding cannot move an
+        // exact crossing past the next charge (and products cannot overflow).
+        const view = new DataView(new ArrayBuffer(8));
+        function binaryAmount(amount) {
+          view.setFloat64(0, amount);
+          const bits = view.getBigUint64(0);
+          const exponent = Number((bits >> 52n) & 0x7ffn);
+          return {
+            units: (bits & ((1n << 52n) - 1n)) | (exponent ? 1n << 52n : 0n),
+            exponent: exponent ? exponent - 1075 : -1074,
+          };
+        }
+        const benefit = binaryAmount(autoBenefitTotal);
+        for (const [index, step] of sorted.entries()) {
+          cumAuto += step.automatedCost;
+          if (cumAuto <= 0 || autoBenefitTotal <= 0 || cumAuto > autoBenefitTotal) continue;
+          const end = (sorted[index + 1]?.tick ?? totalTicks) - 1;
+          const cost = binaryAmount(cumAuto);
+          const shift = cost.exponent - benefit.exponent;
+          const numerator = (cost.units * BigInt(totalTicks)) << BigInt(Math.max(0, shift));
+          const denominator = benefit.units << BigInt(Math.max(0, -shift));
+          const periods = (numerator + denominator - 1n) / denominator;
+          const candidate = Math.max(step.tick, Number(periods) - 1);
+          if (candidate <= end) {
+            realizedBreakEvenTick = candidate;
+            break;
+          }
         }
       }
     }
@@ -1118,6 +1187,7 @@ export function createTestingLedger(rates = {}, saved = null) {
       : (testingCost > 0 ? severityWeightedDefects / (testingCost / 1000) : 0);
 
     return {
+      ...versionFields,
       categories: { ...categories },
       manualTotal,
       automatedTotal,
@@ -1140,13 +1210,17 @@ export function createTestingLedger(rates = {}, saved = null) {
   function checkConservation() {
     const total = sum(Object.values(categories));
     const timelineTotal = sum(timeline.map(t => t.manualCost + t.automatedCost + t.incidentCost));
+    if (resolvedMeasurementVersion === 2 && (!Number.isFinite(total) || !Number.isFinite(timelineTotal))) {
+      fail("Testing economic ledger cost overflow");
+    }
     if (Math.abs(total - timelineTotal) > 1e-6 * Math.max(1, total)) {
       fail("Testing economic ledger failed single-charge conservation");
     }
     return true;
   }
 
-  const snapshot = () => ({ categories: { ...categories }, entriesCharged: priorEntries + seen.size,
+  const snapshot = () => ({ ...versionFields,
+    categories: { ...categories }, entriesCharged: priorEntries + seen.size,
     chargedEntryIds: [...seen],
     timeline: structuredClone(timeline) });
   return { pricing, charge, chargeEngineeringHours, summary, snapshot, checkConservation, hasCharged: id => seen.has(id) };

@@ -310,6 +310,13 @@ test("test assets deteriorate under architectural churn, respond to maintenance/
   assert.equal(totalWeight, 180);
 });
 
+test("testing Study executions expose persisted break-even measurement versions", () => {
+  const v1 = testingSimulation(7, { strategy: "traditional-ci" }).measures();
+  const v2 = testingSimulation(7, { strategy: "traditional-ci", measurementVersion: 2 }).measures();
+  assert.equal(Object.hasOwn(v1, "measurementVersion"), false);
+  assert.equal(v2.measurementVersion, 2);
+});
+
 test("economics ledger enforces single-entry cost conservation, positive vs negative ROI, break-even, and MDV", () => {
   const profitable = createTestingLedger();
   profitable.charge("impl-1", "implementation", 1200, 0);

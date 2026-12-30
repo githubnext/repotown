@@ -1464,7 +1464,8 @@ export function createPlaybooks(host, saved) {
     const foundArchitectureViolation = !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
       p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
     const changes = foundByReview || foundByExploration || foundArchitectureViolation;
-    connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
+    connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted",
+      "resident", p.identity?.engine ? "agent" : "resident");
     connect(ctx, p.author ?? p.sponsor, owner, p.domain, changes ? "assist" : "review");
     observeHead(ctx, p, owner, changes);
     if (ctx.discussion) discussionComment(ctx, p.id, owner, changes ? "requestChanges" : "agreement", "submission", true);

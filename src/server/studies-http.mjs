@@ -402,13 +402,15 @@ export function createStudiesBackend({
    */
   function studyViewFromDefinition(def) {
     const templateId = def.template ?? def.id;
-    const entry = catalog.get(templateId) ?? {
+    const catalogEntry = catalog.get(templateId) ?? {
       id: templateId,
       title: def.title ?? def.id,
       question: def.question ?? "",
       odd: typeof def.odd === "string" ? def.odd : (def.odd?.file ?? ""),
       metrics: (def.metrics?.items ?? []).map((/** @type {any} */ m) => m.name),
     };
+    const entry = templateId === "testing-automation-roi"
+      ? { ...catalogEntry, measurementVersion: def.version ?? 1 } : catalogEntry;
     const design = {
       model: `./${templateId}.js`,
       seeds: def.design?.seeds ?? def.population?.seeds ?? [],
@@ -420,6 +422,7 @@ export function createStudiesBackend({
       {
         studyId: def.id,
         templateId,
+        protocol: { measurementVersion: def.version ?? 1 },
         design,
       },
       service.repoRoot,
@@ -440,7 +443,7 @@ export function createStudiesBackend({
   function buildViewFromRunRecord(rec) {
     const { manifest, state } = rec;
     const templateId = manifest.templateId ?? state.templateId ?? manifest.studyId;
-    const entry = catalog.get(templateId) ?? {
+    const catalogEntry = catalog.get(templateId) ?? {
       id: templateId,
       title: manifest.title ?? manifest.studyId,
       question: manifest.protocol?.question ?? "",
@@ -448,6 +451,9 @@ export function createStudiesBackend({
       interpretation: manifest.studyMetadata?.interpretation ?? null,
       metrics: (manifest.studyMetadata?.metricsMeta ?? []).map((/** @type {any} */ m) => m.name),
     };
+    const entry = templateId === "testing-automation-roi"
+      ? { ...catalogEntry, measurementVersion: manifest.protocol?.measurementVersion ?? 1 }
+      : catalogEntry;
     const portableSpec = buildPortableSpecFromManifest(manifest, service.repoRoot);
     const study = {
       entry,
@@ -667,6 +673,7 @@ export function createStudiesBackend({
         {
           studyId: fullPlan.studyId,
           templateId: fullPlan.templateId,
+          protocol: { measurementVersion: def.version ?? 1 },
           design: {
             seeds: plannedSeeds,
             steps: fullPlan.horizon.steps,

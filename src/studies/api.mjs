@@ -252,6 +252,8 @@ export function manifestHasCustomArmConfigs(manifest, repoRoot = DEFAULT_REPO_RO
  */
 export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_ROOT) {
   const templateId = manifest.templateId ?? manifest.studyId;
+  const version = templateId === "testing-automation-roi"
+    ? { measurementVersion: manifest.protocol?.measurementVersion ?? 1 } : {};
   const armNames = Object.keys(manifest.design?.arms ?? {});
   const seeds = manifest.design?.seeds ?? [];
   const steps = manifest.design?.steps;
@@ -268,7 +270,7 @@ export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_
   const sameArms = recipe ? isDeepStrictEqual(armNames, templateArmNames) : false;
 
   if (manifest.studyId === templateId && !hasCustomArmConfigs && sameSeeds && sameSteps && sameArms) {
-    return { id: templateId };
+    return { id: templateId, ...version };
   }
 
   const safeCustomId = catalog.has(manifest.studyId)
@@ -278,6 +280,7 @@ export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_
   return {
     id: safeCustomId,
     template: templateId,
+    ...version,
     seeds: [...seeds],
     steps,
     arms: hasCustomArmConfigs ? structuredClone(manifest.design.arms) : armNames,
@@ -2239,8 +2242,15 @@ export function createStudiesService(config = {}) {
         `Study "${spec.id}" (${resolvedSeedCount} seeds, ${armNames.length * resolvedSeedCount} trials) exceeds the 64-seed / 128-trial portable browser share-link limit; use 'repotown studies export <RUN_ID> --sanitized' instead.`,
       );
     }
-    const portable = {
+    const portable = check.resolved.definition.template === "testing-automation-roi"
+      ? buildPortableSpecFromManifest({
+        studyId: spec.id,
+        templateId: check.resolved.definition.template,
+        protocol: { measurementVersion: check.resolved.definition.version },
+        design: check.resolved.design,
+      }, repoRoot) : {
       id: spec.id,
+      ...(spec.measurementVersion !== undefined ? { measurementVersion: spec.measurementVersion } : {}),
       ...(spec.template && spec.template !== spec.id ? { template: spec.template } : {}),
       ...(spec.seeds ? { seeds: spec.seeds } : {}),
       ...(spec.steps ? { steps: spec.steps } : {}),

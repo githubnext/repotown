@@ -45,6 +45,100 @@ test("testing economics separate engineering effort, incident costs and avoided 
   assert.equal(proportional.automationRoi, 1);
 });
 
+test("sparse testing timelines measure break-even on uncharged ticks by measurement version", () => {
+  const v1 = createTestingLedger({}, null, 1);
+  v1.charge("implementation", "implementation", 100, 0);
+  v1.charge("late-compute", "compute", 50, 4);
+
+  const v2 = createTestingLedger({}, null, 2);
+  v2.charge("implementation", "implementation", 100, 0);
+  v2.charge("late-compute", "compute", 50, 4);
+
+  const summaryV1 = v1.summary({ avoidedIncidentCost: 400, automatedAvoidedIncidentCost: 400 });
+  const summaryV2 = v2.summary({ avoidedIncidentCost: 400, automatedAvoidedIncidentCost: 400 });
+  assert.equal(Object.hasOwn(summaryV1, "measurementVersion"), false);
+  assert.equal(Object.hasOwn(v1.snapshot(), "measurementVersion"), false);
+  assert.equal(summaryV2.measurementVersion, 2);
+  assert.equal(summaryV1.realizedBreakEvenTick, 4);
+  assert.equal(summaryV2.realizedBreakEvenTick, 1);
+
+  const restoredV2 = createTestingLedger({}, JSON.parse(JSON.stringify(v2.snapshot())));
+  assert.equal(restoredV2.summary({ automatedAvoidedIncidentCost: 400 }).measurementVersion, 2);
+  assert.equal(restoredV2.summary({ automatedAvoidedIncidentCost: 400 }).realizedBreakEvenTick, 1);
+});
+
+test("v2 break-even solves sparse intervals without horizon-sized work", () => {
+  const ledger = createTestingLedger({}, null, 2);
+  ledger.charge("implementation", "implementation", 100, 0);
+  ledger.charge("late-charge", "compute", 1000, 1_000_000_000_000);
+  assert.equal(ledger.summary({ automatedAvoidedIncidentCost: 200 }).realizedBreakEvenTick, 500_000_000_000);
+  assert.equal(ledger.summary({ automatedAvoidedIncidentCost: 0 }).realizedBreakEvenTick, -1);
+  assert.equal(ledger.summary({ automatedAvoidedIncidentCost: Number.MIN_VALUE }).realizedBreakEvenTick, -1);
+
+  const restored = createTestingLedger({}, JSON.parse(JSON.stringify(ledger.snapshot())));
+  assert.equal(restored.summary({ automatedAvoidedIncidentCost: 200 }).realizedBreakEvenTick, 500_000_000_000);
+  assert.throws(() => createTestingLedger({}, ledger.snapshot(), 1), /Conflicting.*version/);
+  const legacy = createTestingLedger().snapshot();
+  assert.throws(() => createTestingLedger({}, legacy, 2), /Conflicting.*version/);
+});
+
+test("v2 break-even keeps exact crossings before a later charge despite floating-point quotient rounding", () => {
+  for (const scale of [1, 2 ** 1018, Number.MIN_VALUE]) {
+    const ledger = createTestingLedger({}, null, 2);
+    ledger.charge("implementation", "implementation", 7 * scale, 0);
+    ledger.charge("next-charge", "compute", 30 * scale, 7);
+    ledger.charge("last-tick", "compute", 0, 24);
+    const summary = ledger.summary({ automatedAvoidedIncidentCost: 25 * scale });
+    assert.equal(summary.realizedBreakEvenTick, 6);
+    assert.equal(summary.projectedBreakEvenTick, 6);
+    const restored = createTestingLedger({}, JSON.parse(JSON.stringify(ledger.snapshot())));
+    assert.equal(restored.summary({ automatedAvoidedIncidentCost: 25 * scale }).realizedBreakEvenTick, 6);
+  }
+  for (const [cost, expected] of [[7 - Number.EPSILON * 4, 6], [7 + Number.EPSILON * 4, -1]]) {
+    const ledger = createTestingLedger({}, null, 2);
+    ledger.charge("implementation", "implementation", cost, 0);
+    ledger.charge("next-charge", "compute", 30, 7);
+    ledger.charge("last-tick", "compute", 0, 24);
+    assert.equal(ledger.summary({ automatedAvoidedIncidentCost: 25 }).realizedBreakEvenTick, expected);
+  }
+});
+
+test("v2 rejects invalid numeric inputs and unsupported measurement versions", () => {
+  for (const version of [0, 3, NaN, Infinity, null]) {
+    assert.throws(() => createTestingLedger({}, null, version), /measurement version/);
+    assert.throws(() => createTestingLedger({}, { ...createTestingLedger().snapshot(), measurementVersion: version }), /measurement version/);
+  }
+  const ledger = createTestingLedger({}, null, 2);
+  for (const tick of [-1, 0.5, NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER]) {
+    assert.throws(() => ledger.charge("invalid", "implementation", 10, tick), /ledger tick/);
+    const saved = createTestingLedger({}, null, 2).snapshot();
+    saved.timeline.push({ tick, manualCost: 0, automatedCost: 0, incidentCost: 0, uniqueDefects: 0 });
+    assert.throws(() => createTestingLedger({}, saved), /ledger tick/);
+  }
+  for (const amount of [-1, NaN, Infinity, -Infinity, null]) {
+    assert.throws(() => ledger.summary({ automatedAvoidedIncidentCost: amount }), /avoided incident cost/);
+    assert.throws(() => ledger.summary({ avoidedIncidentCost: amount }), /avoided incident cost/);
+  }
+  assert.equal(ledger.summary().realizedBreakEvenTick, -1);
+  ledger.charge("implementation", "implementation", 1, 0);
+  ledger.charge("later", "compute", 1, 1);
+  assert.equal(ledger.summary({ automatedAvoidedIncidentCost: 2 }).realizedBreakEvenTick, 0);
+  assert.equal(ledger.summary({ automatedAvoidedIncidentCost: 1 }).realizedBreakEvenTick, -1);
+
+  const tiny = createTestingLedger({}, null, 2);
+  tiny.charge("tiny-implementation", "implementation", Number.MIN_VALUE, 0);
+  tiny.charge("last-tick", "compute", 0, 1);
+  assert.equal(tiny.summary({ automatedAvoidedIncidentCost: Number.MIN_VALUE }).realizedBreakEvenTick, 1);
+
+  const huge = createTestingLedger({}, null, 2);
+  huge.charge("huge-implementation", "implementation", Number.MAX_VALUE, 0);
+  assert.throws(() => huge.charge("overflow", "compute", Number.MAX_VALUE, 1), /cost overflow/);
+  const corrupt = huge.snapshot();
+  corrupt.categories.compute = Number.MAX_VALUE;
+  corrupt.timeline[0].automatedCost = Infinity;
+  assert.throws(() => createTestingLedger({}, corrupt), /Invalid saved testing timeline/);
+});
+
 test("ledger restore preserves charged IDs and rejects duplicate charges across round trips", () => {
   const ledger = createTestingLedger();
   ledger.charge("run-1", "compute", 10, 0);

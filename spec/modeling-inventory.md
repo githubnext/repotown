@@ -29,7 +29,7 @@ characterized; this inventory does not create a second parameter registry.
 | Software architecture impact | `src/engine/playbooks/architecture.js`, `src/engine/software/`; `spec/empirical/architecture-networks.md` | Architecture owns component graphs and change impact, not repository entities or general defect truth. |
 | Actions and imported workloads | `src/engine/workflow.js`, `src/engine/action-resources.js`, `src/studies/workload.mjs`; `spec/empirical/actions.md` | Actions execution and provisioning share service-model precedence; provisioning uses a mean while execution may sample. Imported fixed service times and endogenous agent work are different interventions; source provenance and exclusions must remain explicit. |
 | Agent sessions and inference | Playbook session and supervision state; Actions and portfolio models | Separate human steering, agent execution, runner service, inference and calendar time. Their present accounting is distributed; common transaction identity is not yet established. |
-| Economic transactions | Testing ledger, portfolio and enterprise accounting; `spec/empirical/testing-effectiveness.md`, `campaign-portfolio.md`, `enterprise.md` | Keep physical quantities, game units, valuations and counterfactual avoided costs distinct. Portfolio credit/runner valuation is not interchangeable with enterprise payroll or testing engineering estimates. No cross-ledger sum is justified without a reconciliation contract. Proposed versioned revision: the testing ledger currently checks break-even only at charge ticks, although its final avoided benefit is retrospectively spread across the horizon. A correction that detects crossings on uncharged ticks changes `realizedBreakEvenTick`; `summary()` has no measurement-version selector, and the Studies manifest version is not passed to this shared ledger. Wire an explicit version before changing the measurement so historical runs keep their original result. |
+| Economic transactions | Testing ledger, portfolio and enterprise accounting; `spec/empirical/testing-effectiveness.md`, `campaign-portfolio.md`, `enterprise.md` | Keep physical quantities, game units, valuations and counterfactual avoided costs distinct. Portfolio credit/runner valuation is not interchangeable with enterprise payroll or testing engineering estimates. No cross-ledger sum is justified without a reconciliation contract. Testing break-even v1 checks charge ticks only; v2 also detects crossings between charges. Both distribute the final avoided benefit retrospectively across the horizon, not as observed savings; the Study protocol preserves the version for replay. |
 | Enterprise allocation | `src/engine/enterprise.js`, `enterprise-management.js`, `campaign-portfolio.js`, `enterprise-twin.js` | The organization model and digital twin are different models. Campaign portfolio and twin use the CAO coordinator; the twin uses reconstructed state and sampled outcomes, not full individual town execution. |
 | Trial execution and observation | `public/cracktro/sim.js`, `src/studies/`, `src/engine/enterprise-measurement.js`, `public/study-metrics.js` | CracktroSim executes trials; Studies owns persistent lifecycle and provenance. Enterprise event reducers and study metric definitions are reusable, but their queue and horizon definitions are not automatically identical to town metrics. |
 | Gameplay and presentation | `src/engine/gameplay.js`, `src/engine/clover-studies.js`; `spec/empirical/going-viral.md` | Going Viral composes the Automation Tax model; its native quality and production boards do not run inside that portfolio. A live slide town and a study worker are separate even when seeded alike. |
@@ -102,17 +102,22 @@ those snapshots must account for the corrected predicate.
 The town's `world.playbooks.reviewEligibility(pullId, personId)` exposes the
 same review-specific blocker as claim evaluation; it does not account for
 board arbitration, rule filters or a person's overall availability.
+For an agent-authored pull, enabled AI-trust `verificationMinutes` replaces
+the sampled work duration with productive minutes per size unit in both the
+offer estimate and assigned review; architecture effort is added separately.
+It is a work budget, not the elapsed review service time. The parameter's
+range and assumptions are documented in `spec/empirical/ai-trust-parameters.md`.
 
 Component familiarity, retrieval, reviewer coverage and profile capabilities
 use different inputs and formulas; profile practice does not automatically
 change component knowledge. Characterization tests preserve those boundaries
 until an explicitly versioned model revision establishes a shared meaning.
-Organization actors are currently keyed by an unqualified string shared by
-residents and agent engines. A resident named `copilot` collides with the
-`copilot` engine, and an agent-authored landing attributed to that resident
-updates the same actor twice. Correcting this requires distinct actor identity
-and a migration for saved actor state; deduplicating the updates would instead
-discard one participant's practice.
+Organization actors distinguish agents from same-named people. Previously, a
+resident named `copilot` shared one actor with the engine, so a landing could
+update the same actor twice. Legacy component skills with mixed attribution
+remain shared history rather than being assigned to either participant;
+other irrecoverable attribution and compatibility limits are documented in
+`spec/organization-actor-identity.md`.
 Likewise, playbook CI flake percentage and testing-model flakiness are
 separately configured. Town `runnerSlots` and Actions pool capacity are
 separate inputs: in particular, an Actions capacity of zero currently

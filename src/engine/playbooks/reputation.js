@@ -1,6 +1,7 @@
 import { fail } from "../util.js";
 import { DOMAINS } from "./manifest.js";
 import { DAY } from "./settings.js";
+import { actorFor } from "./actor-identity.js";
 
 const criteria = ["delivery", "review", "reliability", "quality", "maintenance", "mentoring", "response"];
 export function validateEvidence(org, now) {
@@ -20,8 +21,8 @@ export function estimate(ctx, row) {
   return { ...row, good, bad, mean, uncertainty: Math.sqrt(mean * (1 - mean) / (n + 1)), confidence: (good + bad) / n };
 }
 
-export function evidence(ctx, id, kind, task, success) {
-  const a = ctx.org?.actors.get(id);
+export function evidence(ctx, id, kind, task, success, origin = "resident") {
+  const a = actorFor(ctx, id, origin);
   if (!a || !ctx.config.organization.reputation) return;
   for (const domain of ["*", task]) {
     let row = a.evidence.find(r => r.kind === kind && r.domain === domain);
@@ -34,8 +35,8 @@ export function evidence(ctx, id, kind, task, success) {
   }
 }
 
-export function standingScore(ctx, id, domain, kind, caution) {
-  const a = ctx.org?.actors.get(id);
+export function standingScore(ctx, id, domain, kind, caution, origin = "resident") {
+  const a = actorFor(ctx, id, origin);
   if (!a || !ctx.config.organization.reputation) return 0;
   const row = a.evidence.find(r => r.domain === domain && r.kind === kind) ??
     a.evidence.find(r => r.domain === "*" && r.kind === kind);

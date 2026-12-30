@@ -1148,6 +1148,7 @@
   },
   {
     "id": "testing-automation-roi",
+    "measurementVersion": 2,
     "title": "Testing Automation Break-Even and ROI",
     "question": "Across release frequency, interface volatility, authoring cost, maintenance capacity and runner pricing, when does test automation repay its lifecycle cost?",
     "odd": "testing-effectiveness.md#14-experimental-study-suite-studies-ag",

@@ -4,6 +4,7 @@ import C from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
 import {
   accepted, advanceOrganization, changeRole, expertReviewer, initializeOrganization, organizationSnapshot, participate, register,
+  preferenceFor, syncResidents,
 } from "../src/engine/playbooks/organization.js";
 import { expertise, knowledge, landKnowledge, practice, remember, retrieve } from "../src/engine/playbooks/knowledge.js";
 import { DAY, settings } from "../src/engine/playbooks/settings.js";
@@ -11,6 +12,9 @@ import { connect, rapport } from "../src/engine/playbooks/relationships.js";
 import { evidence, standingScore } from "../src/engine/playbooks/reputation.js";
 import { reviewerScores } from "../src/engine/playbooks/decision.js";
 import { defectLedger, revise, suites } from "../src/engine/playbooks/quality.js";
+import { submitArchitecture } from "../src/engine/playbooks/architecture.js";
+import { createArchitecture } from "../src/engine/software/graph.js";
+import { actorFor } from "../src/engine/playbooks/actor-identity.js";
 
 const item = { repo: "sample/career", domain: "ui", regions: ["menu"], author: "ada" };
 function context(options = {}) {
@@ -68,6 +72,225 @@ test("broken commitments reduce directed review preference; assistance repairs i
   assert.ok(weight() > 2);
   ctx.now += 10 * DAY;
   assert.equal(weight(), 2);
+});
+test("late resident addition separates an existing agent, survives removal and save/restore", () => {
+  let roster = ["ada"];
+  const ctx = { config: settings({ organization: { knowledge: true, social: true } }), roster: () => roster,
+    now: 0, seed: 42, model: { name: item.repo, byId: new Map() } };
+  initializeOrganization(ctx, undefined, []);
+  const engine = register(ctx, "copilot", "agent");
+  engine.learning = .8;
+  connect(ctx, "ada", "copilot", "ui", "accepted");
+  assert.equal(ctx.org.actors.get("ada").edges[0].toOrigin, undefined);
+
+  roster = ["ada", "copilot"];
+  syncResidents(ctx);
+  const resident = ctx.org.actors.get("copilot");
+  assert.equal(resident.origin, "resident");
+  assert.equal(engine.origin, "agent");
+  assert.equal(engine.learning, .8);
+  assert.equal(ctx.org.actors.get("ada").edges[0].toOrigin, "agent");
+  assert.notEqual(resident, engine);
+
+  roster = ["ada"];
+  syncResidents(ctx, [{ id: "copilot" }]);
+  assert.equal(resident.employed, false);
+  const saved = structuredClone({ ...ctx.org, actors: [...ctx.org.actors.values()],
+    components: [...ctx.org.components.values()] });
+
+  let resumedRoster = ["ada"];
+  const resumed = { ...ctx, org: undefined, roster: () => resumedRoster };
+  initializeOrganization(resumed, saved, []);
+  const restoredHuman = resumed.org.actors.get("copilot");
+  const restoredEngine = [...resumed.org.actors.values()].find(a => a.id === "copilot" && a.origin === "agent");
+  assert.equal(restoredHuman.employed, false);
+  assert.equal(restoredEngine.learning, .8);
+
+  resumedRoster = ["ada", "copilot"];
+  syncResidents(resumed);
+  assert.equal(restoredHuman.employed, true);
+  assert.equal(resumed.org.actors.get("copilot"), restoredHuman);
+  assert.equal([...resumed.org.actors.values()].find(a => a.origin === "agent"), restoredEngine);
+  assert.deepEqual(organizationSnapshot(resumed).actors.filter(a => a.id === "copilot")
+    .map(a => a.identity).sort((a, b) => a.origin.localeCompare(b.origin)),
+  [{ origin: "agent", id: "copilot" }, { origin: "resident", id: "copilot" }]);
+});
+
+test("generated architecture practice resolves the agent actor on a resident ID collision", () => {
+  const ctx = { config: settings({ organization: { knowledge: true } }), roster: () => ["copilot"],
+    now: 0, seed: 42, model: { name: item.repo, byId: new Map() } };
+  initializeOrganization(ctx, undefined, []);
+  ctx.architecture = createArchitecture({ components: [{ id: "core", domain: "ui", region: "menu", repo: item.repo }] });
+  submitArchitecture(ctx, {}, { generated: true, activities: ["implementation"], predicted: ["core"],
+    discovered: [], detections: [], basedOn: 0 });
+  assert.equal(ctx.org.actors.get("copilot").skills.length, 0);
+  const engine = [...ctx.org.actors.values()].find(a => a.id === "copilot" && a.origin === "agent");
+  assert.equal(engine.skills.length, 1);
+});
+test("new relationship edges address a colliding agent independently through save and restore", () => {
+  let roster = ["ada", "bo"];
+  const ctx = { config: settings({ organization: { social: true } }), roster: () => roster,
+    now: 0, seed: 42, model: { name: item.repo, byId: new Map() } };
+  initializeOrganization(ctx, undefined, []);
+  const engine = register(ctx, "copilot", "agent");
+  roster = [...roster, "copilot"];
+  syncResidents(ctx);
+
+  connect(ctx, "ada", "copilot", "ui", "accepted", "resident", "agent");
+  for (let i = 0; i < 4; i++) connect(ctx, "ada", "copilot", "ui", "accepted", "resident", "agent");
+  assert.equal(ctx.org.actors.get("ada").edges[0].toOrigin, "agent");
+  assert.ok(rapport(ctx, "ada", "copilot", "ui", 2, "resident", "agent") > 2);
+  assert.equal(rapport(ctx, "ada", "copilot", "ui", 2), 2);
+  assert.equal(engine.origin, "agent");
+
+  const saved = structuredClone({ ...ctx.org, actors: [...ctx.org.actors.values()],
+    components: [...ctx.org.components.values()] });
+  const resumed = { ...ctx, org: undefined };
+  initializeOrganization(resumed, saved, []);
+  assert.ok(rapport(resumed, "ada", "copilot", "ui", 2, "resident", "agent") > 2);
+  assert.equal(rapport(resumed, "ada", "copilot", "ui", 2), 2);
+});
+test("agent and outside registrations remain distinct in either order and across saves", () => {
+  for (const order of [["agent", "outside"], ["outside", "agent"]]) {
+    const ctx = { config: settings({ organization: {} }), roster: () => [], now: 0, seed: 42,
+      model: { name: item.repo, byId: new Map() } };
+    initializeOrganization(ctx, undefined, []);
+    const actors = Object.fromEntries(order.map(origin => [origin, register(ctx, "builder", origin)]));
+    actors.agent.learning = .77;
+    actors.outside.learning = .33;
+    assert.equal(actors.agent.origin, "agent");
+    assert.equal(actors.outside.origin, "outside");
+    assert.notEqual(actors.agent, actors.outside);
+    assert.equal(actorFor(ctx, "builder", "agent"), actors.agent);
+    assert.equal(ctx.org.actors.get("builder"), actors.outside);
+
+    const saved = structuredClone({ ...ctx.org, actors: [...ctx.org.actors.values()],
+      components: [...ctx.org.components.values()] });
+    const resumed = { ...ctx, org: undefined };
+    initializeOrganization(resumed, saved, []);
+    assert.equal(actorFor(resumed, "builder", "agent").learning, .77);
+    assert.equal(resumed.org.actors.get("builder").learning, .33);
+  }
+});
+test("legacy unqualified relationship edges keep targeting an outside actor on save restore", () => {
+  let roster = ["ada"];
+  const ctx = { config: settings({ organization: { social: true } }), roster: () => roster,
+    now: 0, seed: 42, model: { name: item.repo, byId: new Map() } };
+  initializeOrganization(ctx, undefined, []);
+  const outside = register(ctx, "copilot", "outside");
+  outside.employed = true;
+  connect(ctx, "ada", "copilot", "ui", "accepted", "resident", "outside");
+  const edge = ctx.org.actors.get("ada").edges[0];
+  assert.equal(edge.toOrigin, undefined);
+  assert.ok(rapport(ctx, "ada", "copilot", "ui", 2) > 2);
+
+  const saved = structuredClone({ ...ctx.org, actors: [...ctx.org.actors.values()],
+    components: [...ctx.org.components.values()] });
+  roster = ["ada", "copilot"];
+  const resumed = { ...ctx, org: undefined };
+  initializeOrganization(resumed, saved, []);
+  const restoredEdge = resumed.org.actors.get("ada").edges[0];
+  assert.equal(restoredEdge.toOrigin, undefined);
+  assert.ok(rapport(resumed, "ada", "copilot", "ui", 2) > 2);
+  assert.equal(rapport(resumed, "ada", "copilot", "ui", 2, "resident", "agent"), 2);
+});
+test("human authors and sponsors stay distinct from engine-only pull attribution", () => {
+  for (const residentId of ["ada", "copilot"]) {
+    const data = { ...C.emptyCity("sample/pull-attribution"),
+      people: [{ id: residentId, avatar: "mona" }], pulls: [] };
+    const world = C.createWorld(data, { step: 1 / 30,
+      simulation: { organization: { knowledge: true, reputation: true }, meetings: [], flakePercent: 0 } });
+    world.playbooks.enable(C.playbooks[1], [residentId]);
+    world.playbooks.disable(C.playbooks[1].id);
+
+    const opened = C.toState(world.model);
+    opened.pulls = [
+      { id: "human-authored", author: "mona", checks: "success",
+        work: { authorId: residentId, regions: ["human-region"] } },
+      { id: "engine-only", author: "copilot", checks: "success", work: { regions: ["engine-region"] } },
+      { id: "engine-sponsored", author: "copilot", checks: "success",
+        work: { sponsor: residentId, regions: ["sponsor-region"] } },
+    ];
+    world.update(opened);
+    world.step();
+
+    const actor = (id, origin) => world.playbooks.save().organization.actors
+      .find(row => row.id === id && row.origin === origin);
+    const regions = row => row.skills.map(skill => JSON.parse(skill.path)[2]).sort();
+    const human = actor(residentId, "resident");
+    const engine = actor("copilot", "agent");
+    assert.equal(human.pulls, 2);
+    assert.deepEqual(regions(human), ["human-region", "sponsor-region"]);
+    assert.equal(engine.pulls, 0);
+    assert.deepEqual(regions(engine), []);
+
+    const merged = C.toState(world.model);
+    for (const pull of merged.pulls) pull.state = "merged";
+    world.update(merged);
+    for (let i = 0; i < 5 && world.playbooks.snapshot().stats.merges < 3; i++) world.step();
+
+    const humanAfterMerge = actor(residentId, "resident");
+    const engineAfterMerge = actor("copilot", "agent");
+    assert.equal(world.playbooks.snapshot().stats.merges, 3);
+    assert.equal(humanAfterMerge.merges, 2);
+    assert.deepEqual(regions(humanAfterMerge), ["human-region", "sponsor-region"]);
+    assert.equal(engineAfterMerge.merges, 0);
+    assert.deepEqual(regions(engineAfterMerge), ["engine-region", "sponsor-region"]);
+    assert.ok(engineAfterMerge.evidence.some(row => row.kind === "delivery" && row.good === 2));
+  }
+});
+test("a rostered outside contributor keeps the same actor and history across save/restore", () => {
+  let roster = [];
+  const ctx = { config: settings({ organization: {} }), roster: () => roster, now: 0, seed: 42,
+    model: { name: item.repo, byId: new Map() } };
+  initializeOrganization(ctx, undefined, []);
+  const outside = register(ctx, "joiner", "outside");
+  outside.learning = .73;
+  outside.pulls = 2;
+  outside.career.push({ at: 0, event: "participated" });
+
+  roster = ["joiner"];
+  syncResidents(ctx);
+  assert.equal(ctx.org.actors.get("joiner"), outside);
+  assert.equal(outside.origin, "outside");
+  assert.equal(outside.employed, true);
+  assert.equal(outside.stage, "observer");
+  assert.equal(outside.access, "read");
+  assert.equal(outside.learning, .73);
+  assert.equal(outside.pulls, 2);
+
+  const saved = structuredClone({ ...ctx.org, actors: [...ctx.org.actors.values()],
+    components: [...ctx.org.components.values()] });
+  const resumed = { ...ctx, org: undefined };
+  initializeOrganization(resumed, saved, []);
+  const restored = resumed.org.actors.get("joiner");
+  assert.equal(restored.origin, "outside");
+  assert.equal(restored.employed, true);
+  assert.equal(restored.learning, .73);
+  assert.equal(restored.pulls, 2);
+  assert.deepEqual(restored.career, outside.career);
+});
+test("reputation preference ranks the recorded author while accepted delivery credits its engine", () => {
+  const ctx = { config: settings({ organization: { reputation: true } }), roster: () => ["copilot", "sponsor"], now: 0, seed: 42,
+    model: { name: item.repo, byId: new Map() } };
+  initializeOrganization(ctx, undefined, []);
+  const pull = { id: "agent-pull", kind: "pull", author: "copilot", sponsor: "sponsor",
+    identity: { engine: "copilot" }, domain: "ui", bugs: [] };
+  accepted(ctx, pull);
+  for (let i = 0; i < 30; i++) {
+    evidence(ctx, "copilot", "delivery", "ui", false);
+    evidence(ctx, "sponsor", "delivery", "ui", true);
+  }
+
+  const resident = standingScore(ctx, "copilot", "ui", "delivery", 0, "resident");
+  const engine = standingScore(ctx, "copilot", "ui", "delivery", 0, "agent");
+  const sponsor = standingScore(ctx, "sponsor", "ui", "delivery", 0);
+  assert.notEqual(resident, engine);
+  assert.notEqual(engine, sponsor);
+  assert.equal(preferenceFor(ctx, { riskAversion: 0 }, pull, "reputation"), resident);
+  assert.equal(preferenceFor(ctx, { riskAversion: 0 }, { ...pull, author: undefined }, "reputation"), engine);
+  assert.equal(ctx.org.actors.get("copilot").evidence.find(r => r.kind === "delivery").good, 0);
+  assert.equal(actorFor(ctx, "copilot", "agent").evidence.find(r => r.kind === "delivery").good, 1);
 });
 test("documentation takes capacity, survives its writer and teaches a second resident", () => {
   const w = town({}, {}, { people: [{ id: "ada", avatar: "mona" }, { id: "bo", avatar: "ducky" }],
