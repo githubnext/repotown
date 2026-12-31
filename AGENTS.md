@@ -30,6 +30,11 @@ RepoTown's UX must feel like the GitHub Copilot app as a game. Keep Copilot's
 terminology and workflows familiar, but let players assign work, follow
 progress, and review results through interactions with the town.
 
+Prefer RepoTown's built-in reactive runtime (`src/engine/ui/reactive.js`)
+over manual DOM updates whenever possible. Follow the
+[Reactive UI spec](skills/repotown/references/reactive-ui.md) for state,
+rendering and cleanup. Keep declarative HUD bindings where they already fit.
+
 RepoTown uses GitHub's brand. Follow the
 [GitHub branding skill](.github/skills/github-branding/SKILL.md)
 for all visual design work.
