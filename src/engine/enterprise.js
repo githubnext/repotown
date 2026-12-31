@@ -5,6 +5,7 @@ import { levelAt } from "./playbooks/flow.js";
 import { fiscalPeriod, HOUR, monthAnniversary } from "./playbooks/calendar.js";
 import { compareUtility } from "./playbooks/decision.js";
 import { sampleRun } from "./economy.js";
+import { transaction, transactionId } from "./economic-accounting.js";
 
 const indexed = rows => new Map(rows.map(r => [r.id, r]));
 const whole = (n, min = 0) => Number.isSafeInteger(n) && n >= min;
@@ -335,7 +336,18 @@ export function enterpriseSimulation(config, saved, host) {
       revenue: sum(state.centers.map(c => c.revenue)), actual: round(sum(state.centers.map(c => c.actual + sum(c.periods.map(r => r.actual))))),
       activeContracts: state.contracts.filter(c => c.active).length };
   }
-  return { begin, writers, score, plan, execute, start, agentAccess, report, capacity, state, management,
+  function transactions() {
+    return state.centers.flatMap(c => {
+      const entry = (category, amounts, time, stage = "settled") => transaction({
+        id: transactionId("center", c.id, time, category), source: "enterprise", category, stage,
+        clock: "hour", time, organization: c.org, center: c.id, currency: "portfolio-unit", amounts });
+      return [...c.periods, { until: host.time, costs: c.costs }].flatMap(p =>
+        Object.entries(p.costs).map(([key, expenditure]) => entry(key, { expenditure }, p.until)))
+        .concat(entry("contracts", { revenue: c.revenue }, host.time),
+          entry("obligations", { expenditure: c.committed }, host.time, "committed"));
+    });
+  }
+  return { begin, writers, score, plan, execute, start, agentAccess, report, capacity, state, management, transactions,
     reviewer: (w, id) => !w.activity || !w.access || profiles.has(id) && informed(profiles.get(id), w.access),
     artifact: w => w.activity && !activities[w.activity].pull,
     occupied: id => people.get(id).lastSlot === host.time || profiles.get(id)?.onboarding > 0 };

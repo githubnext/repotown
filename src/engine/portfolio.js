@@ -1,4 +1,5 @@
 import { governance } from "./portfolio-governance.js";
+import { portfolioService } from "./economic-accounting.js";
 import { levelAt } from "./playbooks/flow.js";
 import { runnerPool } from "./playbooks/runners.js";
 import { HOUR, nextAvailabilityChange, onDuty } from "./playbooks/calendar.js";
@@ -269,7 +270,17 @@ export function createPortfolio(input, saved = null, observer = null, experiment
   const resource = id => index.orgs.get(id) ?? index.repos.get(id);
   observer?.access(time, index);
   const emit = (type, w, extra = {}) => {
+    /** @type {Record<string, any>} */
     const event = { time, type, ...(w && { work: w.id, repo: w.repo }), ...extra };
+    if (["work", "approve", "reject", "reconstruct", "brief", "town-service", "deployment-operator"].includes(type)) {
+      const actor = index.actors.get(event.actor);
+      if (!["app", "agent"].includes(actor.kind)) event.payroll = actor.wage ?? 1;
+    }
+    if (event.payroll != null || event.credits || type === "ci") {
+      event.pool ??= poolId(w);
+      if (w?.automationId) event.automation = w.automationId;
+      if (w?.incident) event.incident = w.id;
+    }
     events.push(event);
     observer?.event(event, index);
   };
@@ -1140,6 +1151,8 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     return { time, by, org, tasks, ...(proposals && { proposals }), busy: pools.get(org).busy, runners: resource(org).runners ?? 1 };
   }
   return { step, run, snapshot, activeWork, humanLabor, report, command, management, get time() { return time; },
+    transactions: (runnerPrice = null) => events.map(e => portfolioService(e, runnerPrice, !!enterprise))
+      .filter(Boolean).concat(enterprise?.transactions() ?? []),
     get eventCount() { return events.length; } };
 }
 

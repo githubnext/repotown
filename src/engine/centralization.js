@@ -1,4 +1,5 @@
 import { automationCalendar } from "./automation-economics.js";
+import { automationAsset, operational } from "./automation-lifecycle.js";
 import { investmentReturn, serviceCost, transaction, transactionId } from "./economic-accounting.js";
 import { automationLearning } from "./automation-learning.js";
 import { campaignWave } from "./ownership-campaign.js";
@@ -537,7 +538,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
         attempts++;
         if (outcome === "failure") jobFailures++;
         if (outcome === "success") potential++;
-        const ready = a?.version && !a.faults.size && !a.abandoned && a.definition.version - a.version < p.versions;
+        const ready = operational(a) && !a.faults.size && !a.abandoned && a.definition.version - a.version < p.versions;
         const stale = ready && draw(100, seed, month, repo.id, workflow, "drift") <
           10 * (a.drift + a.definition.version - a.version);
         const ok = outcome === "success" && ready && !stale;
@@ -717,6 +718,8 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
     for (const repo of repositories) for (const a of repo.assets) if (!a.retired && repo.active) {
       const d = a.definition;
       graph.push({ repository: repo.name, team: repo.team.id, workflow: a.workflow, strategy: a.strategy,
+        lifecycle: automationAsset({ id: a.id, repo: repo.name, owner: d.team.id, kind: a.strategy,
+          version: a.version, dependencies: d.dependencies, backlog: [...a.faults.keys()], disabled: a.abandoned }),
         definition: d.id, implementation: a.implementation, owner: d.team.id, configuration: a.configuration, execution: a.execution,
         authorization: a.authorization, dependencies: d.dependencies, version: a.version, latest: d.version,
         consumers: d.consumers.size, pinned: a.pinned, down: !!a.faults.size, abandoned: a.abandoned });

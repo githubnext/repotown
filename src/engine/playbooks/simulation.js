@@ -42,6 +42,7 @@ import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecific
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { closeReviewRequests, createReviewLedger, recordReviewEvent, recordReviewLifecycle, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot, supersedeReviewRequests, syncReviewRequestRequirements } from "./review-ledger.js";
 import { createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, restoreHumanAccounting } from "./human-accounting.js";
+import { nativeLabor } from "../economic-accounting.js";
 import { canAdvanceHumanInterval, evaluateHumanAvailability, pausedHumanReason, releasePayrollClaim, reservePayrollClaim } from "./resource-claims.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
 import { createArchitecture } from "../software/graph.js";
@@ -2306,6 +2307,7 @@ export function createPlaybooks(host, saved) {
   }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, reviewEligibility, snapshot, delivery, save, room,
+    transactions: () => ctx ? nativeLabor(ctx.model.name, ctx.now, ctx.humanAccounting, ctx.payroll, ctx.jobs) : [],
     observeReviewerStudy(options) {
       requireEditor();
       // The world host sets study to false for replicas, historical and hosted towns.

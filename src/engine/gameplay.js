@@ -1,7 +1,8 @@
 import { defineActions, toYaml } from "./actions.js";
 import { matchEvent } from "./action-language.js";
-import { agenticDuty, automationEconomics, customerDemand, investmentOptions } from "./automation-economics.js";
+import { agenticDuty, automationEconomics, customerDemand, investmentOptions, wage } from "./automation-economics.js";
 import { productChecks } from "./gameplay-delivery.js";
+import { investmentReturn } from "./economic-accounting.js";
 import { toMarkdown } from "./workflow.js";
 import { defineGame, developers, gameDefinition, gameSettings, goingViral, satisfies, staffingModes, templates } from "./gameplay-definition.js";
 import { gameplayGraders, gateVersion, gradeAttempt, participantEvidence, policyVersion } from "./gameplay-graders.js";
@@ -148,7 +149,7 @@ export function createGameplay(seed, config = {}) {
   const objectives = () => [chapter().objective, ...game.objectives].map(rule => ({
     ...rule, value: observed()[rule.metric], met: satisfies(observed()[rule.metric], rule),
   }));
-  function opportunities(snapshot = sim.snapshot(), includeDeferred = false) {
+  function opportunities(snapshot = sim.snapshot(false), includeDeferred = false) {
     const assignments = staffingModes.filter(mode => developers.includes(mode) ? roster.includes(mode) : mode !== "vendor" || roster.length > 1);
     const tech = scenario.technology;
     const shipped = observed().product;
@@ -207,7 +208,7 @@ export function createGameplay(seed, config = {}) {
       }
     }
     const before = observed();
-    const available = opportunities(sim.snapshot(), true);
+    const available = opportunities(sim.snapshot(false), true);
     const waiting = !!(before.outstanding || before.deliveryQueue) && remaining === slots && !available.some(t => t.choices.length);
     const delay = Math.max(0, ...available.flatMap(t => t.investment.plans.map(p => p.delay ?? 0)));
     const signals = pressure(scenario, before);
@@ -217,14 +218,9 @@ export function createGameplay(seed, config = {}) {
       if (discovered.has(c.id) && random(`duty:${seed}:${week}:${c.id}`)() * 100 < c.frequency) demand.push(c.id);
     }
     const m = sim.advance(demand);
-    const { tasks, assets, labor } = sim.snapshot(), { awaitingReview, pools: [pool] } = sim.report();
-    const active = assets.filter(a => a.head && !a.disabled).map(a => a.id);
-    // Payroll already includes the vendor. Asset costs are attribution, not another invoice.
-    const spend = m.staffCost + m.runnerCost + pool.spent / 100;
-    const receipts = (before.receipts ?? 0) + signals.revenue * (m.availableHours - before.availableHours) / 40;
-    const profit = receipts - spend, cash = capital + profit;
-    const row = { ...m, signals, waiting, reviews: awaitingReview, credits: pool.spent, receipts, spend, profit, cash, delay,
-      insolvent: Number(before.insolvent || cash < 0),
+    const { tasks, assets, labor } = sim.snapshot(false), { awaitingReview } = sim.report();
+    const active = assets.filter(a => a.lifecycle.operational).map(a => a.id);
+    const row = { ...m, signals, waiting, reviews: awaitingReview, delay,
       runners: sim.activeWork().filter(w => w.phase === "queued").length,
       labor, vendorCost: labor.vendor?.cost ?? 0, deliveryQueue: m.productDemand - m.product,
       requests: tasks.reduce((n, t) => n + (t.id === "tests" ? 0 : t.requests), 0),
@@ -262,7 +258,10 @@ export function createGameplay(seed, config = {}) {
   }
   function snapshot() {
     const state = sim.snapshot();
+    const m = observed();
     return structuredClone({ game, seed, policy, remaining: finished() ? 0 : remaining, chapter: chapter().title,
+      economics: { currency: "USD", expenditure: m.spend ?? 0, revenue: m.receipts ?? 0,
+        committed: 0, realizedSavings: null, ...investmentReturn(m.gross, m.hours, wage, m.cost) },
       settings, roster, gateVersion, policyVersion,
       objectives: objectives(), ...result(), current: observed(), rows, decisions, episodes, tasks: opportunities(state),
       assets: state.assets, deliveries: state.deliveries });
@@ -290,7 +289,7 @@ export function createGameplay(seed, config = {}) {
       ...Object.fromEntries(Object.entries(otherGrades).map(([key, value]) =>
         [key, value ?? (key === "investmentReturn" ? -2 : key === "tailMargin" ? -1e12 : -1)])) };
   }
-  return { advance, measures, snapshot, act(command) {
+  return { advance, measures, snapshot, transactions: sim.transactions, act(command) {
     if (!interactive) fail("Study replays are read-only");
     act(command);
   } };

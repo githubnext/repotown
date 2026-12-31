@@ -1,4 +1,5 @@
 import { createDefectIdentity, validateDefectIdentity } from "./defect-identity.js";
+import { transaction, transactionId } from "./economic-accounting.js";
 import { sum } from "./experiment-statistics.js";
 import { commonCause, domains, overlap } from "./technology.js";
 import { recordTestingEvidence, restoreEvidenceReceipts } from "./testing-evidence.js";
@@ -1203,6 +1204,7 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
       if (!isObject(row) || !validId(row.entryId) || rows.has(row.entryId) ||
           !Object.hasOwn(categories, row.category) || !validId(row.costKind) || row.costKind in Object.prototype ||
           !validAmount(row.amount) || row.quantityHours !== undefined && !validAmount(row.quantityHours) ||
+          row.laborValue !== undefined && (!validAmount(row.laborValue) || row.laborValue > row.amount) ||
           !timelineByTick.has(row.tick) || saved.chargedEntryIds !== undefined && !seen.has(row.entryId)) {
         fail("Invalid saved testing attribution");
       }
@@ -1282,7 +1284,8 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     const costKind = typeof attribution.costKind === "string" && attribution.costKind
       ? attribution.costKind
       : defaultCostKind(category);
-    if (costKind in Object.prototype || attribution.quantityHours !== undefined && !validAmount(attribution.quantityHours)) {
+    if (costKind in Object.prototype || attribution.quantityHours !== undefined && !validAmount(attribution.quantityHours) ||
+        attribution.laborValue !== undefined && (!validAmount(attribution.laborValue) || attribution.laborValue > amount)) {
       fail("Invalid testing charge attribution");
     }
     return {
@@ -1292,6 +1295,7 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
       amount,
       tick,
       ...(Number.isFinite(attribution.quantityHours) && { quantityHours: Number(attribution.quantityHours) }),
+      ...(attribution.laborValue !== undefined && { laborValue: attribution.laborValue }),
       ...(attribution.defectId != null && { defectId: String(attribution.defectId) }),
       ...(Array.isArray(attribution.defectIds) && attribution.defectIds.length > 0 && {
         defectIds: [...new Set(attribution.defectIds.map(String))],
@@ -1366,9 +1370,8 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
   function chargeEngineeringHours(entryId, category, hours, tick = 0, includeOpportunity = true, attribution = undefined) {
     const cleanHours = Math.max(0, hours);
     const rate = pricing.engineerHourlyCost * (includeOpportunity ? 1 + pricing.opportunityMultiplier : 1);
-    const enrichedAttribution = attribution && typeof attribution === "object"
-      ? { quantityHours: cleanHours, ...attribution }
-      : attribution;
+    const enrichedAttribution = { ...attribution, quantityHours: cleanHours,
+      laborValue: Math.min(cleanHours * rate, cleanHours * pricing.engineerHourlyCost) };
     return charge(entryId, category, cleanHours * rate, tick, enrichedAttribution);
   }
 
@@ -1445,6 +1448,20 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
       ...row,
       ...(Array.isArray(row.defectIds) && { defectIds: [...row.defectIds] }),
     };
+  }
+
+  // Testing prices work rather than paying wages or billing a second runner.
+  // Never recover hidden or compacted detail from the deduplication index.
+  function transactions(repository = null) {
+    return attributions.map(row => transaction({
+      id: transactionId("testing", repository, row.entryId), source: "testing", category: row.costKind,
+      time: row.tick, clock: "tick", repository, work: row.prId ?? row.repairId, automation: row.assetId,
+      attempt: row.checkId, actor: row.actorId, incident: row.incidentId, defect: row.defectId,
+      valuation: row.valuation, currency: "USD",
+      quantities: row.quantityHours == null ? {} : { estimatedHumanHours: row.quantityHours },
+      amounts: row.laborValue == null ? { estimatedCost: row.amount } :
+        { laborValue: row.laborValue, opportunityCost: row.amount - row.laborValue },
+    }));
   }
 
   /** @param {Record<string, any>} [filter] */
@@ -1695,6 +1712,7 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     charge,
     chargeEngineeringHours,
     chargeIncident,
+    transactions,
     incidentValuations,
     entriesFor,
     reconcile,
