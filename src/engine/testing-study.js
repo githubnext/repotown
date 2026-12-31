@@ -1112,6 +1112,8 @@ function advanceTrackOneWeek(track, weekEntry) {
         sessionId: `w${week}:${sessionComp}:${cIdx}`,
         tick: weekStartHour + 124 + cIdx * 3,
         actor: isAgenticExploratory ? "agent" : "tester",
+        // Weekly avoided value is shared by human and automated work, not by strategy.
+        humanChannel: "manual",
         defects: currentWeekPool,
         beliefs: charterBeliefs,
         component: sessionComp,

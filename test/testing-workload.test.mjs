@@ -29,6 +29,25 @@ function near(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} ≠ ${expected}`);
 }
 
+test("scripted and exploratory corroboration share one human share of weekly avoided value", () => {
+  const workload = { strategy: "traditional-ci", interfaceVolatilityPct: 10, maintenanceSharePct: 16, releasePerWeek: 4 };
+  const model = run(workload, { workload }, 71, 13);
+  const confirmed = model.inspect(true).defects.filter(d => d.confirmedAt != null);
+  let expected = 0, triple = 0;
+  for (const d of confirmed) {
+    const strategies = new Set(d.evidence.filter(e => e.confirmedAt != null).map(e => e.strategy));
+    if (!strategies.has("traditional-ci")) continue;
+    if (strategies.has("exploratory") && strategies.has("scripted-manual")) triple++;
+    const human = strategies.has("exploratory") || strategies.has("scripted-manual");
+    expected += model.calendar.profile.incidentUnitCostUsd * (d.severity >= 0.42
+      ? 0.45 + d.severity : 0.18 * d.severity) * (human ? 0.5 : 1);
+  }
+  assert.ok(triple > 0);
+  near(model.exposure().automatedBenefitUsd, expected);
+  const m = model.measures();
+  assert.equal(m.uniqueConfirmedDefects, m.uniqueManualDiscoveries + m.uniqueAutomatedDiscoveries + m.overlappingDiscoveries);
+});
+
 test("interface-only interventions preserve every other revision input and the consumed workload digest", () => {
   const workload = { interfaceVolatilityPct: 10, maintenanceSharePct: 16 };
   const controls = { workload, interfaceOnly: true };

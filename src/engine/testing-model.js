@@ -1999,6 +1999,7 @@ export function runExploratorySession({
   npcVerification = undefined,
   effectiveReviewHours = undefined,
   actor = "tester",
+  humanChannel = "exploratory",
   documentationCapital = 0.50,
   sessionOrdinalOnRevision = 0,
   convertDiscoveries = true,
@@ -2035,7 +2036,7 @@ export function runExploratorySession({
     });
     if (!res.observed) continue;
     const first = recordTestingEvidence(defect, {
-      strategy: resolvedStrategy.name, actor, channel: resolvedStrategy.execution === "human" ? "exploratory" : "automated",
+      strategy: resolvedStrategy.name, actor, channel: resolvedStrategy.execution === "human" ? humanChannel : "automated",
       checkId: sessionId, observedAt: tick, confirmedAt: res.detected ? tick : null,
     });
     if (!res.detected) observations.push(defect.id);
