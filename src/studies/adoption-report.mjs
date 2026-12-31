@@ -49,11 +49,23 @@ function audit({ arm, seed, config, state }) {
     return row;
   }
   const { staff, economics, quality, inputs, tasks } = row;
+  const authors = ["ada", "bea", "cam", "dev"];
+  const reviewers = ["eli", "fay", "gus", "hal"].slice(0, t.reviewers);
+  const reviewOnly = ["review-only", "reallocation"].includes(t.staffing) ? reviewers.slice(2) : [];
+  const roster = t.staffing === "cross-trained" ? reviewers.concat(authors) : reviewers;
   const readiness = reviewReadiness(row.revisions);
   if (inputs.seed !== seed || !same(row.demand.map(day => day.slice(0, 4)), inputs.demand) ||
       t.panel === "matched" && !same(row.demand, inputs.demand) ||
       v.arrivals !== row.demand.flat().length || v.arrivals !== v.unfinishedDemand + v.deliveredUnits ||
       e.adopters !== t.adopters || e.interactionStrategy !== t.interactionStrategy ||
+      !same(e.authors, authors) || !same(e.delegateIds, authors.slice(0, t.adopters)) ||
+      !same(e.reviewerIds, roster) || !same(staff.reviewOnlyIds, reviewOnly) ||
+      !same(e.repairerIds, t.staffing === "shared" ? reviewers : reviewers.slice(0, 2)) ||
+      !same(staff.testingIds, [...authors, ...reviewers].filter(id => !reviewOnly.includes(id))) ||
+      e.runnerSlots !== t.runnerSlots || e.assumptions.runnerSlots !== t.runnerSlots ||
+      e.assumptions.testing.defaultStrategy.name !== t.strategy ||
+      t.policy === "guarded" && (e.assumptions.requiredReviewers !== 1 || e.assumptions.additionalReview ||
+        row.revisions.some(r => r.obligations.length !== 1)) ||
       !same(e.agentDomains, t.available ? inputs.domains : []) || e.strategy !== t.strategy ||
       e.reviewers !== t.reviewers || !same(e.reviewerIds, staff.reviewerIds) || !same(e.repairerIds, staff.repairerIds) ||
       e.reviewerIds.some(id => !e.reviewerDomains[id]?.length || !e.reviewerTeams[id]) ||
@@ -62,12 +74,20 @@ function audit({ arm, seed, config, state }) {
       t.staffing === "reallocation" && v.scheduledHours !== 192 ||
       v.accountingResidualHours || v.obligationResidual || !close(v.scheduledHours, v.occupiedHours + v.idleHours + v.blockedHours) ||
       Object.entries(readiness).some(([key, value]) => v[key] !== value) ||
-      x.delegations !== v.delegations || !t.adopters && (agents || v.delegations || v.agentSubmissions) ||
+      x.delegations !== v.delegations || x.generatedCandidates !== v.generatedCandidates ||
+      x.matchedClaims !== v.matchedImplementationClaims || x.matchedDefects !== v.matchedDefectExposures ||
+      !t.adopters && (agents || v.delegations || v.agentSubmissions) ||
       tasks.claims.length !== v.implementationClaims || tasks.assessments.length !== v.initialDefectExposures ||
       tasks.claims.some(a => a.matched !== (t.implementation === "matched")) ||
       tasks.assessments.some(a => a.matched !== (t.defects === "matched")))
     throw new Error(`Unmatched adoption exposure: ${arm}/${seed}`);
+  const { journal, valuation, lifecycle } = economics;
   if (v.escapeProbability !== fraction(v.escapedDefects, v.introducedDefects) ||
+      journal.unattributed || !close(v.occupiedHours, journal.quantities.humanHours) ||
+      !close(v.payrollAllocationUsd, v.scheduledHours * valuation.hourlyEngineeringCost) ||
+      !close(v.runnerCostUsd, (journal.quantities.runnerHours + lifecycle.activeRunnerSeconds / 3600) * 60 * valuation.runnerCostPerMinute) ||
+      !close(v.modeledCostUsd, v.payrollAllocationUsd + v.runnerCostUsd + v.agentCostUsd + v.incidentRemediationUsd + v.escapedLiabilityUsd) ||
+      !close(v.netValueUsd, v.cleanMerges * valuation.cleanMergeValueUsd - v.modeledCostUsd) ||
       v.costPerCleanMergeUsd !== fraction(v.modeledCostUsd, v.cleanMerges) ||
       quality.censoring.cutoffSeconds !== (9 + 24 * t.horizonDays) * 3600 ||
       economics.lifecycle.cutoffSeconds !== quality.censoring.cutoffSeconds ||
@@ -92,8 +112,9 @@ function replay(rows, seeds) {
 }
 
 const components = {
-  acceleration: ["implementationHours", -1], amplification: ["readyObligations", 1],
-  congestion: ["reviewWaitingHours", 1], dilution: ["inspectionPerReadyObligation", -1],
+  acceleration: ["implementationDemandPerClaim", -1], humanDisplacement: ["implementationHours", -1],
+  amplification: ["readyObligations", 1], congestion: ["reviewWaitingHours", 1],
+  coverage: ["inspectionPerReadyObligation", -1], dilution: ["inspectionPerCompletedSize", -1],
   deterioration: ["escapeProbability", 1], limitation: ["cleanMerges", -1],
 };
 
@@ -101,9 +122,10 @@ function paradox(metrics, contrast) {
   return Object.fromEntries(Object.entries(components).map(([name, [metric, sign]]) => {
     const { decision, delta, ci95, nPairs } = metrics[metric].effects[contrast];
     const direction = decision === "increase" ? 1 : decision === "decrease" ? -1 : 0;
-    const pattern = direction ? direction === sign ? "present" : "reversed" :
-      decision === "practically-equivalent" ? name === "limitation" ? "flat" : "absent" : "inconclusive";
-    return [name, { metric, pattern, delta, ci95, nPairs }];
+    const censored = name === "deterioration" && [...contrast.split("-")].some(arm => metrics.censoredDefects.arms[arm].mean > 0);
+    const pattern = censored ? "inconclusive" : direction ? direction === sign ? "present" : "reversed" :
+      decision === "practically-equivalent" && metric !== "cleanMerges" ? "absent" : "inconclusive";
+    return [name, { metric, pattern, delta, ci95, nPairs, censored }];
   }));
 }
 
@@ -118,11 +140,23 @@ export function adoptionReport(trials, seeds, armNames) {
   const inactive = [];
   for (const seed of seeds) {
     const block = rows.filter(r => r.seed === seed);
+    const draws = new Map();
+    function match(key, value) {
+      if (draws.has(key) && !same(draws.get(key), value)) throw new Error("Unmatched adoption causal draw");
+      draws.set(key, value);
+    }
     if (!same(block.map(r => r.arm).sort(), [...armNames].sort())) throw new Error("Missing or duplicate adoption cell");
     for (const r of block) {
       if (!same(r.requested, configs[r.arm]) || !same(r.inputs, block[0].inputs) ||
-          panel !== "review-ready" && !same(r.economics.valuation, block[0].economics.valuation))
+          panel !== "review-ready" && (!same(r.economics.valuation, block[0].economics.valuation) ||
+            !same(r.effective.assumptions, block[0].effective.assumptions)))
         throw new Error("Unmatched adoption scenarios");
+      for (const c of r.tasks?.claims ?? []) if (c.matched) match(`claim:${c.target}`, [c.base, c.delay]);
+      for (const d of r.tasks?.assessments ?? []) if (d.matched) match(`defect:${d.target}`, [d.quality, d.defects]);
+      for (const [id, profile] of Object.entries(r.population)) {
+        const { interactionStrategy, calendar, ...attributes } = profile;
+        match(`person:${id}`, attributes);
+      }
       const x = r.exercised;
       if (!r.attempts.length || r.resolved.adopters && (!x.delegations || !x.agentAttempts) ||
           r.resolved.reviewers === 4 && !x.inspectingReviewers.some(id => ["gus", "hal"].includes(id)))
@@ -136,6 +170,8 @@ export function adoptionReport(trials, seeds, armNames) {
   if (panel === "review-ready") return { ...base, status: "descriptive", ...replay(rows, seeds),
     headline: "Matched revisions: service contrasts only. No adoption or economic effect." };
   const { metrics, pilotBudget } = adoptionFactorial(rows, seeds);
+  for (const effect of Object.values(metrics.cleanMerges.effects))
+    if (effect.decision === "practically-equivalent") effect.decision = "inconclusive";
   const patterns = Object.fromEntries(["B-A", "D-C", "F-E", "H-G"].map(key => [key, paradox(metrics, key)]));
   return { ...base, status: "descriptive", metrics, patterns, pilotBudget: panel === "matched" ? pilotBudget : null,
     headline: `${panel}: ${seeds.length} paired seeds. Pointwise intervals only; inspect clean delivery, censoring and modeled cost separately.` };

@@ -597,6 +597,7 @@ test("developer Studies expose the native review policy without rewriting implic
   assert.match(policy.description, /simulation\.aiTrust\.reviewEffort/);
   const result = await service.search({ query: "simulation.aiTrust.reviewEffort", parameters: true });
   assert.deepEqual(result.studies.map(row => row.id).sort(), [
+    "agent-adoption-verification",
     template,
     "developer-skill-formation",
     "developer-supervision-saturation",

@@ -11,7 +11,7 @@ export const options = {
   staffing: ["review-only", "existing", "shared", "reallocation", "cross-trained"],
   implementation: ["native", "matched"], defects: ["native", "matched"],
   strategy: ["traditional-ci", "ai-generated"],
-  policy: ["open", "guarded"],
+  policy: ["guarded", "open"],
 };
 
 export function resolveTreatment(config) {
@@ -34,7 +34,7 @@ export function resolveTreatment(config) {
   if (typeof available !== "boolean" || !available && delegation !== "manual")
     throw new Error("Delegation requires agent availability");
   if (panel === "review-ready" && (assisted || available || staffing !== "review-only" || strategy !== "traditional-ci" ||
-      policy !== "open" || implementation !== "native" || defects !== "native"))
+      policy !== "guarded" || implementation !== "native" || defects !== "native"))
     throw new Error("Review-ready replay supports only A/C/E/G without upstream interventions");
   return {
     arm: arms[mask], panel, available, policy, delegation, adopters: available && delegation !== "manual" ? 4 : 0,
@@ -65,6 +65,7 @@ export function validateDesign(configs) {
         "BDFH".includes(c.arm) && !c.adopters)
       throw new Error("Unmatched adoption controls or inactive delegation");
   }
-  if (cells.find(c => c.arm === "A").reviewEffort === cells.find(c => c.arm === "C").reviewEffort)
+  const policies = cells.filter(c => c.arm === "A" || c.arm === "C").map(c => c.reviewEffort);
+  if (policies[0] === policies[1] || policies.some(p => ["legacy", "verification"].includes(p)))
     throw new Error("Inactive review effort contrast");
 }

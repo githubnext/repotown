@@ -40,6 +40,10 @@ truth. Remote work uses scientific transitions, not map distances.
 ## Details
 
 **Initialization.** A/C/E/G are manual and B/D/F/H enable delegation.
+Use `guarded`: exactly one independent approval per revision for both
+origins. A pre-replication audit found that the first diagnostic pilot
+using `open` could request two approvals for agents. Exclude that run
+from sizing; retain `open` only as an explicitly bundled sensitivity.
 A/B/E/F sample the human review distribution and C/D/G/H use 15 productive
 minutes per size unit, before architectural adjustments, for either origin.
 E–H purchase two additional review-only peers. Keep existing repair and

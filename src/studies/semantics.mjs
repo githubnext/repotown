@@ -340,7 +340,7 @@ export function summarizeArmMetric(entry, arm, samples, meta, plannedSeeds) {
  * @param {Map<string, number | null>} refBySeed
  * @param {Map<string, number | null>} candBySeed
  * @param {MetricMetadata} meta
- * @param {{ seedKey?: string, draws?: number }} [options]
+ * @param {{ seedKey?: string, draws?: number, descriptive?: boolean }} [options]
  */
 export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
   const sharedSeeds = [...refBySeed.keys()].filter(s => candBySeed.has(s));
@@ -385,7 +385,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
       const v = diffs.reduce((acc, x) => acc + (x - delta) ** 2, 0) / (nPairs - 1);
       sdDiff = Math.sqrt(v);
     }
-    const ci95 = nPairs >= 2 ? bootstrapMeanCi(diffs, seedKey, draws) : null;
+    const ci95 = (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi(diffs, seedKey, draws) : null;
     const relativeDelta = delta !== null && refMean !== null && Math.abs(refMean) > 1e-12
       ? delta / Math.abs(refMean)
       : null;
@@ -395,7 +395,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
 
     let directionallySupported = false;
     let directionallyRegressed = false;
-    if (ci95 !== null) {
+    if (ci95 !== null && !options.descriptive) {
       if (meta.direction === "higher-is-better") {
         directionallySupported = ci95[0] > 0;
         directionallyRegressed = ci95[1] < 0;
@@ -1220,6 +1220,7 @@ export function reduceStudyResults(input) {
         const candMap = seriesByArmMetric[candidateArm]?.[meta.name] ?? new Map();
         const comparison = compareMetricSeries(refMap, candMap, meta, {
           seedKey: `pair:${templateId || studyId}:${referenceArm}:${candidateArm}:${meta.name}`,
+          descriptive: templateId === "agent-adoption-verification",
         });
         metrics[meta.name] = meta.limitations?.length
           ? { ...comparison, limitations: meta.limitations }

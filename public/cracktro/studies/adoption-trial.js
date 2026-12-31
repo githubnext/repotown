@@ -13,6 +13,7 @@ const ratio = (n, d) => d > 0 ? n / d : null;
 
 export function reviewExposure(attempts, organization, ready) {
   const minutes = sum(attempts, a => a.quotation.minutes);
+  const completed = attempts.filter(a => a.verdictAt !== null);
   const inspected = sum(attempts, a => a.inspectionSeconds) / 3600;
   return {
     assignedAttempts: attempts.length,
@@ -26,7 +27,8 @@ export function reviewExposure(attempts, organization, ready) {
     quotedFractionInspected: ratio(inspected, minutes / 60),
     reviewResidualHours: organization.residualSeconds / 3600,
     partialAttempts: attempts.filter(a => a.partial).length,
-    verdicts: attempts.filter(a => a.verdictAt !== null).length,
+    verdicts: completed.length,
+    inspectionPerCompletedSize: ratio(sum(completed, a => a.inspectionSeconds) / 3600, sum(completed, a => a.size)),
   };
 }
 
@@ -47,6 +49,7 @@ function prepare(seed, scenario, treatment) {
       const values = {
         ...observation.values, ...movement.outcomes, ...workload.observe(world), ...staff.values,
         ...reviewExposure(attempts, organization, observation.values.readyObligations),
+        implementationDemandPerClaim: ratio(sum(workload.receipts.claims, a => a.base) / 3600, workload.receipts.claims.length),
         specificationHours: humanAccounting.byActivity.specification / 3600,
         outputComprehensionHours: service.comprehensionSeconds / 3600,
         unattendedSessionHours: sum(supervisors, a => a.supervision.unattendedSessionHours),
@@ -60,9 +63,11 @@ function prepare(seed, scenario, treatment) {
       const quality = adoptionQuality(world, values, service);
       const economics = adoptionEconomics(world, values, service);
       const agentRequests = reviewLedger.requests.filter(r => r.author === "copilot").map(r => r.key);
+      const assumptions = { requiredReviewers: config.requiredReviewers, additionalReview: config.aiTrust.additionalReview,
+        testing: config.testing, repair: config.repair, runnerSlots: config.runnerSlots };
       return {
         inputs, population, demand: workload.demand, tasks: workload.receipts, revisions, staff, quality, economics,
-        effective: { ...effective, movement: movement.policy, agentDomains: config.aiTrust.domains },
+        effective: { ...effective, movement: movement.policy, agentDomains: config.aiTrust.domains, assumptions },
         attempts, organization, agentRequests,
         values: { ...values, ...quality.values, ...economics.values },
       };

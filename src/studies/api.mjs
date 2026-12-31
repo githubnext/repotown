@@ -1405,6 +1405,7 @@ export function createStudiesService(config = {}) {
             const candSeries = extractMetricSeries(entryLike, candTrials, meta);
             mComp[meta.name] = compareMetricSeries(refSeries.bySeed, candSeries.bySeed, meta, {
               seedKey: `pair:${templateId}:${refArm}:${candArm}:${meta.name}`,
+              descriptive: Boolean(sumA.adoption),
             });
           }
         }
@@ -1580,6 +1581,7 @@ export function createStudiesService(config = {}) {
         const sB = extractMetricSeries(entryLike, trialsB, meta);
         mComp[meta.name] = compareMetricSeries(sA.bySeed, sB.bySeed, meta, {
           seedKey: `cross:${seedNamespaceA}:${armInA}:${seedNamespaceB}:${armInB}:${meta.name}`,
+          descriptive: Boolean(sumA.adoption),
         });
       }
       return {
