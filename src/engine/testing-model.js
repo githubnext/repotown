@@ -63,6 +63,10 @@ import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
  * @property {number | null} [incidentObservedAt]
  * @property {string | null} [incidentId]
  * @property {number} [remediationCostCharged]
+ * @property {boolean} [sharedIncidentBaseDeduplicated]
+ * @property {boolean} [historicalAttributionUnknown]
+ * @property {number} [archivedEvidenceCount]
+ * @property {number} [archivedConfirmedEvidenceCount]
  *
  * @typedef {Object} TestAsset
  * @property {string} id
@@ -458,6 +462,15 @@ export function createLatentDefect(input = {}) {
   };
 }
 
+const MAX_DEFECT_EVIDENCE = 64;
+
+function cloneEvidenceEntry(e) {
+  return {
+    ...e,
+    ...(Array.isArray(e.investigationIds) && { investigationIds: [...e.investigationIds] }),
+  };
+}
+
 // One observation per detector, channel, and attempt, not one new benefit per sighting.
 export function recordTestingEvidence(defect, observation) {
   const revision = /^\d+$/.test(defect.codeRevision) ? Number(defect.codeRevision) : defect.codeRevision;
@@ -496,6 +509,22 @@ export function recordTestingEvidence(defect, observation) {
       confirmedAt: null,
     };
     evidence.push(row);
+    if (evidence.length > MAX_DEFECT_EVIDENCE) {
+      const firstConfirmedIdx = evidence.findIndex(e => e.confirmedAt != null);
+      const evictIdx = evidence.findIndex((e, idx) =>
+        idx > 0 &&
+        idx !== firstConfirmedIdx &&
+        e !== row &&
+        !e.investigationId &&
+        !(Array.isArray(e.investigationIds) && e.investigationIds.length > 0));
+      if (evictIdx >= 0) {
+        const [evicted] = evidence.splice(evictIdx, 1);
+        defect.archivedEvidenceCount = (defect.archivedEvidenceCount ?? 0) + 1;
+        if (evicted?.confirmedAt != null) {
+          defect.archivedConfirmedEvidenceCount = (defect.archivedConfirmedEvidenceCount ?? 0) + 1;
+        }
+      }
+    }
   }
   if (investigationId) row.investigationId ??= investigationId;
   defect.firstObservedAt ??= observedAt;
@@ -532,12 +561,14 @@ export function observableDefects(defects) {
       category: d.status === "confirmed" || d.status === "fixed" ? d.discoverability.category : "unknown",
       affectedComponents: [...d.discoverability.affectedComponents],
       discoveredBy: [...d.discoveredBy],
-      evidence: structuredClone((d.evidence ?? []).filter(e => e.confirmedAt != null)),
+      evidence: (d.evidence ?? []).filter(e => e.confirmedAt != null).map(cloneEvidenceEntry),
       firstObservedAt: d.firstObservedAt,
       confirmedAt: d.confirmedAt,
       fixedAt: d.fixedAt,
       escapedAt: d.escapedAt,
       ...(d.retiredAt != null ? { retiredAt: d.retiredAt } : {}),
+      ...(d.historicalAttributionUnknown === true ? { historicalAttributionUnknown: true } : {}),
+      ...((d.archivedConfirmedEvidenceCount ?? 0) > 0 ? { archivedConfirmedEvidenceCount: d.archivedConfirmedEvidenceCount } : {}),
     }));
 }
 
@@ -1140,6 +1171,7 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
   };
   /** @type {Array<{ tick: number, manualCost: number, automatedCost: number, incidentCost: number, uniqueDefects: number }>} */
   const timeline = [];
+  const timelineByTick = new Map();
   if (saved) {
     for (const key of Object.keys(categories)) {
       const amount = saved.categories[key];
@@ -1156,7 +1188,9 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
         }
         savedTicks.add(row.tick);
       }
-      timeline.push({ ...row });
+      const clonedRow = { ...row };
+      timeline.push(clonedRow);
+      timelineByTick.set(clonedRow.tick, clonedRow);
     }
     checkConservation();
   }
@@ -1218,10 +1252,11 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     }
     seen.add(entryId);
     categories[category] += amount;
-    let bucket = timeline.find(b => b.tick === tick);
+    let bucket = timelineByTick.get(tick);
     if (!bucket) {
       bucket = { tick, manualCost: 0, automatedCost: 0, incidentCost: 0, uniqueDefects: 0 };
       timeline.push(bucket);
+      timelineByTick.set(tick, bucket);
     }
     if (category === "design" || category === "manualExecution") bucket.manualCost += amount;
     else if (category === "incidentRemediation") bucket.incidentCost += amount;
@@ -1284,10 +1319,17 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     };
   }
 
+  function cloneAttributionRow(row) {
+    return {
+      ...row,
+      ...(Array.isArray(row.defectIds) && { defectIds: [...row.defectIds] }),
+    };
+  }
+
   /** @param {Record<string, any>} [filter] */
   function entriesFor(filter = {}) {
-    if (!filter || typeof filter !== "object") return structuredClone(attributions);
-    return structuredClone(attributions.filter(row => {
+    if (!filter || typeof filter !== "object") return attributions.map(cloneAttributionRow);
+    return attributions.filter(row => {
       if (filter.defectId != null) {
         const key = String(filter.defectId);
         if (row.defectId !== key && !(Array.isArray(row.defectIds) && row.defectIds.includes(key))) return false;
@@ -1302,7 +1344,7 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
       if (filter.actorId != null && row.actorId !== String(filter.actorId)) return false;
       if (filter.costKind != null && row.costKind !== String(filter.costKind)) return false;
       return true;
-    }));
+    }).map(cloneAttributionRow);
   }
 
   /** @param {Record<string, any>} [options] */
@@ -2120,6 +2162,7 @@ export function computeQualityMeasurements({
   defects = [],
   openDefects = undefined,
   population = null,
+  archivedTotals = null,
   checkHistory = [],
   investigations = [],
   repairs = [],
@@ -2131,6 +2174,7 @@ export function computeQualityMeasurements({
   truth = false,
 } = {}) {
   const unitScale = secondsPerHour > 0 ? secondsPerHour : 3600;
+  const archived = archivedTotals ?? {};
   const visible = truth
     ? defects
     : defects.filter(d =>
@@ -2148,7 +2192,10 @@ export function computeQualityMeasurements({
     const evList = truth
       ? (d.evidence ?? [])
       : (d.evidence ?? []).filter(e => e.confirmedAt != null || d.confirmedAt != null);
-    defectEvidenceCount += evList.length;
+    const archivedEvCount = truth
+      ? (d.archivedEvidenceCount ?? 0)
+      : (d.archivedConfirmedEvidenceCount ?? (d.confirmedAt != null ? (d.archivedEvidenceCount ?? 0) : 0));
+    defectEvidenceCount += evList.length + archivedEvCount;
     for (const e of evList) {
       if (e.checkId) evidenceCheckIds.add(e.checkId);
     }
@@ -2156,27 +2203,34 @@ export function computeQualityMeasurements({
   const nonDefectFailureObservations = checkHistory
     .filter(c => c.conclusion === "failure" && (!c.checkId || !evidenceCheckIds.has(c.checkId)))
     .length;
-  const observations = defectEvidenceCount + nonDefectFailureObservations;
+  const archivedObservations = truth
+    ? (archived.observations ?? 0) + (archived.nonDefectFailedChecks ?? 0)
+    : (archived.observableObservations ?? 0) + (archived.nonDefectFailedChecks ?? 0);
+  const observations = defectEvidenceCount + nonDefectFailureObservations + archivedObservations;
 
   const confirmedList = visible.filter(d =>
     d.confirmedAt != null ||
     d.status === "confirmed" ||
     d.status === "fixed" ||
     (d.status === "escaped" && (truth || Boolean(d.escapedObserved)) && d.confirmedAt != null));
-  const confirmedDefects = confirmedList.length;
-  const firstDiscoveries = visible.filter(d => d.firstDiscoverySource != null || d.confirmedAt != null).length;
+  const confirmedDefects = confirmedList.length + (archived.confirmedDefects ?? 0);
+  const firstDiscoveries = visible.filter(d => d.firstDiscoverySource != null || d.confirmedAt != null).length +
+    (archived.firstDiscoveries ?? 0);
   const independentConfirmations = sum(
-    confirmedList.map(d => Math.max(0, (d.evidence ?? []).filter(e => e.confirmedAt != null).length - 1)),
-  );
+    confirmedList.map(d => Math.max(
+      0,
+      (d.evidence ?? []).filter(e => e.confirmedAt != null).length + (d.archivedConfirmedEvidenceCount ?? 0) - 1,
+    )),
+  ) + (archived.independentConfirmations ?? 0);
 
   const falsePositives = truth
     ? checkHistory.filter(c =>
         c.conclusion === "failure" &&
         typeof c.underlyingCause === "string" &&
-        c.underlyingCause !== "genuine-defect").length
+        c.underlyingCause !== "genuine-defect").length + (archived.falsePositiveChecks ?? 0)
     : null;
   const confirmedFalseAlarms = investigations.filter(inv =>
-    inv.cause === "flaky-test" || inv.cause === "environment-failure").length;
+    inv.cause === "flaky-test" || inv.cause === "environment-failure").length + (archived.confirmedFalseAlarms ?? 0);
 
   const detectionSamples = truth
     ? defects
@@ -2243,14 +2297,18 @@ export function computeQualityMeasurements({
 
   const escapedDefects = truth
     ? (population ? population.escaped : defects.filter(d => d.status === "escaped").length)
-    : visible.filter(d => d.status === "escaped" && Boolean(d.escapedObserved)).length;
-  const incidentCount = Array.isArray(incidents) ? incidents.length : Number(incidents) || 0;
+    : visible.filter(d => d.status === "escaped" && Boolean(d.escapedObserved)).length +
+      (archived.observableEscapedDefects ?? 0);
+  const incidentCount = (Array.isArray(incidents) ? incidents.length : Number(incidents) || 0) +
+    (archived.incidents ?? 0);
   const isRegression = d =>
     Boolean(d.discoverability?.regression ?? d.regression) || d.originatingRepairId != null;
-  const regressions = (truth ? defects : visible).filter(isRegression).length;
+  const regressions = (truth ? defects : visible).filter(isRegression).length +
+    (truth ? (archived.regressions ?? 0) : (archived.observableRegressions ?? 0));
   const residualDefects = truth
     ? resolvedOpen.length + escapedDefects
-    : visible.filter(d => d.status === "confirmed" || (d.status === "escaped" && Boolean(d.escapedObserved))).length;
+    : visible.filter(d => d.status === "confirmed" || (d.status === "escaped" && Boolean(d.escapedObserved))).length +
+      (archived.observableEscapedDefects ?? 0);
   const introducedDefects = truth
     ? (population ? population.introduced : defects.length)
     : null;

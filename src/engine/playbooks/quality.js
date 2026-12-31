@@ -453,6 +453,7 @@ export function validateDefects(p) {
           identity.repositoryId !== (p.repo ?? "default") ||
           identity.originatingChangeId !== String(p.id ?? p.key) ||
           identity.originatingRevision !== String(b.origin) ||
+          identity.parentDefectId === identity.defectId ||
           identity.affectedComponents.length !== uniqueComponents.length ||
           !uniqueComponents.every((component, index) => identity.affectedComponents[index] === component)) ||
         b.resolvedBy !== undefined && (!b.resolved || typeof b.resolvedBy !== "string" || !b.resolvedBy) ||
@@ -460,6 +461,22 @@ export function validateDefects(p) {
       fail("Invalid saved repair finding");
     ids.add(b.id);
     completed += initial * (1 + b.attempts) - b.units;
+  }
+  if (Array.isArray(p.repair.attempts)) {
+    const repairIds = new Set();
+    for (const attempt of p.repair.attempts) {
+      if (!attempt || typeof attempt !== "object" || typeof attempt.repairId !== "string" || !attempt.repairId ||
+          repairIds.has(attempt.repairId) ||
+          !["not-needed", "pending", "passed", "failed"].includes(attempt.verificationStatus ?? "pending") ||
+          !Array.isArray(attempt.resolvedDefectIds ?? []) || !Array.isArray(attempt.incompleteDefectIds ?? [])) {
+        fail("Invalid saved repair model");
+      }
+      const resolvedSet = new Set(attempt.resolvedDefectIds ?? []);
+      if ((attempt.incompleteDefectIds ?? []).some(id => resolvedSet.has(id))) {
+        fail("Invalid saved repair model");
+      }
+      repairIds.add(attempt.repairId);
+    }
   }
   if (completed !== p.repair.completedUnits) fail("Invalid saved repair progress");
 }

@@ -1,10 +1,12 @@
 import { clamp, fail, hash, isObject } from "../util.js";
 import {
+  createDefectIdentity,
   indexNativeDefects,
   projectDefectLifecycle,
   reconcileDefectPopulation,
   resolveNativeDefect,
   sameDefectIdentity,
+  validateDefectIdentity,
 } from "../defect-identity.js";
 import { fields, whole } from "./manifest.js";
 import { humanAccountingSnapshot } from "./human-accounting.js";
@@ -282,6 +284,201 @@ function defaultInitialAssets(ctx, cfg) {
  * @param {any} ctx
  * @param {any} [saved]
  */
+const MAX_SETTLED_DEFECTS = 512;
+const MAX_CHECK_LOG = 96;
+
+function createDefaultPopulation() {
+  return {
+    introduced: 0,
+    reopened: 0,
+    resolved: 0,
+    escaped: 0,
+    retired: 0,
+    archivedResolved: 0,
+    archivedEscaped: 0,
+    archivedRetired: 0,
+  };
+}
+
+function createDefaultArchivedTotals() {
+  return {
+    observations: 0,
+    observableObservations: 0,
+    confirmedDefects: 0,
+    firstDiscoveries: 0,
+    independentConfirmations: 0,
+    regressions: 0,
+    observableEscapedDefects: 0,
+    observableRegressions: 0,
+    nonDefectFailedChecks: 0,
+    falsePositiveChecks: 0,
+    confirmedFalseAlarms: 0,
+    incidents: 0,
+  };
+}
+
+function migrateSavedTestingDefect(rawDefect, fallbackChangeId = null) {
+  if (!isObject(rawDefect) || typeof rawDefect.id !== "string" || !rawDefect.id) {
+    fail("Invalid saved testing defect");
+  }
+  const d = structuredClone(rawDefect);
+  d.discoveredBy = Array.isArray(d.discoveredBy) ? [...d.discoveredBy] : [];
+  d.evidence = Array.isArray(d.evidence)
+    ? d.evidence.map((ev, idx) => {
+        if (!isObject(ev)) fail("Invalid saved testing defect evidence");
+        if (typeof ev.evidenceId === "string" && ev.evidenceId) {
+          return ev;
+        }
+        // Historical pre-2C evidence row: preserve unknown actor as null without fabricating attribution.
+        const actorId = ev.actorId ?? ev.actor ?? null;
+        const rev = ev.revision ?? d.codeRevision ?? 0;
+        const channel = ev.channel ?? "automated";
+        const strategy = ev.strategy ?? "historical";
+        const checkId = ev.checkId ?? `historical:${d.id}:${idx}`;
+        const attempt = ev.attempt ?? 0;
+        return {
+          ...ev,
+          actorId,
+          defectId: ev.defectId ?? d.id,
+          revision: rev,
+          channel,
+          strategy,
+          checkId,
+          attempt,
+          evidenceId: `${d.id}@${rev}:${channel}:${strategy}:${ev.assetId ?? "none"}:${actorId ?? "unknown"}:${checkId}:${attempt}`,
+        };
+      })
+    : [];
+  if (d.discoveredBy.length > 0 && d.evidence.length === 0) {
+    d.historicalAttributionUnknown = true;
+  }
+  const components = d.discoverability?.affectedComponents?.length
+    ? d.discoverability.affectedComponents
+    : ["core"];
+  if (!d.identity) {
+    d.identity = createDefectIdentity({
+      defectId: d.id,
+      repositoryId: d.repository ?? "default",
+      originatingChangeId: String(d.introducedBy ?? fallbackChangeId ?? "historical-unknown"),
+      originatingRevision: d.codeRevision ?? 0,
+      introducedAt: Number.isFinite(d.introducedAt) ? d.introducedAt : 0,
+      affectedComponents: components,
+      ...(d.originDefectId ? { parentDefectId: String(d.originDefectId) } : {}),
+      ...(d.originatingRepairId ? { originatingRepairId: String(d.originatingRepairId) } : {}),
+    });
+  } else {
+    d.identity = validateDefectIdentity(d.identity);
+    if (d.identity.defectId !== d.id) {
+      fail(`Invalid saved testing defect identity mismatch: ${d.identity.defectId} !== ${d.id}`);
+    }
+  }
+  if (d.originDefectId === d.id || d.identity.parentDefectId === d.id) {
+    fail(`Invalid saved testing defect lineage cycle on ${d.id}`);
+  }
+  return d;
+}
+
+function validateRestoredTestingReferences({
+  defects,
+  resolvedDefects,
+  retiredDefects,
+  checkLog,
+  investigations,
+  repairs,
+  savedPopulation,
+}) {
+  const seenDefectIds = new Set();
+  for (const list of defects.values()) {
+    for (const d of list) {
+      if (seenDefectIds.has(d.id)) fail(`Invalid saved testing state: duplicate defect ID ${d.id}`);
+      seenDefectIds.add(d.id);
+    }
+  }
+  for (const d of [...resolvedDefects, ...retiredDefects]) {
+    if (seenDefectIds.has(d.id)) fail(`Invalid saved testing state: duplicate or conflicting defect ID ${d.id}`);
+    seenDefectIds.add(d.id);
+  }
+
+  const seenCheckIds = new Set();
+  for (const c of checkLog) {
+    if (!isObject(c) || typeof c.checkId !== "string" || !c.checkId || seenCheckIds.has(c.checkId)) {
+      fail("Invalid saved testing checkLog references");
+    }
+    seenCheckIds.add(c.checkId);
+  }
+
+  const seenInvIds = new Set();
+  for (const inv of investigations) {
+    if (!isObject(inv) || typeof inv.investigationId !== "string" || !inv.investigationId ||
+        seenInvIds.has(inv.investigationId) || typeof inv.checkId !== "string" || !inv.checkId ||
+        inv.supersedesInvestigationId === inv.investigationId) {
+      fail("Invalid saved testing investigation references");
+    }
+    const defectSet = new Set(inv.defectIds ?? []);
+    if ((inv.confirmedDefectIds ?? []).some(id => !defectSet.has(id))) {
+      fail("Invalid saved testing investigation defect references");
+    }
+    seenInvIds.add(inv.investigationId);
+  }
+
+  const seenRepairIds = new Set();
+  for (const rep of repairs) {
+    if (!isObject(rep) || typeof rep.repairId !== "string" || !rep.repairId ||
+        seenRepairIds.has(rep.repairId) ||
+        !["not-needed", "pending", "passed", "failed"].includes(rep.verificationStatus ?? "pending")) {
+      fail("Invalid saved testing repair references");
+    }
+    const resolvedSet = new Set(rep.resolvedDefectIds ?? []);
+    if ((rep.incompleteDefectIds ?? []).some(id => resolvedSet.has(id))) {
+      fail("Invalid saved testing repair defect overlap");
+    }
+    seenRepairIds.add(rep.repairId);
+  }
+
+  if (isObject(savedPopulation)) {
+    const keys = ["introduced", "reopened", "resolved", "escaped", "retired", "archivedResolved", "archivedEscaped", "archivedRetired"];
+    for (const k of keys) {
+      if (savedPopulation[k] !== undefined && (!Number.isSafeInteger(savedPopulation[k]) || savedPopulation[k] < 0)) {
+        fail(`Invalid saved testing population counter: ${k}`);
+      }
+    }
+    const openCount = [...defects.values()].reduce((s, list) => s + list.length, 0);
+    const intro = savedPopulation.introduced ?? 0;
+    const reop = savedPopulation.reopened ?? 0;
+    const res = savedPopulation.resolved ?? 0;
+    const esc = savedPopulation.escaped ?? 0;
+    const ret = savedPopulation.retired ?? 0;
+    if (intro + reop !== openCount + res + esc + ret) {
+      fail("Invalid saved testing population conservation");
+    }
+  }
+}
+
+function rebuildTestingIndexes(t) {
+  t.defectById = new Map();
+  for (const list of t.defects?.values() ?? []) {
+    for (const d of list) if (d?.id) t.defectById.set(d.id, d);
+  }
+  for (const d of t.resolvedDefects ?? []) if (d?.id) t.defectById.set(d.id, d);
+  for (const d of t.retiredDefects ?? []) if (d?.id) t.defectById.set(d.id, d);
+
+  t.checkById = new Map();
+  for (const c of t.checkLog ?? []) if (c?.checkId) t.checkById.set(c.checkId, c);
+
+  t.repairById = new Map();
+  for (const r of t.repairs ?? []) if (r?.repairId) t.repairById.set(r.repairId, r);
+
+  t.evaluatedReviewSessionSet = new Set(t.evaluatedReviewSessions ?? []);
+  t.notifiedIncidentSet = new Set(t.notifiedIncidentIds ?? []);
+  return t;
+}
+
+/**
+ * Initialize or restore testing simulation state on `ctx`.
+ *
+ * @param {any} ctx
+ * @param {any} [saved]
+ */
 export function initializeTesting(ctx, saved) {
   const cfg = ctx.config.testing;
   if (!cfg || ctx.history) {
@@ -296,9 +493,29 @@ export function initializeTesting(ctx, saved) {
       fail("Invalid saved testing state");
     }
     const ledger = createTestingLedger(ledgerRatesFromConfig(cfg), saved.ledger);
-    const defects = new Map(structuredClone(saved.defects));
-    const resolvedDefects = structuredClone(saved.resolvedDefects);
-    const retiredDefects = Array.isArray(saved.retiredDefects) ? structuredClone(saved.retiredDefects) : [];
+    const defects = new Map();
+    for (const entry of saved.defects) {
+      if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string" || !Array.isArray(entry[1])) {
+        fail("Invalid saved testing defects map");
+      }
+      defects.set(entry[0], entry[1].map(d => migrateSavedTestingDefect(d, entry[0])));
+    }
+    const resolvedDefects = saved.resolvedDefects.map(d => migrateSavedTestingDefect(d));
+    const retiredDefects = Array.isArray(saved.retiredDefects)
+      ? saved.retiredDefects.map(d => migrateSavedTestingDefect(d))
+      : [];
+    const checkLog = structuredClone(saved.checkLog ?? []);
+    const investigations = structuredClone(saved.investigations ?? []);
+    const repairs = structuredClone(saved.repairs ?? []);
+    validateRestoredTestingReferences({
+      defects,
+      resolvedDefects,
+      retiredDefects,
+      checkLog,
+      investigations,
+      repairs,
+      savedPopulation: saved.population,
+    });
     const settledDefectIds = new Set(Array.isArray(saved.settledDefectIds)
       ? saved.settledDefectIds
       : [...resolvedDefects.map(d => d.id), ...retiredDefects.map(d => d.id)]);
@@ -318,7 +535,10 @@ export function initializeTesting(ctx, saved) {
       archivedEscaped: 0,
       archivedRetired: 0,
     };
-    ctx.testing = {
+    const archivedTotals = isObject(saved.archivedTotals)
+      ? { ...createDefaultArchivedTotals(), ...structuredClone(saved.archivedTotals) }
+      : createDefaultArchivedTotals();
+    ctx.testing = rebuildTestingIndexes({
       nextAssetSeq: whole(saved.nextAssetSeq ?? 1, 1, 1000000, "saved testing asset seq"),
       chargeSeq: whole(saved.chargeSeq ?? 1, 1, 10000000, "saved testing charge seq"),
       releasePressureOverride: saved.releasePressureOverride ?? null,
@@ -330,11 +550,12 @@ export function initializeTesting(ctx, saved) {
       settledDefectIds,
       creditedAvoidedDefectIds,
       population: isObject(saved.population) ? { ...defaultPopulation, ...saved.population } : defaultPopulation,
+      archivedTotals,
       beliefs: new Map(structuredClone(saved.beliefs)),
       exploratoryInsights: new Map(structuredClone(saved.exploratoryInsights)),
-      checkLog: structuredClone(saved.checkLog ?? []),
-      investigations: structuredClone(saved.investigations ?? []),
-      repairs: structuredClone(saved.repairs ?? []),
+      checkLog,
+      investigations,
+      repairs,
       incidents: structuredClone(saved.incidents ?? []),
       evaluatedReviewSessions: Array.isArray(saved.evaluatedReviewSessions) ? [...saved.evaluatedReviewSessions] : [],
       notifiedIncidentIds: Array.isArray(saved.notifiedIncidentIds) ? [...saved.notifiedIncidentIds] : [],
@@ -348,7 +569,7 @@ export function initializeTesting(ctx, saved) {
       },
       ledger,
       lastStepDay: whole(saved.lastStepDay ?? 0, 0, 1000000, "saved testing day"),
-    };
+    });
     return;
   }
 
@@ -367,7 +588,7 @@ export function initializeTesting(ctx, saved) {
     beliefs.set(id, createTestingBeliefState());
   }
 
-  ctx.testing = {
+  ctx.testing = rebuildTestingIndexes({
     nextAssetSeq: assets.length + 1,
     chargeSeq,
     releasePressureOverride: null,
@@ -378,16 +599,8 @@ export function initializeTesting(ctx, saved) {
     introducedDefectIds: new Set(),
     settledDefectIds: new Set(),
     creditedAvoidedDefectIds: new Set(),
-    population: {
-      introduced: 0,
-      reopened: 0,
-      resolved: 0,
-      escaped: 0,
-      retired: 0,
-      archivedResolved: 0,
-      archivedEscaped: 0,
-      archivedRetired: 0,
-    },
+    population: createDefaultPopulation(),
+    archivedTotals: createDefaultArchivedTotals(),
     beliefs,
     exploratoryInsights: new Map(),
     checkLog: [],
@@ -412,7 +625,7 @@ export function initializeTesting(ctx, saved) {
     },
     ledger,
     lastStepDay: Math.floor(ctx.now / 86400),
-  };
+  });
 }
 
 /**
@@ -421,38 +634,36 @@ export function initializeTesting(ctx, saved) {
  * @param {any} testing
  */
 export function saveTesting(testing) {
-  ensureTestingPopulationState(testing);
   return structuredClone({
     nextAssetSeq: testing.nextAssetSeq,
     chargeSeq: testing.chargeSeq,
     releasePressureOverride: testing.releasePressureOverride,
     assets: testing.assets,
-    defects: [...testing.defects.entries()],
-    resolvedDefects: testing.resolvedDefects,
-    retiredDefects: testing.retiredDefects,
-    introducedDefectIds: [...testing.introducedDefectIds],
-    settledDefectIds: [...testing.settledDefectIds],
-    creditedAvoidedDefectIds: [...testing.creditedAvoidedDefectIds],
-    population: testing.population,
-    beliefs: [...testing.beliefs.entries()],
-    exploratoryInsights: [...testing.exploratoryInsights.entries()],
-    checkLog: testing.checkLog,
-    investigations: testing.investigations,
-    repairs: testing.repairs,
+    defects: [...(testing.defects?.entries() ?? [])],
+    resolvedDefects: testing.resolvedDefects ?? [],
+    retiredDefects: testing.retiredDefects ?? [],
+    introducedDefectIds: [...(testing.introducedDefectIds ?? [])],
+    settledDefectIds: [...(testing.settledDefectIds ?? [])],
+    creditedAvoidedDefectIds: [...(testing.creditedAvoidedDefectIds ?? [])],
+    population: testing.population ?? createDefaultPopulation(),
+    archivedTotals: testing.archivedTotals ?? createDefaultArchivedTotals(),
+    beliefs: [...(testing.beliefs?.entries() ?? [])],
+    exploratoryInsights: [...(testing.exploratoryInsights?.entries() ?? [])],
+    checkLog: testing.checkLog ?? [],
+    investigations: testing.investigations ?? [],
+    repairs: testing.repairs ?? [],
     incidents: testing.incidents ?? [],
     evaluatedReviewSessions: testing.evaluatedReviewSessions ?? [],
     notifiedIncidentIds: testing.notifiedIncidentIds ?? [],
-    agenticLog: testing.agenticLog,
-    decisionsLog: testing.decisionsLog,
-    decisionCounts: testing.decisionCounts,
-    avoidedIncidentCost: testing.avoidedIncidentCost,
-    stats: testing.stats,
-    lastStepDay: testing.lastStepDay,
+    agenticLog: testing.agenticLog ?? [],
+    decisionsLog: testing.decisionsLog ?? [],
+    decisionCounts: testing.decisionCounts ?? {},
+    avoidedIncidentCost: testing.avoidedIncidentCost ?? 0,
+    stats: testing.stats ?? {},
+    lastStepDay: testing.lastStepDay ?? 0,
     ledger: testing.ledger.snapshot(),
   });
 }
-
-const MAX_SETTLED_DEFECTS = 512;
 
 function ensureTestingPopulationState(t) {
   t.resolvedDefects ??= [];
@@ -476,27 +687,56 @@ function ensureTestingPopulationState(t) {
     documentationCapital: 0.45,
   };
   t.stats.duplicateDiscoveryEffortHours ??= 0;
-  t.population ??= {
-    introduced: 0,
-    reopened: 0,
-    resolved: 0,
-    escaped: 0,
-    retired: 0,
-    archivedResolved: 0,
-    archivedEscaped: 0,
-    archivedRetired: 0,
-  };
+  t.population ??= createDefaultPopulation();
+  t.archivedTotals ??= createDefaultArchivedTotals();
+  if (!t.defectById || !t.checkById || !t.repairById || !t.evaluatedReviewSessionSet || !t.notifiedIncidentSet) {
+    rebuildTestingIndexes(t);
+  }
 }
 
 function retainSettledDefect(t, listKey, defect) {
   ensureTestingPopulationState(t);
   const list = t[listKey];
   list.push(defect);
+  if (defect?.id) t.defectById.set(defect.id, defect);
   while (list.length > MAX_SETTLED_DEFECTS) {
-    const evicted = list.shift();
-    if (listKey === "retiredDefects") t.population.archivedRetired++;
-    else if (evicted?.status === "escaped") t.population.archivedEscaped++;
-    else t.population.archivedResolved++;
+    // Prefer evicting verified/settled records ahead of defects awaiting independent verification.
+    let evictIdx = list.findIndex(d => d !== defect && d?.verificationStatus !== "pending");
+    if (evictIdx < 0) evictIdx = 0;
+    const [evicted] = list.splice(evictIdx, 1);
+    if (evicted?.id) t.defectById.delete(evicted.id);
+    if (listKey === "retiredDefects") {
+      t.population.archivedRetired++;
+    } else {
+      if (evicted?.status === "escaped") t.population.archivedEscaped++;
+      else t.population.archivedResolved++;
+      if (evicted) {
+        const evList = evicted.evidence ?? [];
+        const evConfirmed = evList.filter(e => e.confirmedAt != null).length + (evicted.archivedConfirmedEvidenceCount ?? 0);
+        const evTotal = evList.length + (evicted.archivedEvidenceCount ?? 0);
+        t.archivedTotals.observations += evTotal;
+        const wasConfirmed = evicted.confirmedAt != null || evicted.status === "confirmed" || evicted.status === "fixed";
+        const wasObservable = wasConfirmed || (evicted.status === "escaped" && Boolean(evicted.escapedObserved));
+        if (wasObservable) {
+          t.archivedTotals.observableObservations += evConfirmed;
+        }
+        if (wasConfirmed) {
+          t.archivedTotals.confirmedDefects++;
+          t.archivedTotals.independentConfirmations += Math.max(0, evConfirmed - 1);
+        }
+        if (evicted.firstDiscoverySource != null || evicted.confirmedAt != null) {
+          t.archivedTotals.firstDiscoveries++;
+        }
+        const isReg = Boolean(evicted.discoverability?.regression ?? evicted.regression) || evicted.originatingRepairId != null;
+        if (isReg) {
+          t.archivedTotals.regressions++;
+          if (wasObservable) t.archivedTotals.observableRegressions++;
+        }
+        if (evicted.status === "escaped" && Boolean(evicted.escapedObserved)) {
+          t.archivedTotals.observableEscapedDefects++;
+        }
+      }
+    }
   }
 }
 
@@ -526,7 +766,8 @@ export function produceTestingDefects(ctx, p) {
   }
   for (const bug of resolvedBugs.values()) {
     const id = bug.identity.defectId;
-    const alreadyFixed = t.resolvedDefects.find(d => d.id === id && d.status === "fixed");
+    const candidateFixed = t.defectById.get(id);
+    const alreadyFixed = candidateFixed?.status === "fixed" ? candidateFixed : null;
     if (alreadyFixed && bug.verificationStatus) {
       alreadyFixed.verificationStatus = bug.verificationStatus;
       alreadyFixed.verifiedAt = bug.verifiedAt ?? alreadyFixed.verifiedAt ?? null;
@@ -598,8 +839,10 @@ export function produceTestingDefects(ctx, p) {
       },
     });
     if (bug.found) created.firstDiscoverySource = bug.found === "review" ? "review" : "automated";
+    t.defectById.set(created.id, created);
     return created;
   });
+  for (const row of rows) t.defectById.set(row.id, row);
   t.defects.set(p.key, rows);
 }
 
@@ -652,15 +895,42 @@ function publishFinding(ctx, p, defect, bug, source, actor, provenance = {}) {
 }
 
 function retainCheck(ctx, row) {
-  const log = ctx.testing.checkLog;
+  const t = ctx.testing;
+  ensureTestingPopulationState(t);
+  const log = t.checkLog;
   log.push(row);
-  if (log.length <= 96) return;
+  t.checkById.set(row.checkId, row);
+  if (log.length <= MAX_CHECK_LOG) return;
   const pinned = new Set([row.checkId]);
-  for (const item of ctx.items.values()) {
-    for (const run of [item.failedReadyRun, item.failedRun]) if (run?.testingCheckId) pinned.add(run.testingCheckId);
+  const openTargetIds = new Set();
+  for (const item of ctx.items?.values() ?? []) {
+    if (item?.id != null) openTargetIds.add(item.id);
+    for (const run of [item?.failedReadyRun, item?.failedRun]) {
+      if (run?.testingCheckId) pinned.add(run.testingCheckId);
+    }
   }
-  const index = log.findIndex(c => !pinned.has(c.checkId));
-  if (index >= 0) log.splice(index, 1);
+  // Preserve up to half the buffer of uninvestigated failed checks on still-open PRs.
+  let openFailedPinned = 0;
+  for (let i = log.length - 1; i >= 0 && openFailedPinned < Math.floor(MAX_CHECK_LOG / 2); i--) {
+    const c = log[i];
+    const investigated = (c.investigationHistory ?? []).some(inv => inv.cause && inv.cause !== "inconclusive");
+    if (c.conclusion === "failure" && !investigated && openTargetIds.has(c.target)) {
+      pinned.add(c.checkId);
+      openFailedPinned++;
+    }
+  }
+  let index = log.findIndex(c => !pinned.has(c.checkId));
+  if (index < 0) index = 0;
+  const [evicted] = log.splice(index, 1);
+  if (evicted?.checkId) t.checkById.delete(evicted.checkId);
+  if (evicted?.conclusion === "failure") {
+    if (typeof evicted.underlyingCause === "string" && evicted.underlyingCause !== "genuine-defect") {
+      t.archivedTotals.falsePositiveChecks++;
+    }
+    if (!evicted.defectEvidenceRecorded) {
+      t.archivedTotals.nonDefectFailedChecks++;
+    }
+  }
 }
 
 /**
@@ -675,10 +945,11 @@ function retainCheck(ctx, row) {
 export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowFailure = null) {
   const t = ctx.testing;
   if (!t || preview || p.kind !== "pull") return workflowFailure;
+  ensureTestingPopulationState(t);
   const revision = p.revision ?? 0;
   const serial = run?.serial ?? `import:${p.episode ?? 0}`;
   const checkId = `${p.id}:r${revision}:run${serial}`;
-  const previous = t.checkLog.find(c => c.checkId === checkId);
+  const previous = t.checkById.get(checkId);
   if (previous) return previous.failure;
   produceTestingDefects(ctx, p);
   const cfg = ctx.config.testing;
@@ -743,11 +1014,13 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
   });
   const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
   const defectsById = new Map(defects.map(d => [d.id, d]));
+  const evidenceDefectIds = [];
   for (const event of checkExec.latent.evidence ?? []) {
     const defect = defectsById.get(event.defectId);
     if (!defect) fail(`Testing evidence references unknown defect ${event.defectId}`);
     recordTestingEvidence(defect, { ...event, checkId, observedAt: ctx.now,
       confirmedAt: event.detected ? ctx.now : null });
+    if (!evidenceDefectIds.includes(defect.id)) evidenceDefectIds.push(defect.id);
     if (event.detected) {
       publishFinding(ctx, p, defect, resolveNativeDefect(defect, nativeBugs), "test", event.actor, {
         channel: event.channel ?? "automated",
@@ -782,6 +1055,8 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
     failingAssetIds: checkExec.observable.failingAssetIds,
     logClue: checkExec.observable.logClue,
     underlyingCause: checkExec.latent.underlyingCause,
+    defectEvidenceRecorded: evidenceDefectIds.length > 0,
+    evidenceDefectIds,
     investigationHours: 0,
   });
   return failure;
@@ -802,9 +1077,13 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
   if (!t || p.kind !== "pull") return false;
   ensureTestingPopulationState(t);
   const sessionId = `${p.id}:r${p.revision ?? 0}:${reviewerId}:${ctx.now ?? 0}`;
-  if (t.evaluatedReviewSessions.includes(sessionId)) return false;
+  if (t.evaluatedReviewSessionSet.has(sessionId)) return false;
   t.evaluatedReviewSessions.push(sessionId);
-  if (t.evaluatedReviewSessions.length > MAX_SETTLED_DEFECTS) t.evaluatedReviewSessions.shift();
+  t.evaluatedReviewSessionSet.add(sessionId);
+  if (t.evaluatedReviewSessions.length > MAX_SETTLED_DEFECTS) {
+    const evictedSession = t.evaluatedReviewSessions.shift();
+    if (evictedSession) t.evaluatedReviewSessionSet.delete(evictedSession);
+  }
   produceTestingDefects(ctx, p);
   const cfg = ctx.config.testing;
   const dev = developer(ctx.config, reviewerId);
@@ -1066,7 +1345,7 @@ export function notifyTestingIncident(ctx, {
   const t = ctx?.testing;
   if (!t || typeof incidentId !== "string" || !incidentId) return { matchedDefectIds: [], notifiedActors: [] };
   ensureTestingPopulationState(t);
-  const alreadyNotified = t.notifiedIncidentIds.includes(incidentId);
+  const alreadyNotified = t.notifiedIncidentSet.has(incidentId);
   const targetIds = new Set(Array.isArray(defectIds) ? defectIds.map(String) : []);
   const targetComponents = new Set(Array.isArray(componentIds) ? componentIds.map(String) : []);
   const matched = [];
@@ -1112,6 +1391,11 @@ export function notifyTestingIncident(ctx, {
     : clamp01(severity);
   if (!alreadyNotified) {
     t.notifiedIncidentIds.push(incidentId);
+    t.notifiedIncidentSet.add(incidentId);
+    if (t.notifiedIncidentIds.length > MAX_SETTLED_DEFECTS * 4) {
+      const evictedIncidentId = t.notifiedIncidentIds.shift();
+      if (evictedIncidentId) t.notifiedIncidentSet.delete(evictedIncidentId);
+    }
     const sharedBaseCost = t.ledger.pricing.incidentBaseCost;
     const marginalSeverityCost = matched.length
       ? matched.reduce((s, d) => s + d.severity * t.ledger.pricing.incidentSeverityCost, 0)
@@ -1126,7 +1410,10 @@ export function notifyTestingIncident(ctx, {
       deduplicatedIncidentCost: sharedBaseCost + marginalSeverityCost,
       sharedBaseDeduplicated: matched.length > 1,
     });
-    if (t.incidents.length > MAX_SETTLED_DEFECTS) t.incidents.shift();
+    if (t.incidents.length > MAX_SETTLED_DEFECTS) {
+      t.incidents.shift();
+      t.archivedTotals.incidents++;
+    }
     for (const actorId of recipients) {
       let belief = t.beliefs.get(actorId);
       if (!belief && ctx.roster?.().includes(actorId)) {
@@ -1156,7 +1443,7 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
   const t = ctx.testing;
   if (!t) return;
   ensureTestingPopulationState(t);
-  const check = checkId && t.checkLog.find(row => row.checkId === checkId);
+  const check = checkId ? t.checkById.get(checkId) : null;
   const attempt = options.attempt ?? 0;
   const triageKey = `${ownerId}:a${attempt}`;
   if (investigation) {
@@ -1169,11 +1456,13 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
   const hours = Math.max(0, seconds / 3600);
   t.stats.engineeringHours += hours;
   const triageHours = investigation ? hours : hours * 0.5;
-  const matchingDefects = checkId
-    ? [...(t.defects?.values() ?? []), t.resolvedDefects ?? []].flat()
-        .filter(d => (d?.evidence ?? []).some(e => e.checkId === checkId))
-        .map(d => d.id)
-    : [];
+  const matchingDefects = Array.isArray(check?.evidenceDefectIds)
+    ? [...check.evidenceDefectIds]
+    : checkId
+      ? [...(t.defects?.values() ?? []), t.resolvedDefects ?? []].flat()
+          .filter(d => (d?.evidence ?? []).some(e => e.checkId === checkId))
+          .map(d => d.id)
+      : [];
   t.ledger.chargeEngineeringHours(`triage:${ownerId}:${t.chargeSeq++}`, "triage", triageHours, ctx.now, true, {
     prId: _p?.id,
     checkId: checkId ?? undefined,
@@ -1217,16 +1506,34 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
   }
 }
 
+function cloneRepairAttempt(attempt) {
+  return {
+    ...attempt,
+    ...(Array.isArray(attempt.defectIds) && { defectIds: [...attempt.defectIds] }),
+    ...(Array.isArray(attempt.targetDefectIds) && { targetDefectIds: [...attempt.targetDefectIds] }),
+    ...(Array.isArray(attempt.resolvedDefectIds) && { resolvedDefectIds: [...attempt.resolvedDefectIds] }),
+    ...(Array.isArray(attempt.incompleteDefectIds) && { incompleteDefectIds: [...attempt.incompleteDefectIds] }),
+    ...(Array.isArray(attempt.introducedDefectIds) && { introducedDefectIds: [...attempt.introducedDefectIds] }),
+  };
+}
+
 function syncTestingRepairAttempts(t, p) {
   const attempts = p?.repair?.attempts;
   if (!Array.isArray(attempts) || !attempts.length) return;
   for (const attempt of attempts) {
-    const existing = t.repairs.find(r => r.repairId === attempt.repairId);
+    const copy = cloneRepairAttempt(attempt);
+    const existing = t.repairById.get(attempt.repairId);
     if (existing) {
-      Object.assign(existing, structuredClone(attempt));
+      Object.assign(existing, copy);
     } else {
-      t.repairs.push(structuredClone(attempt));
-      if (t.repairs.length > MAX_SETTLED_DEFECTS) t.repairs.shift();
+      t.repairs.push(copy);
+      t.repairById.set(copy.repairId, copy);
+      if (t.repairs.length > MAX_SETTLED_DEFECTS) {
+        const settledIdx = t.repairs.findIndex(r => r.verificationStatus !== "pending");
+        const evictIdx = settledIdx >= 0 ? settledIdx : 0;
+        const [evicted] = t.repairs.splice(evictIdx, 1);
+        if (evicted?.repairId) t.repairById.delete(evicted.repairId);
+      }
     }
   }
 }
@@ -1284,9 +1591,23 @@ export function verifyTestingRepairs(ctx, p, actorId, checkId) {
   syncTestingRepairAttempts(t, p);
 }
 
+function pushInvestigationRecord(t, record) {
+  t.investigations.push(record);
+  if (t.investigations.length > MAX_SETTLED_DEFECTS) {
+    const settledIdx = t.investigations.findIndex(inv => inv.cause !== "inconclusive");
+    const evictIdx = settledIdx >= 0 ? settledIdx : 0;
+    const [evicted] = t.investigations.splice(evictIdx, 1);
+    if (evicted && (evicted.cause === "flaky-test" || evicted.cause === "environment-failure")) {
+      t.archivedTotals.confirmedFalseAlarms++;
+    }
+  }
+}
+
 export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefined, confidence = undefined, options = {}) {
   const t = ctx.testing;
-  const check = run?.testingCheckId && t?.checkLog.find(row => row.checkId === run.testingCheckId);
+  if (!t || !run?.testingCheckId) return false;
+  ensureTestingPopulationState(t);
+  const check = t.checkById.get(run.testingCheckId);
   if (!check || check.serial != null && (check.serial !== run.serial || !check.triagedBy)) return false;
   if (!t.beliefs.has(ownerId)) {
     if (!ctx.roster?.().includes(ownerId)) return false;
@@ -1294,7 +1615,6 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefi
   }
   if (check.conclusion && check.conclusion !== "failure") return false;
   if (check.triagedBy && check.triagedBy !== ownerId && !options.concurrent && !options.supersede && !check.triagedActors?.includes(ownerId)) return false;
-  ensureTestingPopulationState(t);
 
   const inferred = diagnoseTestingFailure(check);
   diagnosis ??= inferred?.diagnosis;
@@ -1347,8 +1667,7 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefi
     if (!check.investigatedBy.includes(ownerId)) check.investigatedBy.push(ownerId);
     check.investigationOutcome ??= "inconclusive";
     check.investigationConfidence ??= inconclusiveRecord.confidence;
-    t.investigations.push(inconclusiveRecord);
-    if (t.investigations.length > MAX_SETTLED_DEFECTS) t.investigations.shift();
+    pushInvestigationRecord(t, inconclusiveRecord);
     recordActorBelief(ctx, ownerId, "unexplained-failure", `${investigationId}:unexplained`, 0.7);
     return true;
   }
@@ -1367,8 +1686,10 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefi
   const confirmedEvidenceIds = [];
   const defectIds = [];
   const confirmedDefectIds = [];
-  const allDefectLists = [...(t.defects?.values() ?? []), t.resolvedDefects ?? []];
-  for (const defects of allDefectLists) for (const defect of defects) {
+  const candidateDefects = Array.isArray(check.evidenceDefectIds)
+    ? [...new Set(check.evidenceDefectIds)].map(id => t.defectById.get(id)).filter(Boolean)
+    : [...(t.defects?.values() ?? []), t.resolvedDefects ?? []].flat();
+  for (const defect of candidateDefects) {
     let matched = false;
     let confirmedMatched = false;
     for (const row of defect.evidence ?? []) {
@@ -1412,8 +1733,7 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefi
   if (!check.investigatedBy.includes(ownerId)) check.investigatedBy.push(ownerId);
   check.investigationOutcome = diagnosis;
   check.investigationConfidence = record.confidence;
-  t.investigations.push(record);
-  if (t.investigations.length > MAX_SETTLED_DEFECTS) t.investigations.shift();
+  pushInvestigationRecord(t, record);
 
   updateTestingBeliefs(t.beliefs.get(ownerId), {
     type: "investigation-outcome",
@@ -1742,9 +2062,30 @@ export function interveneTesting(ctx, action, options = {}) {
   fail(`Unknown testing intervention: ${action}`);
 }
 
+function copyObservableCheck(check) {
+  const {
+    underlyingCause: _hidden,
+    failure: _routing,
+    investigationHistory: _hist,
+    defectEvidenceRecorded: _evRec,
+    evidenceDefectIds: _evDefIds,
+    ...observable
+  } = check;
+  return {
+    ...observable,
+    ...(Array.isArray(observable.failingAssetIds) && { failingAssetIds: [...observable.failingAssetIds] }),
+    ...(Array.isArray(observable.exercisingAssetIds) && { exercisingAssetIds: [...observable.exercisingAssetIds] }),
+    ...(Array.isArray(observable.investigationIds) && { investigationIds: [...observable.investigationIds] }),
+    ...(Array.isArray(observable.investigatedBy) && { investigatedBy: [...observable.investigatedBy] }),
+    ...(Array.isArray(observable.triagedActors) && { triagedActors: [...observable.triagedActors] }),
+    ...(Array.isArray(observable.triagedAttempts) && { triagedAttempts: [...observable.triagedAttempts] }),
+  };
+}
+
 /**
  * Inspect testing state. Strictly separates observable player/agent data (`truth === false`)
  * from privileged scientific ground truth (`truth === true`).
+ * Never mutates engine state.
  *
  * @param {any} ctx
  * @param {boolean} [truth]
@@ -1752,12 +2093,19 @@ export function interveneTesting(ctx, action, options = {}) {
 export function testingSnapshot(ctx, truth = false) {
   const t = ctx?.testing;
   if (!t) return null;
-  ensureTestingPopulationState(t);
   const cfg = ctx.config.testing;
-  const openDefects = [...t.defects.values()].flat();
+  const resolvedDefects = t.resolvedDefects ?? [];
+  const retiredDefects = t.retiredDefects ?? [];
+  const checkLog = t.checkLog ?? [];
+  const investigations = t.investigations ?? [];
+  const repairs = t.repairs ?? [];
+  const incidents = t.incidents ?? [];
+  const population = t.population ?? createDefaultPopulation();
+  const archivedTotals = t.archivedTotals ?? null;
+  const openDefects = [...(t.defects?.values() ?? [])].flat();
   const allDefects = [
     ...openDefects,
-    ...t.resolvedDefects,
+    ...resolvedDefects,
   ];
   const visibleDefects = observableDefects(allDefects).filter(d => d.status !== "suspected");
   const confirmed = allDefects.filter(d => d.status === "confirmed" || d.status === "fixed");
@@ -1816,10 +2164,11 @@ export function testingSnapshot(ctx, truth = false) {
   const publicQualityMeasurements = computeQualityMeasurements({
     defects: visibleDefects,
     openDefects: visibleDefects.filter(d => d.status === "confirmed"),
-    checkHistory: t.checkLog,
-    investigations: t.investigations,
-    repairs: t.repairs,
-    incidents: t.incidents ?? [],
+    archivedTotals,
+    checkHistory: checkLog,
+    investigations,
+    repairs,
+    incidents,
     duplicateDiscoveryEffortHours: t.stats.duplicateDiscoveryEffortHours ?? 0,
     resourceHours: t.stats.engineeringHours,
     now: ctx.now,
@@ -1837,7 +2186,7 @@ export function testingSnapshot(ctx, truth = false) {
     assets: t.assets,
     defects: visibleDefects,
     ledgerSummary: publicEconomics,
-    checkHistory: t.checkLog,
+    checkHistory: checkLog,
     agenticHistory: t.agenticLog,
     beliefsList,
     decisionsHistory: t.decisionsLog,
@@ -1848,8 +2197,8 @@ export function testingSnapshot(ctx, truth = false) {
     .filter(a => a.status !== "retired" && (a.maintenanceDebt > 0.25 || a.flakiness > 0.12 || a.obsolescence > 0.35))
     .map(a => ({
       id: a.id,
-      strategy: a.strategy,
-      componentIds: a.componentIds,
+      strategy: { ...a.strategy },
+      componentIds: [...(a.componentIds ?? [])],
       maintenanceDebt: Number(a.maintenanceDebt.toFixed(3)),
       flakiness: Number(a.flakiness.toFixed(3)),
       obsolescence: Number(a.obsolescence.toFixed(3)),
@@ -1880,13 +2229,8 @@ export function testingSnapshot(ctx, truth = false) {
       repairCandidates: repairCandidates.slice(0, 12),
     },
     confirmedDefects: visibleDefects,
-    recentChecks: t.checkLog.slice(-12).map(({
-      underlyingCause: _hidden,
-      failure: _routing,
-      investigationHistory: _hist,
-      ...observable
-    }) => observable),
-    investigations: t.investigations.slice(-24).map(({
+    recentChecks: checkLog.slice(-12).map(copyObservableCheck),
+    investigations: investigations.slice(-24).map(({
       evidenceIds: _latentEv,
       defectIds: _latentDef,
       confirmedEvidenceIds,
@@ -1894,18 +2238,29 @@ export function testingSnapshot(ctx, truth = false) {
       ...pubInv
     }) => ({
       ...pubInv,
-      evidenceIds: confirmedEvidenceIds ?? [],
-      defectIds: confirmedDefectIds ?? [],
+      evidenceIds: [...(confirmedEvidenceIds ?? [])],
+      defectIds: [...(confirmedDefectIds ?? [])],
     })),
-    repairs: t.repairs.slice(-24).map(({
-      introducedDefectIds: _latentRegressions,
-      ...pubRepair
-    }) => pubRepair),
-    incidents: (t.incidents ?? []).slice(-24),
-    economics: publicEconomics,
-    economicReconciliation: publicEconomicReconciliation,
+    repairs: repairs.slice(-24).map(rep => {
+      const { introducedDefectIds: _latentRegressions, ...pubRepair } = cloneRepairAttempt(rep);
+      return pubRepair;
+    }),
+    incidents: incidents.slice(-24).map(inc => ({
+      ...inc,
+      defectIds: [...(inc.defectIds ?? [])],
+    })),
+    economics: {
+      ...publicEconomics,
+      categories: { ...publicEconomics.categories },
+    },
+    economicReconciliation: {
+      ...publicEconomicReconciliation,
+      costClassesUsd: { ...publicEconomicReconciliation.costClassesUsd },
+      humanLaborReconciliation: { ...publicEconomicReconciliation.humanLaborReconciliation },
+      avoidedCreditReconciliation: { ...publicEconomicReconciliation.avoidedCreditReconciliation },
+    },
     qualityMeasurements: publicQualityMeasurements,
-    sustainability: publicMetrics.sustainability,
+    sustainability: { ...publicMetrics.sustainability },
     agentic: {
       candidatesGenerated: publicMetrics.agentic.candidatesGenerated,
       candidateAcceptanceRate: publicMetrics.agentic.candidateAcceptanceRate,
@@ -1925,13 +2280,13 @@ export function testingSnapshot(ctx, truth = false) {
     exploratoryInsightsCount: t.exploratoryInsights.size,
   };
 
-  if (truth !== true) return structuredClone(publicView);
+  if (truth !== true) return publicView;
 
   const fullMetrics = computeTestingMetrics({
     assets: t.assets,
     defects: allDefects,
     ledgerSummary,
-    checkHistory: t.checkLog,
+    checkHistory: checkLog,
     agenticHistory: t.agenticLog,
     beliefsList,
     decisionsHistory: t.decisionsLog,
@@ -1939,13 +2294,14 @@ export function testingSnapshot(ctx, truth = false) {
   });
 
   const fullQualityMeasurements = computeQualityMeasurements({
-    defects: [...allDefects, ...t.retiredDefects],
+    defects: [...allDefects, ...retiredDefects],
     openDefects,
-    population: t.population,
-    checkHistory: t.checkLog,
-    investigations: t.investigations,
-    repairs: t.repairs,
-    incidents: t.incidents ?? [],
+    population,
+    archivedTotals,
+    checkHistory: checkLog,
+    investigations,
+    repairs,
+    incidents,
     duplicateDiscoveryEffortHours: t.stats.duplicateDiscoveryEffortHours ?? 0,
     resourceHours: t.stats.engineeringHours,
     now: ctx.now,
@@ -1966,41 +2322,41 @@ export function testingSnapshot(ctx, truth = false) {
       latentDefectCount: allDefects.length,
       undiscoveredOpenCount: allDefects.filter(d => d.status === "latent" || d.status === "suspected").length,
       escapedDefects: allDefects.filter(d => d.status === "escaped"),
-      retiredDefects: t.retiredDefects,
-      investigations: t.investigations,
-      repairs: t.repairs,
-      incidents: t.incidents ?? [],
+      retiredDefects,
+      investigations,
+      repairs,
+      incidents,
       population: {
         repository: reconcileDefectPopulation({
           activeStart: 0,
-          introduced: t.population.introduced,
-          reopened: t.population.reopened,
-          resolved: t.population.resolved,
-          retired: t.population.retired,
-          activeEnd: openDefects.length + t.population.escaped,
+          introduced: population.introduced,
+          reopened: population.reopened,
+          resolved: population.resolved,
+          retired: population.retired,
+          activeEnd: openDefects.length + population.escaped,
         }),
         openChanges: {
           ...reconcileDefectPopulation({
             activeStart: 0,
-            introduced: t.population.introduced,
-            reopened: t.population.reopened,
-            resolved: t.population.resolved + t.population.escaped,
-            retired: t.population.retired,
+            introduced: population.introduced,
+            reopened: population.reopened,
+            resolved: population.resolved + population.escaped,
+            retired: population.retired,
             activeEnd: openDefects.length,
           }),
-          resolvedPreMerge: t.population.resolved,
-          escapedToMerge: t.population.escaped,
+          resolvedPreMerge: population.resolved,
+          escapedToMerge: population.escaped,
         },
         archived: {
-          resolved: t.population.archivedResolved,
-          escaped: t.population.archivedEscaped,
-          retired: t.population.archivedRetired,
+          resolved: population.archivedResolved,
+          escaped: population.archivedEscaped,
+          retired: population.archivedRetired,
         },
       },
       lifecycleByDefect: Object.fromEntries(
-        [...allDefects, ...t.retiredDefects].map(d => [d.id, projectDefectLifecycle({ defect: d })])
+        [...allDefects, ...retiredDefects].map(d => [d.id, projectDefectLifecycle({ defect: d })])
       ),
-      checkUnderlyingCauses: t.checkLog.slice(-24),
+      checkUnderlyingCauses: checkLog.slice(-24),
       metrics: fullMetrics,
       qualityMeasurements: fullQualityMeasurements,
       economicReconciliation: fullEconomicReconciliation,
@@ -2029,9 +2385,17 @@ function isPlayerObservableDefect(defect) {
 export function inspectTestingDefect(ctx, defectId, truth = false) {
   const t = ctx?.testing;
   if (!t || typeof defectId !== "string" || !defectId) return null;
-  const openDefects = [...(t.defects?.values() ?? [])].flat();
-  const allDefects = [...openDefects, ...(t.resolvedDefects ?? []), ...(t.retiredDefects ?? [])];
-  const defect = allDefects.find(d => d.id === defectId);
+  const lookupDefect = id => {
+    if (t.defectById instanceof Map) return t.defectById.get(id) ?? null;
+    for (const list of t.defects?.values() ?? []) {
+      const found = list.find(d => d.id === id);
+      if (found) return found;
+    }
+    return (t.resolvedDefects ?? []).find(d => d.id === id) ??
+      (t.retiredDefects ?? []).find(d => d.id === id) ??
+      null;
+  };
+  const defect = lookupDefect(defectId);
   if (!defect) return null;
   if (truth !== true && !isPlayerObservableDefect(defect)) return null;
 
@@ -2046,16 +2410,21 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
       oracleQuality: Number((a.oracleQuality ?? 0).toFixed(3)),
       flakiness: Number((a.flakiness ?? 0).toFixed(3)),
     }));
+  const exercisingAssetIdSet = new Set(exercisingAssets.map(a => a.id));
+  const defectCheckIdSet = new Set((defect.evidence ?? []).map(ev => ev.checkId).filter(Boolean));
   const exercisingChecks = (t.checkLog ?? [])
     .filter(c =>
       c.target === defect.introducedBy ||
       String(c.target) === String(defect.identity?.originatingChangeId ?? defect.introducedBy) ||
-      (c.exercisingAssetIds ?? []).some(id => exercisingAssets.some(a => a.id === id)) ||
-      (defect.evidence ?? []).some(ev => ev.checkId === c.checkId)
+      (c.exercisingAssetIds ?? []).some(id => exercisingAssetIdSet.has(id)) ||
+      defectCheckIdSet.has(c.checkId)
     )
     .map(c => {
-      const { underlyingCause, failure: _failure, investigationHistory: _hist, ...observable } = c;
-      return truth === true ? { ...observable, underlyingCause } : observable;
+      if (truth === true) {
+        const { failure: _failure, investigationHistory: _hist, ...withCause } = c;
+        return withCause;
+      }
+      return copyObservableCheck(c);
     });
 
   const evidenceList = (defect.evidence ?? []).filter(ev =>
@@ -2064,28 +2433,32 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
   const firstDetected = evidenceList.find(ev => ev.detected === true || ev.confirmedAt != null) ?? evidenceList[0] ?? null;
   const firstDiscovery = firstDetected
     ? {
-        actorId: firstDetected.actor ?? null,
+        actorId: firstDetected.actorId ?? firstDetected.actor ?? null,
         channel: firstDetected.channel ?? defect.firstDiscoverySource ?? null,
         strategy: firstDetected.strategy ?? null,
         checkId: firstDetected.checkId ?? null,
         evidenceId: firstDetected.evidenceId ?? null,
         tick: firstDetected.confirmedAt ?? firstDetected.observedAt ?? defect.confirmedAt ?? null,
+        ...(defect.historicalAttributionUnknown && { historicalAttributionUnknown: true }),
       }
     : defect.confirmedAt != null
       ? {
-          actorId: null,
+          actorId: defect.historicalAttributionUnknown ? null : (defect.firstDiscoveredBy ?? null),
           channel: defect.firstDiscoverySource ?? null,
           strategy: null,
           checkId: null,
           evidenceId: null,
           tick: defect.confirmedAt,
+          ...(defect.historicalAttributionUnknown && { historicalAttributionUnknown: true }),
         }
       : null;
 
   const independentConfirmers = [...new Set(
     evidenceList
-      .filter(ev => (ev.channel === "review" || ev.channel === "exploratory") && ev.actor && (ev.detected || ev.confirmedAt != null))
-      .map(ev => ev.actor)
+      .filter(ev => (ev.channel === "review" || ev.channel === "exploratory") &&
+        (ev.actorId ?? ev.actor) &&
+        (ev.detected || ev.confirmedAt != null))
+      .map(ev => ev.actorId ?? ev.actor)
   )];
 
   const investigations = (t.investigations ?? [])
@@ -2116,7 +2489,7 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     .map(rep => {
       const observableRegressions = (rep.introducedDefectIds ?? []).filter(regId => {
         if (truth === true) return true;
-        const reg = allDefects.find(d => d.id === regId);
+        const reg = lookupDefect(regId);
         return isPlayerObservableDefect(reg);
       });
       const { introducedDefectIds: _raw, ...rest } = rep;
@@ -2170,7 +2543,9 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     if (seenIds.has(e.entryId)) duplicateEntryIds.push(e.entryId);
     seenIds.add(e.entryId);
   }
-  const linkedIncidents = (t.incidents ?? []).filter(inc => (inc.matchedDefectIds ?? []).includes(defect.id));
+  const linkedIncidents = (t.incidents ?? []).filter(inc =>
+    (inc.defectIds ?? inc.matchedDefectIds ?? []).includes(defect.id)
+  );
 
   const invIds = new Set(investigations.map(i => i.investigationId));
   const repIds = new Set(repairs.map(r => r.repairId));
@@ -2226,8 +2601,9 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     duplicateAttributionAudit: {
       hasDuplicateEntryIds: duplicateEntryIds.length > 0,
       duplicateEntryIds,
-      sharedIncidentDeduplicated: rawEntries.some(e => e.sharedBaseDeduplicated === true) ||
-        linkedIncidents.some(inc => (inc.matchedDefectIds?.length ?? 0) > 1),
+      sharedIncidentDeduplicated: Boolean(defect.sharedIncidentBaseDeduplicated) ||
+        rawEntries.some(e => e.sharedBaseDeduplicated === true) ||
+        linkedIncidents.some(inc => ((inc.defectIds ?? inc.matchedDefectIds)?.length ?? 0) > 1 || inc.sharedBaseDeduplicated === true),
       avoidedCreditClaimedOnce: Boolean(t.creditedAvoidedDefectIds?.has(defect.id)),
     },
   });
@@ -2244,7 +2620,9 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
 export function inspectTestingCheck(ctx, checkId, truth = false) {
   const t = ctx?.testing;
   if (!t || typeof checkId !== "string" || !checkId) return null;
-  const check = (t.checkLog ?? []).find(c => c.checkId === checkId);
+  const check = t.checkById instanceof Map
+    ? t.checkById.get(checkId)
+    : (t.checkLog ?? []).find(c => c.checkId === checkId);
   if (!check) return null;
   const ledgerEntries = t.ledger.entriesFor({ checkId });
   const linkedInvestigations = (t.investigations ?? [])
@@ -2258,21 +2636,31 @@ export function inspectTestingCheck(ctx, checkId, truth = false) {
         defectIds: [...(confirmedDefectIds ?? [])],
       };
     });
-  const { underlyingCause, failure, investigationHistory, ...observable } = check;
-  return structuredClone({
-    ...observable,
-    ...(truth === true && {
+  if (truth === true) {
+    const { underlyingCause, failure, investigationHistory, ...rest } = check;
+    return structuredClone({
+      ...rest,
       underlyingCause,
       failure,
       investigationHistory: investigationHistory ?? [],
-    }),
+      investigations: linkedInvestigations,
+      economicAttribution: {
+        entries: ledgerEntries,
+        totalAmountUsd: Number(ledgerEntries.reduce((s, e) => s + (e.amount ?? 0), 0).toFixed(2)),
+        totalEngineeringHours: Number(ledgerEntries.reduce((s, e) => s + (e.quantityHours ?? e.hours ?? 0), 0).toFixed(4)),
+      },
+    });
+  }
+  const observable = copyObservableCheck(check);
+  return {
+    ...observable,
     investigations: linkedInvestigations,
     economicAttribution: {
       entries: ledgerEntries,
       totalAmountUsd: Number(ledgerEntries.reduce((s, e) => s + (e.amount ?? 0), 0).toFixed(2)),
       totalEngineeringHours: Number(ledgerEntries.reduce((s, e) => s + (e.quantityHours ?? e.hours ?? 0), 0).toFixed(4)),
     },
-  });
+  };
 }
 
 /**
@@ -2354,21 +2742,124 @@ export function inspectActorQualityBeliefs(ctx, actorId) {
  * @param {boolean} [truth]
  */
 export function qualitySummary(ctx, truth = false) {
-  const snap = testingSnapshot(ctx, truth === true);
-  if (!snap) return null;
+  const t = ctx?.testing;
+  if (!t) return null;
+  if (truth !== true) {
+    const snap = testingSnapshot(ctx, false);
+    if (!snap) return null;
+    return {
+      epistemicMode: "observable",
+      qualityMeasurements: snap.qualityMeasurements,
+      economicReconciliation: snap.economicReconciliation,
+      coverage: snap.coverage,
+      confirmedDefectCount: snap.confirmedDefects.length,
+      incidentCount: snap.incidents.length,
+      meanSignalTrust: snap.organization.meanSignalTrust,
+      ignoredFailureRate: snap.organization.ignoredFailureRate,
+    };
+  }
+  const resolvedDefects = t.resolvedDefects ?? [];
+  const retiredDefects = t.retiredDefects ?? [];
+  const checkLog = t.checkLog ?? [];
+  const investigations = t.investigations ?? [];
+  const repairs = t.repairs ?? [];
+  const incidents = t.incidents ?? [];
+  const population = t.population ?? createDefaultPopulation();
+  const archivedTotals = t.archivedTotals ?? null;
+  const openDefects = [...(t.defects?.values() ?? [])].flat();
+  const allDefects = [...openDefects, ...resolvedDefects];
+  const visibleDefects = observableDefects(allDefects).filter(d => d.status !== "suspected");
+  const confirmed = allDefects.filter(d => d.status === "confirmed" || d.status === "fixed");
+  const ledgerSummary = t.ledger.summary({
+    avoidedIncidentCost: t.avoidedIncidentCost,
+    uniqueConfirmedDefects: confirmed.length,
+    severityWeightedDefects: confirmed.reduce((s, d) => s + d.severity, 0),
+  });
+  const humanSnap = ctx.humanAccounting ? humanAccountingSnapshot(ctx.humanAccounting, ctx.capacitySeconds) : null;
+  const repairHoursFromScheduler = humanSnap?.actors
+    ? Object.values(humanSnap.actors).reduce((s, a) => s + ((a.byActivity?.repair ?? 0) / 3600), 0)
+    : 0;
+  const fullEconomicReconciliation = t.ledger.reconcile({
+    avoidedIncidentCost: t.avoidedIncidentCost,
+    creditedAvoidedDefectIds: [...(t.creditedAvoidedDefectIds ?? [])],
+    humanAccounting: humanSnap,
+    repairHoursFromScheduler,
+  });
+  const fullMetrics = computeTestingMetrics({
+    assets: t.assets,
+    defects: allDefects,
+    ledgerSummary,
+    checkHistory: checkLog,
+    agenticHistory: t.agenticLog,
+    beliefsList: [...t.beliefs.values()],
+    decisionsHistory: t.decisionsLog,
+    allocationHours: {
+      manual: t.stats.manualHours,
+      automation: t.stats.automationHours,
+      exploratory: t.stats.exploratoryHours,
+      maintenance: t.stats.maintenanceHours,
+    },
+  });
+  const fullQualityMeasurements = computeQualityMeasurements({
+    defects: [...allDefects, ...retiredDefects],
+    openDefects,
+    population,
+    archivedTotals,
+    checkHistory: checkLog,
+    investigations,
+    repairs,
+    incidents,
+    duplicateDiscoveryEffortHours: t.stats.duplicateDiscoveryEffortHours ?? 0,
+    resourceHours: t.stats.engineeringHours,
+    now: ctx.now,
+    truth: true,
+  });
   return {
-    epistemicMode: truth === true ? "ground-truth" : "observable",
-    qualityMeasurements: snap.qualityMeasurements,
-    economicReconciliation: snap.economicReconciliation,
-    coverage: snap.coverage,
-    confirmedDefectCount: snap.confirmedDefects.length,
-    incidentCount: snap.incidents.length,
-    meanSignalTrust: snap.organization.meanSignalTrust,
-    ignoredFailureRate: snap.organization.ignoredFailureRate,
-    ...(truth === true && snap.groundTruth && {
-      population: snap.groundTruth.population,
-      latentDefectCount: snap.groundTruth.latentDefectCount,
-      undiscoveredOpenCount: snap.groundTruth.undiscoveredOpenCount,
-    }),
+    epistemicMode: "ground-truth",
+    qualityMeasurements: fullQualityMeasurements,
+    economicReconciliation: {
+      ...fullEconomicReconciliation,
+      costClassesUsd: { ...fullEconomicReconciliation.costClassesUsd },
+      humanLaborReconciliation: { ...fullEconomicReconciliation.humanLaborReconciliation },
+      avoidedCreditReconciliation: { ...fullEconomicReconciliation.avoidedCreditReconciliation },
+    },
+    coverage: {
+      codeCoverage: Number(fullMetrics.codeCoverage.toFixed(4)),
+      behavioralCoverage: Number(fullMetrics.behavioralCoverage.toFixed(4)),
+      mutationScore: Number(fullMetrics.mutationScore.toFixed(4)),
+    },
+    confirmedDefectCount: visibleDefects.length,
+    incidentCount: Math.min(24, incidents.length),
+    meanSignalTrust: Number(fullMetrics.organization.meanSignalTrust.toFixed(4)),
+    ignoredFailureRate: Number(fullMetrics.organization.ignoredFailureRate.toFixed(4)),
+    population: {
+      repository: reconcileDefectPopulation({
+        activeStart: 0,
+        introduced: population.introduced,
+        reopened: population.reopened,
+        resolved: population.resolved,
+        retired: population.retired,
+        activeEnd: openDefects.length + population.escaped,
+      }),
+      openChanges: {
+        ...reconcileDefectPopulation({
+          activeStart: 0,
+          introduced: population.introduced,
+          reopened: population.reopened,
+          resolved: population.resolved + population.escaped,
+          retired: population.retired,
+          activeEnd: openDefects.length,
+        }),
+        resolvedPreMerge: population.resolved,
+        escapedToMerge: population.escaped,
+      },
+      archived: {
+        resolved: population.archivedResolved,
+        escaped: population.archivedEscaped,
+        retired: population.archivedRetired,
+      },
+    },
+    latentDefectCount: allDefects.length,
+    undiscoveredOpenCount: allDefects.filter(d => d.status === "latent" || d.status === "suspected").length,
   };
 }

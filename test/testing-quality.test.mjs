@@ -40,7 +40,7 @@ import {
   testingSettings,
   testingSnapshot,
 } from "../src/engine/playbooks/testing.js";
-import { createTestingLedger } from "../src/engine/testing-model.js";
+import { createTestingLedger, recordTestingEvidence } from "../src/engine/testing-model.js";
 import {
   TESTING_VALIDATION_DISCREPANCIES,
   VALIDATION_DISCREPANCY_CAUSES,
@@ -1559,6 +1559,346 @@ test("Section 13 invariant matrix: deterministic non-redrawing, failed repair, r
   });
   assert.equal(stateAfterObs, stateBeforeObs);
 });
+
+test("persistence migration, reference validation, bounded compaction, and frozen observational purity (Phase 2C.8)", () => {
+  const baseCfg = settings({ developerModel: true });
+  const makeCtx = () => ({
+    seed: 808,
+    now: 500,
+    model: { name: "repo", byId: new Map(), debt: null },
+    roster: () => ["alice", "bob"],
+    items: new Map(),
+    jobs: new Map(),
+    org: null,
+    config: {
+      ...baseCfg,
+      testing: testingSettings({
+        defaultStrategy: "traditional-ci",
+        secondaryStrategies: ["exploratory"],
+        initialAssets: [
+          {
+            id: "ci-core",
+            strategy: "traditional-ci",
+            componentIds: ["core"],
+            codeCoverage: 0.95,
+            behavioralCoverage: 0.9,
+            assertionStrength: 0.9,
+            scenarioBreadth: 0.85,
+            flakiness: 0,
+            oracleQuality: 0.9,
+          },
+        ],
+      }),
+    },
+  });
+
+  // 1. Historical pre-2C snapshot migration without fabricating unknown attribution:
+  const ctxHist = makeCtx();
+  initializeOrganization(ctxHist, undefined, []);
+  initializeTesting(ctxHist);
+  const baseSaved = JSON.parse(JSON.stringify(saveTesting(ctxHist.testing)));
+  const legacySaved = {
+    ...baseSaved,
+    defects: [
+      ["legacy-pr-1", [{
+        id: "legacy-def-1",
+        repository: "org/app",
+        ownerTeam: "core",
+        severity: 0.6,
+        introducedAt: 100,
+        codeRevision: "0",
+        propagationRisk: 0.3,
+        status: "confirmed",
+        discoverability: {
+          category: "functional-logic",
+          reproducibility: 0.9,
+          observability: 0.8,
+          triggerComplexity: 0.3,
+          domainKnowledgeRequired: 0.3,
+          specificationAmbiguity: 0.2,
+          regression: false,
+          affectedComponents: ["core"],
+        },
+        discoveredBy: ["legacy-ci"],
+        evidence: [],
+        firstObservedAt: 120,
+        confirmedAt: 120,
+        firstDiscoverySource: "automated",
+      }]],
+    ],
+    resolvedDefects: [{
+      id: "legacy-def-2",
+      repository: "org/app",
+      ownerTeam: "core",
+      severity: 0.5,
+      introducedAt: 50,
+      codeRevision: "0",
+      propagationRisk: 0.3,
+      status: "fixed",
+      discoverability: {
+        category: "boundary-conditions",
+        reproducibility: 0.9,
+        observability: 0.8,
+        triggerComplexity: 0.3,
+        domainKnowledgeRequired: 0.3,
+        specificationAmbiguity: 0.2,
+        regression: false,
+        affectedComponents: ["core"],
+      },
+      discoveredBy: ["legacy-review"],
+      evidence: [{
+        strategy: "manual",
+        channel: "review",
+        observedAt: 80,
+        confirmedAt: 80,
+      }],
+      firstObservedAt: 80,
+      confirmedAt: 80,
+      fixedAt: 95,
+      firstDiscoverySource: "review",
+    }],
+  };
+  delete legacySaved.population;
+  delete legacySaved.archivedTotals;
+  delete legacySaved.retiredDefects;
+  delete legacySaved.investigations;
+  delete legacySaved.repairs;
+  delete legacySaved.introducedDefectIds;
+  delete legacySaved.settledDefectIds;
+
+  initializeTesting(ctxHist, legacySaved);
+  const migratedOpen = inspectTestingDefect(ctxHist, "legacy-def-1", false);
+  assert.equal(migratedOpen.originChangeId, "legacy-pr-1");
+  assert.equal(migratedOpen.firstDiscovery.actorId, null);
+  assert.equal(migratedOpen.firstDiscovery.historicalAttributionUnknown, true);
+  const migratedFixed = inspectTestingDefect(ctxHist, "legacy-def-2", false);
+  assert.equal(migratedFixed.firstDiscovery.actorId, null);
+  assert.equal(typeof migratedFixed.supportingEvidence[0].evidenceId, "string");
+  assert.equal(qualitySummary(ctxHist, true).population.repository.conserved, true);
+
+  // Historical pre-2C native PR defects remain valid, while corrupted identity/attempt references fail:
+  const legacyNativePull = {
+    id: "pr-hist",
+    regions: ["core"],
+    revision: 1,
+    quality: 80,
+    bugs: [{
+      id: "b1", pr: "pr-hist", type: "correctness", kind: "logic", category: "functional",
+      components: ["core"], severity: 2, blocking: true, initialMinutes: 10, remainingMinutes: 10,
+      units: 60000, attempts: 0, found: null, detectedBy: null, origin: 0, assigned: false,
+      resolved: false, resolvingRevision: null,
+    }],
+    resolved: [{
+      id: "b0", pr: "pr-hist", type: "correctness", kind: "logic", category: "functional",
+      components: ["core"], severity: 2, blocking: true, initialMinutes: 10, remainingMinutes: 0,
+      units: 0, attempts: 0, found: "test", detectedBy: "test", origin: 0, assigned: true,
+      resolved: true, resolvingRevision: 1,
+    }],
+    repair: {
+      initialSize: 100, initialQuality: 70, initialObservedQuality: 85, observedQuality: 100,
+      requestedAt: null, firstRequest: null, lastSubmission: null,
+      repairWaitSeconds: 0, reviewWaitSeconds: 0, ciSeconds: 0, flowSeconds: 0, reviewSeconds: 0,
+      humanSeconds: 600, agentSeconds: 0, preparationSeconds: 0, verificationSeconds: 0,
+      activeMinutes: 10, completedUnits: 60000, reviews: 0, escalations: 0, implementationSeconds: 0,
+    },
+  };
+  validateDefects(legacyNativePull);
+  assert.throws(() => validateDefects({
+    ...legacyNativePull,
+    bugs: [{
+      ...legacyNativePull.bugs[0],
+      identity: {
+        defectId: "pr-hist:bug:b1",
+        repositoryId: "default",
+        originatingChangeId: "pr-hist",
+        originatingRevision: "0",
+        introducedAt: 0,
+        affectedComponents: ["core"],
+        parentDefectId: "pr-hist:bug:b1",
+        originatingRepairId: null,
+      },
+    }],
+  }), /Invalid defect identity|Invalid saved repair finding/);
+  assert.throws(() => validateDefects({
+    ...legacyNativePull,
+    repair: {
+      ...legacyNativePull.repair,
+      attempts: [{
+        repairId: "rep-bad",
+        verificationStatus: "pending",
+        resolvedDefectIds: ["d1"],
+        incompleteDefectIds: ["d1"],
+      }],
+    },
+  }), /Invalid saved repair model/);
+
+  // 2. Corrupted reference validation on restore:
+  const validSaved = JSON.parse(JSON.stringify(saveTesting(ctxHist.testing)));
+  assert.throws(() => initializeTesting(makeCtx(), {
+    ...validSaved,
+    resolvedDefects: [...validSaved.resolvedDefects, { ...validSaved.defects[0][1][0] }],
+  }), /duplicate or conflicting defect ID/);
+  assert.throws(() => initializeTesting(makeCtx(), {
+    ...validSaved,
+    checkLog: [
+      { checkId: "dup-check", conclusion: "failure" },
+      { checkId: "dup-check", conclusion: "success" },
+    ],
+  }), /Invalid saved testing checkLog references/);
+  assert.throws(() => initializeTesting(makeCtx(), {
+    ...validSaved,
+    investigations: [{
+      investigationId: "inv-bad",
+      checkId: "c1",
+      defectIds: ["legacy-def-1"],
+      confirmedDefectIds: ["not-in-defect-ids"],
+    }],
+  }), /Invalid saved testing investigation defect references/);
+  assert.throws(() => initializeTesting(makeCtx(), {
+    ...validSaved,
+    investigations: [{
+      investigationId: "inv-self",
+      checkId: "c1",
+      supersedesInvestigationId: "inv-self",
+      defectIds: [],
+      confirmedDefectIds: [],
+    }],
+  }), /Invalid saved testing investigation references/);
+  assert.throws(() => initializeTesting(makeCtx(), {
+    ...validSaved,
+    repairs: [{
+      repairId: "rep-overlap",
+      resolvedDefectIds: ["legacy-def-1"],
+      incompleteDefectIds: ["legacy-def-1"],
+    }],
+  }), /Invalid saved testing repair defect overlap/);
+  assert.throws(() => initializeTesting(makeCtx(), {
+    ...validSaved,
+    population: { ...validSaved.population, introduced: 999 },
+  }), /Invalid saved testing population conservation/);
+
+  // 3. Bounded compaction preserves unresolved records & conserves cumulative quality measurements:
+  const ctxCompact = makeCtx();
+  initializeOrganization(ctxCompact, undefined, []);
+  initializeTesting(ctxCompact);
+
+  // Create an open PR with an uninvestigated failed check that must survive >96 checkLog compaction:
+  const pinnedOpenPr = {
+    kind: "pull", id: "pr-pinned", repo: "repo", key: "pr-pinned", domain: "core", regions: ["core"],
+    revision: 0, author: "alice", contributors: ["alice"], reviewers: [], votes: [],
+    bugs: [], resolved: [], repair: { initialQuality: 100, observedQuality: 100 },
+  };
+  ctxCompact.items.set(pinnedOpenPr.id, pinnedOpenPr);
+  ctxCompact.testing.assets[0].flakiness = 1;
+  const pinnedFlakeRun = { serial: 1, seconds: 15 };
+  assert.equal(evaluateTestingOnPRCheck(ctxCompact, pinnedOpenPr, pinnedFlakeRun), "flake");
+  const pinnedCheckId = pinnedFlakeRun.testingCheckId;
+
+  // Flood >110 false-positive checks on a closed/non-open PR and verify pinned open check + cumulative counts survive:
+  const closedPr = {
+    kind: "pull", id: "pr-closed-flood", repo: "repo", key: "pr-closed-flood", domain: "core", regions: ["core"],
+    revision: 0, author: "alice", contributors: ["alice"], reviewers: [], votes: [],
+    bugs: [], resolved: [], repair: { initialQuality: 100, observedQuality: 100 },
+  };
+  for (let s = 1; s <= 110; s++) {
+    evaluateTestingOnPRCheck(ctxCompact, closedPr, { serial: s, seconds: 15 });
+  }
+  assert.equal(ctxCompact.testing.checkLog.length <= 96, true);
+  assert.equal(ctxCompact.testing.checkById.has(pinnedCheckId), true);
+  assert.equal(inspectTestingCheck(ctxCompact, pinnedCheckId, false)?.checkId, pinnedCheckId);
+  const compactTruthMeas = qualitySummary(ctxCompact, true).qualityMeasurements;
+  assert.equal(compactTruthMeas.falsePositives, 111);
+  assert.equal(compactTruthMeas.observations, 111);
+
+  // Verify >64 per-defect evidence compaction preserves first observation, first confirmation, and cumulative observations:
+  ctxCompact.testing.assets[0].flakiness = 0;
+  const multiEvPr = {
+    kind: "pull", id: "pr-multiev", repo: "repo", key: "pr-multiev", domain: "core", regions: ["core"],
+    revision: 0, author: "alice", contributors: ["alice"], reviewers: [], votes: [],
+    bugs: [{
+      id: "b-ev", pr: "pr-multiev", type: "correctness", kind: "logic", category: "functional",
+      components: ["core"], severity: 2, blocking: true, initialMinutes: 10, remainingMinutes: 10,
+      units: 60000, attempts: 0, found: "review", detectedBy: "bob", origin: 0, assigned: false,
+      resolved: false, resolvingRevision: null,
+    }],
+    resolved: [], repair: { initialQuality: 80, observedQuality: 80 },
+  };
+  ctxCompact.items.set(multiEvPr.id, multiEvPr);
+  produceTestingDefects(ctxCompact, multiEvPr);
+  const evDefect = ctxCompact.testing.defects.get(multiEvPr.key)[0];
+  evaluateExploratoryReviewTesting(ctxCompact, multiEvPr, "bob", 3600, 3600);
+  recordTestingEvidence(evDefect, {
+    strategy: "traditional-ci",
+    actor: "ci",
+    channel: "automated",
+    checkId: "inv-linked-check",
+    observedAt: 1005,
+    confirmedAt: 1005,
+  });
+  evDefect.evidence.at(-1).investigationId = "inv-keep";
+  for (let i = 0; i < 85; i++) {
+    recordTestingEvidence(evDefect, {
+      strategy: "exploratory",
+      actor: i % 2 === 0 ? "bob" : "alice",
+      channel: "exploratory",
+      checkId: `exp-session-${i}`,
+      observedAt: 1100 + i,
+      confirmedAt: 1100 + i,
+    });
+  }
+  assert.equal(evDefect.evidence.length, 64);
+  assert.equal((evDefect.archivedEvidenceCount ?? 0) > 0, true);
+  assert.equal(evDefect.evidence.some(e => e.investigationId === "inv-keep"), true);
+  const inspectedEvDefect = inspectTestingDefect(ctxCompact, evDefect.id, false);
+  assert.equal(inspectedEvDefect.firstDiscovery.actorId, "bob");
+  assert.equal(inspectedEvDefect.independentConfirmers.includes("bob"), true);
+  assert.equal(
+    qualitySummary(ctxCompact, false).qualityMeasurements.observations,
+    111 + evDefect.evidence.length + (evDefect.archivedEvidenceCount ?? 0),
+  );
+
+  // Verify incident linkage in inspectTestingDefect uses canonical defectIds:
+  applyMergeToTesting(ctxCompact, multiEvPr, true);
+  notifyTestingIncident(ctxCompact, {
+    incidentId: "inc-2c8",
+    defectIds: [evDefect.id],
+    participants: ["alice"],
+  });
+  const postIncidentDefect = inspectTestingDefect(ctxCompact, evDefect.id, false);
+  assert.equal(postIncidentDefect.incidents.some(inc => inc.incidentId === "inc-2c8"), true);
+
+  // 4. Strict Object.freeze non-mutation observational purity:
+  const deepFreeze = value => {
+    if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
+    if (value instanceof Map || value instanceof Set) return value;
+    Object.freeze(value);
+    for (const key of Object.keys(value)) deepFreeze(value[key]);
+    return value;
+  };
+  const frozenCtx = makeCtx();
+  initializeOrganization(frozenCtx, undefined, []);
+  initializeTesting(frozenCtx, JSON.parse(JSON.stringify(saveTesting(ctxCompact.testing))));
+  deepFreeze(frozenCtx.testing.population);
+  deepFreeze(frozenCtx.testing.archivedTotals);
+  deepFreeze(frozenCtx.testing.stats);
+  deepFreeze(frozenCtx.testing.resolvedDefects);
+  deepFreeze(frozenCtx.testing.retiredDefects);
+  deepFreeze(frozenCtx.testing.checkLog);
+  deepFreeze(frozenCtx.testing.investigations);
+  deepFreeze(frozenCtx.testing.repairs);
+  deepFreeze(frozenCtx.testing.incidents);
+  Object.freeze(frozenCtx.testing);
+
+  assert.ok(testingSnapshot(frozenCtx, false));
+  assert.ok(testingSnapshot(frozenCtx, true));
+  assert.ok(qualitySummary(frozenCtx, false));
+  assert.ok(qualitySummary(frozenCtx, true));
+  assert.ok(inspectTestingDefect(frozenCtx, evDefect.id, false));
+  assert.ok(inspectTestingDefect(frozenCtx, evDefect.id, true));
+  assert.ok(inspectTestingCheck(frozenCtx, pinnedCheckId, false));
+  assert.ok(inspectTestingCheck(frozenCtx, pinnedCheckId, true));
+});
+
 
 
 
