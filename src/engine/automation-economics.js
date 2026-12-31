@@ -195,6 +195,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
   const versions = Object.fromEntries([...dependencies, "template"].map(k => [k, "1.0.0"]));
   let week = 0, serial = 0, breakEven = -1, value = 0, product = 0, manual = 0, exposure = 0, template;
   let displaced = 0, outstanding = 0, incidents = 0, concentration = 0;
+  let implementation = 0, supervision = 0;
   const config = { seed, day: 8, switchCost: 0,
     organizations: [{ id: "studio", owners: ["mona"], members: workshop ? [...staff, "vendor"] : people,
       baseRole: "write", runners: workshop?.runners ?? 2, agents: 1, credits: workshop?.credits ?? 100000 }],
@@ -264,7 +265,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     const job = jobs.get(e.work);
     if (!job) return;
     const { asset: a, category, maintenance, executor } = job;
-    if (workshop && ["work", "approve", "reject"].includes(e.type) && e.actor !== "factory") {
+    if (workshop && e.payroll != null && ["work", "approve", "reject"].includes(e.type)) {
       const actor = labor[e.actor] ??= { hours: 0, cost: 0, reviews: 0, productHours: 0 };
       actor.hours++;
       if (e.type !== "work") actor.reviews++;
@@ -290,8 +291,10 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       a.credits += e.credits;
       attribute(a, "inference", e);
     }
-    if (a && ["work", "approve", "reject"].includes(e.type) && (staff.includes(e.actor) || workshop && e.actor === "vendor")) {
+    if (a && e.payroll != null && ["work", "approve", "reject"].includes(e.type)) {
       a.humanHours++;
+      if (e.type === "work" && category === "implementation") implementation++;
+      if (e.type === "work" && category === "supervision") supervision++;
       a.attention[e.actor] = (a.attention[e.actor] ?? 0) + 1;
       attribute(a, e.type === "work" ? category : "review", e);
       if (maintenance) a.maintenanceHours++;
@@ -622,8 +625,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       value: value + (quality?.product ?? 0) * 10, manual, accepted,
       human, hours, exposure, runs, failures, rejected: total("rejected"), outstanding, concentration,
       workflows: assets.filter(active).length, sustainability: rate(shipped, quality?.productDemand ?? 2 * week),
-      implementation: sum(assets.map(a => (a.costs.implementation ?? 0) / wage)),
-      supervision: sum(assets.map(a => (a.costs.supervision ?? 0) / wage)),
+      implementation, supervision,
       retired: assets.filter(a => a.stage === "retired").length,
       ...quality && { ...quality,
         mainDeveloperHours: (curve.at(-1)?.mainDeveloperHours ?? 0) + (quality.mainBlockedHours - (curve.at(-1)?.mainBlockedHours ?? 0)) * staff.length,

@@ -272,10 +272,6 @@ export function createPortfolio(input, saved = null, observer = null, experiment
   const emit = (type, w, extra = {}) => {
     /** @type {Record<string, any>} */
     const event = { time, type, ...(w && { work: w.id, repo: w.repo }), ...extra };
-    if (["work", "approve", "reject", "reconstruct", "brief", "town-service", "deployment-operator"].includes(type)) {
-      const actor = index.actors.get(event.actor);
-      if (!["app", "agent"].includes(actor.kind)) event.payroll = actor.wage ?? 1;
-    }
     if (event.payroll != null || event.credits || type === "ci") {
       event.pool ??= poolId(w);
       if (w?.automationId) event.automation = w.automationId;
@@ -555,8 +551,9 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       state.local.push(row);
     }
     const row = memory.get(w.repo);
+    const service = { actor: a.id, ...!automated && { payroll: a.wage ?? 1 } };
     if (automated) p.agents++;
-    p.payroll += automated ? 0 : a.wage ?? 1;
+    else p.payroll += service.payroll;
     state.spent++;
     state.fatigue = state.lastSlot === time - 1 ? state.fatigue + 1 : 1;
     state.lastSlot = time;
@@ -570,7 +567,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     state.repo = w.repo;
     state.task = w.id;
     state.recovery = recovery;
-    return row;
+    return { row, service };
   }
 
   function serve(a, state, w, review, granted = false) {
@@ -606,11 +603,11 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       return true;
     }
     if (native && !w.paid && plan?.method === "delegate" && !leaseAgent(w, native)) return false;
-    const row = book(a, state, w, recovery);
+    const { row, service } = book(a, state, w, recovery);
     if (recovery) {
       state.lost++;
       state.recovery--;
-      emit("reconstruct", w, { actor: a.id });
+      emit("reconstruct", w, service);
       return true;
     }
     if (!native && !review && !w.execution && w.writer && w.writer !== a.id) {
@@ -621,7 +618,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     if (!review && w.handoff) {
       w.handoff--;
       state.lost++;
-      emit("brief", w, { actor: a.id });
+      emit("brief", w, service);
       return true;
     }
     if (activity || w.fidelity === "detailed" || config.community || w.read || w.publish || w.mentoring || a.strategy === "reputation")
@@ -636,7 +633,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
         emit("native-start", w, { actor: a.id, credits, method: plan.method });
       }
       native.lease(a.id);
-      emit("town-service", w, { actor: a.id });
+      emit("town-service", w, service);
       return true;
     }
     if (review) {
@@ -644,11 +641,11 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       if (w.fidelity === "detailed" && w.files?.some(f => f.review === false) ||
           w.failed === false && w.rejectionRisk && random(`review:${config.seed}:${w.id}:${w.revision ?? 1}`)() < w.rejectionRisk) {
         w.phase = "failed";
-        emit("reject", w, { actor: a.id });
+        emit("reject", w, service);
         return true;
       }
       w.approvals.push(a.id);
-      emit("approve", w, { actor: a.id });
+      emit("approve", w, service);
     } else {
       if (!w.execution) w.actor = a.id;
       if (graph && !w.paid && !enterprise?.artifact(w)) quote(w, a, memory);
@@ -656,7 +653,7 @@ export function createPortfolio(input, saved = null, observer = null, experiment
       p.spent = Math.round((p.spent + credits) * 100) / 100;
       if (aw) workflowSpend.set(w.workflow, { day, spent: (usage?.day === day ? usage.spent : 0) + credits });
       const manualTest = w.manualTestHours && w.remaining <= w.manualTestHours;
-      emit("work", w, { actor: a.id, credits, ...manualTest && { manualTest: true } });
+      emit("work", w, { ...service, credits, ...manualTest && { manualTest: true } });
       if (activity ? enterprise.execute(w, a.id, plan, time) : !--w.remaining) {
         row.contributions++;
         if (source) {
@@ -755,14 +752,14 @@ export function createPortfolio(input, saved = null, observer = null, experiment
     const actor = index.actors.get(id), state = people.get(id), memory = local.get(id);
     const switching = state.repo && state.repo !== w.repo;
     const recovery = switching ? Math.ceil((config.switchCost ?? 1) * (1 - (memory.get(w.repo)?.knowledge ?? 0))) : state.recovery;
-    book(actor, state, w, recovery);
+    const { service } = book(actor, state, w, recovery);
     if (recovery) {
       state.lost++;
       state.recovery--;
-      emit("reconstruct", w, { actor: id });
+      emit("reconstruct", w, service);
       return { reason: "handoff" };
     }
-    emit("deployment-operator", w, { actor: id });
+    emit("deployment-operator", w, service);
     return { actor: id, ready: true };
   }
 

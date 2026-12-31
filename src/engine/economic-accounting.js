@@ -22,12 +22,20 @@ export function transaction(input) {
 
 // Fold existing domain journals on demand. No second, unbounded event log.
 export function reconcileEconomics(receipts) {
-  const rows = new Map();
+  const rows = new Map(), cutoffs = new Map();
   for (const input of receipts) {
     const row = transaction(input), prior = rows.get(row.id);
+    // A stock includes prior activity. Never add two cutoffs or the
+    // individual payments behind the native payroll total to that stock.
+    if (row.cutoff != null || row.source === "payroll" && row.stage === "settled") {
+      const scope = transactionId(row.source, row.repository, row.center);
+      const cutoff = row.cutoff ?? "events";
+      if (cutoffs.has(scope) && cutoffs.get(scope) !== cutoff) fail(`Overlapping economic observations: ${scope}`);
+      cutoffs.set(scope, cutoff);
+    }
     if (prior) {
       const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]);
-      if (prior.currency !== row.currency || prior.clock !== row.clock ||
+      if (prior.source !== row.source || prior.currency !== row.currency || prior.clock !== row.clock ||
           !same(prior.quantities, row.quantities) || !same(prior.amounts, row.amounts) ||
           ["organization", "repository", "actor", "automation", "work", "run", "attempt", "incident"].some(k => prior[k] !== row[k]) ||
           (prior.stage === row.stage && prior.time !== row.time) ||
@@ -106,11 +114,11 @@ export function nativeLabor(repository, now, accounting, payroll, jobs) {
   for (const actor of Object.values(accounting.actors)) {
     for (const [category, seconds] of Object.entries(actor.byActivity)) if (seconds)
       rows.push(transaction({ id: transactionId("intervals", repository, accounting.since, now, actor.actorId, category),
-        source: "human-intervals", clock: "second", time: now, repository, actor: actor.actorId, category,
+        source: "human-intervals", clock: "second", time: now, cutoff: now, repository, actor: actor.actorId, category,
         quantities: { humanHours: Number(seconds) / 3600 } }));
   }
   rows.push(transaction({ id: transactionId("payroll", repository, now), source: "payroll", category: "paid",
-    clock: "second", time: now, repository, currency: "coin", amounts: { expenditure: payroll.paid } }));
+    clock: "second", time: now, cutoff: now, repository, currency: "coin", amounts: { expenditure: payroll.paid } }));
   for (const job of jobs.values()) if (job.pay) rows.push(payrollReceipt(repository, job, "reserved", job.claimedAt ?? job.ready));
   return rows;
 }

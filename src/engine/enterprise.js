@@ -340,7 +340,7 @@ export function enterpriseSimulation(config, saved, host) {
     return state.centers.flatMap(c => {
       const entry = (category, amounts, time, stage = "settled") => transaction({
         id: transactionId("center", c.id, time, category), source: "enterprise", category, stage,
-        clock: "hour", time, organization: c.org, center: c.id, currency: "portfolio-unit", amounts });
+        clock: "hour", time, cutoff: host.time, organization: c.org, center: c.id, currency: "portfolio-unit", amounts });
       return [...c.periods, { until: host.time, costs: c.costs }].flatMap(p =>
         Object.entries(p.costs).map(([key, expenditure]) => entry(key, { expenditure }, p.until)))
         .concat(entry("contracts", { revenue: c.revenue }, host.time),

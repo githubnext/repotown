@@ -249,17 +249,17 @@ export function createGameplay(seed, config = {}) {
   }
   function result() {
     const success = finished() && !episode && objectives().every(o => o.met);
-    const grades = gradeAttempt({ rows, decisions, episodes, finished: finished(), success });
+    const economics = workshopEconomics(observed());
+    const grades = gradeAttempt({ rows, decisions, episodes, finished: finished(), success, economics });
     const checks = Object.entries(game.graders).map(([name, rule]) => ({
       name, version: gameplayGraders[name].version, ...rule, value: grades[name], pass: grades[name] == null ? null : satisfies(grades[name], rule),
     }));
-    return { grades, checks, status: finished() ? success ? "won" : "lost" : episode ? "crisis" : warning ? "warning" : "playing" };
+    return { economics, grades, checks, status: finished() ? success ? "won" : "lost" : episode ? "crisis" : warning ? "warning" : "playing" };
   }
   function snapshot() {
     const state = sim.snapshot();
     const m = observed();
     return structuredClone({ game, seed, policy, remaining: finished() ? 0 : remaining, chapter: chapter().title,
-      economics: workshopEconomics(m),
       settings, roster, gateVersion, policyVersion,
       objectives: objectives(), ...result(), current: m, rows, decisions, episodes, tasks: opportunities(state),
       assets: state.assets, deliveries: state.deliveries });

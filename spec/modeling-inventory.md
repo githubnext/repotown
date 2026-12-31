@@ -646,9 +646,10 @@ Unsettled quantities remain outstanding, not consumed. CAO saves the grant
 and rejoins the separately restored Actions attempt; a cancellation before
 start releases it. Testing reuses its durable entry IDs. A cutoff projection
 of native intervals/payroll or fiscal periods is **not** an event stream:
-use one cutoff, or difference successive totals. Do not add it to its own
-underlying events. No universal append-only journal or execution engine was
-introduced.
+use one cutoff, or difference successive totals. The reducer rejects mixed
+cutoffs for a repository or center, and a native payroll balance mixed
+with individual settlements. No universal append-only journal or execution
+engine was introduced.
 
 | Audited overlap | Resolution and boundary |
 | --- | --- |
@@ -677,7 +678,7 @@ not a zero baseline.
 | Max absolute residual: spending / sales (USD) | Not observable | 0 / 0 |
 | Linked confirmed delivery findings | Not observable | 118 |
 | Unexplained divergence / implementation defect | No economic panel | 0 / 0 of 176 comparisons |
-| Production lines removed / added (`git diff --shortstat ddfa77f 45614d6 -- src public`) | — | 203 / 862 |
+| Production lines removed / added (`git diff --shortstat ddfa77f HEAD -- src public` at handoff) | — | 222 / 888 |
 
 Removed the separate game settlement, campaign `costOf`, duplicate CAO
 spending counter, wage inference from actor names, local grader arithmetic,

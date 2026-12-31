@@ -55,7 +55,7 @@ export const gameplayGraders = freeze({
   riskUnderstanding: learning("Correct automation risk and trade-off answers / scored answers."),
 });
 
-export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
+export function gradeAttempt({ rows, decisions, episodes, finished, success, economics }) {
   const last = rows.at(-1);
   const completed = episodes.filter(e => e.end != null);
   const open = episodes.find(e => e.end == null);
@@ -67,7 +67,7 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
     financialSurvival: last ? Number(!last.insolvent) : null,
     responseHours: last?.responseHours >= 0 ? last.responseHours : null,
     withinShift: last?.withinShift >= 0 ? last.withinShift : null,
-    investmentReturn: last ? ratio(last.savings, last.cost) : null,
+    investmentReturn: economics.roi,
     opportunityCost: sum(rows.map(r => r.delay)),
     resourceEfficiency: last ? ratio(last.product * 1000, last.spend) : null,
     tailMargin: last ? (last.profit - (prior?.profit ?? 0)) / Math.min(rows.length, 4) : null,
