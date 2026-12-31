@@ -276,7 +276,8 @@ never prorate verdicts or reassign unmatched intervals. The fixed workload
 has unit rate, so quote minus delivered inspection measures remaining demand.
 Study H has no complete offered-demand denominator.
 
-At each reviewer, team and organization (one team per measured town),
+At each reviewer, team and organization (one team per fixed town; North
+and South in Study H, counting only the designated reviewers),
 check scheduled = occupied + blocked + idle, occupied = review + other,
 review = inspection + preparation + recovery + transitions + other review
 overhead. Independently compare service and inspection to revision totals,

@@ -1,11 +1,11 @@
 import { bootstrapMeanCi95, sortedQuantile } from "../../public/study-metrics.js";
 import { aggregateDiagnostics, approximation } from "../engine/convergence-aggregate.js";
 import { attentionProbes, reviewTreatments } from "../engine/convergence-service.js";
-import { fingerprint, reviewKey, reviewPanel, specialistPanels, workingHours } from "../engine/convergence-workload.js";
+import { fingerprint, measureReviews, reviewKey, reviewPanel, specialistPanels, workingHours } from "../engine/convergence-workload.js";
 import { group, mean, ratio, sum } from "../engine/experiment-statistics.js";
 import { HOUR } from "../engine/playbooks/calendar.js";
 import { reviewRequestKey } from "../engine/playbooks/review-ledger.js";
-import { reconcileReviewerTime } from "../engine/playbooks/reviewer-occupation.js";
+import { reconcileReviewerTime, reviewerTeams } from "../engine/playbooks/reviewer-occupation.js";
 import { canonical } from "../engine/util.js";
 import { compareConvergence, pairedDifference } from "./convergence.mjs";
 
@@ -16,19 +16,21 @@ const close = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a -
 const count = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const id = r => canonical([r.repositoryId, r.requestKey, r.actorId]);
 
-function auditService(service, reviewers, revisions, hours, inspection, completed) {
-  const { organization, team, actors, attempts, intervals } = service;
+function auditService(service, membership, revisions, hours, inspection, completed) {
+  const { organization, teams, actors, attempts, intervals } = service;
+  const reviewers = Object.keys(membership);
   const people = Object.values(actors);
-  if (!match(organization, team) || !match(Object.keys(actors).sort(), [...reviewers].sort()) ||
-      !close(team.scheduledSeconds, hours * HOUR) || !close(team.serviceInspectionSeconds, inspection * HOUR) ||
+  if (!match(Object.keys(actors).sort(), [...reviewers].sort()) ||
+      !close(organization.scheduledSeconds, hours * HOUR) || !close(organization.serviceInspectionSeconds, inspection * HOUR) ||
       attempts.filter(a => a.verdict != null).length !== completed ||
-      !close(total(attempts, "serviceSeconds"), team.serviceSeconds) ||
-      !close(total(attempts, "inspectionSeconds"), team.serviceInspectionSeconds))
+      !close(total(attempts, "serviceSeconds"), organization.serviceSeconds) ||
+      !close(total(attempts, "inspectionSeconds"), organization.serviceInspectionSeconds))
     throw new Error("Unreconciled reviewer service");
-  for (const [key, value] of Object.entries(team)) {
+  for (const [key, value] of Object.entries(organization)) {
     if (!close(value, total(people, key)) || people.some(p => !(p[key] >= 0)))
       throw new Error("Unreconciled reviewer rollup");
   }
+  if (!match(teams, reviewerTeams(actors, membership))) throw new Error("Unreconciled reviewer teams");
   const seen = new Set();
   for (const a of attempts) {
     const key = canonical([id(a), a.attempt]);
@@ -71,7 +73,7 @@ function exposure(receipt, expected) {
     throw new Error("Unmatched reviewer treatment exposure");
 }
 
-function auditCandidate(input, result, native = result.nativeCompleted) {
+function auditCandidate(input, result, native) {
   if (!count(native, input.rows.length) || !match(result, approximation(input, native)))
     throw new Error("Unmatched reviewer approximation");
 }
@@ -79,39 +81,55 @@ function auditCandidate(input, result, native = result.nativeCompleted) {
 function audit({ fixed: f, endogenous: e, seed, arm }) {
   const panel = reviewPanel(seed, arm);
   const { values: v, service, receipts } = f.models.native;
-  auditService(service, ["eli", "bea"].slice(0, panel.requested.reviewers),
+  auditService(service, byKey(["eli", "bea"].slice(0, panel.requested.reviewers), () => panel.rows[0].team),
     a => panel.rows.some(row => row.id === a.pull && row.revision === a.head && row.repository === a.repositoryId &&
       row.verificationHours * HOUR === a.demandSeconds && receipts[reviewKey(row)].complete === (a.verdict != null) &&
       close(receipts[reviewKey(row)].delivered * HOUR, a.inspectionSeconds)), v.eligibleHours, v.deliveredHours, v.completed);
-  if (!close(service.team.occupiedSeconds, v.occupiedHours * HOUR) ||
-      !close(e.service.team.serviceSeconds, e.values.reviewServiceOccupationHours * HOUR))
+  if (!close(service.organization.occupiedSeconds, v.occupiedHours * HOUR) ||
+      !close(e.service.organization.serviceSeconds, e.values.reviewServiceOccupationHours * HOUR))
     throw new Error("Unreconciled reviewer occupation");
-  auditService(e.service, e.intendedReviewers, a => e.revisions.some(r => r.repo === a.repositoryId &&
+  auditService(e.service, e.effective.reviewerTeams, a => e.revisions.some(r => r.repo === a.repositoryId &&
     a.requestKey === r.key), e.values.scheduledReviewerHours, e.values.reviewInspectionHours, e.values.reviewEvents);
   for (const [key, { options, input }] of Object.entries(reviewTreatments(panel))) {
     const t = f.mechanisms[key];
     exposure(t, options);
+    const observed = measureReviews(input, input.rows, new Map(Object.entries(t.work)), t.scheduledHours, t.occupiedHours).values;
     if (t.digest !== fingerprint(input.rows) || !match(t.calendar, input.calendar) ||
         t.scheduledHours !== workingHours(input.calendar, 0, input.cutoff) * panel.requested.reviewers ||
         t.receipts.length !== panel.requested.reviewers ||
         [t.scheduledHours, t.occupiedHours, t.inspectionHours, t.travelHours].some((n, i) =>
           !(n >= 0) || !close(n * HOUR, sum(t.receipts.map(row => row[i])))) ||
         t.inspectionHours + t.travelHours > t.occupiedHours + 1e-8 || t.occupiedHours > t.scheduledHours ||
-        t.completed !== t.verdicts.length || new Set(t.verdicts.map(canonical)).size !== t.completed ||
-        t.verdicts.some(([pull, head]) => !input.rows.some(r => r.id === pull && r.revision === head)) ||
+        t.completed !== observed.completed || !close(observed.deliveredHours, t.inspectionHours) ||
         Object.keys(options).some(k => !t.exposure[k]) || options.transit && t.travelHours !== 0)
       throw new Error("Unmatched reviewer treatment receipts");
   }
   if (arm === "B") for (const [key, options] of Object.entries(attentionProbes)) {
     const t = e.attention[key];
     exposure(t, options);
-    if (!count(t.completed, 1024) || !(t.inspectionHours >= 0 && t.inspectionHours <= e.values.scheduledReviewerHours))
+    const seen = new Set();
+    let seconds = 0, verdicts = 0;
+    for (const [repo, request, actor, attempt, inspection, verdict, productive] of t.attempts) {
+      const identity = canonical([repo, request, attempt]);
+      if (seen.has(identity) || !e.intendedReviewers.includes(actor) || !repo || !request || !count(attempt, 1024) ||
+          !attempt || !count(inspection, HOUR * e.values.scheduledReviewerHours) ||
+          (verdict === null ? productive !== null : !["approved", "changes"].includes(verdict) ||
+            productive !== inspection || !inspection)) throw new Error("Invalid attention attempt");
+      seen.add(identity);
+      seconds += inspection;
+      if (verdict !== null) verdicts++;
+    }
+    if (t.completed !== verdicts || !close(seconds, t.inspectionHours * HOUR) || t.inspectionHours > e.values.scheduledReviewerHours)
       throw new Error("Invalid attention treatment");
   }
   if (!match(f.aggregate, aggregateDiagnostics(panel)) || f.dedicated.length !== panel.requested.reviewers)
     throw new Error("Unmatched aggregate service");
   auditCandidate(panel, f.approximation, v.completed);
-  specialistPanels(panel).forEach((sub, i) => auditCandidate(sub, f.dedicated[i]));
+  specialistPanels(panel).forEach((sub, i) => {
+    const { work, occupiedHours, ...candidate } = f.dedicated[i];
+    const observed = measureReviews(sub, sub.rows, new Map(Object.entries(work)), candidate.eligibleHours, occupiedHours);
+    auditCandidate(sub, candidate, observed.values.completed);
+  });
 }
 
 function distribution(values, key) {
@@ -126,7 +144,7 @@ function summarize(rows, key) {
 }
 
 function productivity(service, v, revisions) {
-  const { team: t, intervals, attempts } = service;
+  const { organization: t, intervals, attempts } = service;
   const completed = v.completed ?? v.reviewEvents;
   const verdicts = attempts.filter(a => a.verdict != null);
   const scheduled = t.scheduledSeconds / HOUR;
@@ -162,7 +180,9 @@ function describe(rows, source, key) {
   const byReviewer = byKey(Object.keys(services[0].actors), actor =>
     summarize(services.map(s => hours(s.actors[actor])), `${key}:${actor}`));
   return {
-    time: summarize(services.map(s => hours(s.team)), key), byReviewer,
+    time: summarize(services.map(s => hours(s.organization)), key), byReviewer,
+    byTeam: byKey(Object.keys(services[0].teams), name =>
+      summarize(services.map(s => hours(s.teams[name])), `${key}:${name}`)),
     productivity: summarize(observations.map(o => productivity(o.service, o.values, o.revisions)), key),
   };
 }

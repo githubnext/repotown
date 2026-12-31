@@ -79,7 +79,20 @@ function join(t, runs, { human, service, offShift }) {
   });
 }
 
-export function reviewerOccupation(reviewerIds) {
+export function reviewerTeams(actors, membership) {
+  const teams = new Map();
+  for (const [id, row] of Object.entries(actors)) {
+    const name = membership[id];
+    if (typeof name !== "string" || !name) fail("Missing reviewer team");
+    if (!teams.has(name)) teams.set(name, totals());
+    const team = teams.get(name);
+    for (const key of Object.keys(team)) team[key] += row[key];
+  }
+  for (const team of teams.values()) reconcileReviewerTime(team);
+  return Object.fromEntries(teams);
+}
+
+export function reviewerOccupation(reviewerIds, membership) {
   const actors = new Map(Array.from(reviewerIds, id => [id, totals()]));
   const pairs = new Map(), requests = new Map();
   function collect(type, row) {
@@ -152,17 +165,21 @@ export function reviewerOccupation(reviewerIds) {
       const id = (pair.human ?? pair.service ?? pair.offShift).actorId;
       join(rows.get(id), runs.get(id), pair);
     }
-    const team = totals();
+    const organization = totals();
     for (const [id, t] of rows) {
       const snapshot = humanAccounting.actors[id];
       for (const key of ["scheduledSeconds", "occupiedSeconds", "blockedSeconds", "idleSeconds"])
         check(t[key], snapshot?.[key] ?? 0, `${id} ${key}`);
       check(t.inspectionSeconds + t.securitySeconds, snapshot?.byActivity.inspection ?? 0, `${id} inspection`);
       reconcileReviewerTime(t);
-      for (const key of Object.keys(team)) team[key] += t[key];
+      for (const key of Object.keys(organization)) organization[key] += t[key];
     }
-    reconcileReviewerTime(team);
-    return { actors: Object.fromEntries(rows), team, organization: { ...team }, intervals: [...runs.values()].flat() };
+    const actorsById = Object.fromEntries(rows);
+    const teams = reviewerTeams(actorsById, membership);
+    reconcileReviewerTime(organization);
+    for (const [key, seconds] of Object.entries(organization))
+      check(Object.values(teams).reduce((n, t) => n + t[key], 0), seconds, `organization ${key}`);
+    return { actors: actorsById, teams, organization, intervals: [...runs.values()].flat() };
   }
   return { human, service, finish };
 }

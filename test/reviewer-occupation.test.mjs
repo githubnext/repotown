@@ -16,7 +16,7 @@ function fixture() {
     now: 9 * HOUR, model: { name: "org/repo" }, items: new Map([["p", { revision: 2 }]]),
     held: new Set(["ada", "bea", "author"]), waiting: new Set(["bea"]),
     minds: new Map([["ada", { state: "inFlow", task: job.task, level: 1 }]]),
-    humanAccounting: createHumanAccounting(9 * HOUR), reviewStudy: reviewerOccupation(["ada", "bea"]),
+    humanAccounting: createHumanAccounting(9 * HOUR), reviewStudy: reviewerOccupation(["ada", "bea"], { ada: "North", bea: "South" }),
   };
 }
 
@@ -48,8 +48,9 @@ test("review runs reconcile occupied phases without counting security, cognitive
   const report = finish(human, review);
   assert.deepEqual({ human, review }, before);
   assert.deepEqual(finish(human, review), report);
-  const { actors, team, organization, intervals } = report;
-  assert.deepEqual(team, organization);
+  const { actors, teams, organization: team, intervals } = report;
+  assert.deepEqual(teams.North, actors.ada);
+  assert.deepEqual(teams.South, actors.bea);
   assert.deepEqual(Object.keys(actors), ["ada", "bea"]);
   assert.equal(team.scheduledSeconds, 1200);
   assert.equal(team.blockedSeconds, 600);
@@ -103,7 +104,7 @@ test("fully off-shift service is explicit unmatched evidence, never scheduled ca
   ctx.now = 11 * HOUR;
   assert.deepEqual(recordHumanWorkIntervals(ctx, [job], [], 60), []);
   ctx.reviewStudy.service({ ...identity, start: ctx.now, end: ctx.now + 60, inspecting: true });
-  const { team, intervals } = ctx.reviewStudy.finish(humanAccountingSnapshot(ctx.humanAccounting), ledger(60, 60));
+  const { organization: team, intervals } = ctx.reviewStudy.finish(humanAccountingSnapshot(ctx.humanAccounting), ledger(60, 60));
   assert.equal(team.scheduledSeconds, 0);
   assert.equal(team.reviewSeconds, 0);
   assert.equal(team.allocationGapSeconds, 0);
@@ -124,7 +125,7 @@ test("the same request key in two repositories has independent receipts", () => 
     requests.push({ ...ledger(60, 60).requests[0], repo });
     ctx.now += 60;
   }
-  const { team, intervals } = ctx.reviewStudy.finish(humanAccountingSnapshot(ctx.humanAccounting), { requests });
+  const { organization: team, intervals } = ctx.reviewStudy.finish(humanAccountingSnapshot(ctx.humanAccounting), { requests });
   assert.equal(team.residualSeconds, 0);
   assert.deepEqual(intervals.map(r => r.repositoryId), ["org/repo", "other/repo"]);
 });
@@ -138,7 +139,7 @@ test("equal totals cannot hide unmatched inspections or a wrong actor, repositor
     ctx.reviewStudy.service(row);
     const review = ledger(60, 60);
     Object.assign(review.requests[0], { repo: row.repositoryId, pull: row.pull, head: row.head });
-    const { team, intervals } = ctx.reviewStudy.finish(humanAccountingSnapshot(ctx.humanAccounting), review);
+    const { organization: team, intervals } = ctx.reviewStudy.finish(humanAccountingSnapshot(ctx.humanAccounting), review);
     assert.equal(team.unattributedIntervals, 2);
     assert.equal(team.residualSeconds, 120);
     assert.equal(team.unmatchedInspectionSeconds, 120);

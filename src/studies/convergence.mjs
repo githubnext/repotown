@@ -64,11 +64,12 @@ export function pairedDifference(left, right, tolerance, key) {
   }
   const nPairs = diffs.length;
   const missing = left.length - nPairs;
-  const ci95 = bootstrapMeanCi95(diffs, key, draws);
+  const sufficient = !missing && nPairs >= minPairedSeeds;
+  const ci95 = sufficient ? bootstrapMeanCi95(diffs, key, draws) : null;
   const absolute = diffs.map(Math.abs);
-  const absoluteCi95 = bootstrapMeanCi95(absolute, key, draws);
+  const absoluteCi95 = sufficient ? bootstrapMeanCi95(absolute, key, draws) : null;
   let decision = "inconclusive";
-  if (!missing && nPairs >= minPairedSeeds && ci95 && absoluteCi95) {
+  if (ci95 && absoluteCi95) {
     if (ci95[0] >= -tolerance && ci95[1] <= tolerance && absoluteCi95[1] <= tolerance)
       decision = "practically-equivalent";
     else if (ci95[0] > tolerance) decision = "increase";
@@ -90,7 +91,8 @@ function summarize({ data, effects }, direction, tolerance, key) {
   const levels = byKey(arms, arm => {
     const values = data[arm].filter(Number.isFinite);
     return { mean: mean(values), missing: data[arm].length - values.length,
-      ci95: bootstrapMeanCi95(values, `${key}:${arm}`, draws) };
+      ci95: values.length === data[arm].length && values.length >= minPairedSeeds ?
+        bootstrapMeanCi95(values, `${key}:${arm}`, draws) : null };
   });
   const ranking = [];
   if (direction !== "neutral" && arms.every(arm => !levels[arm].missing)) {

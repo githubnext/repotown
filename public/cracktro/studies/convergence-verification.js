@@ -66,6 +66,7 @@ function observe(world, demand) {
     reviewEffort: state.config.aiTrust.reviewEffort ?? "verification",
     verificationMinutes: state.config.aiTrust.verificationMinutes,
     reviewerDomains: Object.fromEntries(reviewers.map(id => [id, Object.keys(state.config.developers[id].skills)])),
+    reviewerTeams: Object.fromEntries(reviewers.map(id => [id, state.config.developers[id].team])),
     strategy: state.config.testing.defaultStrategy.name,
     independentSpecifications: state.config.testing.agentIndependence.independentSpecifications,
   };
@@ -140,7 +141,11 @@ function run(seed, requested, options = null) {
       requested.authorReview && manifest === "town.review" ? [...developers, ...authors] : developers;
     world.playbooks.enable(town.playbooks.find(book => book.id === manifest), assigned);
   }
-  const finish = options && observeReviewerService(world, intendedReviewers, options);
+  const teams = Object.fromEntries(intendedReviewers.map(id => {
+    if (typeof id !== "string") throw new Error("Expected named Study H reviewers");
+    return [id, game.simulation.developers[id].team];
+  }));
+  const finish = options && observeReviewerService(world, intendedReviewers, teams, options);
   for (let day = 0; day < days; day++) advanceTrust(town, world, seed, requested, day);
   const observation = observe(world, matchedInputs.demand);
   const snapshot = finish && world.playbooks.snapshot();
@@ -177,7 +182,8 @@ export function verificationTrial(seed, arm) {
       if (JSON.stringify(matchedInputs) !== JSON.stringify(trial.matchedInputs) ||
           JSON.stringify(effective) !== JSON.stringify(trial.effective)) throw new Error("Unmatched attention probe");
       attention[key] = { options, exposure: service.exposure, inspectionHours: values.reviewInspectionHours,
-        completed: values.reviewEvents, readyObligations: values.readyObligations, escapes: values.escapedDefects };
+        completed: values.reviewEvents, attempts: service.attempts.map(a =>
+          [a.repositoryId, a.requestKey, a.actorId, a.attempt, a.inspectionSeconds, a.verdict, a.productiveSeconds]) };
     }
     for (const [key, change] of Object.entries({
       authorReview: { authorReview: true }, reviewEffort: { reviewEffort: "baseline" }, runnerSlots: { runnerSlots: 1 },

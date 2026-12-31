@@ -3,8 +3,8 @@ import { reviewerLifecycle } from "./playbooks/reviewer-lifecycle.js";
 
 // Study-local observers share the board's interval boundaries. Neither
 // observations nor the counterfactual switches are saved in the town.
-export function observeReviewerService(world, reviewers, options = {}) {
-  const occupation = reviewerOccupation(reviewers);
+export function observeReviewerService(world, reviewers, membership, options = {}) {
+  const occupation = reviewerOccupation(reviewers, membership);
   const lifecycle = reviewerLifecycle();
   const exposure = {};
   world.playbooks.observeReviewerStudy({

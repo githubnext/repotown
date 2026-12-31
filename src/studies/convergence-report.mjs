@@ -63,6 +63,9 @@ function auditVerification({ requested, intendedReviewers, effective, values: v,
       !sameRoster(intendedReviewers.slice(0, 2), intake.repairerIds) || intendedReviewers.length !== requested.reviewers ||
       intendedReviewers.some(id => authors.includes(id)) || !sameRoster(effective.reviewerIds, reviewers) ||
       !sameRoster(Object.keys(effective.reviewerDomains), reviewers) ||
+      !sameRoster(Object.keys(effective.reviewerTeams ?? {}), reviewers) ||
+      reviewers.some(id => effective.reviewerTeams[id] !== (intake.profiles[id]?.team ??
+        intake.profiles[intake.repairerIds[intendedReviewers.indexOf(id) % 2]]?.team)) ||
       reviewers.some(id => !sameRoster(effective.reviewerDomains[id], probe === "specialist" && id === "eli"
         ? ["api"] : intake.domains)) ||
       !sameRoster(Object.keys(intake.profiles), [...authors, ...intake.repairerIds]) ||
@@ -194,13 +197,12 @@ export function convergenceReport(trials, seeds) {
     return { status: "inconclusive", headline: "A complete A-D block per seed is required." };
   const evidence = trials.map(t => t.state?.evidence ? JSON.parse(t.state.evidence) : null);
   if (evidence.some(r => !r?.fixed || !r?.endogenous?.effective?.strategy || r.endogenous.values?.readyRevisions == null ||
-      !r.endogenous.revisions || !r.endogenous.intendedReviewers))
-    return { status: "unsupported", headline: "Missing matched review, roster, testing strategy or readiness evidence. Rerun the complete panel." };
+      !r.endogenous.revisions || !r.endogenous.intendedReviewers || !r.fixed.models?.native?.service || !r.endogenous.service))
+    return { status: "unsupported", headline: "Missing matched review, roster, service, testing strategy or readiness evidence. Rerun the complete panel." };
   const inputs = new Map();
   const rows = trials.map((trial, i) => audit(trial, evidence[i], inputs));
   if (inputs.size !== seeds.length || seeds.some(seed => !inputs.has(seed))) throw new Error("Unmatched convergence seeds");
-  const reviewerService = rows.every(r => r.fixed.models.native.service && r.endogenous.service) ?
-    reviewerServiceReport(rows) : null;
+  const reviewerService = reviewerServiceReport(rows);
   const fixed = compareConvergence(rows.flatMap(({ seed, arm, fixed }) =>
     Object.entries(fixed.models).map(([model, { values }]) =>
       ({ seed, arm, model, mode: fixed.mode, digest: fixed.digest, values }))), fixedMetrics);
@@ -224,14 +226,14 @@ export function convergenceReport(trials, seeds) {
     comparisons.map(c => `${c.reference}/${c.candidate} completions: ${c.classification}`).join("; ") + ".";
   const effects = metric => verification.metrics[metric].byModel.native.effects;
   const diagnostics = {
-    ...(reviewerService && { reviewerService: {
+    reviewerService: {
       armD: byKey(["scheduledHours", "occupiedHours", "travelHours", "preparationHours", "inspectionHours",
         "cognitiveHours", "residualHours", "disagreementHours", "unattributedIntervals"],
       name => reviewerService.arms.D.fixed.time[name].mean),
       noTransit: reviewerService.arms.D.mechanisms.noTransit.completed,
       onsiteError: reviewerService.arms.D.approximation.shared.error.onsite.meanAbsolute,
       interpretation: reviewerService.interpretation,
-    } }),
+    },
     fixedStaffingAtHighIntake: byKey(fixed.models, model => fixed.metrics.completed.byModel[model].effects["D-B"]),
     fixedIntakeVsStaffing: byKey(fixed.models, model => fixed.metrics.completed.byModel[model].effects["B-C"]),
     nativeAccessAtBaselineStaffing: byKey(["submissions", "implementationHours", "authorIdleHours", "readyObligations",

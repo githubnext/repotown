@@ -43,6 +43,9 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   assert.equal(d.productivity.inspectionSupply.mean, d.time.inspectionHours.mean / d.time.scheduledHours.mean);
   assert.ok(arms.D.mechanisms.noTransit.inspectionHours.delta > 0);
   assert.ok(arms.D.approximation.shared.error.onsite.nPairs === 1);
+  assert.equal(arms.D.approximation.shared.error.onsite.ci95, null);
+  assert.equal(arms.D.mechanisms.noTransit.completed.absoluteCi95, null);
+  assert.deepEqual(Object.keys(arms.D.adoption.byTeam).sort(), ["North", "South"]);
   assert.equal(attention.noCognitive.exposedSeeds, 1);
   assert.equal(summary.scientificOutcome.decision, "abstain");
   const { resolved: { definition } } = await validateAndResolveStudy(matrix.study);
@@ -98,6 +101,10 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   assert.throws(() => alter(r => r.endogenous.service.actors.eli.inspectionSeconds++), /rollup/);
   assert.throws(() => alter(r => r.fixed.mechanisms.noTransit.options.transit = "remote"), /exposure/);
   assert.throws(() => alter(r => r.fixed.mechanisms.remote.exposure = {}), /treatment receipts/);
+  assert.throws(() => alter(r => r.fixed.mechanisms.noTransit.completed--), /treatment receipts/);
+  assert.throws(() => alter(r => r.endogenous.attention.noContext.completed++, "B"), /attention treatment/);
+  assert.throws(() => alter(r => r.endogenous.service.teams.North.inspectionSeconds++), /reviewer teams/);
+  assert.throws(() => alter(r => r.fixed.dedicated[0].nativeCompleted--), /approximation/);
   assert.throws(() => alter(r => r.fixed.aggregate.indivisibleCompleted++), /aggregate service/);
   assert.throws(() => alter(r => r.fixed.dedicated[0].onsite++), /approximation/);
   assert.throws(() => alter(r => r.endogenous.values.accountingResidualHours = 1), /Unreconciled/);

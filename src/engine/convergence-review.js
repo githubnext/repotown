@@ -30,7 +30,8 @@ function nativeRun(panel, fixedDemand = true, study = null) {
     model.startDelayHours = [[0, 100]];
   }
   world.playbooks.enable(book, [...reviewers, "author"]);
-  const observe = study && observeReviewerService(world, reviewers, study);
+  const observe = study && observeReviewerService(world, reviewers,
+    Object.fromEntries(reviewers.map(id => [id, rows[0].team])), study);
   const steps = (cutoff - rows[0].arrival) * HOUR * TICKS_PER_SECOND / simulationStep(step);
   if (!Number.isSafeInteger(steps)) fail("Cutoff must be an exact native tick");
   for (let i = 0; i < steps; i++) world.step();
@@ -69,11 +70,11 @@ function native(panel, study = null) {
 
 function mechanismPanel(panel) {
   return Object.fromEntries(Object.entries(reviewTreatments(panel)).map(([key, { input, options }]) => {
-    const { digest, values, service } = native(input, options);
+    const { digest, values, service, receipts } = native(input, options);
     return [key, { digest, calendar: input.calendar, options, exposure: service.exposure,
       receipts: Object.values(service.actors).map(actor => [actor.scheduledSeconds, actor.occupiedSeconds,
         actor.inspectionSeconds, actor.travelSeconds]),
-      verdicts: service.attempts.filter(a => a.verdict != null).map(a => [a.pull, a.head]),
+      work: receipts,
       completed: values.completed, inspectionHours: values.deliveredHours, occupiedHours: values.occupiedHours,
       scheduledHours: values.eligibleHours, travelHours: service.organization.travelSeconds / HOUR }];
   }));
@@ -141,7 +142,11 @@ export function fixedReviewTrial(seed, arm) {
   return { mode: panel.mode, digest, workloadDigest, requested, rows, calendar, cutoff, models,
     mechanisms: mechanismPanel(panel), aggregate: aggregateDiagnostics(panel),
     approximation: approximation(panel, models.native.values.completed),
-    dedicated: specialistPanels(panel).map(sub => approximation(sub, native(sub).values.completed)),
+    dedicated: specialistPanels(panel).map(sub => {
+      const result = native(sub);
+      return { ...approximation(sub, result.values.completed), work: result.receipts,
+        occupiedHours: result.values.occupiedHours };
+    }),
     alignment: alignment(panel, models), ...(arm === "A" && { controls: controls(seed) }),
     ...(seats === 2 && { partitioned: partitioned(panel) }) };
 }
