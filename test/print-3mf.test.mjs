@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { cartUrl } from "../public/filaments.js";
-import { connectUrl, profile, trays } from "../scripts/print-3mf.mjs";
+import { profile, trays } from "../scripts/print-3mf.mjs";
+import { connectUrl } from "../src/engine/ui/print-3mf.js";
 
 test("filament short links request one exact US variant per color or reject the whole list", () => {
   assert.equal(cartUrl("#10101,10501,10502,10301"),
@@ -16,9 +17,19 @@ test("filament short links request one exact US variant per color or reject the 
 });
 
 test("Connect imports a local absolute path and a separately encoded display name", () => {
-  const file = "prints/Blue & green #1.gcode.3mf";
+  const file = resolve("prints/Blue & green #1.gcode.3mf");
   const url = connectUrl(file, "Blue & green #1");
-  assert.equal(url, `bambu-connect://import-file?path=${encodeURIComponent(resolve(file))}&name=Blue%20%26%20green%20%231&version=1.0.0`);
+  assert.equal(url, `bambu-connect://import-file?path=${encodeURIComponent(file)}&name=Blue%20%26%20green%20%231&version=1.0.0`);
+  assert.equal(connectUrl("C:\\Prints\\Blue #1.gcode"),
+    "bambu-connect://import-file?path=C%3A%5CPrints%5CBlue%20%231.gcode&name=Blue%20%231&version=1.0.0");
+  for (const invalid of ["part.gcode.3mf", "/prints/model.3mf", "https://example.com/a.gcode", "//example.com/a.gcode"])
+    assert.equal(connectUrl(invalid), null);
+});
+
+test("Connect link-only mode cannot start a LAN print", () => {
+  const result = spawnSync(process.execPath, ["scripts/print-3mf.mjs", "part.3mf", "--printer", "desk", "--print", "--link-only"], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--link-only requires --connect/);
 });
 
 test("Connect cannot request a headless print or silently ignore LAN options", () => {

@@ -47,6 +47,12 @@ export function printPalette(colors, fixed) {
   };
 }
 
+/** Connect imports sliced files from the local filesystem, not browser download URLs. */
+export function connectUrl(path, name = path.split(/[\\/]/).pop().replace(/\.gcode(?:\.3mf)?$/i, "")) {
+  if (!/^(?:\/(?!\/)|[a-z]:[\\/])/i.test(path) || !/\.gcode(?:\.3mf)?$/i.test(path) || !name) return null;
+  return `bambu-connect://import-file?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}&version=1.0.0`;
+}
+
 /** Printer-independent settings. The CLI supplies machine and filament profiles from Studio. */
 export function bambuSettings(colors) {
   if (!Array.isArray(colors) || !colors.length || colors.length > PAINT.length ||

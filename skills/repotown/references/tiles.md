@@ -75,8 +75,12 @@ of `p1s`. No `bambu-rs` profile is needed.
 node scripts/print-3mf.mjs public/repotown-mark.3mf --connect p1s
 ```
 
-The command saves a uniquely named `.gcode.3mf` beside the model and opens
-it with `bambu-connect://import-file`. Keep the file until the transfer is
+The command saves a uniquely named `.gcode.3mf` beside the model, prints a
+`bambu-connect://import-file` deep link and opens it. Add `--link-only` to
+generate the link without launching the app. For an existing slice, paste
+the absolute path to the `.gcode.3mf` or `.gcode` into **Printables → Bambu Lab
+→ Sliced file** and open or copy the generated link. It points to that file
+on your computer, not a web download. Keep the file until the transfer is
 complete. If the desktop has no URL handler, import the printed path manually.
 Connect supports import, **not automatic start**: select the plate, click
 **Print**, check printer, plate and filament mapping, then click **Send**.

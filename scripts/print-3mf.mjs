@@ -3,12 +3,13 @@ import { constants, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
-import { bambuSettings } from "../src/engine/ui/print-3mf.js";
+import { bambuSettings, connectUrl } from "../src/engine/ui/print-3mf.js";
 
 const usage = `node scripts/print-3mf.mjs FILE.3mf --printer NAME [--ams-map 0,1,...] [--print]
-node scripts/print-3mf.mjs FILE.3mf --connect MODEL
+node scripts/print-3mf.mjs FILE.3mf --connect MODEL [--link-only]
 Slice with Bambu Studio and preview the job locally. Only --print uploads and starts it.
 --connect opens the sliced job in Bambu Connect for confirmation instead of using bambu-rs.
+--link-only prints the Bambu Connect deep link without opening the app.
 MODEL: a1mini, a1, p1s, p2s, x1, x1c, x1e. The sliced file stays beside the input.
 NAME is a saved bambu-rs printer. Set BAMBU_PROFILES to Studio's resources/profiles/BBL
 directory and BAMBU_STUDIO to the executable if it isn't bambu-studio on PATH.`;
@@ -36,17 +37,16 @@ export function trays(colors, mapping) {
   return slots.join(",");
 }
 
-export function connectUrl(file, name) {
-  return `bambu-connect://import-file?path=${encodeURIComponent(resolve(file))}&name=${encodeURIComponent(name)}&version=1.0.0`;
-}
-
-function openConnect(file, output) {
+function exportConnect(file, output, linkOnly) {
   // The app may read the file after the launcher exits and the slicing directory is removed.
   const name = basename(file).replace(/\.3mf$/i, "");
   const saved = join(dirname(file), `${name}-${basename(output)}`);
   copyFileSync(output, saved, constants.COPYFILE_EXCL);
   console.log(`Sliced file: ${saved}`);
   const url = connectUrl(saved, name);
+  if (!url) throw new Error("Bambu Connect requires an absolute local path to the sliced job");
+  console.log(url);
+  if (linkOnly) return;
   if (process.platform === "win32") execFileSync("rundll32.exe", ["url.dll,FileProtocolHandler", url]);
   else execFileSync(process.platform === "darwin" ? "open" : "xdg-open", [url]);
 }
@@ -83,7 +83,7 @@ function run(file, options) {
     ], { cwd, stdio: "inherit" });
     const plate = metadata(output, "plate_1.json");
     if (!isDeepStrictEqual(plate.filament_colors, colors)) throw new Error("Sliced colors do not match the preset");
-    if (options.connect) return openConnect(file, output);
+    if (options.connect) return exportConnect(file, output, options["link-only"]);
     execFileSync("bambu", ["job", "start", ...target, "--upload", output, "--ams-map", mapping,
       options.print ? "--confirm" : "--dry-run"], { stdio: "inherit" });
   } finally {
@@ -95,9 +95,10 @@ if (import.meta.main) {
   try {
     const { values, positionals } = parseArgs({ allowPositionals: true, options: {
       printer: { type: "string" }, connect: { type: "string" }, "ams-map": { type: "string" },
-      print: { type: "boolean" }, help: { type: "boolean", short: "h" },
+      print: { type: "boolean" }, "link-only": { type: "boolean" }, help: { type: "boolean", short: "h" },
     } });
     if (values.help) console.log(usage);
+    else if (values["link-only"] && !values.connect) throw new Error("--link-only requires --connect MODEL");
     else if (values.connect !== undefined && (values.printer !== undefined || values.print || values["ams-map"] !== undefined))
       throw new Error("--connect cannot be combined with --printer, --print or --ams-map");
     else if (!(values.printer || values.connect) || positionals.length !== 1 || !/\.3mf$/i.test(positionals[0])) throw new Error(usage);
