@@ -225,12 +225,15 @@ cityTest("The title screen links to printable stickers and board game downloads"
     const cart = () => document.querySelector("#filament-cart a").href;
     const markCart = cart();
     const mark = command();
+    const worldCart = () => document.querySelector("#world-filament-cart a")?.href;
+    const worldLabels = () => [...document.querySelectorAll("#world-reels li")].map(el => el.textContent);
     part.value = "terrain-lawn.3mf";
     part.dispatchEvent(new Event("change"));
     document.querySelector("#print-preset").click();
     document.querySelector("#print-reels").click();
     document.querySelector("#game-reels").click();
     return { mark, markCart, command: command(),
+      worldCart: worldCart(), worldLabels: worldLabels(),
       cart: cart(), product: document.querySelector("#reels a").href,
       labels: [...document.querySelectorAll("#reels li")].map(el => el.textContent),
       preset: await files["repotown-terrain-lawn-preset.json"], reels: await files["repotown-terrain-lawn-reels.json"],
@@ -241,6 +244,8 @@ cityTest("The title screen links to printable stickers and board game downloads"
   assert.match(plan.markCart, /\/cart\.html#10101,10502,10301$/);
   assert.match(plan.cart, /\/cart\.html#10101$/);
   assert.equal(plan.product, "https://us.store.bambulab.com/products/pla-basic-filament?id=41078274654344");
+  assert.match(plan.worldCart, /\/cart\.html#/);
+  assert.ok(plan.worldLabels.length > 0);
   assert.deepEqual(plan.reels.map(reel => reel.target), plan.preset.filament_colour);
   assert.equal(plan.labels.length, 1);
   assert.ok(plan.labels[0].includes(plan.reels[0].name) && plan.labels[0].includes(plan.reels[0].code));

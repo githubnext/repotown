@@ -163,6 +163,20 @@ render(document.querySelector("#reels"), h => plan.get().reels.map(reel =>
     h("div", {}, h("a", { href: `${store}/products/pla-basic-filament?id=${offers[reel.code][0]}`,
       target: "_blank", rel: "noopener noreferrer" }, `${reel.tray} · ${reel.name}`),
     h("span", { class: "meta" }, `${offers[reel.code][1]} · ${reel.code} · ${reel.target}`)))), { signal });
+const worldReels = derived(() => reelInventory(pieces.get().map(entry =>
+  ({ name: entry.name, reels: pieceJob(entry).reels }))), { signal });
+render(document.querySelector("#world-filament-cart"), h => {
+  const reels = worldReels.get();
+  if (!reels.length) return h("span", { class: "meta" }, "Building inventory…");
+  const codes = reels.map(reel => reel.code);
+  return h("a", { class: "button secondary", target: "_blank", rel: "noopener noreferrer",
+    href: `cart.html#${codes.join(",")}` }, `Add entire world to US cart (${codes.length})`);
+}, { signal });
+render(document.querySelector("#world-reels"), h => worldReels.get().map(reel =>
+  h("li", {}, h("i", { "aria-hidden": "true", style: { background: reel.color } }),
+    h("div", {}, h("a", { href: `${store}/products/pla-basic-filament?id=${offers[reel.code][0]}`,
+      target: "_blank", rel: "noopener noreferrer" }, reel.name),
+    h("span", { class: "meta" }, `${offers[reel.code][1]} · ${reel.code} · ${reel.target}`)))), { signal });
 render(document.querySelector("#print-command"), () =>
   `node scripts/print-3mf.mjs ${plan.get().name} --printer desk --print`, { signal });
 render(document.querySelector("#print-status"), () => printStatus.get(), { signal });

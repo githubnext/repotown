@@ -12,7 +12,9 @@ test("filament short links request one exact US variant per color or reject the 
   assert.equal(cartUrl("#10101,10501,10502,10301"),
     "https://us.store.bambulab.com/cart/41078274654344:1,41135419228296:1,43257238290568:1,565815336288092167:1?storefront=true");
   assert.equal(cartUrl("#10105"), "https://us.store.bambulab.com/cart/42844629008520:1?storefront=true");
-  for (const hash of ["", "#10101,99999", "#10101,10101", "#10101,10102,10103,10104,10105", "#constructor"])
+  assert.equal(cartUrl("#10101,10102,10103,10104,10105"),
+    "https://us.store.bambulab.com/cart/41078274654344:1,40475106803848:1,41211562819720:1,42844628975752:1,42844629008520:1?storefront=true");
+  for (const hash of ["", "#10101,99999", "#10101,10101", "#constructor"])
     assert.equal(cartUrl(hash), null);
 });
 

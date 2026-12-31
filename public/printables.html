@@ -76,11 +76,11 @@
   .print-plan p { margin:6px 0 12px; font-size:14px }
   .print-plan code { display:block; background:var(--inset); padding:12px; border-radius:6px;
     font:14px/1.6 var(--mono); overflow-wrap:anywhere; user-select:all }
-  #reels { margin:16px 0 20px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+  #reels, #world-reels { margin:16px 0 20px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
     gap:12px; padding:0; list-style:none }
-  #reels li { display:flex; align-items:center; gap:10px; font-size:14px }
-  #reels i { width:32px; height:32px; border:1px solid var(--border); border-radius:50%; flex:none }
-  #reels span { display:block }
+  #reels li, #world-reels li { display:flex; align-items:center; gap:10px; font-size:14px }
+  #reels i, #world-reels i { width:32px; height:32px; border:1px solid var(--border); border-radius:50%; flex:none }
+  #reels span, #world-reels span { display:block }
   #town { position:fixed; left:-10000px; top:0; width:960px; height:640px }
   @page { size:4in 7in; margin:0 }
   @media print {
@@ -209,11 +209,17 @@
     </div>
     <small role="status" id="print-status"></small>
     <div class="toolbar">
-      <h3>Bambu PLA Basic reels</h3>
+      <h3>Selected model reels</h3>
       <span id="filament-cart"></span>
     </div>
     <p>Suggested matches in AMS tray order, one 1 kg pack per color. Refills need reusable spools. If the US cart doesn’t fill, use the individual color links.</p>
     <ul id="reels"></ul>
+    <div class="toolbar">
+      <h3>Entire world reels</h3>
+      <span id="world-filament-cart"></span>
+    </div>
+    <p>Every distinct PLA Basic reel used by the Creative town. Quantities are set to one spool or refill per color.</p>
+    <ul id="world-reels"></ul>
     <h3>Print from the command line</h3>
     <p>After <a href="https://github.com/githubnext/repotown/blob/main/skills/repotown/references/tiles.md#print-from-the-command-line">CLI setup</a>, run from the RepoTown checkout with the downloaded file. Replace <strong>desk</strong> with your printer profile.</p>
     <code id="print-command"></code>
