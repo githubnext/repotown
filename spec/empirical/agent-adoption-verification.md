@@ -211,6 +211,24 @@ preregistered protocol before calculating the family. The lower-level
 `adoptionFactorial` alone cannot establish that audit.
 The existing historical pointwise estimates remain unchanged.
 
+### Exploratory generation controls
+
+Before running this diagnostic, reserve synthetic seeds 930001–930004 for
+four complete A–H blocks per seed: native implementation and defects,
+matched nominal implementation only, matched initial defects only, and both
+matched. Keep all other default guarded controls and enable opt-in defect
+lineage and verification-demand receipts. Report all four control settings,
+including failed or inactive cells, using the same seeds.
+Compare each policy with the native baseline within seed and adoption arm;
+inspect claims and initial defect assessments as well as implementation
+occupation, distinct introductions, clean merges, unfinished demand and
+censored defects. Never count the four shared-input controls as independent
+replications or treat their sequential differences as additive causal
+contributions. These four seeds are descriptive mechanism probes, not a
+power calculation or workplace validation. Matched nominal work does not
+match human attention, and matched initial defects do not match subsequent
+repair, detection or regression.
+
 ### Exploratory horizon contract v1
 
 The default remains protocol 1's four calendar days, with exactly the same
