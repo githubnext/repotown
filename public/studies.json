@@ -23,7 +23,7 @@
     },
     "interpretation": "A/B/C/D: baseline, more admissions, more reviewers, both. Review service is not acceptance. Separately, Study H tests access plus delegation strategy and staffing that also affects testing decisions. Compare paired effects, not seed-matched forecasts.",
     "assets": ["ownership-schema.js", "convergence-verification.js", "ai-trust-town.js", "ai-trust-design.json"],
-    "metrics": ["nativeCompleted", "twinCompleted", "portfolioCompleted", "completionSpread", "requestedHours", "eligibleHours",
+    "metrics": ["completionSpread", "nativeCompleted", "twinCompleted", "portfolioCompleted", "requestedHours", "eligibleHours",
       "nativeUnfinishedHours", "twinUnfinishedHours", "portfolioUnfinishedHours", "authorIdleHours", "competingAssignmentHours", "cleanMerges", "escapedDefects"],
     "metricDefinitions": {
       "nativeCompleted": { "unit": "items", "description": "Fixed: native first verdicts by cutoff." },
@@ -45,7 +45,7 @@
         { "id": "intake", "bit": 0, "name": "Fixed admissions / separate endogenous delegation bundle", "low": "baseline", "high": "increased" },
         { "id": "staffing", "bit": 1, "name": "Independent review staffing", "low": "baseline", "high": "increased" }
       ],
-      "metrics": ["nativeCompleted", "twinCompleted", "portfolioCompleted", "completionSpread"]
+      "metrics": ["completionSpread", "nativeCompleted", "twinCompleted", "portfolioCompleted"]
     },
     "limitations": [
       { "id": "internal-consistency", "classification": "unidentifiable", "quantity": "Organizational productivity or empirical treatment effect",
