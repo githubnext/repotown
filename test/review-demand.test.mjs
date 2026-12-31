@@ -7,8 +7,8 @@ import { reviewerLifecycle } from "../src/engine/playbooks/reviewer-lifecycle.js
 import { nativeRun } from "../src/engine/convergence-review.js";
 import { reviewPanel } from "../src/engine/convergence-workload.js";
 
-function fixture() {
-  const entity = { id: "p", kind: "pull", state: "open", checks: "success", size: 100, repo: "example/repo" };
+function fixture(repo = "example/repo") {
+  const entity = { id: "p", kind: "pull", state: "open", checks: "success", size: 100, repo };
   const pull = { id: "p", revision: 0, head: "a", domain: "api", required: 2, bugs: [] };
   const ledger = createReviewLedger(), study = reviewerLifecycle();
   const ctx = { now: 10, reviewLedger: ledger, items: new Map([[pull.id, pull]]),
@@ -105,4 +105,36 @@ test("native replay opts in without changing historical observation or service",
   assert.equal(totals.cutoffCensoredSeats, totals.assignedSeats + totals.unassignedSeats);
   assert.equal(totals.inspectionSeconds, observed.service.organization.serviceInspectionSeconds);
   assert.equal(totals.unassignedEffortSeconds, null);
+});
+
+test("native independent approvals share one review job per revision", () => {
+  const panel = reviewPanel(7, "D");
+  const input = { ...panel, rows: [{ ...panel.rows[0], complexity: 1, verificationHours: 1 }] };
+  const run = nativeRun(input, true, { verificationDemand: true }, { simulation: { requiredReviewers: 2 } });
+  const attempts = run.service.attempts;
+  assert.equal(run.reviewLedger.requests[0].required, 2);
+  assert.equal(run.reviewLedger.obligations.filter(seat => seat.status === "completed").length, 2);
+  assert.equal(attempts.length, 2);
+  assert.notEqual(attempts[0].actorId, attempts[1].actorId);
+  assert.ok(attempts[0].verdictAt <= attempts[1].assignedAt);
+});
+
+test("repository-qualified seats disambiguate matching revision keys", () => {
+  const first = fixture("example/one"), second = fixture("example/two");
+  first.work(first.assign(), 3);
+  const snapshots = [first, second].map(f => reviewLedgerSnapshot(f.ledger, f.ctx.now));
+  const attempts = [first, second].flatMap((f, i) => f.study.finish(snapshots[i]));
+  assert.equal(snapshots[0].requests[0].key, snapshots[1].requests[0].key);
+  const ledger = {
+    requests: snapshots.flatMap(s => s.requests),
+    obligations: snapshots.flatMap(s => s.obligations.map(ob => ({ ...ob, repositoryId: s.requests[0].repo }))),
+    events: snapshots.flatMap(s => s.events),
+  };
+  const result = measureVerificationDemand(ledger, attempts);
+  assert.deepEqual(result.requests.map(r => [r.repositoryId, r.assignedSeats, r.unassignedSeats]),
+    [["example/one", 1, 1], ["example/two", 0, 2]]);
+  assert.equal(result.totals.inspectionSeconds, 3);
+  assert.throws(() => measureVerificationDemand({ ...ledger,
+    obligations: ledger.obligations.map(({ repositoryId, ...ob }) => ob) }, attempts),
+  /Ambiguous verification demand seat repository/);
 });
