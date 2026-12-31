@@ -210,6 +210,8 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   for an algorithmic study.
 - **Customize the game UI:** use the [contribution authoring guide](references/contributes.md)
   to choose a `contributes` point, write a JSON manifest and check it in the game.
+  For state-driven DOM updates in the host renderer, follow the
+  [reactive UI guide](references/reactive-ui.md).
   To [design a tile](references/contributes.md#design-a-tile), preview a `city.tiles`
   view with the `tile` diagnostic before installing it.
   For human-directed agent work, start with [the handoff recipe](references/contributes.md#design-a-human-directed-agent-handoff).
