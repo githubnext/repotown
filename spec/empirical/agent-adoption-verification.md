@@ -136,9 +136,9 @@ worker SHA-256 `782cfe9be2a67cae56c3293e627cecaaa4a27f72a3825f0547ab906f5e95ba98
 recipe SHA-256 `aba4d16fb43ee8a6282a88df544bed92945c33b5dad7fea359e693f1ac82ce2d`,
 and ODD SHA-256 `0b89023ece295a21abd540a747df03d08dc4f7dad4c4d79245ca30c874d89b99`.
 The second batch was resumed after its computational time budget expired;
-the fixed seeds and stopping rule were unchanged. The first batch replayed
-all 128 cells without mismatch; replay of the other batches is separate
-from the exposure audit.
+the fixed seeds and stopping rule were unchanged. All five batches replayed
+all 640 cells without mismatch at that revision, with fingerprints and
+checkpoints verified independently of the exposure audit.
 
 The table gives paired mean differences in clean merges at cutoff, rounded
 to three decimals, and the nine adjusted percentile-bootstrap intervals.

@@ -88,6 +88,26 @@ function projectAdoption(report, metrics) {
   return { ...summary, metrics: projectFields(report.metrics, [...metrics]) };
 }
 
+/**
+ * Compare the exogenous input tapes after each run's adoption audit has
+ * established complete blocks and within-run matching.
+ * @param {Array<any>} left
+ * @param {Array<any>} right
+ * @param {number[]} seeds
+ */
+export function requireMatchingAdoptionInputs(left, right, seeds) {
+  for (const seed of seeds) {
+    const a = left.find(row => row.seed === seed);
+    const b = right.find(row => row.seed === seed);
+    if (!a || !b || typeof a.state?.evidence !== "string" || typeof b.state?.evidence !== "string")
+      throw validationStudyError(`Missing adoption input evidence for seed ${seed}.`);
+    const inputsA = JSON.parse(a.state.evidence).inputs;
+    const inputsB = JSON.parse(b.state.evidence).inputs;
+    if (!isObject(inputsA) || !isObject(inputsB) || !isDeepStrictEqual(inputsA, inputsB))
+      throw validationStudyError(`Cannot compare unmatched adoption inputs for seed ${seed}.`);
+  }
+}
+
 const ALLOWED_BUDGET_KEYS = new Set([
   "budgetSeconds",
   "maxTrials",
@@ -1483,6 +1503,7 @@ export function createStudiesService(config = {}) {
         sumA.seeds.some(seed => !sumB.seeds.includes(seed))))
       throw new Error("Adoption comparisons require complete, exposed blocks with identical seeds in the same workload panel.");
     const trialsListB = recB.historical ? recB.trials : getOrderedCheckpointTrials(recB);
+    if (sumA.adoption) requireMatchingAdoptionInputs(trialsListA, trialsListB, sumA.seeds);
     const studyLimitations = studyLimitationsForComparison([[runA, sumA], [runB, sumB]]);
     const allSharedMetrics = sumA.metrics.filter(
       (/** @type {any} */ m) => sumB.metrics.some((/** @type {any} */ mb) => mb.name === m.name),

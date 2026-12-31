@@ -151,6 +151,7 @@ export function detectSentinel(entry, metric) {
  *   template?: string,
  *   primary?: string,
  *   metrics: string[],
+ *   metricDefinitions?: Record<string, any>,
  *   interpretation?: string,
  *   limitations?: Array<Record<string, any>>
  * }} entry

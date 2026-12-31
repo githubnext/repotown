@@ -10,7 +10,7 @@ import { adoptionReport } from "../src/engine/adoption-report.js";
 import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
 import { compareStudyArms } from "../src/engine/study-semantics.js";
 import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
-import { createStudiesService } from "../src/studies/api.mjs";
+import { createStudiesService, requireMatchingAdoptionInputs } from "../src/studies/api.mjs";
 import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
 
 const seed = 2701;
@@ -106,6 +106,18 @@ test("Study runs expose opt-in lineage and verification demand without changing 
   const replay = adoptionObservation(seed, { mask: 0, panel: "review-ready", verificationDemand: true });
   assert.equal(replay.verificationDemand.totals.unassignedEffortSeconds, null);
   assert.throws(() => adoptionObservation(seed, { mask: 0, defectLineage: "true" }), /must be a boolean/);
+});
+
+test("cross-run adoption comparisons require matching input tapes, not only seed labels", () => {
+  const left = [trial("A")];
+  const right = [trial("B")];
+  assert.doesNotThrow(() => requireMatchingAdoptionInputs(left, right, [seed]));
+  const altered = structuredClone(right);
+  const receipt = JSON.parse(altered[0].state.evidence);
+  receipt.inputs.weeklyCoins++;
+  altered[0].state.evidence = JSON.stringify(receipt);
+  assert.throws(() => requireMatchingAdoptionInputs(left, altered, [seed]), /unmatched adoption inputs/);
+  assert.throws(() => requireMatchingAdoptionInputs(left, [], [seed]), /Missing adoption input evidence/);
 });
 
 function trial(arm, settings) {

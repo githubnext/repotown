@@ -27,6 +27,11 @@ function observe({
     : adoptionQuality({ playbooks: { save: () => state } }, inputs, service);
 }
 
+/**
+ * @param {{ id: string, revision?: string | number, codeRevision?: string | number,
+ *   repairId?: string, parentDefectId?: string, evidence?: Array<{evidenceId: string}>,
+ *   archived?: number, status?: string }} options
+ */
 function defect({
   id, revision = 0, codeRevision = revision, repairId, parentDefectId, evidence = [], archived = 0, status = "suspected",
 }) {
