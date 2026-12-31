@@ -6,7 +6,7 @@ import { elements } from "../dom.js";
  * @typedef {{ nodes: Node[], index: number }} NodeQueue
  */
 
-/** @type {WeakMap<Element, string[]>} */
+/** @type {WeakMap<Element, Map<string, unknown>>} */
 const appliedProps = new WeakMap();
 const controlProps = new Set(["value", "checked", "selected", "indeterminate"]);
 
@@ -16,7 +16,9 @@ export function reactiveElements(doc) {
   return (tag, attrs = {}, ...children) => {
     const el = h(tag, attrs, ...children);
     const props = Object.keys(attrs).filter(key => (key.startsWith("on") || controlProps.has(key)) && key in el);
-    if (props.length) appliedProps.set(el, props);
+    // A select's value can only be applied once its options have been appended.
+    if (el.localName === "select" && props.includes("value")) el.value = attrs.value;
+    if (props.length) appliedProps.set(el, new Map(props.map(key => [key, el[key]])));
     return el;
   };
 }
@@ -26,8 +28,9 @@ function syncDomProperties(current, desired) {
   const previous = appliedProps.get(current);
   const next = appliedProps.get(desired);
   if (!previous && !next) return;
-  for (const key of new Set([...(previous ?? []), ...(next ?? [])])) {
-    if (current[key] !== desired[key]) current[key] = desired[key];
+  for (const key of new Set([...(previous?.keys() ?? []), ...(next?.keys() ?? [])])) {
+    const value = next?.has(key) ? next.get(key) : desired[key];
+    if (current[key] !== value) current[key] = value;
   }
   if (next) appliedProps.set(current, next);
   else appliedProps.delete(current);
@@ -65,7 +68,14 @@ export function reconcileChildren(currentParent, desiredParent) {
 
     if (current) {
       const nextCursor = current === cursor ? current.nextSibling : cursor;
-      if (current !== cursor) currentParent.insertBefore(current, cursor);
+      if (current !== cursor) {
+        // Unlike insertBefore, an atomic move retains focus in the moved subtree.
+        if ("moveBefore" in currentParent && typeof currentParent.moveBefore === "function") {
+          currentParent.moveBefore(current, cursor);
+        } else {
+          currentParent.insertBefore(current, cursor);
+        }
+      }
       reconcileNode(current, desired);
       cursor = nextCursor;
     } else {
