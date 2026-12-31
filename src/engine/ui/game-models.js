@@ -6,7 +6,7 @@ import { buffer, packColor, STRIDE } from "../render/mesh.js";
 import { mix } from "../render/style.js";
 import { terrainContext } from "../render/tiles.js";
 import { CELL_MM, printSize } from "./physical-game.js";
-import { printPalette, threeMf } from "./print-3mf.js";
+import { printJob, printJson, printPalette } from "./print-3mf.js";
 import { zip } from "./zip.js";
 
 // The renderer omits undersides and overlaps solids. Sample the top envelope instead
@@ -140,12 +140,12 @@ function model(town, piece) {
   const grid = pieceGrid(town, piece, base);
   // Keep the number in its own color: it identifies the piece.
   const { palette, indices } = printPalette(grid.colors, piece.number ? [base, T.fg] : [base]);
-  return threeMf(palette, visit => facets(grid, (a, b, c, owner) => visit(a, b, c, owner < 0 ? 0 : indices[owner])));
+  return printJob(palette, visit => facets(grid, (a, b, c, owner) => visit(a, b, c, owner < 0 ? 0 : indices[owner])));
 }
 
 export function tileModel(town, e) {
   const lot = { slot: 0, kind: e.kind };
-  return model(town, { lot, items: [e], ...printSize(e, lot) });
+  return model(town, { lot, items: [e], ...printSize(e, lot) }).file();
 }
 
 /** List every printable piece: numbered buildings and NPCs, then one of each terrain tile. */
@@ -167,7 +167,7 @@ export function modelPieces(towns) {
   return pieces;
 }
 
-export const pieceModel = ({ town, piece }) => model(town, piece);
+export const pieceJob = ({ town, piece }) => model(town, piece);
 
 /** Draw a piece's printed relief in a cabinet projection, back rows first, as a catalog thumbnail. */
 export function piecePreview({ town, piece }, canvas) {
@@ -196,8 +196,23 @@ export function piecePreview({ town, piece }, canvas) {
   }
 }
 
+export function reelInventory(parts) {
+  const inventory = new Map();
+  for (const { name: file, reels } of parts) for (const { tray, target, ...reel } of reels) {
+    if (!inventory.has(reel.code)) inventory.set(reel.code, { ...reel, parts: [] });
+    inventory.get(reel.code).parts.push({ file, tray, target });
+  }
+  return [...inventory.values()];
+}
+
 async function* models(towns) {
-  for (const entry of modelPieces(towns)) yield { name: entry.name, file: await pieceModel(entry) };
+  const parts = [];
+  for (const entry of modelPieces(towns)) {
+    const job = pieceJob(entry);
+    parts.push({ name: entry.name, reels: job.reels });
+    yield { name: entry.name, file: await job.file() };
+  }
+  yield { name: "reels.json", file: printJson(reelInventory(parts)) };
 }
 
 export const gameModels = towns => zip(models(towns), "application/zip");

@@ -22,6 +22,14 @@ and Bambu triangle paint. No separate download or Studio dialog is needed.
 Use a **0.4 mm nozzle, textured PEI plate and Bambu PLA Basic** with one AMS.
 The preset uses 0.2 mm layers, no supports and a prime tower for multicolor parts.
 
+In [Printables → Bambu Lab](https://githubnext.github.io/repotown/printables.html#bambu-lab),
+choose a model to see its command, download the preset and check the reels.
+`Metadata/reels.json` inside each 3MF lists the default tray, target RGB
+and a suggested solid PLA Basic reel by name, product color code and swatch.
+These are approximate matches, not measured print colors. **All game reels**
+and `reels.json` inside the game ZIP group parts by reel code. A reel can
+occupy different trays for different parts; this lists colors, not spool quantities.
+
 In a source checkout, install `unzip`, [Bambu Studio](https://github.com/bambulab/BambuStudio/releases)
 and the `bambu` CLI from [bambu-rs](https://github.com/sksat/bambu-rs/releases).
 Configure a named LAN printer once with `bambu config add --help`. Its model

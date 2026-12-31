@@ -66,8 +66,54 @@ export function bambuSettings(colors) {
   };
 }
 
+// Solid PLA Basic (GFA00) swatches from Bambu Studio 2.9, BBL/filament/filaments_color_codes.json.
+const swatches = [
+  ["10100", "Jade White", "#FFFFFF"], ["10101", "Black", "#000000"], ["10102", "Silver", "#A6A9AA"],
+  ["10103", "Gray", "#8E9089"], ["10104", "Light Gray", "#D1D3D5"], ["10105", "Dark Gray", "#545454"],
+  ["10200", "Red", "#C12E1F"], ["10201", "Beige", "#F7E6DE"], ["10202", "Magenta", "#EC008C"],
+  ["10203", "Pink", "#F55A74"], ["10204", "Hot Pink", "#F5547C"], ["10205", "Maroon Red", "#9D2235"],
+  ["10300", "Orange", "#FF6A13"], ["10301", "Pumpkin Orange", "#FF9016"], ["10400", "Yellow", "#F4EE2A"],
+  ["10401", "Gold", "#E4BD68"], ["10402", "Sunflower Yellow", "#FEC600"], ["10501", "Bambu Green", "#00AE42"],
+  ["10502", "Mistletoe Green", "#3F8E43"], ["10503", "Bright Green", "#BECF00"], ["10601", "Blue", "#0A2989"],
+  ["10602", "Blue Gray", "#5B6579"], ["10603", "Cyan", "#0086D6"], ["10604", "Cobalt Blue", "#0056B8"],
+  ["10605", "Turquoise", "#00B1B7"], ["10700", "Purple", "#5E43B7"], ["10701", "Indigo Purple", "#482960"],
+  ["10800", "Brown", "#9D432C"], ["10801", "Bronze", "#847D48"], ["10802", "Cocoa Brown", "#6F5034"],
+];
+
+/** Keep the original RGB targets and suggest a distinct stock reel for each tray. */
+export function bambuReels(settings) {
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const candidates = settings.filament_colour.flatMap((target, tray) => {
+    const source = rgb(target);
+    return swatches.map(([code, name, color]) => {
+      const delta = rgb(color).map((v, i) => v - source[i]);
+      // Discount brightness differences so vivid targets don't get matched to grays.
+      const mean = (delta[0] + delta[1] + delta[2]) / 3;
+      const cost = Math.hypot(...delta.map(d => d - 0.55 * mean));
+      return { cost, tray, target, code, name, color };
+    });
+  });
+  const reels = [], used = new Set();
+  for (const { cost: _cost, ...reel } of candidates.sort((a, b) => a.cost - b.cost)) {
+    if (reels[reel.tray] || used.has(reel.code)) continue;
+    reels[reel.tray] = { material: "Bambu PLA Basic", ...reel };
+    used.add(reel.code);
+    if (used.size === settings.filament_colour.length) break;
+  }
+  return reels;
+}
+
+export const printJson = data => new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+
+/** Inspect a preset or reel list without building and compressing the mesh. */
+export function printJob(palette, facets) {
+  const settings = bambuSettings(palette.map(color => color.slice(0, 7)));
+  const reels = bambuReels(settings);
+  return { settings, reels, file: () => threeMf(palette, facets, settings, reels) };
+}
+
 /** Write one closed solid with a color per triangle, using the 3MF core and materials specifications. */
-export function threeMf(palette, facets) {
+function threeMf(palette, facets, settings, reels) {
   const ids = new Map(), vertices = [], triangles = [];
   const vertex = point => {
     const xml = `<vertex x="${point[0].toFixed(4)}" y="${point[1].toFixed(4)}" z="${point[2].toFixed(4)}"/>`;
@@ -87,13 +133,13 @@ ${vertices.join("\n")}
 ${triangles.join("\n")}
 </triangles></mesh></object></resources>
 <build><item objectid="2"/></build></model>`;
-  const settings = bambuSettings(palette.map(color => color.slice(0, 7)));
-  const types = `${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="application/json"/></Types>`;
+  const types = `${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="application/json"/><Default Extension="json" ContentType="application/json"/></Types>`;
   const rels = `${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`;
   return zip([
     { name: "[Content_Types].xml", file: new Blob([types]) },
     { name: "_rels/.rels", file: new Blob([rels]) },
     { name: "3D/3dmodel.model", file: new Blob([model]) },
-    { name: "Metadata/project_settings.config", file: new Blob([JSON.stringify(settings, null, 2)]) },
+    { name: "Metadata/project_settings.config", file: printJson(settings) },
+    { name: "Metadata/reels.json", file: printJson(reels) },
   ], "model/3mf");
 }

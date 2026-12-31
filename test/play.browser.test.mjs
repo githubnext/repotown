@@ -215,6 +215,29 @@ cityTest("The title screen links to printable stickers and board game downloads"
     [["repotown-board.pdf", true], ["repotown-cards.pdf", true], ["repotown-models.zip", true]]);
   assert.match(piece[0], /^repotown-\d+-npc\.3mf$/);
   assert.deepEqual(piece.slice(1), ["model/3mf", true]);
+  const plan = await evaluate(async ({ document, HTMLAnchorElement }) => {
+    const files = {};
+    HTMLAnchorElement.prototype.click = function () {
+      files[this.download] = fetch(this.href).then(r => r.json());
+    };
+    const part = document.querySelector("#print-part");
+    const command = () => document.querySelector("#print-command").textContent;
+    const mark = command();
+    part.value = "terrain-lawn.3mf";
+    part.dispatchEvent(new Event("change"));
+    document.querySelector("#print-preset").click();
+    document.querySelector("#print-reels").click();
+    document.querySelector("#game-reels").click();
+    return { mark, command: command(), labels: [...document.querySelectorAll("#reels li")].map(el => el.textContent),
+      preset: await files["repotown-terrain-lawn-preset.json"], reels: await files["repotown-terrain-lawn-reels.json"],
+      inventory: await files["repotown-game-reels.json"], parts: part.options.length - 1 };
+  });
+  assert.match(plan.mark, /repotown-mark\.3mf --printer desk --print$/);
+  assert.match(plan.command, /repotown-terrain-lawn\.3mf --printer desk --print$/);
+  assert.deepEqual(plan.reels.map(reel => reel.target), plan.preset.filament_colour);
+  assert.equal(plan.labels.length, 1);
+  assert.ok(plan.labels[0].includes(plan.reels[0].name) && plan.labels[0].includes(plan.reels[0].code));
+  assert.equal(new Set(plan.inventory.flatMap(reel => reel.parts.map(part => part.file))).size, plan.parts);
 });
 
 cityTest("The landing page links directly to the studies catalog", async ({ navigate, evaluate, send, waitForNavigation }) => {
@@ -3926,14 +3949,15 @@ cityTest("menu theme icons switch palettes and carry the choice to levels and Cr
 });
 
 // A 3MF is itself a ZIP archive.
-function modelXml(file) {
-  let pos = 0, xml = "";
+function modelFiles(file) {
+  let pos = 0;
+  const files = {};
   while (file.readUInt32LE(pos) === 0x04034b50) {
     const start = pos + 30 + file.readUInt16LE(pos + 26), end = start + file.readUInt32LE(pos + 18);
-    if (file.toString("utf8", pos + 30, start) === "3D/3dmodel.model") xml = inflateRawSync(file.subarray(start, end)).toString();
+    files[file.toString("utf8", pos + 30, start)] = inflateRawSync(file.subarray(start, end)).toString();
     pos = end;
   }
-  return xml;
+  return files;
 }
 
 cityTest("Physical game downloads share one snapshot, with cards for PR floors but one solid per lot", async ({ evaluate, navigate, send }) => {
@@ -3969,20 +3993,30 @@ cityTest("Physical game downloads share one snapshot, with cards for PR floors b
     }
     const zip = await readFile(join(dir, "repotown-models.zip"));
     const models = new Map();
-    let pos = 0;
+    let pos = 0, inventory;
     while (zip.readUInt32LE(pos) === 0x04034b50) {
       const start = pos + 30 + zip.readUInt16LE(pos + 26);
       const end = start + zip.readUInt32LE(pos + 18);
       const file = inflateRawSync(zip.subarray(start, end));
       assert.equal(crc32(file), zip.readUInt32LE(pos + 14));
-      models.set(zip.toString("utf8", pos + 30, start), modelXml(file));
+      const name = zip.toString("utf8", pos + 30, start);
+      if (name === "reels.json") inventory = JSON.parse(file.toString());
+      else models.set(name, modelFiles(file));
       pos = end;
     }
     assert.equal(zip.readUInt32LE(zip.length - 6), pos, "central directory offset");
     const kinds = [...models.keys()].filter(name => !name.startsWith("terrain-")).map(name => name.split("-")[1]);
     assert.deepEqual(kinds, ["hall.3mf", "feature.3mf", ...Array(4).fill("issue.3mf"), "meeting.3mf", "meeting.3mf", "npc.3mf"]);
-    for (const [name, model] of models) {
+    assert.equal(new Set(inventory.map(reel => reel.code)).size, inventory.length);
+    const parts = inventory.flatMap(reel => reel.parts.map(part => ({ ...part, code: reel.code })));
+    assert.deepEqual(new Set(parts.map(part => part.file)), new Set(models.keys()));
+    for (const [name, files] of models) {
+      const model = files["3D/3dmodel.model"];
       const palette = [...model.matchAll(/<m:color color="(.+?)"/g)].map(m => m[1]);
+      const reels = JSON.parse(files["Metadata/reels.json"]);
+      assert.deepEqual(reels.map(r => r.target), palette.map(color => color.slice(0, 7)), name);
+      assert.deepEqual(parts.filter(part => part.file === name).sort((a, b) => a.tray - b.tray),
+        reels.map(({ target, code }, tray) => ({ file: name, tray, target, code })), name);
       const heights = [...model.matchAll(/<vertex .+? z="(.+?)"/g)].map(m => Number(m[1]));
       // Each oriented edge must meet exactly one opposite edge, including along the flat base.
       const edges = new Set(), used = new Set(), numbers = new Set();

@@ -1,7 +1,7 @@
 // Extrude public/favicon.svg into public/repotown-mark.3mf, a printable tile with raised streets and blocks.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { printPalette, threeMf } from "../src/engine/ui/print-3mf.js";
+import { printJob, printPalette } from "../src/engine/ui/print-3mf.js";
 
 const MM = 2; // per SVG unit, so the tile is 64 mm wide
 const BASE = 3;
@@ -88,16 +88,18 @@ export function markFacets(svg, visit) {
   }
 }
 
-export function markModel(svg) {
+export function markJob(svg) {
   const facets = [];
   markFacets(svg, (...facet) => facets.push(facet));
   const fills = [...new Set([mark(svg).fill, ...facets.map(f => f[3])])];
   const rgb = fills.map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255));
   const { palette, indices } = printPalette(rgb.flat(), rgb);
-  return threeMf(palette, visit => { for (const [a, b, c, color] of facets) visit(a, b, c, indices[fills.indexOf(color)]); });
+  return printJob(palette, visit => { for (const [a, b, c, color] of facets) visit(a, b, c, indices[fills.indexOf(color)]); });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const file = await markModel(readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8"));
+  const job = markJob(readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8"));
+  const file = await job.file();
   writeFileSync(new URL("../public/repotown-mark.3mf", import.meta.url), Buffer.from(await file.arrayBuffer()));
+  writeFileSync(new URL("../public/repotown-mark.json", import.meta.url), JSON.stringify(job.settings, null, 2) + "\n");
 }

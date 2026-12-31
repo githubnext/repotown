@@ -68,6 +68,19 @@
   #pieces .preview { aspect-ratio:1 }
   #pieces .body { padding:10px 12px 12px }
   #pieces .actions { padding-top:8px }
+  #bambu-lab { scroll-margin-top:24px }
+  #bambu-lab select { max-width:100%; padding:6px 10px; font:inherit; background:var(--canvas); color:var(--ink);
+    border:1px solid var(--border); border-radius:6px }
+  .print-plan { margin:16px 0; padding:20px; border:1px solid var(--border); border-radius:12px }
+  .print-plan .toolbar { justify-content:start; gap:8px }
+  .print-plan p { margin:6px 0 12px; font-size:14px }
+  .print-plan code { display:block; background:var(--inset); padding:12px; border-radius:6px;
+    font:14px/1.6 var(--mono); overflow-wrap:anywhere; user-select:all }
+  #reels { margin:16px 0 20px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+    gap:12px; padding:0; list-style:none }
+  #reels li { display:flex; align-items:center; gap:10px; font-size:14px }
+  #reels i { width:32px; height:32px; border:1px solid var(--border); border-radius:50%; flex:none }
+  #reels strong, #reels span { display:block }
   #town { position:fixed; left:-10000px; top:0; width:960px; height:640px }
   @page { size:4in 7in; margin:0 }
   @media print {
@@ -127,7 +140,7 @@
       <div class="preview"><span class="badge">3D print</span><img class="mark" src="favicon.svg" alt="The RepoTown branch-street mark"></div>
       <div class="body">
         <h3>Branch-street mark</h3>
-        <p>A four-color tile. Match its colors to your filaments and print flat side down without supports.</p>
+        <p>A four-color tile. Print flat side down without supports. <a href="#bambu-lab">Bambu Lab preset and reels</a></p>
         <span class="meta">3MF · 64 × 64 × 11 mm · 4 colors</span>
         <div class="actions"><span class="price">Free</span><a class="button" href="repotown-mark.3mf" download aria-label="Download branch-street mark 3MF">Download 3MF</a></div>
       </div>
@@ -168,13 +181,41 @@
       </div>
       <div class="body">
         <h3>All 3D models</h3>
-        <p>Every tile, NPC and terrain piece for the Creative town in one archive.</p>
+        <p>Every tile, NPC and terrain piece for the Creative town, plus a <a href="#bambu-lab">Bambu Lab reel list</a>.</p>
         <span class="meta">ZIP · multicolor 3MF · 15 mm grid</span>
         <div class="actions"><span class="price">Free</span><button type="button" data-download="models">Download ZIP</button></div>
       </div>
     </li>
   </ul>
   <small role="status" id="shop-status"></small>
+</section>
+
+<section id="bambu-lab" aria-labelledby="bambu-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">3D printing</p>
+      <h2 id="bambu-title">Bambu Lab</h2>
+      <p>Each 3MF includes its preset and reel list. Use a 0.4 mm nozzle, a textured PEI plate and one AMS. Print at 0.2 mm layer height without supports.</p>
+    </div>
+    <button type="button" class="secondary" id="game-reels" disabled>All game reels (JSON)</button>
+  </div>
+  <div class="print-plan">
+    <div class="toolbar">
+      <label for="print-part">Model</label>
+      <select id="print-part"></select>
+      <button type="button" id="print-model">Download 3MF</button>
+      <button type="button" class="secondary" id="print-preset">Preset JSON</button>
+      <button type="button" class="secondary" id="print-reels">Reels JSON</button>
+    </div>
+    <small role="status" id="print-status"></small>
+    <h3>Bambu PLA Basic reels</h3>
+    <p>Suggested matches in default AMS tray order. Each entry shows the reel number and the model’s target color.</p>
+    <ul id="reels"></ul>
+    <h3>Print from the command line</h3>
+    <p>After <a href="https://github.com/githubnext/repotown/blob/main/skills/repotown/references/tiles.md#print-from-the-command-line">CLI setup</a>, run from the RepoTown checkout with the downloaded file. Replace <strong>desk</strong> with your printer profile.</p>
+    <code id="print-command"></code>
+    <p><strong>--print starts the job immediately.</strong> Omit it to preview the tray mapping offline. Check the reels and clear the bed before printing.</p>
+  </div>
 </section>
 
 <section id="pieces" aria-labelledby="pieces-title">

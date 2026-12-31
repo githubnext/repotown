@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { markModel } from "../scripts/logo-3mf.mjs";
+import { markJob } from "../scripts/logo-3mf.mjs";
 
 function entry(zip, name) {
   for (let pos = 0; zip.readUInt32LE(pos) === 0x04034b50;) {
@@ -16,11 +16,15 @@ function entry(zip, name) {
 test("the printable mark matches the favicon and is one watertight four-color solid", async () => {
   const svg = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
   const mark = readFileSync(new URL("../public/repotown-mark.3mf", import.meta.url));
-  const generated = Buffer.from(await (await markModel(svg)).arrayBuffer());
-  for (const name of ["3D/3dmodel.model", "Metadata/project_settings.config"])
+  const generated = Buffer.from(await (await markJob(svg).file()).arrayBuffer());
+  for (const name of ["3D/3dmodel.model", "Metadata/project_settings.config", "Metadata/reels.json"])
     assert.ok(entry(mark, name) === entry(generated, name), "run node scripts/logo-3mf.mjs");
   const xml = entry(mark, "3D/3dmodel.model");
   const settings = JSON.parse(entry(mark, "Metadata/project_settings.config"));
+  assert.deepEqual(settings, JSON.parse(readFileSync(new URL("../public/repotown-mark.json", import.meta.url), "utf8")));
+  const reels = JSON.parse(entry(mark, "Metadata/reels.json"));
+  assert.deepEqual(reels.map(reel => reel.target), settings.filament_colour);
+  assert.equal(new Set(reels.map(reel => reel.code)).size, 4);
   assert.deepEqual(settings.filament_colour, ["#0D1117", "#5FED83", "#3FB950", "#BF8700"]);
   for (const [, index, paint] of xml.matchAll(/<triangle .*? p1="(\d+)".*? paint_color="([^"]+)"/g))
     assert.equal(paint, ["4", "8", "0C", "1C"][Number(index)]);
