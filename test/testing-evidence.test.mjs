@@ -24,6 +24,10 @@ test("out-of-order replay is exact across detail compaction, restore and late co
   }
   const late = { ...original, observedAt: 1000, confirmedAt: 1001, provenance: { oracleId: "changed" } };
   assert.equal(evidenceReceiptStatus(d, original.evidenceId).retained, false);
+  const archived = structuredClone(d);
+  recordTestingEvidence(d, observation(1));
+  recordTestingEvidence(d, { ...original, evidenceId: "alias" });
+  assert.deepEqual(d, archived);
   assert.equal(recordTestingEvidence(d, late), true);
   assert.equal(d.confirmedDetectors[0].provenance.oracleId, "original");
   assert.equal(evidenceReceiptStatus(d, original.evidenceId).observedAt, 1);
@@ -43,6 +47,14 @@ test("out-of-order replay is exact across detail compaction, restore and late co
   for (let i = 1000; i < 1100; i++) recordTestingEvidence(d, observation(i));
   assert.equal(d.evidence.length, 64);
   assert.ok(d.evidence.some(row => row.evidenceId === original.evidenceId));
+});
+
+test("unconfirmed signals cannot evict a confirmed observation from the operator window", () => {
+  const defect = createLatentDefect({ id: "d" });
+  for (let i = 0; i < 2; i++) recordTestingEvidence(defect, { ...observation(i), confirmedAt: i });
+  const visible = structuredClone(defect.evidence);
+  for (let i = 2; i < 130; i++) recordTestingEvidence(defect, observation(i));
+  assert.deepEqual(defect.evidence.filter(row => row.confirmedAt != null), visible);
 });
 
 test("tuple boundaries, explicit identities and investigation links survive archived lookup", () => {

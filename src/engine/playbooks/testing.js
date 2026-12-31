@@ -15,10 +15,10 @@ import { knowledge } from "./knowledge.js";
 import { appendNativeDefectEvidence, recordDefectDiscovery } from "./quality.js";
 import { competency, developer } from "./settings.js";
 import {
-  MAX_CHECK_LOG, MAX_SETTLED_DEFECTS, effectiveReleasePressure, ensureTestingPopulationState,
+  MAX_ACTIVITY_RECEIPTS, MAX_CHECK_LOG, MAX_SETTLED_DEFECTS, effectiveReleasePressure, ensureTestingPopulationState,
   indexTestingDefect, initializeTestingState, lookupTestingDefect, recordActorBelief, retainSettledDefect,
 } from "./testing-state.js";
-import { notifyTestingIncident } from "./testing-incidents.js";
+import { notifyTestingIncident, revealModeledCost } from "./testing-incidents.js";
 import { assertEvidenceCapacity, checkEvidenceCapacity, evidenceForCheck, linkEvidenceInvestigation } from "../testing-evidence.js";
 export { notifyTestingIncident, inspectTestingIncident } from "./testing-incidents.js";
 export { saveTesting } from "./testing-state.js";
@@ -47,7 +47,6 @@ import {
 } from "../testing-model.js";
 
 const clamp01 = v => clamp(v, 0, 1);
-const MAX_ACTIVITY_RECEIPTS = 65536;
 
 function uniform(...parts) {
   return hash(JSON.stringify(parts));
@@ -287,6 +286,10 @@ export function produceTestingDefects(ctx, p) {
   ensureTestingPopulationState(t);
   const nativeBugs = indexNativeDefects(p, p.bugs ?? []);
   const resolvedBugs = indexNativeDefects(p, p.resolved ?? []);
+  if (t.introducedDefectIds.size + nativeBugs.size > MAX_ACTIVITY_RECEIPTS) {
+    const newBugs = [...nativeBugs.values()].filter(b => !t.introducedDefectIds.has(defectKey(b.identity)));
+    if (t.introducedDefectIds.size + newBugs.length > MAX_ACTIVITY_RECEIPTS) fail("Testing defect receipt capacity exceeded");
+  }
   for (const id of nativeBugs.keys()) {
     if (resolvedBugs.has(id)) fail(`Duplicate native defect identity ${id} across active and resolved lists`);
   }
@@ -488,6 +491,7 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
   const previous = t.checkById.get(checkId);
   if (previous) return previous.failure;
   if (t.seenCheckOutcomeMap.has(checkId)) return t.seenCheckOutcomeMap.get(checkId);
+  if (t.legacyCheckIds && t.seenCheckOutcomeMap.has(runKey)) return t.seenCheckOutcomeMap.get(runKey);
   if (t.seenCheckOutcomeMap.size >= MAX_ACTIVITY_RECEIPTS) fail("Testing check receipt capacity exceeded");
   produceTestingDefects(ctx, p);
   const cfg = ctx.config.testing;
@@ -545,7 +549,10 @@ export function evaluateTestingOnPRCheck(ctx, p, run, preview = false, workflowF
     if (!pending.has(defect)) pending.set(defect, []);
     pending.get(defect).push({ ...event, checkId });
   }
-  for (const [d, events] of pending) assertEvidenceCapacity(d, events);
+  for (const [d, events] of pending) {
+    assertEvidenceCapacity(d, events);
+    checkEvidenceCapacity(resolveNativeDefect(d, nativeBugs), events.filter(event => event.detected).length);
+  }
   if (run?.serial != null) run.testingCheckId = checkId;
   const cost = { prId: p.id, checkId, costKind: "runner-execution" };
   t.ledger.charge(`pr-compute:${p.key}:r${p.revision}:${t.chargeSeq++}`, "compute", computeCost, ctx.now, cost);
@@ -700,6 +707,7 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     ? reviewerProfile.capabilities.verification : undefined;
   let found = false;
   const manualDetectedIds = [];
+  let duplicateManual = 0;
   if (manualHours > 0 && manual) {
     for (const d of defects) {
       const bug = resolveNativeDefect(d, nativeBugs);
@@ -716,7 +724,8 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
       if (result.detected) {
         manualDetectedIds.push(d.id);
         if (bug.found || d.confirmedAt != null && d.firstDiscoveredBy && d.firstDiscoveredBy !== reviewerId) {
-          t.stats.duplicateDiscoveryEffortHours += manualHours / Math.max(1, defects.length);
+          // Split observed effort among the findings, not unobserved opportunities.
+          duplicateManual++;
         }
         const wasFound = Boolean(bug.found);
         publishFinding(ctx, p, d, bug, "review", reviewerId, {
@@ -728,10 +737,11 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
       }
     }
   }
+  if (manualDetectedIds.length) t.stats.duplicateDiscoveryEffortHours += manualHours * duplicateManual / manualDetectedIds.length;
   if (!expHours) {
     if (manualHours > 0) {
       verifyTestingRepairs(ctx, p, reviewerId, `manual:${sessionId}`, {
-        componentIds: p.regions?.length ? p.regions : [component],
+        componentIds: [component],
         detectedDefectIds: manualDetectedIds,
       });
     }
@@ -760,31 +770,19 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
   t.stats.documentationCapital = clamp01(t.stats.documentationCapital + session.documentationGain);
   t.stats.duplicateDiscoveryEffortHours += session.duplicateDiscoveryEffortHours ?? 0;
 
-  if (session.corroboratedDefects?.length > 0) {
-    const corroboratedSet = new Set(session.corroboratedDefects);
-    for (const d of defects) {
-      if (!corroboratedSet.has(d.id)) continue;
-      publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", reviewerId, {
-        channel: "exploratory",
-        strategy: (exploration ?? { name: "exploratory" }).name ?? "exploratory",
-        checkId: `exp:${sessionId}`,
-      });
-    }
-  }
-
-  if (session.discoveredDefects.length > 0) {
-    const foundSet = new Set(session.discoveredDefects);
-    for (const d of defects) {
-      if (!foundSet.has(d.id)) continue;
-      publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", reviewerId, {
-        channel: "exploratory",
-        strategy: (exploration ?? { name: "exploratory" }).name ?? "exploratory",
-        checkId: `exp:${sessionId}`,
-      });
+  const detected = new Set([...session.discoveredDefects, ...session.corroboratedDefects]);
+  for (const d of defects) {
+    if (!detected.has(d.id)) continue;
+    publishFinding(ctx, p, d, resolveNativeDefect(d, nativeBugs), "review", reviewerId, {
+      channel: "exploratory", strategy: exploration?.name ?? "exploratory", checkId: `exp:${sessionId}`,
+    });
+    if (session.discoveredDefects.includes(d.id)) {
       for (const comp of d.discoverability.affectedComponents) {
         t.exploratoryInsights.set(comp, clamp01((t.exploratoryInsights.get(comp) ?? 0) + 0.14));
       }
     }
+  }
+  if (session.discoveredDefects.length > 0) {
     for (const regAsset of session.createdRegressionAssets) {
       regAsset.id = `reg:${p.id}:${t.nextAssetSeq++}`;
       t.assets.push(regAsset);
@@ -808,8 +806,8 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
     found = true;
   }
   verifyTestingRepairs(ctx, p, reviewerId, `exp:${sessionId}`, {
-    componentIds: p.regions?.length ? p.regions : [component],
-    detectedDefectIds: [...manualDetectedIds, ...session.discoveredDefects, ...(session.corroboratedDefects ?? [])],
+    componentIds: [component],
+    detectedDefectIds: [...manualDetectedIds, ...detected],
   });
   return found;
 }
@@ -825,9 +823,9 @@ export function applyMergeToTesting(ctx, p, merged, options = {}) {
   const t = ctx.testing;
   if (!t || p.kind !== "pull" || p.testingSettled) return;
   ensureTestingPopulationState(t);
-  p.testingSettled = true;
   const cfg = ctx.config.testing;
   produceTestingDefects(ctx, p);
+  p.testingSettled = true;
   const defects = t.defects.get(p.key) ?? [];
 
   if (merged) {
@@ -851,6 +849,7 @@ export function applyMergeToTesting(ctx, p, merged, options = {}) {
         d.escapedObserved = Boolean(d.confirmedAt != null || d.incidentObservedAt != null);
         d.status = "escaped";
         d.escapedAt = ctx.now;
+        d.releasePressureAtMerge = effectiveReleasePressure(ctx);
         if (sharedIncidentId) d.incidentId ??= String(sharedIncidentId);
         t.settledDefectIds.add(key);
         t.population.escaped++;
@@ -860,17 +859,17 @@ export function applyMergeToTesting(ctx, p, merged, options = {}) {
             defectId: key,
             severity: d.severity,
             tick: ctx.now,
-            attribution: { prId: p.id, valuation: "modeled-expected" },
+            attribution: { prId: p.id, valuation: "modeled-expected", hidden: !d.escapedObserved },
           });
           d.remediationCostCharged = chargeRes.amount;
           d.sharedIncidentBaseDeduplicated = chargeRes.sharedBaseDeduplicated;
-          if (!d.escapedObserved && chargeRes.amount > 0) {
-            t.hiddenEscapeStats.costUsd += chargeRes.amount;
-            t.hiddenEscapeStats.entries += 1;
-            if (chargeRes.sharedBaseDeduplicated) {
-              t.hiddenEscapeStats.deduplicatedEntries += 1;
-            }
-          }
+          d.modeledEntryId = chargeRes.entryId;
+          if (sharedIncidentId) d.modeledIncidentId = String(sharedIncidentId);
+          t.hiddenEscapeStats.costUsd += chargeRes.amount;
+          t.hiddenEscapeStats.entries++;
+          if (chargeRes.sharedBaseDeduplicated) t.hiddenEscapeStats.deduplicatedEntries++;
+          else if (sharedIncidentId) t.hiddenEscapeStats.incidentBases++;
+          if (d.escapedObserved) revealModeledCost(t, d);
         } else {
           d.remediationCostCharged = 0;
         }
@@ -924,14 +923,9 @@ export function recordTestingTriageAndRepair(ctx, _p, ownerId, seconds, checkId 
   const hours = Math.max(0, seconds / 3600);
   t.stats.engineeringHours += hours;
   const triageHours = investigation ? hours : hours * 0.5;
-  const matchingDefects = Array.isArray(check?.evidenceDefectIds)
-    ? check.evidenceDefectIds.map(id => check.repositoryId
-        ? defectKey({ repositoryId: check.repositoryId, changeId: String(check.target), defectId: id }) : id)
-    : checkId
-      ? [...(t.defects?.values() ?? []), t.resolvedDefects ?? []].flat()
-          .filter(d => evidenceForCheck(d, checkId).length)
-          .map(d => defectKey(d.identity))
-      : [];
+  const matchingDefects = checkId ? investigationCandidates(t, check)
+    .filter(d => evidenceForCheck(d, checkId).some(row => row.confirmedAt != null))
+    .map(d => defectKey(d.identity)) : [];
   t.ledger.chargeEngineeringHours(`triage:${ownerId}:${t.chargeSeq++}`, "triage", triageHours, ctx.now, true, {
     prId: _p?.id,
     checkId: checkId ?? undefined,
@@ -991,6 +985,14 @@ function pushInvestigationRecord(t, record) {
       t.archivedTotals.diagnosisLatencyCount++;
     }
   }
+}
+
+function investigationCandidates(t, check) {
+  if (!check) return [];
+  return Array.isArray(check.evidenceDefectIds)
+    ? [...new Set(check.evidenceDefectIds)].map(id => lookupTestingDefect(t, check.repositoryId
+      ? { repositoryId: check.repositoryId, changeId: String(check.target), defectId: id } : id)).filter(Boolean)
+    : [...t.defectById.values()];
 }
 
 export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefined, confidence = undefined, options = {}) {
@@ -1080,11 +1082,7 @@ export function recordTestingInvestigation(ctx, ownerId, run, diagnosis = undefi
   const confirmedEvidenceIds = [];
   const defectIds = [];
   const confirmedDefectIds = [];
-  const candidateDefects = Array.isArray(check.evidenceDefectIds)
-    ? [...new Set(check.evidenceDefectIds)].map(id => lookupTestingDefect(t, check.repositoryId
-      ? { repositoryId: check.repositoryId, changeId: String(check.target), defectId: id } : id)).filter(Boolean)
-    : [...(t.defects?.values() ?? []), t.resolvedDefects ?? []].flat();
-  for (const defect of candidateDefects) {
+  for (const defect of investigationCandidates(t, check)) {
     let matched = false;
     let confirmedMatched = false;
     for (const row of evidenceForCheck(defect, check.checkId)) {

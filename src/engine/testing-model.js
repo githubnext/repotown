@@ -1317,11 +1317,11 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     };
   }
 
-  function recordAttribution(row) {
+  function recordAttribution(row, hidden) {
     attributions.push(row);
-    while (attributions.length > MAX_LEDGER_ATTRIBUTIONS) {
-      const oldest = attributions.shift();
-      if (!oldest) break;
+    // Unobserved valuations must never displace an operational charge.
+    if (hidden || attributions.length > MAX_LEDGER_ATTRIBUTIONS) {
+      const oldest = hidden ? attributions.pop() : attributions.shift();
       archivedAttributionCount++;
       const bucket = (archivedByCostKind[oldest.costKind] ??= { count: 0, amount: 0, hours: 0 });
       bucket.count++;
@@ -1363,7 +1363,7 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     if (category === "design" || category === "manualExecution") bucket.manualCost += amount;
     else if (category === "incidentRemediation") bucket.incidentCost += amount;
     else bucket.automatedCost += amount;
-    if (row) recordAttribution(row);
+    if (row) recordAttribution(row, attribution.hidden === true);
     return amount;
   }
 
@@ -1545,6 +1545,7 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     baselineCost = 0,
     baselineDefects = 0,
     baselineSeverityDefects = 0,
+    operational = false,
   } = {}) {
     if (resolvedMeasurementVersion === 2 &&
         [avoidedIncidentCost, automatedAvoidedIncidentCost === undefined ? 0 : automatedAvoidedIncidentCost]
@@ -1571,7 +1572,7 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     const automationRoi = automatedTotal > 0 ? (autoBenefitTotal - automatedTotal) / automatedTotal : 0;
 
     // Realized break-even tick where cumulative automation avoided incident value >= cumulative automation investment.
-    const sorted = timeline.slice().sort((a, b) => a.tick - b.tick);
+    const sorted = timeline.filter(row => !operational || row.automatedCost || row.manualCost).sort((a, b) => a.tick - b.tick);
     const totalTicks = sorted.length ? Math.max(1, sorted.at(-1).tick + 1) : 1;
     const avoidedPerTick = autoBenefitTotal / totalTicks;
     let cumAuto = 0;
@@ -2038,7 +2039,7 @@ export function runExploratorySession({
     });
     if (!res.observed) continue;
     const first = recordTestingEvidence(defect, {
-      strategy: resolvedStrategy.name, actor, channel: resolvedStrategy.execution === "human" ? "manual" : "automated",
+      strategy: resolvedStrategy.name, actor, channel: resolvedStrategy.execution === "human" ? "exploratory" : "automated",
       checkId: sessionId, observedAt: tick, confirmedAt: res.detected ? tick : null,
     });
     if (!res.detected) observations.push(defect.id);
@@ -2084,7 +2085,8 @@ export function runExploratorySession({
   return {
     discoveredDefects: discovered.map(resultKey),
     corroboratedDefects: corroborated.map(resultKey),
-    duplicateDiscoveryEffortHours: candidates.length > 0 ? corroborated.length * perDefectHours : 0,
+    duplicateDiscoveryEffortHours: corroborated.length
+      ? hours * corroborated.length / (discovered.length + corroborated.length) : 0,
     unexpectedObservations: observations,
     createdRegressionAssets,
     documentationGain: clamp(addedDocumentation, 0, 0.35),
@@ -2441,8 +2443,8 @@ export function computeQualityMeasurements({
     ? (sum(verificationSamples) + (useVerifiedRepairRecords ? (archived.verificationLatencyHoursSum ?? 0) : 0)) /
       totalVerificationsCount
     : null;
-  const pendingVerifications = repairs.length > 0
-    ? repairs.filter(r =>
+  const pendingVerifications = repairs.length > 0 || archived.pendingVerifications
+    ? (archived.pendingVerifications ?? 0) + repairs.filter(r =>
         (r.outcome === "resolved" || r.outcome === "partial" || (r.resolvedDefectIds?.length ?? 0) > 0) &&
         (r.verificationStatus === "pending" || r.verifiedAt == null)).length
     : confirmedList.filter(d => d.status === "fixed" && d.verifiedAt == null).length;

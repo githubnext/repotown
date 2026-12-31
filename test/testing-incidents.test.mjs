@@ -5,12 +5,16 @@ import { defectKey } from "../src/engine/defect-identity.js";
 import {
   applyMergeToTesting,
   initializeTesting,
+  inspectTestingDefect,
   inspectTestingIncident,
   notifyTestingIncident,
+  produceTestingDefects,
   saveTesting,
+  stepTestingOrganization,
   testingSettings,
   testingSnapshot,
 } from "../src/engine/playbooks/testing.js";
+import { recordTestingEvidence } from "../src/engine/testing-model.js";
 
 function town(escapeValuationPolicy = undefined) {
   const roster = () => ["alice", "bob"];
@@ -37,6 +41,47 @@ function escape(ctx, id, repo = "default") {
 function restore(ctx) {
   initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
 }
+
+test("hidden postings cannot reassign a visible shared base, evict known work or move its payback date", () => {
+  function build(hidden) {
+    const ctx = town();
+    const p = {
+      kind: "pull", key: "fix", id: "fix", revision: 0, regions: ["billing"], resolved: [],
+      bugs: [{ id: "fixed", type: "correctness", origin: 0 }],
+    };
+    produceTestingDefects(ctx, p);
+    const fixed = ctx.testing.defects.get(p.key)[0];
+    recordTestingEvidence(fixed, { actor: "CI", strategy: "traditional-ci", checkId: "run", observedAt: 10, confirmedAt: 10 });
+    fixed.testingDiscovery = true;
+    ctx.testing.ledger.charge("compute", "compute", .04, 10, { checkId: "run", defectId: fixed.id });
+    p.resolved.push({ ...p.bugs.pop(), verificationStatus: "passed" });
+    applyMergeToTesting(ctx, p, true);
+    ctx.now = 500;
+    const shared = { ...p, id: "shared", key: "shared", resolved: [], testingSettled: false,
+      bugs: (hidden ? ["hidden", "known"] : ["known"]).map(id => ({ id, type: "correctness", origin: 0 })) };
+    produceTestingDefects(ctx, shared);
+    const known = ctx.testing.defects.get(shared.key).at(-1);
+    recordTestingEvidence(known, { actor: "CI", strategy: "traditional-ci", checkId: "confirm", observedAt: 500, confirmedAt: 500 });
+    applyMergeToTesting(ctx, shared, true, { incidentId: "shared-model" });
+    for (let i = 0; i < 513; i++) {
+      ctx.now++;
+      applyMergeToTesting(ctx, {
+        ...shared, id: `p${i}`, key: `p${i}`, testingSettled: false,
+        bugs: hidden ? [{ id: "b", type: "correctness", origin: 0 }] : [],
+      }, true);
+    }
+    restore(ctx);
+    ctx.now = 86400;
+    stepTestingOrganization(ctx);
+    return {
+      public: testingSnapshot(ctx), known: inspectTestingDefect(ctx, known.id),
+      fixed: inspectTestingDefect(ctx, fixed.id), decisions: ctx.testing.decisionsLog,
+    };
+  }
+  const clean = build(false);
+  assert.ok(clean.fixed && clean.known && clean.decisions.length);
+  assert.deepEqual(build(true), clean);
+});
 
 test("a production symptom pays only the realized base; diagnosis, not suspicion, can teach an escape", () => {
   const ctx = town("realized-incident");

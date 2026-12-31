@@ -42,10 +42,17 @@ function visibleId(t, id) {
 
 function observableRepair(t, attempt, includeRegressions = false) {
   const { introducedDefectIds, ...repair } = attempt;
+  const visible = id => {
+    if (!attempt.repositoryId) return visibleId(t, id);
+    return [...(t.localDefectKeys.get(id) ?? [])].some(key => {
+      const d = t.defectById.get(key);
+      return d.identity.repositoryId === attempt.repositoryId && isPlayerObservableDefect(d);
+    });
+  };
   for (const key of ["defectIds", "targetDefectIds", "resolvedDefectIds", "incompleteDefectIds"]) {
-    if (Array.isArray(repair[key])) repair[key] = repair[key].filter(id => visibleId(t, id));
+    if (Array.isArray(repair[key])) repair[key] = repair[key].filter(visible);
   }
-  if (includeRegressions) repair.introducedDefectIds = (introducedDefectIds ?? []).filter(id => visibleId(t, id));
+  if (includeRegressions) repair.introducedDefectIds = (introducedDefectIds ?? []).filter(visible);
   return repair;
 }
 
@@ -53,6 +60,7 @@ function projectEconomics(ctx, defects, truth) {
   const t = ctx.testing;
   const confirmed = defects.filter(d => d.status === "confirmed" || d.status === "fixed" || d.confirmedAt != null);
   const ledgerSummary = t.ledger.summary({
+    operational: !truth,
     avoidedIncidentCost: t.avoidedIncidentCost,
     uniqueConfirmedDefects: confirmed.length,
     severityWeightedDefects: confirmed.reduce((s, d) => s + d.severity, 0),
@@ -79,7 +87,7 @@ function projectEconomics(ctx, defects, truth) {
       const visibleCost = amount => Math.max(0, amount - costUsd);
       ledgerSummary.categories.incidentRemediation = visibleCost(ledgerSummary.categories.incidentRemediation);
       ledgerSummary.incidentCost = visibleCost(ledgerSummary.incidentCost);
-      ledgerSummary.lifetimeOwnershipCost = visibleCost(ledgerSummary.lifetimeOwnershipCost);
+      ledgerSummary.lifetimeOwnershipCost = ledgerSummary.testingCost + ledgerSummary.incidentCost;
       ledgerSummary.entriesCharged = Math.max(0, ledgerSummary.entriesCharged - entries);
       const classes = reconciliation.costClassesUsd;
       classes.incidentRemediation = Number(visibleCost(classes.incidentRemediation).toFixed(2));
@@ -90,6 +98,7 @@ function projectEconomics(ctx, defects, truth) {
         Math.abs(reconciliation.residualUsd) <= 0.02;
       reconciliation.netOwnershipCostUsd = Number((reconciliation.totalExpenditureUsd - reconciliation.avoidedIncidentCostUsd).toFixed(2));
       reconciliation.entriesCharged = Math.max(0, reconciliation.entriesCharged - entries);
+      reconciliation.sharedIncidentsCount -= t.hiddenEscapeStats.incidentBases ?? 0;
       reconciliation.deduplicatedIncidentEntries = Math.max(0, reconciliation.deduplicatedIncidentEntries - deduplicatedEntries);
     }
   }
@@ -414,7 +423,7 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     else if (exercisingAssets.every(a => a.oracleQuality < 0.6)) reasons.push("low-oracle-quality");
     if ((ctx.config?.testing?.environmentFidelity ?? 1) < 0.65) reasons.push("low-environment-fidelity");
     if (!confirmations.some(c => ["review", "exploratory"].includes(c.channel))) reasons.push("no-confirmed-review-finding");
-    if (effectiveReleasePressure(ctx) > 0.65) reasons.push("merged-under-release-pressure");
+    if (defect.releasePressureAtMerge > 0.65) reasons.push("merged-under-release-pressure");
     if (evidenceList.some(ev => ev.symptom && !ev.detected && ev.confirmedAt == null)) reasons.push("flaky-or-unconfirmed-signal");
     if (!reasons.length) reasons.push("cause-unknown");
     escapeExplanation = {
@@ -427,6 +436,19 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
 
   const key = defectKey(defect.identity);
   const attribution = economicAttribution(t, { defectId: key }, truth);
+  if (!truth && defect.modeledEntryId && defect.observableModeledCost != null) {
+    const entries = attribution.entries.filter(row => row.entryId !== defect.modeledEntryId);
+    const baseCharged = defect.visibleSharedBase ? 0 : t.ledger.pricing.incidentBaseCost;
+    entries.push({
+      entryId: defect.modeledEntryId, defectId: key, tick: defect.escapedAt,
+      category: "incidentRemediation", costKind: "incident-remediation", valuation: "modeled-expected",
+      ...(defect.modeledIncidentId && { incidentId: defect.modeledIncidentId }),
+      sharedBaseDeduplicated: defect.visibleSharedBase, baseCharged,
+      severityCharged: defect.observableModeledCost - baseCharged, amount: defect.observableModeledCost,
+    });
+    attribution.entries = entries;
+    attribution.totalAmountUsd = Number(entries.reduce((s, e) => s + e.amount, 0).toFixed(2));
+  }
   const seenIds = new Set();
   const duplicateEntryIds = [];
   for (const e of attribution.entries) {
@@ -445,10 +467,11 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     const evList = profile?.beliefs?.beliefEvidence ?? [];
     const related = evList.filter(ev =>
       typeof ev.id === "string" && (
-        ev.id.includes(defect.id) ||
+        ev.id === `discovery:${defect.identity.originatingChangeId}:${key}:${actorId}` ||
+        ev.id === `agent-defect:${defect.identity.originatingChangeId}:${key}:${actorId}` ||
         [...invIds].some(invId => ev.id.startsWith(`${invId}:`)) ||
         [...repIds].some(repId => ev.id.startsWith(`repair:${repId}:`)) ||
-        linkedIncidents.some(inc => ev.id.includes(`incident:${inc.incidentId}`))
+        linkedIncidents.some(inc => ev.id === `incident:${inc.incidentId}:agent:${actorId}`)
       )
     );
     if (related.length) {
@@ -491,7 +514,7 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     duplicateAttributionAudit: {
       hasDuplicateEntryIds: duplicateEntryIds.length > 0,
       duplicateEntryIds,
-      sharedIncidentDeduplicated: Boolean(defect.sharedIncidentBaseDeduplicated) ||
+      sharedIncidentDeduplicated: Boolean(truth ? defect.sharedIncidentBaseDeduplicated : defect.visibleSharedBase) ||
         attribution.entries.some(e => e.sharedBaseDeduplicated === true) ||
         linkedIncidents.some(inc => inc.sharedBaseDeduplicated === true),
       avoidedCreditClaimedOnce: Boolean(t.creditedAvoidedDefectIds?.has(defectKey(defect.identity))),

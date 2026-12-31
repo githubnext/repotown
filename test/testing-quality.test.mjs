@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { findDefects, revise, validateDefects, verifyNativeRepairs } from "../src/engine/playbooks/quality.js";
 import { isContributor } from "../src/engine/playbooks/review-requirements.js";
-import { defectKey, defectReference, indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
+import { defectIdentityId, defectKey, defectReference, indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
 import { sanitizeTestingState, testingCommandReply } from "../src/engine/clover.js";
 import {
   DEVELOPER_ROLES,
@@ -118,6 +118,7 @@ test("restored evidence rejects replay after detail and short identity windows e
 });
 
 test("a shared commit, change number and local bug ID do not join repositories or independent campaign branches", () => {
+  assert.notEqual(defectIdentityId("a", "bug:b"), defectIdentityId("a:bug", "b"));
   const ctx = context();
   initializeTesting(ctx);
   const changes = ["org/main", "fork/main"].map((repo, i) => ({
@@ -140,6 +141,19 @@ test("a shared commit, change number and local bug ID do not join repositories o
   assert.deepEqual(inspectTestingDefect(ctx, a.defectId), inspectTestingDefect(ctx, defectReference(a)));
   assert.equal(testingSnapshot(ctx, true).groundTruth.population.repository.introduced, 2);
   assert.equal(testingSnapshot(ctx).confirmedDefects.length, 1);
+});
+
+test("an imported unqualified check receipt prevents replay in its historical town", () => {
+  const ctx = context(), p = pull();
+  initializeTesting(ctx);
+  evaluateTestingOnPRCheck(ctx, p, { serial: 1 }, false, "flake");
+  const saved = saveTesting(ctx.testing);
+  delete saved.qualityStateVersion;
+  initializeTesting(ctx, saved);
+  p.repo = "sample/historical";
+  const before = saveTesting(ctx.testing);
+  assert.equal(evaluateTestingOnPRCheck(ctx, p, { serial: 1 }), "flake");
+  assert.deepEqual(saveTesting(ctx.testing), before);
 });
 
 test("quality check reports a finding once and updates observed quality", () => {

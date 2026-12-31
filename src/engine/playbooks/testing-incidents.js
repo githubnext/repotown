@@ -5,6 +5,7 @@ import { fail } from "../util.js";
 import {
   ensureTestingPopulationState,
   lookupTestingDefect,
+  MAX_ACTIVITY_RECEIPTS,
   MAX_SETTLED_DEFECTS,
   recordActorBelief,
 } from "./testing-state.js";
@@ -85,15 +86,31 @@ function charge(t, incident, now, defect = null) {
   }
 }
 
+// Allocate a shared model base to the first *visible* association, independently
+// of privileged posting order. No second ledger charge or labor is created.
+export function revealModeledCost(t, defect) {
+  const hidden = t.hiddenEscapeStats;
+  const group = defect.modeledIncidentId;
+  const shared = Boolean(group && t.observableModeledIncidents.has(group));
+  if (group && !shared) {
+    t.observableModeledIncidents.add(group);
+    hidden.incidentBases--;
+  }
+  const amount = (defect.remediationCostCharged ?? 0) +
+    (Number(Boolean(defect.sharedIncidentBaseDeduplicated)) - Number(shared)) * t.ledger.pricing.incidentBaseCost;
+  hidden.costUsd = Math.max(0, hidden.costUsd - amount);
+  hidden.entries--;
+  if (shared) hidden.deduplicatedEntries--;
+  defect.observableModeledCost = amount;
+  defect.visibleSharedBase = shared;
+  return amount;
+}
+
 function confirmEscape(t, incident, defect, evidence) {
   if (incident.valuation === "realized-incident") {
     charge(t, incident, evidence.confirmedAt, defect);
-  } else if (!defect.escapedObserved && defect.remediationCostCharged > 0) {
-    const hidden = t.hiddenEscapeStats;
-    hidden.costUsd = Math.max(0, hidden.costUsd - defect.remediationCostCharged);
-    hidden.entries--;
-    if (defect.sharedIncidentBaseDeduplicated) hidden.deduplicatedEntries--;
-    incident.revealedModeledCost += defect.remediationCostCharged;
+  } else if (!defect.escapedObserved && (defect.modeledEntryId || defect.remediationCostCharged > 0)) {
+    incident.revealedModeledCost += revealModeledCost(t, defect);
   }
   if (defect.incidentObservedAt == null) {
     defect.incidentId = incident.incidentId;
@@ -135,6 +152,7 @@ export function notifyTestingIncident(ctx, input = {}) {
   }
   ensureTestingPopulationState(t);
   const seen = t.notifiedIncidentSet.has(incidentId);
+  if (!seen && t.notifiedIncidentSet.size >= MAX_ACTIVITY_RECEIPTS) fail("Testing incident receipt capacity exceeded");
   const prior = seen ? t.incidents.find(row => row.incidentId === incidentId) : null;
   if (seen && !prior?.attributionHistory) {
     if (input.investigationId || input.defectIds?.length || input.defectRefs?.length ||

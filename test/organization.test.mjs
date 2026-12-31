@@ -652,7 +652,8 @@ test("only resolved production incidents teach the responder and create response
   run(w, 1);
   const responder = actor(w, "mona"), resolved = w.production.incidents.filter(i => i.resolved);
   assert.ok(resolved.length > 0);
-  assert.ok(responder.skills.some(s => JSON.parse(s.path)[1] === "ops"));
+  const operations = responder.skills.map(s => JSON.parse(s.path)).filter(([, domain]) => domain === "ops");
+  assert.deepEqual(operations.map(([, , region]) => region), ["incident-response"]);
   const count = responder.evidence.find(r => r.kind === "response" && r.domain === "ops").good;
   assert.equal(Math.ceil(count), resolved.length);
   assert.ok(actor(w, "ducky").edges.some(e => e.to === "mona" && e.reliability > 0));

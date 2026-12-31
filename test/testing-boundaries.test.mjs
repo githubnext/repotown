@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { recordTestingEvidence } from "../src/engine/testing-model.js";
 import {
-  applyMergeToTesting, initializeTesting, inspectTestingDefect, produceTestingDefects, qualitySummary,
+  applyMergeToTesting, evaluateExploratoryReviewTesting, initializeTesting, inspectTestingDefect, produceTestingDefects, qualitySummary,
   saveTesting, testingSettings, testingSnapshot, verifyTestingRepairs,
 } from "../src/engine/playbooks/testing.js";
 
@@ -65,6 +65,22 @@ test("resynchronizing an append-only repair history does not replay compacted la
   assert.deepEqual(saveTesting(ctx.testing), before);
   assert.equal(ctx.testing.archivedTotals.verificationLatencyCount + ctx.testing.repairs.length, 513);
   assert.equal(ctx.testing.archivedTotals.repairLatencyCount + ctx.testing.repairs.length, 513);
+});
+
+test("pending attempts stay censored through compaction and a review of a different region", () => {
+  const { ctx, p, defect } = fixture();
+  ctx.config.developers = {};
+  p.regions = ["ui", "core"];
+  p.repair.attempts = Array.from({ length: 513 }, (_, i) => ({
+    repairId: `r:${i}`, actorId: "alice", at: 1, outcome: "resolved", resultingRevision: 0,
+    verificationStatus: "pending", resolvedDefectIds: [defect.id],
+  }));
+  produceTestingDefects(ctx, p);
+  initializeTesting(ctx, saveTesting(ctx.testing));
+  evaluateExploratoryReviewTesting(ctx, p, "bob", 120);
+  assert.equal(qualitySummary(ctx).qualityMeasurements.censoring.pendingVerifications, 513);
+  verifyTestingRepairs(ctx, p, "bob", "review", { componentIds: ["core"], detectedDefectIds: [] });
+  assert.equal(qualitySummary(ctx).qualityMeasurements.censoring.pendingVerifications, 0);
 });
 
 test("closing a suspected defect cannot disclose it through snapshots, linked repairs, or inspection", () => {

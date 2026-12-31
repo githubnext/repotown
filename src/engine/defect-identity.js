@@ -30,7 +30,8 @@ export function defectIdentityId(changeId, nativeDefectId) {
   }
   const change = String(changeId);
   const native = String(nativeDefectId);
-  return change.includes(":bug:") || native.includes(":bug:") || change.startsWith("[")
+  return change.includes(":bug:") || native.includes(":bug:") || change.endsWith(":bug") ||
+    native.startsWith("bug:") || change.startsWith("[")
     ? JSON.stringify([change, native])
     : `${change}:bug:${native}`;
 }

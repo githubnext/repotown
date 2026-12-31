@@ -2387,7 +2387,7 @@ export function createPlaybooks(host, saved) {
       if (ctx?.org && incident?.resolved && !incident.unverified && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
         ctx.org.resolution = incident.id;
         // Recovery establishes operations experience, not knowledge of a suspected cause.
-        const p = { repo: ctx.model.name, domain: "ops", regions: [] };
+        const p = { repo: ctx.model.name, domain: "ops", regions: ["incident-response"] };
         const effortSeconds = Math.round(incident.engineeringHours * HOUR);
         participate(ctx, incident.owner, "response", effortSeconds);
         practice(ctx, incident.owner, p, 1, "resident", `incident:${incident.id}:${incident.owner}`);

@@ -21,6 +21,7 @@ function ledgerRatesFromConfig(cfg) {
 
 export const MAX_SETTLED_DEFECTS = 512;
 export const MAX_CHECK_LOG = 96;
+export const MAX_ACTIVITY_RECEIPTS = 65536;
 
 export function createDefaultPopulation() {
   return {
@@ -68,6 +69,7 @@ function createDefaultHiddenEscapeStats() {
     costUsd: 0,
     entries: 0,
     deduplicatedEntries: 0,
+    incidentBases: 0,
   };
 }
 
@@ -108,13 +110,14 @@ function migrateSavedTestingDefect(rawDefect, fallbackChangeId = null) {
   }
   const components = d.discoverability?.affectedComponents?.length
     ? d.discoverability.affectedComponents
-    : ["core"];
+    : d.affectedComponents?.length ? d.affectedComponents : ["core"];
   if (!d.identity) {
+    d.codeRevision ??= "historical-unknown";
     d.identity = createDefectIdentity({
       defectId: d.id,
       repositoryId: d.repository ?? "default",
       originatingChangeId: String(d.introducedBy ?? fallbackChangeId ?? "historical-unknown"),
-      originatingRevision: d.codeRevision ?? 0,
+      originatingRevision: d.codeRevision,
       introducedAt: Number.isFinite(d.introducedAt) ? d.introducedAt : 0,
       affectedComponents: components,
       ...(d.originDefectId ? { parentDefectId: String(d.originDefectId) } : {}),
@@ -281,6 +284,10 @@ function rebuildTestingIndexes(t) {
   for (const d of t.resolvedDefects) indexTestingDefect(t, d);
   for (const d of t.retiredDefects) indexTestingDefect(t, d);
   for (const d of t.operationalEscapes.values()) indexTestingDefect(t, d);
+  t.observableModeledIncidents = new Set();
+  for (const d of t.defectById.values()) {
+    if (d.escapedObserved && d.modeledIncidentId) t.observableModeledIncidents.add(d.modeledIncidentId);
+  }
 
   t.checkById = new Map();
   for (const c of t.checkLog ?? []) if (c?.checkId) t.checkById.set(c.checkId, c);
@@ -315,6 +322,10 @@ export function initializeTestingState(ctx, saved, initialAssets) {
       fail("Invalid saved testing state");
     }
     const ledger = createTestingLedger(ledgerRatesFromConfig(cfg), saved.ledger);
+    if (saved.qualityStateVersion == null && (saved.stats.runs > (saved.seenCheckOutcomes?.length ?? 0) ||
+        saved.evaluatedReviewSessions?.length >= 512)) {
+      fail("Unsupported historical testing replay: incomplete check or review receipts");
+    }
     const defects = new Map();
     for (const entry of saved.defects) {
       if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string" || !Array.isArray(entry[1])) {
@@ -405,6 +416,7 @@ export function initializeTestingState(ctx, saved, initialAssets) {
       archivedTotals,
       hiddenEscapeStats,
       operationalEscapes,
+      legacyCheckIds: saved.legacyCheckIds ?? saved.qualityStateVersion == null,
       seenCheckOutcomes: Array.isArray(saved.seenCheckOutcomes) ? structuredClone(saved.seenCheckOutcomes) : [],
       beliefs: new Map(structuredClone(saved.beliefs)),
       exploratoryInsights: new Map(structuredClone(saved.exploratoryInsights)),
@@ -494,6 +506,7 @@ export function initializeTestingState(ctx, saved, initialAssets) {
 export function saveTesting(testing) {
   return structuredClone({
     qualityStateVersion: 2,
+    ...(testing.legacyCheckIds && { legacyCheckIds: true }),
     nextAssetSeq: testing.nextAssetSeq,
     chargeSeq: testing.chargeSeq,
     releasePressureOverride: testing.releasePressureOverride,
@@ -595,7 +608,9 @@ export function retainSettledDefect(t, listKey, defect) {
   indexTestingDefect(t, defect);
   while (list.length > MAX_SETTLED_DEFECTS) {
     // Prefer evicting verified/settled records ahead of defects awaiting independent verification.
-    let evictIdx = list.findIndex(d => d !== defect && d?.verificationStatus !== "pending");
+    let evictIdx = list.findIndex(d => d.status === "escaped" && !d.escapedObserved);
+    if (evictIdx < 0) evictIdx = list.findIndex(d => d.confirmedAt == null && d.status === "retired");
+    if (evictIdx < 0) evictIdx = list.findIndex(d => d !== defect && d?.verificationStatus !== "pending");
     if (evictIdx < 0) evictIdx = 0;
     const [evicted] = list.splice(evictIdx, 1);
     const key = defectKey(evicted.identity);
@@ -606,8 +621,23 @@ export function retainSettledDefect(t, listKey, defect) {
       // A merged but unresolved defect remains an operational target. Drop
       // sampling parameters, not evidence or the ability to diagnose it again.
       const { category, regression, affectedComponents } = evicted.discoverability;
-      evicted.discoverability = { category, regression, affectedComponents };
-      t.operationalEscapes.set(key, evicted);
+      const compact = {
+        id: evicted.id, identity: evicted.identity, codeRevision: evicted.codeRevision,
+        repository: evicted.repository, ownerTeam: evicted.ownerTeam, severity: evicted.severity,
+        introducedAt: evicted.introducedAt, status: evicted.status, escapedAt: evicted.escapedAt,
+        escapedObserved: evicted.escapedObserved, discoverability: { category, regression, affectedComponents },
+        discoveredBy: evicted.discoveredBy, evidence: evicted.evidence,
+      };
+      for (const field of ["authorBom", "implementationProvenance", "originDefectId", "originatingRepairId",
+        "incidentId", "incidentObservedAt", "firstObservedAt", "confirmedAt", "firstDiscoverySource",
+        "firstConfirmationEvidenceId", "confirmedDetectorKeys", "confirmedDetectors", "evidenceReceipts",
+        "archivedEvidenceCount", "archivedConfirmedEvidenceCount", "historicalAttributionUnknown",
+        "remediationCostCharged", "sharedIncidentBaseDeduplicated", "modeledIncidentId", "modeledEntryId",
+        "observableModeledCost", "visibleSharedBase", "releasePressureAtMerge"]) {
+        if (evicted[field] != null) compact[field] = evicted[field];
+      }
+      t.operationalEscapes.set(key, compact);
+      t.defectById.set(key, compact);
       continue;
     } else {
       t.population.archivedResolved++;

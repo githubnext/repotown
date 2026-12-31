@@ -4,6 +4,7 @@ import { clamp, fail, isObject } from "./util.js";
 const MAX_DEFECT_EVIDENCE = 64;
 export const MAX_EVIDENCE_RECEIPTS = 4096;
 const archivedByCheck = new WeakMap();
+const opaqueIds = new WeakMap();
 
 const identifier = value => typeof value === "string" && value.length > 0;
 const time = value => Number.isFinite(value) && value >= 0;
@@ -115,13 +116,8 @@ function prepare(defect, observation) {
   const candidate = { ...row, evidenceId };
   validateIdentity(candidate);
   if (observation.defectId != null && observation.defectId !== defect.id) fail("Conflicting testing evidence defect");
-  let previous = observation.evidenceId == null ? findEvidence(defect, evidenceId) : referenced;
-  if (!previous && observation.evidenceId == null) {
-    // Preserve references in pre-receipt snapshots. The old delimiter key alone was ambiguous.
-    const oldId = `${row.defectId}@${row.revision}:${row.channel}:${row.strategy}:${row.assetId ?? "none"}:${row.actorId}:${row.checkId}:${row.attempt}`;
-    const legacy = findEvidence(defect, oldId);
-    if (legacy && JSON.stringify(identity(legacy)) === key) previous = legacy;
-  }
+  const alias = opaqueIds.get(defect.evidence)?.get(key);
+  const previous = referenced ?? findEvidence(defect, alias ?? key);
   if (previous && JSON.stringify(identity(previous)) !== key) fail("Conflicting testing evidence identity");
   return { row: previous ?? candidate, previous, key };
 }
@@ -142,14 +138,23 @@ export function assertEvidenceCapacity(defect, observations) {
     if (pending.has(row.evidenceId) && pending.get(row.evidenceId) !== key) fail("Conflicting testing evidence identity");
     pending.set(row.evidenceId, key);
   }
-  checkEvidenceCapacity(defect, pending.size);
+  checkEvidenceCapacity(defect, new Set(pending.values()).size);
+}
+
+function rememberOpaqueId(evidence, key, id) {
+  if (key === id) return;
+  if (!opaqueIds.has(evidence)) opaqueIds.set(evidence, new Map());
+  opaqueIds.get(evidence).set(key, id);
 }
 
 function compact(defect, newest) {
   const { evidence } = defect;
   if (evidence.length <= MAX_DEFECT_EVIDENCE) return;
   const removable = row => row !== newest && row !== evidence[0] && row.evidenceId !== defect.firstConfirmationEvidenceId;
-  let index = evidence.findIndex(row => removable(row) && !row.investigationId && !row.investigationIds?.length);
+  let index = evidence.findIndex(row => removable(row) && row.confirmedAt == null && !row.investigationId);
+  if (index < 0) index = evidence.findIndex(row => row.confirmedAt == null && row !== newest);
+  if (index < 0 && newest.confirmedAt == null) index = evidence.indexOf(newest);
+  if (index < 0) index = evidence.findIndex(row => removable(row) && !row.investigationId && !row.investigationIds?.length);
   if (index < 0) index = evidence.findIndex(removable);
   const [row] = evidence.splice(index, 1);
   const tuple = identity(row);
@@ -188,7 +193,7 @@ export function recordNativeEvidence(bug, defectId, observation) {
 
 // One observation per detector, channel and attempt. Confirmation is a transition, not a new observation.
 export function recordTestingEvidence(defect, observation) {
-  const { row, previous } = prepare(defect, observation);
+  const { row, previous, key } = prepare(defect, observation);
   checkEvidenceCapacity(defect, previous ? 0 : 1);
   const { observedAt = previous?.observedAt, confirmedAt = null, confidence, investigationId } = observation;
   if (!time(observedAt) || confirmedAt != null && !time(confirmedAt)) fail("Invalid testing evidence time");
@@ -205,6 +210,7 @@ export function recordTestingEvidence(defect, observation) {
     row.observedAt = observedAt;
     row.confidence = Number.isFinite(confidence) ? clamp(confidence, 0, 1) : 0.5;
     (defect.evidence ??= []).push(row);
+    rememberOpaqueId(defect.evidence, key, row.evidenceId);
   } else if (archived && first) {
     // Promote the first actual confirmation back into the pinned detail window.
     archivedByCheck.get(defect.evidenceReceipts)?.get(row.checkId)?.delete(row.evidenceId);
@@ -246,11 +252,17 @@ export function restoreEvidenceReceipts(defect) {
   checkEvidenceCapacity(defect, 0);
   if (archived.length !== (defect.archivedEvidenceCount ?? 0)) fail("Invalid saved testing evidence receipt count");
   const seen = new Set();
+  const tuples = new Set();
+  opaqueIds.delete(evidence);
   function verify(row) {
     validateIdentity(row, true);
     if (row.defectId !== defect.id || seen.has(row.evidenceId) || !time(row.observedAt) ||
         row.confirmedAt != null && !time(row.confirmedAt)) fail("Invalid saved testing evidence receipt");
     seen.add(row.evidenceId);
+    const key = JSON.stringify(identity(row));
+    if (tuples.has(key)) fail("Duplicate saved testing evidence tuple");
+    tuples.add(key);
+    rememberOpaqueId(evidence, key, row.evidenceId);
   }
   for (const row of evidence) verify(row);
   let confirmed = 0;
