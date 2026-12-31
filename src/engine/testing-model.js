@@ -490,29 +490,25 @@ function cloneEvidenceEntry(e) {
   return structuredClone(e);
 }
 
-/**
- * Return only defects that have observable evidence (suspected, confirmed, fixed, or escaped incidents).
- * Latent defects and unobserved retired defects are strictly excluded for NPCs, players, and operational agents.
- * @param {LatentDefect[]} defects
- */
+export function isPlayerObservableDefect(defect) {
+  return defect?.status === "confirmed" || defect?.status === "fixed" ||
+    (defect?.status === "escaped" && defect.escapedObserved === true) ||
+    (defect?.status === "retired" && defect.confirmedAt != null);
+}
+
+/** @param {LatentDefect[]} defects */
 export function observableDefects(defects) {
   return defects
-    .filter(d => d.status !== "latent" &&
-      !(d.status === "retired" && d.firstObservedAt == null && d.confirmedAt == null) &&
-      !(d.status === "escaped" && d.escapedObserved === false))
+    .filter(isPlayerObservableDefect)
     .map(d => {
       const implementation = d.confirmedAt != null ? implementationProvenance(d) : undefined;
-      const categoryRevealed = d.confirmedAt != null ||
-        d.status === "confirmed" ||
-        d.status === "fixed" ||
-        (d.status === "escaped" && Boolean(d.escapedObserved));
       return {
         id: d.id,
         repository: d.repository,
         ownerTeam: d.ownerTeam,
         severity: d.severity,
         status: d.status,
-        category: categoryRevealed ? (d.discoverability?.category ?? d.category ?? "unknown") : "unknown",
+        category: d.discoverability?.category ?? d.category ?? "unknown",
         affectedComponents: [...(d.discoverability?.affectedComponents ?? d.affectedComponents ?? [])],
         discoveredBy: [...(d.discoveredBy ?? [])],
         evidence: (d.evidence ?? []).filter(e => e.confirmedAt != null).map(cloneEvidenceEntry),
@@ -2319,13 +2315,7 @@ export function computeQualityMeasurements({
   if (measurementVersion !== 1 && measurementVersion !== 2) fail("Unsupported quality measurement version");
   const unitScale = secondsPerHour > 0 ? secondsPerHour : 3600;
   const archived = archivedTotals ?? {};
-  const visible = truth
-    ? defects
-    : defects.filter(d =>
-        d.status === "confirmed" ||
-        d.status === "fixed" ||
-        (d.status === "escaped" && Boolean(d.escapedObserved)) ||
-        d.confirmedAt != null);
+  const visible = truth ? defects : defects.filter(isPlayerObservableDefect);
   const resolvedOpen = Array.isArray(openDefects)
     ? openDefects
     : defects.filter(d => d.status === "latent" || d.status === "suspected" || d.status === "confirmed");

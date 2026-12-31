@@ -251,6 +251,11 @@ test("archived incident receipts outlive detail and reject late diagnosis withou
     ...first, defectRefs: [target], investigationId: "late", evidenceIds: ["trace"],
   }), /unsupported.*archived/);
   assert.deepEqual(saveTesting(ctx.testing), before);
+  const truncated = structuredClone(before);
+  delete truncated.qualityStateVersion;
+  truncated.notifiedIncidentIds = truncated.notifiedIncidentIds.slice(-2048);
+  assert.throws(() => initializeTesting(ctx, truncated), /incomplete incident receipts/);
+  assert.deepEqual(saveTesting(ctx.testing), before);
 });
 
 test("late-created defects and attribution overflow are rejected before any partial disclosure", () => {

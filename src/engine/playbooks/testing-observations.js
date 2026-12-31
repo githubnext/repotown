@@ -1,7 +1,7 @@
 import { defectKey, defectReference, projectDefectLifecycle, reconcileDefectPopulation } from "../defect-identity.js";
 import { detectorAssessments } from "../testing-provenance.js";
 import { evidenceReceiptStatus } from "../testing-evidence.js";
-import { computeQualityMeasurements, computeTestingMetrics, observableDefects } from "../testing-model.js";
+import { computeQualityMeasurements, computeTestingMetrics, isPlayerObservableDefect, observableDefects } from "../testing-model.js";
 import { humanAccountingSnapshot } from "./human-accounting.js";
 import { createDefaultPopulation, effectiveReleasePressure, lookupTestingDefect } from "./testing-state.js";
 
@@ -272,14 +272,8 @@ export function testingSnapshot(ctx, truth = false) {
   });
 }
 
-function isPlayerObservableDefect(defect) {
-  return defect?.status === "confirmed" || defect?.status === "fixed" ||
-    (defect?.status === "escaped" && defect.escapedObserved === true) ||
-    (defect?.status === "retired" && defect.confirmedAt != null);
-}
-
 function visibleDefects(t, retained) {
-  const visible = observableDefects(retained.filter(isPlayerObservableDefect));
+  const visible = observableDefects(retained);
   for (const d of visible) {
     if (d.originDefectId && !visibleId(t, d.originDefectId, d.repository)) d.originDefectId = null;
   }

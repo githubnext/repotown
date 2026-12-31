@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { recordTestingEvidence } from "../src/engine/testing-model.js";
+import { observableDefects, recordTestingEvidence } from "../src/engine/testing-model.js";
 import {
   applyMergeToTesting, evaluateExploratoryReviewTesting, initializeTesting, inspectTestingDefect, produceTestingDefects, qualitySummary,
   saveTesting, testingSettings, testingSnapshot, verifyTestingRepairs,
@@ -110,6 +110,7 @@ test("closing a suspected defect cannot disclose it through snapshots, linked re
   recordTestingEvidence(defect, {
     strategy: "manual", channel: "manual", actor: "bob", checkId: "unconfirmed", observedAt: 10, confirmedAt: null,
   });
+  assert.deepEqual(observableDefects([defect, { ...defect, status: "escaped" }]), []);
   p.bugs.push({ id: "known", type: "correctness", components: ["core"] });
   produceTestingDefects(ctx, p);
   const known = ctx.testing.defects.get(p.key)[1];
@@ -121,6 +122,7 @@ test("closing a suspected defect cannot disclose it through snapshots, linked re
     targetDefectIds: [known.id, defect.id], incompleteDefectIds: [defect.id], introducedDefectIds: [defect.id],
   });
   applyMergeToTesting(ctx, p, false);
+  assert.deepEqual(observableDefects([defect]), []);
   assert.equal(inspectTestingDefect(ctx, defect.id), null);
   assert.equal(inspectTestingDefect(ctx, defect.id, true).status, "retired");
   const snap = testingSnapshot(ctx);

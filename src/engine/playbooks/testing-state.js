@@ -298,6 +298,17 @@ function rebuildTestingIndexes(t) {
   t.evaluatedReviewSessionSet = new Set(t.evaluatedReviewSessions ?? []);
   t.notifiedIncidentSet = new Set(t.notifiedIncidentIds);
   t.seenCheckOutcomeMap = new Map(t.seenCheckOutcomes ?? []);
+  if (t.notifiedIncidentSet.size !== t.notifiedIncidentIds.length ||
+      t.notifiedIncidentSet.size !== t.incidents.length + t.archivedTotals.incidents ||
+      t.incidents.some(report => !t.notifiedIncidentSet.has(report.incidentId))) {
+    fail("Unsupported testing replay: incomplete incident receipts");
+  }
+  if (t.seenCheckOutcomeMap.size !== t.seenCheckOutcomes.length || t.stats.runs > t.seenCheckOutcomeMap.size ||
+      t.evaluatedReviewSessionSet.size !== t.evaluatedReviewSessions.length) {
+    fail("Unsupported testing replay: incomplete check or review receipts");
+  }
+  if ([t.notifiedIncidentSet, t.seenCheckOutcomeMap, t.evaluatedReviewSessionSet, t.introducedDefectIds]
+    .some(receipts => receipts.size > MAX_ACTIVITY_RECEIPTS)) fail("Testing activity receipt capacity exceeded");
   return t;
 }
 
@@ -322,9 +333,8 @@ export function initializeTestingState(ctx, saved, initialAssets) {
       fail("Invalid saved testing state");
     }
     const ledger = createTestingLedger(ledgerRatesFromConfig(cfg), saved.ledger);
-    if (saved.qualityStateVersion == null && (saved.stats.runs > (saved.seenCheckOutcomes?.length ?? 0) ||
-        saved.evaluatedReviewSessions?.length >= 512)) {
-      fail("Unsupported historical testing replay: incomplete check or review receipts");
+    if (saved.qualityStateVersion == null && saved.evaluatedReviewSessions?.length >= MAX_SETTLED_DEFECTS) {
+      fail("Unsupported historical testing replay: incomplete review receipts");
     }
     const defects = new Map();
     for (const entry of saved.defects) {

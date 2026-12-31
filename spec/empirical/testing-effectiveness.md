@@ -301,6 +301,12 @@ events; recoverable historical facts without provenance stay unknown.
 The guarantee is exact within the retained lifetime of the target, not
 unlimited mutation of archived fixed or retired records.
 
+The historical weekly A–G model assumes complete aggregate post-release
+feedback at the end of each week. Its field-loss and adaptive belief updates
+are a modeling approximation, not individual incident investigations. The
+shared public defect view does not identify a latent cause from those totals.
+The native town instead requires an observed escape for individual attribution.
+
 ## 7. Design concepts — Stochasticity and deterministic non-redraw
 
 - **Seeded stream isolation.** Exogenous task arrivals, latent defect generation, agent candidate synthesis, and environmental flake noise draw from separate seed-addressed PRNG substreams (`splitMix64` / `mulberry32` keyed by `(studySeed, replicateId, channel, step)`), preserving common random numbers across matched policy arms.
