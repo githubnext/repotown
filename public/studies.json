@@ -14,6 +14,13 @@
     "question": "Does agent adoption improve clean delivery when human review effort and staffing are independently controlled?",
     "odd": "agent-adoption-verification.md",
     "exploreMode": "aggregate",
+    "fidelityProfile": {
+      "executionPath": "Native town playbooks and Actions; a separate review-ready panel replays downstream service only.",
+      "granularity": "Individual authors, review obligations, agent sessions, and simulated defect evidence; latent truth is evaluator-only.",
+      "time": "Four simulated days for matched and endogenous adoption panels, without warm-up or queue drain.",
+      "workload": "Four synthetic authors and sixteen keyed maintenance issues, two runner slots and one independent approval; extra reviewers are review-only by default.",
+      "basis": "spec/empirical/agent-adoption-verification.md"
+    },
     "interpretation": "A–H cross delegation, review quotation and staffing. Compare within seed and panel. Assigned demand excludes unstarted reviews; inspection is not verification. Costs include assumed prices, not cash savings. A pilot is not confirmation.",
     "assets": ["ownership-schema.js", "adoption-trial.js", "adoption-workload.js", "adoption-staffing.js", "adoption-quality.js", "adoption-economics.js", "convergence-verification.js", "ai-trust-town.js", "ai-trust-design.json"],
     "metrics": ["cleanMerges", "implementationHours", "supervisionHours", "readyObligations",
@@ -34,7 +41,41 @@
       "costPerCleanMergeUsd": { "unit": "USD", "direction": "lower", "epistemicStatus": "latent", "description": "Modeled cost per clean acceptance, undefined without clean delivery." },
       "verdicts": { "unit": "items", "description": "Completed reviews, not necessarily approvals." },
       "unfinishedDemand": { "unit": "items", "description": "Open issues at the observation boundary." }
-    }
+    },
+    "limitations": [
+      {
+        "id": "adoption-empirical-validation-gap",
+        "classification": "unidentifiable",
+        "quantity": "Workplace effects of agent adoption",
+        "basis": "Synthetic tasks, actors and service assumptions do not establish empirical or independent intervention validity.",
+        "measurements": ["cleanMerges", "implementationHours", "supervisionHours", "readyObligations", "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours", "introducedDefects", "escapedDefects", "escapeProbability", "costPerCleanMergeUsd", "verdicts", "unfinishedDemand"],
+        "applicability": { "population": "synthetic native town", "operatingRegime": "adoption and review-ready panels", "intendedUse": "mechanism investigation only" }
+      },
+      {
+        "id": "adoption-assigned-quotes-only",
+        "classification": "unidentifiable",
+        "quantity": "Total offered inspection demand",
+        "basis": "Only assigned attempts have a sampled quote; unassigned seats are not included.",
+        "measurements": ["requestedInspectionHours"],
+        "applicability": { "population": "assigned review attempts", "operatingRegime": "native town", "intendedUse": "assigned quotation, not total demand" }
+      },
+      {
+        "id": "adoption-cutoff-quality",
+        "classification": "unidentifiable",
+        "quantity": "Eventual clean delivery and defect escape",
+        "basis": "Unfinished work is censored at cutoff; latent simulator truth is not a workplace observation.",
+        "measurements": ["cleanMerges", "introducedDefects", "escapedDefects", "escapeProbability", "costPerCleanMergeUsd"],
+        "applicability": { "population": "simulated changes through cutoff", "operatingRegime": "four-day native adoption", "forecastHorizonDays": 4, "intendedUse": "through-cutoff comparison" }
+      },
+      {
+        "id": "adoption-modeled-cost",
+        "classification": "assumed",
+        "quantity": "Cost per clean merge",
+        "basis": "Costs use scenario prices and latent clean delivery; released capacity is not realized cash savings or revenue.",
+        "measurements": ["costPerCleanMergeUsd"],
+        "applicability": { "population": "synthetic native town", "operatingRegime": "modeled economics", "forecastHorizonDays": 4, "intendedUse": "scenario comparison only" }
+      }
+    ]
   },
   {
     "id": "deterministic-continuation",

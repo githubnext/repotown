@@ -474,6 +474,13 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.equal(adoptionEstimate.sequentialAllocationHint.applicable, false);
   assert.equal(adoptionEstimate.sequentialAllocationHint.strategy, "preserve-complete-factorial");
   assert.equal(Object.hasOwn(adoptionEstimate.sequentialAllocationHint, "stage2Confirmation"), false);
+  const adoption = await service.describe("agent-adoption-verification");
+  assert.ok(adoption.fidelityProfile.basis.endsWith("agent-adoption-verification.md"));
+  const quote = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "requestedInspectionHours");
+  const supervision = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "supervisionHours");
+  assert.ok(quote.limitations.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
+  assert.ok(!supervision.limitations.some((/** @type {any} */ item) => item.id === "adoption-assigned-quotes-only"));
+  assert.ok(supervision.limitations.some((/** @type {any} */ item) => item.id === "adoption-empirical-validation-gap"));
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");
 
