@@ -56,7 +56,12 @@ test("Pages stages only public game files and the license in a fresh directory",
     .filter(file => !file.endsWith(".d.ts") && !file.endsWith("README.md"))
     .map(file => `cracktro/${file}`);
   const expected = [...new Set([...PUBLIC_FILES, ...cracktroFiles, "LICENSE"])].sort();
-  assert.deepEqual(walk(site), expected);
+  const staged = walk(site);
+  assert.deepEqual(staged, expected);
+  const printables = readFileSync(join(site, "printables.js"), "utf8");
+  for (const [, dependency] of printables.matchAll(/^import .+ from "\.\/([^"]+)"/gm)) {
+    assert.ok(staged.includes(dependency), `Printables import ${dependency} must be staged`);
+  }
   assert.ok(cracktroFiles.includes("cracktro/index.html"), "Cracktro deck is staged");
   assert.ok(!expected.some(file => file.endsWith(".d.ts") || file.endsWith("README.md")), "non-runtime Cracktro files are excluded");
   for (const file of [...PUBLIC_FILES, ...cracktroFiles]) {
