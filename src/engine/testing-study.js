@@ -328,6 +328,12 @@ export function resolveStudyTestingStrategy(settings) {
   return resolveTestingStrategy(spec);
 }
 
+function interfaceChange(volatility, trigger, magnitude) {
+  return trigger < volatility
+    ? clamp(0.14 + 0.52 * magnitude * volatility, 0, 0.85)
+    : clamp(0.02 * magnitude, 0, 0.05);
+}
+
 /**
  * Generate an immutable common-random-number (CRN) workload calendar so all
  * strategies, sensitivity arms, and counterfactuals face identical product
@@ -337,14 +343,21 @@ export function resolveStudyTestingStrategy(settings) {
  * @param {ReturnType<typeof testingStudySettings>} settings
  */
 export function testingWorkloadCalendar(seed, settings) {
+  return buildCalendar(seed, settings);
+}
+
+/** @param {{ agentSharePct: number, interfaceVolatilityPct?: number }} [overlay] */
+function buildCalendar(seed, settings, overlay = null) {
   const profile = ARCHETYPE_PROFILES[settings.orgArchetype] ?? ARCHETYPE_PROFILES.saas;
   const maxWeeks = Math.max(4, settings.maxHorizonWeeks);
   const componentIds = Array.from({ length: profile.components }, (_, i) => `comp-${i + 1}`);
   const volatilityBase = clamp((settings.interfaceVolatilityPct / 100) * profile.volatilityScale, 0, 1);
   const agentShare = clamp(settings.agentSharePct / 100, 0, 1);
+  let workloadDigest = overlay ? hash(JSON.stringify([String(seed), settings.orgArchetype])) : 0;
 
   /** @type {Array<{
    *   week: number,
+   *   workloadDigest?: number,
    *   revisions: Array<{
    *     id: string,
    *     ordinal: number,
@@ -380,12 +393,12 @@ export function testingWorkloadCalendar(seed, settings) {
       const secondIdx = (compIdx + 1 + Math.floor(revRng() * Math.max(1, componentIds.length - 1))) % componentIds.length;
       const componentId = componentIds[compIdx];
       const secondaryComponentId = componentIds[secondIdx];
-      const authoredByAgent = revRng() < agentShare;
+      const authorDraw = revRng();
+      const authoredByAgent = authorDraw < agentShare;
       const authorVariant = authoredByAgent ? "copilot-impl-v1" : "human-author";
 
-      const interfaceDelta = revRng() < volatilityBase
-        ? clamp(0.14 + 0.52 * revRng() * volatilityBase, 0, 0.85)
-        : clamp(0.02 * revRng(), 0, 0.05);
+      const interfaceTrigger = revRng(), interfaceMagnitude = revRng();
+      const interfaceDelta = interfaceChange(volatilityBase, interfaceTrigger, interfaceMagnitude);
       const dependencyDelta = revRng() < volatilityBase * 0.65
         ? clamp(0.10 + 0.40 * revRng() * volatilityBase, 0, 0.75)
         : 0;
@@ -443,7 +456,7 @@ export function testingWorkloadCalendar(seed, settings) {
         }));
       }
 
-      revisions.push({
+      const revision = {
         id: revId,
         ordinal: (week - 1) * profile.revisionsPerWeek + r + 1,
         componentId,
@@ -455,10 +468,32 @@ export function testingWorkloadCalendar(seed, settings) {
         behaviorDelta,
         defects,
         releaseGate: ((r + 1) % releaseStride === 0) || r === revCount - 1,
-      });
+      };
+      if (overlay) {
+        // Fingerprint the actual exogenous prefix before applying treatments. Never
+        // consume additional calendar draws, even for newly agent-authored code.
+        workloadDigest = hash(JSON.stringify([workloadDigest, revision]));
+        if (overlay.interfaceVolatilityPct !== undefined) {
+          const volatility = clamp(overlay.interfaceVolatilityPct / 100 * profile.volatilityScale, 0, 1);
+          revision.interfaceDelta = interfaceChange(volatility, interfaceTrigger, interfaceMagnitude);
+        }
+        revision.authoredByAgent = authorDraw < overlay.agentSharePct / 100;
+        if (revision.authoredByAgent !== authoredByAgent) {
+          revision.authorVariant = revision.authoredByAgent ? "copilot-impl-v1" : "human-author";
+          for (const defect of defects) {
+            if (revision.authoredByAgent) {
+              defect.authorBom = createAgentTestingBom(revision.authorVariant, { instructions: `spec:${componentId}` });
+            } else {
+              delete defect.authorBom;
+            }
+            defect.authorAssumptionFault = revision.authoredByAgent && hash(`${seed}:author-fault:${defect.id}`) < 0.44;
+          }
+        }
+      }
+      revisions.push(revision);
     }
 
-    return { week, revisions };
+    return { week, revisions, ...(overlay && { workloadDigest }) };
   }
 
   /**
@@ -498,9 +533,11 @@ function advanceTrackOneWeek(track, weekEntry) {
     budgetScale,
     runtime,
     ledger,
+    fixedCreation,
+    exposure,
   } = track;
   const week = weekEntry.week;
-  const baseHours = settings.testingBudgetHours * budgetScale;
+  const baseHours = (fixedCreation ?? settings).testingBudgetHours * budgetScale;
   const totalTeamEngineeringHours = 160; // 4-engineer squad @ 40h/week
   track.cumulativeTeamHours += totalTeamEngineeringHours;
 
@@ -534,19 +571,30 @@ function advanceTrackOneWeek(track, weekEntry) {
   track.recentEscapedCount = 0;
 
   const maintShare = clamp(track.dynamicMaintShare, 0, 0.85);
-  const remainingShare = Math.max(0, 1 - maintShare);
-  const autoShare = settings.automationSharePct ? clamp(track.dynamicAutoShare, 0, 1) * remainingShare : 0;
+  // In a maintenance-only contrast the released hours are not reassigned to
+  // new tests or manual work. The marginal track scales the same fixed plan.
+  const remainingShare = Math.max(0, 1 - (fixedCreation ? fixedCreation.maintenanceSharePct / 100 : maintShare));
+  const autoShare = fixedCreation ? fixedCreation.automationSharePct / 100 * remainingShare
+    : settings.automationSharePct ? clamp(track.dynamicAutoShare, 0, 1) * remainingShare : 0;
   const humanTestingShare = Math.max(0, remainingShare - autoShare);
-  const exploratoryFractionOfHuman = track.resolvedStrategy.name === "exploratory"
+  const allocationStrategy = fixedCreation?.strategy ?? track.resolvedStrategy.name;
+  const exploratoryFractionOfHuman = allocationStrategy === "exploratory"
     ? 1
-    : track.resolvedStrategy.name === "scripted-manual"
+    : allocationStrategy === "scripted-manual"
       ? 0
-      : clamp(track.dynamicExploratoryShare, 0, 1);
+      : fixedCreation ? fixedCreation.exploratorySharePct / 100 : clamp(track.dynamicExploratoryShare, 0, 1);
 
   const plannedMaintenanceHours = baseHours * maintShare;
   const plannedAutoInvestmentHours = baseHours * autoShare;
   const plannedExploratoryHours = baseHours * humanTestingShare * exploratoryFractionOfHuman;
   const plannedScriptedManualHours = baseHours * humanTestingShare * (1 - exploratoryFractionOfHuman);
+  if (exposure) {
+    exposure.testingBudgetHours += baseHours;
+    exposure.plannedMaintenanceHours += plannedMaintenanceHours;
+    exposure.plannedCreationHours += plannedAutoInvestmentHours;
+    exposure.plannedExploratoryHours += plannedExploratoryHours;
+    exposure.plannedManualHours += plannedScriptedManualHours;
+  }
 
   const independence = {
     separateAgents: settings.sameAgentForTests === 0,
@@ -558,7 +606,7 @@ function advanceTrackOneWeek(track, weekEntry) {
     historicalDefectReplay: settings.historicalDefectReplay === 1,
   };
 
-  const testingAgentBom = settings.sameAgentForTests === 1
+  const testingAgentBom = track.controlled ? null : settings.sameAgentForTests === 1
     ? createAgentTestingBom("copilot-impl-v1", { instructions: `spec:${componentIds[0]}` })
     : createAgentTestingBom(
         settings.differentModelFamily === 1 ? "independent-verifier-v2" : "copilot-test-v1",
@@ -610,9 +658,18 @@ function advanceTrackOneWeek(track, weekEntry) {
       const existingCoverage = clamp(1 - Math.exp(-0.22 * activeCompAssets.length), 0, 0.96);
 
       if (isAgenticStrategy) {
-        const authorBom = settings.agentSharePct >= 25
+        // Match the component's actual implementation exposure, not a policy
+        // threshold. Actor separation changes the independence control, not the BOM.
+        const agentAuthor = track.controlled
+          ? weekEntry.revisions.find(r => r.componentId === targetComp)?.authoredByAgent
+          : settings.agentSharePct >= 25;
+        const authorBom = agentAuthor
           ? createAgentTestingBom("copilot-impl-v1", { instructions: `spec:${targetComp}` })
           : undefined;
+        const testBom = testingAgentBom ?? createAgentTestingBom("copilot-impl-v1", {
+          ...(independence.differentModelFamilies && { family: "verifier-family-b" }),
+          instructions: independence.independentSpecifications ? "independent-spec-oracle" : `spec:${targetComp}`,
+        });
         const candidateRes = runAgenticTestPipeline({
           seed: hash(`${seed}:w${week}:cand:${c}`),
           candidateId: `ag-w${week}-${c + 1}`,
@@ -621,13 +678,15 @@ function advanceTrackOneWeek(track, weekEntry) {
           componentIds: [targetComp, secondComp],
           tick: week * 7,
           authorBom,
-          testBom: testingAgentBom,
+          ...(track.controlled && !agentAuthor && { authorAssumptionFault: false }),
+          testBom,
           independence,
           existingCoverage,
           requirementsQuality: clamp(profile.requirementsQuality + track.requirementsBonus, 0.20, 0.98),
           environmentFidelity: profile.environmentFidelity,
         });
         track.agenticHistory.push(candidateRes);
+        if (exposure && agentAuthor) exposure.agentAuthorCandidates++;
         const humanSupervisionHours = candidateRes.reviewHours + 0.15;
         track.allocationHours.automatedCreation += humanSupervisionHours;
         track.humanWorkloadHours += humanSupervisionHours;
@@ -723,12 +782,15 @@ function advanceTrackOneWeek(track, weekEntry) {
     if (churn.interfaceDelta > 0.02 || churn.dependencyDelta > 0.02 || churn.behaviorDelta > 0.05) {
       track.assets = track.assets.map(asset => {
         if (asset.status === "retired") return asset;
-        return applyArchitecturalChange(asset, {
+        const before = asset.maintenanceDebt;
+        const changed = applyArchitecturalChange(asset, {
           changedComponents: [compId],
           interfaceVolatility: churn.interfaceDelta * 0.72,
           dependencyChurn: churn.dependencyDelta * 0.65,
           behaviorShift: churn.behaviorDelta * 0.55,
         });
+        if (exposure) exposure.maintenanceDemandUsd += changed.maintenanceDebt - before;
+        return changed;
       });
     }
   }
@@ -747,6 +809,7 @@ function advanceTrackOneWeek(track, weekEntry) {
     for (const { a, idx } of candidates) {
       if (remainingMaintHours <= 0.05) break;
       if ((a.obsolescence ?? 0) > 0.72 && a.relevance < 0.22) {
+        if (exposure) exposure.retiredBacklogUsd += a.maintenanceDebt;
         track.assets[idx] = retireTestAsset(a, week);
         continue;
       }
@@ -754,11 +817,12 @@ function advanceTrackOneWeek(track, weekEntry) {
       const needed = Math.max(a.status === "quarantined" ? 0.65 : 0.20, debtHours + (a.status === "quarantined" ? 1.15 : 0));
       const spent = Math.min(remainingMaintHours, needed);
       const effortFraction = clamp(spent / needed, 0.15, 1);
-      maintainTestAsset(a, {
+      const { clearedDebt } = maintainTestAsset(a, {
         now: week,
         effortFraction,
         oracleImprovement: 0.04 * (settings.oracleStrengthPct / 100),
       });
+      if (exposure) exposure.maintenanceClearedUsd += clearedDebt;
       remainingMaintHours -= spent;
       track.allocationHours.maintenance += spent;
       track.humanWorkloadHours += spent;
@@ -778,6 +842,7 @@ function advanceTrackOneWeek(track, weekEntry) {
     0.5,
     (baseHours * 0.45 + 6.0) * (settings.investigationCapacityPct / 100),
   );
+  if (exposure) exposure.investigationCapacityHours += investigationRemainingHours;
 
   let weekClockSeconds = (week - 1) * 7 * 86400;
   const stepStrideSeconds = Math.floor((5 * 86400) / Math.max(1, revCount));
@@ -814,6 +879,11 @@ function advanceTrackOneWeek(track, weekEntry) {
       runtime.advance(Math.max(weekClockSeconds, runtime.now));
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        if (exposure) {
+          for (const asset of selectedAssets) {
+            if (asset.agentBom) exposure.agentAssetExecutions += asset.cohortSize;
+          }
+        }
         const checkId = `${rev.id}:attempt:${attempt}`;
         const [run] = runtime.publish({
           organization: "studio", enterprise: "example", repository: "studio/product",
@@ -1016,6 +1086,7 @@ function advanceTrackOneWeek(track, weekEntry) {
       ? [...changedComps, ...componentIds.filter(c => !changedComps.includes(c))]
       : componentIds;
     const charterCount = clamp(Math.ceil(totalExploratoryHours / 3.0), 1, charterPool.length);
+    if (exposure) exposure.exploratorySessions += charterCount;
     const hoursPerCharter = totalExploratoryHours / charterCount;
     const allowRegressionConversion = usesAutomatedAssets && settings.convertExploratoryToRegression === 1;
     const currentWeekPool = track.defects.filter(d => d.introducedAt >= weekStartHour);
@@ -1153,8 +1224,10 @@ function applyQuarantinePolicyToFailingAssets(track, failingIds, week) {
  * @param {ReturnType<typeof testingStudySettings>} params.settings
  * @param {ReturnType<typeof testingWorkloadCalendar>} params.calendar
  * @param {number} params.budgetScale
+ * @param {boolean} params.controlled
+ * @param {ReturnType<typeof testingStudySettings> | null} params.fixedCreation
  */
-function createTrack({ seed, settings, calendar, budgetScale }) {
+function createTrack({ seed, settings, calendar, budgetScale, controlled, fixedCreation }) {
   const { profile, componentIds } = calendar;
   const resolvedStrategy = resolveStudyTestingStrategy(settings);
   const runnerUsdPerSecond = (settings.runnerPriceCentsPerMinute / 100) / 60;
@@ -1170,7 +1243,8 @@ function createTrack({ seed, settings, calendar, budgetScale }) {
   // Seed existing suite assets (e.g., larger & flakier in legacy orgs, lean in startups).
   /** @type {Array<ReturnType<typeof createTestAsset>>} */
   const assets = [];
-  const funded = budgetScale * settings.testingBudgetHours * settings.automationSharePct > 0;
+  const plan = fixedCreation ?? settings;
+  const funded = budgetScale * plan.testingBudgetHours * plan.automationSharePct > 0;
   const seedCount = funded ? profile.legacySeedAssets : 0;
 
   const seedSuiteFlake = clamp(1 - Math.pow(1 - clamp(settings.baseFlakinessPct / 100, 0, 0.90), 1 / 18), 0, 0.65);
@@ -1299,6 +1373,23 @@ function createTrack({ seed, settings, calendar, budgetScale }) {
     profile,
     componentIds,
     budgetScale,
+    controlled,
+    fixedCreation,
+    exposure: controlled && budgetScale === 1 ? {
+      testingBudgetHours: 0,
+      plannedMaintenanceHours: 0,
+      plannedCreationHours: 0,
+      plannedExploratoryHours: 0,
+      plannedManualHours: 0,
+      investigationCapacityHours: 0,
+      exploratorySessions: 0,
+      agentAuthorCandidates: 0,
+      agentAssetExecutions: 0,
+      openingBacklogUsd: assets.reduce((s, a) => s + a.maintenanceDebt, 0),
+      maintenanceDemandUsd: 0,
+      maintenanceClearedUsd: 0,
+      retiredBacklogUsd: 0,
+    } : null,
     resolvedStrategy,
     runtime,
     ledger,
@@ -1356,29 +1447,45 @@ function createTrack({ seed, settings, calendar, budgetScale }) {
  *
  * @param {string | number} seed
  * @param {Record<string, any>} [config]
+ * @param {{ workload: Record<string, any>, fixedCreation?: boolean, interfaceOnly?: boolean } | null} [controls]
  */
-export function testingSimulation(seed, config = {}) {
+export function testingSimulation(seed, config = {}, controls = null) {
   const settings = testingStudySettings(config);
-  const calendar = testingWorkloadCalendar(seed, settings);
+  if (controls !== null) {
+    fields(controls, ["workload", "fixedCreation", "interfaceOnly"], "testingControls");
+    if (!isObject(controls.workload)) fail("testingControls.workload must be an object");
+    for (const key of ["fixedCreation", "interfaceOnly"]) {
+      if (controls[key] !== undefined && typeof controls[key] !== "boolean") fail(`testingControls.${key} must be boolean`);
+    }
+    if (settings.sameAgentForTests && settings.differentModelFamily) {
+      fail("sameAgentForTests and differentModelFamily cannot both be enabled");
+    }
+  }
+  const workload = controls ? testingStudySettings(controls.workload) : settings;
+  const calendar = buildCalendar(seed, workload, controls && {
+    agentSharePct: settings.agentSharePct,
+    ...(controls.interfaceOnly && { interfaceVolatilityPct: settings.interfaceVolatilityPct }),
+  });
+  const shared = {
+    seed: String(seed), calendar, controlled: Boolean(controls),
+    fixedCreation: controls?.fixedCreation ? workload : null,
+  };
 
   const primary = createTrack({
-    seed: String(seed),
+    ...shared,
     settings,
-    calendar,
     budgetScale: 1.0,
   });
   // Counterfactual 1: Zero discretionary testing on identical CRN revision stream -> causal avoided defects & ROI.
   const counterfactualNone = createTrack({
-    seed: String(seed),
+    ...shared,
     settings: { ...settings, testingBudgetHours: 0, automationSharePct: 0, exploratorySharePct: 0, maintenanceSharePct: 0 },
-    calendar,
     budgetScale: 0,
   });
   // Counterfactual 2: 80% marginal investment on identical CRN stream -> local Marginal Discovery Value (MDV).
   const counterfactualMarginal = createTrack({
-    seed: String(seed),
+    ...shared,
     settings,
-    calendar,
     budgetScale: 0.80,
   });
 
@@ -1603,6 +1710,63 @@ export function testingSimulation(seed, config = {}) {
     };
   }
 
+  // Privileged validation diagnostics only; do not widen the study wire state.
+  function exposure() {
+    const revisions = calendar.weeks.slice(0, primary.week).flatMap(w => w.revisions);
+    const agentAuthoredRevisions = revisions.filter(r => r.authoredByAgent).length;
+    const candidates = primary.agenticHistory;
+    const reviewed = candidates.filter(c => c.accepted || c.rejectedStage === "review");
+    const reviewHours = reviewed.reduce((s, c) => s + c.reviewHours, 0);
+    const hours = primary.allocationHours;
+    const ledger = primary.ledger.summary();
+    // Keep the opening cohort as denominator, including retired and quarantined
+    // assets (zero protection), so fresh assets cannot mask degradation.
+    const existing = primary.assets.filter(a => a.createdAt === 0);
+    const active = existing.filter(a => a.status === "active");
+    const quality = active.reduce((s, a) => s + a.relevance * a.oracleQuality, 0);
+    return {
+      ...primary.exposure,
+      workloadDigest: calendar.weeks[primary.week - 1]?.workloadDigest ?? 0,
+      revisions: revisions.length,
+      introducedDefects: primary.defects.length,
+      agentAuthoredRevisions,
+      agentSharePct: revisions.length ? 100 * agentAuthoredRevisions / revisions.length : 0,
+      agentAuthoredDefects: primary.defects.filter(d => d.authorBom).length,
+      candidatesGenerated: candidates.length,
+      candidatesAccepted: candidates.filter(c => c.accepted).length,
+      sharedAssumptionErrors: candidates.filter(c => c.sharedAssumptionError).length,
+      reviews: reviewed.length,
+      reviewHours,
+      humanReviews: settings.humanAssertionReviewPct > 15 ? reviewed.length : 0,
+      humanReviewHours: settings.humanAssertionReviewPct > 15 ? reviewHours : 0,
+      propertyChecks: settings.propertyValidation ? reviewed.length : 0,
+      historicalReplays: settings.historicalDefectReplay ? reviewed.length : 0,
+      exploratoryHours: hours.exploratory,
+      manualHours: hours.manualScripted,
+      creationHours: hours.automatedCreation,
+      assetsCreated: primary.assets.reduce((s, a) => s + a.cohortSize, 0) - existing.length,
+      exploratoryConversions: primary.exploratoryConversionCount,
+      existingAssets: existing.length,
+      existingActiveAssets: active.length,
+      existingAssetQuality: existing.length ? quality / existing.length : 0,
+      interfaceChurn: revisions.reduce((s, r) => s + r.interfaceDelta, 0),
+      dependencyChurn: revisions.reduce((s, r) => s + r.dependencyDelta, 0),
+      behaviorChurn: revisions.reduce((s, r) => s + r.behaviorDelta, 0),
+      maintenanceHours: hours.maintenance,
+      maintenanceSpendUsd: ledger.categories.maintenance,
+      maintenanceBacklogUsd: primary.assets.reduce((s, a) => s + (a.status === "retired" ? 0 : a.maintenanceDebt), 0),
+      triageHours: hours.triage,
+      teamCapacityHours: primary.cumulativeTeamHours,
+      humanWorkloadHours: primary.humanWorkloadHours,
+      runnerCapacity: settings.runnerCapacity,
+      runnerRuns: primary.runtime?.inspect().totals.runs ?? 0,
+      runnerSeconds: primary.runtime?.service ?? 0,
+      runnerSpendUsd: ledger.categories.compute,
+      automatedCostUsd: ledger.automatedTotal,
+      automatedBenefitUsd: computeAutomatedAvoidedUsd(),
+    };
+  }
+
   function paretoPoint() {
     const m = measures();
     return {
@@ -1621,6 +1785,7 @@ export function testingSimulation(seed, config = {}) {
     measures,
     inspect,
     paretoPoint,
+    ...(controls && { exposure }),
   };
 }
 
