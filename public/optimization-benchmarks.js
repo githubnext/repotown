@@ -24,7 +24,9 @@ function extend(base, recipe) {
     })), constraints: [], search: { algorithm: "grid", evaluations: 3, restarts: 1 } };
 }
 
-export const benchmarks = new Map(Object.entries({ director, rollout, observability, change, deliberation, automation, centralization, "going-viral": viral,
+const gameplay = { ...viral, inputs: { ...viral.inputs, scenarios: Object.fromEntries(
+  Object.entries(viral.inputs.scenarios).map(([name, scenario]) => [name, { definition: goingViralDefinition, ...scenario }])) } };
+export const benchmarks = new Map(Object.entries({ director, rollout, observability, change, deliberation, automation, centralization, "going-viral": gameplay,
   "testing-allocation": testingAllocation,
   "robust-director": extend(director, robust.director), "robust-rollout": extend(rollout, robust.rollout) }));
 for (const [name, { scenarios, ...settings }] of Object.entries(online)) {

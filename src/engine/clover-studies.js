@@ -802,7 +802,7 @@ export function createCloverStudiesController({
 
   async function catalogChoices() {
     const mod = await loadStudiesRuntime();
-    const items = mergeTestingCatalog([...mod.catalog.values()]).map(e => ({ id: e.id, title: e.title }));
+    const items = mergeTestingCatalog([...mod.catalog.values(), ...mod.gameplayFamilies.values()]).map(e => ({ id: e.id, title: e.title }));
     if (hasBrowserStorage()) {
       try {
         for (const saved of mod.savedStudies()) {
@@ -1190,10 +1190,7 @@ export function createCloverStudiesController({
       if (serverApi) {
         await apiPost({ action: "create", spec: study.spec }).catch(() => {});
       }
-      const card = buildBrowserStudyCard(study, {
-        shareUrl: mod.shareLink(study.spec),
-        studyUrl: mod.studyLink(study.spec),
-      });
+      const card = buildBrowserStudyCard(study, safeStudyLinks(mod, study.spec));
       return {
         text: `${study.spec.id} · ${study.runs.length} trials · ${study.design.steps} steps\n${study.entry.question}\nRegistered locally. Try /studies run ${study.spec.id}`,
         card,

@@ -113,11 +113,22 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
   };
 }
 
+export function scenarioReferences(arms, preferred) {
+  if (!arms.every(name => /^[^/]+\/[^/]+$/.test(name))) return null;
+  const references = new Map();
+  for (const arm of arms) {
+    const scenario = arm.split("/")[0];
+    if (arm === preferred || !references.has(scenario)) references.set(scenario, arm);
+  }
+  return references;
+}
+
 export function gradeStrategies(trials, arms, seeds) {
   if (arms.length < 2 || !seeds.length || distinct(arms) !== arms.length || distinct(seeds) !== seeds.length ||
       trials.length !== arms.length * seeds.length) return null;
-  if (arms.every(name => /^[^/]+\/[^/]+$/.test(name))) {
-    const scenarios = [...new Set(arms.map(name => name.split("/")[0]))];
+  const references = scenarioReferences(arms, arms[0]);
+  if (references) {
+    const scenarios = [...references.keys()];
     return { scenarios: Object.fromEntries(scenarios.map(scenario => {
       const group = arms.filter(name => name.startsWith(`${scenario}/`));
       const label = name => name.split("/")[1];

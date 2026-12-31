@@ -1,7 +1,7 @@
 // Declarative metric metadata, missingness/censoring normalization, deterministic bootstrap
 // intervals, scientific outcome decisions, and audience-tailored explanations.
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
-import { gradeStrategies } from "../engine/gameplay-graders.js";
+import { gradeStrategies, scenarioReferences } from "../engine/gameplay-graders.js";
 import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
 import {
   bootstrapMeanCi95,
@@ -1206,8 +1206,8 @@ export function reduceStudyResults(input) {
     }
   }
 
-  const grouped = templateId === "going-viral" && armNames.every(name => /^[^/]+\/[^/]+$/.test(name));
-  const referenceFor = arm => grouped ? armNames.find(name => name.split("/")[0] === arm.split("/")[0]) : effectiveRef;
+  const grouped = templateId === "going-viral" ? scenarioReferences(armNames, effectiveRef) : null;
+  const referenceFor = arm => grouped?.get(arm.split("/")[0]) ?? effectiveRef;
   const comparisons = armNames
     .filter(arm => arm !== referenceFor(arm))
     .map(candidateArm => {
@@ -1244,7 +1244,7 @@ export function reduceStudyResults(input) {
       observedPairedSeeds: 0,
       guardrailViolations: [],
     }
-    : grouped && new Set(armNames.map(referenceFor)).size > 1
+    : grouped?.size > 1
       ? {
         decision: /** @type {ScientificDecision} */ ("abstain"),
         reason: "Separate scenarios. Inspect each policy against its own scenario reference and check gate passes; no pooled winner.",

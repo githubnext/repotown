@@ -1,5 +1,6 @@
 // Browser-portable declarative metric semantics, paired/arm bootstrap CIs, and scientific decision evaluation.
 import { mean, percentile } from "./experiment-statistics.js";
+import { scenarioReferences } from "./gameplay-graders.js";
 import {
   bootstrapMeanCi95, GUARDRAIL_METRICS, isGuardrailMetric,
   metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus,
@@ -270,11 +271,11 @@ export function compareStudyArms(study, rows, options = {}) {
     ...s,
     metrics: Object.fromEntries(requestedMetrics.map(m => [m, s.metrics[m]])),
   }));
-  const refRows = new Map(rows.filter(r => r.arm === referenceArm).map(r => [r.seed, r]));
-
+  const references = templateId === "going-viral" ? scenarioReferences(allArms, referenceArm) : null;
+  const referenceFor = arm => references?.get(arm.split("/")[0]) ?? referenceArm;
   const candidates = options.candidateArm
     ? [options.candidateArm]
-    : allArms.filter(a => a !== referenceArm);
+    : allArms.filter(a => a !== referenceFor(a));
   for (const arm of candidates) {
     if (!Object.hasOwn(design.arms, arm)) {
       throw new Error(`Unknown candidate arm "${arm}". Available arms: ${allArms.join(", ")}.`);
@@ -287,6 +288,8 @@ export function compareStudyArms(study, rows, options = {}) {
   const maxDiffMissingCap = options.maxDifferentialMissing ?? 0.35;
 
   const comparisons = candidates.map(arm => {
+    const referenceArm = referenceFor(arm);
+    const refRows = new Map(rows.filter(r => r.arm === referenceArm).map(r => [r.seed, r]));
     const candRows = new Map(rows.filter(r => r.arm === arm).map(r => [r.seed, r]));
     const sharedSeeds = design.seeds.filter(seed => refRows.has(seed) && candRows.has(seed));
     const allMetricResults = evalMetrics.map((metric, idx) => {

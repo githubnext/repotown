@@ -1,6 +1,7 @@
 import town from "./engine/modules/index.js";
 import { createGameplay, previewWorkflow, replayWorkshop } from "./engine/modules/gameplay.js";
 import { games, gameDefinition, templates } from "./engine/modules/gameplay-definition.js";
+import { wage, vendorWage } from "./engine/modules/automation-economics.js";
 import { whole } from "./engine/modules/playbooks/manifest.js";
 
 const $ = id => document.getElementById(id);
@@ -9,8 +10,8 @@ const details = id => /** @type {HTMLDetailsElement} */ ($(id));
 const source = /** @type {HTMLTextAreaElement} */ ($("source"));
 const target = select("target"), action = select("action");
 const labels = { manual: "Return to team rotation", mona: "Assign to Mona", ducky: "Assign to Ducky",
-  hire: "Hire a developer · $60/h worked", simplify: "Simplify the process · halve future effort",
-  tusk: "Assign to Tusk", patch: "Assign to Patch", vendor: "Outsource · $120/h",
+  hire: `Hire a developer · $${wage}/h worked`, simplify: "Simplify the process · halve future effort",
+  tusk: "Assign to Tusk", patch: "Assign to Patch", vendor: `Outsource · $${vendorWage}/h`,
   assist: "AI assist · 50 credits/request", actions: "GitHub Actions", agentic: "Agentic workflow", shared: "Shared workflow",
   campaign: "Central campaign", maintain: "Repair and redeploy", refactor: "Refactor", delegate: "Delegate repair",
   disable: "Disable · return to manual", retire: "Retire via pull request", shadow: "Roll back to shadow",
@@ -180,7 +181,7 @@ function assetSummary(t, a) {
     "The team tests product changes by hand. Checks on other workflows do not test product pull requests.";
   return a ? `${a.id} · ${a.plan.trigger} · ${a.plan.actions.permissions.join(", ")} · ${a.plan.approval}. ` +
     `${a.value} delivered / ${a.requests} requests · ${a.accepted} accepted / ${a.runs} attempts · ${a.coverage}% test coverage. ` +
-    `${a.runnerHours} runner h · ${a.credits} credits · ${a.maintenanceHours} h upkeep · ${dollars(a.cost)} spent · ${dollars(a.grossHours * 60 - a.cost)} estimated net.` +
+    `${a.runnerHours} runner h · ${a.credits} credits · ${a.maintenanceHours} h upkeep · ${dollars(a.cost)} spent · ${dollars(a.netValue ?? 0)} labor value after costs.` +
     (a.aw ? ` ${a.aw.engine} · ${a.aw.maxAic} credits/run · ${a.aw.outputs.join(", ")}.` : "") :
     "No workflow installed for this duty. Leave it manual, assign an owner or propose automation once it repeats.";
 }

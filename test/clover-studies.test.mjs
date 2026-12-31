@@ -407,6 +407,17 @@ test("study-semantics matches catalog sentinel rules, supports declarative overr
   assert.match(explained.text, /Synthetic RepoTown simulation under ODD assumptions/);
 });
 
+test("Clover pairs investment effects against manual work in the same market", async () => {
+  const study = await resolveStudy("automation-break-even");
+  const rows = study.runs.map(({ arm, seed }) => ({ arm, seed, state: {
+    measurementVersion: 3, savings: (arm.startsWith("Mature/") ? 1000 : 0) + Number(!arm.endsWith("/manual")),
+  } }));
+  const report = compareStudyArms(study, rows, { metrics: ["savings"] });
+  assert.equal(report.comparisons.length, 6);
+  assert.ok(report.comparisons.every(c => c.metrics[0].meanDelta === 1));
+  assert.equal(report.bestCandidateArm, null);
+});
+
 test("Going Viral reports separate effects without picking a winner from uptime alone", async () => {
   const seeds = [1, 2, 3, 4];
   const study = await resolveStudy({ id: "testing", template: "going-viral", arms: ["Manual", "Tests"], seeds });
