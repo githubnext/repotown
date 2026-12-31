@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import C from "../src/engine/index.js";
 import { advanceProduction, createProduction, restoreProduction } from "../src/engine/production.js";
-import { saveOf } from "../src/engine/picker.js";
+import { checkpointOf, saveOf } from "../src/engine/picker.js";
 import { createTestingLedger } from "../src/engine/testing-model.js";
 import { observeHumanWorkIntervals, observeScheduledHumanWork } from "../src/engine/playbooks/attention.js";
 import { measureReviewQueue } from "../src/engine/playbooks/review-queue-measurement.js";
@@ -48,11 +48,7 @@ test("differential checkpoint save/restore preserves newly consolidated human, r
   assert.ok(savedAtCheckpoint.playbooks.humanAccounting.totals.scheduledSeconds > 0, "human accounting active");
   assert.ok(savedAtCheckpoint.playbooks.reviewLedger.requests.length > 0, "review requests active");
 
-  const restored = C.createWorld(savedAtCheckpoint.data, continuousScenario.game, {
-    lots: savedAtCheckpoint.lots,
-    playbookState: savedAtCheckpoint.playbooks,
-    actionState: savedAtCheckpoint.actions,
-  });
+  const restored = C.createWorld(null, continuousScenario.game, { checkpoint: checkpointOf(savedAtCheckpoint) });
 
   // Resume both continuous and restored worlds through completion/further arrivals.
   for (let i = 0; i < 145; i++) {

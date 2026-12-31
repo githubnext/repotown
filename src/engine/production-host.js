@@ -1,5 +1,5 @@
 import { DAY } from "./economy.js";
-import { advanceProduction, createProduction } from "./production.js";
+import { advanceProduction, createProduction, restoreProduction } from "./production.js";
 import { freeze } from "./playbooks/manifest.js";
 import { fail, oneOf } from "./util.js";
 import { weatherTypes } from "./playbooks/on-call.js";
@@ -97,7 +97,7 @@ export function productionHost(host, game, browser) {
       planned = game.production.observability;
       if (planned) execution = startExecutionObserver();
       const init = { seed: host.seed, config: game.production, roster, startHours: host.time * 24 / DAY,
-        airport, repository: model.name, journal: false,
+        airport, repository: model.name, journal: !browser,
         initial: capture(model, "initial", 0, host.reliability),
         clockOffsetSeconds: simulationStart(game.simulation) - 9 * HOUR,
         calendars: Object.fromEntries(roster.filter(id => calendarFor(game.simulation, id))
@@ -191,6 +191,27 @@ export function productionHost(host, game, browser) {
   }
   return {
     sync, build, submit, tick, dispose, capacity, allocate,
+    get portable() { return !worker && !failed; },
+    save() {
+      if (!airport) return null;
+      if (!runtime || failed || waiting) fail("Production not settled");
+      return { runtime: runtime.save(), elapsed, size, serial, submitted, workload, infrastructure,
+        cursor: execution?.cursor(), credits, lastInference, unbuilt, builds, credit: [...credit], artifacts: [...artifacts] };
+    },
+    restore(saved) {
+      if (saved.runtime.seed !== host.seed || !Number.isFinite(saved.elapsed) || saved.elapsed < -1e-9 ||
+          saved.elapsed >= 1 || saved.credit.some(([, n]) => !(n >= 0 && n < 1))) fail("Invalid production checkpoint");
+      runtime = restoreProduction(saved.runtime);
+      airport = saved.runtime.airport;
+      ({ elapsed, size, serial, submitted, workload, infrastructure, credits, lastInference, unbuilt, builds } = saved);
+      for (const [id, value] of saved.credit) credit.set(id, value);
+      for (const [id, value] of saved.artifacts) artifacts.set(id, value);
+      // Replaying the private runtime must not charge the city or file follow-ups again.
+      state = runtime.snapshot(true, true);
+      truth = runtime.truth();
+      planned = state.otel?.policy;
+      if (planned) execution = executionObserver(host.seed, saved.cursor);
+    },
     get waiting() { return waiting; },
     get state() { return state; },
     snapshot: () => published ??= freeze(structuredClone(state)),

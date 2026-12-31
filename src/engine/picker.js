@@ -2,12 +2,12 @@
 // the game's own synthetic data, and any public GitHub repository read
 // anonymously (github.js), and lists the cities this browser saved (saved.js). A synthetic city's state and every
 // city's lot positions are saved in the deployment's IndexedDB database as the player changes them.
-import { toState } from "./workflow.js";
 import { lotsOf } from "./world.js";
 import { parseRepo } from "./github.js";
 
 const EMPTY = "synthetic/empty";
-const FORMAT = "repotown-city-save/2";
+const FORMAT = "repotown-city-save/3";
+const LEGACY = "repotown-city-save/2";
 const root = globalThis;
 
 /** An empty synthetic repository: no issues, pull requests or runs, just the town hall, Mona and Ducky. */
@@ -19,14 +19,20 @@ const emptyCity = (name = EMPTY) => ({
 
 /** The board includes the pinned definitions and claims, never a second copy of each person's to-do list. */
 function saveOf(world) {
-  const playbooks = world.playbooks?.save() ?? null;
-  return { format: FORMAT, version: world.version, saved: new Date().toISOString(),
-    ...(world.ecosystem && { ecosystem: world.ecosystem.save() }),
-    ...(!playbooks?.work && world.actions && { actions: world.saveActions() }),
-    data: toState(world.model), lots: lotsOf(world.plan), playbooks };
+  const restart = world.continuationGap();
+  const meta = { version: world.version, saved: new Date().toISOString() };
+  if (restart) return { ...meta, format: LEGACY, restart, ...world.saveDomains() };
+  const { domains, ...continuation } = world.checkpoint();
+  return { ...meta, format: FORMAT, continuation, ...domains };
 }
 /** A saved state, or null when it is missing or from another format. */
-const loadOf = value => (value && value.format === FORMAT && value.data && typeof value.data === "object" ? value : null);
+const loadOf = value => (value && [LEGACY, FORMAT].includes(value.format) && value.data && typeof value.data === "object" ? value : null);
+export function checkpointOf(value) {
+  if (!value || value.format === LEGACY) return undefined;
+  const { format, saved, version, continuation, ...domains } = value;
+  if (format !== FORMAT || !continuation) throw new Error("Invalid city checkpoint");
+  return { ...continuation, domains };
+}
 
 /**
  * Saves a world into store under "state" whenever its version changes (checked every interval ms, default 1500), and
@@ -37,9 +43,11 @@ const loadOf = value => (value && value.format === FORMAT && value.data && typeo
 function autosave(world, store, options = {}) {
   const { timer = root, interval = 1500, lotsOnly = false } = options;
   let last = world.version, board = world.playbooks?.version, writing = Promise.resolve(), handle = null;
-  let graph = world.ecosystem?.version;
+  let graph = world.ecosystem?.version, frame = world.frame;
   const write = () => {
-    if (world.version === last && (lotsOnly || board === world.playbooks?.version && graph === world.ecosystem?.version)) return writing;
+    if (world.version === last && (lotsOnly || frame === world.frame && board === world.playbooks?.version && graph === world.ecosystem?.version)) return writing;
+    if (!lotsOnly && world.continuationGap() === "incomplete tick") return writing;
+    frame = world.frame;
     last = world.version;
     board = world.playbooks?.version;
     graph = world.ecosystem?.version;

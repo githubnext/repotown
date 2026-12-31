@@ -5,6 +5,7 @@
 // Deltas coalesce for slow clients (credit-based flow control) instead of queueing, and the server always wins:
 // a transaction that no longer applies to the current state is rejected whole, and clients roll it back.
 import { createWorld, defineGame, GAME_SECONDS_PER_SECOND } from "../world.js";
+import { checkpoint, openCheckpoint } from "../checkpoint.js";
 import { normalize } from "../model.js";
 import { protectedPull } from "../playbooks/settings.js";
 import { toState } from "../workflow.js";
@@ -47,8 +48,27 @@ function createServer(data, gameInput, options = {}) {
   const rows = new Map(), tombstones = new Map(), clients = new Map(), watchers = new Map(), events = [];
   let revision = 1, ord = 0, evSeq = 0, timer = null, soon = null, paused = false;
   const replay = options.replay === true;
-  for (const [key, value] of rowsOf(data, { replay })) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
+  const configuration = { playbooks: options.playbooks === true, replay };
   const entries = function* () { for (const [key, row] of rows) yield [key, row.value]; };
+  const cut = options.checkpoint == null ? null : openCheckpoint(options.checkpoint, "server/1", configuration,
+    ["town", "rows", "clients", "events"]);
+  if (cut) {
+    if (options.assessments || options.issueDecisions || replay || cut.domains.events.length > MAX_EVENTS ||
+        cut.clock.position !== cut.domains.town.clock.position) throw new Error("Invalid server checkpoint");
+    ({ ord, paused } = cut.domains);
+    revision = cut.commands;
+    evSeq = cut.observations;
+    for (const [key, row] of cut.domains.rows) {
+      if (rows.has(key) || row.ord > ord || row.rev > revision) throw new Error("Invalid saved server row");
+      rows.set(key, row);
+    }
+    for (const [id, { ack }] of cut.domains.clients) {
+      if (!Number.isSafeInteger(ack) || ack < 0 || clients.has(id)) throw new Error("Invalid client acknowledgment");
+      clients.set(clientIdOf(id), { ack });
+    }
+    events.push(...cut.domains.events);
+    data = dataOf(entries());
+  } else for (const [key, value] of rowsOf(data, { replay })) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
   if (options.issueDecisions != null && (typeof options.issueDecisions.listModels !== "function" ||
     typeof options.issueDecisions.ask !== "function" || options.playbooks !== true || replay || data.host !== false))
     throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: issueDecisions requires a Decisions client, playbooks: true and a synthetic city (host: false)");
@@ -67,7 +87,7 @@ function createServer(data, gameInput, options = {}) {
   } catch (error) {
     throw new CityError(Code.INVALID_ARGUMENT, `RepoTown: ${error.message}`);
   }
-  const world = createWorld(dataOf(entries()), game, { replicated: true, replay, playbooks: options.playbooks === true, intelligence });
+  const world = createWorld(dataOf(entries()), game, { replicated: true, ...configuration, intelligence, checkpoint: cut?.domains.town });
   if (world.ecosystem) for (const dock of toState(world.model).dependencies) {
     const key = `dependencies/${dock.id}`, row = rows.get(key);
     if (row) row.value = dock;
@@ -304,7 +324,7 @@ function createServer(data, gameInput, options = {}) {
   function remove(w) {
     if (watchers.get(w.client) !== w) return;
     watchers.delete(w.client);
-    clients.delete(w.client);
+    if (!clients.get(w.client)?.ack) clients.delete(w.client);
     if (!watchers.size) intelligence?.cancel();
   }
   function broadcast(errors) {
@@ -373,6 +393,13 @@ function createServer(data, gameInput, options = {}) {
     get watchers() { return watchers.size; },
     /** The authoritative repository state as plain data. */
     data() { syncWorld(); return clone(dataOf(entries())); },
+    checkpoint() {
+      if (intelligence || replay) throw new Error("Cannot checkpoint externally driven server");
+      syncWorld();
+      return checkpoint("server/1", configuration, { unit: "frame", position: world.frame },
+        { town: world.checkpoint(), rows: [...rows], clients: [...clients], events, ord, paused },
+        { commands: revision, observations: evSeq });
+    },
     assessmentMetrics() { return intelligence?.metrics?.() ?? null; },
     transact, watch, flush, cardGames,
     step() { if (!paused) { world.step(); intelligence?.refresh(); } return server; },

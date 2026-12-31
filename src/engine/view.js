@@ -165,7 +165,7 @@ function view(container, input, options = {}, surface = {}) {
   const world = options.world ?? createWorld(live ? live.data : input, options.game ?? (options.map != null ? { map: options.map } : undefined), {
     live: !!live, history: !!options.playlist, lots: live?.lots ?? options.lots, get rateLimits() { return live?.rateLimits; },
     get heldWalker() { return greeting?.npc; },
-    playbooks, playbookState: options.playbookState, actionState: options.actionState, cognition: options.cognition,
+    playbooks, checkpoint: options.checkpoint, playbookState: options.playbookState, actionState: options.actionState, cognition: options.cognition,
     ecosystem: options.ecosystem, ecosystemState: options.ecosystemState,
   });
   if (!world.model?.byId || typeof world.advance !== "function" || typeof world.on !== "function") fail("options.world must be a world or a connected client; await client.ready first");

@@ -640,7 +640,6 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   }
   function save() {
     if (!journal) fail("Production command journal disabled");
-    if (!r && !collector) fail("Enable rollout or observability to journal production commands");
     return structuredClone({ seed, roster, config: c, initial, startHours, commands, at, repository, airport,
       ...(clockOffsetSeconds && { clockOffsetSeconds }),
       ...(Object.keys(calendars).length && { calendars }) });

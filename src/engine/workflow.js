@@ -466,12 +466,19 @@ function createRunner(host) {
         saved.pulls.length > MAX_ENTITIES || saved.adoptions.length > MAX_CREATED) fail("Invalid saved work");
     serial = saved.serial;
     if (saved.timeline != null && (!Number.isSafeInteger(saved.timeline) || saved.timeline < 0)) fail("Invalid saved timeline");
-    timelineOffset = saved.timeline ?? 0;
+    timelineOffset = (saved.timeline ?? 0) - host.frame;
     if (saved.actions) {
       runId = saved.runId;
       broken = saved.broken;
       for (const [key, value] of saved.factories) runs.set(key, value);
       for (const [key, value] of saved.recent) recent.set(key, value);
+      for (const { target, id, until } of host.sessions ?? []) {
+        const agent = host.resumeSession(id, target);
+        if (!agent || taskAgents.has(target) || taskAgents.size >= host.maxTaskAgents ||
+            !host.model.byId.get(target)?.sessionPrompt || until !== null && !Number.isFinite(until))
+          fail("Invalid saved task agent");
+        taskAgents.set(target, { agent, until });
+      }
       for (const [key, value] of saved.createdBy) createdBy.set(key, value);
       for (const [key, value] of saved.mainChecks)
         mainChecks.set(key, { sha: actions.runtime.get(value.execution)?.event.sha, ...value });
@@ -836,7 +843,7 @@ function createRunner(host) {
       say(state, `${a.label}: started (${manual ? "manual run" : TRIGGERS[a.workflow.on][0].toLowerCase()})`);
     });
   }
-  let clockOnly = null;
+  let clockOnly = host.clockOnly ? host.model : null;
   function tick(now, model) {
     if (live) return;
     // A merge can install the Pages workflow itself. Read it after merge listeners finish.
@@ -1632,6 +1639,8 @@ function createRunner(host) {
   }
   return { tick, actions, set, add, dispatch: (id, target) => !!enqueueDispatch(id, target), status, episodes: () => graph,
     syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan, dependencyPull, dependencyDocks,
+    sessions: () => [...taskAgents].map(([target, { agent, until }]) => ({ target, id: agent.id, until })),
+    get clockOnly() { return clockOnly === host.model; },
     land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),
     readyForReview,
     forgetIssues(ids) {

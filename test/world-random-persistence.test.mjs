@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWorld } from "../src/engine/world.js";
-import { emptyCity, saveOf } from "../src/engine/picker.js";
+import { checkpointOf, emptyCity, saveOf } from "../src/engine/picker.js";
+import { createServer } from "../src/engine/net/server.js";
+import { createMachine } from "../src/engine/townbyte/runtime.js";
 import { STARTERS } from "../src/engine/playbooks/manifest.js";
 
 const game = { seed: 42, defaultScript: "wander" };
@@ -9,22 +11,55 @@ const copy = value => JSON.parse(JSON.stringify(value));
 const draws = world => Array.from({ length: 5 }, () => world.random());
 
 for (const activeBoard of [false, true]) {
-  test(`NPC script stream restarts after ${activeBoard ? "playbook" : "Actions"} save`, () => {
+  test(`NPC decisions and in-flight walks survive ${activeBoard ? "playbook" : "Actions"} saves`, () => {
     const world = createWorld(emptyCity("example/random"), game);
     if (activeBoard) world.playbooks.enable(STARTERS[0], ["mona"]);
     world.random();
     world.random();
-    const saved = copy(saveOf(world));
-    const work = activeBoard ? saved.playbooks.work : saved.actions;
-    assert.ok(work);
-    assert.equal(Object.hasOwn(work.streams, "npc"), false);
-    const continuation = draws(world);
-    const restored = createWorld(saved.data, game, {
-      lots: saved.lots, playbookState: saved.playbooks, actionState: saved.actions,
-    });
-    const fresh = createWorld(saved.data, game, { lots: saved.lots });
-    const restarted = draws(restored);
-    assert.deepEqual(restarted, draws(fresh));
-    assert.notDeepEqual(restarted, continuation);
+    world.advance(.117);
+    const checkpoint = checkpointOf(copy(saveOf(world)));
+    let restored = createWorld(null, game, { checkpoint });
+    assert.deepEqual(draws(restored), draws(world));
+    for (let i = 0; i < 320; i++) {
+      if (i % 37 === 0) restored = createWorld(null, game, { checkpoint: copy(restored.checkpoint()) });
+      restored.snapshot();
+      restored.advance(.047);
+      world.advance(.047);
+    }
+    assert.deepEqual(restored.checkpoint(), world.checkpoint());
+    assert.throws(() => createWorld(null, { ...game, seed: 4 }, { checkpoint }), /Incompatible/);
+    checkpoint.domains.execution.residents.pop();
+    assert.throws(() => createWorld(null, game, { checkpoint }), /corrupt/);
   });
 }
+
+test("reconnecting to a recovered authority cannot retry a committed command or drop an undelivered event", () => {
+  const server = createServer(emptyCity(), game);
+  const request = { clientId: "one", seq: 1, ops: [{ op: "emit", type: "wave" }] };
+  server.watch(request, () => {}).close();
+  server.transact(request);
+  server.pause();
+  const restored = createServer(null, game, { checkpoint: copy(server.checkpoint()) });
+  const frames = [];
+  restored.watch(request, frame => frames.push(frame));
+  assert.equal(frames[0].ack, 1);
+  assert.equal(restored.transact(request).duplicate, true);
+  const seen = [];
+  restored.world.on("wave", e => seen.push(e.client));
+  restored.step();
+  assert.deepEqual(seen, []);
+  restored.pause(false).step().step();
+  assert.deepEqual(seen, ["one"]);
+  restored.close(); server.close();
+});
+
+test("TownByte resumes a partially drawn frame with the original input edges", () => {
+  const source = "clear(2)\nx = pressed(1)\nrect(x, 2, 4, 5, 1)\nflip()";
+  const a = createMachine(source);
+  a.input(2); a.step(); a.release();
+  const b = createMachine(source, null, copy(a.checkpoint()));
+  a.tick(); b.tick();
+  assert.equal(b.frame, 1);
+  assert.deepEqual(b.inspect(), a.inspect());
+  assert.deepEqual(b.pixels, a.pixels);
+});

@@ -1,5 +1,7 @@
 import { parseTownByte } from "./parser.js";
 import { createScreen } from "./screen.js";
+import { checkpoint, openCheckpoint } from "../checkpoint.js";
+import { fail } from "../util.js";
 
 // Link statement successors once. A loop always jumps back to its charged test.
 function link(body, next = null) {
@@ -56,11 +58,11 @@ export function compileTrigger(source, inputs, outputs, revision = null) {
 }
 
 /** One run of a pinned main.tb. The worker owns the clock and copies published frames for delivery. */
-export function createMachine(source, revision = null) {
-  return runner(parseTownByte(source, revision), revision, createScreen()).game;
+export function createMachine(source, revision = null, saved = null) {
+  return runner(parseTownByte(source, revision), revision, createScreen(), saved).game;
 }
 
-function runner(program, revision, screen) {
+function runner(program, revision, screen, saved = null) {
   const start = link(program.body), variables = new Map();
   let pc = start, frame = 0, work = 0, error = null, inputs, inputReads;
   let down = 0, edges = 0, held = 0, pressed = 0;
@@ -162,7 +164,32 @@ function runner(program, revision, screen) {
     return outputs.map(name => variables.get(name));
   }
   if (!screen) return { trigger };
+  const config = { source: program.source, revision };
+  if (saved !== null) {
+    const cut = openCheckpoint(saved, "townbyte/1", config, ["machine", "front", "back"]);
+    const { machine, front, back } = cut.domains;
+    const instructions = new Set(start ? [start] : []);
+    for (const op of instructions) {
+      if (op.yes) instructions.add(op.yes);
+      if (op.next) instructions.add(op.next);
+    }
+    pc = machine.pc === null ? null : [...instructions].find(op => op.node.start === machine.pc);
+    if (pc === undefined || !Number.isInteger(machine.work) || machine.work < 0 || machine.work > 2048 ||
+        ![front, back].every(bytes => Array.isArray(bytes) && bytes.length === screen.front.length &&
+          bytes.every(n => Number.isInteger(n) && n >= 0 && n <= 255))) fail("Invalid TownByte checkpoint");
+    frame = cut.clock.position;
+    ({ work, down, edges, held, pressed } = machine);
+    for (const [name, value] of machine.variables) variables.set(name, value);
+    screen.front.set(front); screen.back.set(back);
+  }
   return { game: {
+    checkpoint() {
+      if (error) fail("Cannot continue a faulted TownByte program");
+      return checkpoint("townbyte/1", config, { unit: "frame", position: frame }, {
+        machine: { pc: pc?.node.start ?? null, variables: [...variables], work, down, edges, held, pressed },
+        front: [...screen.front], back: [...screen.back],
+      });
+    },
     tick: () => run(128), step: () => run(1),
     input(mask) { edges |= mask & ~down; down = mask; },
     release() { down = edges = 0; },
