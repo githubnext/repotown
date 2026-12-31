@@ -775,7 +775,53 @@
         "unconfoundedHeldOutEscapedDelta": -14.333
       },
       "deferredPhase": "2D-2G",
-      "notes": "Switching `strategy: \"ai-generated\", agentSharePct: 85` to `strategy: \"hybrid\", agentSharePct: 30` disables `isAgenticStrategy` (`0` agentic tests) and shifts `testingWorkloadCalendar`'s defect stream. Holding workload and strategy fixed confirms agent independence lowers escaped defects on both calibration and held-out seeds."
+      "notes": "The historical hybrid strategy disables agent generation and changes defect intake. The two historical fields prefixed unconfounded are mislabeled: they jointly change actor, model family, specification, property validation and human review. Neither comparison identifies an agent identity effect."
     }
-  ]
+  ],
+  "pairedReassessment": {
+    "assessmentVersion": 2,
+    "evidenceClass": "synthetic",
+    "independentEvidence": false,
+    "historicalPanels": { "calibrationSeeds": [11, 29, 47], "heldOutSeeds": [101, 137, 173] },
+    "calibrationSeeds": [11, 29, 47, 53, 59, 61, 67, 71],
+    "heldOutSeeds": [101, 137, 173, 211, 239, 269, 307, 347],
+    "protocol": "reassessValidationDiscrepancies; matched weekly calendar and initial stock within seed. Deltas are treatment minus reference. Marginal paired percentile bootstrap, 1000 draws. No simultaneous or external claims.",
+    "unresolvedIds": [
+      "interface-volatility-maintenance",
+      "maintenance-starvation-decay",
+      "independent-review-plus-exploration-for-agents"
+    ],
+    "verification": {
+      "weeks": 16, "panel": "heldOutSeeds", "introducedDefects": 73.125, "controlEscapes": 41.875,
+      "effects": [
+        { "arm": "sameAgentForTests", "levels": [1, 0], "delta": -4.125, "ci95": [-6, -2.375] },
+        { "arm": "differentModelFamily", "reference": "sameAgentForTests", "levels": [0, 1], "delta": -7.25, "ci95": [-10, -4.875] },
+        { "arm": "independentSpec", "levels": [0, 1], "delta": -7.25, "ci95": [-8.75, -5.625] },
+        { "arm": "propertyValidation", "levels": [0, 1], "delta": -7, "ci95": [-8.25, -5.75] },
+        { "arm": "humanAssertionReviewPct", "levels": [15, 80], "delta": -7.75, "ci95": [-10.25, -4.875] },
+        { "arm": "agentSharePct", "levels": [85, 30], "delta": -9.125, "ci95": [-11, -7.5] },
+        { "arm": "testingBudgetHours", "levels": [24, 36], "delta": -2.125, "ci95": [-3.0031, -1.375] }
+      ],
+      "interactions": [
+        { "factors": ["sameAgentForTests", "independentSpec"], "delta": 1, "ci95": [-2.3781, 3.75] },
+        { "factors": ["propertyValidation", "humanAssertionReviewPct"], "delta": 4.125, "ci95": [1.75, 6.375] }
+      ],
+      "bundle": { "confounded": true, "delta": -13.5, "ci95": [-15.625, -11.7469] },
+      "limitation": "Several gates and their interactions contribute. Review and additional investment change realized effort. No unique decomposition or statistical independence follows."
+    },
+    "maintenance": {
+      "weeks": 20, "panel": "calibrationSeeds",
+      "interfaceOnly": {
+        "volatilityPct": [10, 70], "introducedDefects": [85.25, 85.25],
+        "automationRoi": [1.0342, 0.7876], "maintenanceSpendUsd": [4264.2549, 8166.2321],
+        "maintenanceBacklogUsd": [242.1373, 561.6156]
+      },
+      "starvation": {
+        "maintenanceSharePct": [38, 3], "introducedDefects": 110.25,
+        "fixedTotal": { "escapedDefects": [42.5, 39.125], "delta": -3.375, "ci95": [-7.1281, 1] },
+        "fixedCreation": { "escapedDefects": [42.5, 49.5], "delta": 7, "ci95": [3.375, 11.5] }
+      },
+      "limitation": "Unpaid backlog is not expenditure. Reallocation changes both new assets and human inspection. Aggregate triage does not fully compete for human capacity."
+    }
+  }
 }

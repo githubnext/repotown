@@ -438,13 +438,113 @@ archived historical simulation trajectories:
 | 7. Long-running review & testing | 2,408.73 | 20,956 | 3,154,747 | `25` / `96` (bounded cap) | 1.00 | Yes |
 | 8. Enterprise characterization fixtures | 37.90 | 14,026 | 3,064 | `9,974` / `0` | 9.87 | Yes |
 
+## Phase 2C.10: quality evidence hardening
+
+The preceding tables describe [#613](https://github.com/githubnext/repotown/pull/613),
+not guarantees about later replay. This increment separates reports from
+diagnoses, retained detail from exact receipts and detector diversity from
+structural independence. See the [C4 ownership boundaries](architecture-c4.md#32-city-simulation-engine--in-game-clover-srcengine),
+[ODD and replay contract](empirical/testing-effectiveness.md#61-observations-diagnosis-and-replay)
+and [controlled comparisons](empirical/testing-effectiveness.md#135-paired-reassessment-trace-v2).
+
+### Measured consolidation scorecard
+
+Counts refer to the stated reproductions or code paths, not estimates of
+defect rates in other models. Before is `2317378`, after is `cbf3e2e`.
+
+| Measurement | Before | After |
+| --- | --- | --- |
+| Implicit incident attribution | 2 targetless fallbacks | 0; unknown reports remain visible |
+| Storage-dependent cause selection | All retained vs first compacted match | 0 matches from symptoms in either store |
+| Replay horizon per defect | 64 rows, 256 recent identities; 5,999 counted for 3,000 observations and replay | 64 rows, 4,096 exact tuples; 3,000 counted, overflow rejected |
+| Unqualified cross-repository joins | Two equal local IDs collapsed to one key | 2 qualified keys, 0 collisions; ambiguous local diagnoses rejected |
+| Diversity/independence conflation | 1 additional “independent” detector for two assets sharing an oracle | 2 distinct, 0 independent; shared dependency explicit |
+| Confounded verification intervention | 5 simultaneous switches labeled an identity effect | 7 isolated contrasts, 2 factorials; both historical policies labeled bundled |
+| Unresolved discrepancies | 3 on the published panels | 3 retained, no coefficients tuned |
+| Duplicate economic charges | 0 repeated bases in ordinary shared case, but a missing marginal for a second incident on one defect | 0 duplicated or missing postings in the replay, restore and compaction matrix |
+| Redundant operations | 2 exploratory publication loops; 30,000 verification samples for 600 repairs × 50 syncs | 1 publication pass; 600 samples |
+| Native integration responsibilities | 5 co-located areas, 3,235 lines | Orchestration in 1,459 lines; state, incident attribution, verification and projections have separate owners (3,149 lines across all five) |
+
+**Independent characterization and review.** The first wave reproduced
+targetless disclosure, replay inflation, repository collision, incorrect
+settlement scope and mislabeled interventions. Detector identity was useful
+as a diversity measure, not a causal guarantee. The final scientific review
+found implicit model-material changes, unfunded generation, inactive
+interactions and treatment-dependent opening stock. The disclosure review
+showed hidden valuations could move payback and displace visible work,
+and unconfirmed signals could inherit unrelated labor. The persistence review
+found opaque aliases, historical check replay, component overreach and lost
+pending verification counts. Regression fixtures now exercise these boundaries
+through the real adapters, including restore and paired NPC decisions.
+
+An identity-only switch produced −4.125 escapes versus −13.5 for the controlled
+bundle on eight held-out synthetic seeds. The historical −14.333 is not an
+identity effect. Fixed inflow reverses the historical cash ROI direction;
+holding creation and human inspection fixed exposes deterioration otherwise
+partly offset by reallocation. These are model diagnostics, not external
+validation, interchangeable seed panels or settlement of future liabilities.
+
+### Matched workload measurements
+
+Three sequential alternating pairs on the same host, Node 26.15.1, explicit
+GC before each case. Cells are medians, **before → after**. Heap is the
+change in `heapUsed` before the inspection loop, not peak or retained heap.
+Bytes are UTF-8 JSON of the saved state or named observation. Read time is
+the mean of five reconciliations or inspections per run (including creation
+of the scientific projection, not serialization). The eight families above
+were reconstructed using existing fixtures; these are not timings from an
+identical unpublished #613 harness. Do not compare absolute times across tables.
+
+| Workload | Runtime ms | Heap KiB | Snapshot bytes | Read ms | Detail retained after |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Small delegated town, 1 day | 163.61 → 160.33 | 12,705 → 12,864 | 199,938 → 202,080 | .315 → .365 | 1 evidence / 5 checks |
+| A–G reference arms, 8 weeks | 630.71 → 646.71 | 41,301 → 41,908 | 798,785 → 849,371 | 112.921 → 110.959 | 239 evidence |
+| H manual, 4 days | 230.77 → 235.58 | 16,805 → 17,089 | 480,231 → 482,334 | .160 → .180 | 0 evidence / 12 checks |
+| K1–K2 adapter, 4 days | 558.18 → 570.94 | 14,566 → 15,573 | 67,736 → 67,736 | 37.614 → 38.643 | Two observations |
+| Density 35, 14 days | 839.38 → 880.88 | 29,017 → 32,698 | 1,290,711 → 1,320,648 | .303 → .664 | 26 evidence / 45 checks |
+| 4 reviewers, density 20, 12 days | 1,299.85 → 1,294.58 | 25,633 → 30,107 | 1,561,818 → 1,601,932 | .275 → .694 | 34 evidence / 56 checks |
+| Long review, 40 days | 1,600.36 → 1,555.99 | 22,067 → 25,381 | 1,519,121 → 1,544,438 | .263 → .421 | 18 evidence / 54 checks |
+| Enterprise twin, 8 limit, 30 steps | 20.27 → 24.77 | 8,943 → 8,654 | 426 → 426 | 15.443 → 16.083 | Readout only |
+| 3,000 observations, restore, late confirmation and replay | 45.94 → 40.27 | 8,836 → 13,379 | 33,051 → 364,656 | .160 → .266 | 64 evidence / 2,936 compact receipts |
+| 2,600 hidden escapes, 8 repos, 10,000 report retries | 56.12 → 88.34 | 6,807 → 17,110 | 1,257,491 → 2,649,603 | 4.753 → 21.451 | 512 full / 2,088 compact |
+| 180 failing checks, two concurrent investigators each | 17.01 → 20.66 | 10,253 → 11,286 | 570,641 → 636,916 | 3.122 → 3.298 | 96 checks / 360 investigations |
+| 600 repairs, 50 verification passes | 20.77 → 16.97 | 21,512 → 19,487 | 113,798 → 113,914 | .342 → .346 | 512 attempts / 88 archived |
+
+Native towns use `aiTrustTown` seed 223, demand for seven days then weekly;
+K uses `developerTrial` with H manual and delegated inputs. A–G and `twinTrial`
+use seed 7. Scientific reads cover all outstanding causes; the former escape
+cap discarded 40 in this stress case. Keeping those causes and their
+provenance increases memory and snapshot cost substantially. Exact archived
+evidence metadata grew from 13,569 to 343,137 bytes; replay alone took
+21.677 → 9.783 ms. Repeated symptom delivery took 3.739 → 12.536 ms for
+10,000 calls with zero matches. This is bounded growth by **count**, not a
+fixed byte budget or a guarantee of cheap full snapshots.
+
+Qualified defect and settlement receipt lookups use maps/sets. Evidence
+checks scan at most 64 rows plus an indexed receipt lookup; a check's reverse
+index is built lazily in linear time. Incident delivery checks an ID set,
+then at most 512 reports and 64 historical diagnoses for a retained report,
+not all hidden defects. Scientific projection scales with population and
+retained provenance; reconciliation traverses ledger time buckets and
+bounded charge detail. Exact settlement IDs persist even when rows roll up.
+Further snapshot and economic consolidation remain separate work.
+
+Replication control: `npm run --silent perf -- --seed 42 --repos 10 --clients 2 --rounds 100`
+on the same revisions, 20 replicas, 2,000 transactions, 10,000 simulated ms.
+Median run-level round p50 was 13.245 [11.696–13.779] → 12.881
+[11.847–13.572] ms; p95 was 24.457 [14.920–26.948] → 19.943
+[16.584–24.212] ms. Ranges overlap. This uses seeded wander, not testing
+playbooks; neither speedup nor a performance threshold follows.
+
 ### Tracked follow-up consolidation sequence
 
 | Increment | Scope | Priority | Status |
 | --- | --- | --- | --- |
-| **2A–2B** | Human accounting, resource claims and review lifecycle | P0 | Completed ([#606](https://github.com/githubnext/repotown/pull/606)) |
-| **2C** | Defect identity, findings, investigation and developer evidence | P0 | **Completed in current increment** |
-| **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Planned |
+| **2A** | Human resource accounting | P0 | Merged |
+| **2B** | Resource claims and review lifecycle | P0 | Merged ([#606](https://github.com/githubnext/repotown/pull/606)) |
+| **2C** | Defect identity and evidence | P0 | Merged ([#613](https://github.com/githubnext/repotown/pull/613)) |
+| **2C.10** | Quality evidence hardening | P0 | Current PR |
+| **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Next |
 | **2E** | Economic transaction reconciliation and durable reservations | P1 | Planned |
 | **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |
 | **2G** | Scientific limitation propagation and model comparability | P1 | Planned |

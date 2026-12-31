@@ -259,6 +259,48 @@ Within every simulation step $t$, phases execute in a fixed causal order so outc
 
 ---
 
+### 6.1 Observations, diagnosis and replay
+
+Quality state v2 distinguishes an **incident** from an **observation** and a
+**cause**. A public report starts `unknown`, or `suspected` with a component
+hint. Neither searches hidden defects. A trusted scenario may declare causes;
+an explicit `confirmed`, `rejected` or `superseded` diagnosis needs an
+investigation and supporting evidence IDs. Only confirmed links resolve
+escaped defects, within any stated component scope. One report can link many
+causes and one escape can contribute to several reports. The latest diagnosis
+is separate from history: retraction is not a refund or deletion of prior
+knowledge. An unsupported diagnosis cannot teach an agent failure. Incident
+response itself is observable operations practice.
+
+The reference is `{repositoryId, changeId, defectId}`. Imported GitHub node
+IDs survive renaming; absent an immutable ID, the supplied repository name is
+the namespace, not a rename guarantee. A fork is not its upstream. Qualify
+cross-trial joins with execution/branch ID, not seed or SHA. Retain local IDs
+for deterministic draws. A local lookup must be unambiguous in its view.
+
+One observation is identified **within that defect** by revision, channel,
+strategy, asset, actor, check and attempt. Explicit IDs name, but cannot
+duplicate or rebind, a tuple. Receipt order need not be time order. The first
+accepted confirmation earns discovery once; a later confirmation of an
+archived observation restores its detail and retains the original observation
+time. Exact duplicates do not resample, teach, settle or increment counters.
+An attempt can complete after another actor's, with its own recorded effort.
+
+| Retained state | Contract |
+| --- | --- |
+| Evidence | 64 inspection rows including the first confirmation; up to 4,096 unique tuples **including** detail per defect. No sliding time horizon. Unconfirmed signals cannot displace confirmed detail. |
+| Checks and investigations | 96 recent checks plus pinned outstanding work; 512 investigation records, with cumulative measurements separate from detail. |
+| Settlements | 512 resolved/escaped and 512 retired detail rows. An unresolved escaped cause stays addressable after compaction. Pending verification is censored, not silently completed. |
+| Incidents | 512 reports, up to 64 attribution transitions each. Archived plain report replay is inert; a new diagnosis against expired history is explicitly unsupported. |
+| Activity identity | Up to 65,536 distinct introduced defects, check outcomes, review sessions and incident IDs **per domain per town**. Ledger entry identities outlive its 512 attribution rows. |
+
+Capacity exhaustion rejects new work rather than forgetting old receipts.
+Restore via the state loader, which validates identities and rebuilds indexes.
+Incomplete historical receipt windows are unsupported, not treated as fresh
+events; recoverable historical facts without provenance stay unknown.
+The guarantee is exact within the retained lifetime of the target, not
+unlimited mutation of archived fixed or retired records.
+
 ## 7. Design concepts — Stochasticity and deterministic non-redraw
 
 - **Seeded stream isolation.** Exogenous task arrivals, latent defect generation, agent candidate synthesis, and environmental flake noise draw from separate seed-addressed PRNG substreams (`splitMix64` / `mulberry32` keyed by `(studySeed, replicateId, channel, step)`), preserving common random numbers across matched policy arms.
@@ -354,6 +396,17 @@ Because testing engineering valuations and town scheduler intervals price
 different modeling scopes, `reconcile()` reports both quantities alongside
 `overlapPolicy: "separate-domain-valuation-do-not-sum"` rather than
 silently summing them into a double-counted aggregate.
+
+`realized-incident` posts one base for a report, even with no diagnosis, then
+one severity amount per distinct (incident, defect). Another incident can
+incur a new charge for the same unresolved defect. Under `modeled-expected`,
+merge values exposure; subsequent attribution reveals existing valuations
+without paying them again. Public allocation of a shared model base follows
+the first visible member, not hidden posting order. Operational payback
+uses the testing expenditure timeline, not hidden incident-only buckets.
+Avoided loss is a counterfactual estimate. Neither a receipt nor a change of
+diagnosis creates labor. `incidentValuationsUsd` separates modeled, realized
+and historically unknown amounts; these are simulator valuations, not bills.
 
 ### Break-even measurement versions
 
@@ -493,13 +546,40 @@ $$
 \theta_{\text{corr}}(d, a) = \Pr(A_{\text{test}} = A_{\text{impl}} \mid A_{\text{impl}} \neq s^*) = \theta_{\text{shared}}(d, a) + \bigl(1 - \theta_{\text{shared}}(d, a)\bigr)\,q_{\text{coinc}}
 $$
 
-where $q_{\text{coinc}} \in [0, 1)$ is baseline coincidental misinterpretation and $\theta_{\text{shared}} \in [0, 1]$ indexes context coupling across four verification regimes:
+where $q_{\text{coinc}} \in [0, 1)$ is baseline coincidental misinterpretation and $\theta_{\text{shared}} \in [0, 1]$ indexes context coupling. The following ordered regimes are illustrative scenario assumptions, not an effectiveness ranking or a rule for classifying observed confirmations:
 1. **Same agent, shared prompt/diff context** (`same-agent-same-context`): $\theta_{\text{shared}} = \theta_{\text{same}}$ (highest coupling; tests often read or co-generate alongside the implementation diff).
 2. **Separate session, same model family, task-only prompt** (`same-family-clean-context`): $\theta_{\text{shared}} = \theta_{\text{family}} \le \theta_{\text{same}}$ (shared pretraining priors without implementation leakage; links to [The Monoculture](monoculture.md)).
 3. **Cross-family independent agent from specification only** (`cross-family-spec-only`): $\theta_{\text{shared}} = \theta_{\text{cross}} \le \theta_{\text{family}}$.
 4. **Independent human exploratory or formal specification oracle** (`human-independent-spec`): $\theta_{\text{shared}} \to 0$.
 
 Because direct empirical estimates of $\theta_{\text{same}}$, $\theta_{\text{family}}$, and $\theta_{\text{cross}}$ do not yet exist in peer-reviewed field studies, RepoTown classifies this mechanism as an **unvalidated research hypothesis** and evaluates its consequences across full parameter sweeps rather than claiming a single calibrated value.
+
+### 12.3 Structural confirmations
+
+Quality measurement v1 called additional distinct detectors after the first
+“independent”. Keep that reading only for v1. In v2, `totalConfirmations`
+counts accepted confirmed observations. `distinctConfirmations` counts
+detectors (channel, strategy and asset, or actor without an asset) per defect.
+`independentConfirmations + correlatedConfirmations + unknownIndependence`
+equals this distinct count, **not** the observation count.
+
+Compare each detector's first confirmed provenance against the implementation
+and all earlier detectors. A known shared dependency takes precedence over
+missing fields. Otherwise independence requires identified, disjoint actor or
+session, organization, specification/instructions, repository context, oracle,
+examples and toolchain, plus model family and version for models or
+interpretation for humans. Missing sources remain unknown. CI, production
+and a cohort's representative model are not identified authors. These are
+conservative structural criteria over existing agent materials; they do not
+turn `computeAssumptionCorrelation` into a statistical test.
+
+For example, another session can share a family, another model can share a
+specification, and another organization can reuse the same generated oracle.
+A human reading generated explanations may share the interpretation. Two
+humans can share institutional assumptions. Separately authored acceptance
+criteria or a pre-existing regression suite offer another source only to the
+extent documented. Actor, organization, model, information and oracle
+separation do not establish **statistical** independence.
 
 ---
 
@@ -530,7 +610,7 @@ without tuning any empirical coefficient (`TESTING_VALIDATION_DISCREPANCIES` in
   allocates $2.7\times$ more new-test creation budget; deferred to Phase 2E/2F),
   and held-out `independent-review-plus-exploration-for-agents` (`strategy: "hybrid"`
   switches `agentSharePct` from `85` to `30`, altering exogenous defect mix;
-  holding workload fixed confirms the directional benefit of agent independence;
+  the fixed-share alternative still changes five factors, not just identity;
   deferred to Phase 2G). Passing regression tests never hides these remaining
   `failedPatterns` or `failedInterventions`, and held-out seeds test synthetic
   replication rather than external empirical truth.
@@ -592,6 +672,103 @@ Consequently, RepoTown studies report parameter sensitivity intervals across Lat
 - **Human expertise variance:** Exploratory and specification effectiveness depend heavily on practitioner domain knowledge, represented only as coarse skill tiers in NPC populations.
 
 ---
+
+### 13.5 Paired reassessment (TRACE v2)
+
+**Protocol.** `reassessValidationDiscrepancies` retains the historical worker
+and adds controlled runs of the same weekly model, not new Study registrations.
+The [catalog](testing-evidence.json) records the two disjoint eight-seed
+panels. For each seed use the control calendar, initial six assets and $144
+opening debt, common repository profile, revision opportunities, complexity,
+categories, severity and exogenous draws. Check the consumed workload digest,
+revision and defect counts, opening stock, debt, team and runner capacity.
+Change only the designated overlay (e.g. authorship or interface churn).
+Discovery, repairs, asset creation and workload can then diverge. These are
+effects of settings conditional on fixed inputs, **not** direct effects
+holding all post-treatment mediators fixed.
+
+For the 16-week verification panel use `ai-generated`, SaaS, 85% agent share,
+same actor, baseline family and spec, no property validation, review setting
+15 and 24 testing hours/week. Changing identity preserves model materials.
+A different family requires a separate actor and is compared to that actor,
+not the same-agent arm. An independent spec changes instructions alone.
+Reject duplicate seeds, overlapping panels, identical levels and infeasible
+settings. `verificationLevels` varies the second level of a named pair.
+Report actual exposure, not a presumption that all switches fired. Review
+settings at or below 15 do not activate the human gate.
+
+**Results.** Every verification arm averaged 73.125 introduced defects, 161
+revisions and 160 candidates on 2,560 team hours and six runners. Control
+escaped 41.875. Deltas are treatment minus reference escapes; intervals
+resample paired seed differences 1,000 times. The last column drops each seed
+in turn. These are exploratory marginal intervals, not simultaneous tests;
+fewer than four pairs are insufficient and unreached gates are inactive.
+
+| Intervention | Mean delta | 95% interval | Leave-one-out range |
+| --- | ---: | ---: | ---: |
+| Separate actor only | −4.125 | [−6, −2.375] | [−4.571, −3.429] |
+| Family within separate actors | −7.25 | [−10, −4.875] | [−7.857, −6.143] |
+| Specification only | −7.25 | [−8.75, −5.625] | [−7.857, −6.857] |
+| Property gate only | −7 | [−8.25, −5.75] | [−7.429, −6.571] |
+| Review 15 → 80 | −7.75 | [−10.25, −4.875] | [−8.571, −7] |
+| Agent share 85 → 30 | −9.125 | [−11, −7.5] | [−9.571, −8.429] |
+| More resources: 24 → 36 h/week | −2.125 | [−3.003, −1.375] | [−2.286, −1.857] |
+| First five changes together | −13.5 | [−15.625, −11.747] | [−14, −12.714] |
+
+The property arm reached 41.75 checks. Review alone reached 43.375 human
+reviews; review time rose 5.46 → 13.19 h, human workload 238.31 → 252.00 h
+and testing cost $30,866 → $32,574. Actual agent share fell 85.17 → 27.90%
+in the participation arm, reducing agent-authored candidate exposures from
+115 to 37.375. The higher budget used 308.35 h and $39,855. The five-factor
+bundle used 256.73 h and $33,175. Equal allocations are not equal expenditure.
+
+Within the two 2×2 designs, main effects average over the other factor.
+Identity/specification: −3.625 and −6.75, interaction +1 [−2.378, +3.75],
+inconclusive. Property/review: −4.938 and −5.688, interaction +4.125
+[+1.75, +6.375]. The latter improvements overlap. Several mechanisms
+contribute; the bundle has no identified unique primary cause.
+
+**Maintenance, 20 weeks.** Same 3,200 team hours, six runners and initial
+stock within each panel. Demand and closing debt are estimated obligations,
+not labor payments. Opening debt + added demand − cleared − retired debt =
+closing debt (up to rounding). Cash ROI uses modeled avoided value against
+paid automation costs, not realized savings.
+
+| Measure (seed means) | Stable 10% | Volatile 70% | Maintained 38% | 3%, fixed total | 3%, fixed creation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Introduced / escaped | 85.25 / 26.375 | 85.25 / 27.75 | 110.25 / 42.5 | 110.25 / 39.125 | 110.25 / 49.5 |
+| Maintenance demand ($) | 1,160 | 3,784 | 2,529 | 3,926 | 2,524 |
+| Paid maintenance (h / $) | 33.25 / 4,264 | 63.67 / 8,166 | 65.90 / 8,452 | 14.35 / 1,840 | 14.34 / 1,839 |
+| Closing debt ($) | 242 | 562 | 96 | 3,037 | 1,507 |
+| Testing spend ($) | 67,292 | 72,768 | 55,512 | 78,811 | 54,413 |
+| Quality of original assets | .519 | .511 | .514 | .167 | .267 |
+| New assets | 100.75 | 101.125 | 61.125 | 100.875 | 61 |
+
+Interface churn alone changed cash ROI 1.0342 → .7876 (paired delta
+−.2465 [−.370, −.116]); the escape delta +1.375 [−2.125, +4.75] is
+inconclusive. The published three-seed 0.948 → 1.054 comparison also added
+five defects and raised backlog from about $248 to $739. It is not a pure
+churn effect.
+
+At 48% volatility the maintenance plan falls 182.4 → 14.4 h. With a fixed
+480-hour allocation, creation rises 148.8 → 232.8 h and manual/exploratory
+inspection rises 148.8 → 232.8 h. The escape difference −3.375
+[−7.128, +1] is inconclusive: fresh assets **and** inspection can compensate.
+Holding both budgets at 148.8 h instead gives +7 escapes [+3.375, +11.5].
+Unused allocation is not automatic labor recovery. Triage rises 67.14 →
+124.26 or 109.05 h without full competition for feature capacity. Do not
+settle these obligations here (2E).
+
+**Historical sensitivity.** Keep the published failed starvation comparison
+(49 → 44.333) alongside the source rerun (44.333 → 36.667); 48.667 with
+approximate equalization is not the fixed-creation experiment. The hybrid
+held-out intervention (+1.333) disabled generation. The historical
+same-strategy bundle was −8.667 calibration, −14.333 held out. The default
+three-seed panels still yield 5/7 patterns and three unresolved discrepancies.
+Using eight seeds on the *legacy* design yields 6/7, a hybrid delta of
+−2.125 and a bundled delta of −13.875. A changed sign under seed expansion
+does not validate a mechanism. Keep the original failures, do not tune
+coefficients, and do not transfer these results to external populations.
 
 ## 14. Experimental study suite (Studies A–G)
 

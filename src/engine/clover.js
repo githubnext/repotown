@@ -610,7 +610,7 @@ function formatObservableTestingSubcommand(viewer, args) {
       `- Effort & cost: ${info.economicAttribution.totalEngineeringHours} h · $${info.economicAttribution.totalAmountUsd.toFixed(2)} · duplicate entries: ${info.duplicateAttributionAudit.hasDuplicateEntryIds ? "yes" : "no"}`,
     ];
     if (info.escapeExplanation) {
-      lines.push(`- Escape diagnosis: ${info.escapeExplanation.reasons.join(", ")}`);
+      lines.push(`- Possible escape contributors (not a diagnosis): ${info.escapeExplanation.reasons.join(", ")}`);
     }
     return lines.join("\n");
   }

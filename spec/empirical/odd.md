@@ -126,6 +126,12 @@ status. No submodel has an independent validation score.
 
 ## TRACE credibility checks
 
+For the optional [quality submodel](testing-effectiveness.md#135-paired-reassessment-trace-v2),
+incident reports measure observable symptoms, not the latent defect population.
+Use attributed, versioned confirmations for behavioral traces and privileged
+counts only for simulation scoring. Neither repository activity nor a
+successful recovery establishes a defect cause or an independent oracle.
+
 [Phase 2 reconstruction](reconstructed-enterprise.md) has its own receipt
 clocks, terms of observation, snapshot checks, frozen forecasts and evaluation
 cohorts. This benchmark lacks the object history required by that protocol.

@@ -199,6 +199,16 @@ exploratory detector uses actual review time and scales conditional human
 recognition by `1 - exp(-4 * effectiveHours)`. Owner sign-off is not a second
 independent review. None of these coefficients is estimated by ParallelPilot.
 
+The [quality evidence contract](testing-effectiveness.md#61-observations-diagnosis-and-replay)
+separates an identified reviewer from independent information. A human reading
+an agent's explanation may share its oracle. An eligible verification needs
+actual component coverage, not just time on the PR. A failed check supports
+triage effort, not automatic personal blame. Incident response teaches
+operations practice; an unverified component does not earn component knowledge.
+Only supported findings affect escape and agent-reliability beliefs. Compare
+matched public worlds, including archived escapes, before attributing changes
+in decisions to learning.
+
 ### Submodels and implementation
 
 | Mechanism | Implementation | Epistemic status |
