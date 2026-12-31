@@ -763,6 +763,20 @@ export](empirical/actions.md) at `4a2f286e8fe306aa959054086a99cd3d52702c9a`
 matched SHA-256 `d0dc79f4aab396f360d801358e1bce21745e0ca12c9e1a4929a4a521081c754b`.
 No gameplay retuning, historical metric rewrite or behavioral correction.
 
+### Phase 2F persistence audit (base `88248eb`, Phase 2E)
+
+| Authority | Serialized boundary and dependencies | Gaps at the base revision |
+| --- | --- | --- |
+| `model.js`, `world.js`, browser `picker.js` | `toState`, lots, board or standalone workflow work, optional ecosystem. `mount.js` and `public/random-world.js` select restore options. | The picker timestamp is wall time. No accumulator, frame, queued notifications, script waits or NPC stream. Random towns forward only the board. |
+| `scripts.js`, `townbyte/runtime.js`, `playbooks/cognition.js` | Generator locals and signals live in world runtime; TownByte links instructions in memory; triggers finish synchronously. Cognition owns pending inference, budgets and recent choices. | Positions alone cannot restore a generator; external inference and JS callbacks are not portable. |
+| `playbooks/simulation.js`, `workflow.js`, `actions.js`, `action-runtime.js` | Board saves jobs, human assignments and routes, calendar seconds, supervision, sessions, review ledger, payroll, organization, quality and testing receipts. `work` includes identity serials, queued pushes, check evidence, factory runs, adoptions, wallet and Actions attempts (jobs, needs, remaining runner service). | No second reservation on resumption. Board time is not the frame clock. Output courier closures and externally supplied service functions are not state. |
+| `production-host.js`, `production.js` | Standalone rollout/observation runtime can replay its command journal. City disables that journal. | Host restarts, losing fractional capacity, deployments and incident context. A worker message in flight is not an atomic cut. |
+| `economic-accounting.js`, `economy.js`, `cao.js` | Phase 2E reconciles transaction IDs and stages; it is **not** a state store. CAO saves bank, cursor, reservation and attempt keys, rejoining the separately restored Actions runtime and validating actor, target, dispatch and balances. | Wallet totals alone cannot restore outstanding service. Preserve testing charge IDs and incident receipts even when compacting display history. |
+| `portfolio.js`, `portfolio-town.js`, `automation-economics.js`, `gameplay.js` | Slot snapshot includes actions, native boards and community; Workshop replays ordered human inputs against the automation portfolio. Definitions own chapters and gates. | A report is not a save: missing private queues, lifecycle transitions, player draw position and open crisis. |
+| `enterprise-twin.js`, `campaign-portfolio.js` | Hourly dispatch inside daily steps vs weekly cohorts inside monthly steps. Both use CAO but have different review queues, calendars and keyed draws. | `read` and `inspect` are projections, not continuation state; imported samplers may be functions. |
+| `public/cracktro/sim.js`, `src/studies/store.mjs` | Bounded in-worker seek points include PRNG, inputs and model data. Durable runs atomically write SHA-256 checked completed trial records by index and fold in plan order. | Resume reruns interrupted trials; it does not deserialize a worker stack. Research, optimization and forecast caches memoize completed units, not towns. |
+| `net/server.js` | Server owns normalized rows, lots, revisions, tombstones, per-client acknowledgment watermarks, bounded event ring and world. | Replica deltas cannot recover authority. New subscriptions require a fresh cut, not persisted connections. |
+
 ### Tracked follow-up consolidation sequence
 
 | Increment | Scope | Priority | Status |
