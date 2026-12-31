@@ -133,19 +133,20 @@ export function convergenceReport(trials, seeds) {
     if (treatment.some(r => !r) || baseline.some(r => !r)) return { reference, status: "unsupported" };
     const generation = treatment.map(r => r.values.generatedCandidates);
     return { reference, generatedCandidates: generation.every(Number.isFinite) ? mean(generation) : null,
+      seedsWithGeneration: generation.every(Number.isFinite) ? generation.filter(n => n > 0).length : null,
       effects: byKey(Object.keys(verificationMetrics), metric => pairedDifference(
         treatment.map(r => r.values[metric]), baseline.map(r => r.values[metric]), 0, `probe:${name}:${metric}`)) };
   });
   const comparisons = fixed.metrics.completed.comparisons;
   const headline = `${fixed.reversals.length} supported policy reversals on ${seeds.length} synthetic seeds. ` +
     comparisons.map(c => `${c.reference}/${c.candidate} completions: ${c.classification}`).join("; ") + ".";
-  const effects = (panel, metric) => panel.metrics[metric].byModel.native.effects;
+  const effects = metric => verification.metrics[metric].byModel.native.effects;
   const diagnostics = {
     fixedStaffingAtHighIntake: byKey(fixed.models, model => fixed.metrics.completed.byModel[model].effects["D-B"]),
     fixedIntakeVsStaffing: byKey(fixed.models, model => fixed.metrics.completed.byModel[model].effects["B-C"]),
     nativeAccessAtBaselineStaffing: byKey(["submissions", "implementationHours", "authorIdleHours", "readyObligations",
-      "competingAssignmentHours", "reviewInspectionHours", "cleanMerges", "escapedDefects"], k => effects(verification, k)["B-A"]),
-    nativeCleanMergeInteraction: effects(verification, "cleanMerges").interaction,
+      "competingAssignmentHours", "reviewInspectionHours", "cleanMerges", "escapedDefects"], k => effects(k)["B-A"]),
+    nativeCleanMergeInteraction: effects("cleanMerges").interaction,
     interpretation: "Fixed: compare service with native non-inspection occupation and conditional order replay. Study H: added residents also make automation decisions. Neither panel identifies empirical effects.",
   };
   return {

@@ -157,7 +157,8 @@ service-law bundles under qualified staffing, reporting both − calendar −
 demand + neither for spread. Sequential changes alone do not identify causes.
 
 Bootstrap whole seed differences (1,000 deterministic percentile draws,
-95%, minimum four complete seeds). Report B−A, C−A, D−C, D−B, B−C, D−A
+95%, minimum four complete seeds). Share resampling keys across resolutions
+for the same mode, endpoint and contrast. Report B−A, C−A, D−C, D−B, B−C, D−A
 and (D−C)−(B−A), and differences of those effects. Relative difference
 uses the absolute reference per pair, undefined at zero. Include median and
 p95 shifts and empirical Wasserstein-1 distance. Rankings use mean ties;

@@ -90,3 +90,10 @@ test("reject damaged or unmatched panels before computing differences", () => {
   assert.throws(() => compareConvergence(rows.slice(1), metrics), /Missing cell/);
   assert.throws(() => compareConvergence([...rows, rows[0]], metrics), /Duplicate cell/);
 });
+
+test("identical variable effects share bootstrap uncertainty across resolutions", () => {
+  const values = [0, seed => seed * seed, seed => seed + 1, 3];
+  const { metrics: { cost } } = compareConvergence(fixture({ a: values, b: values }, 8), metrics);
+  assert.equal(cost.comparisons[0].classification, "exact-agreement");
+  assert.deepEqual(cost.byModel.a.effects, cost.byModel.b.effects);
+});

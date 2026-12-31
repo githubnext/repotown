@@ -585,12 +585,14 @@ these are diagnostics, not attribution to a single cause.
 
 In the **separate** native four-day comparison, B vs A raised submissions
 10.375 → 16 and obligation enrollments 11.375 → 32, including pre-CI
-work. Mean author idle hours
-rose 7.830 → 110.499 while on-shift competing-assignment request-hours
+work. Ready obligations rose 11 → 30.625. Mean author idle hours rose
+7.830 → 110.499 while on-shift competing-assignment request-hours
 rose 30.749 → 127.868. They are not interchangeable. Clean merges changed
 by −0.875 [−2.75, 1.25] with two reviewers and +2.125 with four; the
-interaction was +3.0 [1.875, 4.125]. Added residents can also invest in
-automation: this is a staffing bundle, not a pure review effect. This does not establish an optimal
+interaction was +3.0 [1.875, 4.250]. Added residents can also invest in
+automation: this is a staffing bundle, not a pure review effect. Only one
+of eight seeds actually generated test candidates in the generation probes.
+This does not establish an optimal
 adoption rate, simultaneous individual availability, or an aggregate
 quality prediction. The shorter inspection policy affects routing too.
 

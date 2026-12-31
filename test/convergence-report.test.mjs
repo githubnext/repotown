@@ -7,7 +7,7 @@ import matrix from "../spec/modeling-convergence.json" with { type: "json" };
 import { TESTING_VALIDATION_DISCREPANCIES } from "../src/engine/testing-validation.js";
 import { boundPayloadSize } from "../src/mcp/server.mjs";
 import { convergenceReport } from "../src/studies/convergence-report.mjs";
-import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
+import { buildMetricsMetadata, explainStudyResults, reduceStudyResults } from "../src/studies/semantics.mjs";
 
 test("registered convergence worker separates panels, readiness, uncertainty and unsupported endpoints", async () => {
   const { design, url, entry } = await resolveStudy({ id: "convergence-check", template: matrix.study, seeds: [101] });
@@ -19,6 +19,9 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   });
   const { fixed, verification, inputs, probes } = summary.convergence;
   assert.equal(summary.scientificOutcome.decision, "abstain");
+  const explanation = explainStudyResults(summary);
+  assert.ok(explanation.takeaways.some(t => t.includes("insufficient seeds")));
+  assert.ok(!explanation.takeaways.some(t => t.includes("Top contrast")));
   assert.equal(inputs.equivalent, true);
   assert.equal(fixed.mode, "fixed");
   assert.ok(fixed.metrics.completed.comparisons.every(c => c.classification === "inconclusive"));

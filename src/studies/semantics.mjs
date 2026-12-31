@@ -1332,7 +1332,6 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
   let headline = `${summary.title}: ${outcome.decision.toUpperCase()} — ${outcome.reason}`;
   /** @type {string[]} */
   const takeaways = [];
-  if (summary.convergence) takeaways.push(summary.convergence.headline);
   /** @type {string[]} */
   const caveats = [
     "Simulated RepoTown trials evaluate mechanism trade-offs on matched synthetic seeds, not empirical production forecasts.",
@@ -1349,7 +1348,24 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     caveats.push(`${limitation.classification}: ${limitation.quantity}${scope} — ${limitation.basis}`);
   }
 
-  if (endpoints) {
+  if (summary.convergence) {
+    const { diagnostics, reversals } = summary.convergence;
+    headline = `${summary.title}: ${summary.convergence.headline}`;
+    if (diagnostics) {
+      for (const { reference, candidate, metric, contrast, from, to } of reversals)
+        takeaways.push(`Reversal on ${metric} (${contrast}): ${reference} favors ${from}, ${candidate} favors ${to}.`);
+      const format = effect => effect.delta == null ? "unavailable" :
+        `${effect.delta.toFixed(3)} (${effect.ci95 ? `95% CI ${effect.ci95.map(x => x.toFixed(3)).join(" to ")}` : "insufficient seeds"})`;
+      for (const [model, effect] of Object.entries(diagnostics.fixedStaffingAtHighIntake)) {
+        const choice = diagnostics.fixedIntakeVsStaffing[model];
+        takeaways.push(`Fixed ${model}: extra reviewers at high intake (D-B) changed completed reviews by ${format(effect)}. Intake vs staffing (B-C): ${choice.preferred ? `favors ${choice.preferred}` : choice.decision}.`);
+      }
+      const access = diagnostics.nativeAccessAtBaselineStaffing;
+      takeaways.push(`Separate native adoption bundle (B-A): ready obligations ${format(access.readyObligations)}, author idle hours ${format(access.authorIdleHours)}, competing-assignment request-hours ${format(access.competingAssignmentHours)}.`);
+      takeaways.push(`Native clean-merge interaction with staffing: ${format(diagnostics.nativeCleanMergeInteraction)}.`);
+      caveats.push(diagnostics.interpretation);
+    }
+  } else if (endpoints) {
     for (const comparison of summary.comparisons) {
       const effects = endpoints.map(({ name }) => {
         const m = comparison.metrics[name];

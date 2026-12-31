@@ -125,11 +125,14 @@ export function compareConvergence(rows, metrics) {
     if (!Number.isFinite(tolerance) || tolerance < 0 || !["higher", "lower", "neutral"].includes(direction) ||
         typeof approximation !== "boolean") throw new Error(`Invalid convergence metric: ${metric}`);
     const samples = byKey(models, model => series(cells.get(model), seeds, metric));
-    const byModel = byKey(models, model => summarize(samples[model], direction, tolerance, JSON.stringify([metric, model])));
+    // An identical effect series must not acquire a different interval just
+    // because the adapter has another name.
+    const key = JSON.stringify([mode, metric]);
+    const byModel = byKey(models, model => summarize(samples[model], direction, tolerance, key));
     const comparisons = [];
     for (const [i, reference] of models.entries()) for (const candidate of models.slice(i + 1)) {
       const compare = name => pairedDifference(samples[candidate].data[name], samples[reference].data[name],
-        tolerance, JSON.stringify([metric, reference, candidate, name]));
+        tolerance, `${key}:${name}`);
       const levels = byKey(arms, compare), effects = byKey(contrasts, compare);
       const all = [...Object.values(levels), ...Object.values(effects)];
       let reversal = false, directionAgreement = true;
