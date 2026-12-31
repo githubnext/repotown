@@ -71,6 +71,50 @@ function context() {
   };
 }
 
+test("symptoms and guessed defect IDs cannot distinguish clean and silently escaped worlds", () => {
+  const clean = context(), hidden = context();
+  for (const ctx of [clean, hidden]) {
+    ctx.roster = () => ["alice"];
+    initializeTesting(ctx);
+    const p = pull();
+    if (ctx === clean) p.bugs = [];
+    applyMergeToTesting(ctx, p, true);
+  }
+  assert.equal(testingSnapshot(hidden, true).groundTruth.escapedDefects.length, 1);
+  const before = structuredClone(hidden.testing.beliefs);
+  for (const report of [
+    { incidentId: "outage" },
+    { incidentId: "symptom", componentIds: ["core"] },
+    { incidentId: "guess", defectIds: ["p:bug:b"] },
+  ]) {
+    for (const ctx of [clean, hidden]) {
+      const input = { ...report, participants: ["alice"] };
+      interveneTesting(ctx, "report-incident", input);
+      const once = saveTesting(ctx.testing);
+      interveneTesting(ctx, "report-incident", input);
+      assert.deepEqual(saveTesting(ctx.testing), once);
+      assert.equal(testingSnapshot(ctx).incidents.at(-1).incidentId, report.incidentId);
+      assert.deepEqual(ctx.testing.beliefs, before);
+    }
+    assert.deepEqual(testingSnapshot(hidden), testingSnapshot(clean));
+  }
+});
+
+test("restored evidence rejects replay after detail and short identity windows expire", () => {
+  const ctx = context(), p = pull();
+  initializeTesting(ctx);
+  produceTestingDefects(ctx, p);
+  const observe = i => recordTestingEvidence(ctx.testing.defects.get(p.key)[0], {
+    strategy: "exploratory", channel: "exploratory", actor: "alice", checkId: `run:${i}`,
+    observedAt: i, confirmedAt: i,
+  });
+  for (let i = 0; i < 1001; i++) observe(i);
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  const before = saveTesting(ctx.testing);
+  for (const i of [1, 701, 900, 1000]) assert.equal(observe(i), false);
+  assert.deepEqual(saveTesting(ctx.testing), before);
+});
+
 test("quality check reports a finding once and updates observed quality", () => {
   const ctx = context(), p = pull();
   assert.equal(findDefects(ctx, p), true);
