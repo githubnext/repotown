@@ -36,7 +36,9 @@ export function campaignReviewPool() {
 const technology = (c, learning) => ({ family: c.stack, version: c.stack, engine: c.stack, instructions: c.stack,
   library: c.stack, pool: c.runner, store: c.runner, knowledge: learning, dataset: c.stack, rubric: c.stack });
 
-export function portfolioTrial(seed, { mask = 7, ...input } = {}) {
+/** @param {{ mask?: number, [key: string]: unknown }} [options] */
+export function portfolioTrial(seed, options = {}) {
+  const { mask = 7, ...input } = options;
   whole(mask, 0, 7, "coalition");
   return campaignPortfolio(seed, { version: 1, campaigns: campaignModels.filter((_, i) => mask & 2 ** i), ...input });
 }

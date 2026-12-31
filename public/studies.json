@@ -9,6 +9,24 @@
     "assets": []
   },
   {
+    "id": "deterministic-continuation",
+    "title": "Deterministic continuation",
+    "question": "Does a JSON boundary change a deterministic trajectory, and what changes when we intervene after week four?",
+    "odd": "deterministic-continuation.md",
+    "exploreMode": "aggregate",
+    "interpretation": "Any replay divergence fails the trial. Compare week-12 product and cash within seed against Single. Placement is a diagnostic, not a policy. Synthetic cases only.",
+    "assets": ["continuation-panel.js", "ai-trust-town.js", "ai-trust-design.json"],
+    "metrics": ["product", "cash", "comparisons", "bytes", "residual", "duplicates"],
+    "metricDefinitions": {
+      "product": { "unit": "items", "description": "Product work delivered by week 12." },
+      "cash": { "unit": "USD", "description": "Closing cash at week 12." },
+      "comparisons": { "unit": "checks", "description": "Exact comparisons at cuts and horizons; any mismatch fails the trial." },
+      "bytes": { "unit": "bytes", "description": "Largest UTF-8 JSON cut in this trial." },
+      "residual": { "unit": "seconds", "description": "Absolute scheduled human time residual at town cutoff." },
+      "duplicates": { "unit": "transactions", "description": "Workshop posting count less distinct reconciled identities after repeat delivery." }
+    }
+  },
+  {
     "id": "cross-model-convergence",
     "measurementVersion": 2,
     "title": "Cross-model review convergence",
