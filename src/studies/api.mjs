@@ -8,7 +8,7 @@ import { availableParallelism } from "node:os";
 import { extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { catalog, shareLink } from "../../public/studies.js";
+import { catalog, shareLink, versionedStudy } from "../../public/studies.js";
 import games from "../engine/gameplay.contributes.json" with { type: "json" };
 import { isObject } from "../engine/util.js";
 import { ADVANCED_OPERATIONS, invokeAdvancedCli, runAdvancedProgrammatic } from "./advanced.mjs";
@@ -252,7 +252,7 @@ export function manifestHasCustomArmConfigs(manifest, repoRoot = DEFAULT_REPO_RO
  */
 export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_ROOT) {
   const templateId = manifest.templateId ?? manifest.studyId;
-  const version = templateId === "testing-automation-roi"
+  const version = versionedStudy(templateId)
     ? { measurementVersion: manifest.protocol?.measurementVersion ?? 1 } : {};
   const armNames = Object.keys(manifest.design?.arms ?? {});
   const seeds = manifest.design?.seeds ?? [];
@@ -1497,6 +1497,8 @@ export function createStudiesService(config = {}) {
     if (versionA !== versionB) {
       incomparabilityReasons.push(`Mismatched measurementVersion (v${versionA} vs v${versionB}).`);
     }
+    if (!isDeepStrictEqual(recA.manifest?.protocol?.workTransitions, recB.manifest?.protocol?.workTransitions))
+      incomparabilityReasons.push("Mismatched work-transition protocols.");
 
     const stepsA = recA.manifest?.design?.steps ?? recA.state?.steps ?? trialsListA[0]?.position?.step ?? null;
     const stepsB = recB.manifest?.design?.steps ?? recB.state?.steps ?? trialsListB[0]?.position?.step ?? null;
@@ -2082,6 +2084,7 @@ export function createStudiesService(config = {}) {
       templateId: manifest.templateId,
       studyId: manifest.studyId,
       gameplay: manifest.protocol.gameplay,
+      workTransitions: manifest.protocol.workTransitions,
       measurementVersion: manifest.protocol.measurementVersion,
       model: manifest.design.model,
       steps: manifest.design.steps,
@@ -2273,7 +2276,7 @@ export function createStudiesService(config = {}) {
         `Study "${spec.id}" (${resolvedSeedCount} seeds, ${armNames.length * resolvedSeedCount} trials) exceeds the 64-seed / 128-trial portable browser share-link limit; use 'repotown studies export <RUN_ID> --sanitized' instead.`,
       );
     }
-    const portable = check.resolved.definition.template === "testing-automation-roi"
+    const portable = versionedStudy(check.resolved.definition.template)
       ? buildPortableSpecFromManifest({
         studyId: spec.id,
         templateId: check.resolved.definition.template,

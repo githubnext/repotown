@@ -10,12 +10,13 @@
   },
   {
     "id": "cross-model-convergence",
+    "measurementVersion": 2,
     "title": "Cross-model review convergence",
     "question": "Does the effect of more admissions or qualified reviewers survive a change in simulation resolution?",
     "odd": "cross-model-convergence.md",
     "exploreMode": "aggregate",
     "fidelityProfile": {
-      "executionPath": "The cross-model-convergence worker calls the native review playbook, enterprise fluid service and portfolio ownership host. A separate Study H town runs endogenous treatments.",
+      "executionPath": "The cross-model-convergence worker calls the native review playbook, enterprise fluid service and portfolio ownership host. A separate Study H town runs endogenous treatments. Protocol v2 adds paired work-transition and geography sensitivity.",
       "granularity": "Review-ready revisions, independent NPCs, a pooled shift and a weekly team allocation. No cross-model acceptance or quality estimate.",
       "time": "One step closes a week with one six-hour shift and a separate four-day native panel. Portfolio sub-week waiting is unobserved.",
       "workload": "Eight synthetic seeds pair a fixed prefix of four or eight revisions. The separate endogenous panel pairs sixteen issues, not realized submissions.",

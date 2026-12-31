@@ -1,11 +1,12 @@
 import { fail } from "../util.js";
 import { humanConservationTolerance } from "./human-accounting.js";
 
-function totals() {
+function totals(withTransitions = false) {
   return {
     scheduledSeconds: 0, occupiedSeconds: 0, blockedSeconds: 0, idleSeconds: 0,
     reviewSeconds: 0, otherSeconds: 0, inspectionSeconds: 0, preparationSeconds: 0,
     contextSeconds: 0, travelSeconds: 0, overheadSeconds: 0, cognitiveSeconds: 0, securitySeconds: 0,
+    ...(withTransitions && { coordinationSeconds: 0 }),
     serviceSeconds: 0, serviceInspectionSeconds: 0, allocationGapSeconds: 0,
     offShiftSeconds: 0, residualSeconds: 0, disagreementSeconds: 0,
     unmatchedInspectionSeconds: 0, unattributedIntervals: 0,
@@ -84,7 +85,7 @@ export function reviewerTeams(actors, membership) {
   for (const [id, row] of Object.entries(actors)) {
     const name = membership[id];
     if (typeof name !== "string" || !name) fail("Missing reviewer team");
-    if (!teams.has(name)) teams.set(name, totals());
+    if (!teams.has(name)) teams.set(name, totals("coordinationSeconds" in row));
     const team = teams.get(name);
     for (const key of Object.keys(team)) team[key] += row[key];
   }
@@ -122,6 +123,8 @@ export function reviewerOccupation(reviewerIds, membership) {
     } else if (row.pull != null || row.activity === "inspection" || row.activity === "review-preparation") {
       t.reviewSeconds += seconds;
       t[`${category(row)}Seconds`] += seconds;
+      // Coordination is a subset of overhead, not preparation or inspection.
+      if (row.activity === "coordination") t.coordinationSeconds = (t.coordinationSeconds ?? 0) + seconds;
       if (row.cognitiveLimited) t.cognitiveSeconds += seconds;
       collect("human", row);
     } else t.otherSeconds += seconds;
@@ -165,8 +168,9 @@ export function reviewerOccupation(reviewerIds, membership) {
       const id = (pair.human ?? pair.service ?? pair.offShift).actorId;
       join(rows.get(id), runs.get(id), pair);
     }
-    const organization = totals();
+    const organization = totals(!!humanAccounting.transitions);
     for (const [id, t] of rows) {
+      if (humanAccounting.transitions) t.coordinationSeconds ??= 0;
       const snapshot = humanAccounting.actors[id];
       for (const key of ["scheduledSeconds", "occupiedSeconds", "blockedSeconds", "idleSeconds"])
         check(t[key], snapshot?.[key] ?? 0, `${id} ${key}`);

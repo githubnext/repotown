@@ -5,6 +5,19 @@
   "unresolved": ["interface-volatility-maintenance", "maintenance-starvation-decay", "independent-review-plus-exploration-for-agents"],
   "mechanisms": [
     {
+      "id": "work-transition", "classification": "explicit-scenario-assumption",
+      "authority": ["src/engine/playbooks/work-transition.js", "src/engine/playbooks/attention.js", "src/engine/playbooks/human-accounting.js", "src/engine/world.js", "src/engine/convergence-spatial.js", "src/engine/convergence-activity.js", "src/studies/spatial.mjs", "src/studies/spatial-adoption.mjs"],
+      "models": ["native"], "units": "allocated person-seconds, separate presentation seconds, verdicts and clean merges",
+      "resolution": "native assignment, response, incident, resumption and allocated interval; paired seed",
+      "assumptions": "No implicit digital transit; handoffs in minutes and optional physical seconds per tile are synthetic sensitivity treatments.",
+      "aggregation": "Sum disjoint resource intervals within actor; compare whole-seed contrasts. Never add presentation, request waiting or cognitive overlap to occupied capacity.",
+      "interventions": ["legacy", "instant", "remote", "coordination", "physical", "hybrid"],
+      "evidence": "convergence.spatial; humanAccounting.transitions; protocol.workTransitions",
+      "limitations": "No aggregate routes, calibrated workplace cost, independent agent effect or universal claim about scripted gameplay.",
+      "validation": "synthetic-differential",
+      "tests": ["test/work-transition.test.mjs", "test/transition-replay.test.mjs", "test/spatial.browser.test.mjs", "test/convergence-spatial.test.mjs", "test/spatial-adoption.test.mjs"]
+    },
+    {
       "id": "reviewer-service", "classification": "intentional-approximation",
       "authority": ["src/engine/playbooks/reviewer-occupation.js", "src/engine/playbooks/reviewer-lifecycle.js", "src/engine/convergence-service.js", "src/engine/convergence-aggregate.js", "src/studies/reviewer-service.mjs"],
       "models": ["native", "twin", "portfolio"], "units": "allocated person-seconds, wall service, quoted hours, first verdicts, verification outcomes",

@@ -21,6 +21,7 @@ import { SPEC_ACTIONS, specificationBlocked, specificationBlocker, specification
 import { humanGoal, reviewRequirements, reviewerExclusion } from "./review-requirements.js";
 import { projectedReview } from "./review-path.js";
 import { recordReviewLifecycle } from "./review-ledger.js";
+import { quoteTransitionMinutes, requiresRoute } from "./work-transition.js";
 
 export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" :
   SPEC_ACTIONS.includes(action) ? "artifact" : ["review", "repair", "ready"].includes(action) ? "pull" : "issue"}:${id}`;
@@ -249,8 +250,12 @@ function price(ctx, d, binding, rule, p, preference, plan, forecast) {
   const effort = plan?.workMinutes > 0 ? Math.round(plan.workMinutes * 100) : work * size;
   const conflict = review || plan ? conflictMinutes(p) : 0;
   const transfer = plan?.escalate ? config.repair.transferMinutes : 0;
-  const expectedMinutes100 = delay + architectureMinutes * 100 + (agent ? 100 * (steering.brief + steering.verify) + (plan?.assisted ? 0 : (60 + steering.answering) * steering.clarify) :
-    Math.round(100 * (60 + overhead + (estimate?.extra ?? 0) + conflict + transfer)) + effort);
+  const job = { owner: d.id, action, target: p.id, ...plan };
+  const quote = cause => quoteTransitionMinutes(ctx, job, cause);
+  const expectedMinutes100 = Math.max(1, delay + architectureMinutes * 100 + (agent ?
+    100 * (quote("brief") + steering.brief + quote("verify") + steering.verify) +
+      (plan?.assisted ? 0 : (quote("response") + steering.answering) * steering.clarify) :
+    Math.round(100 * (quote("assignment") + overhead + (estimate?.extra ?? 0) + conflict + transfer)) + effort));
   const author = review && p.author ? developer(config, p.author) : null;
   // Authors and sponsors usually address feedback on their own pull requests.
   const owns = action === "repair" && (d.id === p.author || d.id === p.sponsor);
@@ -349,13 +354,16 @@ function prepareBroadcast(ctx, person, pick) {
   // A nonempty item.repo identifies work belonging to another repository.
   if (!ctx.canChat || item.repo || item.kind === "hall") return;
   pick.announcement = pick.action === "ready" ? `I'll mark PR ${chatRef(item)} ready for review.` : `I'll ${claimText[pick.action]} ${chatRef(item)}.`;
-  const from = ctx.actor(person.id);
+  const local = requiresRoute({ config: ctx.config }, pick);
+  const from = local && ctx.actor(person.id);
   const chance = Math.min(99, person.communicationPercent);
   const to = ctx.roster().filter(id => {
     if (id === person.id) return false;
-    const { x, z } = ctx.actor(id);
-    return Math.hypot(x - from.x, z - from.z) <= ctx.config.claimRadius &&
-      draw(100, ...pick.key, "claim", ctx.now, id) < chance;
+    if (from) {
+      const { x, z } = ctx.actor(id);
+      if (Math.hypot(x - from.x, z - from.z) > ctx.config.claimRadius) return false;
+    }
+    return draw(100, ...pick.key, "claim", ctx.now, id) < chance;
   });
   if (to.length) pick.broadcast = { to, expires: ctx.now + 60 * ctx.config.claimTtlMinutes };
 }
@@ -494,11 +502,12 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     const blocked = canAct(person) || (agents.some(job => !suspended(job)) ? "Steering an agent" : null);
     reviewCut?.availability(id, blocked);
     const parked = [...ctx.jobs.values()].some(j => j.owner === id && j.parked);
-    const interruptible = (busy?.action === "code" || busy?.action === "review") && !busy.returning &&
+    const transitioning = busy && (busy.returning || busy.coordinationLeft || busy.waitingLeft);
+    const interruptible = (busy?.action === "code" || busy?.action === "review") && !transitioning &&
       busy.phase !== "traveling" && !blocked && !parked;
     const actionable = offer => !busy || agentJob(offer) || offer.request;
     // Only diagnostics need the losing offers of a resident who cannot claim anything.
-    const canSwitch = busy && coding(busy.action) && inCoding(busy) && !parked && !busy.returning && ctx.minds.get(id)?.task === busy.task;
+    const canSwitch = busy && coding(busy.action) && inCoding(busy) && !parked && !transitioning && ctx.minds.get(id)?.task === busy.task;
     if (claimsOnly && (blocked || busy && !canSwitch && !interruptible && (!ctx.canDelegate || count >= person.sessionLimit)))
       return { ...choice, reason: blocked || "Busy" };
     const deferred = new Map();

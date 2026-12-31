@@ -4,6 +4,7 @@ import { competency, DAY, developer, HOUR } from "./settings.js";
 import { agentJob, inCoding } from "./coding.js";
 import { focusDecision } from "./townbyte.js";
 import { recordWork } from "./recovery.js";
+import { workTransition } from "./work-transition.js";
 import { availableSeconds, calendarFor, hasCalendarConfig, inReviewWindow, nextAvailabilityChange, onDuty } from "./calendar.js";
 
 const sources = ["review", "assignment", "question", "ci", "agent", "meeting", "incident", "voluntary", "shift"];
@@ -202,11 +203,15 @@ export function reviewQueue(ctx, m, offers, selected) {
 }
 
 // Review requests are offers on the board, not timed notifications. Never grant a vote here.
-export function service(ctx, id, job) {
+export function service(ctx, id, job, onTransition) {
   const m = ctx.minds.get(id);
   if (!m?.pending.length) return;
   m.pending.sort((a, b) => urgencies.indexOf(b.urgency) - urgencies.indexOf(a.urgency));
   for (const r of [...m.pending]) {
+    // A shared interruption deadline cannot attribute overlapping services.
+    const timedIncident = r.source === "incident" && r.seconds && ctx.config.workTransition;
+    const legacy = ctx.config.workTransition?.mode === "legacy";
+    if (!legacy && m.until > ctx.now && (m.incidentResponse || timedIncident)) break;
     if (m.until > ctx.now && r.urgency !== "emergency") break;
     observe(ctx, r);
     r.relationship = requestFor(ctx, id, r.source, r.activity, r.target).relationship;
@@ -222,7 +227,20 @@ export function service(ctx, id, job) {
     if (r.securityWork != null) m.securityWork = r.securityWork;
     if (r.source === "ci" && ctx.config.recovery)
       recordWork(ctx, ctx.items.get(r.target)?.recoveryId, id, r.activity === "escalate failure" ? "escalate" : "interrupt", r.seconds);
-    if (r.seconds) m.until = Math.max(ctx.now, m.until) + r.seconds;
+    const occupied = m.until > ctx.now;
+    if (r.seconds) {
+      if (legacy) delete m.incidentResponse;
+      m.until = Math.max(ctx.now, m.until) + r.seconds;
+    }
+    if (timedIncident) {
+      const incident = { owner: id, action: "incident", target: r.target };
+      const decision = workTransition(ctx, incident, null, "incident", 0);
+      // Legacy may append to another interruption. Leave that combined interval
+      // to its historical owner rather than claiming the entire block as response.
+      if (!occupied) m.incidentResponse = { ...incident, coordinationLeft: decision.coordinationSeconds };
+      m.until += decision.coordinationSeconds;
+      onTransition(ctx, incident, decision);
+    }
   }
 }
 
@@ -339,6 +357,13 @@ export function restoreFlow(ctx, people, saved) {
   for (const [id, m] of saved) {
     const jobs = [...ctx.jobs.values()].filter(j => j.owner === id && j.task);
     const current = jobs.find(j => j.task === m.task);
+    if (m.incidentResponse) {
+      const { owner, action, target, coordinationLeft } = m.incidentResponse;
+      if (owner !== id || action !== "incident" || typeof target !== "string" || !ctx.config.workTransition ||
+          m.securityWork != null || m.until <= ctx.now || !Number.isSafeInteger(coordinationLeft) ||
+          !valid(coordinationLeft, Math.min(m.until - ctx.now, (ctx.config.workTransition.minutes?.incidentEscalation ?? 0) * 60)))
+        fail("Invalid saved incident transition");
+    }
     if (!people.has(id) || ctx.minds.has(id) || !["available", "concentrating", "recovering", "interrupted", "inFlow"].includes(m.state) ||
         !["level", "initial", "threshold", "recovery", "rate"].every(k => valid(m[k], 1)) ||
         !["seconds", "exposure", "until"].every(k => Number.isSafeInteger(m[k]) && valid(m[k])) ||

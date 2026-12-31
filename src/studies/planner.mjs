@@ -34,6 +34,7 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
     templateId: definition.template,
     studyId: definition.id,
     gameplay: definition.gameplay,
+    workTransitions: definition.workTransitions,
     measurementVersion: definition.version ?? 1,
     model: design.model,
     steps: design.steps,
