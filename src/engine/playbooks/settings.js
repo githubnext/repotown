@@ -164,7 +164,7 @@ function workTransitionSettings(input) {
   }
   if (mode === "coordination" || mode === "hybrid") {
     fields(input.minutes, ["handoff", "crossRepository", "crossTeam", "crossFunctional", "contextAcquisition",
-      "reviewPreparation", "escalation", "interruptionReturn", "authorization", "agentSync", "waiting"], `${at}.minutes`);
+      "reviewPreparation", "escalation", "incidentEscalation", "interruptionReturn", "authorization", "agentSync", "waiting"], `${at}.minutes`);
     for (const [name, value] of Object.entries(input.minutes)) whole(value, 0, 1440, `${at}.minutes.${name}`);
     result.minutes = input.minutes;
   } else if ("minutes" in input) fail(`${at}.minutes requires coordination or hybrid mode`);

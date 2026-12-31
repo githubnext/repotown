@@ -1111,6 +1111,7 @@ action requires cafeteria presence for the social benefit.
 | `contextAcquisition` | First or changed target/repository on personal assignment, excluding code, repair and review, which already acquire flow. |
 | `reviewPreparation` | A review assignment with zero `setupMinutes`; never replace preparation removed by a study. |
 | `escalation` | An escalated repair with zero `repair.transferMinutes`. |
+| `incidentEscalation` | A timed `incident` interruption accepted by the board. Does not extend the production model's own on-call response or CI recovery. |
 | `interruptionReturn` | Only on return. This is resuming coordination, not another handoff or a replacement for cognitive recovery. |
 | `authorization` | A repository crossing or an `assign`, `ready` or `commitPush` assignment, once even if both apply. This models time, never grants permission. |
 | `agentSync` | Synchronization at agent briefing, response or verification, distinct from the steering work itself. |

@@ -7,6 +7,7 @@ import { developer } from "./settings.js";
 import { reviewerExclusion } from "./review-requirements.js";
 import { reviewAssignment, reviewFindings } from "./reviewer-lifecycle.js";
 import { evaluateHumanAvailability } from "./resource-claims.js";
+import { travelLeft } from "./work-transition.js";
 
 export const REVIEW_BLOCKER_CATEGORIES = Object.freeze([
   "draft-state",
@@ -981,7 +982,7 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
     const active = job && jobHead === req.head && activeSet.has(job) && !job.parked;
     const waiting = active && job.waitingLeft > 0;
     if (active && !waiting) {
-      const traveling = Boolean(job.returning || ((job.response?.phase ?? job.phase) === "traveling" && job.left));
+      const traveling = Boolean(travelLeft(job));
       const inspecting = !traveling && !job.coordinationLeft && !(cognitive(job) && !sufficient(ctx, job)) && !job.left;
       req.serviceOccupationSeconds += dt;
       if (inspecting) {

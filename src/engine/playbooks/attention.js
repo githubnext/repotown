@@ -27,7 +27,7 @@ import { calendarFor, inReviewWindow, nextBoundary, nextReviewBoundary, onDuty, 
 import { developerProductivityMultiplier, retainDeveloperPractice } from "../developer-model.js";
 import { accountSupervision, supervisionDemand } from "./supervision.js";
 import { classifyJobPrimaryActivity, recordHumanWorkIntervals, recordPresentation, recordTransition } from "./human-accounting.js";
-import { requiresRoute, transitionPolicy, workIdentity, workTransition } from "./work-transition.js";
+import { coordinationLeft, requiresRoute, transitionPolicy, travelLeft, workIdentity, workTransition } from "./work-transition.js";
 import { canAdvanceHumanInterval } from "./resource-claims.js";
 import { accountReviewLedgerInterval } from "./review-ledger.js";
 
@@ -419,17 +419,12 @@ function agentPhase(ctx, job) {
   ctx.dirty = true;
 }
 
-// A question holds the session's seat while its owner runs a separate DeveloperTask.
-export const humanPhase = job => job.returning ? "traveling" : job.response?.phase ?? job.phase;
-export const travelLeft = job => job?.returning || (job && humanPhase(job) === "traveling" ? job.left : 0);
-
-export const coordinationLeft = job => job.waitingLeft || job.coordinationLeft || 0;
-
 // Only the board owns the clocks. Retargeting a paused trip is not another handoff.
 export function beginTransition(ctx, job, host, cause, reroute = false) {
   const { owner } = job;
   const { mode } = transitionPolicy(ctx, job);
   const target = destination(job);
+  /** @type {number | false} */
   let route = 0;
   if (host && requiresRoute(ctx, job)) {
     route = host.travel(owner, target, mode);
@@ -505,6 +500,11 @@ function accountDuty(ctx, dt) {
     const m = ctx.minds.get(id);
     if (!m) continue;
     const working = availableActor(ctx, id) && onDutyFor(ctx, id);
+    if (m.incidentResponse) {
+      if (!working || !ctx.capacity(id) || meeting(ctx, id)) m.until += dt;
+      else if (ctx.now + dt >= m.until) delete m.incidentResponse;
+      else if (m.incidentResponse.coordinationLeft) m.incidentResponse.coordinationLeft -= dt;
+    }
     if (m.securityWork != null) {
       if (!working || !ctx.capacity(id) || meeting(ctx, id)) m.until += dt;
       else if (ctx.now + dt >= m.until) {
@@ -552,7 +552,7 @@ export function observeScheduledHumanWork(active, projects, dt, ctx = null) {
   }
   for (const job of active) {
     if (suspended(job)) continue;
-    const travelSeconds = travelLeft(job) ? dt : 0;
+    const travelSeconds = !coordinationLeft(job) && travelLeft(job) ? dt : 0;
     const activity = classifyJobPrimaryActivity(ctx, job);
     const productiveSeconds = !travelSeconds && !coordinationLeft(job) && (!job.left || (job.action === "delegate" && job.phase === "edit")) ? dt : 0;
     rows.push({

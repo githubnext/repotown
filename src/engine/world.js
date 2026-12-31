@@ -241,6 +241,8 @@ function createWorld(state, gameInput, options = {}) {
     return route;
   }
   function makeApi(n, r) {
+    const ambient = independentWalks && ["patrol", "wander", "greeter"].includes(n.script);
+    const draw = ambient ? random(`${sources.seed}:presentation:${n.id}`) : rng;
     const developer = n.script === "developer" || n.script === "reviewer";
     const focused = (ref, action) => {
       if (!developer) return true;
@@ -251,9 +253,9 @@ function createWorld(state, gameInput, options = {}) {
       self: n, world,
       get time() { return time; },
       get memory() { return n.memory; },
-      random: rng,
-      pick: list => (list && list.length ? list[Math.floor(rng() * list.length)] : undefined),
-      chance: p => rng() < p,
+      random: draw,
+      pick: list => (list && list.length ? list[Math.floor(draw() * list.length)] : undefined),
+      chance: p => draw() < p,
       get: ref => resolve(ref),
       lot: ref => plan.lots.get(idOf(ref)) || null,
       find(filter) {
@@ -284,7 +286,7 @@ function createWorld(state, gameInput, options = {}) {
         n.x = n.px = at.x; n.z = n.pz = at.z; n.seated = null;
       },
       // Only ambient scripts can hand off mid-walk. Finish real scripted work and portal arrivals first.
-      walkTo: target => independentWalks && !r.arriving && ["patrol", "wander", "greeter"].includes(n.script) ?
+      walkTo: target => ambient && !r.arriving ?
         present(n, r, target) : go(n, r, target, false),
       enter: target => go(n, r, target, false, { x: 0, z: 0 }),
       sit: target => go(n, r, target, true),

@@ -8,6 +8,7 @@ import { normalizedReviewHead } from "./review-ledger.js";
 import { responsible } from "./settings.js";
 import { SPEC_ACTIONS } from "./specification.js";
 import { suspended } from "./board.js";
+import { humanPhase, travelLeft } from "./work-transition.js";
 
 export const HUMAN_OCCUPATIONS = Object.freeze(["occupied", "blocked", "idle"]);
 
@@ -155,15 +156,12 @@ function actorRow(ledger, id) {
   return ledger.actors[id] ??= createActorTotals(id, ledger.transitions);
 }
 
-const humanPhase = job => job.returning ? "traveling" : job.response?.phase ?? job.phase;
-const travelRemaining = job => job?.returning || (job && humanPhase(job) === "traveling" ? job.left : 0);
-
 export function classifyJobPrimaryActivity(ctx, job) {
   if (!job) return "implementation";
   if (job.waitingLeft > 0) return null;
   if (job.coordinationLeft > 0)
     return job.action === "review" && !ctx?.config?.workTransition ? "review-preparation" : "coordination";
-  if (travelRemaining(job)) return "travel";
+  if (travelLeft(job)) return "travel";
   if (ctx && cognitive(job) && !sufficient(ctx, job)) {
     const state = ctx.minds?.get(job.owner)?.state;
     if (state === "recovering") return "context-reconstruction";
@@ -374,7 +372,14 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
           cognitiveEngagement: "routine",
           interruptionReason: "security-review",
         });
-      } else if (mind.last?.source === "incident") {
+      } else if (mind.incidentResponse?.coordinationLeft) {
+        intervals.push({
+          actorId: id, start, end, occupation: "occupied", activity: "coordination", action: "incident",
+          transition: "coordination", workItemId: mind.incidentResponse.target, repositoryId: repoId,
+          allocatedFraction: allocFrac, elapsedSeconds: remSeconds, productiveSeconds: 0,
+          learning: false, cognitiveEngagement: "routine",
+        });
+      } else if (mind.incidentResponse || mind.last?.source === "incident") {
         intervals.push({
           actorId: id,
           start,
@@ -382,7 +387,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
           occupation: "occupied",
           activity: "production",
           ...(ctx.config?.workTransition && { action: "incident" }),
-          workItemId: mind.last.target ?? null,
+          workItemId: mind.incidentResponse?.target ?? mind.last?.target ?? null,
           repositoryId: repoId,
           allocatedFraction: allocFrac,
           elapsedSeconds: remSeconds,
@@ -431,7 +436,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
 
     const job = activeJobByActor.get(id);
     if (job) {
-      const travel = travelRemaining(job);
+      const travel = travelLeft(job);
       const isAgent = agentJob(job);
       const sessionId = isAgent ? `${job.seat ?? job.target}` : undefined;
       const reviewId = job.action === "review" ? `${job.target}@${job.head ?? "head"}` : undefined;
@@ -508,7 +513,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
           ...reviewIdentity(ctx, job),
           cognitiveLimited: !coordinating && cognitive(job) && !inCogFlow,
           offShiftSeconds: dt - sched,
-          reviewCoordination: !!(job.reviewCoordination || studyCoordination),
+          reviewCoordination: !!studyCoordination,
         }),
         start,
         end,
@@ -603,11 +608,17 @@ function accountTransitions(ctx, active, intervals, dt) {
   }
   if (pending) {
     const advancing = new Set(active);
+    for (const m of ctx.minds.values()) if (m.incidentResponse?.coordinationLeft) {
+      const job = m.incidentResponse;
+      if (!intervals.some(row => row.actorId === job.owner && row.action === "incident" && row.transition))
+        interruptTransition(ctx.humanAccounting, job);
+      else if (job.coordinationLeft <= dt) delete pending[transitionKey(job)];
+    }
     for (const job of ctx.jobs?.values() ?? []) {
       if (!advancing.has(job)) interruptTransition(ctx.humanAccounting, job);
     }
     for (const job of active) {
-      const remaining = (job.waitingLeft ?? 0) + (job.coordinationLeft ?? 0) + travelRemaining(job);
+      const remaining = (job.waitingLeft ?? 0) + (job.coordinationLeft ?? 0) + travelLeft(job);
       if (remaining > 0 && remaining <= dt) delete pending[transitionKey(job)];
     }
     if (!Object.keys(pending).length) delete ctx.humanAccounting.pendingTransitions;

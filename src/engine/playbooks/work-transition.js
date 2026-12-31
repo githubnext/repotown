@@ -9,6 +9,11 @@ const legacy = Object.freeze({ version: 1, mode: "legacy" });
 const transit = (ctx, job) => job.action === "review" && ctx.reviewStudy?.transit;
 const routedMode = mode => mode !== "remote" && mode !== "coordination";
 
+// An agent question is a nested DeveloperTask. A return trip pauses either task.
+export const humanPhase = job => job.returning ? "traveling" : job.response?.phase ?? job.phase;
+export const travelLeft = job => job?.returning || (job && humanPhase(job) === "traveling" ? job.left : 0);
+export const coordinationLeft = job => job.waitingLeft || job.coordinationLeft || 0;
+
 /** Resolve one action without changing the configured policy or exposing a study treatment. */
 export function transitionPolicy(ctx, job) {
   const treatment = transit(ctx, job);
@@ -34,7 +39,7 @@ export function workIdentity(ctx, { action, target }) {
   return { repository, team, action, target };
 }
 
-const causes = ["assignment", "response", "return", "brief", "verify"];
+const causes = ["assignment", "response", "return", "brief", "verify", "incident"];
 
 function workFunction(action) {
   if (PM_ACTIONS.includes(action) || action === "chat") return "planning";
@@ -51,7 +56,7 @@ export function workTransition(ctx, job, previous, cause, routeSeconds) {
   const crossRepository = !!(previous?.repository && current.repository && previous.repository !== current.repository);
   const crossTeam = !!(previous?.team && current.team && previous.team !== current.team);
   const crossFunctional = !!previous && workFunction(previous.action) !== workFunction(current.action);
-  const routed = cause !== "brief" && cause !== "verify" && routedMode(mode);
+  const routed = cause !== "incident" && cause !== "brief" && cause !== "verify" && routedMode(mode);
   const eligible = !routed || Number.isSafeInteger(routeSeconds) && routeSeconds >= 0;
   const physicalSeconds = eligible && routed && mode !== "instant" ? routeSeconds : 0;
   const assignment = cause === "assignment", returning = cause === "return";
@@ -65,7 +70,8 @@ export function workTransition(ctx, job, previous, cause, routeSeconds) {
     coordinationSeconds += charges[key];
   }
   if (eligible && minutes) {
-    if (returning) charge("interruptionReturn", true);
+    if (cause === "incident") charge("incidentEscalation", true);
+    else if (returning) charge("interruptionReturn", true);
     else {
       const objective = job.objectiveId || (job.action === "code" || job.action === "delegate") && childOf(ctx, job.target);
       charge("handoff", !objective && (!treatment || assignment));
@@ -80,7 +86,7 @@ export function workTransition(ctx, job, previous, cause, routeSeconds) {
       charge("agentSync", agent && !assignment);
     }
   }
-  const waitingSeconds = eligible && !returning ? (minutes?.waiting ?? 0) * 60 : 0;
+  const waitingSeconds = eligible && !returning && cause !== "incident" ? (minutes?.waiting ?? 0) * 60 : 0;
   const scientificSeconds = physicalSeconds + coordinationSeconds + waitingSeconds;
   const exposure = treatment && eligible &&
     (mode === "instant" ? routeSeconds > 0 : assignment) ? "transit" : null;

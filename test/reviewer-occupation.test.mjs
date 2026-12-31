@@ -17,7 +17,7 @@ function fixture() {
     config: settings({ calendar: { shifts: [{ day: 0, start: 540, end: 600 }] } }),
     now: 9 * HOUR, model: { name: "org/repo" }, items: new Map([["p", { revision: 2 }]]),
     held: new Set(["ada", "bea", "author"]), waiting: new Set(["bea"]),
-    minds: new Map([["ada", { state: "inFlow", task: job.task, level: 1 }]]),
+    minds: new Map([["ada", { state: "inFlow", task: job.task, level: 1, incident: null }]]),
     humanAccounting: createHumanAccounting(9 * HOUR), reviewStudy: reviewerOccupation(["ada", "bea"], { ada: "North", bea: "South" }),
   };
 }
@@ -29,7 +29,7 @@ test("allocated transitions survive interruption and save/restore without chargi
   ctx.items.set("p", pull);
   ctx.model.byId = new Map([["p", { id: "p", kind: "pull", state: "open" }]]);
   ctx.reviewLedger = createReviewLedger();
-  const current = { ...job, waitingLeft: 60, coordinationLeft: 120 };
+  const current = { ...job, waitingLeft: 60, coordinationLeft: 120, parked: false };
   ctx.jobs = new Map([["p", current]]);
   recordReviewRequest(ctx.reviewLedger, ctx, pull);
   const host = { capacity: () => .5 };
@@ -103,7 +103,7 @@ test("zero-route actions distinguish productive incident and organization work f
   const ctx = fixture();
   ctx.config = { ...ctx.config, workTransition: { version: 1, mode: "remote" } };
   const local = { ...job, action: "code", phase: "test", left: 60 };
-  ctx.minds.set("bea", { incident: "production" });
+  ctx.minds.set("bea", { state: "interrupted", task: null, level: 0, incident: "production" });
   recordHumanWorkIntervals(ctx, [local], [{ owner: "author", action: "mentor" }], 60,
     { capacity: id => id === "bea" ? 0 : 1 });
   const { byAction, physicalSeconds, serviceSeconds, count } = humanAccountingSnapshot(ctx.humanAccounting).transitions;
@@ -124,7 +124,7 @@ test("review runs reconcile occupied phases without counting security, cognitive
     ctx.now += 60;
   };
   advance({ phase: "preparing", left: 60 });
-  advance({ phase: "preparing", left: 60, reviewCoordination: true });
+  advance({ coordinationLeft: 60 });
   advance({ phase: "traveling", left: 60 });
   const mind = ctx.minds.get("ada");
   mind.state = "concentrating";

@@ -17,8 +17,8 @@ import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotal
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
-import { assignment, beginTransition, buildBand, calendar, ciSeconds, coordinationLeft, DINNER_WALK, finishAttempt, humanPhase, idle, interval, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
-import { requiresRoute } from "./work-transition.js";
+import { assignment, beginTransition, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, idle, interval, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, validTaskPhase } from "./attention.js";
+import { coordinationLeft, humanPhase, requiresRoute, travelLeft } from "./work-transition.js";
 import { changeHistory, defectLedger, findDefects, known, MINUTE, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assignFindings, consequences, publicRepair, repairRow, waitFor, workOnFinding } from "./repairs.js";
@@ -42,7 +42,7 @@ import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus,
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { closeReviewRequests, createReviewLedger, recordReviewEvent, recordReviewLifecycle, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot, supersedeReviewRequests, syncReviewRequestRequirements } from "./review-ledger.js";
-import { createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, restoreHumanAccounting } from "./human-accounting.js";
+import { createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, recordTransition, restoreHumanAccounting } from "./human-accounting.js";
 import { canAdvanceHumanInterval, evaluateHumanAvailability, pausedHumanReason, releasePayrollClaim, reservePayrollClaim } from "./resource-claims.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
 import { createArchitecture } from "../software/graph.js";
@@ -138,7 +138,7 @@ function fresh(host, step, restoring = false) {
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     observingSince: now, merges: [], history: host.history, receipts: [], overlaps: {},
     reviewLedger: createReviewLedger(),
-    ...(config.workTransition && { previousWork: new Map() }),
+    previousWork: config.workTransition ? new Map() : null,
     humanAccounting: createHumanAccounting(now, { workTransition: config.workTransition }),
     pool: runnerPool(), actions: host.history ? null : host.actions, checkService: host.history ? null : host.checkService,
     integration: config.mergeQueue ? integration() : null,
@@ -358,7 +358,10 @@ function clockWake(ctx) {
     ctx.wake = Math.min(ctx.wake, d.pending[0]?.at ?? Infinity, d.deadline > ctx.now ? d.deadline : Infinity);
   }
   if (ctx.ai) ctx.wake = Math.min(ctx.wake, nextAI(ctx));
-  for (const m of ctx.minds.values()) if (m.until > ctx.now) ctx.wake = Math.min(ctx.wake, m.until);
+  for (const m of ctx.minds.values()) if (m.until > ctx.now) {
+    ctx.wake = Math.min(ctx.wake, m.until);
+    if (m.incidentResponse?.coordinationLeft) ctx.wake = Math.min(ctx.wake, ctx.now + m.incidentResponse.coordinationLeft);
+  }
   if (ctx.mainCI?.due != null) ctx.wake = Math.min(ctx.wake, ctx.mainCI.due);
   for (const run of ctx.branchRuns.values()) if (run.due != null) ctx.wake = Math.min(ctx.wake, run.due);
   if (ctx.integration) queueWake(ctx);
@@ -1702,7 +1705,7 @@ export function createPlaybooks(host, saved) {
     if (ctx.discussion) stepDiscussion(ctx, advisor, record);
     for (const id of ctx.held) {
       const m = ctx.minds.get(id);
-      if (m?.pending.length && canAdvanceHumanInterval(ctx, id, host.capacity, { allowInvesting: true, allowInterruption: true })) service(ctx, id, assigned(ctx, id));
+      if (m?.pending.length && canAdvanceHumanInterval(ctx, id, host.capacity, { allowInvesting: true, allowInterruption: true })) service(ctx, id, assigned(ctx, id), recordTransition);
     }
     clockWake(ctx);
     ctx.dirty = false;

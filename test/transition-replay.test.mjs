@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import town from "../src/engine/index.js";
+import { saveOf } from "../src/engine/picker.js";
+
+const json = value => JSON.parse(JSON.stringify(value));
+const data = { ...town.emptyCity("sample/transition"),
+  people: ["eli", "bea"].map(id => ({ id, avatar: "mona", script: "idle" })),
+  pulls: [{ id: "p", author: "copilot", checks: "success", health: 100, size: 1 }] };
+const book = structuredClone(town.playbooks.find(b => b.id === "town.review"));
+const model = book.contributes.find(c => c.id === "review").rule.model;
+model.startDelayHours = [[0, 100]];
+model.workHours = [[1, 100]];
+const setup = (mode, extra = {}, simulation = {}) => {
+  const game = { step: 1 / 72, seed: "transition", simulation: {
+    setupMinutes: 0, manualMinutes: 0, focusMinutes: 1, meetings: [],
+    workTransition: { version: 1, mode, ...extra }, ...simulation,
+  } };
+  const w = town.createWorld(data, game);
+  w.playbooks.enable(book, ["eli"]);
+  return w;
+};
+function step(w, minutes) {
+  for (let i = 0; i < minutes; i++) w.step();
+  assert.deepEqual(w.errors, []);
+  const snapshot = w.playbooks.snapshot();
+  assert.equal(snapshot.humanAccounting.residualSeconds, 0);
+  assert.equal(snapshot.humanAccounting.transitions.unattributedSeconds, 0);
+  return snapshot;
+}
+const resume = (save, game) => town.createWorld(save.data, game, { lots: save.lots, playbookState: save.playbooks });
+
+test("paused coordination, waiting and physical travel survive an emergency and a split shift", () => {
+  const w = setup("hybrid", { minutes: { handoff: 15, waiting: 5, incidentEscalation: 2 }, physicalActions: ["review"] },
+    { calendar: { shifts: [{ day: 0, start: 540, end: 555 }, { day: 0, start: 570, end: 900 }] } });
+  step(w, 9);
+  w.playbooks.request("eli", { source: "incident", activity: "respond", target: "airport", urgency: "emergency", seconds: 180 });
+  step(w, 1);
+  const save = json(saveOf(w)), copy = resume(save, w.game);
+  assert.throws(() => resume(save, { step: w.game.step, simulation: {} }), /transition policy/);
+  for (const world of [w, copy]) {
+    const { humanAccounting: h } = step(world, 20);
+    assert.equal(h.transitions.waitingSeconds, 300);
+    assert.equal(h.transitions.byAction.review.coordinationSeconds, 300);
+    assert.equal(h.transitions.byAction.incident.coordinationSeconds, 120);
+    assert.equal(h.transitions.byAction.incident.serviceSeconds, 180);
+    assert.equal(h.transitions.interrupted, 1);
+    const end = step(world, 180);
+    assert.equal(end.stats.reviews, 1);
+    assert.equal(end.humanAccounting.transitions.physicalSeconds, 3600);
+    assert.equal(end.humanAccounting.transitions.coordinationSeconds, 1020);
+  }
+  assert.deepEqual(json(copy.playbooks.save()), json(w.playbooks.save()));
+});
+
+test("remote work ignores an unavailable visual destination; instant and physical work require the route", () => {
+  for (const mode of ["instant", "physical", "remote", "coordination"]) {
+    const w = setup(mode, mode === "coordination" ? { minutes: { handoff: 5 } } : {});
+    const lot = w.plan.lots.get("p");
+    w.plan.lots.delete("p");
+    const during = step(w, 10);
+    w.plan.lots.set("p", lot);
+    if (mode === "physical" || mode === "instant") {
+      assert.ok(during.trace.some(r => r.type === "cancelled" && r.result === "route unavailable"));
+      assert.equal(during.stats.reviewSeconds, 0);
+    } else {
+      assert.ok(during.stats.reviewSeconds > 0);
+      assert.equal(step(w, 70).stats.reviews, 1);
+    }
+  }
+});
+
+test("removing a target cancels its remaining cost, and new claims use their own actor and clock", () => {
+  const w = setup("coordination", { minutes: { handoff: 15 } });
+  step(w, 4);
+  w.update({ ...data, pulls: [] });
+  w.playbooks.enable(book, ["bea"]);
+  w.update({ ...data, pulls: [{ ...data.pulls[0], id: "replacement" }] });
+  const { trace, humanAccounting: h } = step(w, 90);
+  assert.equal(h.transitions.coordinationSeconds, 19 * 60);
+  assert.equal(h.transitions.interrupted, 1);
+  assert.ok(trace.some(e => e.type === "completed" && e.owner === "bea" && e.target === "replacement"));
+});
+
+test("a presentation walk reloads without changing service or random draws", () => {
+  const w = setup("remote");
+  step(w, 25);
+  const copy = resume(json(saveOf(w)), w.game);
+  assert.ok(copy.npc("eli").walking);
+  const a = step(w, 65), b = step(copy, 65);
+  assert.equal(a.humanAccounting.transitions.physicalSeconds, 0);
+  assert.ok(a.humanAccounting.transitions.presentationSeconds > 0);
+  assert.deepEqual(json(b), json(a));
+  assert.equal(copy.random(), w.random());
+});
