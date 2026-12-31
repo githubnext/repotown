@@ -9,7 +9,7 @@ import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.j
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, validateRoom, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, responsible, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts,
-  qualifiedStaff, recordVerdict, rememberedClaims, reviewEligibility as reviewOffers, seat, sessions, targetsHead, threshold } from "./board.js";
+  qualifiedStaff, recordVerdict, rememberedClaims, reviewEligibility as reviewOffers, seat, sessions, suspended, targetsHead, threshold } from "./board.js";
 import { reviewDispatchCut, reviewerEligibility } from "./review-queue-measurement.js";
 import { reviewRequirements } from "./review-requirements.js";
 import { byHead, enroll, goal, identity, overlap, projectedReview, validateRoute } from "./review-path.js";
@@ -17,7 +17,8 @@ import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotal
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
-import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, travelToJob, validTaskPhase } from "./attention.js";
+import { assignment, beginTransition, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, idle, interval, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, validTaskPhase } from "./attention.js";
+import { coordinationLeft, humanPhase, requiresRoute, travelLeft } from "./work-transition.js";
 import { changeHistory, defectLedger, findDefects, known, MINUTE, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assignFindings, consequences, publicRepair, repairRow, waitFor, workOnFinding } from "./repairs.js";
@@ -41,8 +42,8 @@ import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus,
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { closeReviewRequests, createReviewLedger, recordReviewEvent, recordReviewLifecycle, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot, supersedeReviewRequests, syncReviewRequestRequirements } from "./review-ledger.js";
-import { createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, restoreHumanAccounting } from "./human-accounting.js";
 import { nativeLabor, payrollReceipt } from "../economic-accounting.js";
+import { cancelTransition, createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, recordTransition, restoreHumanAccounting } from "./human-accounting.js";
 import { canAdvanceHumanInterval, evaluateHumanAvailability, pausedHumanReason, releasePayrollClaim, reservePayrollClaim } from "./resource-claims.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
 import { createArchitecture } from "../software/graph.js";
@@ -138,7 +139,8 @@ function fresh(host, step, restoring = false) {
     payroll: { period: Math.floor(now / WEEK), issued: config.weeklyCoins, available: config.weeklyCoins, reserved: 0, paid: 0, expired: 0 },
     observingSince: now, merges: [], history: host.history, receipts: [], overlaps: {},
     reviewLedger: createReviewLedger(),
-    humanAccounting: createHumanAccounting(now),
+    previousWork: config.workTransition ? new Map() : null,
+    humanAccounting: createHumanAccounting(now, { workTransition: config.workTransition }),
     pool: runnerPool(), actions: host.history ? null : host.actions, checkService: host.history ? null : host.checkService,
     integration: config.mergeQueue ? integration() : null,
     outcomes: new Map(), specificationOutcomes: new Map(), specificationMain: new Map(), capacitySeconds: 0,
@@ -357,7 +359,10 @@ function clockWake(ctx) {
     ctx.wake = Math.min(ctx.wake, d.pending[0]?.at ?? Infinity, d.deadline > ctx.now ? d.deadline : Infinity);
   }
   if (ctx.ai) ctx.wake = Math.min(ctx.wake, nextAI(ctx));
-  for (const m of ctx.minds.values()) if (m.until > ctx.now) ctx.wake = Math.min(ctx.wake, m.until);
+  for (const m of ctx.minds.values()) if (m.until > ctx.now) {
+    ctx.wake = Math.min(ctx.wake, m.until);
+    if (m.incidentResponse?.coordinationLeft) ctx.wake = Math.min(ctx.wake, ctx.now + m.incidentResponse.coordinationLeft);
+  }
   if (ctx.mainCI?.due != null) ctx.wake = Math.min(ctx.wake, ctx.mainCI.due);
   for (const run of ctx.branchRuns.values()) if (run.due != null) ctx.wake = Math.min(ctx.wake, run.due);
   if (ctx.integration) queueWake(ctx);
@@ -440,6 +445,7 @@ function restore(host, step, input) {
       !Array.isArray(saved.books) || !saved.books.length && !saved.config?.architecture && !saved.config?.deliberation && !saved.config?.testing || saved.books.length > MAX_BOOKS ||
       !(typeof saved.seed === "string" || Number.isFinite(saved.seed))) fail("Incompatible playbook save");
   ctx.config = settings(saved.config);
+  if (!same(ctx.config.workTransition, host.game.simulation.workTransition)) fail("Incompatible saved work transition policy");
   ctx.nextCommit = saved.nextCommit;
   ctx.gitHistory = saved.gitHistory;
   ctx.architecture = restoreArchitecture(saved.architecture, ctx.config.architecture, ctx.gitHistory);
@@ -487,6 +493,7 @@ function restore(host, step, input) {
     fail("Invalid saved reviewer receipts");
   ctx.observingSince = whole(saved.observingSince, 0, ctx.now, "saved observation start");
   ctx.humanAccounting = restoreHumanAccounting(saved.humanAccounting, ctx.now, ctx.observingSince);
+  if (!!ctx.config.workTransition !== !!ctx.humanAccounting.transitions) fail("Incompatible saved transition accounting");
   if (!!saved.aiTrust !== !!ctx.config.aiTrust) fail("Missing or unexpected saved AI state");
   initializeAI(ctx, saved.aiTrust);
   if (!!saved.testing !== !!(ctx.config.testing && !ctx.history)) fail("Missing or unexpected saved testing state");
@@ -609,6 +616,15 @@ function restore(host, step, input) {
     }
   }
   const people = new Set(host.roster()), busy = new Set(), actors = new Map(saved.actors);
+  if (ctx.config.workTransition) {
+    if (!Array.isArray(saved.previousWork) || saved.previousWork.length > people.size) fail("Invalid saved work transitions");
+    for (const [id, previous] of saved.previousWork) {
+      if (!people.has(id) || ctx.previousWork.has(id) || !previous || !Object.hasOwn(ACTIONS, previous.action) ||
+          typeof previous.target !== "string" || typeof previous.repository !== "string" ||
+          previous.team != null && typeof previous.team !== "string") fail("Invalid previous work identity");
+      ctx.previousWork.set(id, previous);
+    }
+  }
   if (!Array.isArray(saved.morale)) fail("Invalid saved morale");
   for (const [id, value] of saved.morale) {
     if (!people.has(id)) fail("Invalid saved dinner resident");
@@ -645,11 +661,20 @@ function restore(host, step, input) {
         job.ci && ((!job.pushRun && job.ci.target != null) || job.ci.attempt ||
           !validBuild(job.ci, job.phase === "verify")) ||
         job.ciFailure != null && (!job.ci || job.phase !== "verify" || !["build", "test", "flake", "execution", "cancelled"].includes(job.ciFailure)) ||
-        job.returning != null && (job.action === "delegate" || !Number.isSafeInteger(job.returning) || job.returning < 0 || job.returning > HOUR) ||
+        job.returning != null && (job.action === "delegate" || !Number.isSafeInteger(job.returning) || job.returning < 0 ||
+          !ctx.config.workTransition?.secondsPerTile && job.returning > HOUR) ||
         visiting(job) && attention(ctx, job.owner) !== job ||
         travelLeft(job) && onSite(ctx, job.owner) === job && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner) ||
-        job.response?.phase === "answering" && !ctx.meeting?.room?.seats[job.owner] && actors.get(job.owner).lot !== job.target)
+        job.response?.phase === "answering" && requiresRoute(ctx, job) && !ctx.meeting?.room?.seats[job.owner] && actors.get(job.owner).lot !== job.target)
       fail("Invalid saved playbook claim");
+    if ("coordinationLeft" in job || "waitingLeft" in job) {
+      const minutes = ctx.config.workTransition?.minutes;
+      if (!minutes || suspended(job)) fail("Invalid saved work transition");
+      const { waiting = 0, incidentEscalation: _incident, ...effort } = minutes;
+      if ("waitingLeft" in job) whole(job.waitingLeft, 1, waiting * 60, "saved waitingLeft");
+      if ("coordinationLeft" in job)
+        whole(job.coordinationLeft, 1, Object.values(effort).reduce((n, v) => n + v, 0) * 60, "saved coordinationLeft");
+    }
     if (job.broadcast !== undefined) {
       fields(job.broadcast, ["to", "expires"], "saved claim broadcast");
       const { to, expires } = job.broadcast;
@@ -824,14 +849,14 @@ export function createPlaybooks(host, saved) {
   function resumePersonal(id) {
     const job = assigned(ctx, id);
     if (!job || job.phase === "preparing") return;
-    if (job.action === "review" && ["remote", "coordination"].includes(ctx.reviewStudy?.transit)) return;
+    if (coordinationLeft(job)) return;
     const seat = ctx.meeting?.room?.seats[id];
-    if (seat) {
+    if (seat && requiresRoute(ctx, job)) {
       seat.trip = true;
-      if (!travelLeft(job)) job.returning = HOUR;
+      if (!travelLeft(job)) seat.resume = true;
       return;
     }
-    const travel = travelToJob(ctx, job, host);
+    const travel = beginTransition(ctx, job, host, "return", !!travelLeft(job));
     if (travel === false) release(job, "route unavailable", false);
     else if (!travelLeft(job)) job.returning = travel;
   }
@@ -1008,8 +1033,10 @@ export function createPlaybooks(host, saved) {
     } else if (before.people !== model.people) syncResidents(ctx, before.people);
     syncAI(ctx);
     for (const id of ctx.morale.keys()) if (!people.has(id)) ctx.morale.delete(id);
+    if (ctx.previousWork) for (const id of ctx.previousWork.keys()) if (!people.has(id)) ctx.previousWork.delete(id);
     for (const id of ctx.minds.keys()) if (!people.has(id)) {
       const m = ctx.minds.get(id);
+      if (m.incidentResponse) cancelTransition(ctx.humanAccounting, m.incidentResponse);
       for (const job of [m, ...m.pending]) if (job.securityWork != null) ctx.finishReview(job.securityWork, false);
       ctx.minds.delete(id);
       ctx.waiting.delete(id);
@@ -1554,12 +1581,10 @@ export function createPlaybooks(host, saved) {
     const m = ctx.meeting;
     if (was?.room && was !== m) for (const [id, s] of Object.entries(was.room.seats)) {
       const job = onSite(ctx, id);
-      if (s.trip && ctx.held.has(id) && travelLeft(job)) {
-        const travel = travelToJob(ctx, job, host);
-        if (job.action === "review" && ctx.reviewStudy?.transit === "zero") {
-          if (travel === false) release(job, "route unavailable", false);
-          else job.returning = 0;
-        }
+      if (s.resume && job && ctx.held.has(id)) resumePersonal(id);
+      else if (s.trip && ctx.held.has(id) && travelLeft(job)) {
+        const travel = beginTransition(ctx, job, host, "return", true);
+        if (travel === false) release(job, "route unavailable", false);
       }
     }
     if (!m) return;
@@ -1569,17 +1594,19 @@ export function createPlaybooks(host, saved) {
       if (dinner) for (const id of m.people) ctx.held.add(id);
       const ids = m.people.filter(id => ctx.held.has(id)), walk = dinner ? DINNER_WALK : Math.floor((m.end - ctx.now) / 4);
       m.room = { leave: m.end - walk, seats: {}, walkers: {} };
+      if (!requiresRoute(ctx, m)) m.room.arrival = ctx.now + walk;
       if (walk) ids.forEach((id, i) => {
-        const { lot, seated } = host.actor(id), job = onSite(ctx, id);
+        const actor = host.actor(id), job = onSite(ctx, id);
+        const lot = actor.walk?.presentationLeft ? actor.walk.target : actor.lot;
         if (!host.meet(id, i, ids.length, dinner ? CAFETERIA : undefined)) return;
-        m.room.seats[id] = { lot, sit: !!lot && seated === lot, trip: travelLeft(job) > 0 };
+        m.room.seats[id] = { lot, sit: !!lot && actor.seated === lot, trip: travelLeft(job) > 0 };
         m.room.walkers[id] = walk;
       });
       ctx.dirty = true;
     } else if (ctx.now >= m.room.leave && !m.room.adjourned) {
       m.room.adjourned = true;
       for (const [id, s] of Object.entries(m.room.seats)) {
-        const job = onSite(ctx, id), lot = !s.trip ? s.lot : travelLeft(job) ? null : HALL;
+        const job = onSite(ctx, id), lot = !s.trip ? s.lot : travelLeft(job) || s.resume ? null : HALL;
         if (lot && ctx.held.has(id) && host.walk(id, lot, !s.trip && s.sit)) m.room.walkers[id] = m.end - ctx.now;
       }
       ctx.dirty = true;
@@ -1687,7 +1714,7 @@ export function createPlaybooks(host, saved) {
     if (ctx.discussion) stepDiscussion(ctx, advisor, record);
     for (const id of ctx.held) {
       const m = ctx.minds.get(id);
-      if (m?.pending.length && canAdvanceHumanInterval(ctx, id, host.capacity, { allowInvesting: true, allowInterruption: true })) service(ctx, id, assigned(ctx, id));
+      if (m?.pending.length && canAdvanceHumanInterval(ctx, id, host.capacity, { allowInvesting: true, allowInterruption: true })) service(ctx, id, assigned(ctx, id), recordTransition);
     }
     clockWake(ctx);
     ctx.dirty = false;
@@ -1842,7 +1869,8 @@ export function createPlaybooks(host, saved) {
       blocked.delete(id);
       ctx.dirty = true;
     }
-    for (const id of ctx.held) if (!ids.has(id) && ctx.minds.get(id)?.securityWork == null) ctx.held.delete(id);
+    for (const id of ctx.held) if (!ids.has(id) && ctx.minds.get(id)?.securityWork == null &&
+      (!ctx.minds.get(id)?.incidentResponse || ctx.config.workTransition.mode === "legacy")) ctx.held.delete(id);
     for (const id of ids) {
       if (!host.capacity(id)) blocked.add(id);
       if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }
@@ -2214,6 +2242,7 @@ export function createPlaybooks(host, saved) {
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
     return structuredClone({ version: SAVE_VERSION, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       ...(ctx.ai && { aiTrust: saveAI(ctx.ai) }),
+      ...(ctx.previousWork && { previousWork: [...ctx.previousWork] }),
       ...(ctx.testing && { testing: saveTesting(ctx.testing) }),
       ...(ctx.adoption && { adoption: ctx.adoption }),
       ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),
@@ -2314,8 +2343,7 @@ export function createPlaybooks(host, saved) {
     transactions: () => ctx ? nativeLabor(ctx.model.name, ctx.now, ctx.humanAccounting, ctx.payroll, ctx.jobs) : [],
     observeReviewerStudy(options) {
       requireEditor();
-      // The world host sets study to false for replicas, historical and hosted towns.
-      if (host.history || host.model.host || host.study === false) fail("Reviewer studies require a local synthetic town");
+      if (!host.scientific) fail("Reviewer studies require scientific mode in a local synthetic town");
       if (!options || typeof options !== "object" || Array.isArray(options)) fail("Expected reviewer study options");
       if (options.transit != null && !["zero", "remote", "coordination"].includes(options.transit))
         fail("Invalid review transit treatment");

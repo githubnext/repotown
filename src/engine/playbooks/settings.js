@@ -1,7 +1,7 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { actionConfig } from "../action-resources.js";
 import { MAX_PEOPLE } from "../catalog.js";
-import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting, validateRoom } from "./manifest.js";
+import { ACTIONS, fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting, validateRoom } from "./manifest.js";
 import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 import { communitySettings } from "./community.js";
@@ -152,13 +152,39 @@ function agentUpgrade(input) {
   return { hour: whole(input.hour, 0, 87600, "upgrade hour"), mean: whole(input.mean, 0, 100, "upgraded Copilot quality") };
 }
 
+function workTransitionSettings(input) {
+  const at = "game.simulation.workTransition";
+  fields(input, ["version", "mode", "minutes", "physicalActions", "secondsPerTile"], at);
+  const version = whole(input.version, 1, 1, `${at}.version`);
+  const mode = oneOf(input.mode, ["legacy", "instant", "remote", "coordination", "physical", "hybrid"], `${at}.mode`);
+  const result = { version, mode };
+  if ("secondsPerTile" in input) {
+    if (mode !== "physical" && mode !== "hybrid") fail(`${at}.secondsPerTile requires physical or hybrid mode`);
+    result.secondsPerTile = whole(input.secondsPerTile, 1, 86400, `${at}.secondsPerTile`);
+  }
+  if (mode === "coordination" || mode === "hybrid") {
+    fields(input.minutes, ["handoff", "crossRepository", "crossTeam", "crossFunctional", "contextAcquisition",
+      "reviewPreparation", "escalation", "incidentEscalation", "interruptionReturn", "authorization", "agentSync", "waiting"], `${at}.minutes`);
+    for (const [name, value] of Object.entries(input.minutes)) whole(value, 0, 1440, `${at}.minutes.${name}`);
+    result.minutes = input.minutes;
+  } else if ("minutes" in input) fail(`${at}.minutes requires coordination or hybrid mode`);
+  if ("physicalActions" in input) {
+    if (mode !== "hybrid") fail(`${at}.physicalActions requires hybrid mode`);
+    const actions = [...Object.keys(ACTIONS), "dinner"];
+    list(input.physicalActions, actions.length, `${at}.physicalActions`);
+    for (const action of input.physicalActions) oneOf(action, actions, `${at}.physicalActions`);
+    result.physicalActions = input.physicalActions;
+  }
+  return result;
+}
+
 export function settings(input = {}) {
   const at = "game.simulation";
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "actions", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
     "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption", "ecosystem", "architecture", "deliberation", "testing", "developerModel",
-    "startSecond", "startDate", "calendar", "teamCalendars", "closures"], at);
+    "startSecond", "startDate", "calendar", "teamCalendars", "closures", "workTransition"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -184,6 +210,7 @@ export function settings(input = {}) {
     for (const team of Object.keys(input.teamCalendars)) id(team, `${at}.teamCalendars`);
   }
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain, developerModel,
+    ...("workTransition" in input && { workTransition: workTransitionSettings(input.workTransition) }),
     ...("actions" in input && { actions: structuredClone(input.actions) }),
     ...("startSecond" in input && { startSecond: whole(input.startSecond, 0, Number.MAX_SAFE_INTEGER - 604800, `${at}.startSecond`) }),
     ...("startDate" in input && { startDate: input.startDate }),

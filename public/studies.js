@@ -77,13 +77,15 @@ export const MAX_BROWSER_TRIALS = 128;
 export const MAX_HOST_SEEDS = 512;
 export const MAX_HOST_TRIALS = 4096;
 
+export const versionedStudy = template => template === "testing-automation-roi" || template === "cross-model-convergence";
+
 export function studyEntryForSpec(spec, entry) {
   const family = gameplayFamilies.get(spec.family ?? spec.id);
   if (spec.family !== undefined && (!family || spec.template !== family.template))
     throw new Error("Expected a gameplay family of the Going Viral worker.");
   if (spec.measurementVersion === undefined)
     return family && spec.template === family.template ? { ...family, id: entry.id } : entry;
-  if (entry.id !== "testing-automation-roi" ||
+  if (!versionedStudy(entry.id) ||
       (spec.measurementVersion !== 1 && spec.measurementVersion !== 2)) {
     throw new Error("Unsupported Study measurement version.");
   }
@@ -152,11 +154,11 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
       if (error) throw new Error(error);
     }
   }
-  if (template.startsWith("testing-") && Object.values(selected).some(config =>
+  if ((template.startsWith("testing-") || versionedStudy(template)) && Object.values(selected).some(config =>
     config.measurementVersion !== undefined && config.measurementVersion !== (entry.measurementVersion ?? 1))) {
-    throw new Error("Testing measurement version must match the Study protocol.");
+    throw new Error("Worker measurement version must match the Study protocol.");
   }
-  if (template === "testing-automation-roi" && entry.measurementVersion === 2) {
+  if (versionedStudy(template) && entry.measurementVersion === 2) {
     selected = Object.fromEntries(Object.entries(selected).map(([name, config]) =>
       [name, { ...config, measurementVersion: 2 }]));
   }
@@ -164,7 +166,7 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
     Object.keys(selected).length * seeds.length <= MAX_BROWSER_TRIALS;
   const design = { model: recipe.model, seeds, steps, arms: selected, batchSteps: recipe.batchSteps };
   const runs = trials(design, url);
-  const pinnedSpec = template === "testing-automation-roi" ? { ...spec, measurementVersion: entry.measurementVersion } : spec;
+  const pinnedSpec = versionedStudy(template) ? { ...spec, measurementVersion: entry.measurementVersion } : spec;
   return { entry, spec: pinnedSpec, design, runs, url, browserRunnable };
 }
 
@@ -181,7 +183,7 @@ export function dashboard({ entry, design }, rows) {
     if (samples.length !== design.seeds.length || samples.some((row, i) =>
       row.seed !== design.seeds[i] || row.position.step !== design.steps)) throw new Error(`Incomplete trials for ${arm}`);
     if (entry.measurementVersion && samples.some(row =>
-      (row.state.measurementVersion === undefined && entry.id === "testing-automation-roi"
+      (row.state.measurementVersion === undefined && versionedStudy(entry.id)
         ? 1 : row.state.measurementVersion) !== entry.measurementVersion))
       throw new Error(`Wrong measurement version for ${arm}`);
     const actionsCapacity = entry.id === "actions-capacity";
@@ -202,7 +204,7 @@ export function dashboard({ entry, design }, rows) {
 
 export function studyLink(spec) {
   const template = spec.template ?? spec.id;
-  if (template === "testing-automation-roi") {
+  if (versionedStudy(template)) {
     const entry = studyEntryForSpec(spec, catalog.get(template));
     spec = { ...spec, measurementVersion: entry.measurementVersion ?? 1 };
   }
@@ -349,14 +351,14 @@ export function saveLocalRun(record) {
   } catch { /* storage quota or private mode */ }
 }
 
-function recoverLocalTestingRun(record) {
+function recoverVersionedRun(record) {
   const spec = record.spec;
   const template = spec?.template ?? record.template ?? record.templateId ?? spec?.id ?? record.studyId;
-  if (template !== "testing-automation-roi") return record;
+  if (!versionedStudy(template)) return record;
   const versions = new Set();
   function observe(version) {
     if (version === undefined) return;
-    if (version !== 1 && version !== 2) throw new Error("Unsupported persisted testing measurement version.");
+    if (version !== 1 && version !== 2) throw new Error("Unsupported persisted Study measurement version.");
     versions.add(version);
   }
   for (const version of [spec?.measurementVersion, record.measurementVersion,
@@ -364,20 +366,21 @@ function recoverLocalTestingRun(record) {
     record.entry?.measurementVersion]) observe(version);
   for (const config of Object.values(record.design?.arms ?? {})) observe(config?.measurementVersion);
   for (const row of record.rows ?? []) {
-    if (!row.state || !["week", "testingCost", "automationRoi", "projectedBreakEven"]
-      .every(metric => Number.isFinite(row.state[metric]))) {
-      throw new Error("Cannot determine historical testing measurement version from incomplete observations.");
+    const required = template === "cross-model-convergence" ? ["nativeCompleted", "completionSpread"] :
+      ["week", "testingCost", "automationRoi", "projectedBreakEven"];
+    if (!row.state || !required.every(metric => Number.isFinite(row.state[metric]))) {
+      throw new Error("Cannot determine measurement version from incomplete persisted observations.");
     }
-    // The pre-versioned testing worker's observation shape is the v1 contract.
+    // Unversioned observations belong to the original worker contract.
     observe(row.state.measurementVersion === undefined ? 1 : row.state.measurementVersion);
     observe(row.config?.measurementVersion);
   }
   if (versions.size !== 1) {
-    throw new Error("Cannot determine historical testing measurement version: missing or conflicting persisted evidence.");
+    throw new Error("Cannot determine measurement version: missing or conflicting persisted evidence.");
   }
   const [measurementVersion] = versions;
   if (spec !== undefined && (!spec || typeof spec !== "object" || Array.isArray(spec))) {
-    throw new Error("Cannot determine historical testing specification from malformed persisted input.");
+    throw new Error("Cannot determine historical specification from malformed persisted input.");
   }
   const id = record.studyId ?? template;
   const pinnedSpec = spec ?? { id, ...(id !== template ? { template } : {}) };
@@ -409,7 +412,7 @@ export async function loadStudyRun(runId, { win } = {}) {
   }
   const local = savedLocalRuns().find(item => item.runId === runId);
   if (local) {
-    const recovered = recoverLocalTestingRun(local);
+    const recovered = recoverVersionedRun(local);
     return { source: "browser", run: recovered, spec: recovered.spec, rows: recovered.rows ?? [] };
   }
   throw new Error(`Unknown study run: ${runId}`);
@@ -525,13 +528,13 @@ function resultKey({ spec, design, entry }) {
 export function lastRun(study) {
   const current = localStorage.getItem(resultKey(study));
   if (current !== null) return JSON.parse(current);
-  if (study.entry.id !== "testing-automation-roi" || study.entry.measurementVersion !== 1) return null;
+  if (!versionedStudy(study.entry.id) || study.entry.measurementVersion !== 1) return null;
   const legacyKey = `repotown.study.results.${study.spec.id}.${JSON.stringify(study.design)}`;
   const legacy = localStorage.getItem(legacyKey);
   if (legacy === null) return null;
   const rows = JSON.parse(legacy);
-  if (!Array.isArray(rows)) throw new Error("Invalid historical testing cache observations.");
-  recoverLocalTestingRun({ spec: study.spec, design: study.design, rows });
+  if (!Array.isArray(rows)) throw new Error("Invalid historical cache observations.");
+  recoverVersionedRun({ spec: study.spec, design: study.design, rows });
   dashboard(study, rows);
   return rows;
 }

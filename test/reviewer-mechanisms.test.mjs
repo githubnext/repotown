@@ -12,7 +12,7 @@ function fixture(options = null) {
   }, { step: 1 / 72, seed: "mechanisms", simulation: {
     meetings: [], setupMinutes: 5, manualMinutes: 3, focusMinutes: 2,
     developers: { eli: { skills: { api: 100 } } },
-  } });
+  } }, { scientific: !!options });
   const book = structuredClone(town.playbooks.find(b => b.id === "town.review"));
   const model = book.contributes.find(c => c.id === "review").rule.model;
   model.workHours = [[1, 100]];
@@ -42,7 +42,7 @@ test("review treatments reject replicas and invalid modes before enabling playbo
   const input = town.emptyCity("sample/opt-in");
   const replica = town.createWorld(input, {}, { replicated: true, playbooks: true });
   assert.throws(() => replica.playbooks.observeReviewerStudy({ noPreparation: true }), /local synthetic/);
-  const local = town.createWorld(input);
+  const local = town.createWorld(input, {}, { scientific: true });
   assert.throws(() => local.playbooks.observeReviewerStudy({ transit: "teleport" }), /transit/);
   assert.throws(() => local.playbooks.observeReviewerStudy({ noContext: 1 }), /noContext/);
   assert.equal(local.playbooks.save(), null);

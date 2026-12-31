@@ -2,6 +2,9 @@ import { compareConvergence, contrasts, pairedDifference } from "./convergence.m
 import { reviewerServiceReport } from "./reviewer-service.mjs";
 import { defectIdentityId } from "../engine/defect-identity.js";
 import { investmentReturn, reconcileEconomics, transactionId } from "../engine/economic-accounting.js";
+import { spatialReport } from "./spatial.mjs";
+import { adoptionReport } from "./spatial-adoption.mjs";
+import { activityPolicy, spatialProtocol } from "../engine/convergence-spatial.js";
 import {
   completionCounts, fingerprint, measureReviews, reviewPanel, reviewReadiness, verifyReviewInputs, workingHours,
 } from "../engine/convergence-workload.js";
@@ -257,7 +260,25 @@ function economicComparisons(panel, fixed) {
   return comparisons;
 }
 
-export function convergenceReport(trials, seeds) {
+function activityReport(rows) {
+  const cells = rows.filter(r => r.arm === "A").sort((a, b) => a.seed - b.seed).map(r => r.activity);
+  return byKey(spatialProtocol.policies, mode => {
+    const series = cells.map(c => c[mode]);
+    const policy = activityPolicy(mode);
+    for (const t of series) {
+      if (canonical(t.policy) !== canonical(policy) || t.incident !== 600 || t.meeting !== 900 ||
+          t.scheduled !== 8 * 3600 || t.occupied + t.blocked + t.idle !== t.scheduled ||
+          t.escalation !== (mode === "coordination" ? spatialProtocol.incidentEscalationMinutes * 60 : 0) ||
+          t.submitted !== Number(t.leadHours != null) ||
+          !["legacy", "physical"].includes(mode) && t.physical !== 0)
+        throw new Error("Unreconciled incident response panel");
+    }
+    return { policy, means: byKey(Object.keys(series[0]).filter(k => k !== "policy"), key =>
+      series.every(t => Number.isFinite(t[key])) ? mean(series.map(t => t[key])) : null) };
+  });
+}
+
+export function convergenceReport(trials, seeds, protocol = null) {
   if (trials.length !== seeds.length * 4 || !seeds.length)
     return { status: "inconclusive", headline: "A complete A-D block per seed is required." };
   const evidence = trials.map(t => t.state?.evidence ? JSON.parse(t.state.evidence) : null);
@@ -266,6 +287,12 @@ export function convergenceReport(trials, seeds) {
     return { status: "unsupported", headline: "Missing matched review, roster, service, testing strategy or readiness evidence. Rerun the complete panel." };
   const inputs = new Map();
   const rows = trials.map((trial, i) => audit(trial, evidence[i], inputs));
+  const version = protocol ?? trials[0].state.measurementVersion ?? 1;
+  if (![1, 2].includes(version) || trials.some(({ config, state }, i) =>
+    (config.measurementVersion ?? 1) !== version || (state.measurementVersion ?? 1) !== version ||
+    !!rows[i].spatial !== (version === 2) || !!rows[i].adoption !== (version === 2) ||
+    !!rows[i].activity !== (version === 2 && rows[i].arm === "A")))
+    throw new Error("Unmatched work-transition protocol");
   if (inputs.size !== seeds.length || seeds.some(seed => !inputs.has(seed))) throw new Error("Unmatched convergence seeds");
   const reviewerService = reviewerServiceReport(rows);
   const panels = rows.filter(r => r.arm === "A" && r.economics);
@@ -279,6 +306,7 @@ export function convergenceReport(trials, seeds) {
     for (const { classification } of comparisons) counts[classification] = (counts[classification] ?? 0) + 1;
     return { seed, digest: economics.digest, comparisons };
   });
+  const spatial = version === 2 && { ...spatialReport(rows), activity: activityReport(rows), adoption: adoptionReport(rows) };
   const fixed = compareConvergence(rows.flatMap(({ seed, arm, fixed }) =>
     Object.entries(fixed.models).map(([model, { values }]) =>
       ({ seed, arm, model, mode: fixed.mode, digest: fixed.digest, values }))), fixedMetrics);
@@ -303,6 +331,9 @@ export function convergenceReport(trials, seeds) {
   const effects = metric => verification.metrics[metric].byModel.native.effects;
   const diagnostics = {
     economics: { panels: economics.length, status: economics.length === seeds.length ? "measured" : "unsupported", counts },
+    ...(spatial && { spatial: { geographyFailures: spatial.geography.failures.length,
+      remoteCleanMergeInteraction: spatial.adoption.modes.remote.interactions["B-A"].cleanMerges,
+      remoteReversals: spatial.remote.reversals.length } }),
     reviewerService: {
       armD: byKey(["scheduledHours", "occupiedHours", "travelHours", "preparationHours", "inspectionHours",
         "cognitiveHours", "residualHours", "disagreementHours", "unattributedIntervals"],
@@ -327,7 +358,7 @@ export function convergenceReport(trials, seeds) {
         access: endogenous.requested.adopters, activeAdopters: endogenous.values.activeAdopters,
         reviewers: endogenous.effective.reviewers,
       })) },
-    fixed, verification, probes, reviewerService, economics,
+    fixed, verification, probes, reviewerService, economics, ...(version === 2 ? { spatial } : {}),
     controls: rows.filter(r => r.arm === "A").map(r => ({ seed: r.seed, ...r.fixed.controls })),
     alignment: byKey([..."ABCD"], arm => ablations(rows.filter(r => r.arm === arm))),
     unsupported: [

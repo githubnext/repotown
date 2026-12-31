@@ -203,6 +203,22 @@ panel supplies outcomes to the other. `src/studies/convergence-report.mjs`
 audits worker evidence before paired reduction in `convergence.mjs`; no new
 run store or scheduler. See the [mechanism matrix](modeling-convergence.json).
 
+**Work transitions (2D.1b).** `world.js` admits transition treatments and
+reviewer controls only with an explicit `scientific: true` creation option
+on a local synthetic board, including on restore. Gameplay owns its physical
+travel and arrival rules. `playbooks/work-transition.js` owns identity,
+route requirements, forecasts and named coordination charges. The board
+selects eligible work; `attention.js` applies the decision on existing
+calendar and resource boundaries. `simulation.js` saves remaining counters,
+previous work and detours. `world.js` owns routes, seats and animation;
+only a required trip returns a scientific duration or failure. No view
+callback controls a task. `human-accounting.js` records allocations, not
+quotes; reviewer occupation and request waiting are projections, not
+additional charges. The same convergence worker emits versioned native
+receipts for `spatial.mjs` and `spatial-adoption.mjs`. The [boundary
+audit](empirical/spatial-coupling.md) distinguishes board work from gameplay
+scripts, production, workflows and aggregate queues.
+
 ```mermaid
 C4Component
   title Level 3.2 - City Simulation Engine & In-Game Clover (src/engine/)

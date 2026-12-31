@@ -1063,6 +1063,93 @@ sensitive, including their entity, actor, policy and model identifiers.
   Costs are 4,300 warm and 13,500 cold in normalized input-token equivalents.
   Keep these separate from human coins, factory AI Credits and adoption Value.
 
+### Work transitions
+
+Gameplay uses the original travel clock, routes, arrivals and save shape.
+Only a local synthetic Study can select `game.simulation.workTransition` or
+install `observeReviewerStudy`. Create the world with
+`RepoTown.createWorld(data, game, { scientific: true })` and opt in again
+when restoring it. A game, playbook or save cannot enable scientific mode.
+To render a Study, pass that world to `RepoTown.view(el, null, { world })`.
+For example, to compare explicit policies on the same workload:
+
+```json
+{
+  "workTransition": {
+    "version": 1,
+    "mode": "hybrid",
+    "physicalActions": ["place", "dinner"],
+    "minutes": { "handoff": 2, "crossRepository": 5, "agentSync": 1, "waiting": 3 }
+  }
+}
+```
+
+| Mode | Work departure |
+| --- | --- |
+| `legacy`, `physical` | Require a route and spend its simulated travel time. Already at the destination costs zero. |
+| `instant` | Require a route and arrive at the real destination, but spend no simulated travel time. |
+| `remote` | Neither require a route nor charge travel or coordination. |
+| `coordination` | Require no route. Apply the explicit `minutes` below. |
+| `hybrid` | Apply `minutes` **and** require physical travel for actions in `physicalActions` (distinct playbook action IDs or `dinner`, default `[]`). All other work uses coordination alone. |
+
+Only `hybrid` accepts `physicalActions`. Only `coordination` and `hybrid`
+accept `minutes`, and both require that object. Each key is an independent
+assumption in whole minutes (0–1440, omitted keys cost zero), not an
+empirical estimate. A departure is a personal assignment, agent briefing,
+reply to an agent, or verification. Briefing and verification never require
+a walk. Returning from a detour is **not** a new departure.
+
+`physical` and `hybrid` optionally accept `secondsPerTile` (whole seconds,
+1–86400). A required trip costs the ceiling of its initial path length times
+that rate, rather than the historical one hour per nonempty route. A changed
+path mid-trip does not reset remaining time. The pre-dispatch estimate remains
+one hour; the board does not query presentation to rank offers. Meeting
+attendance uses the calendar, not successful seating. `dinner` as a physical
+action requires cafeteria presence for the social benefit.
+
+These policies govern **playbook** work. An independent gameplay `developer`
+or `reviewer` script finishes its own operation before handing over, even
+in a remote town. Use `idle` scripts for controlled scientific rosters.
+Legacy retains the original emergency preemption and combined interruption
+deadline. Other policies schedule each timed incident separately from an
+already running interruption, pausing it for meetings or unavailable capacity.
+
+| `minutes` key | When charged |
+| --- | --- |
+| `handoff` | Each departure except an objective child, which has its own dependency handoffs. |
+| `crossRepository` | The previous and next work belong to different known repositories. |
+| `crossTeam` | Both work teams are known and differ. Use the item's team, then its author's or sponsor's configured team. |
+| `crossFunctional` | Work changes between planning (PM actions and chat), review (`review`, `reviewSpec`), quality (`investigate`, `writeTests`, `checkBehavior`, `explore`, `stabilizeTests`) and development (the rest). |
+| `contextAcquisition` | First or changed target/repository on personal assignment, excluding code, repair and review, which already acquire flow. |
+| `reviewPreparation` | A review assignment with zero `setupMinutes`; never replace preparation removed by a study. |
+| `escalation` | An escalated repair with zero `repair.transferMinutes`. |
+| `incidentEscalation` | A timed `incident` interruption accepted by the board. Does not extend the production model's own on-call response or CI recovery. |
+| `interruptionReturn` | Only on return. This is resuming coordination, not another handoff or a replacement for cognitive recovery. |
+| `authorization` | A repository crossing or an `assign`, `ready` or `commitPush` assignment, once even if both apply. This models time, never grants permission. |
+| `agentSync` | Synchronization at agent briefing, response or verification, distinct from the steering work itself. |
+| `waiting` | Separate delay per departure, not active coordination or productive work. |
+
+In `src/engine/playbooks/work-transition.js`, `transitionPolicy(ctx, job)`
+resolves the action's mode; `requiresRoute(ctx, job)` reports its route rule.
+`workIdentity(ctx, job)` returns `{ repository, team, action, target }` for
+the owner's next comparison, not the lot visited. `workTransition(ctx, job,
+previous, cause, routeSeconds)` takes that previous identity or `null`,
+`assignment`, `brief`, `response`, `verify`, `incident` or `return`, and route seconds
+or `false` for no route. It returns eligibility and reason, owner, resource,
+destination, crossing flags, named active `charges` in seconds and
+`scientificSeconds = physicalSeconds + coordinationSeconds + waitingSeconds`.
+An unavailable required route rejects the transition without charging it.
+This decision never moves a resident, starts a timer or publishes an event.
+
+`quoteTransitionMinutes(ctx, job, cause)` uses the owner's previous work and
+a nominal one-hour route (zero for briefing and verification). It excludes
+the execution-only reviewer study. For reviews alone, that study's `zero`,
+`remote` and `coordination` override the configured policy with instant,
+remote and a single 15-minute coordination charge at assignment respectively.
+The decision annotates an applied treatment with `exposure: "transit"`;
+zero transit requires a positive route. No other policy silently adds those
+15 minutes.
+
 ### Developer coding loop
 
 The [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md#executable-task-machines)

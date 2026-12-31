@@ -10,7 +10,7 @@ import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
 import { gameplayGraders, gateVersion, policyVersion } from "../engine/gameplay-graders.js";
 import {
   catalog, convergenceArmError, expandGameplaySpec, gameplayFamilies, isSnapshotExplore, selectStudyArms,
-  shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
+  shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink, versionedStudy,
 } from "../../public/studies.js";
 import { completionEstimand } from "./convergence-report.mjs";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
@@ -438,7 +438,7 @@ export async function listStudyCatalog(options = {}) {
           historicalDoc,
           exploreMode: templateEntry && !isSnapshotExplore(templateEntry) ? "live-town-replay" : "worker-snapshot",
           metrics: templateEntry ? [...templateEntry.metrics] : [],
-          measurementVersion: templateId === "testing-automation-roi" && raw.measurementVersion !== undefined
+          measurementVersion: versionedStudy(templateId) && raw.measurementVersion !== undefined
             ? raw.measurementVersion : (templateEntry?.measurementVersion ?? 1),
           source: "local",
         };
@@ -812,11 +812,11 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       const message = convergenceArmError(recipe, armName, armCfg);
       if (message) errors.push({ path: `$.arms["${armName}"].mask`, message });
     }
-    if (templateId.startsWith("testing-") && armCfg.measurementVersion !== undefined &&
+    if ((templateId.startsWith("testing-") || versionedStudy(templateId)) && armCfg.measurementVersion !== undefined &&
         armCfg.measurementVersion !== (entry.measurementVersion ?? 1)) {
       errors.push({
         path: `$.arms["${armName}"].measurementVersion`,
-        message: "Testing measurement version must match the Study protocol.",
+        message: "Worker measurement version must match the Study protocol.",
       });
     }
     if (gameplay) {
@@ -884,7 +884,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       seed,
       steps: effectiveSteps,
       batchSteps,
-      config: templateId === "testing-automation-roi" && entry.measurementVersion === 2
+      config: versionedStudy(templateId) && entry.measurementVersion === 2
         ? { ...config, measurementVersion: 2 }
         : config,
     })),
@@ -896,7 +896,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const normalized = {
     id,
     ...(spec.family && { family: spec.family }),
-    ...(templateId === "testing-automation-roi" ? { measurementVersion: entry.measurementVersion } : {}),
+    ...(versionedStudy(templateId) ? { measurementVersion: entry.measurementVersion } : {}),
     ...(id !== templateId || spec.template ? { template: templateId } : {}),
     ...(family || JSON.stringify(effectiveSeeds) !== JSON.stringify(recipe.seeds) ? { seeds: [...effectiveSeeds] } : {}),
     ...(family || effectiveSteps !== recipe.steps ? { steps: effectiveSteps } : {}),
@@ -944,7 +944,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const exploreMode = entry.exploreMode === "aggregate" ? "aggregate" :
     isSnapshotExplore(entry) ? "worker-snapshot" : "live-town-replay";
   const hasInteractiveSlide = !historicalDoc && entry.exploreMode !== "snapshot" && entry.exploreMode !== "aggregate";
-  const browserId = templateId === "testing-automation-roi" && catalog.has(id) &&
+  const browserId = versionedStudy(templateId) && catalog.has(id) &&
     (normalized.seeds || normalized.steps || normalized.arms) ? `${String(id).slice(0, 43)}-run` : id;
   const browserSpec = {
     id: browserId,
@@ -961,6 +961,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     template: templateId,
     source: loaded.source,
     version: entry.measurementVersion ?? 1,
+    ...(convergence && entry.measurementVersion === 2 && { workTransitions: recipe.workTransitions }),
     recipeId: recipe.id ?? templateId,
     ...gameplay && { gameplay: { ...(spec.family && { family: spec.family }), gateVersion, policyVersion, graders: gameplayGraders } },
     title: spec.title ?? entry.title,
@@ -1061,7 +1062,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       slide: hasInteractiveSlide ? (entry.id === "dummy" ? "public/cracktro/studies/dummy.html" : `com-${entry.id}`) : null,
       exploreMode,
       historicalDoc,
-      dashboardUrl: templateId === "testing-automation-roi"
+      dashboardUrl: versionedStudy(templateId)
         ? `studies.html${new URL(studyLink(browserSpec)).hash}` : `studies.html#${id}`,
       shareUrl: (() => {
         if (!isPortableArms) return null;
@@ -1071,7 +1072,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
           return null;
         }
       })(),
-      localHref: isPortableArms ? studyLink(templateId === "testing-automation-roi" ? browserSpec
+      localHref: isPortableArms ? studyLink(versionedStudy(templateId) ? browserSpec
         : { id, ...(id !== templateId ? { template: templateId } : {}) }) : null,
     },
   };
@@ -1161,12 +1162,12 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
     properties: {
       ...(definition.gameplay && { family: { type: "string", enum: [...gameplayFamilies.keys()],
         ...(family && { default: family }), description: "Matched gameplay preset and primary measure." } }),
-      ...(definition.template === "testing-automation-roi" ? {
+      ...(versionedStudy(definition.template) ? {
         measurementVersion: {
           type: "integer",
           enum: [1, 2],
           default: definition.version,
-          description: "Pinned testing break-even measurement protocol; v1 preserves historical outputs.",
+          description: "Pinned measurement protocol; v1 preserves historical outputs.",
         },
       } : {}),
       id: {

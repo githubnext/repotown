@@ -5,6 +5,15 @@
   "steps": 1,
   "seeds": [7, 19, 41, 73, 101, 137, 163, 223],
   "reference": "A",
+  "workTransitions": {
+    "version": 1,
+    "historical": "legacy",
+    "policies": ["legacy", "instant", "remote", "coordination", "physical"],
+    "handoffMinutes": [0, 5, 15, 30, 60],
+    "adoptionHandoffMinutes": 15,
+    "incidentEscalationMinutes": 5,
+    "geographySecondsPerTile": 120
+  },
   "arms": {
     "A": { "mask": 0 },
     "B": { "mask": 1 },

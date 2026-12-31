@@ -3,6 +3,7 @@ import { campaignPortfolio } from "./campaign-portfolio.js";
 import { enterpriseTrial } from "./enterprise-twin.js";
 import { aggregateDiagnostics, approximation, portfolio, twin } from "./convergence-aggregate.js";
 import { observeReviewerService, reviewTreatments } from "./convergence-service.js";
+import { spatialDiagnostics } from "./convergence-spatial.js";
 import { HOUR, simulationStep, TICKS_PER_SECOND } from "./playbooks/calendar.js";
 import { sizeOf } from "./playbooks/settings.js";
 import { completionCounts, measureReviews, reviewKey, reviewPanel, specialistPanels, workingHours } from "./convergence-workload.js";
@@ -11,19 +12,22 @@ import { reconcileEconomics } from "./economic-accounting.js";
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
-function nativeRun(panel, fixedDemand = true, study = null) {
+function nativeRun(panel, fixedDemand = true, study = null, variant = null) {
   const { seed, rows, calendar, cutoff, requested } = panel;
-  const reviewers = ["eli", "bea"].slice(0, requested.reviewers);
+  const reviewers = variant?.reviewers ?? ["eli", "bea"].slice(0, requested.reviewers);
   const people = ["author", ...reviewers].map(id => ({ id, avatar: "mona", script: "idle" }));
   const pulls = rows.map(row => ({ id: row.id, checks: "success", author: "mona", health: 100,
+    ...(row.repository !== rows[0].repository && { repo: row.repository }),
     size: row.complexity === 1 ? 1 : 100, work: { domain: row.domain, authorId: row.author,
       regions: [row.id], head: row.revision } }));
   const step = .25;
   const world = town.createWorld({ ...town.emptyCity(rows[0].repository), people, pulls }, {
-    step, seed: String(seed), simulation: { ...(calendar && { calendar }), meetings: [], setupMinutes: 1, manualMinutes: 0,
+    step, seed: String(seed), ...(variant?.map && { map: variant.map }),
+    simulation: { ...(calendar && { calendar }), meetings: [], setupMinutes: 1, manualMinutes: 0,
       focusMinutes: 1, requiredReviewers: 1, reviewStart: 540, reviewMinutes: 480,
-      developers: Object.fromEntries(reviewers.map(id => [id, { skills: { api: 100 } }])) },
-  });
+      developers: Object.fromEntries(reviewers.map(id => [id, { skills: { api: 100 } }])),
+      ...variant?.simulation },
+  }, { scientific: true, lots: variant?.lots });
   const book = structuredClone(town.playbooks.find(b => b.id === "town.review"));
   const model = book.contributes.find(c => c.id === "review").rule.model;
   if (fixedDemand) {
@@ -36,7 +40,8 @@ function nativeRun(panel, fixedDemand = true, study = null) {
   const steps = (cutoff - rows[0].arrival) * HOUR * TICKS_PER_SECOND / simulationStep(step);
   if (!Number.isSafeInteger(steps)) fail("Cutoff must be an exact native tick");
   for (let i = 0; i < steps; i++) world.step();
-  const { reviewLedger, humanAccounting, error, now } = world.playbooks.snapshot();
+  const snapshot = world.playbooks.snapshot();
+  const { reviewLedger, humanAccounting, error, now } = snapshot;
   if (error || world.errors.length || now !== cutoff * HOUR || humanAccounting.residualSeconds ||
       reviewLedger.reconciliation.obligations.residual || reviewLedger.requests.length !== rows.length)
     fail(error || `Unreconciled native replay: ${JSON.stringify(world.errors)}`);
@@ -44,13 +49,17 @@ function nativeRun(panel, fixedDemand = true, study = null) {
   const actors = reviewers.map(id => humanAccounting.actors[id]);
   const eligible = sum(actors, "scheduledSeconds") / HOUR;
   const completed = reviewLedger.requests.filter(r => r.firstReviewAt != null).length;
-  return { world, humanAccounting, reviewLedger, requests, actors, model,
+  return { world, snapshot, humanAccounting, reviewLedger, requests, actors, model,
     service: observe?.(humanAccounting, reviewLedger), values: { completed, eligibleHours: eligible } };
 }
 
 function native(panel, study = null) {
+  return nativeObservation(panel, nativeRun(panel, true, study));
+}
+
+function nativeObservation(panel, run) {
   const { rows } = panel;
-  const { world, humanAccounting, reviewLedger, requests, actors, model, values, service } = nativeRun(panel, true, study);
+  const { world, humanAccounting, reviewLedger, requests, actors, model, values, service } = run;
   const records = new Map();
   const received = rows.map(row => {
     const r = requests.get(row.id);
@@ -63,11 +72,17 @@ function native(panel, study = null) {
   });
   const observation = measureReviews(panel, received, records, values.eligibleHours, sum(actors, "occupiedSeconds") / HOUR);
   const author = humanAccounting.actors.author;
-  if (author.occupiedSeconds || reviewLedger.events.some(e => e.reviewer === "author"))
+  if (author.occupiedSeconds !== author.byActivity.meetings || reviewLedger.events.some(e => e.reviewer === "author"))
     fail("Contributor performed independent review");
   return { ...observation, service, authorIdleHours: author.idleSeconds / HOUR,
-    ...panel.arm === "A" && study && { accounting: reconcileEconomics(world.playbooks.transactions()) },
     authorBlockedHours: author.blockedSeconds / HOUR };
+}
+
+export function spatialTrial(seed, arm) {
+  return spatialDiagnostics(reviewPanel(seed, arm), (panel, variant) => {
+    const run = nativeRun(panel, true, null, variant);
+    return { ...run, observation: nativeObservation(panel, run) };
+  });
 }
 
 function mechanismPanel(panel) {
@@ -131,11 +146,16 @@ function partitioned(panel) {
   return pools;
 }
 
-export function fixedReviewTrial(seed, arm) {
+export function fixedReviewTrial(seed, arm, measurementVersion = 1) {
   const panel = reviewPanel(seed, arm);
   const { requested, digest, workloadDigest, rows, cutoff, calendar } = panel;
   const seats = requested.reviewers;
-  const models = { native: native(panel, {}), twin: twin(panel, seats), portfolio: portfolio(panel, seats) };
+  const baseline = nativeRun(panel, true, {});
+  const models = {
+    native: { ...nativeObservation(panel, baseline),
+      ...measurementVersion === 2 && arm === "A" && { accounting: reconcileEconomics(baseline.world.playbooks.transactions()) } },
+    twin: twin(panel, seats), portfolio: portfolio(panel, seats),
+  };
   const supply = workingHours(calendar, 0, cutoff) * seats;
   for (const result of Object.values(models)) {
     if (result.digest !== workloadDigest || result.effective.eligibleHours !== supply)

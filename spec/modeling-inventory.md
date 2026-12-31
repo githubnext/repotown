@@ -629,6 +629,19 @@ Neither indicates detector sensitivity without accounting for introduced
 defects, exposure and censoring. The [service protocol](empirical/cross-model-convergence.md#phase-2d1-reviewer-service-protocol)
 describes the evidence, controls, held-out design and unsupported endpoints.
 
+### Phase 2D.1b: what a walk measures
+
+In the [spatial audit](empirical/spatial-coupling.md), only scientific mode
+can decouple board work from arrival. Gameplay retains physical travel.
+Use explicit `remote` for a zero-transit digital reference, `coordination`
+to test handoffs and `physical` or `hybrid` to require presence. The pooled
+models have no counterpart to individual paths. In the [versioned paired
+panel](empirical/cross-model-convergence.md#phase-2d1b-spatial-sensitivity),
+changing only remote geography changed no measured scientific state. Under
+an exploratory physical scale, dispersion reduced D verdicts by 2.25.
+Removing movement did not establish a clean-merge advantage for bundled
+adoption with two reviewers. This is sensitivity, not calibration.
+
 ### Phase 2E: economic and gameplay reconciliation
 
 **One posting, multiple views.** Use `transaction` and `reconcileEconomics`
@@ -715,9 +728,12 @@ variation. Wall-time ranges overlap; these small local samples do not
 establish a speedup or a performance guarantee.
 
 **Replay controls.** Fresh matched runs against `ddfa77f` during Phase 2E
-used `./repotown studies run ID --jobs 2`. Compare persisted rows sorted by
-arm and seed, including config, position and state; remove only newly added
+used `./repotown studies run ID --jobs 2`. The pre-merge comparison sorted
+rows by arm and seed, including config, position and state, omitting only
 `economics` and `fixed.models.native.accounting` from convergence evidence.
+With #626 integrated, those additions run only on the v2 control; the
+[archived v1 worker](empirical/cross-model-convergence.md#phase-2d1b-spatial-sensitivity)
+retains its original evidence shape.
 All 13 definition hashes matched and **0 of 1,692** historical rows differed:
 
 * v3 Going Viral (54), automation break-even (54), strategic diversity (96)
@@ -757,6 +773,7 @@ No gameplay retuning, historical metric rewrite or behavioral correction.
 | **2C.10** | Quality evidence hardening | P0 | Merged ([#619](https://github.com/githubnext/repotown/pull/619)) |
 | **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Matched review service; upstream and quality transfer unresolved |
 | **2D.1** | Reviewer occupation, inspection and verification | P0 | Attributed fixed replay; structural sensitivity only, no calibration |
+| **2D.1b** | Work transitions and geography | P0 | Explicit native policy, paired sensitivity and legacy reproduction |
 | **2E** | Economic transactions, durable reservations and gameplay | P1 | Shared receipts and conditional service comparisons; no claim of forecast equivalence |
 | **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |
 | **2G** | Scientific limitation propagation and model comparability | P1 | Planned |

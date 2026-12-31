@@ -114,6 +114,7 @@ function randomSources({ repo, name }, configured, saved = null) {
  * options.live follows a real repository; options.replay follows a historical log. People still walk, but nothing is simulated
  * and the simulation's write actions throw (see createRunner). options.lots restores saved lot positions (see lotsOf):
  * { [id]: { bx, bz, slot } }; a lot that is taken, pinned or terrain is ignored and the building is zoned as usual.
+ * options.scientific authorizes Study treatments on a local synthetic board. A game or save cannot opt itself in.
  */
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
@@ -137,6 +138,12 @@ function createWorld(state, gameInput, options = {}) {
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
   const simulated = !observed && (options.replicated ? options.playbooks === true : options.playbooks !== false) &&
     game.features.people && game.features.pulls;
+  const scientific = options.scientific === true;
+  if (scientific && (!simulated || !simulateChanges || options.replicated || model.host || !game.features.npcEditor))
+    fail("Scientific mode requires a local synthetic playbook board");
+  if (!scientific && (game.simulation.workTransition || simulation.workTransition))
+    fail("Work transition policies require scientific mode");
+  const independentWalks = scientific && ["remote", "coordination", "hybrid", "instant"].includes(simulation.workTransition?.mode);
   if (queued && !simulated) fail("Merge queue requires an authoritative playbook board");
   if (options.cognition && (!simulated || !simulateChanges || options.replicated || model.host || options[STUDY]))
     fail("NPC cognition requires a local synthetic playbook board");
@@ -234,7 +241,14 @@ function createWorld(state, gameInput, options = {}) {
     }
     return signal(() => job.result !== undefined, () => job.result);
   }
+  function present(n, r, target) {
+    const route = go(n, r, target, false);
+    if (r.walk) r.walk.presentationLeft = HOUR;
+    return route;
+  }
   function makeApi(n, r) {
+    const ambient = independentWalks && ["patrol", "wander", "greeter"].includes(n.script);
+    const draw = ambient ? random(`${sources.seed}:presentation:${n.id}`) : rng;
     const developer = n.script === "developer" || n.script === "reviewer";
     const focused = (ref, action) => {
       if (!developer) return true;
@@ -245,9 +259,9 @@ function createWorld(state, gameInput, options = {}) {
       self: n, world,
       get time() { return time; },
       get memory() { return n.memory; },
-      random: rng,
-      pick: list => (list && list.length ? list[Math.floor(rng() * list.length)] : undefined),
-      chance: p => rng() < p,
+      random: draw,
+      pick: list => (list && list.length ? list[Math.floor(draw() * list.length)] : undefined),
+      chance: p => draw() < p,
       get: ref => resolve(ref),
       lot: ref => plan.lots.get(idOf(ref)) || null,
       find(filter) {
@@ -277,7 +291,9 @@ function createWorld(state, gameInput, options = {}) {
         }
         n.x = n.px = at.x; n.z = n.pz = at.z; n.seated = null;
       },
-      walkTo: target => go(n, r, target, false),
+      // Only ambient scripts can hand off mid-walk. Finish real scripted work and portal arrivals first.
+      walkTo: target => ambient && !r.arriving ?
+        present(n, r, target) : go(n, r, target, false),
       enter: target => go(n, r, target, false, { x: 0, z: 0 }),
       sit: target => go(n, r, target, true),
       stop() { endWalk(n, r, false); },
@@ -608,6 +624,7 @@ function createWorld(state, gameInput, options = {}) {
   let landing = null;
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
+    if (scientific && next.host) fail("Scientific mode requires a local synthetic playbook board");
     if (queued) validateTree(next);
     if (simulateChanges) {
       const checks = workflows.actions.pullChanges(model, next);
@@ -1016,6 +1033,7 @@ function createWorld(state, gameInput, options = {}) {
       cognition: options.cognition,
       skills: options.experimentalSkills,
       intelligence: options.replicated ? options.intelligence : null,
+      scientific,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) + frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
@@ -1032,12 +1050,31 @@ function createWorld(state, gameInput, options = {}) {
       },
       ready(id) {
         const r = runtime.get(id);
-        return resident(id) && !r.walk && (r.resting || !["developer", "reviewer"].includes(npcs.get(id).script));
+        return resident(id) && (!r.walk || r.walk.presentationLeft > 0) &&
+          (r.resting || !["developer", "reviewer"].includes(npcs.get(id).script));
       },
       say(id, line) { runtime.get(id).api.say(line); },
-      travel(id, target) {
+      travel(id, target, mode) {
         const r = runtime.get(id), signal = go(npcs.get(id), r, target, false);
-        return signal.done() ? signal.value() && 0 : HOUR;
+        if (signal.done()) return signal.value() && 0;
+        const scale = mode === "physical" && simulation.workTransition?.secondsPerTile;
+        return scale ? Math.ceil(r.walk.length * scale) : HOUR;
+      },
+      present(id, target) {
+        const r = runtime.get(id);
+        if (r && !(r.walk?.presentationLeft && r.walk.target === target)) present(npcs.get(id), r, target);
+      },
+      advancePresentation(ids, dt) {
+        let total = 0;
+        for (const id of ids) {
+          const r = runtime.get(id), walk = r?.walk;
+          if (!walk?.presentationLeft) continue;
+          const seconds = Math.min(dt, walk.presentationLeft);
+          move(npcs.get(id), r, seconds, (walk.length - walk.d) / walk.presentationLeft);
+          walk.presentationLeft -= seconds;
+          total += seconds;
+        }
+        return total;
       },
       arrived: (id, target) => npcs.get(id)?.lot === target,
       // Arrive exactly when the board's remaining travel time runs out, even on a route changed mid-trip.
@@ -1065,6 +1102,7 @@ function createWorld(state, gameInput, options = {}) {
         if (![x, z, dx, dz].every(Number.isFinite) || lot && !plan.lots.has(lot) || seated && seated !== lot ||
             walk && (!plan.lots.has(walk.target) || !Array.isArray(walk.path) || walk.path.length < 2 ||
               !walk.path.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.z)) ||
+              walk.presentationLeft !== undefined && (!independentWalks || !Number.isSafeInteger(walk.presentationLeft) || walk.presentationLeft <= 0 || walk.presentationLeft > HOUR) ||
               !(walk.length > 0 && walk.d >= 0 && walk.d <= walk.length))) fail("Invalid saved developer position");
         endWalk(n, r, false);
         Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, seated, walking: !!walk, target: walk?.target ?? null });
