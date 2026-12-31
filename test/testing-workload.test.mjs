@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { testingSimulation } from "../src/engine/testing-study.js";
+import { pairedVerificationEffects, testingTreatmentAudit, verificationControl } from "../src/engine/testing-contrasts.js";
+
+test("audit recognizes legacy BOM coupling, infeasible generation, inactive interactions and fixed starting stock", () => {
+  const { comparisons } = testingTreatmentAudit({
+    control: verificationControl,
+    identity: { ...verificationControl, sameAgentForTests: 0 },
+    unfunded: { ...verificationControl, testingBudgetHours: 1 },
+  }, "control");
+  assert.equal(comparisons[0].confounded, true);
+  assert.equal(comparisons[1].agentGenerationEnabled, false);
+  const { factorial, exposure } = pairedVerificationEffects({
+    seeds: [11], steps: 2, levels: { humanAssertionReviewPct: [15, 0], testingBudgetHours: [24, 0] },
+  });
+  assert.equal(factorial[1].interaction.decision, "inactive");
+  assert.equal(exposure.testingBudgetHours.existingAssets, exposure.control.existingAssets);
+  assert.equal(exposure.testingBudgetHours.openingBacklogUsd, exposure.control.openingBacklogUsd);
+});
 
 function run(config, controls, seed = 11, weeks = 8) {
   const model = testingSimulation(seed, config, controls);

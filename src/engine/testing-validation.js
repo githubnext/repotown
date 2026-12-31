@@ -205,7 +205,7 @@ export const TESTING_SCIENTIFIC_LIMITATIONS = Object.freeze([
   "No executable target is a matched external observation. Scenario points, ranges and discrepancy scales are assumptions; held-out seeds test synthetic replication only.",
   "In `interface-volatility-maintenance`, `interfaceVolatilityPct` couples interface churn to exogenous defect arrival in `testingWorkloadCalendar` while `maintenanceSharePct` caps paid maintenance and cash-basis `automationRoi` omits unpaid `maintenanceBacklog` liability (deferred to Phase 2E).",
   "In `maintenance-starvation-decay`, aggregate `investigationRemainingHours` does not compete with `testingBudgetHours` or feature delivery, and the `starved` arm invests 2.7x more budget in new protected test creation than `maintained` (deferred to Phase 2E/2F).",
-  "In `independent-review-plus-exploration-for-agents`, switching `ai-generated` (`agentSharePct: 85`) to `hybrid` (`agentSharePct: 30`) disables `isAgenticStrategy` (`0` agentic tests) and shifts workload defect generation; holding workload fixed confirms the directional benefit of agent independence.",
+  "In `independent-review-plus-exploration-for-agents`, the hybrid arm disables agent generation and shifts intake. The fixed-share historical comparison still bundles five factors. Neither identifies an agent identity effect; the default three-seed controlled diagnostic is insufficient for a claim.",
 ]);
 
 function mean(xs) {
@@ -1234,6 +1234,7 @@ export function runTestingValidationSuite(options = {}) {
   });
   const heldOutInterventions = validateHeldOutInterventions({ calibrationSeeds, heldOutSeeds });
   const discrepancyReassessment = reassessValidationDiscrepancies({
+    verificationLevels: options.verificationLevels,
     calibrationSeeds,
     heldOutSeeds,
     patterns,

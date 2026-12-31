@@ -1,5 +1,5 @@
 import { binaryContrast, binaryDesign, bootstrap, mean } from "./experiment-statistics.js";
-import { resolveStudyTestingStrategy, testingSimulation, testingStudySettings } from "./testing-study.js";
+import { initialAgentCandidates, testingSimulation, testingStudySettings } from "./testing-study.js";
 import { fail } from "./util.js";
 
 export const verificationControl = Object.freeze({
@@ -30,14 +30,16 @@ export function testingTreatmentAudit(arms, reference) {
   const comparisons = Object.entries(arms).filter(([name]) => name !== reference).map(([arm, config]) => {
     const settings = testingStudySettings(config);
     const factors = changed(base, settings);
-    const strategy = resolveStudyTestingStrategy(settings);
-    const generation = settings.automationSharePct > 0 && settings.testingBudgetHours > 0 &&
-      (["agent", "adaptive-agent"].includes(strategy.design) || ["ai-generated", "agentic-exploratory"].includes(strategy.name));
+    const candidates = initialAgentCandidates(settings);
+    const generation = candidates > 0;
     const workloadChanges = factors.filter(k =>
       ["agentSharePct", "orgArchetype", "interfaceVolatilityPct", "releasePerWeek"].includes(k));
-    const confounded = factors.length > 1 || workloadChanges.length > 0;
+    const coupledBom = (generation || initialAgentCandidates(base) > 0) &&
+      factors.some(k => ["sameAgentForTests", "differentModelFamily"].includes(k));
+    const confounded = factors.length > 1 || workloadChanges.length > 0 || coupledBom;
     return {
-      arm, factors, workloadChanges, confounded, agentGenerationEnabled: generation,
+      arm, factors, workloadChanges, coupledBom, confounded, agentGenerationEnabled: generation,
+      initialAgentCandidates: candidates,
       interpretation: !factors.length ? "equivalent-settings" : confounded ? "total-policy-only" : "single-setting",
     };
   });
@@ -45,6 +47,7 @@ export function testingTreatmentAudit(arms, reference) {
     reference, comparisons,
     unsupported: [
       "Bundled contrasts do not identify individual mechanisms. Equal seeds alone do not guarantee equal intake.",
+      "Legacy generator identity and family switches can also replace BOM materials; initial candidate counts precede adaptive reallocation.",
       "Agent generation, reviewed candidates and realized effort must be measured; disabled generation is not zero error risk.",
       "Synthetic comparisons do not establish statistical independence, external effectiveness or settlement of unpaid maintenance.",
     ],
@@ -82,7 +85,7 @@ function runPanel(arms, seeds, steps, controls = {}) {
       if (Object.values(row).some(value => !Number.isFinite(value))) fail(`Missing testing measurement: ${arm}/${seed}`);
       if (arm !== "control") {
         const control = blocks.control[index];
-        for (const k of ["workloadDigest", "revisions", "introducedDefects", "runnerCapacity", "teamCapacityHours"]) {
+        for (const k of ["workloadDigest", "revisions", "introducedDefects", "runnerCapacity", "teamCapacityHours", "existingAssets", "openingBacklogUsd"]) {
           if (row[k] !== control[k]) fail(`Unmatched ${k}: ${arm}/${seed}`);
         }
       }
@@ -136,9 +139,10 @@ export function pairedVerificationEffects({ seeds, steps = 16, levels = {} }) {
   });
   const factorial = factorials.map(([a, b]) => {
     const cells = ["control", a, b, `${a}+${b}`];
+    const active = factor => effects.find(e => e.arm === factor).decision !== "inactive";
     const contrast = (left, right) => pairedEffect(seeds.map((_, i) =>
       binaryContrast(cells.map(id => blocks[id][i]), [a, b], left, right, r => r.escapedDefects)
-    ), `${a}:${b}:${left}:${right}`);
+    ), `${a}:${b}:${left}:${right}`, active(left) && active(right));
     return { factors: [a, b], main: { [a]: contrast(a, a), [b]: contrast(b, b) }, interaction: contrast(a, b) };
   });
   return {

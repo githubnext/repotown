@@ -328,6 +328,22 @@ export function resolveStudyTestingStrategy(settings) {
   return resolveTestingStrategy(spec);
 }
 
+function agentStrategy(strategy) {
+  return ["ai-generated", "agentic-exploratory"].includes(strategy.name) ||
+    ["agent", "adaptive-agent"].includes(strategy.design);
+}
+
+function creationPlan(hours, agentic, multiplier) {
+  const unitCreationHours = clamp((agentic ? 0.85 : 2.15) * multiplier, 0.30, 9.0);
+  return { unitCreationHours, candidatesCount: Math.min(10, Math.max(0, Math.floor(hours / unitCreationHours))) };
+}
+
+export function initialAgentCandidates(settings) {
+  if (!agentStrategy(resolveStudyTestingStrategy(settings))) return 0;
+  const hours = settings.testingBudgetHours * (1 - settings.maintenanceSharePct / 100) * settings.automationSharePct / 100;
+  return creationPlan(hours, true, settings.implementationCostMultiplierPct / 100).candidatesCount;
+}
+
 function interfaceChange(volatility, trigger, magnitude) {
   return trigger < volatility
     ? clamp(0.14 + 0.52 * magnitude * volatility, 0, 0.85)
@@ -635,18 +651,8 @@ function advanceTrackOneWeek(track, weekEntry) {
 
   if (usesAutomatedAssets && plannedAutoInvestmentHours > 0.15) {
     const implMul = settings.implementationCostMultiplierPct / 100;
-    const isAgenticStrategy =
-      track.resolvedStrategy.name === "ai-generated" ||
-      track.resolvedStrategy.name === "agentic-exploratory" ||
-      track.resolvedStrategy.design === "agent" ||
-      track.resolvedStrategy.design === "adaptive-agent";
-
-    const unitCreationHours = clamp(
-      (isAgenticStrategy ? 0.85 : 2.15) * implMul,
-      0.30,
-      9.0,
-    );
-    const candidatesCount = Math.min(10, Math.max(0, Math.floor(plannedAutoInvestmentHours / unitCreationHours)));
+    const isAgenticStrategy = agentStrategy(track.resolvedStrategy);
+    const { candidatesCount, unitCreationHours } = creationPlan(plannedAutoInvestmentHours, isAgenticStrategy, implMul);
     const oracleStrength = settings.oracleStrengthPct / 100;
     const suiteFlakinessTarget = clamp(settings.baseFlakinessPct / 100, 0, 0.90);
     const perAssetFlakiness = clamp(1 - Math.pow(1 - suiteFlakinessTarget, 1 / 18), 0, 0.65);
@@ -1224,10 +1230,11 @@ function applyQuarantinePolicyToFailingAssets(track, failingIds, week) {
  * @param {ReturnType<typeof testingStudySettings>} params.settings
  * @param {ReturnType<typeof testingWorkloadCalendar>} params.calendar
  * @param {number} params.budgetScale
- * @param {boolean} params.controlled
+ * @param {ReturnType<typeof testingStudySettings> | null} params.workload
  * @param {ReturnType<typeof testingStudySettings> | null} params.fixedCreation
  */
-function createTrack({ seed, settings, calendar, budgetScale, controlled, fixedCreation }) {
+function createTrack({ seed, settings, calendar, budgetScale, workload, fixedCreation }) {
+  const controlled = Boolean(workload);
   const { profile, componentIds } = calendar;
   const resolvedStrategy = resolveStudyTestingStrategy(settings);
   const runnerUsdPerSecond = (settings.runnerPriceCentsPerMinute / 100) / 60;
@@ -1243,7 +1250,7 @@ function createTrack({ seed, settings, calendar, budgetScale, controlled, fixedC
   // Seed existing suite assets (e.g., larger & flakier in legacy orgs, lean in startups).
   /** @type {Array<ReturnType<typeof createTestAsset>>} */
   const assets = [];
-  const plan = fixedCreation ?? settings;
+  const plan = workload ?? settings;
   const funded = budgetScale * plan.testingBudgetHours * plan.automationSharePct > 0;
   const seedCount = funded ? profile.legacySeedAssets : 0;
 
@@ -1467,7 +1474,7 @@ export function testingSimulation(seed, config = {}, controls = null) {
     ...(controls.interfaceOnly && { interfaceVolatilityPct: settings.interfaceVolatilityPct }),
   });
   const shared = {
-    seed: String(seed), calendar, controlled: Boolean(controls),
+    seed: String(seed), calendar, workload: controls ? workload : null,
     fixedCreation: controls?.fixedCreation ? workload : null,
   };
 
