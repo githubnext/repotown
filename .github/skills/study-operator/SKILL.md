@@ -96,6 +96,16 @@ for isolated synthetic effects, not evidence of real-world independence.
 
 ## 5. Equivalent MCP and Clover workflows
 
+For continuation, take `checkpoint` from a Workshop report. Pass the same
+JSON object as `checkpoint` with an absolute `week` to `study_workshop`,
+`/studies workshop JSON`, or `./repotown studies workshop input.json --json`.
+Omit the starting configuration. For a counterfactual add
+`"branch":{"task":"notes","action":"actions"}` if that choice is legal.
+Reuse the parent for the baseline; compare within seed, not across policies
+as if independent. `deterministic-continuation` exercises these branches
+and exact JSON recovery. `studies resume RUN_ID` instead continues a run
+from verified trial records. Never edit archived checkpoints.
+
 - **Gameplay**: `./repotown studies workshop --json`, `study_workshop` and
   `/studies workshop notes actions` inspect an isolated Workshop attempt.
   Set `gameId` to `from-zero` or `automation-overload` for the other challenges.

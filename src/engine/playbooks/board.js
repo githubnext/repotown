@@ -276,7 +276,8 @@ function price(ctx, d, binding, rule, p, preference, plan, forecast) {
       !author ? 0 : d.buddies.includes(author.id) ? 4 : d.team && author.team === d.team ? 2 : 0,
       "resident", p.identity?.engine ? "agent" : "resident"),
     urgency: triage ? 0 : URGENCY[p.priority],
-    risk: review ? -d.riskAversion * (size - 1 + (p.conflicts ? 2 : 0)) : 0,
+    // Keep a zero penalty identical before and after JSON transport.
+    risk: review ? 0 - d.riskAversion * (size - 1 + (p.conflicts ? 2 : 0)) : 0,
     switching: plan?.preempt || agent && assigned(ctx, d.id) ? -d.switchCost : 0,
     ...(review && e.reviewers?.includes(ctx.model.byId.get(d.id)?.avatar) && { requested: 5 }),
     ...(strategy === "refactor" && { maintenance: Math.max(-5, Math.min(10, Math.round(e.debtMetrics.benefit / 10))) }),

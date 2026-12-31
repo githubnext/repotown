@@ -11,6 +11,7 @@ import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
 import { agentLoop, linesForRegions } from "./playbooks/coding.js";
+import { freeze } from "./playbooks/manifest.js";
 import { mergeFacts } from "./playbooks/review-path.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { ACTION_SCALE, createActions, defineActions, DEFAULT_ACTIONS, deploysPages, matchesBranches } from "./actions.js";
@@ -466,12 +467,19 @@ function createRunner(host) {
         saved.pulls.length > MAX_ENTITIES || saved.adoptions.length > MAX_CREATED) fail("Invalid saved work");
     serial = saved.serial;
     if (saved.timeline != null && (!Number.isSafeInteger(saved.timeline) || saved.timeline < 0)) fail("Invalid saved timeline");
-    timelineOffset = saved.timeline ?? 0;
+    timelineOffset = (saved.timeline ?? 0) - host.frame;
     if (saved.actions) {
       runId = saved.runId;
       broken = saved.broken;
       for (const [key, value] of saved.factories) runs.set(key, value);
       for (const [key, value] of saved.recent) recent.set(key, value);
+      for (const { target, id, until } of host.continuation?.sessions ?? []) {
+        const agent = host.resumeSession(id, target);
+        if (!agent || taskAgents.has(target) || taskAgents.size >= host.maxTaskAgents ||
+            !host.model.byId.get(target)?.sessionPrompt || until !== null && !Number.isFinite(until))
+          fail("Invalid saved task agent");
+        taskAgents.set(target, { agent, until });
+      }
       for (const [key, value] of saved.createdBy) createdBy.set(key, value);
       for (const [key, value] of saved.mainChecks)
         mainChecks.set(key, { sha: actions.runtime.get(value.execution)?.event.sha, ...value });
@@ -480,8 +488,27 @@ function createRunner(host) {
     }
     active.clear();
     for (const o of saved.active) track(o.id, o.queue);
-    const state = toState(host.model, false);
-    for (const id of saved.pulls) if (host.model.byId.get(id)?.kind === "pull") own(id, "pull", state);
+    const continuation = host.continuation;
+    if (continuation) {
+      if (![continuation.owned, continuation.overrides, continuation.stargazers, continuation.managedDocks].every(Array.isArray) ||
+          !isObject(continuation.graph) || !Number.isFinite(continuation.nextSample) ||
+          typeof continuation.dirty !== "boolean" || typeof continuation.clockOnly !== "boolean") fail("Invalid runner continuation");
+      for (const [id, row] of continuation.owned) {
+        if (owned.has(id) || !Object.hasOwn(LISTS, row.kind) || row.raw?.id !== id ||
+            host.replicated && row.kind !== "person") fail("Invalid saved workflow ownership");
+        owned.set(id, row);
+      }
+      for (const [id, workflow] of continuation.overrides) overrides.set(id, defineWorkflow(workflow));
+      for (const id of continuation.stargazers) stargazers.add(id);
+      for (const id of continuation.managedDocks) managedDocks.add(id);
+      graph = freeze(continuation.graph);
+      nextSample = continuation.nextSample;
+      dirty = continuation.dirty;
+    } else {
+      // Board-only restart imports carried just the simulation's pull IDs.
+      const state = toState(host.model, false);
+      for (const id of saved.pulls) if (host.model.byId.get(id)?.kind === "pull") own(id, "pull", state);
+    }
     economy.restoreAdoptions(saved.adoptions, saved.wallet);
   }
   // Adds the simulation's own buildings back into raw state from a data update that left them out.
@@ -520,25 +547,14 @@ function createRunner(host) {
     if (enabled("memories") && agent.workflow.tools.includes("repo-memory")) {
       const branch = agent.workflow.memoryBranch || MEMORY_BRANCH;
       const item = { path: `${agent.id}.md`.slice(-120), line: `- ${about ? about.label : "repository"}: ${did}`.slice(0, 160) };
-      host.ship(agent, { output: "repo-memory", target: branch, item, execution }, index++, () => {
-        edit(state => remember(state, agent, branch, item));
-        return true;
-      });
+      host.ship(agent, { output: "repo-memory", target: branch, item, execution }, index++);
     }
     if (agent.workflow.tools.includes("comment-memory")) {
       const pull = results.find(r => r.output === "create-pull-request");
       const id = about?.kind === "pull" ? about.id : pull?.target || (about?.kind === "issue" && about.id);
       if (!id) return;
       const item = { line: `- ${agent.label}: ${did}`.slice(0, 160) };
-      host.ship(agent, { output: "comment-memory", target: id, item, execution }, index, () => {
-        const dest = host.model.byId.get(id);
-        if (!dest) return false;
-        edit(state => {
-          const row = state[LISTS[dest.kind]].find(o => o.id === id);
-          row.commentMemory = `${row.commentMemory || ""}${item.line}\n`.slice(-MAX_MEMORY_FILE);
-        });
-        return true;
-      });
+      host.ship(agent, { output: "comment-memory", target: id, item, execution }, index);
     }
   }
   function remember(state, agent, branch, { path, line }) {
@@ -631,6 +647,18 @@ function createRunner(host) {
   // Apply only the parcel's change to the latest state, not a copy of the city from departure.
   function deliver(agent, { output, target, item }, run, building) {
     const current = host.model.byId.get(target);
+    if (output === "repo-memory") {
+      edit(state => remember(state, agent, target, item));
+      return true;
+    }
+    if (output === "comment-memory") {
+      if (!current) return false;
+      edit(state => {
+        const row = state[LISTS[current.kind]].find(o => o.id === target);
+        row.commentMemory = `${row.commentMemory || ""}${item.line}\n`.slice(-MAX_MEMORY_FILE);
+      });
+      return true;
+    }
     if (building ? current || host.model.entities.length >= MAX_ENTITIES : !current) return false;
     if (output === "enqueue" && (current.kind !== "queue" || current.items.some(i => i.id === item.id))) return false;
     if (output === "close-pull-request" && (current.kind !== "pull" || current.state !== "open")) return false;
@@ -836,7 +864,7 @@ function createRunner(host) {
       say(state, `${a.label}: started (${manual ? "manual run" : TRIGGERS[a.workflow.on][0].toLowerCase()})`);
     });
   }
-  let clockOnly = null;
+  let clockOnly = host.continuation?.clockOnly ? host.model : null;
   function tick(now, model) {
     if (live) return;
     // A merge can install the Pages workflow itself. Read it after merge listeners finish.
@@ -889,7 +917,8 @@ function createRunner(host) {
           else results = prepare(state, a, run);
           if (o && !failed && a.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) o.memory = Math.min(MAX_MEMORY, (o.memory || 0) + 1);
         });
-        results.forEach((r, i) => host.ship(a, { ...r, execution }, i, building => deliver(a, r, run, building)));
+        results.forEach((r, i) => host.ship(a, { ...r, execution }, i,
+          { id: run.id, depth: run.depth, software: run.software }));
         if (!failed && a.workflow.tools.some(t => t === "repo-memory" || t === "comment-memory")) shipMemory(a, run.target, results, execution);
         const outputs = results.map(({ output, target }) => ({ output, target }));
         host.recordWorkflowRun?.({
@@ -1631,7 +1660,14 @@ function createRunner(host) {
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, proposeTownByte: real("proposeTownByte"), resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, actions, set, add, dispatch: (id, target) => !!enqueueDispatch(id, target), status, episodes: () => graph,
-    syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan, dependencyPull, dependencyDocks,
+    syncEpisodes, publish, saveWork, resumeWork, deliver, canPlan, createPlan, dependencyPull, dependencyDocks,
+    saveEvent: event => ({ event, source: event[commentRun] }),
+    restoreEvent: ({ event, source }) => Object.freeze(source == null ? event : { ...event, [commentRun]: source }),
+    saveContinuation: () => ({
+      sessions: [...taskAgents].map(([target, { agent, until }]) => ({ target, id: agent.id, until })),
+      owned: [...owned], overrides: [...overrides], stargazers: [...stargazers], managedDocks: [...managedDocks],
+      graph, nextSample, dirty: dirty || sampled !== host.model, clockOnly: clockOnly === host.model,
+    }),
     land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),
     readyForReview,
     forgetIssues(ids) {

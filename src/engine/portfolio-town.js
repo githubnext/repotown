@@ -1,4 +1,5 @@
-import { createWorld, lotsOf } from "./world.js";
+import { createWorld } from "./world.js";
+import { portable } from "./checkpoint.js";
 import { blockingFailure, checksAllowMerge } from "./checks.js";
 import { toState } from "./workflow.js";
 import { AVATARS } from "./catalog.js";
@@ -10,7 +11,8 @@ import { fail } from "./util.js";
 // can grant a resident time; the local board cannot mint additional labor.
 export function portfolioTown(repo, seed, saved, enterprise = false) {
   const { residents, simulation } = repo.town;
-  let current = saved?.current ?? null, leased = null, access, task;
+  const { continuation, id, current: prior, ...domains } = saved ?? {};
+  let current = prior ?? null, leased = null, access, task;
   const lease = {
     available: id => id === leased,
     permits(id, action) {
@@ -31,15 +33,16 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
       return true;
     },
   };
-  const data = saved?.data ?? {
+  const data = {
     name: `${repo.org ?? "independent"}/${repo.id}`, host: false,
     people: residents.map((id, i) => ({ id, avatar: AVATARS[i % AVATARS.length] })),
     runs: [{ id: "portfolio-ci", workflow: { on: ["pull_request", "merge_group"], jobs: ["build", "test"] } }],
   };
+  if (saved && (!continuation || id !== repo.id)) fail("Missing leased town checkpoint");
   const world = createWorld(data, {
     seed: JSON.stringify([seed, repo.id]), defaultScript: "idle", closedIssueRetentionDays: 0,
     simulation: { ...simulation, runnerSlots: 1 },
-  }, { portfolioLease: lease, lots: saved?.lots, playbookState: saved?.playbooks });
+  }, { portfolioLease: lease, checkpoint: saved && { ...continuation, domains } });
   let usage = world.actions.service;
   const passedChecks = () => {
     const rows = pullFor()?.checkObservations ?? [];
@@ -133,9 +136,10 @@ export function portfolioTown(repo, seed, saved, enterprise = false) {
     architecture: () => simulation?.architecture ? world.playbooks.snapshot().architecture : null,
     deliberation: () => world.playbooks.deliberationMetrics(),
     get active() { return current?.id; },
-    // Native saves contain optional undefined fields. Keep the wire shape
-    // identical whether a checkpoint takes a JSON round trip or not.
-    save: () => JSON.parse(JSON.stringify({ id: repo.id, current, data: toState(world.model),
-      lots: lotsOf(world.plan), playbooks: world.playbooks.save() })),
+    save() {
+      if (task || leased) fail("Cannot checkpoint a partial portfolio slot");
+      const { domains, ...continuation } = world.checkpoint();
+      return { id: repo.id, current: portable(current), continuation, ...domains };
+    },
   };
 }

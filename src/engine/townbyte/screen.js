@@ -40,5 +40,5 @@ export function createScreen() {
       x += 6;
     }
   }
-  return { front, clear: color => back.fill(color * 17), rect, number, flip: () => front.set(back) };
+  return { front, back, clear: color => back.fill(color * 17), rect, number, flip: () => front.set(back) };
 }

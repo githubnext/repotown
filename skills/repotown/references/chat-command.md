@@ -97,6 +97,13 @@ The short commands start a human session. JSON traces default to `llm` unless
 they specify `policy`, and the link preserves that attribution. Keep participant
 evidence out of chat and links.
 
+The Workshop result includes `checkpoint`. To continue, send `/studies
+workshop` followed by JSON with that **object** and an absolute `week`.
+Add `"branch":{"task":"notes","action":"actions"}` to apply a legal
+decision before advancing. Omit seed, settings and policy when resuming.
+Use `/studies run deterministic-continuation` for paired examples; only
+the synthetic Study runs, not the active city.
+
 Supported `/studies` slash commands (with Tab completion on subcommands and study IDs):
 
 ```text

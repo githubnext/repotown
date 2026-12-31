@@ -1,0 +1,18 @@
+{
+  "id": "deterministic-continuation",
+  "model": "./deterministic-continuation.js",
+  "question": "Does a JSON boundary change a deterministic trajectory, and what changes when we intervene after week four?",
+  "steps": 1,
+  "batchSteps": 1,
+  "seeds": [7, 19, 41],
+  "reference": "Single",
+  "arms": {
+    "Single": { "placement": "single", "action": "baseline" },
+    "Repeated": { "placement": "multiple", "action": "baseline" },
+    "Random": { "placement": "random", "action": "baseline" },
+    "Staffing": { "placement": "single", "action": "hire" },
+    "Automation": { "placement": "single", "action": "actions" },
+    "Policy": { "placement": "single", "action": "assist" }
+  },
+  "evidence": "Every exact comparison must pass. Only the week-four decision differs between economic branches. Synthetic verification, not a forecast."
+}

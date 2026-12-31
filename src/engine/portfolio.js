@@ -260,6 +260,8 @@ export function createPortfolio(input, saved = null, observer = null, experiment
   const people = byId(structuredClone(saved?.actors ?? config.actors.map(person)));
   const community = portfolioCommunity(config, structuredClone(saved?.community));
   const towns = new Map(), savedTowns = byId(structuredClone(saved?.towns ?? []));
+  if (saved && (savedTowns.size !== saved.towns?.length || savedTowns.size !== config.repositories.filter(r => r.town).length ||
+      config.repositories.some(r => r.town && !savedTowns.has(r.id)))) fail("Invalid native town set");
   for (const repo of config.repositories) if (repo.town)
     towns.set(repo.id, portfolioTown(calendarTown(repo, index.calendar), config.seed, savedTowns.get(repo.id), !!config.enterprise));
   const pools = byId(structuredClone(saved?.pools ?? [...config.organizations, ...config.repositories.filter(r => !r.org)].map(p => poolState(p.id))));

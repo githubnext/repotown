@@ -186,9 +186,21 @@ cityTest("The title screen links to printable stickers and board game downloads"
     };
     const piece = () => document.querySelector("#pieces [data-piece]");
     await new Promise(resolve => { const wait = () => piece() ? resolve() : setTimeout(wait, 50); wait(); });
+    document.querySelector('[data-filter="3d"]').click();
+    if (document.querySelectorAll("#shop .card:not([hidden])").length !== 2 ||
+        !document.querySelector('[data-filter="3d"][aria-pressed=true]')) throw new Error("Expected the 3D mark and bundle");
     document.querySelector("#pieces [data-group=npc]").click();
     const npcs = [...document.querySelectorAll("#pieces .card")].filter(card => !card.hidden);
     if (!npcs.length || npcs.some(card => card.dataset.group !== "npc")) throw new Error("Expected only NPC pieces");
+    const preview = npcs[0].querySelector("canvas"), search = document.querySelector("#pieces input");
+    const filter = value => {
+      search.value = value;
+      search.dispatchEvent(new Event("input"));
+      return document.querySelector("#pieces-status").textContent;
+    };
+    if (filter("no matching piece") !== "0 pieces" || filter(" MoNa ") !== "1 piece" ||
+        filter("") !== `${npcs.length} pieces` || document.querySelector("#pieces .card:not([hidden]) canvas") !== preview)
+      throw new Error("Searching must retain the group, count and preview canvas");
     for (const button of document.querySelectorAll("[data-download]")) {
       button.click();
       await new Promise(resolve => { const wait = () => button.disabled ? setTimeout(wait, 50) : resolve(); setTimeout(wait, 50); });

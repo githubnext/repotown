@@ -111,6 +111,14 @@ protobuf or HTTP/2 implementation is required.
 
 ## 2. Authority and state
 
+Between complete steps, persist `server.checkpoint()` privately. Recreate
+with `createServer(null, game, { checkpoint, playbooks })` and matching
+options. Reconnect by opening a new watch: first consume its full projection
+and `ack`, then issue the next sequence. A decided request stays decided
+across disconnect, even on rejection. Reusing an acknowledged number never
+executes it again. Transports, timers, live intelligence and independent
+card sessions are not recoverable from a city delta or checkpoint.
+
 The server MUST own the game, simulation clock, scripts, NPCs, economy, production,
 layout and committed document. Neither a prediction, a roster change nor a
 transport acknowledgment changes that document. The initial repository

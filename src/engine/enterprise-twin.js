@@ -5,7 +5,8 @@ import { transaction, transactionId } from "./economic-accounting.js";
 import { boundedService } from "./centralization.js";
 import { createLifecycleRecorder, projectTemporalResolution, reduceEnterpriseFlow } from "./enterprise-measurement.js";
 import { sum } from "./experiment-statistics.js";
-import { random } from "./util.js";
+import { fail, random } from "./util.js";
+import { journalCheckpoint, openJournal, verifyReplay } from "./checkpoint.js";
 
 export const flows = ["executions", "credits", "tokens", "runnerHours", "proposals", "accepted", "clean",
   "incidents", "attention", "maintenance", "recurrent", "rejected", "reviewed"];
@@ -69,11 +70,13 @@ export function* twinReviewService(items, start, end, poolSize) {
   }
 }
 
-export function enterpriseTrial(seed, input) {
+export function enterpriseTrial(seed, input, lineage = {}) {
   const { inventory, policy, initial, parameters = {}, family = "feedback", arrivals, sample,
     reviewMode = "pooled", reviewerCalendar = false, backlogMode = "persistent",
     infrastructureMode = "shared", agentMode = "fixed" } = input;
-  const { campaigns, budget, concurrency, reviewers } = policy;
+  const { campaigns, budget, concurrency } = policy;
+  let reviewers = policy.reviewers, staffed = 0, shifts = 0;
+  const decisions = [];
   const targets = new Map(inventory.map(r => [r.name, r]));
   const teamOf = repo => targets.get(repo)?.team ?? targets.get(repo)?.organization ?? repo;
   const teams = [...new Set(inventory.map(r => teamOf(r.name)))];
@@ -345,6 +348,8 @@ export function enterpriseTrial(seed, input) {
       }
     };
     if (!reviewerCalendar || day % 7 < 5) {
+      staffed += reviewers;
+      shifts++;
       if (reviewMode === "calendar") {
         const perTeam = reviewers / teams.length;
         for (const team of teams) {
@@ -400,7 +405,7 @@ export function enterpriseTrial(seed, input) {
       horizonHours,
       teams,
       runnerCapacity: concurrency,
-      reviewerCapacity: reviewers,
+      reviewerCapacity: shifts ? staffed / shifts : reviewers,
       reviewerShiftHoursPerDay: 6,
       reviewerCalendar,
       reviewSaturationHours,
@@ -415,7 +420,41 @@ export function enterpriseTrial(seed, input) {
       : projectTemporalResolution(events, { horizonHours });
     return { events, flow, temporal };
   }
-  return { step, read, inspect };
+  function staff(count) {
+    if (!Number.isSafeInteger(count) || count < 0 || count > 10000 || decisions.at(-1)?.day === day)
+      fail("Expected one reviewer capacity decision per day");
+    decisions.push({ day, reviewers: count });
+    reviewers = count;
+  }
+  function checkpoint() {
+    if (sample || input.receipt || day > 366) fail("Twin checkpoints require a bounded, self-contained trial");
+    return journalCheckpoint("twin/1", { seed, input }, "day", day, decisions,
+      { demand: hour, enterprise: hour, workflow: hour },
+      { state: read(), queue, inFlight, wallet: cao.save(), events: recorder.events() }, lineage);
+  }
+  return { step, read, inspect, staff, checkpoint };
+}
+
+export function restoreTwin(saved, intervention = null) {
+  const cut = openJournal(saved, "twin/1", "day", 366);
+  const { origin: { seed, input }, commands } = cut.domains;
+  const lineage = { parent: cut.parent, intervention: cut.intervention };
+  const trial = enterpriseTrial(seed, input, lineage);
+  let day = 0;
+  for (const command of commands) {
+    if (!Number.isInteger(command.day) || command.day < day || command.day > cut.clock.position)
+      fail("Invalid staffing calendar");
+    while (day < command.day) { trial.step(); day++; }
+    trial.staff(command.reviewers);
+  }
+  while (day < cut.clock.position) { trial.step(); day++; }
+  verifyReplay(saved, trial);
+  if (intervention !== null) {
+    if (Object.keys(intervention).length !== 1) fail("Expected a reviewer intervention");
+    trial.staff(intervention.reviewers);
+    Object.assign(lineage, { parent: saved.id, intervention: { reviewers: intervention.reviewers } });
+  }
+  return trial;
 }
 
 export function twinTrial(seed, { limit }) {

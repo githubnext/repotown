@@ -6,7 +6,8 @@ import { toMarkdown } from "./workflow.js";
 import { defineGame, developers, gameDefinition, gameSettings, goingViral, satisfies, staffingModes, templates } from "./gameplay-definition.js";
 import { gameplayGraders, gateVersion, gradeAttempt, participantEvidence, policyVersion } from "./gameplay-graders.js";
 import { fields, whole } from "./playbooks/manifest.js";
-import { fail, oneOf, random } from "./util.js";
+import { canonical, fail, oneOf, random } from "./util.js";
+import { journalCheckpoint, openJournal, verifyReplay } from "./checkpoint.js";
 
 function workflowPlan(task, kind, draft) {
   if (kind === "prTests") {
@@ -116,7 +117,7 @@ function policyMove(policy, options, week, weeks, draw, current, scoring) {
   return candidates.length ? { task: candidates[0].id, action } : null;
 }
 
-export function createGameplay(seed, config = {}) {
+export function createGameplay(seed, config = {}, lineage = {}) {
   fields(config, ["policy", "gameVersion", "gameId", "definition", "growth", "developers", "decisions", "repetition"], "gameplay");
   const game = config.definition == null && !config.gameId ? goingViral : defineGame(JSON.parse(config.definition ?? gameDefinition(config.gameId)));
   if (config.gameId && game.id !== config.gameId) fail("Wrong game ID");
@@ -287,10 +288,55 @@ export function createGameplay(seed, config = {}) {
       ...Object.fromEntries(Object.entries(otherGrades).map(([key, value]) =>
         [key, value ?? (key === "investmentReturn" ? -2 : key === "tailMargin" ? -1e12 : -1)])) };
   }
-  return { advance, measures, snapshot, transactions: () => sim.transactions(rows), act(command) {
+  function checkpoint() {
+    const origin = { seed, config: { ...config, policy, gameId: game.id, gameVersion: game.version }, gateVersion, policyVersion };
+    const week = rows.length;
+    return journalCheckpoint("workshop/1", origin, "week", week, decisions, {
+      player: draw.state(), demand: week, customers: week, defects: week, crisis: week,
+    }, { game, rows, episodes, warning, remaining, staffing: [...staffing], discovered: [...discovered],
+      automation: sim.snapshot(), active: sim.activeWork(), transactions: sim.transactions(rows) }, lineage);
+  }
+  return { advance, measures, snapshot, checkpoint, transactions: () => sim.transactions(rows), act(command, sequence = decisions.length + 1) {
     if (!interactive) fail("Study replays are read-only");
+    whole(sequence, 1, 416, "decision sequence");
+    if (sequence <= decisions.length) {
+      const { week, ...previous } = decisions[sequence - 1];
+      if (canonical(previous) !== canonical(command)) fail("Conflicting decision retry");
+      return false;
+    }
+    if (sequence !== decisions.length + 1) fail("Missing decision");
     act(command);
+    return true;
   } };
+}
+
+function playUntil(model, start, week, decisions) {
+  whole(week, start, 52, "week");
+  if (!Array.isArray(decisions) || decisions.length > 416) fail("Expected at most 416 decisions");
+  let now = start;
+  for (const row of decisions) {
+    const { week: at, ...command } = row;
+    whole(at, now, week, "decision week");
+    while (now < at) { model.advance(); now++; }
+    model.act(command);
+  }
+  while (now < week) { model.advance(); now++; }
+}
+
+export function restoreGameplay(saved, intervention = null) {
+  const cut = openJournal(saved, "workshop/1", "week", 52);
+  const { origin: { seed, config }, commands } = cut.domains;
+  const lineage = { parent: cut.parent, intervention: cut.intervention };
+  const model = createGameplay(seed, config, lineage);
+  // Synthetic policies choose their own commands, including random draws.
+  playUntil(model, 0, cut.clock.position, ["human", "llm"].includes(config.policy) ? commands : []);
+  verifyReplay(saved, model);
+  if (intervention !== null) {
+    const decision = structuredClone(intervention);
+    model.act(decision);
+    Object.assign(lineage, { parent: saved.id, intervention: decision });
+  }
+  return model;
 }
 
 export function workshopBalance({ economics: e, current }) {
@@ -302,25 +348,22 @@ export function workshopBalance({ economics: e, current }) {
 // A trace is a sequence of player inputs, not a trusted checkpoint or a set of
 // claimed outcomes. Recompute observations against the same portfolio.
 export function replayWorkshop(input = {}) {
-  fields(input, ["seed", "week", "policy", "gameVersion", "gameId", "definition", "settings", "decisions", "preview", "elapsedSeconds", "evidence"], "workshop");
-  const { seed = 7, policy = "llm", gameVersion, gameId, settings = {}, decisions = [], definition, preview, elapsedSeconds, evidence } = input;
-  const { week = (gameId ?? (definition && JSON.parse(definition).id)) === "from-zero" ? 0 : 2 } = input;
+  fields(input, ["seed", "week", "policy", "gameVersion", "gameId", "definition", "settings", "decisions", "preview", "elapsedSeconds", "evidence",
+    "checkpoint", "branch"], "workshop");
+  const { seed = 7, policy = "llm", gameVersion, gameId, settings = {}, decisions = [], definition, preview, elapsedSeconds, evidence,
+    checkpoint, branch } = input;
+  if (branch && !checkpoint) fail("Branch requires a checkpoint");
+  if (checkpoint && ["seed", "policy", "gameId", "gameVersion", "settings", "definition"].some(key => Object.hasOwn(input, key)))
+    fail("Cannot replace checkpoint configuration");
+  const { week = checkpoint?.clock?.position ?? ((gameId ?? (definition && JSON.parse(definition).id)) === "from-zero" ? 0 : 2) } = input;
   fields(settings, ["growth", "developers", "decisions", "repetition"], "game settings");
   oneOf(policy, ["human", "llm"], "participant type");
-  whole(week, 0, 52, "week");
-  if (!Array.isArray(decisions) || decisions.length > 416) fail("Expected at most 416 decisions");
-  const model = createGameplay(seed, { policy, gameVersion, gameId, definition, ...settings });
-  let now = 0;
-  for (const row of decisions) {
-    const { week: at, ...command } = row;
-    whole(at, now, week, "decision week");
-    while (now < at) { model.advance(); now++; }
-    model.act(command);
-  }
-  while (now < week) { model.advance(); now++; }
+  const model = checkpoint ? restoreGameplay(checkpoint, branch) :
+    createGameplay(seed, { policy, gameVersion, gameId, definition, ...settings });
+  playUntil(model, checkpoint?.clock.position ?? 0, week, decisions);
   const state = model.snapshot();
   if (elapsedSeconds != null) whole(elapsedSeconds, 0, 86400, "playtime");
-  if (evidence != null && policy !== "human") fail("Questionnaires require a human participant");
+  if (evidence != null && state.policy !== "human") fail("Questionnaires require a human participant");
   if (evidence != null) fields(evidence, ["cohort", "questionnaires", "probes", "voluntaryReplay", "unaidedCompletion"], "participant evidence");
   let sample;
   if (preview) {
@@ -330,7 +373,7 @@ export function replayWorkshop(input = {}) {
     sample = previewWorkflow(task, preview.action, preview.draft);
   }
   const budgetSeconds = state.game.pacing.minutes * 60;
-  return { model, report: { ...state, graderCatalog: gameplayGraders, sample,
+  return { model, report: { ...state, checkpoint: model.checkpoint(), graderCatalog: gameplayGraders, sample,
     playtime: { budgetSeconds, elapsedSeconds, withinBudget: elapsedSeconds == null ? null : elapsedSeconds <= budgetSeconds },
     ...(evidence != null && { participant: participantEvidence(evidence) }) } };
 }

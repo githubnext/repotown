@@ -1171,12 +1171,13 @@ export function createCloverStudiesController({
       const summary = report.sample ? report.sample.samples.map(s => `${s.type}: ${s.decision}`).join(" · ") :
         report.tasks.filter(t => t.requests).map(t => `${t.id}: ${t.requests} requests · ${t.asset?.stage ?? t.mode}`).join("\n");
       const url = new URL("./going-viral.html", mod.studyLink({ id: "going-viral" }));
-      url.hash = encodeURIComponent(JSON.stringify({ ...input, policy: report.policy }));
+      url.hash = encodeURIComponent(JSON.stringify(input.checkpoint ? input : { ...input, policy: report.policy }));
       const { week, uptime, featureVelocity, mainBlocked, mainBlockedHours } = report.current;
       const delivery = week ? `${(100 * uptime).toFixed(1)}% uptime since start · ${featureVelocity.toFixed(2)} features/week` :
         "No release time observed";
       const branch = mainBlocked ? "Main failed: team feature work paused until a repair PR passes" : "Main not blocked";
-      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${workshopBalance(report)}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}`,
+      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${workshopBalance(report)}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}\nCheckpoint ${report.checkpoint.id}`,
+        checkpoint: report.checkpoint,
         href: url.href, label: "Open Automation Workshop" };
     }
     if (/^register\s+/i.test(body)) {

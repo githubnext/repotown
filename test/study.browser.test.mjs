@@ -501,6 +501,12 @@ cityTest("Going Viral quotes a workflow before investment and reports paid labor
   assert.match(result.actual, /deployment.*-100\.0% labor ROI/s);
   assert.match(result.cash, /cash .* revenue .* total spend .* operating profit/);
   assert.match(result.value, /extra hours used .* labor value after costs \(not cash\)/);
+  const checkpoint = await evaluate(w => w.history.state.workshop.id);
+  const reloaded = waitForNavigation();
+  await send("Page.reload", {});
+  await reloaded;
+  assert.deepEqual(await evaluate(w => [w.history.state.workshop.id, w.document.getElementById("balance").textContent]),
+    [checkpoint, result.cash]);
 });
 
 cityTest("Going Viral distinguishes manual testing, automated checks and production recovery", async ({ evaluate, send, waitForNavigation }) => {
@@ -1031,7 +1037,15 @@ cityTest("study filters open the selected arm and seed at the recorded step", as
   await loaded;
   const result = await evaluate(async ({ document }) => {
     for (let i = 0; i < 100 && !document.querySelector(".primary"); i++) await new Promise(resolve => setTimeout(resolve, 20));
-    document.querySelector(".primary").click();
+    const run = document.querySelector(".primary"), progress = document.querySelector("progress");
+    const cancel = [...document.querySelectorAll(".actions button")].find(button => button.textContent === "Cancel");
+    run.click();
+    if (!run.disabled || cancel.hidden || progress.hidden) throw new Error("Expected active study controls");
+    cancel.click();
+    for (let i = 0; i < 100 && run.disabled; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    if (run.disabled || !cancel.hidden || !progress.hidden || document.querySelector("[role=status]").textContent !== "Study cancelled.")
+      throw new Error("Cancelling should reset the study controls");
+    run.click();
     for (let i = 0; i < 500 && !document.querySelector(".explore"); i++) await new Promise(resolve => setTimeout(resolve, 20));
     const all = [...document.querySelectorAll("tbody tr")];
     const whisker = document.querySelector(".ccity-mean-ci");
@@ -1051,6 +1065,8 @@ cityTest("study filters open the selected arm and seed at the recorded step", as
     seed.value = "103";
     seed.dispatchEvent(new Event("change"));
     const rows = document.querySelectorAll("tbody tr");
+    if (!all.includes(rows[0]) || !details.open || document.querySelector(".actions small").textContent !== "1 of 4")
+      throw new Error("Filtering should retain the matching row and expanded chart while updating the count");
     return { counts: [all.length, filtered, rows.length], href: rows[0].querySelector("a").href,
       metrics: Array.from(rows[0].cells).slice(3).map(cell => Number(cell.textContent.replaceAll(",", ""))) };
   });

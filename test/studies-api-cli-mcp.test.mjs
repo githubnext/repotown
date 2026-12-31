@@ -1450,6 +1450,11 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   assert.equal(workshop.result.isError, false);
   assert.equal(workshop.result.structuredContent.current.signals.workforce, 4);
   const asset = workshop.result.structuredContent.assets[0];
+  const parent = workshop.result.structuredContent.checkpoint;
+  const branch = await sendRpc("tools/call", { name: "study_workshop", arguments: {
+    checkpoint: parent, branch: { task: "triage", action: "assist" }, week: 4, fields: ["checkpoint"],
+  } });
+  assert.equal(branch.result.structuredContent.checkpoint.parent, parent.id);
   assert.equal(asset.stage, "deployed");
   assert.ok(asset.history.some(e => e.action === "push" && e.reviewers.length));
 

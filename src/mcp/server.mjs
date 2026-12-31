@@ -160,12 +160,14 @@ export function buildMcpToolDefinitions() {
   return [
     {
       name: "study_workshop",
-      description: "Inspect an enterprise game, investment quotes and quality gates. Read tasks[].choices; append {week, task, action, draft?} decisions and increase week to advance. Compare a matching Studies run using runId. No live writes.",
+      description: "Inspect an enterprise game, investment quotes and quality gates. Resume a returned checkpoint at an absolute week or branch with one legal decision. Read tasks[].choices; append {week, task, action, draft?} decisions. Compare a matching Studies run using runId. No live writes.",
       inputSchema: {
         type: "object", additionalProperties: false,
         properties: {
           seed: { type: "integer", minimum: 0, maximum: 4294967295, default: 7 },
           week: { type: "integer", minimum: 0, maximum: 52, description: "Cutoff week. Defaults to 0 in From Zero, 2 otherwise." },
+          checkpoint: { type: "object", description: "Returned Workshop checkpoint instead of seed, policy and settings." },
+          branch: { type: "object", required: ["action"], description: "Counterfactual decision at the checkpoint." },
           gameId: { type: "string", enum: games.map(g => g.id) },
           gameVersion: { type: "integer", minimum: 1, maximum: 65535 },
           definition: { type: "string", description: "JSON-encoded campaign.games contribution." },

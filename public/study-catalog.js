@@ -2,19 +2,23 @@ import { elements } from "./engine/modules/dom.js";
 import { gradeStrategies } from "./engine/modules/gameplay-graders.js";
 import { meanBarData } from "./engine/modules/ui/dashboard-data.js";
 import { meanBars } from "./engine/modules/ui/boxplot.js";
+import { batch, derived, effect, onCleanup, render, state } from "./engine/modules/ui/reactive.js";
 import { responsibilityText } from "./organization.js";
 import { automationResults, inspectAutomation } from "./cracktro/studies/automation-results.js";
 import {
   catalog, consumeStudiesToken, dashboard, gameplayFamilies, isSnapshotExplore, lastRun, loadStudyRun,
-  registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyHistoricalDoc, studyLink, studyValue,
+  registerStudy, resolveStudy, runStudy, savedStudies, savedStudiesKey, shareLink, studyHistoricalDoc, studyLink, studyValue,
 } from "./studies.js";
 
 const h = elements(document);
 const main = document.querySelector("main");
 const status = document.querySelector('[role="status"]');
+const page = new AbortController();
+const { signal } = page;
+window.addEventListener("pagehide", event => { if (!event.persisted) page.abort(); });
 
-function download(label, file, data) {
-  return h("button", { onclick() {
+function download(label, file, data, build = h) {
+  return build("button", { onclick() {
     const href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     h("a", { href, download: file }).click();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
@@ -75,7 +79,7 @@ function organizationHistory(state) {
       h("div", {}, `${r.setup} setup · ${r.maintenance} maintenance · ${r.credits} AI Credits · ${r.residentSeconds} resident seconds`))));
 }
 
-function results(study, rows, summary = dashboard(study, rows)) {
+function results(study, { rows, summary = dashboard(study, rows) }, signal) {
   const { design, spec, entry } = study;
   const { metrics } = entry;
   const plots = metrics.map((_, i) => meanBarData(summary.map(({ arm, observations }) =>
@@ -83,32 +87,31 @@ function results(study, rows, summary = dashboard(study, rows)) {
   const cards = metrics.map((metric, i) => h("article", {}, h("h3", {}, metricLabel(entry, metric)), meanBars(h, plots[i])));
   const body = h("tbody");
   const count = h("small", { "aria-live": "polite" });
-  const filter = (name, items) => h("select", { "aria-label": `Filter by ${name}`, onchange: update },
+  const armFilter = state(""), seedFilter = state("");
+  const filter = (name, items, selection) => h("select", {
+    "aria-label": `Filter by ${name}`, onchange: event => selection.set(event.target.value) },
     h("option", { value: "" }, `All ${name}s`), items.map(item => h("option", { value: item }, String(item))));
-  const armFilter = filter("arm", Object.keys(design.arms));
-  const seedFilter = filter("seed", design.seeds);
-  function update() {
-    const selected = rows.filter(({ arm, seed }) => (!armFilter.value || arm === armFilter.value) &&
-      (!seedFilter.value || String(seed) === seedFilter.value));
-    selected.sort((a, b) => a.seed - b.seed);
-    count.textContent = `${selected.length} of ${rows.length}`;
-    body.replaceChildren(...selected.map(({ arm, seed, state }) => {
-      const url = new URL(studyLink(spec));
-      url.search = new URLSearchParams({ cityTime: "", arm, seed: String(seed) }).toString();
-      const town = study.entry.exploreMode === "aggregate"
-        ? h("span", { title: "Aggregate model outputs have no faithful interactive town replay." }, "Aggregate only")
-        : h("a", { class: "explore", href: url.href, target: "_blank", rel: "noopener",
-          "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗");
-      return h("tr", {}, h("td", {}, arm), h("td", {}, seed),
-        h("td", {}, town, ...(study.entry.id === "organizational-leverage" ? [organizationHistory(state)] : [])),
-        metrics.map(metric => {
-          const value = studyValue(study.entry, state[metric], metric);
-          return value == null ? h("td", { title: "Not observed" }, "—") :
-            h("td", { title: study.entry.metricDefinitions?.[metric]?.description ?? String(value) }, number.format(value));
-        }));
-    }));
-  }
-  update();
+  const ordered = [...rows].sort((a, b) => a.seed - b.seed);
+  const selected = derived(() => {
+    const arm = armFilter.get(), seed = seedFilter.get();
+    return ordered.filter(row => (!arm || row.arm === arm) && (!seed || String(row.seed) === seed));
+  }, { signal });
+  render(count, () => `${selected.get().length} of ${rows.length}`, { signal });
+  render(body, h => selected.get().map(({ arm, seed, state }) => {
+    const url = new URL(studyLink(spec));
+    url.search = new URLSearchParams({ cityTime: "", arm, seed: String(seed) }).toString();
+    const town = entry.exploreMode === "aggregate"
+      ? h("span", { title: "Aggregate model outputs have no faithful interactive town replay." }, "Aggregate only")
+      : h("a", { class: "explore", href: url.href, target: "_blank", rel: "noopener",
+        "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗");
+    return h("tr", { "data-key": JSON.stringify([arm, seed]) }, h("td", {}, arm), h("td", {}, seed),
+      h("td", {}, town, entry.id === "organizational-leverage" ? organizationHistory(state) : null),
+      metrics.map(metric => {
+        const value = studyValue(entry, state[metric], metric);
+        return value == null ? h("td", { title: "Not observed" }, "—") :
+          h("td", { title: entry.metricDefinitions?.[metric]?.description ?? String(value) }, number.format(value));
+      }));
+  }), { signal });
   return h("section", {},
     h("div", { class: "heading" }, h("h2", {}, "Results"),
       download("Download results", `${spec.id}-results.json`, { study: spec, design, rows })),
@@ -122,7 +125,8 @@ function results(study, rows, summary = dashboard(study, rows)) {
       h("pre", {}, JSON.stringify(gradeStrategies(rows, Object.keys(design.arms), design.seeds), null, 2))) : null,
     study.entry.id === "cost-of-automation" ? automationResults(study, rows) : null,
     h("div", { class: "grid" }, cards),
-    h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count, armFilter, seedFilter)),
+    h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count,
+      filter("arm", Object.keys(design.arms), armFilter), filter("seed", design.seeds, seedFilter))),
     h("p", { class: "hint" }, entry.exploreMode === "aggregate"
       ? "Aggregate outputs have no faithful interactive town replay; inspect the measurements below."
       : "Explore opens the selected attempt in a separate RepoTown tab at the final step."),
@@ -130,7 +134,7 @@ function results(study, rows, summary = dashboard(study, rows)) {
       h("thead", {}, h("tr", {}, ["Arm", "Seed", "Town", ...metrics.map(metric => metricLabel(study.entry, metric))].map(title => h("th", { scope: "col" }, title)))), body)));
 }
 
-async function render() {
+async function mount() {
   consumeStudiesToken();
   const params = new URLSearchParams(location.search);
   const hash = decodeURIComponent(location.hash.slice(1));
@@ -162,11 +166,16 @@ async function render() {
       h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director, progressive deployments and software architecture"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);
-    for (const spec of [...Array.from([...catalog.keys(), ...gameplayFamilies.keys()], id => ({ id })), ...saved]) {
+    const builtins = Array.from([...catalog.keys(), ...gameplayFamilies.keys()], id => ({ id }));
+    const local = state(saved);
+    window.addEventListener("storage", event => {
+      if (event.storageArea === localStorage && (event.key === savedStudiesKey || event.key === null)) local.set(savedStudies());
+    }, { signal });
+    render(grid, h => [...builtins, ...local.get()].map(spec => {
       const entry = gameplayFamilies.get(spec.id) ?? catalog.get(spec.template ?? spec.id);
-      grid.append(h("article", {}, h("code", {}, spec.id), h("h2", {}, h("a", { href: studyLink(spec) }, entry.title)),
-        h("p", {}, entry.question), h("small", {}, entry.metrics.map(label).join(" · "))));
-    }
+      return h("article", { "data-key": spec.id }, h("code", {}, spec.id), h("h2", {}, h("a", { href: studyLink(spec) }, entry.title)),
+        h("p", {}, entry.question), h("small", {}, entry.metrics.map(label).join(" · ")));
+    }), { signal });
     return;
   }
   let persisted = null;
@@ -235,59 +244,59 @@ async function render() {
   const actions = h("div", { class: "actions" });
   const output = h("div");
   const progress = h("progress", { hidden: true, max: runs.length, "aria-label": "Completed attempts" });
-  /** @type {AbortController | null} */
-  let controller = null;
-  const cancelBtn = h("button", { hidden: true, onclick() {
-    controller?.abort(new DOMException("Cancelled by user.", "AbortError"));
-  } }, "Cancel");
+  const active = state(/** @type {AbortController | null} */ (null));
+  const completed = state(0);
+  const notice = state("");
+  const rows = persisted?.rows?.length === runs.length ? persisted.rows : lastRun(study);
+  const result = state(rows ? { rows, summary: undefined } : null);
   const browserRunnable = study.browserRunnable !== false;
-  const run = h("button", { class: "primary", disabled: !browserRunnable, title: browserRunnable ? "" : "Host study exceeds the 64-seed / 128-trial browser worker cap; run or resume via repotown CLI or MCP.", async onclick() {
-    run.disabled = true;
-    cancelBtn.hidden = false;
-    controller = new AbortController();
+  render(status, notice.get, { signal });
+  effect(() => {
+    progress.hidden = !active.get();
+    progress.value = completed.get();
+  }, { signal });
+  async function start() {
+    const controller = new AbortController();
+    batch(() => {
+      active.set(controller);
+      completed.set(0);
+      notice.set("Starting study…");
+    });
     try {
-      status.textContent = "Starting study…";
-      progress.hidden = false;
-      progress.value = 0;
-      const result = await runStudy(study, (done, total) => {
-        progress.value = done;
-        status.textContent = `${done} of ${total} attempts complete…`;
-      }, { signal: controller.signal });
-      output.replaceChildren(results(study, result.rows, result.summary));
-      run.textContent = "Run again";
-      status.textContent = "Run complete. Saved in this browser.";
+      const next = await runStudy(study, (done, total) => {
+        completed.set(done);
+        notice.set(`${done} of ${total} attempts complete…`);
+      }, { signal: AbortSignal.any([signal, controller.signal]) });
+      result.set(next);
+      notice.set("Run complete. Saved in this browser.");
     } catch (error) {
-      status.textContent = error?.name === "AbortError" ? "Study cancelled." : error.message;
+      notice.set(error?.name === "AbortError" ? "Study cancelled." : error.message);
     } finally {
-      controller = null;
-      cancelBtn.hidden = true;
-      run.disabled = !browserRunnable;
-      progress.hidden = true;
+      active.set(null);
     }
-  } }, browserRunnable ? "Run study" : "Host-scale run (CLI / MCP)");
-  let canShareLink = false;
-  try {
-    shareLink(spec);
-    canShareLink = true;
-  } catch { canShareLink = false; }
-  actions.append(run, cancelBtn, ...(canShareLink ? [h("button", { async onclick() {
-    try {
-      await navigator.clipboard.writeText(shareLink(spec));
-      status.textContent = "Study link copied. Results stay in this browser.";
-    } catch { status.textContent = `Copy this link: ${shareLink(spec)}`; }
-  } }, "Copy study link")] : []), download("Download entry", `${spec.id}.json`, spec));
-  if (entry.id === "calibrated-enterprise") actions.append(h("a", { href: "#calibration" }, "Inspect calibration evidence"));
-  if (entry.id === "reconstructed-enterprise") actions.append(h("a", { href: "#calibration-reconstruction" }, "Inspect rolling forecasts"));
-  if (!catalog.has(spec.id) && !gameplayFamilies.has(spec.id) && !saved.some(item => JSON.stringify(item) === JSON.stringify(spec))) {
-    const save = h("button", { async onclick() {
-      try {
-        await registerStudy(spec);
-        save.remove();
-        status.textContent = "Added to your studies.";
-      } catch (error) { status.textContent = error.message; }
-    } }, "Register study");
-    actions.append(save);
   }
+  let link;
+  try {
+    link = shareLink(spec);
+  } catch { link = null; }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      notice.set("Study link copied. Results stay in this browser.");
+    } catch { notice.set(`Copy this link: ${link}`); }
+  }
+  const registered = state(catalog.has(spec.id) || gameplayFamilies.has(spec.id) ||
+    saved.some(item => JSON.stringify(item) === JSON.stringify(spec)));
+  async function register() {
+    try {
+      await registerStudy(spec);
+      registered.set(true);
+      notice.set("Added to your studies.");
+    } catch (error) { notice.set(error.message); }
+  }
+  const links = [];
+  if (entry.id === "calibrated-enterprise") links.push(["#calibration", "Inspect calibration evidence"]);
+  if (entry.id === "reconstructed-enterprise") links.push(["#calibration-reconstruction", "Inspect rolling forecasts"]);
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
   if (entry.id === "going-viral") {
     const scenarios = new Map();
@@ -297,10 +306,23 @@ async function render() {
       const key = JSON.stringify({ definition, gameVersion, settings, seed: runs[0].seed });
       if (seed === runs[0].seed && !scenarios.has(key)) scenarios.set(key, arm.split("/")[0]);
     }
-    for (const [trace, name] of scenarios) actions.append(h("a", { href: `./going-viral.html#${encodeURIComponent(trace)}` },
-      spec.family ? `Play ${name}` : name === runs[0].arm ? "Play these settings" : `Play ${name}`));
-    actions.append(h("a", { href: "#optimize" }, "Optimize variants"));
+    for (const [trace, name] of scenarios) links.push([`./going-viral.html#${encodeURIComponent(trace)}`,
+      spec.family ? `Play ${name}` : name === runs[0].arm ? "Play these settings" : `Play ${name}`]);
+    links.push(["#optimize", "Optimize variants"]);
   }
+  render(actions, h => {
+    const controller = active.get();
+    return [
+      h("button", { class: "primary", disabled: !!controller || !browserRunnable, onclick: start,
+        title: browserRunnable ? "" : "Host study exceeds the 64-seed / 128-trial browser worker cap; run or resume via repotown CLI or MCP." },
+      result.get() ? "Run again" : browserRunnable ? "Run study" : "Host-scale run (CLI / MCP)"),
+      h("button", { hidden: !controller, onclick: () => controller?.abort(new DOMException("Cancelled by user.", "AbortError")) }, "Cancel"),
+      link ? h("button", { onclick: copy }, "Copy study link") : null,
+      download("Download entry", `${spec.id}.json`, spec, h),
+      !registered.get() ? h("button", { onclick: register }, "Register study") : null,
+      links.map(([href, text]) => h("a", { href }, text)),
+    ];
+  }, { signal });
   const exercise = entry.id === "security-campaigns" ?
     await (await import("./cracktro/studies/security-operations.js")).securityOperations(runs[0], download) :
     entry.id === "campaign-portfolio" ?
@@ -333,12 +355,18 @@ async function render() {
       factorTable(entry),
       metricNotes(entry),
       h("pre", {}, JSON.stringify(design, null, 2))), ...(exercise ? [exercise] : []), output);
-  const persistedRows = persisted?.rows?.length === runs.length ? persisted.rows : null;
-  const rows = persistedRows ?? lastRun(study);
-  if (rows) {
-    output.append(results(study, rows));
-    run.textContent = "Run again";
-  } else if (entry.factorial?.factors?.length) {
+  // Each completed run owns independent filters and any embedded interactive reports.
+  effect(() => {
+    const snapshot = result.get();
+    if (!snapshot) return showArms(output, study, browserRunnable);
+    const scope = new AbortController();
+    onCleanup(() => scope.abort());
+    output.replaceChildren(results(study, snapshot, scope.signal));
+  }, { signal });
+}
+
+function showArms(output, { entry, design }, browserRunnable) {
+  if (entry.factorial?.factors?.length) {
     const armConfigurations = h("details", {},
       h("summary", {}, `Inspect ${Object.keys(design.arms).length} arm configurations`),
       h("div", { class: "grid" }, Object.entries(design.arms).map(([arm, config]) =>
@@ -362,5 +390,5 @@ async function render() {
   }
 }
 
-window.addEventListener("hashchange", () => location.reload());
-render().catch(error => { status.textContent = error.message; });
+window.addEventListener("hashchange", () => location.reload(), { signal });
+mount().catch(error => { status.textContent = error.message; });

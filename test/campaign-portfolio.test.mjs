@@ -2,13 +2,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { campaignFactorial, createAutomation } from "../src/engine/automation-study.js";
 import { campaignAdapters, campaignModels, campaignSpec, measuredUsage } from "../src/engine/campaign-adapters.js";
-import { campaignPortfolio, portfolioTrial } from "../src/engine/campaign-portfolio.js";
+import { campaignPortfolio, portfolioTrial, restoreCampaign } from "../src/engine/campaign-portfolio.js";
 import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 import { campaignEffects, contributions, sampleCoalitions } from "../src/engine/campaign-analysis.js";
 import { allocatePortfolio, policies, portfolioContract } from "../src/engine/campaign-allocation.js";
 import { calibrateCampaigns, campaignEvidence } from "../scripts/empirical/campaign-evidence.mjs";
 import { resolveStudy } from "../public/studies.js";
 import { runTrials } from "../scripts/study.mjs";
+
+test("monthly campaign journals preserve work, assets, decisions and costs over repeated JSON boundaries", () => {
+  const trial = portfolioTrial(7, { trace: 1 });
+  let copy = trial;
+  for (let i = 0; i < 3; i++) {
+    trial.step();
+    if (copy !== trial) copy.step();
+    copy = restoreCampaign(JSON.parse(JSON.stringify(copy.checkpoint())));
+    assert.deepEqual(copy.inspect(), trial.inspect());
+  }
+});
 
 function run(options, months = 2) {
   const sim = portfolioTrial(7, { trace: 1, ...options });

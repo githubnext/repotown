@@ -3,7 +3,7 @@ import { MAX_RECIPE_BYTES, PER_REPO, mapProfile, readRecipe, recipe, samplePull 
 import recipes from "./engine/recipes.json" with { type: "json" };
 import { random } from "./engine/modules/util.js";
 import { issueName, pullName, safeSlug } from "./engine/modules/safe-names.js";
-import { autosave, loadOf, saveOf } from "./engine/modules/picker.js";
+import { autosave, checkpointOf, loadOf, saveOf } from "./engine/modules/picker.js";
 import { dbName, listSaved, openSaved } from "./engine/modules/saved.js";
 
 const storage = { database: `${dbName()}:worlds`, maxKeyLength: MAX_RECIPE_BYTES };
@@ -99,7 +99,8 @@ export async function openWorld(town, practice = false) {
   try {
     await Promise.all(towns.map(async repo => {
       const saved = loadOf(await store?.get(repo.data.name));
-      if (saved) Object.assign(repo, { data: saved.data, lots: saved.lots, playbookState: saved.playbooks });
+      if (saved) Object.assign(repo, { data: saved.data, lots: saved.lots, playbookState: saved.playbooks,
+        actionState: saved.actions, ecosystemState: saved.ecosystem, checkpoint: checkpointOf(saved) });
     }));
   } catch (error) {
     store.close();

@@ -92,9 +92,10 @@ the owner's job and human-engineering clock do not advance, while production
 again adds 450 operational seconds. Thus the separately recorded 900 + 450
 exceeds 900 elapsed seconds for the owner. This is a comparison of overlapping
 model counters, not proof that either is a disjoint human-occupancy measure.
-The test also restores the project and actor clocks; production restarts at
-zero and initially publishes efficiency 1, so it does not claim production
-continuity or identical cross-model replay.
+The board-only test restores project and actor clocks, not production.
+Use the [host checkpoint](modeling-inventory.md#phase-2f-continuation-contract)
+to preserve production time and fractional credit too. Neither establishes
+identical cross-model replay.
 
 No automatic correction is justified by these counters alone: treating
 efficiency as time allocation rather than effectiveness would change existing
