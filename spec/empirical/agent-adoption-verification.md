@@ -97,6 +97,35 @@ criteria. These remain unresolved: the listed synthetic controls are
 investigations, not empirical calibration targets or evidence that the
 resolution criteria have been met.
 
+### Phase 2G fresh synthetic replication declaration
+
+Before running this cohort, reserve seeds 810001–810080 for this fixed
+four-day matched panel. These are new simulation seeds, not an independent
+workplace dataset. Run all eight cells for every seed, using the existing
+guarded policy and matched perceived delegation cost. Do not select or drop
+arms based on interim results. The historical pilot's maximum paired sample
+variance, 10.25, and its normal-planning multiplier 2.78 imply
+`ceil(10.25 * 2.78^2) = 80` paired seeds for a one-clean-merge half-width.
+This is a planning estimate, not a guarantee of achieved precision.
+
+The prespecified family is the six clean-merge contrasts B−A, D−C, C−A,
+D−B, F−B and E−A and the three interactions documented above. The practical
+margin is one clean merge. For this family use Bonferroni familywise
+adjustment at 0.05; report simultaneous 99.44% intervals and the method,
+not the default pointwise 95% intervals as if they were adjusted. Equivalence
+requires an interval entirely within the prespecified margin, not a
+non-significant difference. Any other metrics and contrasts are exploratory.
+Treat each complete seed block as one resampling unit, never each arm or
+common-prefix branch as independent. A run interrupted by an execution
+budget is resumed to the fixed target; if it cannot be completed, report
+the achieved sample and precision without a confirmatory claim. No
+favorable-result stopping is permitted.
+
+This declaration does not change the historical pilot, replication or
+archived measurements. The current workload only supports four days;
+longer horizons and independent intervention validation remain separate
+open requirements.
+
 * Intake matches assigned author, domain, maintenance priority, unique region
   and day. Tasks have no dependencies or extra size variation at release.
   The same seeded skills, initial quality model, repository and CI apply.
