@@ -702,7 +702,7 @@ set its next phase **before** yielding. Retain the original draw addresses
 and pending effects. Never replay an external write or charge to reconstruct
 locals. Test a JSON cut during actual work against a continuous control, with
 and without extra inspection. Run `./repotown studies run deterministic-continuation`
-from a built checkout. The [cut matrix](../../../spec/modeling-inventory.md#phase-2f-continuation-contract)
+from a built checkout. The [cut matrix](https://github.com/githubnext/repotown/blob/main/spec/modeling-inventory.md#phase-2f-continuation-contract)
 lists supported boundaries and clocks.
 
 Use Node.js 26.15.1+. If you are not already in a RepoTown source checkout,
