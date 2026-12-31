@@ -180,6 +180,7 @@ function toState(model, includeDebt = true) {
     ...(model.branch.townbyte && { townbyte: model.branch.townbyte }) };
   const out = { name: model.name, host: model.host || false, branch,
     features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], secrets: [], variables: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
+  if (model.repositoryId) out.repositoryId = model.repositoryId;
   if (model.stars != null) out.stars = model.stars;
   if (model.requiredChecks) out.requiredChecks = model.requiredChecks;
   if (includeDebt && (model.debt || model.savedDebt)) {

@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { findDefects, revise, validateDefects, verifyNativeRepairs } from "../src/engine/playbooks/quality.js";
 import { isContributor } from "../src/engine/playbooks/review-requirements.js";
-import { indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
+import { defectIdentityId, defectKey, defectReference, indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
 import { sanitizeTestingState, testingCommandReply } from "../src/engine/clover.js";
 import {
   DEVELOPER_ROLES,
@@ -30,6 +30,8 @@ import {
   inspectActorQualityBeliefs,
   inspectTestingCheck,
   inspectTestingDefect,
+  inspectTestingEvidence,
+  inspectTestingIncident,
   interveneTesting,
   notifyTestingIncident,
   produceTestingDefects,
@@ -70,6 +72,89 @@ function context() {
     ledger: { correctness: { test: 0, review: 0, knownPending: 0 } },
   };
 }
+
+test("symptoms and guessed defect IDs cannot distinguish clean and silently escaped worlds", () => {
+  const clean = context(), hidden = context();
+  for (const ctx of [clean, hidden]) {
+    ctx.roster = () => ["alice"];
+    initializeTesting(ctx);
+    const p = pull();
+    if (ctx === clean) p.bugs = [];
+    applyMergeToTesting(ctx, p, true);
+  }
+  assert.equal(testingSnapshot(hidden, true).groundTruth.escapedDefects.length, 1);
+  const before = structuredClone(hidden.testing.beliefs);
+  for (const report of [
+    { incidentId: "outage" },
+    { incidentId: "symptom", componentIds: ["core"] },
+    { incidentId: "guess", defectIds: ["p:bug:b"] },
+  ]) {
+    for (const ctx of [clean, hidden]) {
+      const input = { ...report, participants: ["alice"] };
+      interveneTesting(ctx, "report-incident", input);
+      const once = saveTesting(ctx.testing);
+      interveneTesting(ctx, "report-incident", input);
+      assert.deepEqual(saveTesting(ctx.testing), once);
+      assert.equal(testingSnapshot(ctx).incidents.at(-1).incidentId, report.incidentId);
+      assert.deepEqual(ctx.testing.beliefs, before);
+    }
+    assert.deepEqual(testingSnapshot(hidden), testingSnapshot(clean));
+  }
+});
+
+test("restored evidence rejects replay after detail and short identity windows expire", () => {
+  const ctx = context(), p = pull();
+  initializeTesting(ctx);
+  produceTestingDefects(ctx, p);
+  const observe = i => recordTestingEvidence(ctx.testing.defects.get(p.key)[0], {
+    strategy: "exploratory", channel: "exploratory", actor: "alice", checkId: `run:${i}`,
+    observedAt: i, confirmedAt: i,
+  });
+  for (let i = 0; i < 1001; i++) observe(i);
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  const before = saveTesting(ctx.testing);
+  for (const i of [1, 701, 900, 1000]) assert.equal(observe(i), false);
+  assert.deepEqual(saveTesting(ctx.testing), before);
+});
+
+test("a shared commit, change number and local bug ID do not join repositories or independent campaign branches", () => {
+  assert.notEqual(defectIdentityId("a", "bug:b"), defectIdentityId("a:bug", "b"));
+  const ctx = context();
+  initializeTesting(ctx);
+  const changes = ["org/main", "fork/main"].map((repo, i) => ({
+    ...pull(), repo, repositoryId: `R_${i}`, key: `${repo}/p`, head: "same-commit",
+  }));
+  for (const p of changes) produceTestingDefects(ctx, p);
+  const [a, b] = changes.map(p => p.bugs[0].identity);
+  assert.equal(a.defectId, b.defectId);
+  assert.notEqual(defectKey(a), defectKey(b));
+  assert.notEqual(defectKey(a, "campaign:one"), defectKey(a, "campaign:two"));
+  assert.throws(() => resolveNativeDefect(ctx.testing.defects.get(changes[0].key)[0],
+    indexNativeDefects(changes[1], changes[1].bugs)), /mismatch/);
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  changes[0].repo = "org/renamed";
+  for (const p of changes) applyMergeToTesting(ctx, p, true);
+  notifyTestingIncident(ctx, { incidentId: "main-only", defectRefs: [defectReference(a)] });
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  assert.equal(inspectTestingDefect(ctx, defectReference(b)), null);
+  assert.equal(inspectTestingDefect(ctx, defectReference(a)).incidents.length, 1);
+  assert.deepEqual(inspectTestingDefect(ctx, a.defectId), inspectTestingDefect(ctx, defectReference(a)));
+  assert.equal(testingSnapshot(ctx, true).groundTruth.population.repository.introduced, 2);
+  assert.equal(testingSnapshot(ctx).confirmedDefects.length, 1);
+});
+
+test("an imported unqualified check receipt prevents replay in its historical town", () => {
+  const ctx = context(), p = pull();
+  initializeTesting(ctx);
+  evaluateTestingOnPRCheck(ctx, p, { serial: 1 }, false, "flake");
+  const saved = saveTesting(ctx.testing);
+  delete saved.qualityStateVersion;
+  initializeTesting(ctx, saved);
+  p.repo = "sample/historical";
+  const before = saveTesting(ctx.testing);
+  assert.equal(evaluateTestingOnPRCheck(ctx, p, { serial: 1 }), "flake");
+  assert.deepEqual(saveTesting(ctx.testing), before);
+});
 
 test("quality check reports a finding once and updates observed quality", () => {
   const ctx = context(), p = pull();
@@ -312,6 +397,10 @@ test("defect population conservation, orthogonal lifecycle projections, and unme
   produceTestingDefects(ctx, pr1);
   evaluateTestingOnPRCheck(ctx, pr1, { serial: 1 });
   evaluateExploratoryReviewTesting(ctx, pr1, "alice", 1800, 1800);
+  recordTestingEvidence(ctx.testing.defects.get(pr1.key)[1], {
+    channel: "review", actor: "alice", strategy: "code-review", checkId: "retirement-review",
+    observedAt: ctx.now, confirmedAt: ctx.now,
+  });
 
   const [fixedBug] = pr1.bugs.splice(0, 1);
   pr1.resolved.push({ ...fixedBug, resolved: true, resolvingRevision: 1 });
@@ -472,6 +561,16 @@ test("investigation attribution tracks inconclusive attempts, revised diagnoses,
   const pub = testingSnapshot(ctx, false);
   assert.equal(pub.investigations.length, 4);
   assert.equal(pub.investigations.at(-1).actorId, "bob");
+
+  for (const attempt of [3, 4]) recordTestingTriageAndRepair(ctx, p, "alice", attempt * 60, run.testingCheckId, true, { attempt });
+  initializeTesting(ctx, JSON.parse(JSON.stringify(saveTesting(ctx.testing))));
+  for (const attempt of [4, 3]) {
+    assert.equal(recordTestingInvestigation(ctx, "alice", run, "inconclusive", 0.2, { attempt }), true);
+    assert.equal(ctx.testing.investigations.at(-1).effortHours, attempt / 60);
+    const before = saveTesting(ctx.testing);
+    assert.equal(recordTestingInvestigation(ctx, "alice", run, "inconclusive", 0.2, { attempt }), false);
+    assert.deepEqual(saveTesting(ctx.testing), before);
+  }
 });
 
 test("repair push records causal regression lineage and requires independent check/review verification", () => {
@@ -904,13 +1003,38 @@ test("paired-world epistemic purity: unobserved latent defects cannot affect bel
     sanitizeTestingState(testingSnapshot(worldClean.ctx, false)),
   );
 
-  // Once an observed production incident surfaces in worldLatent, ONLY notified participants update beliefs
-  // and the escaped defect + its remediation cost become observable!
+  for (const report of [
+    { incidentId: "outage" },
+    { incidentId: "inc-1", componentIds: ["hidden-subsystem"] },
+    { incidentId: "inc-1", status: "rejected", investigationId: "wrong", evidenceIds: ["logs"] },
+    { incidentId: "inc-1", status: "superseded", investigationId: "revised", evidenceIds: ["trace"] },
+  ]) {
+    for (const { ctx } of [worldLatent, worldClean]) {
+      notifyTestingIncident(ctx, { ...report, participants: ["alice"] });
+    }
+    assert.deepEqual(organizationSnapshot(worldLatent.ctx), organizationSnapshot(worldClean.ctx));
+    assert.deepEqual(testingSnapshot(worldLatent.ctx), testingSnapshot(worldClean.ctx));
+    assert.deepEqual(inspectActorQualityBeliefs(worldLatent.ctx, "alice"), inspectActorQualityBeliefs(worldClean.ctx, "alice"));
+    const replies = ({ ctx }) => {
+      const world = { playbooks: {
+        inspectTestingIncident: id => inspectTestingIncident(ctx, id),
+        qualitySummary: () => qualitySummary(ctx),
+      } };
+      const query = `incident ${report.incidentId}`;
+      return [testingCommandReply({ world }, query), testingCommandReply({ world }, "quality"),
+        explainTownQualityState(world).incident(report.incidentId)];
+    };
+    assert.deepEqual(replies(worldLatent), replies(worldClean));
+  }
+
+  // Only a supported diagnosis changes trust and reveals the linked escape.
   const aliceProtBefore = worldLatent.ctx.testing.beliefs.get("alice").protectionConfidence;
   const carolEscapesBefore = worldLatent.ctx.testing.beliefs.get("carol")?.escapedDefectsObserved ?? 0;
   const incidentRes = notifyTestingIncident(worldLatent.ctx, {
     incidentId: "inc-1",
     componentIds: ["hidden-subsystem"],
+    defectIds: ["pr-stealth:bug:stealth-1"],
+    status: "confirmed", investigationId: "root-cause", evidenceIds: ["reproduction"],
     participants: ["alice"],
     broadcast: false,
   });
@@ -925,12 +1049,16 @@ test("paired-world epistemic purity: unobserved latent defects cannot affect bel
   assert.equal(pubAfterIncident.economics.incidentCost > 0, true);
   assert.equal(pubAfterIncident.economics.incidentCost < truthLatent.economics.incidentCost, true);
 
-  // Player intervention report-incident also surfaces remaining unobserved escapes when targeted:
+  // An ID supplied by a player is not evidence, even when guessed correctly.
   assert.equal(interveneTesting(worldLatent.ctx, "report-incident", {
     incidentId: "inc-2",
     defectIds: ["pr-stealth:bug:stealth-2"],
     participants: ["bob"],
   }), true);
+  assert.deepEqual(testingSnapshot(worldLatent.ctx).confirmedDefects, pubAfterIncident.confirmedDefects);
+  notifyTestingIncident(worldLatent.ctx, {
+    incidentId: "inc-2", defectIds: ["pr-stealth:bug:stealth-2"], participants: ["bob"],
+  });
   assert.equal(testingSnapshot(worldLatent.ctx, false).economics.incidentCost, truthLatent.economics.incidentCost);
 });
 
@@ -1044,6 +1172,7 @@ test("economic attribution, shared-incident base-cost deduplication, valuation p
   const inc = notifyTestingIncident(ctx, {
     incidentId: "inc-billing-outage",
     componentIds: ["billing"],
+    defectIds: ["pr-realized:bug:esc-a", "pr-realized:bug:esc-b"],
     participants: ["alice", "bob"],
   });
   assert.equal(inc.matchedDefectIds.length, 2);
@@ -1225,7 +1354,7 @@ test("quality measurements, metric semantics, right-censoring, and Section 14 / 
   assert.equal(verifyCheck, null);
 
   // Multi-detector corroboration still credits avoided incident value AT MOST ONCE for dCaught:
-  assert.equal(ctx.testing.creditedAvoidedDefectIds.has(dCaught.id), true);
+  assert.equal(ctx.testing.creditedAvoidedDefectIds.has(defectKey(dCaught.identity)), true);
   assert.equal(ctx.testing.creditedAvoidedDefectIds.size, 1);
 
   const truthDone = testingSnapshot(ctx, true);
@@ -1270,6 +1399,7 @@ test("quality measurements, metric semantics, right-censoring, and Section 14 / 
     playbooks: {
       testingSnapshot: (truth = false) => testingSnapshot(ctx, truth),
       inspectDefect: (id, truth = false) => inspectTestingDefect(ctx, id, truth),
+      inspectTestingEvidence: (id, receipt) => inspectTestingEvidence(ctx, id, receipt),
       inspectTestingCheck: (id, truth = false) => inspectTestingCheck(ctx, id, truth),
       inspectQualityBeliefs: actorId => inspectActorQualityBeliefs(ctx, actorId),
       qualitySummary: (truth = false) => qualitySummary(ctx, truth),
@@ -1290,6 +1420,10 @@ test("quality measurements, metric semantics, right-censoring, and Section 14 / 
   const replyCaught = testingCommandReply(mockViewer, `inspect ${dCaught.id}`);
   assert.equal(replyCaught.includes(`**Defect ${dCaught.id}**`), true);
   assert.equal(replyCaught.includes("independentlyVerified: yes"), true);
+  assert.match(replyCaught, /not statistical independence/);
+  const receiptId = inspectTestingDefect(ctx, dCaught.id).firstDiscovery.evidenceId;
+  assert.match(testingCommandReply(mockViewer, `evidence ${dCaught.id} ${receiptId}`), /Confirmed evidence processed/);
+  assert.match(testingCommandReply(mockViewer, `evidence ${dHidden.id} ${receiptId}`), /No confirmed receipt/);
 
   const replyCheck = testingCommandReply(mockViewer, `check ${checkId}`);
   assert.equal(replyCheck.includes(`**Check ${checkId}**`), true);
@@ -1356,15 +1490,31 @@ test("scientific validation discrepancy reassessment classifies all 4 post-#597 
   const starvation = byId.get("maintenance-starvation-decay");
   assert.equal(starvation.diagnostics.passedAfterConsolidation, false);
   assert.equal(
-    starvation.diagnostics.equalizedBudgetStarvedEscapedDefects >
+    starvation.diagnostics.historicalApproximationEscapedDefects >
       starvation.diagnostics.rawStarvedEscapedDefects,
     true,
   );
 
   const agentIndep = byId.get("independent-review-plus-exploration-for-agents");
   assert.equal(agentIndep.diagnostics.passedAfterConsolidation, false);
-  assert.equal(agentIndep.diagnostics.unconfoundedDirectionMatched, true);
-  assert.equal(agentIndep.diagnostics.unconfoundedHeldOutEscapedDelta < 0, true);
+  assert.equal(agentIndep.diagnostics.historicalBundle.confounded, true);
+  assert.equal(agentIndep.diagnostics.historicalBundle.heldOutDelta, -14.333);
+  const { paired } = agentIndep.diagnostics;
+  assert.equal(paired.effects.length, 7);
+  for (const effect of paired.effects) {
+    assert.deepEqual(effect.factors, [effect.arm]);
+    assert.equal(effect.decision, "insufficient-evidence");
+    assert.equal(effect.ci95.length, 2);
+  }
+  for (const { factors: [a, b], interaction } of paired.factorial) {
+    const outcome = id => paired.exposure[id].escapedDefects;
+    assert.ok(Math.abs(interaction.delta - (outcome(`${a}+${b}`) - outcome(a) - outcome(b) + outcome("control"))) < .0003);
+  }
+  const fixed = starvation.diagnostics.fixedCreation.exposure;
+  assert.equal(fixed.control.plannedCreationHours, fixed.starved.plannedCreationHours);
+  assert.notEqual(fixed.starved.plannedMaintenanceHours, fixed.control.plannedMaintenanceHours);
+  assert.throws(() => reassessValidationDiscrepancies({ heldOutSeeds: [11] }), /disjoint/);
+  assert.throws(() => reassessValidationDiscrepancies({ heldOutSeeds: [1, 1] }), /distinct/);
 });
 
 test("Section 13 invariant matrix: deterministic non-redrawing, failed repair, reviewer-to-fixer eligibility, false-positive/flaky checks, mid-repair restore, and observational purity (Phase 2C.7)", () => {
@@ -1532,6 +1682,11 @@ test("Section 13 invariant matrix: deterministic non-redrawing, failed repair, r
   assert.equal(p.repair.attempts[0].verificationStatus, "pending");
   // Exercised backend check verifies the incomplete repair -> "failed":
   findDefects(ctx, p);
+  assert.equal(p.repair.attempts[0].verificationStatus, "pending");
+  verifyTestingRepairs(ctx, p, "CI", "backend-check", {
+    suiteAssets: [{ status: "active", componentIds: ["backend"] }], conclusion: "failure",
+    detectedDefectIds: ["pr-s13:bug:b-main"],
+  });
   assert.equal(p.repair.attempts[0].verificationStatus, "failed");
 
   // Carol pushes successful fix on rev 2 -> carol is contributor on rev 2, bob becomes eligible again (most-recent-push rule):
@@ -1872,7 +2027,8 @@ test("persistence migration, reference validation, bounded compaction, and froze
   assert.equal(evDefect.evidence.some(e => e.investigationId === "inv-keep"), true);
   const inspectedEvDefect = inspectTestingDefect(ctxCompact, evDefect.id, false);
   assert.equal(inspectedEvDefect.firstDiscovery.actorId, "bob");
-  assert.equal(inspectedEvDefect.independentConfirmers.includes("bob"), true);
+  assert.equal(inspectedEvDefect.confirmations.some(c => c.actorId === "bob"), true);
+  assert.equal(inspectedEvDefect.independentConfirmers.includes("bob"), false);
   assert.equal(
     qualitySummary(ctxCompact, false).qualityMeasurements.observations,
     111 + evDefect.evidence.length + (evDefect.archivedEvidenceCount ?? 0),

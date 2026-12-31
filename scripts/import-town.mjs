@@ -17,7 +17,7 @@ export async function importTown(repository, { limit = 50, run = ghRunner(), dec
   whole(limit, 1, 200, "import limit");
   const target = `github.com/${name}`;
   const read = async args => JSON.parse(await run(args, undefined));
-  const info = await read(["repo", "view", target, "--json", "nameWithOwner,visibility,defaultBranchRef"]);
+  const info = await read(["repo", "view", target, "--json", "id,nameWithOwner,visibility,defaultBranchRef"]);
   if (decisions && info.visibility !== "PUBLIC") throw new Error("--decisions is only available for public repositories");
   const fields = "number,title,labels";
   const [issues, pulls] = await Promise.all([
@@ -29,6 +29,7 @@ export async function importTown(repository, { limit = 50, run = ghRunner(), dec
   const issueNumbers = new Set(issues.map(row => row.number));
   const data = {
     name: info.nameWithOwner,
+    ...(info.id && { repositoryId: info.id }),
     host: false,
     branch: { name: info.defaultBranchRef?.name ?? "main" },
     people: [{ id: "mona", avatar: "mona", script: "idle" }, { id: "ducky", avatar: "ducky", script: "idle" }],

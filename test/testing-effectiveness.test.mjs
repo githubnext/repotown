@@ -849,6 +849,13 @@ test("Studies A-G, 5-objective Pareto frontier, forecast specification, and camp
       const desc = await service.describe(id);
       assert.equal(desc.id, id);
       assert.ok(desc.arms.count >= 6);
+      if (id === "testing-agent-independence") {
+        const [review, agent] = desc.treatmentAudit.comparisons;
+        assert.deepEqual(review.factors, ["humanAssertionReviewPct"]);
+        assert.equal(review.confounded, false);
+        assert.deepEqual(agent.factors, ["sameAgentForTests", "humanAssertionReviewPct"]);
+        assert.equal(agent.confounded, true);
+      }
       const schema = await service.schema(id);
       assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
       const plan = await service.plan(id, { seeds: [7, 19], steps: 4 });

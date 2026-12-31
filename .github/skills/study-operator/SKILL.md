@@ -28,6 +28,14 @@ retired standalone experiment scripts or fabricate unmeasured outcomes.
    `missingness`, `latent` vs `observed`) from `describe` and `schema`
    before proposing a variant.
 
+For testing Studies A–G, use
+`./repotown studies describe testing-agent-independence --fields treatmentAudit --json`
+or project `treatmentAudit` from MCP `study_describe`. Check `factors`,
+`workloadChanges`, `coupledBom` and `confounded` against the reference. Initial
+candidate eligibility is not realized generation. Report bundled arms as
+policy comparisons; use the [paired reassessment](../../../spec/empirical/testing-effectiveness.md#135-paired-reassessment-trace-v2)
+for isolated synthetic effects, not evidence of real-world independence.
+
 ## 2. Author, validate, and estimate budgets
 
 1. Create a bounded variant with explicit seeds, horizon, or parameter overrides:

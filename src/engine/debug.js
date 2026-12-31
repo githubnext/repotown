@@ -7,7 +7,7 @@ import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
 const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "recovery", "specifications", "git", "gitLog", "ui", "navigation", "actions", "chat", "screenshot", "tile",
-  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic", "cardGames"]);
+  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic", "cardGames", "quality"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -317,6 +317,22 @@ function read(entry, q) {
       return { city: entry.id, economy: plain(world.economy?.() ?? null) };
     case "production":
       return { city: entry.id, production: structuredClone(world.production ?? null) };
+    case "quality": {
+      const pb = world.playbooks;
+      const kind = q.kind ?? "summary";
+      if (kind !== "summary" && !q.ref) bad("quality detail requires ref");
+      if (kind === "evidence" && !q.match) bad("quality evidence requires match (exact evidence ID)");
+      const read = {
+        summary: () => pb?.qualitySummary?.(false),
+        defect: () => pb?.inspectDefect?.(q.ref, false),
+        incident: () => pb?.inspectTestingIncident?.(q.ref),
+        evidence: () => pb?.inspectTestingEvidence?.(q.ref, q.match),
+        check: () => pb?.inspectTestingCheck?.(q.ref, false),
+        trust: () => pb?.inspectQualityBeliefs?.(q.ref),
+      };
+      if (!Object.hasOwn(read, kind)) bad("Unknown quality inspection kind");
+      return { city: entry.id, kind, quality: structuredClone(read[kind]() ?? null) };
+    }
     case "recovery": {
       const recovery = world.playbooks?.snapshot()?.recovery;
       const rows = recovery?.episodes ?? [];
@@ -437,7 +453,7 @@ export function diagnosticTools(viewers = cities) {
         ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For level, use a level ID or omit for the active lesson. For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
         action: { type: "string", description: "UI only: extension:action ID from resolution.actions.items. Omit for the generic draft. resolution.winner is null for the built-in prompt. No draft is opened." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
-        kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue. For gitLog: simulation or source; ref selects a branch, revision or commit OID." },
+        kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue. For gitLog: simulation or source; ref selects a branch, revision or commit OID. For quality: summary, defect, incident, check, trust or evidence; supply ref and for evidence the exact receipt ID in match. Confirmed observations only." },
         state: { type: "string", description: "Entity state such as open or merged; for npcs: walking, seated, idle or error." },
         script: { type: "string", description: "NPC script name for npcs." },
         type: { type: "string", description: "Navigation step type or event type such as npc:arrived. Events also accept a prefix ending in a colon, e.g. npc:." },

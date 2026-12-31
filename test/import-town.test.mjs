@@ -6,7 +6,7 @@ import { classifyImport } from "../src/server/import-work.mjs";
 import { choice, decisionModel } from "./fixtures/decisions.mjs";
 
 const fakeGitHub = (visibility = "PUBLIC") => async ([kind]) => JSON.stringify({
-  repo: { nameWithOwner: "cli/cli", visibility, defaultBranchRef: { name: "trunk" } },
+  repo: { id: "R_stable", nameWithOwner: "cli/cli", visibility, defaultBranchRef: { name: "trunk" } },
   issue: [
     { number: 1, title: "Handle a failed login", labels: [{ name: "gh-auth" }, { name: "bug" }] },
     { number: 2, title: "Support custom shorthand", labels: [] },
@@ -24,6 +24,8 @@ const fakeGitHub = (visibility = "PUBLIC") => async ([kind]) => JSON.stringify({
 
 test("import saves local issue and PR classifications without inventing unknown metadata", async () => {
   const data = await importTown("cli/cli", { run: fakeGitHub() });
+  assert.equal(data.repositoryId, "R_stable");
+  assert.equal((await importTown("cli/cli", { run: fakeGitHub() })).repositoryId, data.repositoryId);
   assert.equal(data.host, false);
   assert.deepEqual(data.issues.map(i => i.work), [{ domain: "ops", priority: "maintenance" }, undefined, undefined]);
   assert.deepEqual(data.pulls[0].work, { domain: "ci" });
@@ -33,6 +35,7 @@ test("import saves local issue and PR classifications without inventing unknown 
   const world = RepoTown.createWorld(JSON.parse(JSON.stringify(data)), {
     simulation: { meetings: [], developers: { ducky: { skills: { ops: 90 } } } },
   });
+  assert.equal(world.model.repositoryId, data.repositoryId);
   world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.code"), ["ducky"]);
   world.advance(0.5);
   assert.equal(world.playbooks.snapshot().trace.find(e => e.type === "claimed")?.target, "issue-1");

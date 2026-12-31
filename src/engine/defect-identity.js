@@ -28,7 +28,29 @@ export function defectIdentityId(changeId, nativeDefectId) {
   if (changeId == null || String(changeId) === "" || nativeDefectId == null || String(nativeDefectId) === "") {
     fail("Defect identity requires a change and native defect ID");
   }
-  return `${String(changeId)}:bug:${nativeDefectId}`;
+  const change = String(changeId);
+  const native = String(nativeDefectId);
+  return change.includes(":bug:") || native.includes(":bug:") || change.endsWith(":bug") ||
+    native.startsWith("bug:") || change.startsWith("[")
+    ? JSON.stringify([change, native])
+    : `${change}:bug:${native}`;
+}
+
+// Local IDs remain sampling keys. Aggregators supply the run/branch namespace,
+// never a display name, commit SHA or random seed in place of repository identity.
+export function defectReference(identity) {
+  const { repositoryId, originatingChangeId: changeId, defectId } = validateDefectIdentity(identity);
+  return { repositoryId, changeId, defectId };
+}
+
+export function defectKey(identity, executionId = "") {
+  const { repositoryId, changeId = identity.originatingChangeId, defectId } = identity;
+  if (![repositoryId, changeId, defectId].every(s => typeof s === "string" && s) || typeof executionId !== "string") {
+    fail("Invalid qualified defect reference");
+  }
+  if (!executionId && repositoryId === "default" && !defectId.startsWith("[") &&
+      defectId.startsWith(`${changeId}:bug:`) && !changeId.includes(":bug:")) return defectId;
+  return JSON.stringify([executionId, repositoryId, changeId, defectId]);
 }
 
 /**
@@ -133,7 +155,7 @@ export function indexNativeDefects(item, defects) {
   if (unstable.length > 1) fail(`Cannot resolve multiple defects without stable IDs for ${item.id}`);
   const byId = new Map();
   const changeId = String(item.id);
-  const repositoryId = item.repo ?? "default";
+  const repositoryId = item.repositoryId ?? item.repo ?? "default";
   for (const [index, bug] of defects.entries()) {
     if (!bug || typeof bug !== "object") fail(`Invalid native defect in ${item.id}`);
     const expectedId = bug.id != null
@@ -156,7 +178,8 @@ export function indexNativeDefects(item, defects) {
       ? [...new Set(bug.components)]
       : null;
     if (identity.defectId !== expectedId ||
-        !identity.defectId.startsWith(`${changeId}:bug:`) ||
+        (bug.id == null && !identity.defectId.startsWith(`${changeId}:bug:`) &&
+          identity.defectId !== defectIdentityId(changeId, index)) ||
         identity.repositoryId !== repositoryId ||
         identity.originatingChangeId !== changeId ||
         bug.origin != null && identity.originatingRevision !== String(bug.origin) ||
@@ -187,6 +210,9 @@ export function resolveNativeDefect(defect, byId) {
   }
   const bug = byId.get(id);
   if (!bug) fail(`Testing defect ${id} has no matching native defect`);
+  if (identity && bug.identity && !sameDefectIdentity(identity, bug.identity)) {
+    fail(`Testing defect identity mismatch for ${id}`);
+  }
   return bug;
 }
 

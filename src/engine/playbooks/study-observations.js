@@ -120,7 +120,8 @@ export function observeTownStudyCommon(world, { authorIds = [], reviewerIds = []
 }
 
 const SHARED_OBSERVABLE_QUALITY_METRICS = [
-  "confirmedDefects", "firstDiscoveries", "independentConfirmations",
+  "confirmedDefects", "firstDiscoveries", "totalConfirmations", "distinctConfirmations",
+  "independentConfirmations", "unknownIndependence", "correlatedConfirmations",
   "duplicateDiscoveryEffortHours", "confirmedFalseAlarms", "diagnosisLatencyHours",
   "repairLatencyHours", "verificationLatencyHours", "incidents", "regressions",
   "residualDefects", "discoveryEfficiency",
@@ -345,6 +346,12 @@ export function explainTownQualityState(world, { truth = false } = {}) {
   return {
     defect(defectId) {
       return world.playbooks.inspectDefect?.(defectId, allowTruth) ?? null;
+    },
+    incident(incidentId) {
+      return world.playbooks.inspectTestingIncident?.(incidentId) ?? null;
+    },
+    evidence(defectId, evidenceId) {
+      return world.playbooks.inspectTestingEvidence?.(defectId, evidenceId) ?? null;
     },
     check(checkId) {
       return world.playbooks.inspectTestingCheck?.(checkId, allowTruth) ?? null;

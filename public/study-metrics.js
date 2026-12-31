@@ -129,7 +129,7 @@ export const STUDY_MISSING_RULES = Object.freeze({
  * Declares units, polarity, epistemic status, denominators, observation intervals,
  * censoring sentinels, measurement version, and canonical source mechanism.
  */
-export const QUALITY_METRIC_DEFINITIONS = Object.freeze({
+const QUALITY_METRIC_DEFINITIONS_V1 = Object.freeze({
   introducedDefects: Object.freeze({
     id: "introducedDefects",
     label: "Introduced defects",
@@ -370,11 +370,44 @@ export const QUALITY_METRIC_DEFINITIONS = Object.freeze({
   }),
 });
 
+function confirmationDefinition(id, label, population, direction = "neutral") {
+  return Object.freeze({
+    ...QUALITY_METRIC_DEFINITIONS_V1.independentConfirmations,
+    id,
+    label,
+    population,
+    direction,
+    version: 2,
+    sourceMechanism: "testing-provenance/structural-comparison",
+  });
+}
+
+const confirmations = Object.freeze({
+  totalConfirmations: confirmationDefinition("totalConfirmations",
+    "Confirmed observations", "confirmed-observations"),
+  distinctConfirmations: confirmationDefinition("distinctConfirmations",
+    "Distinct confirming detectors", "confirming-detectors"),
+  independentConfirmations: confirmationDefinition("independentConfirmations",
+    "Structurally independent confirmations", "structurally-separate-sources", "higher"),
+  correlatedConfirmations: confirmationDefinition("correlatedConfirmations",
+    "Confirmations with shared sources", "shared-source-confirmations"),
+  unknownIndependence: confirmationDefinition("unknownIndependence",
+    "Confirmations with incomplete provenance", "unknown-source-confirmations"),
+});
+
+export const QUALITY_METRIC_DEFINITIONS = Object.freeze({ ...QUALITY_METRIC_DEFINITIONS_V1, ...confirmations });
+
+export function qualityMetricDefinitions(measurementVersion = 2) {
+  if (measurementVersion === 1) return QUALITY_METRIC_DEFINITIONS_V1;
+  if (measurementVersion === 2) return QUALITY_METRIC_DEFINITIONS;
+  throw new Error("Unsupported quality measurement version");
+}
+
 const PHASE_2C_DEDICATED_QUALITY_METRICS = new Set([
   "introducedDefects",
   "confirmedDefects",
   "firstDiscoveries",
-  "independentConfirmations",
+  ...Object.keys(confirmations),
   "duplicateDiscoveryEffortHours",
   "confirmedFalseAlarms",
   "diagnosisLatencyHours",
@@ -783,6 +816,7 @@ export function metricSourceMechanism(entry, metric) {
   if (typeof declared?.sourceMechanism === "string" && declared.sourceMechanism.trim()) {
     return declared.sourceMechanism.trim();
   }
+  if (Object.hasOwn(confirmations, metric)) return confirmationDescriptor(entry, metric).sourceMechanism;
   const studyId = entry?.template ?? entry?.id ?? "";
   if (TESTING_STUDY_IDS.includes(studyId)) return "testing-model";
   if (studyId.startsWith("actions-")) return "action-resources";
@@ -803,6 +837,13 @@ export function metricSourceMechanism(entry, metric) {
   return studyId || "simulation";
 }
 
+function confirmationDescriptor(entry, metric) {
+  const version = entry?.qualityMeasurementVersion ?? entry?.measurementVersion;
+  return version === 1 && metric === "independentConfirmations"
+    ? QUALITY_METRIC_DEFINITIONS_V1.independentConfirmations
+    : confirmations[metric];
+}
+
 /**
  * Resolve full declarative metadata for a study metric.
  * @param {any} entry
@@ -810,7 +851,8 @@ export function metricSourceMechanism(entry, metric) {
  */
 export function metricDefinition(entry, metric) {
   const studyId = entry?.template ?? entry?.id ?? "";
-  const declared = entry?.metricDefinitions?.[metric] ?? entry?.metricDefs?.[metric] ?? entry?.semantics?.metrics?.[metric] ?? null;
+  const declared = entry?.metricDefinitions?.[metric] ?? entry?.metricDefs?.[metric] ?? entry?.semantics?.metrics?.[metric] ??
+    (Object.hasOwn(confirmations, metric) ? confirmationDescriptor(entry, metric) : null);
   const rule = STUDY_MISSING_RULES[entry?.id ?? ""] ?? STUDY_MISSING_RULES[studyId];
   let sentinel = declared?.missingSentinel ??
     (Array.isArray(declared?.missingValues) ? declared.missingValues[0] : undefined);

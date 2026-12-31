@@ -8,6 +8,7 @@ import { expertise } from "./knowledge.js";
 import { indexOfGraph } from "../software/graph.js";
 import { costOfAdaptation } from "../software/planning.js";
 import { createDefectIdentity, defectIdentityId, validateDefectIdentity } from "../defect-identity.js";
+import { recordNativeEvidence } from "../testing-evidence.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const known = p => p.bugs.filter(b => b.found);
@@ -83,7 +84,7 @@ function defect(ctx, p, pull, size, id, type, lineage = null) {
   const changeRef = p.id ?? p.key;
   const identity = createDefectIdentity({
     defectId: defectIdentityId(changeRef, id),
-    repositoryId: p.repo ?? "default",
+    repositoryId: p.repositoryId ?? p.repo ?? "default",
     originatingChangeId: String(changeRef),
     originatingRevision: p.revision,
     introducedAt: ctx.now,
@@ -112,26 +113,9 @@ export function appendNativeDefectEvidence(bug, p, observation) {
     attempt = 0,
     at = 0,
   } = observation;
-  const evidence = bug.evidence ??= [];
-  let row = evidence.find(e => e.revision === revision && e.checkId === checkId &&
-    (e.attempt ?? 0) === attempt && e.channel === channel &&
-    e.strategy === strategy && e.assetId === assetId && e.actorId === actorId);
-  if (!row) {
-    row = {
-      evidenceId: `${defectId}@${revision}:${channel}:${strategy}:${assetId ?? "none"}:${actorId}:${checkId}:${attempt}`,
-      defectId,
-      revision,
-      channel,
-      strategy,
-      actorId,
-      assetId,
-      checkId,
-      attempt,
-      observedAt: at,
-      confirmedAt: at,
-    };
-    evidence.push(row);
-  }
+  const row = recordNativeEvidence(bug, defectId, {
+    revision, channel, strategy, actorId, assetId, checkId, attempt, observedAt: at, confirmedAt: at,
+  });
   bug.detectedAt ??= at;
   bug.detectedRevision ??= revision;
   return row;
@@ -285,7 +269,7 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
       found ||= b.blocking;
     }
   }
-  verifyNativeRepairs(
+  if (!ctx.testing) verifyNativeRepairs(
     p,
     reviewer ? reviewer.id : "CI",
     reviewer ? `review:${p.id}:r${p.revision ?? 0}:${reviewer.id}` : `ci:${p.id}:r${p.revision ?? 0}`,
@@ -328,7 +312,9 @@ export function revise(ctx, p, fixer, job) {
   const nextRevision = ++p.revision;
   const key = [ctx.seed, p.key, nextRevision];
   const changeRef = p.id ?? p.key;
-  const repairId = `${changeRef}:repair:r${nextRevision}:${fixer.id}`;
+  const repositoryId = p.repositoryId ?? p.repo;
+  const repairId = repositoryId ? JSON.stringify([repositoryId, changeRef, "repair", nextRevision, fixer.id])
+    : `${changeRef}:repair:r${nextRevision}:${fixer.id}`;
   const targetDefectIds = (job.findings ?? []).map(id => defectIdentityId(changeRef, id));
   const resolvedDefectIds = [];
   const incompleteDefectIds = [];
@@ -391,6 +377,7 @@ export function revise(ctx, p, fixer, job) {
   const introducedDefectIds = p.bugs.slice(beforeIntroduce).map(b => b.identity.defectId);
   (p.repair.attempts ??= []).push({
     repairId,
+    repositoryId,
     targetId: changeRef,
     actorId: fixer.id,
     assisted: Boolean(job.assisted),
@@ -453,7 +440,7 @@ export function validateDefects(p) {
         typeof b.assigned !== "boolean" || !b.found && (b.assigned || b.attempts) ||
         !b.assigned && b.units !== initial || b.resolved !== p.resolved.includes(b) ||
         identity && (identity.defectId !== defectIdentityId(p.id ?? p.key, b.id) ||
-          identity.repositoryId !== (p.repo ?? "default") ||
+          identity.repositoryId !== (p.repositoryId ?? p.repo ?? "default") ||
           identity.originatingChangeId !== String(p.id ?? p.key) ||
           identity.originatingRevision !== String(b.origin) ||
           identity.parentDefectId === identity.defectId ||

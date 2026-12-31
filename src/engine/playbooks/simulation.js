@@ -51,7 +51,7 @@ import { architectureGate, architectureReport, architectureSummary, architecture
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 import { applyMergeToTesting, evaluateExploratoryReviewTesting, evaluateTestingOnPRCheck, initializeTesting,
-  inspectActorQualityBeliefs, inspectTestingCheck, inspectTestingDefect, interveneTesting, notifyTestingIncident,
+  inspectActorQualityBeliefs, inspectTestingCheck, inspectTestingDefect, inspectTestingEvidence, inspectTestingIncident, interveneTesting, notifyTestingIncident,
   produceTestingDefects, qualitySummary, recordTestingInvestigation, recordTestingTriageAndRepair,
   saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
 import {
@@ -97,6 +97,7 @@ function item(ctx, e, initial = false) {
     domain, priority: e.work?.priority ?? "maintenance", regions,
     specification: createSpecification(ctx.config.specifications, e, ctx.seed),
     ...(e.kind === "pull" && { initial, repo: e.repo || ctx.model.name, identity: identity(ctx.model, e),
+      ...(!e.repo && ctx.model.repositoryId && { repositoryId: ctx.model.repositoryId }),
       files: e.work?.files ?? fork(ctx.main, domain, regions),
       history: changeHistory(ctx, e.repo || ctx.model.name, domain, regions) }),
     author, sponsor, contributors: [author, sponsor].filter(Boolean), required: e.work?.requiredReviewers ?? ctx.config.requiredReviewers,
@@ -592,13 +593,14 @@ function restore(host, step, input) {
           e.checks !== "failure" && !(e.checks === "pending" && (p.ci || p.readyRun)) || !run.test || run.target != null ||
           !validBuild(run, true)))) fail("Stale saved playbook item");
     if (p.kind === "pull") {
-      if (p.repo !== (e.repo || ctx.model.name) || !Number.isSafeInteger(p.opened) || p.opened < 0 || p.opened > ctx.now ||
+      if ((p.repositoryId ?? p.repo) !== (e.repo || ctx.model.repositoryId || ctx.model.name) ||
+          !Number.isSafeInteger(p.opened) || p.opened < 0 || p.opened > ctx.now ||
           !Number.isSafeInteger(p.episode) || p.episode < 1 || !(ctx.epochs.get(id) >= p.episode) ||
-          !same(JSON.parse(p.key).slice(0, 3), [p.repo, id, p.episode]) || !same(p.regions, regionsOf(ctx.seed, e, ctx.model.name)) ||
+          !same(JSON.parse(p.key).slice(0, 3), [p.repo, id, p.episode]) || !same(p.regions, regionsOf(ctx.seed, e, p.repo)) ||
           !p.revision && p.key !== JSON.stringify([p.repo, id, p.episode, p.head])) fail("Invalid saved pull identity");
       validateRoute(ctx, p, e);
       validateDefects(p);
-      validateFiles(p.files, pathsOf(p.domain, regionsOf(ctx.seed, e, ctx.model.name)), "saved pull");
+      validateFiles(p.files, pathsOf(p.domain, p.regions), "saved pull");
       if (!Array.isArray(p.history) || p.history.length && p.history.length !== p.regions.length ||
           p.history.some((row, i) => row?.region !== p.regions[i] || !counts(row, { recent: 0, prior: 0 })))
         fail("Invalid saved pull history");
@@ -958,23 +960,24 @@ export function createPlaybooks(host, saved) {
   // Called at mutation boundaries, not on the next render: green followed by red is a new episode even in one tick.
   function observe(before, model, landing) {
     if (!ctx) return;
-    if (before.name !== model.name) ctx.seed = host.game.seed ?? model.name;
+    const changedRepository = (before.repositoryId ?? before.name) !== (model.repositoryId ?? model.name);
+    if (changedRepository) ctx.seed = host.game.seed ?? model.name;
     ctx.model = model;
-    if (ctx.discussion && before.name !== model.name) {
+    if (ctx.discussion && changedRepository) {
       delete ctx.discussion;
       const { deliberation: _removed, ...config } = ctx.config;
       ctx.config = config;
     }
-    if (ctx.architecture && before.name !== model.name) ctx.architecture = createArchitecture(ctx.config.architecture);
+    if (ctx.architecture && changedRepository) ctx.architecture = createArchitecture(ctx.config.architecture);
     if (ctx.adoption) {
-      if (before.name !== model.name) ctx.adoption = population(ctx);
+      if (changedRepository) ctx.adoption = population(ctx);
       else productChanges(ctx, before, host.production);
     }
     const s = ctx.integration;
     if (s && !landing) {
       const workflows = m => m.entities.filter(e => e.kind === "run" &&
         e.workflow.on.some(t => t === "pull_request" || t === "merge_group")).map(e => [e.id, e.workflow]);
-      if (before.name !== model.name || before.branch.label !== model.branch.label ||
+      if (changedRepository || before.branch.label !== model.branch.label ||
           before.branch.townbyte?.main !== model.branch.townbyte?.main || !same(before.branch.files, model.branch.files)) {
         s.baseVersion++;
         invalidate(ctx, 0, "base changed");
@@ -992,7 +995,7 @@ export function createPlaybooks(host, saved) {
       if (before.people.some(person => !model.byId.has(person.id))) advisor.notify("departure");
       else if (model.people.some(person => !before.byId.has(person.id))) advisor.notify("team");
     }
-    if (before.name !== model.name && ctx.org) {
+    if (changedRepository && ctx.org) {
       ctx.community = communityState();
       initializeOrganization(ctx, undefined, []);
     } else if (before.people !== model.people) syncResidents(ctx, before.people);
@@ -1010,7 +1013,7 @@ export function createPlaybooks(host, saved) {
     }
     for (const id of ids) {
       const old = before.byId.get(id), e = model.byId.get(id);
-      if (before.name === model.name && old && e && old.kind === e.kind && old.state === e.state &&
+      if (!changedRepository && old && e && old.kind === e.kind && old.state === e.state &&
           old.checks === e.checks && old.requireCI === e.requireCI && old.stack?.ciBlocked === e.stack?.ciBlocked &&
           JSON.stringify(old.requiredChecks) === JSON.stringify(e.requiredChecks) &&
           old.mergeSha === e.mergeSha && old.review === e.review && old.author === e.author && old.assignee === e.assignee &&
@@ -1100,14 +1103,14 @@ export function createPlaybooks(host, saved) {
         ctx.items.delete(id);
         continue;
       }
-      const same = p && p.kind === e.kind && before.name === model.name && old?.repo === e.repo;
+      const same = p && p.kind === e.kind && !changedRepository && old?.repo === e.repo;
       if (!same || p.head !== headOf(e) || p.domain !== domainOf(e) || old?.author !== e.author ||
           old?.base !== e.base || old?.mergeSha !== e.mergeSha || old?.sourceMerge?.head !== e.sourceMerge?.head || old?.sourceMerge?.base !== e.sourceMerge?.base ||
           old?.work?.reviewRoute !== e.work?.reviewRoute ||
           ctx.architecture && JSON.stringify(old?.work?.operations) !== JSON.stringify(e.work?.operations) ||
           JSON.stringify(old?.work?.responsePlan) !== JSON.stringify(e.work?.responsePlan) ||
           old?.work?.authorId !== e.work?.authorId || old?.work?.sponsor !== e.work?.sponsor ||
-          JSON.stringify(p.regions) !== JSON.stringify(regionsOf(ctx.seed, e, model.name)) ||
+          JSON.stringify(p.regions) !== JSON.stringify(regionsOf(ctx.seed, e, p.repo ?? model.name)) ||
           (e.work?.files ? JSON.stringify(p.files) !== JSON.stringify(e.work.files) : old?.work?.files)) {
         cancel(id, "Target replaced");
         const alert = same && p.alert;
@@ -2323,6 +2326,8 @@ export function createPlaybooks(host, saved) {
     testing: (truth = false) => testingSnapshot(ctx, truth === true),
     inspectDefect: (defectId, truth = false) => inspectTestingDefect(ctx, defectId, truth === true),
     inspectTestingCheck: (checkId, truth = false) => inspectTestingCheck(ctx, checkId, truth === true),
+    inspectTestingIncident: id => inspectTestingIncident(ctx, id),
+    inspectTestingEvidence: (id, evidenceId) => inspectTestingEvidence(ctx, id, evidenceId),
     inspectQualityBeliefs: actorId => inspectActorQualityBeliefs(ctx, actorId),
     qualitySummary: (truth = false) => qualitySummary(ctx, truth === true),
     testingIntervene: (action, options = {}) => {
@@ -2373,7 +2378,7 @@ export function createPlaybooks(host, saved) {
       if (ctx?.testing && incident && !incident.unverified) {
         notifyTestingIncident(ctx, {
           incidentId: String(incident.id),
-          componentIds: incident.suspect ? [incident.suspect] : [],
+          componentIds: incident.suspect && incident.suspect !== "unknown" ? [incident.suspect] : [],
           severity: 0.75,
           participants: incident.owner ? [incident.owner] : [],
           broadcast: false,
@@ -2381,7 +2386,8 @@ export function createPlaybooks(host, saved) {
       }
       if (ctx?.org && incident?.resolved && !incident.unverified && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
         ctx.org.resolution = incident.id;
-        const p = { repo: ctx.model.name, domain: "ops", regions: [incident.suspect] };
+        // Recovery establishes operations experience, not knowledge of a suspected cause.
+        const p = { repo: ctx.model.name, domain: "ops", regions: ["incident-response"] };
         const effortSeconds = Math.round(incident.engineeringHours * HOUR);
         participate(ctx, incident.owner, "response", effortSeconds);
         practice(ctx, incident.owner, p, 1, "resident", `incident:${incident.id}:${incident.owner}`);
@@ -2401,7 +2407,7 @@ export function createPlaybooks(host, saved) {
               context: {
                 target: String(incident.id),
                 domain: "ops",
-                components: incident.suspect ? [incident.suspect] : [],
+                components: [],
                 revision: 0,
               },
               evidence: {

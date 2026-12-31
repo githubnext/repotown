@@ -233,6 +233,14 @@ force approval, review duration, comments or escaped defects in one direction.
 
 ## TRACE: next independent tests and limitations
 
+Phase 2C.10 separates approval, qualifying repair verification, distinct
+detectors and structural independence. The [confirmation measurement](testing-effectiveness.md#123-structural-confirmations)
+does not recode Study H or the K1–K2 review obligations. Unknown model,
+interpretation or oracle lineage is not independent corroboration. The old
+five-factor testing comparison (−14.333 escapes) cannot identify the effect of
+changing agents. [Paired interventions](testing-effectiveness.md#135-paired-reassessment-trace-v2)
+measure that switch separately on fixed synthetic intake, not human calibration.
+
 The worker regression in `test/developer-model.test.mjs` replays both bundles
 with their recorded arm configurations, seeds, batch sizes and horizons.
 It checks the measurement version, terminal position and all 480 published

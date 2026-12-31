@@ -153,6 +153,10 @@ export function withPlanetariums(model, tiles) {
 function normalize(input, previous = null) {
   if (!input || typeof input !== "object" || Array.isArray(input)) fail("state must be an object");
   const name = text(input.name, "name", 100) || "repository";
+  const repositoryId = input.repositoryId;
+  if (repositoryId != null && (typeof repositoryId !== "string" || !repositoryId.trim() || repositoryId.length > 256)) {
+    fail("Invalid repositoryId");
+  }
   const stars = input.stars;
   if (stars != null && (!Number.isSafeInteger(stars) || stars < 0)) fail("stars must be a non-negative integer");
   const repo = REPO.test(name) ? name : "";
@@ -502,6 +506,7 @@ function normalize(input, previous = null) {
     if (value) events.push({ time: text(o.time, `events[${i}] time`, 40), text: value });
   });
   return { name, repo, host, stars, url: repo && host ? `${host}/${repo}` : "", branch: byId.get(HALL), entities, people, flows, events, byId,
+    ...(repositoryId && { repositoryId }),
     ...(repositoryChecks && { requiredChecks: repositoryChecks }),
     ...(input.debt != null && { savedDebt: readDebt(input.debt) }) };
 }

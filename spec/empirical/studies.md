@@ -371,6 +371,15 @@ Pattern-Oriented Modeling (POM) reference patterns, and the four-tier
 epistemic separation between empirical findings, scenario calibration targets,
 assumed behavioral mechanisms, and unvalidated research hypotheses.
 
+`./repotown studies describe testing-agent-independence --fields treatmentAudit --json`
+and MCP `study_describe` compare normalized settings, workload changes and
+implicit legacy changes to model materials. `equivalent-settings` means no
+setting changed, not proof of equal outcomes. `single-setting` is not a
+guarantee of exposure. `total-policy-only` arms cannot isolate a mechanism.
+Use the [paired validation diagnostics](testing-effectiveness.md#135-paired-reassessment-trace-v2)
+for the latter question. These diagnostics do not relabel saved measurements,
+override Study decisions or imply external validation.
+
 | Study | ID | Research focus and primary contrast |
 |---|---|---|
 | **A** | `testing-strategy-comparison` | Compares the 8 composable testing strategies under equal budgets across logic-heavy, UI/workflow-heavy, and specification-ambiguous defect mixes on unique confirmed defects, escaped severity, and $MDV$. |

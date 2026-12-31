@@ -6,6 +6,7 @@ import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trust.js";
+import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
 import {
   catalog, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
 } from "../../public/studies.js";
@@ -998,6 +999,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       count: Object.keys(resolvedArms).length,
       definitions: resolvedArms,
     },
+    ...(templateId.startsWith("testing-") && { treatmentAudit: testingTreatmentAudit(resolvedArms, referenceArm) }),
     design: {
       steps: effectiveSteps,
       maxSteps: recipe.steps,

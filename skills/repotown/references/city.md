@@ -4399,6 +4399,7 @@ code.
   | `events` | The last 200 world events, newest first. `type` matches exactly, or as a prefix when it ends in `:` (`npc:`). |
   | `errors` | NPC script errors with script and message. |
   | `economy` | The AI Credits ledger, when the game has one. |
+  | `quality` | Read `{city, kind, quality}` through City CLI or WebMCP without advancing time. `kind` defaults to `summary`; use `incident`, `defect`, `check` or `trust` with the exact `ref`, or `evidence` with a defect `ref` and exact receipt ID in `match`. For example, `{"what":"quality","kind":"incident","ref":"outage-1"}`. No hidden mode. A null result need not mean absence. |
   | `repairs` | [Repair diagnostics](contributes.md#inspect-simulated-pr-repairs). Filter by `ref`, `state` or `match`; page with `offset` and `limit`. Only `hidden: true` includes individual defect records for open PRs. |
   | `recovery` | [Recovery ledger](playbooks.md#recovery-policies). Page complete attempt chains with `offset` and `limit`; use `ref` for episode or correlation ID, `state` for decision and `match` for failure class. Metrics and remaining budget are repository-wide, or null when absent. |
   | `specifications` | [Specs, tests and code](playbooks.md#model-specifications-tests-and-code), local/remote artifacts, test stability and unique behavior coverage, findings and Actions evidence including flaky failures. Filter by `ref`, `state` or `match`. Only explicit `hidden: true` returns aggregate experimental intent metrics. |

@@ -177,6 +177,23 @@ their explicit adapters and never bypass the world or GitHub event rules.
 The [modeling inventory](modeling-inventory.md) records current mechanism
 owners, known overlaps and the incremental consolidation sequence.
 
+**Quality evidence (2C.10).** `playbooks/testing.js` remains the native
+entry point and orders PR synchronization, checks, investigation work and NPC
+decisions. The same `ctx.testing` is indexed, compacted and restored by
+`testing-state.js`; `testing-verification.js` consumes actual repair attempts
+and exercised components, and `testing-incidents.js` records symptoms and
+evidence-backed associations. None owns a second labor or money ledger.
+`testing-observations.js` builds the operational projection used by Clover,
+City CLI/WebMCP and town Studies. Only explicit scientific reads select truth.
+
+The native and weekly adapters share `defect-identity.js`, `testing-evidence.js`
+(observation receipts), `testing-provenance.js` (source comparisons) and
+`testing-model.js` (detection, beliefs and settlement). The validation suite
+uses `testing-contrasts.js` to pair existing `testing-study.js` tracks. Study
+description audits read effective settings, not simulated observations. These
+dependencies point from adapters to pure modules; the kernels neither call
+the town orchestrator nor require Node or a diagnostic simulation.
+
 ```mermaid
 C4Component
   title Level 3.2 - City Simulation Engine & In-Game Clover (src/engine/)

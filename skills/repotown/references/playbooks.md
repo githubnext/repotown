@@ -2093,6 +2093,21 @@ supplied green run has already elapsed but can reveal a modeled finding
 only if a `pull_request` workflow includes an automated test step.
 External red checks alone are not a diagnosed defect.
 
+`report-incident` records a symptom. It cannot discover defects by guessing
+IDs or naming a component. Inspect the report with `/testing incident ID`;
+only confirmed associations teach an escape. A trusted scenario can supply
+explicit causes; a revised diagnosis cites an investigation and its observations.
+Use `{repositoryId, changeId, defectId}` when local IDs repeat. `inspectDefect`
+accepts this reference; use the stable repository ID, not a fork's shared SHA.
+For campaign comparisons also namespace the key by run or branch.
+
+Replay the original check, attempt and evidence identities, not a new attempt
+number. `saveTesting` preserves up to 4,096 unique observations per defect,
+including 64 detailed rows. A full receipt set rejects additional observations;
+missing historical receipts are not permission to charge again. A different
+reviewer or test asset is not automatically independent: inspect shared oracle,
+specification, context and model sources before interpreting confirmations.
+
 1. **Produce.** `work.initialQuality` then `health` supply initial quality
    on a 0–100 scale. Otherwise use domain competency (external human: seeded
    60–95), engine health or the mean of sponsor competency and engine health,

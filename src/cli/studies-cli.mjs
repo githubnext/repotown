@@ -293,6 +293,8 @@ export const studiesCommand = {
             ...(d.odd?.path ? [`ODD:        ${d.odd.path}`] : []),
             `Reference:  ${d.arms?.referenceArm ?? "n/a"}`,
             `Arms (${d.arms?.count ?? 0}):   ${(d.arms?.names ?? []).join(", ")}`,
+            ...(d.treatmentAudit?.comparisons ?? []).map(c => `  ${c.arm}: ${c.interpretation} (${c.factors.join(", ") || "no change"})`),
+            ...(d.treatmentAudit?.unsupported ?? []),
             `Design:     ${d.design?.totalTrials ?? 0} trial(s) (${d.arms?.count ?? 0} arm(s) × ${d.design?.seeds?.length ?? 0} seed(s), ${d.design?.steps ?? 1} step(s))`,
             ...(d.parameters?.items?.length ? [`Parameters: ${d.parameters.items.map((/** @type {any} */ p) => `${p.name}:${p.protoType}`).join(", ")}`] : []),
             `Metrics:    ${(d.metrics?.items ?? []).map((/** @type {any} */ m) => `${m.name} (${m.unit}, ${m.direction})`).join(", ")}`,
