@@ -179,6 +179,7 @@ function toState(model, includeDebt = true) {
     ...(model.branch.files && { files: model.branch.files.map(f => ({ ...f })) }),
     ...(model.branch.townbyte && { townbyte: model.branch.townbyte }) };
   const out = { name: model.name, host: model.host || false, branch,
+    ...(model.repositoryId && { repositoryId: model.repositoryId }),
     features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], secrets: [], variables: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   if (model.requiredChecks) out.requiredChecks = model.requiredChecks;

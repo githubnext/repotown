@@ -83,7 +83,7 @@ function defect(ctx, p, pull, size, id, type, lineage = null) {
   const changeRef = p.id ?? p.key;
   const identity = createDefectIdentity({
     defectId: defectIdentityId(changeRef, id),
-    repositoryId: p.repo ?? "default",
+    repositoryId: p.repositoryId ?? p.repo ?? "default",
     originatingChangeId: String(changeRef),
     originatingRevision: p.revision,
     introducedAt: ctx.now,
@@ -285,7 +285,7 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
       found ||= b.blocking;
     }
   }
-  verifyNativeRepairs(
+  if (!ctx.testing) verifyNativeRepairs(
     p,
     reviewer ? reviewer.id : "CI",
     reviewer ? `review:${p.id}:r${p.revision ?? 0}:${reviewer.id}` : `ci:${p.id}:r${p.revision ?? 0}`,
@@ -453,7 +453,7 @@ export function validateDefects(p) {
         typeof b.assigned !== "boolean" || !b.found && (b.assigned || b.attempts) ||
         !b.assigned && b.units !== initial || b.resolved !== p.resolved.includes(b) ||
         identity && (identity.defectId !== defectIdentityId(p.id ?? p.key, b.id) ||
-          identity.repositoryId !== (p.repo ?? "default") ||
+          identity.repositoryId !== (p.repositoryId ?? p.repo ?? "default") ||
           identity.originatingChangeId !== String(p.id ?? p.key) ||
           identity.originatingRevision !== String(b.origin) ||
           identity.parentDefectId === identity.defectId ||
