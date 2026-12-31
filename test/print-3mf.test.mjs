@@ -1,9 +1,24 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
-import { profile, trays } from "../scripts/print-3mf.mjs";
+import { connectUrl, profile, trays } from "../scripts/print-3mf.mjs";
+
+test("Connect imports a local absolute path and a separately encoded display name", () => {
+  const file = "prints/Blue & green #1.gcode.3mf";
+  const url = connectUrl(file, "Blue & green #1");
+  assert.equal(url, `bambu-connect://import-file?path=${encodeURIComponent(resolve(file))}&name=Blue%20%26%20green%20%231&version=1.0.0`);
+});
+
+test("Connect cannot request a headless print or silently ignore LAN options", () => {
+  for (const option of [["--print"], ["--printer", "desk"], ["--ams-map", "0"]]) {
+    const result = spawnSync(process.execPath, ["scripts/print-3mf.mjs", "part.3mf", "--connect", "a1mini", ...option], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--connect cannot be combined/);
+  }
+});
 
 test("headless slicing resolves inherited Studio settings and machine templates", t => {
   const root = mkdtempSync(join(tmpdir(), "repotown-profiles-"));

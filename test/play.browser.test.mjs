@@ -222,18 +222,26 @@ cityTest("The title screen links to printable stickers and board game downloads"
     };
     const part = document.querySelector("#print-part");
     const command = () => document.querySelector("#print-command").textContent;
+    const cart = () => document.querySelector("#filament-cart a").href;
+    const markCart = cart();
     const mark = command();
     part.value = "terrain-lawn.3mf";
     part.dispatchEvent(new Event("change"));
     document.querySelector("#print-preset").click();
     document.querySelector("#print-reels").click();
     document.querySelector("#game-reels").click();
-    return { mark, command: command(), labels: [...document.querySelectorAll("#reels li")].map(el => el.textContent),
+    return { mark, markCart, command: command(), connect: document.querySelector("#connect-command").textContent,
+      cart: cart(), product: document.querySelector("#reels a").href,
+      labels: [...document.querySelectorAll("#reels li")].map(el => el.textContent),
       preset: await files["repotown-terrain-lawn-preset.json"], reels: await files["repotown-terrain-lawn-reels.json"],
       inventory: await files["repotown-game-reels.json"], parts: part.options.length - 1 };
   });
   assert.match(plan.mark, /repotown-mark\.3mf --printer desk --print$/);
   assert.match(plan.command, /repotown-terrain-lawn\.3mf --printer desk --print$/);
+  assert.match(plan.connect, /repotown-terrain-lawn\.3mf --connect p1s$/);
+  assert.equal(plan.markCart, "https://us.store.bambulab.com/cart/41078274654344:1,41135419228296:1,43257238290568:1,565815336288092167:1?storefront=true");
+  assert.equal(plan.cart, "https://us.store.bambulab.com/cart/41078274654344:1?storefront=true");
+  assert.equal(plan.product, "https://us.store.bambulab.com/products/pla-basic-filament?id=41078274654344");
   assert.deepEqual(plan.reels.map(reel => reel.target), plan.preset.filament_colour);
   assert.equal(plan.labels.length, 1);
   assert.ok(plan.labels[0].includes(plan.reels[0].name) && plan.labels[0].includes(plan.reels[0].code));

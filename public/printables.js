@@ -151,11 +151,35 @@ const plan = derived(() => {
   if (entry) return { name: `repotown-${entry.name}`, ...pieceJob(entry) };
   return { name: "repotown-mark.3mf", settings: markSettings, reels: bambuReels(markSettings) };
 }, { signal });
+
+// US pla-basic-filament offers (1 kg, Dec 2026) by color code. Some IDs exceed Number.MAX_SAFE_INTEGER.
+const offers = {
+  "10100": ["41078274687112", "Spool"], "10101": ["41078274654344", "Spool"], "10102": ["40475106803848", "Refill"],
+  "10103": ["41211562819720", "Spool"], "10104": ["42844628975752", "Refill"], "10105": ["42844629008520", "Refill"],
+  "10200": ["41078274621576", "Spool"], "10201": ["40475106771080", "Refill"], "10202": ["41884192211080", "Refill"],
+  "10203": ["40475106902152", "Refill"], "10204": ["565815336288092173", "Spool"], "10205": ["43045591679112", "Refill"],
+  "10300": ["807090194875465728", "Spool"], "10301": ["565815336288092167", "Spool"], "10400": ["40475106836616", "Refill"],
+  "10401": ["41884191195272", "Refill"], "10402": ["565815336288092161", "Spool"], "10501": ["41135419228296", "Spool"],
+  "10502": ["43257238290568", "Spool"], "10503": ["43045598167176", "Refill"], "10601": ["41142110093448", "Spool"],
+  "10602": ["40475106869384", "Refill"], "10603": ["43257238749320", "Spool"], "10604": ["43045599215752", "Refill"],
+  "10605": ["43045596921992", "Refill"], "10700": ["41884191752328", "Refill"], "10701": ["565815336288092179", "Spool"],
+  "10800": ["40475106967688", "Refill"], "10801": ["41884190703752", "Refill"], "10802": ["565815336288092185", "Spool"],
+};
+const store = "https://us.store.bambulab.com";
+render(document.querySelector("#filament-cart"), h => {
+  const items = plan.get().reels.map(reel => `${offers[reel.code][0]}:1`);
+  return h("a", { class: "button secondary", target: "_blank", rel: "noopener noreferrer",
+    href: `${store}/cart/${items.join(",")}?storefront=true` }, `Add to US cart (${items.length})`);
+}, { signal });
 render(document.querySelector("#reels"), h => plan.get().reels.map(reel =>
   h("li", {}, h("i", { "aria-hidden": "true", style: { background: reel.color } }),
-    h("div", {}, h("strong", {}, `${reel.tray} · ${reel.name}`), h("span", { class: "meta" }, `${reel.code} · ${reel.target}`)))), { signal });
+    h("div", {}, h("a", { href: `${store}/products/pla-basic-filament?id=${offers[reel.code][0]}`,
+      target: "_blank", rel: "noopener noreferrer" }, `${reel.tray} · ${reel.name}`),
+    h("span", { class: "meta" }, `${offers[reel.code][1]} · ${reel.code} · ${reel.target}`)))), { signal });
 render(document.querySelector("#print-command"), () =>
   `node scripts/print-3mf.mjs ${plan.get().name} --printer desk --print`, { signal });
+render(document.querySelector("#connect-command"), () =>
+  `node scripts/print-3mf.mjs ${plan.get().name} --connect p1s`, { signal });
 render(document.querySelector("#print-status"), () => printStatus.get(), { signal });
 const printButtons = all("#bambu-lab button");
 effect(() => {

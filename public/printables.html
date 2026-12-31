@@ -80,7 +80,7 @@
     gap:12px; padding:0; list-style:none }
   #reels li { display:flex; align-items:center; gap:10px; font-size:14px }
   #reels i { width:32px; height:32px; border:1px solid var(--border); border-radius:50%; flex:none }
-  #reels strong, #reels span { display:block }
+  #reels span { display:block }
   #town { position:fixed; left:-10000px; top:0; width:960px; height:640px }
   @page { size:4in 7in; margin:0 }
   @media print {
@@ -208,13 +208,20 @@
       <button type="button" class="secondary" id="print-reels">Reels JSON</button>
     </div>
     <small role="status" id="print-status"></small>
-    <h3>Bambu PLA Basic reels</h3>
-    <p>Suggested matches in default AMS tray order. Each entry shows the reel number and the model’s target color.</p>
+    <div class="toolbar">
+      <h3>Bambu PLA Basic reels</h3>
+      <span id="filament-cart"></span>
+    </div>
+    <p>Suggested matches in AMS tray order, one 1 kg pack per color. Refills need reusable spools. If the US cart doesn’t fill, use the individual color links.</p>
     <ul id="reels"></ul>
     <h3>Print from the command line</h3>
     <p>After <a href="https://github.com/githubnext/repotown/blob/main/skills/repotown/references/tiles.md#print-from-the-command-line">CLI setup</a>, run from the RepoTown checkout with the downloaded file. Replace <strong>desk</strong> with your printer profile.</p>
     <code id="print-command"></code>
     <p><strong>--print starts the job immediately.</strong> Omit it to preview the tray mapping offline. Check the reels and clear the bed before printing.</p>
+    <h3>Open in Bambu Connect</h3>
+    <p>To confirm the print in <a href="https://wiki.bambulab.com/en/software/bambu-connect">Bambu Connect</a> instead, replace <strong>p1s</strong> with your printer model. This uses Studio to slice but doesn’t require a LAN profile.</p>
+    <code id="connect-command"></code>
+    <p>Choose the printer and check the plate and AMS mapping in Connect, then select <strong>Send</strong>.</p>
   </div>
 </section>
 

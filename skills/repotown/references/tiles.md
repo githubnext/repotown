@@ -30,19 +30,27 @@ These are approximate matches, not measured print colors. **All game reels**
 and `reels.json` inside the game ZIP group parts by reel code. A reel can
 occupy different trays for different parts; this lists colors, not spool quantities.
 
-In a source checkout, install `unzip`, [Bambu Studio](https://github.com/bambulab/BambuStudio/releases)
-and the `bambu` CLI from [bambu-rs](https://github.com/sksat/bambu-rs/releases).
-Configure a named LAN printer once with `bambu config add --help`. Its model
-selects the stock machine, process and filament profiles (`a1mini`, `a1`,
-`p1s`, `p2s`, `x1`, `x1c` or `x1e`). Keep printer credentials in that local
-profile, not in the 3MF. Set the paths for your Studio installation, for example:
+**Add to US cart** uses a [cart permalink](https://shopify.dev/docs/apps/build/checkout/create-cart-permalinks)
+for the selected part, not the whole town. Check the quantities and packaging
+before buying. It requests one 1 kg pack of each color, with a spool where
+listed. Refills require reusable spools. If the storefront doesn't accept the
+permalink, each color links directly to its [US store variant](https://us.store.bambulab.com/products/pla-basic-filament).
+
+In a source checkout, install `unzip` and [Bambu Studio](https://github.com/bambulab/BambuStudio/releases).
+Supported models are `a1mini`, `a1`, `p1s`, `p2s`, `x1`, `x1c` and `x1e`.
+Set the paths for your Studio installation, for example:
 
 ```sh
 export BAMBU_STUDIO=/opt/BambuStudio/AppRun
 export BAMBU_PROFILES=/opt/BambuStudio/resources/profiles/BBL
 ```
 
-To slice and start one print on a printer named `desk`:
+### Unattended LAN printing
+
+Install the `bambu` CLI from [bambu-rs](https://github.com/sksat/bambu-rs/releases).
+Configure a named LAN printer once (see `bambu config add --help`). Its model
+selects the stock machine, process and filament profiles. Keep credentials in
+that local profile, not in the 3MF. To start one print on a printer named `desk`:
 
 ```sh
 node scripts/print-3mf.mjs public/repotown-mark.3mf --printer desk --print
@@ -54,6 +62,23 @@ with `--ams-map 3,0,1,2` for a four-color part loaded in that order. Use only
 trusted RepoTown exports. Check that the printer profile, plate and loaded
 reels match and the bed is clear before using `--print`: it uploads and starts
 the job without a confirmation prompt.
+
+### Bambu Connect
+
+Install [Bambu Connect](https://wiki.bambulab.com/en/software/bambu-connect)
+on the computer running the command. Use your actual printer model instead
+of `p1s`. No `bambu-rs` profile is needed.
+
+```sh
+node scripts/print-3mf.mjs public/repotown-mark.3mf --connect p1s
+```
+
+The command saves a uniquely named `.gcode.3mf` beside the model and opens
+it with `bambu-connect://import-file`. Keep the file until the transfer is
+complete. If the desktop has no URL handler, import the printed path manually.
+Connect supports import, **not automatic start**: select the plate, click
+**Print**, check printer, plate and filament mapping, then click **Send**.
+Don't combine `--connect` with `--printer`, `--ams-map` or `--print`.
 
 ## Replace tile geometry
 
