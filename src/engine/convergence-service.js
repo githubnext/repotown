@@ -9,6 +9,7 @@ export function observeReviewerService(world, reviewers, membership, options = {
   const exposure = {};
   world.playbooks.observeReviewerStudy({
     ...options, human: occupation.human, service: occupation.service,
+    ...(options.quotation && { quotations: new WeakMap() }),
     reviewStage: lifecycle.reviewStage, reviewWork: lifecycle.reviewWork, reviewCancelled: lifecycle.reviewCancelled,
     exposure(key) { exposure[key] = (exposure[key] ?? 0) + 1; },
   });

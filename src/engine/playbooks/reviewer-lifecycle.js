@@ -4,7 +4,9 @@ import { developer } from "./settings.js";
 
 export function reviewAssignment(ctx, pull, entity, job, size) {
   const person = developer(ctx.config, job.owner);
+  const quotation = ctx.reviewStudy?.quotations?.get(job);
   return {
+    ...(quotation && { quotation }),
     domain: pull.domain, familiarity: person.familiarity ?? null,
     approvalSeats: pull.humanGoal ?? pull.required ?? null,
     checks: entity.checks ?? null,

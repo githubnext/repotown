@@ -8,7 +8,8 @@ import { availableActor } from "./organization.js";
 import { connect } from "./relationships.js";
 import { interpret } from "./deliberation-town.js";
 import { quoteDebt } from "../debt.js";
-import { planArchitecture, reviewEffort } from "./architecture.js";
+import { planArchitecture } from "./architecture.js";
+import { assignReview } from "./review-quotation.js";
 import { indexOfGraph } from "../software/graph.js";
 import { costOfAdaptation } from "../software/planning.js";
 import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
@@ -226,8 +227,8 @@ export function assignment(ctx, offer) {
   const person = developer(ctx.config, owner), item = ctx.items.get(target);
   const samples = [...key, rule];
   const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
-  const base = (offer.verificationMinutes ?? sample(minutes(model, "work"), ...samples, "work")) * 60 * size +
-    (action === "review" ? reviewEffort(item) * 60 : 0);
+  const quotation = action === "review" && assignReview(offer, item);
+  const base = (quotation ? quotation.minutes : sample(minutes(model, "work"), ...samples, "work") * size) * 60;
   let effort = action === "code" && ctx.org ? 60 * Math.ceil(base / 60 * (1 - .35 * knowledge(ctx, owner, item))) : base;
   const profile = ctx.config.developerModel && ctx.org?.actors.get(owner)?.developerProfile;
   if (profile) retainDeveloperPractice(profile, ctx.now);
@@ -257,6 +258,7 @@ export function assignment(ctx, offer) {
     ...task.initial,
     ...((item.workingSpecification ?? item.specification) && { specification: structuredClone(item.workingSpecification ?? item.specification) }),
   };
+  if (quotation) ctx.reviewStudy?.quotations?.set(job, quotation);
   if (action === "review" && ctx.reviewStudy?.noPreparation && job.left) {
     job.left = 0;
     ctx.reviewStudy.exposure?.("noPreparation");
