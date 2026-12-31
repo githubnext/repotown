@@ -33,6 +33,23 @@ for (const activeBoard of [false, true]) {
   });
 }
 
+test("queued guide signals are consumed once and a finished attempt stays stopped", () => {
+  const config = { ...game, cast: { mona: "guide" } };
+  const world = createWorld(emptyCity(), config);
+  world.step();
+  world.emit("level:start");
+  const restored = createWorld(null, config, { checkpoint: copy(world.checkpoint()) });
+  let briefings = 0;
+  restored.on("level:briefed", () => briefings++);
+  for (let i = 0; i < 90; i++) { world.step(); restored.step(); }
+  assert.equal(briefings, 1);
+  assert.deepEqual(restored.checkpoint(), world.checkpoint());
+  world.stopClock();
+  const stopped = createWorld(null, config, { checkpoint: copy(world.checkpoint()) });
+  stopped.advance(.15);
+  assert.deepEqual(stopped.step().checkpoint(), world.checkpoint());
+});
+
 test("reconnecting to a recovered authority cannot retry a committed command or drop an undelivered event", () => {
   const server = createServer(emptyCity(), game);
   const request = { clientId: "one", seq: 1, ops: [{ op: "emit", type: "wave" }] };

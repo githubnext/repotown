@@ -8,6 +8,7 @@ import { canInvestigate, observationCommand, defineObservability } from "./otel-
 import { alertEvidence, investigationPlan } from "./playbooks/investigation.js";
 
 const dt = .25, week = 168;
+export const MAX_PRODUCTION_COMMANDS = 65536;
 const flightStep = throughput => Math.min(.45, throughput / 4);
 
 // Play back the last measured batch over the next interval, never predicting future requests.
@@ -634,12 +635,13 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     if (!journal) return fn;
     return (...args) => {
       const result = fn(...args);
-      commands.push({ at, name, args: structuredClone(args) });
+      if (commands.length <= MAX_PRODUCTION_COMMANDS) commands.push({ at, name, args: structuredClone(args) });
       return result;
     };
   }
   function save() {
     if (!journal) fail("Production command journal disabled");
+    if (commands.length > MAX_PRODUCTION_COMMANDS) fail("Production command journal full");
     return structuredClone({ seed, roster, config: c, initial, startHours, commands, at, repository, airport,
       ...(clockOffsetSeconds && { clockOffsetSeconds }),
       ...(Object.keys(calendars).length && { calendars }) });
@@ -663,6 +665,8 @@ export function advanceProduction(runtime, steps, copy = true) {
 }
 
 export function restoreProduction(saved) {
+  if (!Array.isArray(saved.commands) || saved.commands.length > MAX_PRODUCTION_COMMANDS)
+    fail("Invalid production command journal");
   const runtime = createProduction(saved);
   let at = 0;
   function until(time) {
@@ -671,9 +675,14 @@ export function restoreProduction(saved) {
   }
   for (const { at, name, args } of saved.commands) {
     until(at);
-    oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease", "load", "observe", "ingest"], "production command");
-    runtime[name](...args);
+    productionCommand(runtime, { name, args });
   }
+
   until(saved.at);
   return runtime;
+}
+
+export function productionCommand(runtime, { name, args }) {
+  oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease", "load", "observe", "ingest"], "production command");
+  runtime[name](...args);
 }

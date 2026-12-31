@@ -132,7 +132,11 @@ function createWorld(state, gameInput, options = {}) {
     if (!work?.actions || !work.wallet || !work.streams ||
       ![execution.streams?.npc, work.streams.economy, work.streams.quality, work.streams.actions].every(n =>
         Number.isInteger(n) && n >= 0 && n <= 0xffffffff) ||
-      cut.clock.unit !== "frame" || work.timeline !== cut.clock.position ||
+      cut.clock.unit !== "frame" || !Number.isSafeInteger(work.timeline) || work.timeline < cut.clock.position ||
+      cut.commands !== work.serial || cut.observations !== execution.workflowRunId || typeof cut.clock.stopped !== "boolean" ||
+      !Array.isArray(execution.workflowRuns) || execution.workflowRuns.length > 512 ||
+      !Array.isArray(execution.sessions) || !Array.isArray(execution.expires) ||
+      !Array.isArray(execution.errors) || execution.errors.length > MAX_ERRORS ||
       !Number.isFinite(cut.clock.time) || cut.clock.time < 0 || !(cut.clock.acc >= 0 && cut.clock.acc < game.step) ||
       !Array.isArray(execution.queue) || !Array.isArray(execution.residents) ||
       !!game.portfolio !== !!portfolio || options.live || options.replay || options.history)
@@ -441,7 +445,11 @@ function createWorld(state, gameInput, options = {}) {
     r.api = makeApi(n, r);
     npcs.set(n.id, n); runtime.set(n.id, r);
     if (saved) {
-      if (saved.actor.script !== name || !isObject(saved.program)) fail("Invalid saved NPC script");
+      if (saved.actor.script !== name || !isObject(saved.program) || !isObject(saved.actor.memory) ||
+          ![saved.actor.x, saved.actor.z, saved.actor.px, saved.actor.pz].every(Number.isFinite) ||
+          typeof saved.running !== "boolean" || !!saved.walk !== saved.actor.walking ||
+          (saved.walk && (!Array.isArray(saved.walk.path) || saved.walk.target !== saved.actor.target ||
+            !(saved.walk.d >= 0 && saved.walk.d <= saved.walk.length)))) fail("Invalid saved NPC script");
       Object.assign(n, saved.actor);
       r.walk = saved.walk;
       r.speed = saved.speed;
@@ -592,7 +600,7 @@ function createWorld(state, gameInput, options = {}) {
   }
   trackClosures(model);
   let queuedSteps = 0;
-  let clockStopped = false, stepping = false;
+  let clockStopped = cut?.clock.stopped ?? false, stepping = false;
   function dispatchQueued() {
     const events = queue; queue = [];
     for (const event of events) dispatch(event);
@@ -883,7 +891,7 @@ function createWorld(state, gameInput, options = {}) {
       if (!simulateChanges || options.cognition || options.intelligence || options.campaign || options[STUDY] ||
           options.ecosystem || options.experimentalSkills || options.portfolioLease) return "external host";
       if (stepping || queuedSteps || production?.waiting) return "incomplete tick";
-      if (production?.state && !production.portable) return "asynchronous production";
+      if (production && !production.portable) return "asynchronous production";
       if (away.size || [...runtime.values()].some(r => r.arriving || r.delivery || r.player && !r.api.self.id.startsWith("task-agent:")))
         return "portal, player or delivery in flight";
       return null;
@@ -898,7 +906,7 @@ function createWorld(state, gameInput, options = {}) {
       });
       const domains = world.saveDomains();
       const work = domains.playbooks?.work ?? domains.actions;
-      return checkpoint("town/1", configuration(), { unit: "frame", position: frame, time, acc },
+      return checkpoint("town/1", configuration(), { unit: "frame", position: frame, time, acc, stopped: clockStopped },
         { ...domains, execution: { streams: { npc: sources.npc.state() }, residents, queue, startMinute, nextResident, courier, workflowRunId, workflowRuns,
           version, weatherOverride, expires: [...expires], sessions: workflows.sessions(), clockOnly: workflows.clockOnly, errors,
           production: production?.save() } }, { commands: work.serial, observations: workflowRunId });
@@ -1140,7 +1148,7 @@ function createWorld(state, gameInput, options = {}) {
       intelligence: options.replicated ? options.intelligence : null,
       scientific,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
-      game, emit, history: options.history, get frame() { return (cut ? 0 : work?.timeline ?? 0) + frame; }, get model() { return model; },
+      game, emit, history: options.history, get frame() { return (work?.timeline ?? 0) - (cut?.clock.position ?? 0) + frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
       roster, capacity: id => options.portfolioLease && !options.portfolioLease.available(id) ? 0 : production?.capacity(id) ?? 1,
       finishReview: (token, completed) => island?.finishReview(token, completed, startMinute + Math.floor((time + dt) * 1440 / DAY + 1e-8)),

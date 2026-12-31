@@ -45,3 +45,32 @@ test("fresh Node process restores all eight continuation families", () => {
 cityTest("browser cuts transfer to Node and compatible simulations continue exactly", async ({ evaluate }) => {
   verify(await evaluate(transport));
 });
+
+cityTest("a settled production worker resumes without republishing deployment effects", async ({ evaluate }) => {
+  const result = await evaluate(async ({ RepoTown }) => {
+    const game = { seed: 42, step: .25, defaultScript: "wander",
+      production: { baseline: 0, order: ["mona"], monitoring: .5 } };
+    const settled = world => new Promise(resolve => {
+      const off = world.onProductionSettled(() => { off(); resolve(); });
+    });
+    const a = RepoTown.createWorld({ ...RepoTown.emptyCity(), deployments: [{ id: "site" }] }, game);
+    await settled(a);
+    a.setWeather("storm");
+    a.freezeDeploys(true);
+    a.step();
+    const gap = a.continuationGap();
+    await settled(a);
+    const b = RepoTown.createWorld(null, game, { checkpoint: a.checkpoint() });
+    await settled(b);
+    for (const world of [a, b]) {
+      world.freezeDeploys(false);
+      for (let i = 0; i < 12; i++) world.step();
+      await settled(world);
+    }
+    const cuts = [a, b].map(w => [w.checkpoint(), w.production, w.productionTruth()]);
+    a.disposeProduction(); b.disposeProduction();
+    return { cuts, gap };
+  });
+  assert.equal(result.gap, "incomplete tick");
+  assert.deepEqual(result.cuts[0], result.cuts[1]);
+});

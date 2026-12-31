@@ -54,12 +54,15 @@ function createServer(data, gameInput, options = {}) {
     ["town", "rows", "clients", "events"]);
   if (cut) {
     if (options.assessments || options.issueDecisions || replay || cut.domains.events.length > MAX_EVENTS ||
+        !Number.isSafeInteger(cut.domains.ord) || typeof cut.domains.paused !== "boolean" || cut.clock.unit !== "frame" ||
+        cut.domains.events.some(({ seq }, i, events) => seq !== cut.observations - events.length + i + 1) ||
         cut.clock.position !== cut.domains.town.clock.position) throw new Error("Invalid server checkpoint");
     ({ ord, paused } = cut.domains);
     revision = cut.commands;
     evSeq = cut.observations;
     for (const [key, row] of cut.domains.rows) {
-      if (rows.has(key) || row.ord > ord || row.rev > revision) throw new Error("Invalid saved server row");
+      if (rows.has(key) || !Number.isSafeInteger(row.ord) || row.ord < 1 || row.ord > ord ||
+          !Number.isSafeInteger(row.rev) || row.rev < 1 || row.rev > revision) throw new Error("Invalid saved server row");
       rows.set(key, row);
     }
     for (const [id, { ack }] of cut.domains.clients) {
@@ -395,6 +398,7 @@ function createServer(data, gameInput, options = {}) {
     data() { syncWorld(); return clone(dataOf(entries())); },
     checkpoint() {
       if (intelligence || replay) throw new Error("Cannot checkpoint externally driven server");
+      if (cardGames?.hasMatches()) throw new Error("Cannot checkpoint separate card matches");
       syncWorld();
       return checkpoint("server/1", configuration, { unit: "frame", position: world.frame },
         { town: world.checkpoint(), rows: [...rows], clients: [...clients], events, ord, paused },

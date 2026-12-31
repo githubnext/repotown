@@ -127,7 +127,8 @@ export function createCardService({ readTown, emit, catalog = null, child = null
       return {};
     } },
   };
-  return { methods, start: request => start(request, true), close() { for (const id of games.keys()) remove(id); } };
+  return { methods, start: request => start(request, true), hasMatches: () => games.size > 0,
+    close() { for (const id of games.keys()) remove(id); } };
 }
 
 export function cityCardService(world, options, extensions) {
