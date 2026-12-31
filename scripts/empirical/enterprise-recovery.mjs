@@ -186,9 +186,10 @@ export async function recoveryPanel(spec, trials, aggregate = false, jobs = 1, {
   const run = misspecification => n === 1 ? recover(spec, trials, 0, misspecification) : parallel(misspecification);
   const rows = await run(false);
   const misspecifiedRows = misspecified ? await run(true) : null;
-  const identifiability = ownershipIdentifiability(spec);
+  const identifiability = misspecified ? ownershipIdentifiability(spec) : null;
   return { version: 1, study: "The Calibrated Enterprise", source: "synthetic", protocol: "sbc-panel-v1",
-    design: spec, windows, trainingHours: WEEK, summary: recoverySummary(rows, spec), identifiability,
+    design: spec, windows, trainingHours: WEEK, summary: recoverySummary(rows, spec),
+    ...(identifiability && { identifiability }),
     ...(!aggregate && { rows }),
     ...(misspecifiedRows && { misspecifiedControl: {
       mechanism: "Daily upkeep tasks enabled in generated observations and omitted from the fitted model",
@@ -196,7 +197,7 @@ export async function recoveryPanel(spec, trials, aggregate = false, jobs = 1, {
       ...(!aggregate && { rows: misspecifiedRows }),
     } }),
     limitations: ["Within-model parameter recovery only; no protected outcomes used",
-      ...(identifiability.status === "unsupported" ? ["Owned and borrowed runner counts are not separately identified by this pre-intervention control."] : []),
+      ...(identifiability?.status === "unsupported" ? ["Owned and borrowed runner counts are not separately identified by this pre-intervention control."] : []),
       ...(misspecifiedRows ? ["The misspecified control tests response to one synthetic omitted mechanism; it is not external validation."] : []),
       "Ranks test the finite ABC algorithm, not exact inference. No detected deviation is not proof of calibration."] };
 }

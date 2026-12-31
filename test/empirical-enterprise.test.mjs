@@ -186,6 +186,8 @@ test("weekly recovery is independent of worker count, retains failures and exclu
   const run = await recoveryPanel(design, 2);
   assert.deepEqual(await recoveryPanel(design, 2, false, 2), run);
   assert.equal(run.trainingHours, 168);
+  assert.deepEqual(Object.keys(run), ["version", "study", "source", "protocol", "design", "windows", "trainingHours",
+    "summary", "rows", "limitations"]);
   assert.equal(new Set(run.rows.flatMap(r => r.seeds)).size, 8);
   assert.equal(run.summary.completed, 2);
   const summary = recoverySummary([...run.rows, { status: "empty", truth: { base: 1, borrowed: 1 } }], design);
@@ -193,9 +195,10 @@ test("weekly recovery is independent of worker count, retains failures and exclu
   assert.equal(summary.byCapacity[2].empty, 1);
   assert.ok("measures" in summary);
   assert.equal(summary.measures.total.ranks.histogram.reduce((a, b) => a + b), 2);
-  assert.equal(run.identifiability.status, "unsupported");
-  assert.deepEqual(run.identifiability.parameters, ["base", "borrowed"]);
+  assert.ok(!Object.hasOwn(run, "identifiability"));
   const control = await recoveryPanel(design, 2, false, 2, { misspecified: true });
+  assert.equal(control.identifiability.status, "unsupported");
+  assert.deepEqual(control.identifiability.parameters, ["base", "borrowed"]);
   assert.equal(control.misspecifiedControl.mechanism,
     "Daily upkeep tasks enabled in generated observations and omitted from the fitted model");
   assert.equal(control.misspecifiedControl.summary.trials, 2);
