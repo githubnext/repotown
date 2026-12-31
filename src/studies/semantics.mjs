@@ -225,6 +225,24 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
 }
 
 /**
+ * Report declared semantic differences without treating matching metadata as
+ * evidence of numerical equivalence or an independently validated model.
+ * @param {Partial<MetricMetadata>} a
+ * @param {Partial<MetricMetadata>} b
+ * @returns {string[]}
+ */
+export function metricSemanticMismatches(a, b) {
+  /** @type {(keyof MetricMetadata)[]} */
+  const fields = ["id", "unit", "direction", "population", "denominator", "observationInterval",
+    "aggregation", "version", "epistemicStatus", "sentinel", "censoredWhenSentinel", "missingData", "sourceMechanism"];
+  return fields.flatMap(field => {
+    const left = a[field], right = b[field];
+    if (left === undefined || right === undefined || left === right) return [];
+    return [`${a.name ?? a.id ?? "metric"} ${field} "${String(left)}" vs "${String(right)}"`];
+  });
+}
+
+/**
  * Compute deterministic percentile bootstrap CI of the mean via the shared canonical helper.
  * @param {readonly number[]} values
  * @param {string} seedKey

@@ -67,7 +67,10 @@ test("review-ready selects observable service outcomes and counts actual verdict
   const spec = { id: "ready-test", template, seeds: [seed], arms: Object.fromEntries([..."ACEG"].map((arm, i) =>
     [arm, { mask: 2 * i, panel: "review-ready" }])) };
   const study = await resolveStudy(spec);
-  const definition = await createStudiesService().describe(spec);
+  const service = createStudiesService();
+  const definition = await service.describe(spec);
+  const estimate = await service.estimate(spec);
+  assert.equal(estimate.sequentialAllocationHint.strategy, "preserve-complete-factorial");
   assert.equal(definition.hypotheses[0].primaryMetric, "verdicts");
   assert.deepEqual(definition.metrics.items.map(m => m.name), study.entry.metrics);
   assert.ok(!study.entry.metrics.includes("cleanMerges"));

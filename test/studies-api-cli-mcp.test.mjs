@@ -474,6 +474,11 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.equal(adoptionEstimate.sequentialAllocationHint.applicable, false);
   assert.equal(adoptionEstimate.sequentialAllocationHint.strategy, "preserve-complete-factorial");
   assert.equal(Object.hasOwn(adoptionEstimate.sequentialAllocationHint, "stage2Confirmation"), false);
+  const adoptionSingle = await service.estimate({
+    id: "adoption-single", template: "agent-adoption-verification", seeds: [3701], arms: { A: { mask: 0 } },
+  });
+  assert.equal(adoptionSingle.sequentialAllocationHint.strategy, "diagnostic-single-arm");
+  assert.equal(adoptionSingle.sequentialAllocationHint.applicable, false);
   const adoption = await service.describe("agent-adoption-verification");
   assert.ok(adoption.fidelityProfile.basis.endsWith("agent-adoption-verification.md"));
   const quote = adoption.metrics.items.find((/** @type {any} */ item) => item.name === "requestedInspectionHours");
@@ -1708,6 +1713,13 @@ test("runtime budget pause, cross-run horizon/multi-arm compare, tamper detectio
   assert.ok(mismatchedHorizonCmp.comparisons.length >= 2);
   assert.equal(mismatchedHorizonCmp.scientificOutcome.decision, "abstain");
   assert.equal(mismatchedHorizonCmp.scientificOutcome.bestCandidateArm, null);
+  const comparisonManifestPath = join(cwd, ".repotown/runs", longHorizon.runId, "manifest.json");
+  const comparisonManifestText = await readFile(comparisonManifestPath, "utf8");
+  const comparisonManifest = JSON.parse(comparisonManifestText);
+  comparisonManifest.studyMetadata.metricsMeta[0].unit = "incompatible-person-hours";
+  await writeFile(comparisonManifestPath, JSON.stringify(comparisonManifest));
+  await assert.rejects(() => service.compare(shortHorizon.runId, longHorizon.runId), /Cannot compare incompatible metric semantics/);
+  await writeFile(comparisonManifestPath, comparisonManifestText);
 
   // Comparable multi-arm cross-run comparison where the 2nd arm (`Two reviews per day`) wins names its own `${runA}:${armA}` reference!
   const multiBase = await service.run({

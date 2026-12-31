@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
+import { buildMetricsMetadata, metricSemanticMismatches } from "../src/studies/semantics.mjs";
 
 test("measurement caveats apply only to explicitly named Study metrics", () => {
   const scoped = {
@@ -30,4 +30,14 @@ test("measurement caveats apply only to explicitly named Study metrics", () => {
     assert.equal(typeof m.version, "number");
     assert.equal(typeof m.sourceMechanism, "string");
   }
+});
+
+test("comparison semantics distinguish effort, waiting, verdicts and clean delivery", () => {
+  const waiting = { id: "waiting", name: "waiting", unit: "request-hours", population: "review requests",
+    denominator: "completed and censored requests", aggregation: "sum", version: 1 };
+  assert.deepEqual(metricSemanticMismatches(waiting, { ...waiting }), []);
+  assert.match(metricSemanticMismatches(waiting, { ...waiting, unit: "person-hours" }).join(), /unit/);
+  assert.match(metricSemanticMismatches(waiting, { ...waiting, denominator: "completed requests" }).join(), /denominator/);
+  assert.match(metricSemanticMismatches({ id: "verdicts" }, { id: "cleanMerges" }).join(), /id/);
+  assert.match(metricSemanticMismatches(waiting, { ...waiting, version: 2 }).join(), /version/);
 });

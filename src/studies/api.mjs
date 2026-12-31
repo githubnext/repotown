@@ -40,6 +40,7 @@ import {
   evaluateScientificOutcome,
   explainStudyResults,
   extractMetricSeries,
+  metricSemanticMismatches,
   reduceStudyResults,
 } from "./semantics.mjs";
 import {
@@ -1543,15 +1544,10 @@ export function createStudiesService(config = {}) {
     for (const metaA of sharedMetrics) {
       const metaB = sumB.metrics.find((/** @type {any} */ mb) => mb.name === metaA.name);
       if (!metaB) continue;
-      if ((metaA.unit ?? "") !== (metaB.unit ?? "")) {
-        metricSemanticsMismatches.push(`${metaA.name} unit "${metaA.unit ?? ""}" vs "${metaB.unit ?? ""}"`);
-      }
-      if (metaA.direction !== metaB.direction) {
-        metricSemanticsMismatches.push(`${metaA.name} direction "${metaA.direction}" vs "${metaB.direction}"`);
-      }
+      metricSemanticsMismatches.push(...metricSemanticMismatches(metaA, metaB));
     }
     if (metricSemanticsMismatches.length > 0) {
-      incomparabilityReasons.push(`Mismatched metric semantics (${metricSemanticsMismatches.join("; ")}).`);
+      throw validationStudyError(`Cannot compare incompatible metric semantics (${metricSemanticsMismatches.join("; ")}).`);
     }
 
     const comparability = {

@@ -126,6 +126,13 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
       strategy: "preserve-matched-scenarios",
       summary: "Keep all policies on the same seeds within each scenario. Do not prune on held-out results.",
     };
+  } else if (definition.template === "agent-adoption-verification" && armNames.length === 1) {
+    sequentialAllocationHint = {
+      reference: "#576",
+      applicable: false,
+      strategy: "diagnostic-single-arm",
+      summary: "A single arm is diagnostic only; it cannot estimate factorial contrasts or interactions.",
+    };
   } else if (definition.factorial || definition.template === "agent-adoption-verification") {
     sequentialAllocationHint = {
       reference: "#576",
