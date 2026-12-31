@@ -935,7 +935,8 @@ function createWorld(state, gameInput, options = {}) {
     snapshot: () => ({ time, frame, ...(portfolio && { portfolio: portfolio.snapshot() }), npcs: [...npcs.values()].map(n => ({ id: n.id, script: n.script, x: n.x, z: n.z, lot: n.lot, seated: n.seated, target: n.target, walking: n.walking, speech: n.speech?.text || null, error: n.error, ...(n.carrying && { carrying: n.carrying }) })) }),
   };
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
-  const economy = createEconomy({ get time() { return time; }, emit }, game.economy, () => sources.economy());
+  const economy = createEconomy({ get time() { return time; }, get repository() { return model.name; }, emit },
+    game.economy, () => sources.economy());
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
     get frame() { return frame; }, step: dt, update, emit, on, economy, simulation,
     actionState: work?.actions,

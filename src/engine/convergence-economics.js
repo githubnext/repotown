@@ -101,7 +101,7 @@ export function economicPanel(seed) {
   const maintenance = labor.filter(r => r.category === "maintenance");
   const incident = deliveries.find(r => r.result === "outage" &&
     deliveries.some(d => d.repair?.targetDefectIds.includes(r.defect.id)));
-  const repair = labor.filter(r => r.defect === incident?.defect.id && !r.manualTest &&
+  const repair = labor.filter(r => r.defect === incident?.defect.id && r.incident === incident?.incidentId && !r.manualTest &&
     r.category === "repair" && r.actor === incident?.author);
   const shared = assets.filter(a => a.kind === "shared" || a.task === "template");
   const sharedRows = rows.filter(r => shared.some(a => a.id === r.automation));

@@ -1,6 +1,7 @@
 import { createActionRuntime } from "./action-runtime.js";
 import { createCAO } from "./cao.js";
 import { serviceCost } from "./economic-accounting.js";
+import { operational } from "./automation-lifecycle.js";
 import { centralization } from "./centralization.js";
 import { maintenanceRisk } from "./automation-economics.js";
 import { allocatePortfolio, inScope, portfolioContract } from "./campaign-allocation.js";
@@ -53,7 +54,7 @@ export function securityTrial(seed, input = {}) {
 
 // The ownership model owns all people, service, calendars, maintenance and
 // costs. This intake replaces its generic service request, not its clock.
-export function campaignPortfolio(seed, input) {
+export function campaignPortfolio(seed, input, receipt = undefined) {
   const p = portfolioContract(input);
   const campaigns = p.campaigns.filter(c => c.enabled);
   const security = p.security && securityOperations(seed, p, campaigns, report);
@@ -300,7 +301,7 @@ export function campaignPortfolio(seed, input) {
       let count = 0, value = 0, cost = 0;
       for (const repo of repositories) {
         const a = repo.assets.find(a => a.workflow === c.index + 1);
-        if (!a?.version || a.faults.size || a.abandoned || !repo.signals) continue;
+        if (!operational(a) || a.faults.size || a.abandoned || !repo.signals) continue;
         const plan = campaignAdapters[c.model].plan(repo.signals, spec);
         spec.include.push(repo.id);
         for (const t of plan.tasks) if (spec.policy.workers[t.worker] && spec.policy.workers[t.worker].enabled !== false && !t.blocked) {
@@ -361,6 +362,7 @@ export function campaignPortfolio(seed, input) {
       },
       emit(type, e) {
         if (type !== "cao:decision") return;
+        if (e.transaction) receipt?.(e.transaction);
         const c = byId.get(e.campaign), r = receipts.get(c.id), repo = records.get(e.repo);
         if (security && securityModels.includes(c.model) && (e.stage === "rejected" || e.stage === "deferred"))
           security.blocked();
@@ -388,7 +390,7 @@ export function campaignPortfolio(seed, input) {
           m.savings += specs.get(c.id).workers[e.worker].credits - credits;
         }
         host.charge(repo?.assets.find(a => a.workflow === c.index + 1) ?? host.control,
-          repo?.team ?? host.platform, repo ? "execution" : "orchestration", 0, e.seconds / 60, credits);
+          repo?.team ?? host.platform, repo ? "execution" : "orchestration", 0, e.seconds / 60, credits, undefined, e.transaction);
       },
     }, agents);
     // Jump over empty quarter-hours only. CAO and Actions still execute every
@@ -466,12 +468,13 @@ export function campaignPortfolio(seed, input) {
       runWeek(h.repositories);
     },
   };
+  const observe = receipt && (row => { if (row.transaction) receipt(row.transaction); });
   const model = centralization(seed, { strategy: p.ownership, from: p.ownership, start: "migration",
     repositories: p.repositories, staff: p.staff,
-    heterogeneity: p.heterogeneity, learning: { policy: p.learning, recurrence: p.recurrence } }, undefined, extension);
+    heterogeneity: p.heterogeneity, learning: { policy: p.learning, recurrence: p.recurrence } }, observe, extension);
   function step() {
     const row = model.step(), repos = [...records.values()], campaigns = [...receipts.values()];
-    const { teams, costs } = model.inspect();
+    const { teams, costs } = model.inspect(false);
     const teamValues = teams.map(t => Math.floor(t.product / 8)).sort((a, b) => a - b);
     const debt = sum(repos.map(r => r.work.size));
     const alerts = repos.filter(r => r.installed < latest - latest % 3).length;
@@ -498,6 +501,10 @@ export function campaignPortfolio(seed, input) {
     path.push({ ...state });
     return state;
   }
-  return { step, read: () => state, inspect: () => ({ events, path, outcomes, campaigns: [...receipts.values()],
-    teams: model.inspect().teams, costs: model.inspect().costs, ...(security && { security: security.inspect() }) }) };
+  function inspect() {
+    const { teams, costs, graph } = model.inspect();
+    return { events, path, outcomes, campaigns: [...receipts.values()], teams, costs,
+      assets: graph.map(a => a.lifecycle), ...(security && { security: security.inspect() }) };
+  }
+  return { step, read: () => state, inspect };
 }

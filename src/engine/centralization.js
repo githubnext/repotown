@@ -120,7 +120,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
   const learning = "learning" in p ? automationLearning(seed, p.learning,
     { platform, control, enqueue, later, damage, restore, wage: p.wage }) : undefined;
   const maintain = learning?.solve ?? enqueue;
-  function charge(a, team, kind, hours, minutes = 0, aic = 0, version = a.version) {
+  function charge(a, team, kind, hours, minutes = 0, aic = 0, version = a.version, allocation = null) {
     learning?.charge(kind, hours);
     const cost = serviceCost({ payroll: hours * p.wage, runnerHours: minutes / 60, credits: aic }, p.runner);
     costs[kind] = (costs[kind] ?? 0) + cost;
@@ -143,8 +143,9 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
         implementation, version, strategy: a.strategy, kind, hours, minutes, credits: aic, cost,
         transaction: transaction({ id: transactionId("centralization", ++posting), source: "centralization",
           category: kind, time: week, clock: "week", repository, organization: team.id, automation: implementation,
-          version, quantities: { [kind === "reserve" ? "capacityHours" : "humanHours"]: hours,
-            runnerHours: minutes / 60, credits: aic }, currency: "USD", amounts: { expenditure: cost } }) });
+          version, allocation: allocation?.id, attempt: allocation?.attempt, work: allocation?.work,
+          quantities: { [kind === "reserve" ? "capacityHours" : "humanHours"]: hours,
+            runnerHours: minutes / 60, ...!allocation && { credits: aic } }, currency: "USD", amounts: { expenditure: cost } }) });
     }
   }
   function enqueue(a, team, kind, hours, done = undefined, version = a.version) {
@@ -501,6 +502,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
   }
 
   function intake() {
+    const ready = a => operational(a) && !a.faults.size && !a.abandoned && a.definition.version - a.version < p.versions;
     const groups = new Map();
     for (const repo of repositories) if (repo.active) {
       for (let workflow = 1; workflow <= p.density; workflow++) {
@@ -526,8 +528,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
     }
     const intakeByWorkflow = new Map();
     for (const { central, ranked, workflow, rows } of groups.values()) {
-      const eligible = rows.filter(({ a }) => p.estimand === "equivalent" || a?.version && !a.faults.size &&
-        !a.abandoned && a.definition.version - a.version < p.versions);
+      const eligible = rows.filter(({ a }) => p.estimand === "equivalent" || ready(a));
       const prior = intakeByWorkflow.get(workflow) ?? 0;
       intakeByWorkflow.set(workflow, prior + rows.length);
       const slots = Math.ceil((prior + rows.length) * .7) - Math.ceil(prior * .7);
@@ -538,13 +539,13 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
         attempts++;
         if (outcome === "failure") jobFailures++;
         if (outcome === "success") potential++;
-        const ready = operational(a) && !a.faults.size && !a.abandoned && a.definition.version - a.version < p.versions;
-        const stale = ready && draw(100, seed, month, repo.id, workflow, "drift") <
+        const available = ready(a);
+        const stale = available && draw(100, seed, month, repo.id, workflow, "drift") <
           10 * (a.drift + a.definition.version - a.version);
-        const ok = outcome === "success" && ready && !stale;
+        const ok = outcome === "success" && available && !stale;
         charge(asset, repo.team, ok ? "execution" : "failed", 0, job.minutes, job.credits);
         if (!ok) failed++;
-        if ((ready || p.estimand === "equivalent") && ["success", "partial"].includes(outcome)) {
+        if ((available || p.estimand === "equivalent") && ["success", "partial"].includes(outcome)) {
           row.review = true;
           const accept = () => {
             gross += manual;
@@ -713,9 +714,9 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
       fail("Unbalanced workforce");
     return timeline.at(-1);
   }
-  function inspect() {
+  function inspect(includeGraph = true) {
     const graph = [];
-    for (const repo of repositories) for (const a of repo.assets) if (!a.retired && repo.active) {
+    if (includeGraph) for (const repo of repositories) for (const a of repo.assets) if (!a.retired && repo.active) {
       const d = a.definition;
       graph.push({ repository: repo.name, team: repo.team.id, workflow: a.workflow, strategy: a.strategy,
         lifecycle: automationAsset({ id: d.id, repo: repo.name, owner: d.team.id, kind: a.strategy,
@@ -726,7 +727,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
     }
     return { graph, history, costs, causes, ...(learning && { knowledge: learning.inspect() }),
       teams: teams.map(t => ({ id: t.id, hours: t.hours, product: t.product,
-      net: investmentReturn(t.gross, t.hours, p.wage, t.cost).netValue - t.loss - platform.cost / teams.length })) };
+        net: investmentReturn(t.gross, t.hours, p.wage, t.cost).netValue - t.loss - platform.cost / teams.length })) };
   }
   return { step, inspect, read: () => timeline.at(-1), history, ...(learning && { intervene: learning.intervene }) };
 }

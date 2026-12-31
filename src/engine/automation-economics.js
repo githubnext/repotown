@@ -133,9 +133,10 @@ export function investmentOptions(task, scenario, remaining, hasTemplate) {
     const kind = action === "prTests" ? "actions" : action;
     if (!["actions", "shared", "agentic"].includes(kind)) {
       const hours = action === "assist" ? assistedHours(task.hours) : action === "simplify" ? Math.ceil(task.hours / 2) : task.hours;
+      const credits = action === "assist" ? 50 : 0;
       return { action, investment: action === "simplify" ? task.hours * wage + review : 0,
-        marginal: hours * (action === "vendor" ? vendorWage : wage) + review + (action === "assist" ? .5 : 0),
-        credits: action === "assist" ? 50 : 0, released: action === "vendor" ? task.hours : task.hours - hours };
+        marginal: serviceCost({ payroll: hours * (action === "vendor" ? vendorWage : wage) + review, credits }, p.price),
+        credits, released: action === "vendor" ? task.hours : task.hours - hours };
     }
     const a = design(kind, p);
     const shared = kind === "shared" && !hasTemplate;
@@ -728,7 +729,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
         row.category = "repair";
         row.defect = job.change.parentDefectId;
         row.repair = job.repair.repairId;
-        if (job.change.incident) row.incident = job.change.id;
+        if (job.change.incidentId) row.incident = job.change.incidentId;
       } else if (row.category === "work") row.category = job.category;
     }
     if (releases) for (const [i, row] of curve.entries()) rows.push(transaction({

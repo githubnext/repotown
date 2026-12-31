@@ -208,13 +208,15 @@ export function delivery(seed, q, submit, testAsset, chargeTest) {
     // Only confirmed regressions can appear on a repair. A green check is
     // never allowed to disclose the ticket for a later production escape.
     const finding = defect && confirm(e, job, result, at);
+    const incidentId = result === "outage" || result === "main" ? finding.firstConfirmationEvidenceId : change.incidentId;
     record({ at, id, attempt, author, work: e.work, result, testing: result === "main" ? "main" : suite?.id ?? "manual",
+      ...incidentId && { incidentId },
       ...finding && { defect: finding }, ...repair && { repair } });
     if (q.repairPolicy === "author" && finding) {
       const escaped = e.type === "complete";
       const repairsMain = result === "main" ? e.work : escaped ? undefined : change.repairsMain;
       if (repairsMain) observe(at);
-      repairs.push({ ...change, attempt: attempt + 1, parentDefectId: defect.id, deployed: change.deployed || escaped,
+      repairs.push({ ...change, attempt: attempt + 1, parentDefectId: defect.id, incidentId, deployed: change.deployed || escaped,
         repairsMain, incident: !!repairsMain || outages.has(id), effort: q.repairHours + (escaped ? q.responseHours : 0) });
     }
   }

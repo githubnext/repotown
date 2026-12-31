@@ -241,7 +241,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
       if (!job.started && job.run.jobs[0].usage) {
         job.started = true;
         job.start = time - (job.run.jobs[0].usage / 3600);
-        record(job.c, "started", job.trace);
+        record(job.c, "started", { ...job.trace, transaction: { ...job.reservation, stage: "committed", time } });
       }
       if (job.run.conclusion) settle(job);
     }
@@ -298,8 +298,10 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
       const { trace, credits, reservation } = job, c = states.get(campaign);
       const run = host.runtime(trace.repo, trace.orchestration).get(id);
       if (!c || !run || run.event.correlation !== trace.dispatch || run.workflow !== trace.workflow ||
+          run.event.actor !== campaign || run.event.repository !== (trace.repo ?? control) ||
           id !== trace.run || jobs.has(trace.dispatch) || trace.dispatch > serial || !Number.isSafeInteger(credits) ||
           credits < 1 || c.spent + c.reserved + credits > c.spec.resources.budget || c.running >= c.spec.resources.concurrency ||
+          !Number.isSafeInteger(trace.dispatch) || trace.dispatch < 1 ||
           !Number.isFinite(reservation.time) || reservation.time < 0 || reservation.time > time ||
           JSON.stringify(reservation) !== JSON.stringify({ ...claim(c, trace, credits, "reserved"), time: reservation.time }))
         fail("Invalid CAO reservation");

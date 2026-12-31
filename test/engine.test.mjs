@@ -1177,12 +1177,17 @@ test("agent factories stall at max-daily-ai-credits and resume the next game day
 
 test("max-ai-credits fails a run, and an empty budget breaks every factory until next month", () => {
   let world = C.createWorld(state({ agents: [{ id: "x", name: "X", engine: "claude", workflow: { outputs: ["create-issue"], maxAic: 0.01 } }] }), { seed: 1 });
+  const bills = [];
+  world.on("economy:charged", e => bills.push(e.transaction));
   const issues = world.model.entities.filter(e => e.kind === "issue").length;
   world.dispatch("x");
   run(world, 6);
   assert.equal(world.model.byId.get("x").state, "failure");
   assert.equal(world.economy().factories.x.spent, 0.01, "the firewall stops the run at its cap");
   assert.equal(world.workflowStatus("x").lastAic, 0.01);
+  assert.equal(world.workflowStatus("x").lifecycle.status, "degraded");
+  assert.deepEqual(bills.map(b => b.quantities.credits), [0.01]);
+  assert.ok(world.actions.transactions().some(row => row.run === bills[0].attempt && row.quantities.runnerHours > 0));
   assert.equal(world.model.entities.filter(e => e.kind === "issue").length, issues, "a failed run delivers nothing");
 
   world = C.createWorld(state({ agents: [{ id: "x", name: "X", engine: "copilot" }] }), { seed: 1, economy: { budget: 0.01, build: 0 } });

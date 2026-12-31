@@ -34,7 +34,8 @@ export function productionHost(host, game, browser) {
     const before = state;
     const inference = data.state.otel?.cost.inference ?? 0;
     const charge = Math.round(100 * (inference - lastInference));
-    if (charge > 0) host.economy.pay(airport, charge, "Incident investigation");
+    if (charge > 0) host.economy.pay(airport, charge, "Incident investigation", "investigation",
+      data.state.incident?.id ?? before?.incident?.id);
     lastInference = inference;
     // Long-running architecture studies sample thousands of intervals between
     // public reads. Snapshot the previous incident stage, not the entire journal.

@@ -5,6 +5,7 @@
 // adoption evidence: fallback acceptance is not a human decision, even when it earns coins.
 import { fail, isObject, hash } from "./util.js";
 import { ENGINES } from "./catalog.js";
+import { transaction, transactionId } from "./economic-accounting.js";
 
 // A game day lasts as long as the schedule trigger's "daily" interval; a month is 30 days.
 const DAY = 20, DAYS = 30, HOUR = DAY / 24;
@@ -194,13 +195,16 @@ function createEconomy(host, settings, rng) {
     breakIfEmpty(agent.id);
     return { aic, failed };
   }
-  /** Charges a flat cost (building a factory); throws when the budget cannot pay it. */
-  function pay(id, amount, reason) {
+  /** Charges a flat cost; throws when the budget cannot pay it. */
+  function pay(id, amount, reason, category = "implementation", incident = null) {
     if (!settings || !amount) return;
     if (broken || wallet < amount) fail(`${reason} costs ${amount} AIC; only ${round(wallet)} AIC left this month`);
     wallet = round(wallet - amount); spent = round(spent + amount);
     factory(id).spent = amount;
-    host.emit("economy:charged", { id, aic: amount, failed: false, capped: false, wallet, reason });
+    host.emit("economy:charged", { id, aic: amount, failed: false, capped: false, wallet, reason,
+      transaction: transaction({ id: transactionId("wallet", host.repository, id, month, spent), source: "economy",
+        category, incident, clock: "second", time: host.time, repository: host.repository,
+        automation: id, quantities: { credits: amount } }) });
     breakIfEmpty(id);
   }
   function recordDelivery(id) {

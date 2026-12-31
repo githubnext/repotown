@@ -5,6 +5,7 @@ import { planName, safeSlug } from "./safe-names.js";
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_NAMES, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { COST, DAY, guardrail, createEconomy } from "./economy.js";
 import { transaction, transactionId } from "./economic-accounting.js";
+import { automationAsset } from "./automation-lifecycle.js";
 import { advisoryStep, assignCve, reviewDelay } from "./advisories.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
@@ -1060,6 +1061,10 @@ function createRunner(host) {
     const f = !live && e?.kind === "agent" && !e.lab ? economy.factoryStatus(e) : null;
     const attempt = s?.run && actions.runtime.get(s.run.executionId);
     return { running: attempt?.startedAt != null, queued: (s?.queue.length ?? 0) + Number(!!attempt && attempt.startedAt == null),
+      ...!live && e?.kind === "agent" && !e.lab && { lifecycle: automationAsset({
+        id: e.id, repo: host.model.name, kind: "agentic", installed: true, disabled: economy.broken,
+        stage: f?.stalled || e.state === "failure" ? "degraded" : "active", runs: f?.runs,
+      }) },
       until: s?.run?.until ?? null, target: s?.run?.target ?? "",
       stalled: !!f?.stalled, broken: economy.broken, today: f?.today ?? 0, lastAic: f?.lastAic ?? null, maxDailyAic: f?.maxDailyAic ?? null, maxAic: f?.maxAic ?? null };
   };

@@ -185,7 +185,10 @@ export function enterpriseTrial(seed, input) {
     emit(type, e) {
       if (type !== "cao:decision") return;
       if (!e.repo) {
-        if (e.stage === "executed" && e.transaction.stage === "settled") overhead += e.transaction.quantities.credits;
+        if (e.stage === "executed" && e.transaction.stage === "settled") {
+          overhead += e.transaction.quantities.credits;
+          input.receipt?.(e.transaction);
+        }
         return;
       }
       const row = targets.get(e.repo);
