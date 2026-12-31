@@ -13,7 +13,7 @@ import { adoptionEconomics } from "./adoption-economics.js";
 const sum = (rows, read) => rows.reduce((total, row) => total + read(row), 0);
 const ratio = (n, d) => d > 0 ? n / d : null;
 
-function prepare(seed, scenario, treatment) {
+function prepare(seed, scenario, treatment, includeDefectLineage = false) {
   const workload = prepareWorkload(seed, scenario, treatment);
   const staffing = prepareStaffing(scenario, treatment);
   if (!treatment.available) scenario.game.simulation.aiTrust.domains = [];
@@ -42,7 +42,7 @@ function prepare(seed, scenario, treatment) {
         reinspectionHours: reinspectionHours(attempts),
         cleanUpperBound: observation.values.cleanMerges + observation.values.unfinishedDemand,
       };
-      const quality = treatment.includeDefectLineage === true
+      const quality = includeDefectLineage
         ? adoptionQuality(world, values, service, { includeLineage: true, taskReceipts: workload.receipts })
         : adoptionQuality(world, values, service);
       const economics = adoptionEconomics(world, values, service);
@@ -53,18 +53,19 @@ function prepare(seed, scenario, treatment) {
         inputs, population, demand: workload.demand, tasks: workload.receipts, revisions, staff, quality, economics,
         effective: { ...effective, movement: movement.policy, agentDomains: config.aiTrust.domains, assumptions },
         attempts, organization, agentRequests,
+        ...(service.verificationDemand && { verificationDemand: service.verificationDemand }),
         values: { ...values, ...quality.values, ...economics.values },
       };
     },
   };
 }
 
-function readyTrial(seed, treatment) {
+function readyTrial(seed, treatment, verificationDemand) {
   const panel = reviewPanel(seed, "D");
   const reviewerIds = ["eli", "fay", "gus", "hal"].slice(0, treatment.reviewers);
   const simulation = { workTransition: treatment.workTransition,
     aiTrust: { reviewEffort: treatment.reviewEffort, verificationMinutes: treatment.minutes } };
-  const { reviewLedger, service, world, requests } = nativeRun(panel, false, { quotation: true },
+  const { reviewLedger, service, world, requests } = nativeRun(panel, false, { quotation: true, verificationDemand },
     { reviewers: reviewerIds, simulation });
   const { attempts, organization } = service;
   const { config } = world.playbooks.save();
@@ -79,6 +80,7 @@ function readyTrial(seed, treatment) {
     inputs: { demand, calendar: panel.calendar, cutoff: panel.cutoff }, population: config.developers, demand,
     effective: { movement: config.workTransition, reviewerIds, reviewEffort, verificationMinutes },
     attempts, organization, agentRequests: [],
+    ...(service.verificationDemand && { verificationDemand: service.verificationDemand }),
     values: { ...reviewExposure(attempts, organization, demand.length), readyObligations: demand.length,
       reviewWaitingHours: sum(reviewLedger.requests, r => r.waitingSeconds) / 3600,
       pendingReviews: reviewLedger.requests.filter(r => r.firstReviewAt == null).length },
@@ -87,16 +89,19 @@ function readyTrial(seed, treatment) {
 
 export function adoptionObservation(seed, config) {
   whole(seed, 0, 0xffffffff, "seed");
-  const baseTreatment = resolveTreatment(config);
+  for (const name of ["defectLineage", "verificationDemand"]) {
+    if (config?.[name] !== undefined && typeof config[name] !== "boolean")
+      throw new Error(`${name} must be a boolean`);
+  }
+  const resolved = resolveTreatment(config);
   const includeDefectLineage = config?.defectLineage === true;
-  if (includeDefectLineage && baseTreatment.panel === "review-ready") {
+  const verificationDemand = config?.verificationDemand === true;
+  if (includeDefectLineage && resolved.panel === "review-ready") {
     throw new Error("Defect lineage is available only for native adoption trials");
   }
-  const resolved = includeDefectLineage
-    ? { ...baseTreatment, includeDefectLineage: true }
-    : baseTreatment;
-  const row = resolved.panel === "review-ready" ? readyTrial(seed, resolved) :
-    run(seed, resolved, { quotation: true }, resolved.workTransition, prepare);
+  const row = resolved.panel === "review-ready" ? readyTrial(seed, resolved, verificationDemand) :
+    run(seed, resolved, { quotation: true, verificationDemand }, resolved.workTransition,
+      includeDefectLineage ? (s, scenario, treatment) => prepare(s, scenario, treatment, true) : prepare);
   const exercised = {
     agentAttempts: row.attempts.filter(a => row.agentRequests.includes(a.requestKey)).length,
     manualAttempts: row.attempts.filter(a => !row.agentRequests.includes(a.requestKey)).length,

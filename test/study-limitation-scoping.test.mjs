@@ -41,3 +41,12 @@ test("comparison semantics distinguish effort, waiting, verdicts and clean deliv
   assert.match(metricSemanticMismatches({ id: "verdicts" }, { id: "cleanMerges" }).join(), /id/);
   assert.match(metricSemanticMismatches(waiting, { ...waiting, version: 2 }).join(), /version/);
 });
+
+test("declared measurement descriptions survive metadata projection", () => {
+  const [metric] = buildMetricsMetadata({
+    id: "measurement-description",
+    metrics: ["reviewWaitingHours"],
+    metricDefinitions: { reviewWaitingHours: { unit: "hours", description: "Request-hours waiting, not labor." } },
+  });
+  assert.equal(metric.description, "Request-hours waiting, not labor.");
+});

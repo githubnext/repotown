@@ -73,6 +73,10 @@ test("review-ready selects observable service outcomes and counts actual verdict
   const estimate = await service.estimate(spec);
   assert.equal(estimate.sequentialAllocationHint.strategy, "preserve-complete-factorial");
   assert.equal(definition.hypotheses[0].primaryMetric, "verdicts");
+  assert.match(definition.fidelityProfile.time, /six-hour/);
+  assert.match(definition.fidelityProfile.workload, /Eight identical matched ready revisions/);
+  assert.equal(definition.metrics.items.find(item => item.name === "reviewWaitingHours").description,
+    "Request-hours waiting, not labor.");
   assert.deepEqual(definition.metrics.items.map(m => m.name), study.entry.metrics);
   assert.ok(!study.entry.metrics.includes("cleanMerges"));
   assert.ok(definition.limitations.some(item => item.id === "adoption-empirical-validation-gap"));
@@ -84,6 +88,24 @@ test("review-ready selects observable service outcomes and counts actual verdict
   assert.equal(summary.scientificOutcome.primaryMetric, "verdicts");
   assert.equal(summary.scientificOutcome.observedPairedSeeds, 1);
   assert.equal(compareStudyArms(study, rows).comparisons[0].primaryMetric, "verdicts");
+});
+
+test("Study runs expose opt-in lineage and verification demand without changing treatment resolution", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "adoption-diagnostics-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd });
+  const spec = { id: "adoption-diagnostics", template, seeds: [seed],
+    arms: { A: { mask: 0 } }, parameters: { defectLineage: true, verificationDemand: true } };
+  const { trials, results } = await service.run(spec, { jobs: 1 });
+  const row = JSON.parse(trials[0].state.evidence);
+  assert.equal(results.adoption.status, "unsupported");
+  assert.equal(row.quality.lineage.protocol, "repotown.adoption-defect-lineage/v1");
+  assert.equal(row.verificationDemand.totals.cutoffCensoredSeats, row.values.obligationEnd);
+  assert.equal(row.verificationDemand.totals.unassignedEffortSeconds, null);
+  assert.equal(Object.hasOwn(row.resolved, "includeDefectLineage"), false);
+  const replay = adoptionObservation(seed, { mask: 0, panel: "review-ready", verificationDemand: true });
+  assert.equal(replay.verificationDemand.totals.unassignedEffortSeconds, null);
+  assert.throws(() => adoptionObservation(seed, { mask: 0, defectLineage: "true" }), /must be a boolean/);
 });
 
 function trial(arm, settings) {

@@ -213,7 +213,7 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
       version: baseDef.version,
       sourceMechanism: baseDef.sourceMechanism,
       wireType,
-      description: `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
+      description: baseDef.description ?? `${baseDef.label} (${unit}, ${direction}${sentinel !== null ? `, ${censoredWhenSentinel ? "right-censored" : "unavailable"} when ${sentinel}` : ""})`,
       ...(limitations.length ? { limitations } : {}),
     };
   });

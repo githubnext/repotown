@@ -899,6 +899,8 @@ export function metricDefinition(entry, metric) {
     population: typeof declared?.population === "string" && declared.population.trim()
       ? declared.population.trim()
       : "synthetic-town-seed",
+    ...(typeof declared?.description === "string" && declared.description.trim()
+      ? { description: declared.description.trim() } : {}),
     denominator: metricDenominator(entry, metric, resolvedSentinel),
     version: Number.isInteger(declared?.version) ? declared.version : (entry?.measurementVersion ?? 1),
     sourceMechanism: metricSourceMechanism(entry, metric),
