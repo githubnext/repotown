@@ -69,6 +69,37 @@ function scoreTrial(trial, spec, prior) {
     averaged: record(ownership, k => recoveryScore(averaged, truth, k)) };
 }
 
+function ownershipIdentifiability(spec) {
+  const prior = referencePrior(spec);
+  let witness;
+  for (const a of prior) {
+    witness = prior.find(b => b.point.service === a.point.service && capacity(b.point) === capacity(a.point) &&
+      b.point.base !== a.point.base);
+    if (witness) {
+      witness = { a: a.point, b: witness.point };
+      break;
+    }
+  }
+  if (!witness) return { status: "unsupported", parameters: ownership,
+    reason: "The prior contains no distinct owned/borrowed splits with matching total capacity and service." };
+
+  const model = simulator(spec, { start: 0, end: WEEK });
+  const keys = Object.keys(spec.observables);
+  let identicalWindows = 0;
+  for (let i = 0; i < windows; i++) {
+    const seed = seedFor(spec.seed, "ownership-identifiability", i);
+    const left = fingerprint(model(witness.a, seed), keys);
+    const right = fingerprint(model(witness.b, seed), keys);
+    if (JSON.stringify(left) === JSON.stringify(right)) identicalWindows++;
+  }
+  return { status: identicalWindows === windows ? "unsupported" : "not established",
+    parameters: ownership, witness, identicalWindows, windows,
+    observables: keys,
+    reason: identicalWindows === windows ?
+      "A prior-supported same-total split produced identical pre-intervention observables in every paired window." :
+      "This finite paired control did not establish exact equivalence; it does not prove split identifiability." };
+}
+
 export function recoverySummary(rows, spec) {
   const complete = rows.filter(r => r.status === "complete");
   const n = complete.length;
@@ -99,31 +130,48 @@ export function recoverySummary(rows, spec) {
     })) };
 }
 
+function compareControlRows(referenceRows, controlRows) {
+  const completed = referenceRows.flatMap((row, i) => {
+    const control = controlRows[i];
+    if (row.seed !== control.seed || JSON.stringify(row.truth) !== JSON.stringify(control.truth))
+      throw new Error("Unpaired misspecification control trials");
+    return row.status === "complete" && control.status === "complete" ? [{ row, control }] : [];
+  });
+  return { trials: referenceRows.length, completedPairs: completed.length,
+    rawCrpsChange: record(measures, key => completed.length ?
+      mean(completed.map(({ row, control }) => control.raw[key].crps - row.raw[key].crps)) : null),
+    direction: "Misspecified minus matched; positive means worse recovery." };
+}
+
 const windows = 4;
 
-function recover(spec, trials, offset) {
+function recover(spec, trials, offset, misspecified = false) {
   const prior = referencePrior(spec);
   const model = simulator(spec, { start: 0, end: WEEK });
   const keys = Object.keys(spec.observables);
-  return simulationCalibration(spec, (point, seed) => fingerprint(model(point, seed), keys), trials, windows, offset)
+  const evaluate = (point, seed) => fingerprint(model(point, seed), keys);
+  const generate = misspecified ? (point, seed) => evaluate({ ...point, upkeep: true }, seed) : evaluate;
+  return simulationCalibration(spec, evaluate, trials, windows, offset, generate)
     .map(trial => scoreTrial(trial, spec, prior));
 }
 
 if (workerData?.task === "enterprise-recovery")
-  parentPort.postMessage(recover(workerData.spec, workerData.trials, workerData.offset));
+  parentPort.postMessage(recover(workerData.spec, workerData.trials, workerData.offset, workerData.misspecified));
 
 // Contiguous ranges keep trial addresses and bootstrap order independent of parallelism.
-export async function recoveryPanel(spec, trials, aggregate = false, jobs = 1) {
+export async function recoveryPanel(spec, trials, aggregate = false, jobs = 1, { misspecified = false } = {}) {
   if (!Number.isSafeInteger(trials) || trials < 1 || trials > 1000) throw new Error("Invalid recovery trial count");
   if (!Number.isSafeInteger(jobs) || jobs < 1 || jobs > 32) throw new Error("Expected 1 to 32 recovery jobs");
+  if (typeof misspecified !== "boolean") throw new Error("Invalid misspecification control");
   const n = Math.min(jobs, trials);
-  const workers = [];
-  async function parallel() {
+  async function parallel(misspecification = false) {
+    const workers = [];
     try {
       const parts = await Promise.all(Array.from({ length: n }, (_, i) => new Promise((resolve, reject) => {
         const offset = Math.floor(i * trials / n);
         const worker = new Worker(new URL(import.meta.url), { workerData: {
-          task: "enterprise-recovery", spec, offset, trials: Math.floor((i + 1) * trials / n) - offset,
+          task: "enterprise-recovery", spec, offset, misspecified: misspecification,
+          trials: Math.floor((i + 1) * trials / n) - offset,
         } });
         workers.push(worker);
         worker.once("message", resolve);
@@ -135,9 +183,20 @@ export async function recoveryPanel(spec, trials, aggregate = false, jobs = 1) {
       await Promise.all(workers.map(w => w.terminate()));
     }
   }
-  const rows = n === 1 ? recover(spec, trials, 0) : await parallel();
+  const run = misspecification => n === 1 ? recover(spec, trials, 0, misspecification) : parallel(misspecification);
+  const rows = await run(false);
+  const misspecifiedRows = misspecified ? await run(true) : null;
+  const identifiability = ownershipIdentifiability(spec);
   return { version: 1, study: "The Calibrated Enterprise", source: "synthetic", protocol: "sbc-panel-v1",
-    design: spec, windows, trainingHours: WEEK, summary: recoverySummary(rows, spec), ...(!aggregate && { rows }),
+    design: spec, windows, trainingHours: WEEK, summary: recoverySummary(rows, spec), identifiability,
+    ...(!aggregate && { rows }),
+    ...(misspecifiedRows && { misspecifiedControl: {
+      mechanism: "Daily upkeep tasks enabled in generated observations and omitted from the fitted model",
+      summary: recoverySummary(misspecifiedRows, spec), paired: compareControlRows(rows, misspecifiedRows),
+      ...(!aggregate && { rows: misspecifiedRows }),
+    } }),
     limitations: ["Within-model parameter recovery only; no protected outcomes used",
+      ...(identifiability.status === "unsupported" ? ["Owned and borrowed runner counts are not separately identified by this pre-intervention control."] : []),
+      ...(misspecifiedRows ? ["The misspecified control tests response to one synthetic omitted mechanism; it is not external validation."] : []),
       "Ranks test the finite ABC algorithm, not exact inference. No detected deviation is not proof of calibration."] };
 }

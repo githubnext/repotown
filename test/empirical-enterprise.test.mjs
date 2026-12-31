@@ -193,12 +193,25 @@ test("weekly recovery is independent of worker count, retains failures and exclu
   assert.equal(summary.byCapacity[2].empty, 1);
   assert.ok("measures" in summary);
   assert.equal(summary.measures.total.ranks.histogram.reduce((a, b) => a + b), 2);
+  assert.equal(run.identifiability.status, "unsupported");
+  assert.deepEqual(run.identifiability.parameters, ["base", "borrowed"]);
+  const control = await recoveryPanel(design, 2, false, 2, { misspecified: true });
+  assert.equal(control.misspecifiedControl.mechanism,
+    "Daily upkeep tasks enabled in generated observations and omitted from the fitted model");
+  assert.equal(control.misspecifiedControl.summary.trials, 2);
+  assert.equal(control.misspecifiedControl.paired.trials, 2);
+  for (const [i, row] of control.rows.entries()) {
+    assert.deepEqual(row.truth, control.misspecifiedControl.rows[i].truth);
+    assert.equal(row.seed, control.misspecifiedControl.rows[i].seed);
+  }
   const failed = await recoveryPanel({ ...design, budget: 1 }, 1, true);
   assert.equal(failed.summary.completed, 0);
   assert.equal(failed.summary.outcomes["budget exhausted"], 1);
   assert.ok(!("rows" in failed) && !("intervention" in failed));
   await assert.rejects(calibrateCLI(["calibrated-enterprise", "--sbc", "1", "--used", "protected.json"]), /SBC requires/);
   await assert.rejects(calibrateCLI(["calibrated-enterprise", "--sbc", "0"]), /trial count/);
+  await assert.rejects(calibrateCLI(["calibrated-enterprise", "--sbc", "0", "--misspecified"]), /trial count/);
+  await assert.rejects(calibrateCLI(["calibrated-enterprise", "--misspecified"]), /requires --sbc/);
 });
 
 test("averaging ownership preserves fitted total and service mass with nonuniform prior splits", () => {
