@@ -90,6 +90,7 @@ node scripts/study.mjs run calibrated-enterprise
 node scripts/study.mjs calibrate calibrated-enterprise --out "$out/fit.json" --checkpoint "$out/abc.json"
 node scripts/study.mjs calibrate calibrated-enterprise --aggregate --out "$out/report.json"
 node scripts/study.mjs calibrate calibrated-enterprise --sbc 200 --jobs 8 --aggregate --out "$out/recovery.json"
+node scripts/study.mjs calibrate calibrated-enterprise --sbc 200 --misspecified --jobs 8 --aggregate --out "$out/misspecified.json"
 node scripts/study.mjs calibrate weekly-rollout --out "$out/frozen.json"
 node scripts/study.mjs calibrate weekly-rollout --score "$out/frozen.json" --aggregate --out "$out/rollout.json"
 node scripts/study.mjs calibrate calibrated-enterprise --forecast --out "$out/forecast.json"
@@ -145,8 +146,14 @@ screening and inference with randomized tie ranks. This synthetic-only
 command never constructs the reference holdouts. It accepts 1–1,000 trials
 and 1–32 `--jobs` (default one). Trial indices, not worker count, determine
 seeds and reduction order. Omit `--aggregate` to retain trial-level truths,
-seeds, attempts, scores and ranks. Report failed trials alongside ranks;
-a few runs do not establish uniform ranks or calibration.
+seeds, attempts, scores and ranks. The report explicitly marks a same-total
+owned/borrowed split unsupported when paired pre-intervention simulations
+produce identical calibration observables. Add `--misspecified` to run a
+second paired panel at the same prior truths and seeds, generating daily
+upkeep tasks while fitting the original model without upkeep. This tests
+whether the calibration reports changed recovery under a known omitted
+mechanism; it does not validate external behavior. Report failed trials
+alongside ranks; a few runs do not establish uniform ranks or calibration.
 
 ## Local study contract v1
 
