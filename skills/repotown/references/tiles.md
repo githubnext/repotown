@@ -30,13 +30,12 @@ These are approximate matches, not measured print colors. **All game reels**
 and `reels.json` inside the game ZIP group parts by reel code. A reel can
 occupy different trays for different parts; this lists colors, not spool quantities.
 
-Copy the **Add to US cart** link to share the selected part's colors, not
+Copy the **Shop US reels** link to share the selected part's colors, not
 the whole town. The short link (for example, `cart.html#10101,10501`)
-expands the color codes into a US [cart permalink](https://shopify.dev/docs/apps/build/checkout/create-cart-permalinks).
-Check the quantities and packaging
-before buying. It requests one 1 kg pack of each color, with a spool where
-listed. Refills require reusable spools. If the storefront doesn't accept the
-permalink, each color links directly to its [US store variant](https://us.store.bambulab.com/products/pla-basic-filament).
+lists each color with a link to its [US store variant](https://us.store.bambulab.com/products/pla-basic-filament).
+Bambu Lab's US store has no link that fills a cart, so open each color, check
+the packaging and choose **Add to Cart**. Each color is one 1 kg pack, with a
+spool where listed. Refills require reusable spools.
 
 In a source checkout, install `unzip` and [Bambu Studio](https://github.com/bambulab/BambuStudio/releases).
 Supported models are `a1mini`, `a1`, `p1s`, `p2s`, `x1`, `x1c` and `x1e`.
