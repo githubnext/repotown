@@ -118,6 +118,17 @@ function design(kind, p) {
 const buildHours = a => 2 * (a.configuration + a.implementation);
 const assistedHours = hours => Math.ceil(hours * .75);
 
+export function marketDemand(scenario, elapsed) {
+  const customers = customerDemand(scenario, elapsed);
+  return { customers, revenue: customers * (scenario.market?.price ?? 10) };
+}
+
+export function workshopEconomics(m) {
+  // The Workshop buys service by the slot; unserved demand is not a payable.
+  return { currency: "USD", expenditure: m.spend ?? 0, revenue: m.receipts ?? 0, cash: m.cash,
+    profit: m.profit, committed: 0, realizedSavings: null, ...investmentReturn(m.gross, m.hours, wage, m.cost) };
+}
+
 // Clean-install estimates use the same design, review, runner and labor units
 // as schedule(). No future calendar, fault tickets or scheduler state here.
 export function investmentOptions(task, scenario, remaining, hasTemplate) {
@@ -208,9 +219,14 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     suite.runnerHours++;
     suite.runs++;
     suite.accepted++;
-    suite.grossHours += workshop.quality.manualHours;
+    credit(suite, jobs.get(e.work), workshop.quality.manualHours);
     attribute(suite, "execution", e);
   });
+  function credit(asset, job, hours) {
+    asset.grossHours += hours;
+    job.avoidedHours = hours;
+    job.creditedAt = portfolio.time;
+  }
   const executors = repo => assets.filter(a => active(a) && a.aw && (!repo || a.repo === repo) &&
     (!a.plan || a.plan.rollout === "production") && !a.backlog.some(b => b.security));
   function attribute(a, category, e) {
@@ -323,7 +339,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       if (category === "operation") {
         if (failed || rejected) fixes.push({ task: job.task, asset: a, requested: job.requested });
         else {
-          a.grossHours += job.task.hours + 1;
+          credit(a, job, job.task.hours + 1);
           a.value++;
           value++;
           outstanding--;
@@ -652,7 +668,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     if (breakEven < 0 && investmentReturn(m.gross, m.hours, wage, m.cost).paidBack) m.breakEven = breakEven = week;
     if (releases) {
       const before = curve.at(-1);
-      const revenueRate = customerDemand(workshop, week - 1) * (workshop.market?.price ?? 10);
+      const revenueRate = marketDemand(workshop, week - 1).revenue;
       const receipts = (before?.receipts ?? 0) + revenueRate * (m.availableHours - (before?.availableHours ?? 0)) / weekHours;
       const credits = portfolio.report().pools[0].spent;
       const spend = serviceCost({ payroll: m.staffCost, runnerHours: m.runnerHours, credits }, p.price);
@@ -718,7 +734,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       }
     } };
   }
-  function transactions() {
+  function transactions(attempt = curve) {
     const rows = portfolio.transactions(p.price);
     for (const row of rows) {
       const job = jobs.get(row.work);
@@ -732,9 +748,20 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
         if (job.change.incidentId) row.incident = job.change.incidentId;
       } else if (row.category === "work") row.category = job.category;
     }
-    if (releases) for (const [i, row] of curve.entries()) rows.push(transaction({
-      id: transactionId("market", row.week), source: "market", organization: "studio", category: "sales",
-      time: row.week, clock: "week", currency: "USD", amounts: { revenue: row.receipts - (curve[i - 1]?.receipts ?? 0) } }));
+    for (const job of jobs.values()) if (job.avoidedHours) {
+      const asset = job.suite ?? job.asset;
+      rows.push(transaction({ id: transactionId("avoided", job.id), source: "automation", category: "manual-baseline",
+        organization: authority.org, repository: asset.repo, automation: asset.id, work: job.id,
+        clock: "hour", time: job.creditedAt, currency: "USD", amounts: { avoidedCost: job.avoidedHours * wage } }));
+    }
+    if (releases) for (const [i, row] of curve.entries()) {
+      const common = { organization: "studio", time: row.week, clock: "week", currency: "USD" };
+      rows.push(transaction({ ...common, id: transactionId("market", row.week), source: "market", category: "sales",
+        amounts: { revenue: row.receipts - (curve[i - 1]?.receipts ?? 0) } }));
+      const delay = attempt[i]?.delay;
+      if (delay) rows.push(transaction({ ...common, id: transactionId("delay", row.week), source: "automation",
+        category: "delay", amounts: { opportunityCost: delay } }));
+    }
     return rows;
   }
   function snapshot(history = true) {

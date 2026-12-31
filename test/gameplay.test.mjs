@@ -50,6 +50,11 @@ test("a clean installation pays the quoted investment once, and a loss of 100% i
   const after = model.snapshot().assets[0];
   assert.equal(after.cost - asset.cost, quote.marginal);
   assert.equal(after.grossHours - (after.humanHours - asset.humanHours), quote.released);
+  const { economics, grades: closing } = model.snapshot();
+  const { currencies: { USD } } = reconcileEconomics(model.transactions());
+  assert.equal(USD.avoidedCost, economics.avoidedCost);
+  assert.equal(USD.opportunityCost, closing.opportunityCost);
+  assert.equal(USD.revenue - USD.expenditure, economics.profit);
 });
 
 test("From Zero gates technology on delivery, hires into the portfolio and pays to simplify future work", () => {

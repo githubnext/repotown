@@ -1,8 +1,7 @@
 import { defineActions, toYaml } from "./actions.js";
 import { matchEvent } from "./action-language.js";
-import { agenticDuty, automationEconomics, customerDemand, investmentOptions, wage } from "./automation-economics.js";
+import { agenticDuty, automationEconomics, investmentOptions, marketDemand, workshopEconomics } from "./automation-economics.js";
 import { productChecks } from "./gameplay-delivery.js";
-import { investmentReturn } from "./economic-accounting.js";
 import { toMarkdown } from "./workflow.js";
 import { defineGame, developers, gameDefinition, gameSettings, goingViral, satisfies, staffingModes, templates } from "./gameplay-definition.js";
 import { gameplayGraders, gateVersion, gradeAttempt, participantEvidence, policyVersion } from "./gameplay-graders.js";
@@ -47,9 +46,9 @@ export function previewWorkflow(task, kind, draft = undefined) {
 }
 
 function pressure(scenario, row) {
-  const customers = customerDemand(scenario, row.week);
+  const { customers, revenue } = marketDemand(scenario, row.week);
   return { customers, workforce: scenario.roster.length + Number(scenario.roster.length > 1 && row.vendorCost > 0), changes: row.product,
-    revenue: customers * (scenario.market?.price ?? 10), enterpriseCustomers: Math.floor(customers / 200), contracts: Math.floor(customers / 200),
+    revenue, enterpriseCustomers: Math.floor(customers / 200), contracts: Math.floor(customers / 200),
     exposure: row.exposure + row.incidents, repositories: scenario.repositories ?? 2 };
 }
 
@@ -260,10 +259,9 @@ export function createGameplay(seed, config = {}) {
     const state = sim.snapshot();
     const m = observed();
     return structuredClone({ game, seed, policy, remaining: finished() ? 0 : remaining, chapter: chapter().title,
-      economics: { currency: "USD", expenditure: m.spend ?? 0, revenue: m.receipts ?? 0,
-        committed: 0, realizedSavings: null, ...investmentReturn(m.gross, m.hours, wage, m.cost) },
+      economics: workshopEconomics(m),
       settings, roster, gateVersion, policyVersion,
-      objectives: objectives(), ...result(), current: observed(), rows, decisions, episodes, tasks: opportunities(state),
+      objectives: objectives(), ...result(), current: m, rows, decisions, episodes, tasks: opportunities(state),
       assets: state.assets, deliveries: state.deliveries });
   }
   function measures() {
@@ -289,10 +287,16 @@ export function createGameplay(seed, config = {}) {
       ...Object.fromEntries(Object.entries(otherGrades).map(([key, value]) =>
         [key, value ?? (key === "investmentReturn" ? -2 : key === "tailMargin" ? -1e12 : -1)])) };
   }
-  return { advance, measures, snapshot, transactions: sim.transactions, act(command) {
+  return { advance, measures, snapshot, transactions: () => sim.transactions(rows), act(command) {
     if (!interactive) fail("Study replays are read-only");
     act(command);
   } };
+}
+
+export function workshopBalance({ economics: e, current }) {
+  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: e.currency }).format;
+  return `${money(e.cash)} cash · ${money(e.revenue)} revenue · ${money(e.expenditure)} total spend · ${money(e.profit)} operating profit` +
+    (current.insolvent ? " · insolvency recorded" : "");
 }
 
 // A trace is a sequence of player inputs, not a trusted checkpoint or a set of

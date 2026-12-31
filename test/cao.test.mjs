@@ -16,6 +16,21 @@ function advance(sim, steps) {
 
 const inventory = [4, 1, 3, 2].map(id => ({ id, name: `org/r${id}` }));
 
+test("an unstarted cancellation releases the claim without spending credits or runner time", () => {
+  const runtime = createActionRuntime({ capacity: 1 });
+  const cao = createCAO({ seed: 1, inventory, campaigns: [repoAssist({ repositories: 4 })], budget: 30, concurrency: 2 },
+    { runtime: () => runtime, observe: () => null }, { "repo-assist": repoAssistAdapter });
+  cao.tick(0);
+  runtime.cancel(cao.save().jobs[0].run);
+  cao.tick(1);
+  const { history, spent, reserved } = cao.snapshot();
+  const rows = history.flatMap(e => e.transaction ? [e.transaction] : []);
+  assert.deepEqual(rows.map(r => r.stage), ["reserved", "released"]);
+  assert.equal(spent + reserved, 0);
+  assert.deepEqual(reconcileEconomics(rows).outstanding, {});
+  assert.deepEqual(runtime.transactions(), []);
+});
+
 test("a CAO reservation rejoins its Actions attempt after JSON restore and settles once", () => {
   const config = { seed: 1, inventory, campaigns: [repoAssist({ repositories: 4 })], budget: 30, concurrency: 2 };
   const open = (runtime, saved = null) => createCAO(config, { runtime: () => runtime, observe: () => null },

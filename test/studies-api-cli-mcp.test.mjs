@@ -1461,6 +1461,9 @@ test("MCP server protocol, workshop, progress notifications, cancellation, resou
   const summary = replay.result.structuredContent;
   assert.ok(Buffer.byteLength(replay.result.content[0].text) <= MAX_MCP_RESPONSE_BYTES);
   assert.equal(summary.current.week, 52);
+  assert.equal(summary.economics.expenditure, summary.current.spend);
+  assert.equal(summary.economics.revenue, summary.current.receipts);
+  assert.equal(summary.economics.roi, summary.grades.investmentReturn);
   assert.equal(summary.truncated, true);
   assert.deepEqual(summary.truncation.omitted, { rows: 52, assets: 8 });
   const history = await sendRpc("tools/call", {

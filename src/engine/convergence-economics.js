@@ -104,7 +104,7 @@ export function economicPanel(seed) {
   const repair = labor.filter(r => r.defect === incident?.defect.id && r.incident === incident?.incidentId && !r.manualTest &&
     r.category === "repair" && r.actor === incident?.author);
   const shared = assets.filter(a => a.kind === "shared" || a.task === "template");
-  const sharedRows = rows.filter(r => shared.some(a => a.id === r.automation));
+  const sharedRows = rows.filter(r => r.amounts.expenditure != null && shared.some(a => a.id === r.automation));
   const inputs = [
     { id: "recurring", kind: "operations", hours: manual.length },
     { id: "assisted", kind: "operations", hours: assisted.length, credits: total(assisted, "credits") },
@@ -121,6 +121,7 @@ export function economicPanel(seed) {
   enterprise.run(6);
   const checkpoint = enterprise.snapshot(), center = checkpoint.enterprise.centers[0];
   const fiscal = reconcileEconomics(restorePortfolio(JSON.parse(JSON.stringify(checkpoint))).transactions());
+  const { reserved, committed, revenue, expenditure } = report.currencies.USD;
   if (!incident || !current.insolvent || !twinRow.incidents || !twinRow.maintenance || shared.length !== 3 ||
       !manual.length || !assisted.length || !repair.length || !maintenance.length || !center.committed ||
       report.unattributed || report.transactions !== rows.length)
@@ -132,5 +133,5 @@ export function economicPanel(seed) {
     enterprise: { committed: center.committed, actual: center.actual, journal: fiscal.currencies["portfolio-unit"] },
     gameplay: { payroll: paid(manual), remediation: paid(repair), allocation: paid(sharedRows),
       gross: sum(shared.map(a => a.grossHours)), netValue: sum(shared.map(a => a.netValue)),
-      cash: current.cash, committed: economics.committed, journal: report.currencies.USD } };
+      cash: current.cash, committed: economics.committed, journal: { reserved, committed, expenditure, revenue } } };
 }
