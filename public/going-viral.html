@@ -10,7 +10,8 @@
   <a href="agent-arms-race.html"><img alt="" width="30" height="30" src="engine/assets/avatars/clover.jpg"> Automation control room</a>
   <h1 id="title">Going Viral</h1>
   <div class="bar">
-    <a class="link" href="studies.html#going-viral">Compare policies</a>
+    <label>New game <select id="game"></select></label>
+    <a id="compare" class="link" href="studies.html#going-viral">Compare policies</a>
     <button id="save">Export trace</button>
     <button id="restart">Restart as player</button>
   </div>
@@ -50,6 +51,8 @@
     <article id="queues">
       <div class="bar"><h2>Work in flight</h2><small id="score"></small></div>
       <p id="load"></p><p id="spend"></p>
+      <p id="balance"></p>
+      <p id="return"></p>
       <details><summary>Weekly requests, owners and decisions</summary><ol id="curve"></ol></details>
     </article>
     <article id="capabilities">
@@ -61,12 +64,20 @@
   <section aria-label="Automation Workshop">
     <div class="bar"><h2>Automation Workshop</h2><small id="slots"></small></div>
     <p id="mentor"></p>
+    <p id="technology"></p>
     <article>
       <label>Recurring work <select id="target"></select></label>
       <p id="duty"></p>
       <label>Plan <select id="action"></select></label>
+      <div id="investment" aria-live="polite">
+        <h3 id="estimate"></h3>
+        <p id="forecast"></p>
+        <p id="economics"></p>
+        <p id="risk"></p>
+      </div>
       <div id="builder">
         <fieldset hidden id="campaign"><legend>Additional targets across the fleet</legend></fieldset>
+        <details><summary>Workflow settings</summary>
         <div class="filters">
           <label>Trigger <select id="trigger"><option value="issues">Issue opened</option><option value="workflow_dispatch">Manual dispatch</option></select></label>
           <label>Owner <select id="owner"></select></label>
@@ -78,15 +89,18 @@
         <details id="advanced"><summary>Advanced · edit workflow JSON</summary>
           <label>Use this source instead of the form<textarea id="source" rows="10" spellcheck="false"></textarea></label>
         </details>
+        </details>
       </div>
       <details id="preview"><summary>Test events and preview YAML</summary><pre id="sample"></pre></details>
       <p id="hint"></p>
       <button class="primary" id="apply">Propose pull request</button>
+      <button id="manual" title="Keep current assignments and advance one week">Continue manually</button>
       <output id="status" aria-live="polite"></output>
     </article>
     <article id="assets">
       <div class="bar"><h2>Operations</h2><small id="stage"></small></div>
       <p id="asset"></p><p id="dependencies"></p><p id="exceptions"></p>
+      <p id="realized"></p>
       <details><summary>Review, deployment and repair history</summary><ol id="history"></ol></details>
       <details><summary>All assets, including retired workflows</summary><ul id="inventory"></ul></details>
     </article>
