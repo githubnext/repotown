@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.6.1
+
 **Human accounting, resource claims and review lifecycle consolidation.**
 Playbook snapshots and saves now include `humanAccounting` (partitioning
 scheduled engineering capacity into `occupied`, `blocked`, and `idle` across
