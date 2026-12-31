@@ -5,6 +5,19 @@
   "unresolved": ["interface-volatility-maintenance", "maintenance-starvation-decay", "independent-review-plus-exploration-for-agents"],
   "mechanisms": [
     {
+      "id": "reviewer-service", "classification": "intentional-approximation",
+      "authority": ["src/engine/playbooks/reviewer-occupation.js", "src/engine/playbooks/reviewer-lifecycle.js", "src/engine/convergence-service.js", "src/engine/convergence-aggregate.js", "src/studies/reviewer-service.mjs"],
+      "models": ["native", "twin", "portfolio"], "units": "allocated person-seconds, wall service, quoted hours, first verdicts, verification outcomes",
+      "resolution": "reviewer and revision runs; pooled FIFO slices; whole seed contrasts",
+      "assumptions": "One team per observed town; disjoint rosters in dedicated replay. One-hour transitions are board costs, not empirical coordination.",
+      "aggregation": "Join actor, repository, pull, head and half-open interval. Keep allocation, cognitive overlap, request wait and unknown coverage separate.",
+      "interventions": ["preparation", "transit", "coordination", "remote", "focus", "resumption", "preemption", "calendar", "divisibility", "quantization", "dedication"],
+      "evidence": "convergence.reviewerService; fixed.models.native.service; endogenous.service",
+      "limitations": "No pooled verification outcomes, validated attention parameters, adaptive reassignment or empirical efficiency estimate.",
+      "validation": "synthetic-differential",
+      "tests": ["test/reviewer-occupation.test.mjs", "test/reviewer-lifecycle.test.mjs", "test/reviewer-mechanisms.test.mjs", "test/convergence-aggregate.test.mjs", "test/convergence-report.test.mjs"]
+    },
+    {
       "id": "intake", "classification": "identical-semantics",
       "authority": ["src/engine/convergence-workload.js"], "models": ["native", "twin", "portfolio"],
       "units": "PR revision", "resolution": "one qualified identity per request",

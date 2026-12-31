@@ -18,8 +18,12 @@ const costOf = row => row.credits / 100 + row.runnerHours * 2;
 export function campaignReviewPool() {
   const balances = new Map();
   const available = team => balances.get(team) ?? 0;
+  const allocate = (team, hours) => balances.set(team, hours);
   return {
-    allocate: (team, hours) => balances.set(team, hours),
+    allocate,
+    allocateTeams(repositories, hours) {
+      for (const team of new Set(repositories.map(repo => repo.team))) allocate(team, hours);
+    },
     available,
     consume(team, hours) {
       if (!(hours >= 0 && hours <= available(team))) fail("Review allocation exceeded");
@@ -160,7 +164,6 @@ export function campaignPortfolio(seed, input) {
     repo.attention = 0;
     repo.team.attention = 0;
     if (!services.has(repo.team)) services.set(repo.team, 0);
-    review.allocate(repo.team, p.review);
   }
   function admit(repo, row, c, quality, implemented = false) {
     if (row.pending || !repo.work.has(row.id)) return false;
@@ -247,6 +250,7 @@ export function campaignPortfolio(seed, input) {
       { id: "hosted", labels: ["ubuntu-latest"], capacity: p.hosted },
       { id: "private", kind: "persistent", labels: ["linux"], capacity: p.selfHosted },
     ] });
+    review.allocateTeams(repositories, p.review);
     for (const repo of repositories) {
       prepare(repo);
       for (const item of repo.ci.splice(0)) {

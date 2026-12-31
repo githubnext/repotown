@@ -17,7 +17,7 @@ import { cancelRun, grant, H, requestRun, resolveChecks, runnerPool, runnerTotal
 import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } from "./recovery.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
-import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, morale, onDuty, onDutyFor, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, travelToJob, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, MINUTE, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assignFindings, consequences, publicRepair, repairRow, waitFor, workOnFinding } from "./repairs.js";
@@ -727,6 +727,7 @@ export function createPlaybooks(host, saved) {
   const step = simulationStep(host.game.step);
   // Operator diagnostics are pulled from here, never emitted: world events reach NPC scripts.
   let reviewDispatches = null, lastReviewDispatch = null, reviewDispatchContext = null;
+  let reviewStudy = null;
   // Until the first assignment, store only declarations. Designing a playbook must not
   // start the simulation clock, open failure episodes or change the next decision.
   const unassigned = new Map();
@@ -801,6 +802,7 @@ export function createPlaybooks(host, saved) {
   function current() {
     if (ctx) return ctx;
     const view = fresh(host, step);
+    if (reviewStudy) view.reviewStudy = reviewStudy;
     view.advisor = advisor;
     for (const book of unassigned.values()) view.books.set(book.id, compile(host, host.model, book, [], false));
     return view;
@@ -821,13 +823,14 @@ export function createPlaybooks(host, saved) {
   function resumePersonal(id) {
     const job = assigned(ctx, id);
     if (!job || job.phase === "preparing") return;
+    if (job.action === "review" && ["remote", "coordination"].includes(ctx.reviewStudy?.transit)) return;
     const seat = ctx.meeting?.room?.seats[id];
     if (seat) {
       seat.trip = true;
       if (!travelLeft(job)) job.returning = HOUR;
       return;
     }
-    const travel = host.travel(id, destination(job));
+    const travel = travelToJob(ctx, job, host);
     if (travel === false) release(job, "route unavailable", false);
     else if (!travelLeft(job)) job.returning = travel;
   }
@@ -836,6 +839,7 @@ export function createPlaybooks(host, saved) {
     if (!ctx.jobs.delete(job.seat)) return;
     if (job.phase === "ci" && !job.pushRun) cancelRun(ctx, job.ci);
     const { payroll, now } = ctx, { owner, target, action, rule, pay } = job;
+    if (!valid && action === "review") ctx.reviewStudy?.reviewCancelled?.({ actorId: owner, pull: target, head: job.head, at: now });
     releaseFocus(ctx, job, valid);
     releasePayrollClaim(payroll, job, valid, ctx.jobs);
     if (!valid) recordCancelledHumanWork(ctx.humanAccounting, job);
@@ -934,7 +938,7 @@ export function createPlaybooks(host, saved) {
       if (parked) {
         delete parked.parked;
         if (parked.action === "review")
-          recordReviewLifecycle(ctx.reviewLedger, ctx, ctx.items.get(parked.target), "resumed");
+          recordReviewLifecycle(ctx.reviewLedger, ctx, ctx.items.get(parked.target), "resumed", { job: parked });
         host.skills?.event("resumed", { time: now, owner, target: parked.target });
         if (action === "repair") parked.resumed = true;
         if (host.roster().includes(owner) && !sessions(ctx, owner).some(visiting)) resumePersonal(owner);
@@ -1523,7 +1527,8 @@ export function createPlaybooks(host, saved) {
     const foundArchitectureViolation = !!(job.design?.rejectViolations && p.architecture?.check?.head === p.head &&
       p.architecture.violations.some(v => !(v.waivedUntil > ctx.now)));
     const changes = foundByReview || foundByExploration || foundArchitectureViolation;
-    recordReviewEvent(ctx.reviewLedger, ctx, p, owner, changes ? "changes" : "approved", job.productiveSeconds);
+    recordReviewEvent(ctx.reviewLedger, ctx, p, owner, changes ? "changes" : "approved", job.productiveSeconds,
+      { job, effectiveEffortSeconds: effort });
     connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted",
       "resident", p.identity?.engine ? "agent" : "resident");
     connect(ctx, p.author ?? p.sponsor, owner, p.domain, changes ? "assist" : "review");
@@ -1546,7 +1551,13 @@ export function createPlaybooks(host, saved) {
     const m = ctx.meeting;
     if (was?.room && was !== m) for (const [id, s] of Object.entries(was.room.seats)) {
       const job = onSite(ctx, id);
-      if (s.trip && ctx.held.has(id) && travelLeft(job)) host.travel(id, destination(job));
+      if (s.trip && ctx.held.has(id) && travelLeft(job)) {
+        const travel = travelToJob(ctx, job, host);
+        if (job.action === "review" && ctx.reviewStudy?.transit === "zero") {
+          if (travel === false) release(job, "route unavailable", false);
+          else job.returning = 0;
+        }
+      }
     }
     if (!m) return;
     if (!m.room) {
@@ -1731,7 +1742,7 @@ export function createPlaybooks(host, saved) {
         if (personal) {
           personal.parked = true;
           if (personal.action === "review")
-            recordReviewLifecycle(ctx.reviewLedger, ctx, ctx.items.get(personal.target), "interrupted");
+            recordReviewLifecycle(ctx.reviewLedger, ctx, ctx.items.get(personal.target), "interrupted", { job: personal });
           record("suspended", { owner: id, target: personal.target, for: pick.target });
         }
         for (const other of ctx.minds.values()) if (other.reviews.length)
@@ -1755,7 +1766,7 @@ export function createPlaybooks(host, saved) {
       ctx.jobs.set(job.seat, job);
       if (job.action === "review") {
         reviewCut?.assigned(id, job.target);
-        recordReviewLifecycle(ctx.reviewLedger, ctx, item, "assigned");
+        recordReviewLifecycle(ctx.reviewLedger, ctx, item, "assigned", { job, size: pick.size });
       }
       if (ctx.discussion?.target === job.target && ctx.discussion.state === "accepted" && ["code", "delegate"].includes(job.action)) {
         ctx.discussion.state = "implementing";
@@ -2295,6 +2306,19 @@ export function createPlaybooks(host, saved) {
   }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, reviewEligibility, snapshot, delivery, save, room,
+    observeReviewerStudy(options) {
+      requireEditor();
+      // The world host sets study to false for replicas, historical and hosted towns.
+      if (host.history || host.model.host || host.study === false) fail("Reviewer studies require a local synthetic town");
+      if (!options || typeof options !== "object" || Array.isArray(options)) fail("Expected reviewer study options");
+      if (options.transit != null && !["zero", "remote", "coordination"].includes(options.transit))
+        fail("Invalid review transit treatment");
+      for (const key of ["noPreparation", "noCognitive", "noContext", "noInterruption"]) {
+        if (options[key] !== undefined && typeof options[key] !== "boolean") fail(`Expected a boolean for ${key}`);
+      }
+      reviewStudy = options;
+      if (ctx) ctx.reviewStudy = options;
+    },
     observeReviewDispatch(enabled, { capacity = 256 } = {}) {
       if (typeof enabled !== "boolean") fail("Expected a boolean");
       if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1024) fail("capacity must be an integer from 1 to 1024");

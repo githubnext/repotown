@@ -69,6 +69,11 @@ export function calendarDeadline(ctx) {
 
 function interrupt(ctx, id, source, activity, target, seconds = 0) {
   const job = assigned(ctx, id);
+  if (job?.action === "review" && ctx.reviewStudy?.noInterruption &&
+      (source === "question" || source === "agent" || source === "voluntary")) {
+    ctx.reviewStudy.exposure?.("noInterruption");
+    return;
+  }
   if (!job?.task || job.parked || ctx.minds.get(id)?.task !== job.task) return;
   accept(ctx, job, requestFor(ctx, id, source, activity, target, "routine", seconds));
 }
@@ -251,6 +256,10 @@ export function assignment(ctx, offer) {
     ...task.initial,
     ...((item.workingSpecification ?? item.specification) && { specification: structuredClone(item.workingSpecification ?? item.specification) }),
   };
+  if (action === "review" && ctx.reviewStudy?.noPreparation && job.left) {
+    job.left = 0;
+    ctx.reviewStudy.exposure?.("noPreparation");
+  }
   if (ctx.objective) claimChild(ctx, job);
   if (action === "repair") {
     job.policy = offer.policy;
@@ -410,6 +419,23 @@ function agentPhase(ctx, job) {
 export const humanPhase = job => job.returning ? "traveling" : job.response?.phase ?? job.phase;
 export const travelLeft = job => job?.returning || (job && humanPhase(job) === "traveling" ? job.left : 0);
 
+const reviewTransit = (ctx, job) => job.action === "review" && ctx.reviewStudy?.transit;
+const remote = mode => mode === "remote" || mode === "coordination";
+
+// Zero still routes and arrives at the real lot. Remote reviews never displace the actor.
+export function travelToJob(ctx, job, host) {
+  const mode = reviewTransit(ctx, job);
+  if (remote(mode)) {
+    if (mode === "remote") ctx.reviewStudy.exposure?.("transit");
+    return 0;
+  }
+  const travel = host.travel(job.owner, destination(job));
+  if (mode !== "zero" || !travel) return travel;
+  ctx.reviewStudy.exposure?.("transit");
+  host.move(job.owner, travel, travel);
+  return host.arrived(job.owner, destination(job)) ? 0 : false;
+}
+
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
   if (job.action === "delegate" && ctx.portfolioLease && !ctx.portfolioLease.agentAvailable()) return;
@@ -418,14 +444,21 @@ export function transition(ctx, job, host) {
   const task = job.response ?? job;
   if (task.phase === "preparing") {
     if (!onDutyFor(ctx, job.owner) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
-    const travel = host.travel(job.owner, destination(job));
+    if (reviewTransit(ctx, job) === "coordination" && !job.reviewCoordination) {
+      job.reviewCoordination = true;
+      job.left = 15 * 60;
+      ctx.reviewStudy.exposure?.("transit");
+      return;
+    }
+    if (job.reviewCoordination) delete job.reviewCoordination;
+    const travel = travelToJob(ctx, job, host);
     if (travel === false) return "route unavailable";
     personal.step(task, "depart");
     job.left = travel;
     if (travel) return;
   }
   if (task.phase === "traveling") {
-    if (!host.arrived(job.owner, destination(job))) return "route unavailable";
+    if (!remote(reviewTransit(ctx, job)) && !host.arrived(job.owner, destination(job))) return "route unavailable";
     ctx.dirty = true;
     if (job.response) {
       personal.step(task, "answer");

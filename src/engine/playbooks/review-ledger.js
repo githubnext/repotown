@@ -5,6 +5,7 @@ import { agentJob } from "./coding.js";
 import { cognitive, sufficient } from "./flow.js";
 import { developer } from "./settings.js";
 import { reviewerExclusion } from "./review-requirements.js";
+import { reviewAssignment, reviewFindings } from "./reviewer-lifecycle.js";
 import { evaluateHumanAvailability } from "./resource-claims.js";
 
 export const REVIEW_BLOCKER_CATEGORIES = Object.freeze([
@@ -577,7 +578,7 @@ export function recordReviewRequest(ledger, ctx, pull, reason = null) {
   return row;
 }
 
-export function recordReviewLifecycle(ledger, ctx, pull, stage, { reason = null } = {}) {
+export function recordReviewLifecycle(ledger, ctx, pull, stage, { reason = null, job = null, size = null } = {}) {
   if (!ledger || !ctx || !pull) return null;
   const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
   const episode = Number.isInteger(pull.episode) ? pull.episode : 0;
@@ -610,6 +611,13 @@ export function recordReviewLifecycle(ledger, ctx, pull, stage, { reason = null 
       lf.resumedAt = now;
       break;
   }
+  if (job && ctx.reviewStudy?.reviewStage) {
+    ctx.reviewStudy.reviewStage({
+      stage, at: now, actorId: job.owner, repositoryId: req.repo, requestKey: req.key,
+      ...(stage === "assigned" && { pull: req.pull, head: req.head, revision: req.revision, episode: req.episode,
+        ...reviewAssignment(ctx, pull, entity, job, size) }),
+    });
+  }
   if (reason && !req.reasons.includes(reason)) req.reasons.push(reason);
   return req;
 }
@@ -621,7 +629,8 @@ function freezeResidenceIfUnreviewed(req, now) {
   req.terminalAt ??= now;
 }
 
-export function recordReviewEvent(ledger, ctx, pull, owner, verdict, effortSeconds = 0) {
+export function recordReviewEvent(ledger, ctx, pull, owner, verdict, effortSeconds = 0,
+  { job = null, effectiveEffortSeconds = null } = {}) {
   if (!ledger || !ctx || !pull) return null;
   ensureIndex(ledger);
   const revision = Number.isInteger(pull.revision) ? pull.revision : 0;
@@ -657,6 +666,11 @@ export function recordReviewEvent(ledger, ctx, pull, owner, verdict, effortSecon
   ledger.events.push(event);
 
   if (request) {
+    ctx.reviewStudy?.reviewStage?.({
+      stage: "verdict", at: ctx.now, actorId: reviewer, repositoryId: request.repo, requestKey: request.key,
+      verdict: normalizedVerdict, productiveSeconds: job?.productiveSeconds ?? effort, effectiveEffortSeconds,
+      ...reviewFindings(pull, reviewer, ctx.now),
+    });
     request.effortSeconds = (request.effortSeconds ?? 0) + effort;
     const lf = request.lifecycle ??= emptyLifecycle(request.requestedAt);
     lf.firstVerdictAt ??= ctx.now;
@@ -971,6 +985,12 @@ export function accountReviewLedgerInterval(ctx, activeJobs = [], dt = 0, host =
       if (inspecting) {
         lf.inspectionStartedAt ??= ctx.now;
         req.activeInspectionSeconds += dt;
+      }
+      if (ctx.reviewStudy) {
+        const service = { actorId: job.owner, repositoryId: req.repo, pull: req.pull, head: req.head,
+          requestKey: req.key, start: ctx.now, end: ctx.now + dt, inspecting };
+        ctx.reviewStudy.service?.(service);
+        ctx.reviewStudy.reviewWork?.(service);
       }
       req.currentBlockers = [];
       req.primaryBlocker = null;

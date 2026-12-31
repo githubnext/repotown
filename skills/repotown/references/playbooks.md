@@ -117,6 +117,15 @@ bounded deferred-offer queue retains observation while the offer remains
 listed. Completed review trace rows carry `reviewTiming` with the verdict
 time (`responded`); `reviewSeconds` measures service, not elapsed time
 since acceptance. A verdict does not imply merge or issue resolution.
+For reviewer accounting use `./repotown studies run cross-model-convergence`
+and `./repotown studies results RUN_ID --fields convergence --json`.
+`reviewerService.arms.D.fixed.time` separates scheduled and occupied person-hours
+from preparation, travel and active inspection. Cognitive constraints overlap
+preparation or recovery. `adoption` is a separate four-day observation.
+Inspect trial `evidence` for the revision, reviewer, attempts and half-open
+intervals. The opt-in treatments are for fresh synthetic Study worlds only;
+do not use aggregate reviewer charges as evidence of human inspection.
+
 For management or research, `world.playbooks.scheduleOverlap(ids, start, end)`
 returns seconds when all distinct resident IDs are on their configured
 calendars within the half-open simulation-second interval. It includes

@@ -32,6 +32,21 @@ test("registered convergence worker separates panels, readiness, uncertainty and
     armNames: Object.keys(design.arms), referenceArm: "A", seeds: design.seeds, factorial: entry.factorial, metricsMeta, trials,
   });
   const { fixed, verification, inputs, probes } = summary.convergence;
+  const { arms, attention } = summary.convergence.reviewerService;
+  const d = arms.D.fixed;
+  assert.equal(d.time.disagreementHours.mean, 0);
+  assert.equal(d.time.occupiedHours.mean, d.time.reviewHours.mean);
+  assert.ok(d.time.travelHours.mean > 0 && d.time.cognitiveHours.mean < d.time.preparationHours.mean);
+  assert.equal(d.productivity.verificationThroughput.mean, null);
+  assert.equal(d.productivity.resumptionHours.mean, null);
+  assert.equal(d.productivity.fragmentation.mean, 1);
+  assert.equal(d.productivity.inspectionSupply.mean, d.time.inspectionHours.mean / d.time.scheduledHours.mean);
+  assert.ok(arms.D.mechanisms.noTransit.inspectionHours.delta > 0);
+  assert.ok(arms.D.approximation.shared.error.onsite.nPairs === 1);
+  assert.equal(arms.D.approximation.shared.error.onsite.ci95, null);
+  assert.equal(arms.D.mechanisms.noTransit.completed.absoluteCi95, null);
+  assert.deepEqual(Object.keys(arms.D.adoption.byTeam).sort(), ["North", "South"]);
+  assert.equal(attention.noCognitive.exposedSeeds, 1);
   assert.equal(summary.scientificOutcome.decision, "abstain");
   const { resolved: { definition } } = await validateAndResolveStudy(matrix.study);
   const [estimand] = definition.metrics.estimands;
@@ -82,6 +97,16 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   assert.throws(() => alter(r => r.fixed.rows[0].repository = "other/repo"), /Unmatched/);
   assert.throws(() => alter(r => Object.values(r.fixed.models.native.receipts)[0].delivered = 100), /Unbalanced/);
   assert.throws(() => alter(r => r.fixed.models.portfolio.values.waitingHours = 0), /Unmatched/);
+  assert.throws(() => alter(r => r.fixed.models.native.service.intervals[0].head = "other"), /interval identity/);
+  assert.throws(() => alter(r => r.endogenous.service.actors.eli.inspectionSeconds++), /rollup/);
+  assert.throws(() => alter(r => r.fixed.mechanisms.noTransit.options.transit = "remote"), /exposure/);
+  assert.throws(() => alter(r => r.fixed.mechanisms.remote.exposure = {}), /treatment receipts/);
+  assert.throws(() => alter(r => r.fixed.mechanisms.noTransit.completed--), /treatment receipts/);
+  assert.throws(() => alter(r => r.endogenous.attention.noContext.completed++, "B"), /attention treatment/);
+  assert.throws(() => alter(r => r.endogenous.service.teams.North.inspectionSeconds++), /reviewer teams/);
+  assert.throws(() => alter(r => r.fixed.dedicated[0].nativeCompleted--), /approximation/);
+  assert.throws(() => alter(r => r.fixed.aggregate.indivisibleCompleted++), /aggregate service/);
+  assert.throws(() => alter(r => r.fixed.dedicated[0].onsite++), /approximation/);
   assert.throws(() => alter(r => r.endogenous.values.accountingResidualHours = 1), /Unreconciled/);
   assert.throws(() => alter(r => r.endogenous.effective.runnerSlots = 1), /Unmatched/);
   assert.throws(() => alter(r => r.endogenous.effective.reviewerIds = []), /roster/);

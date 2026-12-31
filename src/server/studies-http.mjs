@@ -1458,6 +1458,9 @@ export async function executeStudyTool(backend, name, args = {}) {
           ok: true,
           run: res.run,
           summary: res.summary,
+          ...(res.results?.convergence?.diagnostics?.reviewerService && {
+            reviewerService: res.results.convergence.diagnostics.reviewerService,
+          }),
           decision: res.decision,
         },
         studyCard: res.studyCard,

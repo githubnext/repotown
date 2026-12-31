@@ -209,3 +209,177 @@ Use `/studies run cross-model-convergence` in Clover or `study_run` and
 hint. Inspect the trial `evidence`
 JSON string for exact inputs, effective settings, individual receipts and
 probes. `fixed`, `verification` and `probes` are separate estimands.
+
+## Phase 2D.1: reviewer service protocol
+
+**Historical control.** Before changing the instrumentation, replay and
+verification at #620's merge `496ea52fd989b9a73644c3b11bdc85c6944e86f4`
+(`run-20261231114040-cross-model-convergence-f6f13121`, Node 26.15.1,
+two workers, 27.920 s) gave 32/32 trials. Mean occupied minus inspection
+hours were A 3.075833, B 3.086667, C 4.115556, D 6.108333. In D, 12
+scheduled and occupied hours yielded 5.891667 inspection hours and 4
+verdicts. Each pool charged 11.750 hours and completed 7.375 quotes.
+Mean matched spread 1.84375; no supported reversals. Pre-instrumentation
+interval disagreement and missing attributions were **not observed**,
+not zero. Freeze this control, the adoption bundle and all existing margins.
+
+**Evidence and hypotheses.** These studies motivate measurements, not
+numerical priors for RepoTown:
+
+| Published evidence | Hypothesis to probe here; observable |
+| --- | --- |
+| Bacchelli & Bird, [Expectations, Outcomes, and Challenges of Modern Code Review](https://doi.org/10.1109/ICSE.2013.6606617) (2013): understanding and knowledge transfer matter | Preparation may consume service time; measure setup separately from active inspection by change size. A walk is not evidence of comprehension. |
+| Sadowski et al., [Modern Code Review: A Case Study at Google](https://doi.org/10.1145/3183519.3183525) (2018): selection and practices vary | Compare qualified pools, dispatch, assignment order and unfinished demand, not headcount alone. |
+| McIntosh et al., [The Impact of Code Review Coverage and Code Review Participation on Software Quality](https://doi.org/10.1145/2597073.2597076) (2014): coverage and participation associate with quality | Observe who inspected which revision and separate evidence from verdicts. Time does not measure the fraction of code understood. |
+| Parnin & Rugaber, [Resumption Strategies for Interrupted Programming Tasks](https://doi.org/10.1007/s11219-010-9104-9) (2011): developers reconstruct context | Count contiguous inspection bouts and recovery on resumed reviews, not every tick as a resumption. |
+| Mark, Gudith & Klocke, [The Cost of Interrupted Work](https://doi.org/10.1145/1357054.1357072) (2008): speed and stress can move independently | Cross interruptions with availability; no inference of stress or cognitive quality from elapsed time. |
+| Parasuraman & Riley, [Humans and Automation: Use, Misuse, Disuse, Abuse](https://doi.org/10.1518/001872097778543886) (1997): reliance varies | Compare verification effort, evidence, discoveries and latent escapes; access is not reliance. |
+| Little, [A Proof for the Queuing Formula L = λW](https://doi.org/10.1287/opre.9.3.383) (1961) | Check finite-window waiting stock against summed clipped residence, including the unstarted tail. A one-batch, draining queue is not a stationary throughput estimate. |
+
+**Design assumptions.** Use the published seeds only for regression and
+description. Before inspecting diagnostic results we drew eight independent
+integers with Node `crypto.randomInt(1000, 1000000)`:
+`60872,620041,834744,540750,226142,432128,695929,478487`.
+Run the same Study with `--seeds` set to that list; keep panels separate.
+Use seed as the sampling unit, not reviewers, requests, intervals or arms.
+No search over seeds, no fitting to the target gap. Assess approximations
+by paired absolute completion error against the synthetic town and by
+execution cost, not by reduced spread alone. Clock measurements belong to
+run metadata, never deterministic trial state. Do not transfer a matched
+proxy to real organizations or promote it into production.
+
+### Measurement contract
+
+`convergence.reviewerService` is diagnostic. In `arms.A` through `arms.D`,
+read `fixed.time`, `adoption.time`, `byReviewer` within each panel,
+`byComplexity`, `byRepository`, `pools`, `mechanisms`, `interactions` and
+`approximation`. The compact `diagnostics.reviewerService` survives MCP
+truncation and server-backed Clover `study_results`. For the underlying
+receipts use `--include-trials --limit 1 --offset N --fields trials --json`,
+parse `state.evidence`, then inspect `fixed.models.native.service` or
+`endogenous.service`. Join `intervals` to `attempts` on repository, request
+key (pull, revision, head, episode), reviewer and assignment window. Times
+are simulation seconds, not render frames. Unassigned work has no fabricated
+reviewer. First verdict need not satisfy all independent approval seats.
+
+`attention.interval` calls both existing ledgers on the **same** active
+set and half-open window before work advances; the idle path uses an empty
+set. Availability, attention, meeting, investment, shift and positive
+capacity gate entry. The human clock uses calendar overlap times the
+allocation; production can own the rest. A portfolio lease is outside
+local supply. The review clock requires an open current request and active,
+nonparked job with matching head, and charges **wall seconds**. A fractional
+rate slows progress in scheduler units; neither charged seconds nor
+estimated work are necessarily delivered units. Report off-shift wall time,
+the remaining allocation gap and sum of absolute inspection differences;
+never prorate verdicts or reassign unmatched intervals. The fixed workload
+has unit rate, so quote minus delivered inspection measures remaining demand.
+Study H has no complete offered-demand denominator.
+
+At each reviewer, team and organization (one team per fixed town; North
+and South in Study H, counting only the designated reviewers),
+check scheduled = occupied + blocked + idle, occupied = review + other,
+review = inspection + preparation + recovery + transitions + other review
+overhead. Independently compare service and inspection to revision totals,
+and human hours to actor snapshots. Unmatched evidence contributes to
+`residualHours`, not an adjustment to any phase. Security inspection is
+other work. Pre-departure `left` is sampled delay plus setup; in transit it
+is travel, as is `returning`; after productive work it can be manual
+validation (testing, here review overhead). Initial concentration is
+preparation, recovery is context. `cognitiveHours` overlaps these categories.
+Inspection requires no travel, no `left` and sufficient focus if cognitive.
+Legacy `stats.reviewSeconds` can include validation. The queue snapshot's
+active cognitive jobs are a stock, not elapsed service. A parked, preempted,
+off-shift or as-yet unassigned request can accrue `waitingSeconds` instead;
+`obligationWaitingSeconds` weights by outstanding seats. Neither counts
+idle reviewer capacity. A new head cannot inherit the old inspection.
+
+Utilization = occupied/scheduled; inspection fraction = inspection/occupied;
+review overhead fraction = (review − inspection)/review. Supply, verdict
+throughput and verification throughput divide inspection hours, completed
+reviews and uncensored repair verifications (passed **or** failed)
+respectively by scheduled reviewer-hours. This last measure is a system
+outcome per reviewer budget, not the reviewer's individual output. Saturation
+uses offered quote hours/eligible scheduled hours, not observed utilization.
+Undefined ratios are null. Aggregate throughput counts settled quotes;
+pool occupation and inspection are unknown even though the historical
+`occupiedHours` and `deliveredHours` proxies both contain charged service.
+
+Fragmentation counts contiguous inspection runs per inspected
+reviewer-revision. Resumption hours divide recovery by distinct
+reviewer-revisions with recovery or an explicit parked-job resume. Not
+every break is a parked assignment. `readyRevisionCoverage` counts ready
+revisions with any inspection, **not** inspected lines or scrutiny. For each
+attempt retain size, domain fit, familiarity, checks, approval requirement,
+quote, verdict, detector input and revision discoveries/confirmations.
+`undetectedAtVerdict` is latent unresolved, not-yet-found defects after that
+pass; the same defect may recur. It is not a distinct escape count.
+Attribution to review of false findings, verification confidence and
+within-change coverage is unsupported. Do not treat changes requested as
+repair completed, or simultaneous detector evidence as independent.
+Report actual repair hours, automated evidence, independent confirmations,
+pending verification and latent escapes separately through Phase 2C.
+
+### Counterfactuals and limits
+
+All clocks are read before/after fresh runs, not by subtracting hypothetical
+minutes from a finished trace. Hold the keyed issue tape or fixed causes
+constant. A reordering can change which actor sees a draw. Report paired
+total responses and four-cell differences of differences, not sequential
+shares. Each conditional summary samples one value per seed; missing
+denominators are counted, descriptive quantiles use observed values, and
+intervals require four complete seeds. Exposure counts indicate switches
+actually invoked, not the number of unique interruptions averted.
+
+* Retain dispatch estimates (including travel) and validity checks. Depart
+  after setup, move to the pull, focus, work and validate. In the native
+  host a real route takes one scheduled hour, arrival in place zero,
+  failure cancels. `move` uses remaining path length / remaining service,
+  not the NPC animation speed. Meetings absorb their own walks; an
+  interrupted trip resumes, and a displaced reviewer can incur a return.
+  Rendering is absent from the Study. Layout can still change whether a
+  route exists, is degenerate or starts at the destination. Do not change
+  the logical map or simulation step as a visual treatment.
+* `noTransit` completes actual routes immediately; `remote` does not
+  relocate; `coordination` adds 900 seconds before remote review as a
+  sensitivity assumption. None grants automatic approval. Cross no transit
+  with 09–12 plus 13–16 instead of 09–15, and zero delay/setup with all
+  small versus all large requests. These alternate quotes retain the same
+  identities. No preparation does not remove cognitive acquisition.
+* In B's adoption town cross bypassing focus with protecting an active
+  review against competing work (not emergencies, meetings or shifts).
+  Separately bypass retained-task recovery only. An unexposed policy arm
+  estimates assignment to policy, not its efficacy when triggered.
+* Fluid service is reasonable for interchangeable effort in a deep pool,
+  not elapsed time to inspect a single indivisible item. Compare FIFO
+  one-seat lanes under both staffing levels. Translate the six-hour window
+  to noon, extend to eight hours, and independently compare a noon batch
+  given the full daily budget versus only three remaining hours. No
+  late-arrival fix in production. Compare continuous vs quarter-hour
+  charges on `complexity × {0.25, 1} + 0.125` hours. Measure excess quotes
+  separately from absolute deviations of FIFO charges from budget-clipped
+  prefixes. Each team has one weekly allowance across repositories;
+  competing campaign jobs draw from that limit and the host's remaining
+  hours. An allowance is not a durable reservation. Carry residual jobs,
+  not unused allowance; do not re-round at a week boundary.
+* Frozen comparisons after attribution: (i) fluid FIFO, (ii) indivisible
+  FIFO, (iii) indivisible FIFO adding the host's one-hour transit and
+  configured one-minute setup per job. No fitted factor or use of realized
+  order. Report candidate minus native and absolute error. Alongside the
+  shared six-hour panel, alternate causes across disjoint five-hour
+  specialist towns, one seat per repository (local actor IDs), and sum
+  completions **before** taking absolute differences. This varies calendar
+  and ownership together, not a pure specialization effect. The additional
+  lane search costs `requests × (seats − 1)` comparisons (eight in D,
+  none for dedicated single-seat towns) and O(seats) queue headers.
+  Whole-run wall times also include evidence collection, native reruns,
+  validation and bootstrap, not just candidate service.
+
+See the [inventory](../modeling-inventory.md#phase-2d1-what-a-reviewer-hour-measures)
+for the measured decomposition. The independent panel yielded D 5.859
+inspection hours; removing transit changed completions by +2.625 [2.125,
+3.125]. Mean absolute error across the four equally weighted arms was
+1.9375 for both fluid and indivisible, 0.40625 for the on-site candidate;
+on disjoint five-hour towns 1.78125, 1.78125 and 0.375 respectively.
+Better agreement with a game mechanic is not evidence that a workplace
+incurs a one-hour delay or that the enterprise models should adopt it.

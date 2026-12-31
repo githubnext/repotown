@@ -34,6 +34,18 @@ const rate = (n, d) => d ? n / d : -1;
 const newTeam = id => ({ id, hours: 0, cost: 0, gross: 0, loss: 0, pending: 0, product: 0, manual: 0,
   queues: [[], [], [], [], [], []], experience: new Map() });
 
+// Round the submitted job once, never a partial charge or a carried balance.
+export function serviceQuote(hours, quantum = .25) {
+  if (!Number.isFinite(hours) || hours < 0 || quantum !== 0 && quantum !== .25) fail("Invalid service quote");
+  return quantum ? Math.ceil(hours / quantum) * quantum : hours;
+}
+
+export function boundedService(remaining, capacity, allowance = Infinity) {
+  const hours = Math.min(remaining, capacity, allowance);
+  if (!Number.isFinite(hours) || hours < 0) fail("Invalid service charge");
+  return hours;
+}
+
 function validateBoundaries(input) {
   for (const key of boundaries) if (key in input)
     oneOf(input[key], key === "implementation" ? ["local", "copy", "shared"] : ["local", "platform"], key);
@@ -131,7 +143,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
       ["review", "authorization", "support", "replacement", "knowledge:consultation"].includes(kind) ? 1 :
       ["upgrade", "repair", "adoption", "exception", "operations", "policy"].includes(kind) ? 2 :
         kind === "specialist" ? 4 : kind === "deploy" ? 5 : 3;
-    const work = Math.ceil(hours * 4) / 4;
+    const work = serviceQuote(hours, kind === "review" ? campaignHost?.reviewQuantum : undefined);
     if (kind === "support") support++;
     const job = { a, kind, work, remaining: work, done, version, since: week };
     team.queues[priority].push(job);
@@ -163,7 +175,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
           pending += extra;
           submitted += extra;
         }
-        const hours = Math.min(remaining, job.remaining, campaignHost?.available(team, kind) ?? Infinity);
+        const hours = boundedService(job.remaining, remaining, campaignHost?.available(team, kind));
         if (!hours) break;
         campaignHost?.consume(team, kind, hours);
         charge(a, team, kind, hours, 0, 0, version);
