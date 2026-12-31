@@ -9,12 +9,13 @@ import {
   metricDirection as baseMetricDirection,
   metricLabel,
   metricUnit,
+  QUALITY_METRIC_DEFINITIONS,
   seededPrng,
   sortedQuantile,
   studyMetricValue,
 } from "../../public/study-metrics.js";
 
-export { seededPrng, sortedQuantile };
+export { QUALITY_METRIC_DEFINITIONS, seededPrng, sortedQuantile };
 
 /**
  * @typedef {"higher-is-better" | "lower-is-better" | "neutral"} MetricDirection
@@ -79,6 +80,7 @@ const CENSORED_TIME_METRICS = new Set([
   "subsequentDiagnosis", "firstBreach", "firstHypothesis", "recoveryDays", "postSurgeRecoveryHours",
   "budgetExhaustionDay", "timeToDiversity", "timeToUpgrade",
   "upgradeLatency", "exhaustion", "decisionMinutes", "leadMinutes",
+  "detectionLatencyHours", "diagnosisLatencyHours", "repairLatencyHours", "verificationLatencyHours",
 ]);
 
 /**

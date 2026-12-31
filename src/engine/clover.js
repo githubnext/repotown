@@ -565,10 +565,93 @@ function summarizeTestingItem(sanitized) {
   return `Testing telemetry (confirmed observations only): ${parts.join(" · ") || "active"}`;
 }
 
-function testingCommandReply(viewer, rawArgs) {
+function formatObservableTestingSubcommand(viewer, args) {
+  const pb = viewer?.world?.playbooks;
+  const inspectMatch = /^(?:inspect|defect)\s+(\S+)$/i.exec(args);
+  if (inspectMatch) {
+    const id = inspectMatch[1];
+    if (typeof pb?.inspectDefect !== "function") {
+      return "Defect inspection requires an active town simulation with testing enabled.";
+    }
+    const info = pb.inspectDefect(id, false);
+    if (!info) {
+      return `No confirmed defect found for "${id}" (unknown or unconfirmed; latent defects are never exposed).`;
+    }
+    const disc = info.firstDiscovery
+      ? `${info.firstDiscovery.channel ?? "observed"}${info.firstDiscovery.actorId ? ` by ${info.firstDiscovery.actorId}` : ""}${info.firstDiscovery.checkId ? ` (${info.firstDiscovery.checkId})` : ""}`
+      : "unrecorded";
+    const lines = [
+      `**Defect ${info.id}** · status: ${info.status} · category: ${info.category} · origin: ${info.originChangeId} (r${info.originRevision})`,
+      `- First discovery: ${disc}${info.independentConfirmers.length ? ` · independent confirmers: ${info.independentConfirmers.join(", ")}` : ""}`,
+      `- Exercising suites (${info.exercisingAssets.length}): ${info.exercisingAssets.slice(0, 4).map(a => `${a.id} (${a.strategy})`).join(", ") || "none"}`,
+      `- Repairs (${info.repairs.length}): ${info.repairedBy.join(", ") || "none"} · independentlyVerified: ${info.independentlyVerified ? "yes" : "no"}${info.introducedRegressions.length ? ` · confirmed regressions: ${info.introducedRegressions.join(", ")}` : ""}`,
+      `- Effort & cost: ${info.economicAttribution.totalEngineeringHours} h · $${info.economicAttribution.totalAmountUsd.toFixed(2)} · duplicate entries: ${info.duplicateAttributionAudit.hasDuplicateEntryIds ? "yes" : "no"}`,
+    ];
+    if (info.escapeExplanation) {
+      lines.push(`- Escape diagnosis: ${info.escapeExplanation.reasons.join(", ")}`);
+    }
+    return lines.join("\n");
+  }
+
+  const checkMatch = /^check\s+(\S+)$/i.exec(args);
+  if (checkMatch) {
+    const id = checkMatch[1];
+    if (typeof pb?.inspectTestingCheck !== "function") {
+      return "Check inspection requires an active town simulation with testing enabled.";
+    }
+    const info = pb.inspectTestingCheck(id, false);
+    if (!info) return `No check run found for "${id}".`;
+    return [
+      `**Check ${info.checkId}** · target: ${info.target} (r${info.revision}) · conclusion: ${info.conclusion} (${info.symptom})`,
+      `- Suites exercised: ${(info.exercisingAssetIds ?? []).join(", ") || "none"} · failing: ${(info.failingAssetIds ?? []).join(", ") || "none"}`,
+      `- Investigations (${info.investigations.length}): ${info.investigations.map(i => `${i.investigationId} (${i.diagnosis} by ${i.actorId})`).join(", ") || "none"}`,
+      `- Cost: $${info.economicAttribution.totalAmountUsd.toFixed(2)} (${info.economicAttribution.totalEngineeringHours} h)`,
+    ].join("\n");
+  }
+
+  const trustMatch = /^(?:trust|beliefs)\s+(\S+)$/i.exec(args);
+  if (trustMatch) {
+    const actorId = trustMatch[1];
+    if (typeof pb?.inspectQualityBeliefs !== "function") {
+      return "Actor belief inspection requires an active town simulation with testing enabled.";
+    }
+    const info = pb.inspectQualityBeliefs(actorId);
+    if (!info) return `No quality belief record found for "${actorId}".`;
+    const tb = info.testingBeliefs;
+    return [
+      `**Quality beliefs for ${info.actorId}**`,
+      tb
+        ? `- Signal trust: ${(tb.signalTrust * 100).toFixed(1)}% · protection confidence: ${(tb.protectionConfidence * 100).toFixed(1)}% · exploratory value: ${(tb.perceivedExploratoryValue * 100).toFixed(1)}% · automation ROI: ${(tb.perceivedAutomationRoi * 100).toFixed(1)}%`
+        : "- Testing beliefs: not tracked",
+      `- Rationale: ${info.trustRationale.join("; ") || "baseline prior"}`,
+    ].join("\n");
+  }
+
+  if (/^quality$/i.test(args)) {
+    if (typeof pb?.qualitySummary !== "function") {
+      return "Quality summary requires an active town simulation with testing enabled.";
+    }
+    const sum = pb.qualitySummary(false);
+    if (!sum) return "Testing quality telemetry is not enabled in this town.";
+    const q = sum.qualityMeasurements;
+    const ec = sum.economicReconciliation;
+    return [
+      `**Observable quality summary** (mode: ${sum.epistemicMode})`,
+      `- Confirmed defects: ${q.confirmedDefects} · first discoveries: ${q.firstDiscoveries} · independent confirmations: ${q.independentConfirmations} · incidents: ${q.incidents} · regressions: ${q.regressions} · residual: ${q.residualDefects}`,
+      `- Effort & efficiency: duplicate discovery ${q.duplicateDiscoveryEffortHours.toFixed(2)} h · discovery efficiency: ${q.discoveryEfficiency != null ? `${q.discoveryEfficiency.toFixed(3)}/h` : "n/a"}`,
+      `- Economics: expenditure $${ec.totalExpenditureUsd.toFixed(2)} · avoided incident value $${ec.avoidedIncidentCostUsd.toFixed(2)} · conserved: ${ec.conserved ? "yes" : "no"}`,
+    ].join("\n");
+  }
+
+  return null;
+}
+
+export function testingCommandReply(viewer, rawArgs = "") {
   const args = rawArgs.trim();
   const testingState = getViewerTestingState(viewer);
   if (args && !/^(?:help|questions|prompts|list)$/i.test(args)) {
+    const subcommand = formatObservableTestingSubcommand(viewer, args);
+    if (subcommand) return subcommand;
     const direct = answerTestingQuestion(args, testingState);
     if (direct) return direct;
     const routed = routeTestingStudy(args);

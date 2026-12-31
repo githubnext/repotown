@@ -1072,9 +1072,22 @@ export function runAgenticTestPipeline(input = {}) {
   };
 }
 
+const MAX_LEDGER_ATTRIBUTIONS = 512;
+
+function defaultCostKind(category) {
+  if (category === "design" || category === "manualExecution") return "human-inspection";
+  if (category === "triage") return "investigation-labor";
+  if (category === "maintenance") return "testing-maintenance";
+  if (category === "compute" || category === "environment") return "runner-execution";
+  if (category === "inference") return "agent-inference";
+  if (category === "incidentRemediation") return "incident-remediation";
+  if (category === "implementation") return "asset-implementation";
+  return "release-delay";
+}
+
 /**
  * Single-entry economic ledger for manual, exploratory, automated and agentic testing.
- * Enforces exact single-charge conservation per entryId.
+ * Enforces exact single-charge conservation per entryId and optional entity-level provenance.
  */
 export function createTestingLedger(rates = {}, saved = null, measurementVersion = undefined) {
   const pricing = { ...DEFAULT_RATES, ...rates };
@@ -1100,6 +1113,17 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
       fail("Invalid saved testing charge IDs");
     }
   }
+  const chargedIncidentIds = new Set(Array.isArray(saved?.chargedIncidentIds) ? saved.chargedIncidentIds.map(String) : []);
+  const chargedRemediationDefectIds = new Set(
+    Array.isArray(saved?.chargedRemediationDefectIds) ? saved.chargedRemediationDefectIds.map(String) : [],
+  );
+  /** @type {Array<Record<string, any>>} */
+  const attributions = Array.isArray(saved?.attributions) ? structuredClone(saved.attributions) : [];
+  let archivedAttributionCount = Number.isSafeInteger(saved?.archivedAttributionCount) ? saved.archivedAttributionCount : 0;
+  /** @type {Record<string, { count: number, amount: number, hours: number }>} */
+  const archivedByCostKind = saved?.archivedByCostKind && typeof saved.archivedByCostKind === "object"
+    ? structuredClone(saved.archivedByCostKind)
+    : {};
   const categories = {
     design: 0,
     manualExecution: 0,
@@ -1143,7 +1167,45 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     }
   }
 
-  function charge(entryId, category, amount, tick = 0) {
+  function recordAttribution(entryId, category, amount, tick, attribution) {
+    if (!attribution || typeof attribution !== "object") return;
+    const costKind = typeof attribution.costKind === "string" && attribution.costKind
+      ? attribution.costKind
+      : defaultCostKind(category);
+    const row = {
+      entryId,
+      category,
+      costKind,
+      amount,
+      tick,
+      ...(Number.isFinite(attribution.quantityHours) && { quantityHours: Number(attribution.quantityHours) }),
+      ...(attribution.defectId != null && { defectId: String(attribution.defectId) }),
+      ...(Array.isArray(attribution.defectIds) && attribution.defectIds.length > 0 && {
+        defectIds: [...new Set(attribution.defectIds.map(String))],
+      }),
+      ...(attribution.evidenceId != null && { evidenceId: String(attribution.evidenceId) }),
+      ...(attribution.investigationId != null && { investigationId: String(attribution.investigationId) }),
+      ...(attribution.repairId != null && { repairId: String(attribution.repairId) }),
+      ...(attribution.assetId != null && { assetId: String(attribution.assetId) }),
+      ...(attribution.checkId != null && { checkId: String(attribution.checkId) }),
+      ...(attribution.prId != null && { prId: attribution.prId }),
+      ...(attribution.incidentId != null && { incidentId: String(attribution.incidentId) }),
+      ...(attribution.actorId != null && { actorId: String(attribution.actorId) }),
+      ...(attribution.sharedBaseDeduplicated === true && { sharedBaseDeduplicated: true }),
+    };
+    attributions.push(row);
+    while (attributions.length > MAX_LEDGER_ATTRIBUTIONS) {
+      const oldest = attributions.shift();
+      if (!oldest) break;
+      archivedAttributionCount++;
+      const bucket = (archivedByCostKind[oldest.costKind] ??= { count: 0, amount: 0, hours: 0 });
+      bucket.count++;
+      bucket.amount += oldest.amount;
+      bucket.hours += oldest.quantityHours ?? 0;
+    }
+  }
+
+  function charge(entryId, category, amount, tick = 0, attribution = undefined) {
     if (typeof entryId !== "string" || !entryId) fail("Testing ledger entryId is required");
     if (seen.has(entryId)) fail(`Duplicate testing cost charge: ${entryId}`);
     if (!(category in categories)) fail(`Unknown testing cost category: ${category}`);
@@ -1162,12 +1224,146 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     if (category === "design" || category === "manualExecution") bucket.manualCost += amount;
     else if (category === "incidentRemediation") bucket.incidentCost += amount;
     else bucket.automatedCost += amount;
+    recordAttribution(entryId, category, amount, tick, attribution);
     return amount;
   }
 
-  function chargeEngineeringHours(entryId, category, hours, tick = 0, includeOpportunity = true) {
+  function chargeEngineeringHours(entryId, category, hours, tick = 0, includeOpportunity = true, attribution = undefined) {
+    const cleanHours = Math.max(0, hours);
     const rate = pricing.engineerHourlyCost * (includeOpportunity ? 1 + pricing.opportunityMultiplier : 1);
-    return charge(entryId, category, Math.max(0, hours) * rate, tick);
+    const enrichedAttribution = attribution && typeof attribution === "object"
+      ? { quantityHours: cleanHours, ...attribution }
+      : attribution;
+    return charge(entryId, category, cleanHours * rate, tick, enrichedAttribution);
+  }
+
+  /** @param {Record<string, any>} [options] */
+  function chargeIncident({
+    incidentId = undefined,
+    defectId = undefined,
+    severity = 0.5,
+    tick = 0,
+    attribution = undefined,
+  } = {}) {
+    if (defectId == null || String(defectId) === "") fail("Defect identity is required for incident remediation charge");
+    const defectKey = String(defectId);
+    const incidentKey = incidentId != null && String(incidentId) !== "" ? String(incidentId) : null;
+    const entryId = incidentKey ? `incident:${incidentKey}:defect:${defectKey}` : `incident:${defectKey}`;
+    if (chargedRemediationDefectIds.has(defectKey) || seen.has(entryId) || seen.has(`incident:${defectKey}`)) {
+      return {
+        entryId,
+        amount: 0,
+        baseCharged: 0,
+        severityCharged: 0,
+        alreadyCharged: true,
+        sharedBaseDeduplicated: false,
+      };
+    }
+    const sharedBaseDeduplicated = incidentKey !== null && chargedIncidentIds.has(incidentKey);
+    const baseCharged = sharedBaseDeduplicated ? 0 : pricing.incidentBaseCost;
+    const severityCharged = clamp(severity, 0, 1) * pricing.incidentSeverityCost;
+    const amount = baseCharged + severityCharged;
+    if (incidentKey !== null) chargedIncidentIds.add(incidentKey);
+    chargedRemediationDefectIds.add(defectKey);
+    charge(entryId, "incidentRemediation", amount, tick, {
+      costKind: "incident-remediation",
+      ...(attribution && typeof attribution === "object" ? attribution : {}),
+      defectId: defectKey,
+      ...(incidentKey ? { incidentId: incidentKey } : {}),
+      sharedBaseDeduplicated,
+    });
+    return {
+      entryId,
+      amount,
+      baseCharged,
+      severityCharged,
+      alreadyCharged: false,
+      sharedBaseDeduplicated,
+    };
+  }
+
+  /** @param {Record<string, any>} [filter] */
+  function entriesFor(filter = {}) {
+    if (!filter || typeof filter !== "object") return structuredClone(attributions);
+    return structuredClone(attributions.filter(row => {
+      if (filter.defectId != null) {
+        const key = String(filter.defectId);
+        if (row.defectId !== key && !(Array.isArray(row.defectIds) && row.defectIds.includes(key))) return false;
+      }
+      if (filter.evidenceId != null && row.evidenceId !== String(filter.evidenceId)) return false;
+      if (filter.investigationId != null && row.investigationId !== String(filter.investigationId)) return false;
+      if (filter.repairId != null && row.repairId !== String(filter.repairId)) return false;
+      if (filter.assetId != null && row.assetId !== String(filter.assetId)) return false;
+      if (filter.checkId != null && row.checkId !== String(filter.checkId)) return false;
+      if (filter.prId != null && row.prId !== filter.prId) return false;
+      if (filter.incidentId != null && row.incidentId !== String(filter.incidentId)) return false;
+      if (filter.actorId != null && row.actorId !== String(filter.actorId)) return false;
+      if (filter.costKind != null && row.costKind !== String(filter.costKind)) return false;
+      return true;
+    }));
+  }
+
+  /** @param {Record<string, any>} [options] */
+  function reconcile({
+    avoidedIncidentCost = 0,
+    creditedAvoidedDefectIds = [],
+    humanAccounting = null,
+    repairHoursFromScheduler = 0,
+  } = {}) {
+    const ledgerConserved = checkConservation();
+    const hoursForKind = kind => (archivedByCostKind[kind]?.hours ?? 0) +
+      sum(attributions.filter(a => a.costKind === kind).map(a => a.quantityHours ?? 0));
+    const uniqueCreditedIds = new Set(creditedAvoidedDefectIds.map(String));
+    const duplicateAvoidedCredits = Math.max(0, creditedAvoidedDefectIds.length - uniqueCreditedIds.size);
+    const deduplicatedIncidentEntries = attributions.filter(a => a.sharedBaseDeduplicated === true).length;
+    const expenditureClassesUsd = {
+      humanInspection: categories.design + categories.manualExecution,
+      investigationLabor: categories.triage,
+      repairLabor: 0,
+      testingMaintenance: categories.maintenance,
+      assetImplementation: categories.implementation,
+      runnerExecution: categories.compute + categories.environment,
+      agentInference: categories.inference,
+      releaseDelay: categories.releaseDelay,
+      incidentRemediation: categories.incidentRemediation,
+    };
+    const totalExpenditureUsd = Number(sum(Object.values(categories)).toFixed(2));
+    const sumOfCostClassesUsd = Number(sum(Object.values(expenditureClassesUsd)).toFixed(2));
+    const residualUsd = Number((totalExpenditureUsd - sumOfCostClassesUsd).toFixed(4));
+    const avoidedIncidentCostUsd = Number((Number(avoidedIncidentCost) || 0).toFixed(2));
+    const conserved = ledgerConserved && Math.abs(residualUsd) <= 0.02 && duplicateAvoidedCredits === 0;
+    return {
+      conserved,
+      singleChargeConserved: ledgerConserved,
+      duplicateCharges: 0,
+      duplicateAvoidedCredits,
+      singleAvoidedBenefitConserved: duplicateAvoidedCredits === 0,
+      sharedIncidentsCount: chargedIncidentIds.size,
+      deduplicatedIncidentEntries,
+      entriesCharged: seen.size,
+      totalExpenditureUsd,
+      sumOfCostClassesUsd,
+      residualUsd,
+      avoidedIncidentCostUsd,
+      netOwnershipCostUsd: Number((totalExpenditureUsd - avoidedIncidentCostUsd).toFixed(2)),
+      humanLaborOverlapPolicy: "separate-domain-valuation-do-not-sum",
+      costClassesUsd: {
+        ...expenditureClassesUsd,
+        estimatedAvoidedExpenditure: avoidedIncidentCost,
+      },
+      physicalQuantities: {
+        humanInspectionHours: hoursForKind("human-inspection"),
+        investigationLaborHours: hoursForKind("investigation-labor"),
+        repairLaborHours: Math.max(0, repairHoursFromScheduler),
+        testingMaintenanceHours: hoursForKind("testing-maintenance"),
+      },
+      accountingBoundary: {
+        humanLaborOverlapPolicy: "separate-domain-valuation-do-not-sum",
+        schedulerHumanAccountingPresent: Boolean(humanAccounting),
+        repairLaborChargedInTestingLedgerUsd: 0,
+        doubleCountedHumanHours: 0,
+      },
+    };
   }
 
   function summary({
@@ -1303,11 +1499,32 @@ export function createTestingLedger(rates = {}, saved = null, measurementVersion
     return true;
   }
 
-  const snapshot = () => ({ ...versionFields,
-    categories: { ...categories }, entriesCharged: priorEntries + seen.size,
+  const snapshot = () => ({
+    ...versionFields,
+    categories: { ...categories },
+    entriesCharged: priorEntries + seen.size,
     chargedEntryIds: [...seen],
-    timeline: structuredClone(timeline) });
-  return { pricing, charge, chargeEngineeringHours, summary, snapshot, checkConservation, hasCharged: id => seen.has(id) };
+    timeline: structuredClone(timeline),
+    ...(chargedIncidentIds.size > 0 && { chargedIncidentIds: [...chargedIncidentIds] }),
+    ...(chargedRemediationDefectIds.size > 0 && { chargedRemediationDefectIds: [...chargedRemediationDefectIds] }),
+    ...(attributions.length > 0 && { attributions: structuredClone(attributions) }),
+    ...(archivedAttributionCount > 0 && {
+      archivedAttributionCount,
+      archivedByCostKind: structuredClone(archivedByCostKind),
+    }),
+  });
+  return {
+    pricing,
+    charge,
+    chargeEngineeringHours,
+    chargeIncident,
+    entriesFor,
+    reconcile,
+    summary,
+    snapshot,
+    checkConservation,
+    hasCharged: id => seen.has(id),
+  };
 }
 
 /**
@@ -1614,10 +1831,11 @@ export function runExploratorySession({
     d.discoverability.affectedComponents.includes(component));
 
   const discovered = [];
+  const corroborated = [];
   const observations = [];
+  const perDefectHours = hours / Math.max(1, Math.min(4, candidates.length));
   for (let i = 0; i < candidates.length; i++) {
     const defect = candidates[i];
-    const perDefectHours = hours / Math.max(1, Math.min(4, candidates.length));
     const res = evaluateConditionalDetection(defect, {
       seed,
       strategy: resolvedStrategy,
@@ -1641,6 +1859,7 @@ export function runExploratorySession({
     });
     if (!res.detected) observations.push(defect.id);
     if (first) discovered.push(defect);
+    else if (res.detected) corroborated.push(defect);
   }
 
   /** @type {TestAsset[]} */
@@ -1680,6 +1899,8 @@ export function runExploratorySession({
 
   return {
     discoveredDefects: discovered.map(d => d.id),
+    corroboratedDefects: corroborated.map(d => d.id),
+    duplicateDiscoveryEffortHours: candidates.length > 0 ? corroborated.length * perDefectHours : 0,
     unexpectedObservations: observations,
     createdRegressionAssets,
     documentationGain: clamp(addedDocumentation, 0, 0.35),
@@ -1882,6 +2103,193 @@ export function computeTestingMetrics({
       allocationShares: Object.fromEntries(
         Object.entries(allocationHours).map(([k, v]) => [k, v / totalHours]),
       ),
+    },
+  };
+}
+
+export const QUALITY_MEASUREMENT_VERSION = 1;
+
+/**
+ * Canonical Phase 2C Section 10 quality measurement projection.
+ * Computes all 16 unified quality metrics with explicit observable vs ground-truth
+ * gating, units, denominators, observation horizon, and right-censoring counts.
+ */
+export function computeQualityMeasurements({
+  defects = [],
+  openDefects = undefined,
+  population = null,
+  checkHistory = [],
+  investigations = [],
+  repairs = [],
+  incidents = [],
+  duplicateDiscoveryEffortHours = 0,
+  resourceHours = 0,
+  now = 0,
+  secondsPerHour = 3600,
+  truth = false,
+} = {}) {
+  const unitScale = secondsPerHour > 0 ? secondsPerHour : 3600;
+  const visible = truth
+    ? defects
+    : defects.filter(d =>
+        d.status === "confirmed" ||
+        d.status === "fixed" ||
+        (d.status === "escaped" && Boolean(d.escapedObserved)) ||
+        d.confirmedAt != null);
+  const resolvedOpen = Array.isArray(openDefects)
+    ? openDefects
+    : defects.filter(d => d.status === "latent" || d.status === "suspected" || d.status === "confirmed");
+
+  const evidenceCheckIds = new Set();
+  let defectEvidenceCount = 0;
+  for (const d of visible) {
+    const evList = truth
+      ? (d.evidence ?? [])
+      : (d.evidence ?? []).filter(e => e.confirmedAt != null || d.confirmedAt != null);
+    defectEvidenceCount += evList.length;
+    for (const e of evList) {
+      if (e.checkId) evidenceCheckIds.add(e.checkId);
+    }
+  }
+  const nonDefectFailureObservations = checkHistory
+    .filter(c => c.conclusion === "failure" && (!c.checkId || !evidenceCheckIds.has(c.checkId)))
+    .length;
+  const observations = defectEvidenceCount + nonDefectFailureObservations;
+
+  const confirmedList = visible.filter(d =>
+    d.confirmedAt != null ||
+    d.status === "confirmed" ||
+    d.status === "fixed" ||
+    (d.status === "escaped" && (truth || Boolean(d.escapedObserved)) && d.confirmedAt != null));
+  const confirmedDefects = confirmedList.length;
+  const firstDiscoveries = visible.filter(d => d.firstDiscoverySource != null || d.confirmedAt != null).length;
+  const independentConfirmations = sum(
+    confirmedList.map(d => Math.max(0, (d.evidence ?? []).filter(e => e.confirmedAt != null).length - 1)),
+  );
+
+  const falsePositives = truth
+    ? checkHistory.filter(c =>
+        c.conclusion === "failure" &&
+        typeof c.underlyingCause === "string" &&
+        c.underlyingCause !== "genuine-defect").length
+    : null;
+  const confirmedFalseAlarms = investigations.filter(inv =>
+    inv.cause === "flaky-test" || inv.cause === "environment-failure").length;
+
+  const detectionSamples = truth
+    ? defects
+        .filter(d => d.confirmedAt != null && d.introducedAt != null)
+        .map(d => Math.max(0, d.confirmedAt - d.introducedAt) / unitScale)
+    : [];
+  const detectionLatencyHours = truth
+    ? (detectionSamples.length > 0 ? sum(detectionSamples) / detectionSamples.length : null)
+    : null;
+  const undiscoveredDefects = truth
+    ? defects.filter(d => d.confirmedAt == null && d.status !== "retired").length
+    : null;
+
+  const checkById = new Map(checkHistory.filter(c => c.checkId).map(c => [c.checkId, c]));
+  const conclusiveInvestigations = investigations.filter(inv => inv.cause && inv.cause !== "inconclusive");
+  const diagnosisSamples = conclusiveInvestigations
+    .filter(inv => inv.completedAt != null)
+    .map(inv => {
+      const checkAt = checkById.get(inv.checkId)?.at ?? inv.startedAt ?? inv.completedAt;
+      return Math.max(0, inv.completedAt - checkAt) / unitScale;
+    });
+  const diagnosisLatencyHours = diagnosisSamples.length > 0
+    ? sum(diagnosisSamples) / diagnosisSamples.length
+    : null;
+  const conclusivelyInvestigatedChecks = new Set(conclusiveInvestigations.map(inv => inv.checkId).filter(Boolean));
+  const pendingDiagnoses = checkHistory
+    .filter(c => c.conclusion === "failure" && (!c.checkId || !conclusivelyInvestigatedChecks.has(c.checkId)))
+    .length;
+
+  const resolvedRepairs = repairs.filter(r =>
+    (r.outcome === "resolved" || r.outcome === "partial" || (r.resolvedDefectIds?.length ?? 0) > 0) &&
+    (r.completedAt != null || r.at != null));
+  const repairSamples = resolvedRepairs.length > 0
+    ? resolvedRepairs.map(r => {
+        const doneAt = r.completedAt ?? r.at;
+        const startAt = r.startedAt ?? (r.effortSeconds != null ? doneAt - r.effortSeconds : doneAt);
+        return Math.max(0, doneAt - startAt) / unitScale;
+      })
+    : confirmedList
+        .filter(d => d.resolvedAt != null && d.confirmedAt != null)
+        .map(d => Math.max(0, d.resolvedAt - d.confirmedAt) / unitScale);
+  const repairLatencyHours = repairSamples.length > 0
+    ? sum(repairSamples) / repairSamples.length
+    : null;
+  const pendingRepairs = visible.filter(d => d.status === "confirmed").length;
+
+  const verifiedRepairs = repairs.filter(r =>
+    r.verifiedAt != null &&
+    (r.completedAt != null || r.at != null) &&
+    (r.verificationStatus === "passed" || r.verificationStatus === "failed"));
+  const verificationSamples = verifiedRepairs.length > 0
+    ? verifiedRepairs.map(r => Math.max(0, r.verifiedAt - (r.completedAt ?? r.at)) / unitScale)
+    : confirmedList
+        .filter(d => d.verifiedAt != null && d.resolvedAt != null)
+        .map(d => Math.max(0, d.verifiedAt - d.resolvedAt) / unitScale);
+  const verificationLatencyHours = verificationSamples.length > 0
+    ? sum(verificationSamples) / verificationSamples.length
+    : null;
+  const pendingVerifications = repairs.length > 0
+    ? repairs.filter(r =>
+        (r.outcome === "resolved" || r.outcome === "partial" || (r.resolvedDefectIds?.length ?? 0) > 0) &&
+        (r.verificationStatus === "pending" || r.verifiedAt == null)).length
+    : confirmedList.filter(d => d.status === "fixed" && d.verifiedAt == null).length;
+
+  const escapedDefects = truth
+    ? (population ? population.escaped : defects.filter(d => d.status === "escaped").length)
+    : visible.filter(d => d.status === "escaped" && Boolean(d.escapedObserved)).length;
+  const incidentCount = Array.isArray(incidents) ? incidents.length : Number(incidents) || 0;
+  const isRegression = d =>
+    Boolean(d.discoverability?.regression ?? d.regression) || d.originatingRepairId != null;
+  const regressions = (truth ? defects : visible).filter(isRegression).length;
+  const residualDefects = truth
+    ? resolvedOpen.length + escapedDefects
+    : visible.filter(d => d.status === "confirmed" || (d.status === "escaped" && Boolean(d.escapedObserved))).length;
+  const introducedDefects = truth
+    ? (population ? population.introduced : defects.length)
+    : null;
+  const cleanResourceHours = Math.max(0, Number(resourceHours) || 0);
+  const discoveryEfficiency = cleanResourceHours > 0
+    ? firstDiscoveries / cleanResourceHours
+    : null;
+
+  return {
+    measurementVersion: QUALITY_MEASUREMENT_VERSION,
+    epistemicMode: truth ? "ground-truth" : "observable",
+    horizonSeconds: Math.max(0, Number(now) || 0),
+    introducedDefects,
+    observations,
+    confirmedDefects,
+    firstDiscoveries,
+    independentConfirmations,
+    duplicateDiscoveryEffortHours: Math.max(0, Number(duplicateDiscoveryEffortHours) || 0),
+    falsePositives,
+    confirmedFalseAlarms,
+    detectionLatencyHours,
+    diagnosisLatencyHours,
+    repairLatencyHours,
+    verificationLatencyHours,
+    escapedDefects,
+    incidents: incidentCount,
+    regressions,
+    residualDefects,
+    discoveryEfficiency,
+    denominators: {
+      resourceHours: cleanResourceHours,
+      uncensoredDetections: truth ? detectionSamples.length : null,
+      uncensoredDiagnoses: diagnosisSamples.length,
+      uncensoredRepairs: repairSamples.length,
+      uncensoredVerifications: verificationSamples.length,
+    },
+    censoring: {
+      undiscoveredDefects,
+      pendingDiagnoses,
+      pendingRepairs,
+      pendingVerifications,
     },
   };
 }

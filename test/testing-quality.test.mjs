@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { findDefects, revise } from "../src/engine/playbooks/quality.js";
 import { indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
-import { sanitizeTestingState } from "../src/engine/clover.js";
+import { sanitizeTestingState, testingCommandReply } from "../src/engine/clover.js";
 import {
   DEVELOPER_ROLES,
   createDeveloperProfile,
@@ -16,19 +16,31 @@ import { knowledge, practice } from "../src/engine/playbooks/knowledge.js";
 import { accepted, initializeOrganization, organizationSnapshot, trackPaths } from "../src/engine/playbooks/organization.js";
 import { settings } from "../src/engine/playbooks/settings.js";
 import {
+  FAMILY_COMPARABLE_METRICS,
+  UNSUPPORTED_CROSS_MODEL_COMPARISONS,
+  explainTownQualityState,
+} from "../src/engine/playbooks/study-observations.js";
+import {
   applyMergeToTesting,
   evaluateExploratoryReviewTesting,
   evaluateTestingOnPRCheck,
   initializeTesting,
+  inspectActorQualityBeliefs,
+  inspectTestingCheck,
+  inspectTestingDefect,
   interveneTesting,
   notifyTestingIncident,
   produceTestingDefects,
+  qualitySummary,
   recordTestingInvestigation,
   recordTestingTriageAndRepair,
   saveTesting,
   testingSettings,
   testingSnapshot,
 } from "../src/engine/playbooks/testing.js";
+import { createTestingLedger } from "../src/engine/testing-model.js";
+import { QUALITY_METRIC_DEFINITIONS, metricDefinition } from "../public/study-metrics.js";
+import { buildMetricsMetadata } from "../src/studies/semantics.mjs";
 
 function pull() {
   return {
@@ -900,4 +912,381 @@ test("paired-world epistemic purity: unobserved latent defects cannot affect bel
   }), true);
   assert.equal(testingSnapshot(worldLatent.ctx, false).economics.incidentCost, truthLatent.economics.incidentCost);
 });
+
+test("economic attribution, shared-incident base-cost deduplication, valuation policies, and reconciliation (Phase 2C.6)", () => {
+  // 1. Direct ledger shared-incident base-cost deduplication & reconciliation:
+  const ledger = createTestingLedger({
+    incidentBaseCost: 2400,
+    incidentSeverityCost: 4800,
+  });
+  const d1 = { id: "pr-1:bug:b1", severity: 0.5 };
+  const d2 = { id: "pr-1:bug:b2", severity: 1.0 };
+  const c1 = ledger.chargeIncident({
+    incidentId: "inc-shared-1",
+    defectId: d1.id,
+    severity: d1.severity,
+    tick: 500,
+    attribution: { prId: "pr-1" },
+  });
+  const c2 = ledger.chargeIncident({
+    incidentId: "inc-shared-1",
+    defectId: d2.id,
+    severity: d2.severity,
+    tick: 500,
+    attribution: { prId: "pr-1" },
+  });
+  assert.equal(c1.alreadyCharged, false);
+  assert.equal(c2.alreadyCharged, false);
+  // Repeat call for same incident + defect is idempotent:
+  assert.equal(ledger.chargeIncident({ incidentId: "inc-shared-1", defectId: d1.id, severity: d1.severity, tick: 600 }).alreadyCharged, true);
+
+  // Sum of individual chargeEscapedDefect calls would charge incidentBaseCost ($2400) TWICE:
+  // d1 alone = 2400 + 4800*0.5 = 4800; d2 alone = 2400 + 4800*1.0 = 7200 => naive sum = 12000.
+  // Shared-incident deduplication charges incidentBaseCost ($2400) ONCE + marginal severity (2400 + 4800 = 7200) => $9600!
+  assert.equal(c1.amount + c2.amount, 9600);
+  const d1Entries = ledger.entriesFor({ defectId: d1.id });
+  const d2Entries = ledger.entriesFor({ defectId: d2.id });
+  assert.equal(d1Entries.length, 1);
+  assert.equal(d2Entries.length, 1);
+  assert.equal(d1Entries[0].incidentId, "inc-shared-1");
+  assert.equal(d2Entries[0].sharedBaseDeduplicated, true);
+
+  const rec = ledger.reconcile({ repairHoursFromScheduler: 14.5 });
+  assert.equal(rec.conserved, true);
+  assert.equal(rec.residualUsd, 0);
+  assert.equal(rec.totalExpenditureUsd, 9600);
+  assert.equal(rec.physicalQuantities.repairLaborHours, 14.5);
+  assert.equal(rec.humanLaborOverlapPolicy, "separate-domain-valuation-do-not-sum");
+
+  // 2. Realized-incident valuation policy defers remediation cost until incident realization:
+  const baseCfg = settings();
+  const ctx = {
+    seed: 21,
+    now: 100,
+    model: { name: "repo" },
+    items: new Map(),
+    roster: () => ["alice", "bob"],
+    config: {
+      ...baseCfg,
+      testing: testingSettings({
+        escapeValuationPolicy: "realized-incident",
+        initialAssets: [
+          {
+            id: "unit-1",
+            strategy: "traditional-ci",
+            componentIds: ["other-module"],
+            codeCoverage: 0.2,
+            behavioralCoverage: 0.2,
+            assertionStrength: 0.5,
+            scenarioBreadth: 0.4,
+            flakiness: 0,
+            oracleQuality: 0.5,
+          },
+        ],
+      }),
+    },
+    suites: { correctness: { reach: 100, assertion: 100 } },
+    ledger: { correctness: { test: 0, review: 0, pending: 0, knownPending: 0 } },
+  };
+  initializeOrganization(ctx, undefined, []);
+  initializeTesting(ctx);
+
+  const p = {
+    kind: "pull",
+    id: "pr-realized",
+    repo: "repo",
+    key: "pr-realized",
+    domain: "billing",
+    regions: ["billing"],
+    revision: 0,
+    author: "alice",
+    reviewers: ["bob"],
+    bugs: [
+      { id: "esc-a", type: "correctness", category: "functional", components: ["billing"], severity: 2, blocking: false, found: null, detectedBy: null, origin: 0 },
+      { id: "esc-b", type: "correctness", category: "integration", components: ["billing"], severity: 3, blocking: false, found: null, detectedBy: null, origin: 0 },
+    ],
+    resolved: [],
+    repair: { initialQuality: 80, observedQuality: 100 },
+  };
+  ctx.items.set(p.id, p);
+  produceTestingDefects(ctx, p);
+  applyMergeToTesting(ctx, p, true);
+  // Repeated merge call does not double-charge or mutate escaped status:
+  applyMergeToTesting(ctx, p, true);
+
+  // Under realized-incident policy, merge alone charges $0 incident remediation!
+  assert.equal(testingSnapshot(ctx, true).economics.incidentCost, 0);
+  assert.equal(testingSnapshot(ctx, true).economicReconciliation.conserved, true);
+
+  // Once a single production incident surfaces BOTH escaped billing defects together,
+  // shared incidentBaseCost is charged once across the two defects:
+  const inc = notifyTestingIncident(ctx, {
+    incidentId: "inc-billing-outage",
+    componentIds: ["billing"],
+    participants: ["alice", "bob"],
+  });
+  assert.equal(inc.matchedDefectIds.length, 2);
+  const snapAfter = testingSnapshot(ctx, true);
+  const pubAfter = testingSnapshot(ctx, false);
+  assert.equal(snapAfter.economics.incidentCost > 0, true);
+  assert.equal(pubAfter.economics.incidentCost, snapAfter.economics.incidentCost);
+  assert.equal(snapAfter.economicReconciliation.conserved, true);
+  assert.equal(pubAfter.economicReconciliation.conserved, true);
+  const incEntries = ctx.testing.ledger.entriesFor({ incidentId: "inc-billing-outage" });
+  assert.equal(incEntries.length, 2);
+  assert.equal(incEntries.filter(e => e.sharedBaseDeduplicated).length, 1);
+});
+
+test("quality measurements, metric semantics, right-censoring, and Section 14 / Clover epistemic queries (Phase 2C.6)", () => {
+  // Verify all 17 declarative quality metric definitions are registered with valid censoring/epistemic metadata:
+  const expectedMetrics = [
+    "introducedDefects",
+    "observations",
+    "confirmedDefects",
+    "firstDiscoveries",
+    "independentConfirmations",
+    "duplicateDiscoveryEffortHours",
+    "falsePositives",
+    "confirmedFalseAlarms",
+    "detectionLatencyHours",
+    "diagnosisLatencyHours",
+    "repairLatencyHours",
+    "verificationLatencyHours",
+    "escapedDefects",
+    "incidents",
+    "regressions",
+    "residualDefects",
+    "discoveryEfficiency",
+  ];
+  const metaRows = buildMetricsMetadata({ id: "quality-study", metrics: expectedMetrics });
+  assert.equal(metaRows.length, expectedMetrics.length);
+  for (const name of expectedMetrics) {
+    assert.equal(Boolean(QUALITY_METRIC_DEFINITIONS[name]), true, `missing QUALITY_METRIC_DEFINITIONS.${name}`);
+    const sem = metricDefinition({ id: "quality-study" }, name);
+    assert.equal(typeof sem.unit, "string", `missing unit for ${name}`);
+    assert.equal(["lower", "higher", "neutral"].includes(sem.direction), true, `invalid direction for ${name}`);
+  }
+  assert.equal(UNSUPPORTED_CROSS_MODEL_COMPARISONS.length >= 2, true);
+  assert.equal(FAMILY_COMPARABLE_METRICS["testing-effectiveness"].includes("firstDiscoveries"), true);
+  assert.equal(FAMILY_COMPARABLE_METRICS["native-town"].includes("confirmedDefects"), true);
+
+  const baseCfg = settings({ developerModel: true });
+  const ctx = {
+    seed: 3,
+    now: 1000,
+    model: { name: "repo" },
+    items: new Map(),
+    roster: () => ["alice", "bob", "carol"],
+    config: {
+      ...baseCfg,
+      testing: testingSettings({
+        defaultStrategy: "traditional-ci",
+        exploratoryAllocation: 0.4,
+        initialAssets: [
+          {
+            id: "suite-core",
+            strategy: "traditional-ci",
+            componentIds: ["core"],
+            codeCoverage: 1,
+            behavioralCoverage: 1,
+            assertionStrength: 1,
+            scenarioBreadth: 1,
+            flakiness: 0,
+            oracleQuality: 1,
+          },
+        ],
+      }),
+    },
+    suites: { correctness: { reach: 100, assertion: 100 } },
+    ledger: { correctness: { test: 0, review: 0, pending: 0, knownPending: 0 } },
+  };
+  initializeOrganization(ctx, undefined, []);
+  initializeTesting(ctx);
+
+  const p = {
+    kind: "pull",
+    id: "pr-q",
+    repo: "repo",
+    key: "pr-q",
+    domain: "core",
+    regions: ["core"],
+    revision: 0,
+    author: "alice",
+    reviewers: ["bob", "carol"],
+    bugs: [
+      // Bug 1: caught by CI + corroborated by exploratory review, investigated, repaired, and independently verified
+      { id: "caught-1", type: "correctness", category: "functional", components: ["core"], severity: 3, blocking: true, found: null, detectedBy: null, origin: 0, resolved: false },
+      // Bug 2: hidden latent defect on unexercised component that stays undetected (right-censored!)
+      { id: "hidden-2", type: "correctness", category: "contract", components: ["shadow"], severity: 2, blocking: false, found: null, detectedBy: null, origin: 0, resolved: false },
+    ],
+    resolved: [],
+    repair: { initialQuality: 75, observedQuality: 100 },
+  };
+  ctx.items.set(p.id, p);
+  produceTestingDefects(ctx, p);
+
+  const defects = ctx.testing.defects.get(p.key);
+  const dCaught = defects.find(d => d.id === "pr-q:bug:caught-1");
+  const dHidden = defects.find(d => d.id === "pr-q:bug:hidden-2");
+  Object.assign(dCaught.discoverability, {
+    reproducibility: 1,
+    observability: 1,
+    triggerComplexity: 0,
+    domainKnowledgeRequired: 0,
+    specificationAmbiguity: 0,
+    environmentalSensitivity: 0,
+  });
+  Object.assign(dHidden.discoverability, {
+    reproducibility: 0,
+    observability: 0,
+    triggerComplexity: 1,
+    domainKnowledgeRequired: 1,
+    specificationAmbiguity: 1,
+  });
+
+  // Step 1: CI check catches caught-1 at t=2800 (0.5h after introduction at t=1000)
+  ctx.now = 2800;
+  const run1 = { serial: 1, seconds: 30 };
+  const checkRes = evaluateTestingOnPRCheck(ctx, p, run1);
+  assert.equal(checkRes, "test");
+  const checkId = run1.testingCheckId;
+
+  // Step 2: Exploratory review by bob corroborates caught-1 (duplicate/independent confirmation effort!)
+  ctx.now = 3600;
+  evaluateExploratoryReviewTesting(ctx, p, "bob", 1800, 1800);
+
+  // Step 3: Investigation by carol confirms caught-1 at t=4600
+  ctx.now = 4600;
+  recordTestingTriageAndRepair(ctx, p, "carol", 1200, checkId, true);
+  assert.equal(recordTestingInvestigation(ctx, "carol", run1, "code", 0.9), true);
+  const inv = ctx.testing.investigations.at(-1);
+  assert.equal(inv.confirmedDefectIds.includes(dCaught.id), true);
+
+  // Right-censoring BEFORE repair: caught-1 is confirmed & investigated, but unrepaired (1 censored repair)
+  // and hidden-2 is undetected in truth (1 censored detection)!
+  const truthMid = testingSnapshot(ctx, true);
+  assert.equal(truthMid.qualityMeasurements.introducedDefects, 2);
+  assert.equal(truthMid.qualityMeasurements.confirmedDefects, 1);
+  assert.equal(truthMid.qualityMeasurements.firstDiscoveries, 1);
+  assert.equal(truthMid.qualityMeasurements.censoring.undiscoveredDefects, 1);
+  assert.equal(truthMid.qualityMeasurements.censoring.pendingRepairs, 1);
+  assert.equal(truthMid.qualityMeasurements.detectionLatencyHours, 0.5);
+
+  const pubMid = testingSnapshot(ctx, false);
+  // Public view NEVER leaks introducedDefects or hidden-2 censoring count!
+  assert.equal(pubMid.qualityMeasurements.introducedDefects, null);
+  assert.equal(pubMid.qualityMeasurements.censoring.undiscoveredDefects, null);
+  assert.equal(pubMid.qualityMeasurements.confirmedDefects, 1);
+
+  // Step 4: Repair by alice at t=6400 + independent verification rerun at t=7300
+  ctx.now = 6400;
+  const caughtBug = p.bugs.find(b => b.id === "caught-1");
+  caughtBug.resolved = true;
+  caughtBug.resolvingRevision = 1;
+  caughtBug.verificationStatus = "pending";
+  p.resolved.push(caughtBug);
+  p.bugs = p.bugs.filter(b => b.id !== "caught-1");
+  p.revision = 1;
+  p.repair.attempts = [{
+    repairId: "rep-pr-q-1",
+    revision: 1,
+    actorId: "alice",
+    at: ctx.now,
+    effortSeconds: 1800,
+    targetDefectIds: [dCaught.id],
+    resolvedDefectIds: [dCaught.id],
+    introducedDefectIds: [],
+    verificationStatus: "pending",
+  }];
+  recordTestingTriageAndRepair(ctx, p, "alice", 1800, checkId, false);
+  ctx.now = 7300;
+  const verifyCheck = evaluateTestingOnPRCheck(ctx, p, { serial: 2, seconds: 30 });
+  assert.equal(verifyCheck, null);
+
+  // Multi-detector corroboration still credits avoided incident value AT MOST ONCE for dCaught:
+  assert.equal(ctx.testing.creditedAvoidedDefectIds.has(dCaught.id), true);
+  assert.equal(ctx.testing.creditedAvoidedDefectIds.size, 1);
+
+  const truthDone = testingSnapshot(ctx, true);
+  assert.equal(truthDone.qualityMeasurements.censoring.pendingRepairs, 0);
+  assert.equal(truthDone.qualityMeasurements.censoring.pendingVerifications, 0);
+  assert.equal(truthDone.qualityMeasurements.repairLatencyHours > 0, true);
+  assert.equal(truthDone.qualityMeasurements.verificationLatencyHours > 0, true);
+  assert.equal(truthDone.economicReconciliation.conserved, true);
+
+  // Section 14 inspection helpers & epistemic isolation:
+  // Querying hidden latent defect with truth=false returns null — identical to unknown ID!
+  assert.equal(inspectTestingDefect(ctx, dHidden.id, false), null);
+  assert.equal(inspectTestingDefect(ctx, "non-existent-defect-id", false), null);
+  // With truth=true, study harness can inspect latent defect:
+  assert.equal(inspectTestingDefect(ctx, dHidden.id, true)?.id, dHidden.id);
+
+  // Querying confirmed & verified defect returns full causal chain, attribution, and 0 duplicate ledger entries:
+  const inspectedCaught = inspectTestingDefect(ctx, dCaught.id, false);
+  assert.equal(inspectedCaught.id, dCaught.id);
+  assert.equal(inspectedCaught.originChangeId, p.id);
+  assert.equal(inspectedCaught.repairedBy.includes("alice"), true);
+  assert.equal(inspectedCaught.independentlyVerified, true);
+  assert.equal(inspectedCaught.exercisingAssets.some(a => a.id === "suite-core"), true);
+  assert.equal(inspectedCaught.duplicateAttributionAudit.hasDuplicateEntryIds, false);
+  assert.equal(inspectedCaught.duplicateAttributionAudit.avoidedCreditClaimedOnce, true);
+
+  // Inspecting check run strips underlyingCause when truth=false and includes it when truth=true:
+  const pubCheck = inspectTestingCheck(ctx, checkId, false);
+  const truthCheck = inspectTestingCheck(ctx, checkId, true);
+  assert.equal("underlyingCause" in pubCheck, false);
+  assert.equal(truthCheck.underlyingCause, "genuine-defect");
+  assert.equal(pubCheck.exercisingAssetIds.includes("suite-core"), true);
+
+  // Inspecting actor quality beliefs returns observable trust rationale & role-attributed evidence:
+  const carolBeliefs = inspectActorQualityBeliefs(ctx, "carol");
+  assert.equal(carolBeliefs.actorId, "carol");
+  assert.equal(carolBeliefs.testingBeliefs.truePositivesObserved >= 1, true);
+  assert.equal(carolBeliefs.trustRationale.length >= 1, true);
+
+  // Mock viewer with world.playbooks to test Clover /testing commands & explainTownQualityState:
+  const mockWorld = {
+    playbooks: {
+      testingSnapshot: (truth = false) => testingSnapshot(ctx, truth),
+      inspectDefect: (id, truth = false) => inspectTestingDefect(ctx, id, truth),
+      inspectTestingCheck: (id, truth = false) => inspectTestingCheck(ctx, id, truth),
+      inspectQualityBeliefs: actorId => inspectActorQualityBeliefs(ctx, actorId),
+      qualitySummary: (truth = false) => qualitySummary(ctx, truth),
+    },
+  };
+  const mockViewer = { world: mockWorld };
+
+  // Clover /testing inspect on hidden defect vs unknown defect produces identical non-leaking message:
+  const replyHidden = testingCommandReply(mockViewer, `inspect ${dHidden.id}`);
+  const replyUnknown = testingCommandReply(mockViewer, `inspect ${dHidden.id}-does-not-exist`);
+  assert.equal(replyHidden.includes("No confirmed defect found"), true);
+  assert.equal(
+    replyHidden.replaceAll(dHidden.id, "X"),
+    replyUnknown.replaceAll(`${dHidden.id}-does-not-exist`, "X"),
+  );
+
+  // Clover /testing inspect on confirmed defect, /testing check, /testing trust, and /testing quality:
+  const replyCaught = testingCommandReply(mockViewer, `inspect ${dCaught.id}`);
+  assert.equal(replyCaught.includes(`**Defect ${dCaught.id}**`), true);
+  assert.equal(replyCaught.includes("independentlyVerified: yes"), true);
+
+  const replyCheck = testingCommandReply(mockViewer, `check ${checkId}`);
+  assert.equal(replyCheck.includes(`**Check ${checkId}**`), true);
+  assert.equal(replyCheck.includes("genuine-defect"), false);
+
+  const replyTrust = testingCommandReply(mockViewer, "trust carol");
+  assert.equal(replyTrust.includes("**Quality beliefs for carol**"), true);
+
+  const replyQuality = testingCommandReply(mockViewer, "quality");
+  assert.equal(replyQuality.includes("**Observable quality summary** (mode: observable)"), true);
+  assert.equal(replyQuality.includes("conserved: yes"), true);
+
+  const townExplained = explainTownQualityState(mockWorld, { truth: false });
+  assert.equal(townExplained.summary().epistemicMode, "observable");
+  assert.equal(townExplained.defect(dCaught.id).id, dCaught.id);
+  assert.equal("underlyingCause" in townExplained.check(checkId), false);
+  assert.equal(townExplained.conservesQualityEconomics().conserved, true);
+  assert.equal(townExplained.conservesDefectPopulation().epistemicRestricted, true);
+});
+
 

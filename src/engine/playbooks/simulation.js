@@ -51,7 +51,8 @@ import { architectureGate, architectureReport, architectureSummary, architecture
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 import { applyMergeToTesting, evaluateExploratoryReviewTesting, evaluateTestingOnPRCheck, initializeTesting,
-  interveneTesting, notifyTestingIncident, produceTestingDefects, recordTestingInvestigation, recordTestingTriageAndRepair,
+  inspectActorQualityBeliefs, inspectTestingCheck, inspectTestingDefect, interveneTesting, notifyTestingIncident,
+  produceTestingDefects, qualitySummary, recordTestingInvestigation, recordTestingTriageAndRepair,
   saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
 import {
   recordCompletedDeveloperTask,
@@ -2320,6 +2321,10 @@ export function createPlaybooks(host, saved) {
     organization: () => organizationSnapshot(ctx), intervene,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
     testing: (truth = false) => testingSnapshot(ctx, truth === true),
+    inspectDefect: (defectId, truth = false) => inspectTestingDefect(ctx, defectId, truth === true),
+    inspectTestingCheck: (checkId, truth = false) => inspectTestingCheck(ctx, checkId, truth === true),
+    inspectQualityBeliefs: actorId => inspectActorQualityBeliefs(ctx, actorId),
+    qualitySummary: (truth = false) => qualitySummary(ctx, truth === true),
     testingIntervene: (action, options = {}) => {
       requireEditor();
       if (host.history || host.model.host) fail("Unavailable testing action");
