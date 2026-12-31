@@ -107,12 +107,12 @@
         "Task completion is not equivalent to a clean release or independently retained capability.",
         "Experience-dependent adoption may transfer only after task, tool and organizational differences are represented."
       ],
-      "calibrationTarget": "A scenario-specific completed-task contrast for comparable developers, organizations and code-completion tools; not a hardcoded productivity bonus.",
+      "calibrationTarget": "Candidate empirical target only: the completed-task contrast for comparable developers, organizations and code-completion tools, subject to verifying the firm-specific outcome mappings and methods. No RepoTown parameter has been calibrated from it.",
       "limitations": [
         "Different firms, study windows and work systems contribute to the pooled estimate.",
         "Access assignment, actual adoption and output measures are distinct quantities."
       ],
-      "evidenceCategory": "calibrated-parameter",
+      "evidenceCategory": "empirically-supported",
       "validationStatus": "Author draft excerpts checked; publication details, full methods, RepoTown calibration and held-out replication not verified."
     },
     {
@@ -144,12 +144,12 @@
         "Repository familiarity and verification cost can offset generation speed.",
         "Post-task perceived benefit is a separate outcome from measured completion time."
       ],
-      "calibrationTarget": "A negative or neutral short-task productivity effect is admissible for experienced maintainers; no universal sign is imposed.",
+      "calibrationTarget": "Candidate empirical target only: the task-time contrast for comparable experienced maintainers, subject to verifying timing methods, exclusions and the interval's confidence level. No RepoTown parameter has been calibrated from it.",
       "limitations": [
         "Sixteen participants and hand-selected familiar repositories limit population transfer.",
         "A short bounded task does not measure long-run learning, release value or changing tool capability."
       ],
-      "evidenceCategory": "calibrated-parameter",
+      "evidenceCategory": "empirically-supported",
       "validationStatus": "Primary abstract and update excerpts checked; full methods, RepoTown calibration and held-out replication not verified."
     },
     {
