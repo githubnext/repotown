@@ -4,7 +4,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { cartUrl } from "../public/filaments.js";
 import { connectUrl, profile, trays } from "../scripts/print-3mf.mjs";
+
+test("filament short links request one exact US variant per color or reject the whole list", () => {
+  assert.equal(cartUrl("#10101,10501,10502,10301"),
+    "https://us.store.bambulab.com/cart/41078274654344:1,41135419228296:1,43257238290568:1,565815336288092167:1?storefront=true");
+  assert.equal(cartUrl("#10105"), "https://us.store.bambulab.com/cart/42844629008520:1?storefront=true");
+  for (const hash of ["", "#10101,99999", "#10101,10101", "#10101,10102,10103,10104,10105", "#constructor"])
+    assert.equal(cartUrl(hash), null);
+});
 
 test("Connect imports a local absolute path and a separately encoded display name", () => {
   const file = "prints/Blue & green #1.gcode.3mf";
