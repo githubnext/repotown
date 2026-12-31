@@ -199,8 +199,8 @@ workflow JSON as `draft`, not arbitrary runner code. Use **Export trace** for a
 human attempt. See `spec/empirical/going-viral.md` in a checkout for private
 cohort evidence and matched analysis. Try `./repotown studies optimize going-viral`
 to search discovery and pacing; never install a proposal automatically.
-See the [matched calibration and human playtest protocol](../../../spec/empirical/automation-gameplay.md)
-for policy archetypes, sensitivity analysis and disjoint confirmation panels.
+See `spec/empirical/automation-gameplay.md` in a checkout for policy archetypes,
+sensitivity analysis, disjoint confirmation panels and the human playtest protocol.
 
 ### Optimize gameplay policies
 
