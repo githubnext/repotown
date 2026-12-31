@@ -140,6 +140,48 @@ test("a production symptom pays only the realized base; diagnosis, not suspicion
   assert.deepEqual(saveTesting(ctx.testing), once);
 });
 
+test("free postings remain hidden and a diagnosis cannot cross the stated component scope", () => {
+  const ctx = town();
+  ctx.config.testing = testingSettings({ incidentRemediationCost: 0 });
+  initializeTesting(ctx);
+  const clean = testingSnapshot(ctx);
+  const target = escape(ctx, "p");
+  restore(ctx);
+  assert.deepEqual(testingSnapshot(ctx).economics, clean.economics);
+  assert.deepEqual(testingSnapshot(ctx).economicReconciliation, clean.economicReconciliation);
+  const diagnosis = { incidentId: "incident", defectRefs: [target], status: "confirmed",
+    investigationId: "audit", evidenceIds: ["trace"] };
+  const before = saveTesting(ctx.testing);
+  assert.throws(() => notifyTestingIncident(ctx, { ...diagnosis, componentIds: ["ui"] }), /scope/);
+  assert.deepEqual(saveTesting(ctx.testing), before);
+  notifyTestingIncident(ctx, { ...diagnosis, componentIds: ["billing"] });
+  assert.equal(testingSnapshot(ctx).economics.entriesCharged, clean.economics.entriesCharged + 1);
+  assert.equal(ctx.testing.hiddenEscapeStats.entries, 0);
+});
+
+test("historical compacted escapes support new evidence without fabricating a revision or cause", () => {
+  const ctx = town();
+  const { defectId } = escape(ctx, "p");
+  const saved = structuredClone(saveTesting(ctx.testing));
+  const d = saved.resolvedDefects.pop();
+  delete saved.qualityStateVersion;
+  saved.operationalEscapes = [[defectId, {
+    id: defectId, severity: d.severity, affectedComponents: ["billing"], authorBom: false,
+    remediationCostCharged: d.remediationCostCharged, introducedAt: d.introducedAt, confirmedAt: null,
+  }]];
+  saved.population.archivedEscaped++;
+  saved.archivedTotals.undiscoveredEscapedDefects = 1;
+  initializeTesting(ctx, saved);
+  notifyTestingIncident(ctx, { incidentId: "symptom" });
+  assert.equal(inspectTestingDefect(ctx, defectId), null);
+  notifyTestingIncident(ctx, { incidentId: "diagnosed", defectIds: [defectId] });
+  restore(ctx);
+  const detail = inspectTestingDefect(ctx, defectId);
+  assert.equal(detail.firstDiscovery.historicalAttributionUnknown, true);
+  assert.equal(detail.originRevision, "historical-unknown");
+  assert.deepEqual(detail.affectedComponents, ["billing"]);
+});
+
 test("repository-qualified diagnosis refuses ambiguous and partial matches before charging", () => {
   const ctx = town("realized-incident");
   const a = escape(ctx, "p", "a");

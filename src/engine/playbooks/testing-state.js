@@ -393,13 +393,14 @@ export function initializeTestingState(ctx, saved, initialAssets) {
       archivedRetired: 0,
     };
     const inferredHiddenEscapes = settled.filter(d =>
-      d.status === "escaped" && d.escapedObserved === false && (d.remediationCostCharged ?? 0) > 0);
+      d.status === "escaped" && !d.escapedObserved && (d.modeledEntryId || d.remediationCostCharged > 0));
     const hiddenEscapeStats = isObject(saved.hiddenEscapeStats)
       ? { ...createDefaultHiddenEscapeStats(), ...structuredClone(saved.hiddenEscapeStats) }
       : {
           costUsd: inferredHiddenEscapes.reduce((s, d) => s + (d.remediationCostCharged ?? 0), 0),
           entries: inferredHiddenEscapes.length,
           deduplicatedEntries: inferredHiddenEscapes.filter(d => d.sharedIncidentBaseDeduplicated).length,
+          incidentBases: new Set(inferredHiddenEscapes.map(d => d.modeledIncidentId).filter(Boolean)).size,
         };
     ctx.testing = rebuildTestingIndexes({
       nextAssetSeq: whole(saved.nextAssetSeq ?? 1, 1, 1000000, "saved testing asset seq"),

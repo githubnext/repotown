@@ -81,6 +81,7 @@ test("tuple boundaries, explicit identities and investigation links survive arch
   d.codeRevision = "next";
   assert.equal(recordTestingEvidence(d, { evidenceId: "manual:3", confirmedAt: 200 }), false);
   assert.equal(evidenceReceiptStatus(d, "manual:3").confirmedAt, 200);
+  assert.equal(evidenceReceiptStatus(d, "manual:3").retained, true);
   assert.equal(evidenceForCheck(d, observation(3).checkId)[0].revision, "rev:1");
 });
 

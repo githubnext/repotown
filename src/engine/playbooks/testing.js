@@ -630,7 +630,7 @@ export function evaluateExploratoryReviewTesting(ctx, p, reviewerId, effortSecon
   ensureTestingPopulationState(t);
   const sessionId = `${p.id}:r${p.revision ?? 0}:${reviewerId}:${ctx.now ?? 0}`;
   const receipt = JSON.stringify([p.repositoryId ?? p.repo ?? "default", p.id, p.revision ?? 0, reviewerId, ctx.now ?? 0]);
-  if (t.evaluatedReviewSessionSet.has(receipt) || t.evaluatedReviewSessionSet.has(sessionId)) return false;
+  if (t.evaluatedReviewSessionSet.has(receipt) || (t.legacyCheckIds && t.evaluatedReviewSessionSet.has(sessionId))) return false;
   if (t.evaluatedReviewSessionSet.size >= MAX_ACTIVITY_RECEIPTS) fail("Testing review receipt capacity exceeded");
   produceTestingDefects(ctx, p);
   const cfg = ctx.config.testing;

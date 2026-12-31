@@ -72,7 +72,7 @@ test("pending attempts stay censored through compaction and a review of a differ
   ctx.config.developers = {};
   p.regions = ["ui", "core"];
   p.repair.attempts = Array.from({ length: 513 }, (_, i) => ({
-    repairId: `r:${i}`, actorId: "alice", at: 1, outcome: "resolved", resultingRevision: 0,
+    repairId: `r:${i}`, actorId: "alice", at: i ? 1 : null, outcome: "resolved", resultingRevision: 0,
     verificationStatus: "pending", resolvedDefectIds: [defect.id],
   }));
   produceTestingDefects(ctx, p);
@@ -81,6 +81,28 @@ test("pending attempts stay censored through compaction and a review of a differ
   assert.equal(qualitySummary(ctx).qualityMeasurements.censoring.pendingVerifications, 513);
   verifyTestingRepairs(ctx, p, "bob", "review", { componentIds: ["core"], detectedDefectIds: [] });
   assert.equal(qualitySummary(ctx).qualityMeasurements.censoring.pendingVerifications, 0);
+  assert.equal(ctx.testing.archivedTotals.pendingVerifications, 0);
+});
+
+test("a known defect in another repository cannot reveal a hidden regression or its lineage", () => {
+  const { ctx, p, defect } = fixture();
+  const evidence = { strategy: "manual", actor: "alice", checkId: "run", confirmedAt: 10, observedAt: 10 };
+  recordTestingEvidence(defect, evidence);
+  const other = { ...p, repo: "fork", key: "fork/p", repair: { attempts: [] },
+    bugs: [{ id: "b" }, { id: "known", parentDefectId: defect.id }] };
+  produceTestingDefects(ctx, other);
+  const [regression, known] = ctx.testing.defects.get(other.key);
+  recordTestingEvidence(known, evidence);
+  other.repair.attempts.push({
+    repairId: "r", actorId: "alice", repositoryId: "fork", targetDefectIds: [known.id],
+    introducedDefectIds: [regression.id], verificationStatus: "pending",
+  });
+  produceTestingDefects(ctx, other);
+  const view = inspectTestingDefect(ctx, known.id);
+  assert.equal(view.originDefectId, null);
+  assert.deepEqual(view.introducedRegressions, []);
+  assert.deepEqual(inspectTestingDefect(ctx, known.id, true).introducedRegressions, [defect.id]);
+  assert.equal(testingSnapshot(ctx).confirmedDefects.find(d => d.id === known.id).originDefectId, null);
 });
 
 test("closing a suspected defect cannot disclose it through snapshots, linked repairs, or inspection", () => {

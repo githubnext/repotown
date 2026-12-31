@@ -211,19 +211,12 @@ export function recordTestingEvidence(defect, observation) {
     row.confidence = Number.isFinite(confidence) ? clamp(confidence, 0, 1) : 0.5;
     (defect.evidence ??= []).push(row);
     rememberOpaqueId(defect.evidence, key, row.evidenceId);
-  } else if (archived && first) {
-    // Promote the first actual confirmation back into the pinned detail window.
+  } else if (archived) {
+    // A late confirmation gets the same detail window as an on-time one.
     archivedByCheck.get(defect.evidenceReceipts)?.get(row.checkId)?.delete(row.evidenceId);
     delete defect.evidenceReceipts[row.evidenceId];
     defect.archivedEvidenceCount--;
     defect.evidence.push(row);
-  } else if (archived) {
-    const receipt = defect.evidenceReceipts[row.evidenceId];
-    receipt.confirmedAt = confirmedAt;
-    if (investigationId) receipt.investigationId ??= investigationId;
-    delete receipt.provenance;
-    delete receipt.confidence;
-    defect.archivedConfirmedEvidenceCount = (defect.archivedConfirmedEvidenceCount ?? 0) + 1;
   }
   if (investigationId) row.investigationId ??= investigationId;
   row.confirmedAt = confirmedAt;

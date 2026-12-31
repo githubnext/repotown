@@ -36,19 +36,20 @@ function observableDefect(t, id) {
   return isPlayerObservableDefect(defect) ? defect : null;
 }
 
-function visibleId(t, id) {
+function visibleId(t, id, repositoryId = undefined) {
+  if (repositoryId) {
+    for (const key of t.localDefectKeys.get(id) ?? []) {
+      const d = t.defectById.get(key);
+      if (d?.identity.repositoryId === repositoryId && isPlayerObservableDefect(d)) return true;
+    }
+    return false;
+  }
   return Boolean(observableDefect(t, id));
 }
 
 function observableRepair(t, attempt, includeRegressions = false) {
   const { introducedDefectIds, ...repair } = attempt;
-  const visible = id => {
-    if (!attempt.repositoryId) return visibleId(t, id);
-    return [...(t.localDefectKeys.get(id) ?? [])].some(key => {
-      const d = t.defectById.get(key);
-      return d.identity.repositoryId === attempt.repositoryId && isPlayerObservableDefect(d);
-    });
-  };
+  const visible = id => visibleId(t, id, attempt.repositoryId);
   for (const key of ["defectIds", "targetDefectIds", "resolvedDefectIds", "incompleteDefectIds"]) {
     if (Array.isArray(repair[key])) repair[key] = repair[key].filter(visible);
   }
@@ -280,7 +281,7 @@ function isPlayerObservableDefect(defect) {
 function visibleDefects(t, retained) {
   const visible = observableDefects(retained.filter(isPlayerObservableDefect));
   for (const d of visible) {
-    if (d.originDefectId && !visibleId(t, d.originDefectId)) d.originDefectId = null;
+    if (d.originDefectId && !visibleId(t, d.originDefectId, d.repository)) d.originDefectId = null;
   }
   return visible;
 }
@@ -288,7 +289,10 @@ function visibleDefects(t, retained) {
 function filterObservableAttributionEntry(entry, t) {
   const next = { ...entry };
   if (next.defectId && !visibleId(t, next.defectId)) delete next.defectId;
-  if (Array.isArray(next.defectIds)) next.defectIds = next.defectIds.filter(id => visibleId(t, id));
+  if (Array.isArray(next.defectIds)) {
+    next.defectIds = next.defectIds.filter(id => visibleId(t, id));
+    if (!next.defectIds.length) delete next.defectIds;
+  }
   return next;
 }
 
@@ -430,6 +434,7 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
       escaped: true,
       escapedAt: defect.escapedAt ?? null,
       escapedObserved: Boolean(defect.escapedObserved),
+      interpretation: "Possible contributors, not a diagnosis. Asset and environment conditions describe the current suite.",
       reasons,
     };
   }
@@ -492,7 +497,7 @@ export function inspectTestingDefect(ctx, defectId, truth = false) {
     severity: defect.severity,
     originChangeId: defect.identity?.originatingChangeId ?? defect.introducedBy ?? null,
     originRevision: defect.identity?.originatingRevision ?? defect.codeRevision ?? 0,
-    originDefectId: truth === true || (origin && visibleId(t, origin)) ? origin : null,
+    originDefectId: truth === true || (origin && visibleId(t, origin, defect.identity.repositoryId)) ? origin : null,
     originatingRepairId: defect.originatingRepairId ?? defect.identity?.originatingRepairId ?? null,
     affectedComponents,
     firstDiscovery,

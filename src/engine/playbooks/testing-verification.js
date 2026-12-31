@@ -7,15 +7,19 @@ function archiveVerification(totals, attempt) {
   totals.verificationLatencyCount++;
 }
 
+function hasRepairOutcome(attempt) {
+  return attempt.outcome === "resolved" || attempt.outcome === "partial" || attempt.resolvedDefectIds?.length;
+}
+
 function archiveRepair(t) {
   const settled = t.repairs.findIndex(r => r.verificationStatus !== "pending");
   const [attempt] = t.repairs.splice(Math.max(0, settled), 1);
   t.repairById.delete(attempt.repairId);
   const doneAt = attempt.completedAt ?? attempt.at;
-  if (doneAt != null && (attempt.outcome === "resolved" || attempt.outcome === "partial" || attempt.resolvedDefectIds?.length)) {
-    if (attempt.verificationStatus === "pending" || attempt.verifiedAt == null) {
-      t.archivedTotals.pendingVerifications = (t.archivedTotals.pendingVerifications ?? 0) + 1;
-    }
+  if (hasRepairOutcome(attempt) && (attempt.verificationStatus === "pending" || attempt.verifiedAt == null)) {
+    t.archivedTotals.pendingVerifications = (t.archivedTotals.pendingVerifications ?? 0) + 1;
+  }
+  if (doneAt != null && hasRepairOutcome(attempt)) {
     const startAt = attempt.startedAt ?? doneAt - (attempt.effortSeconds ?? 0);
     t.archivedTotals.repairLatencyHoursSum += Math.max(0, doneAt - startAt) / 3600;
     t.archivedTotals.repairLatencyCount++;
@@ -100,9 +104,7 @@ export function verifyTestingRepairs(ctx, p, actorId, checkId, options = {}) {
     };
     Object.assign(attempt, verification, { verifiedBy: actorId, verificationCheckId: checkId });
     if (index < p.repair.testingAttemptCount && !t.repairById.has(attempt.repairId)) {
-      if (attempt.outcome === "resolved" || attempt.outcome === "partial" || attempt.resolvedDefectIds?.length) {
-        t.archivedTotals.pendingVerifications--;
-      }
+      if (hasRepairOutcome(attempt)) t.archivedTotals.pendingVerifications--;
       archiveVerification(t.archivedTotals, attempt);
     }
     if (!attempt.assisted) {

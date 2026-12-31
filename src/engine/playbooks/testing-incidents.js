@@ -50,6 +50,10 @@ function report(t, input) {
   }
   if (status === "confirmed" && !targets.length) fail("Confirmed incident requires a defect reference");
   const defects = status === "confirmed" ? resolveEscapes(t, targets) : [];
+  if (componentIds.length && defects.some(d =>
+    !d.identity.affectedComponents.some(component => componentIds.includes(component)))) {
+    fail("Confirmed defect outside incident investigation scope");
+  }
   const attribution = {
     status, investigationId, evidenceIds, componentIds,
     source: scenario ? "scenario" : investigationId ? "investigation" : "report",
