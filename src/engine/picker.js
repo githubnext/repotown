@@ -47,8 +47,7 @@ function autosave(world, store, options = {}) {
   const write = () => {
     if (world.version === last && (lotsOnly || frame === world.frame && board === world.playbooks?.version && graph === world.ecosystem?.version)) return writing;
     const gap = !lotsOnly && world.continuationGap();
-    // Don't overwrite the last exact cut with a restart while a delivery,
-    // portal crossing or production batch is still in flight.
+    // Don't overwrite an exact cut during a portal crossing or production batch.
     if (gap && gap !== "external host") return writing;
     frame = world.frame;
     last = world.version;

@@ -527,25 +527,14 @@ function createRunner(host) {
     if (enabled("memories") && agent.workflow.tools.includes("repo-memory")) {
       const branch = agent.workflow.memoryBranch || MEMORY_BRANCH;
       const item = { path: `${agent.id}.md`.slice(-120), line: `- ${about ? about.label : "repository"}: ${did}`.slice(0, 160) };
-      host.ship(agent, { output: "repo-memory", target: branch, item, execution }, index++, () => {
-        edit(state => remember(state, agent, branch, item));
-        return true;
-      });
+      host.ship(agent, { output: "repo-memory", target: branch, item, execution }, index++);
     }
     if (agent.workflow.tools.includes("comment-memory")) {
       const pull = results.find(r => r.output === "create-pull-request");
       const id = about?.kind === "pull" ? about.id : pull?.target || (about?.kind === "issue" && about.id);
       if (!id) return;
       const item = { line: `- ${agent.label}: ${did}`.slice(0, 160) };
-      host.ship(agent, { output: "comment-memory", target: id, item, execution }, index, () => {
-        const dest = host.model.byId.get(id);
-        if (!dest) return false;
-        edit(state => {
-          const row = state[LISTS[dest.kind]].find(o => o.id === id);
-          row.commentMemory = `${row.commentMemory || ""}${item.line}\n`.slice(-MAX_MEMORY_FILE);
-        });
-        return true;
-      });
+      host.ship(agent, { output: "comment-memory", target: id, item, execution }, index);
     }
   }
   function remember(state, agent, branch, { path, line }) {
@@ -638,6 +627,18 @@ function createRunner(host) {
   // Apply only the parcel's change to the latest state, not a copy of the city from departure.
   function deliver(agent, { output, target, item }, run, building) {
     const current = host.model.byId.get(target);
+    if (output === "repo-memory") {
+      edit(state => remember(state, agent, target, item));
+      return true;
+    }
+    if (output === "comment-memory") {
+      if (!current) return false;
+      edit(state => {
+        const row = state[LISTS[current.kind]].find(o => o.id === target);
+        row.commentMemory = `${row.commentMemory || ""}${item.line}\n`.slice(-MAX_MEMORY_FILE);
+      });
+      return true;
+    }
     if (building ? current || host.model.entities.length >= MAX_ENTITIES : !current) return false;
     if (output === "enqueue" && (current.kind !== "queue" || current.items.some(i => i.id === item.id))) return false;
     if (output === "close-pull-request" && (current.kind !== "pull" || current.state !== "open")) return false;
@@ -896,7 +897,8 @@ function createRunner(host) {
           else results = prepare(state, a, run);
           if (o && !failed && a.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) o.memory = Math.min(MAX_MEMORY, (o.memory || 0) + 1);
         });
-        results.forEach((r, i) => host.ship(a, { ...r, execution }, i, building => deliver(a, r, run, building)));
+        results.forEach((r, i) => host.ship(a, { ...r, execution }, i,
+          { id: run.id, depth: run.depth, software: run.software }));
         if (!failed && a.workflow.tools.some(t => t === "repo-memory" || t === "comment-memory")) shipMemory(a, run.target, results, execution);
         const outputs = results.map(({ output, target }) => ({ output, target }));
         host.recordWorkflowRun?.({
@@ -1638,7 +1640,9 @@ function createRunner(host) {
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, proposeTownByte: real("proposeTownByte"), resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, actions, set, add, dispatch: (id, target) => !!enqueueDispatch(id, target), status, episodes: () => graph,
-    syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan, dependencyPull, dependencyDocks,
+    syncEpisodes, publish, saveWork, resumeWork, deliver, canPlan, createPlan, dependencyPull, dependencyDocks,
+    saveEvent: event => ({ event, source: event[commentRun] }),
+    restoreEvent: ({ event, source }) => Object.freeze(source == null ? event : { ...event, [commentRun]: source }),
     sessions: () => [...taskAgents].map(([target, { agent, until }]) => ({ target, id: agent.id, until })),
     get clockOnly() { return clockOnly === host.model; },
     land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),

@@ -121,7 +121,7 @@ function randomSources({ repo, name }, configured, saved = null) {
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
   const configuration = () => ({ ...game, scripts: undefined, cast: game.cast.entries(),
-    replicated: !!options.replicated, scientific: !!options.scientific,
+    replicated: !!options.replicated, scientific: !!options.scientific, leased: !!options.portfolioLease,
     board: options.replicated ? options.playbooks === true : options.playbooks !== false });
   const cut = options.checkpoint == null ? null : openCheckpoint(options.checkpoint, "town/1", configuration(),
     ["data", "lots", "execution"]);
@@ -196,7 +196,19 @@ function createWorld(state, gameInput, options = {}) {
     }
     return withPlaybookLots(next, tiles, previous);
   }
-  let plan = furnish(layout(model, null, game.map || undefined, saved, game.features), model, null);
+  // A reserved building occupies a lot before the safe output becomes a repository row.
+  const reserved = new Map();
+  for (const { delivery } of execution?.residents ?? []) if (delivery?.building) {
+    const { id } = delivery.building;
+    if (reserved.has(id) || model.byId.has(id)) fail("Duplicate delivery reservation");
+    reserved.set(id, delivery.building);
+  }
+  function withPending(next) {
+    if (!reserved.size) return next;
+    const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
+    return { ...next, entities: next.entities.concat(pending) };
+  }
+  let plan = furnish(layout(withPending(model), null, game.map || undefined, saved, game.features), model, null);
   const rng = () => sources.npc();
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   const stepListeners = new Set();
@@ -504,19 +516,17 @@ function createWorld(state, gameInput, options = {}) {
     };
   }
 
-  // A reserved building occupies its lot but is not a repository row until its courier arrives.
-  const reserved = new Map();
   let courier = execution?.courier ?? 0;
   // GitHub has already accepted the task. Keep its authoritative lot through
   // polls, but let the presenter reveal the lab only when the courier arrives.
   function deliverSession(source, target) {
     const from = model.byId.get(source);
     if (!options.live || !["issue", "pull"].includes(from?.kind) || !model.byId.get(target)?.lab) return false;
-    ship({ id: source, engine: "copilot", label: "Copilot" }, { output: "session", target }, 0, () => true);
+    ship({ id: source, engine: "copilot", label: "Copilot" }, { output: "session", target }, 0);
     version++;
     return true;
   }
-  function ship(agent, result, index, deliver) {
+  function ship(agent, result, index, run = null) {
     const { target, output, item } = result;
     let id;
     do id = `courier:${++courier}`; while (model.byId.has(id) || npcs.has(id));
@@ -527,17 +537,18 @@ function createWorld(state, gameInput, options = {}) {
     n.lot = null; n.walking = true; n.target = target;
     n.carrying = Object.freeze({ agent: agent.id, output, target, ...(item && { item: Object.freeze(item) }) });
     const memory = MEMORY_TOOLS.includes(output);
-    r.delivery = { deliver, kind: to.kind, building: memory ? null : reserved.get(target), memory, to, execution: result.execution };
+    r.delivery = { agent: { id: agent.id, label: agent.label }, run, kind: to.kind,
+      building: memory ? null : reserved.get(target), memory, to, execution: result.execution };
     r.speed = length / COURIER_SECONDS;
     r.walk = { path, length, d: 0, target, job: {}, start: time + index * 0.25 };
     emit(memory ? "workflow:memory-dispatched" : "workflow:output", { ...n.carrying, ...result.execution, carrier: id });
   }
   function finishDelivery(n, r, cancelled = false) {
     const { target } = n.carrying;
-    const { deliver, building, memory, execution } = r.delivery;
+    const { agent, run, building, memory, execution } = r.delivery;
     if (building) reserved.delete(target);
     r.delivery = null;
-    const done = !cancelled && deliver(building);
+    const done = !cancelled && (n.carrying.output === "session" || workflows.deliver(agent, n.carrying, run, building));
     if (building && !done) {
       // A comment addressed to this new PR must never land on a replacement with the same id.
       for (const other of npcs.values()) {
@@ -728,8 +739,7 @@ function createWorld(state, gameInput, options = {}) {
       if (sources.seed !== nextSources.seed) sources = nextSources;
     }
     model = next;
-    const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
-    plan = furnish(layout(pending.length ? { ...next, entities: next.entities.concat(pending) } : next, plan, undefined, wanted), next, plan);
+    plan = furnish(layout(withPending(next), plan, undefined, wanted), next, plan);
     wanted.clear(); version++;
     for (const e of next.entities) {
       const old = before.byId.get(e.id);
@@ -889,11 +899,11 @@ function createWorld(state, gameInput, options = {}) {
     },
     continuationGap() {
       if (!simulateChanges || options.cognition || options.intelligence || options.campaign || options[STUDY] ||
-          options.ecosystem || options.experimentalSkills || options.portfolioLease) return "external host";
+          options.ecosystem || options.experimentalSkills) return "external host";
       if (stepping || queuedSteps || production?.waiting) return "incomplete tick";
       if (production && !production.portable) return "asynchronous production";
-      if (away.size || [...runtime.values()].some(r => r.arriving || r.delivery || r.player && !r.api.self.id.startsWith("task-agent:")))
-        return "portal, player or delivery in flight";
+      if (away.size || [...runtime.values()].some(r => r.arriving || r.player && !r.delivery && !r.api.self.id.startsWith("task-agent:")))
+        return "portal or player in flight";
       return null;
     },
     checkpoint() {
@@ -901,13 +911,15 @@ function createWorld(state, gameInput, options = {}) {
       if (gap) fail(`Cannot checkpoint town: ${gap}`);
       const residents = [...runtime.values()].map(r => {
         const { person, ...actor } = r.api.self;
-        return { actor, program: r.program, presentation: r.presentationDraw?.state(), walk: r.walk, speed: r.speed,
+        const delivery = r.delivery && { ...r.delivery, to: undefined, person };
+        return { actor, delivery, program: r.program, presentation: r.presentationDraw?.state(), walk: r.walk, speed: r.speed,
           running: !!r.iter, stopped: r.stopped, resting: r.resting, wait: r.wait?.state ?? null };
       });
       const domains = world.saveDomains();
       const work = domains.playbooks?.work ?? domains.actions;
       return checkpoint("town/1", configuration(), { unit: "frame", position: frame, time, acc, stopped: clockStopped },
-        { ...domains, execution: { streams: { npc: sources.npc.state() }, residents, queue, startMinute, nextResident, courier, workflowRunId, workflowRuns,
+        { ...domains, execution: { streams: { npc: sources.npc.state() }, residents, queue: queue.map(workflows.saveEvent),
+          startMinute, nextResident, courier, workflowRunId, workflowRuns,
           version, weatherOverride, expires: [...expires], sessions: workflows.sessions(), clockOnly: workflows.clockOnly, errors,
           production: production?.save() } }, { commands: work.serial, observations: workflowRunId });
     },
@@ -1089,6 +1101,17 @@ function createWorld(state, gameInput, options = {}) {
     for (const saved of execution.residents) {
       const id = saved.actor.id;
       if (execution.sessions.some(row => row.id === id)) continue;
+      if (saved.delivery) {
+        const { person, ...delivery } = saved.delivery;
+        const { target, carrying } = saved.actor, to = plan.lots.get(target);
+        if (!id.startsWith("courier:") || person.id !== id || npcs.has(id) || model.byId.has(id) ||
+            !to || !saved.walk || to.kind !== delivery.kind || carrying?.target !== target ||
+            delivery.agent.id !== carrying.agent || delivery.building && delivery.building.id !== target)
+          fail("Invalid workflow delivery");
+        spawn(person, true, false, saved);
+        runtime.get(id).delivery = { ...delivery, to };
+        continue;
+      }
       if (!people.has(id)) fail("Unknown or duplicate saved resident");
       spawn(people.get(id), false, false, saved);
       people.delete(id);
@@ -1331,7 +1354,7 @@ function createWorld(state, gameInput, options = {}) {
       runtime.delete(id); runtime.set(id, r);
       npcs.delete(id); npcs.set(id, r.api.self);
     }
-    queue = execution.queue.map(e => Object.freeze(e));
+    queue = execution.queue.map(workflows.restoreEvent);
     version = execution.version;
     errors.push(...execution.errors);
   }

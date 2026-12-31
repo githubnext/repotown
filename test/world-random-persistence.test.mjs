@@ -33,6 +33,23 @@ for (const activeBoard of [false, true]) {
   });
 }
 
+test("paid safe outputs resume delivery to reserved lots without another run or charge", () => {
+  const world = createWorld({ ...emptyCity(), issues: [{ id: "i", title: "First" }],
+    agents: [{ id: "a", engine: "copilot", workflow: { on: "workflow_dispatch",
+      tools: ["comment-memory", "repo-memory"], outputs: ["create-issue", "create-pull-request", "add-comment"] } }] }, game);
+  assert.ok(world.dispatch("a", "i"));
+  for (let i = 0; i < 600 && !world.npcs.some(n => n.carrying); i++) world.step();
+  assert.equal(world.npcs.filter(n => n.carrying).length, 5);
+  let resumed = createWorld(null, game, { checkpoint: copy(world.checkpoint()) });
+  for (let i = 0; i < 420; i++) {
+    world.step(); resumed.step();
+    if (i % 29 === 0) resumed = createWorld(null, game, { checkpoint: copy(resumed.checkpoint()) });
+  }
+  assert.ok(!resumed.npcs.some(n => n.carrying));
+  assert.equal(resumed.model.entities.filter(e => e.kind === "pull").length, 1);
+  assert.deepEqual(resumed.checkpoint(), world.checkpoint());
+});
+
 test("queued guide signals are consumed once and a finished attempt stays stopped", () => {
   const config = { ...game, cast: { mona: "guide" } };
   const world = createWorld(emptyCity(), config);
