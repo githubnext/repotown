@@ -43,3 +43,24 @@ export function openCheckpoint(saved, model, config, required) {
     fail(`Incompatible or corrupt ${model} checkpoint`);
   return cut;
 }
+
+// Reduced models have bounded horizons and deterministic input journals.
+// Rebuild privately and verify the cut before exposing the resumed model.
+export function journalCheckpoint(model, origin, unit, position, commands, streams, evidence, lineage = {}) {
+  return checkpoint(model, origin, { unit, position }, {
+    origin, commands, streams, evidence: fingerprint(portable(evidence)),
+  }, { commands: commands.length, observations: position, ...lineage });
+}
+
+export function openJournal(saved, model, unit, maximum) {
+  const cut = openCheckpoint(saved, model, saved?.domains?.origin ?? null, ["origin", "commands", "streams", "evidence"]);
+  if (cut.clock.unit !== unit || cut.clock.position > maximum || !Array.isArray(cut.domains.commands) ||
+      cut.domains.commands.length !== cut.commands || cut.observations !== cut.clock.position)
+    fail(`Invalid ${model} journal`);
+  return cut;
+}
+
+export function verifyReplay(saved, restored) {
+  if (restored.checkpoint().id !== saved.id) fail(`Divergent ${saved.model} replay`);
+  return restored;
+}

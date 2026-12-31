@@ -216,6 +216,8 @@ function renderDelivery(m) {
 }
 function render(message = "", requested = null) {
   state = model.snapshot();
+  if (!replay) history.replaceState({ workshop: model.checkpoint(),
+    elapsedSeconds: Math.floor((performance.now() - started) / 1000) }, "");
   const { game, current: m, tasks } = state;
   $("title").textContent = game.title;
   document.title = `${game.title} · RepoTown`;
@@ -283,6 +285,7 @@ function start() {
   input = location.hash ? JSON.parse(decodeURIComponent(location.hash.slice(1))) :
     { seed, ...params.has("game") && { gameId: params.get("game"), week: params.get("game") === "from-zero" ? 0 : 2 },
       ...params.has("developers") && { settings: { developers: Number(params.get("developers")) } } };
+  if (!replay && history.state?.workshop) input = { checkpoint: history.state.workshop, elapsedSeconds: history.state.elapsedSeconds };
   started = performance.now() - 1000 * (input.elapsedSeconds ?? 0);
   if (replay) {
     input = JSON.parse(params.get("policy"));
@@ -290,7 +293,7 @@ function start() {
     const steps = whole(Number(params.get("days")), 0, 52, "weeks");
     for (let i = 0; i < steps; i++) model.advance();
   } else {
-    model = replayWorkshop({ policy: "human", ...input }).model;
+    model = replayWorkshop(input.checkpoint ? input : { policy: "human", ...input }).model;
   }
   render("", input.preview);
 }
@@ -315,7 +318,8 @@ $("jump").onclick = () => attempt(() => {
   render(`Ran through week ${until} without new decisions.`);
 });
 function attemptConfig() {
-  return { seed: state.seed, gameVersion: state.game.version, definition: input.definition ?? gameDefinition(state.game.id), settings: state.settings };
+  return { seed: state.seed, gameVersion: state.game.version,
+    definition: input.definition ?? input.checkpoint?.domains.origin.config.definition ?? gameDefinition(state.game.id), settings: state.settings };
 }
 $("restart").onclick = () => attempt(() => {
   if (!state.game.policies.includes("human")) throw new Error("This game does not allow human players.");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createGameplay, replayWorkshop } from "../src/engine/gameplay.js";
+import { createGameplay, replayWorkshop, restoreGameplay } from "../src/engine/gameplay.js";
 import { defineGames } from "../src/engine/gameplay-definition.js";
 import { delivery, productChecks } from "../src/engine/gameplay-delivery.js";
 import { gradeStrategies } from "../src/engine/gameplay-graders.js";
@@ -12,6 +12,37 @@ import { run } from "../scripts/study.mjs";
 
 const propose = { week: 2, task: "notes", action: "actions", draft: { rollout: "shadow" } };
 const automate = { week: 2, task: "tests", action: "prTests" };
+
+test("a reusable Workshop cut replays pending proposals, rejects conflicting retries and branches only forward", async () => {
+  const service = createStudiesService();
+  const baseline = await service.workshop({ week: 4 });
+  const branch = { task: "notes", action: "actions" };
+  const child = await service.workshop({ checkpoint: baseline.checkpoint, branch, week: 8 });
+  assert.equal(child.checkpoint.parent, baseline.checkpoint.id);
+  assert.deepEqual(child.checkpoint.intervention, branch);
+  assert.deepEqual(child.rows.slice(0, 4), baseline.rows);
+  assert.deepEqual(child.rows, (await service.workshop({ week: 8, decisions: [{ week: 4, ...branch }] })).rows);
+  const model = restoreGameplay(child.checkpoint);
+  assert.equal(model.act(branch, 1), false);
+  assert.throws(() => model.act({ ...branch, action: "hire" }, 1), /Conflicting/);
+  assert.deepEqual(model.checkpoint(), child.checkpoint);
+  assert.deepEqual(restoreGameplay(baseline.checkpoint).snapshot().decisions, []);
+  const rows = model.transactions();
+  assert.equal(reconcileEconomics([...rows, ...rows]).transactions, rows.length);
+  await assert.rejects(service.workshop({ checkpoint: baseline.checkpoint, week: 3 }));
+});
+
+test("random policies resume without redrawing decisions or losing a crisis", () => {
+  const game = createGameplay(7, { gameId: "automation-overload", policy: "random" });
+  for (let i = 0; i < 8; i++) game.advance();
+  const saved = game.checkpoint();
+  const restored = restoreGameplay(JSON.parse(JSON.stringify(saved)));
+  for (let i = 0; i < 8; i++) { game.advance(); restored.advance(); }
+  assert.deepEqual(restored.snapshot(), game.snapshot());
+  assert.deepEqual(restored.transactions(), game.transactions());
+  saved.domains.streams.player++;
+  assert.throws(() => restoreGameplay(saved), /corrupt/);
+});
 
 test("every declared campaign game validates and replays with its explicit scenario", () => {
   assert.equal(defineGames(catalog).length, catalog.contributes.length);
