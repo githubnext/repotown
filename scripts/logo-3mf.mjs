@@ -3,10 +3,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { printJob, printPalette } from "../src/engine/ui/print-3mf.js";
 
-const MM = 2; // per SVG unit, so the tile is 64 mm wide
-const BASE = 3;
+const MM = 1; // per SVG unit, so the tile is 32 mm wide
+const BASE = 1.6;
 // Tops in millimeters for the streets, then the main, start and branch blocks, in SVG order.
-const TOPS = [5, 9, 7, 11];
+const TOPS = [2.8, 5.2, 4, 6.4];
 
 function outline(d) {
   const shapes = [];

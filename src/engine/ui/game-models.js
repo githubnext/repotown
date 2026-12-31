@@ -9,6 +9,13 @@ import { CELL_MM, printSize } from "./physical-game.js";
 import { printJob, printJson, printPalette } from "./print-3mf.js";
 import { zip } from "./zip.js";
 
+// Compact tabletop miniature sizing: 8 mm cell pitch (CELL_MM) with 0.2 mm clearance
+// (0.1 mm per side), 1.6 mm plinth, and 0.2 mm grid resolution (39 samples per 1×1 cell).
+const CLEARANCE_MM = 0.2;
+const STEP_MM = 0.2;
+const PLINTH_MM = 1.6;
+const MAX_RELIEF_MM = 22.4;
+
 // The renderer omits undersides and overlaps solids. Sample the top envelope instead
 // of exporting open triangles, so every roof is supported down to the base.
 function relief(town, tile, grid) {
@@ -23,22 +30,21 @@ function relief(town, tile, grid) {
     if (e.kind === "dependency" && e.state === "alert") view.effect?.(ctx, e, lot, -1000);
   }
   const mesh = solid.view(), { nx, ny, heights, colors } = grid;
-  const margin = tile.number ? 12 : 0;
-  const sx = (nx - 4) / tile.width, sy = (ny - margin - 4) / tile.depth;
-  const point = i => [nx / 2 + mesh[i] * sx, (ny + margin) / 2 - mesh[i + 2] * sy, mesh[i + 1]];
+  const sx = (nx - 4) / tile.width, sy = (ny - 4) / tile.depth;
+  const point = i => [nx / 2 + mesh[i] * sx, ny / 2 - mesh[i + 2] * sy, mesh[i + 1]];
   for (let i = 0; i < mesh.length; i += 3 * STRIDE) {
     const [ax, ay, az] = point(i), [bx, by, bz] = point(i + STRIDE), [cx, cy, cz] = point(i + STRIDE * 2);
     const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
     if (Math.abs(det) < 1e-8) continue;
     const x0 = Math.max(1, Math.ceil(Math.min(ax, bx, cx))), x1 = Math.min(nx - 1, Math.max(ax, bx, cx));
-    const y0 = Math.max(margin + 1, Math.ceil(Math.min(ay, by, cy))), y1 = Math.min(ny - 1, Math.max(ay, by, cy));
+    const y0 = Math.max(1, Math.ceil(Math.min(ay, by, cy))), y1 = Math.min(ny - 1, Math.max(ay, by, cy));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const u = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / det;
       const v = ((y - ay) * (bx - ax) - (x - ax) * (by - ay)) / det;
       if (u < -1e-6 || v < -1e-6 || u + v > 1.000001) continue;
       const h = az + u * (bz - az) + v * (cz - az);
       const k = y * (nx + 1) + x;
-      const height = Math.min(28, h * CELL_MM);
+      const height = Math.min(MAX_RELIEF_MM, h * CELL_MM);
       // Later coplanar surfaces win, as they do on screen.
       if (height >= heights[k]) {
         const alpha = mesh[i + 9];
@@ -50,73 +56,81 @@ function relief(town, tile, grid) {
 }
 
 // Slicers silently drop anything narrower than the nozzle, such as masts and stakes. Widen
-// features less than three samples across, about 0.7 mm, so a 0.4 mm nozzle can print them.
-function thicken({ nx, ny, heights, colors }, margin) {
-  const w = nx + 1, around = [-w - 1, -w, -w + 1, -1, 0, 1, w - 1, w, w + 1];
-  const inside = visit => { for (let y = margin + 1; y < ny; y++) for (let x = 1; x < nx; x++) visit(y * w + x); };
+// features narrower than ~0.7 mm so a 0.4 mm nozzle can print them.
+function thicken({ width, nx, ny, heights, colors }) {
+  const w = nx + 1, r = Math.max(1, Math.ceil(0.35 / (width / nx)));
+  const offsets = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) offsets.push([dx, dy]);
+  const inside = visit => { for (let y = 1; y < ny; y++) for (let x = 1; x < nx; x++) visit(x, y, y * w + x); };
   const eroded = new Float32Array(heights.length), source = heights.slice(), paint = colors.slice();
-  inside(k => { eroded[k] = Math.min(...around.map(d => source[k + d])); });
-  inside(k => {
-    const wide = Math.max(...around.map(d => eroded[k + d]));
+  inside((x, y, k) => {
+    let low = Infinity;
+    for (const [dx, dy] of offsets) {
+      const tx = x + dx, ty = y + dy;
+      low = Math.min(low, tx < 0 || tx > nx || ty < 0 || ty > ny ? 0 : source[ty * w + tx]);
+    }
+    eroded[k] = low;
+  });
+  inside((x, y, k) => {
+    let wide = 0;
+    for (const [dx, dy] of offsets) {
+      const tx = x + dx, ty = y + dy;
+      if (tx >= 0 && tx <= nx && ty >= 0 && ty <= ny) wide = Math.max(wide, eroded[ty * w + tx]);
+    }
     if (source[k] - wide < 0.4) return;
-    for (const d of around) {
-      const to = k + d, x = to % w, y = (to - x) / w;
-      if (x < 1 || x >= nx || y <= margin || y >= ny || heights[to] >= source[k]) continue;
+    for (const [dx, dy] of offsets) {
+      const tx = x + dx, ty = y + dy;
+      if (tx < 1 || tx >= nx || ty < 1 || ty >= ny) continue;
+      const to = ty * w + tx;
+      if (heights[to] >= source[k]) continue;
       heights[to] = source[k];
       for (let j = 0; j < 3; j++) colors[to * 3 + j] = paint[k * 3 + j];
     }
   });
 }
 
-// A broad, tapered pawn above the number plate fits on a single road cell.
+// A broad, tapered pawn centered on a single 8 mm road cell.
 function pawn({ nx, ny, heights, colors }, color) {
-  for (let y = 13; y < ny; y++) for (let x = 1; x < nx; x++) {
-    const r = Math.hypot(x - nx / 2, y - (ny + 12) / 2);
+  const cx = nx / 2, cy = ny / 2;
+  const baseR = Math.min(nx, ny) / 2 - 2;
+  const headR = baseR * 0.45;
+  const stem = 9.6, dome = 1.6; // 11.2 mm relief + 1.6 mm plinth = 12.8 mm total
+  for (let y = 1; y < ny; y++) for (let x = 1; x < nx; x++) {
+    const r = Math.hypot(x - cx, y - cy);
     const k = y * (nx + 1) + x;
-    heights[k] = r < 7 ? 12 + Math.sqrt(49 - r * r) * 0.4 : Math.max(0, (13 - r) * 2);
+    heights[k] = r < headR
+      ? stem + Math.sqrt(headR * headR - r * r) * (dome / headR)
+      : Math.max(0, stem * (baseR - r) / (baseR - headR));
     if (heights[k]) colors.set(color, k * 3);
-  }
-}
-
-// Three by five raised numerals keep identical buildings and pawns identifiable after printing.
-const digits = ["75557", "26227", "71747", "71717", "55711", "74717", "74757", "71111", "75757", "75717"];
-function label({ nx, heights, colors }, number, color) {
-  const code = String(number);
-  const left = Math.floor((nx - code.length * 8 + 2) / 2);
-  for (let i = 0; i < code.length; i++) for (let y = 0; y < 10; y++) for (let x = 0; x < 6; x++) {
-    if (!(Number(digits[code[i]][y >> 1]) & (4 >> (x >> 1)))) continue;
-    const k = (11 - y) * (nx + 1) + left + i * 8 + x;
-    heights[k] = 0.7;
-    colors.set(color, k * 3);
   }
 }
 
 function pieceGrid(town, piece, base) {
   const T = town.theme;
-  const width = (piece.width ?? 1) * CELL_MM - 0.5, depth = (piece.depth ?? 1) * CELL_MM - 0.5;
-  const nx = Math.round(width / 0.36), ny = Math.round(depth / 0.36);
+  const width = (piece.width ?? 1) * CELL_MM - CLEARANCE_MM, depth = (piece.depth ?? 1) * CELL_MM - CLEARANCE_MM;
+  const nx = Math.round(width / STEP_MM), ny = Math.round(depth / STEP_MM);
   const heights = new Float32Array((nx + 1) * (ny + 1));
   const colors = Float32Array.from({ length: heights.length * 3 }, (_, i) => base[i % 3]);
   const grid = { width, depth, nx, ny, heights, colors };
   if (piece.person) pawn(grid, T.ok); // the tone of an NPC's card
   else if (piece.lot.kind === "road") {
     const dash = mix(T.road, T.fg, 0.2);
-    for (let y = 4; y < ny; y++) if (y % 20 < 12) for (let x = 18; x < 23; x++) {
+    const mid = Math.floor(nx / 2), half = Math.max(1, Math.round(0.4 / STEP_MM));
+    for (let y = 4; y < ny; y++) if (y % 20 < 12) for (let x = mid - half; x <= mid + half; x++) {
       heights[y * (nx + 1) + x] = 0.5;
       colors.set(dash, (y * (nx + 1) + x) * 3);
     }
   } else {
     relief(town, piece, grid);
-    thicken(grid, piece.number ? 12 : 0);
+    thicken(grid);
   }
-  if (piece.number) label(grid, piece.number, T.fg);
   return grid;
 }
 
 // Visit the closed solid: relief on top, straight sides and a flat base. `owner` is the grid
 // vertex whose color a facet takes, or -1 for the sides and base.
 function facets({ width, depth, nx, ny, heights }, visit) {
-  const top = (x, y) => [width * x / nx, depth * y / ny, 1.6 + heights[y * (nx + 1) + x]];
+  const top = (x, y) => [width * x / nx, depth * y / ny, PLINTH_MM + heights[y * (nx + 1) + x]];
   function edge(a, b) {
     const p = [a[0], a[1], 0], q = [b[0], b[1], 0];
     visit(p, q, b, -1); visit(p, b, a, -1);
@@ -138,8 +152,7 @@ function facets({ width, depth, nx, ny, heights }, visit) {
 function model(town, piece) {
   const T = town.theme, base = piece.lot?.kind === "road" ? T.road : T.ground;
   const grid = pieceGrid(town, piece, base);
-  // Keep the number in its own color: it identifies the piece.
-  const { palette, indices } = printPalette(grid.colors, piece.number ? [base, T.fg] : [base]);
+  const { palette, indices } = printPalette(grid.colors, [base]);
   return printJob(palette, visit => facets(grid, (a, b, c, owner) => visit(a, b, c, owner < 0 ? 0 : indices[owner])));
 }
 
@@ -169,11 +182,58 @@ export function modelPieces(towns) {
 
 export const pieceJob = ({ town, piece }) => model(town, piece);
 
+/** Build an outward-wound, centered Y-up triangle mesh matching the exported 3MF solid. */
+export function pieceMesh({ town, piece }) {
+  const T = town.theme, base = piece.lot?.kind === "road" ? T.road : T.ground;
+  const grid = pieceGrid(town, piece, base);
+  const { palette, indices } = printPalette(grid.colors, [base]);
+  const rgb = palette.map(color => [
+    parseInt(color.slice(1, 3), 16) / 255,
+    parseInt(color.slice(3, 5), 16) / 255,
+    parseInt(color.slice(5, 7), 16) / 255,
+  ]);
+  let maxH = 0;
+  for (const h of grid.heights) if (h > maxH) maxH = h;
+  const height = PLINTH_MM + maxH;
+  const cx = grid.width / 2, cy = grid.depth / 2, cz = height / 2;
+  const triangles = grid.nx * grid.ny * 2 + (grid.nx + grid.ny) * 6;
+  const vertices = new Float32Array(triangles * 27);
+  let offset = 0;
+  facets(grid, (a, b, c, owner) => {
+    const ax = a[0] - cx, ay = a[2] - cz, az = cy - a[1];
+    const bx = b[0] - cx, by = b[2] - cz, bz = cy - b[1];
+    const cxp = c[0] - cx, cyp = c[2] - cz, czp = cy - c[1];
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cxp - ax, vy = cyp - ay, vz = czp - az;
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    const [r, g, bl] = rgb[owner < 0 ? 0 : indices[owner]];
+    vertices[offset++] = ax;  vertices[offset++] = ay;  vertices[offset++] = az;
+    vertices[offset++] = nx;  vertices[offset++] = ny;  vertices[offset++] = nz;
+    vertices[offset++] = r;   vertices[offset++] = g;   vertices[offset++] = bl;
+    vertices[offset++] = bx;  vertices[offset++] = by;  vertices[offset++] = bz;
+    vertices[offset++] = nx;  vertices[offset++] = ny;  vertices[offset++] = nz;
+    vertices[offset++] = r;   vertices[offset++] = g;   vertices[offset++] = bl;
+    vertices[offset++] = cxp; vertices[offset++] = cyp; vertices[offset++] = czp;
+    vertices[offset++] = nx;  vertices[offset++] = ny;  vertices[offset++] = nz;
+    vertices[offset++] = r;   vertices[offset++] = g;   vertices[offset++] = bl;
+  });
+  return {
+    vertices,
+    count: offset / 9,
+    width: grid.width,
+    depth: grid.depth,
+    height,
+    radius: Math.hypot(grid.width, grid.depth, height) / 2,
+  };
+}
+
 /** Draw a piece's printed relief in a cabinet projection, back rows first, as a catalog thumbnail. */
 export function piecePreview({ town, piece }, canvas) {
   const T = town.theme, base = piece.lot?.kind === "road" ? T.road : T.ground;
   const { width, depth, nx, ny, heights, colors } = pieceGrid(town, piece, base);
-  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height, squash = 0.6, plinth = 1.6;
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height, squash = 0.6, plinth = PLINTH_MM;
   let top = 0;
   for (const h of heights) top = Math.max(top, h);
   top += plinth;
@@ -187,7 +247,7 @@ export function piecePreview({ town, piece }, canvas) {
     const left = heights[x ? k - 1 : k], right = heights[x < nx ? k + 1 : k];
     const back = heights[y < ny ? k + nx + 1 : k], front = heights[y ? k - nx - 1 : k];
     // Light from the back left: slopes facing it brighten, the rest darken.
-    const light = Math.min(1.25, Math.max(0.55, 1 + (left - right) * 0.06 + (back - front) * 0.06));
+    const light = Math.min(1.25, Math.max(0.55, 1 + (left - right) * 0.1 + (back - front) * 0.1));
     const sx = ox + x * dx, sy = oy + (ny - y) * dy;
     ctx.fillStyle = rgb(k, 0.62);
     ctx.fillRect(sx, sy - h, dx + 0.6, h + dy);

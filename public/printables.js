@@ -1,9 +1,10 @@
 import RepoTown from "./engine/city.js";
 import citySim from "./examples/index.js";
 import { gamePdf } from "./engine/modules/ui/game-pdf.js";
-import { gameModels, modelPieces, pieceJob, piecePreview, reelInventory } from "./engine/modules/ui/game-models.js";
+import { gameModels, modelPieces, pieceJob, pieceMesh, piecePreview, reelInventory } from "./engine/modules/ui/game-models.js";
 import { bambuReels, printJson } from "./engine/modules/ui/print-3mf.js";
 import { offers, productUrl } from "./filaments.js";
+import { createPieceViewer, meshFrom3mf } from "./piece-viewer.js";
 import markSettings from "./repotown-mark.json" with { type: "json" };
 import { CELL_MM } from "./engine/modules/ui/physical-game.js";
 import { batch, derived, effect, render, state } from "./engine/modules/ui/reactive.js";
@@ -121,11 +122,13 @@ function pieceCard(h, entry) {
   const { piece, group, kind, number, label, name } = entry;
   const w = piece.width ?? 1, d = piece.depth ?? 1;
   const size = w * d === 1 ? "1 cell" : `${w} × ${d} cells`;
-  const mm = `${w * CELL_MM} × ${d * CELL_MM}`;
+  const roundMm = v => Number(v.toFixed(2));
+  const mm = `${roundMm(w * CELL_MM)} × ${roundMm(d * CELL_MM)}`;
   return h("li", { class: "card", "data-key": name, "data-group": group, "data-search": entry.search },
     h("div", { class: "preview" }, h("span", { class: "badge" }, GROUPS[group]),
       number ? h("span", { class: "badge number" }, `#${number}`) : null,
-      h("canvas", { width: 320, height: 320, role: "img", "aria-label": `Preview of ${label}` })),
+      h("canvas", { width: 400, height: 300, role: "img", "aria-label": `3D preview of ${label}. Drag or use arrow keys to rotate.` }),
+      h("span", { class: "orbit-hint", "aria-hidden": "true" }, "Drag to rotate")),
     h("div", { class: "body" }, h("h3", { title: label }, title(label)),
       h("span", { class: "meta" }, `${title(kind)} · ${size} · ${mm} mm`),
       h("div", { class: "actions" }, h("span", { class: "price" }, "Free"),
@@ -207,6 +210,25 @@ for (const button of printButtons) button.addEventListener("click", async () => 
   }
 }, { signal });
 
+const pieceViewer = createPieceViewer({ signal });
+
+if (pieceViewer) {
+  fetch("repotown-mark.3mf", { signal })
+    .then(res => res.ok ? res.arrayBuffer() : Promise.reject(new Error(res.statusText)))
+    .then(meshFrom3mf)
+    .then(mesh => {
+      if (signal.aborted) return;
+      const box = document.querySelector("#mark-preview");
+      const canvas = box?.querySelector("canvas");
+      const img = box?.querySelector("img.mark");
+      if (canvas && pieceViewer.attach(canvas, "repotown-mark", () => mesh)) {
+        canvas.hidden = false;
+        if (img) img.hidden = true;
+      }
+    })
+    .catch(() => {});
+}
+
 // Filtering toggles visibility without recreating the canvases or drawing a relief twice.
 function bindPreviews(entries) {
   const pending = new Map();
@@ -215,7 +237,10 @@ function bindPreviews(entries) {
       draw.unobserve(target);
       const entry = pending.get(target);
       pending.delete(target);
-      setTimeout(() => { if (target.isConnected && !signal.aborted) piecePreview(entry, target); });
+      setTimeout(() => {
+        if (!target.isConnected || signal.aborted) return;
+        if (!pieceViewer?.attach(target, entry.name, () => pieceMesh(entry))) piecePreview(entry, target);
+      });
     }
   }, { rootMargin: "200px" });
   signal.addEventListener("abort", () => draw.disconnect(), { once: true });
