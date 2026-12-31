@@ -180,6 +180,24 @@ access are simulated interventions, and the nine estimates are not nine
 independent replications. Matching input tapes does not make endogenous
 retries, repairs or later detection identical.
 
+For mechanism diagnosis only, the following are exploratory paired
+differences and **pointwise**, unadjusted 95% bootstrap intervals. They are
+not part of the nine-effect family above.
+
+| Measurement | B−A (two reviewers) | F−E (four reviewers) |
+|---|---|---|
+| Human implementation hours | −91.20 [−95.06, −87.18] | −87.70 [−91.47, −83.87] |
+| Ready approval seats | +4.94 [4.41, 5.43] | +5.73 [5.05, 6.39] |
+| Waiting request-hours | +234.49 [202.07, 267.50] | +58.29 [32.75, 85.92] |
+| Inspection hours per ready seat | −0.243 [−0.382, −0.105] | +0.087 [−0.044, 0.213] |
+
+These are not additive causal decompositions: occupations overlap other
+processes, seats need not receive a review, and request-hours are not human
+labor. Inspection per ready seat is not comparable-work verification
+effectiveness. Escape-fraction differences have only 79 complete pairs and
+the existing reducer withholds their intervals; latent defects are also
+right-censored, so these runs cannot establish a safety effect.
+
 The persisted batch IDs, in seed order, are
 `run-20261231231555-agent-adoption-verificat-6d867a04`,
 `run-20261231231711-agent-adoption-verificat-0498ec1f`,
