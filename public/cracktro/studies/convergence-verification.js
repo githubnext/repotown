@@ -143,9 +143,8 @@ function run(seed, requested, options = null) {
   const finish = options && observeReviewerService(world, intendedReviewers, options);
   for (let day = 0; day < days; day++) advanceTrust(town, world, seed, requested, day);
   const observation = observe(world, matchedInputs.demand);
-  if (!finish) return { matchedInputs, requested, intendedReviewers, ...observation };
-  const { humanAccounting, reviewLedger } = world.playbooks.snapshot();
-  const service = finish(humanAccounting, reviewLedger);
+  const snapshot = finish && world.playbooks.snapshot();
+  const service = finish?.(snapshot.humanAccounting, snapshot.reviewLedger);
   return { matchedInputs, requested, intendedReviewers, ...observation, service };
 }
 

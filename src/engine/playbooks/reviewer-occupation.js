@@ -18,7 +18,7 @@ function check(actual, expected, label) {
     fail(`Unreconciled reviewer ${label}: ${actual} vs ${expected}`);
 }
 
-function reconcile(t) {
+export function reconcileReviewerTime(t) {
   check(t.occupiedSeconds + t.blockedSeconds + t.idleSeconds, t.scheduledSeconds, "schedule");
   check(t.reviewSeconds + t.otherSeconds, t.occupiedSeconds, "occupation");
   check(t.inspectionSeconds + t.preparationSeconds + t.contextSeconds + t.travelSeconds + t.overheadSeconds,
@@ -52,28 +52,30 @@ function appendRun(runs, row) {
 
 // Service is a wall clock. Only the human ledger can say how much capacity
 // was spent; unmatched evidence must not manufacture any human occupation.
-function join(t, runs, { human, service }) {
-  const { actorId, repositoryId, pull, head, start, end } = human ?? service;
+function join(t, runs, { human, service, offShift }) {
+  const { actorId, repositoryId, pull, head, start, end } = human ?? service ?? offShift;
   const matched = Boolean(human && service);
   const elapsedSeconds = human?.elapsedSeconds ?? 0;
   const serviceSeconds = service ? end - start : 0;
+  const offShiftSeconds = offShift?.offShiftSeconds ?? human?.offShiftSeconds ?? 0;
   const inspection = human?.activity === "inspection" ? elapsedSeconds : 0;
   const serviceInspection = service?.inspecting ? serviceSeconds : 0;
   t.serviceSeconds += serviceSeconds;
   t.serviceInspectionSeconds += serviceInspection;
+  t.offShiftSeconds += offShiftSeconds;
   t.disagreementSeconds += Math.abs(inspection - serviceInspection);
-  if (matched) t.allocationGapSeconds += serviceSeconds - elapsedSeconds;
+  if (matched) t.allocationGapSeconds += serviceSeconds - offShiftSeconds - elapsedSeconds;
   else {
     t.unattributedIntervals++;
-    t.residualSeconds += elapsedSeconds + serviceSeconds;
+    t.residualSeconds += elapsedSeconds || serviceSeconds || offShiftSeconds;
     t.unmatchedInspectionSeconds += inspection + serviceInspection;
   }
   appendRun(runs, {
     actorId, repositoryId, pull, head, requestKey: service?.requestKey ?? null, start, end,
-    phase: human?.phase ?? null, activity: human?.activity ?? null, category: human ? category(human) : null,
+    phase: human?.phase ?? offShift?.phase ?? null, activity: human?.activity ?? null, category: human ? category(human) : null,
     cognitiveLimited: human?.cognitiveLimited ?? null, allocatedFraction: human?.allocatedFraction ?? null,
     elapsedSeconds, serviceSeconds, inspecting: service?.inspecting ?? null, matched,
-    offShiftSeconds: human?.offShiftSeconds ?? 0,
+    offShiftSeconds,
   });
 }
 
@@ -93,6 +95,7 @@ export function reviewerOccupation(reviewerIds) {
   function human(row) {
     const t = actors.get(row.actorId);
     if (!t || row.occupation === "portfolio-leased") return;
+    if (row.occupation === "off-shift") return collect("offShift", row);
     const seconds = row.elapsedSeconds;
     if (!(seconds > 0) || !(row.allocatedFraction > 0 && row.allocatedFraction <= 1))
       fail("Invalid reviewer allocation");
@@ -107,7 +110,6 @@ export function reviewerOccupation(reviewerIds) {
       t.reviewSeconds += seconds;
       t[`${category(row)}Seconds`] += seconds;
       if (row.cognitiveLimited) t.cognitiveSeconds += seconds;
-      t.offShiftSeconds += row.offShiftSeconds ?? 0;
       collect("human", row);
     } else t.otherSeconds += seconds;
   }
@@ -116,24 +118,26 @@ export function reviewerOccupation(reviewerIds) {
     const { actorId, repositoryId, pull, head, requestKey, start, end, inspecting } = row;
     if (!requestKey || !pull || !head || !repositoryId || typeof inspecting !== "boolean")
       fail("Invalid reviewer service identity");
-    const r = requests.get(requestKey) ?? { repositoryId, pull, head, seconds: 0, inspecting: 0 };
-    if (r.repositoryId !== repositoryId || r.pull !== pull || r.head !== head)
+    const key = JSON.stringify([repositoryId, requestKey]);
+    const r = requests.get(key) ?? { pull, head, seconds: 0, inspecting: 0 };
+    if (r.pull !== pull || r.head !== head)
       fail("Inconsistent reviewer request identity");
     r.seconds += end - start;
     if (inspecting) r.inspecting += end - start;
-    requests.set(requestKey, r);
+    requests.set(key, r);
     if (actors.has(actorId)) collect("service", row);
   }
 
   function finish(humanAccounting, reviewLedger) {
     const archived = new Map(requests);
     for (const req of reviewLedger.requests) {
-      const r = requests.get(req.key);
-      if (r && (req.repo !== r.repositoryId || req.pull !== r.pull || req.head !== r.head))
+      const key = JSON.stringify([req.repo, req.key]);
+      const r = requests.get(key);
+      if (r && (req.pull !== r.pull || req.head !== r.head))
         fail("Unreconciled reviewer request identity");
       check(r?.seconds ?? 0, req.serviceOccupationSeconds, "service");
       check(r?.inspecting ?? 0, req.activeInspectionSeconds, "active inspection");
-      archived.delete(req.key);
+      archived.delete(key);
     }
     let serviceSeconds = 0, inspectionSeconds = 0;
     for (const r of archived.values()) {
@@ -145,7 +149,7 @@ export function reviewerOccupation(reviewerIds) {
 
     const rows = structuredClone(actors), runs = new Map(Array.from(actors.keys(), id => [id, []]));
     for (const pair of pairs.values()) {
-      const id = (pair.human ?? pair.service).actorId;
+      const id = (pair.human ?? pair.service ?? pair.offShift).actorId;
       join(rows.get(id), runs.get(id), pair);
     }
     const team = totals();
@@ -154,10 +158,10 @@ export function reviewerOccupation(reviewerIds) {
       for (const key of ["scheduledSeconds", "occupiedSeconds", "blockedSeconds", "idleSeconds"])
         check(t[key], snapshot?.[key] ?? 0, `${id} ${key}`);
       check(t.inspectionSeconds + t.securitySeconds, snapshot?.byActivity.inspection ?? 0, `${id} inspection`);
-      reconcile(t);
+      reconcileReviewerTime(t);
       for (const key of Object.keys(team)) team[key] += t[key];
     }
-    reconcile(team);
+    reconcileReviewerTime(team);
     return { actors: Object.fromEntries(rows), team, organization: { ...team }, intervals: [...runs.values()].flat() };
   }
   return { human, service, finish };

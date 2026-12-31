@@ -1,4 +1,5 @@
 import { compareConvergence, contrasts, pairedDifference } from "./convergence.mjs";
+import { reviewerServiceReport } from "./reviewer-service.mjs";
 import {
   completionCounts, fingerprint, measureReviews, reviewPanel, reviewReadiness, verifyReviewInputs, workingHours,
 } from "../engine/convergence-workload.js";
@@ -40,7 +41,8 @@ const verificationMetrics = {
     "reviewRequests", "readyRevisions", "readyObligations", "unreadySuperseded", "unreadyWithdrawn", "unreadyCensored",
     "obligationArrived", "obligationCompleted", "obligationEnd", "scheduledReviewerHours", "extraPeerAutomationDecisions",
     "reviewInspectionHours", "reviewServiceOccupationHours", "reviewDiscoveries", "repairHours", "ciServiceHours",
-    "automationHours", "generatedCandidates", "pendingVerifications", "independentConfirmations", "totalExpenditureUsd"],
+    "automationHours", "generatedCandidates", "pendingVerifications", "independentConfirmations", "totalExpenditureUsd",
+    "repairVerificationOutcomes", "introducedDefects", "reviewEvents", "confirmedDefects"],
   () => ({ tolerance: 0, direction: "neutral" })),
 };
 
@@ -197,6 +199,8 @@ export function convergenceReport(trials, seeds) {
   const inputs = new Map();
   const rows = trials.map((trial, i) => audit(trial, evidence[i], inputs));
   if (inputs.size !== seeds.length || seeds.some(seed => !inputs.has(seed))) throw new Error("Unmatched convergence seeds");
+  const reviewerService = rows.every(r => r.fixed.models.native.service && r.endogenous.service) ?
+    reviewerServiceReport(rows) : null;
   const fixed = compareConvergence(rows.flatMap(({ seed, arm, fixed }) =>
     Object.entries(fixed.models).map(([model, { values }]) =>
       ({ seed, arm, model, mode: fixed.mode, digest: fixed.digest, values }))), fixedMetrics);
@@ -220,6 +224,14 @@ export function convergenceReport(trials, seeds) {
     comparisons.map(c => `${c.reference}/${c.candidate} completions: ${c.classification}`).join("; ") + ".";
   const effects = metric => verification.metrics[metric].byModel.native.effects;
   const diagnostics = {
+    ...(reviewerService && { reviewerService: {
+      armD: byKey(["scheduledHours", "occupiedHours", "travelHours", "preparationHours", "inspectionHours",
+        "cognitiveHours", "residualHours", "disagreementHours", "unattributedIntervals"],
+      name => reviewerService.arms.D.fixed.time[name].mean),
+      noTransit: reviewerService.arms.D.mechanisms.noTransit.completed,
+      onsiteError: reviewerService.arms.D.approximation.shared.error.onsite.meanAbsolute,
+      interpretation: reviewerService.interpretation,
+    } }),
     fixedStaffingAtHighIntake: byKey(fixed.models, model => fixed.metrics.completed.byModel[model].effects["D-B"]),
     fixedIntakeVsStaffing: byKey(fixed.models, model => fixed.metrics.completed.byModel[model].effects["B-C"]),
     nativeAccessAtBaselineStaffing: byKey(["submissions", "implementationHours", "authorIdleHours", "readyObligations",
@@ -236,7 +248,7 @@ export function convergenceReport(trials, seeds) {
         access: endogenous.requested.adopters, activeAdopters: endogenous.values.activeAdopters,
         reviewers: endogenous.effective.reviewers,
       })) },
-    fixed, verification, probes,
+    fixed, verification, probes, reviewerService,
     controls: rows.filter(r => r.arm === "A").map(r => ({ seed: r.seed, ...r.fixed.controls })),
     alignment: byKey([..."ABCD"], arm => ablations(rows.filter(r => r.arm === arm))),
     unsupported: [

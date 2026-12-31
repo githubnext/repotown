@@ -5,7 +5,9 @@ import { developer } from "./settings.js";
 export function reviewAssignment(ctx, pull, entity, job, size) {
   const person = developer(ctx.config, job.owner);
   return {
-    domain: pull.domain,
+    domain: pull.domain, familiarity: person.familiarity ?? null,
+    approvalSeats: pull.humanGoal ?? pull.required ?? null,
+    checks: entity.checks ?? null,
     expertise: expertise(ctx, person, pull) ?? null,
     size, changeSize: (pull.revision > 0 ? pull.lastSize : null) ?? entity.size ?? null,
     // Initial scheduler demand includes conflicts, not setup or elapsed time.

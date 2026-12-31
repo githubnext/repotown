@@ -1366,6 +1366,11 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
         takeaways.push(`Fixed ${model}: extra reviewers at high intake (D-B) changed completed reviews by ${format(effect)}. Intake vs staffing (B-C): ${choice.preferred ? `favors ${choice.preferred}` : choice.decision}.`);
       }
       const access = diagnostics.nativeAccessAtBaselineStaffing;
+      if (diagnostics.reviewerService) {
+        const { armD: d, noTransit, interpretation } = diagnostics.reviewerService;
+        takeaways.push(`Arm D: ${d.occupiedHours.toFixed(3)} occupied reviewer-hours included ${d.travelHours.toFixed(3)} travel, ${d.preparationHours.toFixed(3)} preparation and ${d.inspectionHours.toFixed(3)} inspection. Unexplained: ${d.residualHours.toFixed(3)} hours. Removing transit changed completions by ${format(noTransit)}.`);
+        caveats.push(interpretation);
+      }
       takeaways.push(`Separate native adoption bundle (B-A): ready obligations ${format(access.readyObligations)}, author idle hours ${format(access.authorIdleHours)}, competing-assignment request-hours ${format(access.competingAssignmentHours)}.`);
       takeaways.push(`Native clean-merge interaction with staffing: ${format(diagnostics.nativeCleanMergeInteraction)}.`);
       caveats.push(diagnostics.interpretation);

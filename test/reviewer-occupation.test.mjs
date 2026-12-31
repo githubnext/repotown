@@ -92,9 +92,41 @@ test("fractional capacity and off-shift overlap are not charged as human inspect
   assert.equal(ada.inspectionSeconds, 30);
   assert.equal(ada.serviceInspectionSeconds, 120);
   assert.equal(ada.offShiftSeconds, 60);
+  assert.equal(ada.allocationGapSeconds, 30);
   assert.equal(ada.disagreementSeconds, 90);
   assert.equal(ada.unattributedIntervals, 0);
   assert.equal(intervals[0].allocatedFraction, .25);
+});
+
+test("fully off-shift service is explicit unmatched evidence, never scheduled capacity", () => {
+  const ctx = fixture();
+  ctx.now = 11 * HOUR;
+  assert.deepEqual(recordHumanWorkIntervals(ctx, [job], [], 60), []);
+  ctx.reviewStudy.service({ ...identity, start: ctx.now, end: ctx.now + 60, inspecting: true });
+  const { team, intervals } = ctx.reviewStudy.finish(humanAccountingSnapshot(ctx.humanAccounting), ledger(60, 60));
+  assert.equal(team.scheduledSeconds, 0);
+  assert.equal(team.reviewSeconds, 0);
+  assert.equal(team.allocationGapSeconds, 0);
+  assert.equal(team.offShiftSeconds, 60);
+  assert.equal(team.unmatchedInspectionSeconds, 60);
+  assert.equal(team.residualSeconds, 60);
+  assert.equal(intervals[0].matched, false);
+  assert.equal(intervals[0].offShiftSeconds, 60);
+});
+
+test("the same request key in two repositories has independent receipts", () => {
+  const ctx = fixture();
+  const requests = [];
+  for (const repo of ["org/repo", "other/repo"]) {
+    ctx.model.name = repo;
+    recordHumanWorkIntervals(ctx, [job], [], 60);
+    ctx.reviewStudy.service({ ...identity, repositoryId: repo, start: ctx.now, end: ctx.now + 60, inspecting: true });
+    requests.push({ ...ledger(60, 60).requests[0], repo });
+    ctx.now += 60;
+  }
+  const { team, intervals } = ctx.reviewStudy.finish(humanAccountingSnapshot(ctx.humanAccounting), { requests });
+  assert.equal(team.residualSeconds, 0);
+  assert.deepEqual(intervals.map(r => r.repositoryId), ["org/repo", "other/repo"]);
 });
 
 test("equal totals cannot hide unmatched inspections or a wrong actor, repository, pull, head or timestamp", () => {

@@ -1,11 +1,11 @@
 import town from "./index.js";
 import { campaignPortfolio } from "./campaign-portfolio.js";
 import { enterpriseTrial } from "./enterprise-twin.js";
-import { aggregateDiagnostics, portfolio, twin } from "./convergence-aggregate.js";
+import { aggregateDiagnostics, approximation, portfolio, twin } from "./convergence-aggregate.js";
 import { observeReviewerService, reviewTreatments } from "./convergence-service.js";
 import { HOUR, simulationStep, TICKS_PER_SECOND } from "./playbooks/calendar.js";
 import { sizeOf } from "./playbooks/settings.js";
-import { completionCounts, measureReviews, reviewKey, reviewPanel, workingHours } from "./convergence-workload.js";
+import { completionCounts, measureReviews, reviewKey, reviewPanel, specialistPanels, workingHours } from "./convergence-workload.js";
 import { fail } from "./util.js";
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
@@ -71,6 +71,9 @@ function mechanismPanel(panel) {
   return Object.fromEntries(Object.entries(reviewTreatments(panel)).map(([key, { input, options }]) => {
     const { digest, values, service } = native(input, options);
     return [key, { digest, calendar: input.calendar, options, exposure: service.exposure,
+      receipts: Object.values(service.actors).map(actor => [actor.scheduledSeconds, actor.occupiedSeconds,
+        actor.inspectionSeconds, actor.travelSeconds]),
+      verdicts: service.attempts.filter(a => a.verdict != null).map(a => [a.pull, a.head]),
       completed: values.completed, inspectionHours: values.deliveredHours, occupiedHours: values.occupiedHours,
       scheduledHours: values.eligibleHours, travelHours: service.organization.travelSeconds / HOUR }];
   }));
@@ -137,6 +140,8 @@ export function fixedReviewTrial(seed, arm) {
   }
   return { mode: panel.mode, digest, workloadDigest, requested, rows, calendar, cutoff, models,
     mechanisms: mechanismPanel(panel), aggregate: aggregateDiagnostics(panel),
+    approximation: approximation(panel, models.native.values.completed),
+    dedicated: specialistPanels(panel).map(sub => approximation(sub, native(sub).values.completed)),
     alignment: alignment(panel, models), ...(arm === "A" && { controls: controls(seed) }),
     ...(seats === 2 && { partitioned: partitioned(panel) }) };
 }

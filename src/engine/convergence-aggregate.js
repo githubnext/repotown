@@ -50,6 +50,22 @@ export function indivisible(panel, seats) {
   return replayTwin(panel, seats, true).values.completed;
 }
 
+// Frozen structural comparison, not an estimated service discount. A move
+// between distinct lots takes one board hour and the fixed town sets up for
+// one minute. Do not use realized order, inspection or verdicts as inputs.
+export function approximation(panel, nativeCompleted) {
+  const seats = panel.requested.reviewers;
+  const onsite = { ...panel, rows: panel.rows.map(row =>
+    ({ ...row, verificationHours: row.verificationHours + 1 + 1 / 60 })) };
+  return {
+    repository: panel.rows[0].repository, digest: panel.workloadDigest,
+    eligibleHours: workingHours(panel.calendar, 0, panel.cutoff) * seats,
+    nativeCompleted, fluid: twin(panel, seats).values.completed,
+    indivisible: indivisible(panel, seats), onsite: indivisible(onsite, seats),
+    laneComparisons: panel.rows.length * (seats - 1),
+  };
+}
+
 // Use the campaign host's real weekly ownership queues, service rounding,
 // budget and charge receipts. No deploy callback: this ends at review.
 export function portfolio(panel, seats, reviewQuantum = .25) {

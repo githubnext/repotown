@@ -40,6 +40,18 @@ export function workingHours(calendar, start, end) {
   return (availableSeconds(end * HOUR, calendar) - availableSeconds(start * HOUR, calendar)) / HOUR;
 }
 
+// Disjoint teams: one native town per specialist, never grant a shared
+// reviewer a second calendar. Keep the original cause and complexity draw.
+export function specialistPanels(panel) {
+  return Array.from({ length: panel.requested.reviewers }, (_, i) => {
+    const repository = `enterprise/r${i + 1}`;
+    const rows = panel.rows.filter((_, j) => j % panel.requested.reviewers === i)
+      .map(row => ({ ...row, repository, team: `team-${i + 1}` }));
+    return { ...panel, rows, requested: { admissions: rows.length, reviewers: 1 },
+      calendar: { shifts: [{ day: 0, start: 540, end: 840 }] }, workloadDigest: fingerprint(rows) };
+  });
+}
+
 export function verifyReviewInputs(expected, received) {
   if (expected.length > MAX_REVIEWS || received.length > MAX_REVIEWS) fail("Review receipt overflow");
   if (new Set(received.map(reviewKey)).size !== received.length) fail("Duplicate review identity");
