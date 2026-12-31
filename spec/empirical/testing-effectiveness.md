@@ -339,18 +339,21 @@ testing estimates overlap observed human work. Runner service seconds, valued
 compute charges and counterfactual avoided incident cost likewise remain
 separate measures, not additional human labor or realized expenditure.
 
-The focused conservation characterization in `test/testing-model.test.mjs`
-checks that changing the avoided-value input changes reported benefit but not
-the saved ledger, charged-entry count, testing cost, incident expenditure or
-single-charge conservation. This is intentionally a ledger-local observation,
-not a cross-model reconciliation: the charge API converts supplied engineering
-hours to a valued amount immediately, without a separate labor quantity,
-structured actor or work interval (a charge ID may encode some context, but
-does not provide a transaction mapping). No shared identity currently
-connects those estimates to scheduler-observed human time, nor proves which
-charges an avoided benefit offsets. Consequently, no duplicate cross-ledger
-charge or credit is established, and no reconciliation operation is safe to
-add yet.
+The focused conservation characterization in `test/testing-model.test.mjs` and
+`test/testing-quality.test.mjs` verifies that changing the avoided-value input
+changes reported counterfactual benefit without mutating saved expenditure,
+charged-entry counts, testing cost, or single-charge conservation. Phase 2C
+extends `createTestingLedger` so every charge records explicit labor quantities
+(`quantityHours`) and causal entity metadata (`defectId`, `defectIds`,
+`assetId`, `checkId`, `investigationId`, `repairId`, `prId`, `incidentId`,
+`actorId`, `costKind`), deduplicates shared fixed incident base remediation
+cost across multi-defect incidents via `chargeIncident` (`chargedIncidentIds`),
+enforces at-most-once counterfactual avoided-incident credit per defect
+(`creditedAvoidedDefectIds`), and exposes `ledger.reconcile({ humanAccounting })`.
+Because testing engineering valuations and town scheduler intervals price
+different modeling scopes, `reconcile()` reports both quantities alongside
+`overlapPolicy: "separate-domain-valuation-do-not-sum"` rather than
+silently summing them into a double-counted aggregate.
 
 ### Break-even measurement versions
 
@@ -502,13 +505,35 @@ Because direct empirical estimates of $\theta_{\text{same}}$, $\theta_{\text{fam
 
 ## 13. Scientific validation and epistemic separation
 
-**Correction results.** With comparable Actions accounting in the primary
-and marginal tracks, the default synthetic validation suite did not reproduce
-the volatility/maintenance, weak-oracle comparison or maintenance-starvation
-patterns. The held-out agent-independence intervention also missed its expected
-direction. Inspect `failedPatterns`, `failedTargets` and `failedInterventions`;
-passing the regression tests does not mean every scientific check passed.
-The held-out seeds are simulations, not independent empirical observations.
+**Correction and Phase 2C reassessment results.** With comparable Actions
+accounting in the primary and marginal tracks (`PHASE_2C_BASELINE_VALIDATION`),
+4 of 7 reference patterns passed prior to Phase 2C while
+`weak-oracle-coverage-gap`, `interface-volatility-maintenance`,
+`maintenance-starvation-decay`, and the held-out
+`independent-review-plus-exploration-for-agents` intervention failed. Phase 2C
+reassessed each discrepancy strictly through bug fixes and causal accounting
+without tuning any empirical coefficient (`TESTING_VALIDATION_DISCREPANCIES` in
+`src/engine/testing-validation.js` and `validationDiscrepancies` in
+[`testing-evidence.json`](testing-evidence.json)):
+
+- **Resolved by consolidation (`weak-oracle-coverage-gap`):** Eliminating the
+  duplicate weak-oracle recognition redraw on deterministic hits and modeling
+  4-engineer exploratory squad beliefs instead of pooling 160 h/week onto one
+  fatigued individual lowered generative detection at 95% coverage from `0.775`
+  to `0.172` and raised exploratory detection from `0.148` to `0.198`, advancing
+  POM pattern pass count from `4/7` to `5/7`.
+- **Preserved with machine-readable root-cause classification (3 remaining):**
+  `interface-volatility-maintenance` (cash-basis `automationRoi` omits unpaid
+  `maintenanceBacklog` liability while volatility increases exogenous defect
+  volume; deferred to Phase 2E), `maintenance-starvation-decay` (aggregate
+  triage debt does not preempt `testingBudgetHours`, and the starved arm
+  allocates $2.7\times$ more new-test creation budget; deferred to Phase 2E/2F),
+  and held-out `independent-review-plus-exploration-for-agents` (`strategy: "hybrid"`
+  switches `agentSharePct` from `85` to `30`, altering exogenous defect mix;
+  holding workload fixed confirms the directional benefit of agent independence;
+  deferred to Phase 2G). Passing regression tests never hides these remaining
+  `failedPatterns` or `failedInterventions`, and held-out seeds test synthetic
+  replication rather than external empirical truth.
 
 ### 13.1 Seven reproducible Pattern-Oriented Modeling (POM) reference patterns
 

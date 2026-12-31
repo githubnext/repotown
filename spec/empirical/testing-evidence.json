@@ -680,5 +680,102 @@
       ],
       "epistemicScope": "policy-evaluation-under-partial-observability"
     }
+  ],
+  "validationDiscrepancies": [
+    {
+      "id": "weak-oracle-coverage-gap",
+      "kind": "reference-pattern",
+      "status": "resolved-by-consolidation",
+      "epistemicStatus": "empirically-supported",
+      "causes": [
+        "duplicate-detection",
+        "incorrect-attribution",
+        "missing-exposure"
+      ],
+      "before": {
+        "passed": false,
+        "generativeCodeCoverage": 0.95,
+        "generativeActualDetection": 0.775,
+        "exploratoryActualDetection": 0.148
+      },
+      "after": {
+        "passed": true,
+        "generativeCodeCoverage": 0.95,
+        "generativeActualDetection": 0.1715,
+        "exploratoryActualDetection": 0.1979
+      },
+      "deferredPhase": null,
+      "notes": "Resolved in Phase 2C without coefficient tuning by sharing the weak-oracle recognition channel across non-human suites (`oracleQuality < 0.50`) and attributing exploratory charter fatigue across the 4-engineer squad (`squadBeliefs`)."
+    },
+    {
+      "id": "interface-volatility-maintenance",
+      "kind": "reference-pattern",
+      "status": "unresolved-scientific-limitation",
+      "epistemicStatus": "empirically-supported",
+      "causes": [
+        "incorrect-attribution",
+        "measurement-limitation",
+        "structural-model-inadequacy"
+      ],
+      "before": {
+        "passed": false,
+        "stableAutomationRoi": 0.948,
+        "volatileAutomationRoi": 1.054
+      },
+      "after": {
+        "passed": false,
+        "stableAutomationRoi": 0.948,
+        "volatileAutomationRoi": 1.054
+      },
+      "deferredPhase": "2E",
+      "notes": "`interfaceVolatilityPct` increases exogenous defect arrival in `testingWorkloadCalendar` (+5.0 introduced defects at 70% vs 10% volatility), raising counterfactual avoidable incident value while `maintenanceSharePct: 16` caps cash-paid maintenance and cash-basis `automationRoi` omits unpaid `maintenanceBacklog` liability ($739 vs $248). Preserved for byte-identical `testing-study-v1.json` replay."
+    },
+    {
+      "id": "maintenance-starvation-decay",
+      "kind": "reference-pattern",
+      "status": "unresolved-scientific-limitation",
+      "epistemicStatus": "assumed-mechanism",
+      "causes": [
+        "structural-model-inadequacy",
+        "incorrect-attribution"
+      ],
+      "before": {
+        "passed": false,
+        "maintainedEscapedDefects": 49,
+        "starvedEscapedDefects": 44.333
+      },
+      "after": {
+        "passed": false,
+        "maintainedEscapedDefects": 49,
+        "starvedEscapedDefects": 44.333,
+        "equalizedBudgetStarvedEscapedDefects": 48.667
+      },
+      "deferredPhase": "2E-2F",
+      "notes": "`investigationRemainingHours` is allocated outside `testingBudgetHours` so false-alarm triage surges ($18.3k vs $8.0k) never crowd out authoring or delivery, and `starved` (`automationSharePct: 85`) invests 2.7x more budget in fresh protected test creation than `maintained` (`automationSharePct: 50`)."
+    },
+    {
+      "id": "independent-review-plus-exploration-for-agents",
+      "kind": "held-out-intervention",
+      "status": "unresolved-scientific-limitation",
+      "epistemicStatus": "unvalidated-hypothesis",
+      "causes": [
+        "incorrect-attribution",
+        "structural-model-inadequacy"
+      ],
+      "before": {
+        "directionMatched": false,
+        "predictedDelta": 4.667,
+        "realizedHeldOutDelta": 1.333
+      },
+      "after": {
+        "directionMatched": false,
+        "predictedDelta": 4.667,
+        "realizedHeldOutDelta": 1.333,
+        "unconfoundedCalibrationEscapedDelta": -8.667,
+        "unconfoundedHeldOutEscapedDelta": -14.333
+      },
+      "deferredPhase": "2D-2G",
+      "notes": "Switching `strategy: \"ai-generated\", agentSharePct: 85` to `strategy: \"hybrid\", agentSharePct: 30` disables `isAgenticStrategy` (`0` agentic tests) and shifts `testingWorkloadCalendar`'s defect stream. Holding workload and strategy fixed confirms agent independence lowers escaped defects on both calibration and held-out seeds."
+    }
   ]
 }

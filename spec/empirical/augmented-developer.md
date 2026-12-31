@@ -157,13 +157,22 @@ incident cost. Capability updates do not charge labor or inference again.
 Existing organization practice, calendars and attention state machines remain
 the source of work time.
 
-NPC beliefs must use observable checks and completed investigation evidence.
-Latent check causes are available only to privileged scientific evaluation.
-Triage references the causal check identifier, pull request and revision;
-unrelated recent checks are not candidates for attribution. Each retry has
-its own ID. An unknown diagnosis need not change signal trust; a plausible
-diagnosis may be wrong. Multiple detectors can supply evidence without
-creating another defect or paying avoided incident credit twice.
+NPC beliefs must use observable checks, review findings, reported incidents,
+and completed investigation evidence (`recordActorBelief` and
+`updateTestingBeliefs`).
+Latent check causes and unconfirmed defects are available only to privileged
+scientific evaluation; merging a pull request with an undetected latent defect
+never broadcasts a silent `escaped-defect` belief update until an observable
+post-merge regression, check failure, or incident confirms it. Triage
+references the causal check identifier, pull request and revision; unrelated
+recent checks are not candidates for attribution. Each retry has its own ID.
+An unknown diagnosis need not change signal trust; a plausible diagnosis may be
+wrong. Learning updates deduplicate by `(actorId, activity, workKey)` across all
+7 participant roles (`author`, `sponsor`, `implementer`, `reviewer`,
+`investigator`, `fixer`, `verifier`) and derive component familiarity from
+canonical `knowledge.js` expertise without altering the 480 archived Study H v2
+terminal measurements. Multiple detectors can supply evidence without creating
+another defect or paying avoided incident credit twice.
 
 ### Concurrent supervision
 

@@ -83,7 +83,7 @@ function share(ctx, reports) {
     if (ctx.org) {
       const p = [...ctx.items.values()].find(item => item.key === report.key);
       if (p) for (const id of report.to) if (id !== p.author) {
-        practice(ctx, id, p, .15);
+        practice(ctx, id, p, .15, "resident", `share:${report.key}:${id}:${now}`);
         connect(ctx, id, p.author ?? p.sponsor, p.domain, "brief");
       }
     }

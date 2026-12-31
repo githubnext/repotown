@@ -51,9 +51,14 @@ import { architectureGate, architectureReport, architectureSummary, architecture
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 import { applyMergeToTesting, evaluateExploratoryReviewTesting, evaluateTestingOnPRCheck, initializeTesting,
-  interveneTesting, produceTestingDefects, recordTestingInvestigation, recordTestingTriageAndRepair, saveTesting,
-  stepTestingOrganization, testingSnapshot } from "./testing.js";
-import { recordCompletedDeveloperTask, recordDeveloperConfidenceEvidence } from "../developer-model.js";
+  inspectActorQualityBeliefs, inspectTestingCheck, inspectTestingDefect, interveneTesting, notifyTestingIncident,
+  produceTestingDefects, qualitySummary, recordTestingInvestigation, recordTestingTriageAndRepair,
+  saveTesting, stepTestingOrganization, testingSnapshot } from "./testing.js";
+import {
+  recordCompletedDeveloperTask,
+  recordDeveloperBeliefEvidence,
+  recordDeveloperConfidenceEvidence,
+} from "../developer-model.js";
 
 const TRACE = 100, SAVE_VERSION = 8;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
@@ -838,20 +843,51 @@ export function createPlaybooks(host, saved) {
     if (profile && agentJob(job)) profile.supervision[valid ? "completed" : "abandoned"]++;
     if (valid) {
       participate(ctx, owner, action);
-      if (ctx.config.developerModel && action === "review" && result === "Changes requested" &&
-          p?.author && p.author !== owner && !p.identity?.engine) {
-        const authorProfile = ctx.org?.actors.get(p.author)?.developerProfile;
-        if (authorProfile) recordDeveloperConfidenceEvidence(authorProfile, {
-          id: `${p.id}:r${p.revision ?? 0}:review:${owner}`,
-          at: now,
-          outcome: "review-rejection",
-          strength: 0.25,
-        });
+      if (ctx.config.developerModel && action === "review" && result === "Changes requested" && p) {
+        if (p.author && p.author !== owner && !p.identity?.engine) {
+          const authorProfile = ctx.org?.actors.get(p.author)?.developerProfile;
+          if (authorProfile) {
+            recordDeveloperConfidenceEvidence(authorProfile, {
+              id: `${p.id}:r${p.revision ?? 0}:review:${owner}`,
+              at: now,
+              outcome: "review-rejection",
+              strength: 0.25,
+            });
+            recordDeveloperBeliefEvidence(authorProfile, {
+              id: `${p.id}:r${p.revision ?? 0}:policy-reject:${owner}`,
+              at: now,
+              evidenceType: "policy-rejection",
+              strength: 0.35,
+            });
+          }
+        } else if (p.identity?.engine && p.sponsor && p.sponsor !== owner) {
+          const sponsorProfile = ctx.org?.actors.get(p.sponsor)?.developerProfile;
+          if (sponsorProfile) {
+            recordDeveloperBeliefEvidence(sponsorProfile, {
+              id: `${p.id}:r${p.revision ?? 0}:policy-reject:${owner}`,
+              at: now,
+              evidenceType: "policy-rejection",
+              strength: 0.35,
+            });
+          }
+        }
       }
-      const task = action === "review" ? "review" :
-        action === "investigate" ? "investigation" :
-          SPEC_ACTIONS.includes(action) ? "specification" :
-            action === "repair" ? "correction" : action === "code" || action === "delegate" ? "implementation" : null;
+      const task = action === "review" || action === "reviewSpec" ? "review" :
+        action === "explore" || action === "checkBehavior" ? "recognition" :
+          action === "writeTests" || action === "stabilizeTests" ? "test-design" :
+            action === "investigate" ? "investigation" :
+              SPEC_ACTIONS.includes(action) ? "specification" :
+                action === "repair" ? "correction" :
+                  action === "code" || action === "delegate" ? "implementation" : null;
+      const role = action === "review" || action === "reviewSpec" ? "reviewer" :
+        action === "explore" || action === "checkBehavior" ? "verifier" :
+          action === "investigate" ? "investigator" :
+            action === "repair" ? "fixer" :
+              action === "delegate" ? "sponsor" :
+                action === "code" || action === "writeTests" || action === "stabilizeTests" || SPEC_ACTIONS.includes(action)
+                  ? (agentJob(job) ? "sponsor" : "implementer")
+                  : "author";
+      const workKey = `job:${job.seat}:${owner}:r${p?.revision ?? 0}:${now}`;
       if (ctx.config.developerModel && profile && task) {
         const strategy = agentJob(job) ? developer(ctx.config, owner).interactionStrategy ?? "delegator" : "manual";
         const feedback = p?.failedCheck ? 0.8 :
@@ -866,6 +902,8 @@ export function createPlaybooks(host, saved) {
           feedback,
           challenge,
           at: now,
+          role,
+          workKey,
           context: p ? {
             target: p.id,
             domain: p.domain ?? "unknown",
@@ -879,9 +917,9 @@ export function createPlaybooks(host, saved) {
           } : undefined,
         });
       }
+      if (["review", "repair", "investigate", "writeTests", "explore"].includes(action))
+        practice(ctx, owner, p, action === "review" ? .65 : 1, "resident", workKey);
     }
-    if (valid && ["review", "repair", "investigate", "writeTests", "explore"].includes(action))
-      practice(ctx, owner, p, action === "review" ? .65 : 1);
     if (ctx.ai && valid) {
       if (action === "review" && p?.identity?.engine) ctx.ai.verificationPayroll += pay;
       if (action === "repair") ctx.ai.reworkPayroll += pay;
@@ -1079,6 +1117,7 @@ export function createPlaybooks(host, saved) {
           cancelRun(ctx, p.readyRun);
           host.revoke(id);
           retire(ctx, p, false);
+          if (ctx.testing && p.kind === "pull") applyMergeToTesting(ctx, p, false);
           if (p.kind === "pull") {
             closeReviewRequests(ctx.reviewLedger, ctx, id, { replaced: true });
             ctx.stats.replaced++;
@@ -1092,7 +1131,7 @@ export function createPlaybooks(host, saved) {
         if (p.identity?.engine) register(ctx, p.identity.engine, "agent");
         else if (p.kind === "pull" && p.author) register(ctx, p.author);
         if (!old && e.kind === "pull") participate(ctx, p.author ?? p.sponsor, "pull");
-        if (!old && e.kind === "pull") practice(ctx, p.author ?? p.sponsor, p, 1);
+        if (!old && e.kind === "pull") practice(ctx, p.author ?? p.sponsor, p, 1, "resident", `open-pull:${p.id}`);
         if (old?.state === "closed" && e.kind === "pull") p.openingActivity = "reopened";
         if (alert) p.alert = alert;
         ctx.items.set(id, p);
@@ -2282,6 +2321,10 @@ export function createPlaybooks(host, saved) {
     organization: () => organizationSnapshot(ctx), intervene,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
     testing: (truth = false) => testingSnapshot(ctx, truth === true),
+    inspectDefect: (defectId, truth = false) => inspectTestingDefect(ctx, defectId, truth === true),
+    inspectTestingCheck: (checkId, truth = false) => inspectTestingCheck(ctx, checkId, truth === true),
+    inspectQualityBeliefs: actorId => inspectActorQualityBeliefs(ctx, actorId),
+    qualitySummary: (truth = false) => qualitySummary(ctx, truth === true),
     testingIntervene: (action, options = {}) => {
       requireEditor();
       if (host.history || host.model.host) fail("Unavailable testing action");
@@ -2327,12 +2370,48 @@ export function createPlaybooks(host, saved) {
       if (ctx?.adoption) for (const sample of usage) observeUsage(ctx, sample);
       const incident = state?.incidents.at(-1);
       if (ctx?.org && !state) delete ctx.org.resolution;
+      if (ctx?.testing && incident && !incident.unverified) {
+        notifyTestingIncident(ctx, {
+          incidentId: String(incident.id),
+          componentIds: incident.suspect ? [incident.suspect] : [],
+          severity: 0.75,
+          participants: incident.owner ? [incident.owner] : [],
+          broadcast: false,
+        });
+      }
       if (ctx?.org && incident?.resolved && !incident.unverified && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
         ctx.org.resolution = incident.id;
         const p = { repo: ctx.model.name, domain: "ops", regions: [incident.suspect] };
-        participate(ctx, incident.owner, "response", Math.round(incident.engineeringHours * HOUR));
-        practice(ctx, incident.owner, p, 1);
+        const effortSeconds = Math.round(incident.engineeringHours * HOUR);
+        participate(ctx, incident.owner, "response", effortSeconds);
+        practice(ctx, incident.owner, p, 1, "resident", `incident:${incident.id}:${incident.owner}`);
         evidence(ctx, incident.owner, "response", "ops", true);
+        if (ctx.config.developerModel) {
+          const responderProfile = ctx.org.actors.get(incident.owner)?.developerProfile;
+          if (responderProfile) {
+            recordCompletedDeveloperTask(responderProfile, {
+              task: "incident-recovery",
+              strategy: "manual",
+              effortSeconds,
+              feedback: 0.85,
+              challenge: 0.75,
+              at: ctx.now,
+              role: "investigator",
+              workKey: `incident:${incident.id}:${incident.owner}`,
+              context: {
+                target: String(incident.id),
+                domain: "ops",
+                components: incident.suspect ? [incident.suspect] : [],
+                revision: 0,
+              },
+              evidence: {
+                action: "response",
+                outcome: "resolved",
+                revision: 0,
+              },
+            });
+          }
+        }
         for (const id of ctx.roster()) if (availableActor(ctx, id)) connect(ctx, id, incident.owner, "ops", "recovery");
       }
       if (ctx) observeProduction(ctx, state);

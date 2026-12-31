@@ -72,6 +72,29 @@ const strategyAssignments = {
 export const DEVELOPER_INTERACTION_STRATEGIES = Object.freeze(Object.keys(strategyAssignments));
 export const DEVELOPER_LEARNING_ALTERNATIVES = Object.freeze(["engagement", "neutral", "offloading"]);
 
+export const DEVELOPER_ROLES = Object.freeze([
+  "author",
+  "sponsor",
+  "implementer",
+  "reviewer",
+  "investigator",
+  "fixer",
+  "verifier",
+]);
+
+export const DEVELOPER_BELIEF_EVIDENCE_TYPES = Object.freeze([
+  "confirmed-agent-defect",
+  "confirmed-flaky-test",
+  "incorrect-personal-diagnosis",
+  "independent-discovery",
+  "successful-repair",
+  "failed-repair",
+  "policy-rejection",
+  "policy-acceptance",
+  "unexplained-failure",
+  "explained-failure",
+]);
+
 export const INDEPENDENT_ASSESSMENTS = Object.freeze([
   "independent-implementation",
   "change-explanation",
@@ -91,8 +114,16 @@ const taskActivities = {
     "context-preparation", "implementation", "inspection", "verification", "knowledge-consolidation",
   ],
   review: ["problem-comprehension", "inspection", "verification", "diagnosis", "explanation", "knowledge-consolidation"],
+  recognition: ["problem-comprehension", "inspection", "verification", "diagnosis", "knowledge-consolidation"],
   investigation: ["problem-comprehension", "inspection", "diagnosis", "explanation", "knowledge-consolidation"],
   correction: ["problem-comprehension", "diagnosis", "correction", "verification", "knowledge-consolidation"],
+  "test-design": [
+    "problem-comprehension", "requirements-clarification", "implementation", "verification", "knowledge-consolidation",
+  ],
+  "incident-recovery": [
+    "problem-comprehension", "diagnosis", "correction", "explanation", "knowledge-consolidation",
+  ],
+  explanation: ["problem-comprehension", "explanation", "knowledge-consolidation"],
   specification: ["problem-comprehension", "requirements-clarification", "decomposition", "explanation", "knowledge-consolidation"],
 };
 
@@ -149,11 +180,21 @@ export function createDeveloperProfile(seed, id, now = 0, learningAlternative = 
     learningAlternative,
     beliefs: {
       personalConfidence: 0.35 + 0.3 * draw(10001, seed, "developer-confidence-prior", id) / 10000,
+      agentReliability: 0.5 + 0.2 * draw(10001, seed, "developer-belief-prior", id, "agentReliability") / 10000,
+      signalTrust: 0.65 + 0.2 * draw(10001, seed, "developer-belief-prior", id, "signalTrust") / 10000,
+      verificationConfidence: 0.4 + 0.25 * draw(10001, seed, "developer-belief-prior", id, "verification") / 10000,
+      debuggingConfidence: 0.4 + 0.25 * draw(10001, seed, "developer-belief-prior", id, "debugging") / 10000,
+      workflowExpectations: 0.5 + 0.25 * draw(10001, seed, "developer-belief-prior", id, "workflow") / 10000,
+      unresolvedUncertainty: 0.15 + 0.15 * draw(10001, seed, "developer-belief-prior", id, "uncertainty") / 10000,
       confidenceEvidence: [],
+      beliefEvidence: [],
     },
     lastUpdated: now,
     activityHours: {},
     activityCounts: {},
+    roleActivityHours: {},
+    roleActivityCounts: {},
+    completedWorkKeys: [],
     humanActivityHours: 0,
     cognitiveHours: 0,
     supervision: {
@@ -166,20 +207,50 @@ export function createDeveloperProfile(seed, id, now = 0, learningAlternative = 
   };
 }
 
+export function normalizeDeveloperBeliefs(profile, seed = 1, id = profile?.id ?? "dev") {
+  if (!isObject(profile?.beliefs)) return profile;
+  const b = profile.beliefs;
+  b.agentReliability ??= 0.5 + 0.2 * draw(10001, seed, "developer-belief-prior", id, "agentReliability") / 10000;
+  b.signalTrust ??= 0.65 + 0.2 * draw(10001, seed, "developer-belief-prior", id, "signalTrust") / 10000;
+  b.verificationConfidence ??= 0.4 + 0.25 * draw(10001, seed, "developer-belief-prior", id, "verification") / 10000;
+  b.debuggingConfidence ??= 0.4 + 0.25 * draw(10001, seed, "developer-belief-prior", id, "debugging") / 10000;
+  b.workflowExpectations ??= 0.5 + 0.25 * draw(10001, seed, "developer-belief-prior", id, "workflow") / 10000;
+  b.unresolvedUncertainty ??= 0.15 + 0.15 * draw(10001, seed, "developer-belief-prior", id, "uncertainty") / 10000;
+  b.beliefEvidence ??= [];
+  profile.roleActivityHours ??= {};
+  profile.roleActivityCounts ??= {};
+  profile.completedWorkKeys ??= [];
+  return profile;
+}
+
 export function validateDeveloperProfile(profile, now = Number.MAX_SAFE_INTEGER) {
   const bounded = value => Number.isFinite(value) && value >= 0 && value <= 1;
   const nonnegative = value => Number.isFinite(value) && value >= 0;
+  const optionalBounded = value => value === undefined || bounded(value);
   if (!isObject(profile) || typeof profile.id !== "string" || !profile.id ||
       !isObject(profile.capabilities) || !isObject(profile.baseline) ||
       !DEVELOPER_LEARNING_ALTERNATIVES.includes(profile.learningAlternative) ||
       DEVELOPER_CAPABILITIES.some(key => !bounded(profile.capabilities[key]) || !bounded(profile.baseline[key])) ||
       !bounded(profile.learningRate) || !bounded(profile.forgettingRateDaily) || profile.forgettingRateDaily > 0.1 ||
       !isObject(profile.beliefs) || !bounded(profile.beliefs.personalConfidence) ||
+      !optionalBounded(profile.beliefs.agentReliability) ||
+      !optionalBounded(profile.beliefs.signalTrust) ||
+      !optionalBounded(profile.beliefs.verificationConfidence) ||
+      !optionalBounded(profile.beliefs.debuggingConfidence) ||
+      !optionalBounded(profile.beliefs.workflowExpectations) ||
+      !optionalBounded(profile.beliefs.unresolvedUncertainty) ||
       !Array.isArray(profile.beliefs.confidenceEvidence) || profile.beliefs.confidenceEvidence.length > 32 ||
       profile.beliefs.confidenceEvidence.some(row =>
         typeof row.id !== "string" || !row.id || !Number.isSafeInteger(row.at) || row.at < 0 || row.at > now ||
-        !["verified-independent-delivery", "review-rejection"].includes(row.outcome) ||
+        !["verified-independent-delivery", "review-rejection", "incorrect-diagnosis"].includes(row.outcome) ||
         !bounded(row.strength) || !bounded(row.before) || !bounded(row.after)) ||
+      (profile.beliefs.beliefEvidence !== undefined && (
+        !Array.isArray(profile.beliefs.beliefEvidence) || profile.beliefs.beliefEvidence.length > 32 ||
+        profile.beliefs.beliefEvidence.some(row =>
+          typeof row.id !== "string" || !row.id || !Number.isSafeInteger(row.at) || row.at < 0 || row.at > now ||
+          !DEVELOPER_BELIEF_EVIDENCE_TYPES.includes(row.evidenceType) ||
+          typeof row.dimension !== "string" || !row.dimension ||
+          !bounded(row.strength) || !bounded(row.before) || !bounded(row.after)))) ||
       !Number.isSafeInteger(profile.lastUpdated) || profile.lastUpdated < 0 || profile.lastUpdated > now ||
       !isObject(profile.activityHours) || !isObject(profile.activityCounts) ||
       !nonnegative(profile.humanActivityHours) || !nonnegative(profile.cognitiveHours) ||
@@ -191,11 +262,22 @@ export function validateDeveloperProfile(profile, now = Number.MAX_SAFE_INTEGER)
       !profile.supervision.steeringDelays.every(nonnegative) ||
       Object.entries(profile.activityHours).some(([key, value]) => !activityKey(key) || !Number.isFinite(value) || value < 0) ||
       Object.entries(profile.activityCounts).some(([key, value]) => !activityKey(key) || !Number.isSafeInteger(value) || value < 0) ||
+      (profile.roleActivityHours !== undefined && (
+        !isObject(profile.roleActivityHours) ||
+        Object.entries(profile.roleActivityHours).some(([key, value]) => !DEVELOPER_ROLES.includes(key) || !Number.isFinite(value) || value < 0))) ||
+      (profile.roleActivityCounts !== undefined && (
+        !isObject(profile.roleActivityCounts) ||
+        Object.entries(profile.roleActivityCounts).some(([key, value]) => !DEVELOPER_ROLES.includes(key) || !Number.isSafeInteger(value) || value < 0))) ||
+      (profile.completedWorkKeys !== undefined && (
+        !Array.isArray(profile.completedWorkKeys) || profile.completedWorkKeys.length > 512 ||
+        profile.completedWorkKeys.some(key => typeof key !== "string" || !key))) ||
       !Array.isArray(profile.history) || profile.history.length > 64 ||
       profile.history.some(row => !Number.isSafeInteger(row.at) || row.at < 0 || row.at > now ||
         !activityKey(row.activity) || !Number.isFinite(row.effortHours) || row.effortHours < 0 ||
         !bounded(row.engagement) || !bounded(row.feedback) || !bounded(row.challenge) ||
         !actors.includes(row.actor) || !bounded(row.humanParticipation) || !bounded(row.cognitiveEngagement) ||
+        (row.role !== undefined && !DEVELOPER_ROLES.includes(row.role)) ||
+        (row.workKey !== undefined && (typeof row.workKey !== "string" || !row.workKey)) ||
         !Array.isArray(row.requiredCapabilities) ||
         row.requiredCapabilities.some(key => !DEVELOPER_CAPABILITIES.includes(key)) ||
         !Array.isArray(row.contextAvailability) || row.contextAvailability.some(key => typeof key !== "string") ||
@@ -315,10 +397,46 @@ export function developerMeasurements(profile, observations = {}) {
   };
 }
 
+export function developerLayers(profile, {
+  componentFamiliarity = [],
+  institutionalMemory = [],
+  operationalTelemetry = {},
+  assessments = profile?.assessments ?? [],
+} = {}) {
+  validateDeveloperProfile(profile);
+  normalizeDeveloperBeliefs(profile);
+  const roleHours = Object.fromEntries(DEVELOPER_ROLES.map(role => [role, profile.roleActivityHours?.[role] ?? 0]));
+  const roleCounts = Object.fromEntries(DEVELOPER_ROLES.map(role => [role, profile.roleActivityCounts?.[role] ?? 0]));
+  return {
+    latentCapabilities: { ...profile.capabilities },
+    componentFamiliarity: structuredClone(componentFamiliarity),
+    beliefs: {
+      personalConfidence: profile.beliefs.personalConfidence,
+      agentReliability: profile.beliefs.agentReliability,
+      signalTrust: profile.beliefs.signalTrust,
+      verificationConfidence: profile.beliefs.verificationConfidence,
+      debuggingConfidence: profile.beliefs.debuggingConfidence,
+      workflowExpectations: profile.beliefs.workflowExpectations,
+      unresolvedUncertainty: profile.beliefs.unresolvedUncertainty,
+      confidenceEvidence: structuredClone(profile.beliefs.confidenceEvidence),
+      beliefEvidence: structuredClone(profile.beliefs.beliefEvidence),
+    },
+    institutionalMemory: structuredClone(institutionalMemory),
+    operationalTelemetry: {
+      ...structuredClone(operationalTelemetry),
+      roleParticipation: {
+        hours: roleHours,
+        counts: roleCounts,
+      },
+      independentAssessments: structuredClone(assessments),
+    },
+  };
+}
+
 export function recordDeveloperConfidenceEvidence(profile, { id, at, outcome, strength = 1 }) {
   validateDeveloperProfile(profile, at);
   if (typeof id !== "string" || !id || !Number.isSafeInteger(at) || at < 0 ||
-      !["verified-independent-delivery", "review-rejection"].includes(outcome) ||
+      !["verified-independent-delivery", "review-rejection", "incorrect-diagnosis"].includes(outcome) ||
       !Number.isFinite(strength) || strength <= 0 || strength > 1)
     fail("Invalid developer confidence evidence");
   if (profile.beliefs.confidenceEvidence.some(row => row.id === id)) return false;
@@ -328,6 +446,64 @@ export function recordDeveloperConfidenceEvidence(profile, { id, at, outcome, st
   profile.beliefs.personalConfidence = after;
   profile.beliefs.confidenceEvidence.push({ id, at, outcome, strength, before, after });
   if (profile.beliefs.confidenceEvidence.length > 32) profile.beliefs.confidenceEvidence.shift();
+  return true;
+}
+
+const BELIEF_EVIDENCE_TARGETS = {
+  "confirmed-agent-defect": ["agentReliability", 0, 0.12],
+  "confirmed-flaky-test": ["signalTrust", 0, 0.10],
+  "independent-discovery": ["verificationConfidence", 1, 0.12],
+  "successful-repair": ["debuggingConfidence", 1, 0.12],
+  "failed-repair": ["debuggingConfidence", 0, 0.12],
+  "policy-rejection": ["workflowExpectations", 0, 0.12],
+  "policy-acceptance": ["workflowExpectations", 1, 0.08],
+  "unexplained-failure": ["unresolvedUncertainty", 1, 0.14],
+  "explained-failure": ["unresolvedUncertainty", 0, 0.10],
+};
+
+export function recordDeveloperBeliefEvidence(profile, { id, at, evidenceType, strength = 1 }) {
+  validateDeveloperProfile(profile, at);
+  if (typeof id !== "string" || !id || !Number.isSafeInteger(at) || at < 0 ||
+      !DEVELOPER_BELIEF_EVIDENCE_TYPES.includes(evidenceType) ||
+      !Number.isFinite(strength) || strength <= 0 || strength > 1)
+    fail("Invalid developer belief evidence");
+  normalizeDeveloperBeliefs(profile);
+  if (evidenceType === "incorrect-personal-diagnosis") {
+    const before = profile.beliefs.personalConfidence;
+    const applied = recordDeveloperConfidenceEvidence(profile, {
+      id,
+      at,
+      outcome: "incorrect-diagnosis",
+      strength,
+    });
+    if (!applied) return false;
+    profile.beliefs.beliefEvidence.push({
+      id,
+      at,
+      evidenceType,
+      dimension: "personalConfidence",
+      strength,
+      before,
+      after: profile.beliefs.personalConfidence,
+    });
+    if (profile.beliefs.beliefEvidence.length > 32) profile.beliefs.beliefEvidence.shift();
+    return true;
+  }
+  if (profile.beliefs.beliefEvidence.some(row => row.id === id)) return false;
+  const [dimension, target, rate] = BELIEF_EVIDENCE_TARGETS[evidenceType];
+  const before = profile.beliefs[dimension];
+  const after = unit(before + rate * strength * (target - before));
+  profile.beliefs[dimension] = after;
+  profile.beliefs.beliefEvidence.push({
+    id,
+    at,
+    evidenceType,
+    dimension,
+    strength,
+    before,
+    after,
+  });
+  if (profile.beliefs.beliefEvidence.length > 32) profile.beliefs.beliefEvidence.shift();
   return true;
 }
 
@@ -382,8 +558,12 @@ export function recordDeveloperActivity(profile, event) {
   if (!activityKey(event.activity) || !Number.isSafeInteger(event.at) || event.at < profile.lastUpdated ||
       !Number.isFinite(event.effortHours) || event.effortHours < 0 ||
       ![event.engagement, event.feedback, event.challenge].every(Number.isFinite) ||
-      ![event.engagement, event.feedback, event.challenge].every(value => value >= 0 && value <= 1))
+      ![event.engagement, event.feedback, event.challenge].every(value => value >= 0 && value <= 1) ||
+      (event.role !== undefined && !DEVELOPER_ROLES.includes(event.role)) ||
+      (event.workKey !== undefined && (typeof event.workKey !== "string" || !event.workKey)))
     fail("Invalid developer activity evidence");
+  if (event.workKey && profile.history.some(row => row.workKey === event.workKey && row.activity === event.activity))
+    return profile;
 
   retainDeveloperPractice(profile, event.at);
   const participation = unit(event.humanParticipation ?? event.engagement);
@@ -413,10 +593,18 @@ export function recordDeveloperActivity(profile, event) {
   profile.humanActivityHours += hours * participation;
   profile.cognitiveHours += hours * participation * cognitiveEngagement;
   profile.activityCounts[event.activity] = (profile.activityCounts[event.activity] ?? 0) + 1;
+  if (event.role !== undefined) {
+    profile.roleActivityHours ??= {};
+    profile.roleActivityCounts ??= {};
+    profile.roleActivityHours[event.role] = (profile.roleActivityHours[event.role] ?? 0) + hours;
+    profile.roleActivityCounts[event.role] = (profile.roleActivityCounts[event.role] ?? 0) + 1;
+  }
   profile.history.push({
     at: event.at,
     activity: event.activity,
     actor,
+    ...(event.role !== undefined && { role: event.role }),
+    ...(event.workKey !== undefined && { workKey: event.workKey }),
     humanParticipation: participation,
     cognitiveEngagement,
     effortHours: hours,
@@ -446,9 +634,22 @@ export function recordCompletedDeveloperTask(profile, {
   feedback = 0.5,
   challenge = 0.5,
   at,
-  context,
-  evidence,
+  context = undefined,
+  evidence = undefined,
+  role = undefined,
+  workKey = undefined,
 }) {
+  if (role !== undefined && !DEVELOPER_ROLES.includes(role))
+    fail(`Unknown developer role: ${role}`);
+  if (workKey !== undefined && (typeof workKey !== "string" || !workKey))
+    fail("Invalid developer work key");
+  if (workKey) {
+    const completedKeys = (profile.completedWorkKeys ??= []);
+    if (completedKeys.includes(workKey) || profile.history.some(row => row.workKey === workKey))
+      return null;
+    completedKeys.push(workKey);
+    if (completedKeys.length > 512) completedKeys.shift();
+  }
   const activities = interactionActivities(strategy, task);
   // The scheduler, not a strategy label, determines whose clock advanced.
   if (steering) {
@@ -467,6 +668,7 @@ export function recordCompletedDeveloperTask(profile, {
         activity, at, strategy, effortHours: seconds / 3600, actor: machine ? "agent" : "human",
         humanParticipation: machine ? 0 : 1, engagement, cognitiveEngagement: engagement,
         feedback, challenge, context, evidence, contextAvailability: activities[0].contextAvailability,
+        role, workKey,
       });
     }
     return profile;
@@ -489,6 +691,8 @@ export function recordCompletedDeveloperTask(profile, {
       context,
       evidence,
       strategy,
+      role,
+      workKey,
     });
   }
   return profile;

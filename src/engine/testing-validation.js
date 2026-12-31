@@ -17,6 +17,121 @@ export const TESTING_EVIDENCE_CLASSES = Object.freeze([
   "direct", "derived", "transferred", "synthetic", "qualitative", "hypothesis",
 ]);
 
+export const VALIDATION_DISCREPANCY_CAUSES = Object.freeze([
+  "identity-error",
+  "duplicate-detection",
+  "missing-exposure",
+  "incorrect-attribution",
+  "measurement-limitation",
+  "parameter-uncertainty",
+  "structural-model-inadequacy",
+]);
+
+export const PHASE_2C_BASELINE_VALIDATION = Object.freeze({
+  calibrationSeeds: Object.freeze([11, 29, 47]),
+  heldOutSeeds: Object.freeze([101, 137, 173]),
+  patternsPassedCount: 4,
+  patternsTotalCount: 7,
+  failedPatterns: Object.freeze([
+    "interface-volatility-maintenance",
+    "weak-oracle-coverage-gap",
+    "maintenance-starvation-decay",
+  ]),
+  failedInterventions: Object.freeze([
+    "independent-review-plus-exploration-for-agents",
+  ]),
+  metrics: Object.freeze({
+    "weak-oracle-coverage-gap": Object.freeze({
+      passed: false,
+      generativeCodeCoverage: 0.95,
+      generativeActualDetection: 0.775,
+      generativeMutationScore: 0.242,
+      exploratoryActualDetection: 0.148,
+    }),
+    "interface-volatility-maintenance": Object.freeze({
+      passed: false,
+      stableMaintenanceBurden: 0.412,
+      volatileMaintenanceBurden: 0.41,
+      stableBacklog: 248.103,
+      volatileBacklog: 739.064,
+      stableAutomationRoi: 0.948,
+      volatileAutomationRoi: 1.054,
+    }),
+    "maintenance-starvation-decay": Object.freeze({
+      passed: false,
+      maintainedAssetDecay: 0.145,
+      starvedAssetDecay: 0.184,
+      maintainedBacklog: 38.075,
+      starvedBacklog: 2147.854,
+      maintainedEscapedDefects: 49,
+      starvedEscapedDefects: 44.333,
+    }),
+    "independent-review-plus-exploration-for-agents": Object.freeze({
+      directionMatched: false,
+      predictedDelta: 4.667,
+      realizedHeldOutDelta: 1.333,
+      heldOutSd: 3.512,
+    }),
+  }),
+});
+
+export const TESTING_VALIDATION_DISCREPANCIES = Object.freeze([
+  Object.freeze({
+    id: "weak-oracle-coverage-gap",
+    kind: "reference-pattern",
+    status: "resolved-by-consolidation",
+    epistemicStatus: "empirically-supported",
+    causes: Object.freeze([
+      "duplicate-detection",
+      "incorrect-attribution",
+      "missing-exposure",
+    ]),
+    summary: "Weak-oracle generative suites previously drew 25 independent Bernoulli recognition checks per defect instead of sharing the weak-oracle recognition channel (`oracleQuality < 0.50`), while 4-engineer squad exploratory charters accumulated fatigue onto a single individual belief state.",
+    phase2cResolution: "Resolved without coefficient tuning by sharing the weak-oracle recognition channel across non-human suites (`oracleQuality < 0.50`) while keeping input-trigger draws distinct, and attributing exploratory charter fatigue across the 4-engineer squad (`squadBeliefs`). Remaining single-week single-component exploratory inspection scope is preserved.",
+    deferredPhase: null,
+  }),
+  Object.freeze({
+    id: "interface-volatility-maintenance",
+    kind: "reference-pattern",
+    status: "unresolved-scientific-limitation",
+    epistemicStatus: "empirically-supported",
+    causes: Object.freeze([
+      "incorrect-attribution",
+      "measurement-limitation",
+      "structural-model-inadequacy",
+    ]),
+    summary: "In `testingWorkloadCalendar`, `interfaceVolatilityPct` simultaneously increases exogenous latent defect generation (+6% introduced defects at 70% vs 10% volatility), inflating counterfactual `cfNone` avoidable incident losses while `maintenanceSharePct: 16` caps cash-paid maintenance and cash-basis `automationRoi` omits unpaid `maintenanceBacklog` liability.",
+    phase2cResolution: "Preserved as a machine-readable scientific limitation to maintain byte-identical `testing-study-v1.json` (`testing-automation-roi`) replay; counterfactual diagnostics separate exogenous defect-inflow confounding and unpaid maintenance liability from suite repair cost.",
+    deferredPhase: "2E",
+  }),
+  Object.freeze({
+    id: "maintenance-starvation-decay",
+    kind: "reference-pattern",
+    status: "unresolved-scientific-limitation",
+    epistemicStatus: "assumed-mechanism",
+    causes: Object.freeze([
+      "structural-model-inadequacy",
+      "incorrect-attribution",
+    ]),
+    summary: "Aggregate `testing-study.js` allocates `investigationRemainingHours` outside `testingBudgetHours`, so false-alarm triage surges ($18.3k vs $8.0k) never crowd out authoring or feature delivery, while the `starved` arm (`automationSharePct: 85`) invests 2.7x more budget in fresh protected test creation than `maintained` (`automationSharePct: 50`).",
+    phase2cResolution: "Preserved as a machine-readable scientific limitation without coefficient tuning. Equalizing net new-asset creation budget in counterfactual diagnostics increases `starved` escaped defects (`44.333 -> 48.667`); full human-capacity competition across triage, maintenance, authoring, and delivery belongs to shared capacity coupling.",
+    deferredPhase: "2E-2F",
+  }),
+  Object.freeze({
+    id: "independent-review-plus-exploration-for-agents",
+    kind: "held-out-intervention",
+    status: "unresolved-scientific-limitation",
+    epistemicStatus: "unvalidated-hypothesis",
+    causes: Object.freeze([
+      "incorrect-attribution",
+      "structural-model-inadequacy",
+    ]),
+    summary: "The held-out intervention switches `strategy: \"ai-generated\", agentSharePct: 85` to `strategy: \"hybrid\", agentSharePct: 30`, which disables `isAgenticStrategy` (`0` agentic tests generated, ignoring `sameAgentForTests`/`differentModelFamily`/`independentSpec`) and alters `testingWorkloadCalendar`'s exogenous defect stream.",
+    phase2cResolution: "Preserved as a machine-readable scientific limitation. Unconfounded counterfactual holding `strategy: \"ai-generated\", agentSharePct: 85` fixed while isolating agent independence and human assertion review reduces `escapedDefects` on both calibration (`-8.667`) and held-out (`-14.333`) seeds.",
+    deferredPhase: "2D-2G",
+  }),
+]);
+
 export const TESTING_EPISTEMIC_REGISTRY = Object.freeze([
   Object.freeze({
     id: "coverage-detection-decoupling",
@@ -87,6 +202,9 @@ export const TESTING_SCIENTIFIC_LIMITATIONS = Object.freeze([
   "Without independent oracle-quality or mutation telemetry, low oracleStrength and high specificationAmbiguity are partially non-identifiable from aggregate escaped-defect counts alone.",
   "Without separate churn and repair-effort logs, interfaceVolatility and maintenanceCapacity exhibit structural trade-off non-identifiability when observing net maintenanceBacklog alone.",
   "No executable target is a matched external observation. Scenario points, ranges and discrepancy scales are assumptions; held-out seeds test synthetic replication only.",
+  "In `interface-volatility-maintenance`, `interfaceVolatilityPct` couples interface churn to exogenous defect arrival in `testingWorkloadCalendar` while `maintenanceSharePct` caps paid maintenance and cash-basis `automationRoi` omits unpaid `maintenanceBacklog` liability (deferred to Phase 2E).",
+  "In `maintenance-starvation-decay`, aggregate `investigationRemainingHours` does not compete with `testingBudgetHours` or feature delivery, and the `starved` arm invests 2.7x more budget in new protected test creation than `maintained` (deferred to Phase 2E/2F).",
+  "In `independent-review-plus-exploration-for-agents`, switching `ai-generated` (`agentSharePct: 85`) to `hybrid` (`agentSharePct: 30`) disables `isAgenticStrategy` (`0` agentic tests) and shifts workload defect generation; holding workload fixed confirms the directional benefit of agent independence.",
 ]);
 
 function mean(xs) {
@@ -956,14 +1074,155 @@ export function verifyEvidenceCatalog(evidenceCatalog) {
     if (!TESTING_EVIDENCE_CLASSES.includes(target.evidenceClass) || !target.denominator || !target.transformation)
       invalidTargets.push(target.id);
   }
+  const invalidDiscrepancies = [];
+  if (Array.isArray(evidenceCatalog.validationDiscrepancies)) {
+    const byId = new Map(evidenceCatalog.validationDiscrepancies.map(d => [d.id, d]));
+    for (const expected of TESTING_VALIDATION_DISCREPANCIES) {
+      const actual = byId.get(expected.id);
+      if (
+        !actual ||
+        actual.status !== expected.status ||
+        actual.kind !== expected.kind ||
+        !Array.isArray(actual.causes) ||
+        !actual.causes.length ||
+        actual.causes.some(c => !VALIDATION_DISCREPANCY_CAUSES.includes(c))
+      ) {
+        invalidDiscrepancies.push(expected.id);
+      }
+    }
+  } else {
+    invalidDiscrepancies.push(...TESTING_VALIDATION_DISCREPANCIES.map(d => d.id));
+  }
   return {
     referenceCount: referenceIds.size,
     patternCount: catalogPatternIds.size,
     studyCount: Array.isArray(evidenceCatalog.studies) ? evidenceCatalog.studies.length : 0,
+    discrepancyCount: Array.isArray(evidenceCatalog.validationDiscrepancies)
+      ? evidenceCatalog.validationDiscrepancies.length
+      : 0,
     missingPatterns,
     brokenRefs,
     invalidTargets,
-    valid: referenceIds.size >= 9 && !missingPatterns.length && !brokenRefs.length && !invalidTargets.length,
+    invalidDiscrepancies,
+    valid:
+      referenceIds.size >= 9 &&
+      !missingPatterns.length &&
+      !brokenRefs.length &&
+      !invalidTargets.length &&
+      !invalidDiscrepancies.length,
+  };
+}
+
+export function reassessValidationDiscrepancies({
+  calibrationSeeds = [11, 29, 47],
+  heldOutSeeds = [101, 137, 173],
+  patterns = null,
+  heldOutInterventions = null,
+} = {}) {
+  const patternReport = patterns ?? evaluateReferencePatterns({ seeds: calibrationSeeds });
+  const heldOutReport = heldOutInterventions ?? validateHeldOutInterventions({ calibrationSeeds, heldOutSeeds });
+  const patternById = new Map(patternReport.results.map(r => [r.id, r]));
+  const heldOutById = new Map(heldOutReport.results.map(r => [r.id, r]));
+
+  // Counterfactual 1: interface-volatility-maintenance accrual liability & workload defect delta
+  const volSpec = REFERENCE_PATTERNS.find(p => p.id === "interface-volatility-maintenance");
+  const volStable = runScenario(volSpec.baselineConfig, volSpec.steps, calibrationSeeds);
+  const volVolatile = runScenario(volSpec.treatmentConfig, volSpec.steps, calibrationSeeds);
+  const stableIntroduced = volStable.mean.uniqueConfirmedDefects + volStable.mean.escapedDefects;
+  const volatileIntroduced = volVolatile.mean.uniqueConfirmedDefects + volVolatile.mean.escapedDefects;
+  const stableAccrualCost = volStable.mean.testingCost + volStable.mean.maintenanceBacklog;
+  const volatileAccrualCost = volVolatile.mean.testingCost + volVolatile.mean.maintenanceBacklog;
+
+  // Counterfactual 2: maintenance-starvation-decay with equalized new-asset creation budget (~31% of total budget)
+  const starvSpec = REFERENCE_PATTERNS.find(p => p.id === "maintenance-starvation-decay");
+  const equalizedStarved = runScenario({
+    ...starvSpec.treatmentConfig,
+    automationSharePct: 32,
+    exploratorySharePct: 0,
+  }, starvSpec.steps, calibrationSeeds);
+
+  // Counterfactual 3: unconfounded agent independence on held-out seeds (fixed strategy & workload)
+  const agentControlCfg = {
+    strategy: "ai-generated",
+    orgArchetype: "saas",
+    agentSharePct: 85,
+    sameAgentForTests: 1,
+    differentModelFamily: 0,
+    independentSpec: 0,
+    humanAssertionReviewPct: 15,
+  };
+  const agentUnconfoundedCfg = {
+    strategy: "ai-generated",
+    orgArchetype: "saas",
+    agentSharePct: 85,
+    sameAgentForTests: 0,
+    differentModelFamily: 1,
+    independentSpec: 1,
+    propertyValidation: 1,
+    humanAssertionReviewPct: 80,
+  };
+  const agentCalCtrl = runScenario(agentControlCfg, 16, calibrationSeeds);
+  const agentCalTrt = runScenario(agentUnconfoundedCfg, 16, calibrationSeeds);
+  const agentHeldCtrl = runScenario(agentControlCfg, 16, heldOutSeeds);
+  const agentHeldTrt = runScenario(agentUnconfoundedCfg, 16, heldOutSeeds);
+
+  const counterexamples = {
+    "weak-oracle-coverage-gap": {
+      before: PHASE_2C_BASELINE_VALIDATION.metrics["weak-oracle-coverage-gap"],
+      after: patternById.get("weak-oracle-coverage-gap")?.metrics ?? null,
+      passedAfterConsolidation: Boolean(patternById.get("weak-oracle-coverage-gap")?.passed),
+    },
+    "interface-volatility-maintenance": {
+      before: PHASE_2C_BASELINE_VALIDATION.metrics["interface-volatility-maintenance"],
+      after: patternById.get("interface-volatility-maintenance")?.metrics ?? null,
+      passedAfterConsolidation: Boolean(patternById.get("interface-volatility-maintenance")?.passed),
+      exogenousIntroducedDefectDelta: Number((volatileIntroduced - stableIntroduced).toFixed(3)),
+      unpaidBacklogDeltaUsd: Number((volVolatile.mean.maintenanceBacklog - volStable.mean.maintenanceBacklog).toFixed(3)),
+      stableAccrualCostUsd: Number(stableAccrualCost.toFixed(3)),
+      volatileAccrualCostUsd: Number(volatileAccrualCost.toFixed(3)),
+    },
+    "maintenance-starvation-decay": {
+      before: PHASE_2C_BASELINE_VALIDATION.metrics["maintenance-starvation-decay"],
+      after: patternById.get("maintenance-starvation-decay")?.metrics ?? null,
+      passedAfterConsolidation: Boolean(patternById.get("maintenance-starvation-decay")?.passed),
+      equalizedBudgetStarvedEscapedDefects: Number(equalizedStarved.mean.escapedDefects.toFixed(3)),
+      rawStarvedEscapedDefects: Number((patternById.get("maintenance-starvation-decay")?.metrics?.starvedEscapedDefects ?? 0).toFixed(3)),
+      maintainedEscapedDefects: Number((patternById.get("maintenance-starvation-decay")?.metrics?.maintainedEscapedDefects ?? 0).toFixed(3)),
+    },
+    "independent-review-plus-exploration-for-agents": {
+      before: PHASE_2C_BASELINE_VALIDATION.metrics["independent-review-plus-exploration-for-agents"],
+      after: heldOutById.get("independent-review-plus-exploration-for-agents") ?? null,
+      passedAfterConsolidation: Boolean(heldOutById.get("independent-review-plus-exploration-for-agents")?.directionMatched),
+      unconfoundedCalibrationEscapedDelta: Number((agentCalTrt.mean.escapedDefects - agentCalCtrl.mean.escapedDefects).toFixed(3)),
+      unconfoundedHeldOutEscapedDelta: Number((agentHeldTrt.mean.escapedDefects - agentHeldCtrl.mean.escapedDefects).toFixed(3)),
+      unconfoundedDirectionMatched:
+        agentCalTrt.mean.escapedDefects < agentCalCtrl.mean.escapedDefects &&
+        agentHeldTrt.mean.escapedDefects < agentHeldCtrl.mean.escapedDefects,
+    },
+  };
+
+  const items = TESTING_VALIDATION_DISCREPANCIES.map(entry => ({
+    ...entry,
+    diagnostics: counterexamples[entry.id],
+  }));
+
+  return {
+    taxonomy: VALIDATION_DISCREPANCY_CAUSES,
+    beforeSummary: {
+      patternsPassedCount: PHASE_2C_BASELINE_VALIDATION.patternsPassedCount,
+      patternsTotalCount: PHASE_2C_BASELINE_VALIDATION.patternsTotalCount,
+      failedPatterns: [...PHASE_2C_BASELINE_VALIDATION.failedPatterns],
+      failedInterventions: [...PHASE_2C_BASELINE_VALIDATION.failedInterventions],
+    },
+    afterSummary: {
+      patternsPassedCount: patternReport.passedCount,
+      patternsTotalCount: patternReport.totalCount,
+      failedPatterns: [...patternReport.failedPatterns],
+      failedInterventions: [...heldOutReport.failedInterventions],
+    },
+    resolvedIds: items.filter(d => d.status === "resolved-by-consolidation").map(d => d.id),
+    unresolvedIds: items.filter(d => d.status === "unresolved-scientific-limitation").map(d => d.id),
+    discrepancies: items,
   };
 }
 
@@ -981,17 +1240,25 @@ export function runTestingValidationSuite(options = {}) {
     seeds: calibrationSeeds.slice(0, 2),
   });
   const heldOutInterventions = validateHeldOutInterventions({ calibrationSeeds, heldOutSeeds });
+  const discrepancyReassessment = reassessValidationDiscrepancies({
+    calibrationSeeds,
+    heldOutSeeds,
+    patterns,
+    heldOutInterventions,
+  });
   const catalogCheck = options.evidenceCatalog ? verifyEvidenceCatalog(options.evidenceCatalog) : null;
 
   return {
     epistemicCategories: EPISTEMIC_CATEGORIES,
     evidenceClasses: TESTING_EVIDENCE_CLASSES,
+    discrepancyCauses: VALIDATION_DISCREPANCY_CAUSES,
     epistemicRegistry: TESTING_EPISTEMIC_REGISTRY,
     patterns,
     calibration,
     historyMatching,
     sensitivity,
     heldOutInterventions,
+    discrepancyReassessment,
     catalogCheck,
     limitations: TESTING_SCIENTIFIC_LIMITATIONS,
   };

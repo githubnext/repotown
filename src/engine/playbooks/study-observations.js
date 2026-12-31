@@ -114,27 +114,40 @@ export function observeTownStudyCommon(world, { authorIds = [], reviewerIds = []
     reviewEvents: totalEvents,
     humanReconciliation,
     reviewQueueReconciliation,
+    qualityMeasurements: snap.testing?.qualityMeasurements ?? null,
+    qualityEconomicReconciliation: snap.testing?.economicReconciliation ?? null,
   };
 }
+
+const SHARED_OBSERVABLE_QUALITY_METRICS = [
+  "confirmedDefects", "firstDiscoveries", "independentConfirmations",
+  "duplicateDiscoveryEffortHours", "confirmedFalseAlarms", "diagnosisLatencyHours",
+  "repairLatencyHours", "verificationLatencyHours", "incidents", "regressions",
+  "residualDefects", "discoveryEfficiency",
+];
 
 export const FAMILY_COMPARABLE_METRICS = Object.freeze({
   "native-town": Object.freeze([
     "merges", "cleanMerges", "openPulls", "unfinishedDemand", "humanHours", "reviewHours",
     "steeringHours", "scheduledAuthorHours", "scheduledReviewerHours", "blockedHours",
     "idleHours", "accountingResidualHours", "obligationEnd", "obligationResidual",
+    "escapedDefects", ...SHARED_OBSERVABLE_QUALITY_METRICS,
   ]),
   "ai-trust": Object.freeze([
     "merges", "openPulls", "backlog", "delegations", "verified", "reviewHours",
     "steeringHours", "cognitiveParticipation", "trust",
+    ...SHARED_OBSERVABLE_QUALITY_METRICS,
   ]),
   "developer-study": Object.freeze([
     "merges", "cleanMerges", "openPulls", "unfinishedDemand", "backlog", "delegations",
     "verified", "humanHours", "reviewHours", "steeringHours", "cognitiveParticipation",
     "scheduledAuthorHours", "scheduledReviewerHours", "blockedHours", "idleHours",
     "accountingResidualHours", "obligationEnd", "obligationResidual",
+    "escapedDefects", ...SHARED_OBSERVABLE_QUALITY_METRICS,
   ]),
   "testing-effectiveness": Object.freeze([
     "escapedDefects", "productionQuality", "testingCost", "netRoi",
+    ...SHARED_OBSERVABLE_QUALITY_METRICS,
   ]),
   "enterprise-twin": Object.freeze([
     "clean", "reviewQueue", "reviewWaitMean", "runnerWaitMean", "credits", "debt",
@@ -146,6 +159,33 @@ export const FAMILY_COMPARABLE_METRICS = Object.freeze({
     "completed", "success", "runnerWaitMinutes", "runnerHours", "cost",
   ]),
 });
+
+export const UNSUPPORTED_CROSS_MODEL_COMPARISONS = Object.freeze([
+  Object.freeze({
+    id: "human-calendar-vs-budget-share",
+    families: Object.freeze(["testing-effectiveness", "developer-study"]),
+    metrics: Object.freeze(["scheduledAuthorHours", "scheduledReviewerHours", "testingAllocation"]),
+    reason: "Standalone testing-effectiveness studies allocate fractional testing effort budgets without individual developer shift calendars.",
+  }),
+  Object.freeze({
+    id: "testing-usd-vs-scheduler-hours",
+    families: Object.freeze(["testing-effectiveness", "native-town"]),
+    metrics: Object.freeze(["testingCost", "humanHours"]),
+    reason: "Testing ledger USD valuations monetize testing labor in the cost domain and must not be summed with or compared directly as scheduler human hours.",
+  }),
+  Object.freeze({
+    id: "latent-ground-truth-vs-observable-stock",
+    families: Object.freeze(["testing-effectiveness", "native-town"]),
+    metrics: Object.freeze(["introducedDefects", "confirmedDefects"]),
+    reason: "Privileged ground-truth defect introduction counts include undiscovered latent faults that are unobservable to players and NPCs.",
+  }),
+  Object.freeze({
+    id: "aggregate-queue-vs-review-obligations",
+    families: Object.freeze(["enterprise-twin", "developer-study"]),
+    metrics: Object.freeze(["reviewQueue", "obligationEnd"]),
+    reason: "Enterprise digital twin queues aggregate unattributed work items rather than individual actor-attributed GitHub review obligations.",
+  }),
+]);
 
 /**
  * Pure diagnostic adapter answering the nine Section 10 operator & scientific questions
@@ -284,6 +324,70 @@ export function explainTownResourceState(world, { authorIds = [], reviewerIds = 
       const a = FAMILY_COMPARABLE_METRICS[familyA] ?? [];
       const bSet = new Set(FAMILY_COMPARABLE_METRICS[familyB] ?? []);
       return a.filter(m => bSet.has(m));
+    },
+    unsupportedComparisons(familyA, familyB) {
+      return UNSUPPORTED_CROSS_MODEL_COMPARISONS.filter(rule =>
+        rule.families.includes(familyA) && rule.families.includes(familyB),
+      );
+    },
+    quality(options = {}) {
+      return explainTownQualityState(world, options);
+    },
+  };
+}
+
+/**
+ * Pure read-only Section 14 quality, provenance, and economic reconciliation explainer.
+ * Defaults to player-safe observable mode (`truth: false`), never mutating state or RNG.
+ */
+export function explainTownQualityState(world, { truth = false } = {}) {
+  const allowTruth = truth === true;
+  return {
+    defect(defectId) {
+      return world.playbooks.inspectDefect?.(defectId, allowTruth) ?? null;
+    },
+    check(checkId) {
+      return world.playbooks.inspectTestingCheck?.(checkId, allowTruth) ?? null;
+    },
+    actorBeliefs(actorId) {
+      return world.playbooks.inspectQualityBeliefs?.(actorId) ?? null;
+    },
+    summary() {
+      return world.playbooks.qualitySummary?.(allowTruth) ?? null;
+    },
+    conservesQualityEconomics() {
+      const sum = world.playbooks.qualitySummary?.(allowTruth);
+      const rec = sum?.economicReconciliation ?? null;
+      if (!rec) return { available: false, conserved: true, residualUsd: 0 };
+      return {
+        available: true,
+        conserved: rec.conserved,
+        residualUsd: rec.residualUsd,
+        totalExpenditureUsd: rec.totalExpenditureUsd,
+        avoidedIncidentCostUsd: rec.avoidedIncidentCostUsd,
+        humanLaborOverlapPolicy: rec.humanLaborOverlapPolicy,
+      };
+    },
+    conservesDefectPopulation() {
+      if (!allowTruth) {
+        return {
+          epistemicRestricted: true,
+          reason: "Population conservation requires ground-truth mode (truth: true).",
+        };
+      }
+      const snap = world.playbooks.testing?.(true);
+      const pop = snap?.groundTruth?.population?.repository ?? null;
+      if (!pop) return { available: false, conserved: true, residual: 0 };
+      return {
+        available: true,
+        conserved: pop.residual === 0,
+        ...pop,
+      };
+    },
+    unsupportedCrossModelComparisons(familyA, familyB) {
+      return UNSUPPORTED_CROSS_MODEL_COMPARISONS.filter(rule =>
+        rule.families.includes(familyA) && rule.families.includes(familyB),
+      );
     },
   };
 }

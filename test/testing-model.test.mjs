@@ -5,6 +5,7 @@ import {
   computeTestingMetrics,
   createLatentDefect,
   createTestingLedger,
+  evaluateConditionalDetection,
   recordTestingEvidence,
 } from "../src/engine/testing-model.js";
 import { initializeTesting, saveTesting, testingSettings } from "../src/engine/playbooks/testing.js";
@@ -254,22 +255,64 @@ test("repeated observations preserve detector identity and confirm a defect only
   assert.equal(defect.confirmedAt, 3);
 });
 
-test("evidence identity includes check, strategy, asset and actor, but not channel", () => {
+test("evidence identity includes check, channel, attempt, strategy, asset and actor while deduplicating repeats", () => {
   const defect = createLatentDefect({ id: "d", codeRevision: "rev:1" });
   const event = {
     strategy: "traditional-ci", actor: "CI", channel: "automated",
-    checkId: "check-1", assetId: "asset-1", observedAt: 1,
+    checkId: "check-1", assetId: "asset-1", attempt: 0, observedAt: 1,
   };
   recordTestingEvidence(defect, event);
-  recordTestingEvidence(defect, { ...event, channel: "manual" });
+  recordTestingEvidence(defect, { ...event });
   assert.equal(defect.evidence.length, 1);
   assert.equal(defect.evidence[0].channel, "automated");
+  assert.equal(defect.evidence[0].outcome, "observed");
+  assert.equal(typeof defect.evidence[0].evidenceId, "string");
+
+  // Upgrading the same observation from observed to confirmed updates in place.
+  assert.equal(recordTestingEvidence(defect, { ...event, confirmedAt: 2 }), true);
+  assert.equal(defect.evidence.length, 1);
+  assert.equal(defect.evidence[0].confirmedAt, 2);
+  assert.equal(defect.evidence[0].outcome, "confirmed");
+
   for (const change of [
+    { channel: "manual" },
+    { attempt: 1 },
     { checkId: "check-2" },
     { strategy: "property-based" },
     { assetId: "asset-2" },
     { actor: "tester" },
   ]) recordTestingEvidence(defect, { ...event, ...change });
-  assert.equal(defect.evidence.length, 5);
+  assert.equal(defect.evidence.length, 7);
   assert.ok(defect.evidence.every(row => row.revision === "rev:1"));
+});
+
+test("conditional detection enforces stage ordering and exact zero-reachability / zero-oracle boundaries", () => {
+  const defect = createLatentDefect({
+    id: "d-cond",
+    discoverability: {
+      category: "functional-logic",
+      affectedComponents: ["auth"],
+      reproducibility: 0.9,
+      observability: 0.8,
+      triggerComplexity: 0.4,
+      domainKnowledgeRequired: 0.5,
+      specificationAmbiguity: 0.4,
+      regression: false,
+    },
+  });
+  for (const strategy of ["traditional-ci", "property-based", "exploratory", "ai-generated", "agentic-exploratory"]) {
+    const res = evaluateConditionalDetection(defect, { seed: 42, strategy, componentIds: ["auth"] });
+    assert.ok(res.pTrigger >= res.pObserved && res.pObserved >= res.pDetect);
+    assert.ok(!res.detected || res.observed);
+    assert.ok(!res.observed || res.triggered);
+
+    const zeroReach = evaluateConditionalDetection(defect, { seed: 42, strategy, componentIds: ["billing"] });
+    assert.equal(zeroReach.pTrigger, 0);
+    assert.equal(zeroReach.triggered, false);
+
+    const zeroOracle = evaluateConditionalDetection(defect, { seed: 42, strategy, componentIds: ["auth"], oracleQuality: 0 });
+    assert.equal(zeroOracle.pRecognizeGivenObserve, 0);
+    assert.equal(zeroOracle.pDetect, 0);
+    assert.equal(zeroOracle.detected, false);
+  }
 });

@@ -124,6 +124,266 @@ export const STUDY_MISSING_RULES = Object.freeze({
   "security-governor": Object.freeze({ all: -1 }),
 });
 
+/**
+ * Canonical Phase 2C Section 10 quality measurement definitions.
+ * Declares units, polarity, epistemic status, denominators, observation intervals,
+ * censoring sentinels, measurement version, and canonical source mechanism.
+ */
+export const QUALITY_METRIC_DEFINITIONS = Object.freeze({
+  introducedDefects: Object.freeze({
+    id: "introducedDefects",
+    label: "Introduced defects",
+    unit: "count",
+    direction: "lower",
+    epistemicStatus: "latent",
+    observationInterval: "study-horizon",
+    population: "repository-changes",
+    denominator: "study-horizon",
+    missingSentinel: -1,
+    censored: true,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  observations: Object.freeze({
+    id: "observations",
+    label: "Observations",
+    unit: "count",
+    direction: "neutral",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "verification-channels",
+    denominator: "study-horizon",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  confirmedDefects: Object.freeze({
+    id: "confirmedDefects",
+    label: "Confirmed defects",
+    unit: "count",
+    direction: "neutral",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "diagnosed-defects",
+    denominator: "study-horizon",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  firstDiscoveries: Object.freeze({
+    id: "firstDiscoveries",
+    label: "First discoveries",
+    unit: "count",
+    direction: "higher",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "unique-discovered-defects",
+    denominator: "study-horizon",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  independentConfirmations: Object.freeze({
+    id: "independentConfirmations",
+    label: "Independent confirmations",
+    unit: "count",
+    direction: "higher",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "corroborating-findings",
+    denominator: "confirmed-defects",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  duplicateDiscoveryEffortHours: Object.freeze({
+    id: "duplicateDiscoveryEffortHours",
+    label: "Duplicate discovery effort",
+    unit: "hours",
+    direction: "lower",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "human-inspection-sessions",
+    denominator: "quality-engineering-hours",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  falsePositives: Object.freeze({
+    id: "falsePositives",
+    label: "False positives",
+    unit: "count",
+    direction: "lower",
+    epistemicStatus: "latent",
+    observationInterval: "study-horizon",
+    population: "failing-checks",
+    denominator: "failing-checks",
+    missingSentinel: -1,
+    censored: true,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  confirmedFalseAlarms: Object.freeze({
+    id: "confirmedFalseAlarms",
+    label: "Confirmed false alarms",
+    unit: "count",
+    direction: "lower",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "completed-investigations",
+    denominator: "completed-investigations",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  detectionLatencyHours: Object.freeze({
+    id: "detectionLatencyHours",
+    label: "Detection latency",
+    unit: "hours",
+    direction: "lower",
+    epistemicStatus: "latent",
+    observationInterval: "introduction-to-first-discovery",
+    population: "confirmed-defects",
+    denominator: "uncensored-detections",
+    missingSentinel: -1,
+    censored: true,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  diagnosisLatencyHours: Object.freeze({
+    id: "diagnosisLatencyHours",
+    label: "Diagnosis latency",
+    unit: "hours",
+    direction: "lower",
+    epistemicStatus: "observed",
+    observationInterval: "observation-to-diagnosis",
+    population: "conclusive-investigations",
+    denominator: "uncensored-diagnoses",
+    missingSentinel: -1,
+    censored: true,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  repairLatencyHours: Object.freeze({
+    id: "repairLatencyHours",
+    label: "Repair latency",
+    unit: "hours",
+    direction: "lower",
+    epistemicStatus: "observed",
+    observationInterval: "diagnosis-to-correction",
+    population: "resolved-repairs",
+    denominator: "uncensored-repairs",
+    missingSentinel: -1,
+    censored: true,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  verificationLatencyHours: Object.freeze({
+    id: "verificationLatencyHours",
+    label: "Verification latency",
+    unit: "hours",
+    direction: "lower",
+    epistemicStatus: "observed",
+    observationInterval: "correction-to-verification",
+    population: "verified-repairs",
+    denominator: "uncensored-verifications",
+    missingSentinel: -1,
+    censored: true,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  escapedDefects: Object.freeze({
+    id: "escapedDefects",
+    label: "Escaped defects",
+    unit: "count",
+    direction: "lower",
+    epistemicStatus: "latent",
+    observationInterval: "study-horizon",
+    population: "merged-changes",
+    denominator: "merged-changes",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  incidents: Object.freeze({
+    id: "incidents",
+    label: "Incidents",
+    unit: "count",
+    direction: "lower",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "operational-incidents",
+    denominator: "study-horizon",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  regressions: Object.freeze({
+    id: "regressions",
+    label: "Regressions",
+    unit: "count",
+    direction: "lower",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "corrective-changes",
+    denominator: "repairs",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  residualDefects: Object.freeze({
+    id: "residualDefects",
+    label: "Residual defects",
+    unit: "count",
+    direction: "lower",
+    epistemicStatus: "observed",
+    observationInterval: "horizon-cutoff",
+    population: "unresolved-defects-at-cutoff",
+    denominator: "cutoff-population",
+    missingSentinel: null,
+    censored: false,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+  discoveryEfficiency: Object.freeze({
+    id: "discoveryEfficiency",
+    label: "Discovery efficiency",
+    unit: "rate",
+    direction: "higher",
+    epistemicStatus: "observed",
+    observationInterval: "study-horizon",
+    population: "unique-discovered-defects",
+    denominator: "quality-engineering-hours",
+    missingSentinel: -1,
+    censored: true,
+    version: 1,
+    sourceMechanism: "testing-model/quality-measurements",
+  }),
+});
+
+const PHASE_2C_DEDICATED_QUALITY_METRICS = new Set([
+  "introducedDefects",
+  "confirmedDefects",
+  "firstDiscoveries",
+  "independentConfirmations",
+  "duplicateDiscoveryEffortHours",
+  "confirmedFalseAlarms",
+  "diagnosisLatencyHours",
+  "repairLatencyHours",
+  "verificationLatencyHours",
+  "residualDefects",
+  "discoveryEfficiency",
+]);
+
 const HIGHER_METRICS = new Set([
   "accepted", "accuracy", "acquired", "activated", "active", "actualDefectDetection", "adopted", "adoptions", "applications",
   "attribution", "attributionAccuracy", "automationRoi", "autonomous", "autonomousDays", "avoidedDefects", "behavioralCoverage",
@@ -131,11 +391,11 @@ const HIGHER_METRICS = new Set([
   "certified", "clean", "cleanMerged", "cleanMerges", "cleanRetained", "cleanTrust", "closedRecall",
   "competence", "completeness", "completed", "contained", "coverage", "dau", "defectsPerHour", "delivered",
   "deliveredFeatures", "deliveredValue", "deployments", "detected", "detectionProbability", "diagnosed",
-  "discovered", "discoveryRate", "diversity", "documentation",
+  "discovered", "discoveryEfficiency", "discoveryRate", "diversity", "documentation",
   "ecosystemBenefit", "edgePrecision", "edgeRecall", "effective", "effectiveCoverage", "efficiency",
   "eliminated", "entityPrecision", "entityRecall", "ess", "exploratoryConversionCount", "failurePrecision",
-  "fairness", "featureHours", "fit", "flowPct",
-  "green", "gross", "growthRatio", "handsOff", "humanMerges", "identified", "independent", "independentCoverage",
+  "fairness", "featureHours", "firstDiscoveries", "fit", "flowPct",
+  "green", "gross", "growthRatio", "handsOff", "humanMerges", "identified", "independent", "independentConfirmations", "independentCoverage",
   "informationGain", "informationPerCredit", "interpretationAccuracy", "intervalCovered", "jain",
   "learning", "leverage", "managedMerges", "marginalDiscoveryValue", "mau", "merged", "merges", "mutationScore",
   "net", "netRoi", "novelty", "objectives", "ordinaryDeployments",
@@ -207,6 +467,8 @@ const LOWER_METRICS = new Set([
   "waiting", "wasted", "withdrawn",
   "obligationEnd", "pendingReviewRequests",
   "reviewObligationWaitingHours", "reviewWaitingHours", "unattributedObligations",
+  "confirmedFalseAlarms", "diagnosisLatencyHours", "duplicateDiscoveryEffortHours",
+  "introducedDefects", "repairLatencyHours", "residualDefects", "verificationLatencyHours",
 ]);
 
 /** @type {Readonly<Record<string, Readonly<Record<string, MetricDirection>>>>} */
@@ -398,6 +660,7 @@ export function metricLabel(name) {
 export function metricUnit(entry, name) {
   const declared = entry?.metricDefinitions?.[name] ?? entry?.metricDefs?.[name] ?? entry?.semantics?.metrics?.[name];
   if (typeof declared?.unit === "string" && declared.unit.trim()) return declared.unit.trim();
+  if (PHASE_2C_DEDICATED_QUALITY_METRICS.has(name)) return QUALITY_METRIC_DEFINITIONS[name].unit;
   if (name === "p95") return "minutes";
   if (/(Hours|Hour)$/.test(name) || ["elapsed", "working"].includes(name)) return "hours";
   if (/(Minutes|Minute)$/.test(name)) return "minutes";
@@ -436,6 +699,7 @@ export function metricEpistemicStatus(entry, metric) {
   if (declared?.epistemicStatus === "latent" || declared?.epistemicStatus === "observed") {
     return declared.epistemicStatus;
   }
+  if (PHASE_2C_DEDICATED_QUALITY_METRICS.has(metric)) return QUALITY_METRIC_DEFINITIONS[metric].epistemicStatus;
   const studyId = entry?.template ?? entry?.id ?? "";
   if (STUDY_LATENT_METRICS[studyId]?.has(metric) || (entry?.id && STUDY_LATENT_METRICS[entry.id]?.has(metric))) {
     return "latent";
@@ -456,6 +720,7 @@ export function metricEpistemicStatus(entry, metric) {
 export function metricDenominator(entry, metric, sentinel = null) {
   const declared = entry?.metricDefinitions?.[metric] ?? entry?.metricDefs?.[metric] ?? entry?.semantics?.metrics?.[metric];
   if (typeof declared?.denominator === "string" && declared.denominator.trim()) return declared.denominator.trim();
+  if (PHASE_2C_DEDICATED_QUALITY_METRICS.has(metric)) return QUALITY_METRIC_DEFINITIONS[metric].denominator;
   if (metric === "costPerRepo") return "repositories";
   if (metric === "perInstall") return "installations";
   if (metric === "perOutcome") return "outcomes";
@@ -532,6 +797,9 @@ export function metricSourceMechanism(entry, metric) {
   if (/^(supervisionLoad|peakLoad|overloadFraction|unattendedSessionHours|exposedSupervisors|verificationBacklog)$/.test(metric)) {
     return "playbooks/supervision";
   }
+  if (PHASE_2C_DEDICATED_QUALITY_METRICS.has(metric)) {
+    return QUALITY_METRIC_DEFINITIONS[metric].sourceMechanism;
+  }
   return studyId || "simulation";
 }
 
@@ -549,6 +817,9 @@ export function metricDefinition(entry, metric) {
   if (sentinel === undefined && typeof entry?.missingSentinel === "number") {
     const keep = Array.isArray(entry.allowNegativeMetrics) && entry.allowNegativeMetrics.includes(metric);
     if (!keep) sentinel = entry.missingSentinel;
+  }
+  if (sentinel === undefined && PHASE_2C_DEDICATED_QUALITY_METRICS.has(metric)) {
+    sentinel = QUALITY_METRIC_DEFINITIONS[metric].missingSentinel;
   }
   if (sentinel === undefined) {
     sentinel = rule?.metrics && Object.hasOwn(rule.metrics, metric)
@@ -611,8 +882,16 @@ export function studyMetricValue(entry, value, metric = "") {
   }
   const studyId = entry?.id ?? entry?.template ?? "";
   const rule = STUDY_MISSING_RULES[studyId] ?? (entry?.template ? STUDY_MISSING_RULES[entry.template] : undefined);
-  if (!rule) return value;
+  if (!rule) {
+    if (PHASE_2C_DEDICATED_QUALITY_METRICS.has(metric) && QUALITY_METRIC_DEFINITIONS[metric].missingSentinel !== null && value === QUALITY_METRIC_DEFINITIONS[metric].missingSentinel) {
+      return null;
+    }
+    return value;
+  }
   if (rule.metrics && Object.hasOwn(rule.metrics, metric) && value === rule.metrics[metric]) return null;
   if (rule.all !== undefined && value === rule.all && !(rule.except && rule.except.includes(metric))) return null;
+  if (PHASE_2C_DEDICATED_QUALITY_METRICS.has(metric) && QUALITY_METRIC_DEFINITIONS[metric].missingSentinel !== null && value === QUALITY_METRIC_DEFINITIONS[metric].missingSentinel) {
+    return null;
+  }
   return value;
 }

@@ -998,8 +998,10 @@ function advanceTrackOneWeek(track, weekEntry) {
   }
 
   // 3. Exploratory testing sessions (human or agentic exploratory) across active defects!
-  // Recover fatigue partly between weeks before running new exploratory charters.
-  updateTestingBeliefs(track.beliefs, { type: "rest" });
+  // Recover fatigue partly between weeks across the 4-engineer squad before running new exploratory charters.
+  for (const engineerBeliefs of track.squadBeliefs) {
+    updateTestingBeliefs(engineerBeliefs, { type: "rest" });
+  }
   const isAgenticExploratory =
     track.resolvedStrategy.name === "agentic-exploratory" ||
     track.resolvedStrategy.design === "adaptive-agent";
@@ -1025,13 +1027,16 @@ function advanceTrackOneWeek(track, weekEntry) {
 
     for (let cIdx = 0; cIdx < charterCount; cIdx++) {
       const sessionComp = charterPool[(week + cIdx - 1) % charterPool.length];
+      const charterBeliefs = isAgenticExploratory
+        ? track.beliefs
+        : track.squadBeliefs[cIdx % track.squadBeliefs.length];
       const expRes = runExploratorySession({
         seed: hash(`${seed}:exp:${week}:${cIdx}`),
         sessionId: `w${week}:${sessionComp}:${cIdx}`,
         tick: weekStartHour + 124 + cIdx * 3,
         actor: isAgenticExploratory ? "agent" : "tester",
         defects: currentWeekPool,
-        beliefs: track.beliefs,
+        beliefs: charterBeliefs,
         component: sessionComp,
         hours: hoursPerCharter,
         environmentFidelity: profile.environmentFidelity,
@@ -1273,13 +1278,20 @@ function createTrack({ seed, settings, calendar, budgetScale }) {
     0.98,
   );
 
-  const beliefs = createTestingBeliefState({
+  const createSquadEngineerBeliefs = () => createTestingBeliefState({
     signalTrust: settings.orgArchetype === "legacy" ? 0.64 : 0.78,
     domainExpertise: clamp(settings.exploratoryExpertisePct / 100, 0.1, 0.98),
     componentFamiliarity: Object.fromEntries(
       componentIds.map(id => [id, clamp(settings.exploratoryExpertisePct / 100, 0.1, 0.98)]),
     ),
   });
+  const beliefs = createSquadEngineerBeliefs();
+  const squadBeliefs = [
+    beliefs,
+    createSquadEngineerBeliefs(),
+    createSquadEngineerBeliefs(),
+    createSquadEngineerBeliefs(),
+  ];
 
   const track = {
     seed,
@@ -1300,6 +1312,7 @@ function createTrack({ seed, settings, calendar, budgetScale }) {
     /** @type {any[]} */
     decisionsHistory: [],
     beliefs,
+    squadBeliefs,
     effectiveDeadlinePressure,
     dynamicAutoShare: settings.automationSharePct / 100,
     dynamicExploratoryShare: settings.exploratorySharePct / 100,
