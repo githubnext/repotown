@@ -470,6 +470,10 @@ test("unified definitions, ODD protocol extraction, and Draft 2020-12 JSON Schem
   assert.equal(surgeEstimate.totalTrials, 1024);
   assert.equal(surgeEstimate.sequentialAllocationHint.applicable, false);
   assert.deepEqual(surgeEstimate.limitations, surge.limitations);
+  const adoptionEstimate = await service.estimate("agent-adoption-verification");
+  assert.equal(adoptionEstimate.sequentialAllocationHint.applicable, false);
+  assert.equal(adoptionEstimate.sequentialAllocationHint.strategy, "preserve-complete-factorial");
+  assert.equal(Object.hasOwn(adoptionEstimate.sequentialAllocationHint, "stage2Confirmation"), false);
   assert.equal(valueMetric.direction, "higher-is-better");
   assert.equal(valueMetric.role, "primary");
 

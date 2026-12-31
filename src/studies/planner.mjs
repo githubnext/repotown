@@ -126,7 +126,7 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
       strategy: "preserve-matched-scenarios",
       summary: "Keep all policies on the same seeds within each scenario. Do not prune on held-out results.",
     };
-  } else if (definition.factorial) {
+  } else if (definition.factorial || definition.template === "agent-adoption-verification") {
     sequentialAllocationHint = {
       reference: "#576",
       applicable: false,
