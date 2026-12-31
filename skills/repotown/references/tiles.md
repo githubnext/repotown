@@ -7,13 +7,87 @@ geometry and its dimensions. This is read-only and works without the SDK.
 
 Select **Download for multicolor 3D printing (3MF)** to save the selected tile
 and state. The 3MF file stores a color for each surface, reduced to at most
-four so it fits one Bambu Lab AMS. In Bambu Studio, import the file and match
-its colors to your filaments in the dialog that opens. Colors follow the
+four so it fits one Bambu Lab AMS. [Print from the command line](#print-from-the-command-line)
+or import the file into a slicer. Colors follow the
 current theme. One grid cell measures 15 mm, matching the
 [physical game](city.md). Thin details such as masts are widened to about 0.7 mm so
 a 0.4 mm nozzle can print them; scale the model up for a larger nozzle. Each color change purges filament, so print several copies on one plate
 to share the waste. The file is a solid relief of the installed tile's surfaces, so
 lines and hidden undersides aren't included, and walls take the roof's color.
+
+## Print from the command line
+
+The mark, tiles and game pieces all contain `Metadata/project_settings.config`
+and Bambu triangle paint. No separate download or Studio dialog is needed.
+Use a **0.4 mm nozzle, textured PEI plate and Bambu PLA Basic** with one AMS.
+The preset uses 0.2 mm layers, no supports and a prime tower for multicolor parts.
+
+In [Printables → Bambu Lab](https://githubnext.github.io/repotown/printables.html#bambu-lab),
+choose a model to see its command, download the preset and check the reels.
+`Metadata/reels.json` inside each 3MF lists the default tray, target RGB
+and a suggested solid PLA Basic reel by name, product color code and swatch.
+These are approximate matches, not measured print colors. **All game reels**
+and `reels.json` inside the game ZIP group parts by reel code. A reel can
+occupy different trays for different parts; this lists colors, not spool quantities.
+
+Copy the **Add to US cart** link to share the selected part's colors, not
+the whole town. The short link (for example, `cart.html#10101,10501`)
+expands the color codes into a US [cart permalink](https://shopify.dev/docs/apps/build/checkout/create-cart-permalinks).
+Check the quantities and packaging
+before buying. It requests one 1 kg pack of each color, with a spool where
+listed. Refills require reusable spools. If the storefront doesn't accept the
+permalink, each color links directly to its [US store variant](https://us.store.bambulab.com/products/pla-basic-filament).
+
+In a source checkout, install `unzip` and [Bambu Studio](https://github.com/bambulab/BambuStudio/releases).
+Supported models are `a1mini`, `a1`, `p1s`, `p2s`, `x1`, `x1c` and `x1e`.
+Set the paths for your Studio installation, for example:
+
+```sh
+export BAMBU_STUDIO=/opt/BambuStudio/AppRun
+export BAMBU_PROFILES=/opt/BambuStudio/resources/profiles/BBL
+```
+
+### Unattended LAN printing
+
+Install the `bambu` CLI from [bambu-rs](https://github.com/sksat/bambu-rs/releases).
+Configure a named LAN printer once (see `bambu config add --help`). Its model
+selects the stock machine, process and filament profiles. Keep credentials in
+that local profile, not in the 3MF. To start one print on a printer named `desk`:
+
+```sh
+node scripts/print-3mf.mjs public/repotown-mark.3mf --printer desk --print
+```
+
+**Omit `--print` for an offline preview** of the sliced job and tray mapping.
+By default the first color uses tray 0, the second tray 1 and so on. Override
+with `--ams-map 3,0,1` for the mark if Black, Mistletoe Green and Pumpkin
+Orange are in those trays. The streets and both green blocks share one spool. Use only
+trusted RepoTown exports. Check that the printer profile, plate and loaded
+reels match and the bed is clear before using `--print`: it uploads and starts
+the job without a confirmation prompt.
+
+### Bambu Connect
+
+Install [Bambu Connect](https://wiki.bambulab.com/en/software/bambu-connect)
+on the computer running the command. Use your actual printer model instead
+of `p1s`. No `bambu-rs` profile is needed.
+
+```sh
+node scripts/print-3mf.mjs public/repotown-mark.3mf --connect p1s
+```
+
+The command saves a uniquely named `.gcode.3mf` beside the model, prints a
+`bambu-connect://import-file` deep link and opens it. Add `--link-only` to
+generate the link without launching the app. For an existing slice, paste
+the absolute path to the `.gcode.3mf` or `.gcode` into **Printables → Bambu Lab
+→ Sliced file** and open or copy the generated link. It points to that file
+on your computer, not a web download. Keep the file until the transfer is
+complete. If the desktop has no URL handler, import the printed path manually.
+Connect supports import, **not automatic start**: select the plate, click
+**Print**, check printer, plate and filament mapping, then click **Send**.
+Don't combine `--connect` with `--printer`, `--ams-map` or `--print`.
+
+## Replace tile geometry
 
 Use `city.tiles` to replace geometry, not to add an entity, reserve space,
 change routing or start work. For example, save this **view** as `pine.json`

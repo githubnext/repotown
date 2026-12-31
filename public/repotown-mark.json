@@ -1,0 +1,25 @@
+{
+  "filament_colour": [
+    "#0D1117",
+    "#3FB950",
+    "#BF8700"
+  ],
+  "filament_type": [
+    "PLA",
+    "PLA",
+    "PLA"
+  ],
+  "nozzle_diameter": [
+    "0.4"
+  ],
+  "curr_bed_type": "Textured PEI Plate",
+  "layer_height": "0.2",
+  "enable_support": "0",
+  "enable_prime_tower": "1",
+  "wipe_tower_x": [
+    "15"
+  ],
+  "wipe_tower_y": [
+    "120"
+  ]
+}

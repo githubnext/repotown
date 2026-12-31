@@ -1,7 +1,10 @@
 import RepoTown from "./engine/city.js";
 import citySim from "./examples/index.js";
 import { gamePdf } from "./engine/modules/ui/game-pdf.js";
-import { gameModels, modelPieces, pieceModel, piecePreview } from "./engine/modules/ui/game-models.js";
+import { gameModels, modelPieces, pieceJob, piecePreview, reelInventory } from "./engine/modules/ui/game-models.js";
+import { bambuReels, connectUrl, printJson } from "./engine/modules/ui/print-3mf.js";
+import { offers, store } from "./filaments.js";
+import markSettings from "./repotown-mark.json" with { type: "json" };
 import { CELL_MM } from "./engine/modules/ui/physical-game.js";
 import { batch, derived, effect, render, state } from "./engine/modules/ui/reactive.js";
 
@@ -103,7 +106,7 @@ async function downloadPiece(entry) {
   busy.set(true);
   message.set(`Preparing ${name}…`);
   try {
-    const file = await pieceModel(entry);
+    const file = await pieceJob(entry).file();
     if (signal.aborted) return;
     save(file, `repotown-${name}`);
     message.set(`Downloaded repotown-${name}.`);
@@ -131,6 +134,78 @@ function pieceCard(h, entry) {
 }
 
 render(piecesGrid, h => pieces.get().map(entry => pieceCard(h, entry)), { signal });
+
+const part = /** @type {HTMLSelectElement} */ (document.querySelector("#print-part"));
+const connectPath = /** @type {HTMLInputElement} */ (document.querySelector("#connect-path"));
+const slicedPath = state("");
+connectPath.addEventListener("input", () => slicedPath.set(connectPath.value.trim().replace(/^"(.*)"$/, "$1")), { signal });
+const selected = state("mark");
+const printStatus = state("");
+const printing = state(false);
+render(part, h => [
+  h("option", { value: "mark" }, "Branch-street mark"),
+  ...pieces.get().map(({ name, number, label }) => h("option", { value: name }, `${number ? `#${number} ` : ""}${title(label)}`)),
+], { signal });
+part.addEventListener("change", () => {
+  connectPath.value = "";
+  slicedPath.set("");
+  selected.set(part.value);
+  printStatus.set("");
+}, { signal });
+const plan = derived(() => {
+  const entry = pieces.get().find(item => item.name === selected.get());
+  if (entry) return { name: `repotown-${entry.name}`, ...pieceJob(entry) };
+  return { name: "repotown-mark.3mf", settings: markSettings, reels: bambuReels(markSettings) };
+}, { signal });
+
+render(document.querySelector("#filament-cart"), h => {
+  const codes = plan.get().reels.map(reel => reel.code);
+  return h("a", { class: "button secondary", target: "_blank", rel: "noopener noreferrer",
+    href: `cart.html#${codes.join(",")}` }, `Add to US cart (${codes.length})`);
+}, { signal });
+render(document.querySelector("#reels"), h => plan.get().reels.map(reel =>
+  h("li", {}, h("i", { "aria-hidden": "true", style: { background: reel.color } }),
+    h("div", {}, h("a", { href: `${store}/products/pla-basic-filament?id=${offers[reel.code][0]}`,
+      target: "_blank", rel: "noopener noreferrer" }, `${reel.tray} · ${reel.name}`),
+    h("span", { class: "meta" }, `${offers[reel.code][1]} · ${reel.code} · ${reel.target}`)))), { signal });
+render(document.querySelector("#print-command"), () =>
+  `node scripts/print-3mf.mjs ${plan.get().name} --printer desk --print`, { signal });
+render(document.querySelector("#connect-command"), () =>
+  `node scripts/print-3mf.mjs ${plan.get().name} --connect p1s`, { signal });
+render(document.querySelector("#connect-link"), h => {
+  const path = slicedPath.get();
+  if (!path) return null;
+  const href = connectUrl(path);
+  return href ? h("a", { class: "button secondary", href }, "Open in Bambu Connect")
+    : "Enter an absolute path to a .gcode.3mf or .gcode file.";
+}, { signal });
+render(document.querySelector("#print-status"), () => printStatus.get(), { signal });
+const printButtons = all("#bambu-lab button");
+effect(() => {
+  part.disabled = printing.get();
+  for (const button of printButtons) button.disabled = printing.get() || (button.id === "game-reels" && !pieces.get().length);
+}, { signal });
+for (const button of printButtons) button.addEventListener("click", async () => {
+  const job = plan.get(), stem = job.name.slice(0, -4);
+  printing.set(true);
+  printStatus.set("Preparing download…");
+  try {
+    if (button.id === "game-reels") {
+      const parts = pieces.get().map(entry => ({ name: entry.name, reels: pieceJob(entry).reels }));
+      save(printJson(reelInventory(parts)), "repotown-game-reels.json");
+    } else if (button.id === "print-reels") save(printJson(job.reels), `${stem}-reels.json`);
+    else if (button.id === "print-preset") save(printJson(job.settings), `${stem}-preset.json`);
+    else if ("file" in job) {
+      const file = await job.file();
+      if (!signal.aborted) save(file, job.name);
+    } else Object.assign(document.createElement("a"), { href: job.name, download: job.name }).click();
+    printStatus.set("Download started.");
+  } catch (error) {
+    printStatus.set(`Export failed. ${error.message}`);
+  } finally {
+    printing.set(false);
+  }
+}, { signal });
 
 // Filtering toggles visibility without recreating the canvases or drawing a relief twice.
 function bindPreviews(entries) {
