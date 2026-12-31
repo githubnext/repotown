@@ -40,7 +40,9 @@ function prepare(seed, scenario, treatment) {
         reinspectionHours: reinspectionHours(attempts),
         cleanUpperBound: observation.values.cleanMerges + observation.values.unfinishedDemand,
       };
-      const quality = adoptionQuality(world, values, service);
+      const quality = treatment.includeDefectLineage === true
+        ? adoptionQuality(world, values, service, { includeLineage: true, taskReceipts: workload.receipts })
+        : adoptionQuality(world, values, service);
       const economics = adoptionEconomics(world, values, service);
       const agentRequests = reviewLedger.requests.filter(r => r.author === "copilot").map(r => r.key);
       const assumptions = { requiredReviewers: config.requiredReviewers, additionalReview: config.aiTrust.additionalReview,
@@ -83,7 +85,14 @@ function readyTrial(seed, treatment) {
 
 export function adoptionObservation(seed, config) {
   whole(seed, 0, 0xffffffff, "seed");
-  const resolved = resolveTreatment(config);
+  const baseTreatment = resolveTreatment(config);
+  const includeDefectLineage = config?.defectLineage === true;
+  if (includeDefectLineage && baseTreatment.panel === "review-ready") {
+    throw new Error("Defect lineage is available only for native adoption trials");
+  }
+  const resolved = includeDefectLineage
+    ? { ...baseTreatment, includeDefectLineage: true }
+    : baseTreatment;
   const row = resolved.panel === "review-ready" ? readyTrial(seed, resolved) :
     run(seed, resolved, { quotation: true }, resolved.workTransition, prepare);
   const exercised = {
