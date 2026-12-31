@@ -1,0 +1,47 @@
+{
+  "protocol": "agentic-swe-validation/v1",
+  "reference": "agent-adoption-verification/v1",
+  "replication": {
+    "pilot": [2701, 2702, 2703, 2704],
+    "historical": [3701, 3716],
+    "fresh": [4701, 4780],
+    "exploratory": [5701, 5704],
+    "arms": ["A", "B", "E", "F"],
+    "primary": "(F-E)-(B-A)",
+    "metric": "cleanMerges",
+    "halfWidth": 1,
+    "workers": 2
+  },
+  "questions": [
+    {
+      "id": "D1",
+      "question": "Does lower occupied implementation represent end-to-end savings?",
+      "requires": ["implementationHours", "occupiedHours", "agentHours", "issueLeadHours", "matched scope and external time-use observations"],
+      "resolution": "Reconcile redistribution and elapsed time by exposure. Reject universal speedup on a matched null or slowdown; withhold external magnitude without equivalent observations."
+    },
+    {
+      "id": "D2",
+      "question": "Is defect amplification explained by submission volume alone?",
+      "requires": ["introducedDefects", "submissions", "qualified lineage", "generation and repair exposure controls"],
+      "resolution": "Reconcile unique introductions and standardize on common exposure. Residual rate differences challenge pure volume; do not allocate interactions to a single cause."
+    },
+    {
+      "id": "D3",
+      "question": "Can unchanged assigned quotations coexist with increasing wait?",
+      "requires": ["readyObligations", "requestedInspectionHours", "reviewWaitingHours", "unassigned seats", "service and queue conservation"],
+      "resolution": "Compare total offered demand estimates, service, capacity and censored waits against controlled queues. Reject assigned hours as a complete measure when seats lack draws."
+    },
+    {
+      "id": "D4",
+      "question": "Does staffing modify the adoption effect across cohorts and horizons?",
+      "requires": ["cleanMerges", "unfinishedDemand", "fresh paired seeds", "fixed and extended cutoffs"],
+      "resolution": "Require primary interval excluding zero and planned precision for a directional four-day claim. Withhold stability when horizons disagree or lack support."
+    },
+    {
+      "id": "D5",
+      "question": "Which native effects survive aggregation?",
+      "requires": ["matched review replay", "native, twin and portfolio residuals", "endpoint support matrix"],
+      "resolution": "Apply pre-existing convergence tolerances on equivalent endpoints. Mark absent mechanisms unsupported, independently of external and intervention error."
+    }
+  ]
+}
