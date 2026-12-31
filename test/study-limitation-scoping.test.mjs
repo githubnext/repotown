@@ -52,6 +52,7 @@ test("comparison semantics distinguish effort, waiting, verdicts and clean deliv
   const { unit, ...missingUnit } = waiting;
   assert.match(metricSemanticMismatches(waiting, missingUnit).join(), /unit is not declared/);
   assert.match(metricSemanticMismatches(missingUnit, missingUnit).join(), /unit is not declared/);
+  assert.match(metricSemanticMismatches(waiting, { ...waiting, unit: "" }).join(), /unit is not declared/);
 });
 
 test("declared measurement descriptions survive metadata projection", () => {

@@ -239,10 +239,11 @@ export function metricSemanticMismatches(a, b) {
     "dependsOn"];
   return fields.flatMap(field => {
     const left = a[field], right = b[field];
-    if (left === undefined || right === undefined) {
+    const unknown = value => value === undefined || field !== "sentinel" && (value === null || value === "");
+    if (unknown(left) || unknown(right)) {
       if (field === "dependsOn" && left === undefined && right === undefined) return [];
-      return [`${a.name ?? a.id ?? "metric"} ${field} is not declared on ${left === undefined && right === undefined ?
-        "either run" : left === undefined ? "the first run" : "the second run"}`];
+      return [`${a.name ?? a.id ?? "metric"} ${field} is not declared on ${unknown(left) && unknown(right) ?
+        "either run" : unknown(left) ? "the first run" : "the second run"}`];
     }
     if (left === right) return [];
     if (Array.isArray(left) && Array.isArray(right) &&
