@@ -13,9 +13,14 @@ export const spatialProtocol = Object.freeze({
 export const handoffs = spatialProtocol.handoffMinutes;
 const secondsPerTile = spatialProtocol.geographySecondsPerTile;
 
+export function spatialPolicy(mode, handoff = 0) {
+  return { version: spatialProtocol.version, mode, ...(mode === "coordination" && { minutes: { handoff } }),
+    ...(mode === "physical" && { secondsPerTile }) };
+}
+
 export function activityPolicy(mode) {
-  const { version, adoptionHandoffMinutes: handoff, incidentEscalationMinutes: incidentEscalation } = spatialProtocol;
-  return { version, mode, ...(mode === "coordination" && { minutes: { handoff, incidentEscalation } }) };
+  const policy = spatialPolicy(mode, spatialProtocol.adoptionHandoffMinutes);
+  return policy.minutes ? { ...policy, minutes: { ...policy.minutes, incidentEscalation: spatialProtocol.incidentEscalationMinutes } } : policy;
 }
 
 export function spatialPanels(panel) {
@@ -93,8 +98,7 @@ export function spatialDiagnostics(input, replay) {
         p.rows.some(r => r.domain === "ui") ? { api: 100, ui: 100 } : { api: 100 };
       developers[id] = { skills, team };
     }
-    const workTransition = { version: 1, mode, ...(mode === "coordination" && { minutes: { handoff } }),
-      ...(mode === "physical" && { secondsPerTile }) };
+    const workTransition = spatialPolicy(mode, handoff);
     return replay(p, { reviewers, lots: layout(p.rows, name), map,
       simulation: { meetings, developers, workTransition } });
   }

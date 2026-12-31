@@ -503,7 +503,7 @@ function accountDuty(ctx, dt) {
     if (!m) continue;
     const working = availableActor(ctx, id) && onDutyFor(ctx, id);
     if (m.incidentResponse) {
-      if (!working || !ctx.capacity(id) || meeting(ctx, id)) m.until += dt;
+      if (ctx.config.workTransition.mode !== "legacy" && (!working || !ctx.capacity(id) || meeting(ctx, id))) m.until += dt;
       else if (ctx.now + dt >= m.until) delete m.incidentResponse;
       else if (m.incidentResponse.coordinationLeft) m.incidentResponse.coordinationLeft -= dt;
     }

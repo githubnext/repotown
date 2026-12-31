@@ -2,7 +2,7 @@ import town from "../../engine/modules/index.js";
 import { reviewReadiness } from "../../engine/modules/convergence-workload.js";
 import { attentionProbes, observeReviewerService } from "../../engine/modules/convergence-service.js";
 import { group } from "../../engine/modules/experiment-statistics.js";
-import { handoffs, spatialProtocol } from "../../engine/modules/convergence-spatial.js";
+import { handoffs, spatialPolicy, spatialProtocol } from "../../engine/modules/convergence-spatial.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
 import { observeTownStudyCommon, secondsToHours } from "../../engine/modules/playbooks/study-observations.js";
 import { canonical } from "../../engine/modules/util.js";
@@ -181,7 +181,7 @@ export function adoptionTrial(seed, arm, endogenous) {
     throw new Error("Invalid adoption baseline");
   /** @param {string} mode @param {number} [handoff] */
   function cell(mode, handoff = spatialProtocol.adoptionHandoffMinutes) {
-    const policy = { version: 1, mode, ...(mode === "coordination" && { minutes: { handoff } }) };
+    const policy = spatialPolicy(mode, handoff);
     const { values, service, revisions, movement, ...actual } = run(seed, requested, {}, policy);
     if (canonical({ seed, arm, ...actual }) !== canonical(receipt) || canonical(movement.policy) !== canonical(policy))
       throw new Error("Unmatched adoption treatment");

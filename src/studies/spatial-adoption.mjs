@@ -1,7 +1,7 @@
 import { mean, sum } from "../engine/experiment-statistics.js";
 import { canonical } from "../engine/util.js";
 import { pairedDifference } from "./convergence.mjs";
-import { handoffs as minutes, spatialProtocol } from "../engine/convergence-spatial.js";
+import { handoffs as minutes, spatialPolicy, spatialProtocol } from "../engine/convergence-spatial.js";
 
 const modes = ["legacy", "remote", "coordination", "physical"];
 /** @type {number} */
@@ -18,7 +18,7 @@ const charged = row => row.physicalSeconds + row.coordinationSeconds;
 function auditCell({ seed, arm, endogenous }, cell, mode, handoff = center) {
   const { policy, values: v, transitions: t } = cell;
   if (cell.seed !== seed || cell.arm !== arm ||
-      !same(policy, { version: 1, mode, ...(mode === "coordination" && { minutes: { handoff } }) }) ||
+      !same(policy, spatialPolicy(mode, handoff)) ||
       mode === "legacy" && Object.entries(endogenous.values).some(([k, x]) => v[k] !== x))
     throw new Error("Unmatched adoption receipt");
   const rows = Object.values(t.byAction);

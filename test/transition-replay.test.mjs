@@ -14,7 +14,7 @@ model.workHours = [[1, 100]];
 const setup = (mode, extra = {}, simulation = {}) => {
   const game = { step: 1 / 72, seed: "transition", simulation: {
     setupMinutes: 0, manualMinutes: 0, focusMinutes: 1, meetings: [],
-    workTransition: { version: 1, mode, ...extra }, ...simulation,
+    ...(mode && { workTransition: { version: 1, mode, ...extra } }), ...simulation,
   } };
   const w = town.createWorld(data, game);
   w.playbooks.enable(book, ["eli"]);
@@ -25,10 +25,26 @@ function step(w, minutes) {
   assert.deepEqual(w.errors, []);
   const snapshot = w.playbooks.snapshot();
   assert.equal(snapshot.humanAccounting.residualSeconds, 0);
-  assert.equal(snapshot.humanAccounting.transitions.unattributedSeconds, 0);
+  if (w.game.simulation.workTransition) assert.equal(snapshot.humanAccounting.transitions.unattributedSeconds, 0);
   return snapshot;
 }
 const resume = (save, game) => town.createWorld(save.data, game, { lots: save.lots, playbookState: save.playbooks });
+
+test("explicit legacy preserves emergency preemption during a timed interruption", () => {
+  function replay(mode) {
+    const w = setup(mode);
+    step(w, 2);
+    w.playbooks.request("eli", { source: "ci", activity: "diagnose", target: "p", urgency: "emergency", seconds: 300 });
+    step(w, 1);
+    w.playbooks.request("eli", { source: "incident", activity: "respond", target: "airport", urgency: "emergency", seconds: 600 });
+    step(w, 1);
+    const minds = w.playbooks.save().minds;
+    const { trace, stats, humanAccounting } = step(w, 150);
+    assert.equal(stats.reviews, 1);
+    return { minds, trace, stats, occupied: humanAccounting.occupiedSeconds };
+  }
+  assert.deepEqual(replay("legacy"), replay(null));
+});
 
 test("paused coordination, waiting and physical travel survive an emergency and a split shift", () => {
   const w = setup("hybrid", { minutes: { handoff: 15, waiting: 5, incidentEscalation: 2 }, physicalActions: ["review"] },

@@ -14,7 +14,8 @@ test("explicit adoption policies preserve Study H effort and account for actual 
   const { endogenous, adoption: { modes, handoff } } = rows[1];
   const { legacy, remote, coordination, physical } = modes;
   for (const [metric, value] of Object.entries(endogenous.values)) assert.equal(legacy.values[metric], value, metric);
-  assert.deepEqual(physical.values, legacy.values);
+  assert.ok(physical.values.travelHours > 0);
+  assert.notEqual(physical.values.travelHours, legacy.values.travelHours);
   assert.deepEqual(handoff[0].values, remote.values);
   assert.ok(legacy.values.reviewTransitHours > 0);
   assert.ok(coordination.values.reviewCoordinationHours > 0);

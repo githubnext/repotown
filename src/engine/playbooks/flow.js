@@ -209,7 +209,9 @@ export function service(ctx, id, job, onTransition) {
   m.pending.sort((a, b) => urgencies.indexOf(b.urgency) - urgencies.indexOf(a.urgency));
   for (const r of [...m.pending]) {
     // A shared interruption deadline cannot attribute overlapping services.
-    if (m.until > ctx.now && (m.incidentResponse || ctx.config.workTransition && r.source === "incident" && r.seconds)) break;
+    const timedIncident = r.source === "incident" && r.seconds && ctx.config.workTransition;
+    const legacy = ctx.config.workTransition?.mode === "legacy";
+    if (!legacy && m.until > ctx.now && (m.incidentResponse || timedIncident)) break;
     if (m.until > ctx.now && r.urgency !== "emergency") break;
     observe(ctx, r);
     r.relationship = requestFor(ctx, id, r.source, r.activity, r.target).relationship;
@@ -225,11 +227,17 @@ export function service(ctx, id, job, onTransition) {
     if (r.securityWork != null) m.securityWork = r.securityWork;
     if (r.source === "ci" && ctx.config.recovery)
       recordWork(ctx, ctx.items.get(r.target)?.recoveryId, id, r.activity === "escalate failure" ? "escalate" : "interrupt", r.seconds);
-    if (r.seconds) m.until = Math.max(ctx.now, m.until) + r.seconds;
-    if (r.source === "incident" && r.seconds && ctx.config.workTransition) {
+    const occupied = m.until > ctx.now;
+    if (r.seconds) {
+      if (legacy) delete m.incidentResponse;
+      m.until = Math.max(ctx.now, m.until) + r.seconds;
+    }
+    if (timedIncident) {
       const incident = { owner: id, action: "incident", target: r.target };
       const decision = workTransition(ctx, incident, null, "incident", 0);
-      m.incidentResponse = { ...incident, coordinationLeft: decision.coordinationSeconds };
+      // Legacy may append to another interruption. Leave that combined interval
+      // to its historical owner rather than claiming the entire block as response.
+      if (!occupied) m.incidentResponse = { ...incident, coordinationLeft: decision.coordinationSeconds };
       m.until += decision.coordinationSeconds;
       onTransition(ctx, incident, decision);
     }

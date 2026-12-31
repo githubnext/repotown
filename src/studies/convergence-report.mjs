@@ -203,13 +203,13 @@ function activityReport(rows) {
     for (const t of series) {
       if (canonical(t.policy) !== canonical(policy) || t.incident !== 600 || t.meeting !== 900 ||
           t.scheduled !== 8 * 3600 || t.occupied + t.blocked + t.idle !== t.scheduled ||
-          t.escalation !== (policy.minutes?.incidentEscalation ?? 0) * 60 || t.submitted !== Number(t.leadHours != null) ||
+          t.escalation !== (mode === "coordination" ? spatialProtocol.incidentEscalationMinutes * 60 : 0) ||
+          t.submitted !== Number(t.leadHours != null) ||
           !["legacy", "physical"].includes(mode) && t.physical !== 0)
         throw new Error("Unreconciled incident response panel");
     }
     return { policy, means: byKey(Object.keys(series[0]).filter(k => k !== "policy"), key =>
-      series.every(t => Number.isFinite(t[key])) ? mean(series.map(t => t[key])) : null),
-    leadHoursMinusLegacy: pairedDifference(series.map(t => t.leadHours), cells.map(c => c.legacy.leadHours), 0, `activity:${mode}`) };
+      series.every(t => Number.isFinite(t[key])) ? mean(series.map(t => t[key])) : null) };
   });
 }
 

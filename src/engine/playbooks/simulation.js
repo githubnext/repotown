@@ -1864,7 +1864,7 @@ export function createPlaybooks(host, saved) {
       ctx.dirty = true;
     }
     for (const id of ctx.held) if (!ids.has(id) && ctx.minds.get(id)?.securityWork == null &&
-      !ctx.minds.get(id)?.incidentResponse) ctx.held.delete(id);
+      (!ctx.minds.get(id)?.incidentResponse || ctx.config.workTransition.mode === "legacy")) ctx.held.delete(id);
     for (const id of ids) {
       if (!host.capacity(id)) blocked.add(id);
       if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }
