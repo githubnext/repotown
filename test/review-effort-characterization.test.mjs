@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { observeReviewerService } from "../src/engine/convergence-service.js";
+import town from "../src/engine/index.js";
 import { assignment } from "../src/engine/playbooks/attention.js";
 import { decide } from "../src/engine/playbooks/board.js";
 import { definePlaybook, materialize, sample, STARTERS } from "../src/engine/playbooks/manifest.js";
@@ -30,6 +32,8 @@ test("verification budget requires trust configuration and engine identity, incl
     [undefined, { engine: "copilot" }, undefined],
     [{ verificationMinutes: 7 }, undefined, undefined],
     [{ verificationMinutes: 7, model: "M0" }, { engine: "copilot" }, 7],
+    [{ reviewEffort: "legacy", verificationMinutes: 7 }, undefined, undefined],
+    [{ reviewEffort: "legacy", verificationMinutes: 7 }, { engine: "copilot" }, 7],
   ];
   for (const [trust, identity, verification] of cases) {
     const ctx = fixture(trust, identity), offer = offerFor(ctx), job = assignment(ctx, offer);
@@ -58,4 +62,71 @@ test("assignment retains the quoted verification budget but reads current archit
   assert.equal(job.effort, (7 * 2 + 5) * 60);
   assert.equal(job.units, (job.effort + 17) * 100);
   assert.equal(job.after, ctx.config.manualMinutes * 60);
+});
+
+test("fixed review quotes apply to both origins and are observable without changing saved state", () => {
+  function run(author, quotation) {
+    const world = town.createWorld({ ...town.emptyCity("sample/review"), people: [{ id: "eli", avatar: "mona", script: "idle" }],
+      pulls: [{ id: "p", author, checks: "success", size: 100, work: { domain: "api" } }] },
+    { seed: "17", step: .25, simulation: { agentReviewRoute: "human", requiredReviewers: 1, meetings: [],
+      developers: { eli: { skills: { api: 100 } } }, aiTrust: { reviewEffort: "fixed", verificationMinutes: 7 } } },
+    { scientific: true });
+    world.playbooks.enable(town.playbooks.find(b => b.id === "town.review"), ["eli"]);
+    const finish = observeReviewerService(world, ["eli"], { eli: "North" }, { quotation });
+    world.step();
+    const { humanAccounting, reviewLedger } = world.playbooks.snapshot();
+    const [attempt] = finish(humanAccounting, reviewLedger).attempts;
+    return { attempt, saved: world.playbooks.save() };
+  }
+  for (const author of ["You", "copilot"]) {
+    const { attempt, saved } = run(author, true), control = run(author, false);
+    assert.deepEqual(saved, control.saved);
+    const { quotation, ...rest } = attempt;
+    assert.deepEqual(rest, control.attempt);
+    assert.ok([120, 180, 420].includes(quotation.baseMinutes));
+    assert.deepEqual(quotation, { policy: "fixed", baseMinutes: quotation.baseMinutes, size: 2,
+      architectureMinutes: 0, overrideMinutes: 7, minutes: 14 });
+    assert.equal(attempt.demandSeconds, 14 * 60);
+  }
+});
+
+test("matched review draws follow issue and revision rather than origin, head or reviewer", () => {
+  function effort(seed, agent, revision, issue = "day0-1") {
+    const ctx = fixture({ reviewEffort: "matched" }, agent ? { engine: "copilot" } : { human: "b" });
+    ctx.seed = seed;
+    const item = ctx.items.get("p");
+    Object.assign(ctx.model.byId.get("p"), { closes: issue });
+    Object.assign(item, { head: agent ? "git:1" : "git:7", revision });
+    if (agent) {
+      ctx.books.get("town.review").developers = [{ id: "c" }];
+      ctx.roster = () => ["c"];
+    }
+    const offer = offerFor(ctx);
+    assert.equal(offer.expectedMinutes100, (2 + 60 + ctx.config.setupMinutes + ctx.config.manualMinutes + 20 * 2) * 100);
+    return assignment(ctx, offer).effort;
+  }
+  const seeds = Array.from({ length: 16 }, (_, i) => String(i));
+  const draws = seeds.map(seed => effort(seed, false, 1));
+  assert.deepEqual(draws, seeds.map(seed => effort(seed, true, 1)));
+  assert.notDeepEqual(draws, seeds.map(seed => effort(seed, false, 2)));
+  assert.notDeepEqual(draws, seeds.map(seed => effort(seed, false, 1, "day0-2")));
+  assert.deepEqual(new Set(draws), new Set([10 * 2 * 60, 30 * 2 * 60]));
+});
+
+test("risk-based review uses visible signals, not origin or latent defects, for price and assignment", () => {
+  for (const identity of [{ human: "b" }, { engine: "copilot" }]) {
+    const ctx = fixture({ reviewEffort: "risk-based", verificationMinutes: 7 }, identity);
+    const item = ctx.items.get("p");
+    for (const signal of [{}, { priority: "security" }, { conflicts: 1 }, { revision: 1 }]) {
+      Object.assign(item, { priority: "ux", conflicts: 0, revision: 0, quality: 100, bugs: [] }, signal);
+      const offer = offerFor(ctx);
+      Object.assign(item, { quality: 0, bugs: [{ blocking: true }] });
+      const latent = offerFor(ctx);
+      const work = (Object.keys(signal).length ? 14 : 7) * (item.revision ? 2 : 4);
+      assert.equal(offer.expectedMinutes100, (2 + 60 + ctx.config.setupMinutes + ctx.config.manualMinutes +
+        432 * item.conflicts + work) * 100);
+      assert.equal(latent.expectedMinutes100, offer.expectedMinutes100);
+      assert.equal(assignment(ctx, latent).effort, work * 60);
+    }
+  }
 });

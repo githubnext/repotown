@@ -592,7 +592,7 @@ test("developer Studies expose the native review policy without rewriting implic
   const template = "developer-assistance-productivity";
   const spec = { id: "review-policy", template };
   const policy = (await service.schema(template)).$defs.ParameterConfig.properties.reviewEffort;
-  assert.deepEqual(policy.enum, ["verification", "baseline"]);
+  assert.deepEqual(policy.enum, ["verification", "baseline", "legacy", "fixed", "matched", "risk-based"]);
   assert.equal(policy.default, "verification");
   assert.match(policy.description, /simulation\.aiTrust\.reviewEffort/);
   const result = await service.search({ query: "simulation.aiTrust.reviewEffort", parameters: true });
