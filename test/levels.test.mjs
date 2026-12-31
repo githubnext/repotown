@@ -62,6 +62,11 @@ test("random town recipes reproduce a bounded synthetic workforce with the reque
   assert.throws(() => randomWorld({ ...recipe, size: 0 }), /size/);
   assert.throws(() => randomWorld({ ...recipe, repos: 3 }), /repos/);
   assert.deepEqual(randomWorld(recipe, 3).data, town.neighbors[1].data);
+  const direct = randomWorld(recipe, 3);
+  const checkpoint = worlds[2].step().checkpoint();
+  const resumed = RepoTown.createWorld(null, direct.game, { checkpoint });
+  assert.equal(resumed.game.maxRepos, direct.game.maxRepos);
+  assert.deepEqual(resumed.step().checkpoint(), worlds[2].step().checkpoint());
   const large = randomWorld({ ...recipe, size: 1000001 });
   assert.equal(large.neighbors.length, 8);
   assert.equal(randomWorld(large.config, large.config.repos).data.people.filter(p => p.id.startsWith("dev-")).at(-1).id, "dev-1000001");

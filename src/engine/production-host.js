@@ -204,6 +204,7 @@ export function productionHost(host, game, browser) {
   }
   return {
     sync, build, submit, tick, dispose, capacity, allocate,
+    get commandCount() { return journal?.commands.length ?? runtime?.commandCount; },
     get portable() { return !failed && !commands.length; },
     save() {
       if (!airport) return null;

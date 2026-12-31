@@ -647,6 +647,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       ...(Object.keys(calendars).length && { calendars }) });
   }
   return { step, snapshot, save, request: record("request", request), load: record("load", load), setWeather: record("setWeather", setWeather),
+    get commandCount() { return commands.length; },
     hold: record("hold", hold), assign: record("assign", assign), decide: record("decide", decide),
     configureRelease: record("configureRelease", configureRelease), observe: record("observe", observe), ingest: record("ingest", ingest),
     truth: () => structuredClone({ faults, fault, health, metrics, affected: incidents.at(-1)?.affected,

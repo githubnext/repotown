@@ -790,7 +790,7 @@ name its source version and preserve the old artifact, not infer missing draws.
 
 | Host cut | How to continue | Ordering and ownership |
 | --- | --- | --- |
-| `world.checkpoint()` | `createWorld(null, game, { checkpoint, ...sameHostOptions })` | Between complete frames: dispatch the previous FIFO, run workflows then board and checks, resume scripts, move, advance frame/time, aggregate due slots, expire issues, advance production and ecosystem. Events emitted during dispatch wait for the next drain. Preserve accumulator, stopped attempts and original work timeline offset. |
+| `world.checkpoint()` | `createWorld(null, game, { checkpoint, ...sameHostOptions })` | Between complete frames: dispatch the previous FIFO, run workflows then board and checks, resume scripts, move, advance frame/time, aggregate due slots, expire issues, advance production and ecosystem. Events emitted during dispatch wait for the next drain. Preserve accumulator, stopped attempts and original work timeline offset. The runner keeps local row ownership, workflow overrides and episode sampling position across repository refreshes. A greeting pauses a route without deleting it; map page size is not a simulation input. |
 | Board, Actions, economy | Inside the world, not separate restore commands | Calendar seconds and fractional ticks, active human claims and routes, supervision, focus, payroll and review obligations rejoin the same repository identities. `work` owns runner jobs/needs, factory attempts, adoptions, wallet and serial. The host restores agent travel, private safe-output parcels, reserved lots, pending comment provenance and deadlines; delivery does not rerun or charge the factory. Retain ledger IDs, causal receipts and pending obligations even when display histories roll over. |
 | Production and TownByte | Worker or synchronous production replays commands; `createMachine(source, revision, checkpoint)` | Apply commands at the saved quarter-hour in insertion order, with no publication of old charges, follow-ups or telemetry. Restore fractional credit and observer cursor. Wait for browser settlement; no mid-message cut. TownByte relinks source offsets and restores instruction budget, inputs and both buffers. Stateless triggers run to completion. |
 | Detailed enterprise | `restorePortfolio(snapshot)` | The slot coordinator restores actions, community, pools, pending work and native town cuts with matching lease authority. No save inside a lease. One hour of native service is 25 frames; do not grant another lease on restore. Old board-only town entries are not full cuts. |
@@ -861,6 +861,11 @@ Same 4,300 upstream and 16,074 downstream median bytes/round. Round times
 overlap, peak RSS rose about 2.5%; these whole-process data do not isolate
 allocator effects or measure autosave frequency. No extrapolation to WAN,
 arbitrary town sizes or different JS math implementations.
+
+After including runner ownership and the episode cache, the same 18-trial
+panel recorded a largest cut of 241,071 bytes, with all 375 comparisons
+matching, no duplicate Workshop postings and zero measured labor residual.
+The table retains the original revision's measurements.
 
 ### Tracked follow-up consolidation sequence
 

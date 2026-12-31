@@ -2,7 +2,6 @@ import assert from "./assert.js";
 import RepoTown from "../index.js";
 import { ENGINES } from "../catalog.js";
 import { DAY as GAME_DAY } from "../economy.js";
-import { saveOf } from "../picker.js";
 import { eligible, seat } from "../playbooks/board.js";
 import { compare } from "../playbooks/manifest.js";
 import { runs } from "../playbooks/runners.js";
@@ -307,8 +306,7 @@ export function runExtension(seed, options, workload, trace) {
     // Checkpoint after enrollment and at subsequent daily cuts, including mid-flight work.
     // Production has its own worker state and is replayed from the input log.
     if (!burst && (tick === 1 || tick > 0 && tick % ticks === 0)) {
-      const checkpoint = json(saveOf(world));
-      shadow = RepoTown.createWorld(checkpoint.data, game, { lots: checkpoint.lots, playbookState: checkpoint.playbooks });
+      shadow = RepoTown.createWorld(null, game, { checkpoint: json(world.checkpoint()), replicated: !!server, playbooks: true });
     }
     for (const w of shadow ? [world, shadow] : [world]) {
       if (tick === 2 * ticks && departed) enable(w.playbooks, departed);

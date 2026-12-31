@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWorld } from "../src/engine/world.js";
-import { checkpointOf, emptyCity, saveOf } from "../src/engine/picker.js";
+import { autosave, checkpointOf, emptyCity, saveOf } from "../src/engine/picker.js";
 import { createServer } from "../src/engine/net/server.js";
 import { createMachine } from "../src/engine/townbyte/runtime.js";
 import { STARTERS } from "../src/engine/playbooks/manifest.js";
@@ -32,6 +32,78 @@ for (const activeBoard of [false, true]) {
     assert.throws(() => createWorld(null, game, { checkpoint }), /corrupt/);
   });
 }
+
+test("autosave captures partial advances, queued commands and a stop within one frame", async t => {
+  const world = createWorld(emptyCity(), game);
+  const saves = [];
+  const saver = autosave(world, { put: (_, save) => saves.push(checkpointOf(save)) });
+  t.after(() => saver.stop());
+  world.advance(.01);
+  await saver.flush();
+  assert.deepEqual(saves.at(-1), world.checkpoint());
+  world.emit("wave");
+  await saver.flush();
+  assert.deepEqual(saves.at(-1), world.checkpoint());
+  world.stopClock();
+  await saver.flush();
+  await saver.flush();
+  assert.equal(saves.length, 3);
+  assert.deepEqual(saves.at(-1), world.checkpoint());
+});
+
+test("autosave follows the production journal even when the weather stays the same", async t => {
+  const world = createWorld({ ...emptyCity(), deployments: [{ id: "site" }] },
+    { ...game, production: { baseline: 0, order: ["mona"] } });
+  let saved;
+  const saver = autosave(world, { put: (_, value) => { saved = checkpointOf(value); } });
+  t.after(() => saver.stop());
+  for (let i = 0; i < 2; i++) {
+    world.setWeather("rain");
+    await saver.flush();
+    assert.deepEqual(saved, world.checkpoint());
+  }
+});
+
+test("a greeting can pause a walker across a save without losing the route", () => {
+  const options = {};
+  const world = createWorld({ ...emptyCity(), issues: [{ id: "i", title: "Visit me" }] }, game, options);
+  for (let i = 0; i < 200 && !world.npcs.some(n => n.walking); i++) world.step();
+  options.heldWalker = world.npcs.find(n => n.walking);
+  world.step();
+  assert.equal(options.heldWalker.walking, false);
+  const resumed = createWorld(null, game, { checkpoint: copy(world.checkpoint()) });
+  assert.deepEqual(resumed.checkpoint(), world.checkpoint());
+  options.heldWalker = null;
+  for (let i = 0; i < 120; i++) { world.step(); resumed.step(); }
+  assert.deepEqual(resumed.checkpoint(), world.checkpoint());
+});
+
+test("a repository refresh keeps local work and lets a resumed coding agent leave exactly once", () => {
+  const data = { ...emptyCity(), agents: [{ id: "a", engine: "copilot" }] };
+  const config = { ...game, step: .25 };
+  const world = createWorld(data, config);
+  world.setPlanetarium({ id: "dashboard", name: "Local", contributes: [{ point: "city.dashboard" }] });
+  world.setWorkflow("a", { on: "issues", outputs: ["add-comment"] });
+  const issue = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
+  for (let i = 0; i < 12; i++) world.step();
+  const agent = world.model.people.find(p => p.script === "coder");
+  assert.ok(agent);
+  const restored = createWorld(null, config, { checkpoint: copy(world.checkpoint()) });
+  assert.deepEqual(restored.episodes(), world.episodes());
+  for (const town of [world, restored]) {
+    town.update(data);
+    assert.ok(town.model.byId.has(issue));
+    assert.equal(town.model.byId.get("dashboard").label, "Local");
+    assert.ok(town.npc(agent.id));
+    assert.equal(town.model.byId.get("a").workflow.on, "issues");
+    const departures = [];
+    town.on("agent:left", e => departures.push(e.id));
+    for (let i = 0; i < 200; i++) town.step();
+    assert.deepEqual(departures, [agent.id]);
+    assert.equal(town.npc(agent.id), null);
+  }
+  assert.deepEqual(restored.checkpoint(), world.checkpoint());
+});
 
 test("paid safe outputs resume delivery to reserved lots without another run or charge", () => {
   const world = createWorld({ ...emptyCity(), issues: [{ id: "i", title: "First" }],

@@ -11,6 +11,7 @@ import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
 import { agentLoop, linesForRegions } from "./playbooks/coding.js";
+import { freeze } from "./playbooks/manifest.js";
 import { mergeFacts } from "./playbooks/review-path.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { ACTION_SCALE, createActions, defineActions, DEFAULT_ACTIONS, deploysPages, matchesBranches } from "./actions.js";
@@ -472,7 +473,7 @@ function createRunner(host) {
       broken = saved.broken;
       for (const [key, value] of saved.factories) runs.set(key, value);
       for (const [key, value] of saved.recent) recent.set(key, value);
-      for (const { target, id, until } of host.sessions ?? []) {
+      for (const { target, id, until } of host.continuation?.sessions ?? []) {
         const agent = host.resumeSession(id, target);
         if (!agent || taskAgents.has(target) || taskAgents.size >= host.maxTaskAgents ||
             !host.model.byId.get(target)?.sessionPrompt || until !== null && !Number.isFinite(until))
@@ -487,8 +488,27 @@ function createRunner(host) {
     }
     active.clear();
     for (const o of saved.active) track(o.id, o.queue);
-    const state = toState(host.model, false);
-    for (const id of saved.pulls) if (host.model.byId.get(id)?.kind === "pull") own(id, "pull", state);
+    const continuation = host.continuation;
+    if (continuation) {
+      if (![continuation.owned, continuation.overrides, continuation.stargazers, continuation.managedDocks].every(Array.isArray) ||
+          !isObject(continuation.graph) || !Number.isFinite(continuation.nextSample) ||
+          typeof continuation.dirty !== "boolean" || typeof continuation.clockOnly !== "boolean") fail("Invalid runner continuation");
+      for (const [id, row] of continuation.owned) {
+        if (owned.has(id) || !Object.hasOwn(LISTS, row.kind) || row.raw?.id !== id ||
+            host.replicated && row.kind !== "person") fail("Invalid saved workflow ownership");
+        owned.set(id, row);
+      }
+      for (const [id, workflow] of continuation.overrides) overrides.set(id, defineWorkflow(workflow));
+      for (const id of continuation.stargazers) stargazers.add(id);
+      for (const id of continuation.managedDocks) managedDocks.add(id);
+      graph = freeze(continuation.graph);
+      nextSample = continuation.nextSample;
+      dirty = continuation.dirty;
+    } else {
+      // Board-only restart imports carried just the simulation's pull IDs.
+      const state = toState(host.model, false);
+      for (const id of saved.pulls) if (host.model.byId.get(id)?.kind === "pull") own(id, "pull", state);
+    }
     economy.restoreAdoptions(saved.adoptions, saved.wallet);
   }
   // Adds the simulation's own buildings back into raw state from a data update that left them out.
@@ -844,7 +864,7 @@ function createRunner(host) {
       say(state, `${a.label}: started (${manual ? "manual run" : TRIGGERS[a.workflow.on][0].toLowerCase()})`);
     });
   }
-  let clockOnly = host.clockOnly ? host.model : null;
+  let clockOnly = host.continuation?.clockOnly ? host.model : null;
   function tick(now, model) {
     if (live) return;
     // A merge can install the Pages workflow itself. Read it after merge listeners finish.
@@ -1643,8 +1663,11 @@ function createRunner(host) {
     syncEpisodes, publish, saveWork, resumeWork, deliver, canPlan, createPlan, dependencyPull, dependencyDocks,
     saveEvent: event => ({ event, source: event[commentRun] }),
     restoreEvent: ({ event, source }) => Object.freeze(source == null ? event : { ...event, [commentRun]: source }),
-    sessions: () => [...taskAgents].map(([target, { agent, until }]) => ({ target, id: agent.id, until })),
-    get clockOnly() { return clockOnly === host.model; },
+    saveContinuation: () => ({
+      sessions: [...taskAgents].map(([target, { agent, until }]) => ({ target, id: agent.id, until })),
+      owned: [...owned], overrides: [...overrides], stargazers: [...stargazers], managedDocks: [...managedDocks],
+      graph, nextSample, dirty: dirty || sampled !== host.model, clockOnly: clockOnly === host.model,
+    }),
     land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),
     readyForReview,
     forgetIssues(ids) {

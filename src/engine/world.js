@@ -120,7 +120,8 @@ function randomSources({ repo, name }, configured, saved = null) {
  */
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
-  const configuration = () => ({ ...game, scripts: undefined, cast: game.cast.entries(),
+  // The same town can be opened on map pages with different numbers of neighbors.
+  const configuration = () => ({ ...game, maxRepos: undefined, scripts: undefined, cast: game.cast.entries(),
     replicated: !!options.replicated, scientific: !!options.scientific, leased: !!options.portfolioLease,
     board: options.replicated ? options.playbooks === true : options.playbooks !== false });
   const cut = options.checkpoint == null ? null : openCheckpoint(options.checkpoint, "town/1", configuration(),
@@ -135,10 +136,10 @@ function createWorld(state, gameInput, options = {}) {
       cut.clock.unit !== "frame" || !Number.isSafeInteger(work.timeline) || work.timeline < cut.clock.position ||
       cut.commands !== work.serial || cut.observations !== execution.workflowRunId || typeof cut.clock.stopped !== "boolean" ||
       !Array.isArray(execution.workflowRuns) || execution.workflowRuns.length > 512 ||
-      !Array.isArray(execution.sessions) || !Array.isArray(execution.expires) ||
+      !Array.isArray(execution.runner?.sessions) || !Array.isArray(execution.expires) ||
       !Array.isArray(execution.errors) || execution.errors.length > MAX_ERRORS ||
       !Number.isFinite(cut.clock.time) || cut.clock.time < 0 || !(cut.clock.acc >= 0 && cut.clock.acc < game.step) ||
-      !Array.isArray(execution.queue) || !Array.isArray(execution.residents) ||
+      !Array.isArray(execution.queue) || !Array.isArray(execution.residents) || !Array.isArray(execution.planetariums) ||
       !!game.portfolio !== !!portfolio || options.live || options.replay || options.history)
       fail("Invalid town continuation");
     state = data;
@@ -459,7 +460,9 @@ function createWorld(state, gameInput, options = {}) {
     if (saved) {
       if (saved.actor.script !== name || !isObject(saved.program) || !isObject(saved.actor.memory) ||
           ![saved.actor.x, saved.actor.z, saved.actor.px, saved.actor.pz].every(Number.isFinite) ||
-          typeof saved.running !== "boolean" || !!saved.walk !== saved.actor.walking ||
+          // A greeting pauses motion without dropping the route.
+          typeof saved.running !== "boolean" || typeof saved.actor.walking !== "boolean" ||
+          (!saved.walk && (saved.actor.walking || saved.actor.target !== null)) ||
           (saved.walk && (!Array.isArray(saved.walk.path) || saved.walk.target !== saved.actor.target ||
             !(saved.walk.d >= 0 && saved.walk.d <= saved.walk.length)))) fail("Invalid saved NPC script");
       Object.assign(n, saved.actor);
@@ -677,6 +680,11 @@ function createWorld(state, gameInput, options = {}) {
   const wanted = new Map();
   // Locally approved tiles survive repository polls without becoming GitHub writes.
   const planetariums = new Map();
+  for (const id of execution?.planetariums ?? []) {
+    const tile = model.byId.get(id);
+    if (tile?.kind !== "planetarium" || planetariums.has(id)) fail("Invalid local Planetarium");
+    planetariums.set(id, tile);
+  }
   function setPlanetarium(tile, lot) {
     if (options.replay) fail("historical replay is read-only");
     const item = planetariumOf(tile);
@@ -920,7 +928,7 @@ function createWorld(state, gameInput, options = {}) {
       return checkpoint("town/1", configuration(), { unit: "frame", position: frame, time, acc, stopped: clockStopped },
         { ...domains, execution: { streams: { npc: sources.npc.state() }, residents, queue: queue.map(workflows.saveEvent),
           startMinute, nextResident, courier, workflowRunId, workflowRuns,
-          version, weatherOverride, expires: [...expires], sessions: workflows.sessions(), clockOnly: workflows.clockOnly, errors,
+          version, weatherOverride, expires: [...expires], planetariums: [...planetariums.keys()], runner: workflows.saveContinuation(), errors,
           production: production?.save() } }, { commands: work.serial, observations: workflowRunId });
     },
     get plan() { return plan; },
@@ -933,6 +941,11 @@ function createWorld(state, gameInput, options = {}) {
       return () => stepListeners.delete(tick);
     },
     get version() { return version; },
+    // Commands and partial advances can change a paused save without editing any repository row.
+    get saveRevision() {
+      return [version, frame, acc, clockStopped, queue.length, sources.npc.state(), weatherOverride,
+        production?.commandCount, world.actions?.version, world.playbooks?.version, ecosystem?.version].join(":");
+    },
     get alpha() { return alpha; },
     get live() { return !!options?.live; },
     get replay() { return !!options.replay; },
@@ -1065,7 +1078,7 @@ function createWorld(state, gameInput, options = {}) {
     game.economy, () => sources.economy());
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
     get frame() { return frame; }, step: dt, update, emit, on, economy, simulation,
-    actionState: work?.actions, sessions: execution?.sessions, clockOnly: execution?.clockOnly,
+    actionState: work?.actions, continuation: execution?.runner,
     resumeSession(id, target) {
       const saved = execution.residents.find(row => row.actor.id === id);
       if (!saved || !id.startsWith("task-agent:") || npcs.has(id)) fail("Missing saved task agent");
@@ -1100,7 +1113,7 @@ function createWorld(state, gameInput, options = {}) {
     const people = new Map(model.people.map(p => [p.id, p]));
     for (const saved of execution.residents) {
       const id = saved.actor.id;
-      if (execution.sessions.some(row => row.id === id)) continue;
+      if (execution.runner.sessions.some(row => row.id === id)) continue;
       if (saved.delivery) {
         const { person, ...delivery } = saved.delivery;
         const { target, carrying } = saved.actor, to = plan.lots.get(target);
