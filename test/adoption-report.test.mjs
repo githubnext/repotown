@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -134,4 +135,33 @@ test("cross-training accepts native reviewer order; fixed replay supports servic
     [arm, { mask: 2 * i, panel: "review-ready", reviewEffort: i % 2 ? "risk-based" : "fixed" }]))), /Inactive/);
   assert.throws(() => validateDesign(Object.fromEntries([...arms].map((arm, mask) =>
     [arm, { mask, reviewEffort: "baseline" }]))), /Inactive/);
+});
+
+test("four-day receipts retain historical output and the exploratory horizon uses matched weekday exposure", () => {
+  const hashes = [
+    "43cf417fd4e21664cda7a0365df3791232d235f8263aa7e2f54db45071778d10",
+    "27ec67cb5758f1d1ff05325b0601b07da41a71a8dcf3303b901348fadc1219f3",
+  ];
+  const historical = hashes.map((hash, mask) => {
+    const receipt = adoptionObservation(seed, { mask });
+    assert.equal(createHash("sha256").update(JSON.stringify(receipt)).digest("hex"), hash);
+    return receipt;
+  });
+  const rows = [...arms].map(arm => trial(arm, { horizon: "seven-day-exploratory" }));
+  const receipts = rows.map(r => JSON.parse(r.state.evidence));
+  assert.equal(adoptionReport(rows, [seed], [...arms]).protocol, "agent-adoption-verification/horizon-exploratory-v1");
+  assert.deepEqual(receipts[0].demand.slice(0, 4), historical[0].demand);
+  assert.deepEqual(receipts[1].demand.slice(0, 4), historical[1].demand);
+  for (const row of receipts) {
+    assert.deepEqual(row.demand, receipts[0].demand);
+    assert.deepEqual(row.demand.map(day => day.length), [4, 4, 4, 4, 4, 0, 0]);
+    assert.equal(row.values.arrivals, 20);
+    assert.equal(row.values.scheduledHours, row.resolved.reviewers === 2 ? 240 : 320);
+    assert.equal(row.quality.censoring.cutoffSeconds, (9 + 7 * 24) * 3600);
+    assert.equal(row.values.lostAuthorCapacityHours, 0);
+  }
+  assert.throws(() => validateDesign({ A: { mask: 0, panel: "endogenous", horizon: "seven-day-exploratory" } }), /matched intake/);
+  assert.throws(() => validateDesign({ A: { mask: 0, panel: "review-ready", horizon: "seven-day-exploratory" } }), /matched intake/);
+  assert.throws(() => validateDesign(Object.fromEntries([...arms].map((arm, mask) =>
+    [arm, { mask, ...(mask === 1 && { horizon: "seven-day-exploratory" }) }]))), /Unmatched adoption controls/);
 });
