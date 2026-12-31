@@ -158,6 +158,13 @@ test("four-day receipts retain historical output and the exploratory horizon use
   assert.equal(report.protocol, "agent-adoption-verification/horizon-exploratory-v1");
   assert.deepEqual(receipts[0].demand.slice(0, 4), historical[0].demand);
   assert.deepEqual(receipts[1].demand.slice(0, 4), historical[1].demand);
+  for (const mask of [0, 1]) {
+    const { demand: shortDemand, ...shortInputs } = historical[mask].inputs;
+    const { demand: longDemand, ...longInputs } = receipts[mask].inputs;
+    assert.deepEqual(shortInputs, longInputs);
+    assert.deepEqual(shortDemand, longDemand.slice(0, 4));
+    assert.deepEqual(historical[mask].population, receipts[mask].population);
+  }
   for (const row of receipts) {
     assert.deepEqual(row.demand, receipts[0].demand);
     assert.deepEqual(row.demand.map(day => day.length), [4, 4, 4, 4, 4, 0, 0]);
@@ -170,4 +177,9 @@ test("four-day receipts retain historical output and the exploratory horizon use
   assert.throws(() => validateDesign({ A: { mask: 0, panel: "review-ready", horizon: "seven-day-exploratory" } }), /matched intake/);
   assert.throws(() => validateDesign(Object.fromEntries([...arms].map((arm, mask) =>
     [arm, { mask, ...(mask === 1 && { horizon: "seven-day-exploratory" }) }]))), /Unmatched adoption controls/);
+  const reallocated = trial("E", { horizon: "seven-day-exploratory", staffing: "reallocation" });
+  assert.equal(adoptionReport([reallocated], [seed], ["E"]).status, "unsupported");
+  const values = JSON.parse(reallocated.state.evidence).values;
+  assert.equal(values.scheduledHours, 240);
+  assert.equal(values.lostAuthorCapacityHours, 80);
 });
