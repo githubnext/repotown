@@ -8,8 +8,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trust.js";
 import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
 import {
-  catalog, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
+  catalog, convergenceArmError, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
 } from "../../public/studies.js";
+import { completionEstimand } from "./convergence-report.mjs";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
 
 const DEFAULT_REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -800,9 +801,9 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   // Validate each resolved arm's config against the worker's CracktroSim Config schema
   for (const [armName, armCfg] of Object.entries(resolvedArms)) {
     errors.push(...validateConfigAgainstParams(armCfg, parameterSpecs, `$.arms["${armName}"]`));
-    if (templateId === "cross-model-convergence" && (!Object.hasOwn(recipe.arms, armName) ||
-        armCfg.mask !== recipe.arms[armName].mask)) {
-      errors.push({ path: "$.arms", message: "Convergence arms must retain their registered treatment masks." });
+    if (templateId === "cross-model-convergence") {
+      const message = convergenceArmError(recipe, armName, armCfg);
+      if (message) errors.push({ path: `$.arms["${armName}"].mask`, message });
     }
     if (templateId.startsWith("testing-") && armCfg.measurementVersion !== undefined &&
         armCfg.measurementVersion !== (entry.measurementVersion ?? 1)) {
@@ -916,7 +917,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const convergence = templateId === "cross-model-convergence";
   const hypotheses = endpoints.map((primaryMetric, index) => ({
     id: `H${index + 1}`,
-    statement: convergence ? "Paired review completions and factorial effects agree across resolutions within 0.25 reviews." : spec.hypothesis
+    statement: convergence ? `Paired review completions and factorial effects agree across resolutions within ${completionEstimand.tolerance} reviews.` : spec.hypothesis
       ?? (candidateArms.length > 0 && primaryMetric
         ? `Across matched synthetic seeds, at least one candidate arm (${candidateArms.slice(0, 4).join(", ")}${candidateArms.length > 4 ? ", …" : ""}) improves ${primaryMetric.name} (${primaryMetric.direction}) relative to "${referenceArm}" without violating guardrail metrics.`
         : entry.question),
@@ -925,8 +926,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       : "No systematic difference across matched seeds.",
     falsificationCriteria: convergence ? "A supported policy reversal or material difference contradicts agreement. Uncertain intervals do not establish equivalence." :
       odd.sections.purpose ?? entry.interpretation ?? `95% paired bootstrap confidence interval on ${primaryMetric?.name ?? "primary outcome"} includes zero or shows regression, or guardrail metrics degrade.`,
-    primaryMetric: convergence ? "completionSpread" : primaryMetric?.name ?? null,
-    direction: convergence ? "neutral" : primaryMetric?.direction ?? "neutral",
+    primaryMetric: primaryMetric?.name ?? null,
+    direction: primaryMetric?.direction ?? "neutral",
     referenceArm,
   }));
 
@@ -1018,8 +1019,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
       items: metricsMeta,
       estimands: endpoints.filter(Boolean).map(metric => ({
         metric: metric.name,
-        estimand: "paired-seed-mean-difference",
-        referenceArm,
+        ...(convergence ? completionEstimand : { estimand: "paired-seed-mean-difference", referenceArm }),
         direction: metric.direction,
         intervalMethod: "percentile-bootstrap-1000",
         confidenceLevel: 0.95,
@@ -1271,6 +1271,7 @@ export async function buildStudyJsonSchema(idOrSpec, context = {}) {
       maxSteps: recipe.steps,
       metrics: definition.metrics.items,
       scientificContext: {
+        ...(definition.template === "cross-model-convergence" && { estimands: definition.metrics.estimands }),
         modelFidelity: definition.model.fidelity,
         interpretation: definition.interpretation,
         ...(definition.fidelityProfile ? { fidelityProfile: definition.fidelityProfile } : {}),

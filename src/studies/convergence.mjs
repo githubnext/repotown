@@ -2,7 +2,7 @@ import { bootstrapMeanCi95, sortedQuantile } from "../../public/study-metrics.js
 import { mean } from "../engine/experiment-statistics.js";
 
 const arms = ["A", "B", "C", "D"];
-const contrasts = ["B-A", "C-A", "D-C", "D-B", "B-C", "D-A", "interaction"];
+export const contrasts = Object.freeze(["B-A", "C-A", "D-C", "D-B", "B-C", "D-A", "interaction"]);
 const minPairedSeeds = 4;
 const draws = 1000;
 const byKey = (keys, value) => Object.fromEntries(keys.map(key => [key, value(key)]));

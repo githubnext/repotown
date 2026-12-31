@@ -5,9 +5,23 @@ import { resolveStudy } from "../public/studies.js";
 import { runTrials } from "../scripts/study.mjs";
 import matrix from "../spec/modeling-convergence.json" with { type: "json" };
 import { TESTING_VALIDATION_DISCREPANCIES } from "../src/engine/testing-validation.js";
-import { boundPayloadSize } from "../src/mcp/server.mjs";
+import { compareStudyArms } from "../src/engine/study-semantics.js";
+import { boundPayloadSize, MAX_MCP_RESPONSE_BYTES } from "../src/mcp/server.mjs";
 import { convergenceReport } from "../src/studies/convergence-report.mjs";
+import { validateAndResolveStudy } from "../src/studies/definitions.mjs";
 import { buildMetricsMetadata, explainStudyResults, reduceStudyResults } from "../src/studies/semantics.mjs";
+
+test("browser and host reject relabeled convergence treatments, including omitted masks", async () => {
+  const spec = { id: "convergence-variant", template: matrix.study, seeds: [7] };
+  for (const arms of [{ A: { mask: 3 } }, { other: { mask: 0 } }, { D: { mask: 1 } }]) {
+    await assert.rejects(resolveStudy({ ...spec, arms }), /registered treatment masks/);
+    const { errors } = await validateAndResolveStudy({ ...spec, arms });
+    assert.ok(errors.some(e => e.message.includes("registered treatment masks")));
+  }
+  await assert.rejects(resolveStudy({ ...spec, arms: { D: {} } }), /registered treatment masks/);
+  const { runs } = await resolveStudy({ ...spec, arms: { D: { mask: 3 } } });
+  assert.equal(runs[0].config.mask, 3);
+});
 
 test("registered convergence worker separates panels, readiness, uncertainty and unsupported endpoints", async () => {
   const { design, url, entry } = await resolveStudy({ id: "convergence-check", template: matrix.study, seeds: [101] });
@@ -19,6 +33,15 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   });
   const { fixed, verification, inputs, probes } = summary.convergence;
   assert.equal(summary.scientificOutcome.decision, "abstain");
+  const { resolved: { definition } } = await validateAndResolveStudy(matrix.study);
+  const [estimand] = definition.metrics.estimands;
+  assert.deepEqual(metricsMeta.filter(m => m.role === "primary").map(m => m.name), ["completionSpread"]);
+  assert.equal(estimand.metric, definition.hypotheses[0].primaryMetric);
+  assert.equal(estimand.metric, summary.scientificOutcome.primaryMetric);
+  assert.equal(estimand.metric, compareStudyArms({ entry, design }, trials).comparisons[0].primaryMetric);
+  assert.deepEqual(estimand.models, fixed.models);
+  assert.deepEqual(estimand.contrasts, Object.keys(fixed.metrics.completed.comparisons[0].effects));
+  assert.equal(estimand.tolerance, fixed.metrics.completed.tolerance);
   const explanation = explainStudyResults(summary);
   assert.ok(explanation.takeaways.some(t => t.includes("insufficient seeds")));
   assert.ok(!explanation.takeaways.some(t => t.includes("Top contrast")));
@@ -38,10 +61,15 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   assert.equal(probes.independentSpecifications.reference, "strategy");
   for (const name of ["cleanMerges", "escapedDefects"])
     assert.equal(metricsMeta.find(m => m.name === name).epistemicStatus, "latent");
-  const { payload, text } = boundPayloadSize(summary);
-  assert.ok(Buffer.byteLength(text) <= 200000);
-  assert.equal(payload.convergence.truncated, true);
-  assert.deepEqual(payload.convergence.diagnostics, summary.convergence.diagnostics);
+  for (const result of [summary, { runId: "foreground", results: summary }]) {
+    const { payload, text } = boundPayloadSize(result);
+    assert.ok(Buffer.byteLength(text) <= MAX_MCP_RESPONSE_BYTES);
+    assert.deepEqual(JSON.parse(text), payload);
+    const report = (payload.results ?? payload).convergence;
+    assert.equal(report.truncated, true);
+    assert.deepEqual(report.diagnostics, summary.convergence.diagnostics);
+  }
+  assert.throws(() => boundPayloadSize({ results: summary }, 512), /response limit/);
   assert.equal(convergenceReport(trials.slice(1), design.seeds).status, "inconclusive");
   const alter = edit => {
     const copy = structuredClone(trials);

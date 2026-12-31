@@ -2,7 +2,7 @@
 // intervals, scientific outcome decisions, and audience-tailored explanations.
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
 import { gradeStrategies } from "../engine/gameplay-graders.js";
-import { convergenceReport } from "./convergence-report.mjs";
+import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
@@ -180,7 +180,11 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
     const spec = stateFields?.[name];
     const wireType = Array.isArray(spec) ? String(spec[1]) : "double";
     const unit = baseDef.unit;
-    const role = inferMetricRole(name, index, direction);
+    let role = inferMetricRole(name, index, direction);
+    if ((entry.template ?? entry.id) === "cross-model-convergence") {
+      if (name === completionEstimand.metric) role = "primary";
+      else if (role === "primary") role = "diagnostic";
+    }
     const limitations = declaredLimitations.filter(limitation =>
       Array.isArray(limitation?.measurements) && limitation.measurements.includes(name),
     );
@@ -1219,12 +1223,13 @@ export function reduceStudyResults(input) {
       };
     });
 
+  const primaryMetric = templateId === "cross-model-convergence" ? completionEstimand.metric : metricsMeta[0]?.name ?? null;
   const outcome = versionMismatchCount > 0
     ? {
       decision: /** @type {ScientificDecision} */ ("abstain"),
       reason: `Detected ${versionMismatchCount} trial(s) with mismatched measurementVersion (expected v${measurementVersion}).`,
       confidenceLevel: 0.95,
-      primaryMetric: metricsMeta[0]?.name ?? null,
+      primaryMetric,
       referenceArm: effectiveRef,
       bestCandidateArm: null,
       minPairedSeedsRequired: 4,
@@ -1236,7 +1241,7 @@ export function reduceStudyResults(input) {
         decision: /** @type {ScientificDecision} */ ("abstain"),
         reason: "Factorial contrasts describe this synthetic model's response only; empirical predictive validity and causal intervention effects are unestablished.",
         confidenceLevel: 0.95,
-        primaryMetric: metricsMeta[0]?.name ?? null,
+        primaryMetric,
         referenceArm: effectiveRef,
         bestCandidateArm: null,
         minPairedSeedsRequired: 4,

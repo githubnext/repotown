@@ -15,7 +15,8 @@ calibrated forecasts. See the [matrix](../modeling-convergence.json).
 **Entities, state and scales.**
 
 One worker trial is one seed and one arm. Neither arm order nor worker count
-is a random input. The fixed cohort has one organization, team and repository,
+is a random input. Browser and host variants must preserve each registered
+arm's name and mask. The fixed cohort has one organization, team and repository,
 one excluded contributor and two competing campaign labels. Each revision
 has a qualified tuple (organization, repository, pull, head), cause, domain,
 category, arrival, eligibility and complexity. The task has no dependencies
@@ -152,7 +153,10 @@ is not payroll or total cost; absent or zero denominators give null.
 7. Quality and rework: native diagnostics only.
 8. Behavioral feedback: separate native factorial only.
 
-Report max minus min completed per matched block. Cross the calendar and
+The neutral primary endpoint `completionSpread` describes max minus min
+completed per matched block. Equivalence is evaluated on the underlying
+pairwise completion differences and factorial contrasts, not on an arm's
+change in spread or native throughput alone. Cross the calendar and
 service-law bundles under qualified staffing, reporting both − calendar −
 demand + neither for spread. Sequential changes alone do not identify causes.
 
@@ -191,7 +195,8 @@ do not promote a winner based on many comparisons.
 ```
 
 Use `/studies run cross-model-convergence` in Clover or `study_run` and
-`study_results` via `./repotown mcp`. Large MCP reports expose a compact
-classification summary and truncation hint. Inspect the trial `evidence`
+`study_results` via `./repotown mcp`. Large MCP reports, including foreground
+`study_run` results, expose a compact classification summary and truncation
+hint. Inspect the trial `evidence`
 JSON string for exact inputs, effective settings, individual receipts and
 probes. `fixed`, `verification` and `probes` are separate estimands.

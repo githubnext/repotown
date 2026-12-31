@@ -1,4 +1,4 @@
-import { compareConvergence, pairedDifference } from "./convergence.mjs";
+import { compareConvergence, contrasts, pairedDifference } from "./convergence.mjs";
 import { fingerprint, measureReviews, reviewPanel, verifyReviewInputs, workingHours } from "../engine/convergence-workload.js";
 import { mean } from "../engine/experiment-statistics.js";
 import { canonical } from "../engine/util.js";
@@ -18,6 +18,14 @@ const fixedMetrics = {
   waitingHours: { tolerance: 1, direction: "lower", approximation: true },
   peakQueue: { tolerance: .25, direction: "lower", approximation: true },
 };
+export const completionEstimand = Object.freeze({
+  metric: "completionSpread",
+  estimand: "paired-cross-model-completion-differences",
+  models: Object.freeze(["native", "portfolio", "twin"]),
+  contrasts, tolerance: fixedMetrics.completed.tolerance,
+  description: "Spread summarizes each seed. Assess all model pairs using signed and absolute differences of arm completions and factorial effects, not changes in spread.",
+});
+
 // Native-only diagnostics: zero is the reference for a directional effect,
 // not a claim that a practical adoption threshold has been validated.
 const verificationMetrics = {
@@ -82,7 +90,7 @@ function audit({ seed, arm, config, state }, evidence, inputs) {
       state.eligibleHours !== hours || state.requestedHours !== demand ||
       ["authorIdleHours", "competingAssignmentHours", "cleanMerges", "escapedDefects"].some(k => state[k] !== endogenous.values[k]))
     throw new Error("Unmatched convergence observations");
-  for (const name of ["native", "twin", "portfolio"]) {
+  for (const name of completionEstimand.models) {
     const { digest, effective, receipts, values } = fixed.models[name];
     const observed = measureReviews(expected, fixed.rows, new Map(Object.entries(receipts)), hours,
       values.occupiedHours, name !== "portfolio");
