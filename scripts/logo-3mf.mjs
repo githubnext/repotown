@@ -34,8 +34,9 @@ function mark(svg) {
   const paths = [...svg.matchAll(/<path fill="(#\w{6})" d="([^"]+)"/g)];
   if (!rect || paths.length !== TOPS.length) throw new Error("Update scripts/logo-3mf.mjs to match favicon.svg");
   const layers = paths.map(([, fill, d], i) => ({ fill, top: TOPS[i], boxes: outline(d) }));
-  // One AMS holds four filaments, so both green blocks share a color.
-  layers[2].fill = layers[1].fill;
+  // The streets and both green blocks share one spool; their heights distinguish them.
+  layers[1].fill = layers[0].fill;
+  layers[2].fill = layers[0].fill;
   return { size: Number(rect[1]), radius: Number(rect[2]), fill: rect[3], layers };
 }
 

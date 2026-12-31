@@ -60,7 +60,8 @@ node scripts/print-3mf.mjs public/repotown-mark.3mf --printer desk --print
 
 **Omit `--print` for an offline preview** of the sliced job and tray mapping.
 By default the first color uses tray 0, the second tray 1 and so on. Override
-with `--ams-map 3,0,1,2` for a four-color part loaded in that order. Use only
+with `--ams-map 3,0,1` for the mark if Black, Mistletoe Green and Pumpkin
+Orange are in those trays. The streets and both green blocks share one spool. Use only
 trusted RepoTown exports. Check that the printer profile, plate and loaded
 reels match and the bed is clear before using `--print`: it uploads and starts
 the job without a confirmation prompt.

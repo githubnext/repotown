@@ -13,7 +13,7 @@ function entry(zip, name) {
   throw new Error(`Missing ${name} in the archive`);
 }
 
-test("the printable mark matches the favicon and is one watertight four-color solid", async () => {
+test("the printable mark is one watertight solid with one green spool for streets and blocks", async () => {
   const svg = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
   const mark = readFileSync(new URL("../public/repotown-mark.3mf", import.meta.url));
   const generated = Buffer.from(await (await markJob(svg).file()).arrayBuffer());
@@ -24,10 +24,10 @@ test("the printable mark matches the favicon and is one watertight four-color so
   assert.deepEqual(settings, JSON.parse(readFileSync(new URL("../public/repotown-mark.json", import.meta.url), "utf8")));
   const reels = JSON.parse(entry(mark, "Metadata/reels.json"));
   assert.deepEqual(reels.map(reel => reel.target), settings.filament_colour);
-  assert.equal(new Set(reels.map(reel => reel.code)).size, 4);
-  assert.deepEqual(settings.filament_colour, ["#0D1117", "#5FED83", "#3FB950", "#BF8700"]);
+  assert.deepEqual(reels.map(reel => [reel.tray, reel.code]), [[0, "10101"], [1, "10502"], [2, "10301"]]);
+  assert.deepEqual(settings.filament_colour, ["#0D1117", "#3FB950", "#BF8700"]);
   for (const [, index, paint] of xml.matchAll(/<triangle .*? p1="(\d+)".*? paint_color="([^"]+)"/g))
-    assert.equal(paint, ["4", "8", "0C", "1C"][Number(index)]);
+    assert.equal(paint, ["4", "8", "0C"][Number(index)]);
 
   const points = [...xml.matchAll(/<vertex x="(.+?)" y="(.+?)" z="(.+?)"/g)].map(m => m.slice(1).map(Number));
   const triangles = [...xml.matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="(\d+)"/g)].map(m => m.slice(1).map(Number));
@@ -48,6 +48,9 @@ test("the printable mark matches the favicon and is one watertight four-color so
   const expected = 4 * ((32 * 32 - (4 - Math.PI) * 49) * 3 + 88 * 2 + 64 * (6 + 4 + 8));
   assert.ok(Math.abs(volume - expected) / expected < 0.001, `volume ${volume}, expected ${expected}`);
   assert.deepEqual([0, 1, 2].map(i => [Math.min(...points.map(p => p[i])), Math.max(...points.map(p => p[i]))]), [[0, 64], [0, 64], [0, 11]]);
-  assert.deepEqual([...xml.matchAll(/<m:color color="(.+?)"/g)].map(m => m[1]), ["#0D1117FF", "#5FED83FF", "#3FB950FF", "#BF8700FF"]);
-  assert.deepEqual([...new Set(triangles.map(t => t[3]))].sort(), [0, 1, 2, 3]);
+  assert.deepEqual([...xml.matchAll(/<m:color color="(.+?)"/g)].map(m => m[1]), ["#0D1117FF", "#3FB950FF", "#BF8700FF"]);
+  const tops = triangles.filter(([a, b, c]) => points[a][2] === points[b][2] && points[a][2] === points[c][2]);
+  for (const height of [5, 7, 9])
+    assert.deepEqual(new Set(tops.filter(([a]) => points[a][2] === height).map(t => t[3])), new Set([1]));
+  assert.deepEqual([...new Set(triangles.map(t => t[3]))].sort(), [0, 1, 2]);
 });

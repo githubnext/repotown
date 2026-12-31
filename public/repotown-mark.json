@@ -1,12 +1,10 @@
 {
   "filament_colour": [
     "#0D1117",
-    "#5FED83",
     "#3FB950",
     "#BF8700"
   ],
   "filament_type": [
-    "PLA",
     "PLA",
     "PLA",
     "PLA"

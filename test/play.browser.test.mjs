@@ -246,7 +246,7 @@ cityTest("The title screen links to printable stickers and board game downloads"
   assert.match(plan.command, /repotown-terrain-lawn\.3mf --printer desk --print$/);
   assert.match(plan.connect, /repotown-terrain-lawn\.3mf --connect p1s$/);
   assert.equal(plan.deepLink, "bambu-connect://import-file?path=%2Fprints%2FBlue%20%26%20green%20%231.gcode.3mf&name=Blue%20%26%20green%20%231&version=1.0.0");
-  assert.match(plan.markCart, /\/cart\.html#10101,10501,10502,10301$/);
+  assert.match(plan.markCart, /\/cart\.html#10101,10502,10301$/);
   assert.match(plan.cart, /\/cart\.html#10101$/);
   assert.equal(plan.product, "https://us.store.bambulab.com/products/pla-basic-filament?id=41078274654344");
   assert.deepEqual(plan.reels.map(reel => reel.target), plan.preset.filament_colour);
