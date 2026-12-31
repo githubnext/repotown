@@ -179,6 +179,7 @@ export function adoptionTrial(seed, arm, endogenous) {
   if (matchedInputs.seed !== seed || !["A", "B", "C", "D"].includes(arm) ||
       effective.reviewEffort !== "verification" || effective.verificationMinutes !== 15)
     throw new Error("Invalid adoption baseline");
+  /** @param {string} mode @param {number} [handoff] */
   function cell(mode, handoff = spatialProtocol.adoptionHandoffMinutes) {
     const policy = { version: 1, mode, ...(mode === "coordination" && { minutes: { handoff } }) };
     const { values, service, revisions, movement, ...actual } = run(seed, requested, {}, policy);

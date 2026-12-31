@@ -4,6 +4,7 @@ import { pairedDifference } from "./convergence.mjs";
 import { handoffs as minutes, spatialProtocol } from "../engine/convergence-spatial.js";
 
 const modes = ["legacy", "remote", "coordination", "physical"];
+/** @type {number} */
 const center = spatialProtocol.adoptionHandoffMinutes;
 const actions = ["code", "delegate", "review", "repair", "testing", "investigate"];
 const clocks = ["count", "crossRepository", "interrupted", "physicalSeconds", "coordinationSeconds",

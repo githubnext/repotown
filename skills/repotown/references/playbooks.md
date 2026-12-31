@@ -1122,7 +1122,7 @@ resolves the action's mode; `requiresRoute(ctx, job)` reports its route rule.
 `workIdentity(ctx, job)` returns `{ repository, team, action, target }` for
 the owner's next comparison, not the lot visited. `workTransition(ctx, job,
 previous, cause, routeSeconds)` takes that previous identity or `null`,
-`assignment`, `brief`, `response`, `verify` or `return`, and route seconds
+`assignment`, `brief`, `response`, `verify`, `incident` or `return`, and route seconds
 or `false` for no route. It returns eligibility and reason, owner, resource,
 destination, crossing flags, named active `charges` in seconds and
 `scientificSeconds = physicalSeconds + coordinationSeconds + waitingSeconds`.

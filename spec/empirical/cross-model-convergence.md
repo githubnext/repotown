@@ -383,3 +383,148 @@ inspection hours; removing transit changed completions by +2.625 [2.125,
 on disjoint five-hour towns 1.78125, 1.78125 and 0.375 respectively.
 Better agreement with a game mechanic is not evidence that a workplace
 incurs a one-hour delay or that the enterprise models should adopt it.
+
+## Phase 2D.1b: spatial sensitivity
+
+**Protocol.** The registered recipe now pins measurement v2 and transition
+schema 1. Use the reproduction commands above; the expanded receipts are
+under `convergence.spatial` (MCP compact diagnostic: `diagnostics.spatial`).
+For the original worker pass a Study JSON file containing
+`{"id":"convergence-historical","template":"cross-model-convergence","measurementVersion":1}`.
+Unversioned worker inputs and persisted observations are v1, not an instruction
+to upgrade. Do not relabel a v1 archive as v2. Source changes can invalidate
+the original implementation fingerprint even when trial observations match.
+Compare like protocols only. New digital-work studies should declare remote
+or explicit coordination, not inherit a town's movement assumption.
+
+**Design.** These are exploratory structural sensitivities on the eight
+published seeds, not the independent panel above. Use the existing whole-seed
+paired bootstrap and tolerance rules. Each arm-seed contains the historical
+controls and fresh nested worlds, not independent replicates. Work identity
+and the existing calendar/assignment scheduler govern transitions; see the
+[audit and cost owners](spatial-coupling.md#after-transition-schema-1).
+No added transition draws, empirical calibration, new scheduler, changes to
+verification effort or policy optimization. Geography is not a proxy for
+team structure. Interactions are differences of paired differences, not
+differences of confidence limits. Many endpoints and few seeds: intervals
+are exploratory, not simultaneous; the scientific decision remains abstain.
+
+### A. Historical reproduction
+
+All 32 v1 trial records matched the pre-change run including both evidence
+trees. Arm D: legacy 4.000, zero 6.375, reviewer-only remote 6.375,
+15-minute coordination 6.000, twin and portfolio each 7.375 first verdicts.
+Of 12 occupied hours, 5.892 were inspection, 5.944 travel, 0.100 setup and
+0.064 acquiring focus. These execution-only controls retain the original
+selection quotes. Do **not** substitute the general-policy estimate below.
+
+### B. Activity and timing
+
+Study H measures implementation, delegation, supervision, review, repair,
+testing and organization-wide occupation. An auxiliary arm A cohort per seed
+isolates timed response: one author and issue, equal chances of 0/1 minute
+start delay and 120/121 minutes of coding, local tests, one ten-minute
+emergency at 09:30 and a 10:45–11:00 meeting. One-minute ticks from 09:00
+to 17:00. Every cell submitted; the emergency interrupted one legacy trip.
+Mean submission lead was 3.520 h legacy/physical, 2.537 instant/remote,
+2.870 with 15-minute handoff and five-minute escalation. Mean occupied
+seconds were 12670.5, 9131.5 and 10331.5 respectively at 7815 productive
+seconds, including 600 response seconds. Meeting time was 900 seconds,
+local test exposure 67.5. This is a board interruption, not a change to
+production incident generation. No quality inference from a single task.
+See `activity`, `adoption.modes.*.activities` and `arms` for exposure,
+including actions with no separate transition. Missing denominators are
+not zero. Lead time conditional on delivery excludes unfinished demand.
+
+### C. Geography
+
+In D compare end-of-shift board saves, RNG, observation and entities exactly,
+excluding actor pose/path and presentation duration. Compact vs dispersed
+(sum of road lengths from Hall 50 vs 251), reversed lot assignment, and a
+separate pair relocating the occupied briefing room gave **0/24** remote
+differences. A shared two-repository board served both and averaged 2.75
+switches. The browser test separately compares actual WebGL and headless
+execution with camera changes and both motion preferences. Unavailable
+destinations, interrupted clocks and cancellation are differential fixtures,
+not added seed replications.
+
+With **120 simulated seconds per tile** (exploratory, not a default),
+dispersion raised transit from 1.138 to 6.321 h, cut inspection from
+10.473 to 5.513 h and reduced completions 6.375 → 4.125 (paired difference
+−2.250, 95% interval [−2.750, −1.750]). This physical control prices
+the route, not the renderer's interpolation speed.
+
+### D. Coordination
+
+General handoffs of 0/5/15/30/60 minutes produced 6.250/6.250/6.000/5.375/4.000
+D verdicts. Compare dose minus zero within each seed, then difference those
+responses across staffing, specialization, repository count, dedicated vs
+shared teams, split calendar and fragmentation (`coordination.interactions`).
+At 60 minutes the second reviewer changed the dose response by +0.875
+[0.500, 1.250] verdicts at low intake, zero at high intake. Two repositories
+vs one changed it by zero; specialization and dedicated teams each by
+−0.250 [−0.625, 0]. Unit fragments preserve demand, not item count:
+compare delivered hours (+0.036), not verdicts. Dedicated boards have
+disjoint capacity. None of these contrasts identifies a real handoff cost.
+
+### E. Remaining cross-model differences
+
+The full remote policy also changes offer estimates and communication;
+the shift-close service comparison is **not** the archived execution-only
+override. D completed 6.250 (+2.250 [2.000, 2.625] vs historical), with
+11.548 h delivered, 11.779 occupied, no scientific transit and 7.685 h of
+board presentation. Mean completion spread across A–D changed from 1.844
+to 0.563. For D, replaying remote dispatch order retained the 1.125 gap;
+fluid and indivisible FIFO both delivered 7.375. Whole-hour matched quotes
+added no rounding; the large fractional stress lost 0.750 verdicts. Including
+the ineligible author in aggregate capacity raised the gap to 1.750. An
+eight-hour shift closed it. Remote native left 1.750 partial jobs vs 0.250
+in each pool. These counterfactuals overlap: do not sum them, assign the
+residual to one mechanism, or impute review quality, individual paths,
+eligibility or within-week portfolio waiting to aggregate models.
+
+### Verification paradox: unchanged bundled adoption
+
+Fresh Study H worlds use the same keyed intake, four authors, four days,
+two reviewers (B−A) or four (D−C). Adoption changes access **and** strategy.
+Added peers can also participate in automation. Preserve the original
+agent verification policy (15 minutes per unit); do not infer an independent
+review-effort effect. Physical here uses the historical nonempty-trip hour,
+not the distance experiment. Below are **assisted minus manual** paired
+means; hours unless counts. Productive implementation excludes transit;
+review waiting is summed request time, not occupied capacity.
+
+| B−A | Legacy | Remote | 15 min | Physical |
+|---|---:|---:|---:|---:|
+| Productive implementation | −68.190 | −71.922 | −71.477 | −68.190 |
+| Supervision | 2.583 | 2.546 | 2.550 | 2.583 |
+| Ready obligations | 19.625 | 20.125 | 21.000 | 19.625 |
+| Author idle | 102.669 | 99.612 | 93.207 | 102.669 |
+| Review preparation | 14.817 | 17.119 | 17.630 | 14.817 |
+| Inspection | −15.297 | −17.747 | −16.089 | −15.297 |
+| Reviewer transit | 7.308 | 0 | 0 | 7.308 |
+| Review waiting | 304.542 | 222.068 | 271.423 | 304.542 |
+| Testing | 1.756 | 2.729 | 2.501 | 1.756 |
+| Introduced defects | 7.750 | 7.500 | 5.750 | 7.750 |
+| First discoveries | 1.750 | 3.000 | 2.625 | 1.750 |
+| Latent escapes | 1.875 | 2.250 | 1.625 | 1.875 |
+| Transitions | 31.000 | 33.750 | 33.500 | 31.000 |
+| Submissions | 5.625 | 4.875 | 5.375 | 5.625 |
+| Clean merges | −0.875 | 0 | 0.125 | −0.875 |
+
+With two reviewers, mean clean merges (manual → assisted) were 4.375 →
+3.500, 4.875 → 4.875, 4.625 → 4.750 and 4.375 → 3.500. The apparent
+sign change is **inconclusive**. Relative to legacy the interaction is
++0.875 [−0.250, 1.753] remote and +1.000 [0, 2.250] coordination. Across
+the five doses the clean-merge effects are 0/0/+0.125/0/−1.625, all
+inconclusive. With four reviewers the advantage persists (+2.125, +1.875,
++2.125, +2.125); remote interaction −0.250 [−1.125, 0.625]. No supported
+direction reversal. Assisted work consistently generates more review demand,
+discoveries and escapes despite less active inspection. Extra waiting is
+supported with two reviewers but inconclusive with four. Transit removal
+reduces the two-reviewer waiting contrast by 82.474 request-hours, while
+the submission advantage shrinks by 0.750. More transitions do not imply
+more transit: total legacy travel fell 20.089 → 18.481 h even as reviewer
+travel rose. These data show sensitivity of resource use and throughput,
+not that transition count mediates clean delivery or that automation
+independently improves detection. No inference about real productivity.

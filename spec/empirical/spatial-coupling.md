@@ -184,3 +184,78 @@ the baseline; `scripts.js` names are distinct from same-named playbooks.
   per portfolio slot (`world.js:547`); do not equate those clocks.
   `portfolio.js:338–344,570–574,606–611` charges logical move, switch and
   handoff costs without city geometry.
+
+## After: transition schema 1
+
+The unit below is a **native playbook** activity, not a claim that every
+activity has a path. Y = ordinary nonempty legacy route, N = no own
+movement charge, I = inherits a parent or shared capacity, M = conditional.
+Time means incremental scientific time for movement, not the service itself.
+Blocking means occupying or delaying the person because of movement.
+Outcome includes eligibility, timing and queue order, not only final counts.
+
+| Family | Move | Time | Block | Outcome | Classification and current owner |
+|---|---|---|---|---|---|
+| Manual implementation | Y | Y | Y | Y | Accidental digital tax; personal departure, then coding |
+| Agent delegation | N | N | N | I | Intentional brief and agent runtime; synchronization is explicit |
+| Agent supervision | M | M | M | Y | Accidental clarification trip; reply and return, not agent execution |
+| Review | Y | Y | Y | Y | Accidental transit; setup, inspection and validation remain separate |
+| Testing | M | M | M | Y | Personal specification/test work departs; local tests, CI and runners do not |
+| Diagnosis | Y | Y | Y | Y | Accidental investigation travel; CI notification has no path |
+| Repair | M | M | M | Y | Personal repair departs; agent repair and rework inherit their own task |
+| Incident response | N | N | I | I | Intentional production allocation; timed board escalation, no inferred dispatch |
+| Security operations | N | N | I | I | Intentional timed interruption; subsequent assigned fixes use normal departure |
+| Meetings | M | N | N | I | Presentation-only seats; intentional calendar and interrupted task resumption |
+| Organizational work | M | M | M | Y | PM and chat depart; investment, mentoring, community and broadcasts are logical in remote |
+| Cross-repository work | I | I | I | Y | Identity is organizational, not a building; optional explicit switch and authorization |
+| Campaign execution | I | I | I | I | Native leases inherit town settings; portfolio switches are intentional abstract costs |
+| Meals/social | M | N | M | Y | Intentional social window; physical cafeteria gate only under routed policy |
+
+**Census using the same grep above**, adding `present|advancePresentation`
+to the command alternatives: **13** potential scientific input sites
+(three readiness, four departure/arrival including instantaneous and
+physical return, two proximity, three room, one dinner). The extra site
+checks physical return arrival. In eligible remote digital board work with idle or
+ambient residents **zero** consume presentation as a scientific gate.
+Readiness still protects real scripted work and portal starts, not tagged
+walks. Room commands still choose pose/seat or no animation, not attendance.
+Other live commands: four retained plus three new presentation sites
+(`present` and two interval paths through `advancePresentation`). Six
+save/inspection sites remain. The three independent timing assumptions
+(two offer quotes and one deferred return) become **zero**: use one
+forecast and the actual route on resumption. Two policy implementations
+(ordinary execution and review override) become **one** resolver, including
+the historical override adapter. Fourteen families now have explicit
+semantics above; this is not fourteen new cost knobs. Before there was no
+scenario-wide policy, only the reviewer experiment.
+
+### Ownership and limits
+
+| Cost | Authoritative charge |
+|---|---|
+| Transit and organizational coordination | Policy quotes; scheduler spends waiting, effort and required travel sequentially. Objective handoffs and senior repair transfers retain priority. |
+| Context and readiness | Flow owns focus/recovery; review lifecycle owns setup. Optional substitute preparation requires zero setup; context acquisition excludes flow-owned actions. |
+| Implementation, testing, agent computation | Task, runner and agent clocks. Brief/reply/verification coordination does not replace their service. |
+| Queueing and attendance | Review ledger records waiting; meeting clock owns attendance even when a room cannot be drawn. No second bill for seating. |
+| Occupation | Scheduled = occupied + blocked + idle. Transition waiting is blocked; coordination and physical travel are occupied. Cognitive time overlaps; interruptions count once per paused transition. |
+| Presentation | World advances existing paths in simulated seconds. `presentationSeconds` records board-managed animation only, never capacity; ordinary scripted walks are outside this measure. |
+
+The [configuration reference](../../skills/repotown/references/playbooks.md#work-transitions)
+specifies charge conditions. A failed required route cancels the claim;
+missing scenery cannot invalidate remote work. Removing actual repository
+work, changing its head, losing eligibility or an actor can still cancel it.
+Remote work may finish mid-walk: the actor continues, is redirected from
+the current pose on another assignment, or resumes ambient behavior on
+release. The nominal one-hour visual budget is not an eligibility deadline.
+Ambient patrol, greeting and wandering use separate presentation random
+streams in independent modes. Rendering and interpolation consume neither
+board draws nor service. The clock step remains a scientific input; frame
+rate is not a substitute for changing it.
+
+Scripted gameplay waits, lessons, courier delivery, launches, production
+allocation, spatial challenges and portal arrivals remain intentional.
+Passive replay and data agents are presentation-only. Dependence on the
+timing of arbitrary mixed gameplay scripts is **unresolved for scientific
+use**: a script can itself mutate the repository. Do not infer invariance
+for such workloads from the controlled board comparisons. No calibration
+or empirical estimate of commute or coordination time is available.
