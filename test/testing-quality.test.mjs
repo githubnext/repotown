@@ -1448,15 +1448,31 @@ test("scientific validation discrepancy reassessment classifies all 4 post-#597 
   const starvation = byId.get("maintenance-starvation-decay");
   assert.equal(starvation.diagnostics.passedAfterConsolidation, false);
   assert.equal(
-    starvation.diagnostics.equalizedBudgetStarvedEscapedDefects >
+    starvation.diagnostics.historicalApproximationEscapedDefects >
       starvation.diagnostics.rawStarvedEscapedDefects,
     true,
   );
 
   const agentIndep = byId.get("independent-review-plus-exploration-for-agents");
   assert.equal(agentIndep.diagnostics.passedAfterConsolidation, false);
-  assert.equal(agentIndep.diagnostics.unconfoundedDirectionMatched, true);
-  assert.equal(agentIndep.diagnostics.unconfoundedHeldOutEscapedDelta < 0, true);
+  assert.equal(agentIndep.diagnostics.historicalBundle.confounded, true);
+  assert.equal(agentIndep.diagnostics.historicalBundle.heldOutDelta, -14.333);
+  const { paired } = agentIndep.diagnostics;
+  assert.equal(paired.effects.length, 7);
+  for (const effect of paired.effects) {
+    assert.deepEqual(effect.factors, [effect.arm]);
+    assert.equal(effect.decision, "insufficient-evidence");
+    assert.equal(effect.ci95.length, 2);
+  }
+  for (const { factors: [a, b], interaction } of paired.factorial) {
+    const outcome = id => paired.exposure[id].escapedDefects;
+    assert.ok(Math.abs(interaction.delta - (outcome(`${a}+${b}`) - outcome(a) - outcome(b) + outcome("control"))) < .0003);
+  }
+  const fixed = starvation.diagnostics.fixedCreation.exposure;
+  assert.equal(fixed.control.plannedCreationHours, fixed.starved.plannedCreationHours);
+  assert.notEqual(fixed.starved.plannedMaintenanceHours, fixed.control.plannedMaintenanceHours);
+  assert.throws(() => reassessValidationDiscrepancies({ heldOutSeeds: [11] }), /disjoint/);
+  assert.throws(() => reassessValidationDiscrepancies({ heldOutSeeds: [1, 1] }), /distinct/);
 });
 
 test("Section 13 invariant matrix: deterministic non-redrawing, failed repair, reviewer-to-fixer eligibility, false-positive/flaky checks, mid-repair restore, and observational purity (Phase 2C.7)", () => {

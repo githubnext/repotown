@@ -4,6 +4,7 @@
 // Pure browser+Node engine module; zero Node-only imports.
 
 import { testingSimulation } from "./testing-study.js";
+import { pairedMaintenanceEffects, pairedVerificationEffects, validateTestingSeeds, verificationControl } from "./testing-contrasts.js";
 import { clamp, fail, isObject, random } from "./util.js";
 
 export const EPISTEMIC_CATEGORIES = Object.freeze([
@@ -127,7 +128,7 @@ export const TESTING_VALIDATION_DISCREPANCIES = Object.freeze([
       "structural-model-inadequacy",
     ]),
     summary: "The held-out intervention switches `strategy: \"ai-generated\", agentSharePct: 85` to `strategy: \"hybrid\", agentSharePct: 30`, which disables `isAgenticStrategy` (`0` agentic tests generated, ignoring `sameAgentForTests`/`differentModelFamily`/`independentSpec`) and alters `testingWorkloadCalendar`'s exogenous defect stream.",
-    phase2cResolution: "Preserved as a machine-readable scientific limitation. Unconfounded counterfactual holding `strategy: \"ai-generated\", agentSharePct: 85` fixed while isolating agent independence and human assertion review reduces `escapedDefects` on both calibration (`-8.667`) and held-out (`-14.333`) seeds.",
+    phase2cResolution: "The historical -8.667 calibration and -14.333 held-out contrasts bundle identity, family, specification, property checks and review. Neither identifies an agent identity effect. Compare paired single-factor exposures and interactions instead.",
     deferredPhase: "2D-2G",
   }),
 ]);
@@ -959,6 +960,8 @@ export function validateHeldOutInterventions({
   calibrationSeeds = [11, 29, 47],
   heldOutSeeds = [101, 137, 173],
 } = {}) {
+  validateTestingSeeds(calibrationSeeds);
+  validateTestingSeeds(heldOutSeeds);
   const seen = new Set(calibrationSeeds);
   if (heldOutSeeds.some(s => seen.has(s))) {
     fail("Held-out intervention validation requires seeds disjoint from calibrationSeeds");
@@ -1118,7 +1121,11 @@ export function reassessValidationDiscrepancies({
   heldOutSeeds = [101, 137, 173],
   patterns = null,
   heldOutInterventions = null,
+  verificationLevels = {},
 } = {}) {
+  validateTestingSeeds(calibrationSeeds);
+  validateTestingSeeds(heldOutSeeds);
+  if (heldOutSeeds.some(s => calibrationSeeds.includes(s))) fail("Reassessment requires disjoint seed panels");
   const patternReport = patterns ?? evaluateReferencePatterns({ seeds: calibrationSeeds });
   const heldOutReport = heldOutInterventions ?? validateHeldOutInterventions({ calibrationSeeds, heldOutSeeds });
   const patternById = new Map(patternReport.results.map(r => [r.id, r]));
@@ -1130,8 +1137,6 @@ export function reassessValidationDiscrepancies({
   const volVolatile = runScenario(volSpec.treatmentConfig, volSpec.steps, calibrationSeeds);
   const stableIntroduced = volStable.mean.uniqueConfirmedDefects + volStable.mean.escapedDefects;
   const volatileIntroduced = volVolatile.mean.uniqueConfirmedDefects + volVolatile.mean.escapedDefects;
-  const stableAccrualCost = volStable.mean.testingCost + volStable.mean.maintenanceBacklog;
-  const volatileAccrualCost = volVolatile.mean.testingCost + volVolatile.mean.maintenanceBacklog;
 
   // Counterfactual 2: maintenance-starvation-decay with equalized new-asset creation budget (~31% of total budget)
   const starvSpec = REFERENCE_PATTERNS.find(p => p.id === "maintenance-starvation-decay");
@@ -1141,30 +1146,19 @@ export function reassessValidationDiscrepancies({
     exploratorySharePct: 0,
   }, starvSpec.steps, calibrationSeeds);
 
-  // Counterfactual 3: unconfounded agent independence on held-out seeds (fixed strategy & workload)
-  const agentControlCfg = {
-    strategy: "ai-generated",
-    orgArchetype: "saas",
-    agentSharePct: 85,
-    sameAgentForTests: 1,
-    differentModelFamily: 0,
-    independentSpec: 0,
-    humanAssertionReviewPct: 15,
-  };
-  const agentUnconfoundedCfg = {
-    strategy: "ai-generated",
-    orgArchetype: "saas",
-    agentSharePct: 85,
+  // Reproduce the original policy bundle on the original calendar, separately
+  // from controlled comparisons. Do not change the published workload model.
+  const historicalBundle = {
+    ...verificationControl,
     sameAgentForTests: 0,
     differentModelFamily: 1,
     independentSpec: 1,
     propertyValidation: 1,
     humanAssertionReviewPct: 80,
   };
-  const agentCalCtrl = runScenario(agentControlCfg, 16, calibrationSeeds);
-  const agentCalTrt = runScenario(agentUnconfoundedCfg, 16, calibrationSeeds);
-  const agentHeldCtrl = runScenario(agentControlCfg, 16, heldOutSeeds);
-  const agentHeldTrt = runScenario(agentUnconfoundedCfg, 16, heldOutSeeds);
+  const policyDelta = seeds => Number((runScenario(historicalBundle, 16, seeds).mean.escapedDefects -
+    runScenario(verificationControl, 16, seeds).mean.escapedDefects).toFixed(3));
+  const maintenance = pairedMaintenanceEffects(volSpec, starvSpec, calibrationSeeds);
 
   const counterexamples = {
     "weak-oracle-coverage-gap": {
@@ -1178,14 +1172,15 @@ export function reassessValidationDiscrepancies({
       passedAfterConsolidation: Boolean(patternById.get("interface-volatility-maintenance")?.passed),
       exogenousIntroducedDefectDelta: Number((volatileIntroduced - stableIntroduced).toFixed(3)),
       unpaidBacklogDeltaUsd: Number((volVolatile.mean.maintenanceBacklog - volStable.mean.maintenanceBacklog).toFixed(3)),
-      stableAccrualCostUsd: Number(stableAccrualCost.toFixed(3)),
-      volatileAccrualCostUsd: Number(volatileAccrualCost.toFixed(3)),
+      interfaceOnly: maintenance.interfaceOnly,
     },
     "maintenance-starvation-decay": {
       before: PHASE_2C_BASELINE_VALIDATION.metrics["maintenance-starvation-decay"],
       after: patternById.get("maintenance-starvation-decay")?.metrics ?? null,
       passedAfterConsolidation: Boolean(patternById.get("maintenance-starvation-decay")?.passed),
-      equalizedBudgetStarvedEscapedDefects: Number(equalizedStarved.mean.escapedDefects.toFixed(3)),
+      historicalApproximationEscapedDefects: Number(equalizedStarved.mean.escapedDefects.toFixed(3)),
+      fixedTotal: maintenance.fixedTotal,
+      fixedCreation: maintenance.fixedCreation,
       rawStarvedEscapedDefects: Number((patternById.get("maintenance-starvation-decay")?.metrics?.starvedEscapedDefects ?? 0).toFixed(3)),
       maintainedEscapedDefects: Number((patternById.get("maintenance-starvation-decay")?.metrics?.maintainedEscapedDefects ?? 0).toFixed(3)),
     },
@@ -1193,11 +1188,8 @@ export function reassessValidationDiscrepancies({
       before: PHASE_2C_BASELINE_VALIDATION.metrics["independent-review-plus-exploration-for-agents"],
       after: heldOutById.get("independent-review-plus-exploration-for-agents") ?? null,
       passedAfterConsolidation: Boolean(heldOutById.get("independent-review-plus-exploration-for-agents")?.directionMatched),
-      unconfoundedCalibrationEscapedDelta: Number((agentCalTrt.mean.escapedDefects - agentCalCtrl.mean.escapedDefects).toFixed(3)),
-      unconfoundedHeldOutEscapedDelta: Number((agentHeldTrt.mean.escapedDefects - agentHeldCtrl.mean.escapedDefects).toFixed(3)),
-      unconfoundedDirectionMatched:
-        agentCalTrt.mean.escapedDefects < agentCalCtrl.mean.escapedDefects &&
-        agentHeldTrt.mean.escapedDefects < agentHeldCtrl.mean.escapedDefects,
+      historicalBundle: { confounded: true, calibrationDelta: policyDelta(calibrationSeeds), heldOutDelta: policyDelta(heldOutSeeds) },
+      paired: pairedVerificationEffects({ seeds: heldOutSeeds, levels: verificationLevels }),
     },
   };
 
@@ -1207,6 +1199,7 @@ export function reassessValidationDiscrepancies({
   }));
 
   return {
+    assessmentVersion: 2,
     taxonomy: VALIDATION_DISCREPANCY_CAUSES,
     beforeSummary: {
       patternsPassedCount: PHASE_2C_BASELINE_VALIDATION.patternsPassedCount,
