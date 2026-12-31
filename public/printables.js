@@ -223,7 +223,7 @@ if (pieceViewer) {
       const img = box?.querySelector("img.mark");
       if (canvas && pieceViewer.attach(canvas, "repotown-mark", () => mesh)) {
         canvas.hidden = false;
-        if (img) img.hidden = true;
+        if (img instanceof HTMLImageElement) img.hidden = true;
       }
     })
     .catch(() => {});
