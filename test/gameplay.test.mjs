@@ -4,6 +4,7 @@ import { createGameplay, replayWorkshop } from "../src/engine/gameplay.js";
 import { defineGames } from "../src/engine/gameplay-definition.js";
 import { delivery, productChecks } from "../src/engine/gameplay-delivery.js";
 import { gradeStrategies } from "../src/engine/gameplay-graders.js";
+import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 import catalog from "../src/engine/gameplay.contributes.json" with { type: "json" };
 import { createStudiesService } from "../src/studies/api.mjs";
 import { gameplayFamilies, resolveStudy, studyValue } from "../public/studies.js";
@@ -15,10 +16,19 @@ const automate = { week: 2, task: "tests", action: "prTests" };
 test("every declared campaign game validates and replays with its explicit scenario", () => {
   assert.equal(defineGames(catalog).length, catalog.contributes.length);
   for (const contribution of catalog.contributes) {
-    const report = replayWorkshop({ definition: JSON.stringify(contribution),
-      gameVersion: contribution.game.version, week: 1 }).report;
+    const { model, report } = replayWorkshop({ definition: JSON.stringify(contribution),
+      gameVersion: contribution.game.version, week: 1 });
     assert.equal(report.game.id, contribution.id);
     assert.equal(report.current.week, 1);
+    const rows = model.transactions();
+    const totals = reconcileEconomics([...rows, ...JSON.parse(JSON.stringify(rows))]);
+    assert.equal(totals.transactions, rows.length);
+    assert.equal(totals.unattributed, 0);
+    assert.equal(totals.quantities.humanHours, report.current.human);
+    assert.equal(totals.quantities.runnerHours ?? 0, report.current.runnerHours);
+    assert.ok(Math.abs(totals.currencies.USD.expenditure - report.economics.expenditure) < 1e-8);
+    assert.equal(totals.currencies.USD.revenue, report.economics.revenue);
+    assert.equal(report.economics.realizedSavings, null);
   }
 });
 
@@ -40,6 +50,11 @@ test("a clean installation pays the quoted investment once, and a loss of 100% i
   const after = model.snapshot().assets[0];
   assert.equal(after.cost - asset.cost, quote.marginal);
   assert.equal(after.grossHours - (after.humanHours - asset.humanHours), quote.released);
+  const { economics, grades: closing } = model.snapshot();
+  const { currencies: { USD } } = reconcileEconomics(model.transactions());
+  assert.equal(USD.avoidedCost, economics.avoidedCost);
+  assert.equal(USD.opportunityCost, closing.opportunityCost);
+  assert.equal(USD.revenue - USD.expenditure, economics.profit);
 });
 
 test("From Zero gates technology on delivery, hires into the portfolio and pays to simplify future work", () => {
@@ -107,12 +122,30 @@ test("named Studies resolve to the same frozen game contributions in the browser
   const arms = ["Mature/manual", "Mature/focused"];
   const variant = await service.create({ id: "test-mature", from: "automation-break-even", arms, seeds: [97] });
   assert.deepEqual(Object.keys(variant.spec.arms), arms);
+  const plan = await service.plan("automation-break-even", { arms });
+  assert.deepEqual(plan.arms.parameterCombinations, variant.spec.arms);
+  for (const invalid of [[arms[0], arms[0]], ["Mature/unknown"]]) {
+    const spec = { id: "bad-selection", template: "automation-break-even", arms: invalid };
+    await assert.rejects(resolveStudy(spec), /distinct|Unknown arm/);
+    await assert.rejects(service.plan(spec.template, { arms: invalid }), /distinct|Unknown arm/);
+  }
   assert.equal((await resolveStudy(variant.spec)).entry.primary, "savings");
   assert.equal((await service.describe(variant.spec)).metrics.estimands[0].metric, "savings");
   const { properties } = await service.schema("strategic-diversity");
   const defaults = Object.fromEntries(["family", "steps", "seeds", "arms"].map(k => [k, properties[k].default]));
   const derived = await service.describe({ id: "test-diversity", template: "going-viral", ...defaults });
   assert.deepEqual(derived.design, (await service.describe("strategic-diversity")).design);
+});
+
+test("a missing endpoint invalidates only its own matched scenario", () => {
+  const arms = ["Rare/manual", "Recurring/manual", "Rare/focused", "Recurring/focused"];
+  const rows = arms.map((arm, index) => ({ arm, seed: 7, state: {
+    uptime: index / 4, featureVelocity: index, gameAccepted: Number(index === 2), reachability: index === 3 ? -1 : 1,
+  } }));
+  const { scenarios } = gradeStrategies(rows, arms, [7]);
+  assert.deepEqual(scenarios.Rare.wins, { manual: 0, focused: 1 });
+  assert.deepEqual(scenarios.Rare.gatePasses, { manual: 0, focused: 1 });
+  assert.equal(scenarios.Recurring, null);
 });
 
 function qualityGame(quality, decisions = [], week = 10) {

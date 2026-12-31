@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createActionRuntime } from "../src/engine/action-runtime.js";
 import { createCAO, inventoryBatch } from "../src/engine/cao.js";
+import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 import { repoAssist, repoAssistAdapter, repoSignals } from "../src/engine/repo-assist.js";
 import { createAutomation, campaignFactorial } from "../src/engine/automation-study.js";
 import { pairedTeams } from "../src/engine/automation-analysis.js";
@@ -14,6 +15,49 @@ function advance(sim, steps) {
 }
 
 const inventory = [4, 1, 3, 2].map(id => ({ id, name: `org/r${id}` }));
+
+test("an unstarted cancellation releases the claim without spending credits or runner time", () => {
+  const runtime = createActionRuntime({ capacity: 1 });
+  const cao = createCAO({ seed: 1, inventory, campaigns: [repoAssist({ repositories: 4 })], budget: 30, concurrency: 2 },
+    { runtime: () => runtime, observe: () => null }, { "repo-assist": repoAssistAdapter });
+  cao.tick(0);
+  runtime.cancel(cao.save().jobs[0].run);
+  cao.tick(1);
+  const { history, spent, reserved } = cao.snapshot();
+  const rows = history.flatMap(e => e.transaction ? [e.transaction] : []);
+  assert.deepEqual(rows.map(r => r.stage), ["reserved", "released"]);
+  assert.equal(spent + reserved, 0);
+  assert.deepEqual(reconcileEconomics(rows).outstanding, {});
+  assert.deepEqual(runtime.transactions(), []);
+});
+
+test("a CAO reservation rejoins its Actions attempt after JSON restore and settles once", () => {
+  const config = { seed: 1, inventory, campaigns: [repoAssist({ repositories: 4 })], budget: 30, concurrency: 2 };
+  const open = (runtime, saved = null) => createCAO(config, { runtime: () => runtime, observe: () => null },
+    { "repo-assist": repoAssistAdapter }, saved);
+  const runtime = createActionRuntime({ capacity: 1 }), cao = open(runtime);
+  cao.tick(0);
+  runtime.advance(10);
+  const [actions, wallet] = JSON.parse(JSON.stringify([runtime.snapshot(), cao.save()]));
+  wallet.jobs[0].reservation = Object.fromEntries(Object.entries(wallet.jobs[0].reservation).reverse());
+  const restoredRuntime = createActionRuntime({}, actions), restored = open(restoredRuntime, wallet);
+  assert.equal(restored.snapshot().reserved, 1);
+  assert.throws(() => open(restoredRuntime, { ...wallet, bank: { ...wallet.bank, wallet: 0 } }), /Unbalanced CAO wallet/);
+  wallet.jobs[0].credits++;
+  assert.throws(() => open(restoredRuntime, wallet), /reservation/);
+  for (const [runner, coordinator] of [[runtime, cao], [restoredRuntime, restored]]) {
+    runner.advance(3600);
+    coordinator.tick(1);
+  }
+  assert.deepEqual(restored.snapshot(), cao.snapshot());
+  const claims = restored.snapshot().history.flatMap(e => e.transaction ? [e.transaction] : []);
+  const services = restoredRuntime.transactions();
+  const report = reconcileEconomics([...claims, ...services, ...claims, ...services]);
+  assert.equal(report.transactions, 2);
+  assert.equal(report.quantities.credits, 1);
+  assert.equal(report.quantities.runnerHours, services[0].quantities.runnerHours);
+  assert.deepEqual(report.outstanding, {});
+});
 
 test("bounded numeric discovery, exact-target routing, rollout, worker ceiling and suspension", () => {
   const batch = inventoryBatch(inventory, { "cell-count": 2, "cell-index": 0, "batch-size": 1, "batch-index": 1 });
@@ -35,15 +79,24 @@ test("bounded numeric discovery, exact-target routing, rollout, worker ceiling a
     outcome: () => ({ outcome: "success", effect: "label", evidence: { target: "issue" } }),
     apply: (_context, task) => { applied.push(task.worker); return { status: "triaged" }; },
   };
-  const setup = () => createCAO({ inventory, campaigns: [spec], budget: 30, concurrency: 3, seed: 1 },
-    { runtime: () => runtime, observe: () => signals, context: () => ({ private: true }) }, { "repo-assist": model });
+  const setup = (saved = null) => createCAO({ inventory, campaigns: [spec], budget: 30, concurrency: 3, seed: 1 },
+    { runtime: () => runtime, observe: () => signals, context: () => ({ private: true }) }, { "repo-assist": model }, saved);
   const cao = setup();
   const tick = hour => { runtime.advance(hour * 3600); cao.tick(hour); };
   tick(0);
   assert.equal(cao.snapshot().reserved, 1);
   tick(.25);
   assert.equal(cao.snapshot().reserved, 12);
+  const checkpoint = JSON.parse(JSON.stringify(cao.save()));
+  assert.deepEqual(setup(checkpoint).snapshot(), cao.snapshot());
+  const review = checkpoint.jobs.find(job => job.trace.mode === "review");
+  review.trace.mode = "live";
+  assert.throws(() => setup(checkpoint), /reservation/);
+  review.trace.mode = "review";
+  checkpoint.jobs[0].task.target = "different";
+  assert.throws(() => setup(checkpoint), /reservation/);
   tick(2);
+  assert.deepEqual(runtime.transactions().filter(row => row.automation !== spec.id).map(row => row.work), ["issue", "issue"]);
   const { history, bundles, spent, pending } = cao.snapshot();
   assert.equal(pending, 0);
   assert.equal(spent, 13);

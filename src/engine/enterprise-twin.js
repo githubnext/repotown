@@ -1,6 +1,7 @@
 // Illustrative continuation host for the CAO coordinator. Decisions use
 // pre-dispatch signals; only the execution host sees the sampled outcomes.
 import { createCAO } from "./cao.js";
+import { transaction, transactionId } from "./economic-accounting.js";
 import { boundedService } from "./centralization.js";
 import { createLifecycleRecorder, projectTemporalResolution, reduceEnterpriseFlow } from "./enterprise-measurement.js";
 import { sum } from "./experiment-statistics.js";
@@ -159,7 +160,7 @@ export function enterpriseTrial(seed, input) {
   // The coordinator reserves integer millicredits. Keep measured units in
   // the study ledger and account for control jobs separately from workers.
   const cao = createCAO({ seed, inventory, campaigns, budget, concurrency }, {
-    observe, retainHistory: false, context: () => ({}),
+    observe, retainHistory: false, creditScale: 1000, context: () => ({}),
     price(link, profile) {
       next = tasks.get(link.target);
       return next ? Math.max(1, Math.round(next.credits * 1000)) : profile.credits;
@@ -184,7 +185,10 @@ export function enterpriseTrial(seed, input) {
     emit(type, e) {
       if (type !== "cao:decision") return;
       if (!e.repo) {
-        if (e.stage === "executed") overhead += e.credits / 1000;
+        if (e.stage === "executed" && e.transaction.stage === "settled") {
+          overhead += e.transaction.quantities.credits;
+          input.receipt?.(e.transaction);
+        }
         return;
       }
       const row = targets.get(e.repo);
@@ -231,6 +235,11 @@ export function enterpriseTrial(seed, input) {
       if (e.stage !== "executed") return;
       const task = tasks.get(e.target);
       tasks.delete(e.target);
+      // The wallet gates rounded millicredits. Sampled usage is the physical
+      // observation; never add the coordinator's rounded quote to it.
+      const usage = { credits: task.credits, runnerHours: task.runtime, tokens: task.tokens };
+      input.receipt?.(transaction({ ...e.transaction, id: transactionId("twin", e.target), source: "enterprise-twin",
+        repository: repo, organization, quantities: usage, allocation: e.transaction.id }));
       const causal = task.causal ?? {
         itemId: e.target, campaignId: e.campaign, repositoryId: repo, teamId: team, organizationId: organization,
         workerId: e.worker ?? null, workflowId: e.workflow ?? "maintenance",
@@ -248,9 +257,7 @@ export function enterpriseTrial(seed, input) {
       touched.add(repo);
       visits.set(repo, (visits.get(repo) ?? 0) + 1);
       add(repo, "executions");
-      add(repo, "credits", task.credits);
-      add(repo, "runnerHours", task.runtime);
-      add(repo, "tokens", task.tokens);
+      for (const [key, value] of Object.entries(usage)) add(repo, key, value);
       if (!task.success || !task.proposed) return;
       add(repo, "proposals");
       const ready = hour + task.delay;
@@ -289,6 +296,10 @@ export function enterpriseTrial(seed, input) {
         recorder.record({ ...causal, at: wallStart, type: "resource_acquired", stage: "review",
           resourceType: "reviewer", resourceId: poolId, units: 1 });
         if (item.repo) add(item.repo, "attention", used);
+        if (item.repo) input.receipt?.(transaction({ id: transactionId("twin", item.itemId, "review", wallStart),
+          source: "enterprise-twin", clock: "hour", time: wallEnd, category: "verification",
+          repository: item.repo, organization: causal.organizationId, automation: causal.workflowId,
+          work: item.itemId, actor: poolId, quantities: { humanHours: used } }));
         if (item.hours > 0) {
           recorder.record({ ...causal, at: wallEnd, type: "service_interrupted", stage: "review",
             durationHours: wallDur, effortHours: used, reason: "shift_end" });

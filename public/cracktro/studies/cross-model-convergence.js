@@ -3,6 +3,7 @@ import { State } from "./ownership-schema.js";
 import { adoptionTrial, verificationTrial } from "./convergence-verification.js";
 import { fixedReviewTrial, spatialTrial } from "../../engine/modules/convergence-review.js";
 import { activityTrial } from "../../engine/modules/convergence-activity.js";
+import { economicPanel } from "../../engine/modules/convergence-economics.js";
 
 const metrics = ["nativeCompleted", "twinCompleted", "portfolioCompleted", "completionSpread",
   "requestedHours", "eligibleHours", "nativeUnfinishedHours", "twinUnfinishedHours", "portfolioUnfinishedHours",
@@ -17,11 +18,11 @@ CracktroSim.simulator({
   init({ mask, measurementVersion = 1 }, { seed }) {
     if (![1, 2].includes(measurementVersion)) throw new Error("Unknown convergence protocol");
     const arm = "ABCD"[mask];
-    const fixed = fixedReviewTrial(seed, arm);
+    const fixed = fixedReviewTrial(seed, arm, measurementVersion);
     const endogenous = { mode: "endogenous", ...verificationTrial(seed, arm) };
     const extensions = measurementVersion === 2 ? {
       spatial: spatialTrial(seed, arm), adoption: adoptionTrial(seed, arm, endogenous),
-      ...(arm === "A" && { activity: activityTrial(seed) }),
+      ...(arm === "A" && { activity: activityTrial(seed), economics: economicPanel(seed) }),
     } : {};
     const { native, twin, portfolio } = fixed.models;
     const { authorIdleHours, competingAssignmentHours, cleanMerges, escapedDefects } = endogenous.values;

@@ -1,4 +1,6 @@
 import { createPortfolio } from "./portfolio.js";
+import { automationAsset, operational as active } from "./automation-lifecycle.js";
+import { cashPosition, investmentReturn, portfolioService, serviceCost, transaction, transactionId } from "./economic-accounting.js";
 import { delivery } from "./gameplay-delivery.js";
 import { defineWorkflow } from "./workflow.js";
 import { defineDebt, quoteDebt } from "./debt.js";
@@ -116,6 +118,17 @@ function design(kind, p) {
 const buildHours = a => 2 * (a.configuration + a.implementation);
 const assistedHours = hours => Math.ceil(hours * .75);
 
+export function marketDemand(scenario, elapsed) {
+  const customers = customerDemand(scenario, elapsed);
+  return { customers, revenue: customers * (scenario.market?.price ?? 10) };
+}
+
+export function workshopEconomics(m) {
+  // The Workshop buys service by the slot; unserved demand is not a payable.
+  return { currency: "USD", expenditure: m.spend ?? 0, revenue: m.receipts ?? 0, cash: m.cash,
+    profit: m.profit, committed: 0, realizedSavings: null, ...investmentReturn(m.gross, m.hours, wage, m.cost) };
+}
+
 // Clean-install estimates use the same design, review, runner and labor units
 // as schedule(). No future calendar, fault tickets or scheduler state here.
 export function investmentOptions(task, scenario, remaining, hasTemplate) {
@@ -131,9 +144,10 @@ export function investmentOptions(task, scenario, remaining, hasTemplate) {
     const kind = action === "prTests" ? "actions" : action;
     if (!["actions", "shared", "agentic"].includes(kind)) {
       const hours = action === "assist" ? assistedHours(task.hours) : action === "simplify" ? Math.ceil(task.hours / 2) : task.hours;
+      const credits = action === "assist" ? 50 : 0;
       return { action, investment: action === "simplify" ? task.hours * wage + review : 0,
-        marginal: hours * (action === "vendor" ? vendorWage : wage) + review + (action === "assist" ? .5 : 0),
-        credits: action === "assist" ? 50 : 0, released: action === "vendor" ? task.hours : task.hours - hours };
+        marginal: serviceCost({ payroll: hours * (action === "vendor" ? vendorWage : wage) + review, credits }, p.price),
+        credits, released: action === "vendor" ? task.hours : task.hours - hours };
     }
     const a = design(kind, p);
     const shared = kind === "shared" && !hasTemplate;
@@ -141,7 +155,7 @@ export function investmentOptions(task, scenario, remaining, hasTemplate) {
     const credits = kind === "agentic" ? agenticDuty(task).maxAic : 0;
     const supervision = tests ? 0 : 1 + (credits ? p.supervision : 0);
     const verification = tests ? 0 : 2 * review;
-    const marginal = supervision * wage + verification + p.price + credits / 100;
+    const marginal = serviceCost({ payroll: supervision * wage + verification, runnerHours: 1, credits }, p.price);
     const upkeep = (p.evolution / 100 + p.churn / 100 * a.pins.length / dependencies.length) *
       ((3 + a.configuration) * wage + 2 * review + 3 * p.price);
     const weekly = rate * (manualCost - marginal) - upkeep;
@@ -181,6 +195,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
   const versions = Object.fromEntries([...dependencies, "template"].map(k => [k, "1.0.0"]));
   let week = 0, serial = 0, breakEven = -1, value = 0, product = 0, manual = 0, exposure = 0, template;
   let displaced = 0, outstanding = 0, incidents = 0, concentration = 0;
+  let implementation = 0, supervision = 0;
   const config = { seed, day: 8, switchCost: 0,
     organizations: [{ id: "studio", owners: ["mona"], members: workshop ? [...staff, "vendor"] : people,
       baseRole: "write", runners: workshop?.runners ?? 2, agents: 1, credits: workshop?.credits ?? 100000 }],
@@ -193,28 +208,36 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
   const authority = host ? { by: host.manager, org: host.org } : { by: "mona", org: "studio" };
   const taskFor = id => tasks.find(t => t.id === id);
   const current = id => assets.find(a => a.id === taskFor(id)?.asset);
-  const active = a => !!a?.head && !a.disabled && a.stage !== "retired";
   const releases = workshop?.quality && delivery(seed, workshop.quality, submit, () => {
     const tests = current("tests");
     taskFor("tests").requests++;
     if (!active(tests) || tests.backlog.some(b => ["permissions", "workflow defect"].includes(b.cause))) return null;
     tests.requests++;
     return tests;
-  }, suite => {
+  }, (suite, e) => {
     // The build runs in both modes. Only the additional test slot is
     // attributable to automation; a red test is a functioning detector.
     suite.runnerHours++;
     suite.runs++;
     suite.accepted++;
-    suite.grossHours += workshop.quality.manualHours;
-    charge(suite, "execution", p.price);
+    credit(suite, jobs.get(e.work), workshop.quality.manualHours);
+    attribute(suite, "execution", e);
   });
+  function credit(asset, job, hours) {
+    asset.grossHours += hours;
+    job.avoidedHours = hours;
+    job.creditedAt = portfolio.time;
+  }
   const executors = repo => assets.filter(a => active(a) && a.aw && (!repo || a.repo === repo) &&
     (!a.plan || a.plan.rollout === "production") && !a.backlog.some(b => b.security));
-  const charge = (a, category, dollars) => {
+  function attribute(a, category, e) {
+    const { quantities, amounts } = portfolioService(e, p.price);
+    // The same slot can include both a human wage and an inference charge.
+    const dollars = category === "inference" ? serviceCost({ credits: quantities.credits }, p.price) :
+      e.payroll != null ? e.payroll : amounts.expenditure;
     a.costs[category] = (a.costs[category] ?? 0) + dollars;
     a.cost += dollars;
-  };
+  }
   function record(a, action, detail = {}) {
     a.history.push({ week, action, owner: a.owner, ...detail });
     host?.record(a, action, detail);
@@ -242,12 +265,12 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     const job = jobs.get(e.work);
     if (!job) return;
     const { asset: a, category, maintenance, executor } = job;
-    if (workshop && ["work", "approve", "reject"].includes(e.type) && e.actor !== "factory") {
+    if (workshop && e.payroll != null && ["work", "approve", "reject"].includes(e.type)) {
       const actor = labor[e.actor] ??= { hours: 0, cost: 0, reviews: 0, productHours: 0 };
       actor.hours++;
       if (e.type !== "work") actor.reviews++;
       else if (category === "product") actor.productHours++;
-      actor.cost += e.actor === "vendor" ? vendorWage : wage;
+      actor.cost += e.payroll;
     }
     if (releases && category === "product") {
       releases.event(e, job);
@@ -261,17 +284,19 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     }
     if (a && e.type === "ci") {
       a.runnerHours++;
-      charge(a, e.kind === "agent" ? "execution" : workshop && e.kind === "deploy" ? "deployment" : "validation", p.price);
+      attribute(a, e.kind === "agent" ? "execution" : workshop && e.kind === "deploy" ? "deployment" : "validation", e);
       if (e.kind === "pr" && a.pending === e.work) a.stage = "testing";
     }
     if (a && e.type === "work" && e.credits) {
       a.credits += e.credits;
-      charge(a, "inference", e.credits / 100);
+      attribute(a, "inference", e);
     }
-    if (a && ["work", "approve", "reject"].includes(e.type) && (staff.includes(e.actor) || workshop && e.actor === "vendor")) {
+    if (a && e.payroll != null && ["work", "approve", "reject"].includes(e.type)) {
       a.humanHours++;
+      if (e.type === "work" && category === "implementation") implementation++;
+      if (e.type === "work" && category === "supervision") supervision++;
       a.attention[e.actor] = (a.attention[e.actor] ?? 0) + 1;
-      charge(a, e.type === "work" ? category : "review", e.actor === "vendor" ? vendorWage : wage);
+      attribute(a, e.type === "work" ? category : "review", e);
       if (maintenance) a.maintenanceHours++;
       if (e.type === "work" && a.pending === e.work) a.stage = category;
     }
@@ -317,7 +342,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       if (category === "operation") {
         if (failed || rejected) fixes.push({ task: job.task, asset: a, requested: job.requested });
         else {
-          a.grossHours += job.task.hours + 1;
+          credit(a, job, job.task.hours + 1);
           a.value++;
           value++;
           outstanding--;
@@ -592,15 +617,15 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     const quality = releases?.measures(week, portfolio.time);
     const shipped = quality?.product ?? product;
     const pool = quality && portfolio.report().pools[0];
-    return { week, cost, gross, net: gross - hours, savings: gross * wage - cost, maintenance,
+    const returns = investmentReturn(gross, hours, wage, cost);
+    return { week, cost, gross, net: returns.capacityReleased, savings: returns.netValue, maintenance,
       perWorkflow: rate(maintenance, assets.length), share: rate(maintenance, human),
       perOutcome: rate(cost, accepted), reliability: rate(successful, successful + failures), incidents,
       frequency: rate(incidents, week), breakEven, backlog, debt, displaced, product: shipped,
       value: value + (quality?.product ?? 0) * 10, manual, accepted,
       human, hours, exposure, runs, failures, rejected: total("rejected"), outstanding, concentration,
       workflows: assets.filter(active).length, sustainability: rate(shipped, quality?.productDemand ?? 2 * week),
-      implementation: sum(assets.map(a => (a.costs.implementation ?? 0) / wage)),
-      supervision: sum(assets.map(a => (a.costs.supervision ?? 0) / wage)),
+      implementation, supervision,
       retired: assets.filter(a => a.stage === "retired").length,
       ...quality && { ...quality,
         mainDeveloperHours: (curve.at(-1)?.mainDeveloperHours ?? 0) + (quality.mainBlockedHours - (curve.at(-1)?.mainBlockedHours ?? 0)) * staff.length,
@@ -642,11 +667,20 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     exposure += sum(assets.filter(active).map(a => a.backlog.filter(b => b.security).length));
     concentration = Math.max(concentration, assets.filter(a => active(a) && a.kind === "shared").length);
     const m = measures();
-    if (breakEven < 0 && m.gross && m.savings >= 0) m.breakEven = breakEven = week;
+    if (breakEven < 0 && investmentReturn(m.gross, m.hours, wage, m.cost).paidBack) m.breakEven = breakEven = week;
+    if (releases) {
+      const before = curve.at(-1);
+      const revenueRate = marketDemand(workshop, week - 1).revenue;
+      const receipts = (before?.receipts ?? 0) + revenueRate * (m.availableHours - (before?.availableHours ?? 0)) / weekHours;
+      const credits = portfolio.report().pools[0].spent;
+      const spend = serviceCost({ payroll: m.staffCost, runnerHours: m.runnerHours, credits }, p.price);
+      Object.assign(m, { credits }, cashPosition(workshop.market?.capital ?? 0, receipts, spend, before?.insolvent));
+    }
     if (workshop) for (const a of assets) {
-      a.netValue = a.grossHours * wage - a.cost;
-      a.roi = a.cost ? a.netValue / a.cost : null;
-      if (a.grossHours && a.netValue >= 0) a.paybackWeeks ??= week - a.created;
+      const returns = investmentReturn(a.grossHours, a.humanHours, wage, a.cost);
+      a.netValue = returns.netValue;
+      a.roi = returns.roi;
+      if (returns.paidBack) a.paybackWeeks ??= week - a.created;
     }
     curve.push(m);
     return "intake" in row ? { ...m, intake: row.intake } : { ...m };
@@ -702,8 +736,41 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       }
     } };
   }
-  return { advance, measures, choices, decide, report: portfolio.report, activeWork: portfolio.activeWork,
-    snapshot: () => structuredClone({ tasks, assets, decisions, curve, ...workshop && { labor },
-    ...releases && { deliveries: releases.history },
-    calendar: calendar.slice(0, week) }), ledger: () => portfolio.snapshot() };
+  function transactions(attempt = curve) {
+    const rows = portfolio.transactions(p.price);
+    for (const row of rows) {
+      const job = jobs.get(row.work);
+      if (!job) continue;
+      if (job.task) row.task = job.task.id;
+      if (job.suite && row.kind === "pr" && row.step === "test") row.automation = job.suite.id;
+      if (job.change?.attempt) {
+        row.category = "repair";
+        row.defect = job.change.parentDefectId;
+        row.repair = job.repair.repairId;
+        if (job.change.incidentId) row.incident = job.change.incidentId;
+      } else if (row.category === "work") row.category = job.category;
+    }
+    for (const job of jobs.values()) if (job.avoidedHours) {
+      const asset = job.suite ?? job.asset;
+      rows.push(transaction({ id: transactionId("avoided", job.id), source: "automation", category: "manual-baseline",
+        organization: authority.org, repository: asset.repo, automation: asset.id, work: job.id,
+        clock: "hour", time: job.creditedAt, currency: "USD", amounts: { avoidedCost: job.avoidedHours * wage } }));
+    }
+    if (releases) for (const [i, row] of curve.entries()) {
+      const common = { organization: "studio", time: row.week, clock: "week", currency: "USD" };
+      rows.push(transaction({ ...common, id: transactionId("market", row.week), source: "market", category: "sales",
+        amounts: { revenue: row.receipts - (curve[i - 1]?.receipts ?? 0) } }));
+      const delay = attempt[i]?.delay;
+      if (delay) rows.push(transaction({ ...common, id: transactionId("delay", row.week), source: "automation",
+        category: "delay", amounts: { opportunityCost: delay } }));
+    }
+    return rows;
+  }
+  function snapshot(history = true) {
+    return structuredClone({ tasks, assets: assets.map(a => ({ ...a, lifecycle: automationAsset(a) })),
+      ...workshop && { labor },
+      ...history && { decisions, curve, ...releases && { deliveries: releases.history }, calendar: calendar.slice(0, week) } });
+  }
+  return { advance, measures, choices, decide, report: portfolio.report, activeWork: portfolio.activeWork, transactions,
+    snapshot, ledger: () => portfolio.snapshot() };
 }

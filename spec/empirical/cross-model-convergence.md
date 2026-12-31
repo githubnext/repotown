@@ -210,6 +210,49 @@ hint. Inspect the trial `evidence`
 JSON string for exact inputs, effective settings, individual receipts and
 probes. `fixed`, `verification` and `probes` are separate estimands.
 
+## Phase 2E: conditional economic service replay
+
+The registered measurement v2 worker runs a separate `economics` schema 1
+panel on A alongside the spatial controls. The archived v1 worker emits
+neither economic nor spatial extensions. A historical run without this
+panel is not evidence of zero divergence.
+The reducer checks seed, treatment, job identities, input digest and complete
+controls before comparing *raw* observations. It requires three distinct
+settled CI runs and links production confirmation to the next repair
+revision of the same change. The worker does not choose classifications.
+This is not a randomized estimate
+of workflow effectiveness.
+
+`convergence-economics.js` fixes three weeks of synthetic demand, four
+developers, assistance, an agentic duty and two shared installations. Zero
+opening funds and sales price exercise negative cash. Forced defects and
+outages with no pre-deployment detection are **panel inputs**, not game
+defaults. The centralization queue serves those measured jobs on two
+repositories at $60/hour and $2/runner-hour with 100 credits per dollar.
+Native Actions runs success, failure and successful recovery in sequence.
+The twin admits a supplied service sample; a separate fiscal portfolio
+round-trips a JSON checkpoint at six slots.
+
+| Scenario | Matched quantity and boundary |
+| --- | --- |
+| Recurring human work | Paid slots and payroll vs campaign service. Independently reconcile native reviewer occupation against intervals. No coin/USD conversion; $90/hour is an alternate policy. |
+| Assisted work | Separate human service, supervision and inference. The sampled twin has no directly comparable supervision interval. |
+| CI | One runner-hour; compare the native tariff numerically only at the imposed rate. |
+| Maintenance | Compare paid upkeep to hours served, not the open debt balance. |
+| Failed workflow | Charge both the failed execution and retry, not only accepted output. |
+| Production escape | Join first confirmation, incident and repair; exclude manual tests from author repair effort. Twin maintenance demand is not completed remediation. |
+| Shared automation | Allocate template and two callers once. Net labor value conditions on supplied gross hours; the campaign does not independently estimate that counterfactual. |
+| Insolvency | Compare negative cash and zero Workshop commitments with their postings. Separately check fiscal expenditure and unpaid investment, not equivalent financing policies. |
+
+The eight registered seeds yielded 176 comparisons: 144 exact equivalences
+(absolute tolerance `1e-8`, raw residual retained), 16 measurement
+incompatibilities, eight configuration differences and eight intentional
+fidelity differences. The largest absolute cash residual was below `4e-12`.
+A failed internal journal identity is an implementation defect; an otherwise
+unexplained cross-model mismatch is unexplained divergence. Neither occurred.
+Agreement is conditional on the matched inputs, **not** on seed equality,
+policy-generated workload, causal transfer or predictive validity.
+
 ## Phase 2D.1: reviewer service protocol
 
 **Historical control.** Before changing the instrumentation, replay and

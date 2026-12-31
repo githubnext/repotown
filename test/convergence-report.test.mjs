@@ -35,9 +35,14 @@ test("host and browser pin spatial work to v2 and leave archived worker inputs u
   assert.deepEqual(design.arms.A, { mask: 0 });
   const rows = await runTrials(design, url, 2);
   assert.equal(rows[0].state.measurementVersion, undefined);
-  assert.equal(JSON.parse(rows[0].state.evidence).spatial, undefined);
+  const control = JSON.parse(rows.find(row => row.arm === "A").state.evidence);
+  assert.equal(control.spatial, undefined);
+  assert.equal(control.economics, undefined);
+  assert.equal(control.fixed.models.native.accounting, undefined);
   const report = convergenceReport(rows, design.seeds, 1);
   assert.equal(Object.hasOwn(report, "spatial"), false);
+  assert.ok("diagnostics" in report);
+  assert.equal(report.diagnostics.economics.status, "unsupported");
   assert.deepEqual(report, JSON.parse(JSON.stringify(report)));
   const mismatch = { ...archived, arms: { A: { mask: 0, measurementVersion: 2 } } };
   await assert.rejects(resolveStudy(mismatch), /measurement version/);
@@ -54,6 +59,12 @@ test("registered convergence worker separates panels, readiness, uncertainty and
   });
   assert.ok("spatial" in summary.convergence && summary.convergence.spatial);
   const { fixed, verification, inputs, probes } = summary.convergence;
+  const [panel] = summary.convergence.economics;
+  assert.deepEqual([...new Set(panel.comparisons.map(c => c.scenario))],
+    ["recurring", "assisted", "ci", "maintenance", "recovery", "escape", "shared", "insolvency"]);
+  assert.ok(panel.comparisons.find(c => c.metric === "unpaidInvestment").right > 0);
+  assert.ok(panel.comparisons.every(c => c.difference === null || Math.abs(c.difference) < 1e-8 ||
+    c.classification === "configuration-difference"));
   assert.equal(summary.convergence.spatial.geography.exact, true);
   assert.equal(summary.convergence.spatial.adoption.modes.remote.interactions["B-A"].cleanMerges.decision, "inconclusive");
   assert.throws(() => convergenceReport(trials, design.seeds, 1), /transition protocol/);
@@ -119,6 +130,20 @@ test("registered convergence worker separates panels, readiness, uncertainty and
     state.evidence = JSON.stringify(evidence);
     return convergenceReport(copy, design.seeds);
   };
+  assert.throws(() => alter(r => r.economics.inputs[0].hours++), /Unmatched economic/);
+  assert.throws(() => alter(r => r.economics.services.pop()), /Unmatched economic/);
+  assert.throws(() => alter(r => r.economics.repair = JSON.stringify(["parcel", "other", "repair", 1, "patch"])), /Unmatched economic/);
+  assert.throws(() => alter(r => r.economics.actions[0].stage = "released"), /Unmatched economic/);
+  assert.throws(() => alter(r => r.economics.twin.debt = -1), /Unmatched economic/);
+  assert.throws(() => alter(r => delete r.economics.twin.credits), /Invalid economic/);
+  const economicChange = edit => {
+    const report = alter(edit);
+    assert.ok("diagnostics" in report);
+    return report.diagnostics.economics;
+  };
+  assert.equal(economicChange(r => r.economics.gameplay.journal.expenditure++).counts["implementation-defect"], 1);
+  assert.equal(economicChange(r => r.economics.services[0].expenditure++).counts["unexplained-divergence"], 1);
+  assert.equal(economicChange(r => delete r.economics).status, "unsupported");
   assert.throws(() => alter(r => r.fixed.rows[0].repository = "other/repo"), /Unmatched/);
   assert.throws(() => alter(r => Object.values(r.fixed.models.native.receipts)[0].delivered = 100), /Unbalanced/);
   assert.throws(() => alter(r => r.fixed.models.portfolio.values.waitingHours = 0), /Unmatched/);

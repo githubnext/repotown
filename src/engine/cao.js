@@ -1,8 +1,9 @@
 // One optional coordinator per enterprise. Hosts own Actions clocks and writes;
 // a policy receives only copied observations, never a host, a tape or a verdict.
 import { createEconomy, defineEconomy } from "./economy.js";
+import { transaction, transactionId } from "./economic-accounting.js";
 import { compare, draw, fields, freeze, whole } from "./playbooks/manifest.js";
-import { fail, oneOf, random } from "./util.js";
+import { canonical, fail, oneOf, random } from "./util.js";
 
 const modes = ["review", "live"];
 const count = (n, name) => whole(n, 0, 1e9, name);
@@ -74,7 +75,7 @@ function compile(input, inventory, adapters) {
     suspended: false, paused: false, running: 0, reserved: 0, spent: 0, last: new Map() };
 }
 
-export function createCAO({ seed, inventory, campaigns, budget, concurrency, control = "synthetic/control" }, host, adapters) {
+export function createCAO({ seed, inventory, campaigns, budget, concurrency, control = "synthetic/control" }, host, adapters, saved = null) {
   count(budget, "enterprise budget");
   count(concurrency, "enterprise concurrency");
   const scope = new Map(), ids = new Set(), states = new Map();
@@ -94,10 +95,21 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     }
     states.set(campaign.id, campaign);
   }
-  let time = -1, serial = 0, reserved = 0, spent = 0;
+  let time = -1, serial = 0;
   const jobs = new Map(), history = [], bundles = [];
+  const reserved = () => {
+    let total = 0;
+    for (const c of states.values()) total += c.reserved;
+    return total;
+  };
   const emit = (type, data) => host.emit?.(type, data);
   const bank = createEconomy({ emit, get time() { return time; } }, defineEconomy({ budget: budget || 1 }), random(seed));
+  function claim(c, trace, credits, stage) {
+    return transaction({ id: transactionId("cao", host.window ?? 0, c.id, trace.dispatch),
+      source: "cao", category: trace.repo ? "execution" : "orchestration", clock: "hour", time, stage,
+      organization: control.split("/")[0], repository: trace.repo ?? control, actor: c.id,
+      automation: trace.workflow, attempt: trace.run, work: trace.target ?? null, quantities: { credits: credits / (host.creditScale ?? 1) } });
+  }
   function record(c, stage, data) {
     const event = freeze({ hour: time, campaign: c.id, stage, ...data });
     if (host.retainHistory !== false) history.push(event);
@@ -119,7 +131,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     const reason = !budget || !resources.budget ? "zero budget" :
       c.running >= resources.concurrency || jobs.size >= concurrency ? "concurrency" :
       c.spent + c.reserved + credits > resources.budget ? "campaign budget" :
-      spent + reserved + credits > budget ? "enterprise budget" : allocation;
+      bank.spent + reserved() + credits > budget ? "enterprise budget" : allocation;
     if (reason) {
       record(c, "rejected", { ...link, reason });
       return;
@@ -128,15 +140,15 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     const runtime = host.runtime(link.repo, link.orchestration);
     const workflow = profile.workflow ?? c.id;
     const run = runtime.submit({ type: "workflow_dispatch", repository: link.repo ?? control,
-      actor: c.id, kind: "agent", correlation: dispatch }, workflow,
+      actor: c.id, kind: "agent", correlation: dispatch, ...task && { target: link.target } }, workflow,
     { runsOn: profile.runsOn ?? "ubuntu-latest", jobs: [{ id: "agent", steps: ["agent"], needs: [] }] },
     { durations: { agent: minutes * 60 } });
     c.running++;
-    reserved += credits;
     c.reserved += credits;
     const trace = { ...link, dispatch, run: run.id, workflow };
-    record(c, "admitted", { ...trace, credits });
-    jobs.set(dispatch, { c, trace, task, run, credits, started: false });
+    const reservation = claim(c, trace, credits, "reserved");
+    jobs.set(dispatch, { c, trace, task, run, credits, started: false, reservation });
+    record(c, "admitted", { ...trace, credits, transaction: reservation });
     record(c, task ? "dispatched" : "orchestrating", trace);
   }
   function select(c, orchestration) {
@@ -200,14 +212,13 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     jobs.delete(dispatch);
     c.running--;
     c.reserved -= credits;
-    reserved -= credits;
-    spent += cost;
     c.spent += cost;
     const success = run.conclusion === "success";
     const result = success && task ? c.adapter.outcome(host.context(repo, c.spec), task, c.spec, seed, job.start) : null;
     const outcome = success ? result?.outcome ?? "success" : "failure";
-    if (seconds) bank.charge({ id: workflow }, { aic: cost, failed: outcome === "failure" });
-    record(c, "executed", { ...trace, seconds, credits: cost, outcome });
+    const receipt = { ...job.reservation, time, stage: seconds ? "settled" : "released" };
+    if (seconds) bank.charge({ id: workflow }, { aic: cost, failed: outcome === "failure" }, receipt);
+    record(c, "executed", { ...trace, seconds, credits: cost, outcome, transaction: receipt });
     if (!task) {
       if (success && !c.suspended && !c.paused && time < (c.spec.schedule.stop ?? Infinity)) select(c, trace.orchestration);
       else record(c, "deferred", { ...trace, reason: success ? "suspended or expired" : "orchestration failed" });
@@ -230,7 +241,7 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
       if (!job.started && job.run.jobs[0].usage) {
         job.started = true;
         job.start = time - (job.run.jobs[0].usage / 3600);
-        record(job.c, "started", job.trace);
+        record(job.c, "started", { ...job.trace, transaction: { ...job.reservation, stage: "committed", time } });
       }
       if (job.run.conclusion) settle(job);
     }
@@ -253,11 +264,58 @@ export function createCAO({ seed, inventory, campaigns, budget, concurrency, con
     }
   }
   function snapshot() {
-    if (spent !== bank.snapshot().spent || spent + reserved > budget) fail("Unbalanced CAO wallet");
+    const spent = bank.spent, held = reserved();
+    if (spent !== [...states.values()].reduce((n, c) => n + c.spent, 0) || spent + held > budget)
+      fail("Unbalanced CAO wallet");
     const activeSeconds = [...jobs.values()].reduce((total, job) => total + job.run.jobs[0].usage, 0);
-    return { spent, reserved, activeSeconds, pending: jobs.size, history: history.slice(), bundles: bundles.slice(),
+    return { spent, reserved: held, activeSeconds, pending: jobs.size, history: history.slice(), bundles: bundles.slice(),
       campaigns: [...states.values()].map(({ id, running, spent, reserved, paused, suspended }) =>
         ({ id, running, spent, reserved, paused, suspended })) };
   }
-  return { tick, suspend, snapshot };
+  // Actions owns the run. Persist its key, never a second copy of its clock.
+  function save() {
+    return structuredClone({ version: 1, time, serial, history, bundles, bank: bank.save(),
+      campaigns: [...states.values()].map(({ id, spent, paused, suspended, cursor, last }) =>
+        ({ id, spent, paused, suspended, cursor, last: [...last] })),
+      jobs: [...jobs.values()].map(({ c, run, ...job }) => ({ ...job, campaign: c.id, run: run.id })) });
+  }
+  if (saved) {
+    const state = structuredClone(saved);
+    if (state.version !== 1 || !Number.isSafeInteger(state.serial) || state.serial < 0 ||
+        !Number.isFinite(state.time) || state.time < -1 || state.jobs.length > concurrency ||
+        state.campaigns.length !== states.size || new Set(state.campaigns.map(c => c.id)).size !== states.size)
+      fail("Invalid CAO checkpoint");
+    ({ time, serial } = state);
+    if (!state.bank || state.bank.wallet + state.bank.spent !== bank.settings.budget) fail("Unbalanced CAO wallet");
+    bank.restoreAdoptions([], state.bank);
+    for (const event of state.history) history.push(freeze(event));
+    for (const bundle of state.bundles) bundles.push(freeze(bundle));
+    for (const { id, spent, paused, suspended, cursor, last } of state.campaigns) {
+      const c = states.get(id);
+      if (!c || !Number.isSafeInteger(spent) || spent < 0 || spent > c.spec.resources.budget) fail("Invalid CAO balance");
+      Object.assign(c, { spent, paused, suspended, cursor, last: new Map(last) });
+    }
+    for (const { campaign, run: id, ...job } of state.jobs) {
+      const { trace, credits, reservation } = job, c = states.get(campaign);
+      if (!c || !reservation || !!trace.repo !== !!job.task || job.task &&
+          (!c.rows.some(row => row.name === trace.repo && row.enrolled) || !c.active.has(trace.worker) ||
+            c.spec.workers[trace.worker].workflow !== trace.workflow || c.resolve(trace.repo, trace.worker) !== trace.mode))
+        fail("Invalid CAO reservation");
+      const run = host.runtime(trace.repo, trace.orchestration).get(id);
+      if (!run || run.event.correlation !== trace.dispatch || run.workflow !== trace.workflow ||
+          run.event.actor !== campaign || run.event.repository !== (trace.repo ?? control) ||
+          run.event.target !== trace.target || job.task?.target !== trace.target || job.task?.worker !== trace.worker ||
+          id !== trace.run || jobs.has(trace.dispatch) || trace.dispatch > serial || !Number.isSafeInteger(credits) ||
+          credits < 1 || c.spent + c.reserved + credits > c.spec.resources.budget || c.running >= c.spec.resources.concurrency ||
+          !Number.isSafeInteger(trace.dispatch) || trace.dispatch < 1 ||
+          !Number.isFinite(reservation.time) || reservation.time < 0 || reservation.time > time ||
+          canonical(reservation) !== canonical({ ...claim(c, trace, credits, "reserved"), time: reservation.time }))
+        fail("Invalid CAO reservation");
+      c.running++;
+      c.reserved += credits;
+      jobs.set(trace.dispatch, { ...job, c, run });
+    }
+    snapshot();
+  }
+  return { tick, suspend, snapshot, save };
 }

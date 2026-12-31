@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import town from "../src/engine/index.js";
+import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 
 const find = (rows, id) => rows.find(row => row.id === id);
 const json = value => JSON.parse(JSON.stringify(value));
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 function run(input, slots = 32) {
   const sim = town.createPortfolio(input);
   sim.run(slots);
@@ -14,7 +16,6 @@ function assertEnterpriseAccounting(state) {
   const { centers, profiles } = state.enterprise;
   const periods = centers.flatMap(c => [...c.periods, c]);
   const sum = rows => rows.reduce((a, b) => a + b, 0);
-  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
   for (const period of periods) close(period.actual, sum(Object.values(period.costs)));
   for (const center of centers) close(center.remaining, center.funding - center.actual - center.committed);
   const ai = sum(periods.map(p => p.costs.ai ?? 0));
@@ -35,6 +36,13 @@ test("the same global actors can switch occupations, not duplicate their service
   const state = sim.snapshot();
   assertEnterpriseAccounting(checkpoint);
   assertEnterpriseAccounting(state);
+  const { quantities, currencies } = reconcileEconomics([...sim.transactions(), ...copy.transactions()]);
+  const totals = currencies["portfolio-unit"];
+  close(totals.expenditure, sim.report().enterprise.actual);
+  close(totals.revenue, sim.report().enterprise.revenue);
+  assert.equal(totals.laborValue, state.pools.reduce((sum, p) => sum + p.payroll, 0));
+  close(quantities.credits, state.pools.reduce((sum, p) => sum + p.spent, 0));
+  assert.equal(quantities.humanHours, sim.humanLabor().spent);
   assert.deepEqual(copy.snapshot(), state);
   assert.deepEqual(town.replayPortfolio(json(state)).snapshot(), state);
   const { work, enterprise, events } = state;

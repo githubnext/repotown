@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import C from "../public/engine/city.js";
+import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 import { query, track, untrack } from "../src/engine/debug.js";
 import { autosave, loadOf, saveOf } from "../src/engine/picker.js";
 import { draw, materialize, quantile, REPLAY_BOOKS, ticket } from "../src/engine/playbooks/manifest.js";
@@ -350,6 +351,26 @@ test("review routes add human demand but a bot comment never approves or pays fo
     assert.equal(w.playbooks.snapshot().payroll.paid, 2 * votes);
     assert.deepEqual(w.errors, []);
   }
+});
+
+test("a restored payroll claim settles once and cannot be added to its own paid balance", () => {
+  const w = C.createWorld(data({ pulls: [green("p")] }), game({ requiredReviewers: 1, agentReviewRoute: "none" }));
+  const events = [];
+  w.on("playbook:claimed", e => events.push(e.transaction));
+  w.playbooks.enable(short(review, 1), ["mona"]);
+  w.step();
+  const copy = restore(json(saveOf(w)), w.game);
+  const open = copy.playbooks.transactions();
+  assert.equal(reconcileEconomics([...open, ...events]).currencies.coin.reserved, 2);
+  copy.on("playbook:completed", e => events.push(e.transaction));
+  ticks(copy, 160);
+  const paid = copy.playbooks.transactions();
+  const journal = reconcileEconomics([...events, ...events]);
+  assert.equal(journal.transactions, 1);
+  assert.equal(journal.currencies.coin.expenditure, 2);
+  assert.equal(reconcileEconomics(paid).currencies.coin.expenditure, 2);
+  assert.throws(() => reconcileEconomics([...paid, ...events]), /Overlapping/);
+  assert.throws(() => reconcileEconomics([...open, ...paid]), /Overlapping/);
 });
 
 test("a review exemption updates the feature's blocked floors without granting approval", () => {

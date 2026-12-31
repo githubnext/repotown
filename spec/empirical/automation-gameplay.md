@@ -282,8 +282,10 @@ promote this configuration.
 Use `./repotown studies list`, then `describe`, `schema`, `plan` and
 `estimate` before running a family. The [recipe](../../public/cracktro/studies/going-viral.json)
 defines the matched factors. Each is a preset of `going-viral`, not a new
-worker. Use named `Scenario/policy` arms; comparisons default to the first
-policy **inside each scenario**. Don't pool a reference across markets.
+worker. As in other Studies, select distinct arm names in the order you
+want them compared. Use `Scenario/policy` names; the first selected policy
+**inside each scenario** is its default reference. Don't pool a reference
+across markets.
 
 | Family | Factor or comparison | First measure to inspect |
 |---|---|---|

@@ -1,4 +1,6 @@
 import { automationCalendar } from "./automation-economics.js";
+import { automationAsset, operational } from "./automation-lifecycle.js";
+import { investmentReturn, serviceCost, transaction, transactionId } from "./economic-accounting.js";
 import { automationLearning } from "./automation-learning.js";
 import { campaignWave } from "./ownership-campaign.js";
 import { portfolioCalendars } from "./portfolio-calendars.js";
@@ -96,7 +98,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
   const outages = new Set(), history = [], timeline = [], costs = {}, causes = {};
   const calendar = (p.learning ? [0, 1, 2, 3, 4] : [0, 1, 2]).flatMap(year => automationCalendar(`${seed}/${year}`,
     { frequency: 0, evolution: 0, churn: p.frequency }));
-  let month = 0, week = 0, live = 0, shared = 0, serial = 0, previous = 0, benefit = 0;
+  let month = 0, week = 0, live = 0, shared = 0, serial = 0, previous = 0, benefit = 0, posting = 0;
   let first = -1, sustained = -1, platformCapacity = 0, gross = 0, product = 0;
   let localHours = 0, maintenance = 0, review = 0, builds = 0, repairs = 0, adopted = 0, retired = 0;
   let credits = 0, runnerHours = 0, demand = 0, attempts = 0, useful = 0, failed = 0, duplicated = 0;
@@ -118,9 +120,9 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
   const learning = "learning" in p ? automationLearning(seed, p.learning,
     { platform, control, enqueue, later, damage, restore, wage: p.wage }) : undefined;
   const maintain = learning?.solve ?? enqueue;
-  function charge(a, team, kind, hours, minutes = 0, aic = 0, version = a.version) {
+  function charge(a, team, kind, hours, minutes = 0, aic = 0, version = a.version, allocation = null) {
     learning?.charge(kind, hours);
-    const cost = hours * p.wage + minutes / 60 * p.runner + aic / 100;
+    const cost = serviceCost({ payroll: hours * p.wage, runnerHours: minutes / 60, credits: aic }, p.runner);
     costs[kind] = (costs[kind] ?? 0) + cost;
     team.cost += cost;
     credits += aic;
@@ -134,9 +136,17 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
     if (["upgrade", "incident", "adoption", "support", "rollback", "repair", "compatibility", "rollout"].includes(kind))
       maintenance += hours;
     if (["installation", "migration", "authorization", "validation"].includes(kind)) onboarding += hours;
-    if (receipt) receipt({ week, repository: a.repo?.id ?? (a.implementation === "local" ? a.origin.id : null),
-      team: team.id, campaign: a.workflow,
-      implementation: a.definition?.id ?? a.id, version, strategy: a.strategy, kind, hours, minutes, credits: aic, cost });
+    if (receipt) {
+      const repository = a.repo?.id ?? (a.implementation === "local" ? a.origin.id : null);
+      const implementation = a.definition?.id ?? a.id;
+      receipt({ week, repository, team: team.id, campaign: a.workflow,
+        implementation, version, strategy: a.strategy, kind, hours, minutes, credits: aic, cost,
+        transaction: transaction({ id: transactionId("centralization", ++posting), source: "centralization",
+          category: kind, time: week, clock: "week", repository, organization: team.id, automation: implementation,
+          version, allocation: allocation?.id, attempt: allocation?.attempt, work: allocation?.work,
+          quantities: { [kind === "reserve" ? "capacityHours" : "humanHours"]: hours,
+            runnerHours: minutes / 60, ...!allocation && { credits: aic } }, currency: "USD", amounts: { expenditure: cost } }) });
+    }
   }
   function enqueue(a, team, kind, hours, done = undefined, version = a.version) {
     const priority = ["incident", "rollback", "knowledge:correction", "knowledge:search"].includes(kind) ? 0 :
@@ -492,6 +502,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
   }
 
   function intake() {
+    const ready = a => operational(a) && !a.faults.size && !a.abandoned && a.definition.version - a.version < p.versions;
     const groups = new Map();
     for (const repo of repositories) if (repo.active) {
       for (let workflow = 1; workflow <= p.density; workflow++) {
@@ -517,8 +528,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
     }
     const intakeByWorkflow = new Map();
     for (const { central, ranked, workflow, rows } of groups.values()) {
-      const eligible = rows.filter(({ a }) => p.estimand === "equivalent" || a?.version && !a.faults.size &&
-        !a.abandoned && a.definition.version - a.version < p.versions);
+      const eligible = rows.filter(({ a }) => p.estimand === "equivalent" || ready(a));
       const prior = intakeByWorkflow.get(workflow) ?? 0;
       intakeByWorkflow.set(workflow, prior + rows.length);
       const slots = Math.ceil((prior + rows.length) * .7) - Math.ceil(prior * .7);
@@ -529,13 +539,13 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
         attempts++;
         if (outcome === "failure") jobFailures++;
         if (outcome === "success") potential++;
-        const ready = a?.version && !a.faults.size && !a.abandoned && a.definition.version - a.version < p.versions;
-        const stale = ready && draw(100, seed, month, repo.id, workflow, "drift") <
+        const available = ready(a);
+        const stale = available && draw(100, seed, month, repo.id, workflow, "drift") <
           10 * (a.drift + a.definition.version - a.version);
-        const ok = outcome === "success" && ready && !stale;
+        const ok = outcome === "success" && available && !stale;
         charge(asset, repo.team, ok ? "execution" : "failed", 0, job.minutes, job.credits);
         if (!ok) failed++;
-        if ((ready || p.estimand === "equivalent") && ["success", "partial"].includes(outcome)) {
+        if ((available || p.estimand === "equivalent") && ["success", "partial"].includes(outcome)) {
           row.review = true;
           const accept = () => {
             gross += manual;
@@ -660,7 +670,7 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
     }
     peak = Math.max(peak, monthPeak);
     const cost = Object.values(costs).reduce((sum, v) => sum + v, 0);
-    const net = gross * p.wage - cost - loss;
+    const net = investmentReturn(gross, localHours + platformCapacity, p.wage, cost).netValue - loss;
     const factor = (1 + p.discount / 100) ** (month / 12);
     benefit += (net - previous) / factor;
     costOfLoss += (loss - (timeline.at(-1)?.loss ?? 0)) / factor;
@@ -704,18 +714,20 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
       fail("Unbalanced workforce");
     return timeline.at(-1);
   }
-  function inspect() {
+  function inspect(includeGraph = true) {
     const graph = [];
-    for (const repo of repositories) for (const a of repo.assets) if (!a.retired && repo.active) {
+    if (includeGraph) for (const repo of repositories) for (const a of repo.assets) if (!a.retired && repo.active) {
       const d = a.definition;
       graph.push({ repository: repo.name, team: repo.team.id, workflow: a.workflow, strategy: a.strategy,
+        lifecycle: automationAsset({ id: d.id, repo: repo.name, owner: d.team.id, kind: a.strategy,
+          version: a.version, dependencies: d.dependencies, backlog: [...a.faults.keys()], disabled: a.abandoned }),
         definition: d.id, implementation: a.implementation, owner: d.team.id, configuration: a.configuration, execution: a.execution,
         authorization: a.authorization, dependencies: d.dependencies, version: a.version, latest: d.version,
         consumers: d.consumers.size, pinned: a.pinned, down: !!a.faults.size, abandoned: a.abandoned });
     }
     return { graph, history, costs, causes, ...(learning && { knowledge: learning.inspect() }),
       teams: teams.map(t => ({ id: t.id, hours: t.hours, product: t.product,
-      net: t.gross * p.wage - t.cost - t.loss - platform.cost / teams.length })) };
+        net: investmentReturn(t.gross, t.hours, p.wage, t.cost).netValue - t.loss - platform.cost / teams.length })) };
   }
   return { step, inspect, read: () => timeline.at(-1), history, ...(learning && { intervene: learning.intervene }) };
 }

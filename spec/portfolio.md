@@ -26,6 +26,13 @@ advances a single headless coordinator explicitly, projecting its state into
 the existing island viewers. Their ambient movement, camera, selected
 repository and rendering budget are not inputs to the scheduler.
 
+`transactions()` projects the scheduler journal at one cutoff. A CI slot is
+one runner-hour; native Actions converts elapsed seconds instead. Optional
+runner pricing values service in the Workshop. Fiscal portfolios pay by cost
+center and period: hourly allocations are labor value, not a second payroll.
+The restored center retains unpaid commitments and contract revenue. Compare
+successive cutoff totals by difference, never by summing the snapshots.
+
 `run(slots)` skips idle operational intervals up to intake, a possible
 return to duty or the requested cutoff. It advances runner capacity and
 waiting counters without dispatching empty hours. Active CI, eligible

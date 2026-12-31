@@ -5,6 +5,7 @@
 // adoption evidence: fallback acceptance is not a human decision, even when it earns coins.
 import { fail, isObject, hash } from "./util.js";
 import { ENGINES } from "./catalog.js";
+import { transaction, transactionId } from "./economic-accounting.js";
 
 // A game day lasts as long as the schedule trigger's "daily" interval; a month is 30 days.
 const DAY = 20, DAYS = 30, HOUR = DAY / 24;
@@ -182,24 +183,28 @@ function createEconomy(host, settings, rng) {
     return run.aic > cap ? { aic: cap, failed: true, capped: true } : run;
   }
   /** Charges a finished run; returns { aic, failed } with failed set when the budget ran out during the run. */
-  function charge(agent, run) {
+  function charge(agent, run, transaction = undefined) {
     if (!settings) return { aic: 0, failed: false };
     const f = factory(agent.id), aic = Math.min(run.aic, wallet), short = run.aic > wallet;
     wallet = round(wallet - aic); spent = round(spent + aic);
     f.today = round(f.today + aic); f.spent = round(f.spent + aic); f.lastAic = aic; f.runs++; runs++;
     const failed = run.failed || short;
     if (failed) failures++;
-    host.emit("economy:charged", { id: agent.id, aic, failed, capped: !!run.capped, wallet, today: f.today });
+    host.emit("economy:charged", { id: agent.id, aic, failed, capped: !!run.capped, wallet, today: f.today,
+      ...transaction && { transaction: { ...transaction, quantities: { credits: aic === run.aic ? transaction.quantities.credits : aic } } } });
     breakIfEmpty(agent.id);
     return { aic, failed };
   }
-  /** Charges a flat cost (building a factory); throws when the budget cannot pay it. */
-  function pay(id, amount, reason) {
+  /** Charges a flat cost; throws when the budget cannot pay it. */
+  function pay(id, amount, reason, category = "implementation", incident = null) {
     if (!settings || !amount) return;
     if (broken || wallet < amount) fail(`${reason} costs ${amount} AIC; only ${round(wallet)} AIC left this month`);
     wallet = round(wallet - amount); spent = round(spent + amount);
     factory(id).spent = amount;
-    host.emit("economy:charged", { id, aic: amount, failed: false, capped: false, wallet, reason });
+    host.emit("economy:charged", { id, aic: amount, failed: false, capped: false, wallet, reason,
+      transaction: transaction({ id: transactionId("wallet", host.repository, id, month, spent), source: "economy",
+        category, incident, clock: "second", time: host.time, repository: host.repository,
+        automation: id, quantities: { credits: amount } }) });
     breakIfEmpty(id);
   }
   function recordDelivery(id) {
@@ -301,6 +306,7 @@ function createEconomy(host, settings, rng) {
     issues: pending.filter(p => p.output === "create-issue").map(({ agent, target, adopted, due }) =>
       ({ agent, target, adopted, remaining: Math.max(0, due - host.time) })) });
   return { get on() { return !!settings; }, get broken() { return broken; }, get pending() { return pending.length; },
+    get spent() { return spent; },
     settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot,
     awaitsAdoption, saveAdoptions, restoreAdoptions, save, revoke };
 }

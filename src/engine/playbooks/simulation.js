@@ -42,6 +42,7 @@ import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus,
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { closeReviewRequests, createReviewLedger, recordReviewEvent, recordReviewLifecycle, recordReviewRequest, restoreReviewLedger, reviewLedgerSnapshot, supersedeReviewRequests, syncReviewRequestRequirements } from "./review-ledger.js";
+import { nativeLabor, payrollReceipt } from "../economic-accounting.js";
 import { cancelTransition, createHumanAccounting, humanAccountingSnapshot, recordCancelledHumanWork, recordHumanBoardBlocker, recordTransition, restoreHumanAccounting } from "./human-accounting.js";
 import { canAdvanceHumanInterval, evaluateHumanAvailability, pausedHumanReason, releasePayrollClaim, reservePayrollClaim } from "./resource-claims.js";
 import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
@@ -977,8 +978,10 @@ export function createPlaybooks(host, saved) {
       ...(valid && job.reviewTiming && { reviewTiming: { ...job.reviewTiming, responded: now } }) };
     ctx.last.set(owner, last);
     ctx.note?.("rule", valid ? "completed" : "cancelled", { actor: owner, target, rule, cause: job.cause });
-    record(valid ? "completed" : "cancelled", last,
-      host.study?.skillSignals && valid ? { publishedHead: p?.head ?? null } : {});
+    record(valid ? "completed" : "cancelled", last, {
+      ...host.study?.skillSignals && valid && { publishedHead: p?.head ?? null },
+      ...pay && { transaction: payrollReceipt(ctx.model.name, job, valid ? "settled" : "released", now) },
+    });
     if (valid && action === "chat") host.say(owner, result);
     ctx.dirty = true;
   }
@@ -1789,7 +1792,8 @@ export function createPlaybooks(host, saved) {
         const { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait } = pick.request;
         job.reviewTiming = { created, firstAvailable, observed, acknowledged, discovery, deferred, calendarWait };
       }
-      reservePayrollClaim(ctx.payroll, job, ctx.jobs);
+      if (!reservePayrollClaim(ctx.payroll, job, ctx.jobs)) fail("Payroll seat already reserved");
+      if (job.pay) job.claimedAt = ctx.now;
       ctx.jobs.set(job.seat, job);
       if (job.action === "review") {
         reviewCut?.assigned(id, job.target);
@@ -1815,7 +1819,8 @@ export function createPlaybooks(host, saved) {
         omitted: Math.max(0, todo.length - 4) + Math.max(0, (rejectedCount ?? reasons.length) - 3) });
       if (job.broadcast) ctx.wake = Math.min(ctx.wake, job.broadcast.expires);
       record("claimed", { ...describe(pick), head: job.head, episode: job.key[3], ...(skill && { skill }),
-        alternatives: todo.filter(o => o !== pick).slice(0, 3).map(describe), rejected: reasons.slice(0, 3) });
+        alternatives: todo.filter(o => o !== pick).slice(0, 3).map(describe), rejected: reasons.slice(0, 3) },
+      job.pay ? { transaction: payrollReceipt(ctx.model.name, job, "reserved", ctx.now) } : {});
       if (pick.announcement) host.say(job.owner, pick.announcement);
       if (!agentJob(job) && ctx.canDelegate) {
         // A personal commitment can free a different issue for supervision. Never re-enter selection at this instant.
@@ -2335,6 +2340,7 @@ export function createPlaybooks(host, saved) {
   }
   const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, reviewEligibility, snapshot, delivery, save, room,
+    transactions: () => ctx ? nativeLabor(ctx.model.name, ctx.now, ctx.humanAccounting, ctx.payroll, ctx.jobs) : [],
     observeReviewerStudy(options) {
       requireEditor();
       if (!host.scientific) fail("Reviewer studies require scientific mode in a local synthetic town");

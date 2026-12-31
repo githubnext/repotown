@@ -8,6 +8,7 @@ import { HOUR, simulationStep, TICKS_PER_SECOND } from "./playbooks/calendar.js"
 import { sizeOf } from "./playbooks/settings.js";
 import { completionCounts, measureReviews, reviewKey, reviewPanel, specialistPanels, workingHours } from "./convergence-workload.js";
 import { fail } from "./util.js";
+import { reconcileEconomics } from "./economic-accounting.js";
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
@@ -145,11 +146,16 @@ function partitioned(panel) {
   return pools;
 }
 
-export function fixedReviewTrial(seed, arm) {
+export function fixedReviewTrial(seed, arm, measurementVersion = 1) {
   const panel = reviewPanel(seed, arm);
   const { requested, digest, workloadDigest, rows, cutoff, calendar } = panel;
   const seats = requested.reviewers;
-  const models = { native: native(panel, {}), twin: twin(panel, seats), portfolio: portfolio(panel, seats) };
+  const baseline = nativeRun(panel, true, {});
+  const models = {
+    native: { ...nativeObservation(panel, baseline),
+      ...measurementVersion === 2 && arm === "A" && { accounting: reconcileEconomics(baseline.world.playbooks.transactions()) } },
+    twin: twin(panel, seats), portfolio: portfolio(panel, seats),
+  };
   const supply = workingHours(calendar, 0, cutoff) * seats;
   for (const result of Object.values(models)) {
     if (result.digest !== workloadDigest || result.effective.eligibleHours !== supply)

@@ -1,6 +1,6 @@
 import { defineActions, toYaml } from "./actions.js";
 import { matchEvent } from "./action-language.js";
-import { agenticDuty, automationEconomics, customerDemand, investmentOptions } from "./automation-economics.js";
+import { agenticDuty, automationEconomics, investmentOptions, marketDemand, workshopEconomics } from "./automation-economics.js";
 import { productChecks } from "./gameplay-delivery.js";
 import { toMarkdown } from "./workflow.js";
 import { defineGame, developers, gameDefinition, gameSettings, goingViral, satisfies, staffingModes, templates } from "./gameplay-definition.js";
@@ -46,9 +46,9 @@ export function previewWorkflow(task, kind, draft = undefined) {
 }
 
 function pressure(scenario, row) {
-  const customers = customerDemand(scenario, row.week);
+  const { customers, revenue } = marketDemand(scenario, row.week);
   return { customers, workforce: scenario.roster.length + Number(scenario.roster.length > 1 && row.vendorCost > 0), changes: row.product,
-    revenue: customers * (scenario.market?.price ?? 10), enterpriseCustomers: Math.floor(customers / 200), contracts: Math.floor(customers / 200),
+    revenue, enterpriseCustomers: Math.floor(customers / 200), contracts: Math.floor(customers / 200),
     exposure: row.exposure + row.incidents, repositories: scenario.repositories ?? 2 };
 }
 
@@ -148,7 +148,7 @@ export function createGameplay(seed, config = {}) {
   const objectives = () => [chapter().objective, ...game.objectives].map(rule => ({
     ...rule, value: observed()[rule.metric], met: satisfies(observed()[rule.metric], rule),
   }));
-  function opportunities(snapshot = sim.snapshot(), includeDeferred = false) {
+  function opportunities(snapshot = sim.snapshot(false), includeDeferred = false) {
     const assignments = staffingModes.filter(mode => developers.includes(mode) ? roster.includes(mode) : mode !== "vendor" || roster.length > 1);
     const tech = scenario.technology;
     const shipped = observed().product;
@@ -207,7 +207,7 @@ export function createGameplay(seed, config = {}) {
       }
     }
     const before = observed();
-    const available = opportunities(sim.snapshot(), true);
+    const available = opportunities(sim.snapshot(false), true);
     const waiting = !!(before.outstanding || before.deliveryQueue) && remaining === slots && !available.some(t => t.choices.length);
     const delay = Math.max(0, ...available.flatMap(t => t.investment.plans.map(p => p.delay ?? 0)));
     const signals = pressure(scenario, before);
@@ -217,14 +217,9 @@ export function createGameplay(seed, config = {}) {
       if (discovered.has(c.id) && random(`duty:${seed}:${week}:${c.id}`)() * 100 < c.frequency) demand.push(c.id);
     }
     const m = sim.advance(demand);
-    const { tasks, assets, labor } = sim.snapshot(), { awaitingReview, pools: [pool] } = sim.report();
-    const active = assets.filter(a => a.head && !a.disabled).map(a => a.id);
-    // Payroll already includes the vendor. Asset costs are attribution, not another invoice.
-    const spend = m.staffCost + m.runnerCost + pool.spent / 100;
-    const receipts = (before.receipts ?? 0) + signals.revenue * (m.availableHours - before.availableHours) / 40;
-    const profit = receipts - spend, cash = capital + profit;
-    const row = { ...m, signals, waiting, reviews: awaitingReview, credits: pool.spent, receipts, spend, profit, cash, delay,
-      insolvent: Number(before.insolvent || cash < 0),
+    const { tasks, assets, labor } = sim.snapshot(false), { awaitingReview } = sim.report();
+    const active = assets.filter(a => a.lifecycle.operational).map(a => a.id);
+    const row = { ...m, signals, waiting, reviews: awaitingReview, delay,
       runners: sim.activeWork().filter(w => w.phase === "queued").length,
       labor, vendorCost: labor.vendor?.cost ?? 0, deliveryQueue: m.productDemand - m.product,
       requests: tasks.reduce((n, t) => n + (t.id === "tests" ? 0 : t.requests), 0),
@@ -254,17 +249,19 @@ export function createGameplay(seed, config = {}) {
   }
   function result() {
     const success = finished() && !episode && objectives().every(o => o.met);
-    const grades = gradeAttempt({ rows, decisions, episodes, finished: finished(), success });
+    const economics = workshopEconomics(observed());
+    const grades = gradeAttempt({ rows, decisions, episodes, finished: finished(), success, economics });
     const checks = Object.entries(game.graders).map(([name, rule]) => ({
       name, version: gameplayGraders[name].version, ...rule, value: grades[name], pass: grades[name] == null ? null : satisfies(grades[name], rule),
     }));
-    return { grades, checks, status: finished() ? success ? "won" : "lost" : episode ? "crisis" : warning ? "warning" : "playing" };
+    return { economics, grades, checks, status: finished() ? success ? "won" : "lost" : episode ? "crisis" : warning ? "warning" : "playing" };
   }
   function snapshot() {
     const state = sim.snapshot();
+    const m = observed();
     return structuredClone({ game, seed, policy, remaining: finished() ? 0 : remaining, chapter: chapter().title,
       settings, roster, gateVersion, policyVersion,
-      objectives: objectives(), ...result(), current: observed(), rows, decisions, episodes, tasks: opportunities(state),
+      objectives: objectives(), ...result(), current: m, rows, decisions, episodes, tasks: opportunities(state),
       assets: state.assets, deliveries: state.deliveries });
   }
   function measures() {
@@ -290,10 +287,16 @@ export function createGameplay(seed, config = {}) {
       ...Object.fromEntries(Object.entries(otherGrades).map(([key, value]) =>
         [key, value ?? (key === "investmentReturn" ? -2 : key === "tailMargin" ? -1e12 : -1)])) };
   }
-  return { advance, measures, snapshot, act(command) {
+  return { advance, measures, snapshot, transactions: () => sim.transactions(rows), act(command) {
     if (!interactive) fail("Study replays are read-only");
     act(command);
   } };
+}
+
+export function workshopBalance({ economics: e, current }) {
+  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: e.currency }).format;
+  return `${money(e.cash)} cash · ${money(e.revenue)} revenue · ${money(e.expenditure)} total spend · ${money(e.profit)} operating profit` +
+    (current.insolvent ? " · insolvency recorded" : "");
 }
 
 // A trace is a sequence of player inputs, not a trusted checkpoint or a set of

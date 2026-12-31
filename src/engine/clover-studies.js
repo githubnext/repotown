@@ -1161,7 +1161,7 @@ export function createCloverStudiesController({
     const body = trimmed.replace(/^\/studies(?:\s+|$)/i, "").trim();
 
     if (/^workshop(?:\s|$)/i.test(body)) {
-      const { replayWorkshop } = await import("./gameplay.js");
+      const { replayWorkshop, workshopBalance } = await import("./gameplay.js");
       const args = body.slice("workshop".length).trim();
       const [task, action, extra] = args.split(/\s+/);
       const input = args.startsWith("{") ? JSON.parse(args) : { policy: "human", ...(args && { preview: { task, action } }) };
@@ -1176,7 +1176,7 @@ export function createCloverStudiesController({
       const delivery = week ? `${(100 * uptime).toFixed(1)}% uptime since start · ${featureVelocity.toFixed(2)} features/week` :
         "No release time observed";
       const branch = mainBlocked ? "Main failed: team feature work paused until a repair PR passes" : "Main not blocked";
-      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}`,
+      return { text: `${report.game.title} · Week ${week} · ${report.status}\n${delivery}\n${workshopBalance(report)}\n${branch} · ${mainBlockedHours} h blocked so far\n${summary}`,
         href: url.href, label: "Open Automation Workshop" };
     }
     if (/^register\s+/i.test(body)) {

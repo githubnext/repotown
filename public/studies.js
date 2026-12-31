@@ -51,23 +51,13 @@ export function gameplaySpec(id, gameDefinition) {
   return { id, template: "going-viral", steps, seeds, arms };
 }
 
-export function gameplayEntry(spec, base) {
-  const family = gameplayFamilies.get(spec.family ?? spec.id);
-  if (spec.family !== undefined && (!family || spec.template !== family.template))
-    throw new Error("Expected a gameplay family of the Going Viral worker.");
-  return family && spec.template === family.template ? { ...family, id: base.id } : base;
-}
-
 export function expandGameplaySpec(spec, gameDefinition) {
   const family = spec.family ?? spec.template ?? spec.id;
   if (spec.template && spec.template !== family && spec.template !== "going-viral")
     throw new Error("Gameplay families require the Going Viral worker.");
   const preset = gameplaySpec(family, gameDefinition);
   const result = { ...preset, ...spec, template: preset.template, family };
-  if (Array.isArray(spec.arms)) {
-    if (new Set(spec.arms).size !== spec.arms.length) throw new Error("Arm names must be distinct.");
-    result.arms = Object.fromEntries(spec.arms.map(name => [name, preset.arms[name]]));
-  }
+  if (Array.isArray(spec.arms)) result.arms = selectStudyArms(preset.arms, spec.arms, family);
   return result;
 }
 
@@ -90,12 +80,26 @@ export const MAX_HOST_TRIALS = 4096;
 export const versionedStudy = template => template === "testing-automation-roi" || template === "cross-model-convergence";
 
 export function studyEntryForSpec(spec, entry) {
-  if (spec.measurementVersion === undefined) return entry;
+  const family = gameplayFamilies.get(spec.family ?? spec.id);
+  if (spec.family !== undefined && (!family || spec.template !== family.template))
+    throw new Error("Expected a gameplay family of the Going Viral worker.");
+  if (spec.measurementVersion === undefined)
+    return family && spec.template === family.template ? { ...family, id: entry.id } : entry;
   if (!versionedStudy(entry.id) ||
       (spec.measurementVersion !== 1 && spec.measurementVersion !== 2)) {
     throw new Error("Unsupported Study measurement version.");
   }
   return { ...entry, measurementVersion: spec.measurementVersion };
+}
+
+export function selectStudyArms(available, names, template) {
+  if (!names.length) throw new Error("Select at least one study arm.");
+  if (new Set(names).size !== names.length) throw new Error("Arm names must be distinct.");
+  return Object.fromEntries(names.map(name => {
+    if (typeof name !== "string" || !Object.hasOwn(available, name))
+      throw new Error(`Unknown arm "${name}" for template "${template}". Available arms: ${Object.keys(available).join(", ")}.`);
+    return [name, available[name]];
+  }));
 }
 
 export function convergenceArmError(recipe, name, config) {
@@ -115,7 +119,7 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
   const { id, template = id } = spec;
   const catalogEntry = catalog.get(template);
   if (!catalogEntry) throw new Error(`Unknown study: ${template}`);
-  const entry = gameplayEntry(spec, studyEntryForSpec(spec, catalogEntry));
+  const entry = studyEntryForSpec(spec, catalogEntry);
   if (typeof id !== "string" || !studyId.test(id) ||
       (catalog.has(id) && Object.keys(spec).some(key => key !== "id" && key !== "measurementVersion")) ||
       Object.keys(spec).some(key => !["id", "template", "family", "seeds", "steps", "arms", "measurementVersion"].includes(key))) {
@@ -131,10 +135,9 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
   /** @type {any} */
   let selected;
   if (Array.isArray(arms)) {
-    if (!arms.length || !arms.every(name => typeof name === "string" && Object.hasOwn(recipe.arms, name)) ||
-        new Set(arms).size !== arms.length || arms.length * seeds.length > maxTrials)
+    if (arms.length * seeds.length > maxTrials)
       throw new Error(`Choose distinct template arms and at most ${maxTrials} trials.`);
-    selected = Object.fromEntries(arms.map(name => [name, recipe.arms[name]]));
+    selected = selectStudyArms(recipe.arms, arms, template);
   } else if (arms && typeof arms === "object") {
     const armEntries = Object.entries(arms);
     const isPlainArmObj = v => v !== null && typeof v === "object" && !Array.isArray(v);

@@ -1,5 +1,5 @@
 import town from "./engine/modules/index.js";
-import { createGameplay, previewWorkflow, replayWorkshop } from "./engine/modules/gameplay.js";
+import { createGameplay, previewWorkflow, replayWorkshop, workshopBalance } from "./engine/modules/gameplay.js";
 import { games, gameDefinition, templates } from "./engine/modules/gameplay-definition.js";
 import { wage, vendorWage } from "./engine/modules/automation-economics.js";
 import { whole } from "./engine/modules/playbooks/manifest.js";
@@ -247,10 +247,12 @@ function render(message = "", requested = null) {
   $("score").textContent = `${m.score ?? 0} points`;
   $("load").textContent = `${m.outstanding} open duties · ${m.deliveryQueue} product changes · ${m.reviews} reviews · ${m.runners} queued runs`;
   $("spend").textContent = `${dollars(m.cost)} automation · ${dollars(m.vendorCost)} outsourcing · ${m.credits} AI credits · ${m.debt} h debt`;
-  $("balance").textContent = `${dollars(m.cash)} cash · ${dollars(m.profit)} operating profit · ${dollars(m.spend ?? 0)} total spend` +
-    (m.insolvent ? " · insolvency recorded" : "");
+  $("balance").textContent = workshopBalance(state);
   $("balance").toggleAttribute("data-negative", !!m.insolvent);
-  $("return").textContent = m.cost ? `Portfolio: ${m.net} h released · ${dollars(m.savings)} labor value after costs · ${percent(state.grades.investmentReturn)} ROI including shared overhead.` : "";
+  const { capacityReleased, netValue, roi } = state.economics;
+  const capacity = capacityReleased < 0 ? `${-capacityReleased} extra hours used` : `${capacityReleased} h released`;
+  $("return").textContent = roi == null ? "" :
+    `Automation: ${capacity} · ${dollars(netValue)} labor value after costs (not cash) · ${percent(roi)} ROI including shared overhead.`;
   $("outcome").textContent = state.status;
   list("curve", state.rows.map(r => `W${r.week} · ${percent(r.uptime)} uptime · ${r.featureVelocity.toFixed(2)} features/week · ` +
     `${r.outstanding} duties · ${r.deliveryQueue} product queued · ${r.reviews} reviews\n` +

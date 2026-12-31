@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { campaignFactorial, createAutomation } from "../src/engine/automation-study.js";
 import { campaignAdapters, campaignModels, campaignSpec, measuredUsage } from "../src/engine/campaign-adapters.js";
 import { campaignPortfolio, portfolioTrial } from "../src/engine/campaign-portfolio.js";
+import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 import { campaignEffects, contributions, sampleCoalitions } from "../src/engine/campaign-analysis.js";
 import { allocatePortfolio, policies, portfolioContract } from "../src/engine/campaign-allocation.js";
 import { calibrateCampaigns, campaignEvidence } from "../scripts/empirical/campaign-evidence.mjs";
@@ -14,6 +15,20 @@ function run(options, months = 2) {
   for (let i = 0; i < months; i++) sim.step();
   return { ...sim.inspect(), ...sim.read() };
 }
+
+test("campaign allocations price the same dispatch once across CAO and ownership views", () => {
+  const rows = [];
+  const model = campaignPortfolio(7, { version: 1, campaigns: campaignModels, trace: 1 }, r => rows.push(r));
+  model.step();
+  const state = model.step(), { events, assets } = model.inspect();
+  const report = reconcileEconomics([...rows, ...events.flatMap(e => e.transaction ? [e.transaction] : [])]);
+  assert.ok(state.credits > 0 && assets.some(a => a.operational));
+  assert.equal(report.quantities.credits, state.credits);
+  assert.ok(Math.abs(report.quantities.runnerHours - state.runnerHours) < 1e-8);
+  assert.ok(Math.abs(report.currencies.USD.expenditure - state.cost) < 1e-8);
+  assert.deepEqual(report.outstanding, {});
+  assert.equal(report.unattributed, 0);
+});
 
 test("upstream advice requires measured coverage and cannot directly write a pull request", () => {
   const spec = campaignSpec("optimization");

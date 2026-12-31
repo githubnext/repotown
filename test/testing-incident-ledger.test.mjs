@@ -1,9 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTestingLedger } from "../src/engine/testing-model.js";
+import { reconcileEconomics } from "../src/engine/economic-accounting.js";
 
 const rates = { incidentBaseCost: 100, incidentSeverityCost: 20 };
 const restore = ledger => createTestingLedger(rates, JSON.parse(JSON.stringify(ledger.snapshot())));
+
+test("testing estimates survive restore without billing physical work or cash again", () => {
+  const prices = { engineerHourlyCost: 50, opportunityMultiplier: .5 };
+  const ledger = createTestingLedger(prices);
+  ledger.chargeEngineeringHours("design", "design", 2, 1, true, { actorId: "dev" });
+  const restored = createTestingLedger(prices, JSON.parse(JSON.stringify(ledger.snapshot())));
+  const { quantities, currencies: { USD } } = reconcileEconomics([...ledger.transactions("app"), ...restored.transactions("app")]);
+  assert.deepEqual(quantities, { estimatedHumanHours: 2 });
+  assert.equal(USD.expenditure, 0);
+  assert.equal(USD.laborValue, 100);
+  assert.equal(USD.opportunityCost, 50);
+});
 
 test("incident base and marginal costs post once, whether the cause or incident is known first", () => {
   const ledger = createTestingLedger(rates);

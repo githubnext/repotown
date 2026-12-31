@@ -90,6 +90,7 @@ export function enterpriseManagement(e, state, host) {
     const wage = host.current().actors.get(p.id).wage ?? 1;
     if (pool.payroll + wage > (host.current().orgs.get(org).payroll ?? Infinity)) return false;
     pool.payroll += wage;
+    emit("coordination", null, { actor: p.id, pool: org, payroll: wage });
     const a = people.get(p.id);
     a.spent++;
     a.lastSlot = time;

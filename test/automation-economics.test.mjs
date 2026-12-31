@@ -1,11 +1,47 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { automationEconomics } from "../src/engine/automation-economics.js";
+import { reconcileEconomics, transaction } from "../src/engine/economic-accounting.js";
+import { automationAsset } from "../src/engine/automation-lifecycle.js";
 import { createPortfolio, replayPortfolio, restorePortfolio } from "../src/engine/portfolio.js";
 import { observeAutomation } from "../scripts/empirical/automation.mjs";
 import { resolveStudy, studyValue } from "../public/studies.js";
 import { run } from "../scripts/study.mjs";
 import archive from "../spec/empirical/automation-economics-results.json" with { type: "json" };
+
+test("economic receipts supersede holds once, without converting modeled gains into cash", () => {
+  const hold = transaction({ id: "a", stage: "reserved", source: "portfolio", time: 1, clock: "hour",
+    category: "implementation", actor: "dev", automation: "ci", quantities: { humanHours: 2 }, currency: "USD",
+    amounts: { expenditure: 90, avoidedCost: 180, counterfactualBenefit: 120 } });
+  const commitment = { ...hold, stage: "committed", time: 2 };
+  const paid = { ...hold, stage: "settled", time: 3 };
+  const released = { ...paid, stage: "released" };
+  const pending = reconcileEconomics([commitment, hold, commitment]);
+  assert.deepEqual(pending.outstanding, { humanHours: 2 });
+  assert.equal(pending.currencies.USD.committed, 90);
+  assert.deepEqual(reconcileEconomics([hold, released]).quantities, {});
+  const { currencies, quantities } = reconcileEconomics([paid, hold, paid, commitment,
+    { ...paid, id: "b", currency: "coin", quantities: {}, amounts: { expenditure: 5 } }]);
+  assert.deepEqual(quantities, { humanHours: 2 });
+  assert.equal(currencies.coin.expenditure, 5);
+  assert.equal(currencies.USD.expenditure, 90);
+  assert.equal(currencies.USD.revenue, 0);
+  for (const earlier of [[hold, { ...hold, time: 2 }], [commitment, { ...hold, time: 3 }]])
+    assert.throws(() => reconcileEconomics([paid, ...earlier]), /Conflicting/);
+  for (const other of [released, { ...paid, automation: "other" }, { ...hold, time: 4 },
+    { ...paid, allocation: "other" }, { ...paid, quantities: { humanHours: 3 } }])
+    assert.throws(() => reconcileEconomics([paid, other]), /Conflicting/);
+});
+
+test("a live revision remains operational through replacement, not suspension or retirement", () => {
+  const asset = { id: "checks", repo: "app", owner: "dev", head: "h1", pending: "h2" };
+  const fixing = automationAsset(asset);
+  assert.equal(fixing.status, "under-repair");
+  assert.equal(fixing.operational, true);
+  assert.equal(automationAsset({ ...asset, stage: "testing" }).status, "under-verification");
+  assert.equal(automationAsset({ ...asset, disabled: true }).operational, false);
+  assert.equal(automationAsset({ ...asset, retired: true }).operational, false);
+});
 
 function protectedRepo(branch = "trunk") {
   return {

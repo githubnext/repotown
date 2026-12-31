@@ -9,12 +9,14 @@ import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trus
 import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
 import { gameplayGraders, gateVersion, policyVersion } from "../engine/gameplay-graders.js";
 import {
-  catalog, convergenceArmError, expandGameplaySpec, gameplayEntry, gameplayFamilies, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink, versionedStudy,
+  catalog, convergenceArmError, expandGameplaySpec, gameplayFamilies, isSnapshotExplore, selectStudyArms,
+  shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink, versionedStudy,
 } from "../../public/studies.js";
 import { completionEstimand } from "./convergence-report.mjs";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
 
 const DEFAULT_REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const builtins = new Map([...catalog, ...gameplayFamilies]);
 
 export const DEFAULT_MAX_SEEDS = 64;
 export const HARD_MAX_SEEDS = 512;
@@ -395,7 +397,7 @@ export async function listStudyCatalog(options = {}) {
 
   const items = [];
   if (sourceFilter === "all" || sourceFilter === "builtin") {
-    for (const entry of [...catalog.values(), ...gameplayFamilies.values()]) {
+    for (const entry of builtins.values()) {
       const historicalDoc = studyHistoricalDoc(entry);
       items.push({
         id: entry.id,
@@ -502,11 +504,8 @@ export async function loadStudySpecInput(idOrSpec, context = {}) {
     return { spec: parsed, source: "file", filePath: targetPath };
   }
 
-  if (catalog.has(trimmed)) {
+  if (builtins.has(trimmed)) {
     return { spec: { id: trimmed, template: trimmed }, source: "builtin", filePath: null };
-  }
-  if (gameplayFamilies.has(trimmed)) {
-    return { spec: { id: trimmed }, source: "builtin", filePath: null };
   }
 
   if (!STUDY_ID_PATTERN.test(trimmed)) {
@@ -649,7 +648,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   }
   let entry;
   try {
-    entry = gameplayEntry(spec, studyEntryForSpec(spec, catalogEntry));
+    entry = studyEntryForSpec(spec, catalogEntry);
   } catch (error) {
     errors.push({ path: "$.measurementVersion", message: error.message });
     return { valid: false, errors, warnings, normalized: null, resolved: null };
@@ -767,9 +766,8 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   }
 
   const family = spec.family;
-  const rawArms = gameplay && spec.arms && !Array.isArray(spec.arms) && Array.isArray(overrides.arms)
-    ? Object.fromEntries(overrides.arms.map(name => [name, spec.arms[name]]))
-    : overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
+  const rawArms = overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
+  const pinnedArms = gameplay && spec.arms && !Array.isArray(spec.arms) ? spec.arms : null;
   const paramOverrides = {
     ...(spec.parameters && typeof spec.parameters === "object" ? spec.parameters : {}),
     ...(overrides.parameters && typeof overrides.parameters === "object" ? overrides.parameters : {}),
@@ -777,26 +775,18 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
 
   /** @type {Record<string, Record<string, any>>} */
   const resolvedArms = {};
+  let selected = rawArms;
   if (Array.isArray(rawArms)) {
-    if (rawArms.length === 0) {
-      errors.push({ path: "$.arms", message: "Select at least one study arm." });
-    } else if (new Set(rawArms).size !== rawArms.length) {
-      errors.push({ path: "$.arms", message: "Arm names must be distinct." });
-    } else {
-      for (const armName of rawArms) {
-        if (typeof armName !== "string" || !Object.hasOwn(recipe.arms, armName)) {
-          errors.push({
-            path: "$.arms",
-            message: `Unknown arm "${armName}" for template "${templateId}". Available arms: ${Object.keys(recipe.arms).join(", ")}.`,
-          });
-        } else {
-          resolvedArms[armName] = { ...recipe.arms[armName], ...paramOverrides };
-        }
-      }
+    try {
+      selected = selectStudyArms(pinnedArms ?? recipe.arms, rawArms, family ?? templateId);
+    } catch (error) {
+      errors.push({ path: "$.arms", message: error.message });
+      return { valid: false, errors, warnings, normalized: null, resolved: null };
     }
-  } else if (rawArms && typeof rawArms === "object") {
-    const entries = Object.entries(rawArms);
-    if (entries.length === 0) {
+  }
+  if (selected && typeof selected === "object") {
+    const entries = Object.entries(selected);
+    if (!entries.length) {
       errors.push({ path: "$.arms", message: "Provide at least one named arm configuration." });
     }
     for (const [armName, armCfg] of entries) {
@@ -901,7 +891,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   );
 
   // Build normalized portable spec when possible
-  const isPortableArms = Array.isArray(rawArms) && Object.keys(paramOverrides).length === 0;
+  const isPortableArms = Array.isArray(rawArms) && !pinnedArms && Object.keys(paramOverrides).length === 0;
   /** @type {Record<string, any>} */
   const normalized = {
     id,
@@ -1332,7 +1322,7 @@ export async function createStudyVariant(input, context = {}) {
   if (!input.id || !template) {
     throw validationStudyError("Creating a study variant requires both `id` and `from` (template ID).");
   }
-  if (catalog.has(input.id) || gameplayFamilies.has(input.id)) {
+  if (builtins.has(input.id)) {
     throw conflictStudyError(
       `Study ID "${input.id}" already exists in the built-in catalog.`,
       "Choose a new lowercase ID such as 'my-study-variant'.",
@@ -1397,7 +1387,7 @@ export async function registerStudySpec(specOrFile, context = {}) {
     );
   }
   const spec = check.normalized;
-  if (catalog.has(spec.id) || gameplayFamilies.has(spec.id)) {
+  if (builtins.has(spec.id)) {
     throw conflictStudyError(
       `Duplicate study: "${spec.id}" shadows a built-in study.`,
       "Choose a unique lowercase study ID.",

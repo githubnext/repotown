@@ -1,12 +1,14 @@
 import { compareConvergence, contrasts, pairedDifference } from "./convergence.mjs";
 import { reviewerServiceReport } from "./reviewer-service.mjs";
+import { defectIdentityId } from "../engine/defect-identity.js";
+import { investmentReturn, reconcileEconomics, transactionId } from "../engine/economic-accounting.js";
 import { spatialReport } from "./spatial.mjs";
 import { adoptionReport } from "./spatial-adoption.mjs";
 import { activityPolicy, spatialProtocol } from "../engine/convergence-spatial.js";
 import {
   completionCounts, fingerprint, measureReviews, reviewPanel, reviewReadiness, verifyReviewInputs, workingHours,
 } from "../engine/convergence-workload.js";
-import { mean } from "../engine/experiment-statistics.js";
+import { mean, sum } from "../engine/experiment-statistics.js";
 import { canonical } from "../engine/util.js";
 
 const byKey = (keys, read) => Object.fromEntries(keys.map(key => [key, read(key)]));
@@ -195,6 +197,69 @@ function ablations(rows) {
   };
 }
 
+function matchedIncident({ defect, evidence, repair }) {
+  if (!defect || !evidence || !repair) return false;
+  const [confirmed, revision, channel, strategy, , detector, check] = JSON.parse(evidence);
+  const [repository, change, kind, next, author] = JSON.parse(repair);
+  return channel === "incident" && strategy === "production-incident" && detector === "production" &&
+    check?.startsWith("deployment:") && confirmed === defect && repository === "parcel" &&
+    change && author && kind === "repair" && Number.isSafeInteger(revision) && revision >= 0 &&
+    next === revision + 1 && defectIdentityId(change, revision) === defect;
+}
+
+function economicComparisons(panel, fixed) {
+  const { inputs, services, actions, twin, enterprise, gameplay: game } = panel;
+  const native = fixed.accounting;
+  const ids = ["recurring", "assisted", "supervision", "ci", "maintenance", "recovery", "escape",
+    "template-0", "links-0", "archive-0"];
+  if (panel.version !== 1 || !panel.treatment || panel.digest !== fingerprint(inputs) ||
+      inputs.length !== ids.length || services.length !== ids.length ||
+      ids.some((id, i) => id !== inputs[i].id || id !== services[i].id) ||
+      !matchedIncident(panel) ||
+      actions.length !== 3 || reconcileEconomics(actions).transactions !== 3 ||
+      new Set(actions.map(a => a.run)).size !== 3 ||
+      actions.some(a => a.stage !== "settled" || a.source !== "actions" || a.automation !== "ci" ||
+        a.repository !== "enterprise/r1" || a.currency !== "runner-cost-unit" ||
+        a.id !== transactionId("actions", a.repository, a.run, a.attempt)) ||
+      !Number.isFinite(twin.debt) || twin.debt <= 0 || !(enterprise.committed > 0) || !(game.cash < 0))
+    throw new Error("Unmatched economic panel");
+  const [manual, assist, supervise, ci, upkeep, retry, escape, ...shared] = services;
+  const allocation = sum(shared.map(r => r.expenditure));
+  const comparisons = [];
+  function compare(scenario, reference, candidate, metric, left, right, reason = null) {
+    if (!Number.isFinite(left) || !(Number.isFinite(right) || reason && right === null))
+      throw new Error("Invalid economic observation");
+    const difference = right === null ? null : right - left;
+    const classification = reason ?? (Math.abs(difference) <= 1e-8 ? "exact-equivalence" :
+      candidate === "journal" ? "implementation-defect" : "unexplained-divergence");
+    comparisons.push({ scenario, reference, candidate, metric, left, right, difference, classification });
+  }
+  compare("recurring", "native", "journal", "occupiedHours", fixed.values.occupiedHours, native.quantities.humanHours);
+  compare("recurring", "native", "campaign", "payroll", native.currencies.coin.expenditure, null, "measurement-incompatibility");
+  compare("recurring", "gameplay", "campaign", "humanHours", inputs[0].hours, manual.humanHours);
+  compare("recurring", "gameplay", "campaign", "payroll", game.payroll, manual.expenditure);
+  compare("recurring", "gameplay", "campaign", "alternativeWage", game.payroll, manual.humanHours * 90, "configuration-difference");
+  compare("assisted", "gameplay", "campaign", "humanHours", inputs[1].hours, assist.humanHours);
+  compare("assisted", "gameplay", "campaign", "supervision", inputs[2].hours, supervise.humanHours);
+  compare("assisted", "gameplay", "twin", "credits", inputs[1].credits, twin.credits);
+  compare("assisted", "gameplay", "twin", "supervision", inputs[2].hours, null, "measurement-incompatibility");
+  compare("ci", "actions", "campaign", "runnerHours", actions[0].quantities.runnerHours, ci.runnerHours);
+  compare("ci", "actions", "twin", "runnerHours", actions[0].quantities.runnerHours, twin.runnerHours);
+  compare("ci", "actions", "campaign", "matchedTariff", actions[0].amounts.expenditure, ci.expenditure);
+  compare("maintenance", "gameplay", "campaign", "humanHours", inputs[4].hours, upkeep.humanHours);
+  compare("recovery", "actions", "campaign", "failedAndRetryCost", sum(actions.slice(1).map(a => a.amounts.expenditure)), retry.expenditure);
+  compare("escape", "gameplay", "campaign", "remediation", game.remediation, escape.expenditure);
+  compare("escape", "gameplay", "twin", "remediatedHours", inputs[6].hours, null, "intentional-fidelity-difference");
+  compare("shared", "gameplay", "campaign", "allocation", game.allocation, allocation);
+  compare("shared", "gameplay", "campaign", "netValue", game.netValue,
+    investmentReturn(game.gross, sum(shared.map(r => r.humanHours)), 60, allocation).netValue);
+  compare("insolvency", "gameplay", "journal", "cash", game.cash, game.journal.revenue - game.journal.expenditure);
+  compare("insolvency", "gameplay", "journal", "committed", game.committed, game.journal.committed);
+  compare("insolvency", "enterprise", "journal", "unpaidInvestment", enterprise.committed, enterprise.journal.committed);
+  compare("insolvency", "enterprise", "journal", "expenditure", enterprise.actual, enterprise.journal.expenditure);
+  return comparisons;
+}
+
 function activityReport(rows) {
   const cells = rows.filter(r => r.arm === "A").sort((a, b) => a.seed - b.seed).map(r => r.activity);
   return byKey(spatialProtocol.policies, mode => {
@@ -230,6 +295,17 @@ export function convergenceReport(trials, seeds, protocol = null) {
     throw new Error("Unmatched work-transition protocol");
   if (inputs.size !== seeds.length || seeds.some(seed => !inputs.has(seed))) throw new Error("Unmatched convergence seeds");
   const reviewerService = reviewerServiceReport(rows);
+  const panels = rows.filter(r => r.arm === "A" && r.economics);
+  if (panels.length && panels.length !== seeds.length || rows.some(r => r.arm !== "A" && r.economics))
+    throw new Error("Incomplete economic panel");
+  const counts = {};
+  const economics = panels.map(({ seed, economics, fixed }) => {
+    if (seed !== economics.seed || economics.treatment !== panels[0].economics.treatment)
+      throw new Error("Unmatched economic treatment");
+    const comparisons = economicComparisons(economics, fixed.models.native);
+    for (const { classification } of comparisons) counts[classification] = (counts[classification] ?? 0) + 1;
+    return { seed, digest: economics.digest, comparisons };
+  });
   const spatial = version === 2 && { ...spatialReport(rows), activity: activityReport(rows), adoption: adoptionReport(rows) };
   const fixed = compareConvergence(rows.flatMap(({ seed, arm, fixed }) =>
     Object.entries(fixed.models).map(([model, { values }]) =>
@@ -254,6 +330,7 @@ export function convergenceReport(trials, seeds, protocol = null) {
     comparisons.map(c => `${c.reference}/${c.candidate} completions: ${c.classification}`).join("; ") + ".";
   const effects = metric => verification.metrics[metric].byModel.native.effects;
   const diagnostics = {
+    economics: { panels: economics.length, status: economics.length === seeds.length ? "measured" : "unsupported", counts },
     ...(spatial && { spatial: { geographyFailures: spatial.geography.failures.length,
       remoteCleanMergeInteraction: spatial.adoption.modes.remote.interactions["B-A"].cleanMerges,
       remoteReversals: spatial.remote.reversals.length } }),
@@ -281,7 +358,7 @@ export function convergenceReport(trials, seeds, protocol = null) {
         access: endogenous.requested.adopters, activeAdopters: endogenous.values.activeAdopters,
         reviewers: endogenous.effective.reviewers,
       })) },
-    fixed, verification, probes, reviewerService, ...(version === 2 ? { spatial } : {}),
+    fixed, verification, probes, reviewerService, economics, ...(version === 2 ? { spatial } : {}),
     controls: rows.filter(r => r.arm === "A").map(r => ({ seed: r.seed, ...r.fixed.controls })),
     alignment: byKey([..."ABCD"], arm => ablations(rows.filter(r => r.arm === arm))),
     unsupported: [

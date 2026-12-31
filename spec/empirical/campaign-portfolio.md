@@ -220,7 +220,11 @@ the slide. The live town illustrates a queue; it does not generate the results.
 
 Call `RepoTown.campaignPortfolio(seed, input)`, `step()` once per fiscal
 month, `read()` for terminal measurements and `inspect()` for team, cost and
-campaign receipts. Use `trace: 1` to retain decision and outcome identities.
+campaign receipts and asset lifecycle observations. An optional third
+argument receives economic transactions. CAO owns physical credits per
+window and dispatch; the linked central allocation values them and records
+runner service without posting those credits again. Do not add aggregate
+campaign totals to this stream. Use `trace: 1` to retain decision and outcome identities.
 `portfolioTrial` expands a mask, bits 1, 2 and 4 in the order below. No
 configuration here installs a workflow or authorizes access.
 
