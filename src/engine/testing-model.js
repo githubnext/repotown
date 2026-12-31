@@ -59,6 +59,10 @@ import { clamp, fail, hash, isObject, oneOf, random } from "./util.js";
  * @property {"not-needed" | "pending" | "passed" | "failed"} [verificationStatus]
  * @property {number | null} [verifiedAt]
  * @property {string | null} [verifiedByCheckId]
+ * @property {boolean} [escapedObserved]
+ * @property {number | null} [incidentObservedAt]
+ * @property {string | null} [incidentId]
+ * @property {number} [remediationCostCharged]
  *
  * @typedef {Object} TestAsset
  * @property {string} id
@@ -516,7 +520,9 @@ export function recordTestingEvidence(defect, observation) {
  */
 export function observableDefects(defects) {
   return defects
-    .filter(d => d.status !== "latent" && !(d.status === "retired" && d.firstObservedAt == null && d.confirmedAt == null))
+    .filter(d => d.status !== "latent" &&
+      !(d.status === "retired" && d.firstObservedAt == null && d.confirmedAt == null) &&
+      !(d.status === "escaped" && d.escapedObserved === false))
     .map(d => ({
       id: d.id,
       repository: d.repository,
@@ -1511,10 +1517,12 @@ export function updateTestingBeliefs(beliefs, event) {
     } else {
       beliefs.perceivedExploratoryValue = clamp(beliefs.perceivedExploratoryValue - 0.02, 0.05, 0.98);
     }
-    const comp = event.component ?? "core";
-    const curFam = beliefs.componentFamiliarity[comp] ?? 0.5;
-    beliefs.componentFamiliarity[comp] = clamp(curFam + 0.018 * (0.94 - curFam), 0.05, 0.99);
-    beliefs.domainExpertise = clamp(beliefs.domainExpertise + 0.003 * (0.94 - beliefs.domainExpertise), 0.05, 0.99);
+    if (!event.skipSkillIncrement) {
+      const comp = event.component ?? "core";
+      const curFam = beliefs.componentFamiliarity[comp] ?? 0.5;
+      beliefs.componentFamiliarity[comp] = clamp(curFam + 0.018 * (0.94 - curFam), 0.05, 0.99);
+      beliefs.domainExpertise = clamp(beliefs.domainExpertise + 0.003 * (0.94 - beliefs.domainExpertise), 0.05, 0.99);
+    }
     beliefs.explorationFatigue = clamp(beliefs.explorationFatigue + 0.045 * Math.max(0.2, event.hours ?? 1), 0, 0.92);
   } else if (event.type === "rest") {
     beliefs.explorationFatigue = clamp(beliefs.explorationFatigue * 0.45, 0, 0.92);
@@ -1598,6 +1606,7 @@ export function runExploratorySession({
   sessionOrdinalOnRevision = 0,
   convertDiscoveries = true,
   strategy = "exploratory",
+  externalSkillModel = false,
 }) {
   const resolvedStrategy = resolveTestingStrategy(strategy);
   const familiarity = beliefs.componentFamiliarity[component] ?? 0.55;
@@ -1666,6 +1675,7 @@ export function runExploratorySession({
     discoveries: discovered.length,
     component,
     hours,
+    skipSkillIncrement: Boolean(externalSkillModel),
   });
 
   return {
@@ -1705,7 +1715,7 @@ export function computeTestingMetrics({
     for (const cid of a.componentIds ?? ["core"]) componentSet.add(cid);
   }
   for (const d of defects) {
-    for (const cid of d.discoverability?.affectedComponents ?? ["core"]) componentSet.add(cid);
+    for (const cid of d.discoverability?.affectedComponents ?? d.affectedComponents ?? ["core"]) componentSet.add(cid);
   }
   if (!componentSet.size) componentSet.add("core");
   const allComponents = [...componentSet];
@@ -1749,7 +1759,7 @@ export function computeTestingMetrics({
 
   const confirmed = defects.filter(d => d.status === "confirmed" || d.status === "fixed");
   const escaped = defects.filter(d => d.status === "escaped");
-  const regressions = defects.filter(d => d.discoverability.regression);
+  const regressions = defects.filter(d => Boolean(d.discoverability?.regression ?? d.regression));
   const escapedRegressions = regressions.filter(d => d.status === "escaped");
   const totalIntroduced = defects.length;
 

@@ -3,12 +3,25 @@ import test from "node:test";
 
 import { findDefects, revise } from "../src/engine/playbooks/quality.js";
 import { indexNativeDefects, projectDefectLifecycle, resolveNativeDefect } from "../src/engine/defect-identity.js";
+import { sanitizeTestingState } from "../src/engine/clover.js";
+import {
+  DEVELOPER_ROLES,
+  createDeveloperProfile,
+  developerLayers,
+  recordCompletedDeveloperTask,
+  recordDeveloperBeliefEvidence,
+  validateDeveloperProfile,
+} from "../src/engine/developer-model.js";
+import { knowledge, practice } from "../src/engine/playbooks/knowledge.js";
+import { accepted, initializeOrganization, organizationSnapshot, trackPaths } from "../src/engine/playbooks/organization.js";
+import { settings } from "../src/engine/playbooks/settings.js";
 import {
   applyMergeToTesting,
   evaluateExploratoryReviewTesting,
   evaluateTestingOnPRCheck,
   initializeTesting,
   interveneTesting,
+  notifyTestingIncident,
   produceTestingDefects,
   recordTestingInvestigation,
   recordTestingTriageAndRepair,
@@ -525,3 +538,366 @@ test("repair push records causal regression lineage and requires independent che
     assert.equal(testingSnapshot(ctx, true).groundTruth.lifecycleByDefect[reg.identity.defectId].verification, "passed");
   }
 });
+
+test("role-attributed learning, 5-layer separation, and single-path review/practice deduplication", () => {
+  const profile = createDeveloperProfile(7, "ada", 0);
+  const roleTaskPairs = [
+    ["author", "specification"],
+    ["sponsor", "implementation"],
+    ["implementer", "test-design"],
+    ["reviewer", "review"],
+    ["investigator", "incident-recovery"],
+    ["fixer", "correction"],
+    ["verifier", "recognition"],
+  ];
+  for (const [index, [role, task]] of roleTaskPairs.entries()) {
+    assert.equal(DEVELOPER_ROLES.includes(role), true);
+    const updated = recordCompletedDeveloperTask(profile, {
+      task,
+      strategy: role === "sponsor" ? "delegator" : "manual",
+      effortSeconds: 1800,
+      feedback: 0.75,
+      challenge: 0.65,
+      at: (index + 1) * 3600,
+      role,
+      workKey: `work:${role}:${task}`,
+    });
+    assert.ok(updated);
+    assert.equal(profile.roleActivityHours[role] > 0, true);
+    // Duplicate workKey for the same completed work event must be a no-op!
+    const historyLenBefore = profile.history.length;
+    const roleHoursBefore = profile.roleActivityHours[role];
+    assert.equal(recordCompletedDeveloperTask(profile, {
+      task,
+      strategy: "manual",
+      effortSeconds: 1800,
+      feedback: 0.75,
+      challenge: 0.65,
+      at: (index + 1) * 3600,
+      role,
+      workKey: `work:${role}:${task}`,
+    }), null);
+    assert.equal(profile.history.length, historyLenBefore);
+    assert.equal(profile.roleActivityHours[role], roleHoursBefore);
+  }
+  recordCompletedDeveloperTask(profile, {
+    task: "explanation",
+    strategy: "manual",
+    effortSeconds: 1800,
+    feedback: 0.7,
+    challenge: 0.5,
+    at: 36000,
+    role: "author",
+    workKey: "work:author:explanation",
+  });
+  validateDeveloperProfile(profile, 36000);
+
+  // Verify explicit 5-layer separation: belief updates cannot mutate latent capabilities!
+  const layersBefore = developerLayers(profile, {
+    componentFamiliarity: [{ path: '["repo","core","auth"]', level: 0.6 }],
+    institutionalMemory: [{ kind: "fix", path: '["repo","core","auth"]', value: 0.8 }],
+    operationalTelemetry: { reviewHours: 2.5 },
+  });
+  assert.deepEqual(Object.keys(layersBefore), [
+    "latentCapabilities",
+    "componentFamiliarity",
+    "beliefs",
+    "institutionalMemory",
+    "operationalTelemetry",
+  ]);
+  recordDeveloperBeliefEvidence(profile, {
+    id: "belief:1",
+    at: 36000,
+    evidenceType: "confirmed-agent-defect",
+    strength: 0.8,
+  });
+  const layersAfter = developerLayers(profile);
+  assert.deepEqual(layersAfter.latentCapabilities, layersBefore.latentCapabilities);
+  assert.equal(layersAfter.beliefs.agentReliability < layersBefore.beliefs.agentReliability, true);
+
+  // Verify practiceKey deduplication and single-path componentFamiliarity derivation during review!
+  const baseCfg = settings({ developerModel: true, organization: { knowledge: true, memory: true } });
+  const ctx = {
+    seed: 11,
+    now: 100,
+    model: { name: "repo" },
+    items: new Map(),
+    roster: () => ["ada", "bob"],
+    config: {
+      ...baseCfg,
+      testing: testingSettings({ defaultStrategy: "exploratory", exploratoryAllocation: 1 }),
+    },
+    suites: { correctness: { reach: 100, assertion: 100 } },
+    ledger: { correctness: { test: 0, review: 0, pending: 0, knownPending: 0 } },
+  };
+  initializeOrganization(ctx, undefined, []);
+  initializeTesting(ctx);
+  const p = {
+    kind: "pull", id: "pr-1", repo: "repo", key: "pr-1", domain: "ui", regions: ["auth"],
+    revision: 0, author: "bob", reviewers: ["ada"], bugs: [], resolved: [],
+    repair: { initialQuality: 90, observedQuality: 100 },
+  };
+  ctx.items.set(p.id, p);
+  trackPaths(ctx, p);
+
+  assert.equal(practice(ctx, "ada", p, 1, "resident", "job:review:pr-1:ada"), true);
+  const kAfterFirst = knowledge(ctx, "ada", p);
+  assert.equal(kAfterFirst > 0, true);
+  assert.equal(practice(ctx, "ada", p, 1, "resident", "job:review:pr-1:ada"), false);
+  assert.equal(knowledge(ctx, "ada", p), kAfterFirst);
+
+  evaluateExploratoryReviewTesting(ctx, p, "ada", 1800, 1800);
+  const expectedFamiliarity = Math.min(1, Math.max(0, 0.55 + 0.39 * kAfterFirst));
+  assert.equal(Math.abs(ctx.testing.beliefs.get("ada").componentFamiliarity.auth - expectedFamiliarity) < 1e-9, true);
+  const hoursAfterOnce = ctx.testing.stats.exploratoryHours;
+  // Duplicate call on identical review session is deduplicated:
+  assert.equal(evaluateExploratoryReviewTesting(ctx, p, "ada", 1800, 1800), false);
+  assert.equal(ctx.testing.stats.exploratoryHours, hoursAfterOnce);
+});
+
+test("observable belief attribution across discovery, investigation, repair verification, policy, and incidents", () => {
+  const baseCfg = settings({ developerModel: true, organization: { knowledge: true, memory: true } });
+  const ctx = {
+    seed: 3,
+    now: 200,
+    model: { name: "repo", byId: new Map([["p", { id: "p", size: 120, work: { coupling: 0 } }]]), debt: null },
+    items: new Map(),
+    roster: () => ["sponsor", "reviewer", "fixer", "bystander"],
+    config: {
+      ...baseCfg,
+      testing: testingSettings({
+        defaultStrategy: "traditional-ci",
+        initialAssets: [
+          { id: "suite", strategy: "traditional-ci", componentIds: ["core"], behavioralCoverage: 1, assertionStrength: 1, scenarioBreadth: 1, flakiness: 0, oracleQuality: 1 },
+        ],
+      }),
+      repair: {
+        ...baseCfg.repair,
+        repairQuality: 99, dispersion: 0, sigma: 0.1, componentFactor: 0, couplingFactor: 0,
+        debtFactor: 0, scopeFactor: 0, blockingPercent: 100,
+        categories: [{ kind: "logic", category: "functional", weight: 100, meanMinutes: 10 }],
+      },
+      defects: { ...baseCfg.defects, densityPerKloc: 0, experienceFactor: 0, historyFactor: 0 },
+    },
+    suites: { correctness: { reach: 100, assertion: 100, repair: 100 } },
+    ledger: { correctness: { initial: 1, regressions: 0, removed: 0, escaped: 0, pending: 1, test: 0, review: 0, knownPending: 0, failed: 0 } },
+  };
+  initializeOrganization(ctx, undefined, []);
+  initializeTesting(ctx);
+
+  const bystanderBefore = structuredClone(ctx.org.actors.get("bystander").developerProfile.beliefs);
+  const sponsorRelBefore = ctx.org.actors.get("sponsor").developerProfile.beliefs.agentReliability;
+  const reviewerUncBefore = ctx.org.actors.get("reviewer").developerProfile.beliefs.unresolvedUncertainty;
+
+  const p = {
+    kind: "pull", id: "p", repo: "repo", episode: 1, key: "p",
+    domain: "ui", regions: ["core"], revision: 0, history: [],
+    sponsor: "sponsor", identity: { engine: "copilot" }, contributors: ["sponsor"], reviewers: ["reviewer"], votes: [],
+    bugs: [{
+      id: "b", pr: "p", type: "correctness", kind: "logic", category: "functional", components: ["core"],
+      severity: 2, blocking: true, initialMinutes: 10, remainingMinutes: 0, units: 0, attempts: 0,
+      found: null, detectedBy: null, origin: 0, assigned: false, resolved: false, resolvingRevision: null,
+    }],
+    resolved: [], quality: 80,
+    repair: { initialSize: 120, initialQuality: 80, initialObservedQuality: 100, observedQuality: 100, attempts: [] },
+  };
+  ctx.items.set(p.id, p);
+
+  const run = { serial: 1, seconds: 20 };
+  evaluateTestingOnPRCheck(ctx, p, run);
+
+  // Inconclusive investigation increases reviewer unresolvedUncertainty:
+  recordTestingTriageAndRepair(ctx, p, "reviewer", 300, run.testingCheckId, true);
+  recordTestingInvestigation(ctx, "reviewer", run, "inconclusive", 0.2);
+  const reviewerUncMid = ctx.org.actors.get("reviewer").developerProfile.beliefs.unresolvedUncertainty;
+  assert.equal(reviewerUncMid > reviewerUncBefore, true);
+
+  // Misdiagnosis by reviewer ("flake"), then superseded by fixer ("code"):
+  recordTestingTriageAndRepair(ctx, p, "reviewer", 300, run.testingCheckId, true, { attempt: 1 });
+  recordTestingInvestigation(ctx, "reviewer", run, "flake", 0.7, { attempt: 1 });
+  const reviewerConfBeforeSupersede = ctx.org.actors.get("reviewer").developerProfile.beliefs.personalConfidence;
+
+  recordTestingTriageAndRepair(ctx, p, "fixer", 300, run.testingCheckId, true, { attempt: 2, supersede: true });
+  recordTestingInvestigation(ctx, "fixer", run, "code", 0.9, { attempt: 2, supersede: true });
+  assert.equal(ctx.org.actors.get("reviewer").developerProfile.beliefs.personalConfidence < reviewerConfBeforeSupersede, true);
+  assert.equal(ctx.org.actors.get("sponsor").developerProfile.beliefs.agentReliability < sponsorRelBefore, true);
+
+  // Fixer repairs b and independent check verifies -> fixer debuggingConfidence increases!
+  const fixerDebugBeforeRepair = ctx.org.actors.get("fixer").developerProfile.beliefs.debuggingConfidence;
+  p.bugs[0].found = "test";
+  p.bugs[0].assigned = true;
+  revise(ctx, p, { id: "fixer" }, { findings: ["b"], changedLines: 0, productiveSeconds: 600, assisted: false });
+  produceTestingDefects(ctx, p);
+  evaluateTestingOnPRCheck(ctx, p, { serial: 2 });
+  assert.equal(ctx.org.actors.get("fixer").developerProfile.beliefs.debuggingConfidence > fixerDebugBeforeRepair, true);
+
+  // Policy acceptance updates sponsor workflowExpectations, while bystander remains completely untouched!
+  const sponsorWorkflowBefore = ctx.org.actors.get("sponsor").developerProfile.beliefs.workflowExpectations;
+  accepted(ctx, p);
+  assert.equal(ctx.org.actors.get("sponsor").developerProfile.beliefs.workflowExpectations > sponsorWorkflowBefore, true);
+  assert.deepEqual(ctx.org.actors.get("bystander").developerProfile.beliefs, bystanderBefore);
+
+  // Organization snapshot exposes the full structured developerBeliefs:
+  const orgSnap = organizationSnapshot(ctx);
+  const sponsorSnap = orgSnap.actors.find(a => a.id === "sponsor");
+  assert.equal(typeof sponsorSnap.developerBeliefs.agentReliability, "number");
+  assert.equal(typeof sponsorSnap.developerBeliefs.workflowExpectations, "number");
+});
+
+test("paired-world epistemic purity: unobserved latent defects cannot affect beliefs, public snapshots, or Clover", () => {
+  function buildWorld(withHiddenLatentDefects) {
+    const baseCfg = settings({ developerModel: true, organization: { knowledge: true, memory: true } });
+    const ctx = {
+      seed: 42,
+      now: 500,
+      model: { name: "repo" },
+      items: new Map(),
+      roster: () => ["alice", "bob", "carol"],
+      config: {
+        ...baseCfg,
+        testing: testingSettings({
+          defaultStrategy: "exploratory",
+          exploratoryAllocation: 1,
+          initialAssets: [
+            {
+              id: "unit-core",
+              strategy: "traditional-ci",
+              componentIds: ["core"],
+              behavioralCoverage: 0.8,
+              assertionStrength: 0.8,
+              scenarioBreadth: 0.5,
+              flakiness: 0,
+              oracleQuality: 0.9,
+            },
+          ],
+        }),
+      },
+      suites: { correctness: { reach: 100, assertion: 100 } },
+      ledger: { correctness: { test: 0, review: 0, pending: 0, knownPending: 0 } },
+    };
+    initializeOrganization(ctx, undefined, []);
+    initializeTesting(ctx);
+
+    const hiddenBugs = withHiddenLatentDefects
+      ? [
+          {
+            id: "stealth-1",
+            type: "correctness",
+            kind: "concurrency",
+            category: "race",
+            components: ["hidden-subsystem"],
+            severity: 3,
+            blocking: false,
+            found: null,
+            detectedBy: null,
+            origin: 0,
+            resolved: false,
+          },
+          {
+            id: "stealth-2",
+            type: "correctness",
+            kind: "integration",
+            category: "contract",
+            components: ["hidden-subsystem-2"],
+            severity: 2,
+            blocking: false,
+            found: null,
+            detectedBy: null,
+            origin: 0,
+            resolved: false,
+          },
+        ]
+      : [];
+
+    const p = {
+      kind: "pull",
+      id: "pr-stealth",
+      repo: "repo",
+      key: "pr-stealth",
+      domain: "core",
+      regions: ["core"],
+      revision: 0,
+      author: "alice",
+      reviewers: ["bob"],
+      bugs: hiddenBugs,
+      resolved: [],
+      repair: { initialQuality: 85, observedQuality: 100 },
+    };
+    ctx.items.set(p.id, p);
+    produceTestingDefects(ctx, p);
+
+    if (withHiddenLatentDefects) {
+      // Force the latent defects to remain strictly unobserved during automated checks and exploratory review:
+      for (const d of ctx.testing.defects.get(p.key)) {
+        d.discoverability.activationThreshold = 1;
+        d.discoverability.observability = 0;
+        d.discoverability.diagnosability = 0;
+      }
+    }
+
+    // Run automated CI check, exploratory human review, and merge!
+    evaluateTestingOnPRCheck(ctx, p, { serial: 1, seconds: 25 });
+    evaluateExploratoryReviewTesting(ctx, p, "bob", 1800, 1800);
+    applyMergeToTesting(ctx, p, true);
+    return { ctx, p };
+  }
+
+  const worldClean = buildWorld(false);
+  const worldLatent = buildWorld(true);
+
+  // Ground truth genuinely differs: worldLatent has 2 introduced and 2 silently escaped defects!
+  const truthClean = testingSnapshot(worldClean.ctx, true);
+  const truthLatent = testingSnapshot(worldLatent.ctx, true);
+  assert.equal(truthClean.groundTruth.escapedDefects.length, 0);
+  assert.equal(truthLatent.groundTruth.escapedDefects.length, 2);
+  assert.equal(truthLatent.economics.incidentCost > truthClean.economics.incidentCost, true);
+
+  // Epistemic purity: BEFORE any incident is observed, actor beliefs, org snapshots, public testing snapshots,
+  // and Clover's sanitizeTestingState MUST be 100% identical across both worlds!
+  assert.deepEqual(
+    Object.fromEntries(worldLatent.ctx.testing.beliefs),
+    Object.fromEntries(worldClean.ctx.testing.beliefs),
+  );
+  assert.deepEqual(
+    organizationSnapshot(worldLatent.ctx),
+    organizationSnapshot(worldClean.ctx),
+  );
+  assert.deepEqual(
+    testingSnapshot(worldLatent.ctx, false),
+    testingSnapshot(worldClean.ctx, false),
+  );
+  assert.deepEqual(
+    sanitizeTestingState(testingSnapshot(worldLatent.ctx, false)),
+    sanitizeTestingState(testingSnapshot(worldClean.ctx, false)),
+  );
+
+  // Once an observed production incident surfaces in worldLatent, ONLY notified participants update beliefs
+  // and the escaped defect + its remediation cost become observable!
+  const aliceProtBefore = worldLatent.ctx.testing.beliefs.get("alice").protectionConfidence;
+  const carolEscapesBefore = worldLatent.ctx.testing.beliefs.get("carol")?.escapedDefectsObserved ?? 0;
+  const incidentRes = notifyTestingIncident(worldLatent.ctx, {
+    incidentId: "inc-1",
+    componentIds: ["hidden-subsystem"],
+    participants: ["alice"],
+    broadcast: false,
+  });
+  assert.deepEqual(incidentRes.matchedDefectIds, ["pr-stealth:bug:stealth-1"]);
+  assert.equal(worldLatent.ctx.testing.beliefs.get("alice").protectionConfidence < aliceProtBefore, true);
+  assert.equal(worldLatent.ctx.testing.beliefs.get("alice").escapedDefectsObserved, 1);
+  assert.equal(worldLatent.ctx.testing.beliefs.get("carol")?.escapedDefectsObserved ?? 0, carolEscapesBefore);
+
+  const pubAfterIncident = testingSnapshot(worldLatent.ctx, false);
+  assert.equal(pubAfterIncident.confirmedDefects.some(d => d.id === "pr-stealth:bug:stealth-1"), true);
+  assert.equal(pubAfterIncident.confirmedDefects.some(d => d.id === "pr-stealth:bug:stealth-2"), false);
+  assert.equal(pubAfterIncident.economics.incidentCost > 0, true);
+  assert.equal(pubAfterIncident.economics.incidentCost < truthLatent.economics.incidentCost, true);
+
+  // Player intervention report-incident also surfaces remaining unobserved escapes when targeted:
+  assert.equal(interveneTesting(worldLatent.ctx, "report-incident", {
+    incidentId: "inc-2",
+    defectIds: ["pr-stealth:bug:stealth-2"],
+    participants: ["bob"],
+  }), true);
+  assert.equal(testingSnapshot(worldLatent.ctx, false).economics.incidentCost, truthLatent.economics.incidentCost);
+});
+

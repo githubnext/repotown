@@ -38,6 +38,13 @@ export function restoreKnowledge(org, now) {
     if (!Array.isArray(a.skills) || a.skills.length > 64 || a.skills.some(s => !validPath(s?.path) || !validSkill(s, now)))
       fail("Invalid component expertise");
   }
+  if (org.practicedKeys !== undefined) {
+    if (!Array.isArray(org.practicedKeys) || org.practicedKeys.length > 512 ||
+        org.practicedKeys.some(k => typeof k !== "string" || !k))
+      fail("Invalid practiced keys");
+  } else {
+    org.practicedKeys = [];
+  }
 }
 
 function validSkill(s, now) {
@@ -126,11 +133,20 @@ export function studyPath(ctx, a, path, exposure) {
   if (a.skills.length > 64) a.skills.shift();
 }
 
-export function practice(ctx, id, p, exposure, origin = "resident") {
-  if (!ctx.org || !p || !ctx.config.organization.knowledge) return;
+export function practice(ctx, id, p, exposure, origin = "resident", practiceKey = undefined) {
+  if (!ctx.org || !p || !ctx.config.organization.knowledge) return false;
   const a = actorFor(ctx, id, origin);
+  if (practiceKey !== undefined) {
+    if (typeof practiceKey !== "string" || !practiceKey) fail("Invalid practice key");
+    const dedupeKey = `${a?.origin === "agent" ? "agent" : "human"}:${id}:${practiceKey}`;
+    const keys = (ctx.org.practicedKeys ??= []);
+    if (keys.includes(dedupeKey)) return false;
+    keys.push(dedupeKey);
+    if (keys.length > 512) keys.shift();
+  }
   for (const path of reviewPaths(ctx, p))
     studyPath(ctx, a, path, exposure * (1 + accessible(ctx, id, ctx.org.components.get(path), origin)));
+  return true;
 }
 
 export function landKnowledge(ctx, p) {
@@ -146,6 +162,6 @@ export function landKnowledge(ctx, p) {
   }
   const owner = p.author ?? p.sponsor;
   const stage = actorFor(ctx, owner)?.stage;
-  if (stage !== "departed" && stage !== "dormant") practice(ctx, owner, p, .5);
-  if (p.identity?.engine) practice(ctx, p.identity.engine, p, .5, "agent");
+  if (stage !== "departed" && stage !== "dormant") practice(ctx, owner, p, .5, "resident", `land:${p.id}:${owner}`);
+  if (p.identity?.engine) practice(ctx, p.identity.engine, p, .5, "agent", `land:${p.id}:${p.identity.engine}`);
 }

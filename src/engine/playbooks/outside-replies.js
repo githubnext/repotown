@@ -82,7 +82,7 @@ function submit(ctx, p, t, seconds, publishRepair) {
   job.changedLines = job.findingIndexes.reduce((n, i) => n + p.bugs[i].components.length, 0) || p.files.length;
   commitAndPush(ctx, job);
   participate(ctx, t.author, "repair", seconds);
-  practice(ctx, t.author, p, 1);
+  practice(ctx, t.author, p, 1, "outside", `outside-repair:${p.id}:${t.author}:r${p.revision ?? 0}:${ctx.now}`);
   publishRepair(p, job);
 }
 

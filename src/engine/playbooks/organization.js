@@ -10,7 +10,13 @@ import { supervisionMetrics } from "./supervision.js";
 import { actorFor, actorKey } from "./actor-identity.js";
 import { investments, priorities, productActions } from "./adoption-settings.js";
 import {
-  createDeveloperProfile, developerMeasurements, recordDeveloperConfidenceEvidence, validateDeveloperProfile,
+  createDeveloperProfile,
+  developerMeasurements,
+  normalizeDeveloperBeliefs,
+  recordCompletedDeveloperTask,
+  recordDeveloperBeliefEvidence,
+  recordDeveloperConfidenceEvidence,
+  validateDeveloperProfile,
 } from "../developer-model.js";
 
 const stages = ["observer", "user", "reporter", "first-time", "recurring", "core", "maintainer", "dormant", "departed"];
@@ -87,6 +93,7 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
           profile.activityHours[row.activity] = (profile.activityHours[row.activity] ?? 0) + row.effortHours;
         }
       }
+      if (profile) normalizeDeveloperBeliefs(profile, ctx.seed, actor.id);
       validateDeveloperProfile(profile, ctx.now);
     }
     restoreKnowledge(ctx.org, ctx.now);
@@ -99,6 +106,7 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
           !(activities.includes(j.action) && ctx.org.components.has(j.path) ||
             ctx.adoption && investments.includes(j.action) && j.path === null) ||
           !Number.isSafeInteger(j.left) || j.left < 0 || j.left > 28800 ||
+          (j.minutes !== undefined && (!Number.isSafeInteger(j.minutes) || j.minutes <= 0 || j.minutes > 480)) ||
           (j.action === "mentor" ? !actors.has(j.recipient) || j.recipient === j.owner : j.recipient !== null)))
       fail("Invalid community work");
     if (!register(ctx, "copilot", "agent")) fail("Contributor limit reached");
@@ -106,7 +114,7 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
       fail("Contributor limit reached");
     return;
   }
-  ctx.org = { actors: new Map(), components: new Map(), sharedSkills: [], day: Math.floor(ctx.now / DAY),
+  ctx.org = { actors: new Map(), components: new Map(), sharedSkills: [], practicedKeys: [], day: Math.floor(ctx.now / DAY),
     projects: [], invested: 0, history: [] };
   syncResidents(ctx);
   register(ctx, "copilot", "agent");
@@ -381,7 +389,7 @@ export function invest(ctx, action, owner, { path = null, recipient = null }) {
   const writing = ["document", "example", "decision"].includes(action);
   if (writing ? !c.memory : !c.knowledge || !c.memory && ["read", "ai-onboard"].includes(action)) return false;
   const minutes = writing ? c.documentMinutes : action === "ai-onboard" ? Math.ceil(c.mentorMinutes / 2) : c.mentorMinutes;
-  org.projects.push({ owner, recipient, path, action, left: minutes * 60 });
+  org.projects.push({ owner, recipient, path, action, left: minutes * 60, minutes });
   ctx.dirty = true;
   return true;
 }
@@ -420,6 +428,26 @@ export function settleProjects(ctx, record) {
     else if (action === "ai-onboard" || action === "read")
       studyPath(ctx, a, path, 2 * accessible(ctx, action === "read" ? owner : "copilot", c));
     else remember(ctx, path, action === "document" ? sources[0] : action, owner, .35 + .6 * level);
+    if (ctx.config.developerModel && a.developerProfile && ["mentor", "document", "example", "decision"].includes(action)) {
+      const parsed = JSON.parse(path);
+      recordCompletedDeveloperTask(a.developerProfile, {
+        task: "explanation",
+        strategy: "manual",
+        effortSeconds: (j.minutes ?? 30) * 60,
+        feedback: 0.7,
+        challenge: 0.5,
+        at: ctx.now,
+        role: "author",
+        workKey: `project:${owner}:${action}:${path}:${ctx.now}`,
+        context: {
+          target: path,
+          domain: parsed[1] ?? "unknown",
+          components: parsed[2] ? [parsed[2]] : [],
+          revision: c.version ?? 0,
+        },
+        evidence: { action, outcome: "completed", revision: c.version ?? 0 },
+      });
+    }
     participate(ctx, owner, action);
     record("investment", { owner, action, recipient, path });
     return false;
@@ -454,7 +482,14 @@ export function organizationSnapshot(ctx) {
     } }),
     ...(ctx.config.developerModel && developerProfile && { developerBeliefs: {
       personalConfidence: developerProfile.beliefs.personalConfidence,
+      agentReliability: developerProfile.beliefs.agentReliability,
+      signalTrust: developerProfile.beliefs.signalTrust,
+      verificationConfidence: developerProfile.beliefs.verificationConfidence,
+      debuggingConfidence: developerProfile.beliefs.debuggingConfidence,
+      workflowExpectations: developerProfile.beliefs.workflowExpectations,
+      unresolvedUncertainty: developerProfile.beliefs.unresolvedUncertainty,
       confidenceEvidence: developerProfile.beliefs.confidenceEvidence.map(row => ({ ...row })),
+      beliefEvidence: (developerProfile.beliefs.beliefEvidence ?? []).map(row => ({ ...row })),
     } }),
     ...(ctx.config.developerModel && developerProfile && {
       developerMeasurements: developerMeasurements(developerProfile, {
@@ -484,13 +519,30 @@ export function accepted(ctx, p) {
   const a = actorFor(ctx, id, origin);
   evidence(ctx, id, "delivery", p.domain, true, origin);
   evidence(ctx, id, "reliability", p.domain, true, origin);
-  if (ctx.config.developerModel && !p.identity?.engine && a?.developerProfile)
+  if (ctx.config.developerModel && !p.identity?.engine && a?.developerProfile) {
     recordDeveloperConfidenceEvidence(a.developerProfile, {
       id: `${p.id}:r${p.revision ?? 0}:merged`,
       at: ctx.now,
       outcome: "verified-independent-delivery",
       strength: 0.5,
     });
+    recordDeveloperBeliefEvidence(a.developerProfile, {
+      id: `${p.id}:r${p.revision ?? 0}:policy-accept`,
+      at: ctx.now,
+      evidenceType: "policy-acceptance",
+      strength: 0.5,
+    });
+  } else if (ctx.config.developerModel && p.identity?.engine && p.sponsor) {
+    const sponsorProfile = actorFor(ctx, p.sponsor, "resident")?.developerProfile;
+    if (sponsorProfile) {
+      recordDeveloperBeliefEvidence(sponsorProfile, {
+        id: `${p.id}:r${p.revision ?? 0}:policy-accept`,
+        at: ctx.now,
+        evidenceType: "policy-acceptance",
+        strength: 0.4,
+      });
+    }
+  }
   if (p.bugs.some(b => b.found)) evidence(ctx, id, "quality", p.domain, false, origin);
   if (a?.mentor && reviewPaths(ctx, p).includes(a.mentor.path)) {
     evidence(ctx, a.mentor.id, "mentoring", p.domain, true);
