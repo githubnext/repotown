@@ -145,6 +145,9 @@ For Peng, Cui and METR, the catalog records what was checked against indexed
 primary-source excerpts and identifies details requiring full-text verification.
 These observations have different tasks, populations and outcome denominators;
 none establishes a fitted RepoTown productivity or learning coefficient.
+Cui's completed-task contrast and METR's task-time contrast are candidate
+empirical targets only, pending the catalog's listed source-verification gaps;
+they are not classified as calibrated parameters.
 
 The literature does not resolve why coding-agent productivity results diverge.
 The model therefore keeps developer experience, repository familiarity, task

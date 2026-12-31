@@ -31,3 +31,13 @@ test("developer model inputs and assessments remain synthetic rather than empiri
   }
   assert.match(evidence.simulationEvidence.transferLimitations, /not independent empirical validation/);
 });
+
+test("incompletely verified productivity contrasts remain candidate targets", () => {
+  for (const id of ["cui-2026-three-field-experiments", "metr-2025-experienced-maintainers"]) {
+    const reference = evidence.references.find(row => row.id === id);
+    assert.equal(reference.evidenceCategory, "empirically-supported", id);
+    assert.match(reference.calibrationTarget, /Candidate empirical target only/, id);
+    assert.match(reference.calibrationTarget, /No RepoTown parameter has been calibrated/, id);
+    assert.ok(reference.sourceVerification.unverified.length, id);
+  }
+});
