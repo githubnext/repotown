@@ -300,7 +300,8 @@ export function createGameplay(seed, config = {}) {
 // claimed outcomes. Recompute observations against the same portfolio.
 export function replayWorkshop(input = {}) {
   fields(input, ["seed", "week", "policy", "gameVersion", "gameId", "definition", "settings", "decisions", "preview", "elapsedSeconds", "evidence"], "workshop");
-  const { seed = 7, week = 2, policy = "llm", gameVersion, gameId, settings = {}, decisions = [], definition, preview, elapsedSeconds, evidence } = input;
+  const { seed = 7, policy = "llm", gameVersion, gameId, settings = {}, decisions = [], definition, preview, elapsedSeconds, evidence } = input;
+  const { week = (gameId ?? (definition && JSON.parse(definition).id)) === "from-zero" ? 0 : 2 } = input;
   fields(settings, ["growth", "developers", "decisions", "repetition"], "game settings");
   oneOf(policy, ["human", "llm"], "participant type");
   whole(week, 0, 52, "week");

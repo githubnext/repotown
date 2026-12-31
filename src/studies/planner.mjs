@@ -118,7 +118,14 @@ export function buildStudyExecutionPlan(resolved, options = {}) {
     typeof budget.researchBudget === "number";
 
   let sequentialAllocationHint = null;
-  if (definition.factorial) {
+  if (definition.gameplay?.family) {
+    sequentialAllocationHint = {
+      reference: "#576",
+      applicable: false,
+      strategy: "preserve-matched-scenarios",
+      summary: "Keep all policies on the same seeds within each scenario. Do not prune on held-out results.",
+    };
+  } else if (definition.factorial) {
     sequentialAllocationHint = {
       reference: "#576",
       applicable: false,

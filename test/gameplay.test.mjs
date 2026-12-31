@@ -43,7 +43,7 @@ test("a clean installation pays the quoted investment once, and a loss of 100% i
 });
 
 test("From Zero gates technology on delivery, hires into the portfolio and pays to simplify future work", () => {
-  const { model, report } = replayWorkshop({ gameId: "from-zero", week: 0 });
+  const { model, report } = replayWorkshop({ gameId: "from-zero" });
   assert.deepEqual(report.roster, ["mona"]);
   assert.ok(!report.assets.length && report.tasks.every(t => t.repo === "parcel" && !t.choices.length));
   model.advance();
@@ -69,6 +69,10 @@ test("overloaded assets enter through real review; study policies replay through
   const { decisions, rows } = game.snapshot();
   assert.ok(decisions.some(d => d.action === "retire"));
   assert.deepEqual(replayWorkshop({ gameId: "automation-overload", week: 8, decisions }).report.rows, rows);
+  const { tasks, current } = game.snapshot();
+  assert.ok(current.rejected > 0);
+  assert.equal(tasks.reduce((n, t) => n + (t.timing?.completed ?? 0), 0), current.requests - current.outstanding);
+  assert.equal(current.withinShift, tasks.reduce((n, t) => n + (t.timing?.withinShift ?? 0), 0) / current.requests);
 });
 
 test("tedium, perverse rewards and mechanically unreachable objectives fail independent gates", () => {
@@ -100,6 +104,11 @@ test("named Studies resolve to the same frozen game contributions in the browser
     assert.equal(web.design.steps, host.design.steps);
     assert.equal(host.metrics.estimands[0].metric, web.entry.primary);
   }
+  const arms = ["Mature/manual", "Mature/focused"];
+  const variant = await service.create({ id: "test-mature", from: "automation-break-even", arms, seeds: [97] });
+  assert.deepEqual(Object.keys(variant.spec.arms), arms);
+  assert.equal((await resolveStudy(variant.spec)).entry.primary, "savings");
+  assert.equal((await service.describe(variant.spec)).metrics.estimands[0].metric, "savings");
 });
 
 function qualityGame(quality, decisions = [], week = 10) {

@@ -280,6 +280,7 @@ export function buildPortableSpecFromManifest(manifest, repoRoot = DEFAULT_REPO_
   return {
     id: safeCustomId,
     template: templateId,
+    ...(manifest.protocol?.gameplay?.family && { family: manifest.protocol.gameplay.family }),
     ...version,
     seeds: [...seeds],
     steps,

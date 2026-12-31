@@ -41,6 +41,8 @@ export const gameplayGraders = freeze({
   migrations: grade("events", "Transitions where an upstream queue shrinks and a downstream queue grows."),
   sustainability: grade("fraction", "Product changes delivered divided by total product demand."),
   financialSurvival: grade("binary", "No negative closing cash balance through cutoff."),
+  responseHours: grade("hours", "Mean request-to-completion time for delivered duties, including manual recovery; open duties are censored."),
+  withinShift: grade("fraction", "Fraction of all duty requests delivered within eight working hours, including outstanding duties in the denominator."),
   investmentReturn: grade("ratio", "Gross labor value less attributed costs, divided by attributed costs. No investment is missing."),
   opportunityCost: grade("USD", "Sum of the best positive one-week delay estimate still available at each close, not cash."),
   resourceEfficiency: grade("deliveries/$1000", "Working product changes per thousand dollars of metered enterprise spend."),
@@ -66,6 +68,8 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
   const prior = rows.at(-5);
   return {
     financialSurvival: last ? Number(!last.insolvent) : null,
+    responseHours: last?.responseHours >= 0 ? last.responseHours : null,
+    withinShift: last?.withinShift >= 0 ? last.withinShift : null,
     investmentReturn: last ? fraction(last.savings, last.cost) : null,
     opportunityCost: sum(rows.map(r => r.delay)),
     resourceEfficiency: last ? fraction(last.product * 1000, last.spend) : null,

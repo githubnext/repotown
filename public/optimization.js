@@ -17,6 +17,8 @@ export function design(spec) {
   if (spec.version !== 1 || !named(spec.grader)) fail("Expected a v1 optimization with a grader");
   const space = searchSpace(spec);
   const { panels, seeds, objectives } = spec;
+  if (spec.grader === "going-viral" && (!objectives?.some(o => o.metric === "gameAccepted") || spec.robust || spec.learning))
+    fail("Gameplay optimization requires matched panels with the gameAccepted gate");
   whole(spec.maxTrials, 1, 1000000, "maxTrials");
   whole(spec.draws, 100, 100000, "draws");
   fields(seeds, ["search", "analysis", "population", "environment"], "seeds");

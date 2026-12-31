@@ -303,12 +303,19 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       }
       if (category === "product" && e.type === "complete") { product++; value += 10; }
       if (category === "manual" && e.type === "complete") { manual++; value++; outstanding--; }
+      if (workshop && e.type === "complete" && ["manual", "operation"].includes(category)) {
+        const elapsed = portfolio.time + 1 - job.requested;
+        const timing = job.task.timing ??= { completed: 0, hours: 0, withinShift: 0 };
+        timing.completed++;
+        timing.hours += elapsed;
+        if (elapsed <= 8) timing.withinShift++;
+      }
       if (category === "simplify" && e.type === "complete") {
         job.task.hours = Math.ceil(job.task.hours / 2);
         job.task.process = "simplified";
       }
       if (category === "operation") {
-        if (failed || rejected) fixes.push({ task: job.task, asset: a });
+        if (failed || rejected) fixes.push({ task: job.task, asset: a, requested: job.requested });
         else {
           a.grossHours += job.task.hours + 1;
           a.value++;
@@ -541,9 +548,9 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       { needs, workflow: a.id, runRisk: outage ? 1 : risk(a),
       ...a.plan?.trigger === "workflow_dispatch" && { dispatch: true },
       rejectionRisk: Math.min(1, (a.aw ? (100 - p.capability) / 100 : .01) + .1 * a.backlog.length) },
-    a, { task: t, executor: a });
+    a, { task: t, executor: a, requested: portfolio.time });
   }
-  function manualWork(t, recovery = null) {
+  function manualWork(t, recovery = null, requested = portfolio.time) {
     // Restoring a failed operation is incremental. The original manual duty
     // and its review would have been necessary even without automation.
     const needs = recovery ? [submit("recovery", 1, {}, recovery, { maintenance: true })] : [];
@@ -551,7 +558,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     const options = !mode || mode === "manual" ? { actor: t.owner, candidates: staff } :
       mode === "assist" ? { actor: t.owner, credits: 50 } : { actor: mode };
     submit("manual", mode === "assist" ? assistedHours(t.hours) : t.hours,
-      { ...options, needs, ...t.repo && { repo: t.repo } });
+      { ...options, needs, ...t.repo && { repo: t.repo } }, null, { task: t, requested });
   }
   function play() {
     if (template && assets.includes(template) && !template.pending && template.backlog.length) schedule(template, "maintain");
@@ -595,7 +602,10 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
       implementation: sum(assets.map(a => (a.costs.implementation ?? 0) / wage)),
       supervision: sum(assets.map(a => (a.costs.supervision ?? 0) / wage)),
       retired: assets.filter(a => a.stage === "retired").length,
-      ...quality && { ...quality, mainDeveloperHours: quality.mainBlockedHours * staff.length,
+      ...quality && { ...quality,
+        mainDeveloperHours: (curve.at(-1)?.mainDeveloperHours ?? 0) + (quality.mainBlockedHours - (curve.at(-1)?.mainBlockedHours ?? 0)) * staff.length,
+        responseHours: rate(sum(tasks.map(t => t.timing?.hours ?? 0)), manual + accepted),
+        withinShift: rate(sum(tasks.map(t => t.timing?.withinShift ?? 0)), manual + accepted + outstanding),
         testCost: sum(assets.filter(a => a.task === "tests").map(a => a.cost)),
         staffCost: pool.payroll, runnerHours: pool.service, runnerCost: pool.service * p.price } };
   }
@@ -605,7 +615,7 @@ export function automationEconomics(seed, input = {}, host = null, workshop = nu
     if (workshop) row.demand.push(...extraDemand);
     for (const e of row.events) change(e);
     play();
-    for (const { task, asset } of fixes.splice(0)) manualWork(task, asset);
+    for (const { task, asset, requested } of fixes.splice(0)) manualWork(task, asset, requested);
     for (const id of row.demand) {
       outstanding++;
       const t = taskFor(id);

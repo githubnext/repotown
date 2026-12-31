@@ -11,7 +11,8 @@ const metrics = ["measurementVersion", "gameVersion", "week", "score", "product"
   "week16Uptime", "week16FeatureVelocity", "featureDemand", "productDemand",
   "mainTestHours", "mainFailures", "mainRepairPRs", "mainBlocked", "mainBlockedHours", "mainDeveloperHours",
   "gateVersion", "cash", "profit", "savings", "capacityReleased", "paybackWeeks", "financialSurvival",
-  "investmentReturn", "opportunityCost", "resourceEfficiency", "tailMargin", "exploitSignals", "policyVersion"];
+  "investmentReturn", "opportunityCost", "resourceEfficiency", "tailMargin", "exploitSignals", "policyVersion",
+  "responseHours", "withinShift"];
 CracktroSim.simulator({
   service: "repotown.study.v1.GoingViral", model: "fixed-step", capabilities: { deterministic: true }, dt: 1,
   types: {

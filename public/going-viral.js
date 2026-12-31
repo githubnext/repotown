@@ -78,13 +78,13 @@ function draft() {
   };
 }
 function preview() {
-  renderInvestment();
   $("preview").hidden = !proposing();
-  if (!proposing()) return;
+  if (!proposing()) return renderInvestment();
   $("apply").toggleAttribute("disabled", true);
   $("sample").textContent = "";
   const spec = building() ? draft() : undefined;
   const { samples, yaml, markdown } = previewWorkflow(duty(), template(), spec);
+  renderInvestment();
   if (spec && !details("advanced").open) source.value = JSON.stringify(spec, null, 2);
   $("sample").textContent = samples.map(s => `${s.type} → ${s.decision} · ${s.reason}`).join("\n") +
     (markdown ? `\n\nAgentic workflow\n${markdown}` : "") + `\n\nActions checks (before dependency pins)\n${yaml}`;
@@ -99,12 +99,14 @@ function renderInvestment() {
     action.value === "hire" ? "8 h onboarding · new capacity next shift" : "Manual benchmark";
   $("forecast").textContent = `Manual: ${v.manualHours} h · ${dollars(v.manualCost)}/request. ` +
     `Observed ${v.rate.toFixed(2)}/week → ~${Math.round(v.rate * v.lifetime)} more over ${v.lifetime} weeks.` +
-    (t.id === "digest" ? " Demand drops after week 26." : "");
+    (t.id === "digest" ? " Demand drops after week 26." : "") +
+    (t.timing ? ` Delivered in ${(t.timing.hours / t.timing.completed).toFixed(1)} h on average; ${t.timing.withinShift}/${t.requests} within a shift.` : "");
   $("economics").textContent = !plan ? "" : `${plan.released} h released/request` +
     (plan.credits ? ` · ${plan.action === "agentic" ? "up to " : ""}${plan.credits} credits` : "") +
     (plan.pins ? ` · ~${dollars(plan.upkeep)}/week upkeep · ${plan.payback && plan.payback <= v.lifetime ?
       `~${Math.ceil(plan.payback)} weeks to pay back` : "no payback in window"} · ${dollars(plan.net)} projected net · ${dollars(plan.delay)} at risk waiting a week.` : ".");
-  $("risk").textContent = plan?.pins ? `Standard production estimate, not a guarantee. ${plan.pins.join(", ")} changes can require repairs. ` +
+  const rollout = building() ? draft().rollout ?? t.rollouts[0] : "production";
+  $("risk").textContent = plan?.pins ? `Selected: ${rollout}. Standard production estimate only. ${plan.pins.join(", ")} changes can require repairs. ` +
     (t.id === "tests" ? `Detection: ${q.manualDetection}% manual vs ${q.testDetection}% automated.` :
       `Includes ${plan.supervision} h handoff/supervision and ${dollars(plan.verification)} verification. Shadow adds cost without labor savings.`) :
     action.value === "simplify" ? "The owner and reviewer must complete the process change. Existing requests keep their original effort." :

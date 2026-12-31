@@ -52,8 +52,21 @@ export function gameplaySpec(id, gameDefinition) {
 }
 
 export function gameplayEntry(spec, base) {
-  const family = gameplayFamilies.get(spec.id);
+  const family = gameplayFamilies.get(spec.family ?? spec.id);
+  if (spec.family !== undefined && (!family || spec.template !== family.template))
+    throw new Error("Expected a gameplay family of the Going Viral worker.");
   return family && spec.template === family.template ? { ...family, id: base.id } : base;
+}
+
+export function expandGameplaySpec(spec, gameDefinition) {
+  const family = spec.template ?? spec.id;
+  const preset = gameplaySpec(family, gameDefinition);
+  const result = { ...preset, ...spec, template: preset.template, family };
+  if (Array.isArray(spec.arms)) {
+    if (new Set(spec.arms).size !== spec.arms.length) throw new Error("Arm names must be distinct.");
+    result.arms = Object.fromEntries(spec.arms.map(name => [name, preset.arms[name]]));
+  }
+  return result;
 }
 
 /** @param {{ archive?: string, historicalDoc?: string } | null | undefined} entry */
@@ -90,9 +103,9 @@ export function convergenceArmError(recipe, name, config) {
 // Shared entries can select trials, never supply a worker URL or executable code.
 export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials = MAX_HOST_TRIALS } = {}) {
   let spec = typeof input === "string" ? { id: input } : input;
-  if (gameplayFamilies.has(spec?.id) && !spec.template) {
+  if (gameplayFamilies.has(spec?.template ?? spec?.id)) {
     const { gameDefinition } = await import("./engine/modules/gameplay-definition.js");
-    spec = { ...gameplaySpec(spec.id, gameDefinition), ...spec };
+    spec = expandGameplaySpec(spec, gameDefinition);
   }
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new Error("Expected a study entry.");
   const { id, template = id } = spec;
@@ -101,7 +114,7 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
   const entry = gameplayEntry(spec, studyEntryForSpec(spec, catalogEntry));
   if (typeof id !== "string" || !studyId.test(id) ||
       (catalog.has(id) && Object.keys(spec).some(key => key !== "id" && key !== "measurementVersion")) ||
-      Object.keys(spec).some(key => !["id", "template", "seeds", "steps", "arms", "measurementVersion"].includes(key))) {
+      Object.keys(spec).some(key => !["id", "template", "family", "seeds", "steps", "arms", "measurementVersion"].includes(key))) {
     throw new Error("Use a new lowercase study ID and only template, seeds, steps, arms and measurementVersion.");
   }
   const url = new URL(`./cracktro/studies/${template}.json`, import.meta.url);
@@ -216,7 +229,8 @@ export function savedStudies() {
 export async function registerStudy(spec) {
   const study = await resolveStudy(spec, { maxSeeds: MAX_BROWSER_SEEDS, maxTrials: MAX_BROWSER_TRIALS });
   const saved = savedStudies();
-  if (catalog.has(study.spec.id) || saved.some(item => item.id === study.spec.id)) throw new Error(`Study already registered: ${study.spec.id}`);
+  if (catalog.has(study.spec.id) || gameplayFamilies.has(study.spec.id) || saved.some(item => item.id === study.spec.id))
+    throw new Error(`Study already registered: ${study.spec.id}`);
   localStorage.setItem(storageKey, JSON.stringify([...saved, study.spec]));
   return study;
 }

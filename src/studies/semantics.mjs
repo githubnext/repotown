@@ -1206,23 +1206,26 @@ export function reduceStudyResults(input) {
     }
   }
 
+  const grouped = templateId === "going-viral" && armNames.every(name => /^[^/]+\/[^/]+$/.test(name));
+  const referenceFor = arm => grouped ? armNames.find(name => name.split("/")[0] === arm.split("/")[0]) : effectiveRef;
   const comparisons = armNames
-    .filter(arm => arm !== effectiveRef)
+    .filter(arm => arm !== referenceFor(arm))
     .map(candidateArm => {
+      const referenceArm = referenceFor(candidateArm);
       /** @type {Record<string, ReturnType<typeof compareMetricSeries>>} */
       const metrics = {};
       for (const meta of metricsMeta) {
-        const refMap = seriesByArmMetric[effectiveRef]?.[meta.name] ?? new Map();
+        const refMap = seriesByArmMetric[referenceArm]?.[meta.name] ?? new Map();
         const candMap = seriesByArmMetric[candidateArm]?.[meta.name] ?? new Map();
         const comparison = compareMetricSeries(refMap, candMap, meta, {
-          seedKey: `pair:${templateId || studyId}:${effectiveRef}:${candidateArm}:${meta.name}`,
+          seedKey: `pair:${templateId || studyId}:${referenceArm}:${candidateArm}:${meta.name}`,
         });
         metrics[meta.name] = meta.limitations?.length
           ? { ...comparison, limitations: meta.limitations }
           : comparison;
       }
       return {
-        referenceArm: effectiveRef,
+        referenceArm,
         candidateArm,
         metrics,
       };
@@ -1241,6 +1244,19 @@ export function reduceStudyResults(input) {
       observedPairedSeeds: 0,
       guardrailViolations: [],
     }
+    : grouped && new Set(armNames.map(referenceFor)).size > 1
+      ? {
+        decision: /** @type {ScientificDecision} */ ("abstain"),
+        reason: "Separate scenarios. Inspect each policy against its own scenario reference and check gate passes; no pooled winner.",
+        confidenceLevel: 0.95,
+        primaryMetric: null,
+        referenceArm: effectiveRef,
+        bestCandidateArm: null,
+        minPairedSeedsRequired: 4,
+        observedPairedSeeds: seeds.length,
+        guardrailViolations: [],
+        endpoints: [],
+      }
     : factorial
       ? {
         decision: /** @type {ScientificDecision} */ ("abstain"),

@@ -290,10 +290,16 @@ async function render() {
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
   if (entry.id === "going-viral") {
-    const { definition, policy, gameVersion, ...settings } = runs[0].config;
-    const trace = { definition, gameVersion, settings, seed: runs[0].seed };
-    actions.append(h("a", { href: `./going-viral.html#${encodeURIComponent(JSON.stringify(trace))}` }, "Play these settings"),
-      h("a", { href: "#optimize" }, "Optimize variants"));
+    const scenarios = new Map();
+    for (const { config, arm, seed } of runs) {
+      const { policy, ...options } = config;
+      const { definition, gameVersion, ...settings } = options;
+      const key = JSON.stringify({ definition, gameVersion, settings, seed: runs[0].seed });
+      if (seed === runs[0].seed && !scenarios.has(key)) scenarios.set(key, arm.split("/")[0]);
+    }
+    for (const [trace, name] of scenarios) actions.append(h("a", { href: `./going-viral.html#${encodeURIComponent(trace)}` },
+      spec.family ? `Play ${name}` : name === runs[0].arm ? "Play these settings" : `Play ${name}`));
+    actions.append(h("a", { href: "#optimize" }, "Optimize variants"));
   }
   const exercise = entry.id === "security-campaigns" ?
     await (await import("./cracktro/studies/security-operations.js")).securityOperations(runs[0], download) :

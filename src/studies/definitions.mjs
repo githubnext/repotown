@@ -9,7 +9,7 @@ import { REVIEW_EFFORT, VERIFICATION_MINUTES } from "../engine/playbooks/ai-trus
 import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
 import { gameplayGraders, gateVersion, policyVersion } from "../engine/gameplay-graders.js";
 import {
-  catalog, convergenceArmError, gameplayEntry, gameplayFamilies, gameplaySpec, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
+  catalog, convergenceArmError, expandGameplaySpec, gameplayEntry, gameplayFamilies, isSnapshotExplore, shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink,
 } from "../../public/studies.js";
 import { completionEstimand } from "./convergence-report.mjs";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
@@ -506,8 +506,7 @@ export async function loadStudySpecInput(idOrSpec, context = {}) {
     return { spec: { id: trimmed, template: trimmed }, source: "builtin", filePath: null };
   }
   if (gameplayFamilies.has(trimmed)) {
-    const { gameDefinition } = await import("../engine/gameplay-definition.js");
-    return { spec: gameplaySpec(trimmed, gameDefinition), source: "builtin", filePath: null };
+    return { spec: { id: trimmed }, source: "builtin", filePath: null };
   }
 
   if (!STUDY_ID_PATTERN.test(trimmed)) {
@@ -531,6 +530,7 @@ export async function loadStudySpecInput(idOrSpec, context = {}) {
 
 const ALLOWED_SPEC_KEYS = new Set([
   "id",
+  "family",
   "template",
   "from",
   "title",
@@ -625,9 +625,18 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     }
   }
 
-  const spec = { ...loaded.spec };
+  let spec = { ...loaded.spec };
   if (spec.from && !spec.template) {
     spec.template = spec.from;
+  }
+  if (gameplayFamilies.has(spec.template ?? spec.id)) {
+    const { gameDefinition } = await import("../engine/gameplay-definition.js");
+    try {
+      spec = expandGameplaySpec(spec, gameDefinition);
+    } catch (error) {
+      errors.push({ path: "$.arms", message: error.message });
+      return { valid: false, errors, warnings, normalized: null, resolved: null };
+    }
   }
   const templateId = spec.template ?? spec.id;
   const catalogEntry = catalog.get(templateId);
@@ -757,7 +766,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     });
   }
 
-  const family = gameplayFamilies.has(id) && templateId === "going-viral" && spec.arms && !Array.isArray(spec.arms);
+  const family = gameplay && spec.arms && !Array.isArray(spec.arms);
   const rawArms = family && Array.isArray(overrides.arms)
     ? Object.fromEntries(overrides.arms.map(name => [name, spec.arms[name]]))
     : overrides.arms ?? spec.arms ?? Object.keys(recipe.arms);
@@ -896,6 +905,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   /** @type {Record<string, any>} */
   const normalized = {
     id,
+    ...(spec.family && { family: spec.family }),
     ...(templateId === "testing-automation-roi" ? { measurementVersion: entry.measurementVersion } : {}),
     ...(id !== templateId || spec.template ? { template: templateId } : {}),
     ...(JSON.stringify(effectiveSeeds) !== JSON.stringify(recipe.seeds) ? { seeds: [...effectiveSeeds] } : {}),
@@ -926,6 +936,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const hypotheses = endpoints.map((primaryMetric, index) => ({
     id: `H${index + 1}`,
     statement: convergence ? `Paired review completions and factorial effects agree across resolutions within ${completionEstimand.tolerance} reviews.` : spec.hypothesis
+      ?? (spec.family ? `Within a scenario, at least one policy improves ${primaryMetric.name} relative to its first policy on matched seeds without violating the configured gates.` : undefined)
       ?? (candidateArms.length > 0 && primaryMetric
         ? `Across matched synthetic seeds, at least one candidate arm (${candidateArms.slice(0, 4).join(", ")}${candidateArms.length > 4 ? ", …" : ""}) improves ${primaryMetric.name} (${primaryMetric.direction}) relative to "${referenceArm}" without violating guardrail metrics.`
         : entry.question),
@@ -947,6 +958,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     (normalized.seeds || normalized.steps || normalized.arms) ? `${String(id).slice(0, 43)}-run` : id;
   const browserSpec = {
     id: browserId,
+    ...(spec.family && { family: spec.family }),
     ...(browserId !== templateId ? { template: templateId } : {}),
     ...(normalized.measurementVersion !== undefined ? { measurementVersion: normalized.measurementVersion } : {}),
     ...(normalized.seeds ? { seeds: normalized.seeds } : {}),
@@ -960,7 +972,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     source: loaded.source,
     version: entry.measurementVersion ?? 1,
     recipeId: recipe.id ?? templateId,
-    ...gameplay && { gameplay: { gateVersion, policyVersion, graders: gameplayGraders } },
+    ...gameplay && { gameplay: { ...(spec.family && { family: spec.family }), gateVersion, policyVersion, graders: gameplayGraders } },
     title: spec.title ?? entry.title,
     question: spec.question ?? entry.question,
     interpretation: entry.interpretation ?? recipe.evidence ?? null,
@@ -1315,7 +1327,7 @@ export async function createStudyVariant(input, context = {}) {
   if (!input.id || !template) {
     throw validationStudyError("Creating a study variant requires both `id` and `from` (template ID).");
   }
-  if (catalog.has(input.id)) {
+  if (catalog.has(input.id) || gameplayFamilies.has(input.id)) {
     throw conflictStudyError(
       `Study ID "${input.id}" already exists in the built-in catalog.`,
       "Choose a new lowercase ID such as 'my-study-variant'.",
@@ -1380,7 +1392,7 @@ export async function registerStudySpec(specOrFile, context = {}) {
     );
   }
   const spec = check.normalized;
-  if (catalog.has(spec.id)) {
+  if (catalog.has(spec.id) || gameplayFamilies.has(spec.id)) {
     throw conflictStudyError(
       `Duplicate study: "${spec.id}" shadows a built-in study.`,
       "Choose a unique lowercase study ID.",
