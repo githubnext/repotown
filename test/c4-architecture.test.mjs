@@ -124,6 +124,8 @@ test("c4-architecture gh-aw workflow enforces read-only permissions, scoped allo
   assert.match(workflow, /skip-if-match:\s*'is:pr is:open "gh-aw-workflow-id: c4-architecture" in:body'/);
   assert.doesNotMatch(workflow, /^\s*(?:contents|issues|pull-requests):\s*write$/m);
   assert.match(workflow, /^\s*network:\n\s*allowed:\s*\[\]$/m);
+  assert.match(workflow, /^\x20{4}protected-files: blocked$/m);
+  assert.match(workflow, /^\x20{4}exclude-lock-yml: true$/m);
 
   const configuredPaths = workflow.match(/\x20{4}allowed-files:\n((?:\x20{6}- "[^"]+"\n)+)/)?.[1];
   assert.ok(configuredPaths, "workflow must declare create-pull-request allowed-files");
@@ -139,16 +141,29 @@ test("c4-architecture gh-aw workflow enforces read-only permissions, scoped allo
 
   const bashBlock = workflow.match(/^\x20{2}bash:\n((?:\x20{4}- .*\n)+)/m)?.[1];
   assert.ok(bashBlock, "workflow must declare its bash allowlist");
-  const allowedCommands = [...bashBlock.matchAll(/^\x20{4}- "([^"]+)"$/gm)].map(([, cmd]) => cmd);
-  for (const requiredCmd of [
+  const allowedCommands = [...bashBlock.matchAll(/^\x20{4}- (.+)$/gm)]
+    .map(([, cmd]) => cmd.replace(/^(["'])(.*)\1$/, "$2"));
+  // Copilot CLI matches these grants by executable, with Git scoped by subcommand.
+  assert.deepEqual(allowedCommands.sort(), [
+    "./repotown:*",
+    "git add:*",
+    "git checkout:*",
+    "git commit:*",
+    "git diff:*",
+    "git status:*",
+    "node:*",
+    "npm:*",
+  ], "workflow must grant only the supported CLI tools and scoped Git subcommands");
+
+  const verificationBlock = workflow.match(/^3\. Run each verification command and require zero errors:\n((?:\x20{3}- `[^`\n]+`\n)+)/m)?.[1];
+  assert.ok(verificationBlock, "workflow must require all verification commands to pass");
+  const verificationCommands = [...verificationBlock.matchAll(/^\x20{3}- `([^`]+)`$/gm)].map(([, cmd]) => cmd);
+  assert.deepEqual(verificationCommands.sort(), [
     "node --test test/c4-architecture.test.mjs",
     "npm run lint",
+    "npm run statebyte",
     "npm run typecheck",
-    "git add:*",
-    "git commit:*",
-  ]) {
-    assert.ok(allowedCommands.includes(requiredCmd), `missing bash allowlist command: ${requiredCmd}`);
-  }
+  ], "workflow must explicitly require C4, StateByte, lint, and typecheck verification");
 
   assert.match(lock, /^# gh-aw-metadata:/m);
   assert.match(lock, /"strict":true/);
