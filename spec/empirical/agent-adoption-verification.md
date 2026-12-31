@@ -178,8 +178,10 @@ The persisted batch IDs, in seed order, are
 `run-20261231232453-agent-adoption-verificat-ffe90f5f`, and
 `run-20261231232913-agent-adoption-verificat-21dd99d8`. Retrieve and
 verify each with the Studies commands below. The family analyzer accepts
-one row per arm and seed only after a separate successful `adoptionReport`
-exposure and exact-input audit; it cannot establish that audit itself.
+one row per arm and seed. Use `adoptionReport` with
+`{ analysis: "phase-2g" }` to audit exposure, matched inputs and the
+preregistered protocol before calculating the family. The lower-level
+`adoptionFactorial` alone cannot establish that audit.
 The existing historical pointwise estimates remain unchanged.
 
 ### Exploratory horizon contract v1

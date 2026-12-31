@@ -120,11 +120,27 @@ test("cross-run adoption comparisons require matching input tapes, not only seed
   assert.throws(() => requireMatchingAdoptionInputs(left, [], [seed]), /Missing adoption input evidence/);
 });
 
-function trial(arm, settings) {
+function trial(arm, settings, trialSeed = seed) {
   const config = { mask: arms.indexOf(arm), ...settings };
-  const row = adoptionObservation(seed, config);
-  return { seed, arm, config, state: { verdicts: row.values.verdicts, evidence: JSON.stringify(row) } };
+  const row = adoptionObservation(trialSeed, config);
+  return { seed: trialSeed, arm, config, state: { verdicts: row.values.verdicts, evidence: JSON.stringify(row) } };
 }
+
+test("Phase 2G family is available only after its full exposure and protocol audit", () => {
+  const phaseSeed = 810001;
+  const rows = [...arms].map(arm => trial(arm, {}, phaseSeed));
+  const report = adoptionReport(rows, [phaseSeed], [...arms], null, { analysis: "phase-2g" });
+  assert.equal(report.status, "descriptive");
+  assert.ok("phase2g" in report && report.phase2g);
+  assert.equal(report.phase2g.observedSeeds, 1);
+  assert.equal(report.phase2g.fixedTargetComplete, false);
+  assert.ok(Object.values(report.phase2g.family).every(effect => effect.decision === "inconclusive"));
+  const alternate = [...arms].map(arm => trial(arm, {
+    reviewEffort: "ABEF".includes(arm) ? "matched" : "fixed",
+  }, phaseSeed));
+  assert.throws(() => adoptionReport(alternate, [phaseSeed], [...arms], null, { analysis: "phase-2g" }),
+    /preregistered adoption protocol/);
+});
 
 test("native guarded block separates origin and effort and rejects corrupted receipts", () => {
   const rows = [...arms].map(arm => trial(arm));
