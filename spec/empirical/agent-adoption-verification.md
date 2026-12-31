@@ -159,6 +159,33 @@ validates the model against empirical data.
 ./repotown studies run agent-adoption-verification --seeds 920001,920002 --param horizon=seven-day-exploratory --jobs 2
 ```
 
+The fixed panel completed on both seeds and all cells. Each cell below is
+`clean merges / unfinished demand / pending verifications / censored defects`.
+All cells use the defaults above: masks A–H are 0–7 respectively, with
+access on B/D/F/H, fixed 15-minute review on C/D/G/H, and four rather than
+two reviewers on E/F/G/H. Matched populations and exact common-prefix
+inputs were checked across all 16 seed/arm pairs. Four-day intake was 16
+issues and seven-day intake 20. Scheduled hours were 192 versus 240 for
+A–D and 256 versus 320 for E–H.
+
+| Days | Seed | A | B | C | D | E | F | G | H |
+|---|---:|---|---|---|---|---|---|---|---|
+| 4 | 920001 | 3/12/0/4 | 5/9/0/9 | 4/11/0/4 | 8/4/0/5 | 3/12/0/4 | 9/5/1/6 | 6/8/0/2 | 11/0/3/0 |
+| 4 | 920002 | 5/10/2/7 | 5/8/1/11 | 9/5/0/1 | 5/6/1/9 | 8/6/2/5 | 7/4/5/3 | 6/7/1/4 | 6/4/2/6 |
+| 7 | 920001 | 6/13/0/4 | 6/12/1/10 | 8/10/0/2 | 10/5/0/5 | 8/11/1/3 | 10/5/2/0 | 11/6/1/0 | 11/3/3/0 |
+| 7 | 920002 | 6/12/1/7 | 6/10/1/16 | 11/5/0/1 | 7/6/1/6 | 10/7/1/7 | 8/6/6/3 | 11/5/2/4 | 8/4/3/5 |
+
+For seeds 920001 and 920002 respectively, B−A clean merges were (+2, 0)
+at four days and (0, 0) at seven; F−E were (+6, −1) and (+2, −2).
+B−A unfinished demand was (−3, −2) and (−1, −2); F−E was (−7, −2)
+and (−6, −1). These are two repeated synthetic seed blocks, not four
+independent replications. Open work and defects remain censored, and the
+longer window includes an additional workday and weekend rather than a
+stationary extension. These results do not validate real-world effects.
+
+Local run IDs: `run-20261231232827-agent-adoption-verificat-309fea94`
+and `run-20261231232954-agent-adoption-verificat-fecabe93`.
+
 * Intake matches assigned author, domain, maintenance priority, unique region
   and day. Tasks have no dependencies or extra size variation at release.
   The same seeded skills, initial quality model, repository and CI apply.
