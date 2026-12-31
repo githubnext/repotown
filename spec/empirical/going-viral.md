@@ -115,6 +115,33 @@ this game to the [portfolio scheduler](../../src/engine/portfolio.js) and
 second defect lottery to native towns, architecture plans or the standalone
 Automation Tax. All `scenario.quality` inputs below are synthetic assumptions.
 
+**Quality fidelity.** `deliveryQualityProfiles` distinguishes the
+`gameplay-reduced` profile on delivery events from `native-town`. They share
+[defect identity and lifecycle](../../src/engine/defect-identity.js),
+[confirmation receipts](../../src/engine/testing-evidence.js) and native
+[repair verification](../../src/engine/playbooks/quality.js), not a sampling
+model. Native towns draw a defect population, model test reach, assertions
+and reviewer effort, and can leave individual fixes incomplete. Gameplay
+samples at most one fault per revision, uses the conditional probabilities
+below and replaces the previous revision on repair. A new fault is a
+regression linked to its parent and repair, not another detection of the
+old fault. Workflow maintenance debt remains in the asset ledger.
+
+`deliveries` is an event history, not a current defect census. A finding's
+`defect.identity` uses the intake ID and revision, never the portfolio work
+serial. Its evidence identifies the actual manual check, reviewer, Actions
+run or production observation. Detection is conclusive in this profile;
+there is no separate investigation. No passing gate or queued repair discloses
+a latent fault. A settled `repair` records target, resolution, observed
+regressions and verification. The author's own manual check cannot independently
+verify a repair; a passing main check can, even if a regression escapes later.
+Separate actors or runners do not establish independent oracle provenance.
+The native lifecycle's merged exposure includes a failed main check, whereas
+gameplay `escapes` counts **deployments** only. Event and nested timestamps
+use portfolio hours (`secondsPerHour: 1` for quality measurements), not native
+seconds. `effortSeconds` converts paid productive work to seconds and is not
+another charge.
+
 **Defect introduction is an input, not a result.** The baseline gives a small
 fix and a complex feature the same risk per revision. It does not infer how a
 change introduces a fault from its size, dependencies or the author's workload.
@@ -172,6 +199,14 @@ results directly with this baseline.
    recurring operations are not new product code. Existing operational failure,
    rejection and fallback are distinct from product test failures. A red
    product test is a working detector, not a broken automation incident.
+
+**Reconciliation check.** Against `ddfa77f`, the 16-week workshop replays
+for seeds 1, 23 and 101, teams of 1, 2 and 4, with no decisions or `prTests`
+at week 2, retained the same delivery events, hours, catches, deployments
+and uptime. Those 18 histories now also identify 83 confirmed defects and
+76 settled repairs. This checks preservation of gameplay, not calibration
+against native towns. The [focused test](../../test/gameplay-delivery.test.mjs)
+traces seed 23's `fix-2` across policies and checks the observation boundary.
 
 ### Two primary outcomes
 

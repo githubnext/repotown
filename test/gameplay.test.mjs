@@ -107,12 +107,30 @@ test("named Studies resolve to the same frozen game contributions in the browser
   const arms = ["Mature/manual", "Mature/focused"];
   const variant = await service.create({ id: "test-mature", from: "automation-break-even", arms, seeds: [97] });
   assert.deepEqual(Object.keys(variant.spec.arms), arms);
+  const plan = await service.plan("automation-break-even", { arms });
+  assert.deepEqual(plan.arms.parameterCombinations, variant.spec.arms);
+  for (const invalid of [[arms[0], arms[0]], ["Mature/unknown"]]) {
+    const spec = { id: "bad-selection", template: "automation-break-even", arms: invalid };
+    await assert.rejects(resolveStudy(spec), /distinct|Unknown arm/);
+    await assert.rejects(service.plan(spec.template, { arms: invalid }), /distinct|Unknown arm/);
+  }
   assert.equal((await resolveStudy(variant.spec)).entry.primary, "savings");
   assert.equal((await service.describe(variant.spec)).metrics.estimands[0].metric, "savings");
   const { properties } = await service.schema("strategic-diversity");
   const defaults = Object.fromEntries(["family", "steps", "seeds", "arms"].map(k => [k, properties[k].default]));
   const derived = await service.describe({ id: "test-diversity", template: "going-viral", ...defaults });
   assert.deepEqual(derived.design, (await service.describe("strategic-diversity")).design);
+});
+
+test("a missing endpoint invalidates only its own matched scenario", () => {
+  const arms = ["Rare/manual", "Recurring/manual", "Rare/focused", "Recurring/focused"];
+  const rows = arms.map((arm, index) => ({ arm, seed: 7, state: {
+    uptime: index / 4, featureVelocity: index, gameAccepted: Number(index === 2), reachability: index === 3 ? -1 : 1,
+  } }));
+  const { scenarios } = gradeStrategies(rows, arms, [7]);
+  assert.deepEqual(scenarios.Rare.wins, { manual: 0, focused: 1 });
+  assert.deepEqual(scenarios.Rare.gatePasses, { manual: 0, focused: 1 });
+  assert.equal(scenarios.Recurring, null);
 });
 
 function qualityGame(quality, decisions = [], week = 10) {

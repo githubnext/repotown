@@ -1,11 +1,8 @@
+import { group as groupBy, mean, ratio, sum } from "./experiment-statistics.js";
 import { fields, freeze, whole } from "./playbooks/manifest.js";
 import { fail, oneOf } from "./util.js";
 
-// A missing observation is not a zero. Only the numeric study wire uses -1.
-const fraction = (n, d) => d ? n / d : null;
 const distinct = items => new Set(items).size;
-const sum = items => items.reduce((n, item) => n + item, 0);
-const mean = items => fraction(sum(items), items.length);
 const grade = (unit, definition, scope = "attempt", version = 1) => ({ version, unit, definition, scope });
 const panel = (unit, definition, version = 1) => grade(unit, definition, "matched panel", version);
 const learning = definition => grade("fraction", definition, "scored learning probes");
@@ -70,18 +67,18 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
     financialSurvival: last ? Number(!last.insolvent) : null,
     responseHours: last?.responseHours >= 0 ? last.responseHours : null,
     withinShift: last?.withinShift >= 0 ? last.withinShift : null,
-    investmentReturn: last ? fraction(last.savings, last.cost) : null,
+    investmentReturn: last ? ratio(last.savings, last.cost) : null,
     opportunityCost: sum(rows.map(r => r.delay)),
-    resourceEfficiency: last ? fraction(last.product * 1000, last.spend) : null,
+    resourceEfficiency: last ? ratio(last.product * 1000, last.spend) : null,
     tailMargin: last ? (last.profit - (prior?.profit ?? 0)) / Math.min(rows.length, 4) : null,
     exploitSignals: rows.filter(r => r.perverseReward).length,
     uptime: last?.uptime ?? null,
     featureVelocity: last?.featureVelocity ?? null,
     firstDecisionWeeks: changes[0]?.week ?? null,
-    decisionDensity: fraction(changes.length, rows.length),
+    decisionDensity: ratio(changes.length, rows.length),
     diversity: distinct(changes.map(d => d.action)),
-    repetitionShare: fraction(changes.length - distinct(interventions), changes.length),
-    administrativeShare: fraction(administration.length, changes.length),
+    repetitionShare: ratio(changes.length - distinct(interventions), changes.length),
+    administrativeShare: ratio(administration.length, changes.length),
     waitingWeeks: rows.filter(r => r.waiting).length,
     firstChapterWeeks: rows.find(r => r.openingMet)?.week ?? null,
     reachability: finished ? Number(success) : null,
@@ -95,7 +92,7 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
       r.mainBlockedHours > r.week * 40 || r.mainFailures + r.deployments > r.mainTestHours ||
       r.mainTestHours + r.testRunnerHours > r.runnerHours ||
       r.availableHours + r.preDeploymentHours + r.outageHours !== r.week * 40).length,
-    warningCoverage: fraction(episodes.filter(e => e.lead > 0).length, episodes.length),
+    warningCoverage: ratio(episodes.filter(e => e.lead > 0).length, episodes.length),
     warningLeadRatio: mean(episodes.map(e => e.lead / e.required)),
     recoveryOptions: mean(episodes.map(e => e.options)),
     recoveryCost: mean(completed.map(e => e.cost)),
@@ -109,16 +106,19 @@ export function gradeAttempt({ rows, decisions, episodes, finished, success }) {
       return prev && (r.outstanding < prev.outstanding && r.deliveryQueue > prev.deliveryQueue ||
         r.runners < prev.runners && r.reviews > prev.reviews);
     }).length,
-    sustainability: last ? fraction(last.product, last.productDemand) : null,
+    sustainability: last ? ratio(last.product, last.productDemand) : null,
   };
 }
 
+const scenario = name => name.split("/")[0];
+const hasScenarios = arms => arms.every(name => /^[^/]+\/[^/]+$/.test(name));
+
 export function scenarioReferences(arms, preferred) {
-  if (!arms.every(name => /^[^/]+\/[^/]+$/.test(name))) return null;
+  if (!hasScenarios(arms)) return null;
   const references = new Map();
   for (const arm of arms) {
-    const scenario = arm.split("/")[0];
-    if (arm === preferred || !references.has(scenario)) references.set(scenario, arm);
+    const id = scenario(arm);
+    if (arm === preferred || !references.has(id)) references.set(id, arm);
   }
   return references;
 }
@@ -126,15 +126,12 @@ export function scenarioReferences(arms, preferred) {
 export function gradeStrategies(trials, arms, seeds) {
   if (arms.length < 2 || !seeds.length || distinct(arms) !== arms.length || distinct(seeds) !== seeds.length ||
       trials.length !== arms.length * seeds.length) return null;
-  const references = scenarioReferences(arms, arms[0]);
-  if (references) {
-    const scenarios = [...references.keys()];
-    return { scenarios: Object.fromEntries(scenarios.map(scenario => {
-      const group = arms.filter(name => name.startsWith(`${scenario}/`));
-      const label = name => name.split("/")[1];
-      return [scenario, gradeStrategies(trials.filter(t => group.includes(t.arm)).map(t => ({ ...t, arm: label(t.arm) })),
-        group.map(label), seeds)];
-    })) };
+  if (hasScenarios(arms)) {
+    const label = name => name.split("/")[1];
+    return { scenarios: groupBy(arms, scenario, names => {
+      const rows = trials.filter(t => names.includes(t.arm)).map(t => ({ ...t, arm: label(t.arm) }));
+      return gradeStrategies(rows, names.map(label), seeds);
+    }) };
   }
   const wins = new Map(arms.map(arm => [arm, 0])), reached = new Map(wins), accepted = new Map(wins);
   const outcomes = new Set();
