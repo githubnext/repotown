@@ -1,8 +1,9 @@
 # Native review effort: quote and assignment
 
-The board selects the verification override once, only for a review with
-`identity.engine`, configured AI trust and `reviewEffort: "verification"`
-(also the default when omitted). M0 retains it; an author named
+The [shared quotation](../src/engine/playbooks/review-quotation.js) selects
+terms at board pricing. Under `legacy`, the override is only for a review with
+`identity.engine` and configured AI trust. `reviewEffort: "verification"`
+is the historical spelling and default. M0 retains it; an author named
 `copilot` alone does not qualify. The selected minutes travel on the offer:
 assignment does not re-read identity or trust configuration. Repricing and
 assigning an already quoted offer can therefore observe different settings.
@@ -16,13 +17,19 @@ specifies 15. These are different configuration layers, not three estimates
 of elapsed service time. Inspect them with
 `./repotown studies schema developer-assistance-productivity --json`.
 
+`fixed` applies the per-unit override to both origins. `risk-based` doubles
+it once for a security priority, reported conflict or later revision. It
+does not use hidden defects. `matched` keys the base draw on seed, repository,
+issue (or pull if unlinked), episode and revision rather than reviewer,
+producer or head. Match size and architecture separately for equal totals.
+
 The board uses the distribution's expected work in hundredths of minutes;
-assignment draws keyed work in minutes unless the offer contains the override.
+assignment draws keyed work in minutes, retaining the sampled baseline
+even if an override replaces it. The draw does not advance a shared stream.
 Both multiply by the offered size, which uses the last revision's size when
 available. Assignment multiplies by 60 for seconds. The keyed start delay is
 also sampled at assignment, while its expectation is used in the quote.
-Replacing these paths with one work calculation would either remove stochastic
-variation or change historical quotes. The shared `reviewEffort` already owns
+Both phases use the same quotation formula. Architecture's `reviewEffort` owns
 the architectural formula; the quote includes it when architecture evidence
 is present, but assignment reads the current item's plan even after quotation.
 Freezing or unconditionally including this value would change behavior.

@@ -43,6 +43,7 @@ test("cross-training accepts native reviewer order; fixed replay supports servic
   const cells = [..."ACEG"];
   const replay = adoptionReport(cells.map(arm => trial(arm, { panel: "review-ready" })), [seed], cells);
   assert.equal(replay.status, "descriptive");
+  assert.ok("metrics" in replay);
   assert.equal(replay.metrics.verdicts.effects["C-A"].nPairs, 1);
   assert.equal(replay.metrics.cleanMerges, undefined);
   assert.throws(() => validateDesign({ B: { mask: 1, panel: "review-ready" } }), /Review-ready/);

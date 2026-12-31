@@ -44,6 +44,7 @@ and [matched policy comparisons](cost-analysis.md),
 the [community resilience study](community-resilience.md),
 the [PR approval study](review-gates.md),
 [the Study H verification-paradox forensic baseline](verification-paradox.md),
+[agent adoption with independently controlled verification and staffing](agent-adoption-verification.md),
 [AI trust and delegation study](ai-trust-odd.md),
 [software testing effectiveness and automation economics](testing-effectiveness.md),
 [player mastery study](player-mastery-study.md) and

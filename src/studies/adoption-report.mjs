@@ -115,14 +115,14 @@ function audit({ arm, seed, config, state }) {
 }
 
 function replay(rows, seeds) {
+  /** @type {Record<string, { effects: Record<string, ReturnType<typeof pairedDifference>> }>} */
   const metrics = {};
   for (const name of Object.keys(rows[0].values)) {
     const data = arm => seeds.map(seed => rows.find(r => r.seed === seed && r.arm === arm).values[name]);
-    const effects = {};
-    for (const contrast of ["C-A", "G-E", "E-A", "G-C"]) {
+    const effects = Object.fromEntries(["C-A", "G-E", "E-A", "G-C"].map(contrast => {
       const [left, right] = contrast.split("-");
-      effects[contrast] = pairedDifference(data(left), data(right), 0, `review-ready:${name}:${contrast}`);
-    }
+      return [contrast, pairedDifference(data(left), data(right), 0, `review-ready:${name}:${contrast}`)];
+    }));
     metrics[name] = { effects };
   }
   return { metrics };
