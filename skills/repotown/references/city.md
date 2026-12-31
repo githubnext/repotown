@@ -91,7 +91,7 @@ resident names.
 
 1. **Print the world** on A4 at **100%** (actual size, not fit to page).
    For a large town, use its assembly guide to trim and join the numbered
-   sheets. One grid cell measures 15 mm.
+   sheets. One grid cell measures 8 mm.
 2. **Print cards** and cut along the lines to make 60 × 80 mm cards. A
    feature and its PR floors share a piece number but have separate cards.
    Items without a lot, such as unplaced backlog work, aren't board pieces.
@@ -101,11 +101,10 @@ resident names.
    [print a piece from the CLI](tiles.md#print-from-the-command-line) without opening Studio.
    Pieces use different sets of colors, so group
    pieces that share filaments on a plate. Buildings are solid reliefs of the
-   town's tile geometry in their district's colors. Raised numbers always have
-   their own contrasting color. Match the raised numbers to the
-   board and cards. Set each NPC pawn beside its starting tile (the nearest
-   tile for a walker in transit). Print extra copies of the unnumbered
-   terrain as needed.
+   town's tile geometry in their district's colors. Match each printed piece to
+   its numbered lot on the board and cards. Set each NPC pawn beside its starting
+   tile (the nearest tile for a walker in transit). Print extra copies of the
+   unnumbered terrain as needed.
 
 Turn off **Preferences → Show issue labels** to hide the Labels section when
 filing or editing issues. The browser remembers this choice. Hiding the picker

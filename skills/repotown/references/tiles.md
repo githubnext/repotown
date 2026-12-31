@@ -9,7 +9,7 @@ Select **Download for multicolor 3D printing (3MF)** to save the selected tile
 and state. The 3MF file stores a color for each surface, reduced to at most
 four so it fits one Bambu Lab AMS. [Print from the command line](#print-from-the-command-line)
 or import the file into a slicer. Colors follow the
-current theme. One grid cell measures 15 mm, matching the
+current theme. One grid cell measures 8 mm, matching the
 [physical game](city.md). Thin details such as masts are widened to about 0.7 mm so
 a 0.4 mm nozzle can print them; scale the model up for a larger nozzle. Each color change purges filament, so print several copies on one plate
 to share the waste. The file is a solid relief of the installed tile's surfaces, so

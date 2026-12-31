@@ -1594,8 +1594,8 @@ cityTest("tile explorer downloads the selected tile and state as a multicolor 3M
     assert.equal(file.settings.enable_prime_tower, file.palette.length > 1 ? "1" : "0", name);
   }
   const { files } = result;
-  assert.deepEqual(files.trees.max.slice(0, 2), [14.5, 14.5]);
-  assert.deepEqual(files.water.max.slice(0, 2), [29.5, 29.5]);
+  assert.deepEqual(files.trees.max.slice(0, 2), [7.8, 7.8]);
+  assert.deepEqual(files.water.max.slice(0, 2), [15.8, 15.8]);
   assert.equal(files.trees.palette.length, 2, "dark foliage stays distinct from dark ground");
   assert.ok(files["hall-success"].palette.length > 1);
   assert.notDeepEqual(files["issue-open"].palette, files["issue-closed"].palette);

@@ -7,7 +7,7 @@ export function tileExplorer(h, host, kinds, sample, print, navigate) {
   const stateLabel = h("label", {}, "State ", states);
   const image = h("img", { alt: "" });
   const details = h("p", { role: "status" });
-  const download = h("button", { type: "button", title: "3MF with up to four colors, for a 15 mm grid", onclick: save }, "Download for multicolor 3D printing (3MF)");
+  const download = h("button", { type: "button", title: "3MF with up to four colors, for an 8 mm grid", onclick: save }, "Download for multicolor 3D printing (3MF)");
   const saved = h("p", { role: "status", "aria-label": "Download status" });
   const preview = h("div", { class: "ccity-tile-preview" }, image, stateLabel, details, download, saved);
   const dialog = h("dialog", { class: "ccity-details ccity-catalog ccity-tile-explorer", "aria-label": "Tile explorer" },

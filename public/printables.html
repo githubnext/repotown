@@ -45,6 +45,13 @@
   #shop { margin-top:24px }
   .preview { position:relative; margin:0; display:grid; place-items:center; aspect-ratio:4/3; background:var(--inset); border-bottom:1px solid var(--border); overflow:hidden }
   .preview img, .preview canvas { position:absolute; inset:0; width:100%; height:100% }
+  .preview canvas[data-renderer="webgl"] { cursor:grab; touch-action:none }
+  .preview canvas[data-renderer="webgl"][data-dragging="true"] { cursor:grabbing }
+  .preview .orbit-hint { position:absolute; z-index:1; right:8px; bottom:8px; padding:2px 7px; border-radius:999px;
+    background:var(--canvas); border:1px solid var(--border); color:var(--muted); font:600 10px/1.4 var(--mono);
+    pointer-events:none; opacity:0; transition:opacity .15s }
+  .card:hover canvas[data-renderer="webgl"] + .orbit-hint, .preview:focus-within canvas[data-renderer="webgl"] + .orbit-hint { opacity:.9 }
+  .preview canvas[data-renderer="webgl"]:focus-visible { outline:2px solid var(--accent-ink); outline-offset:-2px }
   .preview img { object-fit:cover; object-position:50% 22%; background:white }
   .preview img.mark { position:static; width:46%; height:auto; object-fit:contain; background:none; filter:drop-shadow(0 8px 16px #0a241b55) }
   .preview svg { width:62%; height:auto }
@@ -90,9 +97,10 @@
     .card { border:0; border-radius:0 }
     .sheet + .sheet { break-before:page }
     .preview { display:block; aspect-ratio:auto; border:0 }
+    .preview .orbit-hint { display:none }
     .preview img { position:static; width:4in; height:7in; object-fit:contain }
   }
-  @media (prefers-reduced-motion:reduce) { .card { transition:none } }
+  @media (prefers-reduced-motion:reduce) { .card, .preview .orbit-hint { transition:none } }
 </style>
 </head>
 <body>
@@ -137,11 +145,11 @@
       </div>
     </li>
     <li class="card" data-category="3d">
-      <div class="preview"><span class="badge">3D print</span><img class="mark" src="favicon.svg" alt="The RepoTown branch-street mark"></div>
+      <div class="preview" id="mark-preview"><span class="badge">3D print</span><img class="mark" src="favicon.svg" alt="The RepoTown branch-street mark"><canvas width="480" height="360" hidden role="img" aria-label="Interactive 3D preview of the RepoTown branch-street mark. Drag or use arrow keys to rotate."></canvas><span class="orbit-hint" aria-hidden="true">Drag to rotate</span></div>
       <div class="body">
         <h3>Branch-street mark</h3>
         <p>One green spool for the streets and blocks. Print flat side down without supports. <a href="#bambu-lab">Bambu Lab preset and reels</a></p>
-        <span class="meta">3MF · 64 × 64 × 11 mm · 3 colors</span>
+        <span class="meta">3MF · 32 × 32 × 6.4 mm · 3 colors</span>
         <div class="actions"><span class="price">Free</span><a class="button" href="repotown-mark.3mf" download aria-label="Download branch-street mark 3MF">Download 3MF</a></div>
       </div>
     </li>
@@ -155,7 +163,7 @@
       <div class="body">
         <h3>Print the world</h3>
         <p>The Creative town as numbered board sheets. Print at 100% and join them.</p>
-        <span class="meta">PDF · A4 sheets · 15 mm grid</span>
+        <span class="meta">PDF · A4 sheets · 8 mm grid</span>
         <div class="actions"><span class="price">Free</span><button type="button" data-download="board">Download PDF</button></div>
       </div>
     </li>
@@ -182,7 +190,7 @@
       <div class="body">
         <h3>All 3D models</h3>
         <p>Every tile, NPC and terrain piece for the Creative town, plus a <a href="#bambu-lab">Bambu Lab reel list</a>.</p>
-        <span class="meta">ZIP · multicolor 3MF · 15 mm grid</span>
+        <span class="meta">ZIP · multicolor 3MF · 8 mm grid</span>
         <div class="actions"><span class="price">Free</span><button type="button" data-download="models">Download ZIP</button></div>
       </div>
     </li>

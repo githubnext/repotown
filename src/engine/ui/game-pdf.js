@@ -5,9 +5,9 @@ import { signOf } from "../render/atlas.js";
 import { LIGHT } from "../render/style.js";
 import { CELL_MM } from "./physical-game.js";
 
-// A4, with a 180 x 240 mm trim area. Keep the same physical scale across sheets.
+// A4, with up to a 180 x 240 mm trim area aligned to whole cells. Keep the same physical scale across sheets.
 const W = 210, H = 297, PIXELS_PER_MM = 10;
-const COLS = 180 / CELL_MM, ROWS = 240 / CELL_MM;
+const COLS = Math.floor(180 / CELL_MM), ROWS = Math.floor(240 / CELL_MM);
 const ink = "#1f2328", muted = "#424a53", line = "#909692";
 
 function text(ctx, value, x, y, size, width, color = ink, align = "left", weight = 600) {
@@ -86,13 +86,13 @@ function board(ctx, town, x0, z0, width, depth, scale, overview) {
     ctx.fillStyle = { water: "#ddf4ff", park: "#bfffd1", plaza: "#e4ebe6" }[kind];
     ctx.fillRect(bx * PITCH - 1, bz * PITCH - 1, 2, 2);
   }
-  ctx.lineWidth = 0.01;
+  ctx.lineWidth = 0.15 / scale;
   ctx.strokeStyle = line;
   ctx.beginPath();
   for (let x = left; x <= right; x++) { ctx.moveTo(x, top); ctx.lineTo(x, bottom); }
   for (let z = top; z <= bottom; z++) { ctx.moveTo(left, z); ctx.lineTo(right, z); }
   ctx.stroke();
-  ctx.lineWidth = 0.022;
+  ctx.lineWidth = 0.3 / scale;
   for (const { lot: { x, z }, items: [e], number, width: w, depth: d } of town.tiles) {
     if (x + w / 2 <= x0 || x - w / 2 >= x0 + width || z + d / 2 <= z0 || z - d / 2 >= z0 + depth) continue;
     ctx.fillStyle = "white";

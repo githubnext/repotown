@@ -44,13 +44,13 @@ test("the printable mark is one watertight solid with one green spool for street
   }
   for (const edge of edges) assert.ok(edges.has(edge.split(",").reverse().join()), `edge ${edge} is open`);
 
-  // Tile, streets and blocks, computed from the mark's areas at 2 mm per unit.
-  const expected = 4 * ((32 * 32 - (4 - Math.PI) * 49) * 3 + 88 * 2 + 64 * (6 + 4 + 8));
+  // Tile, streets and blocks, computed from the mark's areas at 1 mm per unit.
+  const expected = (32 * 32 - (4 - Math.PI) * 49) * 1.6 + 88 * 1.2 + 64 * (3.6 + 2.4 + 4.8);
   assert.ok(Math.abs(volume - expected) / expected < 0.001, `volume ${volume}, expected ${expected}`);
-  assert.deepEqual([0, 1, 2].map(i => [Math.min(...points.map(p => p[i])), Math.max(...points.map(p => p[i]))]), [[0, 64], [0, 64], [0, 11]]);
+  assert.deepEqual([0, 1, 2].map(i => [Math.min(...points.map(p => p[i])), Math.max(...points.map(p => p[i]))]), [[0, 32], [0, 32], [0, 6.4]]);
   assert.deepEqual([...xml.matchAll(/<m:color color="(.+?)"/g)].map(m => m[1]), ["#0D1117FF", "#3FB950FF", "#BF8700FF"]);
   const tops = triangles.filter(([a, b, c]) => points[a][2] === points[b][2] && points[a][2] === points[c][2]);
-  for (const height of [5, 7, 9])
+  for (const height of [2.8, 4, 5.2])
     assert.deepEqual(new Set(tops.filter(([a]) => points[a][2] === height).map(t => t[3])), new Set([1]));
   assert.deepEqual([...new Set(triangles.map(t => t[3]))].sort(), [0, 1, 2]);
 });

@@ -193,6 +193,18 @@ cityTest("The title screen links to printable stickers and board game downloads"
     const npcs = [...document.querySelectorAll("#pieces .card")].filter(card => !card.hidden);
     if (!npcs.length || npcs.some(card => card.dataset.group !== "npc")) throw new Error("Expected only NPC pieces");
     const preview = npcs[0].querySelector("canvas"), search = document.querySelector("#pieces input");
+    preview.scrollIntoView();
+    await new Promise((resolve, reject) => {
+      const deadline = Date.now() + 5000;
+      const wait = () => preview.dataset.renderer === "webgl" ? resolve()
+        : Date.now() > deadline ? reject(new Error("Expected WebGL renderer on piece preview")) : setTimeout(wait, 50);
+      wait();
+    });
+    const beforeOrbit = preview.toDataURL();
+    preview.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const afterOrbit = preview.toDataURL();
+    if (beforeOrbit === afterOrbit) throw new Error("Expected 3D WebGL piece viewer to rotate on orbit input");
     const filter = value => {
       search.value = value;
       search.dispatchEvent(new Event("input"));
@@ -4029,13 +4041,11 @@ cityTest("Physical game downloads share one snapshot, with cards for PR floors b
       assert.deepEqual(reels.map(r => r.target), palette.map(color => color.slice(0, 7)), name);
       assert.deepEqual(parts.filter(part => part.file === name).sort((a, b) => a.tray - b.tray),
         reels.map(({ target, code }, tray) => ({ file: name, tray, target, code })), name);
-      const heights = [...model.matchAll(/<vertex .+? z="(.+?)"/g)].map(m => Number(m[1]));
       // Each oriented edge must meet exactly one opposite edge, including along the flat base.
-      const edges = new Set(), used = new Set(), numbers = new Set();
+      const edges = new Set(), used = new Set();
       for (const m of model.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="(\d+)"/g)) {
         const ids = m.slice(1, 4), color = Number(m[4]);
         used.add(color);
-        if (ids.every(id => heights[id] === 2.3)) numbers.add(color);
         ids.forEach((a, j) => {
           const edge = `${a}>${ids[(j + 1) % 3]}`;
           assert.ok(!edges.has(edge), name);
@@ -4045,7 +4055,6 @@ cityTest("Physical game downloads share one snapshot, with cards for PR floors b
       for (const edge of edges) assert.ok(edges.has(edge.split(">").reverse().join(">")), name);
       assert.ok(palette.length > (name === "terrain-lawn.3mf" ? 0 : 1) && palette.length <= 4, `${name}: ${palette}`);
       assert.equal(used.size, palette.length, name);
-      if (!name.startsWith("terrain-")) assert.ok(numbers.has(1), `${name} has a separately colored number`);
     }
   } finally {
     await rm(dir, { recursive: true, force: true });

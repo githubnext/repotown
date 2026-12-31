@@ -1,7 +1,7 @@
 import { BERTH } from "../layout.js";
 import { tileBounds } from "../render/tiles.js";
 
-export const CELL_MM = 15;
+export const CELL_MM = 8;
 
 export function printSize(e, lot) {
   const { width, depth } = tileBounds(e, lot);
