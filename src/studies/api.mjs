@@ -1405,7 +1405,7 @@ export function createStudiesService(config = {}) {
             const candSeries = extractMetricSeries(entryLike, candTrials, meta);
             mComp[meta.name] = compareMetricSeries(refSeries.bySeed, candSeries.bySeed, meta, {
               seedKey: `pair:${templateId}:${refArm}:${candArm}:${meta.name}`,
-              descriptive: Boolean(sumA.adoption),
+              adoption: sumA.adoption ? { report: sumA.adoption, candidate: candArm, reference: refArm } : undefined,
             });
           }
         }

@@ -1,10 +1,10 @@
-import { protocol, resolveTreatment, validateDesign } from "../engine/adoption-treatment.js";
-import { fingerprint, reviewPanel, reviewReadiness } from "../engine/convergence-workload.js";
-import { canonical } from "../engine/util.js";
-import { reviewExposure } from "../engine/adoption-exposure.js";
-import { reviewRequestKey } from "../engine/playbooks/review-ledger.js";
-import { adoptionFactorial } from "./adoption-factorial.mjs";
-import { pairedDifference } from "./convergence.mjs";
+import { protocol, resolveTreatment, validateDesign } from "./adoption-treatment.js";
+import { fingerprint, reviewPanel, reviewReadiness } from "./convergence-workload.js";
+import { canonical } from "./util.js";
+import { reinspectionHours, reviewExposure } from "./adoption-exposure.js";
+import { reviewRequestKey } from "./playbooks/review-ledger.js";
+import { adoptionFactorial } from "./adoption-factorial.js";
+import { pairedDifference } from "./paired-difference.js";
 
 const same = (a, b) => canonical(a) === canonical(b);
 const close = (a, b) => Math.abs(a - b) < 1e-8;
@@ -82,6 +82,7 @@ function audit({ arm, seed, config, state }) {
         v.extraPeerTestingSessions || v.extraPeerRepairHours) ||
       v.scheduledHours !== (t.staffing === "reallocation" ? 192 : 32 * (authors.length + reviewers.length)) ||
       !close(v.qualifiedReviewerHours, roster.reduce((n, id) => n + staff.scheduledHoursByActor[id], 0)) ||
+      v.reinspectionHours !== reinspectionHours(attempts) ||
       v.accountingResidualHours || v.obligationResidual || !close(v.scheduledHours, v.occupiedHours + v.idleHours + v.blockedHours) ||
       Object.entries(readiness).some(([key, value]) => v[key] !== value) ||
       x.delegations !== v.delegations || tasks.claims.filter(a => a.action === "delegate").length !== x.delegations ||
@@ -118,6 +119,18 @@ function audit({ arm, seed, config, state }) {
   return row;
 }
 
+export function adoptionEffect(report, metric, candidate, reference) {
+  if (report.status !== "descriptive") return null;
+  const effects = report.metrics[metric]?.effects;
+  const direct = effects?.[`${candidate}-${reference}`];
+  if (direct) return direct;
+  const reverse = effects?.[`${reference}-${candidate}`];
+  if (!reverse) return null;
+  return { nPairs: reverse.nPairs, delta: reverse.delta === null ? null : -reverse.delta,
+    ci95: reverse.ci95 ? [-reverse.ci95[1], -reverse.ci95[0]] : null,
+    decision: reverse.decision === "increase" ? "decrease" : reverse.decision === "decrease" ? "increase" : reverse.decision };
+}
+
 function replay(rows, seeds) {
   /** @type {Record<string, { effects: Record<string, ReturnType<typeof pairedDifference>> }>} */
   const metrics = {};
@@ -150,7 +163,7 @@ function paradox(metrics, contrast) {
   }));
 }
 
-export function adoptionReport(trials, seeds, armNames) {
+export function adoptionReport(trials, seeds, armNames, selected = null) {
   if (!trials.length || trials.length !== seeds.length * armNames.length)
     return { status: "incomplete", headline: "Incomplete adoption block; no paired inference." };
   const rows = trials.map(audit);
@@ -190,7 +203,11 @@ export function adoptionReport(trials, seeds, armNames) {
     headline: "Single cell or inactive treatment. Inspect exposure; no factorial claim." };
   if (panel === "review-ready") return { ...base, status: "descriptive", ...replay(rows, seeds),
     headline: "Matched revisions: service contrasts only. No adoption or economic effect." };
-  const { metrics, pilotBudget } = adoptionFactorial(rows, seeds);
+  const keys = selected && new Set([...selected, "cleanMerges", "censoredDefects", ...Object.values(components).map(([metric]) => metric)]);
+  const series = keys ? rows.map(({ arm, seed, values }) => ({
+    arm, seed, values: Object.fromEntries([...keys].map(key => [key, values[key]])),
+  })) : rows;
+  const { metrics, pilotBudget } = adoptionFactorial(series, seeds);
   for (const effect of Object.values(metrics.cleanMerges.effects))
     if (effect.decision === "practically-equivalent") effect.decision = "inconclusive";
   const patterns = Object.fromEntries(["B-A", "D-C", "F-E", "H-G"].map(key => [key, paradox(metrics, key)]));

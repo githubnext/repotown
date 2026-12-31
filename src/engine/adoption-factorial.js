@@ -1,6 +1,6 @@
 import { bootstrapMeanCi95 } from "../../public/study-metrics.js";
-import { mean, sum } from "../engine/experiment-statistics.js";
-import { pairedDifference } from "./convergence.mjs";
+import { mean, sum } from "./experiment-statistics.js";
+import { pairedDifference } from "./paired-difference.js";
 
 const arms = [..."ABCDEFGH"];
 const primary = ["B-A", "D-C", "C-A", "D-B", "F-B", "E-A"];

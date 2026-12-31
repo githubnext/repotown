@@ -25,8 +25,10 @@ answer different questions:
 * **Endogenous**: same initial input; a submitting author can pull another
   keyed task at the next daily boundary. Subsequent admissions are outcomes.
 * **Review-ready**: eight identical convergence revisions at 09:00, one
-  six-hour shift in a week. Compare inspection only, never adoption, defect
-  production or ROI.
+  six-hour shift in a week. The primary endpoint is completed verdicts, not
+  approvals. Compare service only, never adoption, defect production or ROI.
+  Fixed versus risk-based pricing is inactive here: none of these initial
+  maintenance revisions triggers a risk adjustment.
 
 ## Design concepts
 
@@ -70,7 +72,10 @@ keys); 95% intervals are pointwise descriptive, not simultaneous tests.
 No selection of significant outcomes, composite paradox score or automated
 winner. One clean merge per window is the practical margin. Ratios with
 zero denominator are missing, not zero. Report pair counts and withhold
-intervals with incomplete pairs. Open work could change the ranking;
+intervals with incomplete pairs. Clover and the host use the same audited
+contrasts, reversing the interval if the reference is swapped. Unplanned
+pairs, incomplete blocks and inactive treatments have no contrast interval.
+Open work could change the ranking;
 report outstanding obligations alongside completed outcomes.
 
 ## Intervention and evidence contract

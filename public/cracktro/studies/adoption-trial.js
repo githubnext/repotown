@@ -2,7 +2,7 @@ import { fingerprint, reviewPanel, verifyReviewInputs } from "../../engine/modul
 import { nativeRun } from "../../engine/modules/convergence-review.js";
 import { whole } from "../../engine/modules/playbooks/manifest.js";
 import { protocol, resolveTreatment } from "../../engine/modules/adoption-treatment.js";
-import { reviewExposure } from "../../engine/modules/adoption-exposure.js";
+import { reinspectionHours, reviewExposure } from "../../engine/modules/adoption-exposure.js";
 import { run } from "./convergence-verification.js";
 import { prepareWorkload } from "./adoption-workload.js";
 import { prepareStaffing } from "./adoption-staffing.js";
@@ -37,7 +37,7 @@ function prepare(seed, scenario, treatment) {
         submissionsPerDay: observation.values.submissions / treatment.horizonDays,
         revisionsPerSubmission: ratio(revisions.length, observation.values.submissions),
         lostAuthorCapacityHours: 4 * 8 * treatment.horizonDays - observation.values.scheduledAuthorHours,
-        reinspectionHours: sum(attempts.filter(a => a.revision > 0), a => a.inspectionSeconds) / 3600,
+        reinspectionHours: reinspectionHours(attempts),
         cleanUpperBound: observation.values.cleanMerges + observation.values.unfinishedDemand,
       };
       const quality = adoptionQuality(world, values, service);

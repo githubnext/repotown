@@ -1,14 +1,65 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { adoptionObservation } from "../public/cracktro/studies/adoption-trial.js";
-import { adoptionReport } from "../src/studies/adoption-report.mjs";
+import { resolveStudy } from "../public/studies.js";
+import { adoptionReport } from "../src/engine/adoption-report.js";
 import { arms, validateDesign } from "../src/engine/adoption-treatment.js";
+import { compareStudyArms } from "../src/engine/study-semantics.js";
+import { createStudiesService } from "../src/studies/api.mjs";
+import { buildMetricsMetadata, reduceStudyResults } from "../src/studies/semantics.mjs";
 
 const seed = 2701;
+const template = "agent-adoption-verification";
+
+function summarize({ entry, design }, trials) {
+  return reduceStudyResults({
+    studyId: entry.id, templateId: template, title: entry.title, question: entry.question, executionStatus: "completed",
+    armNames: Object.keys(design.arms), referenceArm: "A", seeds: design.seeds, metricsMeta: buildMetricsMetadata(entry), trials,
+  });
+}
+
+test("Clover and the host use the same audited pilot contrasts, including reverse and partial views", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "adoption-report-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const service = createStudiesService({ cwd });
+  const study = await resolveStudy(template);
+  const { runId, trials, results } = await service.run(template, { jobs: 2 });
+  const effect = results.adoption.metrics.cleanMerges.effects["C-A"];
+  const clover = compareStudyArms(study, trials, { metrics: ["cleanMerges"] });
+  const clean = clover.comparisons.find(c => c.candidateArm === "C").metrics[0];
+  assert.deepEqual(clean.pairedCi95, effect.ci95);
+  assert.equal(clean.decision.status, "inconclusive");
+  const reverse = await service.compare(runId, "A", { referenceArm: "C", metrics: ["cleanMerges"] });
+  assert.deepEqual(reverse.comparisons[0].metrics.cleanMerges.ci95, [-effect.ci95[1], -effect.ci95[0]]);
+  const partial = trials.filter(r => ["A", "B"].includes(r.arm));
+  assert.equal(summarize(study, partial).comparisons[0].metrics.cleanMerges.ci95, null);
+  const incomplete = compareStudyArms(study, partial).comparisons[0].metrics[0];
+  assert.equal(incomplete.pairedCi95, null);
+  assert.equal(incomplete.decision.status, "abstain");
+});
+
+test("review-ready selects observable service outcomes and counts actual verdict pairs", async () => {
+  const spec = { id: "ready-test", template, seeds: [seed], arms: Object.fromEntries([..."ACEG"].map((arm, i) =>
+    [arm, { mask: 2 * i, panel: "review-ready" }])) };
+  const study = await resolveStudy(spec);
+  const definition = await createStudiesService().describe(spec);
+  assert.equal(definition.hypotheses[0].primaryMetric, "verdicts");
+  assert.deepEqual(definition.metrics.items.map(m => m.name), study.entry.metrics);
+  assert.ok(!study.entry.metrics.includes("cleanMerges"));
+  const rows = Object.entries(spec.arms).map(([arm, config]) => trial(arm, config));
+  const summary = summarize(study, rows);
+  assert.equal(summary.scientificOutcome.primaryMetric, "verdicts");
+  assert.equal(summary.scientificOutcome.observedPairedSeeds, 1);
+  assert.equal(compareStudyArms(study, rows).comparisons[0].primaryMetric, "verdicts");
+});
+
 function trial(arm, settings) {
   const config = { mask: arms.indexOf(arm), ...settings };
   const row = adoptionObservation(seed, config);
-  return { seed, arm, config, state: { evidence: JSON.stringify(row) } };
+  return { seed, arm, config, state: { verdicts: row.values.verdicts, evidence: JSON.stringify(row) } };
 }
 
 test("native guarded block separates origin and effort and rejects corrupted receipts", () => {

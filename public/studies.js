@@ -1,7 +1,7 @@
 import entries from "./studies.json" with { type: "json" };
 import viral from "./cracktro/studies/going-viral.json" with { type: "json" };
 import { observeTrial, trials } from "./cracktro/studies/study.js";
-import { studyMetricValue } from "./study-metrics.js";
+import { reviewReadyMetrics, studyMetricValue } from "./study-metrics.js";
 
 export const STUDIES_API_PATH = "/.repotown/studies";
 export const studyId = /^[a-z][a-z0-9-]{0,47}$/;
@@ -78,6 +78,14 @@ export const MAX_HOST_SEEDS = 512;
 export const MAX_HOST_TRIALS = 4096;
 
 export const versionedStudy = template => template === "testing-automation-roi" || template === "cross-model-convergence";
+
+export function studyEntryForDesign(entry, arms) {
+  if (entry.id !== "agent-adoption-verification" || Object.values(arms)[0]?.panel !== "review-ready") return entry;
+  return { ...entry, primary: "verdicts",
+    question: "How do review effort and reviewer capacity change completed verdicts for identical ready revisions?",
+    interpretation: "Matched review service only. Verdicts are not approvals, clean deliveries or an adoption effect.",
+    metrics: [...reviewReadyMetrics] };
+}
 
 export function studyEntryForSpec(spec, entry) {
   const family = gameplayFamilies.get(spec.family ?? spec.id);
@@ -171,7 +179,7 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
   const design = { model: recipe.model, seeds, steps, arms: selected, batchSteps: recipe.batchSteps };
   const runs = trials(design, url);
   const pinnedSpec = versionedStudy(template) ? { ...spec, measurementVersion: entry.measurementVersion } : spec;
-  return { entry, spec: pinnedSpec, design, runs, url, browserRunnable };
+  return { entry: studyEntryForDesign(entry, selected), spec: pinnedSpec, design, runs, url, browserRunnable };
 }
 
 export function studyValue(entry, value, metric = "") {

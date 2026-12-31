@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adoptionFactorial } from "../src/studies/adoption-factorial.mjs";
+import { adoptionFactorial } from "../src/engine/adoption-factorial.js";
 
 const seeds = [7, 19, 41, 73, 101];
 const offsets = { A: 0, B: 1, C: 2, D: 6, E: 4, F: 7, G: 6, H: 14 };

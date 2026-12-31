@@ -1,5 +1,9 @@
 import { ratio, sum } from "./experiment-statistics.js";
 
+export function reinspectionHours(attempts) {
+  return sum(attempts.filter(a => a.revision > 0).map(a => a.inspectionSeconds)) / 3600;
+}
+
 export function reviewExposure(attempts, organization, ready) {
   const minutes = sum(attempts.map(a => a.quotation.minutes));
   const completed = attempts.filter(a => a.verdictAt !== null);

@@ -3,7 +3,7 @@
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
 import { gradeStrategies, scenarioReferences } from "../engine/gameplay-graders.js";
 import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
-import { adoptionReport } from "./adoption-report.mjs";
+import { adoptionEffect, adoptionReport } from "../engine/adoption-report.js";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
@@ -12,6 +12,7 @@ import {
   metricLabel,
   metricUnit,
   QUALITY_METRIC_DEFINITIONS,
+  reviewReadyMetrics,
   seededPrng,
   sortedQuantile,
   studyMetricValue,
@@ -183,7 +184,7 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
     const wireType = Array.isArray(spec) ? String(spec[1]) : "double";
     const unit = baseDef.unit;
     let role = inferMetricRole(name, index, direction);
-    if (entry.primary && entry.id === "going-viral") {
+    if (entry.primary && (entry.id === "going-viral" || entry.id === "agent-adoption-verification")) {
       if (name === entry.primary) role = "primary";
       else if (role === "primary") role = "diagnostic";
     }
@@ -340,7 +341,7 @@ export function summarizeArmMetric(entry, arm, samples, meta, plannedSeeds) {
  * @param {Map<string, number | null>} refBySeed
  * @param {Map<string, number | null>} candBySeed
  * @param {MetricMetadata} meta
- * @param {{ seedKey?: string, draws?: number, descriptive?: boolean }} [options]
+ * @param {{ seedKey?: string, draws?: number, descriptive?: boolean, adoption?: { report: any, candidate: string, reference: string } }} [options]
  */
 export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
   const sharedSeeds = [...refBySeed.keys()].filter(s => candBySeed.has(s));
@@ -385,7 +386,9 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
       const v = diffs.reduce((acc, x) => acc + (x - delta) ** 2, 0) / (nPairs - 1);
       sdDiff = Math.sqrt(v);
     }
-    const ci95 = (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi(diffs, seedKey, draws) : null;
+    const pair = options.adoption;
+    const ci95 = pair ? adoptionEffect(pair.report, meta.name, pair.candidate, pair.reference)?.ci95 ?? null :
+      (options.descriptive ? nPairs >= 4 && !missingPairs : nPairs >= 2) ? bootstrapMeanCi(diffs, seedKey, draws) : null;
     const relativeDelta = delta !== null && refMean !== null && Math.abs(refMean) > 1e-12
       ? delta / Math.abs(refMean)
       : null;
@@ -395,7 +398,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
 
     let directionallySupported = false;
     let directionallyRegressed = false;
-    if (ci95 !== null && !options.descriptive) {
+    if (ci95 !== null && !options.descriptive && !pair) {
       if (meta.direction === "higher-is-better") {
         directionallySupported = ci95[0] > 0;
         directionallyRegressed = ci95[1] < 0;
@@ -437,7 +440,7 @@ export function compareMetricSeries(refBySeed, candBySeed, meta, options = {}) {
   const delta = refMean !== null && candMean !== null ? candMean - refMean : null;
   /** @type {[number, number] | null} */
   let ci95 = null;
-  if (refObs.length >= 2 && candObs.length >= 2) {
+  if (!options.adoption && refObs.length >= 2 && candObs.length >= 2) {
     const rng = seededPrng(`${seedKey}:unpaired`);
     const boot = new Float64Array(draws);
     for (let d = 0; d < draws; d++) {
@@ -1175,12 +1178,17 @@ export function reduceStudyResults(input) {
     armNames,
     seeds,
     referenceArm,
-    metricsMeta,
+    metricsMeta: declaredMetrics,
     limitations = [],
     factorial = null,
     trials,
   } = input;
 
+  const adoption = templateId === "agent-adoption-verification" ? adoptionReport(trials, seeds, armNames) : null;
+  // Earlier replay manifests include the production endpoints with missing sentinels.
+  const metricsMeta = adoption?.panel === "review-ready" ? reviewReadyMetrics.flatMap(name =>
+    declaredMetrics.filter(m => m.name === name).map(m => ({ ...m,
+      role: /** @type {MetricRole} */ (name === "verdicts" ? "primary" : "diagnostic") }))) : declaredMetrics;
   const entryLike = { id: templateId || studyId, metrics: metricsMeta.map(m => m.name) };
   const effectiveRef = armNames.includes(referenceArm) ? referenceArm : (armNames[0] ?? referenceArm);
 
@@ -1204,6 +1212,8 @@ export function reduceStudyResults(input) {
       const series = extractMetricSeries(entryLike, samples, meta, seeds);
       seriesByArmMetric[arm][meta.name] = series.bySeed;
       armSummaries[arm][meta.name] = summarizeArmMetric(entryLike, arm, samples, meta, seeds);
+      if (adoption) armSummaries[arm][meta.name].ci95 = "metrics" in adoption
+        ? adoption.metrics[meta.name]?.arms?.[arm]?.ci95 ?? null : null;
     }
   }
 
@@ -1220,7 +1230,7 @@ export function reduceStudyResults(input) {
         const candMap = seriesByArmMetric[candidateArm]?.[meta.name] ?? new Map();
         const comparison = compareMetricSeries(refMap, candMap, meta, {
           seedKey: `pair:${templateId || studyId}:${referenceArm}:${candidateArm}:${meta.name}`,
-          descriptive: templateId === "agent-adoption-verification",
+          adoption: adoption ? { report: adoption, candidate: candidateArm, reference: referenceArm } : undefined,
         });
         metrics[meta.name] = meta.limitations?.length
           ? { ...comparison, limitations: meta.limitations }
@@ -1234,13 +1244,13 @@ export function reduceStudyResults(input) {
     });
 
   const primaryMetric = templateId === "cross-model-convergence" ? completionEstimand.metric : metricsMeta[0]?.name ?? null;
-  const adoption = templateId === "agent-adoption-verification" ? adoptionReport(trials, seeds, armNames) : null;
   const outcome = adoption
     ? {
       decision: /** @type {ScientificDecision} */ ("abstain"),
       reason: adoption.headline, confidenceLevel: 0.95, primaryMetric,
       referenceArm: effectiveRef, bestCandidateArm: null, minPairedSeedsRequired: 4,
-      observedPairedSeeds: adoption.status === "descriptive" ? seeds.length : 0, guardrailViolations: [],
+      observedPairedSeeds: "metrics" in adoption ? Math.min(...Object.values(adoption.metrics[primaryMetric].effects)
+        .map(effect => effect.nPairs)) : 0, guardrailViolations: [],
     }
     : versionMismatchCount > 0
     ? {

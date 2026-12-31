@@ -1,6 +1,7 @@
 // Browser-portable declarative metric semantics, paired/arm bootstrap CIs, and scientific decision evaluation.
 import { mean, percentile } from "./experiment-statistics.js";
 import { scenarioReferences } from "./gameplay-graders.js";
+import { adoptionEffect, adoptionReport } from "./adoption-report.js";
 import {
   bootstrapMeanCi95, GUARDRAIL_METRICS, isGuardrailMetric,
   metricDefinition, metricDenominator, metricDirection, metricEpistemicStatus,
@@ -58,7 +59,7 @@ export function summarizeObservations(values, seedKey = "study-ci", draws = 1000
   const variance = count > 1 ? sorted.reduce((acc, x) => acc + (x - avg) ** 2, 0) / (count - 1) : 0;
   const sd = count > 1 ? Math.sqrt(variance) : 0;
   /** @type {[number, number] | null} */
-  const ci95 = count >= 2 ? bootstrapMeanCi95(sorted, seedKey, draws, 0.05) : null;
+  const ci95 = count >= 2 && draws > 0 ? bootstrapMeanCi95(sorted, seedKey, draws, 0.05) : null;
   return { count, mean: avg, median, sd, min, max, ci95 };
 }
 
@@ -96,7 +97,8 @@ export function summarizeStudyRun(study, rows, { allowPartial = false, draws = 1
       const nTotal = allowPartial ? finite.length : samples.length;
       const nObserved = observed.length;
       const nMissing = Math.max(0, nTotal - nObserved);
-      const stats = summarizeObservations(observed, `arm:${templateId}:${arm}:${metric}`, draws);
+      const stats = summarizeObservations(observed, `arm:${templateId}:${arm}:${metric}`,
+        templateId === "agent-adoption-verification" ? 0 : draws);
       return [metric, {
         ...metricDefinition(entry, metric),
         nTotal,
@@ -260,6 +262,8 @@ export function compareStudyArms(study, rows, options = {}) {
   const templateId = entry.template ?? entry.id;
   if (templateId === "cross-model-convergence" && !evalMetrics.includes("completionSpread"))
     evalMetrics.push("completionSpread");
+  const adoption = templateId === "agent-adoption-verification"
+    ? adoptionReport(rows, design.seeds, allArms, evalMetrics) : null;
 
   const fullArmSummaries = summarizeStudyRun(study, rows, {
     allowPartial: options.allowPartial ?? true,
@@ -267,6 +271,9 @@ export function compareStudyArms(study, rows, options = {}) {
     metrics: evalMetrics,
   });
   const byArm = new Map(fullArmSummaries.map(s => [s.arm, s]));
+  if (adoption) for (const summary of fullArmSummaries) for (const metric of evalMetrics) {
+    summary.metrics[metric].ci95 = "metrics" in adoption ? adoption.metrics[metric]?.arms?.[summary.arm]?.ci95 ?? null : null;
+  }
   const armSummaries = fullArmSummaries.map(s => ({
     ...s,
     metrics: Object.fromEntries(requestedMetrics.map(m => [m, s.metrics[m]])),
@@ -320,8 +327,10 @@ export function compareStudyArms(study, rows, options = {}) {
       const deltaStats = summarizeObservations(
         deltas,
         `pair:${templateId}:${referenceArm}:${arm}:${metric}`,
-        options.draws ?? 1000,
+        adoption ? 0 : options.draws ?? 1000,
       );
+      const effect = adoption && adoptionEffect(adoption, metric, arm, referenceArm);
+      if (adoption) deltaStats.ci95 = effect?.ci95 ?? null;
       const refSummary = byArm.get(referenceArm)?.metrics[metric];
       const armSummary = byArm.get(arm)?.metrics[metric];
       const decision = evaluateStudyDecision({
@@ -336,6 +345,7 @@ export function compareStudyArms(study, rows, options = {}) {
         meanArm: armSummary?.mean ?? null,
         meanDelta: deltaStats.mean,
         pairedCi95: deltaStats.ci95,
+        invalidReason: adoption ? adoption.headline : null,
         extrapolated: options.extrapolated ?? false,
       }, {
         minSeeds: minSeedsReq,
@@ -343,6 +353,11 @@ export function compareStudyArms(study, rows, options = {}) {
         maxDifferentialMissing: maxDiffMissingCap,
         minEffect: options.minEffect ?? 0,
       });
+      if (effect?.ci95) {
+        Object.assign(decision, DECISION_META.inconclusive, {
+          rationale: `${adoption.headline} Descriptive contrast: ${effect.decision}. No policy recommendation.`,
+        });
+      }
       const refMean = refSummary?.mean ?? null;
       const relativeDelta = refMean !== null && refMean !== 0 && deltaStats.mean !== null
         ? deltaStats.mean / Math.abs(refMean)
@@ -368,7 +383,8 @@ export function compareStudyArms(study, rows, options = {}) {
 
     // Primary metric is the first directional requested metric if available, otherwise requestedMetrics[0].
     const requestedResults = allMetricResults.filter(m => requestedSet.has(m.metric));
-    const primary = templateId === "cross-model-convergence"
+    const primary = adoption ? requestedResults.find(m => m.metric === (entry.primary ?? "cleanMerges")) ?? requestedResults[0]
+      : templateId === "cross-model-convergence"
       ? allMetricResults.find(m => m.metric === "completionSpread")
       : requestedResults.find(m => m.direction !== "neutral") ?? requestedResults[0];
     const regressions = allMetricResults.filter(m =>
@@ -407,9 +423,9 @@ export function compareStudyArms(study, rows, options = {}) {
     ];
 
     let overallDecision = primary.decision;
-    if (templateId === "agent-adoption-verification") {
+    if (adoption) {
       overallDecision = { ...primary.decision, ...DECISION_META.abstain,
-        rationale: "Inspect paired adoption effects within one panel, including exposure, censoring and cost. No composite winner." };
+        rationale: adoption.headline };
     } else if (templateId === "cross-model-convergence") {
       overallDecision = { ...primary.decision, ...DECISION_META.abstain,
         rationale: "Compare review completions across resolutions separately from native adoption. No composite winner or empirical forecast." };

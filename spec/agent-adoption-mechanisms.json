@@ -16,7 +16,7 @@
     "evidenceScope": "Names refer to scenario receipts, board offers, jobs, repository events, save state, ledgers or study projections, not necessarily exported columns. Latent truth and evaluation-only joins are not NPC observations."
   },
   "controls": {
-    "authority": ["src/engine/adoption-treatment.js", "public/cracktro/studies/adoption-trial.js", "public/cracktro/studies/convergence-verification.js", "public/cracktro/studies/adoption-staffing.js", "public/cracktro/studies/adoption-workload.js", "src/engine/playbooks/review-quotation.js", "public/cracktro/studies/adoption-quality.js", "public/cracktro/studies/adoption-economics.js", "src/studies/adoption-report.mjs", "src/studies/adoption-factorial.mjs"],
+    "authority": ["src/engine/adoption-treatment.js", "public/cracktro/studies/adoption-trial.js", "public/cracktro/studies/convergence-verification.js", "public/cracktro/studies/adoption-staffing.js", "public/cracktro/studies/adoption-workload.js", "src/engine/playbooks/review-quotation.js", "public/cracktro/studies/adoption-quality.js", "public/cracktro/studies/adoption-economics.js", "src/engine/adoption-exposure.js", "src/engine/adoption-report.js", "src/engine/adoption-factorial.js"],
     "access": "Check requested available and delegation against effective.delegateIds and effective.interactionStrategy, then exercised.delegations. The default factorial still changes access and strategy together.",
     "policy": "Inspect trust, quality and review-route inputs together. A named AI Trust preset can change more than trust.",
     "strategy": "traditional-ci or ai-generated. Check exercised.generatedCandidates rather than inferring test generation from author identity.",

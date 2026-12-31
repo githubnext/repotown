@@ -10,7 +10,7 @@ import { testingTreatmentAudit } from "../engine/testing-contrasts.js";
 import { gameplayGraders, gateVersion, policyVersion } from "../engine/gameplay-graders.js";
 import {
   catalog, convergenceArmError, expandGameplaySpec, gameplayFamilies, isSnapshotExplore, selectStudyArms,
-  shareLink, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink, versionedStudy,
+  shareLink, studyEntryForDesign, studyEntryForSpec, studyHistoricalDoc, studyId as STUDY_ID_PATTERN, studyLink, versionedStudy,
 } from "../../public/studies.js";
 import { completionEstimand } from "./convergence-report.mjs";
 import { buildMetricsMetadata, humanizeMetricName } from "./semantics.mjs";
@@ -849,6 +849,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     }
     try {
       validateDesign(resolvedArms);
+      entry = studyEntryForDesign(entry, resolvedArms);
     } catch (error) {
       errors.push({ path: "$.arms", message: error.message });
     }
@@ -944,6 +945,7 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   const hypotheses = endpoints.map((primaryMetric, index) => ({
     id: `H${index + 1}`,
     statement: convergence ? `Paired review completions and factorial effects agree across resolutions within ${completionEstimand.tolerance} reviews.` : spec.hypothesis
+      ?? (entry.primary === "verdicts" ? "Review effort or staffing changes completed verdicts on identical ready revisions." : undefined)
       ?? (spec.family ? `Within a scenario, at least one policy improves ${primaryMetric.name} relative to its first policy on matched seeds without violating the configured gates.` : undefined)
       ?? (candidateArms.length > 0 && primaryMetric
         ? `Across matched synthetic seeds, at least one candidate arm (${candidateArms.slice(0, 4).join(", ")}${candidateArms.length > 4 ? ", …" : ""}) improves ${primaryMetric.name} (${primaryMetric.direction}) relative to "${referenceArm}" without violating guardrail metrics.`

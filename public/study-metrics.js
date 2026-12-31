@@ -3,6 +3,8 @@
 
 /** @typedef {"higher" | "lower" | "neutral"} MetricDirection */
 
+export const reviewReadyMetrics = ["verdicts", "readyObligations", "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours"];
+
 const isPlainObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 
 const SHARED_DIVIDEND_MISSING = Object.freeze([
