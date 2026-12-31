@@ -22,15 +22,17 @@ export function prepareWorkload(seed, scenario, treatment) {
     world.playbooks.observeImplementationStudy({
       matchImplementation: treatment.implementation === "matched",
       matchDefects: treatment.defects === "matched",
-      claimed(row) {
-        if (active.has(row.target)) throw new Error("Duplicate active implementation");
-        receipts.claims.push(row);
-        started.add(row.target);
-        active.set(row.target, row.owner);
-        concurrentImplementations = Math.max(concurrentImplementations, active.size);
-        concurrentAuthorTasks = Math.max(concurrentAuthorTasks, [...active.values()].filter(id => id === row.owner).length);
-      },
+      claimed(row) { receipts.claims.push(row); },
       assessed(row) { receipts.assessments.push(row); },
+    });
+    // Use ordered events for both edges: a single world step can release and reclaim a seat.
+    world.on("playbook:claimed", ({ action, target, owner }) => {
+      if (!implementation(action)) return;
+      if (active.has(target)) throw new Error("Duplicate active implementation");
+      started.add(target);
+      active.set(target, owner);
+      concurrentImplementations = Math.max(concurrentImplementations, active.size);
+      concurrentAuthorTasks = Math.max(concurrentAuthorTasks, [...active.values()].filter(id => id === owner).length);
     });
     function finish({ action, target, owner }, completed) {
       if (!implementation(action)) return;

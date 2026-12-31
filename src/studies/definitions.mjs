@@ -695,9 +695,9 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
   if (templateId === "ai-trust" || simDef?.types?.Config?.reviewEffort) {
     for (const parameter of parameterSpecs) {
       if (parameter.name === "reviewEffort") {
-        parameter.default ??= REVIEW_EFFORT.default;
+        if (templateId !== "agent-adoption-verification") parameter.default ??= REVIEW_EFFORT.default;
         parameter.enum = [...REVIEW_EFFORT.choices];
-        parameter.description = "simulation.aiTrust.reviewEffort: verification uses minutes for agent submissions; baseline uses the ordinary review playbook distribution. Neither changes perceived delegation cost.";
+        parameter.description = "simulation.aiTrust.reviewEffort: verification/legacy override agent work only; baseline samples all, fixed overrides all, matched keys on task/revision and risk-based uses visible signals. Changing policy alone preserves perceived cost.";
       }
       if (parameter.name === "minutes") {
         parameter.unit = "productive minutes per size unit";
@@ -835,6 +835,22 @@ export async function validateAndResolveStudy(specOrId, context = {}) {
     }
   }
 
+  if (templateId === "agent-adoption-verification") {
+    const { options, validateDesign } = await import("../../public/cracktro/studies/adoption-treatment.js");
+    for (const parameter of parameterSpecs) {
+      if (Object.hasOwn(options, parameter.name)) parameter.enum = [...options[parameter.name]];
+      if (parameter.name === "verificationMinutes") {
+        parameter.range.minimum = VERIFICATION_MINUTES.minimum;
+        parameter.range.maximum = VERIFICATION_MINUTES.maximum;
+        parameter.description = "Fixed productive minutes per size unit and perceived review cost. Hold at 15 across policies.";
+      }
+    }
+    try {
+      validateDesign(resolvedArms);
+    } catch (error) {
+      errors.push({ path: "$.arms", message: error.message });
+    }
+  }
   const armCount = Object.keys(resolvedArms).length;
   const seedCount = Array.isArray(effectiveSeeds) ? effectiveSeeds.length : 0;
   if (armCount * seedCount > explicitMaxTrials) {

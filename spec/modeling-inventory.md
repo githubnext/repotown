@@ -126,13 +126,14 @@ enrollment, inspection projects the route minimum and first-offer gate
 without initializing the head, running checks or consuming a decision.
 Neither API reports [actual dispatch](review-capacity.md#live-dispatch-cut).
 
-With AI trust enabled, `verificationMinutes` sets the default work budget for
-an agent-authored pull in productive minutes per size unit. The offer estimate
-and assigned review both use it; architecture effort is added separately.
+With AI trust enabled, the historical `verification` policy uses
+`verificationMinutes` for an agent-authored pull in productive minutes per
+size unit. The offer estimate and assigned review both use it; architecture
+effort is added separately.
 This is not elapsed service time. See the [parameter assumptions](empirical/ai-trust-parameters.md).
 The `reviewEffort: "baseline"` intervention restores the playbook work
 distribution without changing perceived delegation cost. AI Trust and
-developer Studies H–J share the first eleven worker fields. Only H–J expose
+developer Studies H–J share the first eleven worker fields. H–J expose
 the policy override; `./repotown studies search reviewEffort --parameters --json`
 reports its choices and effective default without changing archived arms.
 The [review effort characterization](review-effort-characterization.md)
@@ -642,6 +643,40 @@ an exploratory physical scale, dispersion reduced D verdicts by 2.25.
 Removing movement did not establish a clean-merge advantage for bundled
 adoption with two reviewers. This is sensitivity, not calibration.
 
+### Phase 2D.2: what agent adoption changes
+
+The [mechanism inventory](agent-adoption-mechanisms.json) traces **47 native
+mechanisms** at `88248ebd`: 5 explicit controls, 31 implicit couplings,
+8 shared rules and 3 measurement conventions. Count each `id` once, not
+each call site, arm or event. An implicit coupling is a second assumption
+selected by access, delegation, engine identity or assisted repair without
+a separate choice. Conditional paths count even if a given town never
+activates them. These are audit counts, not observed frequencies or a claim
+that the new controls remove every coupling.
+
+In historical Study H, access and interaction strategy change together.
+The delegate binding adds priority, changes the sponsor's quote and permits
+concurrent work. Engine authorship can change the review quorum, cross-team
+briefing requirement, review budget, defect generation and attribution of
+learning. The change-size rule is shared; local retries can still change
+the input. Sponsor verification, an independent verdict and a verified
+repair are three different events.
+
+The [new protocol](empirical/agent-adoption-verification.md) uses the
+shared native harness. `review-quotation.js` owns **five** effort rules
+under **six** accepted names, up from two rules: `legacy` aliases
+`verification`; `baseline`, `fixed`, `matched` and `risk-based` do not
+branch on producer. Equal rules do not fix realized inspection, routing
+or demand. The perceived verification price in delegation utility is a
+separate input to that decision.
+
+Keep reviewer assignments, repair eligibility, testing participation and
+scheduled hours visible when comparing staffing. Matching issue intake,
+base implementation work, initial defect draws or review work controls
+different inputs. Endogenous intake admits additional opportunities after
+submission; review-ready replay omits production entirely. Neither is a
+replacement for the matched-issue adoption contrast.
+
 ### Phase 2E: economic and gameplay reconciliation
 
 **One posting, multiple views.** Use `transaction` and `reconcileEconomics`
@@ -774,6 +809,7 @@ No gameplay retuning, historical metric rewrite or behavioral correction.
 | **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Matched review service; upstream and quality transfer unresolved |
 | **2D.1** | Reviewer occupation, inspection and verification | P0 | Attributed fixed replay; structural sensitivity only, no calibration |
 | **2D.1b** | Work transitions and geography | P0 | Explicit native policy, paired sensitivity and legacy reproduction |
+| **2D.2** | Agent adoption and verification | P0 | [Mechanism audit](agent-adoption-mechanisms.json) and separate workload, staffing and review controls |
 | **2E** | Economic transactions, durable reservations and gameplay | P1 | Shared receipts and conditional service comparisons; no claim of forecast equivalence |
 | **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |
 | **2G** | Scientific limitation propagation and model comparability | P1 | Planned |

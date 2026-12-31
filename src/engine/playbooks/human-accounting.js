@@ -490,6 +490,7 @@ export function observeHumanWorkIntervals(ctx, active = [], projects = [], dt = 
             end,
             occupation: "occupied",
             activity: steerActivity,
+            ...(ctx.reviewStudy?.quotation && { steeringPhase: job.phase }),
             allocatedFraction: allocFrac,
             elapsedSeconds: remSeconds * share,
             productiveSeconds: job.action === "delegate" && job.phase === "edit" ? remSeconds * share : 0,

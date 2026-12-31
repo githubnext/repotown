@@ -9,6 +9,34 @@
     "assets": []
   },
   {
+    "id": "agent-adoption-verification",
+    "title": "Agent adoption and verification",
+    "question": "Does agent adoption improve clean delivery when human review effort and staffing are independently controlled?",
+    "odd": "agent-adoption-verification.md",
+    "exploreMode": "aggregate",
+    "interpretation": "A–H cross delegation, review quotation and staffing. Compare within seed and panel. Assigned demand excludes unstarted reviews; inspection is not verification. Costs include assumed prices, not cash savings. A pilot is not confirmation.",
+    "assets": ["ownership-schema.js", "adoption-trial.js", "adoption-treatment.js", "adoption-workload.js", "adoption-staffing.js", "adoption-quality.js", "adoption-economics.js", "convergence-verification.js", "ai-trust-town.js", "ai-trust-design.json"],
+    "metrics": ["cleanMerges", "implementationHours", "supervisionHours", "readyObligations",
+      "requestedInspectionHours", "reviewInspectionHours", "reviewWaitingHours", "introducedDefects",
+      "escapedDefects", "escapeProbability", "costPerCleanMergeUsd", "verdicts", "unfinishedDemand"],
+    "missingSentinel": -1,
+    "metricDefinitions": {
+      "cleanMerges": { "unit": "items", "direction": "higher", "epistemicStatus": "latent", "description": "Accepted changes without latent escapes at cutoff." },
+      "implementationHours": { "unit": "hours", "description": "Human implementation occupation, not autonomous execution." },
+      "supervisionHours": { "unit": "hours", "description": "Allocated human supervision, excluding delegation." },
+      "readyObligations": { "unit": "items", "description": "Approval seats reaching revision readiness." },
+      "requestedInspectionHours": { "unit": "hours", "description": "Productive quotations on assigned attempts; unassigned seats have no draw." },
+      "reviewInspectionHours": { "unit": "hours", "description": "Active inspection service, including interrupted work." },
+      "reviewWaitingHours": { "unit": "hours", "description": "Request-hours waiting, not labor." },
+      "introducedDefects": { "unit": "defects", "epistemicStatus": "latent", "description": "Distinct defects introduced through cutoff." },
+      "escapedDefects": { "unit": "defects", "direction": "lower", "epistemicStatus": "latent", "description": "Latent escapes at merge." },
+      "escapeProbability": { "unit": "fraction", "direction": "lower", "epistemicStatus": "latent", "description": "Escaped / introduced through cutoff, undefined without introductions." },
+      "costPerCleanMergeUsd": { "unit": "USD", "direction": "lower", "description": "Modeled cost per clean acceptance, undefined without clean delivery." },
+      "verdicts": { "unit": "items", "description": "Completed reviews, not necessarily approvals." },
+      "unfinishedDemand": { "unit": "items", "description": "Open issues at the observation boundary." }
+    }
+  },
+  {
     "id": "cross-model-convergence",
     "measurementVersion": 2,
     "title": "Cross-model review convergence",

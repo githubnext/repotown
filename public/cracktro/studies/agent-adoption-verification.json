@@ -1,0 +1,18 @@
+{
+  "id": "agent-adoption-verification",
+  "model": "./agent-adoption-verification.js",
+  "question": "Does agent adoption improve clean delivery when human review effort and staffing are independently controlled?",
+  "steps": 1,
+  "seeds": [2701, 2702, 2703, 2704],
+  "reference": "A",
+  "arms": {
+    "A": { "mask": 0 },
+    "B": { "mask": 1 },
+    "C": { "mask": 2 },
+    "D": { "mask": 3 },
+    "E": { "mask": 4 },
+    "F": { "mask": 5 },
+    "G": { "mask": 6 },
+    "H": { "mask": 7 }
+  }
+}
