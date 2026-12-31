@@ -1,0 +1,94 @@
+import { canonical } from "../../engine/modules/util.js";
+import { advanceTrust, arrivals, authors } from "./ai-trust-town.js";
+
+const tuple = ({ id, work }) => [id, work.assigneeId, work.domain, work.priority, ...work.regions];
+const implementation = action => action === "code" || action === "delegate";
+
+export function prepareWorkload(seed, scenario, treatment) {
+  const { panel, horizonDays, workloadSeed = seed } = treatment;
+  if (!["matched", "endogenous"].includes(panel) || horizonDays !== 4 ||
+      ![treatment.implementation, treatment.defects].every(mode => ["native", "matched"].includes(mode)))
+    throw new Error("Invalid adoption workload treatment");
+  const intake = Array.from({ length: horizonDays }, (_, day) => arrivals(workloadSeed, day, 1));
+  const demand = intake.map(day => day.map(tuple));
+  if (canonical(scenario.data.issues.map(tuple)) !== canonical(demand[0]))
+    throw new Error("Unmatched initial adoption tasks");
+  const receipts = { claims: [], assessments: [] };
+  const active = new Map(), submitted = new Set(), started = new Set();
+  let nextDay = 0, extraTasks = 0, cancelledImplementations = 0, abandoned = 0;
+  let concurrentImplementations = 0, concurrentAuthorTasks = 0;
+
+  function attach(world) {
+    world.playbooks.observeImplementationStudy({
+      matchImplementation: treatment.implementation === "matched",
+      matchDefects: treatment.defects === "matched",
+      claimed(row) {
+        if (active.has(row.target)) throw new Error("Duplicate active implementation");
+        receipts.claims.push(row);
+        started.add(row.target);
+        active.set(row.target, row.owner);
+        concurrentImplementations = Math.max(concurrentImplementations, active.size);
+        concurrentAuthorTasks = Math.max(concurrentAuthorTasks, [...active.values()].filter(id => id === row.owner).length);
+      },
+      assessed(row) { receipts.assessments.push(row); },
+    });
+    function finish({ action, target, owner }, completed) {
+      if (!implementation(action)) return;
+      if (active.get(target) !== owner) throw new Error("Unmatched implementation release");
+      active.delete(target);
+      if (completed) submitted.add(owner);
+      else cancelledImplementations++;
+    }
+    world.on("playbook:completed", row => finish(row, true));
+    world.on("playbook:cancelled", row => finish(row, false));
+    world.on("playbook:abandoned", () => abandoned++);
+  }
+
+  function advance(town, world, day) {
+    if (day !== nextDay || day >= horizonDays) throw new Error("Invalid adoption workload day");
+    if (!day) attach(world);
+    // Additional opportunities, not forced starts: at most one per submitting author per day.
+    if (day && panel === "endogenous") {
+      const extra = arrivals(workloadSeed, day, 2).slice(authors.length).filter(issue => submitted.has(issue.work.assigneeId));
+      extraTasks += extra.length;
+      intake[day].push(...extra);
+      demand[day].push(...extra.map(tuple));
+    }
+    submitted.clear();
+    if (day) {
+      const state = town.toState(world.model);
+      state.issues.push(...intake[day]);
+      world.update(state);
+    }
+    for (const row of demand[day]) {
+      const issue = world.model.byId.get(row[0]);
+      if (issue?.kind !== "issue" || canonical(tuple(issue)) !== canonical(row))
+        throw new Error("Unmatched adoption task intake");
+    }
+    advanceTrust(town, world, seed, treatment, day, undefined, { addDemand: false });
+    nextDay++;
+  }
+
+  function observe(world) {
+    if (nextDay !== horizonDays) throw new Error("Incomplete adoption workload");
+    const { claims, assessments } = receipts;
+    const { stats, jobs, ledger } = world.playbooks.save();
+    const pending = jobs.filter(([, job]) => implementation(job.action));
+    const initialDefects = assessments.reduce((n, row) => n + row.defects.length, 0);
+    if (claims.length !== stats.submissions + cancelledImplementations + active.size ||
+        pending.length !== active.size || pending.some(([, job]) => active.get(job.target) !== job.owner) ||
+        initialDefects !== Object.values(ledger).reduce((n, row) => n + row.initial, 0))
+      throw new Error("Unreconciled implementation or defect exposure");
+    return {
+      tasksStarted: started.size, unstartedTasks: demand.flat().length - started.size, extraTasks,
+      implementationClaims: claims.length, implementationsInProgress: active.size, cancelledImplementations,
+      concurrentImplementations, concurrentAuthorTasks, abandoned,
+      matchedImplementationClaims: claims.filter(row => row.matched).length,
+      implementationDemandHours: claims.reduce((n, row) => n + row.base, 0) / 3600,
+      implementationDelayHours: claims.reduce((n, row) => n + row.delay, 0) / 3600,
+      initialDefectExposures: assessments.length, matchedDefectExposures: assessments.filter(row => row.matched).length,
+      initialDefects,
+    };
+  }
+  return { demand, advance, observe, receipts };
+}

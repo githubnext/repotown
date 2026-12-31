@@ -264,7 +264,9 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "responsibilities", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust", "calendar", "interactionStrategy", "learningAlternative", "learningRate", "forgettingRateDaily", "supervisionCapacity", "coordinationTooling"], where);
+    fields(person, ["role", "responsibilities", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust", "calendar", "interactionStrategy", "learningAlternative", "learningRate", "forgettingRateDaily", "supervisionCapacity", "coordinationTooling", "testingParticipation"], where);
+    if ("testingParticipation" in person && typeof person.testingParticipation !== "boolean")
+      fail(`${where}.testingParticipation must be a boolean`);
     if ("calendar" in person) validateCalendar(person.calendar, `${where}.calendar`);
     if ("responsibilities" in person) {
       list(person.responsibilities, 2, `${where}.responsibilities`);

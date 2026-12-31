@@ -3,7 +3,8 @@ import { clamp, fail, random } from "../util.js";
 import { ENGINES } from "../catalog.js";
 import { sampleHealth } from "../quality.js";
 import { draw, sample } from "./manifest.js";
-import { DAY, HOUR, WEEK, developer } from "./settings.js";
+import { DAY, HOUR, WEEK, competency, developer } from "./settings.js";
+import { linesForRegions } from "./coding.js";
 import { expertise } from "./knowledge.js";
 import { indexOfGraph } from "../software/graph.js";
 import { costOfAdaptation } from "../software/planning.js";
@@ -66,8 +67,14 @@ export function defectCount(lambda, rng, dispersion = 0, limit = MAX_DEFECTS) {
   return n;
 }
 
+// PR and Git serials depend on dispatch order. Match generation, never the evidence identity or the repair stream.
+export function generationKey(ctx, p) {
+  return ctx.implementationStudy?.matchDefects && !p.revision ?
+    JSON.stringify([p.repo, ctx.model.byId.get(p.id).closes]) : p.key;
+}
+
 function defect(ctx, p, pull, size, id, type, lineage = null) {
-  const c = ctx.config.repair, key = id.startsWith("objective:") ? [ctx.seed, id] : [ctx.seed, p.key, id];
+  const c = ctx.config.repair, key = id.startsWith("objective:") ? [ctx.seed, id] : [ctx.seed, generationKey(ctx, p), id];
   const row = sample(c.categories.map(r => [r, r.weight]), ...key, "kind");
   const rng = random(JSON.stringify([...key, "workload"]));
   const z = Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
@@ -122,7 +129,7 @@ export function appendNativeDefectEvidence(bug, p, observation) {
 }
 
 function introduce(ctx, p, pull, size, quality, child, lineage = null) {
-  const key = [ctx.seed, p.key, p.revision];
+  const key = [ctx.seed, generationKey(ctx, p), p.revision];
   const faults = child?.outputs.filter((_, i) => child.tickets[i] >= quality);
   const count = faults?.length ?? defectCount(intensity(ctx.config, size, quality, p.history), random(JSON.stringify([...key, "count"])),
     ctx.config.repair.dispersion, MAX_DEFECTS - p.bugs.length - p.resolved.length);
@@ -207,11 +214,13 @@ function initialize(p, pull, quality) {
 }
 
 export function produce(ctx, p, pull) {
-  const key = [ctx.seed, p.key];
+  const key = [ctx.seed, generationKey(ctx, p)];
+  const matched = ctx.implementationStudy?.matchDefects;
   const owner = p.sponsor || p.author;
-  const skill = owner ? expertise(ctx, developer(ctx.config, owner), p) : null;
+  const skill = matched ? competency(developer(ctx.config, owner), p.domain) :
+    owner ? expertise(ctx, developer(ctx.config, owner), p) : null;
   const ability = skill ?? 60 + draw(36, ...key, "external");
-  const engine = ENGINES.includes(pull.author);
+  const engine = !matched && ENGINES.includes(pull.author);
   const upgrade = ctx.config.agentUpgrade;
   const table = upgrade && pull.author === "copilot" && ctx.now - ctx.observingSince >= upgrade.hour * HOUR ?
     { copilot: { ...ctx.quality.copilot, mean: upgrade.mean } } : ctx.quality;
@@ -221,7 +230,7 @@ export function produce(ctx, p, pull) {
   const quality = child?.quality ?? pull.work?.initialQuality ?? pull.health ??
     clamp(base + sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft"), 0, 100);
   initialize(p, pull, quality);
-  introduce(ctx, p, pull, pull.size, quality, child);
+  introduce(ctx, p, pull, matched ? linesForRegions(p.regions.length) : pull.size, quality, child);
   interfaces(ctx, p, pull);
 }
 

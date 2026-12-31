@@ -226,9 +226,14 @@ export function assignment(ctx, offer) {
   const { owner, action, target, model, rule, key, size } = offer;
   const person = developer(ctx.config, owner), item = ctx.items.get(target);
   const samples = [...key, rule];
-  const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
+  const study = (action === "code" || action === "delegate") && ctx.implementationStudy;
+  // Match only the issue's base quote. Keep steering and local execution on their native clocks.
+  const reference = study?.matchImplementation ? ctx.books.get("town.code").rules.find(r => r.action.id === "code") : null;
+  const demand = reference ? [...key, reference.id] : samples;
+  const delay = sample(minutes(reference?.model ?? model, "startDelay"), ...demand, "delay") * 60;
   const quotation = action === "review" && assignReview(offer, item);
-  const base = (quotation ? quotation.minutes : sample(minutes(model, "work"), ...samples, "work") * size) * 60;
+  const base = (quotation ? quotation.minutes : sample(minutes(reference?.model ?? model, "work"), ...demand, "work") * size) * 60;
+  if (study) study.claimed({ target, owner, action, at: ctx.now, delay, base, matched: !!reference });
   let effort = action === "code" && ctx.org ? 60 * Math.ceil(base / 60 * (1 - .35 * knowledge(ctx, owner, item))) : base;
   const profile = ctx.config.developerModel && ctx.org?.actors.get(owner)?.developerProfile;
   if (profile) retainDeveloperPractice(profile, ctx.now);
