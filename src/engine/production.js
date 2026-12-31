@@ -683,6 +683,17 @@ export function restoreProduction(saved) {
 }
 
 export function productionCommand(runtime, { name, args }) {
-  oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease", "load", "observe", "ingest"], "production command");
-  runtime[name](...args);
+  if (!Array.isArray(args)) fail("Invalid production command arguments");
+  switch (name) {
+    case "request": return runtime.request(...args);
+    case "hold": return runtime.hold(...args);
+    case "assign": return runtime.assign(...args);
+    case "decide": return runtime.decide(...args);
+    case "setWeather": return runtime.setWeather(...args);
+    case "configureRelease": return runtime.configureRelease(...args);
+    case "load": return runtime.load(...args);
+    case "observe": return runtime.observe(...args);
+    case "ingest": return runtime.ingest(...args);
+    default: fail("Invalid production command");
+  }
 }

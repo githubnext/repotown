@@ -6,7 +6,7 @@ import SCRIPTS from "../src/engine/scripts.js";
 const heard = [];
 SCRIPTS.greeter.on["review:dispatch"] = (_npc, event) => heard.push(event);
 const { createWorld } = await import("../src/engine/world.js");
-const { emptyCity, saveOf } = await import("../src/engine/picker.js");
+const { checkpointOf, emptyCity, saveOf } = await import("../src/engine/picker.js");
 const { STARTERS } = await import("../src/engine/playbooks/manifest.js");
 
 test("observing dispatch reaches no NPC script and changes no event, outcome or random stream", () => {
@@ -53,7 +53,7 @@ test("a mid-review save restores work, not the volatile dispatch history", () =>
   assert.ok(!JSON.stringify(saved).includes("noParticipantsAvailable"));
   assert.ok(!JSON.stringify(world.playbooks.snapshot()).includes("noParticipantsAvailable"));
 
-  const restore = () => createWorld(saved.data, game, { lots: saved.lots, playbookState: saved.playbooks });
+  const restore = () => createWorld(null, game, { checkpoint: checkpointOf(saved) });
   const observed = restore(), control = restore();
   assert.deepEqual(observed.playbooks.save(), saved.playbooks);
   assert.equal(observed.playbooks.takeReviewDispatches(), null);

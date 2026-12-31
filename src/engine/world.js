@@ -1,7 +1,7 @@
 // The simulation world: a fixed-timestep game loop over the repository model, with scriptable NPCs, ordered systems
 // and a deterministic event queue. It is the proven sim-game shape (accumulator loop with interpolation, a seeded
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
-import { fail, text, isObject, oneOf, random } from "./util.js";
+import { canonical, fail, text, isObject, oneOf, random } from "./util.js";
 import { checkpoint, openCheckpoint } from "./checkpoint.js";
 import { HALL, MEETING_ROOM, CAFETERIA, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
 import { filterModel, normalize, planetariumOf, pullStatus, withFeatures, withPlanetariums, withPullCI } from "./model.js";
@@ -1240,7 +1240,11 @@ function createWorld(state, gameInput, options = {}) {
               !walk.path.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.z)) ||
               walk.presentationLeft !== undefined && (!independentWalks || !Number.isSafeInteger(walk.presentationLeft) || walk.presentationLeft <= 0 || walk.presentationLeft > HOUR) ||
               !(walk.length > 0 && walk.d >= 0 && walk.d <= walk.length))) fail("Invalid saved developer position");
-        if (execution) return;
+        if (execution) {
+          if (n.x !== x || n.z !== z || n.dx !== dx || n.dz !== dz || n.lot !== lot || n.seated !== seated ||
+              canonical(r.walk) !== canonical(walk)) fail("Inconsistent saved developer route");
+          return;
+        }
         endWalk(n, r, false);
         Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, seated, walking: !!walk, target: walk?.target ?? null });
         r.walk = walk;

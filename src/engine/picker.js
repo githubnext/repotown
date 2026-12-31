@@ -57,7 +57,11 @@ function autosave(world, store, options = {}) {
     writing = writing.then(() => store.put("state", value)).catch(e => root.console?.warn?.(`RepoTown: could not save ${store.repo || store.name}: ${e?.message || e}`));
     return writing;
   };
-  const tick = () => { write(); handle = timer.setTimeout(tick, interval); };
+  const tick = () => {
+    try { write(); }
+    catch (error) { root.console?.warn?.(`RepoTown: could not checkpoint ${store.repo || store.name}: ${error.message}`); }
+    handle = timer.setTimeout(tick, interval);
+  };
   handle = timer.setTimeout(tick, interval);
   return { flush: write, stop() { timer.clearTimeout(handle); handle = null; } };
 }

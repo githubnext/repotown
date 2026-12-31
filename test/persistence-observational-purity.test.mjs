@@ -73,7 +73,7 @@ test("differential checkpoint save/restore preserves newly consolidated human, r
   assert.equal(snap.reviewLedger.reconciliation.unattributedObligations, 0);
 });
 
-test("historical restart boundaries (NPC script stream and city production host) are explicitly distinguished from exact subsystem saves", () => {
+test("historical testing ledgers preserve totals and production replays its ordered journal", () => {
   // 1. Testing charge IDs prevent duplicate charges across restore; v1 legacy saves without IDs load totals cleanly.
   const testingLedger = createTestingLedger();
   testingLedger.charge("chg-1", "implementation", 50, 1);
@@ -94,7 +94,7 @@ test("historical restart boundaries (NPC script stream and city production host)
   });
   assert.equal(legacyV1Ledger.snapshot().categories.implementation, 50, "legacy snapshot without chargedEntryIds preserves totals");
 
-  // 2. Direct production runtime supports exact command-replay save/restore, whereas city host restarts at 0.
+  // 2. The city host and standalone production both use this command journal.
   const prodInit = {
     seed: "prod-boundary",
     config: { rollout: {}, baseline: 0, order: ["ada"], monitoring: 0.4 },
@@ -108,6 +108,8 @@ test("historical restart boundaries (NPC script stream and city production host)
   const prodContinuous = createProduction(prodInit);
   advanceProduction(prodContinuous, 4, true);
   const prodSaved = cloneJson(prodContinuous.save());
+  assert.throws(() => restoreProduction({ ...prodSaved, commands: [{ at: 0, name: "step", args: [] }] }),
+    /Invalid production command/);
   const prodRestored = restoreProduction(prodSaved);
   advanceProduction(prodContinuous, 4, true);
   advanceProduction(prodRestored, 4, true);
