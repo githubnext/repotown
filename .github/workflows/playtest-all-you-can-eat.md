@@ -106,6 +106,14 @@ read-only observer fallback. Never inject scripts or mutate diagnostic state.
 Always close `playwright-cli -s=town close` and stop only the retained server
 PID, including on failure.
 
+Use only commands and tools allowed by this workflow. Prefer standalone
+commands; do not use shell loops, command substitutions, arbitrary scripts or
+Playwright `eval` to probe the page. The server checks its own readiness, so
+use its printed loopback URL instead of probing with `curl`. If a tool call is
+denied, do not retry it through a wrapper or another tool; if that blocks
+required evidence or replay, stop and call `report_incomplete` with the exact
+blocker.
+
 ## Play, improve, replay, repeat
 
 1. Choose a fresh player decision, for example learning a tutorial action,
@@ -113,6 +121,10 @@ PID, including on failure.
    State the goal, expected consequence and return path before inspecting code.
    Alternate player and observer in one tab. Write the player account first,
    then independently reconstruct the same attempt from diagnostics.
+   Use the current accessibility snapshot for player actions. If a click times
+   out because the canvas intercepts it, refresh the snapshot and try a
+   documented keyboard route once; if that cannot complete the action, record
+   the blocker and report incomplete instead of probing with scripts or loops.
 2. Identify where the player lost a reason to continue, couldn't understand
    feedback or couldn't apply a learned skill. Distinguish a diagnostic gap
    or faithful GitHub constraint from player friction. Reproduce the highest
