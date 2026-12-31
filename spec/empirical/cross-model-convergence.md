@@ -81,8 +81,11 @@ excluded from reviewing these heads. No conversion of blocked or idle time.
 
 The **endogenous** panel starts a fresh Study H town. Four authors, sixteen
 keyed issues over four days, identical starting skills for shared actors,
-two baseline reviewers who also repair, and two additional review-only
-peers in C/D. Verify the intake tape and common settings across arms, not
+two baseline reviewers who also repair, and two additional reviewers in
+C/D. All residents can make organizational testing decisions. The staffing
+effect thus includes automation investment; report total automation hours
+and added peers' automation decisions (null at the 128-entry log bound).
+Verify the intake tape and common settings across arms, not
 the realized PR stream. Access **and** interaction strategy change together.
 Track assigned and active adopters, not just requested access. Agent
 verification has a 15-minute base quote; manual service is sampled. No total
@@ -105,8 +108,11 @@ an isolated approval-speed effect or evidence of a bottleneck moving by fiat.
 ## Observation and outcomes
 
 Proposed = candidate presented for admission; admitted = selected into the
-queue; implemented = submitted revision; requested = ready obligation or
-revision (report separately); started = assigned or charged; completed =
+queue; implemented = submitted revision. Endogenous `reviewRequests` and
+`obligationArrived` count enrollment, **before** readiness. Count first
+`revisionReadyAt` and associated seats separately (`readyRevisions`,
+`readyObligations`); distinguish supersession, withdrawal and right-censoring
+before readiness. Fixed requests are ready on entry. Started = assigned or charged; completed =
 first verdict or fully serviced aggregate quote, **including rejection**.
 In fixed replay only the admitted review-ready prefix is observed; no
 upstream proposal or implementation throughput estimate. Accepted = merged

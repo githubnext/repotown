@@ -41,6 +41,11 @@ function observe(world, demand) {
   const delegates = assigned("town.delegate");
   const reviewers = assigned("town.review");
   const supervisors = common.employedActors.filter(a => authors.includes(a.id));
+  const repairers = assigned("town.repair");
+  const extraPeers = reviewers.filter(id => !repairers.includes(id) && !authors.includes(id));
+  const ready = new Map(reviewLedger.requests.filter(r => r.lifecycle.revisionReadyAt != null)
+    .map(r => [r.key, r.lifecycle.revisionReadyAt]));
+  const unready = reviewLedger.requests.filter(r => !ready.has(r.key));
   const arrivals = demand.flat().length;
   if (stats.issuesDelivered + common.unfinishedDemand !== arrivals) throw new Error("Unreconciled verification intake");
   if (reviewLedger.archived?.terminalRequests || reviewLedger.archived?.events) throw new Error("Incomplete review evidence");
@@ -48,7 +53,7 @@ function observe(world, demand) {
     authors: assigned("town.code"), adopters: delegates.length, delegateIds: delegates,
     interactionStrategy: state.config.developers[authors[0]].interactionStrategy,
     reviewers: reviewers.filter(id => !authors.includes(id)).length, reviewerIds: reviewers,
-    repairerIds: assigned("town.repair"), runnerSlots: state.config.runnerSlots,
+    repairerIds: repairers, runnerSlots: state.config.runnerSlots,
     reviewEffort: state.config.aiTrust.reviewEffort ?? "verification",
     verificationMinutes: state.config.aiTrust.verificationMinutes,
     reviewerDomains: Object.fromEntries(reviewers.map(id => [id, Object.keys(state.config.developers[id].skills)])),
@@ -71,6 +76,12 @@ function observe(world, demand) {
     supervisionHours: hr.supervisionHours, repairHours: hr.repairHours,
     implementationHoursPerSubmission: ratio(hr.implementationHours, stats.submissions),
     reviewRequests: common.reviewRequests, reviewEvents: common.reviewEvents,
+    readyRevisions: ready.size,
+    readyObligations: reviewLedger.obligations.filter(o => ready.has(o.requestKey) &&
+      (o.terminatedAt == null || o.terminatedAt >= ready.get(o.requestKey))).length,
+    unreadySuperseded: unready.filter(r => r.status === "superseded").length,
+    unreadyWithdrawn: unready.filter(r => r.status === "withdrawn").length,
+    unreadyCensored: unready.filter(r => r.status === "open").length,
     authorReviewEvents: reviewLedger.events.filter(e => authors.includes(e.reviewer)).length,
     obligationStart: obligations.start, obligationArrived: obligations.arrived, obligationCompleted: obligations.completed,
     obligationSuperseded: obligations.superseded, obligationWithdrawn: obligations.withdrawn,
@@ -84,6 +95,9 @@ function observe(world, demand) {
     reviewDiscoveries: testing.confirmedDefects.filter(d => d.firstDiscoverySource === "review").length,
     generatedCandidates: testing.agentic.candidatesGenerated,
     automationHours: testing.organization.hours.automationHours,
+    extraPeerAutomationDecisions: state.testing.decisionsLog.length >= 128 ? null :
+      state.testing.decisionsLog.filter(d => extraPeers.includes(d.actor) &&
+        ["invest-in-automation", "add-regression-protection"].includes(d.decision)).length,
     confirmedDefects: quality.confirmedDefects, independentConfirmations: quality.independentConfirmations,
     repairVerificationOutcomes: quality.denominators.uncensoredVerifications,
     pendingVerifications: quality.censoring.pendingVerifications,
@@ -114,7 +128,7 @@ function run(seed, requested) {
   const world = town.createWorld(data, game);
   for (const { manifest, developers } of playbooks) {
     // aiTrustTown ordinarily gives every reviewer repair work as well.
-    // Keep that roster fixed so additional staff supply review only.
+    // Keep repair fixed. All residents still participate in testing decisions.
     const assigned = manifest === "town.repair" ? developers.slice(0, baseReviewers) :
       requested.authorReview && manifest === "town.review" ? [...developers, ...authors] : developers;
     world.playbooks.enable(town.playbooks.find(book => book.id === manifest), assigned);
@@ -139,6 +153,7 @@ export function verificationTrial(seed, arm) {
     "Simultaneous idle authors and waiting reviews: actor-hours and on-shift request-hours are separate aggregates.",
     "Pure scrutiny or automation adoption: effort changes routing; switching CI strategies does not guarantee generated assets.",
     "Full organizational ROI: the observable testing ledger does not value all native labor and delivery.",
+    "Pure reviewer effect in Study H: added residents also participate in organizational testing decisions.",
   ];
   // Diagnostics anchored at B. The specification contrast uses the same
   // generated suite policy as its reference, not traditional CI.

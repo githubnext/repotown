@@ -61,7 +61,7 @@
       "resolution": "person and obligation", "assumptions": "One personal clock; concurrent sessions can require steering.",
       "aggregation": "Partition scheduled time into occupied, blocked and idle; on-shift competing-assignment residence is summed over requests.",
       "interventions": ["delegation and strategy", "staffing", "author review", "specialization"],
-      "evidence": "verification.metrics and Study H", "limitations": "No cross-model transfer of idle time or causal simultaneity.",
+      "evidence": "verification.metrics and Study H", "limitations": "Added residents also make testing decisions. Enrollment can precede readiness. No cross-model transfer of idle time or causal simultaneity.",
       "validation": "archived-control-and-synthetic", "tests": ["test/convergence-verification.test.mjs", "test/cross-model-resource-characterization.test.mjs"]
     },
     {

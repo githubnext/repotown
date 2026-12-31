@@ -63,3 +63,9 @@ test("a native probe with no clean delivery has no cost per clean merge", () => 
   assert.ok(values.totalExpenditureUsd > 0);
   assert.equal(values.expenditurePerCleanMergeUsd, null);
 });
+
+test("extra Study H residents can invest in testing as well as reviewing", () => {
+  const { values } = verificationTrial(73, "D");
+  assert.equal(values.extraPeerAutomationDecisions, 3);
+  assert.equal(values.automationHours, 7);
+});

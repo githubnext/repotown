@@ -574,8 +574,9 @@ seeds of the per-cell max minus min completed reviews.
 The aggregate mechanisms agreed on every completion count. At high
 admission, doubling qualified capacity produced **+2.0** native and
 **+3.5** pooled completions (95% paired intervals [2, 2] and [3.125,
-3.875]). Both favor capacity over intake for completion volume, but the
-magnitudes do not transfer. No supported policy reversal; that does not
+3.875]). Comparing intake directly with capacity (B−C), native favors
+capacity (−1.75 [−2, −1.375]); aggregates are inconclusive (−0.125
+[−0.375, 0]). No supported policy reversal; that does not
 prove equivalence. In D, native peers spent 6.108 of 12 occupied hours
 outside inspection, whereas the aggregates charged 11.750 hours directly
 to service. Conditioning on native assignment order left D's spread
@@ -583,11 +584,13 @@ unchanged. The calendar × service-law spread interaction was −0.125 in D;
 these are diagnostics, not attribution to a single cause.
 
 In the **separate** native four-day comparison, B vs A raised submissions
-10.375 → 16 and obligation arrivals 11.375 → 32. Mean author idle hours
+10.375 → 16 and obligation enrollments 11.375 → 32, including pre-CI
+work. Mean author idle hours
 rose 7.830 → 110.499 while on-shift competing-assignment request-hours
 rose 30.749 → 127.868. They are not interchangeable. Clean merges changed
 by −0.875 [−2.75, 1.25] with two reviewers and +2.125 with four; the
-interaction was +3.0 [1.875, 4.125]. This does not establish an optimal
+interaction was +3.0 [1.875, 4.125]. Added residents can also invest in
+automation: this is a staffing bundle, not a pure review effect. This does not establish an optimal
 adoption rate, simultaneous individual availability, or an aggregate
 quality prediction. The shorter inspection policy affects routing too.
 

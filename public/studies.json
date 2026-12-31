@@ -14,7 +14,7 @@
     "question": "Does the effect of more admissions or qualified reviewers survive a change in simulation resolution?",
     "odd": "cross-model-convergence.md",
     "exploreMode": "aggregate",
-    "interpretation": "A/B/C/D: baseline, more admissions, more reviewers, both. Review service is not acceptance. Separately, Study H tests access plus delegation strategy instead of fixed admissions. Compare paired effects, not seed-matched forecasts.",
+    "interpretation": "A/B/C/D: baseline, more admissions, more reviewers, both. Review service is not acceptance. Separately, Study H tests access plus delegation strategy and staffing that also affects testing decisions. Compare paired effects, not seed-matched forecasts.",
     "assets": ["ownership-schema.js", "convergence-verification.js", "ai-trust-town.js", "ai-trust-design.json"],
     "metrics": ["nativeCompleted", "twinCompleted", "portfolioCompleted", "completionSpread", "requestedHours", "eligibleHours",
       "nativeUnfinishedHours", "twinUnfinishedHours", "portfolioUnfinishedHours", "authorIdleHours", "competingAssignmentHours", "cleanMerges", "escapedDefects"],
@@ -30,8 +30,8 @@
       "portfolioUnfinishedHours": { "unit": "hours", "direction": "lower", "description": "Fixed: remaining team review budget demand at cutoff." },
       "authorIdleHours": { "unit": "hours", "description": "Endogenous only: idle author-hours, not qualified review supply." },
       "competingAssignmentHours": { "unit": "hours", "direction": "lower", "description": "Endogenous only: on-shift request-hours blocked by competing assignments." },
-      "cleanMerges": { "unit": "items", "description": "Endogenous only: managed merges less defective merges at four days." },
-      "escapedDefects": { "unit": "defects", "description": "Endogenous only: simulated latent escapes at four days." }
+      "cleanMerges": { "unit": "items", "epistemicStatus": "latent", "direction": "higher", "description": "Endogenous only: managed merges less defective merges at four days." },
+      "escapedDefects": { "unit": "defects", "epistemicStatus": "latent", "direction": "lower", "description": "Endogenous only: simulated latent escapes at four days." }
     },
     "factorial": {
       "factors": [

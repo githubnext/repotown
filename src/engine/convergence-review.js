@@ -2,54 +2,12 @@ import town from "./index.js";
 import { campaignPortfolio, campaignReviewPool } from "./campaign-portfolio.js";
 import { centralization } from "./centralization.js";
 import { enterpriseTrial, twinReviewService } from "./enterprise-twin.js";
-import { buildOccupancySeries, createLifecycleRecorder, reconstructItemLifecycles } from "./enterprise-measurement.js";
 import { HOUR, simulationStep, TICKS_PER_SECOND } from "./playbooks/calendar.js";
 import { sizeOf } from "./playbooks/settings.js";
-import { reviewKey, reviewPanel, verifyReviewInputs, workingHours } from "./convergence-workload.js";
+import { measureReviews, reviewKey, reviewPanel, workingHours } from "./convergence-workload.js";
 import { fail } from "./util.js";
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
-
-// First assignment is the queue exit, not the first verdict. An assigned
-// request remains WIP over a shift boundary; only charged time is service.
-function measure(panel, received, records, eligibleHours, occupiedHours, timed = true) {
-  const digest = verifyReviewInputs(panel.rows, received);
-  const log = createLifecycleRecorder({ defaultContext: { stage: "review" } });
-  for (const row of received) {
-    const itemId = reviewKey(row), record = records.get(itemId);
-    if (!record || !(record.delivered >= 0 && record.delivered <= row.verificationHours) ||
-        record.complete !== (record.delivered === row.verificationHours)) fail("Unbalanced review service");
-    if (!timed) continue;
-    const event = (type, at) => log.record({ itemId, type, at, repositoryId: row.repository,
-      organizationId: row.organization, teamId: row.team, campaignId: row.campaign });
-    event("queue_entered", row.eligible);
-    if (record.start != null) {
-      if (!(row.eligible <= record.start && record.start < panel.cutoff)) fail("Invalid service start");
-      event("queue_exited", record.start);
-      event("service_started", record.start);
-    }
-    if (record.complete) {
-      if (!(record.start != null && record.start <= record.end && record.end <= panel.cutoff)) fail("Invalid verdict time");
-      event("service_completed", record.end);
-    }
-  }
-  const items = reconstructItemLifecycles(log.events(), panel.cutoff);
-  const queue = timed ? buildOccupancySeries(items.flatMap(item => item.queueIntervals), panel.cutoff) : null;
-  const services = [...records.values()];
-  const deliveredHours = sum(services, "delivered"), requestedHours = sum(received, "verificationHours");
-  const completed = services.filter(item => item.complete).length;
-  const outstanding = received.length - completed;
-  if (records.size !== received.length || !(deliveredHours <= occupiedHours + 1e-8 && occupiedHours <= eligibleHours + 1e-8) ||
-      timed && items.filter(item => item.status === "right_censored").length !== outstanding)
-    fail("Unreconciled review cohort or capacity");
-  return { digest, effective: { admissions: received.length, eligibleHours, requestedHours },
-    values: { requested: received.length, requestedHours, eligibleHours, occupiedHours, deliveredHours,
-      started: services.filter(item => item.start != null || item.delivered > 0).length,
-      completed, outstanding, unfinishedHours: requestedHours - deliveredHours,
-      queueMean: queue?.timeWeightedMean ?? null, waitingHours: queue?.integral ?? null,
-      peakQueue: queue?.peak ?? null },
-    receipts: Object.fromEntries(records) };
-}
 
 function nativeRun(panel, fixedDemand = true) {
   const { seed, rows, calendar, cutoff, requested } = panel;
@@ -98,7 +56,7 @@ function native(panel) {
       arrival: r.requestedAt / HOUR, eligible: r.lifecycle.revisionReadyAt / HOUR,
       verificationHours: sizeOf(world.model.byId.get(r.pull)) * model.workHours[0][0] };
   });
-  const observation = measure(panel, received, records, values.eligibleHours, sum(actors, "occupiedSeconds") / HOUR);
+  const observation = measureReviews(panel, received, records, values.eligibleHours, sum(actors, "occupiedSeconds") / HOUR);
   const author = humanAccounting.actors.author;
   if (author.occupiedSeconds || reviewLedger.events.some(e => e.reviewer === "author"))
     fail("Contributor performed independent review");
@@ -118,7 +76,7 @@ function twin(panel, seats) {
     records.set(reviewKey(item.row), { start: wallStart, end: item.hours ? null : wallEnd,
       delivered: effort, complete: !item.hours });
   }
-  return measure(panel, received, records, hours * seats, used);
+  return measureReviews(panel, received, records, hours * seats, used);
 }
 
 // Use the campaign host's real weekly ownership queues, service rounding,
@@ -151,7 +109,7 @@ function portfolio(panel, seats) {
     consume: (team, _kind, hours) => pool.consume(team, hours),
   });
   const charged = model.step().review;
-  return measure(panel, received, records, budget, charged, false);
+  return measureReviews(panel, received, records, budget, charged, false);
 }
 
 // Unmatched starting points have different denominators and clocks. Never

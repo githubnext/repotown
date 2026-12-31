@@ -86,8 +86,9 @@ export function boundPayloadSize(payload, maxBytes = MAX_MCP_RESPONSE_BYTES) {
   // Progressively trim known array collections while preserving summaries and metadata
   const copy = structuredClone(payload);
   if (copy.convergence?.status === "measured") {
-    const { headline, reversals, alignment, unsupported, fixed } = copy.convergence;
-    copy.convergence = { headline, reversals, alignment, unsupported,
+    const { status, headline, reversals, alignment, diagnostics, unsupported, fixed, inputs } = copy.convergence;
+    copy.convergence = { status, headline, reversals, alignment, diagnostics, unsupported,
+      inputs: { equivalent: inputs.equivalent, source: inputs.source, fixedTrials: inputs.fixedTrials },
       classifications: Object.fromEntries(Object.entries(fixed.metrics).map(([metric, detail]) =>
         [metric, detail.comparisons.map(({ reference, candidate, classification }) => ({ reference, candidate, classification }))])),
       truncated: true, hint: "Use study_results fields ['trials'] with includeTrials and limit 1 for receipts, or CLI results --fields convergence --json for full contrasts." };
