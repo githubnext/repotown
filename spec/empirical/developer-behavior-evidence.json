@@ -42,20 +42,65 @@
   },
   "references": [
     {
+      "id": "peng-2023-copilot-task",
+      "evidenceClass": "derived",
+      "denominator": "Exact denominator and analysis population are unknown from the accessible abstract.",
+      "transformation": "Reported relative task-speed contrast, not a release-level productivity multiplier.",
+      "title": "The Impact of AI on Developer Productivity: Evidence from GitHub Copilot",
+      "publicationVersion": "arXiv:2302.06590, submitted February 13, 2023; version number unknown from the accessible abstract.",
+      "source": "https://arxiv.org/abs/2302.06590",
+      "sourceVerification": {
+        "method": "Indexed primary-source abstract excerpt; direct page and full text unavailable.",
+        "sources": ["https://arxiv.org/abs/2302.06590"],
+        "unverified": ["Sample size, completion criteria, statistical uncertainty, and full analysis population."]
+      },
+      "population": "Recruited software developers; sample size and recruitment details unknown from the accessible abstract.",
+      "observationPeriod": "Unknown from the accessible abstract.",
+      "design": "Controlled experiment comparing developers with and without access to GitHub Copilot; assignment details unknown from the accessible abstract.",
+      "treatment": "Access to GitHub Copilot as an AI pair programmer.",
+      "control": "The control group did not have the same AI pair programmer access.",
+      "tasks": "Implement an HTTP server in JavaScript as quickly as possible.",
+      "outcomeDefinition": "Time to complete the assigned HTTP server task; exact completion criteria and handling of noncompletion are unknown from the accessible abstract.",
+      "observedEffect": "The abstract reports that the treatment group completed the task 55.8% faster than the control group.",
+      "uncertainty": "Unknown from the accessible abstract; do not infer an interval.",
+      "bias": "Recruitment, assignment, attrition and selection into the completion-time analysis require full-text verification.",
+      "applicability": "The measured task is one standardized JavaScript server task, not a team release or a longitudinal learning measure.",
+      "agentGeneration": "The Copilot pair programmer studied in 2023, not concurrent autonomous agents.",
+      "transferAssumptions": [
+        "A short, standardized implementation task need not represent repository maintenance, verification or release work.",
+        "Tool generation and developer population may change the observed contrast."
+      ],
+      "calibrationTarget": "None established for RepoTown; the abstract alone does not establish a compatible target or uncertainty.",
+      "limitations": [
+        "Full analysis and completion criteria could not be inspected.",
+        "No independent RepoTown calibration or held-out empirical replication."
+      ],
+      "evidenceCategory": "empirically-supported",
+      "validationStatus": "Primary abstract excerpt checked; full text and RepoTown calibration not verified."
+    },
+    {
       "id": "cui-2026-three-field-experiments",
       "evidenceClass": "derived",
       "denominator": "Completed tasks relative to the comparison baseline across three firms.",
       "transformation": "Reported pooled instrumental-variable relative effect, not an access-assignment multiplier.",
       "title": "The Effects of Generative AI on High-Skilled Work: Evidence from Three Field Experiments with Software Developers",
-      "publicationVersion": "Management Science 72(11), 9408–9420 (2026), DOI 10.1287/mnsc.2025.00535",
+      "publicationVersion": "An author-hosted draft was accessible as indexed excerpts; its version and date are unknown. The previously recorded Management Science citation and DOI 10.1287/mnsc.2025.00535 were not independently verified.",
       "source": "https://doi.org/10.1287/mnsc.2025.00535",
+      "sourceVerification": {
+        "method": "Indexed author-hosted primary draft excerpts; direct PDF and journal page unavailable.",
+        "sources": ["https://economics.mit.edu/sites/default/files/inline-files/draft_copilot_experiments.pdf"],
+        "unverified": ["Final journal publication details, exact outcome definitions across firms, and full instrumental-variable assumptions."]
+      },
       "population": "4,867 software developers at Microsoft, Accenture and an anonymous Fortune 100 manufacturer.",
-      "observationPeriod": "Company experiments ran for four or eight months; treatment windows differed by company.",
+      "observationPeriod": "The Microsoft and Accenture comparisons ran eight and four months respectively; the anonymous company's access dates were staggered over two months.",
       "design": "Three randomized field experiments with instrumental-variable estimates of tool use.",
-      "treatment": "Access to GitHub Copilot-style code completion.",
-      "control": "No access to the coding assistant during the experiment window.",
+      "treatment": "Randomly assigned access to GitHub Copilot; at the anonymous company, earlier access.",
+      "control": "No access during the comparison window at Microsoft and Accenture; later access at the anonymous company.",
+      "tasks": "Ordinary software development at the three firms; task composition and firm-specific operational definitions are not established by the accessible excerpts.",
+      "outcomeDefinition": "Weekly number of completed tasks per developer. The draft also reports completed pull requests at Microsoft; exact mappings and outcome definitions across firms require full-text verification.",
       "observedEffect": "The pooled preferred estimate was a 26.08% increase in completed tasks among users; shorter-tenure developers adopted more and had larger estimated gains.",
       "uncertainty": "Standard error 10.3 percentage points for the pooled task estimate. The three experiments were individually noisy and heterogeneous.",
+      "bias": "The usage estimate relies on instrumental-variable assumptions beyond randomized access; adoption and outcomes may differ across firms. Full assumption and measurement review remains outstanding.",
       "applicability": "Employees doing ordinary software development at the three participating firms; effects do not establish an autonomous-agent effect or a universal experience gradient.",
       "agentGeneration": "Copilot code-suggestion generation studied in the company experiments, not concurrent autonomous agents.",
       "transferAssumptions": [
@@ -68,7 +113,7 @@
         "Access assignment, actual adoption and output measures are distinct quantities."
       ],
       "evidenceCategory": "calibrated-parameter",
-      "validationStatus": "Published result recorded; RepoTown calibration and held-out replication not performed."
+      "validationStatus": "Author draft excerpts checked; publication details, full methods, RepoTown calibration and held-out replication not verified."
     },
     {
       "id": "metr-2025-experienced-maintainers",
@@ -78,13 +123,21 @@
       "title": "Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity",
       "publicationVersion": "arXiv:2507.09089v2 (2025)",
       "source": "https://arxiv.org/abs/2507.09089",
+      "sourceVerification": {
+        "method": "Indexed primary arXiv abstract and METR research-update excerpts; direct pages and full text unavailable.",
+        "sources": ["https://arxiv.org/abs/2507.09089", "https://metr.org/blog/2026-02-24-uplift-update/"],
+        "unverified": ["Full outcome measurement and analysis methods, including the confidence level of the reported interval."]
+      },
       "population": "16 experienced open-source developers working in repositories they regularly contributed to; 246 repository tasks.",
       "observationPeriod": "Tasks were observed February–June 2025; average task duration was about two hours.",
       "design": "Randomized controlled task study with within-participant assignment of AI availability.",
       "treatment": "Permission to use the then-current tools, primarily Cursor Pro with Claude 3.5/3.7 Sonnet.",
       "control": "Complete comparable repository tasks without AI tools.",
+      "tasks": "246 tasks in mature open-source projects to which the 16 developers regularly contributed.",
+      "outcomeDefinition": "Task completion time under AI-allowed versus AI-disallowed assignment; perceived effect was reported separately. Precise timing and exclusions require full-text verification.",
       "observedEffect": "AI-allowed tasks took 19% longer on average. After the study, participants estimated that AI had made them about 20% faster.",
-      "uncertainty": "Reported 95% interval for the measured slowdown was approximately 2% to 39%; small sample and broad interval.",
+      "uncertainty": "METR's later update reports a confidence interval of 2% to 39% longer; confidence level not verified from the accessible excerpts.",
+      "bias": "The selected experienced contributors and familiar projects limit generalization; precise selection and attrition effects require full-text review.",
       "applicability": "Experienced maintainers with substantial prior familiarity in selected open-source repositories and bounded tasks.",
       "agentGeneration": "Early-2025 interactive coding assistants; not current autonomous multi-agent systems.",
       "transferAssumptions": [
@@ -97,7 +150,7 @@
         "A short bounded task does not measure long-run learning, release value or changing tool capability."
       ],
       "evidenceCategory": "calibrated-parameter",
-      "validationStatus": "Published result recorded; RepoTown calibration and held-out replication not performed."
+      "validationStatus": "Primary abstract and update excerpts checked; full methods, RepoTown calibration and held-out replication not verified."
     },
     {
       "id": "metr-2026-measurement-update",
@@ -107,13 +160,21 @@
       "title": "We Are Changing Our Developer Productivity Experiment Design",
       "publicationVersion": "METR research update, February 24, 2026",
       "source": "https://metr.org/blog/2026-02-24-uplift-update/",
+      "sourceVerification": {
+        "method": "Indexed primary METR research-update excerpts; direct page unavailable.",
+        "sources": ["https://metr.org/blog/2026-02-24-uplift-update/"],
+        "unverified": ["Full subgroup definitions, exact task timing methods, and confidence level of the reported intervals."]
+      },
       "population": "A follow-up sample of experienced developers, including returning participants from METR's 2025 study and newly recruited developers.",
       "observationPeriod": "Early-2026 follow-up to the February–June 2025 task experiment.",
       "design": "Research-method update describing changed recruitment, compensation and concurrent-agent measurement limitations; not a clean replication estimate.",
       "treatment": "Use of newer AI coding tools, with some participants running multiple agents concurrently.",
       "control": "Task work without AI where observed; selection into submitted tasks was no longer comparable for all participants.",
-      "observedEffect": "The returning-participant subgroup estimate suggested an 18% speedup (95% interval -38% to +9%); newly recruited participants suggested a 4% speedup (95% interval -15% to +9%).",
+      "tasks": "Paid work on developers' existing open-source projects, with issues assigned AI-allowed or AI-disallowed.",
+      "outcomeDefinition": "Relative task time under AI-allowed versus AI-disallowed assignment, reported separately for returning and newly recruited developers; concurrent agent work can make time attribution unreliable.",
+      "observedEffect": "The returning-participant subgroup estimate was -18% in task time (interval -38% to +9%); newly recruited participants' estimate was -4% (interval -15% to +9%).",
       "uncertainty": "Both intervals include no effect. METR states selection effects and unreliable elapsed-time attribution under concurrent agents make the follow-up weak evidence for effect size.",
+      "bias": "METR reports nonparticipation and selective task submission by developers unwilling to work without AI, a pay change from $150 to $50 per hour, and unreliable task-time measurement for concurrent agents.",
       "applicability": "Experienced developers volunteering for paid repository work under changing tool availability and study incentives.",
       "agentGeneration": "Early-2026 systems, including concurrent agents for some participants; task-level agent attribution was compromised.",
       "transferAssumptions": [
@@ -126,7 +187,7 @@
         "Retrospective and prospective selection effects weaken causal interpretation."
       ],
       "evidenceCategory": "empirically-supported",
-      "validationStatus": "Methodological warning recorded; not used as a numeric calibration target."
+      "validationStatus": "Primary update excerpts checked; full methods and interval confidence level not verified. Not used as a numeric calibration target."
     },
     {
       "id": "demirer-2026-writing-vs-shipping",

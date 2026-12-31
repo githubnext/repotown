@@ -141,6 +141,10 @@ assumptions, calibration targets and limitations are recorded in
 [`developer-behavior-evidence.json`](developer-behavior-evidence.json). It
 distinguishes empirical mechanism evidence from evidence that can calibrate a
 specific parameter. All reported literature results remain scenario-scoped.
+For Peng, Cui and METR, the catalog records what was checked against indexed
+primary-source excerpts and identifies details requiring full-text verification.
+These observations have different tasks, populations and outcome denominators;
+none establishes a fitted RepoTown productivity or learning coefficient.
 
 The literature does not resolve why coding-agent productivity results diverge.
 The model therefore keeps developer experience, repository familiarity, task
