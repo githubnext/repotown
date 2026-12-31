@@ -16,7 +16,7 @@ export const offers = {
 
 export function cartUrl(hash) {
   const codes = hash.slice(1).split(",");
-  if (codes.length > 4 || new Set(codes).size !== codes.length || !codes.every(code => Object.hasOwn(offers, code))) return null;
+  if (!codes.length || new Set(codes).size !== codes.length || !codes.every(code => Object.hasOwn(offers, code))) return null;
   const items = codes.map(code => `${offers[code][0]}:1`);
   return `${store}/cart/${items.join(",")}?storefront=true`;
 }

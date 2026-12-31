@@ -2,7 +2,7 @@ import RepoTown from "./engine/city.js";
 import citySim from "./examples/index.js";
 import { gamePdf } from "./engine/modules/ui/game-pdf.js";
 import { gameModels, modelPieces, pieceJob, piecePreview, reelInventory } from "./engine/modules/ui/game-models.js";
-import { bambuReels, connectUrl, printJson } from "./engine/modules/ui/print-3mf.js";
+import { bambuReels, printJson } from "./engine/modules/ui/print-3mf.js";
 import { offers, store } from "./filaments.js";
 import markSettings from "./repotown-mark.json" with { type: "json" };
 import { CELL_MM } from "./engine/modules/ui/physical-game.js";
@@ -136,9 +136,6 @@ function pieceCard(h, entry) {
 render(piecesGrid, h => pieces.get().map(entry => pieceCard(h, entry)), { signal });
 
 const part = /** @type {HTMLSelectElement} */ (document.querySelector("#print-part"));
-const connectPath = /** @type {HTMLInputElement} */ (document.querySelector("#connect-path"));
-const slicedPath = state("");
-connectPath.addEventListener("input", () => slicedPath.set(connectPath.value.trim().replace(/^"(.*)"$/, "$1")), { signal });
 const selected = state("mark");
 const printStatus = state("");
 const printing = state(false);
@@ -147,8 +144,6 @@ render(part, h => [
   ...pieces.get().map(({ name, number, label }) => h("option", { value: name }, `${number ? `#${number} ` : ""}${title(label)}`)),
 ], { signal });
 part.addEventListener("change", () => {
-  connectPath.value = "";
-  slicedPath.set("");
   selected.set(part.value);
   printStatus.set("");
 }, { signal });
@@ -168,17 +163,22 @@ render(document.querySelector("#reels"), h => plan.get().reels.map(reel =>
     h("div", {}, h("a", { href: `${store}/products/pla-basic-filament?id=${offers[reel.code][0]}`,
       target: "_blank", rel: "noopener noreferrer" }, `${reel.tray} · ${reel.name}`),
     h("span", { class: "meta" }, `${offers[reel.code][1]} · ${reel.code} · ${reel.target}`)))), { signal });
+const worldReels = derived(() => reelInventory(pieces.get().map(entry =>
+  ({ name: entry.name, reels: pieceJob(entry).reels }))), { signal });
+render(document.querySelector("#world-filament-cart"), h => {
+  const reels = worldReels.get();
+  if (!reels.length) return h("span", { class: "meta" }, "Building inventory…");
+  const codes = reels.map(reel => reel.code);
+  return h("a", { class: "button secondary", target: "_blank", rel: "noopener noreferrer",
+    href: `cart.html#${codes.join(",")}` }, `Add entire world to US cart (${codes.length})`);
+}, { signal });
+render(document.querySelector("#world-reels"), h => worldReels.get().map(reel =>
+  h("li", {}, h("i", { "aria-hidden": "true", style: { background: reel.color } }),
+    h("div", {}, h("a", { href: `${store}/products/pla-basic-filament?id=${offers[reel.code][0]}`,
+      target: "_blank", rel: "noopener noreferrer" }, reel.name),
+    h("span", { class: "meta" }, `${offers[reel.code][1]} · ${reel.code} · ${reel.target}`)))), { signal });
 render(document.querySelector("#print-command"), () =>
   `node scripts/print-3mf.mjs ${plan.get().name} --printer desk --print`, { signal });
-render(document.querySelector("#connect-command"), () =>
-  `node scripts/print-3mf.mjs ${plan.get().name} --connect p1s`, { signal });
-render(document.querySelector("#connect-link"), h => {
-  const path = slicedPath.get();
-  if (!path) return null;
-  const href = connectUrl(path);
-  return href ? h("a", { class: "button secondary", href }, "Open in Bambu Connect")
-    : "Enter an absolute path to a .gcode.3mf or .gcode file.";
-}, { signal });
 render(document.querySelector("#print-status"), () => printStatus.get(), { signal });
 const printButtons = all("#bambu-lab button");
 effect(() => {

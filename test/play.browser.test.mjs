@@ -225,18 +225,15 @@ cityTest("The title screen links to printable stickers and board game downloads"
     const cart = () => document.querySelector("#filament-cart a").href;
     const markCart = cart();
     const mark = command();
-    const path = document.querySelector("#connect-path");
-    const link = () => document.querySelector("#connect-link a")?.getAttribute("href");
-    path.value = "/prints/Blue & green #1.gcode.3mf";
-    path.dispatchEvent(new Event("input"));
-    const deepLink = link();
+    const worldCart = () => document.querySelector("#world-filament-cart a")?.href;
+    const worldLabels = () => [...document.querySelectorAll("#world-reels li")].map(el => el.textContent);
     part.value = "terrain-lawn.3mf";
     part.dispatchEvent(new Event("change"));
-    if (path.value || link()) throw new Error("A model change must clear the previous slice");
     document.querySelector("#print-preset").click();
     document.querySelector("#print-reels").click();
     document.querySelector("#game-reels").click();
-    return { mark, markCart, deepLink, command: command(), connect: document.querySelector("#connect-command").textContent,
+    return { mark, markCart, command: command(),
+      worldCart: worldCart(), worldLabels: worldLabels(),
       cart: cart(), product: document.querySelector("#reels a").href,
       labels: [...document.querySelectorAll("#reels li")].map(el => el.textContent),
       preset: await files["repotown-terrain-lawn-preset.json"], reels: await files["repotown-terrain-lawn-reels.json"],
@@ -244,11 +241,11 @@ cityTest("The title screen links to printable stickers and board game downloads"
   });
   assert.match(plan.mark, /repotown-mark\.3mf --printer desk --print$/);
   assert.match(plan.command, /repotown-terrain-lawn\.3mf --printer desk --print$/);
-  assert.match(plan.connect, /repotown-terrain-lawn\.3mf --connect p1s$/);
-  assert.equal(plan.deepLink, "bambu-connect://import-file?path=%2Fprints%2FBlue%20%26%20green%20%231.gcode.3mf&name=Blue%20%26%20green%20%231&version=1.0.0");
   assert.match(plan.markCart, /\/cart\.html#10101,10502,10301$/);
   assert.match(plan.cart, /\/cart\.html#10101$/);
   assert.equal(plan.product, "https://us.store.bambulab.com/products/pla-basic-filament?id=41078274654344");
+  assert.match(plan.worldCart, /\/cart\.html#/);
+  assert.ok(plan.worldLabels.length > 0);
   assert.deepEqual(plan.reels.map(reel => reel.target), plan.preset.filament_colour);
   assert.equal(plan.labels.length, 1);
   assert.ok(plan.labels[0].includes(plan.reels[0].name) && plan.labels[0].includes(plan.reels[0].code));
