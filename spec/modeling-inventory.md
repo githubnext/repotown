@@ -536,6 +536,66 @@ Median run-level round p50 was 13.245 [11.696–13.779] → 12.881
 [16.584–24.212] ms. Ranges overlap. This uses seeded wander, not testing
 playbooks; neither speedup nor a performance threshold follows.
 
+## Phase 2D: cross-model convergence
+
+Pre-extraction controls on `fb9dd9d`, seed 7, Node 26.15.1: the town
+(`town.review`, one reviewer, eight small green pulls at 09:00, six hours)
+gave **0** verdicts, 17,896 inspection seconds and 3,600 travel seconds.
+The twin (`initial.reviewQueue: 8`, one reviewer, no campaigns) cleared
+**6** in one day. The portfolio (`repo-assist`, `review: 8`) charged
+**7** review hours and reported **11** pending after its first month.
+These are **unmatched** controls: neither equal requests nor a common
+clock nor even the same queue boundary. Subtracting those counts is not a
+treatment effect. Preserve the original 12-scenario characterization above.
+
+The [machine-readable matrix](modeling-convergence.json) identifies each
+owner, conversion, model boundary and test. The [ODD and
+reproduction procedure](empirical/cross-model-convergence.md) describe the
+paired Study. The three outstanding 2C.10 discrepancies remain open. No
+coefficient, legacy study default or historical outcome was changed.
+
+### Measured consolidation scorecard
+
+Eight synthetic seeds, 32 paired cells. Before: no common three-model
+cohort or joint policy contrast in the 12 scenarios. After: 96 model
+observations of 192 admitted revisions per resolution, matched exactly
+on identity, quotes and qualified hours. For a numerical **before** use
+the workload-only alignment (same batch, different resources and laws),
+not subtraction of unmatched legacy counters. Spread is the mean across
+seeds of the per-cell max minus min completed reviews.
+
+| Arm | Before spread | Calendar | Qualified | Matched spread | Native completed | Twin completed | Portfolio completed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 3.250 | 3.500 | 3.500 | 1.875 | 2.000 | 3.875 | 3.875 |
+| B | 7.250 | 7.625 | 5.625 | 1.875 | 2.000 | 3.875 | 3.875 |
+| C | 2.375 | 2.750 | 2.750 | 0.250 | 3.750 | 4.000 | 4.000 |
+| D | 6.250 | 7.000 | 7.000 | 3.375 | 4.000 | 7.375 | 7.375 |
+
+The aggregate mechanisms agreed on every completion count. At high
+admission, doubling qualified capacity produced **+2.0** native and
+**+3.5** pooled completions (95% paired intervals [2, 2] and [3.125,
+3.875]). Comparing intake directly with capacity (B−C), native favors
+capacity (−1.75 [−2, −1.375]); aggregates are inconclusive (−0.125
+[−0.375, 0]). No supported policy reversal; that does not
+prove equivalence. In D, native peers spent 6.108 of 12 occupied hours
+outside inspection, whereas the aggregates charged 11.750 hours directly
+to service. Conditioning on native assignment order left D's spread
+unchanged. The calendar × service-law spread interaction was −0.125 in D;
+these are diagnostics, not attribution to a single cause.
+
+In the **separate** native four-day comparison, B vs A raised submissions
+10.375 → 16 and obligation enrollments 11.375 → 32, including pre-CI
+work. Ready obligations rose 11 → 30.625. Mean author idle hours rose
+7.830 → 110.499 while on-shift competing-assignment request-hours
+rose 30.749 → 127.868. They are not interchangeable. Clean merges changed
+by −0.875 [−2.75, 1.25] with two reviewers and +2.125 with four; the
+interaction was +3.0 [1.875, 4.250]. Added residents can also invest in
+automation: this is a staffing bundle, not a pure review effect. Only one
+of eight seeds actually generated test candidates in the generation probes.
+This does not establish an optimal
+adoption rate, simultaneous individual availability, or an aggregate
+quality prediction. The shorter inspection policy affects routing too.
+
 ### Tracked follow-up consolidation sequence
 
 | Increment | Scope | Priority | Status |
@@ -543,8 +603,8 @@ playbooks; neither speedup nor a performance threshold follows.
 | **2A** | Human resource accounting | P0 | Merged |
 | **2B** | Resource claims and review lifecycle | P0 | Merged ([#606](https://github.com/githubnext/repotown/pull/606)) |
 | **2C** | Defect identity and evidence | P0 | Merged ([#613](https://github.com/githubnext/repotown/pull/613)) |
-| **2C.10** | Quality evidence hardening | P0 | Current PR |
-| **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Next |
+| **2C.10** | Quality evidence hardening | P0 | Merged ([#619](https://github.com/githubnext/repotown/pull/619)) |
+| **2D** | Enterprise twin, portfolio and native simulation convergence | P0 | Matched review service; upstream and quality transfer unresolved |
 | **2E** | Economic transaction reconciliation and durable reservations | P1 | Planned |
 | **2F** | Deterministic continuation and snapshot consolidation | P1 | Planned |
 | **2G** | Scientific limitation propagation and model comparability | P1 | Planned |

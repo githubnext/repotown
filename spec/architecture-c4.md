@@ -194,6 +194,15 @@ description audits read effective settings, not simulated observations. These
 dependencies point from adapters to pure modules; the kernels neither call
 the town orchestrator nor require Node or a diagnostic simulation.
 
+**Resolution comparisons (2D).** The `cross-model-convergence` worker
+passes one immutable review cohort to `convergence-review.js`. It uses the
+town clock and ledger, the twin's fluid service and the campaign review pool
+on the ownership host. `enterprise-measurement.js` reconstructs observable
+intervals. A separate `convergence-verification.js` arm runs Study H; neither
+panel supplies outcomes to the other. `src/studies/convergence-report.mjs`
+audits worker evidence before paired reduction in `convergence.mjs`; no new
+run store or scheduler. See the [mechanism matrix](modeling-convergence.json).
+
 ```mermaid
 C4Component
   title Level 3.2 - City Simulation Engine & In-Game Clover (src/engine/)

@@ -427,7 +427,8 @@ commands, `flip()`, buttons, or persistent variables are available.
   metadata never assigns work or changes the rule's runtime decisions.
 - Omit `model` for the action's defaults or provide the complete version 1
   profile. Each distribution has 2-8 distinct `[value, weight]` pairs with
-  positive integer weights totaling 100. Preference offsets are integers
+  positive integer weights totaling 100. A review rule may instead give
+  a single `[value, 100]` for fixed work or start delay. Preference offsets are integers
   from -100 to 100. Use one unit per field: `startDelayHours` or
   `startDelayMinutes`, `workHours` or `workMinutes`. Durations are whole
   units up to a week; delay may be zero, work may not. Only `investigate`

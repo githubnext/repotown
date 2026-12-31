@@ -57,6 +57,10 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   Inspect one suspended campaign and reveal hidden demand. Compare clean
   deliveries and alerts before accepting a smaller queue as an improvement.
   Run `/studies run campaign-portfolio` for the matched six-month comparison.
+- **Compare simulation resolutions:** run `/studies run cross-model-convergence`
+  and inspect `./repotown studies results RUN_ID --fields convergence --json`.
+  Compare matched review service separately from native adoption and quality.
+  See `spec/empirical/cross-model-convergence.md` for scope and tolerances.
 - **Test a campaign cap:** in [The Enterprise Digital Twin](https://githubnext.github.io/repotown/studies.html#enterprise-digital-twin)
   compare the same seed across both caps. Check clean deliveries as well as
   credits and unfinished reviews. For offline reconstruction, the synthetic

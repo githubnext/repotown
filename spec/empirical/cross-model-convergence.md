@@ -1,0 +1,211 @@
+# Cross-model review convergence: ODD and TRACE
+
+## ODD
+
+**Purpose and patterns.**
+
+Does the effect of more admissions or qualified reviewers survive a change
+in simulation resolution? Compare **review service**, not organizational
+productivity, in a fixed synthetic replay. Separately test the
+[verification paradox](verification-paradox.md) where adoption can alter
+production and feedback. Agreement checks internal consistency, not
+empirical validity. No production data, imported enterprise observations or
+calibrated forecasts. See the [matrix](../modeling-convergence.json).
+
+**Entities, state and scales.**
+
+One worker trial is one seed and one arm. Neither arm order nor worker count
+is a random input. Browser and host variants must preserve each registered
+arm's name and mask. The fixed cohort has one organization, team and repository,
+one excluded contributor and two competing campaign labels. Each revision
+has a qualified tuple (organization, repository, pull, head), cause, domain,
+category, arrival, eligibility and complexity. The task has no dependencies
+or shared failures. Implementation, runner and automation demand, agent
+involvement, quality and risk upstream of entry are **unknown**, not zero.
+
+| Arm | Fixed requests | Independent reviewers | Separate native access / strategy | Native reviewers |
+| --- | ---: | ---: | --- | ---: |
+| A | 4 | 1 | none / manual | 2 |
+| B | 8 | 1 | four / delegator | 2 |
+| C | 4 | 2 | none / manual | 4 |
+| D | 8 | 2 | four / delegator | 4 |
+
+**Initialization.** Fresh state for each model and each intervention; no
+worker shares mutable queues, budgets or observations.
+
+**Inputs.** The ordered recipe seeds are the replication units. Each
+complete four-arm block has one shared cohort and a separate issue tape.
+
+**Processes and scheduling.**
+
+One Study step closes both windows. Fixed intake is a batch at Monday
+09:00 UTC with immediate eligibility. The first four of eight are the low
+admission treatment. `draw(2, seed, cause, "complexity") + 1` gives a
+one- or two-hour quote, not an assessment of code quality. The same frozen
+objects feed all three adapters. Input fingerprints are for display; exact
+canonical comparison, qualified receipts and the 64-row bound are decisive.
+Reject mismatches, duplicates and overflow. Other stochastic behavior
+(e.g. NPC preferences) is model-specific, not shared just because seeds match.
+
+The half-open fixed horizon is Monday 00:00 to next Monday 00:00 (168 h).
+Native starts at the first arrival, with an empty queue before then.
+`simulationStep(.25) / TICKS_PER_SECOND` is 1,080 simulated seconds;
+530 ticks reach the cutoff. One **review** day is the sole 09:00–15:00
+shift this week, not a claim that a normal working day is six hours.
+Integrate each independent peer's clipped calendar (`availableSeconds`
+difference / 3,600), never elapsed backlog age. No holidays, meetings,
+absences or other assigned work. The author can seek reviews but is
+excluded from reviewing these heads. No conversion of blocked or idle time.
+
+**Submodels.** Replay production service mechanisms at their own resolution.
+
+1. **Native:** enable `town.review` on green, size 1 or 100 pulls; a point
+   mass of one work hour times `sizeOf` gives the quote. Zero start delay
+   does not eliminate setup, travel, willingness, dispatch or contention.
+   Measure first assignment, inspection seconds and first verdict from the
+   revision ledger, occupied time from human accounting. No merge is implied.
+2. **Twin:** use the ordinary daily service loop with the six-hour window
+   translated to 09:00–15:00. A pool of R reviewers can complete h hours in
+   h/R wall hours. No per-person exclusion or overhead after boundary
+   qualification. Only shift-opening work is supported: the historical daily
+   budget can over-credit late arrivals. Do not infer intra-day eligibility.
+3. **Portfolio:** inject review-ready work via the campaign review pool on
+   `centralization`, not an upstream CAO offer. Team allocation is 6R hours
+   once, not once per repository. Two ordinary team seats have ample weekly
+   time. The ownership queue rounds each job up to 0.25 h, charges FIFO,
+   and carries residual work. A month step closes four weeks; give no further
+   intake or review allocation after week one. Use only week-zero charges,
+   not delayed callbacks, deployments, product review or the portfolio's
+   pre-CI pending counter. No invented sub-week service times.
+
+**Decisions and emergence.**
+
+The **endogenous** panel starts a fresh Study H town. Four authors, sixteen
+keyed issues over four days, identical starting skills for shared actors,
+two baseline reviewers who also repair, and two additional reviewers in
+C/D. All residents can make organizational testing decisions. The staffing
+effect thus includes automation investment; report total automation hours
+and added peers' automation decisions (null at the 128-entry log bound).
+Verify the intake tape and common settings across arms, not
+the realized PR stream. Access **and** interaction strategy change together.
+Track assigned and active adopters, not just requested access. Agent
+verification has a 15-minute base quote; manual service is sampled. No total
+ex ante quote for unassigned endogenous work is observed. A revision may
+need multiple obligations. Only the native model has this feedback loop.
+Check author and delegate identities against issue assignees, reviewer
+identities against the intended playbook roster and repairers against the
+two baseline peers. For each arm and probe, reconcile enrollment, readiness
+and terminal seat counts from repository-qualified revision receipts. Reject
+archived evidence, duplicate revisions or seats, and more than 64 revisions
+per run or 64 obligations per revision.
+
+Test whether implementation hours per submission fall, production and
+obligation arrivals rise, idle author time coexists with competing-assignment
+waiting, and the clean-merge response changes with staffing. Compare B with:
+authors also assigned to independent review; Eli qualified only for API
+(also affects repairs); baseline review effort; one runner instead of two;
+and AI-generated instead of traditional CI. Compare an independent-specification
+setting against **the same AI-generated policy**. Record generation, repair,
+verification, CI residence and service, inspection, discoveries and escapes.
+Different specification settings do not prove independent failures; inactive
+generation cannot support a generator claim. Effort can change routing as well
+as depth. These are total policy responses, not a pure detector sensitivity,
+an isolated approval-speed effect or evidence of a bottleneck moving by fiat.
+
+## Observation and outcomes
+
+Proposed = candidate presented for admission; admitted = selected into the
+queue; implemented = submitted revision. Endogenous `reviewRequests` and
+`obligationArrived` count enrollment, **before** readiness. Count first
+`revisionReadyAt` and associated seats separately (`readyRevisions`,
+`readyObligations`); distinguish supersession, withdrawal and right-censoring
+before readiness. Fixed requests are ready on entry. Started = assigned or charged; completed =
+first verdict or fully serviced aggregate quote, **including rejection**.
+In fixed replay only the admitted review-ready prefix is observed; no
+upstream proposal or implementation throughput estimate. Accepted = merged
+in native; clean = managed merges minus defective merges at cutoff; rework =
+repair hours, not waiting; escapes = latent escaped defects, not failed
+checks. No common aggregate acceptance, quality or abandonment observation.
+Abandoned means an explicit withdrawal for abandonment, never a cutoff.
+
+Outstanding = requests minus completions (fixed, no withdrawals);
+unfinished hours = quote minus delivered service, including partial items.
+Integrate queue entry to first assignment or cutoff via
+`reconstructItemLifecycles`; unstarted work is right-censored, active work
+remains WIP. Divide request-hours by 168 for mean queue. The portfolio has
+counts and charges only; time metrics are null. Its and the twin's service
+hours proxy inspection, **not** achieved scrutiny. Endogenous inspection,
+service occupation, on-shift blocker request-hours and human occupation
+are different, non-additive clocks. Discoveries and independent confirmations
+are evidence, not proof of correctness. Divide clean merges by scheduled and
+occupied human hours separately. Visible testing expenditure per clean merge
+is not payroll or total cost; absent or zero denominators give null.
+
+## Alignment and inference
+
+0. Preserve unmatched controls (new seed panel with ordinary town timing,
+   twin initial unit backlog and generated portfolio); no difference score.
+1. Align the batch, initially counting the author in aggregate headcount.
+   Town uses ordinary sampled work/delay; twin initial one-hour and
+   portfolio unregulated validation-one two-hour quotes. Eight hours in
+   town and per aggregate portfolio seat; twin six.
+2. Clip all calendars to six hours.
+3. Exclude the contributor from aggregate seats.
+4. Align quotes and remove native start delay. This is the primary panel.
+5. Conditionally replay aggregates in realized native assignment order
+   (stable unstarted tail); not an exogenous order intervention.
+6. Admission is fixed by design. At two seats partition one per campaign
+   vs shared in aggregates; no native campaign allocator equivalence.
+7. Quality and rework: native diagnostics only.
+8. Behavioral feedback: separate native factorial only.
+
+The neutral primary endpoint `completionSpread` describes max minus min
+completed per matched block. Equivalence is evaluated on the underlying
+pairwise completion differences and factorial contrasts, not on an arm's
+change in spread or native throughput alone. Cross the calendar and
+service-law bundles under qualified staffing, reporting both − calendar −
+demand + neither for spread. Sequential changes alone do not identify causes.
+Reconstruct each spread from the three completion counts. A missing count,
+factorial cell or campaign partition makes its contrast unsupported across
+the block; never impute zero or omit the affected seed from the mean.
+
+Bootstrap whole seed differences (1,000 deterministic percentile draws,
+95%, minimum four complete seeds). Share resampling keys across resolutions
+for the same mode, endpoint and contrast. Report B−A, C−A, D−C, D−B, B−C, D−A
+and (D−C)−(B−A), and differences of those effects. Relative difference
+uses the absolute reference per pair, undefined at zero. Include median and
+p95 shifts and empirical Wasserstein-1 distance. Rankings use mean ties;
+reversal requires opposing preferences beyond the declared margin with
+interval support. Exact = identical observed pairs, not a population claim.
+Practical equivalence requires **both** signed and absolute-difference
+intervals inside the margins across levels and contrasts. Never infer
+equivalence from a nonsignificant test. Missing pairs preclude it.
+
+Margins in `convergence-report.mjs`: exact inputs/supply, 0.25 mean reviews
+or service hours (one quarter-hour service quantum), 0.1 mean queued pulls,
+one cumulative request-hour. These synthetic screening thresholds are not
+calibrated costs. A prespecified timing approximation can differ materially
+in levels but preserve contrast directions; flag it separately. Other
+supported differences outside margins are material. Uncertain intervals
+are inconclusive, unavailable endpoints unsupported. Native-only contrasts
+use zero as directional reference. Intervals are exploratory and pointwise;
+do not promote a winner based on many comparisons.
+
+## Reproduction
+
+```sh
+./repotown studies describe cross-model-convergence
+./repotown studies plan cross-model-convergence
+./repotown studies run cross-model-convergence --jobs 2 --budget-seconds 300
+./repotown studies results RUN_ID --fields convergence --json
+./repotown studies results RUN_ID --include-trials --limit 1 --fields trials --json
+./repotown studies compare RUN_ID --arm-a A --arm-b C
+./repotown studies verify RUN_ID
+```
+
+Use `/studies run cross-model-convergence` in Clover or `study_run` and
+`study_results` via `./repotown mcp`. Large MCP reports, including foreground
+`study_run` results, expose a compact classification summary and truncation
+hint. Inspect the trial `evidence`
+JSON string for exact inputs, effective settings, individual receipts and
+probes. `fixed`, `verification` and `probes` are separate estimands.

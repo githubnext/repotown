@@ -133,10 +133,12 @@ export function centralization(seed, input = {}, receipt = undefined, campaignHo
         kind === "specialist" ? 4 : kind === "deploy" ? 5 : 3;
     const work = Math.ceil(hours * 4) / 4;
     if (kind === "support") support++;
-    team.queues[priority].push({ a, kind, work, remaining: work, done, version, since: week });
+    const job = { a, kind, work, remaining: work, done, version, since: week };
+    team.queues[priority].push(job);
     team.pending += work;
     pending += work;
     submitted += work;
+    return job;
   }
   function serve(team, capacity) {
     let remaining = capacity;

@@ -310,7 +310,8 @@ async function render() {
       actions, status, progress),
     h("details", {}, h("summary", {}, "Inputs and assumptions"),
       h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
-        " · ", historicalDoc ? h("a", { href: `https://github.com/githubnext/repotown/tree/main/spec/${historicalDoc}` }, "Original study") :
+        entry.exploreMode === "aggregate" ? null : " · ", entry.exploreMode === "aggregate" ? null :
+          historicalDoc ? h("a", { href: `https://github.com/githubnext/repotown/tree/main/spec/${historicalDoc}` }, "Original study") :
           entry.id === "runner-provisioning" ? h("a", { href: "#actions-capacity" }, "The Runner Commons") :
           h("a", { href: replay }, "Original interactive example"),
         entry.id === "enterprise-capacity" ? h("span", {}, " · ", h("a", { href: "#runner-provisioning" }, "The Monday Morning Surge")) : null),
@@ -332,7 +333,8 @@ async function render() {
               h("b", {}, String(factorValue(config, factor)))))))));
     output.append(
       h("div", { class: "heading" }, h("h2", {}, "Factorial arms")),
-      h("p", { class: "hint" }, "This host-scale full-factorial study runs through ./repotown studies or Clover/MCP; preserve every arm to estimate interactions."),
+      h("p", { class: "hint" }, browserRunnable ? "Run here or through ./repotown studies or Clover/MCP; preserve every arm to estimate interactions." :
+        "This host-scale full-factorial study runs through ./repotown studies or Clover/MCP; preserve every arm to estimate interactions."),
       factorTable(entry),
       armConfigurations,
       modelLimitations(entry));

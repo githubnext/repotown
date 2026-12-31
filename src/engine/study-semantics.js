@@ -256,6 +256,9 @@ export function compareStudyArms(study, rows, options = {}) {
     ...requestedMetrics,
     ...entry.metrics.filter(m => !requestedSet.has(m) && isGuardrailMetric(m, false)),
   ];
+  const templateId = entry.template ?? entry.id;
+  if (templateId === "cross-model-convergence" && !evalMetrics.includes("completionSpread"))
+    evalMetrics.push("completionSpread");
 
   const fullArmSummaries = summarizeStudyRun(study, rows, {
     allowPartial: options.allowPartial ?? true,
@@ -278,7 +281,6 @@ export function compareStudyArms(study, rows, options = {}) {
     }
   }
 
-  const templateId = entry.template ?? entry.id;
   const separateEndpoints = templateId === "going-viral" && entry.measurementVersion >= 2;
   const minSeedsReq = options.minSeeds ?? 4;
   const maxMissingCap = options.maxMissingRate ?? 0.5;
@@ -363,7 +365,9 @@ export function compareStudyArms(study, rows, options = {}) {
 
     // Primary metric is the first directional requested metric if available, otherwise requestedMetrics[0].
     const requestedResults = allMetricResults.filter(m => requestedSet.has(m.metric));
-    const primary = requestedResults.find(m => m.direction !== "neutral") ?? requestedResults[0];
+    const primary = templateId === "cross-model-convergence"
+      ? allMetricResults.find(m => m.metric === "completionSpread")
+      : requestedResults.find(m => m.direction !== "neutral") ?? requestedResults[0];
     const regressions = allMetricResults.filter(m =>
       m !== primary &&
       (!separateEndpoints && requestedSet.has(m.metric) || isGuardrailMetric(m.metric, false)) &&
@@ -400,7 +404,10 @@ export function compareStudyArms(study, rows, options = {}) {
     ];
 
     let overallDecision = primary.decision;
-    if (separateEndpoints) {
+    if (templateId === "cross-model-convergence") {
+      overallDecision = { ...primary.decision, ...DECISION_META.abstain,
+        rationale: "Compare review completions across resolutions separately from native adoption. No composite winner or empirical forecast." };
+    } else if (separateEndpoints) {
       overallDecision = {
         ...primary.decision,
         ...DECISION_META.abstain,

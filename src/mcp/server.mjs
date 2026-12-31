@@ -85,6 +85,18 @@ export function boundPayloadSize(payload, maxBytes = MAX_MCP_RESPONSE_BYTES) {
 
   // Progressively trim known array collections while preserving summaries and metadata
   const copy = structuredClone(payload);
+  // Foreground run, resume and retry wrap the same report under results.
+  const summary = copy.results?.convergence ? copy.results : copy;
+  if (summary.convergence?.status === "measured") {
+    const { status, headline, reversals, alignment, diagnostics, unsupported, fixed, inputs } = summary.convergence;
+    summary.convergence = { status, headline, reversals, alignment, diagnostics, unsupported,
+      inputs: { equivalent: inputs.equivalent, source: inputs.source, fixedTrials: inputs.fixedTrials },
+      classifications: Object.fromEntries(Object.entries(fixed.metrics).map(([metric, detail]) =>
+        [metric, detail.comparisons.map(({ reference, candidate, classification }) => ({ reference, candidate, classification }))])),
+      truncated: true, hint: "Use study_results fields ['trials'] with includeTrials and limit 1 for receipts, or CLI results --fields convergence --json for full contrasts." };
+    const compact = JSON.stringify(copy);
+    if (Buffer.byteLength(compact, "utf8") <= maxBytes) return { payload: copy, text: compact };
+  }
   for (const key of ["trials", "events", "logs", "studies", "runs", "artifacts"]) {
     if (Array.isArray(copy?.[key]) && copy[key].length > 0) {
       const originalCount = copy[key].length;
@@ -105,6 +117,8 @@ export function boundPayloadSize(payload, maxBytes = MAX_MCP_RESPONSE_BYTES) {
     }
   }
   const boundedText = JSON.stringify(copy);
+  if (summary.convergence && Buffer.byteLength(boundedText, "utf8") > maxBytes)
+    throw validationStudyError("Convergence report exceeds the MCP response limit. Request fewer fields with study_results.");
   return { payload: copy, text: boundedText };
 }
 

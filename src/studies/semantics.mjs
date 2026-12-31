@@ -2,6 +2,7 @@
 // intervals, scientific outcome decisions, and audience-tailored explanations.
 // NOTE: Must never import public/engine/* so offline/unbuilt checkouts work cleanly.
 import { gradeStrategies } from "../engine/gameplay-graders.js";
+import { completionEstimand, convergenceReport } from "./convergence-report.mjs";
 import {
   bootstrapMeanCi95,
   GUARDRAIL_METRICS,
@@ -179,7 +180,11 @@ export function buildMetricsMetadata(entry, stateFields = {}) {
     const spec = stateFields?.[name];
     const wireType = Array.isArray(spec) ? String(spec[1]) : "double";
     const unit = baseDef.unit;
-    const role = inferMetricRole(name, index, direction);
+    let role = inferMetricRole(name, index, direction);
+    if ((entry.template ?? entry.id) === "cross-model-convergence") {
+      if (name === completionEstimand.metric) role = "primary";
+      else if (role === "primary") role = "diagnostic";
+    }
     const limitations = declaredLimitations.filter(limitation =>
       Array.isArray(limitation?.measurements) && limitation.measurements.includes(name),
     );
@@ -1218,12 +1223,13 @@ export function reduceStudyResults(input) {
       };
     });
 
+  const primaryMetric = templateId === "cross-model-convergence" ? completionEstimand.metric : metricsMeta[0]?.name ?? null;
   const outcome = versionMismatchCount > 0
     ? {
       decision: /** @type {ScientificDecision} */ ("abstain"),
       reason: `Detected ${versionMismatchCount} trial(s) with mismatched measurementVersion (expected v${measurementVersion}).`,
       confidenceLevel: 0.95,
-      primaryMetric: metricsMeta[0]?.name ?? null,
+      primaryMetric,
       referenceArm: effectiveRef,
       bestCandidateArm: null,
       minPairedSeedsRequired: 4,
@@ -1235,7 +1241,7 @@ export function reduceStudyResults(input) {
         decision: /** @type {ScientificDecision} */ ("abstain"),
         reason: "Factorial contrasts describe this synthetic model's response only; empirical predictive validity and causal intervention effects are unestablished.",
         confidenceLevel: 0.95,
-        primaryMetric: metricsMeta[0]?.name ?? null,
+        primaryMetric,
         referenceArm: effectiveRef,
         bestCandidateArm: null,
         minPairedSeedsRequired: 4,
@@ -1296,6 +1302,7 @@ export function reduceStudyResults(input) {
     arms: armSummaries,
     comparisons,
     scientificOutcome: outcome,
+    ...(templateId === "cross-model-convergence" && { convergence: convergenceReport(trials, seeds) }),
     ...(templateId === "going-viral" && { gameplay: versionMismatchCount ? null : gradeStrategies(trials, armNames, seeds) }),
     ...(limitations.length ? { limitations } : {}),
     ...(factorialEffects ? { factorialEffects } : {}),
@@ -1346,7 +1353,24 @@ export function explainStudyResults(summary, { audience = "researcher", runId = 
     caveats.push(`${limitation.classification}: ${limitation.quantity}${scope} — ${limitation.basis}`);
   }
 
-  if (endpoints) {
+  if (summary.convergence) {
+    const { diagnostics, reversals } = summary.convergence;
+    headline = `${summary.title}: ${summary.convergence.headline}`;
+    if (diagnostics) {
+      for (const { reference, candidate, metric, contrast, from, to } of reversals)
+        takeaways.push(`Reversal on ${metric} (${contrast}): ${reference} favors ${from}, ${candidate} favors ${to}.`);
+      const format = effect => effect.delta == null ? "unavailable" :
+        `${effect.delta.toFixed(3)} (${effect.ci95 ? `95% CI ${effect.ci95.map(x => x.toFixed(3)).join(" to ")}` : "insufficient seeds"})`;
+      for (const [model, effect] of Object.entries(diagnostics.fixedStaffingAtHighIntake)) {
+        const choice = diagnostics.fixedIntakeVsStaffing[model];
+        takeaways.push(`Fixed ${model}: extra reviewers at high intake (D-B) changed completed reviews by ${format(effect)}. Intake vs staffing (B-C): ${choice.preferred ? `favors ${choice.preferred}` : choice.decision}.`);
+      }
+      const access = diagnostics.nativeAccessAtBaselineStaffing;
+      takeaways.push(`Separate native adoption bundle (B-A): ready obligations ${format(access.readyObligations)}, author idle hours ${format(access.authorIdleHours)}, competing-assignment request-hours ${format(access.competingAssignmentHours)}.`);
+      takeaways.push(`Native clean-merge interaction with staffing: ${format(diagnostics.nativeCleanMergeInteraction)}.`);
+      caveats.push(diagnostics.interpretation);
+    }
+  } else if (endpoints) {
     for (const comparison of summary.comparisons) {
       const effects = endpoints.map(({ name }) => {
         const m = comparison.metrics[name];

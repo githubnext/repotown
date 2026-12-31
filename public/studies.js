@@ -38,6 +38,12 @@ export function studyEntryForSpec(spec, entry) {
   return { ...entry, measurementVersion: spec.measurementVersion };
 }
 
+export function convergenceArmError(recipe, name, config) {
+  if (!Object.hasOwn(recipe.arms, name) || config.mask !== recipe.arms[name].mask)
+    return "Convergence arms must retain their registered treatment masks.";
+  return null;
+}
+
 // Shared entries can select trials, never supply a worker URL or executable code.
 export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials = MAX_HOST_TRIALS } = {}) {
   const spec = typeof input === "string" ? { id: input } : input;
@@ -74,6 +80,12 @@ export async function resolveStudy(input, { maxSeeds = MAX_HOST_SEEDS, maxTrials
     selected = Object.fromEntries(armEntries.map(([name, cfg]) => [name, { ...cfg }]));
   } else {
     throw new Error(`Choose distinct template arms and at most ${maxTrials} trials.`);
+  }
+  if (template === "cross-model-convergence") {
+    for (const [name, config] of Object.entries(selected)) {
+      const error = convergenceArmError(recipe, name, config);
+      if (error) throw new Error(error);
+    }
   }
   if (template.startsWith("testing-") && Object.values(selected).some(config =>
     config.measurementVersion !== undefined && config.measurementVersion !== (entry.measurementVersion ?? 1))) {
