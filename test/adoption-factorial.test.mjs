@@ -89,7 +89,7 @@ test("rejects malformed metrics and unmatched, missing or duplicate adoption cel
 });
 
 test("v1 synthetic fixture preserves historical pointwise numerical conventions", () => {
-  const fixture = JSON.parse(readFileSync(new URL("./fixtures/adoption-factorial-v1.json", import.meta.url)));
+  const fixture = JSON.parse(readFileSync(new URL("./fixtures/adoption-factorial-v1.json", import.meta.url), "utf8"));
   const rows = [..."ABCDEFGH"].flatMap((arm, j) => seeds.map((seed, i) =>
     ({ arm, seed, values: { cleanMerges: (i * i + j * i + j) % 13 } })));
   const { arms, effects } = adoptionFactorial(rows, seeds).metrics.cleanMerges;
